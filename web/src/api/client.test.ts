@@ -1,5 +1,6 @@
 import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, it } from "vitest";
+import { isOnline, markNetworkOk } from "../lib/online";
 import { setPreferences } from "../lib/preferences";
 import { server } from "../test/server";
 import { ApiError, api, authEvents } from "./client";
@@ -140,5 +141,26 @@ describe("api client", () => {
     const failure = await api.GET("/api/v1/projects").catch((error: unknown) => error);
 
     expect(failure).toBeInstanceOf(TypeError);
+  });
+
+  // The service worker answers from its cache with a 200 when the network
+  // fails, so navigator.onLine and the query result both look fine.
+  it("marksOfflineWhenTheResponseCameFromTheServiceWorkerCache", async () => {
+    let cached = true;
+    server.use(
+      http.get("*/api/v1/projects", () =>
+        HttpResponse.json([], cached ? { headers: { "X-Fuda-Cached": "1" } } : {}),
+      ),
+    );
+    try {
+      await api.GET("/api/v1/projects");
+      expect(isOnline()).toBe(false);
+
+      cached = false;
+      await api.GET("/api/v1/projects");
+      expect(isOnline()).toBe(true);
+    } finally {
+      markNetworkOk();
+    }
   });
 });

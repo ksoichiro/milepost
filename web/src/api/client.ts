@@ -1,6 +1,10 @@
 import createClient, { type Middleware } from "openapi-fetch";
+import { markNetworkError, markNetworkOk } from "../lib/online";
 import { getPreferences } from "../lib/preferences";
 import type { paths } from "./schema";
+
+// Set by the service worker on responses it served from its cache.
+const cachedHeader = "X-Fuda-Cached";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -45,7 +49,14 @@ const fudaMiddleware: Middleware = {
     return request;
   },
   async onResponse({ response }) {
-    if (response.ok) return undefined;
+    if (response.ok) {
+      // The service worker marks the responses it answered from its cache
+      // because the network failed (see vite.config.ts). Only a fresh answer
+      // proves the server is reachable.
+      if (response.headers.get(cachedHeader) === "1") markNetworkError();
+      else markNetworkOk();
+      return undefined;
+    }
     const error = await toApiError(response);
     // One event per failed response and no retry here: the prompt saves a
     // token and invalidates queries, and a wrong token simply fails again.

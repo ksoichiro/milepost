@@ -1,3 +1,24 @@
+type Page = Pick<EventTarget, "addEventListener"> & { location: Pick<Location, "reload"> };
+type Container = Pick<ServiceWorkerContainer, "controller" | "addEventListener">;
+
+// "autoUpdate" activates a new worker at once and drops the old precache
+// while a page of the old build is still open. That page's next lazy import
+// asks for an old hashed chunk the server no longer has, so it reloads onto
+// the new build instead of breaking.
+export function recoverFromDeploys(page: Page, container: Container | undefined): void {
+  page.addEventListener("vite:preloadError", () => page.location.reload());
+  if (container === undefined) return;
+  // Without a controller this page is being claimed by its first worker,
+  // which serves the build it already runs; reloading then would gain nothing.
+  const hadController = container.controller !== null;
+  let reloading = false;
+  container.addEventListener("controllerchange", () => {
+    if (!hadController || reloading) return;
+    reloading = true;
+    page.location.reload();
+  });
+}
+
 // A service worker needs a secure context (the Tailscale HTTPS URL), and the
 // dev server must keep serving fresh modules, so it is production-only.
 //
@@ -5,6 +26,9 @@
 // workbox-window (not installed). registerType "autoUpdate" makes the
 // generated worker skip waiting and claim clients, so a plain register is
 // enough for updates to apply.
-if (import.meta.env.PROD && window.isSecureContext && "serviceWorker" in navigator) {
-  void navigator.serviceWorker.register("/sw.js");
+if (import.meta.env.PROD) {
+  const sw =
+    window.isSecureContext && "serviceWorker" in navigator ? navigator.serviceWorker : undefined;
+  recoverFromDeploys(window, sw);
+  if (sw !== undefined) void sw.register("/sw.js");
 }
