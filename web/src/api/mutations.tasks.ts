@@ -230,14 +230,19 @@ export function useMoveTask(prefix: string) {
 function useReportedMutation<V, R>(
   mutationFn: (variables: V) => Promise<R>,
   settle: (qc: QueryClient, variables: V) => void,
+  // Lets a caller handle a failure itself (open a picker, say) instead of
+  // having it toasted as well.
+  handled?: (error: Error, variables: V) => boolean,
 ) {
   const qc = useQueryClient();
   const mutateRef = useRef<(variables: V) => void>(() => {});
   const mutation = useMutation<R, Error, V>({
     retry: false,
     mutationFn,
-    onError: (error, variables) =>
-      toast.error(errorMessage(error), { retry: () => mutateRef.current(variables) }),
+    onError: (error, variables) => {
+      if (handled?.(error, variables)) return;
+      toast.error(errorMessage(error), { retry: () => mutateRef.current(variables) });
+    },
     onSettled: (_data, _error, variables) => settle(qc, variables),
   });
   const { mutate } = mutation;

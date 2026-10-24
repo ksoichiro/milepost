@@ -1,0 +1,215 @@
+.screen {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+.heading {
+  margin: 0 0 12px;
+  font-size: 18px;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 0;
+  border-top: 1px solid var(--border);
+}
+
+.sectionHeading {
+  margin: 0;
+  font-size: 15px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--fg-muted);
+}
+
+.inline {
+  display: flex;
+  gap: 8px;
+}
+
+.input,
+.nameInput,
+.select {
+  min-width: 0;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  font-size: 13px;
+}
+
+.field .input {
+  flex: 1;
+}
+
+.nameInput {
+  flex: 1;
+  border-color: transparent;
+  background: transparent;
+}
+
+.nameInput:hover {
+  border-color: var(--border);
+}
+
+.input:focus-visible,
+.nameInput:focus-visible,
+.select:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  border-bottom: 1px solid var(--border);
+}
+
+.itemRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 4px;
+}
+
+.handle {
+  flex: none;
+  color: var(--fg-muted);
+}
+
+.category {
+  flex: none;
+  color: var(--fg-muted);
+  font-size: 12px;
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+
+.icon:hover:not(:disabled) {
+  background: var(--bg-raised);
+}
+
+.icon:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.icon[aria-pressed="true"] {
+  color: var(--warn);
+  opacity: 1;
+}
+
+.icon:focus-visible,
+.button:focus-visible,
+.danger:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+.picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 4px 10px 28px;
+}
+
+.pickerText {
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: 13px;
+}
+
+.addForm {
+  display: flex;
+  gap: 8px;
+}
+
+.addForm .input {
+  flex: 1;
+}
+
+.button,
+.danger {
+  padding: 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-raised);
+  color: var(--fg);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.button:disabled,
+.danger:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: var(--overlay);
+}
+
+.dialog {
+  position: fixed;
+  top: 20vh;
+  left: 50%;
+  z-index: 31;
+  width: min(400px, calc(100vw - 32px));
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--fg);
+  transform: translateX(-50%);
+}
+
+.dialogTitle {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+
+.dialogText {
+  margin: 0 0 12px;
+  color: var(--fg-muted);
+}
+
+.dialogActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

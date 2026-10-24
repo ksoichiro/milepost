@@ -1,0 +1,127 @@
+import * as Dialog from "@radix-ui/react-dialog";
+import { useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
+import { useUpdateProject } from "../../api/mutations";
+import { queryKeys } from "../../api/queries";
+import type { Project } from "../../api/types";
+import { AutosaveInput } from "../../components/AutosaveInput";
+import { forgetProject } from "../../lib/lastVisited";
+import styles from "./SettingsScreen.module.css";
+
+const prefixPattern = /^[A-Z][A-Z0-9]{1,9}$/;
+
+type Confirm = "prefix" | "archive" | null;
+
+export function ProjectSection({ project }: { project: Project }) {
+  const update = useUpdateProject(project.prefix);
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const [prefixDraft, setPrefixDraft] = useState(project.prefix);
+  const [confirm, setConfirm] = useState<Confirm>(null);
+  const newPrefix = prefixDraft.trim().toUpperCase();
+  const prefixChanged = newPrefix !== project.prefix;
+
+  async function apply(patch: { prefix: string } | { archived: true }) {
+    try {
+      await update.mutateAsync(patch);
+      // The project routes validate against the cached list, which still holds
+      // the old prefix (or the archived project) until it is refetched.
+      await queryClient.refetchQueries({ queryKey: queryKeys.projects });
+      if ("prefix" in patch) {
+        await navigate({ to: "/p/$prefix/settings", params: { prefix: patch.prefix } });
+      } else {
+        // "/" would otherwise send the user straight back to this project.
+        forgetProject();
+        await navigate({ to: "/" });
+      }
+    } catch {
+      // Reported by the mutation.
+    } finally {
+      setConfirm(null);
+    }
+  }
+
+  return (
+    <section className={styles.section} aria-labelledby="project-heading">
+      <h2 id="project-heading" className={styles.sectionHeading}>
+        Project
+      </h2>
+      <div className={styles.field}>
+        <span>Name</span>
+        <AutosaveInput
+          className={styles.input}
+          label="Project name"
+          value={project.name}
+          required
+          save={(name) => update.mutateAsync({ name }).then(() => {})}
+        />
+      </div>
+      <div className={styles.field}>
+        <span>Description</span>
+        <AutosaveInput
+          className={styles.input}
+          label="Project description"
+          value={project.description}
+          multiline
+          save={(description) => update.mutateAsync({ description }).then(() => {})}
+        />
+      </div>
+      <div className={styles.field}>
+        <label htmlFor="project-prefix">Prefix</label>
+        <div className={styles.inline}>
+          <input
+            id="project-prefix"
+            className={styles.input}
+            value={prefixDraft}
+            onChange={(changed) => setPrefixDraft(changed.target.value.toUpperCase())}
+          />
+          <button
+            type="button"
+            className={styles.button}
+            disabled={!prefixChanged || !prefixPattern.test(newPrefix)}
+            onClick={() => setConfirm("prefix")}
+          >
+            Change prefix
+          </button>
+        </div>
+      </div>
+      <div>
+        <button type="button" className={styles.danger} onClick={() => setConfirm("archive")}>
+          Archive project
+        </button>
+      </div>
+
+      <Dialog.Root open={confirm !== null} onOpenChange={(open) => !open && setConfirm(null)}>
+        <Dialog.Portal>
+          <Dialog.Overlay className={styles.overlay} />
+          <Dialog.Content className={styles.dialog} role="alertdialog">
+            <Dialog.Title className={styles.dialogTitle}>
+              {confirm === "archive" ? "Archive project" : "Change prefix"}
+            </Dialog.Title>
+            <Dialog.Description className={styles.dialogText}>
+              {confirm === "archive"
+                ? `${project.name} disappears from the project list. Its tasks are kept.`
+                : `Existing IDs change: ${project.prefix}-42 becomes ${newPrefix}-42`}
+            </Dialog.Description>
+            <div className={styles.dialogActions}>
+              <Dialog.Close className={styles.button} type="button">
+                Cancel
+              </Dialog.Close>
+              <button
+                type="button"
+                className={styles.danger}
+                disabled={update.isPending}
+                onClick={() =>
+                  void apply(confirm === "archive" ? { archived: true } : { prefix: newPrefix })
+                }
+              >
+                {confirm === "archive" ? "Archive" : "Change prefix and IDs"}
+              </button>
+            </div>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+    </section>
+  );
+}

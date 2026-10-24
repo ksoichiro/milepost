@@ -210,11 +210,17 @@ export const relations: { a: string; b: string; kind: string }[] = [];
 const pristineTasks = structuredClone(tasks);
 const pristineComments = structuredClone(comments);
 const pristineActivity = structuredClone(activity);
+const pristineProjects = structuredClone(projects);
+const pristineStatuses = structuredClone(statuses);
+const pristineTaskTypes = structuredClone(taskTypes);
 
 export function resetFixtures(): void {
   tasks.splice(0, tasks.length, ...structuredClone(pristineTasks));
   comments.splice(0, comments.length, ...structuredClone(pristineComments));
   activity.splice(0, activity.length, ...structuredClone(pristineActivity));
+  projects.splice(0, projects.length, ...structuredClone(pristineProjects));
+  statuses.splice(0, statuses.length, ...structuredClone(pristineStatuses));
+  taskTypes.splice(0, taskTypes.length, ...structuredClone(pristineTaskTypes));
   milestones.length = 0;
   relations.length = 0;
   writes.length = 0;
@@ -424,8 +430,160 @@ function detailOf(target: Schemas["Task"]): Schemas["TaskDetail"] {
   };
 }
 
+function conflict(detail: string) {
+  return HttpResponse.json({ title: "Conflict", status: 409, detail }, { status: 409 });
+}
+
+type Ranked = { id: string; name: string; rank: string; is_default: boolean };
+
+// Statuses and task types share their write endpoints' behavior: a ranked,
+// single-default list whose members cannot be deleted while tasks use them.
+function rankedHandlers<T extends Ranked>(
+  list: T[],
+  kind: "statuses" | "task-types",
+  make: (id: string, body: never) => T,
+  inUse: (id: string) => boolean,
+  reassign: (from: string, to: T) => void,
+  guard: (target: T) => string | null,
+) {
+  return [
+    http.post(`*/api/v1/projects/:prefix/${kind}`, async ({ params, request }) => {
+      const body = (await request.json()) as { name: string; is_default?: boolean };
+      writes.push({ method: "POST", id: `${String(params.prefix)}/${kind}`, body });
+      createSeq += 1;
+      const created = make(`01NEW${kind}${createSeq}`, body as never);
+      created.rank = `z${String(createSeq).padStart(4, "0")}`;
+      if (body.is_default) for (const item of list) item.is_default = false;
+      list.push(created);
+      return HttpResponse.json(created, { status: 201 });
+    }),
+    http.patch(`*/api/v1/${kind}/:id`, async ({ params, request }) => {
+      const body = (await request.json()) as Partial<T> & { category?: string };
+      writes.push({ method: "PATCH", id: String(params.id), body });
+      const target = list.find((item) => item.id === params.id);
+      if (!target) return notFound("not found");
+      if (body.name !== undefined) target.name = body.name;
+      if (body.category !== undefined) Object.assign(target, { category: body.category });
+      if (body.is_default) for (const item of list) item.is_default = item === target;
+      return HttpResponse.json(target);
+    }),
+    http.delete(`*/api/v1/${kind}/:id`, ({ params, request }) => {
+      const replaceWith = new URL(request.url).searchParams.get("replace_with");
+      writes.push({
+        method: "DELETE",
+        id: String(params.id),
+        body: replaceWith === null ? null : { replace_with: replaceWith },
+      });
+      const target = list.find((item) => item.id === params.id);
+      if (!target) return notFound("not found");
+      const blocked = guard(target);
+      if (blocked !== null) return conflict(blocked);
+      if (inUse(target.id)) {
+        const replacement = list.find((item) => item.id === replaceWith);
+        if (!replacement) return conflict("in use by tasks; pass replace_with");
+        reassign(target.id, replacement);
+      }
+      list.splice(list.indexOf(target), 1);
+      return new HttpResponse(null, { status: 204 });
+    }),
+    http.post(`*/api/v1/${kind}/:id/move`, async ({ params, request }) => {
+      const body = (await request.json()) as Schemas["MoveInput"];
+      writes.push({ method: "POST", id: String(params.id), body });
+      const target = list.find((item) => item.id === params.id);
+      if (!target) return notFound("not found");
+      const others = list.filter((item) => item !== target);
+      const anchorId = body.before ?? body.after;
+      const anchor = others.findIndex((item) => item.id === anchorId);
+      if (anchor === -1) return invalid(`unknown anchor ${anchorId}`);
+      others.splice(body.before !== undefined ? anchor : anchor + 1, 0, target);
+      list.splice(0, list.length, ...others);
+      list.forEach((item, position) => {
+        item.rank = `a${position}`;
+      });
+      return HttpResponse.json(target);
+    }),
+  ];
+}
+
+const lookupHandlers = [
+  ...rankedHandlers<Schemas["Status"]>(
+    statuses,
+    "statuses",
+    (id, body: { name: string; category: Schemas["Status"]["category"] }) => ({
+      id,
+      project_id: "01PROJMOD",
+      name: body.name,
+      category: body.category,
+      rank: "",
+      is_default: false,
+      created_at: createdAt,
+      updated_at: createdAt,
+    }),
+    (id) => tasks.some((candidate) => candidate.status_id === id),
+    (from, to) => {
+      for (const candidate of tasks) {
+        if (candidate.status_id !== from) continue;
+        candidate.status_id = to.id;
+        candidate.status_name = to.name;
+        candidate.status_category = to.category;
+      }
+    },
+    (target) => {
+      if (target.is_default) return "the default status cannot be deleted";
+      const peers = statuses.filter((item) => item.category === target.category);
+      if (peers.length === 1 && (target.category === "done" || target.category === "canceled")) {
+        return `at least one ${target.category} status is required`;
+      }
+      return null;
+    },
+  ),
+  ...rankedHandlers<Schemas["TaskType"]>(
+    taskTypes,
+    "task-types",
+    (id, body: { name: string }) => ({
+      id,
+      project_id: "01PROJMOD",
+      name: body.name,
+      rank: "",
+      is_default: false,
+      created_at: createdAt,
+      updated_at: createdAt,
+    }),
+    (id) => tasks.some((candidate) => candidate.type_id === id),
+    (from, to) => {
+      for (const candidate of tasks) {
+        if (candidate.type_id !== from) continue;
+        candidate.type_id = to.id;
+        candidate.type_name = to.name;
+      }
+    },
+    (target) => (target.is_default ? "the default type cannot be deleted" : null),
+  ),
+  http.post("*/api/v1/projects", async ({ request }) => {
+    const body = (await request.json()) as Schemas["CreateProjectInput"];
+    writes.push({ method: "POST", id: "projects", body });
+    const created = project(`01PROJ${body.prefix}`, body.prefix, body.name, 0);
+    projects.push(created);
+    return HttpResponse.json(created, { status: 201 });
+  }),
+  http.patch("*/api/v1/projects/:prefix", async ({ params, request }) => {
+    const body = (await request.json()) as Schemas["UpdateProjectInput"];
+    writes.push({ method: "PATCH", id: String(params.prefix), body });
+    const target = projects.find((candidate) => candidate.prefix === params.prefix);
+    if (!target) return notFound("project not found");
+    if (body.name !== undefined) target.name = body.name;
+    if (body.description !== undefined) target.description = body.description;
+    if (body.prefix !== undefined) target.prefix = body.prefix;
+    if (body.archived !== undefined) target.archived_at = body.archived ? createdAt : null;
+    return HttpResponse.json(target);
+  }),
+];
+
 export const handlers = [
-  http.get("*/api/v1/projects", () => HttpResponse.json(projects)),
+  ...lookupHandlers,
+  http.get("*/api/v1/projects", () =>
+    HttpResponse.json(projects.filter((candidate) => candidate.archived_at === null)),
+  ),
   http.get("*/api/v1/projects/:prefix/statuses", ({ params }) =>
     knownProject(params.prefix) ? HttpResponse.json(statuses) : notFound("project not found"),
   ),

@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { api, expectData } from "./client";
+import { api, ApiError, expectData } from "./client";
 import { useReportedMutation } from "./mutations.tasks";
 import { queryKeys } from "./queries";
 import type { components } from "./schema";
@@ -17,6 +17,12 @@ function settleLookup(key: (prefix: string) => readonly unknown[]) {
     void qc.invalidateQueries({ queryKey: queryKeys.tasksPrefix(prefix) });
     void qc.invalidateQueries({ queryKey: queryKeys.projects });
   };
+}
+
+// A delete of an item that tasks still use is answered with 409. The settings
+// screen turns that into a "move them where?" question, so no toast for it.
+function inUse(error: Error, variables: { replaceWith?: string }): boolean {
+  return error instanceof ApiError && error.status === 409 && variables.replaceWith === undefined;
 }
 
 function invalidateProjects(qc: QueryClient) {
@@ -128,6 +134,7 @@ export function useDeleteStatus(prefix: string) {
       });
     },
     (qc) => settle(qc, prefix),
+    inUse,
   );
 }
 
@@ -181,6 +188,7 @@ export function useDeleteType(prefix: string) {
       });
     },
     (qc) => settle(qc, prefix),
+    inUse,
   );
 }
 

@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { SettingsScreen } from "../features/settings/SettingsScreen";
 
 export const Route = createFileRoute("/p/$prefix/settings")({
   component: SettingsPage,
@@ -6,10 +7,5 @@ export const Route = createFileRoute("/p/$prefix/settings")({
 
 function SettingsPage() {
   const { prefix } = Route.useParams();
-  return (
-    <section>
-      <h1>Settings</h1>
-      <p>project {prefix}</p>
-    </section>
-  );
+  return <SettingsScreen prefix={prefix} />;
 }
