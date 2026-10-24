@@ -433,3 +433,41 @@ func TestDeleteStatusReassignClearsCompletedAt(t *testing.T) {
 		t.Errorf("completed_at = %q, want NULL after moving to an open status", c.String)
 	}
 }
+
+func completedAtValid(t *testing.T, s *Store, taskID string) bool {
+	t.Helper()
+	var c sql.NullString
+	if err := s.DB().QueryRow(`SELECT completed_at FROM tasks WHERE id = ?`, taskID).Scan(&c); err != nil {
+		t.Fatal(err)
+	}
+	return c.Valid
+}
+
+func TestUpdateStatusCategoryChangeRecomputesCompletedAt(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	review, err := s.CreateStatus(t.Context(), "tester", "MOD", model.CreateStatusInput{Name: "Review", Category: model.CategoryInProgress})
+	if err != nil {
+		t.Fatalf("CreateStatus: %v", err)
+	}
+	task := mustTask(t, s, "MOD", model.CreateTaskInput{Title: "t", Status: ptr("Review")})
+	if completedAtValid(t, s, task.ID) {
+		t.Fatal("precondition: completed_at set for an in_progress status")
+	}
+
+	done := model.CategoryDone
+	if _, err := s.UpdateStatus(t.Context(), "tester", review.ID, model.UpdateStatusInput{Category: &done}); err != nil {
+		t.Fatalf("UpdateStatus to done: %v", err)
+	}
+	if !completedAtValid(t, s, task.ID) {
+		t.Error("completed_at is NULL, want set after the status became done")
+	}
+
+	todo := model.CategoryTodo
+	if _, err := s.UpdateStatus(t.Context(), "tester", review.ID, model.UpdateStatusInput{Category: &todo}); err != nil {
+		t.Fatalf("UpdateStatus to todo: %v", err)
+	}
+	if completedAtValid(t, s, task.ID) {
+		t.Error("completed_at is set, want NULL after the status became todo")
+	}
+}

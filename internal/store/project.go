@@ -667,6 +667,11 @@ func (s *Store) UpdateStatus(ctx context.Context, actor, id string, in model.Upd
 			if _, err := tx.Exec(`UPDATE statuses SET category = ?, updated_at = ? WHERE id = ?`, string(*in.Category), nowString(), id); err != nil {
 				return err
 			}
+			if in.Category.IsFinished() != st.Category.IsFinished() {
+				if err := syncCompletedAt(tx, id, in.Category.IsFinished()); err != nil {
+					return err
+				}
+			}
 		}
 		if err := applyRename(tx, "statuses", id, st.ProjectID, st.Name, st.IsDefault, in.Name, in.IsDefault); err != nil {
 			return err
@@ -708,13 +713,20 @@ func (s *Store) DeleteStatus(ctx context.Context, actor, id string, replaceWith 
 		if err != nil {
 			return err
 		}
-		if repl.Category.IsFinished() {
-			_, err = tx.Exec(`UPDATE tasks SET completed_at = ? WHERE status_id = ? AND completed_at IS NULL`, nowString(), repl.ID)
-		} else {
-			_, err = tx.Exec(`UPDATE tasks SET completed_at = NULL WHERE status_id = ? AND completed_at IS NOT NULL`, repl.ID)
-		}
-		return err
+		return syncCompletedAt(tx, repl.ID, repl.Category.IsFinished())
 	})
+}
+
+// syncCompletedAt makes completed_at of every task in the status agree with
+// its category: set to now where finished and unset, cleared where unfinished.
+func syncCompletedAt(tx *sql.Tx, statusID string, finished bool) error {
+	var err error
+	if finished {
+		_, err = tx.Exec(`UPDATE tasks SET completed_at = ? WHERE status_id = ? AND completed_at IS NULL`, nowString(), statusID)
+	} else {
+		_, err = tx.Exec(`UPDATE tasks SET completed_at = NULL WHERE status_id = ? AND completed_at IS NOT NULL`, statusID)
+	}
+	return err
 }
 
 // ensureCategoryRemains rejects removing st's category from its project when
