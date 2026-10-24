@@ -133,6 +133,17 @@ test("phoneOpeningATaskHidesTheListAndShowsBack", async () => {
   expect(await screen.findByRole("listbox", { name: "Tasks" })).toBeInTheDocument();
 });
 
+test("phoneTappingARowOpensTheDetail", async () => {
+  mockViewport(390);
+  const user = userEvent.setup();
+  const { router } = renderApp("/p/MOD");
+  await groupLabels();
+
+  await user.click(row("MOD-1"));
+
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/tasks/MOD-1"));
+});
+
 test("desktopKeepsTheListBesideTheDetail", async () => {
   mockViewport(1280);
   renderApp("/p/MOD/tasks/MOD-1");

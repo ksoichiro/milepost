@@ -194,7 +194,9 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
 
   function onSelect(id: string) {
     selection.select(id);
-    moveTo(id);
+    // A phone has no Enter key: tapping a row is how the detail page opens.
+    if (viewport === "phone") open(id);
+    else moveTo(id);
   }
 
   const selectedTask = flat.find((task) => task.id === selectedId);
