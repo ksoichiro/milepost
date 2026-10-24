@@ -110,11 +110,10 @@ export function MilestoneRow({
         aria-label="Target date"
         value={dateDraft ?? milestone.target_date ?? ""}
         onChange={(changed) => {
-          const value = changed.target.value;
-          setDateDraft(value);
-          // A complete date is safe to save at once. "" is also what a
-          // half-edited field reports, so clearing waits for blur or Enter.
-          if (value !== "") commitDate(value);
+          // Typing a year digit by digit emits a complete date at each step
+          // and a half-edited field reports "", so nothing is saved until
+          // blur or Enter.
+          setDateDraft(changed.target.value);
         }}
         onBlur={finishDate}
         onKeyDown={(pressed) => {

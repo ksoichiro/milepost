@@ -103,9 +103,13 @@ test("dateChangeSavesAndClearingSendsClearTargetDate", async () => {
   renderApp("/p/MOD/milestones");
   await screen.findByRole("list", { name: "Open milestones" });
 
-  fireEvent.change(within(rowOf("0.3.0")).getByLabelText("Target date"), {
-    target: { value: "2026-12-24" },
-  });
+  const undated = within(rowOf("0.3.0")).getByLabelText("Target date");
+  // Typing a year digit by digit emits complete dates on the way.
+  fireEvent.change(undated, { target: { value: "0002-12-24" } });
+  fireEvent.change(undated, { target: { value: "2026-12-24" } });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(writes).toEqual([]);
+  fireEvent.blur(undated);
   await waitFor(() =>
     expect(writes).toContainEqual({
       method: "PATCH",
