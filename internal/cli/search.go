@@ -4,6 +4,8 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+
+	"github.com/ksoichiro/fuda/internal/model"
 )
 
 func newSearchCmd(a *app) *cobra.Command {
@@ -24,7 +26,7 @@ func newSearchCmd(a *app) *cobra.Command {
 			rows := make([][]string, 0, len(hits))
 			for _, h := range hits {
 				// Snippets can span lines; keep each hit on one table row.
-				snippet := strings.Join(strings.Fields(h.Snippet), " ")
+				snippet := strings.Join(strings.Fields(model.StripSnippetMarkers(h.Snippet)), " ")
 				rows = append(rows, []string{h.Task.DisplayID, h.Task.Title, snippet})
 			}
 			printTable(cmd.OutOrStdout(), []string{"ID", "TITLE", "SNIPPET"}, rows)

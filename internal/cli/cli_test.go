@@ -404,3 +404,14 @@ func TestDataExportImportFiles(t *testing.T) {
 		t.Errorf("backup output = %q", out)
 	}
 }
+
+func TestSearchOutputHasNoControlCharacters(t *testing.T) {
+	srv := newTestServer(t)
+	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
+	mustRun(t, srv, "task", "create", "-p", "MOD", "needle task")
+	mustRun(t, srv, "comment", "add", "MOD-1", "-m", "a zebrafish appears")
+	out := mustRun(t, srv, "search", "zebrafish")
+	if !strings.Contains(out, "zebrafish") || strings.ContainsAny(out, "\x02\x03") {
+		t.Errorf("search output = %q", out)
+	}
+}

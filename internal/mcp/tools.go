@@ -181,7 +181,7 @@ func registerTools(s *mcp.Server, c *client.Client) {
 			for _, h := range hits {
 				fmt.Fprintf(&b, "- %s\n", taskLine(h.Task))
 				if h.Snippet != "" {
-					fmt.Fprintf(&b, "  %s\n", strings.ReplaceAll(h.Snippet, "\n", " "))
+					fmt.Fprintf(&b, "  %s\n", strings.ReplaceAll(model.StripSnippetMarkers(h.Snippet), "\n", " "))
 				}
 			}
 			return result{map[string]any{"hits": hits}, orNone(b.String())}, nil

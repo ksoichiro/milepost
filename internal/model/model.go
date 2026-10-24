@@ -231,6 +231,19 @@ type TaskDetail struct {
 	Activity []Activity    `json:"activity"`
 }
 
+// Snippet markers wrap matched terms in SearchHit.Snippet. Control characters
+// are used because FTS5's usual brackets collide with Markdown and titles
+// like "[WIP]".
+const (
+	SnippetStart = "\x02"
+	SnippetEnd   = "\x03"
+)
+
+var snippetStripper = strings.NewReplacer(SnippetStart, "", SnippetEnd, "")
+
+// StripSnippetMarkers removes the match markers for plain-text consumers.
+func StripSnippetMarkers(s string) string { return snippetStripper.Replace(s) }
+
 // SearchHit is one full-text search result.
 type SearchHit struct {
 	Task    Task   `json:"task"`

@@ -230,3 +230,16 @@ func TestReadTaskResource(t *testing.T) {
 		t.Errorf("contents = %+v", res.Contents)
 	}
 }
+
+func TestSearchTasksTextHasNoControlCharacters(t *testing.T) {
+	cs, _ := newSession(t, "claude-code")
+	call(t, cs, "create_task", map[string]any{"project": "MOD", "title": "Alpha", "body": "a zebrafish appears"})
+	res := call(t, cs, "search_tasks", map[string]any{"query": "zebrafish"})
+	if res.IsError {
+		t.Fatalf("search: %s", text(t, res))
+	}
+	got := text(t, res)
+	if !strings.Contains(got, "zebrafish") || strings.ContainsAny(got, "\x02\x03") {
+		t.Errorf("text = %q", got)
+	}
+}

@@ -42,7 +42,7 @@ func TestSearchFindsBodyAndComments(t *testing.T) {
 	if !sameIDs(hitIDs(hits), []string{"MOD-2"}) {
 		t.Fatalf("comment = %v", hitIDs(hits))
 	}
-	if !strings.Contains(hits[0].Snippet, "[zeppelin]") {
+	if !strings.Contains(hits[0].Snippet, "\x02zeppelin\x03") {
 		t.Errorf("snippet = %q", hits[0].Snippet)
 	}
 	if _, err := s.UpdateComment(t.Context(), "a", c.ID, "now about quokkas"); err != nil {
@@ -150,5 +150,22 @@ func TestSearchBadQueryAndLimit(t *testing.T) {
 	hits, err := s.SearchTasks(t.Context(), "shared", 2)
 	if err != nil || len(hits) != 2 {
 		t.Errorf("limit 2 = %d hits, err %v", len(hits), err)
+	}
+}
+
+func TestSearchSnippetUsesControlMarkers(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "lighting", Body: ptr("see [WIP] portal lighting")})
+	hits := searchIDs(t, s, "portal")
+	if len(hits) != 1 {
+		t.Fatalf("hits = %v", hitIDs(hits))
+	}
+	sn := hits[0].Snippet
+	if !strings.Contains(sn, model.SnippetStart+"portal"+model.SnippetEnd) {
+		t.Errorf("snippet lacks control markers: %q", sn)
+	}
+	if !strings.Contains(sn, "[WIP]") {
+		t.Errorf("literal brackets were altered: %q", sn)
 	}
 }

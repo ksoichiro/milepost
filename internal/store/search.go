@@ -96,7 +96,7 @@ func (s *Store) SearchTasks(ctx context.Context, q string, limit int) ([]model.S
 			return nil
 		}
 		rows, err := tx.Query(
-			`SELECT `+taskCols+`, snippet(tasks_fts, -1, '[', ']', '…', 12)`+taskFrom+
+			`SELECT `+taskCols+`, snippet(tasks_fts, -1, char(2), char(3), '…', 12)`+taskFrom+
 				` JOIN tasks_fts ON tasks_fts.task_id = t.id
 				 WHERE tasks_fts MATCH ? AND `+where+`
 				 ORDER BY bm25(tasks_fts), t.id LIMIT ?`,
