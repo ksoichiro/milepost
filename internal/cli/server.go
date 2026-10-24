@@ -17,6 +17,7 @@ import (
 	"github.com/ksoichiro/fuda/internal/config"
 	"github.com/ksoichiro/fuda/internal/server"
 	"github.com/ksoichiro/fuda/internal/store"
+	"github.com/ksoichiro/fuda/internal/webui"
 )
 
 func newServerCmd(a *app) *cobra.Command {
@@ -64,12 +65,16 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	}
 	defer func() { _ = st.Close() }()
 
-	handler := server.New(st, server.Options{
+	opts := server.Options{
 		Version:        Version,
 		Token:          cfg.Token,
 		BackupDir:      filepath.Join(cfg.DataDir, "backups"),
 		MCPAllowRemote: cfg.MCPRemote,
-	})
+	}
+	if f, ok := webui.FS(); ok {
+		opts.Static = f
+	}
+	handler := server.New(st, opts)
 	srv := &http.Server{Addr: cfg.Listen, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 
 	errCh := make(chan error, 1)

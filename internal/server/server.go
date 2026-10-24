@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
-	"path"
 	"strings"
 	"time"
 
@@ -182,31 +181,4 @@ func writeProblem(w http.ResponseWriter, status int, title, detail string) {
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(map[string]any{"title": title, "status": status, "detail": detail})
-}
-
-// notFoundHandler serves static files with an SPA fallback for non-API paths.
-func notFoundHandler(static fs.FS) http.HandlerFunc {
-	var files http.Handler
-	if static != nil {
-		files = http.FileServerFS(static)
-	}
-	return func(w http.ResponseWriter, r *http.Request) {
-		p := r.URL.Path
-		if files == nil || strings.HasPrefix(p, apiPrefix) || strings.HasPrefix(p, mcpPrefix) {
-			writeProblem(w, http.StatusNotFound, "Not Found", "no such route")
-			return
-		}
-		name := strings.TrimPrefix(path.Clean(p), "/")
-		if name == "" {
-			name = "."
-		}
-		if f, err := static.Open(name); err == nil {
-			_ = f.Close()
-			files.ServeHTTP(w, r)
-			return
-		}
-		r2 := r.Clone(r.Context())
-		r2.URL.Path = "/"
-		files.ServeHTTP(w, r2)
-	}
 }
