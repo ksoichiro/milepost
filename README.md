@@ -34,7 +34,10 @@ documentation is served at `http://127.0.0.1:3832/api/docs`.
 
 The server serves the web UI on the same port, so `http://127.0.0.1:3832/` is
 the app (behind Tailscale Serve, your `https://<machine>.<tailnet>.ts.net`).
-It is a PWA: use "Install" in the browser or "Add to Home Screen" on a phone.
+From other devices the scheme must be `https://`: Tailscale Serve exposes
+HTTPS only, and the server itself listens on localhost, so `http://` or the
+Tailscale IP with the port does not reach it. It is a PWA: use "Install" in
+the browser or "Add to Home Screen" on a phone.
 `make seed` fills an empty server with demo data (`FUDA_URL` picks the server).
 
 | Key | Action |
