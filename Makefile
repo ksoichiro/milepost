@@ -11,7 +11,7 @@ install:
 	go build -ldflags "$(LDFLAGS)" -o $(shell go env GOPATH)/bin/fuda ./cmd/fuda
 
 test:
-	go test ./...
+	go test -race ./...
 
 lint:
 	go -C tools build -o ../bin/golangci-lint github.com/golangci/golangci-lint/v2/cmd/golangci-lint

@@ -56,7 +56,7 @@ docs/            specs and plans
 
 ```
 make build   # bin/fuda
-make test    # go test ./...
+make test    # go test -race ./...
 make lint    # golangci-lint run
 make ci      # lint + test, same as GitHub Actions
 ./bin/fuda server run              # local server on 127.0.0.1:3832
