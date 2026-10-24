@@ -2,7 +2,9 @@ BINARY := bin/fuda
 VERSION ?= $(shell git describe --tags --always --dirty)
 LDFLAGS := -X github.com/ksoichiro/fuda/internal/cli.Version=$(VERSION)
 
-.PHONY: build install test lint ci openapi openapi-check web web-lint web-test
+.PHONY: build install test lint ci openapi openapi-check web web-lint web-test web-e2e web-size seed
+
+FUDA_URL ?= http://127.0.0.1:3832
 
 build: web
 	go build -ldflags "$(LDFLAGS)" -o $(BINARY) ./cmd/fuda
@@ -36,3 +38,17 @@ openapi:
 
 openapi-check: openapi
 	git diff --exit-code -- web/openapi.json web/src/api/schema.d.ts
+
+# End-to-end flows against the built binary. Not part of `ci`: the e2e job in
+# the workflow runs it after installing Chromium.
+web-e2e: build
+	pnpm --dir web e2e
+
+# Gzipped entry-chunk budget. Not part of `ci` because it needs the web build,
+# which the `e2e` job already does; that job runs this target too.
+web-size: web
+	./scripts/check-bundle-size.sh
+
+# Fills a fresh server (FUDA_URL) with demo data; refuses a non-empty one.
+seed:
+	./scripts/seed.sh $(FUDA_URL)
