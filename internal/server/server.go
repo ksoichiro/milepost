@@ -31,10 +31,15 @@ type Options struct {
 	Token string
 	// Static, when non-nil, is served at / with an SPA fallback to index.html.
 	Static fs.FS
+	// BackupDir is where POST /api/v1/data/backup writes database copies. The
+	// caller sets it (the server command uses <DataDir>/backups) because New does
+	// not know the database path. When empty, the backup endpoint returns 500.
+	BackupDir string
 }
 
 type server struct {
-	st *store.Store
+	st        *store.Store
+	backupDir string
 }
 
 // New builds the HTTP handler: logging, optional token auth, then the API.
@@ -48,11 +53,12 @@ func New(st *store.Store, opts Options) http.Handler {
 	cfg.DocsPath = "/api/docs"
 	api := humachi.New(r, cfg)
 
-	s := &server{st: st}
+	s := &server{st: st, backupDir: opts.BackupDir}
 	s.registerData(api, opts.Version)
 	s.registerProjects(api)
 	s.registerTasks(api)
 	s.registerMilestones(api)
+	s.registerList(api)
 
 	r.NotFound(notFoundHandler(opts.Static))
 	if opts.Static == nil {

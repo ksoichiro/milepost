@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/ksoichiro/fuda/internal/model"
@@ -362,4 +363,66 @@ func (c *Client) MoveMilestone(ctx context.Context, id string, in model.MoveInpu
 		return nil, err
 	}
 	return &out, nil
+}
+
+// --- list, search and data ---
+
+// ListTasks lists tasks; zero-valued options are omitted from the request.
+func (c *Client) ListTasks(ctx context.Context, opts model.ListOptions) (*model.Page[model.Task], error) {
+	q := url.Values{}
+	if opts.Query != "" {
+		q.Set("q", opts.Query)
+	}
+	if opts.Sort != "" {
+		q.Set("sort", opts.Sort)
+	}
+	if opts.Cursor != "" {
+		q.Set("cursor", opts.Cursor)
+	}
+	if opts.Limit != 0 {
+		q.Set("limit", strconv.Itoa(opts.Limit))
+	}
+	var out model.Page[model.Task]
+	if err := c.do(ctx, http.MethodGet, "/api/v1/tasks", q, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// Search runs a full-text search; a zero limit uses the server default.
+func (c *Client) Search(ctx context.Context, q string, limit int) ([]model.SearchHit, error) {
+	v := url.Values{"q": {q}}
+	if limit != 0 {
+		v.Set("limit", strconv.Itoa(limit))
+	}
+	var out model.SearchResponse
+	if err := c.do(ctx, http.MethodGet, "/api/v1/search", v, nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Hits, nil
+}
+
+// Export returns a snapshot of the whole database.
+func (c *Client) Export(ctx context.Context) (*model.Snapshot, error) {
+	var out model.Snapshot
+	if err := c.do(ctx, http.MethodGet, "/api/v1/data/export", nil, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// Import loads a snapshot into an empty database.
+func (c *Client) Import(ctx context.Context, s *model.Snapshot) error {
+	return c.do(ctx, http.MethodPost, "/api/v1/data/import", nil, s, nil)
+}
+
+// Backup asks the server to write a database copy and returns its path on the server.
+func (c *Client) Backup(ctx context.Context) (string, error) {
+	var out struct {
+		Path string `json:"path"`
+	}
+	if err := c.do(ctx, http.MethodPost, "/api/v1/data/backup", nil, nil, &out); err != nil {
+		return "", err
+	}
+	return out.Path, nil
 }

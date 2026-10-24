@@ -221,6 +221,11 @@ type SearchHit struct {
 	Snippet string `json:"snippet"`
 }
 
+// SearchResponse is the body of GET /api/v1/search.
+type SearchResponse struct {
+	Hits []SearchHit `json:"hits"`
+}
+
 // SnapshotVersion is the only snapshot format version this build reads and writes.
 const SnapshotVersion = 1
 
