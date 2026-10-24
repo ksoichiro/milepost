@@ -101,6 +101,17 @@ type CreateCommentInput struct {
 	Body string `json:"body"`
 }
 
+// UpdateCommentInput is the request body for editing a comment.
+type UpdateCommentInput struct {
+	Body string `json:"body"`
+}
+
+// RelationInput is the request body for linking two tasks. Kind defaults to "related".
+type RelationInput struct {
+	Other string `json:"other"`
+	Kind  string `json:"kind,omitempty"`
+}
+
 // ListOptions controls task listing: search query, sort key, cursor pagination.
 type ListOptions struct {
 	Query  string

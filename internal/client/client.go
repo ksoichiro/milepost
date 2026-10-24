@@ -239,3 +239,127 @@ func replaceQuery(replaceWith string) url.Values {
 	}
 	return url.Values{"replace_with": {replaceWith}}
 }
+
+// --- tasks ---
+
+func (c *Client) CreateTask(ctx context.Context, prefix string, in model.CreateTaskInput) (*model.Task, error) {
+	var out model.Task
+	if err := c.do(ctx, http.MethodPost, "/api/v1/projects/"+url.PathEscape(prefix)+"/tasks", nil, in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *Client) GetTask(ctx context.Context, id string) (*model.TaskDetail, error) {
+	var out model.TaskDetail
+	if err := c.do(ctx, http.MethodGet, "/api/v1/tasks/"+url.PathEscape(id), nil, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *Client) UpdateTask(ctx context.Context, id string, in model.UpdateTaskInput) (*model.Task, error) {
+	var out model.Task
+	if err := c.do(ctx, http.MethodPatch, "/api/v1/tasks/"+url.PathEscape(id), nil, in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *Client) DeleteTask(ctx context.Context, id string) error {
+	return c.do(ctx, http.MethodDelete, "/api/v1/tasks/"+url.PathEscape(id), nil, nil, nil)
+}
+
+func (c *Client) MoveTask(ctx context.Context, id string, in model.MoveInput) (*model.Task, error) {
+	var out model.Task
+	if err := c.do(ctx, http.MethodPost, "/api/v1/tasks/"+url.PathEscape(id)+"/move", nil, in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// --- comments ---
+
+func (c *Client) ListComments(ctx context.Context, id string) ([]model.Comment, error) {
+	var out []model.Comment
+	if err := c.do(ctx, http.MethodGet, "/api/v1/tasks/"+url.PathEscape(id)+"/comments", nil, nil, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *Client) AddComment(ctx context.Context, id string, in model.CreateCommentInput) (*model.Comment, error) {
+	var out model.Comment
+	if err := c.do(ctx, http.MethodPost, "/api/v1/tasks/"+url.PathEscape(id)+"/comments", nil, in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *Client) UpdateComment(ctx context.Context, commentID, body string) (*model.Comment, error) {
+	var out model.Comment
+	in := model.UpdateCommentInput{Body: body}
+	if err := c.do(ctx, http.MethodPatch, "/api/v1/comments/"+url.PathEscape(commentID), nil, in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *Client) DeleteComment(ctx context.Context, commentID string) error {
+	return c.do(ctx, http.MethodDelete, "/api/v1/comments/"+url.PathEscape(commentID), nil, nil, nil)
+}
+
+// --- relations ---
+
+// LinkTasks links a and b; an empty kind means "related".
+func (c *Client) LinkTasks(ctx context.Context, a, b, kind string) error {
+	in := model.RelationInput{Other: b, Kind: kind}
+	return c.do(ctx, http.MethodPost, "/api/v1/tasks/"+url.PathEscape(a)+"/relations", nil, in, nil)
+}
+
+// UnlinkTasks removes the link between a and b; an empty kind means "related".
+func (c *Client) UnlinkTasks(ctx context.Context, a, b, kind string) error {
+	var q url.Values
+	if kind != "" {
+		q = url.Values{"kind": {kind}}
+	}
+	return c.do(ctx, http.MethodDelete, "/api/v1/tasks/"+url.PathEscape(a)+"/relations/"+url.PathEscape(b), q, nil, nil)
+}
+
+// --- milestones ---
+
+func (c *Client) ListMilestones(ctx context.Context, prefix string) ([]model.Milestone, error) {
+	var out []model.Milestone
+	if err := c.do(ctx, http.MethodGet, "/api/v1/projects/"+url.PathEscape(prefix)+"/milestones", nil, nil, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *Client) CreateMilestone(ctx context.Context, prefix string, in model.CreateMilestoneInput) (*model.Milestone, error) {
+	var out model.Milestone
+	if err := c.do(ctx, http.MethodPost, "/api/v1/projects/"+url.PathEscape(prefix)+"/milestones", nil, in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *Client) UpdateMilestone(ctx context.Context, id string, in model.UpdateMilestoneInput) (*model.Milestone, error) {
+	var out model.Milestone
+	if err := c.do(ctx, http.MethodPatch, "/api/v1/milestones/"+url.PathEscape(id), nil, in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *Client) DeleteMilestone(ctx context.Context, id string) error {
+	return c.do(ctx, http.MethodDelete, "/api/v1/milestones/"+url.PathEscape(id), nil, nil, nil)
+}
+
+func (c *Client) MoveMilestone(ctx context.Context, id string, in model.MoveInput) (*model.Milestone, error) {
+	var out model.Milestone
+	if err := c.do(ctx, http.MethodPost, "/api/v1/milestones/"+url.PathEscape(id)+"/move", nil, in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}

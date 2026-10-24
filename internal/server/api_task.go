@@ -1,0 +1,248 @@
+package server
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/fuda/internal/store"
+)
+
+type taskIDInput struct {
+	ID string `path:"id" doc:"Task display ID, e.g. MOD-12 (case-insensitive)"`
+}
+
+type createTaskInput struct {
+	Actor  string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Prefix string `path:"prefix" doc:"Project prefix (case-insensitive)"`
+	Body   model.CreateTaskInput
+}
+
+type updateTaskInput struct {
+	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
+	Body  model.UpdateTaskInput
+}
+
+type deleteTaskInput struct {
+	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
+}
+
+type moveTaskInput struct {
+	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
+	Body  model.MoveInput
+}
+
+type addCommentInput struct {
+	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
+	Body  model.CreateCommentInput
+}
+
+type updateCommentInput struct {
+	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	ID    string `path:"id" doc:"Comment ID"`
+	Body  model.UpdateCommentInput
+}
+
+type deleteCommentInput struct {
+	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	ID    string `path:"id" doc:"Comment ID"`
+}
+
+type linkInput struct {
+	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
+	Body  model.RelationInput
+}
+
+type unlinkInput struct {
+	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
+	Other string `path:"other" doc:"Other task display ID (case-insensitive)"`
+	Kind  string `query:"kind" doc:"Relation kind; defaults to related"`
+}
+
+type taskOutput struct{ Body *model.Task }
+type taskDetailOutput struct{ Body *model.TaskDetail }
+type commentOutput struct{ Body *model.Comment }
+type commentsOutput struct{ Body []model.Comment }
+
+// parseID maps a path display ID to the store type; a bad ID is a 422.
+func parseID(s string) (model.DisplayID, error) {
+	id, err := model.ParseDisplayID(s)
+	if err != nil {
+		return model.DisplayID{}, mapErr(fmt.Errorf("%w: %v", store.ErrInvalid, err))
+	}
+	return id, nil
+}
+
+func (s *server) registerTasks(api huma.API) {
+	tags := []string{"tasks"}
+	huma.Register(api, huma.Operation{OperationID: "create-task", Method: http.MethodPost,
+		Path: "/api/v1/projects/{prefix}/tasks", Summary: "Create a task", Tags: tags,
+		DefaultStatus: http.StatusCreated},
+		func(ctx context.Context, in *createTaskInput) (*taskOutput, error) {
+			t, err := s.st.CreateTask(ctx, actorFrom(in.Actor), upper(in.Prefix), in.Body)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &taskOutput{Body: t}, nil
+		})
+	huma.Register(api, huma.Operation{OperationID: "get-task", Method: http.MethodGet,
+		Path: "/api/v1/tasks/{id}", Summary: "Get a task with its relations, comments and activity", Tags: tags},
+		func(ctx context.Context, in *taskIDInput) (*taskDetailOutput, error) {
+			id, err := parseID(in.ID)
+			if err != nil {
+				return nil, err
+			}
+			d, err := s.st.GetTask(ctx, id)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &taskDetailOutput{Body: d}, nil
+		})
+	huma.Register(api, huma.Operation{OperationID: "update-task", Method: http.MethodPatch,
+		Path: "/api/v1/tasks/{id}", Summary: "Update a task", Tags: tags},
+		func(ctx context.Context, in *updateTaskInput) (*taskOutput, error) {
+			id, err := parseID(in.ID)
+			if err != nil {
+				return nil, err
+			}
+			t, err := s.st.UpdateTask(ctx, actorFrom(in.Actor), id, in.Body)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &taskOutput{Body: t}, nil
+		})
+	huma.Register(api, huma.Operation{OperationID: "delete-task", Method: http.MethodDelete,
+		Path: "/api/v1/tasks/{id}", Summary: "Delete a task", Tags: tags,
+		DefaultStatus: http.StatusNoContent},
+		func(ctx context.Context, in *deleteTaskInput) (*noContent, error) {
+			id, err := parseID(in.ID)
+			if err != nil {
+				return nil, err
+			}
+			if err := s.st.DeleteTask(ctx, actorFrom(in.Actor), id); err != nil {
+				return nil, mapErr(err)
+			}
+			return &noContent{}, nil
+		})
+	huma.Register(api, huma.Operation{OperationID: "move-task", Method: http.MethodPost,
+		Path: "/api/v1/tasks/{id}/move", Summary: "Reposition a task", Tags: tags},
+		func(ctx context.Context, in *moveTaskInput) (*taskOutput, error) {
+			id, err := parseID(in.ID)
+			if err != nil {
+				return nil, err
+			}
+			t, err := s.st.MoveTask(ctx, actorFrom(in.Actor), id, in.Body)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &taskOutput{Body: t}, nil
+		})
+	s.registerComments(api)
+	s.registerRelations(api)
+}
+
+func (s *server) registerComments(api huma.API) {
+	tags := []string{"comments"}
+	huma.Register(api, huma.Operation{OperationID: "list-comments", Method: http.MethodGet,
+		Path: "/api/v1/tasks/{id}/comments", Summary: "List comments", Tags: tags},
+		func(ctx context.Context, in *taskIDInput) (*commentsOutput, error) {
+			id, err := parseID(in.ID)
+			if err != nil {
+				return nil, err
+			}
+			cs, err := s.st.ListComments(ctx, id)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			if cs == nil {
+				cs = []model.Comment{}
+			}
+			return &commentsOutput{Body: cs}, nil
+		})
+	huma.Register(api, huma.Operation{OperationID: "add-comment", Method: http.MethodPost,
+		Path: "/api/v1/tasks/{id}/comments", Summary: "Add a comment", Tags: tags,
+		DefaultStatus: http.StatusCreated},
+		func(ctx context.Context, in *addCommentInput) (*commentOutput, error) {
+			id, err := parseID(in.ID)
+			if err != nil {
+				return nil, err
+			}
+			c, err := s.st.AddComment(ctx, actorFrom(in.Actor), id, in.Body)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &commentOutput{Body: c}, nil
+		})
+	huma.Register(api, huma.Operation{OperationID: "update-comment", Method: http.MethodPatch,
+		Path: "/api/v1/comments/{id}", Summary: "Edit a comment", Tags: tags},
+		func(ctx context.Context, in *updateCommentInput) (*commentOutput, error) {
+			c, err := s.st.UpdateComment(ctx, actorFrom(in.Actor), in.ID, in.Body.Body)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &commentOutput{Body: c}, nil
+		})
+	huma.Register(api, huma.Operation{OperationID: "delete-comment", Method: http.MethodDelete,
+		Path: "/api/v1/comments/{id}", Summary: "Delete a comment", Tags: tags,
+		DefaultStatus: http.StatusNoContent},
+		func(ctx context.Context, in *deleteCommentInput) (*noContent, error) {
+			if err := s.st.DeleteComment(ctx, actorFrom(in.Actor), in.ID); err != nil {
+				return nil, mapErr(err)
+			}
+			return &noContent{}, nil
+		})
+}
+
+func (s *server) registerRelations(api huma.API) {
+	tags := []string{"relations"}
+	huma.Register(api, huma.Operation{OperationID: "link-tasks", Method: http.MethodPost,
+		Path: "/api/v1/tasks/{id}/relations", Summary: "Link two tasks", Tags: tags,
+		DefaultStatus: http.StatusNoContent},
+		func(ctx context.Context, in *linkInput) (*noContent, error) {
+			a, err := parseID(in.ID)
+			if err != nil {
+				return nil, err
+			}
+			b, err := parseID(in.Body.Other)
+			if err != nil {
+				return nil, err
+			}
+			if err := s.st.LinkTasks(ctx, actorFrom(in.Actor), a, b, kindOrDefault(in.Body.Kind)); err != nil {
+				return nil, mapErr(err)
+			}
+			return &noContent{}, nil
+		})
+	huma.Register(api, huma.Operation{OperationID: "unlink-tasks", Method: http.MethodDelete,
+		Path: "/api/v1/tasks/{id}/relations/{other}", Summary: "Unlink two tasks", Tags: tags,
+		DefaultStatus: http.StatusNoContent},
+		func(ctx context.Context, in *unlinkInput) (*noContent, error) {
+			a, err := parseID(in.ID)
+			if err != nil {
+				return nil, err
+			}
+			b, err := parseID(in.Other)
+			if err != nil {
+				return nil, err
+			}
+			if err := s.st.UnlinkTasks(ctx, actorFrom(in.Actor), a, b, kindOrDefault(in.Kind)); err != nil {
+				return nil, mapErr(err)
+			}
+			return &noContent{}, nil
+		})
+}
+
+func kindOrDefault(k string) string {
+	if k == "" {
+		return "related"
+	}
+	return k
+}

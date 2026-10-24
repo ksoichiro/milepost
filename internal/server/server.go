@@ -51,6 +51,8 @@ func New(st *store.Store, opts Options) http.Handler {
 	s := &server{st: st}
 	s.registerData(api, opts.Version)
 	s.registerProjects(api)
+	s.registerTasks(api)
+	s.registerMilestones(api)
 
 	r.NotFound(notFoundHandler(opts.Static))
 	if opts.Static == nil {
