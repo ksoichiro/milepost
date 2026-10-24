@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -20,7 +21,7 @@ func newTestServer(t *testing.T) *httptest.Server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ts := httptest.NewServer(server.New(st, server.Options{Version: "test"}))
+	ts := httptest.NewServer(server.New(st, server.Options{Version: "test", BackupDir: t.TempDir()}))
 	t.Cleanup(func() {
 		ts.Close()
 		_ = st.Close()
@@ -205,5 +206,168 @@ func TestAPIErrorFormat(t *testing.T) {
 	}
 	if got := formatError(err); !strings.HasPrefix(got, "error: ") || !strings.Contains(got, "(HTTP 404)") {
 		t.Errorf("formatError = %q", got)
+	}
+}
+
+func TestCommentAddFromStdin(t *testing.T) {
+	srv := newTestServer(t)
+	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
+	mustRun(t, srv, "task", "create", "-p", "MOD", "one")
+
+	cmd := NewRootCmd()
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&out)
+	cmd.SetIn(strings.NewReader("from stdin\nsecond line\n"))
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	cmd.SetArgs([]string{"--url", srv.URL, "--actor", "test", "comment", "add", "MOD-1"})
+	if err := execute(cmd); err != nil {
+		t.Fatalf("comment add: %v", err)
+	}
+	if !strings.Contains(out.String(), "test") {
+		t.Errorf("add output = %q", out.String())
+	}
+	mustRun(t, srv, "comment", "add", "MOD-1", "-m", "inline")
+
+	list := mustRun(t, srv, "comment", "list", "MOD-1")
+	for _, want := range []string{"ACTOR", "from stdin", "inline"} {
+		if !strings.Contains(list, want) {
+			t.Errorf("list missing %q in:\n%s", want, list)
+		}
+	}
+	if strings.Contains(list, "second line") {
+		t.Errorf("list should show only the first line:\n%s", list)
+	}
+
+	file := filepath.Join(t.TempDir(), "c.md")
+	if err := os.WriteFile(file, []byte("from file"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mustRun(t, srv, "comment", "add", "MOD-1", "--file", file)
+
+	if _, err := runCLI(t, srv, "comment", "add", "MOD-1", "-m", "x", "--file", file); err == nil {
+		t.Error("-m with --file should fail")
+	}
+	empty := NewRootCmd()
+	empty.SetOut(&out)
+	empty.SetErr(&out)
+	empty.SetIn(strings.NewReader("  \n"))
+	empty.SetArgs([]string{"--url", srv.URL, "comment", "add", "MOD-1"})
+	if err := empty.Execute(); err == nil || !strings.Contains(err.Error(), "comment body is empty") {
+		t.Errorf("empty body err = %v", err)
+	}
+}
+
+func TestLinkAddAndShow(t *testing.T) {
+	srv := newTestServer(t)
+	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
+	mustRun(t, srv, "task", "create", "-p", "MOD", "one")
+	mustRun(t, srv, "task", "create", "-p", "MOD", "two")
+	mustRun(t, srv, "link", "add", "MOD-1", "MOD-2")
+	show := mustRun(t, srv, "task", "show", "MOD-1")
+	if !strings.Contains(show, "Related:") || !strings.Contains(show, "MOD-2") {
+		t.Errorf("show missing related:\n%s", show)
+	}
+	mustRun(t, srv, "link", "remove", "MOD-1", "MOD-2")
+	if show := mustRun(t, srv, "task", "show", "MOD-1"); strings.Contains(show, "Related:") {
+		t.Errorf("link not removed:\n%s", show)
+	}
+}
+
+func TestMilestoneCreateAndComplete(t *testing.T) {
+	srv := newTestServer(t)
+	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
+	mustRun(t, srv, "milestone", "create", "-p", "MOD", "v1", "--date", "2026-12-01", "--description", "first")
+	mustRun(t, srv, "milestone", "create", "-p", "MOD", "v2")
+
+	var ms []model.Milestone
+	if err := json.Unmarshal([]byte(mustRun(t, srv, "--json", "milestone", "list", "-p", "MOD")), &ms); err != nil || len(ms) != 2 {
+		t.Fatalf("json list = %v, %v", ms, err)
+	}
+	v1, v2 := ms[0].ID, ms[1].ID
+
+	list := mustRun(t, srv, "milestone", "list", "-p", "MOD")
+	for _, want := range []string{"NAME", "TARGET", "COMPLETED", "v1", "2026-12-01"} {
+		if !strings.Contains(list, want) {
+			t.Errorf("list missing %q in:\n%s", want, list)
+		}
+	}
+
+	mustRun(t, srv, "milestone", "update", v1, "--name", "v1.0")
+	mustRun(t, srv, "milestone", "update", v1, "--no-date")
+	if _, err := runCLI(t, srv, "milestone", "update", v1, "--date", "2026-01-01", "--no-date"); err == nil {
+		t.Error("--date with --no-date should fail")
+	}
+	if _, err := runCLI(t, srv, "milestone", "move", v2, "--top", "--bottom"); err == nil {
+		t.Error("two anchors should fail")
+	}
+	mustRun(t, srv, "milestone", "move", v2, "--top")
+
+	mustRun(t, srv, "milestone", "complete", v1)
+	ms = nil
+	if err := json.Unmarshal([]byte(mustRun(t, srv, "--json", "milestone", "list", "-p", "MOD")), &ms); err != nil {
+		t.Fatal(err)
+	}
+	if len(ms) != 2 || ms[0].ID != v2 {
+		t.Fatalf("order after move = %+v", ms)
+	}
+	for _, m := range ms {
+		if m.ID == v1 && (m.CompletedAt == nil || m.Name != "v1.0" || m.TargetDate != nil) {
+			t.Errorf("v1 = %+v", m)
+		}
+	}
+	mustRun(t, srv, "milestone", "complete", v1, "--reopen")
+	out := mustRun(t, srv, "--json", "milestone", "complete", v1)
+	if !strings.Contains(out, "completed_at") {
+		t.Errorf("json = %q", out)
+	}
+}
+
+func TestSearchFindsComment(t *testing.T) {
+	srv := newTestServer(t)
+	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
+	mustRun(t, srv, "task", "create", "-p", "MOD", "needle task")
+	mustRun(t, srv, "comment", "add", "MOD-1", "-m", "a zebrafish appears")
+	out := mustRun(t, srv, "search", "zebrafish", "-p", "MOD")
+	if !strings.Contains(out, "MOD-1") || !strings.Contains(out, "SNIPPET") {
+		t.Errorf("search output = %q", out)
+	}
+	if out := mustRun(t, srv, "search", "zebrafish", "-p", "OTHER", "--limit", "5"); strings.Contains(out, "MOD-1") {
+		t.Errorf("project filter ignored: %q", out)
+	}
+}
+
+func TestDataExportImportFiles(t *testing.T) {
+	src := newTestServer(t)
+	mustRun(t, src, "project", "create", "MOD", "--name", "Module")
+	mustRun(t, src, "task", "create", "-p", "MOD", "one")
+	file := filepath.Join(t.TempDir(), "snap.json")
+	mustRun(t, src, "data", "export", "--out", file)
+	raw, err := os.ReadFile(file)
+	if err != nil || !bytes.HasSuffix(raw, []byte("}\n")) || !bytes.Contains(raw, []byte("\n  \"")) {
+		t.Fatalf("export file = %q, %v", raw, err)
+	}
+	if _, err := runCLI(t, src, "data", "export", "--format", "md", "--out", file); err == nil || !strings.Contains(err.Error(), "Markdown") {
+		t.Errorf("format err = %v", err)
+	}
+	if out := mustRun(t, src, "data", "export", "--out", "-"); !strings.Contains(out, "\"projects\"") {
+		t.Errorf("stdout export = %q", out)
+	}
+
+	dst := newTestServer(t)
+	mustRun(t, dst, "data", "import", file)
+	if got, want := mustRun(t, dst, "project", "list"), mustRun(t, src, "project", "list"); got != want {
+		t.Errorf("project list = %q, want %q", got, want)
+	}
+	if _, err := runCLI(t, dst, "data", "import", filepath.Join(t.TempDir(), "missing.json")); err == nil {
+		t.Error("missing file should fail")
+	}
+	bad := filepath.Join(t.TempDir(), "bad.json")
+	_ = os.WriteFile(bad, []byte("nope"), 0o600)
+	if _, err := runCLI(t, dst, "data", "import", bad); err == nil {
+		t.Error("non-JSON file should fail")
+	}
+	if out := mustRun(t, dst, "data", "backup"); !strings.Contains(out, ".db") {
+		t.Errorf("backup output = %q", out)
 	}
 }
