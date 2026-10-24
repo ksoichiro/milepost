@@ -13,7 +13,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "lint": "eslint . && prettier --check .",
+    "lint": "tsc -b --noEmit && eslint . && prettier --check .",
     "format": "prettier --write .",
     "e2e": "playwright test",
     "openapi": "openapi-typescript openapi.json -o src/api/schema.d.ts"

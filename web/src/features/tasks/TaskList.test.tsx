@@ -44,6 +44,10 @@ function renderList(props: { selectedId?: string | null } = {}) {
       onEdit={vi.fn()}
       onPick={vi.fn()}
       onRename={vi.fn()}
+      creatingIn={null}
+      onAdd={vi.fn()}
+      onCreate={vi.fn()}
+      onCancelCreate={vi.fn()}
     />,
   );
   return { onSelect, onOpen };
