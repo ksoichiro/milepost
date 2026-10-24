@@ -72,7 +72,8 @@ export function groupTasks(
       field: { priority: key === noneKey ? null : key },
       tasks: orderWithinGroup(buckets.get(key) ?? []),
     }));
-    return groups.filter((group) => group.tasks.length > 0 || group.key === selectedKey);
+    const shown = groups.filter((group) => group.tasks.length > 0 || group.key === selectedKey);
+    return [...shown, ...strays(buckets, groups, (task) => task.priority ?? "", "priority")];
   }
 
   if (mode === "status") {
@@ -116,12 +117,13 @@ export function groupTasks(
 }
 
 // Tasks whose status or milestone is missing from the (possibly stale)
-// lookups still need a row, so they get a group of their own at the end.
+// lookups, or whose priority is outside P0 to P3, still need a row, so they
+// get a group of their own at the end.
 function strays(
   buckets: Map<string, Task[]>,
   known: Group[],
   nameOf: (task: Task) => string,
-  field: "status" | "milestone",
+  field: "status" | "milestone" | "priority",
 ): Group[] {
   const knownKeys = new Set(known.map((group) => group.key));
   return [...buckets.entries()]

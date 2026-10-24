@@ -163,3 +163,16 @@ test("flattenPreservesGroupOrder", () => {
 
   expect(flatten(groups).map((item) => item.id)).toEqual(["p0-a", "p0-b", "p3", "none"]);
 });
+
+test("unknownPriorityGetsATrailingGroup", () => {
+  const groups = groupTasks(
+    [task("p0", { priority: "P0" }), task("p9", { priority: "P9" }), task("none")],
+    "priority",
+    lookups,
+    closed,
+  );
+
+  expect(labels(groups)).toEqual(["P0", "No priority", "P9"]);
+  expect(fields(groups).at(-1)).toEqual({ priority: "P9" });
+  expect(ids(groups).at(-1)).toEqual(["p9"]);
+});

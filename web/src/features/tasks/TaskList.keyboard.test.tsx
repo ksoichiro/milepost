@@ -1,0 +1,186 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { expect, test, vi } from "vitest";
+import { renderApp } from "../../test/render";
+
+async function waitForRows() {
+  const list = await screen.findByRole("listbox", { name: "Tasks" });
+  await within(list).findAllByRole("option");
+}
+
+function row(displayId: string) {
+  const found = screen
+    .getAllByRole("option")
+    .find((candidate) => within(candidate).queryByText(displayId) !== null);
+  if (!found) throw new Error(`no row for ${displayId}`);
+  return found;
+}
+
+function selectedRow() {
+  const selected = screen
+    .getAllByRole("option")
+    .filter((candidate) => candidate.getAttribute("aria-selected") === "true");
+  return selected.map((candidate) => candidate.firstElementChild?.textContent);
+}
+
+test("jMovesAcrossGroups", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD");
+  await waitForRows();
+  expect(selectedRow()).toEqual([]);
+
+  // Priority groups: P0 holds MOD-1, P2 holds MOD-2, No priority holds MOD-3.
+  await user.keyboard("j");
+  expect(selectedRow()).toEqual(["MOD-1"]);
+  await user.keyboard("j");
+  expect(selectedRow()).toEqual(["MOD-2"]);
+  await user.keyboard("{ArrowDown}j");
+  expect(selectedRow()).toEqual(["MOD-3"]);
+  await user.keyboard("k");
+  expect(selectedRow()).toEqual(["MOD-2"]);
+  await user.keyboard("{ArrowUp}");
+  expect(selectedRow()).toEqual(["MOD-1"]);
+});
+
+test("enterNavigatesToTaskRoute", async () => {
+  const user = userEvent.setup();
+  const { router } = renderApp("/p/MOD?group=status");
+  await waitForRows();
+
+  // Status groups: Backlog holds MOD-3 first.
+  await user.keyboard("j{Enter}");
+
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/tasks/MOD-3"));
+  expect(router.state.location.search).toMatchObject({ group: "status" });
+  expect(await screen.findByRole("region", { name: "Task MOD-3" })).toBeInTheDocument();
+});
+
+test("enterOnAFocusedRowOpensItOnce", async () => {
+  const user = userEvent.setup();
+  const { router } = renderApp("/p/MOD");
+  await waitForRows();
+
+  await user.click(row("MOD-2"));
+  await user.keyboard("{Enter}");
+
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/tasks/MOD-2"));
+  // The row and the list scope both know Enter; only one navigation happens.
+  expect(router.history.length).toBe(2);
+});
+
+test("jWithTheDetailOpenSwitchesTheDetail", async () => {
+  const user = userEvent.setup();
+  const { router } = renderApp("/p/MOD/tasks/MOD-1");
+  await screen.findByRole("region", { name: "Task MOD-1" });
+  await waitFor(() => expect(selectedRow()).toEqual(["MOD-1"]));
+
+  await user.keyboard("j");
+
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/tasks/MOD-2"));
+  expect(selectedRow()).toEqual(["MOD-2"]);
+});
+
+test("selectionFollowsHistory", async () => {
+  const user = userEvent.setup();
+  const { router } = renderApp("/p/MOD/tasks/MOD-1");
+  await screen.findByRole("region", { name: "Task MOD-1" });
+  await waitForRows();
+
+  await user.click(row("MOD-3"));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/tasks/MOD-3"));
+  expect(selectedRow()).toEqual(["MOD-3"]);
+
+  router.history.back();
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/tasks/MOD-1"));
+  await waitFor(() => expect(selectedRow()).toEqual(["MOD-1"]));
+});
+
+test("escapeClosesTheDetailKeepingTheSearch", async () => {
+  const user = userEvent.setup();
+  const { router } = renderApp("/p/MOD/tasks/MOD-2?group=status");
+  await screen.findByRole("region", { name: "Task MOD-2" });
+  // The detail pane renders before the list's data; wait for the row.
+  await waitFor(() => expect(selectedRow()).toEqual(["MOD-2"]));
+
+  await user.keyboard("{Escape}");
+
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD"));
+  expect(router.state.location.search).toMatchObject({ group: "status" });
+  // The task that was open stays selected.
+  await waitFor(() => expect(selectedRow()).toEqual(["MOD-2"]));
+});
+
+test("gpThenGsChangesGroupParam", async () => {
+  const user = userEvent.setup();
+  const { router } = renderApp("/p/MOD?group=milestone");
+  await waitForRows();
+
+  await user.keyboard("gp");
+  await waitFor(() => expect(router.state.location.search).not.toHaveProperty("group"));
+  expect(screen.getByRole("button", { name: "Priority" })).toHaveAttribute("aria-pressed", "true");
+
+  await user.keyboard("gs");
+  await waitFor(() => expect(router.state.location.search).toMatchObject({ group: "status" }));
+
+  await user.keyboard("gm");
+  await waitFor(() => expect(router.state.location.search).toMatchObject({ group: "milestone" }));
+});
+
+test("hTogglesDone", async () => {
+  const user = userEvent.setup();
+  const { router } = renderApp("/p/MOD");
+  await waitForRows();
+  expect(screen.queryByText("MOD-4")).not.toBeInTheDocument();
+
+  await user.keyboard("h");
+  await waitFor(() => expect(router.state.location.search).toMatchObject({ done: true }));
+  expect(await screen.findByText("MOD-4")).toBeInTheDocument();
+
+  await user.keyboard("h");
+  await waitFor(() => expect(router.state.location.search).not.toHaveProperty("done"));
+});
+
+test("slashFocusesFilter", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD");
+  await waitForRows();
+  const filter = screen.getByRole("searchbox", { name: "Filter" });
+
+  await user.keyboard("/");
+  expect(filter).toHaveFocus();
+  // The slash itself is not typed into the field.
+  expect(filter).toHaveValue("");
+
+  // Inside the field keys are text, and Escape leaves it.
+  await user.keyboard("j");
+  expect(filter).toHaveValue("j");
+  expect(selectedRow()).toEqual([]);
+  await user.keyboard("{Escape}");
+  expect(filter).not.toHaveFocus();
+});
+
+test("yCopiesDisplayId", async () => {
+  const user = userEvent.setup();
+  const writeText = vi.spyOn(navigator.clipboard, "writeText");
+  renderApp("/p/MOD");
+  await waitForRows();
+
+  await user.keyboard("jjy");
+
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith("MOD-2"));
+  expect(await screen.findByText("Copied")).toBeInTheDocument();
+});
+
+test("questionMarkOpensTheShortcutOverlay", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD");
+  await waitForRows();
+
+  await user.keyboard("?");
+  const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
+  expect(within(dialog).getByText("Toggle “show finished”.")).toBeInTheDocument();
+  // List keys are off while the overlay is up, and its Escape only closes it.
+  await user.keyboard("j{Escape}");
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(selectedRow()).toEqual([]);
+});

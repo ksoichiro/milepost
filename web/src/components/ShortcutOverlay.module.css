@@ -1,0 +1,88 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: color-mix(in srgb, var(--fg) 30%, transparent);
+}
+
+.dialog {
+  position: fixed;
+  top: 10vh;
+  left: 50%;
+  z-index: 31;
+  width: min(640px, calc(100vw - 32px));
+  max-height: 80vh;
+  overflow-y: auto;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--fg);
+  transform: translateX(-50%);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.title {
+  margin: 0;
+  font-size: 16px;
+}
+
+.close {
+  display: inline-flex;
+  padding: 4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+
+.close:hover {
+  background: var(--bg-raised);
+  color: var(--fg);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table tr + tr {
+  border-top: 1px solid var(--border);
+}
+
+.keys {
+  padding: 6px 12px 6px 0;
+  font-weight: normal;
+  text-align: left;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.combo {
+  display: inline-flex;
+  gap: 2px;
+  margin-right: 6px;
+}
+
+.kbd {
+  min-width: 1.6em;
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-raised);
+  font: inherit;
+  font-size: 12px;
+  text-align: center;
+}
+
+.action {
+  padding: 6px 0;
+  color: var(--fg-muted);
+}

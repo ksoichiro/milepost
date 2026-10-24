@@ -49,6 +49,7 @@ export function TaskRow({ task, selected, focusable, onSelect, onOpen }: Props) 
       aria-selected={selected}
       tabIndex={focusable ? 0 : -1}
       className={styles.row}
+      data-task-id={task.id}
       data-finished={isFinished(task) || undefined}
       onClick={() => onSelect(task.id)}
       onDoubleClick={() => onOpen(task.id)}
