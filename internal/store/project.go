@@ -461,17 +461,20 @@ func applyRename(tx *sql.Tx, table, id, projectID, curName string, curDefault bo
 
 // deleteChecked deletes a row of table. The default row cannot be deleted.
 // Tasks referencing it (taskCol) move to replaceWith, which must be another
-// row of the same project (projectOf returns the project of a row ID, or
-// ErrNotFound); without replaceWith, referenced rows yield ErrConflict.
-func deleteChecked(tx *sql.Tx, table, taskCol, id, projectID, name string, isDefault bool, replaceWith *string, projectOf func(id string) (string, error)) error {
+// row of the same project (lookup returns the project and name of a row ID,
+// or ErrNotFound); without replaceWith, referenced rows yield ErrConflict.
+// Each moved task gets a field activity row (old name to new name) by actor
+// and a task.updated event, as if the task had been edited.
+func deleteChecked(tx *sql.Tx, actor, table, taskCol, field, id, projectID, name string, isDefault bool, replaceWith *string, lookup func(id string) (projectID, name string, err error)) error {
 	if isDefault {
 		return fmt.Errorf("%w: cannot delete the default %s", ErrConflict, name)
 	}
+	var replName string
 	if replaceWith != nil {
 		if *replaceWith == id {
 			return fmt.Errorf("%w: replace_with must differ from the deleted row", ErrInvalid)
 		}
-		pid, err := projectOf(*replaceWith)
+		pid, rn, err := lookup(*replaceWith)
 		if errors.Is(err, ErrNotFound) {
 			return fmt.Errorf("%w: replace_with %s does not exist", ErrInvalid, *replaceWith)
 		}
@@ -481,21 +484,55 @@ func deleteChecked(tx *sql.Tx, table, taskCol, id, projectID, name string, isDef
 		if pid != projectID {
 			return fmt.Errorf("%w: replace_with belongs to another project", ErrInvalid)
 		}
+		replName = rn
 	}
-	var n int
-	if err := tx.QueryRow(`SELECT COUNT(*) FROM tasks WHERE `+taskCol+` = ?`, id).Scan(&n); err != nil {
+	moved, err := tasksReferencing(tx, taskCol, id)
+	if err != nil {
 		return err
 	}
-	if n > 0 {
+	if len(moved) > 0 {
 		if replaceWith == nil {
-			return fmt.Errorf("%w: %s is used by %d task(s), pass replace_with", ErrConflict, name, n)
+			return fmt.Errorf("%w: %s is used by %d task(s), pass replace_with", ErrConflict, name, len(moved))
+		}
+		for _, t := range moved {
+			if err := appendActivity(tx, t.id, actor, field, &name, &replName); err != nil {
+				return err
+			}
+			if err := appendEvent(tx, "task.updated", projectID, &t.id,
+				map[string]any{"display_id": t.displayID, "fields": []string{field}}); err != nil {
+				return err
+			}
 		}
 		if _, err := tx.Exec(`UPDATE tasks SET `+taskCol+` = ?, updated_at = ? WHERE `+taskCol+` = ?`, *replaceWith, nowString(), id); err != nil {
 			return err
 		}
 	}
-	_, err := tx.Exec(`DELETE FROM `+table+` WHERE id = ?`, id)
+	_, err = tx.Exec(`DELETE FROM `+table+` WHERE id = ?`, id)
 	return err
+}
+
+type taskRef struct{ id, displayID string }
+
+// tasksReferencing lists the tasks whose taskCol equals id.
+func tasksReferencing(tx *sql.Tx, taskCol, id string) ([]taskRef, error) {
+	rows, err := tx.Query(`SELECT t.id, p.prefix, t.number FROM tasks t JOIN projects p ON p.id = t.project_id
+		WHERE t.`+taskCol+` = ? ORDER BY t.number`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []taskRef
+	for rows.Next() {
+		var r taskRef
+		var prefix string
+		var number int64
+		if err := rows.Scan(&r.id, &prefix, &number); err != nil {
+			return nil, err
+		}
+		r.displayID = model.DisplayID{Prefix: prefix, Number: number}.String()
+		out = append(out, r)
+	}
+	return out, rows.Err()
 }
 
 // ensureNameFree returns ErrConflict when another row of table in the project
@@ -586,13 +623,13 @@ func (s *Store) DeleteTaskType(ctx context.Context, actor, id string, replaceWit
 		if err != nil {
 			return err
 		}
-		return deleteChecked(tx, "task_types", "type_id", id, t.ProjectID, t.Name, t.IsDefault, replaceWith,
-			func(rid string) (string, error) {
+		return deleteChecked(tx, actor, "task_types", "type_id", "type", id, t.ProjectID, t.Name, t.IsDefault, replaceWith,
+			func(rid string) (string, string, error) {
 				r, err := typeByID(tx, rid)
 				if err != nil {
-					return "", err
+					return "", "", err
 				}
-				return r.ProjectID, nil
+				return r.ProjectID, r.Name, nil
 			})
 	})
 }
@@ -696,13 +733,13 @@ func (s *Store) DeleteStatus(ctx context.Context, actor, id string, replaceWith 
 		if err := ensureCategoryRemains(tx, st); err != nil {
 			return err
 		}
-		err = deleteChecked(tx, "statuses", "status_id", id, st.ProjectID, st.Name, st.IsDefault, replaceWith,
-			func(rid string) (string, error) {
+		err = deleteChecked(tx, actor, "statuses", "status_id", "status", id, st.ProjectID, st.Name, st.IsDefault, replaceWith,
+			func(rid string) (string, string, error) {
 				r, err := statusByID(tx, rid)
 				if err != nil {
-					return "", err
+					return "", "", err
 				}
-				return r.ProjectID, nil
+				return r.ProjectID, r.Name, nil
 			})
 		if err != nil || replaceWith == nil {
 			return err

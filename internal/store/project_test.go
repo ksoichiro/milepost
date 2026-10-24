@@ -471,3 +471,81 @@ func TestUpdateStatusCategoryChangeRecomputesCompletedAt(t *testing.T) {
 		t.Error("completed_at is set, want NULL after the status became todo")
 	}
 }
+
+// reassignEvents returns the task.updated payloads written for the given tasks,
+// keyed by task ID.
+func reassignEvents(t *testing.T, s *Store, taskIDs ...string) map[string][]string {
+	t.Helper()
+	out := map[string][]string{}
+	for _, id := range taskIDs {
+		rows, err := s.DB().Query(`SELECT payload FROM events WHERE type = 'task.updated' AND task_id = ? ORDER BY id`, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for rows.Next() {
+			var p string
+			if err := rows.Scan(&p); err != nil {
+				t.Fatal(err)
+			}
+			out[id] = append(out[id], p)
+		}
+		if err := rows.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return out
+}
+
+func TestDeleteStatusReassignRecordsActivity(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	todo := statusByName(t, s, "MOD", "Todo")
+	backlog := statusByName(t, s, "MOD", "Backlog")
+	a := mustTask(t, s, "MOD", model.CreateTaskInput{Title: "a", Status: ptr("Todo")})
+	b := mustTask(t, s, "MOD", model.CreateTaskInput{Title: "b", Status: ptr("Todo")})
+	untouched := mustTask(t, s, "MOD", model.CreateTaskInput{Title: "c"})
+	if err := s.DeleteStatus(t.Context(), "agent-x", todo.ID, &backlog.ID); err != nil {
+		t.Fatalf("DeleteStatus: %v", err)
+	}
+	for _, task := range []*model.Task{a, b} {
+		acts := activityRows(t, s, task.DisplayID)
+		last := acts[len(acts)-1]
+		if last.Field != "status" || last.Actor != "agent-x" || strVal(last.OldValue) != "Todo" || strVal(last.NewValue) != "Backlog" {
+			t.Errorf("%s activity = %+v, want status Todo -> Backlog by agent-x", task.DisplayID, last)
+		}
+	}
+	if acts := activityRows(t, s, untouched.DisplayID); len(acts) != 1 {
+		t.Errorf("untouched task activity = %+v, want only created", acts)
+	}
+	got := reassignEvents(t, s, a.ID, b.ID, untouched.ID)
+	for _, task := range []*model.Task{a, b} {
+		want := `{"display_id":"` + task.DisplayID + `","fields":["status"]}`
+		if len(got[task.ID]) != 1 || got[task.ID][0] != want {
+			t.Errorf("%s task.updated = %v, want [%s]", task.DisplayID, got[task.ID], want)
+		}
+	}
+	if len(got[untouched.ID]) != 0 {
+		t.Errorf("untouched task events = %v, want none", got[untouched.ID])
+	}
+}
+
+func TestDeleteTaskTypeReassignRecordsActivity(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	step := typeByName(t, s, "MOD", "Step")
+	feature := typeByName(t, s, "MOD", "Feature")
+	a := mustTask(t, s, "MOD", model.CreateTaskInput{Title: "a", Type: ptr("Step")})
+	if err := s.DeleteTaskType(t.Context(), "agent-x", step.ID, &feature.ID); err != nil {
+		t.Fatalf("DeleteTaskType: %v", err)
+	}
+	acts := activityRows(t, s, a.DisplayID)
+	last := acts[len(acts)-1]
+	if last.Field != "type" || last.Actor != "agent-x" || strVal(last.OldValue) != "Step" || strVal(last.NewValue) != "Feature" {
+		t.Errorf("activity = %+v, want type Step -> Feature by agent-x", last)
+	}
+	got := reassignEvents(t, s, a.ID)
+	want := `{"display_id":"MOD-1","fields":["type"]}`
+	if len(got[a.ID]) != 1 || got[a.ID][0] != want {
+		t.Errorf("task.updated = %v, want [%s]", got[a.ID], want)
+	}
+}
