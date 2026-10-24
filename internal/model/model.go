@@ -250,6 +250,17 @@ type SearchHit struct {
 	Snippet string `json:"snippet"`
 }
 
+// PlainSearchHits returns copies of hits with the snippet markers removed,
+// for MCP and CLI output. Only the HTTP API keeps them, for the web UI.
+func PlainSearchHits(hits []SearchHit) []SearchHit {
+	out := make([]SearchHit, len(hits))
+	for i, h := range hits {
+		h.Snippet = StripSnippetMarkers(h.Snippet)
+		out[i] = h
+	}
+	return out
+}
+
 // SearchResponse is the body of GET /api/v1/search.
 type SearchResponse struct {
 	Hits []SearchHit `json:"hits"`

@@ -414,4 +414,12 @@ func TestSearchOutputHasNoControlCharacters(t *testing.T) {
 	if !strings.Contains(out, "zebrafish") || strings.ContainsAny(out, "\x02\x03") {
 		t.Errorf("search output = %q", out)
 	}
+
+	var hits []model.SearchHit
+	if err := json.Unmarshal([]byte(mustRun(t, srv, "--json", "search", "zebrafish")), &hits); err != nil || len(hits) != 1 {
+		t.Fatalf("--json hits = %v, err = %v", hits, err)
+	}
+	if s := hits[0].Snippet; !strings.Contains(s, "zebrafish") || strings.ContainsAny(s, "\x02\x03") {
+		t.Errorf("--json snippet = %q", s)
+	}
 }
