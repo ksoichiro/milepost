@@ -60,17 +60,7 @@ func New(st *store.Store, opts Options) http.Handler {
 	// it in process; root wraps it, plus the /mcp mount, in logging and auth.
 	r := chi.NewRouter()
 
-	cfg := huma.DefaultConfig("fuda", opts.Version)
-	cfg.OpenAPIPath = "/api/openapi" // Huma appends .json/.yaml
-	cfg.DocsPath = "/api/docs"
-	api := humachi.New(r, cfg)
-
-	s := &server{st: st, backupDir: opts.BackupDir}
-	s.registerData(api, opts.Version)
-	s.registerProjects(api)
-	s.registerTasks(api)
-	s.registerMilestones(api)
-	s.registerList(api)
+	registerAPI(r, st, opts)
 
 	defaultActor := opts.MCPActor
 	if defaultActor == "" {
@@ -107,6 +97,23 @@ func New(st *store.Store, opts Options) http.Handler {
 		})
 	}
 	return root
+}
+
+// registerAPI mounts every Huma operation on r. It is shared with OpenAPIJSON,
+// which passes a nil store, so registration must never touch the store.
+func registerAPI(r chi.Router, st *store.Store, opts Options) huma.API {
+	cfg := huma.DefaultConfig("fuda", opts.Version)
+	cfg.OpenAPIPath = "/api/openapi" // Huma appends .json/.yaml
+	cfg.DocsPath = "/api/docs"
+	api := humachi.New(r, cfg)
+
+	s := &server{st: st, backupDir: opts.BackupDir}
+	s.registerData(api, opts.Version)
+	s.registerProjects(api)
+	s.registerTasks(api)
+	s.registerMilestones(api)
+	s.registerList(api)
+	return api
 }
 
 // actorFrom returns the actor named by the X-Fuda-Actor header value.
