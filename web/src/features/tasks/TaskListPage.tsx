@@ -225,25 +225,27 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
     }
   }
 
+  // "global" keeps the list keys alive under the detail pane's scope, which is
+  // pushed above this one; a popover or dialog suppresses them by focus.
   useShortcuts([
-    { keys: "c", when: "list", handler: () => startCreate() },
-    { keys: "p", when: "list", handler: () => startEdit("priority") },
-    { keys: "s", when: "list", handler: () => startEdit("status") },
-    { keys: "t", when: "list", handler: () => startEdit("type") },
-    { keys: "m", when: "list", handler: () => startEdit("milestone") },
-    { keys: "e", when: "list", handler: () => startEdit("title") },
-    { keys: "alt+arrowup", when: "list", handler: () => moveSelected("up") },
-    { keys: "alt+arrowdown", when: "list", handler: () => moveSelected("down") },
-    { keys: "alt+shift+arrowup", when: "list", handler: () => moveSelected("top") },
-    { keys: "alt+shift+arrowdown", when: "list", handler: () => moveSelected("bottom") },
-    { keys: "j", when: "list", handler: () => moveTo(selection.next()) },
-    { keys: "arrowdown", when: "list", handler: () => moveTo(selection.next()) },
-    { keys: "k", when: "list", handler: () => moveTo(selection.prev()) },
-    { keys: "arrowup", when: "list", handler: () => moveTo(selection.prev()) },
-    { keys: "enter", when: "list", handler: () => open(selectedId) },
+    { keys: "c", when: "global", handler: () => startCreate() },
+    { keys: "p", when: "global", handler: () => startEdit("priority") },
+    { keys: "s", when: "global", handler: () => startEdit("status") },
+    { keys: "t", when: "global", handler: () => startEdit("type") },
+    { keys: "m", when: "global", handler: () => startEdit("milestone") },
+    { keys: "e", when: "global", handler: () => startEdit("title") },
+    { keys: "alt+arrowup", when: "global", handler: () => moveSelected("up") },
+    { keys: "alt+arrowdown", when: "global", handler: () => moveSelected("down") },
+    { keys: "alt+shift+arrowup", when: "global", handler: () => moveSelected("top") },
+    { keys: "alt+shift+arrowdown", when: "global", handler: () => moveSelected("bottom") },
+    { keys: "j", when: "global", handler: () => moveTo(selection.next()) },
+    { keys: "arrowdown", when: "global", handler: () => moveTo(selection.next()) },
+    { keys: "k", when: "global", handler: () => moveTo(selection.prev()) },
+    { keys: "arrowup", when: "global", handler: () => moveTo(selection.prev()) },
+    { keys: "enter", when: "global", handler: () => open(selectedId) },
     {
       keys: "escape",
-      when: "list",
+      when: "global",
       handler: () => {
         if (detailOpen) {
           void navigate({ to: "/p/$prefix", params: { prefix }, search: true });
@@ -257,24 +259,24 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
     },
     {
       keys: "/",
-      when: "list",
+      when: "global",
       handler: () => {
         document.querySelector<HTMLElement>('[data-shortcut="filter"]')?.focus();
       },
     },
     {
       keys: "h",
-      when: "list",
+      when: "global",
       handler: () => {
         if (!doneDisabled) onSearchChange({ done: !done });
       },
     },
-    { keys: "g p", when: "list", handler: () => onSearchChange({ group: "priority" }) },
-    { keys: "g s", when: "list", handler: () => onSearchChange({ group: "status" }) },
-    { keys: "g m", when: "list", handler: () => onSearchChange({ group: "milestone" }) },
+    { keys: "g p", when: "global", handler: () => onSearchChange({ group: "priority" }) },
+    { keys: "g s", when: "global", handler: () => onSearchChange({ group: "status" }) },
+    { keys: "g m", when: "global", handler: () => onSearchChange({ group: "milestone" }) },
     {
       keys: "y",
-      when: "list",
+      when: "global",
       handler: () => {
         if (selectedTask) void copyText(selectedTask.display_id);
       },

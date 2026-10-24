@@ -127,11 +127,51 @@ export const tasks: Schemas["Task"][] = [
   }),
 ];
 
+export const comments: Schemas["Comment"][] = [
+  {
+    id: "01CMT1",
+    task_id: "01TASKMOD1",
+    body: "Started on the **ore** config.",
+    actor: "claude-code",
+    created_at: "2026-10-24T10:00:00.000000000Z",
+    updated_at: "2026-10-24T10:00:00.000000000Z",
+  },
+];
+
+export const activity: Schemas["Activity"][] = [
+  {
+    id: "01ACT1",
+    task_id: "01TASKMOD1",
+    actor: "owner",
+    at: "2026-10-24T09:30:00.000000000Z",
+    field: "status",
+    old_value: "Todo",
+    new_value: "In Progress",
+  },
+  {
+    id: "01ACT2",
+    task_id: "01TASKMOD1",
+    actor: "owner",
+    at: "2026-10-24T10:30:00.000000000Z",
+    field: "milestone",
+    old_value: null,
+    new_value: "0.2.0",
+  },
+];
+
+// Undirected links between two display IDs.
+export const relations: { a: string; b: string; kind: string }[] = [];
+
 // Writes change the arrays above in place; each test starts from this copy.
 const pristineTasks = structuredClone(tasks);
+const pristineComments = structuredClone(comments);
+const pristineActivity = structuredClone(activity);
 
 export function resetFixtures(): void {
   tasks.splice(0, tasks.length, ...structuredClone(pristineTasks));
+  comments.splice(0, comments.length, ...structuredClone(pristineComments));
+  activity.splice(0, activity.length, ...structuredClone(pristineActivity));
+  relations.length = 0;
   writes.length = 0;
   hold = null;
 }
@@ -218,6 +258,16 @@ function applyPatch(target: Schemas["Task"], patch: Patch): string | null {
   if (patch.clear_milestone) {
     target.milestone_id = null;
     target.milestone_name = null;
+  }
+  if (patch.parent !== undefined) {
+    const parent = findTask(patch.parent);
+    if (!parent) return `unknown parent ${patch.parent}`;
+    target.parent_id = parent.id;
+    target.parent_display_id = parent.display_id;
+  }
+  if (patch.clear_parent) {
+    target.parent_id = null;
+    target.parent_display_id = null;
   }
   target.updated_at = new Date().toISOString();
   return null;
@@ -311,6 +361,24 @@ function createTask(prefix: string, input: CreateInput): Schemas["Task"] | strin
   return created;
 }
 
+function detailOf(target: Schemas["Task"]): Schemas["TaskDetail"] {
+  const parent = tasks.find((candidate) => candidate.id === target.parent_id);
+  const related = relations.flatMap(({ a, b, kind }) => {
+    const other = a === target.display_id ? b : b === target.display_id ? a : null;
+    const found = other === null ? undefined : findTask(other);
+    return found ? [{ display_id: found.display_id, title: found.title, kind }] : [];
+  });
+  return {
+    ...target,
+    // The API sends a zero-value task when there is no parent.
+    parent: parent ?? { ...target, id: "", display_id: "" },
+    children: tasks.filter((candidate) => candidate.parent_id === target.id),
+    related,
+    comments: comments.filter((comment) => comment.task_id === target.id),
+    activity: activity.filter((entry) => entry.task_id === target.id),
+  };
+}
+
 export const handlers = [
   http.get("*/api/v1/projects", () => HttpResponse.json(projects)),
   http.get("*/api/v1/projects/:prefix/statuses", ({ params }) =>
@@ -346,6 +414,70 @@ export const handlers = [
     if (!target) return notFound("task not found");
     const problem = applyMove(target, body);
     return problem === null ? HttpResponse.json(target) : invalid(problem);
+  }),
+  http.get("*/api/v1/tasks/:id", ({ params }) => {
+    const target = findTask(params.id);
+    return target ? HttpResponse.json(detailOf(target)) : notFound("task not found");
+  }),
+  http.post("*/api/v1/tasks/:id/comments", async ({ params, request }) => {
+    const body = (await request.json()) as Schemas["CreateCommentInput"];
+    writes.push({ method: "POST", id: `${String(params.id)}/comments`, body });
+    const target = findTask(params.id);
+    if (!target) return notFound("task not found");
+    const at = new Date().toISOString();
+    const created = {
+      id: `01CMT${comments.length + 1}`,
+      task_id: target.id,
+      body: body.body,
+      actor: "owner",
+      created_at: at,
+      updated_at: at,
+    };
+    comments.push(created);
+    return HttpResponse.json(created);
+  }),
+  http.post("*/api/v1/tasks/:id/relations", async ({ params, request }) => {
+    const body = (await request.json()) as Schemas["RelationInput"];
+    writes.push({ method: "POST", id: `${String(params.id)}/relations`, body });
+    const target = findTask(params.id);
+    const other = findTask(body.other);
+    if (!target || !other) return notFound("task not found");
+    relations.push({ a: target.display_id, b: other.display_id, kind: body.kind ?? "related" });
+    return HttpResponse.json({});
+  }),
+  http.delete("*/api/v1/tasks/:id/relations/:other", ({ params }) => {
+    writes.push({
+      method: "DELETE",
+      id: `${String(params.id)}/relations/${String(params.other)}`,
+      body: null,
+    });
+    const target = findTask(params.id);
+    const other = findTask(params.other);
+    if (!target || !other) return notFound("task not found");
+    const index = relations.findIndex(
+      (link) =>
+        (link.a === target.display_id && link.b === other.display_id) ||
+        (link.b === target.display_id && link.a === other.display_id),
+    );
+    if (index !== -1) relations.splice(index, 1);
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.get("*/api/v1/search", ({ request }) => {
+    const q = new URL(request.url).searchParams.get("q") ?? "";
+    const scope = /(?:^|\s)project:(\S+)/.exec(q)?.[1]?.toUpperCase();
+    const text = q
+      .replace(/(?:^|\s)project:\S+/g, "")
+      .trim()
+      .toLowerCase();
+    const hits = tasks
+      .filter(
+        (candidate) =>
+          (scope === undefined || candidate.prefix === scope) &&
+          (candidate.title.toLowerCase().includes(text) ||
+            candidate.display_id.toLowerCase().includes(text)),
+      )
+      .map((candidate) => ({ task: candidate, snippet: candidate.title }));
+    return HttpResponse.json({ hits });
   }),
   http.get("*/api/v1/tasks", ({ request }) => {
     const q = new URL(request.url).searchParams.get("q") ?? "";

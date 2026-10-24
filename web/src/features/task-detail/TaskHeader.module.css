@@ -1,0 +1,82 @@
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.id {
+  color: var(--fg-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.action,
+.close,
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.action:hover,
+.close:hover,
+.back:hover {
+  background: var(--bg-raised);
+  color: var(--fg);
+}
+
+/* On a phone the detail is a page of its own, so it offers a way back
+   instead of a close. */
+.back {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .back {
+    display: inline-flex;
+  }
+
+  .close {
+    display: none;
+  }
+}
+
+.title {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 2px 4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.title:hover {
+  border-color: var(--border);
+}
+
+.title:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}

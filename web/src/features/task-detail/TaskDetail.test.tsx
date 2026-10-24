@@ -1,0 +1,261 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { expect, test, vi } from "vitest";
+import { setPreferences } from "../../lib/preferences";
+import { tasks, writes } from "../../test/handlers";
+import { renderApp } from "../../test/render";
+
+async function openDetail(route = "/p/MOD/tasks/MOD-1") {
+  const app = renderApp(route);
+  const detail = await screen.findByRole("region", { name: /^Task [A-Z]+-\d+$/ });
+  // The pane shows the title once the task has loaded.
+  await within(detail).findByRole("textbox", { name: "Task title" });
+  return { ...app, detail };
+}
+
+// The list rows are options too, so the picker's own are looked up inside it.
+function pickerOption(name: RegExp) {
+  return within(screen.getByRole("listbox", { name: "Results" })).findByRole("option", { name });
+}
+
+test("copyIdWritesDisplayId", async () => {
+  const user = userEvent.setup();
+  const writeText = vi.spyOn(navigator.clipboard, "writeText");
+  await openDetail();
+
+  await user.keyboard("y");
+
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith("MOD-1"));
+  expect(await screen.findByText("Copied")).toBeInTheDocument();
+});
+
+test("copyLaunchTextUsesTemplate", async () => {
+  const user = userEvent.setup();
+  const writeText = vi.spyOn(navigator.clipboard, "writeText");
+  setPreferences({ launchTemplate: "Do {id}: {title} at {url}" });
+  await openDetail();
+
+  await user.keyboard("{Shift>}y{/Shift}");
+
+  await waitFor(() =>
+    expect(writeText).toHaveBeenCalledWith(
+      `Do MOD-1: Add the ore generation config at ${location.origin}/p/MOD/tasks/MOD-1`,
+    ),
+  );
+});
+
+test("headerButtonsCopyToo", async () => {
+  const user = userEvent.setup();
+  const writeText = vi.spyOn(navigator.clipboard, "writeText");
+  const { detail } = await openDetail();
+
+  await user.click(within(detail).getByRole("button", { name: "Copy ID" }));
+  await user.click(within(detail).getByRole("button", { name: "Copy launch text" }));
+
+  await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2));
+  expect(writeText).toHaveBeenNthCalledWith(1, "MOD-1");
+  expect(writeText).toHaveBeenNthCalledWith(2, "MOD-1 をやって");
+});
+
+test("escapeClosesToListKeepingSearch", async () => {
+  const user = userEvent.setup();
+  const { router } = await openDetail("/p/MOD/tasks/MOD-1?group=status");
+
+  await user.keyboard("{Escape}");
+
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD"));
+  expect(router.state.location.search).toMatchObject({ group: "status" });
+  expect(screen.queryByRole("region", { name: /^Task [A-Z]+-\d+$/ })).toBeNull();
+});
+
+test("closeButtonClosesToListKeepingSearch", async () => {
+  const user = userEvent.setup();
+  const { router, detail } = await openDetail("/p/MOD/tasks/MOD-1?group=status");
+
+  await user.click(within(detail).getByRole("button", { name: "Close" }));
+
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD"));
+  expect(router.state.location.search).toMatchObject({ group: "status" });
+});
+
+test("jMovesTheDetailToTheNextTask", async () => {
+  const user = userEvent.setup();
+  const { router } = await openDetail();
+
+  await user.keyboard("j");
+
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/tasks/MOD-2"));
+});
+
+test("cmdEnterPostsComment", async () => {
+  const user = userEvent.setup();
+  const { detail } = await openDetail();
+  const box = within(detail).getByRole("textbox", { name: "Comment" });
+
+  await user.type(box, "Looks good");
+  await user.keyboard("{Control>}{Enter}{/Control}");
+
+  await waitFor(() =>
+    expect(writes).toContainEqual({
+      method: "POST",
+      id: "MOD-1/comments",
+      body: { body: "Looks good" },
+    }),
+  );
+  await waitFor(() => expect(box).toHaveValue(""));
+  expect(await within(detail).findByText("Looks good")).toBeInTheDocument();
+});
+
+test("childClickNavigates", async () => {
+  const user = userEvent.setup();
+  const second = tasks[1];
+  const first = tasks[0];
+  if (!first || !second) throw new Error("no fixtures");
+  second.parent_id = first.id;
+  second.parent_display_id = first.display_id;
+  const { router, detail } = await openDetail();
+
+  const children = within(within(detail).getByRole("region", { name: "Children" }));
+  await user.click(await children.findByRole("button", { name: /Fix the crafting recipe/ }));
+
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/tasks/MOD-2"));
+});
+
+test("addChildCreatesUnderThisTaskAndOpensIt", async () => {
+  const user = userEvent.setup();
+  const { router, detail } = await openDetail();
+
+  await user.click(within(detail).getByRole("button", { name: "Add child" }));
+  await user.type(screen.getByRole("textbox", { name: "New task in Children" }), "Sub task{Enter}");
+
+  await waitFor(() =>
+    expect(writes).toContainEqual({
+      method: "POST",
+      id: "MOD",
+      body: { title: "Sub task", parent: "MOD-1" },
+    }),
+  );
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/tasks/MOD-5"));
+});
+
+test("bodyEditIsSavedAfterTheDebounce", async () => {
+  const user = userEvent.setup();
+  const { detail } = await openDetail();
+
+  const body = within(detail).getByRole("textbox", { name: "Body" });
+  await user.clear(body);
+  await user.type(body, "Rewritten");
+  expect(writes).toEqual([]);
+
+  await waitFor(
+    () => expect(writes).toEqual([{ method: "PATCH", id: "MOD-1", body: { body: "Rewritten" } }]),
+    {
+      timeout: 3000,
+    },
+  );
+  expect(await within(detail).findByText("Saved")).toBeInTheDocument();
+});
+
+test("emptyingTheBodySendsClearBody", async () => {
+  const user = userEvent.setup();
+  const { detail } = await openDetail();
+
+  await user.clear(within(detail).getByRole("textbox", { name: "Body" }));
+
+  await waitFor(
+    () => expect(writes).toEqual([{ method: "PATCH", id: "MOD-1", body: { clear_body: true } }]),
+    {
+      timeout: 3000,
+    },
+  );
+});
+
+test("closingFlushesAPendingBodyEdit", async () => {
+  const user = userEvent.setup();
+  const { detail } = await openDetail();
+  await user.type(within(detail).getByRole("textbox", { name: "Body" }), " more");
+
+  await user.click(within(detail).getByRole("button", { name: "Close" }));
+
+  // Well inside the 800 ms debounce: the unmount sent it.
+  await waitFor(() => expect(writes).toHaveLength(1), { timeout: 500 });
+  expect(writes[0]).toMatchObject({ method: "PATCH", id: "MOD-1" });
+});
+
+test("titleEditIsSavedAndEmptyTitleIsNot", async () => {
+  const user = userEvent.setup();
+  const { detail } = await openDetail();
+  const title = within(detail).getByRole("textbox", { name: "Task title" });
+
+  await user.clear(title);
+  await user.tab();
+  expect(title).toHaveValue("Add the ore generation config");
+  expect(writes).toEqual([]);
+
+  await user.clear(title);
+  await user.type(title, "Better title");
+  await user.tab();
+
+  await waitFor(() =>
+    expect(writes).toEqual([{ method: "PATCH", id: "MOD-1", body: { title: "Better title" } }]),
+  );
+});
+
+test("statusSelectorPatchesStatus", async () => {
+  const user = userEvent.setup();
+  const { detail } = await openDetail();
+
+  await user.click(within(detail).getByRole("button", { name: "Status: In Progress" }));
+  await user.click(await screen.findByRole("option", { name: "Done" }));
+
+  await waitFor(() =>
+    expect(writes).toEqual([{ method: "PATCH", id: "MOD-1", body: { status: "Done" } }]),
+  );
+});
+
+test("parentPickerSetsAndClearsParent", async () => {
+  const user = userEvent.setup();
+  const { detail } = await openDetail("/p/MOD/tasks/MOD-2");
+
+  await user.click(within(detail).getByRole("button", { name: "Parent: none" }));
+  await user.type(screen.getByRole("combobox", { name: "Search tasks" }), "ore");
+  await user.click(await pickerOption(/MOD-1.*ore generation/));
+
+  await waitFor(() =>
+    expect(writes).toEqual([{ method: "PATCH", id: "MOD-2", body: { parent: "MOD-1" } }]),
+  );
+
+  await user.click(await within(detail).findByRole("button", { name: "Parent: MOD-1" }));
+  await user.click(screen.getByRole("button", { name: "None" }));
+
+  await waitFor(() =>
+    expect(writes[1]).toEqual({ method: "PATCH", id: "MOD-2", body: { clear_parent: true } }),
+  );
+});
+
+test("relatedCanBeLinkedAndUnlinked", async () => {
+  const user = userEvent.setup();
+  const { detail } = await openDetail();
+  const related = within(within(detail).getByRole("region", { name: "Related" }));
+
+  await user.click(related.getByRole("button", { name: "Add related" }));
+  await user.type(screen.getByRole("combobox", { name: "Search tasks" }), "hammer");
+  await user.click(await pickerOption(/MOD-2.*hammer/));
+
+  await waitFor(() =>
+    expect(writes).toContainEqual({
+      method: "POST",
+      id: "MOD-1/relations",
+      body: { other: "MOD-2" },
+    }),
+  );
+  expect(await related.findByText("MOD-2")).toBeInTheDocument();
+  expect(related.getByText("Fix the crafting recipe for the hammer")).toBeInTheDocument();
+
+  await user.click(related.getByRole("button", { name: "Unlink MOD-2" }));
+
+  await waitFor(() =>
+    expect(writes).toContainEqual({ method: "DELETE", id: "MOD-1/relations/MOD-2", body: null }),
+  );
+  await waitFor(() => expect(related.queryByText("MOD-2")).toBeNull());
+});
