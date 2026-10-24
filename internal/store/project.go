@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -127,22 +126,6 @@ func invalidIfNoRows(err error, what string) error {
 		return fmt.Errorf("%w: %s", ErrInvalid, what)
 	}
 	return err
-}
-
-// insertEvent writes a project-level event row.
-func insertEvent(tx *sql.Tx, typ, projectID string, payload map[string]any) error {
-	b, err := json.Marshal(payload)
-	if err != nil {
-		return fmt.Errorf("marshal event payload: %w", err)
-	}
-	now := nowString()
-	_, err = tx.Exec(
-		`INSERT INTO events (id, at, type, project_id, payload, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		ulid.Make().String(), now, typ, projectID, string(b), now, now)
-	if err != nil {
-		return fmt.Errorf("insert event: %w", err)
-	}
-	return nil
 }
 
 // rankAfter returns the first rank when prev is empty, else a rank after prev.
@@ -282,7 +265,7 @@ func (s *Store) CreateProject(ctx context.Context, actor string, in model.Create
 				return fmt.Errorf("insert default status: %w", err)
 			}
 		}
-		if err := insertEvent(tx, "project.created", id, map[string]any{"prefix": in.Prefix, "actor": actor}); err != nil {
+		if err := appendEvent(tx, "project.created", id, nil, map[string]any{"prefix": in.Prefix, "actor": actor}); err != nil {
 			return err
 		}
 		out, err = projectByPrefix(tx, in.Prefix)
@@ -378,7 +361,7 @@ func (s *Store) UpdateProject(ctx context.Context, actor, prefix string, in mode
 		if newPrefix != p.Prefix {
 			payload["old_prefix"] = p.Prefix
 		}
-		if err := insertEvent(tx, "project.updated", p.ID, payload); err != nil {
+		if err := appendEvent(tx, "project.updated", p.ID, nil, payload); err != nil {
 			return err
 		}
 		out, err = projectByPrefix(tx, newPrefix)
@@ -701,7 +684,7 @@ func (s *Store) DeleteStatus(ctx context.Context, actor, id string, replaceWith 
 		if err := ensureCategoryRemains(tx, st); err != nil {
 			return err
 		}
-		return deleteChecked(tx, "statuses", "status_id", id, st.ProjectID, st.Name, st.IsDefault, replaceWith,
+		err = deleteChecked(tx, "statuses", "status_id", id, st.ProjectID, st.Name, st.IsDefault, replaceWith,
 			func(rid string) (string, error) {
 				r, err := statusByID(tx, rid)
 				if err != nil {
@@ -709,6 +692,21 @@ func (s *Store) DeleteStatus(ctx context.Context, actor, id string, replaceWith 
 				}
 				return r.ProjectID, nil
 			})
+		if err != nil || replaceWith == nil {
+			return err
+		}
+		// Reassigned tasks must match the replacement's category: completed_at
+		// is set when it is finished and cleared when it is not.
+		repl, err := statusByID(tx, *replaceWith)
+		if err != nil {
+			return err
+		}
+		if repl.Category.IsFinished() {
+			_, err = tx.Exec(`UPDATE tasks SET completed_at = ? WHERE status_id = ? AND completed_at IS NULL`, nowString(), repl.ID)
+		} else {
+			_, err = tx.Exec(`UPDATE tasks SET completed_at = NULL WHERE status_id = ? AND completed_at IS NOT NULL`, repl.ID)
+		}
+		return err
 	})
 }
 

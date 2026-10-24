@@ -187,11 +187,10 @@ func TestUpdateProjectArchive(t *testing.T) {
 
 func TestDeleteStatusInUseRequiresReplacement(t *testing.T) {
 	s := newTestStore(t)
-	p := mustProject(t, s, "MOD")
+	mustProject(t, s, "MOD")
 	todo := statusByName(t, s, "MOD", "Todo")
 	backlog := statusByName(t, s, "MOD", "Backlog")
-	task := typeByName(t, s, "MOD", "Task")
-	taskID := insertTask(t, s, p.ID, task.ID, todo.ID)
+	taskID := mustTask(t, s, "MOD", model.CreateTaskInput{Title: "t", Status: ptr("Todo")}).ID
 
 	if err := s.DeleteStatus(t.Context(), "tester", todo.ID, nil); !errors.Is(err, ErrConflict) {
 		t.Fatalf("without replacement err = %v, want ErrConflict", err)
@@ -262,11 +261,10 @@ func TestReplaceWithFromOtherProjectRejected(t *testing.T) {
 
 func TestDeleteTypeInUseRequiresReplacement(t *testing.T) {
 	s := newTestStore(t)
-	p := mustProject(t, s, "MOD")
+	mustProject(t, s, "MOD")
 	step := typeByName(t, s, "MOD", "Step")
 	task := typeByName(t, s, "MOD", "Task")
-	backlog := statusByName(t, s, "MOD", "Backlog")
-	taskID := insertTask(t, s, p.ID, step.ID, backlog.ID)
+	taskID := mustTask(t, s, "MOD", model.CreateTaskInput{Title: "t", Type: ptr("Step")}).ID
 
 	if err := s.DeleteTaskType(t.Context(), "tester", step.ID, nil); !errors.Is(err, ErrConflict) {
 		t.Fatalf("without replacement err = %v, want ErrConflict", err)
@@ -391,5 +389,47 @@ func TestResolvers(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestDeleteStatusReassignRecomputesCompletedAt(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	todo := statusByName(t, s, "MOD", "Todo")
+	done := statusByName(t, s, "MOD", "Done")
+	task := mustTask(t, s, "MOD", model.CreateTaskInput{Title: "t", Status: ptr("Todo")})
+	if task.CompletedAt != nil {
+		t.Fatalf("precondition: completed_at = %v", task.CompletedAt)
+	}
+	if err := s.DeleteStatus(t.Context(), "tester", todo.ID, &done.ID); err != nil {
+		t.Fatalf("DeleteStatus: %v", err)
+	}
+	var c sql.NullString
+	if err := s.DB().QueryRow(`SELECT completed_at FROM tasks WHERE id = ?`, task.ID).Scan(&c); err != nil {
+		t.Fatal(err)
+	}
+	if !c.Valid {
+		t.Error("completed_at is NULL, want set after moving to a done status")
+	}
+}
+
+func TestDeleteStatusReassignClearsCompletedAt(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	shipped, err := s.CreateStatus(t.Context(), "tester", "MOD", model.CreateStatusInput{Name: "Shipped", Category: model.CategoryDone})
+	if err != nil {
+		t.Fatalf("CreateStatus: %v", err)
+	}
+	todo := statusByName(t, s, "MOD", "Todo")
+	task := mustTask(t, s, "MOD", model.CreateTaskInput{Title: "t", Status: ptr("Shipped")})
+	if err := s.DeleteStatus(t.Context(), "tester", shipped.ID, &todo.ID); err != nil {
+		t.Fatalf("DeleteStatus: %v", err)
+	}
+	var c sql.NullString
+	if err := s.DB().QueryRow(`SELECT completed_at FROM tasks WHERE id = ?`, task.ID).Scan(&c); err != nil {
+		t.Fatal(err)
+	}
+	if c.Valid {
+		t.Errorf("completed_at = %q, want NULL after moving to an open status", c.String)
 	}
 }
