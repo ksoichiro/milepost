@@ -18,15 +18,19 @@ open source later, so identifiers, comments, and docs are in English.
    being built and the decisions already made (sections 4.x). If the
    spec and the code disagree, the spec is right. If the spec should
    change, change the spec before the code.
-2. `docs/superpowers/plans/2026-10-24-fuda-core.md`: the implementation
-   plan for slice 1 (API, CLI, MCP, export). Tasks are checkboxes; work
-   them in order, one commit per task. The web UI is a later plan.
+2. `docs/superpowers/specs/2026-10-24-fuda-web-design.md`: the web UI
+   design (slice 2). It refines sections 4.9 and 4.10 of the main design
+   and wins where they differ.
+3. `docs/superpowers/plans/2026-10-24-fuda-web.md`: the implementation
+   plan for slice 2 (web UI). Tasks are checkboxes; work them in order,
+   one commit per task. Slice 1 was built from
+   `docs/superpowers/plans/2026-10-24-fuda-core.md`, kept for history.
 
 ## Status (2026-10-24)
 
-Slice 1 (API, CLI, MCP, export) is implemented on branch `fuda-core`. All
-16 tasks of the slice 1 plan are complete. The next plan is the web UI
-(spec sections 4.9 and 4.10).
+Slice 1 (API, CLI, MCP, export) is merged into `main`. Slice 2 (web UI)
+is in progress on branch `fuda-web`; see the plan for which tasks are
+done.
 
 ## Stack
 

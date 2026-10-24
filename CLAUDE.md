@@ -6,7 +6,7 @@
 
 - Implement the plan with `superpowers:subagent-driven-development` or
   `superpowers:executing-plans`; both read
-  `docs/superpowers/plans/2026-10-24-fuda-core.md` and tick its checkboxes.
+  `docs/superpowers/plans/2026-10-24-fuda-web.md` and tick its checkboxes.
 - Before claiming a task is done, run `make ci` and quote the result
   (`superpowers:verification-before-completion`).
 - Design changes go through the spec first
