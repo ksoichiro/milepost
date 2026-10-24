@@ -60,10 +60,12 @@ docs/            specs and plans
 ## Commands
 
 ```
-make build   # bin/fuda
+make build   # bin/fuda (runs make web first)
+make web     # build the web UI into internal/webui/dist
 make test    # go test -race ./...
 make lint    # golangci-lint run
-make ci      # lint + test, same as GitHub Actions
+make ci      # Go lint + test, web lint + test, openapi-check; same as GitHub Actions
+pnpm --dir web dev                 # Vite on 127.0.0.1:5173, proxies /api and /mcp to :3832
 ./bin/fuda server run              # local server on 127.0.0.1:3832
 FUDA_DATA_DIR=$(mktemp -d) ./bin/fuda server run   # throwaway database
 ```
