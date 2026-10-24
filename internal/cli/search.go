@@ -4,6 +4,8 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+
+	"github.com/ksoichiro/fuda/internal/model"
 )
 
 func newSearchCmd(a *app) *cobra.Command {
@@ -14,10 +16,11 @@ func newSearchCmd(a *app) *cobra.Command {
 		Short: "Search tasks and comments",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			hits, err := a.client.Search(ctx(cmd), projectQuery(project, args[0]), limit)
+			raw, err := a.client.Search(ctx(cmd), projectQuery(project, args[0]), limit)
 			if err != nil {
 				return err
 			}
+			hits := model.PlainSearchHits(raw)
 			if a.json {
 				return printJSON(cmd.OutOrStdout(), hits)
 			}

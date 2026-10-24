@@ -119,7 +119,8 @@ Visual design is plain and dense: 12.5 to 13px base font in the list,
 system font stack, hairline separators, no cards in the list. Dark mode
 follows `prefers-color-scheme`; both themes are defined as CSS custom
 property tokens from day one. Priority labels have fixed colors (P0 red,
-P1 amber, P2 blue, P3 gray, none dim) that are the same in both themes.
+P1 amber, P2 blue, P3 gray, none dim): same hue in both themes; the dark
+theme may adjust lightness for contrast.
 
 ### 4.2 Routes
 
@@ -329,6 +330,10 @@ reachable from the project menu and reuse their wide layouts in one
 column. Nothing is read-only on the phone, but no effort goes into
 phone-specific editing ergonomics beyond "it works."
 
+Tablet (768–1023px): the icon rail stays; an open task replaces the list
+area and its close control returns to the list. The side-by-side pane
+needs the 1024px breakpoint.
+
 ### 4.10 Speed and reliability
 
 This section exists because of the anti-goals.
@@ -368,13 +373,17 @@ This section exists because of the anti-goals.
 - `vite-plugin-pwa` in `generateSW` mode with a web manifest (name
   "fuda", standalone display, theme colors for both schemes, maskable
   icon).
-- Precache the app shell. Runtime caching for `GET /api/v1/*` with
-  stale-while-revalidate, limited to 200 entries and 7 days. Writes are
+- Precache the app shell. Runtime caching for `GET /api/v1/*` is
+  network-first with a 3 second timeout, limited to 200 entries and 7
+  days. It is not stale-while-revalidate because the refetch after a
+  write must see fresh data and React Query never sees a background
+  update. Writes are
   never cached or queued.
 - An offline indicator appears in the top bar when `navigator.onLine`
   is false or a request fails with a network error. In that state
   mutations are disabled in the UI with a tooltip "offline", and any
-  attempted write fails fast with a toast.
+  attempted write fails fast with a toast. Forms outside the task
+  list fail fast with a toast.
 - The service worker is registered only in secure contexts; on plain
   `http://127.0.0.1` in development the app runs without it.
 

@@ -1,0 +1,185 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { expect, test } from "vitest";
+import { lastProject, listState, rememberListState, rememberProject } from "../../lib/lastVisited";
+import { renderApp } from "../../test/render";
+import { server } from "../../test/server";
+import { mockViewport } from "../../test/viewport";
+
+async function groupLabels() {
+  const list = await screen.findByRole("listbox", { name: "Tasks" });
+  await within(list).findAllByRole("option");
+  return within(list)
+    .getAllByRole("group")
+    .map((group) => group.getAttribute("aria-label"));
+}
+
+function row(displayId: string) {
+  const found = screen
+    .getAllByRole("option")
+    .find((candidate) => within(candidate).queryByText(displayId) !== null);
+  if (!found) throw new Error(`no row for ${displayId}`);
+  return found;
+}
+
+test("rendersGroupedTasksAfterASkeleton", async () => {
+  renderApp("/p/MOD");
+
+  expect(await screen.findByLabelText("Loading")).toBeInTheDocument();
+  // MOD-4 is done and finished tasks are hidden by default.
+  expect(await groupLabels()).toEqual(["P0", "P2", "No priority"]);
+  expect(screen.queryByText("MOD-4")).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("Loading")).not.toBeInTheDocument();
+});
+
+test("appliesRememberedListStateWhenTheUrlOmitsIt", async () => {
+  rememberListState("MOD", { group: "status", done: true });
+  const { router } = renderApp("/p/MOD");
+
+  expect(await groupLabels()).toEqual(["Backlog", "Todo", "In Progress", "Done", "Canceled"]);
+  expect(router.state.location.search).toMatchObject({ group: "status", done: true });
+  expect(screen.getByText("MOD-4")).toBeInTheDocument();
+});
+
+test("explicitUrlBeatsRememberedListState", async () => {
+  rememberListState("MOD", { group: "status", done: true });
+  const { router } = renderApp("/p/MOD?group=milestone");
+
+  expect(await groupLabels()).toEqual(["No milestone"]);
+  expect(router.state.location.search).toMatchObject({ group: "milestone", done: true });
+});
+
+test("persistsGroupAndDoneChanges", async () => {
+  const user = userEvent.setup();
+  const { router } = renderApp("/p/MOD");
+  await groupLabels();
+
+  await user.click(screen.getByRole("button", { name: "Status" }));
+  await user.click(screen.getByRole("checkbox", { name: "Show finished" }));
+
+  await waitFor(() => expect(listState("MOD")).toEqual({ group: "status", done: true }));
+  expect(router.state.location.search).toMatchObject({ group: "status", done: true });
+
+  // Going back to the default must stick even though the URL then omits it.
+  await user.click(screen.getByRole("button", { name: "Priority" }));
+  await waitFor(() => expect(listState("MOD")).toEqual({ group: "priority", done: true }));
+  expect(router.state.location.search).not.toHaveProperty("group");
+  expect(screen.getByRole("button", { name: "Priority" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("enterOpensTheTaskRouteKeepingTheSearch", async () => {
+  const user = userEvent.setup();
+  const { router } = renderApp("/p/MOD?group=status");
+  await groupLabels();
+
+  await user.click(row("MOD-1"));
+  expect(row("MOD-1")).toHaveAttribute("aria-selected", "true");
+  await user.keyboard("{Enter}");
+
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/tasks/MOD-1"));
+  expect(router.state.location.search).toMatchObject({ group: "status" });
+  // The detail route renders the same list beside the detail pane.
+  expect(await screen.findByRole("region", { name: "Task MOD-1" })).toBeInTheDocument();
+  expect(row("MOD-1")).toHaveAttribute("aria-selected", "true");
+});
+
+test("queryTouchingFinishedDisablesTheToggle", async () => {
+  renderApp("/p/MOD?q=category%3Adone");
+  await groupLabels();
+
+  expect(screen.getByRole("checkbox", { name: "Show finished" })).toBeDisabled();
+});
+
+test("showsTheServerFilterErrorInline", async () => {
+  server.use(
+    http.get("*/api/v1/tasks", () =>
+      HttpResponse.json(
+        { title: "Bad Request", status: 400, detail: "unknown filter field nosuch" },
+        { status: 400 },
+      ),
+    ),
+  );
+  renderApp("/p/MOD?q=nosuch%3A1");
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("unknown filter field nosuch");
+});
+
+test("unknownProjectRedirectsHomeAndForgetsIt", async () => {
+  rememberProject("GONE");
+  const { router } = renderApp("/p/GONE");
+
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD"));
+  expect(lastProject()).toBe("MOD");
+  expect(await groupLabels()).toEqual(["P0", "P2", "No priority"]);
+});
+
+test("phoneOpeningATaskHidesTheListAndShowsBack", async () => {
+  mockViewport(390);
+  const user = userEvent.setup();
+  const { router } = renderApp("/p/MOD");
+  await groupLabels();
+
+  await user.click(row("MOD-1"));
+  await user.keyboard("{Enter}");
+
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/tasks/MOD-1"));
+  expect(await screen.findByRole("button", { name: "Back" })).toBeInTheDocument();
+  expect(screen.queryByRole("listbox", { name: "Tasks" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "New task" })).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "Back" }));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD"));
+  expect(await screen.findByRole("listbox", { name: "Tasks" })).toBeInTheDocument();
+});
+
+test("phoneTappingARowOpensTheDetail", async () => {
+  mockViewport(390);
+  const user = userEvent.setup();
+  const { router } = renderApp("/p/MOD");
+  await groupLabels();
+
+  await user.click(row("MOD-1"));
+
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/tasks/MOD-1"));
+});
+
+test("desktopKeepsTheListBesideTheDetail", async () => {
+  mockViewport(1280);
+  renderApp("/p/MOD/tasks/MOD-1");
+
+  expect(await screen.findByRole("listbox", { name: "Tasks" })).toBeInTheDocument();
+  expect(await screen.findByRole("region", { name: "Task MOD-1" })).toBeInTheDocument();
+});
+
+// Below 1024px the list is not rendered under the detail, so a field key
+// would edit a row nobody can see and pop open once the detail closes.
+test("tabletFieldShortcutsWaitWhileTheDetailReplacesTheList", async () => {
+  mockViewport(900);
+  const user = userEvent.setup();
+  const { router } = renderApp("/p/MOD/tasks/MOD-1");
+  const detail = await screen.findByRole("region", { name: "Task MOD-1" });
+  await within(detail).findByRole("textbox", { name: "Task title" });
+  expect(screen.queryByRole("listbox", { name: "Tasks" })).not.toBeInTheDocument();
+
+  // j still follows the list order.
+  await user.keyboard("j");
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/tasks/MOD-2"));
+  await within(await screen.findByRole("region", { name: "Task MOD-2" })).findByRole("textbox", {
+    name: "Task title",
+  });
+
+  await user.keyboard("p");
+  expect(screen.queryByRole("listbox", { name: "Priority" })).not.toBeInTheDocument();
+  expect(document.body).not.toHaveAttribute("data-popover-open");
+
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD"));
+  const list = await screen.findByRole("listbox", { name: "Tasks" });
+  await within(list).findAllByRole("option");
+  for (const name of ["Priority", "Status", "Type", "Milestone"]) {
+    expect(screen.queryByRole("listbox", { name })).not.toBeInTheDocument();
+  }
+  expect(document.body).not.toHaveAttribute("data-popover-open");
+  expect(within(list).queryByRole("textbox")).not.toBeInTheDocument();
+});

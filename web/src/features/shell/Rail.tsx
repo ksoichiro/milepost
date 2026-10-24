@@ -1,0 +1,134 @@
+import * as Tooltip from "@radix-ui/react-tooltip";
+import { Link, useLocation } from "@tanstack/react-router";
+import { Flag, ListTodo, Search, Settings, SlidersHorizontal } from "lucide-react";
+import type { ReactElement } from "react";
+import { useProjects } from "../../api/queries";
+import { openPalette } from "../palette/paletteState";
+import styles from "./Rail.module.css";
+
+type Section = "tasks" | "milestones" | "settings";
+
+// The detail route lives under the list (/p/MOD/tasks/MOD-1), so anything
+// that is not milestones or settings belongs to Tasks.
+function sectionOf(pathname: string): Section {
+  const segment = pathname.split("/")[3];
+  return segment === "milestones" || segment === "settings" ? segment : "tasks";
+}
+
+// Labels are visible on wide screens; between 768px and 1023px the rail is
+// icons only and the tooltip carries the label. Rail.module.css hides the
+// tooltip on wide screens so it never repeats visible text.
+function RailTip({ label, children }: { label: string; children: ReactElement }) {
+  return (
+    <Tooltip.Root>
+      <Tooltip.Trigger asChild>{children}</Tooltip.Trigger>
+      <Tooltip.Portal>
+        <Tooltip.Content side="right" sideOffset={6} className={styles.tooltip}>
+          {label}
+        </Tooltip.Content>
+      </Tooltip.Portal>
+    </Tooltip.Root>
+  );
+}
+
+export function Rail({ currentPrefix }: { currentPrefix?: string }) {
+  const { data } = useProjects();
+  const projects = (data ?? []).filter((project) => project.archived_at === null);
+  const { pathname } = useLocation();
+  const section = sectionOf(pathname);
+  const current = (name: Section) => (section === name ? "page" : undefined);
+
+  return (
+    <Tooltip.Provider delayDuration={300}>
+      <aside className={styles.rail}>
+        <div className={styles.brand}>fuda</div>
+
+        <nav aria-label="Projects" className={styles.group}>
+          <ul className={styles.list}>
+            {projects.map((project) => (
+              <li key={project.id}>
+                <RailTip label={`${project.name} (${project.open_task_count} open)`}>
+                  <Link
+                    to="/p/$prefix"
+                    params={{ prefix: project.prefix }}
+                    className={styles.item}
+                    aria-current={project.prefix === currentPrefix ? "page" : undefined}
+                  >
+                    <span className={styles.prefix}>{project.prefix}</span>
+                    <span className={styles.label}>{project.name}</span>
+                    <span className={styles.count} data-testid="open-count">
+                      {project.open_task_count}
+                    </span>
+                  </Link>
+                </RailTip>
+              </li>
+            ))}
+          </ul>
+        </nav>
+
+        {currentPrefix !== undefined && (
+          <nav aria-label="Project sections" className={styles.group}>
+            <ul className={styles.list}>
+              <li>
+                <RailTip label="Tasks">
+                  <Link
+                    to="/p/$prefix"
+                    params={{ prefix: currentPrefix }}
+                    activeOptions={{ exact: true, includeSearch: false }}
+                    className={styles.item}
+                    aria-current={current("tasks")}
+                  >
+                    <ListTodo size={16} aria-hidden className={styles.icon} />
+                    <span className={styles.label}>Tasks</span>
+                  </Link>
+                </RailTip>
+              </li>
+              <li>
+                <RailTip label="Milestones">
+                  <Link
+                    to="/p/$prefix/milestones"
+                    params={{ prefix: currentPrefix }}
+                    className={styles.item}
+                    aria-current={current("milestones")}
+                  >
+                    <Flag size={16} aria-hidden className={styles.icon} />
+                    <span className={styles.label}>Milestones</span>
+                  </Link>
+                </RailTip>
+              </li>
+              <li>
+                <RailTip label="Settings">
+                  <Link
+                    to="/p/$prefix/settings"
+                    params={{ prefix: currentPrefix }}
+                    className={styles.item}
+                    aria-current={current("settings")}
+                  >
+                    <Settings size={16} aria-hidden className={styles.icon} />
+                    <span className={styles.label}>Settings</span>
+                  </Link>
+                </RailTip>
+              </li>
+            </ul>
+          </nav>
+        )}
+
+        <div className={styles.footer}>
+          <RailTip label="Search (⌘K)">
+            <button type="button" className={styles.item} onClick={openPalette}>
+              <Search size={16} aria-hidden className={styles.icon} />
+              <span className={styles.label}>Search</span>
+              <kbd className={styles.kbd}>⌘K</kbd>
+            </button>
+          </RailTip>
+          <RailTip label="Preferences">
+            <Link to="/preferences" className={styles.item}>
+              <SlidersHorizontal size={16} aria-hidden className={styles.icon} />
+              <span className={styles.label}>Preferences</span>
+            </Link>
+          </RailTip>
+        </div>
+      </aside>
+    </Tooltip.Provider>
+  );
+}

@@ -1,0 +1,344 @@
+import {
+  useMutation,
+  useQueryClient,
+  type QueryClient,
+  type QueryKey,
+} from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
+import { toast } from "../components/Toast";
+import { isOnline } from "../lib/online";
+import { ApiError, api, expectData } from "./client";
+import { queryKeys } from "./queries";
+import { rankBetween } from "./rank";
+import type {
+  CreateTaskInput,
+  Milestone,
+  MoveInput,
+  Status,
+  Task,
+  TaskDetail,
+  TaskType,
+  UpdateTaskInput,
+} from "./types";
+
+// A write that cannot reach the server fails at once with a toast instead of
+// hanging; the UI also disables its triggers, so this catches stray calls.
+// Task writes check in onMutate instead, ahead of their optimistic patch.
+function whenOnline<V, R>(fn: (variables: V) => Promise<R>): (variables: V) => Promise<R> {
+  return (variables) => {
+    if (!isOnline()) return Promise.reject(new ApiError(0, "offline"));
+    return fn(variables);
+  };
+}
+
+export function errorMessage(error: unknown): string {
+  if (error instanceof ApiError) return error.status === 0 ? "You are offline" : error.detail;
+  return error instanceof Error ? error.message : "Request failed";
+}
+
+// The API takes display IDs case-insensitively, and so does the cache lookup.
+function sameTask(task: Pick<Task, "display_id">, id: string): boolean {
+  return task.display_id.toUpperCase() === id.toUpperCase();
+}
+
+type Snapshot = {
+  lists: [QueryKey, Task[] | undefined][];
+  detail: TaskDetail | undefined;
+};
+
+async function snapshot(qc: QueryClient, prefix: string, id: string): Promise<Snapshot> {
+  const listKey = queryKeys.tasksPrefix(prefix);
+  const detailKey = queryKeys.task(id);
+  // An in-flight refetch would land after the optimistic write and undo it.
+  await Promise.all([
+    qc.cancelQueries({ queryKey: listKey }),
+    qc.cancelQueries({ queryKey: detailKey }),
+  ]);
+  return {
+    lists: qc.getQueriesData<Task[]>({ queryKey: listKey }),
+    detail: qc.getQueryData<TaskDetail>(detailKey),
+  };
+}
+
+function restore(qc: QueryClient, id: string, saved: Snapshot | undefined): void {
+  if (saved === undefined) return;
+  for (const [key, data] of saved.lists) qc.setQueryData(key, data);
+  if (saved.detail !== undefined) qc.setQueryData(queryKeys.task(id), saved.detail);
+}
+
+function mapLists(qc: QueryClient, prefix: string, fn: (tasks: Task[]) => Task[]): void {
+  qc.setQueriesData<Task[]>({ queryKey: queryKeys.tasksPrefix(prefix) }, (tasks) =>
+    tasks === undefined ? tasks : fn(tasks),
+  );
+}
+
+function invalidateTask(qc: QueryClient, prefix: string, id: string): void {
+  void qc.invalidateQueries({ queryKey: queryKeys.tasksPrefix(prefix) });
+  void qc.invalidateQueries({ queryKey: queryKeys.task(id) });
+}
+
+export type WriteOptions = {
+  // For autosave editors, which report failures themselves: a toast's Retry
+  // would replay the text it failed with, even after newer text was saved.
+  quiet?: boolean;
+};
+
+type Write<V extends { id: string }> = {
+  mutationFn(variables: V): Promise<Task>;
+  // Returns the list as the write will leave it, or the same array if the
+  // write has no visible effect on lists.
+  optimisticList?(tasks: Task[], variables: V, qc: QueryClient): Task[];
+  optimisticDetail?(detail: TaskDetail, variables: V, qc: QueryClient): TaskDetail;
+};
+
+// The write path shared by every mutation of an existing task: patch the
+// caches at once, put them back and say why if the server refuses, then
+// settle on what the server returned and what it holds now.
+function useTaskWrite<V extends { id: string }>(
+  prefix: string,
+  write: Write<V>,
+  opts: WriteOptions = {},
+) {
+  const qc = useQueryClient();
+  // onError needs the mutate function that useMutation returns, so the retry
+  // reaches it through a ref.
+  const mutateRef = useRef<(variables: V) => void>(() => {});
+  const mutation = useMutation<Task, Error, V, Snapshot>({
+    retry: false,
+    mutationFn: write.mutationFn,
+    onMutate: async (variables) => {
+      // Checked before the optimistic patch so an offline call neither
+      // flashes the change nor rolls back and refetches. onError and
+      // onSettled then see no snapshot.
+      if (!isOnline()) throw new ApiError(0, "offline");
+      const saved = await snapshot(qc, prefix, variables.id);
+      const { optimisticList, optimisticDetail } = write;
+      if (optimisticList) mapLists(qc, prefix, (tasks) => optimisticList(tasks, variables, qc));
+      if (optimisticDetail) {
+        qc.setQueryData<TaskDetail>(queryKeys.task(variables.id), (detail) =>
+          detail === undefined ? detail : optimisticDetail(detail, variables, qc),
+        );
+      }
+      return saved;
+    },
+    onError: (error, variables, saved) => {
+      restore(qc, variables.id, saved);
+      if (opts.quiet) return;
+      toast.error(errorMessage(error), { retry: () => mutateRef.current(variables) });
+    },
+    onSuccess: (task, variables) => {
+      mapLists(qc, prefix, (tasks) => tasks.map((t) => (sameTask(t, variables.id) ? task : t)));
+      qc.setQueryData<TaskDetail>(queryKeys.task(variables.id), (detail) =>
+        detail === undefined ? detail : { ...detail, ...task },
+      );
+    },
+    onSettled: (_task, _error, variables, saved) => {
+      if (saved !== undefined) invalidateTask(qc, prefix, variables.id);
+    },
+  });
+  const { mutate } = mutation;
+  useEffect(() => {
+    mutateRef.current = mutate;
+  }, [mutate]);
+  return mutation;
+}
+
+// The patch speaks names (status, type, milestone, parent), the cache holds
+// IDs and names, so the optimistic copy is resolved through what is cached.
+function changesFor(
+  patch: UpdateTaskInput,
+  qc: QueryClient,
+  prefix: string,
+  tasks: Task[],
+): Partial<Task> {
+  const changes: Partial<Task> = {};
+  if (patch.title !== undefined) changes.title = patch.title;
+  if (patch.body !== undefined) changes.body = patch.body;
+  if (patch.clear_body) changes.body = null;
+  if (patch.priority !== undefined) changes.priority = patch.priority;
+  if (patch.clear_priority) changes.priority = null;
+
+  const named = <T extends { name: string }>(name: string, list: T[] | undefined) =>
+    list?.find((item) => item.name.toLowerCase() === name.toLowerCase());
+
+  if (patch.status !== undefined) {
+    const status = named(patch.status, qc.getQueryData<Status[]>(queryKeys.statuses(prefix)));
+    if (status) {
+      Object.assign(changes, {
+        status_id: status.id,
+        status_name: status.name,
+        status_category: status.category,
+      });
+    }
+  }
+  if (patch.type !== undefined) {
+    const type = named(patch.type, qc.getQueryData<TaskType[]>(queryKeys.types(prefix)));
+    if (type) Object.assign(changes, { type_id: type.id, type_name: type.name });
+  }
+  if (patch.milestone !== undefined) {
+    const milestone = named(
+      patch.milestone,
+      qc.getQueryData<Milestone[]>(queryKeys.milestones(prefix)),
+    );
+    if (milestone)
+      Object.assign(changes, { milestone_id: milestone.id, milestone_name: milestone.name });
+  }
+  if (patch.clear_milestone) Object.assign(changes, { milestone_id: null, milestone_name: null });
+  if (patch.parent !== undefined) {
+    const parent = tasks.find((t) => sameTask(t, patch.parent ?? ""));
+    if (parent)
+      Object.assign(changes, { parent_id: parent.id, parent_display_id: parent.display_id });
+  }
+  if (patch.clear_parent) Object.assign(changes, { parent_id: null, parent_display_id: null });
+  return changes;
+}
+
+export type UpdateTaskVariables = { id: string; patch: UpdateTaskInput };
+
+export function useUpdateTask(prefix: string, opts: WriteOptions = {}) {
+  return useTaskWrite<UpdateTaskVariables>(
+    prefix,
+    {
+      mutationFn: async ({ id, patch }) =>
+        expectData(
+          await api.PATCH("/api/v1/tasks/{id}", { params: { path: { id } }, body: patch }),
+        ),
+      optimisticList: (tasks, { id, patch }, qc) => {
+        const changes = changesFor(patch, qc, prefix, tasks);
+        return tasks.map((task) => (sameTask(task, id) ? { ...task, ...changes } : task));
+      },
+      optimisticDetail: (detail, { patch }, qc) => ({
+        ...detail,
+        ...changesFor(patch, qc, prefix, []),
+      }),
+    },
+    opts,
+  );
+}
+
+function compareRank(a: Task, b: Task): number {
+  return a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : 0;
+}
+
+// Places the task where the move asks and gives it a rank that sorts there,
+// since the list view orders by rank, not by array position.
+function moved(tasks: Task[], id: string, move: MoveInput): Task[] {
+  const target = tasks.find((task) => sameTask(task, id));
+  if (!target) return tasks;
+  const others = tasks.filter((task) => task !== target).sort(compareRank);
+  let lo = "";
+  let hi: string | null = null;
+  if (move.position === "top") {
+    hi = others[0]?.rank ?? null;
+  } else if (move.position === "bottom") {
+    lo = others[others.length - 1]?.rank ?? "";
+  } else if (move.before !== undefined) {
+    const index = others.findIndex((task) => sameTask(task, move.before ?? ""));
+    if (index === -1) return tasks;
+    lo = others[index - 1]?.rank ?? "";
+    hi = others[index]?.rank ?? null;
+  } else if (move.after !== undefined) {
+    const index = others.findIndex((task) => sameTask(task, move.after ?? ""));
+    if (index === -1) return tasks;
+    lo = others[index]?.rank ?? "";
+    hi = others[index + 1]?.rank ?? null;
+  } else {
+    return tasks;
+  }
+  const placed = { ...target, rank: rankBetween(lo, hi) };
+  return tasks.map((task) => (task === target ? placed : task)).sort(compareRank);
+}
+
+export type MoveTaskVariables = { id: string; move: MoveInput };
+
+export function useMoveTask(prefix: string) {
+  return useTaskWrite<MoveTaskVariables>(prefix, {
+    mutationFn: async ({ id, move }) =>
+      expectData(
+        await api.POST("/api/v1/tasks/{id}/move", { params: { path: { id } }, body: move }),
+      ),
+    optimisticList: (tasks, { id, move }) => moved(tasks, id, move),
+  });
+}
+
+function useReportedMutation<V, R>(
+  mutationFn: (variables: V) => Promise<R>,
+  settle: (qc: QueryClient, variables: V) => void,
+  // Lets a caller handle a failure itself (open a picker, say) instead of
+  // having it toasted as well.
+  handled?: (error: Error, variables: V) => boolean,
+  opts: WriteOptions = {},
+) {
+  const qc = useQueryClient();
+  const mutateRef = useRef<(variables: V) => void>(() => {});
+  const mutation = useMutation<R, Error, V>({
+    retry: false,
+    mutationFn: whenOnline(mutationFn),
+    onError: (error, variables) => {
+      if (opts.quiet || handled?.(error, variables)) return;
+      toast.error(errorMessage(error), { retry: () => mutateRef.current(variables) });
+    },
+    onSettled: (_data, _error, variables) => settle(qc, variables),
+  });
+  const { mutate } = mutation;
+  useEffect(() => {
+    mutateRef.current = mutate;
+  }, [mutate]);
+  return mutation;
+}
+
+export function useCreateTask(prefix: string) {
+  return useReportedMutation(
+    async (input: CreateTaskInput) =>
+      expectData(
+        await api.POST("/api/v1/projects/{prefix}/tasks", {
+          params: { path: { prefix } },
+          body: input,
+        }),
+      ),
+    (qc) => {
+      void qc.invalidateQueries({ queryKey: queryKeys.tasksPrefix(prefix) });
+      // The rail shows each project's open task count.
+      void qc.invalidateQueries({ queryKey: queryKeys.projects });
+    },
+  );
+}
+
+export function useAddComment(id: string) {
+  return useReportedMutation(
+    async (body: string) => {
+      const result = await api.POST("/api/v1/tasks/{id}/comments", {
+        params: { path: { id } },
+        body: { body },
+      });
+      return expectData(result);
+    },
+    (qc) => void qc.invalidateQueries({ queryKey: queryKeys.task(id) }),
+  );
+}
+
+export type LinkVariables = { id: string; other: string; kind?: string };
+
+function settleLinks(qc: QueryClient, { id, other }: LinkVariables) {
+  void qc.invalidateQueries({ queryKey: queryKeys.task(id) });
+  void qc.invalidateQueries({ queryKey: queryKeys.task(other) });
+}
+
+export function useLinkTasks() {
+  return useReportedMutation(async ({ id, other, kind }: LinkVariables) => {
+    await api.POST("/api/v1/tasks/{id}/relations", {
+      params: { path: { id } },
+      body: { other, ...(kind !== undefined && { kind }) },
+    });
+  }, settleLinks);
+}
+
+export function useUnlinkTasks() {
+  return useReportedMutation(async ({ id, other, kind }: LinkVariables) => {
+    await api.DELETE("/api/v1/tasks/{id}/relations/{other}", {
+      params: { path: { id, other }, ...(kind !== undefined && { query: { kind } }) },
+    });
+  }, settleLinks);
+}
+
+export { useReportedMutation };

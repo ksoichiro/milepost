@@ -1,0 +1,743 @@
+import { http, HttpResponse } from "msw";
+import type { components } from "../api/schema";
+import { queryTouchesFinished } from "../api/queries";
+
+type Schemas = components["schemas"];
+
+const createdAt = "2026-10-24T09:00:00.000000000Z";
+
+function project(id: string, prefix: string, name: string, openTaskCount: number) {
+  return {
+    id,
+    prefix,
+    name,
+    description: "",
+    next_task_number: openTaskCount + 1,
+    open_task_count: openTaskCount,
+    archived_at: null,
+    created_at: createdAt,
+    updated_at: createdAt,
+  } satisfies Schemas["ProjectSummary"];
+}
+
+export const projects: Schemas["ProjectSummary"][] = [
+  project("01PROJMOD", "MOD", "Minecraft mod", 3),
+  project("01PROJFUDA", "FUDA", "fuda", 0),
+];
+
+const statusSpecs = [
+  ["Backlog", "backlog"],
+  ["Todo", "todo"],
+  ["In Progress", "in_progress"],
+  ["Done", "done"],
+  ["Canceled", "canceled"],
+] as const;
+
+export const statuses: Schemas["Status"][] = statusSpecs.map(([name, category], index) => ({
+  id: `01STATUS${index}`,
+  project_id: "01PROJMOD",
+  name,
+  category,
+  rank: `a${index}`,
+  is_default: name === "Backlog",
+  created_at: createdAt,
+  updated_at: createdAt,
+}));
+
+export const taskTypes: Schemas["TaskType"][] = ["Goal", "Feature", "Task", "Step"].map(
+  (name, index) => ({
+    id: `01TYPE${index}`,
+    project_id: "01PROJMOD",
+    name,
+    rank: `a${index}`,
+    is_default: name === "Task",
+    created_at: createdAt,
+    updated_at: createdAt,
+  }),
+);
+
+function milestone(
+  index: number,
+  fields: Pick<Schemas["MilestoneSummary"], "name" | "target_date" | "completed_at"> & {
+    description?: string;
+    open: number;
+    done: number;
+  },
+): Schemas["MilestoneSummary"] {
+  return {
+    id: `01MILE${index}`,
+    project_id: "01PROJMOD",
+    name: fields.name,
+    description: fields.description ?? "",
+    rank: `a${index}`,
+    target_date: fields.target_date,
+    completed_at: fields.completed_at,
+    open_task_count: fields.open,
+    done_task_count: fields.done,
+    created_at: createdAt,
+    updated_at: createdAt,
+  };
+}
+
+// Empty by default: the task list shows a group for every open milestone, so
+// seeding them here would change its grouping tests. The milestones screen
+// tests call seedMilestones().
+export const milestones: Schemas["MilestoneSummary"][] = [];
+
+// Sorted by rank, the way the server returns them. No task points at these.
+const seeded: Schemas["MilestoneSummary"][] = [
+  milestone(0, { name: "0.1.0", target_date: null, completed_at: createdAt, open: 0, done: 5 }),
+  milestone(1, {
+    name: "0.2.0",
+    description: "Ore and recipes",
+    target_date: "2026-11-01",
+    completed_at: null,
+    open: 3,
+    done: 1,
+  }),
+  milestone(2, { name: "0.3.0", target_date: null, completed_at: null, open: 0, done: 0 }),
+];
+
+export function seedMilestones(): void {
+  milestones.splice(0, milestones.length, ...structuredClone(seeded));
+}
+
+function task(
+  number: number,
+  fields: Pick<Schemas["Task"], "title" | "body" | "priority" | "rank"> & {
+    status: (typeof statuses)[number];
+  },
+): Schemas["Task"] {
+  const type = taskTypes[2];
+  return {
+    id: `01TASKMOD${number}`,
+    project_id: "01PROJMOD",
+    prefix: "MOD",
+    number,
+    display_id: `MOD-${number}`,
+    title: fields.title,
+    body: fields.body,
+    type_id: type?.id ?? "",
+    type_name: type?.name ?? "",
+    status_id: fields.status.id,
+    status_name: fields.status.name,
+    status_category: fields.status.category,
+    priority: fields.priority,
+    rank: fields.rank,
+    parent_id: null,
+    parent_display_id: null,
+    milestone_id: null,
+    milestone_name: null,
+    completed_at: fields.status.category === "done" ? createdAt : null,
+    created_at: createdAt,
+    updated_at: createdAt,
+  };
+}
+
+function status(name: string): Schemas["Status"] {
+  const found = statuses.find((candidate) => candidate.name === name);
+  if (!found) throw new Error(`no fixture status ${name}`);
+  return found;
+}
+
+export const tasks: Schemas["Task"][] = [
+  task(1, {
+    title: "Add the ore generation config",
+    body: "Ore veins should be configurable per biome.",
+    priority: "P0",
+    rank: "a0",
+    status: status("In Progress"),
+  }),
+  task(2, {
+    title: "Fix the crafting recipe for the hammer",
+    body: null,
+    priority: "P2",
+    rank: "a1",
+    status: status("Todo"),
+  }),
+  task(3, {
+    title: "Write the changelog for 0.2.0",
+    body: "- ore config\n- hammer recipe",
+    priority: null,
+    rank: "a2",
+    status: status("Backlog"),
+  }),
+  task(4, {
+    title: "Port to the new mappings",
+    body: "Done in the previous release.",
+    priority: "P1",
+    rank: "a3",
+    status: status("Done"),
+  }),
+];
+
+export const comments: Schemas["Comment"][] = [
+  {
+    id: "01CMT1",
+    task_id: "01TASKMOD1",
+    body: "Started on the **ore** config.",
+    actor: "claude-code",
+    created_at: "2026-10-24T10:00:00.000000000Z",
+    updated_at: "2026-10-24T10:00:00.000000000Z",
+  },
+];
+
+export const activity: Schemas["Activity"][] = [
+  {
+    id: "01ACT1",
+    task_id: "01TASKMOD1",
+    actor: "owner",
+    at: "2026-10-24T09:30:00.000000000Z",
+    field: "status",
+    old_value: "Todo",
+    new_value: "In Progress",
+  },
+  {
+    id: "01ACT2",
+    task_id: "01TASKMOD1",
+    actor: "owner",
+    at: "2026-10-24T10:30:00.000000000Z",
+    field: "milestone",
+    old_value: null,
+    new_value: "0.2.0",
+  },
+];
+
+// Undirected links between two display IDs.
+export const relations: { a: string; b: string; kind: string }[] = [];
+
+// Writes change the arrays above in place; each test starts from this copy.
+const pristineTasks = structuredClone(tasks);
+const pristineComments = structuredClone(comments);
+const pristineActivity = structuredClone(activity);
+const pristineProjects = structuredClone(projects);
+const pristineStatuses = structuredClone(statuses);
+const pristineTaskTypes = structuredClone(taskTypes);
+
+export function resetFixtures(): void {
+  tasks.splice(0, tasks.length, ...structuredClone(pristineTasks));
+  comments.splice(0, comments.length, ...structuredClone(pristineComments));
+  activity.splice(0, activity.length, ...structuredClone(pristineActivity));
+  projects.splice(0, projects.length, ...structuredClone(pristineProjects));
+  statuses.splice(0, statuses.length, ...structuredClone(pristineStatuses));
+  taskTypes.splice(0, taskTypes.length, ...structuredClone(pristineTaskTypes));
+  milestones.length = 0;
+  relations.length = 0;
+  writes.length = 0;
+  hold = null;
+}
+
+// Every task write the handlers served, so tests can assert what the UI sent.
+export const writes: { method: string; id: string; body: unknown }[] = [];
+
+// Makes the write handlers wait until the returned function is called, so a
+// test can look at the optimistic state while the request is in flight.
+let hold: Promise<void> | null = null;
+
+export function holdWrites(): () => void {
+  let release = () => {};
+  hold = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return release;
+}
+
+const finishedCategories = new Set(["done", "canceled"]);
+
+// A deliberately small stand-in for the server's filter: enough for project
+// scoping and for hiding finished tasks the way the store does by default.
+function listTasks(q: string): Schemas["Task"][] {
+  const prefix = /(?:^|\s)project:(\S+)/.exec(q)?.[1]?.toUpperCase();
+  const showFinished = queryTouchesFinished(q);
+  return tasks.filter(
+    (candidate) =>
+      (prefix === undefined || candidate.prefix === prefix) &&
+      (showFinished || !finishedCategories.has(candidate.status_category)),
+  );
+}
+
+function notFound(detail: string) {
+  return HttpResponse.json({ title: "Not Found", status: 404, detail }, { status: 404 });
+}
+
+function knownProject(prefix: unknown) {
+  return projects.some((candidate) => candidate.prefix === String(prefix).toUpperCase());
+}
+
+function findTask(id: unknown): Schemas["Task"] | undefined {
+  return tasks.find((candidate) => candidate.display_id.toUpperCase() === String(id).toUpperCase());
+}
+
+function named<T extends { name: string }>(list: T[], name: string): T | undefined {
+  return list.find((item) => item.name.toLowerCase() === name.toLowerCase());
+}
+
+function invalid(detail: string) {
+  return HttpResponse.json({ title: "Unprocessable Entity", status: 422, detail }, { status: 422 });
+}
+
+type Patch = Schemas["UpdateTaskInput"];
+
+// Applies the fields the web UI sends; unknown names are rejected the way the
+// store rejects them.
+function applyPatch(target: Schemas["Task"], patch: Patch): string | null {
+  if (patch.title !== undefined) target.title = patch.title;
+  if (patch.body !== undefined) target.body = patch.body;
+  if (patch.clear_body) target.body = null;
+  if (patch.priority !== undefined) target.priority = patch.priority;
+  if (patch.clear_priority) target.priority = null;
+  if (patch.status !== undefined) {
+    const status = named(statuses, patch.status);
+    if (!status) return `unknown status ${patch.status}`;
+    target.status_id = status.id;
+    target.status_name = status.name;
+    target.status_category = status.category;
+    target.completed_at = status.category === "done" ? createdAt : null;
+  }
+  if (patch.type !== undefined) {
+    const type = named(taskTypes, patch.type);
+    if (!type) return `unknown type ${patch.type}`;
+    target.type_id = type.id;
+    target.type_name = type.name;
+  }
+  if (patch.milestone !== undefined) {
+    const milestone = named(milestones, patch.milestone);
+    if (!milestone) return `unknown milestone ${patch.milestone}`;
+    target.milestone_id = milestone.id;
+    target.milestone_name = milestone.name;
+  }
+  if (patch.clear_milestone) {
+    target.milestone_id = null;
+    target.milestone_name = null;
+  }
+  if (patch.parent !== undefined) {
+    const parent = findTask(patch.parent);
+    if (!parent) return `unknown parent ${patch.parent}`;
+    target.parent_id = parent.id;
+    target.parent_display_id = parent.display_id;
+  }
+  if (patch.clear_parent) {
+    target.parent_id = null;
+    target.parent_display_id = null;
+  }
+  target.updated_at = new Date().toISOString();
+  return null;
+}
+
+// Moves the task in the array and renumbers every rank by position, which is
+// enough for the list to come back in the new order.
+function applyMove(target: Schemas["Task"], move: Schemas["MoveInput"]): string | null {
+  const others = tasks.filter((candidate) => candidate !== target);
+  let index: number;
+  if (move.position === "top") index = 0;
+  else if (move.position === "bottom") index = others.length;
+  else {
+    const anchorId = move.before ?? move.after;
+    const anchor = others.findIndex(
+      (candidate) => candidate.display_id.toUpperCase() === String(anchorId).toUpperCase(),
+    );
+    if (anchor === -1) return `unknown anchor ${anchorId}`;
+    index = move.before !== undefined ? anchor : anchor + 1;
+  }
+  others.splice(index, 0, target);
+  tasks.splice(0, tasks.length, ...others);
+  tasks.forEach((candidate, position) => {
+    candidate.rank = `a${position}`;
+  });
+  return null;
+}
+
+// A handler that answers every matching write with a 500, for tests of the
+// revert path. Pass once to fail only the first request.
+export function failWith500(method: "patch" | "post", path: string, opts: { once?: boolean } = {}) {
+  return http[method](
+    path,
+    () =>
+      HttpResponse.json(
+        { title: "Internal Server Error", status: 500, detail: "database is locked" },
+        { status: 500 },
+      ),
+    opts.once ? { once: true } : {},
+  );
+}
+
+let createSeq = 0;
+
+type CreateInput = Schemas["CreateTaskInput"];
+
+// Appends the task the way the store does: the next number of the project, the
+// default status and type unless named, and a rank that sorts first or last.
+function createTask(prefix: string, input: CreateInput): Schemas["Task"] | string {
+  const owner = projects.find((candidate) => candidate.prefix === prefix.toUpperCase());
+  if (!owner) return "project not found";
+  const status = input.status ? named(statuses, input.status) : statuses.find((s) => s.is_default);
+  if (!status) return `unknown status ${input.status}`;
+  const type = input.type ? named(taskTypes, input.type) : taskTypes.find((t) => t.is_default);
+  if (!type) return `unknown type ${input.type}`;
+  const milestone = input.milestone ? named(milestones, input.milestone) : undefined;
+  if (input.milestone && !milestone) return `unknown milestone ${input.milestone}`;
+  const number =
+    Math.max(0, ...tasks.filter((t) => t.prefix === owner.prefix).map((t) => t.number)) + 1;
+  createSeq += 1;
+  // Uppercase sorts before the fixtures' lowercase ranks; a later top insert
+  // gets a smaller number so it lands above the earlier one.
+  const rank =
+    input.position === "bottom"
+      ? `z${String(createSeq).padStart(4, "0")}`
+      : `A${String(9999 - createSeq).padStart(4, "0")}`;
+  const created: Schemas["Task"] = {
+    id: `01TASK${owner.prefix}${number}`,
+    project_id: owner.id,
+    prefix: owner.prefix,
+    number,
+    display_id: `${owner.prefix}-${number}`,
+    title: input.title,
+    body: input.body ?? null,
+    type_id: type.id,
+    type_name: type.name,
+    status_id: status.id,
+    status_name: status.name,
+    status_category: status.category,
+    priority: input.priority ?? null,
+    rank,
+    parent_id: null,
+    parent_display_id: null,
+    milestone_id: milestone?.id ?? null,
+    milestone_name: milestone?.name ?? null,
+    completed_at: null,
+    created_at: createdAt,
+    updated_at: createdAt,
+  };
+  tasks.push(created);
+  return created;
+}
+
+function detailOf(target: Schemas["Task"]): Schemas["TaskDetail"] {
+  const parent = tasks.find((candidate) => candidate.id === target.parent_id);
+  const related = relations.flatMap(({ a, b, kind }) => {
+    const other = a === target.display_id ? b : b === target.display_id ? a : null;
+    const found = other === null ? undefined : findTask(other);
+    return found ? [{ display_id: found.display_id, title: found.title, kind }] : [];
+  });
+  return {
+    ...target,
+    // The API sends a zero-value task when there is no parent.
+    parent: parent ?? { ...target, id: "", display_id: "" },
+    children: tasks.filter((candidate) => candidate.parent_id === target.id),
+    related,
+    comments: comments.filter((comment) => comment.task_id === target.id),
+    activity: activity.filter((entry) => entry.task_id === target.id),
+  };
+}
+
+function conflict(detail: string) {
+  return HttpResponse.json({ title: "Conflict", status: 409, detail }, { status: 409 });
+}
+
+type Ranked = { id: string; name: string; rank: string; is_default: boolean };
+
+// Statuses and task types share their write endpoints' behavior: a ranked,
+// single-default list whose members cannot be deleted while tasks use them.
+function rankedHandlers<T extends Ranked>(
+  list: T[],
+  kind: "statuses" | "task-types",
+  make: (id: string, body: never) => T,
+  inUse: (id: string) => boolean,
+  reassign: (from: string, to: T) => void,
+  guard: (target: T) => string | null,
+) {
+  return [
+    http.post(`*/api/v1/projects/:prefix/${kind}`, async ({ params, request }) => {
+      const body = (await request.json()) as { name: string; is_default?: boolean };
+      writes.push({ method: "POST", id: `${String(params.prefix)}/${kind}`, body });
+      createSeq += 1;
+      const created = make(`01NEW${kind}${createSeq}`, body as never);
+      created.rank = `z${String(createSeq).padStart(4, "0")}`;
+      if (body.is_default) for (const item of list) item.is_default = false;
+      list.push(created);
+      return HttpResponse.json(created, { status: 201 });
+    }),
+    http.patch(`*/api/v1/${kind}/:id`, async ({ params, request }) => {
+      const body = (await request.json()) as Partial<T> & { category?: string };
+      writes.push({ method: "PATCH", id: String(params.id), body });
+      const target = list.find((item) => item.id === params.id);
+      if (!target) return notFound("not found");
+      if (body.name !== undefined) target.name = body.name;
+      if (body.category !== undefined) Object.assign(target, { category: body.category });
+      if (body.is_default) for (const item of list) item.is_default = item === target;
+      return HttpResponse.json(target);
+    }),
+    http.delete(`*/api/v1/${kind}/:id`, ({ params, request }) => {
+      const replaceWith = new URL(request.url).searchParams.get("replace_with");
+      writes.push({
+        method: "DELETE",
+        id: String(params.id),
+        body: replaceWith === null ? null : { replace_with: replaceWith },
+      });
+      const target = list.find((item) => item.id === params.id);
+      if (!target) return notFound("not found");
+      const blocked = guard(target);
+      if (blocked !== null) return conflict(blocked);
+      if (inUse(target.id)) {
+        const replacement = list.find((item) => item.id === replaceWith);
+        if (!replacement) return conflict("in use by tasks; pass replace_with");
+        reassign(target.id, replacement);
+      }
+      list.splice(list.indexOf(target), 1);
+      return new HttpResponse(null, { status: 204 });
+    }),
+    http.post(`*/api/v1/${kind}/:id/move`, async ({ params, request }) => {
+      const body = (await request.json()) as Schemas["MoveInput"];
+      writes.push({ method: "POST", id: String(params.id), body });
+      const target = list.find((item) => item.id === params.id);
+      if (!target) return notFound("not found");
+      const others = list.filter((item) => item !== target);
+      const anchorId = body.before ?? body.after;
+      const anchor = others.findIndex((item) => item.id === anchorId);
+      if (anchor === -1) return invalid(`unknown anchor ${anchorId}`);
+      others.splice(body.before !== undefined ? anchor : anchor + 1, 0, target);
+      list.splice(0, list.length, ...others);
+      list.forEach((item, position) => {
+        item.rank = `a${position}`;
+      });
+      return HttpResponse.json(target);
+    }),
+  ];
+}
+
+const lookupHandlers = [
+  ...rankedHandlers<Schemas["Status"]>(
+    statuses,
+    "statuses",
+    (id, body: { name: string; category: Schemas["Status"]["category"] }) => ({
+      id,
+      project_id: "01PROJMOD",
+      name: body.name,
+      category: body.category,
+      rank: "",
+      is_default: false,
+      created_at: createdAt,
+      updated_at: createdAt,
+    }),
+    (id) => tasks.some((candidate) => candidate.status_id === id),
+    (from, to) => {
+      for (const candidate of tasks) {
+        if (candidate.status_id !== from) continue;
+        candidate.status_id = to.id;
+        candidate.status_name = to.name;
+        candidate.status_category = to.category;
+      }
+    },
+    (target) => {
+      if (target.is_default) return "the default status cannot be deleted";
+      const peers = statuses.filter((item) => item.category === target.category);
+      if (peers.length === 1 && (target.category === "done" || target.category === "canceled")) {
+        return `at least one ${target.category} status is required`;
+      }
+      return null;
+    },
+  ),
+  ...rankedHandlers<Schemas["TaskType"]>(
+    taskTypes,
+    "task-types",
+    (id, body: { name: string }) => ({
+      id,
+      project_id: "01PROJMOD",
+      name: body.name,
+      rank: "",
+      is_default: false,
+      created_at: createdAt,
+      updated_at: createdAt,
+    }),
+    (id) => tasks.some((candidate) => candidate.type_id === id),
+    (from, to) => {
+      for (const candidate of tasks) {
+        if (candidate.type_id !== from) continue;
+        candidate.type_id = to.id;
+        candidate.type_name = to.name;
+      }
+    },
+    (target) => (target.is_default ? "the default type cannot be deleted" : null),
+  ),
+  http.post("*/api/v1/projects", async ({ request }) => {
+    const body = (await request.json()) as Schemas["CreateProjectInput"];
+    writes.push({ method: "POST", id: "projects", body });
+    const created = project(`01PROJ${body.prefix}`, body.prefix, body.name, 0);
+    projects.push(created);
+    return HttpResponse.json(created, { status: 201 });
+  }),
+  http.patch("*/api/v1/projects/:prefix", async ({ params, request }) => {
+    const body = (await request.json()) as Schemas["UpdateProjectInput"];
+    writes.push({ method: "PATCH", id: String(params.prefix), body });
+    const target = projects.find((candidate) => candidate.prefix === params.prefix);
+    if (!target) return notFound("project not found");
+    if (body.name !== undefined) target.name = body.name;
+    if (body.description !== undefined) target.description = body.description;
+    if (body.prefix !== undefined) target.prefix = body.prefix;
+    if (body.archived !== undefined) target.archived_at = body.archived ? createdAt : null;
+    return HttpResponse.json(target);
+  }),
+];
+
+export const handlers = [
+  ...lookupHandlers,
+  http.get("*/api/v1/projects", () =>
+    HttpResponse.json(projects.filter((candidate) => candidate.archived_at === null)),
+  ),
+  http.get("*/api/v1/projects/:prefix/statuses", ({ params }) =>
+    knownProject(params.prefix) ? HttpResponse.json(statuses) : notFound("project not found"),
+  ),
+  http.get("*/api/v1/projects/:prefix/task-types", ({ params }) =>
+    knownProject(params.prefix) ? HttpResponse.json(taskTypes) : notFound("project not found"),
+  ),
+  http.get("*/api/v1/projects/:prefix/milestones", ({ params }) =>
+    knownProject(params.prefix) ? HttpResponse.json(milestones) : notFound("project not found"),
+  ),
+  http.post("*/api/v1/projects/:prefix/milestones", async ({ params, request }) => {
+    const body = (await request.json()) as Schemas["CreateMilestoneInput"];
+    writes.push({ method: "POST", id: `${String(params.prefix)}/milestones`, body });
+    createSeq += 1;
+    const created = milestone(100 + createSeq, {
+      name: body.name,
+      description: body.description,
+      target_date: body.target_date ?? null,
+      completed_at: null,
+      open: 0,
+      done: 0,
+    });
+    // Uppercase sorts before the fixtures' lowercase ranks, so a "z" prefix
+    // keeps new milestones last.
+    created.rank = `z${String(createSeq).padStart(4, "0")}`;
+    milestones.push(created);
+    await hold;
+    return HttpResponse.json(created);
+  }),
+  http.patch("*/api/v1/milestones/:id", async ({ params, request }) => {
+    const body = (await request.json()) as Schemas["UpdateMilestoneInput"];
+    writes.push({ method: "PATCH", id: String(params.id), body });
+    const target = milestones.find((candidate) => candidate.id === params.id);
+    if (!target) return notFound("milestone not found");
+    if (body.name !== undefined) target.name = body.name;
+    if (body.description !== undefined) target.description = body.description;
+    if (body.target_date !== undefined) target.target_date = body.target_date;
+    if (body.clear_target_date) target.target_date = null;
+    if (body.completed !== undefined) target.completed_at = body.completed ? createdAt : null;
+    return HttpResponse.json(target);
+  }),
+  http.post("*/api/v1/milestones/:id/move", async ({ params, request }) => {
+    const body = (await request.json()) as Schemas["MoveInput"];
+    writes.push({ method: "POST", id: String(params.id), body });
+    const target = milestones.find((candidate) => candidate.id === params.id);
+    if (!target) return notFound("milestone not found");
+    const others = milestones.filter((candidate) => candidate !== target);
+    const anchorId = body.before ?? body.after;
+    const anchor = others.findIndex((candidate) => candidate.id === anchorId);
+    if (anchor === -1) return invalid(`unknown anchor ${anchorId}`);
+    others.splice(body.before !== undefined ? anchor : anchor + 1, 0, target);
+    milestones.splice(0, milestones.length, ...others);
+    milestones.forEach((candidate, position) => {
+      candidate.rank = `a${position}`;
+    });
+    return HttpResponse.json(target);
+  }),
+  http.delete("*/api/v1/milestones/:id", ({ params }) => {
+    writes.push({ method: "DELETE", id: String(params.id), body: null });
+    const index = milestones.findIndex((candidate) => candidate.id === params.id);
+    if (index === -1) return notFound("milestone not found");
+    milestones.splice(index, 1);
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.post("*/api/v1/projects/:prefix/tasks", async ({ params, request }) => {
+    const body = (await request.json()) as CreateInput;
+    writes.push({ method: "POST", id: String(params.prefix), body });
+    await hold;
+    const created = createTask(String(params.prefix), body);
+    return typeof created === "string" ? invalid(created) : HttpResponse.json(created);
+  }),
+  http.patch("*/api/v1/tasks/:id", async ({ params, request }) => {
+    const body = (await request.json()) as Patch;
+    writes.push({ method: "PATCH", id: String(params.id), body });
+    await hold;
+    const target = findTask(params.id);
+    if (!target) return notFound("task not found");
+    const problem = applyPatch(target, body);
+    return problem === null ? HttpResponse.json(target) : invalid(problem);
+  }),
+  http.post("*/api/v1/tasks/:id/move", async ({ params, request }) => {
+    const body = (await request.json()) as Schemas["MoveInput"];
+    writes.push({ method: "POST", id: String(params.id), body });
+    await hold;
+    const target = findTask(params.id);
+    if (!target) return notFound("task not found");
+    const problem = applyMove(target, body);
+    return problem === null ? HttpResponse.json(target) : invalid(problem);
+  }),
+  http.get("*/api/v1/tasks/:id", ({ params }) => {
+    const target = findTask(params.id);
+    return target ? HttpResponse.json(detailOf(target)) : notFound("task not found");
+  }),
+  http.post("*/api/v1/tasks/:id/comments", async ({ params, request }) => {
+    const body = (await request.json()) as Schemas["CreateCommentInput"];
+    writes.push({ method: "POST", id: `${String(params.id)}/comments`, body });
+    const target = findTask(params.id);
+    if (!target) return notFound("task not found");
+    const at = new Date().toISOString();
+    const created = {
+      id: `01CMT${comments.length + 1}`,
+      task_id: target.id,
+      body: body.body,
+      actor: "owner",
+      created_at: at,
+      updated_at: at,
+    };
+    comments.push(created);
+    return HttpResponse.json(created);
+  }),
+  http.post("*/api/v1/tasks/:id/relations", async ({ params, request }) => {
+    const body = (await request.json()) as Schemas["RelationInput"];
+    writes.push({ method: "POST", id: `${String(params.id)}/relations`, body });
+    const target = findTask(params.id);
+    const other = findTask(body.other);
+    if (!target || !other) return notFound("task not found");
+    relations.push({ a: target.display_id, b: other.display_id, kind: body.kind ?? "related" });
+    return HttpResponse.json({});
+  }),
+  http.delete("*/api/v1/tasks/:id/relations/:other", ({ params }) => {
+    writes.push({
+      method: "DELETE",
+      id: `${String(params.id)}/relations/${String(params.other)}`,
+      body: null,
+    });
+    const target = findTask(params.id);
+    const other = findTask(params.other);
+    if (!target || !other) return notFound("task not found");
+    const index = relations.findIndex(
+      (link) =>
+        (link.a === target.display_id && link.b === other.display_id) ||
+        (link.b === target.display_id && link.a === other.display_id),
+    );
+    if (index !== -1) relations.splice(index, 1);
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.get("*/api/v1/search", ({ request }) => {
+    const q = new URL(request.url).searchParams.get("q") ?? "";
+    const scope = /(?:^|\s)project:(\S+)/.exec(q)?.[1]?.toUpperCase();
+    const text = q
+      .replace(/(?:^|\s)project:\S+/g, "")
+      .trim()
+      .toLowerCase();
+    const hits = tasks
+      .filter(
+        (candidate) =>
+          (scope === undefined || candidate.prefix === scope) &&
+          (candidate.title.toLowerCase().includes(text) ||
+            candidate.display_id.toLowerCase().includes(text)),
+      )
+      .map((candidate) => ({ task: candidate, snippet: candidate.title }));
+    return HttpResponse.json({ hits });
+  }),
+  http.get("*/api/v1/tasks", ({ request }) => {
+    const q = new URL(request.url).searchParams.get("q") ?? "";
+    return HttpResponse.json({ items: listTasks(q), next_cursor: "" });
+  }),
+];

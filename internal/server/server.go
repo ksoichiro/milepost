@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
-	"path"
 	"strings"
 	"time"
 
@@ -60,17 +59,7 @@ func New(st *store.Store, opts Options) http.Handler {
 	// it in process; root wraps it, plus the /mcp mount, in logging and auth.
 	r := chi.NewRouter()
 
-	cfg := huma.DefaultConfig("fuda", opts.Version)
-	cfg.OpenAPIPath = "/api/openapi" // Huma appends .json/.yaml
-	cfg.DocsPath = "/api/docs"
-	api := humachi.New(r, cfg)
-
-	s := &server{st: st, backupDir: opts.BackupDir}
-	s.registerData(api, opts.Version)
-	s.registerProjects(api)
-	s.registerTasks(api)
-	s.registerMilestones(api)
-	s.registerList(api)
+	registerAPI(r, st, opts)
 
 	defaultActor := opts.MCPActor
 	if defaultActor == "" {
@@ -107,6 +96,23 @@ func New(st *store.Store, opts Options) http.Handler {
 		})
 	}
 	return root
+}
+
+// registerAPI mounts every Huma operation on r. It is shared with OpenAPIJSON,
+// which passes a nil store, so registration must never touch the store.
+func registerAPI(r chi.Router, st *store.Store, opts Options) huma.API {
+	cfg := huma.DefaultConfig("fuda", opts.Version)
+	cfg.OpenAPIPath = "/api/openapi" // Huma appends .json/.yaml
+	cfg.DocsPath = "/api/docs"
+	api := humachi.New(r, cfg)
+
+	s := &server{st: st, backupDir: opts.BackupDir}
+	s.registerData(api, opts.Version)
+	s.registerProjects(api)
+	s.registerTasks(api)
+	s.registerMilestones(api)
+	s.registerList(api)
+	return api
 }
 
 // actorFrom returns the actor named by the X-Fuda-Actor header value.
@@ -175,31 +181,4 @@ func writeProblem(w http.ResponseWriter, status int, title, detail string) {
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(map[string]any{"title": title, "status": status, "detail": detail})
-}
-
-// notFoundHandler serves static files with an SPA fallback for non-API paths.
-func notFoundHandler(static fs.FS) http.HandlerFunc {
-	var files http.Handler
-	if static != nil {
-		files = http.FileServerFS(static)
-	}
-	return func(w http.ResponseWriter, r *http.Request) {
-		p := r.URL.Path
-		if files == nil || strings.HasPrefix(p, apiPrefix) || strings.HasPrefix(p, mcpPrefix) {
-			writeProblem(w, http.StatusNotFound, "Not Found", "no such route")
-			return
-		}
-		name := strings.TrimPrefix(path.Clean(p), "/")
-		if name == "" {
-			name = "."
-		}
-		if f, err := static.Open(name); err == nil {
-			_ = f.Close()
-			files.ServeHTTP(w, r)
-			return
-		}
-		r2 := r.Clone(r.Context())
-		r2.URL.Path = "/"
-		files.ServeHTTP(w, r2)
-	}
 }

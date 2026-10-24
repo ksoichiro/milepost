@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"testing"
@@ -147,5 +148,71 @@ func TestDeleteStatusInUseIs409(t *testing.T) {
 	err = c.DeleteStatus(ctx, def.ID, "")
 	if got := apiStatus(t, err); got != http.StatusConflict {
 		t.Errorf("status = %d", got)
+	}
+}
+
+func TestMoveStatusEndpoint(t *testing.T) {
+	_, c := newTestServer(t)
+	ctx := context.Background()
+	if _, err := c.CreateProject(ctx, model.CreateProjectInput{Prefix: "MOD", Name: "Mod"}); err != nil {
+		t.Fatal(err)
+	}
+	sts, err := c.ListStatuses(ctx, "MOD")
+	if err != nil || len(sts) < 2 {
+		t.Fatalf("statuses = %v, %v", sts, err)
+	}
+	last := sts[len(sts)-1]
+	top := "top"
+	mv, err := c.MoveStatus(ctx, last.ID, model.MoveInput{Position: &top})
+	if err != nil || mv.ID != last.ID || mv.Rank >= sts[0].Rank {
+		t.Fatalf("move = %+v, %v", mv, err)
+	}
+	got, err := c.ListStatuses(ctx, "MOD")
+	if err != nil || got[0].ID != last.ID {
+		t.Fatalf("list = %+v, %v", got, err)
+	}
+}
+
+func TestMoveTaskTypeEndpointUnknownIDIs404(t *testing.T) {
+	_, c := newTestServer(t)
+	top := "top"
+	_, err := c.MoveTaskType(context.Background(), "nope", model.MoveInput{Position: &top})
+	if got := apiStatus(t, err); got != http.StatusNotFound {
+		t.Errorf("status = %d", got)
+	}
+}
+
+func TestMoveStatusTwoAnchorsIs422(t *testing.T) {
+	_, c := newTestServer(t)
+	ctx := context.Background()
+	if _, err := c.CreateProject(ctx, model.CreateProjectInput{Prefix: "MOD", Name: "Mod"}); err != nil {
+		t.Fatal(err)
+	}
+	sts, err := c.ListStatuses(ctx, "MOD")
+	if err != nil || len(sts) < 3 {
+		t.Fatalf("statuses = %v, %v", sts, err)
+	}
+	_, err = c.MoveStatus(ctx, sts[0].ID, model.MoveInput{After: &sts[1].ID, Before: &sts[2].ID})
+	if got := apiStatus(t, err); got != http.StatusUnprocessableEntity {
+		t.Errorf("status = %d", got)
+	}
+}
+
+func TestListProjectsIncludesOpenTaskCount(t *testing.T) {
+	ts, c := newTestServer(t)
+	setupProject(t, c)
+	mkTask(t, c, "open")
+	mkTask(t, c, "done", func(in *model.CreateTaskInput) { in.Status = sp("Done") })
+	resp, err := http.Get(ts.URL + "/api/v1/projects")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var got []model.ProjectSummary
+	if err := json.NewDecoder(resp.Body).Decode(&got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Prefix != "MOD" || got[0].OpenTaskCount != 1 {
+		t.Fatalf("projects = %+v", got)
 	}
 }

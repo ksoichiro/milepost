@@ -1,0 +1,393 @@
+import { useNavigate } from "@tanstack/react-router";
+import { Plus } from "lucide-react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { ApiError } from "../../api/client";
+import { useCreateTask, useMoveTask, useUpdateTask } from "../../api/mutations";
+import { queryTouchesFinished, useLookups, useTasks } from "../../api/queries";
+import type { CreateTaskInput, Task, UpdateTaskInput } from "../../api/types";
+import { Skeleton } from "../../components/Skeleton";
+import { copyText } from "../../lib/clipboard";
+import { rememberListState } from "../../lib/lastVisited";
+import { isOnline, useOnline } from "../../lib/online";
+import { useViewport } from "../../lib/useViewport";
+import { useShortcuts } from "../../lib/useShortcuts";
+import type { PopoverField } from "./FieldPopover";
+import { flatten, groupTasks, type Group } from "./grouping";
+import type { TaskListSearch } from "./search";
+import { useSelection } from "./selection";
+import { takeCreateRequest, useCreateRequested } from "./createRequest";
+import { NewTaskSheet } from "./NewTaskSheet";
+import { TaskList } from "./TaskList";
+import type { RowEdit } from "./TaskRow";
+import styles from "./TaskListPage.module.css";
+import { TaskListToolbar } from "./TaskListToolbar";
+
+type Props = {
+  prefix: string;
+  search: TaskListSearch;
+  // Each route owns its navigate (typed by its own path), so it applies the
+  // patch; the page only says what changed.
+  onSearchChange(patch: Partial<TaskListSearch>): void;
+  // The display ID from the detail route, which selects that row.
+  openId?: string;
+  detail?: ReactNode;
+};
+
+const noPriorityGroup: Group = {
+  key: "none",
+  label: "No priority",
+  field: { priority: null },
+  tasks: [],
+};
+
+export function TaskListPage({ prefix, search, onSearchChange, openId, detail }: Props) {
+  const { group, q, done } = search;
+  const navigate = useNavigate();
+  const viewport = useViewport();
+  const tasksQuery = useTasks(prefix, q, done);
+  const lookups = useLookups(prefix);
+
+  // A changed filter or toggle is a new query with nothing cached yet. The
+  // last list of this project stays on screen meanwhile (and while a rejected
+  // filter shows its error) instead of flashing back to the skeleton.
+  const [shown, setShown] = useState<{ prefix: string; tasks: Task[] } | null>(null);
+  if (tasksQuery.data !== undefined && shown?.tasks !== tasksQuery.data) {
+    setShown({ prefix, tasks: tasksQuery.data });
+  }
+  const tasks = tasksQuery.data ?? (shown?.prefix === prefix ? shown.tasks : undefined);
+
+  const opened = openId?.toUpperCase();
+  const openedTask = tasks?.find((task) => task.display_id.toUpperCase() === opened);
+
+  useEffect(() => {
+    rememberListState(prefix, { group, done });
+  }, [prefix, group, done]);
+
+  // A filter that names categories already shows finished tasks, so their
+  // groups and rows are shown as if the toggle were on.
+  const doneDisabled = queryTouchesFinished(q);
+  const showDone = done || doneDisabled;
+  const groupLookups = useMemo(
+    () => ({ statuses: lookups.statuses ?? [], milestones: lookups.milestones ?? [] }),
+    [lookups.statuses, lookups.milestones],
+  );
+  // The selected ID only keeps an empty group's header on screen, which adds
+  // no rows, so the row order the selection moves through is computed without
+  // it; that breaks the cycle between the selection and the groups.
+  const flat = useMemo(
+    () =>
+      tasks === undefined
+        ? []
+        : flatten(groupTasks(tasks, group, groupLookups, { showDone, selectedId: null })),
+    [tasks, group, groupLookups, showDone],
+  );
+  const selection = useSelection(flat, {
+    urlId: openId !== undefined ? (openedTask?.id ?? null) : null,
+  });
+  const { selectedId } = selection;
+  const baseGroups = useMemo(
+    () =>
+      tasks === undefined ? [] : groupTasks(tasks, group, groupLookups, { showDone, selectedId }),
+    [tasks, group, groupLookups, showDone, selectedId],
+  );
+  const [creating, setCreating] = useState<{ groupKey: string; sheet: boolean } | null>(null);
+  // Priority mode hides empty groups, so with nothing listed there is no
+  // header to create under; "No priority" is rendered on demand.
+  const groups = useMemo(
+    () =>
+      creating !== null && !baseGroups.some((candidate) => candidate.key === creating.groupKey)
+        ? [...baseGroups, noPriorityGroup]
+        : baseGroups,
+    [baseGroups, creating],
+  );
+  const creatingGroup = groups.find((candidate) => candidate.key === creating?.groupKey);
+
+  const createTask = useCreateTask(prefix);
+  const detailOpen = openId !== undefined;
+  const online = useOnline();
+
+  const updateTask = useUpdateTask(prefix);
+  const moveTask = useMoveTask(prefix);
+  const [editing, setEditing] = useState<{ id: string; field: RowEdit } | null>(null);
+  const popoverLookups = useMemo(
+    () => ({
+      statuses: lookups.statuses ?? [],
+      types: lookups.types ?? [],
+      milestones: lookups.milestones ?? [],
+    }),
+    [lookups.statuses, lookups.types, lookups.milestones],
+  );
+
+  // Editing a row also selects it, without opening the detail.
+  function onEdit(id: string, edit: RowEdit | null) {
+    if (edit === null) {
+      setEditing(null);
+      return;
+    }
+    // Every edit is a write, and writes fail fast while offline.
+    if (!isOnline()) return;
+    selection.select(id);
+    setEditing({ id, field: edit });
+  }
+
+  function onPick(task: Task, field: PopoverField, value: string | null) {
+    const current = {
+      priority: task.priority,
+      status: task.status_name,
+      type: task.type_name,
+      milestone: task.milestone_name,
+    }[field];
+    if (value === current) return;
+    const patch: UpdateTaskInput = {};
+    if (field === "priority") {
+      if (value === null) patch.clear_priority = true;
+      else patch.priority = value;
+    } else if (field === "milestone") {
+      if (value === null) patch.clear_milestone = true;
+      else patch.milestone = value;
+    } else if (value !== null) {
+      patch[field] = value;
+    }
+    updateTask.mutate({ id: task.display_id, patch });
+  }
+
+  function onRename(task: Task, title: string) {
+    updateTask.mutate({ id: task.display_id, patch: { title } });
+  }
+
+  // Rank moves stay inside the group the row is shown in, so the neighbor is
+  // the visible one; at the edge there is nothing to move past.
+  function moveSelected(direction: "up" | "down" | "top" | "bottom") {
+    if (!isOnline()) return;
+    const group = groups.find((candidate) => candidate.tasks.some((t) => t.id === selectedId));
+    const index = group?.tasks.findIndex((t) => t.id === selectedId) ?? -1;
+    const current = group?.tasks[index];
+    if (!group || !current) return;
+    const prev = group.tasks[index - 1];
+    const next = group.tasks[index + 1];
+    if (direction === "up" && prev) {
+      moveTask.mutate({ id: current.display_id, move: { before: prev.display_id } });
+    } else if (direction === "down" && next) {
+      moveTask.mutate({ id: current.display_id, move: { after: next.display_id } });
+    } else if (direction === "top" && prev) {
+      moveTask.mutate({ id: current.display_id, move: { position: "top" } });
+    } else if (direction === "bottom" && next) {
+      moveTask.mutate({ id: current.display_id, move: { position: "bottom" } });
+    }
+  }
+
+  function open(id: string | null) {
+    const task = tasks?.find((candidate) => candidate.id === id);
+    if (!task) return;
+    selection.select(task.id);
+    void navigate({
+      to: "/p/$prefix/tasks/$id",
+      params: { prefix, id: task.display_id },
+      search: true,
+    });
+  }
+
+  // With the detail open, the detail follows the selection.
+  function moveTo(id: string | null) {
+    if (detailOpen && id !== null && id !== openedTask?.id) open(id);
+  }
+
+  function onSelect(id: string) {
+    selection.select(id);
+    // A phone has no Enter key: tapping a row is how the detail page opens.
+    if (viewport === "phone") open(id);
+    else moveTo(id);
+  }
+
+  const selectedTask = flat.find((task) => task.id === selectedId);
+
+  function startEdit(field: RowEdit) {
+    if (selectedTask && isOnline()) setEditing({ id: selectedTask.id, field });
+  }
+
+  // The selected task's group, else the first visible group, else (an empty
+  // priority list) the on-demand "No priority" group.
+  function startCreate(target?: Group) {
+    if (tasks === undefined || creatingGroup !== undefined || !isOnline()) return;
+    const chosen =
+      target ??
+      baseGroups.find((candidate) => candidate.tasks.some((t) => t.id === selectedId)) ??
+      baseGroups[0] ??
+      noPriorityGroup;
+    // A phone has no room for a row between the others, so it gets a sheet.
+    const sheet = viewport === "phone";
+    setCreating({ groupKey: chosen.key, sheet });
+  }
+
+  // The palette's "New task" may arrive before the tasks have loaded, so the
+  // request is kept until the list can act on it. The state is set while
+  // rendering (as `shown` is above) and the effect only clears the flag.
+  const createRequested = useCreateRequested();
+  const canCreate = tasks !== undefined && !lookups.isPending;
+  if (createRequested && canCreate) startCreate();
+  useEffect(() => {
+    if (createRequested && canCreate) takeCreateRequest();
+  }, [createRequested, canCreate]);
+
+  async function createIn(target: Group, title: string) {
+    const input: CreateTaskInput = { title, position: "top" };
+    const { priority, status, milestone } = target.field;
+    if (priority) input.priority = priority;
+    if (status) input.status = status;
+    if (milestone) input.milestone = milestone;
+    try {
+      const created = await createTask.mutateAsync(input);
+      // Selected, not opened: the next keys keep working on the list.
+      selection.select(created.id);
+      setCreating(null);
+    } catch {
+      // The mutation already reported it; the row stays so the title is kept.
+    }
+  }
+
+  // Below 1024px there is no room for the detail beside the list, so it takes
+  // the list's place. The list is unmounted, not just hidden, so its rows and
+  // the "+" are out of the accessibility tree too.
+  const detailReplacesList = detail !== undefined && viewport !== "desktop";
+
+  // "global" keeps the list keys alive under the detail pane's scope, which is
+  // pushed above this one; a popover or dialog suppresses them by focus.
+  useShortcuts([
+    // The row keys edit rows on screen. While the detail replaces the list
+    // there are none, and the edit would pop open once the detail closes.
+    ...(detailReplacesList
+      ? []
+      : [
+          { keys: "c", when: "global" as const, handler: () => startCreate() },
+          { keys: "p", when: "global" as const, handler: () => startEdit("priority") },
+          { keys: "s", when: "global" as const, handler: () => startEdit("status") },
+          { keys: "t", when: "global" as const, handler: () => startEdit("type") },
+          { keys: "m", when: "global" as const, handler: () => startEdit("milestone") },
+          { keys: "e", when: "global" as const, handler: () => startEdit("title") },
+        ]),
+    { keys: "alt+arrowup", when: "global", handler: () => moveSelected("up") },
+    { keys: "alt+arrowdown", when: "global", handler: () => moveSelected("down") },
+    { keys: "alt+shift+arrowup", when: "global", handler: () => moveSelected("top") },
+    { keys: "alt+shift+arrowdown", when: "global", handler: () => moveSelected("bottom") },
+    { keys: "j", when: "global", handler: () => moveTo(selection.next()) },
+    { keys: "arrowdown", when: "global", handler: () => moveTo(selection.next()) },
+    { keys: "k", when: "global", handler: () => moveTo(selection.prev()) },
+    { keys: "arrowup", when: "global", handler: () => moveTo(selection.prev()) },
+    { keys: "enter", when: "global", handler: () => open(selectedId) },
+    {
+      keys: "escape",
+      when: "global",
+      handler: () => {
+        if (detailOpen) {
+          void navigate({ to: "/p/$prefix", params: { prefix }, search: true });
+          return;
+        }
+        const active = document.activeElement;
+        if (active instanceof HTMLElement && active.matches('[data-shortcut="filter"]')) {
+          active.blur();
+        }
+      },
+    },
+    {
+      keys: "/",
+      when: "global",
+      handler: () => {
+        document.querySelector<HTMLElement>('[data-shortcut="filter"]')?.focus();
+      },
+    },
+    {
+      keys: "h",
+      when: "global",
+      handler: () => {
+        if (!doneDisabled) onSearchChange({ done: !done });
+      },
+    },
+    { keys: "g p", when: "global", handler: () => onSearchChange({ group: "priority" }) },
+    { keys: "g s", when: "global", handler: () => onSearchChange({ group: "status" }) },
+    { keys: "g m", when: "global", handler: () => onSearchChange({ group: "milestone" }) },
+    // With the detail open it owns "y" (the opened task may not be in this
+    // list at all), and the first matching binding wins.
+    ...(detailOpen
+      ? []
+      : [
+          {
+            keys: "y",
+            when: "global" as const,
+            handler: () => {
+              if (selectedTask) void copyText(selectedTask.display_id);
+            },
+          },
+        ]),
+  ]);
+
+  const filterRejected =
+    tasksQuery.error instanceof ApiError &&
+    (tasksQuery.error.status === 400 || tasksQuery.error.status === 422);
+
+  let body: ReactNode;
+  if (tasks !== undefined && !lookups.isPending) {
+    body = (
+      <TaskList
+        prefix={prefix}
+        tasks={tasks}
+        groups={groups}
+        selectedId={selectedId}
+        editing={editing}
+        lookups={popoverLookups}
+        onSelect={onSelect}
+        onOpen={open}
+        onEdit={onEdit}
+        onPick={onPick}
+        onRename={onRename}
+        creatingIn={creating?.sheet ? null : (creatingGroup?.key ?? null)}
+        onAdd={startCreate}
+        onCreate={createIn}
+        onCancelCreate={() => setCreating(null)}
+      />
+    );
+  } else if (tasksQuery.isError) {
+    // A rejected filter is explained next to the field; anything else here.
+    body = filterRejected ? null : <p className={styles.message}>Could not load tasks.</p>;
+  } else {
+    body = <Skeleton />;
+  }
+
+  return (
+    <div className={styles.page} data-detail={detail !== undefined || undefined}>
+      {!detailReplacesList && (
+        <section className={styles.listPane} aria-label="Task list">
+          <h1 className={styles.visuallyHidden}>Tasks</h1>
+          <TaskListToolbar
+            q={q}
+            group={group}
+            done={done}
+            doneDisabled={doneDisabled}
+            error={tasksQuery.error}
+            onChange={onSearchChange}
+          />
+          {body}
+          {tasks !== undefined && (
+            <button
+              type="button"
+              className={styles.fab}
+              aria-label="New task"
+              disabled={!online}
+              title={online ? undefined : "offline"}
+              onClick={() => startCreate()}
+            >
+              <Plus size={22} aria-hidden />
+            </button>
+          )}
+          {creating?.sheet && creatingGroup && (
+            <NewTaskSheet
+              groupLabel={creatingGroup.label}
+              onSubmit={(title) => createIn(creatingGroup, title)}
+              onCancel={() => setCreating(null)}
+            />
+          )}
+        </section>
+      )}
+      {detail !== undefined && <div className={styles.detailPane}>{detail}</div>}
+    </div>
+  );
+}

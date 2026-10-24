@@ -1,0 +1,98 @@
+import * as Dialog from "@radix-ui/react-dialog";
+import { X } from "lucide-react";
+import styles from "./ShortcutOverlay.module.css";
+
+// The keyboard map of the web design spec (4.7), including keys whose
+// actions arrive in later tasks, so the overlay is the one place to learn
+// them.
+const rows: { keys: string[][]; action: string }[] = [
+  { keys: [["j"], ["k"], ["↓"], ["↑"]], action: "Select next / previous row across groups." },
+  {
+    keys: [["Enter"]],
+    action:
+      "Open the detail for the selected row. With the detail open, j/k switch the detail to the newly selected task.",
+  },
+  {
+    keys: [["Esc"]],
+    action: "Close popover, cancel inline edit, else close detail, else blur filter.",
+  },
+  { keys: [["c"]], action: "New task at the top of the current group." },
+  { keys: [["e"]], action: "Edit the selected row's title in place." },
+  {
+    keys: [["p"], ["s"], ["t"], ["m"]],
+    action: "Open the priority / status / type / milestone popover for the selected row.",
+  },
+  {
+    keys: [["y"], ["Shift", "y"]],
+    action: "Copy the selected task's display ID. Shift+y copies the launch text.",
+  },
+  {
+    keys: [
+      ["Alt", "↑"],
+      ["Alt", "↓"],
+    ],
+    action:
+      "Move the selected task before / after its neighbor in the current group. Alt+Shift+↑ / Alt+Shift+↓ move to top / bottom.",
+  },
+  { keys: [["/"]], action: "Focus the filter field." },
+  {
+    keys: [
+      ["Cmd", "K"],
+      ["Ctrl", "K"],
+    ],
+    action: "Command palette.",
+  },
+  {
+    keys: [
+      ["g", "p"],
+      ["g", "s"],
+      ["g", "m"],
+    ],
+    action: "Group by priority / status / milestone.",
+  },
+  { keys: [["h"]], action: "Toggle “show finished”." },
+  { keys: [["?"]], action: "Show the shortcut overlay." },
+];
+
+type Props = {
+  open: boolean;
+  onOpenChange(open: boolean): void;
+};
+
+export function ShortcutOverlay({ open, onOpenChange }: Props) {
+  return (
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+      <Dialog.Portal>
+        <Dialog.Overlay className={styles.overlay} />
+        <Dialog.Content className={styles.dialog} aria-describedby={undefined}>
+          <div className={styles.header}>
+            <Dialog.Title className={styles.title}>Keyboard shortcuts</Dialog.Title>
+            <Dialog.Close className={styles.close} aria-label="Close">
+              <X size={16} aria-hidden />
+            </Dialog.Close>
+          </div>
+          <table className={styles.table}>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.action}>
+                  <th scope="row" className={styles.keys}>
+                    {row.keys.map((combo) => (
+                      <span key={combo.join("+")} className={styles.combo}>
+                        {combo.map((key) => (
+                          <kbd key={key} className={styles.kbd}>
+                            {key}
+                          </kbd>
+                        ))}
+                      </span>
+                    ))}
+                  </th>
+                  <td className={styles.action}>{row.action}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}

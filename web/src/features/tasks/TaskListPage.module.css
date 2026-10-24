@@ -1,0 +1,82 @@
+/*
+ * >= 1024px: the detail pane (about 420px) sits beside the list.
+ * < 1024px: the detail is a page of its own, so the list steps aside (the
+ * page also unmounts it, see detailReplacesList).
+ */
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.listPane {
+  min-width: 0;
+}
+
+.detailPane {
+  min-width: 0;
+  padding-left: 16px;
+  border-left: 1px solid var(--border);
+}
+
+.message {
+  margin: 0;
+  padding: 16px 12px;
+  color: var(--fg-muted);
+  font-size: 13px;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (min-width: 1024px) {
+  .page[data-detail] {
+    grid-template-columns: minmax(0, 1fr) 420px;
+  }
+}
+
+@media (max-width: 1023px) {
+  .page[data-detail] .listPane {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .detailPane {
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+
+.fab {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .fab {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    z-index: 10;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--bg);
+    cursor: pointer;
+  }
+
+  .page[data-detail] .fab {
+    display: none;
+  }
+}

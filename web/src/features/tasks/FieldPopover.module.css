@@ -1,0 +1,85 @@
+.content {
+  z-index: 20;
+  min-width: 160px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 13px;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  max-height: 280px;
+  overflow-y: auto;
+  outline: none;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  cursor: default;
+}
+
+.item[data-active] {
+  background: var(--bg-raised);
+}
+
+/* The current value is marked without relying on color alone. */
+.item[aria-selected="true"] .label {
+  font-weight: 600;
+}
+
+.hint {
+  color: var(--fg-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+}
+
+/* Phone bottom sheet, matching NewTaskSheet. */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: var(--overlay);
+}
+
+.sheet {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 31;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+  border-radius: 12px 12px 0 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 15px;
+}
+
+.sheetTitle {
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Tap targets of at least 40px. */
+.sheet .item {
+  min-height: 40px;
+  padding: 8px 12px;
+}
+
+.sheet .list {
+  max-height: 50vh;
+}

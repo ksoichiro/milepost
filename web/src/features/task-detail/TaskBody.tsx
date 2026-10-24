@@ -1,0 +1,69 @@
+import { useState } from "react";
+import type { TaskDetail } from "../../api/types";
+import { useAutosave, type AutosaveStatus } from "../../lib/useAutosave";
+import { Markdown } from "./Markdown";
+import styles from "./TaskBody.module.css";
+
+type Props = {
+  task: TaskDetail;
+  onSave(body: string): Promise<void>;
+};
+
+const statusLabels: Record<AutosaveStatus, string> = {
+  idle: "",
+  edited: "Unsaved changes",
+  saving: "Saving…",
+  saved: "Saved",
+  failed: "Save failed",
+};
+
+export function TaskBody({ task, onSave }: Props) {
+  const serverBody = task.body ?? "";
+  const [text, setText] = useState(serverBody);
+  const [preview, setPreview] = useState(false);
+  const { status, retry } = useAutosave(text, onSave, {
+    baseline: serverBody,
+    showsFailure: true,
+  });
+
+  // A background refresh brings in what an agent wrote meanwhile. It replaces
+  // the text only when there is no unsaved edit to lose.
+  const [seen, setSeen] = useState(serverBody);
+  if (serverBody !== seen) {
+    setSeen(serverBody);
+    if ((status === "idle" || status === "saved") && serverBody !== text) setText(serverBody);
+  }
+
+  return (
+    <section className={styles.body} aria-label="Description">
+      <div className={styles.bar}>
+        <h3 className={styles.heading}>Description</h3>
+        <span className={styles.status} data-status={status} aria-live="polite">
+          {statusLabels[status]}
+        </span>
+        {status === "failed" && (
+          <button type="button" className={styles.link} onClick={retry}>
+            Retry
+          </button>
+        )}
+        <button type="button" className={styles.link} onClick={() => setPreview((on) => !on)}>
+          {preview ? "Edit" : "Preview"}
+        </button>
+      </div>
+      {preview ? (
+        <Markdown>{text === "" ? "_No description._" : text}</Markdown>
+      ) : (
+        <textarea
+          className={styles.textarea}
+          aria-label="Body"
+          placeholder="Add a description (Markdown)"
+          value={text}
+          // Rows follow the lines; browsers with field-sizing also follow
+          // wrapped lines through the stylesheet.
+          rows={Math.max(4, text.split("\n").length + 1)}
+          onChange={(event) => setText(event.target.value)}
+        />
+      )}
+    </section>
+  );
+}

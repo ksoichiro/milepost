@@ -1,0 +1,18 @@
+.list {
+  display: flex;
+  flex-direction: column;
+}
+
+.row {
+  height: 32px;
+  border-bottom: 1px solid var(--border);
+  background: linear-gradient(var(--bg-raised), var(--bg-raised)) 12px 50% / 40% 10px no-repeat;
+}
+
+.row:nth-child(3n + 2) {
+  background-size: 55% 10px;
+}
+
+.row:nth-child(3n) {
+  background-size: 30% 10px;
+}

@@ -98,6 +98,13 @@ type Project struct {
 	UpdatedAt      time.Time  `json:"updated_at"`
 }
 
+// ProjectSummary is a Project with its open task count, for list responses.
+// Open means the task's status category is neither done nor canceled.
+type ProjectSummary struct {
+	Project
+	OpenTaskCount int64 `json:"open_task_count"`
+}
+
 // TaskType is a project-defined kind of task (bug, feature, ...).
 type TaskType struct {
 	ID        string    `json:"id"`
@@ -132,6 +139,14 @@ type Milestone struct {
 	CompletedAt *time.Time `json:"completed_at"`
 	CreatedAt   time.Time  `json:"created_at"`
 	UpdatedAt   time.Time  `json:"updated_at"`
+}
+
+// MilestoneSummary is a Milestone with task counts, for list responses.
+// Canceled tasks count toward neither number.
+type MilestoneSummary struct {
+	Milestone
+	OpenTaskCount int64 `json:"open_task_count"`
+	DoneTaskCount int64 `json:"done_task_count"`
 }
 
 // Task is a single issue.
@@ -216,10 +231,34 @@ type TaskDetail struct {
 	Activity []Activity    `json:"activity"`
 }
 
+// Snippet markers wrap matched terms in SearchHit.Snippet. Control characters
+// are used because FTS5's usual brackets collide with Markdown and titles
+// like "[WIP]".
+const (
+	SnippetStart = "\x02"
+	SnippetEnd   = "\x03"
+)
+
+var snippetStripper = strings.NewReplacer(SnippetStart, "", SnippetEnd, "")
+
+// StripSnippetMarkers removes the match markers for plain-text consumers.
+func StripSnippetMarkers(s string) string { return snippetStripper.Replace(s) }
+
 // SearchHit is one full-text search result.
 type SearchHit struct {
 	Task    Task   `json:"task"`
 	Snippet string `json:"snippet"`
+}
+
+// PlainSearchHits returns copies of hits with the snippet markers removed,
+// for MCP and CLI output. Only the HTTP API keeps them, for the web UI.
+func PlainSearchHits(hits []SearchHit) []SearchHit {
+	out := make([]SearchHit, len(hits))
+	for i, h := range hits {
+		h.Snippet = StripSnippetMarkers(h.Snippet)
+		out[i] = h
+	}
+	return out
 }
 
 // SearchResponse is the body of GET /api/v1/search.

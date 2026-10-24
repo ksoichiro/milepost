@@ -1,0 +1,98 @@
+import { useSyncExternalStore } from "react";
+
+export type Theme = "system" | "light" | "dark";
+
+export type Preferences = {
+  actor: string;
+  launchTemplate: string;
+  theme: Theme;
+  token: string | null;
+};
+
+const storageKey = "fuda.preferences.v1";
+
+const defaults: Preferences = {
+  actor: "owner",
+  launchTemplate: "{id} をやって",
+  theme: "system",
+  token: null,
+};
+
+const themes: readonly string[] = ["system", "light", "dark"] satisfies Theme[];
+
+function parse(raw: string | null): Preferences {
+  if (raw === null) return defaults;
+  let stored: unknown;
+  try {
+    stored = JSON.parse(raw);
+  } catch {
+    return defaults;
+  }
+  if (typeof stored !== "object" || stored === null) return defaults;
+  const fields = stored as Record<string, unknown>;
+  // Field by field, so one bad value (say, from an older version) does not
+  // throw away the rest of the user's settings.
+  return {
+    actor: typeof fields.actor === "string" ? fields.actor : defaults.actor,
+    launchTemplate:
+      typeof fields.launchTemplate === "string" ? fields.launchTemplate : defaults.launchTemplate,
+    theme:
+      typeof fields.theme === "string" && themes.includes(fields.theme)
+        ? (fields.theme as Theme)
+        : defaults.theme,
+    token: typeof fields.token === "string" && fields.token !== "" ? fields.token : null,
+  };
+}
+
+function readRaw(): string | null {
+  try {
+    return localStorage.getItem(storageKey);
+  } catch {
+    return null;
+  }
+}
+
+// useSyncExternalStore requires the same object for an unchanged store, so the
+// parsed value is cached against the raw string it came from.
+let cachedRaw: string | null | undefined;
+let cached: Preferences = defaults;
+
+export function getPreferences(): Preferences {
+  const raw = readRaw();
+  if (raw !== cachedRaw) {
+    cachedRaw = raw;
+    cached = parse(raw);
+  }
+  return cached;
+}
+
+const listeners = new Set<() => void>();
+
+export function setPreferences(patch: Partial<Preferences>): void {
+  const next = { ...getPreferences(), ...patch };
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(next));
+  } catch {
+    // Storage can be disabled or full. There is nowhere else to keep the
+    // value across reloads, so the change is dropped rather than half-applied.
+    return;
+  }
+  for (const listener of listeners) listener();
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  // Another tab saving its preferences (a new token, say) fires "storage" here.
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === storageKey || event.key === null) listener();
+  };
+  window.addEventListener("storage", onStorage);
+  return () => {
+    listeners.delete(listener);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+export function usePreferences(): Preferences {
+  return useSyncExternalStore(subscribe, getPreferences);
+}

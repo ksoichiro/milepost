@@ -320,6 +320,62 @@ func (s *Store) ListProjects(ctx context.Context, includeArchived bool) ([]model
 	return out, err
 }
 
+// extraScanner lets the plain scan helpers read rows that carry extra
+// trailing columns (aggregates) without duplicating their field lists.
+type extraScanner struct {
+	rowScanner
+	extra []any
+}
+
+func (e extraScanner) Scan(dest ...any) error {
+	return e.rowScanner.Scan(append(dest, e.extra...)...)
+}
+
+// aliasCols prefixes each column of a comma-separated list with alias.
+func aliasCols(alias, cols string) string {
+	parts := strings.Split(cols, ", ")
+	for i, c := range parts {
+		parts[i] = alias + "." + c
+	}
+	return strings.Join(parts, ", ")
+}
+
+// Task counts in summaries follow status categories, never status names.
+const (
+	openCountExpr = `COALESCE(SUM(CASE WHEN s.category NOT IN ('done', 'canceled') THEN 1 ELSE 0 END), 0)`
+	doneCountExpr = `COALESCE(SUM(CASE WHEN s.category = 'done' THEN 1 ELSE 0 END), 0)`
+)
+
+// ListProjectSummaries is ListProjects plus each project's open task count.
+func (s *Store) ListProjectSummaries(ctx context.Context, includeArchived bool) ([]model.ProjectSummary, error) {
+	q := `SELECT ` + aliasCols("p", projectCols) + `, ` + openCountExpr + `
+FROM projects p
+LEFT JOIN tasks t ON t.project_id = p.id
+LEFT JOIN statuses s ON s.id = t.status_id`
+	if !includeArchived {
+		q += ` WHERE p.archived_at IS NULL`
+	}
+	q += ` GROUP BY p.id ORDER BY p.prefix`
+	out := []model.ProjectSummary{}
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.Query(q)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var open int64
+			p, err := scanProject(extraScanner{rows, []any{&open}})
+			if err != nil {
+				return err
+			}
+			out = append(out, model.ProjectSummary{Project: *p, OpenTaskCount: open})
+		}
+		return rows.Err()
+	})
+	return out, err
+}
+
 // UpdateProject changes a project's prefix, name, description or archived state.
 func (s *Store) UpdateProject(ctx context.Context, actor, prefix string, in model.UpdateProjectInput) (*model.Project, error) {
 	if in.Prefix != nil && !model.ValidPrefix(*in.Prefix) {

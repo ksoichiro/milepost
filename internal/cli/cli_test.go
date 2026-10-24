@@ -404,3 +404,22 @@ func TestDataExportImportFiles(t *testing.T) {
 		t.Errorf("backup output = %q", out)
 	}
 }
+
+func TestSearchOutputHasNoControlCharacters(t *testing.T) {
+	srv := newTestServer(t)
+	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
+	mustRun(t, srv, "task", "create", "-p", "MOD", "needle task")
+	mustRun(t, srv, "comment", "add", "MOD-1", "-m", "a zebrafish appears")
+	out := mustRun(t, srv, "search", "zebrafish")
+	if !strings.Contains(out, "zebrafish") || strings.ContainsAny(out, "\x02\x03") {
+		t.Errorf("search output = %q", out)
+	}
+
+	var hits []model.SearchHit
+	if err := json.Unmarshal([]byte(mustRun(t, srv, "--json", "search", "zebrafish")), &hits); err != nil || len(hits) != 1 {
+		t.Fatalf("--json hits = %v, err = %v", hits, err)
+	}
+	if s := hits[0].Snippet; !strings.Contains(s, "zebrafish") || strings.ContainsAny(s, "\x02\x03") {
+		t.Errorf("--json snippet = %q", s)
+	}
+}

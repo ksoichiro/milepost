@@ -549,3 +549,22 @@ func TestDeleteTaskTypeReassignRecordsActivity(t *testing.T) {
 		t.Errorf("task.updated = %v, want [%s]", got[a.ID], want)
 	}
 }
+
+func TestListProjectSummariesCountsOpenTasks(t *testing.T) {
+	s := newTestStore(t)
+	seedTasks(t, s, "AA", 0)
+	seedTasks(t, s, "BB", 0)
+	mustTask(t, s, "AA", model.CreateTaskInput{Title: "open"})
+	mustTask(t, s, "AA", model.CreateTaskInput{Title: "done", Status: ptr("Done")})
+	mustTask(t, s, "AA", model.CreateTaskInput{Title: "canceled", Status: ptr("Canceled")})
+	got, err := s.ListProjectSummaries(t.Context(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Prefix != "AA" || got[1].Prefix != "BB" {
+		t.Fatalf("summaries = %+v", got)
+	}
+	if got[0].OpenTaskCount != 1 || got[1].OpenTaskCount != 0 {
+		t.Fatalf("open counts = %d, %d, want 1, 0", got[0].OpenTaskCount, got[1].OpenTaskCount)
+	}
+}

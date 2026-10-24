@@ -1,0 +1,60 @@
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bar {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.heading {
+  margin: 0;
+  margin-right: auto;
+  color: var(--fg-muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.status {
+  color: var(--fg-muted);
+  font-size: 12px;
+}
+
+.status[data-status="failed"] {
+  color: var(--danger);
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  resize: vertical;
+  field-sizing: content;
+  min-height: 6em;
+}
+
+.textarea:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}

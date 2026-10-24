@@ -1,0 +1,155 @@
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { expect, test, vi } from "vitest";
+import type { Task } from "../../api/types";
+import { statuses, tasks as fixtureTasks } from "../../test/handlers";
+import { mockViewport } from "../../test/viewport";
+import { groupTasks } from "./grouping";
+import { TaskList } from "./TaskList";
+
+const [ore, hammer, changelog, mappings] = fixtureTasks as [Task, Task, Task, Task];
+
+// The ore task gets a parent and a milestone so every part of a row shows.
+const tasks: Task[] = [
+  {
+    ...ore,
+    parent_id: "01TASKMOD9",
+    parent_display_id: "MOD-9",
+    milestone_id: "01MS1",
+    milestone_name: "0.2.0",
+  },
+  hammer,
+  changelog,
+  mappings,
+];
+
+function renderList(props: { selectedId?: string | null } = {}) {
+  const onSelect = vi.fn();
+  const onOpen = vi.fn();
+  const groups = groupTasks(
+    tasks,
+    "priority",
+    { statuses, milestones: [] },
+    { showDone: true, selectedId: null },
+  );
+  render(
+    <TaskList
+      prefix="MOD"
+      tasks={tasks}
+      groups={groups}
+      selectedId={props.selectedId ?? null}
+      editing={null}
+      lookups={{ statuses, types: [], milestones: [] }}
+      onSelect={onSelect}
+      onOpen={onOpen}
+      onEdit={vi.fn()}
+      onPick={vi.fn()}
+      onRename={vi.fn()}
+      creatingIn={null}
+      onAdd={vi.fn()}
+      onCreate={vi.fn()}
+      onCancelCreate={vi.fn()}
+    />,
+  );
+  return { onSelect, onOpen };
+}
+
+function row(displayId: string) {
+  const found = screen
+    .getAllByRole("option")
+    .find((candidate) => within(candidate).queryByText(displayId) !== null);
+  if (!found) throw new Error(`no row for ${displayId}`);
+  return found;
+}
+
+test("rendersRowsWithIdTitleChipsAndParent", () => {
+  renderList();
+
+  const groups = screen.getAllByRole("group");
+  expect(groups.map((group) => group.getAttribute("aria-label"))).toEqual([
+    "P0",
+    "P1",
+    "P2",
+    "No priority",
+  ]);
+
+  const first = row("MOD-1");
+  expect(within(first).getByText("Add the ore generation config")).toBeInTheDocument();
+  expect(within(first).getByText("MOD-9")).toHaveAttribute("title", "Parent MOD-9");
+  expect(within(first).getByText("Task")).toBeInTheDocument();
+  expect(within(first).getByText("0.2.0")).toBeInTheDocument();
+  // "Ore veins should be configurable per biome." is 43 characters: one segment.
+  const bar = within(first).getByTitle("43 characters");
+  expect(bar).toHaveAttribute("data-level", "1");
+  expect(within(first).getByTitle("In Progress")).toHaveAttribute("data-category", "in_progress");
+
+  // No parent, no milestone, no body: the optional parts are omitted.
+  const second = row("MOD-2");
+  expect(within(second).queryByTitle(/^Parent/)).not.toBeInTheDocument();
+  expect(within(second).getAllByText("Task")).toHaveLength(1);
+  expect(within(second).getByTitle("0 characters")).toHaveAttribute("data-level", "0");
+  expect(within(second).getByTitle("Todo")).toHaveAttribute("data-category", "todo");
+});
+
+test("finishedRowsAreMarked", () => {
+  renderList();
+
+  expect(row("MOD-4")).toHaveAttribute("data-finished");
+  expect(within(row("MOD-4")).getByTitle("Done")).toHaveAttribute("data-category", "done");
+  expect(row("MOD-1")).not.toHaveAttribute("data-finished");
+});
+
+test("clickSelectsAndEnterOpens", async () => {
+  const user = userEvent.setup();
+  const { onSelect, onOpen } = renderList({ selectedId: "01TASKMOD2" });
+
+  expect(row("MOD-2")).toHaveAttribute("aria-selected", "true");
+  expect(row("MOD-1")).toHaveAttribute("aria-selected", "false");
+
+  await user.click(row("MOD-1"));
+  expect(onSelect).toHaveBeenLastCalledWith("01TASKMOD1");
+  expect(onOpen).not.toHaveBeenCalled();
+
+  // A double click on a row no longer opens it: on the title it edits.
+  await user.dblClick(row("MOD-3"));
+  expect(onOpen).not.toHaveBeenCalled();
+
+  row("MOD-2").focus();
+  await user.keyboard("{Enter}");
+  expect(onOpen).toHaveBeenLastCalledWith("01TASKMOD2");
+});
+
+test("phoneRowsRenderTwoLines", () => {
+  mockViewport(390);
+  renderList();
+
+  const first = row("MOD-1");
+  expect(first).toHaveAttribute("data-layout", "stacked");
+  // Everything is still in the row, so the stacking is only presentation.
+  expect(within(first).getByText("Add the ore generation config")).toBeInTheDocument();
+  expect(within(first).getByText("0.2.0")).toBeInTheDocument();
+});
+
+test("desktopRowsAreNotStacked", () => {
+  mockViewport(1280);
+  renderList();
+
+  expect(row("MOD-1")).not.toHaveAttribute("data-layout");
+});
+
+test("phoneMilestoneChipIsOnLineTwoWithOrWithoutAMilestone", () => {
+  mockViewport(390);
+  renderList();
+
+  // The stacked CSS puts the priority class on line one, so the milestone chip
+  // (set or empty) must not carry it.
+  for (const [id, name] of [
+    ["MOD-1", "Milestone 0.2.0"],
+    ["MOD-2", "Milestone none"],
+  ] as const) {
+    const chip = within(row(id)).getByRole("button", { name });
+    const priority = within(row(id)).getByRole("button", { name: /^Priority/ });
+    expect(chip.className).not.toBe(priority.className);
+    expect(chip.className).not.toMatch(/priority/);
+  }
+});

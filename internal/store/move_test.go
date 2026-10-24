@@ -169,3 +169,111 @@ func TestMoveTaskOnlyChangesOneRow(t *testing.T) {
 	}
 	assertOrder(t, taskOrder(t, s, "MV"), "MV-1", "MV-4", "MV-2", "MV-3", "MV-5")
 }
+
+// statusNames returns a project's status names in rank order.
+func statusNames(t *testing.T, s *Store, prefix string) []string {
+	t.Helper()
+	sts, err := s.ListStatuses(t.Context(), prefix)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := make([]string, len(sts))
+	for i, st := range sts {
+		names[i] = st.Name
+	}
+	return names
+}
+
+func statusIDByName(t *testing.T, s *Store, prefix, name string) string {
+	t.Helper()
+	sts, err := s.ListStatuses(t.Context(), prefix)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, st := range sts {
+		if st.Name == name {
+			return st.ID
+		}
+	}
+	t.Fatalf("status %q not found in %s", name, prefix)
+	return ""
+}
+
+func seedProject(t *testing.T, s *Store, prefix string) {
+	t.Helper()
+	if _, err := s.CreateProject(t.Context(), "tester", model.CreateProjectInput{Prefix: prefix, Name: prefix}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestMoveStatusBeforeAndAfter(t *testing.T) {
+	s := newTestStore(t)
+	seedProject(t, s, "MS")
+	done := statusIDByName(t, s, "MS", "Done")
+	todo := statusIDByName(t, s, "MS", "Todo")
+	if _, err := s.MoveStatus(t.Context(), "tester", done, model.MoveInput{Before: ptr(todo)}); err != nil {
+		t.Fatal(err)
+	}
+	assertOrder(t, statusNames(t, s, "MS"), "Backlog", "Done", "Todo", "In Progress", "Canceled")
+	if _, err := s.MoveStatus(t.Context(), "tester", done, model.MoveInput{After: ptr(todo)}); err != nil {
+		t.Fatal(err)
+	}
+	assertOrder(t, statusNames(t, s, "MS"), "Backlog", "Todo", "Done", "In Progress", "Canceled")
+}
+
+func TestMoveStatusTopBottom(t *testing.T) {
+	s := newTestStore(t)
+	seedProject(t, s, "MS")
+	canceled := statusIDByName(t, s, "MS", "Canceled")
+	backlog := statusIDByName(t, s, "MS", "Backlog")
+	if _, err := s.MoveStatus(t.Context(), "tester", canceled, model.MoveInput{Position: ptr("top")}); err != nil {
+		t.Fatal(err)
+	}
+	assertOrder(t, statusNames(t, s, "MS"), "Canceled", "Backlog", "Todo", "In Progress", "Done")
+	if _, err := s.MoveStatus(t.Context(), "tester", backlog, model.MoveInput{Position: ptr("bottom")}); err != nil {
+		t.Fatal(err)
+	}
+	assertOrder(t, statusNames(t, s, "MS"), "Canceled", "Todo", "In Progress", "Done", "Backlog")
+}
+
+func TestMoveStatusRejectsSelfAnchor(t *testing.T) {
+	s := newTestStore(t)
+	seedProject(t, s, "MS")
+	todo := statusIDByName(t, s, "MS", "Todo")
+	_, err := s.MoveStatus(t.Context(), "tester", todo, model.MoveInput{After: ptr(todo)})
+	if !errors.Is(err, ErrInvalid) {
+		t.Fatalf("err = %v, want ErrInvalid", err)
+	}
+}
+
+func TestMoveStatusAnchorFromOtherProjectIsInvalid(t *testing.T) {
+	s := newTestStore(t)
+	seedProject(t, s, "MS")
+	seedProject(t, s, "OT")
+	todo := statusIDByName(t, s, "MS", "Todo")
+	other := statusIDByName(t, s, "OT", "Todo")
+	_, err := s.MoveStatus(t.Context(), "tester", todo, model.MoveInput{After: ptr(other)})
+	if !errors.Is(err, ErrInvalid) {
+		t.Fatalf("err = %v, want ErrInvalid", err)
+	}
+}
+
+func TestMoveTaskTypeAfter(t *testing.T) {
+	s := newTestStore(t)
+	seedProject(t, s, "MT")
+	ts, err := s.ListTaskTypes(t.Context(), "MT")
+	if err != nil || len(ts) < 2 {
+		t.Fatalf("types = %v, %v", ts, err)
+	}
+	first, last := ts[0], ts[len(ts)-1]
+	if _, err := s.MoveTaskType(t.Context(), "tester", first.ID, model.MoveInput{After: ptr(last.ID)}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.ListTaskTypes(t.Context(), "MT")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got[len(got)-1].ID != first.ID || got[0].ID != ts[1].ID {
+		t.Fatalf("order after move = %+v", got)
+	}
+}

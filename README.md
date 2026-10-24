@@ -5,7 +5,7 @@ SQLite database and serves a JSON API, a CLI client and an MCP server. One
 person triages tasks and AI agents do most of the writing. It is meant to run
 on an always-on Mac behind Tailscale.
 
-Status: slice 1 is done (API, CLI and MCP). The web UI comes next.
+Status: slices 1 and 2 are done (API, CLI, MCP and the web UI).
 
 ## Quickstart
 
@@ -30,6 +30,26 @@ In another terminal:
 Run `./bin/fuda --help` and `--help` on any subcommand for the rest. The API
 documentation is served at `http://127.0.0.1:3832/api/docs`.
 
+## Web UI
+
+The server serves the web UI on the same port, so `http://127.0.0.1:3832/` is
+the app (behind Tailscale Serve, your `https://<machine>.<tailnet>.ts.net`).
+From other devices the scheme must be `https://`: Tailscale Serve exposes
+HTTPS only, and the server itself listens on localhost, so `http://` or the
+Tailscale IP with the port does not reach it. It is a PWA: use "Install" in
+the browser or "Add to Home Screen" on a phone.
+`make seed` fills an empty server with demo data (`FUDA_URL` picks the server).
+
+| Key | Action |
+| --- | --- |
+| `j` / `k` | Next / previous task |
+| `Enter` / `Esc` | Open / close the detail |
+| `c` | Create a task in the current group |
+| `p`, `s`, `t`, `m`, `e` | Edit priority, status, type, milestone, title |
+| `h` | Show or hide finished tasks |
+| `/` | Focus the filter |
+| `y` / `Shift+Y` | Copy the task ID / launch text |
+
 ## For AI agents
 
 See [deploy/README.md](deploy/README.md) to connect Claude Code over MCP and
@@ -40,6 +60,8 @@ for the instruction block to paste into other repositories. See
 
 - [Design spec](docs/superpowers/specs/2026-10-24-fuda-design.md)
 - [Slice 1 plan](docs/superpowers/plans/2026-10-24-fuda-core.md)
+- [Web UI design](docs/superpowers/specs/2026-10-24-fuda-web-design.md)
+- [Slice 2 plan](docs/superpowers/plans/2026-10-24-fuda-web.md)
 
 ## License
 

@@ -173,10 +173,11 @@ func registerTools(s *mcp.Server, c *client.Client) {
 
 	add(s, c, "search_tasks", "Full-text search over task titles, bodies and comments. "+idNote,
 		func(ctx context.Context, c *client.Client, in searchIn) (result, error) {
-			hits, err := c.Search(ctx, in.Query, in.Limit)
+			raw, err := c.Search(ctx, in.Query, in.Limit)
 			if err != nil {
 				return result{}, err
 			}
+			hits := model.PlainSearchHits(raw)
 			var b strings.Builder
 			for _, h := range hits {
 				fmt.Fprintf(&b, "- %s\n", taskLine(h.Task))

@@ -230,3 +230,26 @@ func TestReadTaskResource(t *testing.T) {
 		t.Errorf("contents = %+v", res.Contents)
 	}
 }
+
+func TestSearchTasksTextHasNoControlCharacters(t *testing.T) {
+	cs, _ := newSession(t, "claude-code")
+	call(t, cs, "create_task", map[string]any{"project": "MOD", "title": "Alpha", "body": "a zebrafish appears"})
+	res := call(t, cs, "search_tasks", map[string]any{"query": "zebrafish"})
+	if res.IsError {
+		t.Fatalf("search: %s", text(t, res))
+	}
+	got := text(t, res)
+	if !strings.Contains(got, "zebrafish") || strings.ContainsAny(got, "\x02\x03") {
+		t.Errorf("text = %q", got)
+	}
+	// The structured hits are read by agents too; only the HTTP API keeps
+	// the markers, for the web UI to highlight.
+	hits, _ := structured(t, res)["hits"].([]any)
+	if len(hits) != 1 {
+		t.Fatalf("hits = %v", hits)
+	}
+	snippet, _ := hits[0].(map[string]any)["snippet"].(string)
+	if !strings.Contains(snippet, "zebrafish") || strings.ContainsAny(snippet, "\x02\x03") {
+		t.Errorf("structured snippet = %q", snippet)
+	}
+}
