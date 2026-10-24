@@ -7,9 +7,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/ksoichiro/fuda/internal/client"
+	"github.com/ksoichiro/fuda/internal/model"
 	"github.com/ksoichiro/fuda/internal/server"
 	"github.com/ksoichiro/fuda/internal/store"
 )
@@ -88,5 +92,72 @@ func TestRootWithoutStatic(t *testing.T) {
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		t.Errorf("status = %d", resp.StatusCode)
+	}
+}
+
+func TestHTTPMCPEndpointServesInitialize(t *testing.T) {
+	ts, _ := newTestServer(t)
+	body := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"t","version":"0"}}}`
+	req, err := http.NewRequest(http.MethodPost, ts.URL+"/mcp", strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		t.Errorf("status = %d", resp.StatusCode)
+	}
+}
+
+func TestHTTPMCPEndpointRequiresToken(t *testing.T) {
+	ts, _ := newTestServer(t, func(o *server.Options) { o.Token = "secret" })
+	resp, err := http.Post(ts.URL+"/mcp", "application/json", strings.NewReader("{}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Errorf("status = %d, want 401", resp.StatusCode)
+	}
+}
+
+type headerTransport map[string]string
+
+func (h headerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	for k, v := range h {
+		r.Header.Set(k, v)
+	}
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+func TestHTTPMCPSessionUsesActorHeaderAndToken(t *testing.T) {
+	ctx := context.Background()
+	ts, c := newTestServer(t, func(o *server.Options) { o.Token = "secret" })
+	if _, err := c.CreateProject(ctx, model.CreateProjectInput{Prefix: "MOD", Name: "Module"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.CreateTask(ctx, "MOD", model.CreateTaskInput{Title: "T"}); err != nil {
+		t.Fatal(err)
+	}
+	hc := &http.Client{Transport: headerTransport{"Authorization": "Bearer secret", "X-Fuda-Actor": "http-agent"}}
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "t", Version: "0"}, nil).
+		Connect(ctx, &mcp.StreamableClientTransport{Endpoint: ts.URL + "/mcp", HTTPClient: hc}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = cs.Close() }()
+	res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "add_comment", Arguments: map[string]any{"id": "MOD-1", "body": "hi"}})
+	if err != nil || res.IsError {
+		t.Fatalf("add_comment: %v %v", err, res.Content[0].(*mcp.TextContent).Text)
+	}
+	cms, err := c.ListComments(ctx, "MOD-1")
+	if err != nil || len(cms) != 1 || cms[0].Actor != "http-agent" {
+		t.Errorf("comments = %+v, err %v", cms, err)
 	}
 }

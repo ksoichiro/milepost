@@ -1,0 +1,232 @@
+package mcp_test
+
+import (
+	"context"
+	"encoding/json"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/ksoichiro/fuda/internal/client"
+	fudamcp "github.com/ksoichiro/fuda/internal/mcp"
+	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/fuda/internal/server"
+	"github.com/ksoichiro/fuda/internal/store"
+)
+
+// newSession wires a real in-process fuda server to an MCP client session.
+func newSession(t *testing.T, actor string) (*mcp.ClientSession, *client.Client) {
+	t.Helper()
+	ctx := context.Background()
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "fuda.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	c := client.NewInProcess(server.New(st, server.Options{Version: "test"}), actor)
+	if _, err := c.CreateProject(ctx, model.CreateProjectInput{Prefix: "MOD", Name: "Module"}); err != nil {
+		t.Fatal(err)
+	}
+
+	t1, t2 := mcp.NewInMemoryTransports()
+	ss, err := fudamcp.NewServer(c, "test").Connect(ctx, t1, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ss.Close() })
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "0"}, nil).Connect(ctx, t2, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cs.Close() })
+	return cs, c
+}
+
+func call(t *testing.T, cs *mcp.ClientSession, name string, args map[string]any) *mcp.CallToolResult {
+	t.Helper()
+	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})
+	if err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	return res
+}
+
+func text(t *testing.T, res *mcp.CallToolResult) string {
+	t.Helper()
+	if len(res.Content) != 1 {
+		t.Fatalf("content = %v", res.Content)
+	}
+	tc, ok := res.Content[0].(*mcp.TextContent)
+	if !ok {
+		t.Fatalf("content[0] = %T", res.Content[0])
+	}
+	return tc.Text
+}
+
+func structured(t *testing.T, res *mcp.CallToolResult) map[string]any {
+	t.Helper()
+	b, err := json.Marshal(res.StructuredContent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(b, &m); err != nil {
+		t.Fatalf("structured content %s: %v", b, err)
+	}
+	return m
+}
+
+func TestToolsListed(t *testing.T) {
+	cs, _ := newSession(t, "claude-code")
+	res, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, tool := range res.Tools {
+		got[tool.Name] = tool.Description
+	}
+	want := []string{
+		"list_projects", "list_tasks", "search_tasks", "get_task", "create_task", "update_task",
+		"move_task", "delete_task", "add_comment", "link_tasks", "unlink_tasks", "list_milestones",
+		"create_milestone", "update_milestone", "list_statuses", "list_task_types",
+	}
+	for _, n := range want {
+		if _, ok := got[n]; !ok {
+			t.Errorf("tool %s missing", n)
+		}
+	}
+	if len(got) != len(want) {
+		t.Errorf("got %d tools, want %d", len(got), len(want))
+	}
+	for _, n := range []string{"MOD-42", "category:", "open:true", "commit SHAs", "Never write"} {
+		if !strings.Contains(got["list_tasks"]+got["create_task"]+got["update_task"], n) {
+			t.Errorf("descriptions lack %q", n)
+		}
+	}
+}
+
+func TestCreateAndGetTaskTool(t *testing.T) {
+	cs, _ := newSession(t, "claude-code")
+	res := call(t, cs, "create_task", map[string]any{"project": "MOD", "title": "First", "body": "Hello body"})
+	if res.IsError {
+		t.Fatalf("create: %s", text(t, res))
+	}
+	id, _ := structured(t, res)["display_id"].(string)
+	if id != "MOD-1" {
+		t.Fatalf("display_id = %q", id)
+	}
+	res = call(t, cs, "get_task", map[string]any{"id": id})
+	if res.IsError {
+		t.Fatalf("get: %s", text(t, res))
+	}
+	if structured(t, res)["display_id"] != "MOD-1" {
+		t.Errorf("structured = %v", res.StructuredContent)
+	}
+	md := text(t, res)
+	for _, s := range range3("MOD-1", "First", "Hello body") {
+		if !strings.Contains(md, s) {
+			t.Errorf("markdown lacks %q:\n%s", s, md)
+		}
+	}
+}
+
+func range3(s ...string) []string { return s }
+
+func TestListTasksToolCategoryQuery(t *testing.T) {
+	cs, _ := newSession(t, "claude-code")
+	call(t, cs, "create_task", map[string]any{"project": "MOD", "title": "Open one"})
+	call(t, cs, "create_task", map[string]any{"project": "MOD", "title": "Finished one"})
+	if res := call(t, cs, "update_task", map[string]any{"id": "MOD-2", "status": "Done"}); res.IsError {
+		t.Fatalf("update: %s", text(t, res))
+	}
+	res := call(t, cs, "list_tasks", map[string]any{"query": "category:done"})
+	if res.IsError {
+		t.Fatalf("list: %s", text(t, res))
+	}
+	items, _ := structured(t, res)["items"].([]any)
+	if len(items) != 1 || items[0].(map[string]any)["display_id"] != "MOD-2" {
+		t.Errorf("items = %v", items)
+	}
+}
+
+func TestAddCommentToolActor(t *testing.T) {
+	cs, _ := newSession(t, "claude-code")
+	call(t, cs, "create_task", map[string]any{"project": "MOD", "title": "Commented"})
+	if res := call(t, cs, "add_comment", map[string]any{"id": "MOD-1", "body": "done in abc123"}); res.IsError {
+		t.Fatalf("comment: %s", text(t, res))
+	}
+	md := text(t, call(t, cs, "get_task", map[string]any{"id": "MOD-1"}))
+	if !strings.Contains(md, "claude-code") || !strings.Contains(md, "done in abc123") {
+		t.Errorf("markdown:\n%s", md)
+	}
+}
+
+func TestAPIErrorBecomesToolError(t *testing.T) {
+	cs, _ := newSession(t, "claude-code")
+	res := call(t, cs, "get_task", map[string]any{"id": "MOD-99"})
+	if !res.IsError {
+		t.Fatal("expected IsError")
+	}
+	if !strings.Contains(text(t, res), "404") {
+		t.Errorf("text = %q", text(t, res))
+	}
+}
+
+func TestOtherToolsSmoke(t *testing.T) {
+	cs, _ := newSession(t, "claude-code")
+	for name, args := range map[string]map[string]any{
+		"list_projects":   {},
+		"list_statuses":   {"project": "MOD"},
+		"list_task_types": {"project": "MOD"},
+		"list_milestones": {"project": "MOD"},
+	} {
+		if res := call(t, cs, name, args); res.IsError {
+			t.Errorf("%s: %s", name, text(t, res))
+		}
+	}
+	call(t, cs, "create_task", map[string]any{"project": "MOD", "title": "Alpha searchable"})
+	call(t, cs, "create_task", map[string]any{"project": "MOD", "title": "Beta"})
+	steps := []struct {
+		name string
+		args map[string]any
+	}{
+		{"search_tasks", map[string]any{"query": "searchable"}},
+		{"create_milestone", map[string]any{"project": "MOD", "name": "v1", "target_date": "2030-01-01"}},
+		{"update_task", map[string]any{"id": "MOD-1", "milestone": "v1", "priority": "P1"}},
+		{"update_task", map[string]any{"id": "MOD-1", "clear_priority": true, "clear_milestone": true}},
+		{"link_tasks", map[string]any{"a": "MOD-1", "b": "MOD-2"}},
+		{"unlink_tasks", map[string]any{"a": "MOD-1", "b": "MOD-2"}},
+		{"move_task", map[string]any{"id": "MOD-2", "position": "top"}},
+		{"delete_task", map[string]any{"id": "MOD-2"}},
+	}
+	for _, s := range steps {
+		if res := call(t, cs, s.name, s.args); res.IsError {
+			t.Errorf("%s: %s", s.name, text(t, res))
+		}
+	}
+	res := call(t, cs, "list_milestones", map[string]any{"project": "MOD"})
+	ms, _ := structured(t, res)["items"].([]any)
+	if len(ms) != 1 {
+		t.Fatalf("milestones = %v", res.StructuredContent)
+	}
+	id := ms[0].(map[string]any)["id"].(string)
+	if res := call(t, cs, "update_milestone", map[string]any{"id": id, "completed": true}); res.IsError {
+		t.Errorf("update_milestone: %s", text(t, res))
+	}
+}
+
+func TestReadTaskResource(t *testing.T) {
+	cs, _ := newSession(t, "claude-code")
+	call(t, cs, "create_task", map[string]any{"project": "MOD", "title": "Resource me"})
+	res, err := cs.ReadResource(context.Background(), &mcp.ReadResourceParams{URI: "fuda://tasks/MOD-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Contents) != 1 || res.Contents[0].MIMEType != "text/markdown" ||
+		!strings.Contains(res.Contents[0].Text, "Resource me") {
+		t.Errorf("contents = %+v", res.Contents)
+	}
+}

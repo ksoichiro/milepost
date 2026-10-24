@@ -2,6 +2,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"io/fs"
 	"log/slog"
@@ -13,7 +14,10 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 	"github.com/go-chi/chi/v5"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/ksoichiro/fuda/internal/client"
+	fudamcp "github.com/ksoichiro/fuda/internal/mcp"
 	"github.com/ksoichiro/fuda/internal/store"
 )
 
@@ -35,6 +39,9 @@ type Options struct {
 	// caller sets it (the server command uses <DataDir>/backups) because New does
 	// not know the database path. When empty, the backup endpoint returns 500.
 	BackupDir string
+	// MCPActor is the actor recorded for Streamable HTTP MCP sessions that send
+	// no X-Fuda-Actor header. Defaults to "agent".
+	MCPActor string
 }
 
 type server struct {
@@ -44,9 +51,9 @@ type server struct {
 
 // New builds the HTTP handler: logging, optional token auth, then the API.
 func New(st *store.Store, opts Options) http.Handler {
+	// r is the API router. It has no auth middleware so the MCP tools can call
+	// it in process; root wraps it, plus the /mcp mount, in logging and auth.
 	r := chi.NewRouter()
-	r.Use(logRequests)
-	r.Use(tokenAuth(opts.Token))
 
 	cfg := huma.DefaultConfig("fuda", opts.Version)
 	cfg.OpenAPIPath = "/api/openapi" // Huma appends .json/.yaml
@@ -60,6 +67,29 @@ func New(st *store.Store, opts Options) http.Handler {
 	s.registerMilestones(api)
 	s.registerList(api)
 
+	defaultActor := opts.MCPActor
+	if defaultActor == "" {
+		defaultActor = "agent"
+	}
+	// Tool calls may carry the context of the /mcp request, including its chi
+	// route context. Reusing that would make r route on stale state, so drop it.
+	inProcess := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		r.ServeHTTP(w, req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, nil)))
+	})
+	mcpHandler := mcp.NewStreamableHTTPHandler(func(req *http.Request) *mcp.Server {
+		actor := req.Header.Get("X-Fuda-Actor")
+		if actor == "" {
+			actor = defaultActor
+		}
+		return fudamcp.NewServer(client.NewInProcess(inProcess, actor), opts.Version)
+	}, nil)
+	root := chi.NewRouter()
+	root.Use(logRequests)
+	root.Use(tokenAuth(opts.Token))
+	root.Handle(mcpPrefix, mcpHandler)
+	root.Handle(mcpPrefix+"/*", mcpHandler)
+	root.Handle("/*", r)
+
 	r.NotFound(notFoundHandler(opts.Static))
 	if opts.Static == nil {
 		r.Get("/", func(w http.ResponseWriter, _ *http.Request) {
@@ -67,7 +97,7 @@ func New(st *store.Store, opts Options) http.Handler {
 			_, _ = w.Write([]byte("fuda API server. See /api/docs for the API documentation.\n"))
 		})
 	}
-	return r
+	return root
 }
 
 // actorFrom returns the actor named by the X-Fuda-Actor header value.
@@ -86,6 +116,13 @@ type statusWriter struct {
 func (w *statusWriter) WriteHeader(code int) {
 	w.status = code
 	w.ResponseWriter.WriteHeader(code)
+}
+
+// Flush lets streamed responses (MCP SSE) reach the client through the wrapper.
+func (w *statusWriter) Flush() {
+	if f, ok := w.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
 }
 
 // Unwrap lets http.ResponseController reach the underlying writer.

@@ -1,0 +1,97 @@
+package mcp
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/ksoichiro/fuda/internal/model"
+)
+
+const timeLayout = "2006-01-02 15:04 MST"
+
+func taskLine(t model.Task) string {
+	return fmt.Sprintf("%s [%s] %s", t.DisplayID, t.StatusName, t.Title)
+}
+
+func taskLines(ts []model.Task) string {
+	var b strings.Builder
+	for _, t := range ts {
+		fmt.Fprintf(&b, "- %s\n", taskLine(t))
+	}
+	return orNone(b.String())
+}
+
+func milestoneSuffix(m model.Milestone) string {
+	var parts []string
+	if m.TargetDate != nil {
+		parts = append(parts, "target "+*m.TargetDate)
+	}
+	if m.CompletedAt != nil {
+		parts = append(parts, "completed")
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return " [" + strings.Join(parts, ", ") + "]"
+}
+
+// renderTask renders a task as Markdown: header, fields, body, children,
+// related tasks, then comments and activity merged in time order.
+func renderTask(d *model.TaskDetail) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "# %s: %s\n\n", d.DisplayID, d.Title)
+	fmt.Fprintf(&b, "- Type: %s\n", d.TypeName)
+	fmt.Fprintf(&b, "- Status: %s (%s)\n", d.StatusName, d.StatusCategory)
+	if d.Priority != nil {
+		fmt.Fprintf(&b, "- Priority: %s\n", *d.Priority)
+	}
+	if d.MilestoneName != nil {
+		fmt.Fprintf(&b, "- Milestone: %s\n", *d.MilestoneName)
+	}
+	if d.ParentDisplayID != nil {
+		fmt.Fprintf(&b, "- Parent: %s\n", *d.ParentDisplayID)
+	}
+	if d.Body != nil && *d.Body != "" {
+		fmt.Fprintf(&b, "\n%s\n", *d.Body)
+	}
+	if len(d.Children) > 0 {
+		b.WriteString("\n## Children\n\n")
+		b.WriteString(taskLines(d.Children))
+	}
+	if len(d.Related) > 0 {
+		b.WriteString("\n## Related\n\n")
+		for _, r := range d.Related {
+			fmt.Fprintf(&b, "- %s %s\n", r.DisplayID, r.Title)
+		}
+	}
+
+	type entry struct {
+		at   time.Time
+		text string
+	}
+	var log []entry
+	for _, c := range d.Comments {
+		log = append(log, entry{c.CreatedAt, fmt.Sprintf("### Comment by %s, %s\n\n%s\n", c.Actor, c.CreatedAt.Format(timeLayout), c.Body)})
+	}
+	for _, a := range d.Activity {
+		log = append(log, entry{a.At, fmt.Sprintf("- Activity: %s changed %s from %s to %s, %s\n",
+			a.Actor, a.Field, quoteVal(a.OldValue), quoteVal(a.NewValue), a.At.Format(timeLayout))})
+	}
+	sort.SliceStable(log, func(i, j int) bool { return log[i].at.Before(log[j].at) })
+	if len(log) > 0 {
+		b.WriteString("\n## Comments and activity\n\n")
+		for _, e := range log {
+			b.WriteString(e.text)
+		}
+	}
+	return b.String()
+}
+
+func quoteVal(v *string) string {
+	if v == nil {
+		return "(none)"
+	}
+	return fmt.Sprintf("%q", *v)
+}
