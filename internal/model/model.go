@@ -220,3 +220,30 @@ type SearchHit struct {
 	Task    Task   `json:"task"`
 	Snippet string `json:"snippet"`
 }
+
+// SnapshotVersion is the only snapshot format version this build reads and writes.
+const SnapshotVersion = 1
+
+// Snapshot is a full export of the database. Events are not included.
+type Snapshot struct {
+	Version    int               `json:"version"`
+	ExportedAt time.Time         `json:"exported_at"`
+	Projects   []ProjectSnapshot `json:"projects"`
+	Relations  []Relation        `json:"relations"`
+}
+
+// ProjectSnapshot is a project with everything that belongs to it.
+type ProjectSnapshot struct {
+	Project
+	TaskTypes  []TaskType     `json:"task_types"`
+	Statuses   []Status       `json:"statuses"`
+	Milestones []Milestone    `json:"milestones"`
+	Tasks      []TaskSnapshot `json:"tasks"`
+}
+
+// TaskSnapshot is a task with its comments and activity.
+type TaskSnapshot struct {
+	Task
+	Comments []Comment  `json:"comments"`
+	Activity []Activity `json:"activity"`
+}

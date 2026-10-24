@@ -1,0 +1,413 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/ksoichiro/fuda/internal/model"
+)
+
+// Export returns every project (archived included) with its types, statuses,
+// milestones, tasks, comments and activity, plus all relations. Events are an
+// outbox and are not part of the snapshot.
+func (s *Store) Export(ctx context.Context) (*model.Snapshot, error) {
+	snap := &model.Snapshot{
+		Version:    model.SnapshotVersion,
+		ExportedAt: time.Now().UTC(),
+		Projects:   []model.ProjectSnapshot{},
+		Relations:  []model.Relation{},
+	}
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		return exportAll(tx, snap)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("export: %w", err)
+	}
+	return snap, nil
+}
+
+// exportAll reads each table completely before the next query so that only
+// one result set is open on the transaction at a time.
+func exportAll(tx *sql.Tx, snap *model.Snapshot) error {
+	projects, err := queryAll(tx, `SELECT `+projectCols+` FROM projects ORDER BY prefix`, scanProject)
+	if err != nil {
+		return err
+	}
+	types, err := queryAll(tx, `SELECT `+typeCols+` FROM task_types ORDER BY rank, id`, scanType)
+	if err != nil {
+		return err
+	}
+	statuses, err := queryAll(tx, `SELECT `+statusCols+` FROM statuses ORDER BY rank, id`, scanStatus)
+	if err != nil {
+		return err
+	}
+	milestones, err := queryAll(tx, `SELECT `+milestoneCols+` FROM milestones ORDER BY rank, id`, scanMilestone)
+	if err != nil {
+		return err
+	}
+	tasks, err := queryAll(tx, taskSelect+` ORDER BY p.prefix, t.number`, scanTask)
+	if err != nil {
+		return err
+	}
+	comments, err := queryAll(tx, commentSelect+` ORDER BY created_at, id`, scanComment)
+	if err != nil {
+		return err
+	}
+	activity, err := queryAll(tx, activitySelect+` ORDER BY created_at, id`, scanActivity)
+	if err != nil {
+		return err
+	}
+	relations, err := queryAll(tx,
+		`SELECT task_a_id, task_b_id, kind, created_at FROM relations ORDER BY task_a_id, task_b_id, kind`, scanRelation)
+	if err != nil {
+		return err
+	}
+
+	byProject := map[string]*model.ProjectSnapshot{}
+	for _, p := range projects {
+		snap.Projects = append(snap.Projects, model.ProjectSnapshot{
+			Project:    p,
+			TaskTypes:  []model.TaskType{},
+			Statuses:   []model.Status{},
+			Milestones: []model.Milestone{},
+			Tasks:      []model.TaskSnapshot{},
+		})
+	}
+	for i := range snap.Projects {
+		byProject[snap.Projects[i].ID] = &snap.Projects[i]
+	}
+	for _, x := range types {
+		p := byProject[x.ProjectID]
+		p.TaskTypes = append(p.TaskTypes, x)
+	}
+	for _, x := range statuses {
+		p := byProject[x.ProjectID]
+		p.Statuses = append(p.Statuses, x)
+	}
+	for _, x := range milestones {
+		p := byProject[x.ProjectID]
+		p.Milestones = append(p.Milestones, x)
+	}
+	byTask := map[string]*model.TaskSnapshot{}
+	for _, t := range tasks {
+		p := byProject[t.ProjectID]
+		p.Tasks = append(p.Tasks, model.TaskSnapshot{Task: t, Comments: []model.Comment{}, Activity: []model.Activity{}})
+	}
+	for _, p := range byProject {
+		for i := range p.Tasks {
+			byTask[p.Tasks[i].ID] = &p.Tasks[i]
+		}
+	}
+	for _, c := range comments {
+		t := byTask[c.TaskID]
+		t.Comments = append(t.Comments, c)
+	}
+	for _, a := range activity {
+		t := byTask[a.TaskID]
+		t.Activity = append(t.Activity, a)
+	}
+	snap.Relations = append(snap.Relations, relations...)
+	return nil
+}
+
+// queryAll runs q and scans every row with scan.
+func queryAll[T any](tx *sql.Tx, q string, scan func(rowScanner) (*T, error)) ([]T, error) {
+	rows, err := tx.Query(q)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []T
+	for rows.Next() {
+		v, err := scan(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *v)
+	}
+	return out, rows.Err()
+}
+
+const activitySelect = `SELECT id, task_id, actor, at, field, old_value, new_value FROM activity`
+
+func scanActivity(r rowScanner) (*model.Activity, error) {
+	var a model.Activity
+	var at string
+	var oldV, newV sql.NullString
+	if err := r.Scan(&a.ID, &a.TaskID, &a.Actor, &at, &a.Field, &oldV, &newV); err != nil {
+		return nil, err
+	}
+	var err error
+	if a.At, err = parseTime(at); err != nil {
+		return nil, err
+	}
+	a.OldValue, a.NewValue = nullStr(oldV), nullStr(newV)
+	return &a, nil
+}
+
+func scanRelation(r rowScanner) (*model.Relation, error) {
+	var rel model.Relation
+	var created string
+	if err := r.Scan(&rel.TaskAID, &rel.TaskBID, &rel.Kind, &created); err != nil {
+		return nil, err
+	}
+	var err error
+	rel.CreatedAt, err = parseTime(created)
+	if err != nil {
+		return nil, err
+	}
+	return &rel, nil
+}
+
+// Import loads a snapshot into an empty database in one transaction,
+// preserving IDs, numbers, ranks, actors and timestamps, then rebuilds the
+// search index. It returns ErrConflict when any project already exists.
+func (s *Store) Import(ctx context.Context, snap *model.Snapshot) error {
+	if snap == nil || snap.Version != model.SnapshotVersion {
+		return fmt.Errorf("%w: unsupported snapshot version", ErrInvalid)
+	}
+	if err := validateSnapshot(snap); err != nil {
+		return err
+	}
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		var n int
+		if err := tx.QueryRow(`SELECT COUNT(*) FROM projects`).Scan(&n); err != nil {
+			return fmt.Errorf("count projects: %w", err)
+		}
+		if n > 0 {
+			return fmt.Errorf("%w: import requires an empty database", ErrConflict)
+		}
+		// Tasks may reference parents that are inserted later.
+		if _, err := tx.Exec(`PRAGMA defer_foreign_keys = ON`); err != nil {
+			return fmt.Errorf("defer foreign keys: %w", err)
+		}
+		if err := insertSnapshot(tx, snap); err != nil {
+			if isUniqueViolation(err) {
+				return fmt.Errorf("%w: %v", ErrInvalid, err)
+			}
+			return fmt.Errorf("import: %w", err)
+		}
+		for _, p := range snap.Projects {
+			for _, t := range p.Tasks {
+				if err := upsertFTS(tx, t.ID); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+}
+
+// validateSnapshot checks referential integrity before anything is written.
+func validateSnapshot(snap *model.Snapshot) error {
+	invalid := func(format string, args ...any) error {
+		return fmt.Errorf("%w: "+format, append([]any{ErrInvalid}, args...)...)
+	}
+	seen := map[string]string{} // id -> kind, for duplicate detection
+	claim := func(kind, id string) error {
+		if id == "" {
+			return invalid("%s has an empty id", kind)
+		}
+		if prev, ok := seen[id]; ok {
+			return invalid("duplicate id %s (%s and %s)", id, prev, kind)
+		}
+		seen[id] = kind
+		return nil
+	}
+	prefixes := map[string]bool{}
+	taskIDs := map[string]bool{}
+	for _, p := range snap.Projects {
+		if err := claim("project", p.ID); err != nil {
+			return err
+		}
+		if prefixes[p.Prefix] {
+			return invalid("duplicate project prefix %s", p.Prefix)
+		}
+		prefixes[p.Prefix] = true
+		types, statuses, milestones := map[string]bool{}, map[string]bool{}, map[string]bool{}
+		for _, x := range p.TaskTypes {
+			if err := claim("task type", x.ID); err != nil {
+				return err
+			}
+			if x.ProjectID != p.ID {
+				return invalid("task type %s belongs to another project", x.ID)
+			}
+			types[x.ID] = true
+		}
+		for _, x := range p.Statuses {
+			if err := claim("status", x.ID); err != nil {
+				return err
+			}
+			if x.ProjectID != p.ID {
+				return invalid("status %s belongs to another project", x.ID)
+			}
+			if _, err := model.ParseCategory(string(x.Category)); err != nil {
+				return invalid("status %s: %v", x.ID, err)
+			}
+			statuses[x.ID] = true
+		}
+		for _, x := range p.Milestones {
+			if err := claim("milestone", x.ID); err != nil {
+				return err
+			}
+			if x.ProjectID != p.ID {
+				return invalid("milestone %s belongs to another project", x.ID)
+			}
+			milestones[x.ID] = true
+		}
+		inProject := map[string]bool{}
+		for _, t := range p.Tasks {
+			if err := claim("task", t.ID); err != nil {
+				return err
+			}
+			taskIDs[t.ID] = true
+			inProject[t.ID] = true
+		}
+		for _, t := range p.Tasks {
+			switch {
+			case t.ProjectID != p.ID:
+				return invalid("task %s belongs to another project", t.ID)
+			case t.Number >= p.NextTaskNumber:
+				return invalid("task %s number %d is not below next_task_number %d", t.ID, t.Number, p.NextTaskNumber)
+			case !types[t.TypeID]:
+				return invalid("task %s has unknown type %s", t.ID, t.TypeID)
+			case !statuses[t.StatusID]:
+				return invalid("task %s has unknown status %s", t.ID, t.StatusID)
+			case t.MilestoneID != nil && !milestones[*t.MilestoneID]:
+				return invalid("task %s has unknown milestone %s", t.ID, *t.MilestoneID)
+			case t.ParentID != nil && !inProject[*t.ParentID]:
+				return invalid("task %s has unknown parent %s", t.ID, *t.ParentID)
+			}
+			if t.Priority != nil {
+				if _, err := model.ParsePriority(string(*t.Priority)); err != nil {
+					return invalid("task %s: %v", t.ID, err)
+				}
+			}
+			for _, c := range t.Comments {
+				if err := claim("comment", c.ID); err != nil {
+					return err
+				}
+				if c.TaskID != t.ID {
+					return invalid("comment %s belongs to another task", c.ID)
+				}
+			}
+			for _, a := range t.Activity {
+				if err := claim("activity", a.ID); err != nil {
+					return err
+				}
+				if a.TaskID != t.ID {
+					return invalid("activity %s belongs to another task", a.ID)
+				}
+			}
+		}
+	}
+	for _, r := range snap.Relations {
+		if !taskIDs[r.TaskAID] || !taskIDs[r.TaskBID] {
+			return invalid("relation %s/%s references an unknown task", r.TaskAID, r.TaskBID)
+		}
+		if r.TaskAID >= r.TaskBID {
+			return invalid("relation %s/%s must list the smaller task id first", r.TaskAID, r.TaskBID)
+		}
+	}
+	return nil
+}
+
+func insertSnapshot(tx *sql.Tx, snap *model.Snapshot) error {
+	for _, p := range snap.Projects {
+		if _, err := tx.Exec(`INSERT INTO projects (`+projectCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			p.ID, p.Prefix, p.Name, p.Description, p.NextTaskNumber, optTime(p.ArchivedAt),
+			formatTime(p.CreatedAt), formatTime(p.UpdatedAt)); err != nil {
+			return fmt.Errorf("insert project %s: %w", p.Prefix, err)
+		}
+		for _, x := range p.TaskTypes {
+			if _, err := tx.Exec(`INSERT INTO task_types (`+typeCols+`) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+				x.ID, x.ProjectID, x.Name, x.Rank, x.IsDefault, formatTime(x.CreatedAt), formatTime(x.UpdatedAt)); err != nil {
+				return fmt.Errorf("insert task type %s: %w", x.ID, err)
+			}
+		}
+		for _, x := range p.Statuses {
+			if _, err := tx.Exec(`INSERT INTO statuses (`+statusCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+				x.ID, x.ProjectID, x.Name, string(x.Category), x.Rank, x.IsDefault,
+				formatTime(x.CreatedAt), formatTime(x.UpdatedAt)); err != nil {
+				return fmt.Errorf("insert status %s: %w", x.ID, err)
+			}
+		}
+		for _, x := range p.Milestones {
+			if _, err := tx.Exec(`INSERT INTO milestones (`+milestoneCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				x.ID, x.ProjectID, x.Name, x.Description, x.Rank, x.TargetDate, optTime(x.CompletedAt),
+				formatTime(x.CreatedAt), formatTime(x.UpdatedAt)); err != nil {
+				return fmt.Errorf("insert milestone %s: %w", x.ID, err)
+			}
+		}
+		for _, t := range p.Tasks {
+			if err := insertTask(tx, t); err != nil {
+				return err
+			}
+		}
+	}
+	for _, r := range snap.Relations {
+		if _, err := tx.Exec(`INSERT INTO relations (task_a_id, task_b_id, kind, created_at) VALUES (?, ?, ?, ?)`,
+			r.TaskAID, r.TaskBID, r.Kind, formatTime(r.CreatedAt)); err != nil {
+			return fmt.Errorf("insert relation: %w", err)
+		}
+	}
+	return nil
+}
+
+func insertTask(tx *sql.Tx, t model.TaskSnapshot) error {
+	var priority string
+	if t.Priority != nil {
+		priority = string(*t.Priority)
+	}
+	if _, err := tx.Exec(
+		`INSERT INTO tasks (id, project_id, number, title, body, type_id, status_id, priority, rank,
+		                    parent_id, milestone_id, completed_at, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		t.ID, t.ProjectID, t.Number, t.Title, derefStr(t.Body), t.TypeID, t.StatusID, priority, t.Rank,
+		t.ParentID, t.MilestoneID, optTime(t.CompletedAt), formatTime(t.CreatedAt), formatTime(t.UpdatedAt)); err != nil {
+		return fmt.Errorf("insert task %s: %w", t.DisplayID, err)
+	}
+	for _, c := range t.Comments {
+		if _, err := tx.Exec(`INSERT INTO comments (id, task_id, body, actor, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
+			c.ID, c.TaskID, c.Body, c.Actor, formatTime(c.CreatedAt), formatTime(c.UpdatedAt)); err != nil {
+			return fmt.Errorf("insert comment %s: %w", c.ID, err)
+		}
+	}
+	for _, a := range t.Activity {
+		at := formatTime(a.At)
+		if _, err := tx.Exec(
+			`INSERT INTO activity (id, task_id, actor, at, field, old_value, new_value, created_at, updated_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			a.ID, a.TaskID, a.Actor, at, a.Field, a.OldValue, a.NewValue, at, at); err != nil {
+			return fmt.Errorf("insert activity %s: %w", a.ID, err)
+		}
+	}
+	return nil
+}
+
+// optTime returns the stored form of an optional time, or nil for NULL.
+func optTime(t *time.Time) any {
+	if t == nil {
+		return nil
+	}
+	return formatTime(*t)
+}
+
+// Backup writes a consistent copy of the database to
+// <dir>/fuda-<YYYYMMDD-HHMMSS>.db (UTC) using VACUUM INTO and returns its
+// path. VACUUM INTO only reads the source, but it cannot run inside a
+// transaction, so it goes through the pool directly instead of withTx.
+func (s *Store) Backup(ctx context.Context, dir string) (string, error) {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", fmt.Errorf("create backup directory: %w", err)
+	}
+	path := filepath.Join(dir, "fuda-"+time.Now().UTC().Format("20060102-150405")+".db")
+	if _, err := s.db.ExecContext(ctx, `VACUUM INTO ?`, path); err != nil {
+		return "", fmt.Errorf("backup: %w", err)
+	}
+	return path, nil
+}
