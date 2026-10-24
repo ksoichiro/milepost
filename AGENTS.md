@@ -24,8 +24,9 @@ open source later, so identifiers, comments, and docs are in English.
 
 ## Status (2026-10-24)
 
-Design and slice 1 plan are written. No application code exists yet.
-Start with Task 1 of the plan.
+Slice 1 (API, CLI, MCP, export) is implemented on branch `fuda-core`. All
+16 tasks of the slice 1 plan are complete. The next plan is the web UI
+(spec sections 4.9 and 4.10).
 
 ## Stack
 

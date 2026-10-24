@@ -16,6 +16,9 @@ make build
 ./bin/fuda server run
 ```
 
+For a throwaway trial, start it with `FUDA_DATA_DIR=$(mktemp -d)` so nothing
+lands in your real data directory.
+
 In another terminal:
 
 ```sh

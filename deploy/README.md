@@ -25,10 +25,11 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.fuda.plist
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.fuda-backup.plist
 ```
 
-To stop and unload an agent:
+To stop and unload the agents:
 
 ```sh
 launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.fuda.plist
+launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.fuda-backup.plist
 ```
 
 Both plists run the command through `/bin/sh -c`. launchd expands neither `~`
