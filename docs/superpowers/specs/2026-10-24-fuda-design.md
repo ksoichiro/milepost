@@ -386,6 +386,12 @@ file, default `http://127.0.0.1:<port>`.
 
 ### 4.9 Web UI
 
+> Refined by [the web UI design](2026-10-24-fuda-web-design.md)
+> (2026-10-24), which wins where the two differ. The main change: the
+> task list is grouped by priority by default, not by status, because
+> the morning triage scans by urgency. Status grouping remains available
+> with equal capability.
+
 Three screens in the initial version, all responsive (single column on
 phones, list + detail on wide screens):
 
