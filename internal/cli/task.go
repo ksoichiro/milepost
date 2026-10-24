@@ -66,7 +66,7 @@ func readBody(cmd *cobra.Command, body, bodyFile string) (text string, set bool,
 }
 
 func newTaskListCmd(a *app) *cobra.Command {
-	var project, query, sortKey string
+	var project, query, sortKey, status, category string
 	var all bool
 	var limit int
 	cmd := &cobra.Command{
@@ -75,6 +75,13 @@ func newTaskListCmd(a *app) *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			q := projectQuery(project, query)
+			if status != "" {
+				// Quoted because status names may contain spaces ("In Progress").
+				q = strings.TrimSpace(q + ` status:"` + status + `"`)
+			}
+			if category != "" {
+				q = strings.TrimSpace(q + " category:" + category)
+			}
 			if all {
 				q = strings.TrimSpace(q + " open:false")
 			}
@@ -100,6 +107,8 @@ func newTaskListCmd(a *app) *cobra.Command {
 	f.StringVarP(&project, "project", "p", "", "project prefix")
 	f.StringVarP(&query, "query", "q", "", "search query")
 	f.StringVar(&sortKey, "sort", "", "sort: rank, priority, updated or created")
+	f.StringVar(&status, "status", "", "only tasks in this status, finished ones included")
+	f.StringVar(&category, "category", "", "only tasks in this category: backlog, todo, in_progress, done or canceled")
 	f.BoolVar(&all, "all", false, "include finished tasks")
 	f.IntVar(&limit, "limit", 0, "maximum number of tasks")
 	return cmd

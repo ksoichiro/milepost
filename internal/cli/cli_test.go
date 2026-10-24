@@ -179,6 +179,26 @@ func TestTaskDeleteRequiresYes(t *testing.T) {
 	}
 }
 
+func TestTaskListStatusFlag(t *testing.T) {
+	srv := newTestServer(t)
+	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
+	mustRun(t, srv, "task", "create", "-p", "MOD", "open one")
+	mustRun(t, srv, "task", "create", "-p", "MOD", "finished one", "--status", "Done")
+	mustRun(t, srv, "task", "create", "-p", "MOD", "started one", "--status", "In Progress")
+	out := mustRun(t, srv, "task", "list", "-p", "MOD", "--status", "Done")
+	if !strings.Contains(out, "MOD-2") || strings.Contains(out, "MOD-1") || strings.Contains(out, "MOD-3") {
+		t.Errorf("--status Done output = %q", out)
+	}
+	out = mustRun(t, srv, "task", "list", "-p", "MOD", "--status", "In Progress")
+	if !strings.Contains(out, "MOD-3") || strings.Contains(out, "MOD-1") || strings.Contains(out, "MOD-2") {
+		t.Errorf("--status \"In Progress\" output = %q", out)
+	}
+	out = mustRun(t, srv, "task", "list", "-p", "MOD", "--category", "done")
+	if !strings.Contains(out, "MOD-2") || strings.Contains(out, "MOD-1") || strings.Contains(out, "MOD-3") {
+		t.Errorf("--category done output = %q", out)
+	}
+}
+
 func TestDisplayWidth(t *testing.T) {
 	if got := displayWidth("abc"); got != 3 {
 		t.Errorf("ascii = %d", got)
