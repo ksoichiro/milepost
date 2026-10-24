@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test } from "vitest";
 import { renderApp } from "../../test/render";
-import { seedMilestones, writes } from "../../test/handlers";
+import { holdWrites, seedMilestones, writes } from "../../test/handlers";
 
 beforeEach(seedMilestones);
 
@@ -114,9 +114,9 @@ test("dateChangeSavesAndClearingSendsClearTargetDate", async () => {
     }),
   );
 
-  fireEvent.change(within(rowOf("0.2.0")).getByLabelText("Target date"), {
-    target: { value: "" },
-  });
+  const dated = within(rowOf("0.2.0")).getByLabelText("Target date");
+  fireEvent.change(dated, { target: { value: "" } });
+  fireEvent.blur(dated);
   await waitFor(() =>
     expect(writes).toContainEqual({
       method: "PATCH",
@@ -188,5 +188,40 @@ test("addCreatesAndFocusesNewRow", async () => {
   );
   const input = await screen.findByLabelText("Name");
   expect(input).toHaveValue("New milestone");
+  await waitFor(() => expect(input).toHaveFocus());
+});
+
+test("emptyDateWaitsForBlurBeforeClearing", async () => {
+  renderApp("/p/MOD/milestones");
+  await screen.findByRole("list", { name: "Open milestones" });
+  const input = within(rowOf("0.2.0")).getByLabelText("Target date");
+
+  // Chrome reports "" while a segment is half edited.
+  fireEvent.change(input, { target: { value: "" } });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(writes).toEqual([]);
+  expect(input).toHaveValue("");
+
+  fireEvent.blur(input);
+  await waitFor(() =>
+    expect(writes).toEqual([{ method: "PATCH", id: "01MILE1", body: { clear_target_date: true } }]),
+  );
+});
+
+test("newRowEntersEditModeEvenWhenTheListRefetchesFirst", async () => {
+  const user = userEvent.setup();
+  const { queryClient } = renderApp("/p/MOD/milestones");
+  await screen.findByRole("list", { name: "Open milestones" });
+  const release = holdWrites();
+
+  await user.click(screen.getByRole("button", { name: "Add milestone" }));
+  await waitFor(() => expect(writes.length).toBe(1));
+  // The row shows up before the create request has resolved.
+  await queryClient.invalidateQueries();
+  expect(await screen.findByRole("link", { name: "New milestone" })).toBeInTheDocument();
+  expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
+
+  release();
+  const input = await screen.findByLabelText("Name");
   await waitFor(() => expect(input).toHaveFocus());
 });

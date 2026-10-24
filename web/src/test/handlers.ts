@@ -451,6 +451,7 @@ export const handlers = [
     // keeps new milestones last.
     created.rank = `z${String(createSeq).padStart(4, "0")}`;
     milestones.push(created);
+    await hold;
     return HttpResponse.json(created);
   }),
   http.patch("*/api/v1/milestones/:id", async ({ params, request }) => {

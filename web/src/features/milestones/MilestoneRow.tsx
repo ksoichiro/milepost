@@ -31,12 +31,35 @@ export function MilestoneRow({
   const update = useUpdateMilestone(prefix);
   const move = useMoveMilestone(prefix);
   const [editing, setEditing] = useState(startEditing);
+  // The date being edited; null when the field shows the server's value.
+  const [dateDraft, setDateDraft] = useState<string | null>(null);
+  // The row may render before the create response sets the focus target, so
+  // entering edit mode follows the prop instead of only its first value.
+  const [wasStarting, setWasStarting] = useState(startEditing);
+  if (wasStarting !== startEditing) {
+    setWasStarting(startEditing);
+    if (startEditing) setEditing(true);
+  }
   const completed = milestone.completed_at !== null;
   const total = milestone.open_task_count + milestone.done_task_count;
   const percent = total === 0 ? 0 : Math.round((milestone.done_task_count / total) * 100);
 
   function patch(fields: components["schemas"]["UpdateMilestoneInput"]) {
     return update.mutateAsync({ id: milestone.id, patch: fields }).then(() => undefined);
+  }
+
+  function commitDate(value: string) {
+    if (value === (milestone.target_date ?? "")) return;
+    update.mutate({
+      id: milestone.id,
+      patch: value === "" ? { clear_target_date: true } : { target_date: value },
+    });
+  }
+
+  function finishDate() {
+    if (dateDraft === null) return;
+    commitDate(dateDraft);
+    setDateDraft(null);
   }
 
   return (
@@ -85,13 +108,17 @@ export function MilestoneRow({
         className={styles.date}
         type="date"
         aria-label="Target date"
-        value={milestone.target_date ?? ""}
+        value={dateDraft ?? milestone.target_date ?? ""}
         onChange={(changed) => {
           const value = changed.target.value;
-          update.mutate({
-            id: milestone.id,
-            patch: value === "" ? { clear_target_date: true } : { target_date: value },
-          });
+          setDateDraft(value);
+          // A complete date is safe to save at once. "" is also what a
+          // half-edited field reports, so clearing waits for blur or Enter.
+          if (value !== "") commitDate(value);
+        }}
+        onBlur={finishDate}
+        onKeyDown={(pressed) => {
+          if (pressed.key === "Enter") finishDate();
         }}
       />
       <div className={styles.progress}>
