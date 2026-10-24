@@ -1,0 +1,56 @@
+import { isTaskListGroup, type TaskListGroup } from "../features/tasks/search";
+
+const projectKey = "fuda.lastVisited.project";
+const listStatePrefix = "fuda.listState.";
+
+export type ListState = { group: TaskListGroup; done: boolean };
+
+// Storage can be disabled (private mode) or full. Remembering is a
+// convenience, so failures are swallowed and callers see "nothing stored".
+function read(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function write(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // See read.
+  }
+}
+
+export function rememberProject(prefix: string): void {
+  write(projectKey, prefix);
+}
+
+export function lastProject(): string | null {
+  const prefix = read(projectKey);
+  return prefix === null || prefix === "" ? null : prefix;
+}
+
+export function rememberListState(prefix: string, state: ListState): void {
+  write(listStatePrefix + prefix, JSON.stringify(state));
+}
+
+// Partial because each field is applied only when the URL does not specify
+// it, and a value from an older version may be missing or invalid.
+export function listState(prefix: string): Partial<ListState> {
+  const raw = read(listStatePrefix + prefix);
+  if (raw === null) return {};
+  let stored: unknown;
+  try {
+    stored = JSON.parse(raw);
+  } catch {
+    return {};
+  }
+  if (typeof stored !== "object" || stored === null) return {};
+  const fields = stored as Record<string, unknown>;
+  const state: Partial<ListState> = {};
+  if (isTaskListGroup(fields.group)) state.group = fields.group;
+  if (typeof fields.done === "boolean") state.done = fields.done;
+  return state;
+}

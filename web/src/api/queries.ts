@@ -1,4 +1,4 @@
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { queryOptions, useQueries, useQuery } from "@tanstack/react-query";
 import { api, expectData } from "./client";
 import type { components } from "./schema";
 
@@ -34,11 +34,14 @@ const taskListRefreshMs = 30_000;
 
 // Go encodes an empty slice as null, which the schema mirrors; lists are
 // normalized to arrays here so components never have to tell the two apart.
+// Shared with the "/" route loader, which reads the list outside React.
+export const projectsQueryOptions = queryOptions({
+  queryKey: queryKeys.projects,
+  queryFn: async ({ signal }) => expectData(await api.GET("/api/v1/projects", { signal })) ?? [],
+});
+
 export function useProjects() {
-  return useQuery({
-    queryKey: queryKeys.projects,
-    queryFn: async ({ signal }) => expectData(await api.GET("/api/v1/projects", { signal })) ?? [],
-  });
+  return useQuery(projectsQueryOptions);
 }
 
 type Lookups = {

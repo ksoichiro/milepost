@@ -1,0 +1,96 @@
+import { X } from "lucide-react";
+import { useSyncExternalStore } from "react";
+import styles from "./Toast.module.css";
+
+type ToastItem = {
+  id: number;
+  kind: "error" | "info";
+  message: string;
+  retry?: () => void;
+};
+
+const infoDurationMs = 3000;
+
+// A module-level store so that mutation callbacks, which run outside any
+// component, can raise a toast without a context.
+let items: readonly ToastItem[] = [];
+let nextId = 1;
+const listeners = new Set<() => void>();
+
+function setItems(next: readonly ToastItem[]): void {
+  items = next;
+  for (const listener of listeners) listener();
+}
+
+function dismiss(id: number): void {
+  if (items.some((item) => item.id === id)) {
+    setItems(items.filter((item) => item.id !== id));
+  }
+}
+
+function push(item: Omit<ToastItem, "id">): number {
+  const id = nextId++;
+  setItems([...items, { ...item, id }]);
+  return id;
+}
+
+export const toast = {
+  // Errors stay until the user reacts: a failed write is something they
+  // need to see, not something that should vanish while they look away.
+  error(message: string, opts: { retry?: () => void } = {}): number {
+    return push({ kind: "error", message, ...(opts.retry && { retry: opts.retry }) });
+  },
+  info(message: string): number {
+    const id = push({ kind: "info", message });
+    setTimeout(() => dismiss(id), infoDurationMs);
+    return id;
+  },
+  dismiss,
+};
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+function getItems(): readonly ToastItem[] {
+  return items;
+}
+
+export function ToastHost() {
+  const current = useSyncExternalStore(subscribe, getItems);
+  if (current.length === 0) return null;
+  return (
+    <ol className={styles.host} aria-label="Notifications">
+      {current.map((item) => (
+        <li
+          key={item.id}
+          className={item.kind === "error" ? `${styles.toast} ${styles.error}` : styles.toast}
+          role={item.kind === "error" ? "alert" : "status"}
+        >
+          <span className={styles.message}>{item.message}</span>
+          {item.retry && (
+            <button
+              type="button"
+              className={styles.action}
+              onClick={() => {
+                dismiss(item.id);
+                item.retry?.();
+              }}
+            >
+              Retry
+            </button>
+          )}
+          <button
+            type="button"
+            className={styles.close}
+            aria-label="Dismiss"
+            onClick={() => dismiss(item.id)}
+          >
+            <X size={14} aria-hidden />
+          </button>
+        </li>
+      ))}
+    </ol>
+  );
+}

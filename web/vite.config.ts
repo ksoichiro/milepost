@@ -5,7 +5,15 @@ import { defineConfig } from "vite";
 export default defineConfig({
   // The router plugin must run before the React plugin so that it can
   // generate the route tree and split route chunks first.
-  plugins: [tanstackRouter({ target: "react", autoCodeSplitting: true }), react()],
+  plugins: [
+    tanstackRouter({
+      target: "react",
+      autoCodeSplitting: true,
+      // Route tests sit next to the routes they cover.
+      routeFileIgnorePattern: "\\.test\\.tsx?$",
+    }),
+    react(),
+  ],
   build: {
     // The Go binary embeds internal/webui/dist, so the build goes straight
     // there. emptyOutDir also deletes the tracked .gitkeep; the build script
