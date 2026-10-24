@@ -1,0 +1,98 @@
+# AGENTS.md
+
+Orientation for AI coding agents (Claude Code, Codex, others) working on
+fuda. Keep this file short; details live in the linked documents.
+
+## What fuda is
+
+fuda is a personal, agent-first issue tracker: one Go binary that owns a
+SQLite database and serves a JSON API, an embedded web UI, a CLI client,
+and an MCP server. One human triages tasks in the morning; AI agents are
+the main writers during the day. It runs on the owner's always-on
+MacBook behind Tailscale. It is private for now and may be published as
+open source later, so identifiers, comments, and docs are in English.
+
+## Read first
+
+1. `docs/superpowers/specs/2026-10-24-fuda-design.md`: the design. What is
+   being built and the decisions already made (sections 4.x). If the
+   spec and the code disagree, the spec is right. If the spec should
+   change, change the spec before the code.
+2. `docs/superpowers/plans/2026-10-24-fuda-core.md`: the implementation
+   plan for slice 1 (API, CLI, MCP, export). Tasks are checkboxes; work
+   them in order, one commit per task. The web UI is a later plan.
+
+## Status (2026-10-24)
+
+Design and slice 1 plan are written. No application code exists yet.
+Start with Task 1 of the plan.
+
+## Stack
+
+- Go 1.26 (pinned in `.mise.toml`), module `github.com/ksoichiro/fuda`.
+- SQLite via `modernc.org/sqlite` (pure Go), goose migrations, chi +
+  Huma v2 (OpenAPI generated from handlers), official MCP Go SDK, cobra.
+- Later: React 19 + TypeScript + Vite in `web/`, embedded in the binary.
+
+Exact versions are listed in the plan header. Do not downgrade them.
+
+## Layout
+
+```
+cmd/fuda/        main
+internal/cli/    cobra commands (HTTP client only, never opens the DB)
+internal/client/ typed HTTP client shared by CLI, MCP and tests
+internal/server/ HTTP API (Huma), MCP endpoint, static files
+internal/store/  SQLite, migrations, all business rules in transactions
+internal/model/  domain types and request structs
+internal/query/  filter language parser
+internal/rank/   fractional-index ordering keys
+internal/mcp/    MCP tools and resources (built over internal/client)
+deploy/          launchd plist, tailscale serve notes
+docs/            specs and plans
+```
+
+## Commands
+
+```
+make build   # bin/fuda
+make test    # go test ./...
+make lint    # golangci-lint run
+make ci      # lint + test, same as GitHub Actions
+./bin/fuda server run              # local server on 127.0.0.1:3832
+FUDA_DATA_DIR=$(mktemp -d) ./bin/fuda server run   # throwaway database
+```
+
+## Rules
+
+- Test first. Each plan task names its tests; write them, see them fail,
+  implement, see them pass, commit. Never disable or weaken a failing
+  test to get green; stop and report instead.
+- Only `fuda server run` opens the SQLite file. Everything else talks
+  HTTP. Do not add a second code path to the database.
+- Business rules live in `internal/store` inside transactions; HTTP
+  handlers only map requests and errors. `store.ErrNotFound`,
+  `ErrConflict`, `ErrInvalid` map to 404, 409, 422.
+- Task types are labels with no behavior. Status semantics come from the
+  fixed `category`, never from the status name.
+- Every write carries an actor (`X-Fuda-Actor`). When you call the API as
+  an agent, send your own name (for example `claude-code`).
+- Commits: English, Conventional Commits (`feat(store): ...`,
+  `fix(cli): ...`, `docs: ...`). Files end with a newline. Comments
+  explain why, not what.
+- Do not start the next plan task, commit, or push without being asked,
+  unless the operator has explicitly delegated a run of tasks.
+
+## Decisions not to reopen
+
+These were settled in the design conversation; see the spec for the
+reasoning.
+
+- Single process owns SQLite; CLI and MCP are HTTP clients.
+- Priority label (P0 to P3) and manual rank are separate concepts.
+- Parent/child tree is separate from the undirected `related` link.
+- The task list is flat (one row per task); children appear in the
+  detail view.
+- Tracker IDs are never written into the repositories fuda tracks; agents
+  record commit SHAs and PR URLs as comments on the task instead.
+- TLS is terminated by `tailscale serve`; the server binds to localhost.

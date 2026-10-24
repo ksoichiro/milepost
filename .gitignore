@@ -1,0 +1,30 @@
+# Build output
+/bin/
+/dist/
+/web/dist/
+/web/node_modules/
+/coverage.out
+/coverage.html
+
+# Local databases and backups
+*.db
+*.db-wal
+*.db-shm
+/backups/
+
+# Local-only files
+*.local.md
+*.local.json
+*.local.toml
+.claude/settings.local.json
+.claude/worktrees/
+.worktrees/
+.remember/
+.env
+.env.*
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
