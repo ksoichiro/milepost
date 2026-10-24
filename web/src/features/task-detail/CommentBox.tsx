@@ -1,14 +1,16 @@
 import { useState, type KeyboardEvent } from "react";
 import { useAddComment } from "../../api/mutations";
+import { isOnline, useOnline } from "../../lib/online";
 import styles from "./CommentBox.module.css";
 
 export function CommentBox({ id }: { id: string }) {
   const [text, setText] = useState("");
   const addComment = useAddComment(id);
+  const online = useOnline();
 
   async function submit() {
     const body = text.trim();
-    if (body === "" || addComment.isPending) return;
+    if (body === "" || addComment.isPending || !isOnline()) return;
     try {
       await addComment.mutateAsync(body);
       setText("");
@@ -38,7 +40,8 @@ export function CommentBox({ id }: { id: string }) {
       <button
         type="button"
         className={styles.button}
-        disabled={text.trim() === "" || addComment.isPending}
+        disabled={text.trim() === "" || addComment.isPending || !online}
+        title={online ? undefined : "offline"}
         onClick={() => void submit()}
       >
         Post comment

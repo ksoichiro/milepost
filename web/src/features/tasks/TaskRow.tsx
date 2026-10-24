@@ -1,5 +1,6 @@
 import type { KeyboardEvent, ReactNode } from "react";
 import type { StatusCategory, Task } from "../../api/types";
+import { useOnline } from "../../lib/online";
 import { useViewport } from "../../lib/useViewport";
 import { FieldPopover, type PopoverField, type PopoverLookups } from "./FieldPopover";
 import { isFinished } from "./grouping";
@@ -59,6 +60,7 @@ export function TaskRow({
 }: Props) {
   // Phones get two lines per row; the markup is the same and CSS reorders it.
   const stacked = useViewport() === "phone";
+  const online = useOnline();
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     // Enter inside the title input or on a chip belongs to that control.
@@ -85,6 +87,8 @@ export function TaskRow({
           type="button"
           className={className}
           aria-label={label}
+          disabled={!online}
+          title={online ? undefined : "offline"}
           tabIndex={-1}
           onClick={(event) => {
             event.stopPropagation();

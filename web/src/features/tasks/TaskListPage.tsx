@@ -8,6 +8,7 @@ import type { CreateTaskInput, Task, UpdateTaskInput } from "../../api/types";
 import { Skeleton } from "../../components/Skeleton";
 import { copyText } from "../../lib/clipboard";
 import { rememberListState } from "../../lib/lastVisited";
+import { isOnline, useOnline } from "../../lib/online";
 import { useViewport } from "../../lib/useViewport";
 import { useShortcuts } from "../../lib/useShortcuts";
 import type { PopoverField } from "./FieldPopover";
@@ -103,6 +104,7 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
 
   const createTask = useCreateTask(prefix);
   const detailOpen = openId !== undefined;
+  const online = useOnline();
 
   const updateTask = useUpdateTask(prefix);
   const moveTask = useMoveTask(prefix);
@@ -122,6 +124,8 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
       setEditing(null);
       return;
     }
+    // Every edit is a write, and writes fail fast while offline.
+    if (!isOnline()) return;
     selection.select(id);
     setEditing({ id, field: edit });
   }
@@ -195,13 +199,13 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
   const selectedTask = flat.find((task) => task.id === selectedId);
 
   function startEdit(field: RowEdit) {
-    if (selectedTask) setEditing({ id: selectedTask.id, field });
+    if (selectedTask && isOnline()) setEditing({ id: selectedTask.id, field });
   }
 
   // The selected task's group, else the first visible group, else (an empty
   // priority list) the on-demand "No priority" group.
   function startCreate(target?: Group) {
-    if (tasks === undefined || creatingGroup !== undefined) return;
+    if (tasks === undefined || creatingGroup !== undefined || !isOnline()) return;
     const chosen =
       target ??
       baseGroups.find((candidate) => candidate.tasks.some((t) => t.id === selectedId)) ??
@@ -358,6 +362,8 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
               type="button"
               className={styles.fab}
               aria-label="New task"
+              disabled={!online}
+              title={online ? undefined : "offline"}
               onClick={() => startCreate()}
             >
               <Plus size={22} aria-hidden />

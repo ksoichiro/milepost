@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { toast } from "../components/Toast";
+import { isOnline } from "../lib/online";
 import { ApiError, api, expectData } from "./client";
 import { queryKeys } from "./queries";
 import { rankBetween } from "./rank";
@@ -20,8 +21,17 @@ import type {
   UpdateTaskInput,
 } from "./types";
 
+// A write that cannot reach the server fails at once with a toast instead of
+// hanging; the UI also disables its triggers, so this catches stray calls.
+function whenOnline<V, R>(fn: (variables: V) => Promise<R>): (variables: V) => Promise<R> {
+  return (variables) => {
+    if (!isOnline()) return Promise.reject(new ApiError(0, "offline"));
+    return fn(variables);
+  };
+}
+
 export function errorMessage(error: unknown): string {
-  if (error instanceof ApiError) return error.detail;
+  if (error instanceof ApiError) return error.status === 0 ? "You are offline" : error.detail;
   return error instanceof Error ? error.message : "Request failed";
 }
 
@@ -84,7 +94,7 @@ function useTaskWrite<V extends { id: string }>(prefix: string, write: Write<V>)
   const mutateRef = useRef<(variables: V) => void>(() => {});
   const mutation = useMutation<Task, Error, V, Snapshot>({
     retry: false,
-    mutationFn: write.mutationFn,
+    mutationFn: whenOnline(write.mutationFn),
     onMutate: async (variables) => {
       const saved = await snapshot(qc, prefix, variables.id);
       const { optimisticList, optimisticDetail } = write;
@@ -238,7 +248,7 @@ function useReportedMutation<V, R>(
   const mutateRef = useRef<(variables: V) => void>(() => {});
   const mutation = useMutation<R, Error, V>({
     retry: false,
-    mutationFn,
+    mutationFn: whenOnline(mutationFn),
     onError: (error, variables) => {
       if (handled?.(error, variables)) return;
       toast.error(errorMessage(error), { retry: () => mutateRef.current(variables) });

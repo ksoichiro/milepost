@@ -1,6 +1,7 @@
 import { renderHook, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { markNetworkError, markNetworkOk } from "../lib/online";
 import { toast } from "../components/Toast";
 import { failWith500, holdWrites, tasks, writes } from "../test/handlers";
 import { server } from "../test/server";
@@ -155,4 +156,20 @@ test("moveTaskSendsBeforeNeighborDisplayId", async () => {
     "MOD-3",
     "MOD-2",
   ]);
+});
+
+test("mutationsFailFastWhenOffline", async () => {
+  const view = setup();
+  await loaded(view);
+  writes.length = 0;
+  markNetworkError();
+  try {
+    view.result.current.update.mutate({ id: "MOD-2", patch: { title: "Never sent" } });
+    await waitFor(() => expect(toastError).toHaveBeenCalled());
+    expect(toastError.mock.calls[0]?.[0]).toBe("You are offline");
+    expect(writes).toEqual([]);
+    expect(titleOf(view, "MOD-2")).not.toBe("Never sent");
+  } finally {
+    markNetworkOk();
+  }
 });

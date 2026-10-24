@@ -1,6 +1,7 @@
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { VitePWA } from "vite-plugin-pwa";
 
 export default defineConfig({
   // The router plugin must run before the React plugin so that it can
@@ -13,6 +14,48 @@ export default defineConfig({
       routeFileIgnorePattern: "\\.test\\.tsx?$",
     }),
     react(),
+    VitePWA({
+      registerType: "autoUpdate",
+      // registration is explicit in src/pwa.ts so it can be gated
+      injectRegister: false,
+      devOptions: { enabled: false },
+      manifest: {
+        name: "fuda",
+        short_name: "fuda",
+        display: "standalone",
+        start_url: "/",
+        // Matches --bg in tokens.css (light theme).
+        theme_color: "#ffffff",
+        background_color: "#ffffff",
+        icons: [
+          { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+          { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+          {
+            src: "/icons/maskable-512.png",
+            sizes: "512x512",
+            type: "image/png",
+            purpose: "maskable",
+          },
+        ],
+      },
+      workbox: {
+        navigateFallback: "/index.html",
+        navigateFallbackDenylist: [/^\/api\//, /^\/mcp/],
+        // Reads stay available offline (last list renders); writes are never
+        // cached and fail fast in the UI.
+        runtimeCaching: [
+          {
+            urlPattern: ({ url, request }) =>
+              url.pathname.startsWith("/api/v1/") && request.method === "GET",
+            handler: "StaleWhileRevalidate",
+            options: {
+              cacheName: "fuda-api",
+              expiration: { maxEntries: 200, maxAgeSeconds: 604800 },
+            },
+          },
+        ],
+      },
+    }),
   ],
   build: {
     // The Go binary embeds internal/webui/dist, so the build goes straight

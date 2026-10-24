@@ -6,6 +6,7 @@ import { getPreferences } from "./lib/preferences";
 import { createQueryClient } from "./lib/queryClient";
 import { applyTheme } from "./lib/theme";
 import { createAppRouter } from "./router";
+import "./pwa";
 import "./styles/tokens.css";
 import "./styles/global.css";
 
