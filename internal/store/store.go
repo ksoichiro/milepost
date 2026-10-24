@@ -88,15 +88,18 @@ func (s *Store) DB() *sql.DB { return s.db }
 
 // withTx runs fn in a write transaction while holding the write mutex. It
 // rolls back when fn returns an error or panics, and commits otherwise.
-func (s *Store) withTx(ctx context.Context, fn func(*sql.Tx) error) (err error) {
+func (s *Store) withTx(ctx context.Context, fn func(*sql.Tx) error) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	return s.runTx(ctx, nil, fn)
 }
 
-// readTx runs fn in a read-only transaction without taking the write mutex.
+// readTx runs fn in a transaction without taking the write mutex. It does not
+// prevent writes: modernc.org/sqlite ignores sql.TxOptions.ReadOnly, and
+// PRAGMA query_only is per connection so it would leak onto the pool. Callers
+// must perform writes only through withTx.
 func (s *Store) readTx(ctx context.Context, fn func(*sql.Tx) error) error {
-	return s.runTx(ctx, &sql.TxOptions{ReadOnly: true}, fn)
+	return s.runTx(ctx, nil, fn)
 }
 
 func (s *Store) runTx(ctx context.Context, opts *sql.TxOptions, fn func(*sql.Tx) error) (err error) {
