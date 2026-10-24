@@ -1,4 +1,5 @@
 import { renderHook, waitFor } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { toast } from "../components/Toast";
 import { failWith500, holdWrites, tasks, writes } from "../test/handlers";
@@ -81,16 +82,35 @@ test("updateTaskAppliesOptimisticallyThenServerValue", async () => {
 });
 
 test("updateTaskRevertsAndToastsOn500", async () => {
-  server.use(failWith500("patch", "*/api/v1/tasks/:id"));
   const view = setup();
   await loaded(view);
   const original = titleOf(view, "MOD-2");
 
+  // The refetch after the failure never answers, so only the revert itself can
+  // put the old title back; a refetch could otherwise mask a missing revert.
+  let fail = () => {};
+  const gate = new Promise<void>((resolve) => {
+    fail = resolve;
+  });
+  server.use(
+    http.patch("*/api/v1/tasks/:id", async () => {
+      await gate;
+      return HttpResponse.json(
+        { title: "Internal Server Error", status: 500, detail: "database is locked" },
+        { status: 500 },
+      );
+    }),
+    http.get("*/api/v1/tasks", () => new Promise<never>(() => {})),
+  );
+
   view.result.current.update.mutate({ id: "MOD-2", patch: { title: "Never saved" } });
+
+  await waitFor(() => expect(titleOf(view, "MOD-2")).toBe("Never saved"));
+  fail();
 
   await waitFor(() => expect(view.result.current.update.isError).toBe(true));
   expect(toastError).toHaveBeenCalledWith("database is locked", { retry: expect.any(Function) });
-  await waitFor(() => expect(titleOf(view, "MOD-2")).toBe(original));
+  expect(titleOf(view, "MOD-2")).toBe(original);
 });
 
 test("retryFromToastResends", async () => {

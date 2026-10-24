@@ -184,3 +184,17 @@ test("clickingTheChipOpensItsPopover", async () => {
   expect(await screen.findByRole("listbox", { name: "Priority" })).toBeInTheDocument();
   expect(selectedIds()).toEqual(["MOD-2"]);
 });
+
+test("blurSavesTheTitle", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD");
+  await waitForRows();
+  await user.click(row("MOD-1"));
+
+  await user.keyboard("e");
+  await user.keyboard("Saved by blur");
+  await user.click(document.body);
+
+  await waitFor(() => expect(within(row("MOD-1")).getByText("Saved by blur")).toBeInTheDocument());
+  expect(writes).toEqual([{ method: "PATCH", id: "MOD-1", body: { title: "Saved by blur" } }]);
+});
