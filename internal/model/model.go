@@ -202,6 +202,7 @@ type Event struct {
 	Type      string          `json:"type"`
 	ProjectID string          `json:"project_id"`
 	TaskID    *string         `json:"task_id"`
+	Actor     string          `json:"actor"`
 	Payload   json.RawMessage `json:"payload"`
 }
 

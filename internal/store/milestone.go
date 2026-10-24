@@ -55,7 +55,7 @@ func validTargetDate(d *string) error {
 }
 
 func milestoneEvent(tx *sql.Tx, typ, actor string, m *model.Milestone) error {
-	return appendEvent(tx, typ, m.ProjectID, nil, map[string]any{"id": m.ID, "name": m.Name, "actor": actor})
+	return namedEvent(tx, actor, typ, m.ProjectID, m.ID, m.Name)
 }
 
 // ListMilestones lists the milestones of a project in rank order.
@@ -140,13 +140,20 @@ func (s *Store) UpdateMilestone(ctx context.Context, actor, id string, in model.
 		if m.CompletedAt != nil {
 			completed = formatTime(*m.CompletedAt)
 		}
+		completedChanged := false
 		if in.Completed != nil {
 			switch {
 			case !*in.Completed:
+				completedChanged = m.CompletedAt != nil
 				completed = nil
 			case m.CompletedAt == nil:
+				completedChanged = true
 				completed = nowString()
 			}
+		}
+		if name == m.Name && desc == m.Description && derefStr(target) == derefStr(m.TargetDate) && !completedChanged {
+			out = m
+			return nil
 		}
 		if _, err := tx.Exec(
 			`UPDATE milestones SET name = ?, description = ?, target_date = ?, completed_at = ?, updated_at = ? WHERE id = ?`,

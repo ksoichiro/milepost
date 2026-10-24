@@ -106,17 +106,27 @@ func appendActivity(tx *sql.Tx, taskID, actor, field string, oldValue, newValue 
 	return nil
 }
 
-// appendEvent writes an event row with a JSON-encoded payload.
-func appendEvent(tx *sql.Tx, eventType, projectID string, taskID *string, payload any) error {
+// appendEvent writes an event row with a JSON-encoded payload. The actor goes
+// in its own column, so payloads never repeat it. Payloads stay minimal:
+//
+//   - task.*: display_id, plus fields (changed field names) on task.updated
+//   - comment.added: display_id and comment_id
+//   - relation.added and relation.removed: display_id, other_display_id and
+//     kind. A relation is undirected, so the event is oriented by ULID: task_id
+//     and display_id are the task with the smaller ULID, other_display_id is
+//     the other one.
+//   - milestone.*, task_type.*, status.*: id and name
+//   - project.*: prefix, plus old_prefix on project.updated when it changed
+func appendEvent(tx *sql.Tx, actor, eventType, projectID string, taskID *string, payload any) error {
 	b, err := json.Marshal(payload)
 	if err != nil {
 		return fmt.Errorf("marshal event payload: %w", err)
 	}
 	now := nowString()
 	_, err = tx.Exec(
-		`INSERT INTO events (id, at, type, project_id, task_id, payload, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		ulid.Make().String(), now, eventType, projectID, taskID, string(b), now, now)
+		`INSERT INTO events (id, at, type, project_id, task_id, actor, payload, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		ulid.Make().String(), now, eventType, projectID, taskID, actor, string(b), now, now)
 	if err != nil {
 		return fmt.Errorf("insert event: %w", err)
 	}
@@ -264,7 +274,7 @@ func (s *Store) CreateTask(ctx context.Context, actor, prefix string, in model.C
 			return err
 		}
 		did := model.DisplayID{Prefix: p.Prefix, Number: p.NextTaskNumber}.String()
-		if err := appendEvent(tx, "task.created", p.ID, &id, map[string]any{"display_id": did}); err != nil {
+		if err := appendEvent(tx, actor, "task.created", p.ID, &id, map[string]any{"display_id": did}); err != nil {
 			return err
 		}
 		if err := upsertFTS(tx, id); err != nil {
@@ -504,7 +514,7 @@ func (s *Store) UpdateTask(ctx context.Context, actor string, id model.DisplayID
 			}
 			fields = append(fields, c.field)
 		}
-		if err := appendEvent(tx, "task.updated", cur.ProjectID, &cur.ID,
+		if err := appendEvent(tx, actor, "task.updated", cur.ProjectID, &cur.ID,
 			map[string]any{"display_id": cur.DisplayID, "fields": fields}); err != nil {
 			return err
 		}
@@ -549,7 +559,7 @@ func (s *Store) DeleteTask(ctx context.Context, actor string, id model.DisplayID
 		if err := deleteFTS(tx, t.ID); err != nil {
 			return err
 		}
-		return appendEvent(tx, "task.deleted", t.ProjectID, &t.ID,
-			map[string]any{"display_id": t.DisplayID, "actor": actor})
+		return appendEvent(tx, actor, "task.deleted", t.ProjectID, &t.ID,
+			map[string]any{"display_id": t.DisplayID})
 	})
 }

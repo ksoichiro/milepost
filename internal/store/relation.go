@@ -71,7 +71,7 @@ func recordRelationChange(tx *sql.Tx, actor, eventType string, x, y *model.Task,
 			return err
 		}
 	}
-	return appendEvent(tx, eventType, x.ProjectID, &x.ID,
+	return appendEvent(tx, actor, eventType, x.ProjectID, &x.ID,
 		map[string]any{"display_id": x.DisplayID, "other_display_id": y.DisplayID, "kind": relationRelated})
 }
 

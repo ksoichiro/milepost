@@ -151,3 +151,26 @@ func TestMoveMilestone(t *testing.T) {
 		}
 	}
 }
+
+func TestUpdateMilestoneNoChangeWritesNoEvent(t *testing.T) {
+	s := newTestStore(t)
+	seedTasks(t, s, "MS", 0)
+	m := mustMilestone(t, s, "MS", "v1")
+	got, err := s.UpdateMilestone(t.Context(), "tester", m.ID, model.UpdateMilestoneInput{Name: &m.Name})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.UpdatedAt.Equal(m.UpdatedAt) {
+		t.Errorf("updated_at moved from %v to %v on a no-op update", m.UpdatedAt, got.UpdatedAt)
+	}
+	var n int
+	if err := s.DB().QueryRow(`SELECT COUNT(*) FROM events WHERE type = 'milestone.updated'`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("milestone.updated events = %d, err %v; want 0", n, err)
+	}
+	if _, err := s.UpdateMilestone(t.Context(), "tester", m.ID, model.UpdateMilestoneInput{Description: ptr("d")}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DB().QueryRow(`SELECT COUNT(*) FROM events WHERE type = 'milestone.updated'`).Scan(&n); err != nil || n != 1 {
+		t.Errorf("milestone.updated events after a change = %d, err %v; want 1", n, err)
+	}
+}

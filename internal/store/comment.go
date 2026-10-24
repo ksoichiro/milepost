@@ -82,7 +82,7 @@ func (s *Store) AddComment(ctx context.Context, actor string, id model.DisplayID
 		if err := appendActivity(tx, t.ID, actor, "comment", nil, &cid); err != nil {
 			return err
 		}
-		if err := appendEvent(tx, "comment.added", t.ProjectID, &t.ID,
+		if err := appendEvent(tx, actor, "comment.added", t.ProjectID, &t.ID,
 			map[string]any{"display_id": t.DisplayID, "comment_id": cid}); err != nil {
 			return err
 		}

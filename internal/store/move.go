@@ -138,8 +138,8 @@ func (s *Store) MoveTask(ctx context.Context, actor string, id model.DisplayID, 
 		if _, err := tx.Exec(`UPDATE tasks SET rank = ?, updated_at = ? WHERE id = ?`, r, nowString(), t.ID); err != nil {
 			return fmt.Errorf("move task: %w", err)
 		}
-		if err := appendEvent(tx, "task.moved", t.ProjectID, &t.ID,
-			map[string]any{"display_id": t.DisplayID, "actor": actor}); err != nil {
+		if err := appendEvent(tx, actor, "task.moved", t.ProjectID, &t.ID,
+			map[string]any{"display_id": t.DisplayID}); err != nil {
 			return err
 		}
 		out, err = taskByID(tx, t.ID)

@@ -468,3 +468,78 @@ func TestDeleteTaskRemovesComments(t *testing.T) {
 		t.Errorf("comment rows = %d, err %v; want 0", n, err)
 	}
 }
+
+// eventRow returns the actor and payload of the latest event of a type.
+func eventRow(t *testing.T, s *Store, typ string) (actor, payload string) {
+	t.Helper()
+	err := s.DB().QueryRow(`SELECT actor, payload FROM events WHERE type = ? ORDER BY id DESC LIMIT 1`, typ).Scan(&actor, &payload)
+	if err != nil {
+		t.Fatalf("event %s: %v", typ, err)
+	}
+	return actor, payload
+}
+
+func TestEventsCarryActor(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	p, err := s.CreateProject(ctx, "owner", model.CreateProjectInput{Prefix: "MOD", Name: "Mod"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateTask(ctx, "agent-a", "MOD", model.CreateTaskInput{Title: "a"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.MoveTask(ctx, "agent-m", mustDisplayID(t, "MOD-1"), model.MoveInput{Position: ptr("top")}); err != nil {
+		t.Fatal(err)
+	}
+	m, err := s.CreateMilestone(ctx, "planner", "MOD", model.CreateMilestoneInput{Name: "v1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ty, err := s.CreateTaskType(ctx, "admin", "MOD", model.CreateTypeInput{Name: "Bug"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpdateTaskType(ctx, "admin2", ty.ID, model.UpdateTypeInput{Name: ptr("Defect")}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteTaskType(ctx, "admin3", ty.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	st, err := s.CreateStatus(ctx, "admin", "MOD", model.CreateStatusInput{Name: "Review", Category: model.CategoryInProgress})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpdateStatus(ctx, "admin2", st.ID, model.UpdateStatusInput{Name: ptr("Reviewing")}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteStatus(ctx, "admin3", st.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteTask(ctx, "agent-d", mustDisplayID(t, "MOD-1")); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct{ typ, actor, payload string }{
+		{"project.created", "owner", `{"prefix":"MOD"}`},
+		{"task.created", "agent-a", `{"display_id":"MOD-1"}`},
+		{"task.moved", "agent-m", `{"display_id":"MOD-1"}`},
+		{"task.deleted", "agent-d", `{"display_id":"MOD-1"}`},
+		{"milestone.created", "planner", `{"id":"` + m.ID + `","name":"v1"}`},
+		{"task_type.created", "admin", `{"id":"` + ty.ID + `","name":"Bug"}`},
+		{"task_type.updated", "admin2", `{"id":"` + ty.ID + `","name":"Defect"}`},
+		{"task_type.deleted", "admin3", `{"id":"` + ty.ID + `","name":"Defect"}`},
+		{"status.created", "admin", `{"id":"` + st.ID + `","name":"Review"}`},
+		{"status.updated", "admin2", `{"id":"` + st.ID + `","name":"Reviewing"}`},
+		{"status.deleted", "admin3", `{"id":"` + st.ID + `","name":"Reviewing"}`},
+	} {
+		actor, payload := eventRow(t, s, tc.typ)
+		if actor != tc.actor || payload != tc.payload {
+			t.Errorf("%s = actor %q payload %s, want %q %s", tc.typ, actor, payload, tc.actor, tc.payload)
+		}
+	}
+	var n int
+	if err := s.DB().QueryRow(`SELECT COUNT(*) FROM events WHERE project_id = ? AND actor = ''`, p.ID).Scan(&n); err != nil || n != 0 {
+		t.Errorf("events without actor = %d, err %v", n, err)
+	}
+}

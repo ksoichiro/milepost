@@ -109,6 +109,7 @@ CREATE TABLE events (
     type       TEXT NOT NULL,
     project_id TEXT,
     task_id    TEXT,
+    actor      TEXT NOT NULL DEFAULT '',
     payload    TEXT NOT NULL DEFAULT '{}',
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL

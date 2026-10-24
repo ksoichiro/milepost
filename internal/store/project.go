@@ -272,7 +272,7 @@ func (s *Store) CreateProject(ctx context.Context, actor string, in model.Create
 				return fmt.Errorf("insert default status: %w", err)
 			}
 		}
-		if err := appendEvent(tx, "project.created", id, nil, map[string]any{"prefix": in.Prefix, "actor": actor}); err != nil {
+		if err := appendEvent(tx, actor, "project.created", id, nil, map[string]any{"prefix": in.Prefix}); err != nil {
 			return err
 		}
 		out, err = projectByPrefix(tx, in.Prefix)
@@ -364,11 +364,11 @@ func (s *Store) UpdateProject(ctx context.Context, actor, prefix string, in mode
 			}
 			return fmt.Errorf("update project: %w", err)
 		}
-		payload := map[string]any{"prefix": newPrefix, "actor": actor}
+		payload := map[string]any{"prefix": newPrefix}
 		if newPrefix != p.Prefix {
 			payload["old_prefix"] = p.Prefix
 		}
-		if err := appendEvent(tx, "project.updated", p.ID, nil, payload); err != nil {
+		if err := appendEvent(tx, actor, "project.updated", p.ID, nil, payload); err != nil {
 			return err
 		}
 		out, err = projectByPrefix(tx, newPrefix)
@@ -498,7 +498,7 @@ func deleteChecked(tx *sql.Tx, actor, table, taskCol, field, id, projectID, name
 			if err := appendActivity(tx, t.id, actor, field, &name, &replName); err != nil {
 				return err
 			}
-			if err := appendEvent(tx, "task.updated", projectID, &t.id,
+			if err := appendEvent(tx, actor, "task.updated", projectID, &t.id,
 				map[string]any{"display_id": t.displayID, "fields": []string{field}}); err != nil {
 				return err
 			}
@@ -533,6 +533,12 @@ func tasksReferencing(tx *sql.Tx, taskCol, id string) ([]taskRef, error) {
 		out = append(out, r)
 	}
 	return out, rows.Err()
+}
+
+// namedEvent writes an event about a project-level row (milestone, task type,
+// status) whose payload is its id and name.
+func namedEvent(tx *sql.Tx, actor, eventType, projectID, id, name string) error {
+	return appendEvent(tx, actor, eventType, projectID, nil, map[string]any{"id": id, "name": name})
 }
 
 // ensureNameFree returns ErrConflict when another row of table in the project
@@ -583,8 +589,10 @@ func (s *Store) CreateTaskType(ctx context.Context, actor, prefix string, in mod
 			id, pid, name, r, in.IsDefault, now, now); err != nil {
 			return fmt.Errorf("insert type: %w", err)
 		}
-		out, err = typeByID(tx, id)
-		return err
+		if out, err = typeByID(tx, id); err != nil {
+			return err
+		}
+		return namedEvent(tx, actor, "task_type.created", out.ProjectID, out.ID, out.Name)
 	})
 	if err != nil {
 		return nil, err
@@ -606,8 +614,13 @@ func (s *Store) UpdateTaskType(ctx context.Context, actor, id string, in model.U
 		if err := applyRename(tx, "task_types", id, t.ProjectID, t.Name, t.IsDefault, in.Name, in.IsDefault); err != nil {
 			return err
 		}
-		out, err = typeByID(tx, id)
-		return err
+		if out, err = typeByID(tx, id); err != nil {
+			return err
+		}
+		if out.Name == t.Name && out.IsDefault == t.IsDefault {
+			return nil
+		}
+		return namedEvent(tx, actor, "task_type.updated", out.ProjectID, out.ID, out.Name)
 	})
 	if err != nil {
 		return nil, err
@@ -623,7 +636,7 @@ func (s *Store) DeleteTaskType(ctx context.Context, actor, id string, replaceWit
 		if err != nil {
 			return err
 		}
-		return deleteChecked(tx, actor, "task_types", "type_id", "type", id, t.ProjectID, t.Name, t.IsDefault, replaceWith,
+		err = deleteChecked(tx, actor, "task_types", "type_id", "type", id, t.ProjectID, t.Name, t.IsDefault, replaceWith,
 			func(rid string) (string, string, error) {
 				r, err := typeByID(tx, rid)
 				if err != nil {
@@ -631,6 +644,10 @@ func (s *Store) DeleteTaskType(ctx context.Context, actor, id string, replaceWit
 				}
 				return r.ProjectID, r.Name, nil
 			})
+		if err != nil {
+			return err
+		}
+		return namedEvent(tx, actor, "task_type.deleted", t.ProjectID, t.ID, t.Name)
 	})
 }
 
@@ -672,8 +689,10 @@ func (s *Store) CreateStatus(ctx context.Context, actor, prefix string, in model
 			id, pid, name, string(cat), r, in.IsDefault, now, now); err != nil {
 			return fmt.Errorf("insert status: %w", err)
 		}
-		out, err = statusByID(tx, id)
-		return err
+		if out, err = statusByID(tx, id); err != nil {
+			return err
+		}
+		return namedEvent(tx, actor, "status.created", out.ProjectID, out.ID, out.Name)
 	})
 	if err != nil {
 		return nil, err
@@ -713,8 +732,13 @@ func (s *Store) UpdateStatus(ctx context.Context, actor, id string, in model.Upd
 		if err := applyRename(tx, "statuses", id, st.ProjectID, st.Name, st.IsDefault, in.Name, in.IsDefault); err != nil {
 			return err
 		}
-		out, err = statusByID(tx, id)
-		return err
+		if out, err = statusByID(tx, id); err != nil {
+			return err
+		}
+		if out.Name == st.Name && out.IsDefault == st.IsDefault && out.Category == st.Category {
+			return nil
+		}
+		return namedEvent(tx, actor, "status.updated", out.ProjectID, out.ID, out.Name)
 	})
 	if err != nil {
 		return nil, err
@@ -741,16 +765,21 @@ func (s *Store) DeleteStatus(ctx context.Context, actor, id string, replaceWith 
 				}
 				return r.ProjectID, r.Name, nil
 			})
-		if err != nil || replaceWith == nil {
-			return err
-		}
-		// Reassigned tasks must match the replacement's category: completed_at
-		// is set when it is finished and cleared when it is not.
-		repl, err := statusByID(tx, *replaceWith)
 		if err != nil {
 			return err
 		}
-		return syncCompletedAt(tx, repl.ID, repl.Category.IsFinished())
+		if replaceWith != nil {
+			// Reassigned tasks must match the replacement's category: completed_at
+			// is set when it is finished and cleared when it is not.
+			repl, err := statusByID(tx, *replaceWith)
+			if err != nil {
+				return err
+			}
+			if err := syncCompletedAt(tx, repl.ID, repl.Category.IsFinished()); err != nil {
+				return err
+			}
+		}
+		return namedEvent(tx, actor, "status.deleted", st.ProjectID, st.ID, st.Name)
 	})
 }
 
