@@ -98,6 +98,13 @@ type Project struct {
 	UpdatedAt      time.Time  `json:"updated_at"`
 }
 
+// ProjectSummary is a Project with its open task count, for list responses.
+// Open means the task's status category is neither done nor canceled.
+type ProjectSummary struct {
+	Project
+	OpenTaskCount int64 `json:"open_task_count"`
+}
+
 // TaskType is a project-defined kind of task (bug, feature, ...).
 type TaskType struct {
 	ID        string    `json:"id"`
@@ -132,6 +139,14 @@ type Milestone struct {
 	CompletedAt *time.Time `json:"completed_at"`
 	CreatedAt   time.Time  `json:"created_at"`
 	UpdatedAt   time.Time  `json:"updated_at"`
+}
+
+// MilestoneSummary is a Milestone with task counts, for list responses.
+// Canceled tasks count toward neither number.
+type MilestoneSummary struct {
+	Milestone
+	OpenTaskCount int64 `json:"open_task_count"`
+	DoneTaskCount int64 `json:"done_task_count"`
 }
 
 // Task is a single issue.

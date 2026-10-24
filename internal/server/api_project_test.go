@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"testing"
@@ -194,5 +195,24 @@ func TestMoveStatusTwoAnchorsIs422(t *testing.T) {
 	_, err = c.MoveStatus(ctx, sts[0].ID, model.MoveInput{After: &sts[1].ID, Before: &sts[2].ID})
 	if got := apiStatus(t, err); got != http.StatusUnprocessableEntity {
 		t.Errorf("status = %d", got)
+	}
+}
+
+func TestListProjectsIncludesOpenTaskCount(t *testing.T) {
+	ts, c := newTestServer(t)
+	setupProject(t, c)
+	mkTask(t, c, "open")
+	mkTask(t, c, "done", func(in *model.CreateTaskInput) { in.Status = sp("Done") })
+	resp, err := http.Get(ts.URL + "/api/v1/projects")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var got []model.ProjectSummary
+	if err := json.NewDecoder(resp.Body).Decode(&got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Prefix != "MOD" || got[0].OpenTaskCount != 1 {
+		t.Fatalf("projects = %+v", got)
 	}
 }

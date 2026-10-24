@@ -63,6 +63,36 @@ func (s *Store) ListMilestones(ctx context.Context, prefix string) ([]model.Mile
 	return listByRank(ctx, s, "milestones", milestoneCols, prefix, scanMilestone)
 }
 
+// ListMilestoneSummaries is ListMilestones plus open and done task counts.
+func (s *Store) ListMilestoneSummaries(ctx context.Context, prefix string) ([]model.MilestoneSummary, error) {
+	out := []model.MilestoneSummary{}
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		p, err := projectByPrefix(tx, prefix)
+		if err != nil {
+			return err
+		}
+		rows, err := tx.Query(`SELECT `+aliasCols("m", milestoneCols)+`, `+openCountExpr+`, `+doneCountExpr+`
+FROM milestones m
+LEFT JOIN tasks t ON t.milestone_id = m.id
+LEFT JOIN statuses s ON s.id = t.status_id
+WHERE m.project_id = ? GROUP BY m.id ORDER BY m.rank`, p.ID)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var open, done int64
+			m, err := scanMilestone(extraScanner{rows, []any{&open, &done}})
+			if err != nil {
+				return err
+			}
+			out = append(out, model.MilestoneSummary{Milestone: *m, OpenTaskCount: open, DoneTaskCount: done})
+		}
+		return rows.Err()
+	})
+	return out, err
+}
+
 // CreateMilestone appends a milestone to the project.
 func (s *Store) CreateMilestone(ctx context.Context, actor, prefix string, in model.CreateMilestoneInput) (*model.Milestone, error) {
 	name := strings.TrimSpace(in.Name)

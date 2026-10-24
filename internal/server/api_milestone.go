@@ -33,19 +33,19 @@ type moveMilestoneInput struct {
 }
 
 type milestoneOutput struct{ Body *model.Milestone }
-type milestonesOutput struct{ Body []model.Milestone }
+type milestonesOutput struct{ Body []model.MilestoneSummary }
 
 func (s *server) registerMilestones(api huma.API) {
 	tags := []string{"milestones"}
 	huma.Register(api, huma.Operation{OperationID: "list-milestones", Method: http.MethodGet,
 		Path: "/api/v1/projects/{prefix}/milestones", Summary: "List milestones", Tags: tags},
 		func(ctx context.Context, in *prefixInput) (*milestonesOutput, error) {
-			ms, err := s.st.ListMilestones(ctx, upper(in.Prefix))
+			ms, err := s.st.ListMilestoneSummaries(ctx, upper(in.Prefix))
 			if err != nil {
 				return nil, mapErr(err)
 			}
 			if ms == nil {
-				ms = []model.Milestone{}
+				ms = []model.MilestoneSummary{}
 			}
 			return &milestonesOutput{Body: ms}, nil
 		})

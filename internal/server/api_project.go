@@ -74,7 +74,7 @@ type deleteInput struct {
 }
 
 type projectOutput struct{ Body *model.Project }
-type projectsOutput struct{ Body []model.Project }
+type projectsOutput struct{ Body []model.ProjectSummary }
 type typeOutput struct{ Body *model.TaskType }
 type typesOutput struct{ Body []model.TaskType }
 type statusOutput struct{ Body *model.Status }
@@ -96,12 +96,12 @@ func (s *server) registerProjects(api huma.API) {
 	huma.Register(api, huma.Operation{OperationID: "list-projects", Method: http.MethodGet,
 		Path: "/api/v1/projects", Summary: "List projects", Tags: tags},
 		func(ctx context.Context, in *listProjectsInput) (*projectsOutput, error) {
-			ps, err := s.st.ListProjects(ctx, in.IncludeArchived)
+			ps, err := s.st.ListProjectSummaries(ctx, in.IncludeArchived)
 			if err != nil {
 				return nil, mapErr(err)
 			}
 			if ps == nil {
-				ps = []model.Project{}
+				ps = []model.ProjectSummary{}
 			}
 			return &projectsOutput{Body: ps}, nil
 		})

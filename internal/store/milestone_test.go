@@ -174,3 +174,41 @@ func TestUpdateMilestoneNoChangeWritesNoEvent(t *testing.T) {
 		t.Errorf("milestone.updated events after a change = %d, err %v; want 1", n, err)
 	}
 }
+
+func TestListMilestoneSummariesCounts(t *testing.T) {
+	s := newTestStore(t)
+	seedTasks(t, s, "MS", 0)
+	m := mustMilestone(t, s, "MS", "v1")
+	empty := mustMilestone(t, s, "MS", "v2")
+	for _, in := range []model.CreateTaskInput{
+		{Title: "a", Milestone: &m.Name},
+		{Title: "b", Status: ptr("In Progress"), Milestone: &m.Name},
+		{Title: "c", Status: ptr("Done"), Milestone: &m.Name},
+		{Title: "d", Status: ptr("Canceled"), Milestone: &m.Name},
+		{Title: "unassigned"},
+	} {
+		mustTask(t, s, "MS", in)
+	}
+	got, err := s.ListMilestoneSummaries(t.Context(), "MS")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].ID != m.ID || got[1].ID != empty.ID {
+		t.Fatalf("summaries = %+v", got)
+	}
+	if got[0].OpenTaskCount != 2 || got[0].DoneTaskCount != 1 {
+		t.Fatalf("v1 counts open=%d done=%d, want 2, 1", got[0].OpenTaskCount, got[0].DoneTaskCount)
+	}
+	if got[1].OpenTaskCount != 0 || got[1].DoneTaskCount != 0 {
+		t.Fatalf("v2 counts = %d, %d, want 0, 0", got[1].OpenTaskCount, got[1].DoneTaskCount)
+	}
+}
+
+func TestListMilestoneSummariesEmptyProjectIsEmptySlice(t *testing.T) {
+	s := newTestStore(t)
+	seedTasks(t, s, "MS", 0)
+	got, err := s.ListMilestoneSummaries(t.Context(), "MS")
+	if err != nil || got == nil || len(got) != 0 {
+		t.Fatalf("got = %#v, %v", got, err)
+	}
+}
