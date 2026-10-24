@@ -201,6 +201,6 @@ test("reportedMutationsFailFastWhenOffline", async () => {
     expect(writes).toEqual([]);
   } finally {
     markNetworkOk();
+    invalidate.mockRestore();
   }
-  invalidate.mockRestore();
 });

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useOnline } from "../../lib/online";
 import type { TaskDetail, UpdateTaskInput } from "../../api/types";
 import { TaskSearchPicker } from "./TaskSearchPicker";
 import styles from "./TaskSelectors.module.css";
@@ -10,6 +11,7 @@ type Props = {
 
 export function ParentPicker({ task, onPatch }: Props) {
   const [open, setOpen] = useState(false);
+  const online = useOnline();
   return (
     <div className={styles.parent}>
       <button
@@ -17,11 +19,13 @@ export function ParentPicker({ task, onPatch }: Props) {
         className={styles.chip}
         aria-label={`Parent: ${task.parent_display_id ?? "none"}`}
         aria-expanded={open}
+        disabled={!online}
+        title={online ? undefined : "offline"}
         onClick={() => setOpen((on) => !on)}
       >
         {task.parent_display_id ?? "No parent"}
       </button>
-      {open && (
+      {open && online && (
         <TaskSearchPicker
           prefix={task.prefix}
           exclude={task.display_id}

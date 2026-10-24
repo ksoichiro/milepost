@@ -281,7 +281,7 @@ test("selectorsAreDisabledWhenOffline", async () => {
   try {
     await waitFor(() => expect(chip).toBeDisabled());
     expect(chip).toHaveAttribute("title", "offline");
-    for (const name of [/^Priority:/, /^Type:/, /^Milestone:/]) {
+    for (const name of [/^Priority:/, /^Type:/, /^Milestone:/, /^Parent:/]) {
       expect(within(detail).getByRole("button", { name })).toBeDisabled();
     }
   } finally {
