@@ -5,8 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/spf13/cobra"
 
 	"github.com/ksoichiro/fuda/internal/client"
 )
@@ -94,4 +97,27 @@ func indent(s string) string {
 		}
 	}
 	return strings.Join(lines, "\n")
+}
+
+// readFileOrStdin returns the contents of path, or all of stdin when path is "-".
+func readFileOrStdin(cmd *cobra.Command, path string) (string, error) {
+	var b []byte
+	var err error
+	if path == "-" {
+		b, err = io.ReadAll(cmd.InOrStdin())
+	} else {
+		b, err = os.ReadFile(path)
+	}
+	if err != nil {
+		return "", err
+	}
+	return string(b), nil
+}
+
+// projectQuery prepends a project: filter for prefix to q.
+func projectQuery(prefix, q string) string {
+	if prefix == "" {
+		return q
+	}
+	return strings.TrimSpace("project:" + prefix + " " + q)
 }

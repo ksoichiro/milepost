@@ -3,7 +3,6 @@ package cli
 import (
 	"fmt"
 	"io"
-	"os"
 	"sort"
 	"strings"
 	"time"
@@ -57,16 +56,11 @@ func readBody(cmd *cobra.Command, body, bodyFile string) (text string, set bool,
 	case f.Changed("body"):
 		return body, true, nil
 	case f.Changed("body-file"):
-		var b []byte
-		if bodyFile == "-" {
-			b, err = io.ReadAll(cmd.InOrStdin())
-		} else {
-			b, err = os.ReadFile(bodyFile)
-		}
+		text, err = readFileOrStdin(cmd, bodyFile)
 		if err != nil {
 			return "", false, err
 		}
-		return string(b), true, nil
+		return text, true, nil
 	}
 	return "", false, nil
 }
@@ -80,10 +74,7 @@ func newTaskListCmd(a *app) *cobra.Command {
 		Short: "List tasks",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			q := query
-			if project != "" {
-				q = strings.TrimSpace("project:" + project + " " + q)
-			}
+			q := projectQuery(project, query)
 			if all {
 				q = strings.TrimSpace(q + " open:false")
 			}

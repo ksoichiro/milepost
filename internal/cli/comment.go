@@ -2,8 +2,6 @@ package cli
 
 import (
 	"fmt"
-	"io"
-	"os"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -38,17 +36,15 @@ func newCommentAddCmd(a *app) *cobra.Command {
 			case f.Changed("message"):
 				body = message
 			case f.Changed("file"):
-				b, err := os.ReadFile(file)
-				if err != nil {
+				var err error
+				if body, err = readFileOrStdin(cmd, file); err != nil {
 					return err
 				}
-				body = string(b)
 			default:
-				b, err := io.ReadAll(cmd.InOrStdin())
-				if err != nil {
+				var err error
+				if body, err = readFileOrStdin(cmd, "-"); err != nil {
 					return err
 				}
-				body = string(b)
 			}
 			if strings.TrimSpace(body) == "" {
 				return fmt.Errorf("comment body is empty")

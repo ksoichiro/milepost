@@ -3,7 +3,6 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
-	"io"
 	"os"
 
 	"github.com/spf13/cobra"
@@ -65,18 +64,12 @@ func newDataImportCmd(a *app) *cobra.Command {
 		Short: "Import a JSON snapshot into an empty database ('-' for stdin)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			var b []byte
-			var err error
-			if args[0] == "-" {
-				b, err = io.ReadAll(cmd.InOrStdin())
-			} else {
-				b, err = os.ReadFile(args[0])
-			}
+			text, err := readFileOrStdin(cmd, args[0])
 			if err != nil {
 				return err
 			}
 			var snap model.Snapshot
-			if err := json.Unmarshal(b, &snap); err != nil {
+			if err := json.Unmarshal([]byte(text), &snap); err != nil {
 				return fmt.Errorf("%s is not a valid snapshot: %w", args[0], err)
 			}
 			if err := a.client.Import(ctx(cmd), &snap); err != nil {

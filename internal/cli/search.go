@@ -14,11 +14,7 @@ func newSearchCmd(a *app) *cobra.Command {
 		Short: "Search tasks and comments",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			q := args[0]
-			if project != "" {
-				q = "project:" + project + " " + q
-			}
-			hits, err := a.client.Search(ctx(cmd), q, limit)
+			hits, err := a.client.Search(ctx(cmd), projectQuery(project, args[0]), limit)
 			if err != nil {
 				return err
 			}
