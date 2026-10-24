@@ -6,7 +6,7 @@ import "time"
 type CreateProjectInput struct {
 	Prefix      string `json:"prefix"`
 	Name        string `json:"name"`
-	Description string `json:"description"`
+	Description string `json:"description,omitempty"`
 }
 
 // UpdateProjectInput is the request body for updating a project.
