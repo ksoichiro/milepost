@@ -1,5 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { expect, test, vi } from "vitest";
 import { mockViewport } from "../../test/viewport";
 import { milestones, statuses, taskTypes, tasks } from "../../test/handlers";
@@ -107,4 +108,33 @@ test("desktopRendersNoDialog", () => {
 
   expect(document.querySelector("[data-sheet]")).toBeNull();
   expect(screen.getByRole("listbox", { name: "Priority" })).toBeInTheDocument();
+});
+
+test("phoneSheetReturnsFocusToTheChipWhenThereIsNoRow", async () => {
+  mockViewport(390);
+  const user = userEvent.setup();
+  function Harness() {
+    const [open, setOpen] = useState(false);
+    return (
+      <FieldPopover
+        field="status"
+        task={task}
+        lookups={lookups}
+        open={open}
+        onOpenChange={setOpen}
+        onPick={() => {}}
+      >
+        <button type="button" onClick={() => setOpen(true)}>
+          chip
+        </button>
+      </FieldPopover>
+    );
+  }
+  render(<Harness />);
+
+  await user.click(screen.getByRole("button", { name: "chip" }));
+  await user.click(await screen.findByRole("option", { name: "Todo" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(screen.getByRole("button", { name: "chip" })).toHaveFocus();
 });

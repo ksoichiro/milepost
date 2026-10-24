@@ -1,6 +1,6 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Popover from "@radix-ui/react-popover";
-import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { Milestone, Status, Task, TaskType } from "../../api/types";
 import { useViewport } from "../../lib/useViewport";
 import styles from "./FieldPopover.module.css";
@@ -88,6 +88,10 @@ export function FieldPopover({
     return () => document.body.removeAttribute("data-popover-open");
   }, [open]);
 
+  // The sheet has no trigger for Radix to hand focus back to, and the row it
+  // otherwise falls back to is not on screen while the detail replaces the
+  // list, so the element focused at opening is remembered.
+  const opener = useRef<HTMLElement | null>(null);
   const phone = useViewport() === "phone";
 
   // An anchored popover has no room on a phone, so the same options come up as
@@ -105,13 +109,18 @@ export function FieldPopover({
               aria-describedby={undefined}
               onOpenAutoFocus={(event) => {
                 event.preventDefault();
+                // Still the opener here: focus has not moved into the sheet.
+                opener.current =
+                  document.activeElement instanceof HTMLElement ? document.activeElement : null;
                 (event.currentTarget as HTMLElement)
                   .querySelector<HTMLElement>("[role=listbox]")
                   ?.focus();
               }}
               onCloseAutoFocus={(event) => {
                 event.preventDefault();
-                document.querySelector<HTMLElement>(`[data-task-id="${task.id}"]`)?.focus();
+                const row = document.querySelector<HTMLElement>(`[data-task-id="${task.id}"]`);
+                (row ?? opener.current)?.focus();
+                opener.current = null;
               }}
             >
               <Dialog.Title className={styles.sheetTitle}>{labels[field]}</Dialog.Title>

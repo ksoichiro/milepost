@@ -144,7 +144,7 @@ export function TaskRow({
       {chip(
         "milestone",
         task.milestone_name ?? "·",
-        task.milestone_name === null ? (styles.priority ?? "") : (styles.chip ?? ""),
+        task.milestone_name === null ? (styles.milestoneEmpty ?? "") : (styles.chip ?? ""),
         `Milestone ${task.milestone_name ?? "none"}`,
       )}
     </div>

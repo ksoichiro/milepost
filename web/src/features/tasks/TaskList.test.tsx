@@ -136,3 +136,20 @@ test("desktopRowsAreNotStacked", () => {
 
   expect(row("MOD-1")).not.toHaveAttribute("data-layout");
 });
+
+test("phoneMilestoneChipIsOnLineTwoWithOrWithoutAMilestone", () => {
+  mockViewport(390);
+  renderList();
+
+  // The stacked CSS puts the priority class on line one, so the milestone chip
+  // (set or empty) must not carry it.
+  for (const [id, name] of [
+    ["MOD-1", "Milestone 0.2.0"],
+    ["MOD-2", "Milestone none"],
+  ] as const) {
+    const chip = within(row(id)).getByRole("button", { name });
+    const priority = within(row(id)).getByRole("button", { name: /^Priority/ });
+    expect(chip.className).not.toBe(priority.className);
+    expect(chip.className).not.toMatch(/priority/);
+  }
+});

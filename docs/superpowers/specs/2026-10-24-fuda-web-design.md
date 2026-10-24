@@ -329,6 +329,10 @@ reachable from the project menu and reuse their wide layouts in one
 column. Nothing is read-only on the phone, but no effort goes into
 phone-specific editing ergonomics beyond "it works."
 
+Tablet (768–1023px): the icon rail stays; an open task replaces the list
+area and its close control returns to the list. The side-by-side pane
+needs the 1024px breakpoint.
+
 ### 4.10 Speed and reliability
 
 This section exists because of the anti-goals.

@@ -154,7 +154,8 @@ button.chip:hover {
 
 /* The priority chip is mainly the anchor for its popover, so it stays quiet:
    a bare label without a border. */
-.priority {
+.priority,
+.milestoneEmpty {
   flex: none;
   min-width: 2ch;
   padding: 1px 2px;
@@ -167,12 +168,14 @@ button.chip:hover {
   text-align: center;
 }
 
-.priority:hover {
+.priority:hover,
+.milestoneEmpty:hover {
   color: var(--fg);
 }
 
 .dotButton:focus-visible,
 .priority:focus-visible,
+.milestoneEmpty:focus-visible,
 button.chip:focus-visible {
   outline: 1px solid var(--accent);
 }
@@ -220,7 +223,8 @@ button.chip:focus-visible {
 .row[data-layout="stacked"] .id,
 .row[data-layout="stacked"] .richness,
 .row[data-layout="stacked"] .parent,
-.row[data-layout="stacked"] button.chip {
+.row[data-layout="stacked"] button.chip,
+.row[data-layout="stacked"] .milestoneEmpty {
   order: 4;
 }
 
