@@ -73,6 +73,15 @@ func scanProject(r rowScanner) (*model.Project, error) {
 	return &p, nil
 }
 
+// parseTimes parses a created_at/updated_at column pair.
+func parseTimes(created, updated string) (c, u time.Time, err error) {
+	if c, err = parseTime(created); err != nil {
+		return
+	}
+	u, err = parseTime(updated)
+	return
+}
+
 func scanType(r rowScanner) (*model.TaskType, error) {
 	var t model.TaskType
 	var isDefault int
@@ -80,12 +89,9 @@ func scanType(r rowScanner) (*model.TaskType, error) {
 	if err := r.Scan(&t.ID, &t.ProjectID, &t.Name, &t.Rank, &isDefault, &created, &updated); err != nil {
 		return nil, err
 	}
-	var err error
 	t.IsDefault = isDefault != 0
-	if t.CreatedAt, err = parseTime(created); err != nil {
-		return nil, err
-	}
-	if t.UpdatedAt, err = parseTime(updated); err != nil {
+	var err error
+	if t.CreatedAt, t.UpdatedAt, err = parseTimes(created, updated); err != nil {
 		return nil, err
 	}
 	return &t, nil
@@ -99,13 +105,10 @@ func scanStatus(r rowScanner) (*model.Status, error) {
 	if err := r.Scan(&st.ID, &st.ProjectID, &st.Name, &cat, &st.Rank, &isDefault, &created, &updated); err != nil {
 		return nil, err
 	}
-	var err error
 	st.Category = model.Category(cat)
 	st.IsDefault = isDefault != 0
-	if st.CreatedAt, err = parseTime(created); err != nil {
-		return nil, err
-	}
-	if st.UpdatedAt, err = parseTime(updated); err != nil {
+	var err error
+	if st.CreatedAt, st.UpdatedAt, err = parseTimes(created, updated); err != nil {
 		return nil, err
 	}
 	return &st, nil
@@ -387,6 +390,138 @@ func (s *Store) UpdateProject(ctx context.Context, actor, prefix string, in mode
 	return out, nil
 }
 
+// --- shared mechanics for task types and statuses ---
+
+// The helpers below take the table name (and task column) as package
+// constants, never caller input, so concatenating them into SQL is safe.
+
+// listByRank lists the rows of table for the project with prefix in rank order.
+func listByRank[T any](ctx context.Context, s *Store, table, cols, prefix string, scan func(rowScanner) (*T, error)) ([]T, error) {
+	out := []T{}
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		p, err := projectByPrefix(tx, prefix)
+		if err != nil {
+			return err
+		}
+		rows, err := tx.Query(`SELECT `+cols+` FROM `+table+` WHERE project_id = ? ORDER BY rank`, p.ID)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			v, err := scan(rows)
+			if err != nil {
+				return err
+			}
+			out = append(out, *v)
+		}
+		return rows.Err()
+	})
+	return out, err
+}
+
+// prepareCreate resolves the project, checks the name is free, picks the
+// appended rank and clears the project's default when the new row takes it.
+func prepareCreate(tx *sql.Tx, table, prefix, name string, isDefault bool) (projectID, rnk string, err error) {
+	p, err := projectByPrefix(tx, prefix)
+	if err != nil {
+		return "", "", err
+	}
+	if err := ensureNameFree(tx, table, p.ID, "", name); err != nil {
+		return "", "", err
+	}
+	if rnk, err = nextRank(tx, table, p.ID); err != nil {
+		return "", "", err
+	}
+	if isDefault {
+		if _, err := tx.Exec(`UPDATE `+table+` SET is_default = 0 WHERE project_id = ?`, p.ID); err != nil {
+			return "", "", err
+		}
+	}
+	return p.ID, rnk, nil
+}
+
+// applyRename renames and moves the default flag for a row of table. A nil
+// name or isDefault leaves that attribute alone. Unsetting the current
+// default is ErrInvalid because exactly one default must exist.
+func applyRename(tx *sql.Tx, table, id, projectID, curName string, curDefault bool, name *string, isDefault *bool) error {
+	if isDefault != nil && !*isDefault && curDefault {
+		return fmt.Errorf("%w: choose another default instead of unsetting %s", ErrInvalid, curName)
+	}
+	if name != nil {
+		n := strings.TrimSpace(*name)
+		if err := ensureNameFree(tx, table, projectID, id, n); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`UPDATE `+table+` SET name = ?, updated_at = ? WHERE id = ?`, n, nowString(), id); err != nil {
+			return err
+		}
+	}
+	if isDefault != nil && *isDefault && !curDefault {
+		now := nowString()
+		if _, err := tx.Exec(`UPDATE `+table+` SET is_default = 0, updated_at = ? WHERE project_id = ? AND is_default = 1`, now, projectID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`UPDATE `+table+` SET is_default = 1, updated_at = ? WHERE id = ?`, now, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// deleteChecked deletes a row of table. The default row cannot be deleted.
+// Tasks referencing it (taskCol) move to replaceWith, which must be another
+// row of the same project (projectOf returns the project of a row ID, or
+// ErrNotFound); without replaceWith, referenced rows yield ErrConflict.
+func deleteChecked(tx *sql.Tx, table, taskCol, id, projectID, name string, isDefault bool, replaceWith *string, projectOf func(id string) (string, error)) error {
+	if isDefault {
+		return fmt.Errorf("%w: cannot delete the default %s", ErrConflict, name)
+	}
+	if replaceWith != nil {
+		if *replaceWith == id {
+			return fmt.Errorf("%w: replace_with must differ from the deleted row", ErrInvalid)
+		}
+		pid, err := projectOf(*replaceWith)
+		if errors.Is(err, ErrNotFound) {
+			return fmt.Errorf("%w: replace_with %s does not exist", ErrInvalid, *replaceWith)
+		}
+		if err != nil {
+			return err
+		}
+		if pid != projectID {
+			return fmt.Errorf("%w: replace_with belongs to another project", ErrInvalid)
+		}
+	}
+	var n int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM tasks WHERE `+taskCol+` = ?`, id).Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		if replaceWith == nil {
+			return fmt.Errorf("%w: %s is used by %d task(s), pass replace_with", ErrConflict, name, n)
+		}
+		if _, err := tx.Exec(`UPDATE tasks SET `+taskCol+` = ?, updated_at = ? WHERE `+taskCol+` = ?`, *replaceWith, nowString(), id); err != nil {
+			return err
+		}
+	}
+	_, err := tx.Exec(`DELETE FROM `+table+` WHERE id = ?`, id)
+	return err
+}
+
+// ensureNameFree returns ErrConflict when another row of table in the project
+// already uses name (case-insensitive).
+func ensureNameFree(tx *sql.Tx, table, projectID, selfID, name string) error {
+	var n int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM `+table+` WHERE project_id = ? AND lower(name) = lower(?) AND id <> ?`,
+		projectID, name, selfID).Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return fmt.Errorf("%w: name %q already exists", ErrConflict, name)
+	}
+	return nil
+}
+
 // --- task types ---
 
 func typeByID(tx *sql.Tx, id string) (*model.TaskType, error) {
@@ -399,27 +534,7 @@ func typeByID(tx *sql.Tx, id string) (*model.TaskType, error) {
 
 // ListTaskTypes lists a project's task types in rank order.
 func (s *Store) ListTaskTypes(ctx context.Context, prefix string) ([]model.TaskType, error) {
-	out := []model.TaskType{}
-	err := s.readTx(ctx, func(tx *sql.Tx) error {
-		p, err := projectByPrefix(tx, prefix)
-		if err != nil {
-			return err
-		}
-		rows, err := tx.Query(`SELECT `+typeCols+` FROM task_types WHERE project_id = ? ORDER BY rank`, p.ID)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = rows.Close() }()
-		for rows.Next() {
-			t, err := scanType(rows)
-			if err != nil {
-				return err
-			}
-			out = append(out, *t)
-		}
-		return rows.Err()
-	})
-	return out, err
+	return listByRank(ctx, s, "task_types", typeCols, prefix, scanType)
 }
 
 // CreateTaskType appends a task type to a project.
@@ -430,27 +545,15 @@ func (s *Store) CreateTaskType(ctx context.Context, actor, prefix string, in mod
 	}
 	var out *model.TaskType
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
-		p, err := projectByPrefix(tx, prefix)
+		pid, r, err := prepareCreate(tx, "task_types", prefix, name, in.IsDefault)
 		if err != nil {
 			return err
-		}
-		if err := ensureNameFree(tx, "task_types", p.ID, "", name); err != nil {
-			return err
-		}
-		r, err := nextRank(tx, "task_types", p.ID)
-		if err != nil {
-			return err
-		}
-		if in.IsDefault {
-			if _, err := tx.Exec(`UPDATE task_types SET is_default = 0 WHERE project_id = ?`, p.ID); err != nil {
-				return err
-			}
 		}
 		now := nowString()
 		id := ulid.Make().String()
 		if _, err := tx.Exec(
 			`INSERT INTO task_types (id, project_id, name, rank, is_default, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			id, p.ID, name, r, in.IsDefault, now, now); err != nil {
+			id, pid, name, r, in.IsDefault, now, now); err != nil {
 			return fmt.Errorf("insert type: %w", err)
 		}
 		out, err = typeByID(tx, id)
@@ -473,25 +576,8 @@ func (s *Store) UpdateTaskType(ctx context.Context, actor, id string, in model.U
 		if err != nil {
 			return err
 		}
-		if in.IsDefault != nil && !*in.IsDefault && t.IsDefault {
-			return fmt.Errorf("%w: choose another default type instead of unsetting %s", ErrInvalid, t.Name)
-		}
-		if in.Name != nil {
-			name := strings.TrimSpace(*in.Name)
-			if err := ensureNameFree(tx, "task_types", t.ProjectID, t.ID, name); err != nil {
-				return err
-			}
-			if _, err := tx.Exec(`UPDATE task_types SET name = ?, updated_at = ? WHERE id = ?`, name, nowString(), id); err != nil {
-				return err
-			}
-		}
-		if in.IsDefault != nil && *in.IsDefault && !t.IsDefault {
-			if _, err := tx.Exec(`UPDATE task_types SET is_default = 0, updated_at = ? WHERE project_id = ? AND is_default = 1`, nowString(), t.ProjectID); err != nil {
-				return err
-			}
-			if _, err := tx.Exec(`UPDATE task_types SET is_default = 1, updated_at = ? WHERE id = ?`, nowString(), id); err != nil {
-				return err
-			}
+		if err := applyRename(tx, "task_types", id, t.ProjectID, t.Name, t.IsDefault, in.Name, in.IsDefault); err != nil {
+			return err
 		}
 		out, err = typeByID(tx, id)
 		return err
@@ -510,21 +596,14 @@ func (s *Store) DeleteTaskType(ctx context.Context, actor, id string, replaceWit
 		if err != nil {
 			return err
 		}
-		if t.IsDefault {
-			return fmt.Errorf("%w: cannot delete the default type %s", ErrConflict, t.Name)
-		}
-		if replaceWith != nil {
-			if err := checkReplacement(*replaceWith, id, t.ProjectID, func() (string, error) {
-				r, err := typeByID(tx, *replaceWith)
+		return deleteChecked(tx, "task_types", "type_id", id, t.ProjectID, t.Name, t.IsDefault, replaceWith,
+			func(rid string) (string, error) {
+				r, err := typeByID(tx, rid)
 				if err != nil {
 					return "", err
 				}
 				return r.ProjectID, nil
-			}); err != nil {
-				return err
-			}
-		}
-		return deleteReferenced(tx, "task_types", "type_id", id, replaceWith, t.Name)
+			})
 	})
 }
 
@@ -540,27 +619,7 @@ func statusByID(tx *sql.Tx, id string) (*model.Status, error) {
 
 // ListStatuses lists a project's statuses in rank order.
 func (s *Store) ListStatuses(ctx context.Context, prefix string) ([]model.Status, error) {
-	out := []model.Status{}
-	err := s.readTx(ctx, func(tx *sql.Tx) error {
-		p, err := projectByPrefix(tx, prefix)
-		if err != nil {
-			return err
-		}
-		rows, err := tx.Query(`SELECT `+statusCols+` FROM statuses WHERE project_id = ? ORDER BY rank`, p.ID)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = rows.Close() }()
-		for rows.Next() {
-			st, err := scanStatus(rows)
-			if err != nil {
-				return err
-			}
-			out = append(out, *st)
-		}
-		return rows.Err()
-	})
-	return out, err
+	return listByRank(ctx, s, "statuses", statusCols, prefix, scanStatus)
 }
 
 // CreateStatus appends a status to a project.
@@ -575,27 +634,15 @@ func (s *Store) CreateStatus(ctx context.Context, actor, prefix string, in model
 	}
 	var out *model.Status
 	err = s.withTx(ctx, func(tx *sql.Tx) error {
-		p, err := projectByPrefix(tx, prefix)
+		pid, r, err := prepareCreate(tx, "statuses", prefix, name, in.IsDefault)
 		if err != nil {
 			return err
-		}
-		if err := ensureNameFree(tx, "statuses", p.ID, "", name); err != nil {
-			return err
-		}
-		r, err := nextRank(tx, "statuses", p.ID)
-		if err != nil {
-			return err
-		}
-		if in.IsDefault {
-			if _, err := tx.Exec(`UPDATE statuses SET is_default = 0 WHERE project_id = ?`, p.ID); err != nil {
-				return err
-			}
 		}
 		now := nowString()
 		id := ulid.Make().String()
 		if _, err := tx.Exec(
 			`INSERT INTO statuses (id, project_id, name, category, rank, is_default, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-			id, p.ID, name, string(cat), r, in.IsDefault, now, now); err != nil {
+			id, pid, name, string(cat), r, in.IsDefault, now, now); err != nil {
 			return fmt.Errorf("insert status: %w", err)
 		}
 		out, err = statusByID(tx, id)
@@ -623,9 +670,6 @@ func (s *Store) UpdateStatus(ctx context.Context, actor, id string, in model.Upd
 		if err != nil {
 			return err
 		}
-		if in.IsDefault != nil && !*in.IsDefault && st.IsDefault {
-			return fmt.Errorf("%w: choose another default status instead of unsetting %s", ErrInvalid, st.Name)
-		}
 		if in.Category != nil && *in.Category != st.Category {
 			if err := ensureCategoryRemains(tx, st); err != nil {
 				return err
@@ -634,22 +678,8 @@ func (s *Store) UpdateStatus(ctx context.Context, actor, id string, in model.Upd
 				return err
 			}
 		}
-		if in.Name != nil {
-			name := strings.TrimSpace(*in.Name)
-			if err := ensureNameFree(tx, "statuses", st.ProjectID, st.ID, name); err != nil {
-				return err
-			}
-			if _, err := tx.Exec(`UPDATE statuses SET name = ?, updated_at = ? WHERE id = ?`, name, nowString(), id); err != nil {
-				return err
-			}
-		}
-		if in.IsDefault != nil && *in.IsDefault && !st.IsDefault {
-			if _, err := tx.Exec(`UPDATE statuses SET is_default = 0, updated_at = ? WHERE project_id = ? AND is_default = 1`, nowString(), st.ProjectID); err != nil {
-				return err
-			}
-			if _, err := tx.Exec(`UPDATE statuses SET is_default = 1, updated_at = ? WHERE id = ?`, nowString(), id); err != nil {
-				return err
-			}
+		if err := applyRename(tx, "statuses", id, st.ProjectID, st.Name, st.IsDefault, in.Name, in.IsDefault); err != nil {
+			return err
 		}
 		out, err = statusByID(tx, id)
 		return err
@@ -668,24 +698,17 @@ func (s *Store) DeleteStatus(ctx context.Context, actor, id string, replaceWith 
 		if err != nil {
 			return err
 		}
-		if st.IsDefault {
-			return fmt.Errorf("%w: cannot delete the default status %s", ErrConflict, st.Name)
-		}
 		if err := ensureCategoryRemains(tx, st); err != nil {
 			return err
 		}
-		if replaceWith != nil {
-			if err := checkReplacement(*replaceWith, id, st.ProjectID, func() (string, error) {
-				r, err := statusByID(tx, *replaceWith)
+		return deleteChecked(tx, "statuses", "status_id", id, st.ProjectID, st.Name, st.IsDefault, replaceWith,
+			func(rid string) (string, error) {
+				r, err := statusByID(tx, rid)
 				if err != nil {
 					return "", err
 				}
 				return r.ProjectID, nil
-			}); err != nil {
-				return err
-			}
-		}
-		return deleteReferenced(tx, "statuses", "status_id", id, replaceWith, st.Name)
+			})
 	})
 }
 
@@ -702,63 +725,6 @@ func ensureCategoryRemains(tx *sql.Tx, st *model.Status) error {
 	}
 	if n == 0 {
 		return fmt.Errorf("%w: project needs at least one %s status", ErrConflict, st.Category)
-	}
-	return nil
-}
-
-// --- shared helpers for types and statuses ---
-
-// ensureNameFree returns ErrConflict when another row of table in the project
-// already uses name (case-insensitive). table is a package constant.
-func ensureNameFree(tx *sql.Tx, table, projectID, selfID, name string) error {
-	var n int
-	if err := tx.QueryRow(`SELECT COUNT(*) FROM `+table+` WHERE project_id = ? AND lower(name) = lower(?) AND id <> ?`,
-		projectID, name, selfID).Scan(&n); err != nil {
-		return err
-	}
-	if n > 0 {
-		return fmt.Errorf("%w: name %q already exists", ErrConflict, name)
-	}
-	return nil
-}
-
-// checkReplacement validates a replaceWith ID: not the deleted row itself and
-// in the same project. lookup returns the project of the replacement row.
-func checkReplacement(replaceID, deletedID, projectID string, lookup func() (string, error)) error {
-	if replaceID == deletedID {
-		return fmt.Errorf("%w: replace_with must differ from the deleted row", ErrInvalid)
-	}
-	pid, err := lookup()
-	if errors.Is(err, ErrNotFound) {
-		return fmt.Errorf("%w: replace_with %s does not exist", ErrInvalid, replaceID)
-	}
-	if err != nil {
-		return err
-	}
-	if pid != projectID {
-		return fmt.Errorf("%w: replace_with belongs to another project", ErrInvalid)
-	}
-	return nil
-}
-
-// deleteReferenced reassigns tasks pointing at id (column col of tasks) to
-// replaceWith, or rejects with ErrConflict when tasks exist and there is no
-// replacement, then deletes the row. table and col are package constants.
-func deleteReferenced(tx *sql.Tx, table, col, id string, replaceWith *string, name string) error {
-	var n int
-	if err := tx.QueryRow(`SELECT COUNT(*) FROM tasks WHERE `+col+` = ?`, id).Scan(&n); err != nil {
-		return err
-	}
-	if n > 0 {
-		if replaceWith == nil {
-			return fmt.Errorf("%w: %s is used by %d task(s), pass replace_with", ErrConflict, name, n)
-		}
-		if _, err := tx.Exec(`UPDATE tasks SET `+col+` = ?, updated_at = ? WHERE `+col+` = ?`, *replaceWith, nowString(), id); err != nil {
-			return err
-		}
-	}
-	if _, err := tx.Exec(`DELETE FROM `+table+` WHERE id = ?`, id); err != nil {
-		return err
 	}
 	return nil
 }
