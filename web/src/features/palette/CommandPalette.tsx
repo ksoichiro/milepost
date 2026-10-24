@@ -43,7 +43,12 @@ function PaletteBody({ onNewProject }: { onNewProject(): void }) {
   }, [text]);
 
   const search = useSearch(text.trim() === "" ? "" : debounced);
-  const hits = text.trim() === "" || pickingProject ? [] : (search.data ?? []);
+  // Hits belong to the debounced query and commands to the text, so until the
+  // search has caught up with the input the two disagree: stale hits are not
+  // shown and Enter waits, instead of opening the hit of an earlier query.
+  const typed = text.trim();
+  const settling = typed !== "" && !pickingProject && (typed !== debounced || search.isFetching);
+  const hits = typed === "" || pickingProject || settling ? [] : (search.data ?? []);
 
   const items: Item[] = [];
   if (pickingProject) {
@@ -127,7 +132,7 @@ function PaletteBody({ onNewProject }: { onNewProject(): void }) {
       if (!pickingProject && !moved && !mod && displayIdPattern.test(typed)) {
         const [typedPrefix = "", number = ""] = typed.toUpperCase().split("-");
         openTask(`${typedPrefix}-${number}`, typedPrefix);
-      } else {
+      } else if (!settling) {
         activate(items[current], mod);
       }
     } else if (pressed === "Escape") {
@@ -189,6 +194,11 @@ function PaletteBody({ onNewProject }: { onNewProject(): void }) {
         }}
         onKeyDown={onKeyDown}
       />
+      {settling && (
+        <div className={styles.group} role="status">
+          Searching…
+        </div>
+      )}
       <div id="palette-results" role="listbox" aria-label="Results" className={styles.results}>
         {items.map((item, index) => (
           <div key={item.id}>

@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { http, HttpResponse } from "msw";
+import { delay, http, HttpResponse } from "msw";
 import { afterEach, expect, test } from "vitest";
 import { tasks } from "../../test/handlers";
 import { renderApp } from "../../test/render";
@@ -156,4 +156,47 @@ test("listShortcutsDoNotFireWhileTheInputHasFocus", async () => {
         candidate.getAttribute("aria-selected") === "true" && !dialog.contains(candidate),
     );
   expect(selected).toEqual([]);
+});
+
+test("enterDuringDebounceDoesNotActivateStaleHit", async () => {
+  const user = userEvent.setup();
+  server.use(
+    http.get("*/api/v1/search", async ({ request }) => {
+      const q = new URL(request.url).searchParams.get("q") ?? "";
+      if (q === "foo") {
+        await delay(100);
+        return HttpResponse.json({ hits: [{ task: tasks[1], snippet: "foo" }] });
+      }
+      return HttpResponse.json({ hits: [{ task: tasks[0], snippet: "fo" }] });
+    }),
+  );
+  const { router } = renderApp("/p/MOD");
+  await waitForRows();
+  const dialog = await openPalette(user);
+  const input = within(dialog).getByRole("combobox");
+
+  await user.type(input, "fo");
+  await within(dialog).findByRole("option", { name: /MOD-1/ });
+  await user.type(input, "o{Enter}");
+
+  // The hit of "fo" is stale now and Enter must not open it.
+  expect(router.state.location.pathname).toBe("/p/MOD");
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+  await within(dialog).findByRole("option", { name: /MOD-2/ });
+  await user.keyboard("{Enter}");
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/tasks/MOD-2"));
+});
+
+test("enterBeforeDebounceDoesNotRunACommand", async () => {
+  const user = userEvent.setup();
+  const { router } = renderApp("/p/MOD");
+  await waitForRows();
+  const dialog = await openPalette(user);
+
+  await user.type(within(dialog).getByRole("combobox"), "m{Enter}");
+
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
+  expect(router.state.location.pathname).toBe("/p/MOD");
+  expect(localStorage.getItem("fuda.preferences.v1")).toBeNull();
 });
