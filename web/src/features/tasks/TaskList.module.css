@@ -38,3 +38,36 @@
   color: var(--fg-muted);
   font-size: 13px;
 }
+
+.add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--fg-muted);
+  opacity: 0;
+  cursor: pointer;
+}
+
+.header:hover .add,
+.add:focus-visible {
+  opacity: 1;
+}
+
+.add:hover {
+  background: var(--bg-raised);
+  color: var(--fg);
+}
+
+/* There is no hover on a touch screen, so the button stays visible. */
+@media (hover: none) {
+  .add {
+    opacity: 1;
+  }
+}

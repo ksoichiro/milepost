@@ -4,6 +4,7 @@ import type { PopoverField, PopoverLookups } from "./FieldPopover";
 import { GroupHeader } from "./GroupHeader";
 import { flatten, type Group } from "./grouping";
 import styles from "./TaskList.module.css";
+import { NewTaskRow } from "./NewTaskRow";
 import { TaskRow, type RowEdit } from "./TaskRow";
 
 type Props = {
@@ -18,6 +19,11 @@ type Props = {
   onEdit(id: string, edit: RowEdit | null): void;
   onPick(task: Task, field: PopoverField, value: string | null): void;
   onRename(task: Task, title: string): void;
+  // The key of the group a new-task row is open in, if any.
+  creatingIn: string | null;
+  onAdd(group: Group): void;
+  onCreate(group: Group, title: string): Promise<void>;
+  onCancelCreate(): void;
 };
 
 export function TaskList({
@@ -32,6 +38,10 @@ export function TaskList({
   onEdit,
   onPick,
   onRename,
+  creatingIn,
+  onAdd,
+  onCreate,
+  onCancelCreate,
 }: Props) {
   // One row is reachable with Tab (roving focus): the selected one, or the
   // first when nothing is selected yet.
@@ -91,7 +101,14 @@ export function TaskList({
     >
       {groups.map((group) => (
         <div key={group.key} role="group" aria-label={group.label} className={styles.group}>
-          <GroupHeader group={group} />
+          <GroupHeader group={group} onAdd={onAdd} />
+          {creatingIn === group.key && (
+            <NewTaskRow
+              group={group}
+              onSubmit={(title) => onCreate(group, title)}
+              onCancel={onCancelCreate}
+            />
+          )}
           {group.tasks.map((task) => (
             <TaskRow
               key={task.id}
@@ -109,7 +126,7 @@ export function TaskList({
           ))}
         </div>
       ))}
-      {tasks.length === 0 && <p className={styles.empty}>No tasks match.</p>}
+      {tasks.length === 0 && creatingIn === null && <p className={styles.empty}>No tasks match.</p>}
     </div>
   );
 }

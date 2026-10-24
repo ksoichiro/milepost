@@ -198,3 +198,64 @@ test("blurSavesTheTitle", async () => {
   await waitFor(() => expect(within(row("MOD-1")).getByText("Saved by blur")).toBeInTheDocument());
   expect(writes).toEqual([{ method: "PATCH", id: "MOD-1", body: { title: "Saved by blur" } }]);
 });
+
+test("cCreatesAtTopOfSelectedGroupWithGroupValue", async () => {
+  const user = userEvent.setup();
+  const { router } = renderApp("/p/MOD");
+  await waitForRows();
+  await user.click(row("MOD-2"));
+  await user.keyboard("p1");
+  await waitFor(() => expect(rowIdsIn("P1")).toEqual(["MOD-2"]));
+  writes.length = 0;
+
+  await user.keyboard("c");
+  const input = await screen.findByRole("textbox", { name: "New task in P1" });
+  expect(input).toHaveFocus();
+  // Only one row may be open, and its keys are typed, not run as shortcuts.
+  await user.keyboard("c");
+  expect(screen.getAllByRole("textbox", { name: /New task in/ })).toHaveLength(1);
+  expect(input).toHaveValue("c");
+  await user.clear(input);
+  await user.keyboard("Brand new{Enter}");
+
+  await waitFor(() => expect(rowIdsIn("P1")).toEqual(["MOD-5", "MOD-2"]));
+  expect(writes).toEqual([
+    { method: "POST", id: "MOD", body: { title: "Brand new", position: "top", priority: "P1" } },
+  ]);
+  expect(screen.queryByRole("textbox", { name: /New task in/ })).toBeNull();
+  await waitFor(() => expect(selectedIds()).toEqual(["MOD-5"]));
+  // Selected, not opened.
+  expect(router.state.location.pathname).toBe("/p/MOD");
+});
+
+test("cWithNoSelectionUsesFirstVisibleGroup", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD");
+  await waitForRows();
+  expect(selectedIds()).toEqual([]);
+
+  await user.keyboard("c");
+  await screen.findByRole("textbox", { name: "New task in P0" });
+  await user.keyboard("First group{Enter}");
+
+  await waitFor(() => expect(rowIdsIn("P0")).toEqual(["MOD-5", "MOD-1"]));
+  expect(writes).toEqual([
+    { method: "POST", id: "MOD", body: { title: "First group", position: "top", priority: "P0" } },
+  ]);
+});
+
+test("groupHeaderPlusOpensTheRowInThatGroup", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD");
+  await waitForRows();
+
+  await user.click(screen.getByRole("button", { name: "Add task to No priority" }));
+  await screen.findByRole("textbox", { name: "New task in No priority" });
+  await user.keyboard("Unprioritized{Enter}");
+
+  await waitFor(() => expect(rowIdsIn("No priority")).toEqual(["MOD-5", "MOD-3"]));
+  // No priority means the field is left out of the request.
+  expect(writes).toEqual([
+    { method: "POST", id: "MOD", body: { title: "Unprioritized", position: "top" } },
+  ]);
+});

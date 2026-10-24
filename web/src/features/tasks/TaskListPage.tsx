@@ -1,17 +1,19 @@
 import { useNavigate } from "@tanstack/react-router";
+import { Plus } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ApiError } from "../../api/client";
-import { useMoveTask, useUpdateTask } from "../../api/mutations";
+import { useCreateTask, useMoveTask, useUpdateTask } from "../../api/mutations";
 import { queryTouchesFinished, useLookups, useTasks } from "../../api/queries";
-import type { Task, UpdateTaskInput } from "../../api/types";
+import type { CreateTaskInput, Task, UpdateTaskInput } from "../../api/types";
 import { Skeleton } from "../../components/Skeleton";
 import { copyText } from "../../lib/clipboard";
 import { rememberListState } from "../../lib/lastVisited";
 import { useShortcuts } from "../../lib/useShortcuts";
 import type { PopoverField } from "./FieldPopover";
-import { flatten, groupTasks } from "./grouping";
+import { flatten, groupTasks, type Group } from "./grouping";
 import type { TaskListSearch } from "./search";
 import { useSelection } from "./selection";
+import { NewTaskSheet } from "./NewTaskSheet";
 import { TaskList } from "./TaskList";
 import type { RowEdit } from "./TaskRow";
 import styles from "./TaskListPage.module.css";
@@ -26,6 +28,13 @@ type Props = {
   // The display ID from the detail route, which selects that row.
   openId?: string;
   detail?: ReactNode;
+};
+
+const noPriorityGroup: Group = {
+  key: "none",
+  label: "No priority",
+  field: { priority: null },
+  tasks: [],
 };
 
 export function TaskListPage({ prefix, search, onSearchChange, openId, detail }: Props) {
@@ -72,12 +81,24 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
     urlId: openId !== undefined ? (openedTask?.id ?? null) : null,
   });
   const { selectedId } = selection;
-  const groups = useMemo(
+  const baseGroups = useMemo(
     () =>
       tasks === undefined ? [] : groupTasks(tasks, group, groupLookups, { showDone, selectedId }),
     [tasks, group, groupLookups, showDone, selectedId],
   );
+  const [creating, setCreating] = useState<{ groupKey: string; sheet: boolean } | null>(null);
+  // Priority mode hides empty groups, so with nothing listed there is no
+  // header to create under; "No priority" is rendered on demand.
+  const groups = useMemo(
+    () =>
+      creating !== null && !baseGroups.some((candidate) => candidate.key === creating.groupKey)
+        ? [...baseGroups, noPriorityGroup]
+        : baseGroups,
+    [baseGroups, creating],
+  );
+  const creatingGroup = groups.find((candidate) => candidate.key === creating?.groupKey);
 
+  const createTask = useCreateTask(prefix);
   const detailOpen = openId !== undefined;
 
   const updateTask = useUpdateTask(prefix);
@@ -174,7 +195,38 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
     if (selectedTask) setEditing({ id: selectedTask.id, field });
   }
 
+  // The selected task's group, else the first visible group, else (an empty
+  // priority list) the on-demand "No priority" group.
+  function startCreate(target?: Group) {
+    if (tasks === undefined || creatingGroup !== undefined) return;
+    const chosen =
+      target ??
+      baseGroups.find((candidate) => candidate.tasks.some((t) => t.id === selectedId)) ??
+      baseGroups[0] ??
+      noPriorityGroup;
+    // A phone has no room for a row between the others, so it gets a sheet.
+    const sheet = window.matchMedia?.("(max-width: 767px)").matches ?? false;
+    setCreating({ groupKey: chosen.key, sheet });
+  }
+
+  async function createIn(target: Group, title: string) {
+    const input: CreateTaskInput = { title, position: "top" };
+    const { priority, status, milestone } = target.field;
+    if (priority) input.priority = priority;
+    if (status) input.status = status;
+    if (milestone) input.milestone = milestone;
+    try {
+      const created = await createTask.mutateAsync(input);
+      // Selected, not opened: the next keys keep working on the list.
+      selection.select(created.id);
+      setCreating(null);
+    } catch {
+      // The mutation already reported it; the row stays so the title is kept.
+    }
+  }
+
   useShortcuts([
+    { keys: "c", when: "list", handler: () => startCreate() },
     { keys: "p", when: "list", handler: () => startEdit("priority") },
     { keys: "s", when: "list", handler: () => startEdit("status") },
     { keys: "t", when: "list", handler: () => startEdit("type") },
@@ -248,6 +300,10 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
         onEdit={onEdit}
         onPick={onPick}
         onRename={onRename}
+        creatingIn={creating?.sheet ? null : (creatingGroup?.key ?? null)}
+        onAdd={startCreate}
+        onCreate={createIn}
+        onCancelCreate={() => setCreating(null)}
       />
     );
   } else if (tasksQuery.isError) {
@@ -270,6 +326,23 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
           onChange={onSearchChange}
         />
         {body}
+        {tasks !== undefined && (
+          <button
+            type="button"
+            className={styles.fab}
+            aria-label="New task"
+            onClick={() => startCreate()}
+          >
+            <Plus size={22} aria-hidden />
+          </button>
+        )}
+        {creating?.sheet && creatingGroup && (
+          <NewTaskSheet
+            groupLabel={creatingGroup.label}
+            onSubmit={(title) => createIn(creatingGroup, title)}
+            onCancel={() => setCreating(null)}
+          />
+        )}
       </section>
       {detail !== undefined && <div className={styles.detailPane}>{detail}</div>}
     </div>

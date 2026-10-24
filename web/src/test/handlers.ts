@@ -260,6 +260,57 @@ export function failWith500(method: "patch" | "post", path: string, opts: { once
   );
 }
 
+let createSeq = 0;
+
+type CreateInput = Schemas["CreateTaskInput"];
+
+// Appends the task the way the store does: the next number of the project, the
+// default status and type unless named, and a rank that sorts first or last.
+function createTask(prefix: string, input: CreateInput): Schemas["Task"] | string {
+  const owner = projects.find((candidate) => candidate.prefix === prefix.toUpperCase());
+  if (!owner) return "project not found";
+  const status = input.status ? named(statuses, input.status) : statuses.find((s) => s.is_default);
+  if (!status) return `unknown status ${input.status}`;
+  const type = input.type ? named(taskTypes, input.type) : taskTypes.find((t) => t.is_default);
+  if (!type) return `unknown type ${input.type}`;
+  const milestone = input.milestone ? named(milestones, input.milestone) : undefined;
+  if (input.milestone && !milestone) return `unknown milestone ${input.milestone}`;
+  const number =
+    Math.max(0, ...tasks.filter((t) => t.prefix === owner.prefix).map((t) => t.number)) + 1;
+  createSeq += 1;
+  // Uppercase sorts before the fixtures' lowercase ranks; a later top insert
+  // gets a smaller number so it lands above the earlier one.
+  const rank =
+    input.position === "bottom"
+      ? `z${String(createSeq).padStart(4, "0")}`
+      : `A${String(9999 - createSeq).padStart(4, "0")}`;
+  const created: Schemas["Task"] = {
+    id: `01TASK${owner.prefix}${number}`,
+    project_id: owner.id,
+    prefix: owner.prefix,
+    number,
+    display_id: `${owner.prefix}-${number}`,
+    title: input.title,
+    body: input.body ?? null,
+    type_id: type.id,
+    type_name: type.name,
+    status_id: status.id,
+    status_name: status.name,
+    status_category: status.category,
+    priority: input.priority ?? null,
+    rank,
+    parent_id: null,
+    parent_display_id: null,
+    milestone_id: milestone?.id ?? null,
+    milestone_name: milestone?.name ?? null,
+    completed_at: null,
+    created_at: createdAt,
+    updated_at: createdAt,
+  };
+  tasks.push(created);
+  return created;
+}
+
 export const handlers = [
   http.get("*/api/v1/projects", () => HttpResponse.json(projects)),
   http.get("*/api/v1/projects/:prefix/statuses", ({ params }) =>
@@ -271,6 +322,13 @@ export const handlers = [
   http.get("*/api/v1/projects/:prefix/milestones", ({ params }) =>
     knownProject(params.prefix) ? HttpResponse.json(milestones) : notFound("project not found"),
   ),
+  http.post("*/api/v1/projects/:prefix/tasks", async ({ params, request }) => {
+    const body = (await request.json()) as CreateInput;
+    writes.push({ method: "POST", id: String(params.prefix), body });
+    await hold;
+    const created = createTask(String(params.prefix), body);
+    return typeof created === "string" ? invalid(created) : HttpResponse.json(created);
+  }),
   http.patch("*/api/v1/tasks/:id", async ({ params, request }) => {
     const body = (await request.json()) as Patch;
     writes.push({ method: "PATCH", id: String(params.id), body });
