@@ -176,3 +176,58 @@ button.chip:hover {
 button.chip:focus-visible {
   outline: 1px solid var(--accent);
 }
+
+/*
+ * Phone: two lines. The markup is the same as on desktop, so flex-wrap and
+ * order do the stacking. Line one: dot, title, priority. A zero-height
+ * ::after with a full basis forces the break. Line two: ID, richness bar,
+ * parent, type, milestone.
+ */
+.row[data-layout="stacked"] {
+  flex-wrap: wrap;
+  align-content: center;
+  height: auto;
+  min-height: 56px;
+  padding: 6px 12px;
+  row-gap: 4px;
+}
+
+.row[data-layout="stacked"]::after {
+  order: 3;
+  flex: 0 0 100%;
+  height: 0;
+  content: "";
+}
+
+.row[data-layout="stacked"] .dotButton {
+  order: 1;
+  padding: 12px;
+  margin: -12px;
+}
+
+.row[data-layout="stacked"] .title,
+.row[data-layout="stacked"] .titleInput {
+  order: 1;
+}
+
+.row[data-layout="stacked"] .priority {
+  order: 2;
+  min-width: 40px;
+  min-height: 40px;
+  margin: -12px 0;
+}
+
+.row[data-layout="stacked"] .id,
+.row[data-layout="stacked"] .richness,
+.row[data-layout="stacked"] .parent,
+.row[data-layout="stacked"] button.chip {
+  order: 4;
+}
+
+.row[data-layout="stacked"] .id {
+  min-width: 0;
+}
+
+.row[data-layout="stacked"] button.chip {
+  min-height: 28px;
+}

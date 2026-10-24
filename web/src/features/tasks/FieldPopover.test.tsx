@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
+import { mockViewport } from "../../test/viewport";
 import { milestones, statuses, taskTypes, tasks } from "../../test/handlers";
 import { FieldPopover, type PopoverField } from "./FieldPopover";
 
@@ -76,4 +77,34 @@ test("milestoneOffersNone", async () => {
   await user.click(screen.getByRole("option", { name: "None" }));
 
   expect(onPick).toHaveBeenCalledExactlyOnceWith(null);
+});
+
+test("phoneRendersABottomSheetDialog", async () => {
+  mockViewport(390);
+  const user = userEvent.setup();
+  const { onPick, onOpenChange } = renderPopover("status");
+
+  expect(screen.getByRole("dialog", { name: "Status" })).toHaveAttribute("data-sheet");
+  // Same contract as the popover: options in a listbox, a pick closes it.
+  await user.click(screen.getByRole("option", { name: "Todo" }));
+  expect(onPick).toHaveBeenCalledExactlyOnceWith("Todo");
+  expect(onOpenChange).toHaveBeenCalledWith(false);
+});
+
+test("phoneSheetKeepsKeyboardPicks", async () => {
+  mockViewport(390);
+  const user = userEvent.setup();
+  const { onPick } = renderPopover();
+
+  await user.keyboard("2");
+
+  expect(onPick).toHaveBeenCalledExactlyOnceWith("P2");
+});
+
+test("desktopRendersNoDialog", () => {
+  mockViewport(1280);
+  renderPopover();
+
+  expect(document.querySelector("[data-sheet]")).toBeNull();
+  expect(screen.getByRole("listbox", { name: "Priority" })).toBeInTheDocument();
 });

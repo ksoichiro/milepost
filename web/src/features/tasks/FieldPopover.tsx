@@ -1,6 +1,8 @@
+import * as Dialog from "@radix-ui/react-dialog";
 import * as Popover from "@radix-ui/react-popover";
 import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { Milestone, Status, Task, TaskType } from "../../api/types";
+import { useViewport } from "../../lib/useViewport";
 import styles from "./FieldPopover.module.css";
 
 export type PopoverField = "priority" | "status" | "type" | "milestone";
@@ -85,6 +87,49 @@ export function FieldPopover({
     document.body.setAttribute("data-popover-open", "");
     return () => document.body.removeAttribute("data-popover-open");
   }, [open]);
+
+  const phone = useViewport() === "phone";
+
+  // An anchored popover has no room on a phone, so the same options come up as
+  // a bottom sheet. The chip is rendered as is; the sheet does not need it.
+  if (phone) {
+    return (
+      <>
+        {children}
+        <Dialog.Root open={open} onOpenChange={onOpenChange}>
+          <Dialog.Portal>
+            <Dialog.Overlay className={styles.overlay} />
+            <Dialog.Content
+              className={styles.sheet}
+              data-sheet=""
+              aria-describedby={undefined}
+              onOpenAutoFocus={(event) => {
+                event.preventDefault();
+                (event.currentTarget as HTMLElement)
+                  .querySelector<HTMLElement>("[role=listbox]")
+                  ?.focus();
+              }}
+              onCloseAutoFocus={(event) => {
+                event.preventDefault();
+                document.querySelector<HTMLElement>(`[data-task-id="${task.id}"]`)?.focus();
+              }}
+            >
+              <Dialog.Title className={styles.sheetTitle}>{labels[field]}</Dialog.Title>
+              <OptionList
+                field={field}
+                task={task}
+                lookups={lookups}
+                onPick={(value) => {
+                  onPick(value);
+                  onOpenChange(false);
+                }}
+              />
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
+      </>
+    );
+  }
 
   return (
     <Popover.Root open={open} onOpenChange={onOpenChange}>

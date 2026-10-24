@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import type { Task } from "../../api/types";
 import { statuses, tasks as fixtureTasks } from "../../test/handlers";
+import { mockViewport } from "../../test/viewport";
 import { groupTasks } from "./grouping";
 import { TaskList } from "./TaskList";
 
@@ -116,4 +117,22 @@ test("clickSelectsAndEnterOpens", async () => {
   row("MOD-2").focus();
   await user.keyboard("{Enter}");
   expect(onOpen).toHaveBeenLastCalledWith("01TASKMOD2");
+});
+
+test("phoneRowsRenderTwoLines", () => {
+  mockViewport(390);
+  renderList();
+
+  const first = row("MOD-1");
+  expect(first).toHaveAttribute("data-layout", "stacked");
+  // Everything is still in the row, so the stacking is only presentation.
+  expect(within(first).getByText("Add the ore generation config")).toBeInTheDocument();
+  expect(within(first).getByText("0.2.0")).toBeInTheDocument();
+});
+
+test("desktopRowsAreNotStacked", () => {
+  mockViewport(1280);
+  renderList();
+
+  expect(row("MOD-1")).not.toHaveAttribute("data-layout");
 });

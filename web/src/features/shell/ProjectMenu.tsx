@@ -1,7 +1,8 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Link } from "@tanstack/react-router";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Search } from "lucide-react";
 import { useProjects } from "../../api/queries";
+import { openPalette } from "../palette/paletteState";
 import styles from "./ProjectMenu.module.css";
 
 // The phone replacement for the rail: the same destinations in one menu.
@@ -49,6 +50,9 @@ export function ProjectMenu({ currentPrefix }: { currentPrefix?: string }) {
             </>
           )}
           <DropdownMenu.Separator className={styles.separator} />
+          <DropdownMenu.Item className={styles.item} onSelect={openPalette}>
+            <Search size={14} aria-hidden /> Search
+          </DropdownMenu.Item>
           <DropdownMenu.Item className={styles.item} asChild>
             <Link to="/preferences">Preferences</Link>
           </DropdownMenu.Item>

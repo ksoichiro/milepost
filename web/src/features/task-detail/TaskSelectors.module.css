@@ -31,3 +31,17 @@
   outline: 1px solid var(--accent);
   outline-offset: 1px;
 }
+
+/* A fingertip needs more than the desktop chip's 24px. */
+@media (max-width: 767px) {
+  .selectors {
+    gap: 8px;
+  }
+
+  .chip {
+    min-height: 40px;
+    padding: 0 14px;
+    border-radius: 20px;
+    font-size: 14px;
+  }
+}

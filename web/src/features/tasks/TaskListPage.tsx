@@ -8,6 +8,7 @@ import type { CreateTaskInput, Task, UpdateTaskInput } from "../../api/types";
 import { Skeleton } from "../../components/Skeleton";
 import { copyText } from "../../lib/clipboard";
 import { rememberListState } from "../../lib/lastVisited";
+import { useViewport } from "../../lib/useViewport";
 import { useShortcuts } from "../../lib/useShortcuts";
 import type { PopoverField } from "./FieldPopover";
 import { flatten, groupTasks, type Group } from "./grouping";
@@ -41,6 +42,7 @@ const noPriorityGroup: Group = {
 export function TaskListPage({ prefix, search, onSearchChange, openId, detail }: Props) {
   const { group, q, done } = search;
   const navigate = useNavigate();
+  const viewport = useViewport();
   const tasksQuery = useTasks(prefix, q, done);
   const lookups = useLookups(prefix);
 
@@ -206,7 +208,7 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
       baseGroups[0] ??
       noPriorityGroup;
     // A phone has no room for a row between the others, so it gets a sheet.
-    const sheet = window.matchMedia?.("(max-width: 767px)").matches ?? false;
+    const sheet = viewport === "phone";
     setCreating({ groupKey: chosen.key, sheet });
   }
 
@@ -332,37 +334,44 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
     body = <Skeleton />;
   }
 
+  // Below 1024px there is no room for the detail beside the list, so it takes
+  // the list's place. The list is unmounted, not just hidden, so its rows and
+  // the "+" are out of the accessibility tree too.
+  const detailReplacesList = detail !== undefined && viewport !== "desktop";
+
   return (
     <div className={styles.page} data-detail={detail !== undefined || undefined}>
-      <section className={styles.listPane} aria-label="Task list">
-        <h1 className={styles.visuallyHidden}>Tasks</h1>
-        <TaskListToolbar
-          q={q}
-          group={group}
-          done={done}
-          doneDisabled={doneDisabled}
-          error={tasksQuery.error}
-          onChange={onSearchChange}
-        />
-        {body}
-        {tasks !== undefined && (
-          <button
-            type="button"
-            className={styles.fab}
-            aria-label="New task"
-            onClick={() => startCreate()}
-          >
-            <Plus size={22} aria-hidden />
-          </button>
-        )}
-        {creating?.sheet && creatingGroup && (
-          <NewTaskSheet
-            groupLabel={creatingGroup.label}
-            onSubmit={(title) => createIn(creatingGroup, title)}
-            onCancel={() => setCreating(null)}
+      {!detailReplacesList && (
+        <section className={styles.listPane} aria-label="Task list">
+          <h1 className={styles.visuallyHidden}>Tasks</h1>
+          <TaskListToolbar
+            q={q}
+            group={group}
+            done={done}
+            doneDisabled={doneDisabled}
+            error={tasksQuery.error}
+            onChange={onSearchChange}
           />
-        )}
-      </section>
+          {body}
+          {tasks !== undefined && (
+            <button
+              type="button"
+              className={styles.fab}
+              aria-label="New task"
+              onClick={() => startCreate()}
+            >
+              <Plus size={22} aria-hidden />
+            </button>
+          )}
+          {creating?.sheet && creatingGroup && (
+            <NewTaskSheet
+              groupLabel={creatingGroup.label}
+              onSubmit={(title) => createIn(creatingGroup, title)}
+              onCancel={() => setCreating(null)}
+            />
+          )}
+        </section>
+      )}
       {detail !== undefined && <div className={styles.detailPane}>{detail}</div>}
     </div>
   );

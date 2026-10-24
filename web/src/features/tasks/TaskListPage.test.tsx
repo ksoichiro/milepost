@@ -5,6 +5,7 @@ import { expect, test } from "vitest";
 import { lastProject, listState, rememberListState, rememberProject } from "../../lib/lastVisited";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/server";
+import { mockViewport } from "../../test/viewport";
 
 async function groupLabels() {
   const list = await screen.findByRole("listbox", { name: "Tasks" });
@@ -111,4 +112,31 @@ test("unknownProjectRedirectsHomeAndForgetsIt", async () => {
   await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD"));
   expect(lastProject()).toBe("MOD");
   expect(await groupLabels()).toEqual(["P0", "P2", "No priority"]);
+});
+
+test("phoneOpeningATaskHidesTheListAndShowsBack", async () => {
+  mockViewport(390);
+  const user = userEvent.setup();
+  const { router } = renderApp("/p/MOD");
+  await groupLabels();
+
+  await user.click(row("MOD-1"));
+  await user.keyboard("{Enter}");
+
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/tasks/MOD-1"));
+  expect(await screen.findByRole("button", { name: "Back" })).toBeInTheDocument();
+  expect(screen.queryByRole("listbox", { name: "Tasks" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "New task" })).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "Back" }));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD"));
+  expect(await screen.findByRole("listbox", { name: "Tasks" })).toBeInTheDocument();
+});
+
+test("desktopKeepsTheListBesideTheDetail", async () => {
+  mockViewport(1280);
+  renderApp("/p/MOD/tasks/MOD-1");
+
+  expect(await screen.findByRole("listbox", { name: "Tasks" })).toBeInTheDocument();
+  expect(await screen.findByRole("region", { name: "Task MOD-1" })).toBeInTheDocument();
 });

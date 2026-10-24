@@ -1,5 +1,6 @@
 import type { KeyboardEvent, ReactNode } from "react";
 import type { StatusCategory, Task } from "../../api/types";
+import { useViewport } from "../../lib/useViewport";
 import { FieldPopover, type PopoverField, type PopoverLookups } from "./FieldPopover";
 import { isFinished } from "./grouping";
 import { InlineTitle } from "./InlineTitle";
@@ -56,6 +57,9 @@ export function TaskRow({
   onPick,
   onRename,
 }: Props) {
+  // Phones get two lines per row; the markup is the same and CSS reorders it.
+  const stacked = useViewport() === "phone";
+
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     // Enter inside the title input or on a chip belongs to that control.
     if (event.target !== event.currentTarget) return;
@@ -102,6 +106,7 @@ export function TaskRow({
       className={styles.row}
       data-task-id={task.id}
       data-finished={isFinished(task) || undefined}
+      data-layout={stacked ? "stacked" : undefined}
       onClick={() => onSelect(task.id)}
       onKeyDown={onKeyDown}
     >
