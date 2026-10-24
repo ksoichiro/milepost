@@ -23,9 +23,22 @@ type Filter struct {
 	Text                                                         string
 }
 
-// HasCategoryOrOpen reports whether the filter already says something about
-// finished tasks, which disables the default "open only" rule of listing.
-func (f Filter) HasCategoryOrOpen() bool { return len(f.Category) > 0 || f.Open != nil }
+// SuppressesDefaultOpen reports whether the filter already says which tasks
+// to show by state, which disables the default "open only" rule of listing:
+// any category: or open: term, or a positive status: term (the user named a
+// status, possibly a finished one). A negated status: term names nothing to
+// show, so it keeps the default.
+func (f Filter) SuppressesDefaultOpen() bool {
+	if len(f.Category) > 0 || f.Open != nil {
+		return true
+	}
+	for _, t := range f.Status {
+		if !t.Negated {
+			return true
+		}
+	}
+	return false
+}
 
 // ParseError reports a token that is not valid filter syntax.
 type ParseError struct{ Token string }

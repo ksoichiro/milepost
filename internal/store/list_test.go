@@ -71,6 +71,21 @@ func TestListCategoryFilterShowsFinished(t *testing.T) {
 	}
 }
 
+func TestListStatusNameShowsFinished(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "a"})
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "b"})
+	setStatus(t, s, "MOD-2", "Done")
+	if got := listIDs(t, s, model.ListOptions{Query: "status:Done"}); !sameIDs(got, []string{"MOD-2"}) {
+		t.Errorf("status:Done = %v", got)
+	}
+	// A negated status term names nothing to show, so the open default stays.
+	if got := listIDs(t, s, model.ListOptions{Query: "-status:Backlog"}); !sameIDs(got, []string{}) {
+		t.Errorf("-status:Backlog = %v", got)
+	}
+}
+
 func TestListNegation(t *testing.T) {
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")

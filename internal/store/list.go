@@ -167,7 +167,7 @@ func (s *Store) ListTasks(ctx context.Context, opts model.ListOptions) (*model.P
 	if err != nil {
 		return nil, err
 	}
-	if !f.HasCategoryOrOpen() {
+	if !f.SuppressesDefaultOpen() {
 		open := true
 		f.Open = &open
 	}

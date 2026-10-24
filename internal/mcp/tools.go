@@ -18,7 +18,8 @@ const (
 	idNote    = "Task IDs look like MOD-42 (project prefix, dash, number). "
 	nameNote  = "`status`, `type` and `milestone` are names resolved within the task's project. "
 	queryNote = "In `query`, `status:` matches a status name while `category:` matches the fixed category " +
-		"(backlog, todo, in_progress, done, canceled), and `open:true` (hide done and canceled) is the default. "
+		"(backlog, todo, in_progress, done, canceled). `open:true` (hide done and canceled) is the default, " +
+		"and any `status:`, `category:` or `open:` term disables it. "
 	finishNote = "When finishing work, record commit SHAs, branches or PR URLs as a comment on the task. " +
 		"Never write fuda IDs into the tracked repository (code, commits or docs). "
 )

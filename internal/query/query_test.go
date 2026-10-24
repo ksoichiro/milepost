@@ -64,8 +64,8 @@ func TestParseOpenFalseAndRepeatedKeys(t *testing.T) {
 	if !reflect.DeepEqual(f.Status, want) {
 		t.Errorf("Status = %v", f.Status)
 	}
-	if f.HasCategoryOrOpen() == false {
-		t.Error("HasCategoryOrOpen should be true when Open is set")
+	if !f.SuppressesDefaultOpen() {
+		t.Error("SuppressesDefaultOpen should be true when Open is set")
 	}
 }
 
@@ -94,8 +94,29 @@ func TestParseEmpty(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !reflect.DeepEqual(f, Filter{}) || f.HasCategoryOrOpen() {
+		if !reflect.DeepEqual(f, Filter{}) || f.SuppressesDefaultOpen() {
 			t.Errorf("Parse(%q) = %+v", in, f)
+		}
+	}
+}
+
+func TestSuppressesDefaultOpen(t *testing.T) {
+	for in, want := range map[string]bool{
+		"":                     false,
+		"type:Bug":             false,
+		"-status:Backlog":      false,
+		"status:Done":          true,
+		`status:"In Progress"`: true,
+		"-category:done":       true,
+		"category:todo":        true,
+		"open:false":           true,
+	} {
+		f, err := Parse(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := f.SuppressesDefaultOpen(); got != want {
+			t.Errorf("Parse(%q).SuppressesDefaultOpen() = %v, want %v", in, got, want)
 		}
 	}
 }
