@@ -214,3 +214,9 @@ type TaskDetail struct {
 	Comments []Comment     `json:"comments"`
 	Activity []Activity    `json:"activity"`
 }
+
+// SearchHit is one full-text search result.
+type SearchHit struct {
+	Task    Task   `json:"task"`
+	Snippet string `json:"snippet"`
+}

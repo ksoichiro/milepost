@@ -1,0 +1,201 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/fuda/internal/query"
+)
+
+const (
+	defaultListLimit = 100
+	maxListLimit     = 500
+)
+
+// parseFilter parses a filter string and checks the values the parser leaves
+// alone. Every failure is ErrInvalid; a syntax error also wraps *query.ParseError.
+func parseFilter(q string) (query.Filter, error) {
+	f, err := query.Parse(q)
+	if err != nil {
+		return query.Filter{}, fmt.Errorf("%w: %w", ErrInvalid, err)
+	}
+	for _, t := range f.Parent {
+		if _, err := model.ParseDisplayID(t.Value); err != nil {
+			return query.Filter{}, fmt.Errorf("%w: parent: %v", ErrInvalid, err)
+		}
+	}
+	return f, nil
+}
+
+// buildWhere turns a filter into a SQL condition over the taskFrom aliases and
+// its positional args. withIDs and withText say whether the display-ID and
+// free-text parts take part; search handles those two itself.
+// Positive terms of a key form one OR group, each negated term excludes on its own.
+// Outer-joined columns can be NULL, so predicates are wrapped in COALESCE and a
+// negation keeps rows where the column is unset.
+func buildWhere(f query.Filter, withIDs, withText bool) (string, []any) {
+	var conds []string
+	var args []any
+	add := func(terms []query.Term, expr string, arg func(string) any) {
+		var posConds []string
+		var posArgs []any
+		for _, t := range terms {
+			if t.Negated {
+				conds = append(conds, "NOT COALESCE(("+expr+"), 0)")
+				args = append(args, arg(t.Value))
+			} else {
+				posConds = append(posConds, "COALESCE(("+expr+"), 0)")
+				posArgs = append(posArgs, arg(t.Value))
+			}
+		}
+		if len(posConds) > 0 {
+			conds = append(conds, "("+strings.Join(posConds, " OR ")+")")
+			args = append(args, posArgs...)
+		}
+	}
+	same := func(v string) any { return v }
+	upper := func(v string) any { return strings.ToUpper(v) }
+	lower := func(v string) any { return strings.ToLower(v) }
+	add(f.Project, "p.prefix = ?", upper)
+	add(f.Status, "lower(st.name) = lower(?)", same)
+	add(f.Category, "st.category = ?", lower)
+	add(f.Type, "lower(ty.name) = lower(?)", same)
+	add(f.Priority, "t.priority = ?", upper)
+	add(f.Milestone, "lower(m.name) = lower(?)", same)
+	add(f.Parent, "pp.prefix || '-' || pt.number = ?", upper)
+	if f.Open != nil {
+		if *f.Open {
+			conds = append(conds, "st.category NOT IN ('done', 'canceled')")
+		} else {
+			conds = append(conds, "st.category IN ('done', 'canceled')")
+		}
+	}
+	if withIDs && len(f.IDs) > 0 {
+		var ors []string
+		for _, id := range f.IDs {
+			ors = append(ors, "(p.prefix = ? AND t.number = ?)")
+			args = append(args, id.Prefix, id.Number)
+		}
+		conds = append(conds, "("+strings.Join(ors, " OR ")+")")
+	}
+	if withText && f.Text != "" {
+		conds = append(conds, "t.id IN (SELECT task_id FROM tasks_fts WHERE tasks_fts MATCH ?)")
+		args = append(args, ftsMatch(f.Text))
+	}
+	if len(conds) == 0 {
+		return "1 = 1", nil
+	}
+	return strings.Join(conds, " AND "), args
+}
+
+// ftsMatch quotes every whitespace-separated term so that characters such as
+// '-', ':' or '"' reach FTS5 as plain text instead of query syntax. The terms
+// are implicitly AND-ed.
+func ftsMatch(text string) string {
+	words := strings.Fields(text)
+	for i, w := range words {
+		words[i] = `"` + strings.ReplaceAll(w, `"`, `""`) + `"`
+	}
+	return strings.Join(words, " ")
+}
+
+type listCursor struct {
+	Offset int `json:"o"`
+}
+
+func decodeCursor(c string) (int, error) {
+	if c == "" {
+		return 0, nil
+	}
+	b, err := base64.RawURLEncoding.DecodeString(c)
+	if err != nil {
+		return 0, fmt.Errorf("%w: malformed cursor", ErrInvalid)
+	}
+	var lc listCursor
+	if err := json.Unmarshal(b, &lc); err != nil || lc.Offset < 0 {
+		return 0, fmt.Errorf("%w: malformed cursor", ErrInvalid)
+	}
+	return lc.Offset, nil
+}
+
+func encodeCursor(offset int) string {
+	b, _ := json.Marshal(listCursor{Offset: offset})
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+// orderBy maps a sort key to an ORDER BY body. The trailing t.id keeps paging stable.
+func orderBy(sortKey string) (string, error) {
+	switch sortKey {
+	case "", "rank":
+		return "t.rank, p.prefix, t.number", nil
+	case "priority":
+		return "CASE WHEN t.priority = '' THEN 1 ELSE 0 END, t.priority, t.rank, p.prefix, t.number", nil
+	case "updated":
+		return "t.updated_at DESC, t.id DESC", nil
+	case "created":
+		return "t.created_at DESC, t.id DESC", nil
+	}
+	return "", fmt.Errorf("%w: unknown sort %q", ErrInvalid, sortKey)
+}
+
+// ListTasks returns one page of tasks matching opts.Query. Without any
+// category or open term, finished tasks are hidden.
+func (s *Store) ListTasks(ctx context.Context, opts model.ListOptions) (*model.Page[model.Task], error) {
+	order, err := orderBy(opts.Sort)
+	if err != nil {
+		return nil, err
+	}
+	limit := opts.Limit
+	switch {
+	case limit < 0:
+		return nil, fmt.Errorf("%w: limit must not be negative", ErrInvalid)
+	case limit == 0:
+		limit = defaultListLimit
+	case limit > maxListLimit:
+		limit = maxListLimit
+	}
+	offset, err := decodeCursor(opts.Cursor)
+	if err != nil {
+		return nil, err
+	}
+	f, err := parseFilter(opts.Query)
+	if err != nil {
+		return nil, err
+	}
+	if !f.HasCategoryOrOpen() {
+		open := true
+		f.Open = &open
+	}
+	where, args := buildWhere(f, true, true)
+	args = append(args, limit+1, offset)
+
+	page := &model.Page[model.Task]{Items: []model.Task{}}
+	err = s.readTx(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.Query(taskSelect+` WHERE `+where+` ORDER BY `+order+` LIMIT ? OFFSET ?`, args...)
+		if err != nil {
+			return fmt.Errorf("list tasks: %w", err)
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			t, err := scanTask(rows)
+			if err != nil {
+				return err
+			}
+			page.Items = append(page.Items, *t)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return nil, err
+	}
+	if len(page.Items) > limit {
+		page.Items = page.Items[:limit]
+		page.NextCursor = encodeCursor(offset + limit)
+	}
+	return page, nil
+}

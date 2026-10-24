@@ -267,6 +267,9 @@ func (s *Store) CreateTask(ctx context.Context, actor, prefix string, in model.C
 		if err := appendEvent(tx, "task.created", p.ID, &id, map[string]any{"display_id": did}); err != nil {
 			return err
 		}
+		if err := upsertFTS(tx, id); err != nil {
+			return err
+		}
 		out, err = taskByID(tx, id)
 		return err
 	})
@@ -505,6 +508,9 @@ func (s *Store) UpdateTask(ctx context.Context, actor string, id model.DisplayID
 			map[string]any{"display_id": cur.DisplayID, "fields": fields}); err != nil {
 			return err
 		}
+		if err := upsertFTS(tx, cur.ID); err != nil {
+			return err
+		}
 		out, err = taskByID(tx, cur.ID)
 		return err
 	})
@@ -539,6 +545,9 @@ func (s *Store) DeleteTask(ctx context.Context, actor string, id model.DisplayID
 		// comments, activity and relations go with the task through ON DELETE CASCADE.
 		if _, err := tx.Exec(`DELETE FROM tasks WHERE id = ?`, t.ID); err != nil {
 			return fmt.Errorf("delete task: %w", err)
+		}
+		if err := deleteFTS(tx, t.ID); err != nil {
+			return err
 		}
 		return appendEvent(tx, "task.deleted", t.ProjectID, &t.ID,
 			map[string]any{"display_id": t.DisplayID, "actor": actor})

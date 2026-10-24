@@ -76,6 +76,9 @@ func (s *Store) AddComment(ctx context.Context, actor string, id model.DisplayID
 			cid, t.ID, in.Body, actor, now, now); err != nil {
 			return fmt.Errorf("insert comment: %w", err)
 		}
+		if err := upsertFTS(tx, t.ID); err != nil {
+			return err
+		}
 		if err := appendActivity(tx, t.ID, actor, "comment", nil, &cid); err != nil {
 			return err
 		}
@@ -109,8 +112,10 @@ func (s *Store) UpdateComment(ctx context.Context, actor, commentID, body string
 		} else if n == 0 {
 			return fmt.Errorf("%w: comment %s", ErrNotFound, commentID)
 		}
-		out, err = commentByID(tx, commentID)
-		return err
+		if out, err = commentByID(tx, commentID); err != nil {
+			return err
+		}
+		return upsertFTS(tx, out.TaskID)
 	})
 	if err != nil {
 		return nil, err
@@ -121,6 +126,10 @@ func (s *Store) UpdateComment(ctx context.Context, actor, commentID, body string
 // DeleteComment removes a comment row.
 func (s *Store) DeleteComment(ctx context.Context, actor, commentID string) error {
 	return s.withTx(ctx, func(tx *sql.Tx) error {
+		c, err := commentByID(tx, commentID)
+		if err != nil {
+			return err
+		}
 		res, err := tx.Exec(`DELETE FROM comments WHERE id = ?`, commentID)
 		if err != nil {
 			return fmt.Errorf("delete comment: %w", err)
@@ -130,7 +139,7 @@ func (s *Store) DeleteComment(ctx context.Context, actor, commentID string) erro
 		} else if n == 0 {
 			return fmt.Errorf("%w: comment %s", ErrNotFound, commentID)
 		}
-		return nil
+		return upsertFTS(tx, c.TaskID)
 	})
 }
 
