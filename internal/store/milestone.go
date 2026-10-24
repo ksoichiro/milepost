@@ -224,15 +224,8 @@ func (s *Store) MoveMilestone(ctx context.Context, actor, id string, in model.Mo
 		if err != nil {
 			return err
 		}
-		if target.anchor == m.ID {
-			return fmt.Errorf("%w: cannot move a milestone relative to itself", ErrInvalid)
-		}
-		r, err := rankBetweenNeighbours(tx, "milestones", m.ProjectID, m.ID, target.anchor, target.side)
-		if err != nil {
+		if err := moveRanked(tx, "milestones", "milestone", m.ProjectID, m.ID, target); err != nil {
 			return err
-		}
-		if _, err := tx.Exec(`UPDATE milestones SET rank = ?, updated_at = ? WHERE id = ?`, r, nowString(), m.ID); err != nil {
-			return fmt.Errorf("move milestone: %w", err)
 		}
 		if out, err = milestoneByID(tx, m.ID); err != nil {
 			return err

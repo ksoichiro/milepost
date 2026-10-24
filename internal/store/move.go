@@ -150,3 +150,73 @@ func (s *Store) MoveTask(ctx context.Context, actor string, id model.DisplayID, 
 	}
 	return out, nil
 }
+
+// moveRanked repositions one row of a rank-ordered project table (milestones,
+// statuses, task types) whose anchors are plain IDs. The caller has loaded the
+// row and appends its own event. table is a package constant, never caller
+// input; noun is only used in the error message.
+func moveRanked(tx *sql.Tx, table, noun, projectID, id string, target moveTarget) error {
+	if target.anchor == id {
+		return fmt.Errorf("%w: cannot move a %s relative to itself", ErrInvalid, noun)
+	}
+	r, err := rankBetweenNeighbours(tx, table, projectID, id, target.anchor, target.side)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`UPDATE `+table+` SET rank = ?, updated_at = ? WHERE id = ?`, r, nowString(), id); err != nil {
+		return fmt.Errorf("move %s: %w", noun, err)
+	}
+	return nil
+}
+
+// MoveStatus repositions a status. After and Before take status IDs.
+func (s *Store) MoveStatus(ctx context.Context, actor, id string, in model.MoveInput) (*model.Status, error) {
+	target, err := parseMove(in)
+	if err != nil {
+		return nil, err
+	}
+	var out *model.Status
+	err = s.withTx(ctx, func(tx *sql.Tx) error {
+		st, err := statusByID(tx, id)
+		if err != nil {
+			return err
+		}
+		if err := moveRanked(tx, "statuses", "status", st.ProjectID, st.ID, target); err != nil {
+			return err
+		}
+		if out, err = statusByID(tx, st.ID); err != nil {
+			return err
+		}
+		return namedEvent(tx, actor, "status.moved", out.ProjectID, out.ID, out.Name)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// MoveTaskType repositions a task type. After and Before take task type IDs.
+func (s *Store) MoveTaskType(ctx context.Context, actor, id string, in model.MoveInput) (*model.TaskType, error) {
+	target, err := parseMove(in)
+	if err != nil {
+		return nil, err
+	}
+	var out *model.TaskType
+	err = s.withTx(ctx, func(tx *sql.Tx) error {
+		t, err := typeByID(tx, id)
+		if err != nil {
+			return err
+		}
+		if err := moveRanked(tx, "task_types", "task type", t.ProjectID, t.ID, target); err != nil {
+			return err
+		}
+		if out, err = typeByID(tx, t.ID); err != nil {
+			return err
+		}
+		return namedEvent(tx, actor, "type.moved", out.ProjectID, out.ID, out.Name)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}

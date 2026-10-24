@@ -149,3 +149,50 @@ func TestDeleteStatusInUseIs409(t *testing.T) {
 		t.Errorf("status = %d", got)
 	}
 }
+
+func TestMoveStatusEndpoint(t *testing.T) {
+	_, c := newTestServer(t)
+	ctx := context.Background()
+	if _, err := c.CreateProject(ctx, model.CreateProjectInput{Prefix: "MOD", Name: "Mod"}); err != nil {
+		t.Fatal(err)
+	}
+	sts, err := c.ListStatuses(ctx, "MOD")
+	if err != nil || len(sts) < 2 {
+		t.Fatalf("statuses = %v, %v", sts, err)
+	}
+	last := sts[len(sts)-1]
+	top := "top"
+	mv, err := c.MoveStatus(ctx, last.ID, model.MoveInput{Position: &top})
+	if err != nil || mv.ID != last.ID || mv.Rank >= sts[0].Rank {
+		t.Fatalf("move = %+v, %v", mv, err)
+	}
+	got, err := c.ListStatuses(ctx, "MOD")
+	if err != nil || got[0].ID != last.ID {
+		t.Fatalf("list = %+v, %v", got, err)
+	}
+}
+
+func TestMoveTaskTypeEndpointUnknownIDIs404(t *testing.T) {
+	_, c := newTestServer(t)
+	top := "top"
+	_, err := c.MoveTaskType(context.Background(), "nope", model.MoveInput{Position: &top})
+	if got := apiStatus(t, err); got != http.StatusNotFound {
+		t.Errorf("status = %d", got)
+	}
+}
+
+func TestMoveStatusTwoAnchorsIs422(t *testing.T) {
+	_, c := newTestServer(t)
+	ctx := context.Background()
+	if _, err := c.CreateProject(ctx, model.CreateProjectInput{Prefix: "MOD", Name: "Mod"}); err != nil {
+		t.Fatal(err)
+	}
+	sts, err := c.ListStatuses(ctx, "MOD")
+	if err != nil || len(sts) < 3 {
+		t.Fatalf("statuses = %v, %v", sts, err)
+	}
+	_, err = c.MoveStatus(ctx, sts[0].ID, model.MoveInput{After: &sts[1].ID, Before: &sts[2].ID})
+	if got := apiStatus(t, err); got != http.StatusUnprocessableEntity {
+		t.Errorf("status = %d", got)
+	}
+}

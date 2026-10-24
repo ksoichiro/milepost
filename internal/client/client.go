@@ -198,6 +198,14 @@ func (c *Client) UpdateTaskType(ctx context.Context, id string, in model.UpdateT
 	return &out, nil
 }
 
+func (c *Client) MoveTaskType(ctx context.Context, id string, in model.MoveInput) (*model.TaskType, error) {
+	var out model.TaskType
+	if err := c.do(ctx, http.MethodPost, "/api/v1/task-types/"+url.PathEscape(id)+"/move", nil, in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // DeleteTaskType deletes a type; replaceWith (optional) is the type tasks move to.
 func (c *Client) DeleteTaskType(ctx context.Context, id, replaceWith string) error {
 	return c.do(ctx, http.MethodDelete, "/api/v1/task-types/"+url.PathEscape(id), replaceQuery(replaceWith), nil, nil)
@@ -224,6 +232,14 @@ func (c *Client) CreateStatus(ctx context.Context, prefix string, in model.Creat
 func (c *Client) UpdateStatus(ctx context.Context, id string, in model.UpdateStatusInput) (*model.Status, error) {
 	var out model.Status
 	if err := c.do(ctx, http.MethodPatch, "/api/v1/statuses/"+url.PathEscape(id), nil, in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *Client) MoveStatus(ctx context.Context, id string, in model.MoveInput) (*model.Status, error) {
+	var out model.Status
+	if err := c.do(ctx, http.MethodPost, "/api/v1/statuses/"+url.PathEscape(id)+"/move", nil, in, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil

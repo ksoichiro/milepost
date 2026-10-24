@@ -55,6 +55,18 @@ type updateStatusInput struct {
 	Body  model.UpdateStatusInput
 }
 
+type moveStatusInput struct {
+	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	ID    string `path:"id"`
+	Body  model.MoveInput
+}
+
+type moveTypeInput struct {
+	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	ID    string `path:"id"`
+	Body  model.MoveInput
+}
+
 type deleteInput struct {
 	Actor       string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
 	ID          string `path:"id"`
@@ -157,6 +169,15 @@ func (s *server) registerTypes(api huma.API) {
 			}
 			return &typeOutput{Body: t}, nil
 		})
+	huma.Register(api, huma.Operation{OperationID: "move-task-type", Method: http.MethodPost,
+		Path: "/api/v1/task-types/{id}/move", Summary: "Reposition a task type", Tags: tags},
+		func(ctx context.Context, in *moveTypeInput) (*typeOutput, error) {
+			t, err := s.st.MoveTaskType(ctx, actorFrom(in.Actor), in.ID, in.Body)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &typeOutput{Body: t}, nil
+		})
 	huma.Register(api, huma.Operation{OperationID: "delete-task-type", Method: http.MethodDelete,
 		Path: "/api/v1/task-types/{id}", Summary: "Delete a task type", Tags: tags,
 		DefaultStatus: http.StatusNoContent},
@@ -196,6 +217,15 @@ func (s *server) registerStatuses(api huma.API) {
 		Path: "/api/v1/statuses/{id}", Summary: "Update a status", Tags: tags},
 		func(ctx context.Context, in *updateStatusInput) (*statusOutput, error) {
 			st, err := s.st.UpdateStatus(ctx, actorFrom(in.Actor), in.ID, in.Body)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &statusOutput{Body: st}, nil
+		})
+	huma.Register(api, huma.Operation{OperationID: "move-status", Method: http.MethodPost,
+		Path: "/api/v1/statuses/{id}/move", Summary: "Reposition a status", Tags: tags},
+		func(ctx context.Context, in *moveStatusInput) (*statusOutput, error) {
+			st, err := s.st.MoveStatus(ctx, actorFrom(in.Actor), in.ID, in.Body)
 			if err != nil {
 				return nil, mapErr(err)
 			}
