@@ -1,0 +1,119 @@
+/* One fixed-height line: ID | richness | dot | title | parent | chips. */
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: default;
+  user-select: none;
+}
+
+.row:hover {
+  background: var(--bg-raised);
+}
+
+.row[aria-selected="true"] {
+  background: var(--bg-raised);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.row:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.row[data-finished] {
+  opacity: 0.55;
+}
+
+.id {
+  flex: none;
+  /* Wide enough for MOD-1234 so titles line up across rows. */
+  min-width: 9ch;
+  color: var(--fg-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+
+.richness {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+}
+
+.segment {
+  width: 4px;
+  height: 10px;
+  border-radius: 1px;
+  background: var(--border);
+}
+
+.segment[data-lit] {
+  background: var(--fg-muted);
+}
+
+.dot {
+  position: relative;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--fg-muted);
+  border-radius: 50%;
+}
+
+.dot[data-category="in_progress"] {
+  border-color: var(--warn);
+  background: var(--warn);
+}
+
+.dot[data-category="done"] {
+  border-color: var(--ok);
+  background: var(--ok);
+}
+
+.dot[data-category="canceled"] {
+  border-color: var(--p-none);
+}
+
+/* The strike through the dot that marks a canceled task. */
+.dot[data-category="canceled"]::after {
+  position: absolute;
+  top: 50%;
+  left: -2px;
+  right: -2px;
+  height: 1.5px;
+  background: var(--p-none);
+  content: "";
+  transform: translateY(-50%) rotate(-45deg);
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.parent {
+  flex: none;
+  color: var(--fg-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+}
+
+.chip {
+  flex: none;
+  max-width: 14ch;
+  overflow: hidden;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  color: var(--fg-muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+}

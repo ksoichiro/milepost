@@ -26,6 +26,14 @@ function parseDone(value: unknown): boolean {
   return value === true || value === 1 || value === "1" || value === "true";
 }
 
+// The router's search parser turns ?q=42 into a number and ?q=true into a
+// boolean, but both are still text the user typed into the filter.
+function parseQuery(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  return taskListSearchDefaults.q;
+}
+
 // Every field is optional on the way in so that links can omit the search
 // entirely; SearchSchemaInput tells the router to type links by this input
 // rather than by the output. Anything malformed (a hand-edited URL) falls back
@@ -35,7 +43,7 @@ export function validateTaskListSearch(
 ): TaskListSearch {
   return {
     group: isTaskListGroup(search.group) ? search.group : taskListSearchDefaults.group,
-    q: typeof search.q === "string" ? search.q : taskListSearchDefaults.q,
+    q: parseQuery(search.q),
     done: parseDone(search.done),
   };
 }

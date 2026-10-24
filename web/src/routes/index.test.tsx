@@ -16,14 +16,20 @@ test("redirectsToLastVisitedProject", async () => {
   rememberProject("FUDA");
   const { router } = renderApp("/");
 
-  expect(await screen.findByText("project FUDA")).toBeInTheDocument();
+  expect(await screen.findByRole("listbox", { name: "Tasks" })).toHaveAttribute(
+    "data-project",
+    "FUDA",
+  );
   expect(router.state.location.pathname).toBe("/p/FUDA");
 });
 
 test("redirectsToFirstProjectWhenNoneRemembered", async () => {
   const { router } = renderApp("/");
 
-  expect(await screen.findByText("project MOD")).toBeInTheDocument();
+  expect(await screen.findByRole("listbox", { name: "Tasks" })).toHaveAttribute(
+    "data-project",
+    "MOD",
+  );
   expect(router.state.location.pathname).toBe("/p/MOD");
 });
 
@@ -38,7 +44,12 @@ test("offersProjectCreationWhenThereAreNoProjects", async () => {
 test("appliesTaskListSearchDefaults", async () => {
   renderApp("/p/MOD?group=bogus");
 
-  expect(await screen.findByText("group=priority q= done=false")).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "Priority" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(screen.getByRole("searchbox", { name: "Filter" })).toHaveValue("");
+  expect(screen.getByRole("checkbox", { name: "Show finished" })).not.toBeChecked();
 });
 
 test("remembersTheVisitedProject", async () => {

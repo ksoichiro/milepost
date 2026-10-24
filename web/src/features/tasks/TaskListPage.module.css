@@ -1,0 +1,52 @@
+/*
+ * >= 1024px: the detail pane (about 420px) sits beside the list.
+ * < 768px: the detail is a page of its own, so the list steps aside.
+ */
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.listPane {
+  min-width: 0;
+}
+
+.detailPane {
+  min-width: 0;
+  padding-left: 16px;
+  border-left: 1px solid var(--border);
+}
+
+.message {
+  margin: 0;
+  padding: 16px 12px;
+  color: var(--fg-muted);
+  font-size: 13px;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (min-width: 1024px) {
+  .page[data-detail] {
+    grid-template-columns: minmax(0, 1fr) 420px;
+  }
+}
+
+@media (max-width: 767px) {
+  .page[data-detail] .listPane {
+    display: none;
+  }
+
+  .detailPane {
+    padding-left: 0;
+    border-left: 0;
+  }
+}

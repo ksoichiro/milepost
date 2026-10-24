@@ -1,4 +1,4 @@
-import { isTaskListGroup, type TaskListGroup } from "../features/tasks/search";
+import { isTaskListGroup, type TaskListGroup, type TaskListSearch } from "../features/tasks/search";
 
 const projectKey = "fuda.lastVisited.project";
 const listStatePrefix = "fuda.listState.";
@@ -27,6 +27,14 @@ export function rememberProject(prefix: string): void {
   write(projectKey, prefix);
 }
 
+export function forgetProject(): void {
+  try {
+    localStorage.removeItem(projectKey);
+  } catch {
+    // See read.
+  }
+}
+
 export function lastProject(): string | null {
   const prefix = read(projectKey);
   return prefix === null || prefix === "" ? null : prefix;
@@ -53,4 +61,20 @@ export function listState(prefix: string): Partial<ListState> {
   if (isTaskListGroup(fields.group)) state.group = fields.group;
   if (typeof fields.done === "boolean") state.done = fields.done;
   return state;
+}
+
+// Fills group and done from the remembered state where the raw URL search
+// (searchStr, before validation fills defaults) leaves them out. Returns null
+// when that changes nothing, so the caller knows not to redirect.
+export function withRememberedListState(
+  prefix: string,
+  search: TaskListSearch,
+  searchStr: string,
+): TaskListSearch | null {
+  const present = new URLSearchParams(searchStr);
+  const remembered = listState(prefix);
+  const filled = { ...search };
+  if (!present.has("group") && remembered.group !== undefined) filled.group = remembered.group;
+  if (!present.has("done") && remembered.done !== undefined) filled.done = remembered.done;
+  return filled.group === search.group && filled.done === search.done ? null : filled;
 }
