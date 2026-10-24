@@ -56,7 +56,51 @@ export const taskTypes: Schemas["TaskType"][] = ["Goal", "Feature", "Task", "Ste
   }),
 );
 
+function milestone(
+  index: number,
+  fields: Pick<Schemas["MilestoneSummary"], "name" | "target_date" | "completed_at"> & {
+    description?: string;
+    open: number;
+    done: number;
+  },
+): Schemas["MilestoneSummary"] {
+  return {
+    id: `01MILE${index}`,
+    project_id: "01PROJMOD",
+    name: fields.name,
+    description: fields.description ?? "",
+    rank: `a${index}`,
+    target_date: fields.target_date,
+    completed_at: fields.completed_at,
+    open_task_count: fields.open,
+    done_task_count: fields.done,
+    created_at: createdAt,
+    updated_at: createdAt,
+  };
+}
+
+// Empty by default: the task list shows a group for every open milestone, so
+// seeding them here would change its grouping tests. The milestones screen
+// tests call seedMilestones().
 export const milestones: Schemas["MilestoneSummary"][] = [];
+
+// Sorted by rank, the way the server returns them. No task points at these.
+const seeded: Schemas["MilestoneSummary"][] = [
+  milestone(0, { name: "0.1.0", target_date: null, completed_at: createdAt, open: 0, done: 5 }),
+  milestone(1, {
+    name: "0.2.0",
+    description: "Ore and recipes",
+    target_date: "2026-11-01",
+    completed_at: null,
+    open: 3,
+    done: 1,
+  }),
+  milestone(2, { name: "0.3.0", target_date: null, completed_at: null, open: 0, done: 0 }),
+];
+
+export function seedMilestones(): void {
+  milestones.splice(0, milestones.length, ...structuredClone(seeded));
+}
 
 function task(
   number: number,
@@ -171,6 +215,7 @@ export function resetFixtures(): void {
   tasks.splice(0, tasks.length, ...structuredClone(pristineTasks));
   comments.splice(0, comments.length, ...structuredClone(pristineComments));
   activity.splice(0, activity.length, ...structuredClone(pristineActivity));
+  milestones.length = 0;
   relations.length = 0;
   writes.length = 0;
   hold = null;
@@ -390,6 +435,59 @@ export const handlers = [
   http.get("*/api/v1/projects/:prefix/milestones", ({ params }) =>
     knownProject(params.prefix) ? HttpResponse.json(milestones) : notFound("project not found"),
   ),
+  http.post("*/api/v1/projects/:prefix/milestones", async ({ params, request }) => {
+    const body = (await request.json()) as Schemas["CreateMilestoneInput"];
+    writes.push({ method: "POST", id: `${String(params.prefix)}/milestones`, body });
+    createSeq += 1;
+    const created = milestone(100 + createSeq, {
+      name: body.name,
+      description: body.description,
+      target_date: body.target_date ?? null,
+      completed_at: null,
+      open: 0,
+      done: 0,
+    });
+    // Uppercase sorts before the fixtures' lowercase ranks, so a "z" prefix
+    // keeps new milestones last.
+    created.rank = `z${String(createSeq).padStart(4, "0")}`;
+    milestones.push(created);
+    return HttpResponse.json(created);
+  }),
+  http.patch("*/api/v1/milestones/:id", async ({ params, request }) => {
+    const body = (await request.json()) as Schemas["UpdateMilestoneInput"];
+    writes.push({ method: "PATCH", id: String(params.id), body });
+    const target = milestones.find((candidate) => candidate.id === params.id);
+    if (!target) return notFound("milestone not found");
+    if (body.name !== undefined) target.name = body.name;
+    if (body.description !== undefined) target.description = body.description;
+    if (body.target_date !== undefined) target.target_date = body.target_date;
+    if (body.clear_target_date) target.target_date = null;
+    if (body.completed !== undefined) target.completed_at = body.completed ? createdAt : null;
+    return HttpResponse.json(target);
+  }),
+  http.post("*/api/v1/milestones/:id/move", async ({ params, request }) => {
+    const body = (await request.json()) as Schemas["MoveInput"];
+    writes.push({ method: "POST", id: String(params.id), body });
+    const target = milestones.find((candidate) => candidate.id === params.id);
+    if (!target) return notFound("milestone not found");
+    const others = milestones.filter((candidate) => candidate !== target);
+    const anchorId = body.before ?? body.after;
+    const anchor = others.findIndex((candidate) => candidate.id === anchorId);
+    if (anchor === -1) return invalid(`unknown anchor ${anchorId}`);
+    others.splice(body.before !== undefined ? anchor : anchor + 1, 0, target);
+    milestones.splice(0, milestones.length, ...others);
+    milestones.forEach((candidate, position) => {
+      candidate.rank = `a${position}`;
+    });
+    return HttpResponse.json(target);
+  }),
+  http.delete("*/api/v1/milestones/:id", ({ params }) => {
+    writes.push({ method: "DELETE", id: String(params.id), body: null });
+    const index = milestones.findIndex((candidate) => candidate.id === params.id);
+    if (index === -1) return notFound("milestone not found");
+    milestones.splice(index, 1);
+    return new HttpResponse(null, { status: 204 });
+  }),
   http.post("*/api/v1/projects/:prefix/tasks", async ({ params, request }) => {
     const body = (await request.json()) as CreateInput;
     writes.push({ method: "POST", id: String(params.prefix), body });

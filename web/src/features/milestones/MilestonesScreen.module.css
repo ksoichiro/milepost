@@ -1,0 +1,54 @@
+.screen {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.heading {
+  margin: 0;
+  font-size: 18px;
+}
+
+.add {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-raised);
+  color: var(--fg);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.add:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--border);
+}
+
+.completed {
+  margin-top: 24px;
+}
+
+.completed summary {
+  margin-bottom: 8px;
+  color: var(--fg-muted);
+  font-size: 13px;
+  cursor: pointer;
+}

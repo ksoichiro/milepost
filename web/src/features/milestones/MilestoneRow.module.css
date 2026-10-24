@@ -1,0 +1,169 @@
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.row[data-completed="true"] .name {
+  color: var(--fg-muted);
+}
+
+.handle {
+  flex: none;
+  color: var(--fg-muted);
+}
+
+.main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.name {
+  color: var(--fg);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.name:hover {
+  text-decoration: underline;
+}
+
+.nameInput,
+.description,
+.date {
+  min-width: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 13px;
+}
+
+.nameInput {
+  flex: 1;
+  height: 24px;
+  padding: 0 6px;
+  border-color: var(--border);
+  background: var(--bg);
+  font-weight: 600;
+}
+
+.description {
+  height: 22px;
+  padding: 0 6px;
+  margin-left: -6px;
+  color: var(--fg-muted);
+}
+
+.description:hover,
+.date:hover {
+  border-color: var(--border);
+}
+
+.nameInput:focus-visible,
+.description:focus-visible,
+.date:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.date {
+  flex: none;
+  height: 24px;
+  padding: 0 4px;
+}
+
+.progress {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  width: 96px;
+}
+
+.counts {
+  color: var(--fg-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.fill {
+  height: 100%;
+  background: var(--ok);
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.icon,
+.text {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.icon {
+  width: 24px;
+}
+
+.text {
+  padding: 0 8px;
+  border-color: var(--border);
+  color: var(--fg);
+}
+
+.icon:hover:not(:disabled),
+.text:hover {
+  background: var(--bg-raised);
+}
+
+.icon:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.icon:focus-visible,
+.text:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+@media (width <= 640px) {
+  .row {
+    flex-wrap: wrap;
+  }
+
+  .main {
+    flex-basis: calc(100% - 40px);
+  }
+}

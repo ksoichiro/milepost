@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { MilestonesScreen } from "../features/milestones/MilestonesScreen";
 
 export const Route = createFileRoute("/p/$prefix/milestones")({
   component: MilestonesPage,
@@ -6,10 +7,5 @@ export const Route = createFileRoute("/p/$prefix/milestones")({
 
 function MilestonesPage() {
   const { prefix } = Route.useParams();
-  return (
-    <section>
-      <h1>Milestones</h1>
-      <p>project {prefix}</p>
-    </section>
-  );
+  return <MilestonesScreen prefix={prefix} />;
 }
