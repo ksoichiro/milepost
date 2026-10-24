@@ -1,0 +1,144 @@
+package store
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/ksoichiro/fuda/internal/model"
+)
+
+func relSetup(t *testing.T) *Store {
+	t.Helper()
+	s := newTestStore(t)
+	mustProject(t, s, "AAA")
+	mustProject(t, s, "BBB")
+	mustTask(t, s, "AAA", model.CreateTaskInput{Title: "one"})
+	mustTask(t, s, "AAA", model.CreateTaskInput{Title: "two"})
+	mustTask(t, s, "BBB", model.CreateTaskInput{Title: "other"})
+	return s
+}
+
+func countEvents(t *testing.T, s *Store, typ string) int {
+	t.Helper()
+	var n int
+	if err := s.DB().QueryRow(`SELECT COUNT(*) FROM events WHERE type = ?`, typ).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestLinkTasksIsSymmetric(t *testing.T) {
+	s := relSetup(t)
+	a, b := mustDisplayID(t, "AAA-1"), mustDisplayID(t, "AAA-2")
+	if err := s.LinkTasks(t.Context(), "me", a, b, "related"); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		from model.DisplayID
+		want string
+	}{{a, "AAA-2"}, {b, "AAA-1"}} {
+		got, err := s.ListRelated(t.Context(), c.from)
+		if err != nil || len(got) != 1 || got[0].DisplayID != c.want || got[0].Kind != "related" {
+			t.Errorf("ListRelated(%s) = %+v, %v", c.from, got, err)
+		}
+	}
+	for id, other := range map[string]string{"AAA-1": "AAA-2", "AAA-2": "AAA-1"} {
+		acts := activityRows(t, s, id)
+		last := acts[len(acts)-1]
+		if last.Field != "relation" || last.Actor != "me" || strVal(last.NewValue) != other || last.OldValue != nil {
+			t.Errorf("%s activity = %+v", id, last)
+		}
+	}
+	if n := countEvents(t, s, "relation.added"); n != 1 {
+		t.Errorf("relation.added events = %d, want 1", n)
+	}
+	d, _ := s.GetTask(t.Context(), a)
+	if len(d.Related) != 1 {
+		t.Errorf("GetTask related = %+v", d.Related)
+	}
+}
+
+func TestLinkTasksSelfRejected(t *testing.T) {
+	s := relSetup(t)
+	a := mustDisplayID(t, "AAA-1")
+	if err := s.LinkTasks(t.Context(), "me", a, a, "related"); !errors.Is(err, ErrInvalid) {
+		t.Errorf("err = %v, want ErrInvalid", err)
+	}
+}
+
+func TestLinkTasksKindRejected(t *testing.T) {
+	s := relSetup(t)
+	err := s.LinkTasks(t.Context(), "me", mustDisplayID(t, "AAA-1"), mustDisplayID(t, "AAA-2"), "blocks")
+	if !errors.Is(err, ErrInvalid) {
+		t.Errorf("err = %v, want ErrInvalid", err)
+	}
+}
+
+func TestLinkTasksDuplicateNoop(t *testing.T) {
+	s := relSetup(t)
+	a, b := mustDisplayID(t, "AAA-1"), mustDisplayID(t, "AAA-2")
+	for _, pair := range [][2]model.DisplayID{{a, b}, {a, b}, {b, a}} {
+		if err := s.LinkTasks(t.Context(), "me", pair[0], pair[1], "related"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, _ := s.ListRelated(t.Context(), a); len(got) != 1 {
+		t.Errorf("related = %+v, want 1", got)
+	}
+	if n := countEvents(t, s, "relation.added"); n != 1 {
+		t.Errorf("relation.added events = %d, want 1", n)
+	}
+	if n := len(activityRows(t, s, "AAA-1")); n != 2 { // created + relation
+		t.Errorf("activity rows = %d, want 2", n)
+	}
+}
+
+func TestLinkTasksAcrossProjects(t *testing.T) {
+	s := relSetup(t)
+	a, b := mustDisplayID(t, "AAA-1"), mustDisplayID(t, "BBB-1")
+	if err := s.LinkTasks(t.Context(), "me", a, b, "related"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.LinkTasks(t.Context(), "me", a, mustDisplayID(t, "AAA-2"), "related"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.ListRelated(t.Context(), a)
+	if err != nil || len(got) != 2 || got[0].DisplayID != "AAA-2" || got[1].DisplayID != "BBB-1" || got[1].Title != "other" {
+		t.Errorf("ListRelated = %+v, %v", got, err)
+	}
+	if got, _ := s.ListRelated(t.Context(), b); len(got) != 1 || got[0].DisplayID != "AAA-1" {
+		t.Errorf("reverse = %+v", got)
+	}
+}
+
+func TestUnlinkMissingNotFound(t *testing.T) {
+	s := relSetup(t)
+	err := s.UnlinkTasks(t.Context(), "me", mustDisplayID(t, "AAA-1"), mustDisplayID(t, "AAA-2"), "related")
+	if !errors.Is(err, ErrNotFound) {
+		t.Errorf("err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestUnlinkTasksRecordsActivityAndEvent(t *testing.T) {
+	s := relSetup(t)
+	a, b := mustDisplayID(t, "AAA-1"), mustDisplayID(t, "BBB-1")
+	if err := s.LinkTasks(t.Context(), "me", a, b, "related"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UnlinkTasks(t.Context(), "you", b, a, "related"); err != nil {
+		t.Fatal(err)
+	}
+	for id, other := range map[string]string{"AAA-1": "BBB-1", "BBB-1": "AAA-1"} {
+		acts := activityRows(t, s, id)
+		last := acts[len(acts)-1]
+		if last.Field != "relation" || last.Actor != "you" || strVal(last.OldValue) != other || last.NewValue != nil {
+			t.Errorf("%s activity = %+v", id, last)
+		}
+		if r, _ := s.ListRelated(t.Context(), mustDisplayID(t, id)); len(r) != 0 {
+			t.Errorf("%s still related: %+v", id, r)
+		}
+	}
+	if n := countEvents(t, s, "relation.removed"); n != 1 {
+		t.Errorf("relation.removed events = %d, want 1", n)
+	}
+}

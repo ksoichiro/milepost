@@ -309,10 +309,10 @@ func (s *Store) GetTask(ctx context.Context, id model.DisplayID) (*model.TaskDet
 		if err := loadChildren(tx, d); err != nil {
 			return err
 		}
-		if err := loadRelated(tx, d); err != nil {
+		if d.Related, err = loadRelated(tx, t.ID); err != nil {
 			return err
 		}
-		if err := loadComments(tx, d); err != nil {
+		if d.Comments, err = loadComments(tx, t.ID); err != nil {
 			return err
 		}
 		if err := loadActivity(tx, d); err != nil {
@@ -339,59 +339,6 @@ func loadChildren(tx *sql.Tx, d *model.TaskDetail) error {
 			return err
 		}
 		d.Children = append(d.Children, *c)
-	}
-	return rows.Err()
-}
-
-func loadRelated(tx *sql.Tx, d *model.TaskDetail) error {
-	rows, err := tx.Query(
-		`SELECT o.id, r.kind FROM relations r
-		 JOIN tasks o ON o.id = CASE WHEN r.task_a_id = ?1 THEN r.task_b_id ELSE r.task_a_id END
-		 WHERE r.task_a_id = ?1 OR r.task_b_id = ?1
-		 ORDER BY r.created_at, o.id`, d.ID)
-	if err != nil {
-		return err
-	}
-	type rel struct{ id, kind string }
-	var rels []rel
-	for rows.Next() {
-		var r rel
-		if err := rows.Scan(&r.id, &r.kind); err != nil {
-			_ = rows.Close()
-			return err
-		}
-		rels = append(rels, r)
-	}
-	if err := rows.Close(); err != nil {
-		return err
-	}
-	for _, r := range rels {
-		o, err := taskByID(tx, r.id)
-		if err != nil {
-			return err
-		}
-		d.Related = append(d.Related, model.RelatedTask{DisplayID: o.DisplayID, Title: o.Title, Kind: r.kind})
-	}
-	return nil
-}
-
-func loadComments(tx *sql.Tx, d *model.TaskDetail) error {
-	rows, err := tx.Query(
-		`SELECT id, task_id, body, actor, created_at, updated_at FROM comments WHERE task_id = ? ORDER BY created_at, id`, d.ID)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		var c model.Comment
-		var created, updated string
-		if err := rows.Scan(&c.ID, &c.TaskID, &c.Body, &c.Actor, &created, &updated); err != nil {
-			return err
-		}
-		if c.CreatedAt, c.UpdatedAt, err = parseTimes(created, updated); err != nil {
-			return err
-		}
-		d.Comments = append(d.Comments, c)
 	}
 	return rows.Err()
 }

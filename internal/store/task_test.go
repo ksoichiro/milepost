@@ -452,3 +452,19 @@ func TestGetTaskDetailIncludesParentAndChildren(t *testing.T) {
 		t.Errorf("missing err = %v, want ErrNotFound", err)
 	}
 }
+
+func TestDeleteTaskRemovesComments(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	task := mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	if _, err := s.AddComment(t.Context(), "a", mustDisplayID(t, "MOD-1"), model.CreateCommentInput{Body: "note"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteTask(t.Context(), "tester", mustDisplayID(t, "MOD-1")); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := s.DB().QueryRow(`SELECT COUNT(*) FROM comments WHERE task_id = ?`, task.ID).Scan(&n); err != nil || n != 0 {
+		t.Errorf("comment rows = %d, err %v; want 0", n, err)
+	}
+}
