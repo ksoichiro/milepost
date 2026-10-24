@@ -16,12 +16,18 @@ var dist embed.FS
 // absent (only .gitkeep present), so the server can fall back to its plain
 // text root.
 func FS() (fs.FS, bool) {
-	sub, err := fs.Sub(dist, "dist")
+	return sub(dist)
+}
+
+// sub takes the filesystem as a parameter so tests can cover both cases
+// without depending on whether the embedded dist holds a build.
+func sub(root fs.FS) (fs.FS, bool) {
+	d, err := fs.Sub(root, "dist")
 	if err != nil {
 		return nil, false
 	}
-	if _, err := fs.Stat(sub, "index.html"); err != nil {
+	if _, err := fs.Stat(d, "index.html"); err != nil {
 		return nil, false
 	}
-	return sub, true
+	return d, true
 }
