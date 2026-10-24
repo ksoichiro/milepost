@@ -49,6 +49,14 @@ func notFoundHandler(static fs.FS) http.HandlerFunc {
 			files.ServeHTTP(w, r)
 			return
 		}
+		// A missing file (an old build's hashed chunk, say) gets a real 404.
+		// index.html with a 200 would make the import fail to parse instead,
+		// and the page could not tell that a reload fixes it. App routes have
+		// no extension in their last segment.
+		if strings.HasPrefix(p, "/assets/") || path.Ext(path.Base(name)) != "" {
+			writeProblem(w, http.StatusNotFound, "Not Found", "no such file")
+			return
+		}
 		// Serving "/" gives the fallback the same no-cache header as index.html.
 		r2 := r.Clone(r.Context())
 		r2.URL.Path = "/"

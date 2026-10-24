@@ -92,3 +92,19 @@ func TestStaticNeverShadowsAPI404(t *testing.T) {
 		t.Fatalf("Content-Type = %q", got)
 	}
 }
+
+// A missing file must not be answered with index.html: a stale page of an
+// older build importing a hashed chunk would get HTML with a 200 and fail to
+// parse it, instead of a 404 it can recover from by reloading.
+func TestStaticMissingAssetIs404(t *testing.T) {
+	ts := staticServer(t)
+	for _, p := range []string{"/assets/app-old999.js", "/assets/nested/gone.css", "/icons/missing.png", "/favicon.ico"} {
+		resp, body := get(t, ts.URL+p)
+		if resp.StatusCode != http.StatusNotFound {
+			t.Fatalf("%s: status = %d body=%q", p, resp.StatusCode, body)
+		}
+		if got := resp.Header.Get("Content-Type"); got != "application/problem+json" {
+			t.Fatalf("%s: Content-Type = %q", p, got)
+		}
+	}
+}
