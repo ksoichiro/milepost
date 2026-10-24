@@ -1,0 +1,142 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+
+	"github.com/ksoichiro/fuda/internal/model"
+)
+
+const (
+	defaultSearchLimit = 50
+	maxSearchLimit     = 200
+)
+
+// upsertFTS recomputes the tasks_fts row of a task from its title, body and
+// comment bodies. It is done in application code, not triggers, because the
+// comments column aggregates several rows.
+func upsertFTS(tx *sql.Tx, taskID string) error {
+	if err := deleteFTS(tx, taskID); err != nil {
+		return err
+	}
+	_, err := tx.Exec(
+		`INSERT INTO tasks_fts (task_id, title, body, comments)
+		 SELECT t.id, t.title, t.body,
+		        COALESCE((SELECT group_concat(body, char(10))
+		                    FROM (SELECT body FROM comments WHERE task_id = t.id ORDER BY created_at, id)), '')
+		   FROM tasks t WHERE t.id = ?`, taskID)
+	if err != nil {
+		return fmt.Errorf("update search index: %w", err)
+	}
+	return nil
+}
+
+// deleteFTS removes the tasks_fts row of a task.
+func deleteFTS(tx *sql.Tx, taskID string) error {
+	if _, err := tx.Exec(`DELETE FROM tasks_fts WHERE task_id = ?`, taskID); err != nil {
+		return fmt.Errorf("delete search index row: %w", err)
+	}
+	return nil
+}
+
+// snippetScanner appends the snippet column to the columns scanTask reads.
+type snippetScanner struct {
+	rows    *sql.Rows
+	snippet string
+}
+
+func (s *snippetScanner) Scan(dest ...any) error {
+	return s.rows.Scan(append(dest, &s.snippet)...)
+}
+
+// SearchTasks parses q with the filter language and returns exact display-ID
+// matches first, then full-text matches ordered by bm25. Finished tasks are
+// included unless the query filters them out.
+func (s *Store) SearchTasks(ctx context.Context, q string, limit int) ([]model.SearchHit, error) {
+	switch {
+	case limit < 0:
+		return nil, fmt.Errorf("%w: limit must not be negative", ErrInvalid)
+	case limit == 0:
+		limit = defaultSearchLimit
+	case limit > maxSearchLimit:
+		limit = maxSearchLimit
+	}
+	f, err := parseFilter(q)
+	if err != nil {
+		return nil, err
+	}
+	where, args := buildWhere(f, false, false)
+	hits := []model.SearchHit{}
+	err = s.readTx(ctx, func(tx *sql.Tx) error {
+		seen := map[string]bool{}
+		if len(f.IDs) > 0 {
+			idWhere, idArgs := buildWhere(f, true, false)
+			rows, err := tx.Query(taskSelect+` WHERE `+idWhere+` ORDER BY p.prefix, t.number LIMIT ?`, append(idArgs, limit)...)
+			if err != nil {
+				return fmt.Errorf("search by id: %w", err)
+			}
+			defer func() { _ = rows.Close() }()
+			for rows.Next() {
+				t, err := scanTask(rows)
+				if err != nil {
+					return err
+				}
+				seen[t.ID] = true
+				hits = append(hits, model.SearchHit{Task: *t})
+			}
+			if err := rows.Err(); err != nil {
+				return err
+			}
+		}
+		if f.Text == "" {
+			if len(f.IDs) == 0 {
+				return searchByFilterOnly(tx, where, args, limit, &hits)
+			}
+			return nil
+		}
+		rows, err := tx.Query(
+			`SELECT `+taskCols+`, snippet(tasks_fts, -1, '[', ']', '…', 12)`+taskFrom+
+				` JOIN tasks_fts ON tasks_fts.task_id = t.id
+				 WHERE tasks_fts MATCH ? AND `+where+`
+				 ORDER BY bm25(tasks_fts), t.id LIMIT ?`,
+			append(append([]any{ftsMatch(f.Text)}, args...), limit+len(seen))...)
+		if err != nil {
+			return fmt.Errorf("search: %w", err)
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() && len(hits) < limit {
+			sc := &snippetScanner{rows: rows}
+			t, err := scanTask(sc)
+			if err != nil {
+				return err
+			}
+			if seen[t.ID] {
+				continue
+			}
+			hits = append(hits, model.SearchHit{Task: *t, Snippet: sc.snippet})
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return nil, err
+	}
+	return hits, nil
+}
+
+// searchByFilterOnly handles a query that has filters but neither text nor IDs.
+func searchByFilterOnly(tx *sql.Tx, where string, args []any, limit int, hits *[]model.SearchHit) error {
+	rows, err := tx.Query(taskSelect+` WHERE `+where+` ORDER BY t.rank, p.prefix, t.number LIMIT ?`, append(args, limit)...)
+	if err != nil {
+		return fmt.Errorf("search: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		t, err := scanTask(rows)
+		if err != nil {
+			return err
+		}
+		*hits = append(*hits, model.SearchHit{Task: *t})
+	}
+	return rows.Err()
+}

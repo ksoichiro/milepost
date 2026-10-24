@@ -1,0 +1,352 @@
+package mcp
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/ksoichiro/fuda/internal/client"
+	"github.com/ksoichiro/fuda/internal/model"
+)
+
+// Guidance shared by the tool descriptions that agents read.
+const (
+	idNote    = "Task IDs look like MOD-42 (project prefix, dash, number). "
+	nameNote  = "`status`, `type` and `milestone` are names resolved within the task's project. "
+	queryNote = "In `query`, `status:` matches a status name while `category:` matches the fixed category " +
+		"(backlog, todo, in_progress, done, canceled). `open:true` hides done and canceled, `open:false` shows only " +
+		"those, and `open:all` shows both. `open:true` is the default, and any `status:`, `category:` or `open:` " +
+		"term disables it. "
+	finishNote = "When finishing work, record commit SHAs, branches or PR URLs as a comment on the task. " +
+		"Never write fuda IDs into the tracked repository (code, commits or docs). "
+)
+
+// result is what a tool handler produces: the API value and its Markdown rendering.
+type result struct {
+	data any
+	text string
+}
+
+// add registers a tool. Handler errors become tool errors (IsError), never transport errors.
+func add[In any](s *mcp.Server, c *client.Client, name, desc string, fn func(context.Context, *client.Client, In) (result, error)) {
+	mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
+			r, err := fn(ctx, c, in)
+			if err != nil {
+				return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: errorText(err)}}}, nil, nil
+			}
+			return &mcp.CallToolResult{StructuredContent: r.data, Content: []mcp.Content{&mcp.TextContent{Text: r.text}}}, nil, nil
+		})
+}
+
+func errorText(err error) string {
+	var ae *client.APIError
+	if errors.As(err, &ae) {
+		if ae.Detail != "" {
+			return fmt.Sprintf("%d: %s", ae.Status, ae.Detail)
+		}
+		return fmt.Sprintf("%d: %s", ae.Status, ae.Title)
+	}
+	return err.Error()
+}
+
+// opt returns a pointer to s, or nil when s is empty (field not set).
+func opt(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+type projectArg struct {
+	Project string `json:"project" jsonschema:"project prefix, e.g. MOD"`
+}
+
+type idArg struct {
+	ID string `json:"id" jsonschema:"task ID such as MOD-42"`
+}
+
+type listTasksIn struct {
+	Query  string `json:"query,omitempty" jsonschema:"search query, e.g. 'project:MOD category:in_progress'"`
+	Sort   string `json:"sort,omitempty" jsonschema:"sort key"`
+	Limit  int    `json:"limit,omitempty" jsonschema:"page size"`
+	Cursor string `json:"cursor,omitempty" jsonschema:"next_cursor from the previous page"`
+}
+
+type searchIn struct {
+	Query string `json:"query" jsonschema:"full-text search text"`
+	Limit int    `json:"limit,omitempty" jsonschema:"maximum hits"`
+}
+
+type createTaskIn struct {
+	Project   string `json:"project" jsonschema:"project prefix, e.g. MOD"`
+	Title     string `json:"title"`
+	Body      string `json:"body,omitempty" jsonschema:"Markdown description"`
+	Type      string `json:"type,omitempty" jsonschema:"task type name"`
+	Status    string `json:"status,omitempty" jsonschema:"status name"`
+	Priority  string `json:"priority,omitempty" jsonschema:"P0 (highest) to P3"`
+	Parent    string `json:"parent,omitempty" jsonschema:"parent task ID"`
+	Milestone string `json:"milestone,omitempty" jsonschema:"milestone name"`
+	Position  string `json:"position,omitempty" jsonschema:"top or bottom (default)"`
+}
+
+type updateTaskIn struct {
+	ID                string `json:"id" jsonschema:"task ID such as MOD-42"`
+	Title             string `json:"title,omitempty"`
+	Body              string `json:"body,omitempty"`
+	Type              string `json:"type,omitempty"`
+	Status            string `json:"status,omitempty"`
+	Priority          string `json:"priority,omitempty"`
+	Parent            string `json:"parent,omitempty"`
+	Milestone         string `json:"milestone,omitempty"`
+	ClearBody         bool   `json:"clear_body,omitempty"`
+	ClearPriority     bool   `json:"clear_priority,omitempty"`
+	ClearParent       bool   `json:"clear_parent,omitempty"`
+	ClearMilestone    bool   `json:"clear_milestone,omitempty"`
+	ExpectedUpdatedAt string `json:"expected_updated_at,omitempty" jsonschema:"RFC 3339 updated_at the caller last saw, to reject stale edits"`
+}
+
+type moveIn struct {
+	ID       string `json:"id" jsonschema:"task ID such as MOD-42"`
+	After    string `json:"after,omitempty" jsonschema:"place after this task ID"`
+	Before   string `json:"before,omitempty" jsonschema:"place before this task ID"`
+	Position string `json:"position,omitempty" jsonschema:"top or bottom"`
+}
+
+type commentIn struct {
+	ID   string `json:"id" jsonschema:"task ID such as MOD-42"`
+	Body string `json:"body" jsonschema:"Markdown comment"`
+}
+
+type linkIn struct {
+	A string `json:"a" jsonschema:"first task ID"`
+	B string `json:"b" jsonschema:"second task ID"`
+}
+
+type createMilestoneIn struct {
+	Project     string `json:"project" jsonschema:"project prefix, e.g. MOD"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	TargetDate  string `json:"target_date,omitempty" jsonschema:"YYYY-MM-DD"`
+}
+
+type updateMilestoneIn struct {
+	ID          string `json:"id" jsonschema:"milestone ID from list_milestones"`
+	Name        string `json:"name,omitempty"`
+	Description string `json:"description,omitempty"`
+	TargetDate  string `json:"target_date,omitempty" jsonschema:"YYYY-MM-DD"`
+	Completed   *bool  `json:"completed,omitempty" jsonschema:"true marks the milestone complete, false reopens it"`
+}
+
+type none struct{}
+
+func registerTools(s *mcp.Server, c *client.Client) {
+	add(s, c, "list_projects", "List all projects with their prefixes. "+idNote,
+		func(ctx context.Context, c *client.Client, _ none) (result, error) {
+			ps, err := c.ListProjects(ctx, false)
+			if err != nil {
+				return result{}, err
+			}
+			var b strings.Builder
+			for _, p := range ps {
+				fmt.Fprintf(&b, "- %s: %s\n", p.Prefix, p.Name)
+			}
+			return result{items(ps), orNone(b.String())}, nil
+		})
+
+	add(s, c, "list_tasks", "List tasks matching a query, paginated by cursor. "+idNote+queryNote,
+		func(ctx context.Context, c *client.Client, in listTasksIn) (result, error) {
+			p, err := c.ListTasks(ctx, model.ListOptions{Query: in.Query, Sort: in.Sort, Cursor: in.Cursor, Limit: in.Limit})
+			if err != nil {
+				return result{}, err
+			}
+			text := taskLines(p.Items)
+			if p.NextCursor != "" {
+				text += fmt.Sprintf("\nMore results: pass cursor %q.\n", p.NextCursor)
+			}
+			return result{p, text}, nil
+		})
+
+	add(s, c, "search_tasks", "Full-text search over task titles, bodies and comments. "+idNote,
+		func(ctx context.Context, c *client.Client, in searchIn) (result, error) {
+			hits, err := c.Search(ctx, in.Query, in.Limit)
+			if err != nil {
+				return result{}, err
+			}
+			var b strings.Builder
+			for _, h := range hits {
+				fmt.Fprintf(&b, "- %s\n", taskLine(h.Task))
+				if h.Snippet != "" {
+					fmt.Fprintf(&b, "  %s\n", strings.ReplaceAll(h.Snippet, "\n", " "))
+				}
+			}
+			return result{map[string]any{"hits": hits}, orNone(b.String())}, nil
+		})
+
+	add(s, c, "get_task", "Get one task with its fields, body, children, related tasks, comments and activity. "+idNote,
+		func(ctx context.Context, c *client.Client, in idArg) (result, error) {
+			d, err := c.GetTask(ctx, in.ID)
+			if err != nil {
+				return result{}, err
+			}
+			return result{d, renderTask(d)}, nil
+		})
+
+	add(s, c, "create_task", "Create a task in a project. "+idNote+nameNote+finishNote,
+		func(ctx context.Context, c *client.Client, in createTaskIn) (result, error) {
+			t, err := c.CreateTask(ctx, in.Project, model.CreateTaskInput{
+				Title: in.Title, Body: opt(in.Body), Type: opt(in.Type), Status: opt(in.Status),
+				Priority: opt(in.Priority), Parent: opt(in.Parent), Milestone: opt(in.Milestone), Position: in.Position,
+			})
+			if err != nil {
+				return result{}, err
+			}
+			return result{t, "Created " + taskLine(*t)}, nil
+		})
+
+	add(s, c, "update_task", "Update fields of a task; omitted fields are unchanged and the clear_* flags unset a field. "+
+		idNote+nameNote+finishNote,
+		func(ctx context.Context, c *client.Client, in updateTaskIn) (result, error) {
+			u := model.UpdateTaskInput{
+				Title: opt(in.Title), Body: opt(in.Body), Type: opt(in.Type), Status: opt(in.Status),
+				Priority: opt(in.Priority), Parent: opt(in.Parent), Milestone: opt(in.Milestone),
+				ClearBody: in.ClearBody, ClearPriority: in.ClearPriority,
+				ClearParent: in.ClearParent, ClearMilestone: in.ClearMilestone,
+			}
+			if in.ExpectedUpdatedAt != "" {
+				ts, err := time.Parse(time.RFC3339Nano, in.ExpectedUpdatedAt)
+				if err != nil {
+					return result{}, fmt.Errorf("expected_updated_at: %w", err)
+				}
+				u.ExpectedUpdatedAt = &ts
+			}
+			t, err := c.UpdateTask(ctx, in.ID, u)
+			if err != nil {
+				return result{}, err
+			}
+			return result{t, "Updated " + taskLine(*t)}, nil
+		})
+
+	add(s, c, "move_task", "Reorder a task: place it after or before another task, or at the top or bottom. "+idNote,
+		func(ctx context.Context, c *client.Client, in moveIn) (result, error) {
+			t, err := c.MoveTask(ctx, in.ID, model.MoveInput{After: opt(in.After), Before: opt(in.Before), Position: opt(in.Position)})
+			if err != nil {
+				return result{}, err
+			}
+			return result{t, "Moved " + taskLine(*t)}, nil
+		})
+
+	add(s, c, "delete_task", "Permanently delete a task. "+idNote,
+		func(ctx context.Context, c *client.Client, in idArg) (result, error) {
+			if err := c.DeleteTask(ctx, in.ID); err != nil {
+				return result{}, err
+			}
+			return result{map[string]any{"deleted": in.ID}, "Deleted " + in.ID}, nil
+		})
+
+	add(s, c, "add_comment", "Add a Markdown comment to a task. "+idNote+finishNote,
+		func(ctx context.Context, c *client.Client, in commentIn) (result, error) {
+			cm, err := c.AddComment(ctx, in.ID, model.CreateCommentInput{Body: in.Body})
+			if err != nil {
+				return result{}, err
+			}
+			return result{cm, fmt.Sprintf("Commented on %s as %s", in.ID, cm.Actor)}, nil
+		})
+
+	add(s, c, "link_tasks", "Link two tasks as related. "+idNote,
+		func(ctx context.Context, c *client.Client, in linkIn) (result, error) {
+			if err := c.LinkTasks(ctx, in.A, in.B, ""); err != nil {
+				return result{}, err
+			}
+			return result{map[string]any{"a": in.A, "b": in.B, "linked": true}, fmt.Sprintf("Linked %s and %s", in.A, in.B)}, nil
+		})
+
+	add(s, c, "unlink_tasks", "Remove the related link between two tasks. "+idNote,
+		func(ctx context.Context, c *client.Client, in linkIn) (result, error) {
+			if err := c.UnlinkTasks(ctx, in.A, in.B, ""); err != nil {
+				return result{}, err
+			}
+			return result{map[string]any{"a": in.A, "b": in.B, "linked": false}, fmt.Sprintf("Unlinked %s and %s", in.A, in.B)}, nil
+		})
+
+	add(s, c, "list_milestones", "List a project's milestones (names are used in task `milestone` fields).",
+		func(ctx context.Context, c *client.Client, in projectArg) (result, error) {
+			ms, err := c.ListMilestones(ctx, in.Project)
+			if err != nil {
+				return result{}, err
+			}
+			var b strings.Builder
+			for _, m := range ms {
+				fmt.Fprintf(&b, "- %s (id %s)%s\n", m.Name, m.ID, milestoneSuffix(m))
+			}
+			return result{items(ms), orNone(b.String())}, nil
+		})
+
+	add(s, c, "create_milestone", "Create a milestone in a project.",
+		func(ctx context.Context, c *client.Client, in createMilestoneIn) (result, error) {
+			m, err := c.CreateMilestone(ctx, in.Project, model.CreateMilestoneInput{
+				Name: in.Name, Description: in.Description, TargetDate: opt(in.TargetDate),
+			})
+			if err != nil {
+				return result{}, err
+			}
+			return result{m, fmt.Sprintf("Created milestone %s (id %s)", m.Name, m.ID)}, nil
+		})
+
+	add(s, c, "update_milestone", "Update a milestone, or mark it completed.",
+		func(ctx context.Context, c *client.Client, in updateMilestoneIn) (result, error) {
+			m, err := c.UpdateMilestone(ctx, in.ID, model.UpdateMilestoneInput{
+				Name: opt(in.Name), Description: opt(in.Description), TargetDate: opt(in.TargetDate), Completed: in.Completed,
+			})
+			if err != nil {
+				return result{}, err
+			}
+			return result{m, fmt.Sprintf("Updated milestone %s%s", m.Name, milestoneSuffix(*m))}, nil
+		})
+
+	add(s, c, "list_statuses", "List a project's workflow statuses with their fixed categories "+
+		"(backlog, todo, in_progress, done, canceled). Task `status` fields take the status name.",
+		func(ctx context.Context, c *client.Client, in projectArg) (result, error) {
+			ss, err := c.ListStatuses(ctx, in.Project)
+			if err != nil {
+				return result{}, err
+			}
+			var b strings.Builder
+			for _, st := range ss {
+				fmt.Fprintf(&b, "- %s (%s)\n", st.Name, st.Category)
+			}
+			return result{items(ss), orNone(b.String())}, nil
+		})
+
+	add(s, c, "list_task_types", "List a project's task types. Task `type` fields take the type name.",
+		func(ctx context.Context, c *client.Client, in projectArg) (result, error) {
+			ts, err := c.ListTaskTypes(ctx, in.Project)
+			if err != nil {
+				return result{}, err
+			}
+			var b strings.Builder
+			for _, t := range ts {
+				fmt.Fprintf(&b, "- %s\n", t.Name)
+			}
+			return result{items(ts), orNone(b.String())}, nil
+		})
+}
+
+// items wraps a list so structured content is a JSON object, as MCP requires.
+func items[T any](v []T) map[string]any {
+	if v == nil {
+		v = []T{}
+	}
+	return map[string]any{"items": v}
+}
+
+func orNone(s string) string {
+	if s == "" {
+		return "(none)\n"
+	}
+	return s
+}

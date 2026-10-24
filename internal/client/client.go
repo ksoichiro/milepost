@@ -1,0 +1,428 @@
+// Package client is the typed HTTP client used by the CLI, MCP bridge and server tests.
+package client
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"github.com/ksoichiro/fuda/internal/model"
+)
+
+// APIError is a non-2xx response decoded from RFC 9457 problem details.
+type APIError struct {
+	Status int
+	Title  string
+	Detail string
+}
+
+func (e *APIError) Error() string {
+	if e.Detail != "" {
+		return fmt.Sprintf("%d %s: %s", e.Status, e.Title, e.Detail)
+	}
+	return fmt.Sprintf("%d %s", e.Status, e.Title)
+}
+
+// HealthInfo is the body of GET /api/v1/health.
+type HealthInfo struct {
+	Status  string `json:"status"`
+	Version string `json:"version"`
+}
+
+// Client talks to a fuda server.
+type Client struct {
+	base  string
+	actor string
+	token string
+	http  *http.Client
+}
+
+// New returns a client for the server at baseURL. Empty actor or token omit the header.
+func New(baseURL, actor, token string) *Client {
+	return &Client{base: strings.TrimRight(baseURL, "/"), actor: actor, token: token, http: &http.Client{}}
+}
+
+// NewInProcess returns a client that serves requests through h without a network.
+func NewInProcess(h http.Handler, actor string) *Client {
+	c := New("http://fuda.invalid", actor, "")
+	c.http = &http.Client{Transport: handlerTransport{h}}
+	return c
+}
+
+type handlerTransport struct{ h http.Handler }
+
+func (t handlerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	rec := httptest.NewRecorder()
+	t.h.ServeHTTP(rec, req)
+	return rec.Result(), nil
+}
+
+// do performs one request. in (if non-nil) is sent as JSON; out (if non-nil)
+// receives the decoded JSON response.
+func (c *Client) do(ctx context.Context, method, path string, query url.Values, in, out any) error {
+	var body io.Reader
+	if in != nil {
+		b, err := json.Marshal(in)
+		if err != nil {
+			return fmt.Errorf("encode request: %w", err)
+		}
+		body = bytes.NewReader(b)
+	}
+	u := c.base + path
+	if len(query) > 0 {
+		u += "?" + query.Encode()
+	}
+	req, err := http.NewRequestWithContext(ctx, method, u, body)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Accept", "application/json")
+	if in != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if c.actor != "" {
+		req.Header.Set("X-Fuda-Actor", c.actor)
+	}
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		return decodeError(resp)
+	}
+	if out == nil || resp.StatusCode == http.StatusNoContent {
+		return nil
+	}
+	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+		return fmt.Errorf("decode response: %w", err)
+	}
+	return nil
+}
+
+func decodeError(resp *http.Response) error {
+	ae := &APIError{Status: resp.StatusCode}
+	var p struct {
+		Title  string `json:"title"`
+		Detail string `json:"detail"`
+	}
+	if b, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20)); err == nil && json.Unmarshal(b, &p) == nil {
+		ae.Title, ae.Detail = p.Title, p.Detail
+	}
+	if ae.Title == "" {
+		ae.Title = http.StatusText(resp.StatusCode)
+	}
+	return ae
+}
+
+// Health returns the server status and version.
+func (c *Client) Health(ctx context.Context) (*HealthInfo, error) {
+	var out HealthInfo
+	if err := c.do(ctx, http.MethodGet, "/api/v1/health", nil, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// --- projects ---
+
+func (c *Client) ListProjects(ctx context.Context, includeArchived bool) ([]model.Project, error) {
+	q := url.Values{}
+	if includeArchived {
+		q.Set("include_archived", "true")
+	}
+	var out []model.Project
+	if err := c.do(ctx, http.MethodGet, "/api/v1/projects", q, nil, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *Client) CreateProject(ctx context.Context, in model.CreateProjectInput) (*model.Project, error) {
+	var out model.Project
+	if err := c.do(ctx, http.MethodPost, "/api/v1/projects", nil, in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *Client) GetProject(ctx context.Context, prefix string) (*model.Project, error) {
+	var out model.Project
+	if err := c.do(ctx, http.MethodGet, "/api/v1/projects/"+url.PathEscape(prefix), nil, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *Client) UpdateProject(ctx context.Context, prefix string, in model.UpdateProjectInput) (*model.Project, error) {
+	var out model.Project
+	if err := c.do(ctx, http.MethodPatch, "/api/v1/projects/"+url.PathEscape(prefix), nil, in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// --- task types ---
+
+func (c *Client) ListTaskTypes(ctx context.Context, prefix string) ([]model.TaskType, error) {
+	var out []model.TaskType
+	if err := c.do(ctx, http.MethodGet, "/api/v1/projects/"+url.PathEscape(prefix)+"/task-types", nil, nil, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *Client) CreateTaskType(ctx context.Context, prefix string, in model.CreateTypeInput) (*model.TaskType, error) {
+	var out model.TaskType
+	if err := c.do(ctx, http.MethodPost, "/api/v1/projects/"+url.PathEscape(prefix)+"/task-types", nil, in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *Client) UpdateTaskType(ctx context.Context, id string, in model.UpdateTypeInput) (*model.TaskType, error) {
+	var out model.TaskType
+	if err := c.do(ctx, http.MethodPatch, "/api/v1/task-types/"+url.PathEscape(id), nil, in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DeleteTaskType deletes a type; replaceWith (optional) is the type tasks move to.
+func (c *Client) DeleteTaskType(ctx context.Context, id, replaceWith string) error {
+	return c.do(ctx, http.MethodDelete, "/api/v1/task-types/"+url.PathEscape(id), replaceQuery(replaceWith), nil, nil)
+}
+
+// --- statuses ---
+
+func (c *Client) ListStatuses(ctx context.Context, prefix string) ([]model.Status, error) {
+	var out []model.Status
+	if err := c.do(ctx, http.MethodGet, "/api/v1/projects/"+url.PathEscape(prefix)+"/statuses", nil, nil, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *Client) CreateStatus(ctx context.Context, prefix string, in model.CreateStatusInput) (*model.Status, error) {
+	var out model.Status
+	if err := c.do(ctx, http.MethodPost, "/api/v1/projects/"+url.PathEscape(prefix)+"/statuses", nil, in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *Client) UpdateStatus(ctx context.Context, id string, in model.UpdateStatusInput) (*model.Status, error) {
+	var out model.Status
+	if err := c.do(ctx, http.MethodPatch, "/api/v1/statuses/"+url.PathEscape(id), nil, in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DeleteStatus deletes a status; replaceWith (optional) is the status tasks move to.
+func (c *Client) DeleteStatus(ctx context.Context, id, replaceWith string) error {
+	return c.do(ctx, http.MethodDelete, "/api/v1/statuses/"+url.PathEscape(id), replaceQuery(replaceWith), nil, nil)
+}
+
+func replaceQuery(replaceWith string) url.Values {
+	if replaceWith == "" {
+		return nil
+	}
+	return url.Values{"replace_with": {replaceWith}}
+}
+
+// --- tasks ---
+
+func (c *Client) CreateTask(ctx context.Context, prefix string, in model.CreateTaskInput) (*model.Task, error) {
+	var out model.Task
+	if err := c.do(ctx, http.MethodPost, "/api/v1/projects/"+url.PathEscape(prefix)+"/tasks", nil, in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *Client) GetTask(ctx context.Context, id string) (*model.TaskDetail, error) {
+	var out model.TaskDetail
+	if err := c.do(ctx, http.MethodGet, "/api/v1/tasks/"+url.PathEscape(id), nil, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *Client) UpdateTask(ctx context.Context, id string, in model.UpdateTaskInput) (*model.Task, error) {
+	var out model.Task
+	if err := c.do(ctx, http.MethodPatch, "/api/v1/tasks/"+url.PathEscape(id), nil, in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *Client) DeleteTask(ctx context.Context, id string) error {
+	return c.do(ctx, http.MethodDelete, "/api/v1/tasks/"+url.PathEscape(id), nil, nil, nil)
+}
+
+func (c *Client) MoveTask(ctx context.Context, id string, in model.MoveInput) (*model.Task, error) {
+	var out model.Task
+	if err := c.do(ctx, http.MethodPost, "/api/v1/tasks/"+url.PathEscape(id)+"/move", nil, in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// --- comments ---
+
+func (c *Client) ListComments(ctx context.Context, id string) ([]model.Comment, error) {
+	var out []model.Comment
+	if err := c.do(ctx, http.MethodGet, "/api/v1/tasks/"+url.PathEscape(id)+"/comments", nil, nil, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *Client) AddComment(ctx context.Context, id string, in model.CreateCommentInput) (*model.Comment, error) {
+	var out model.Comment
+	if err := c.do(ctx, http.MethodPost, "/api/v1/tasks/"+url.PathEscape(id)+"/comments", nil, in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *Client) UpdateComment(ctx context.Context, commentID, body string) (*model.Comment, error) {
+	var out model.Comment
+	in := model.UpdateCommentInput{Body: body}
+	if err := c.do(ctx, http.MethodPatch, "/api/v1/comments/"+url.PathEscape(commentID), nil, in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *Client) DeleteComment(ctx context.Context, commentID string) error {
+	return c.do(ctx, http.MethodDelete, "/api/v1/comments/"+url.PathEscape(commentID), nil, nil, nil)
+}
+
+// --- relations ---
+
+// LinkTasks links a and b; an empty kind means "related".
+func (c *Client) LinkTasks(ctx context.Context, a, b, kind string) error {
+	in := model.RelationInput{Other: b, Kind: kind}
+	return c.do(ctx, http.MethodPost, "/api/v1/tasks/"+url.PathEscape(a)+"/relations", nil, in, nil)
+}
+
+// UnlinkTasks removes the link between a and b; an empty kind means "related".
+func (c *Client) UnlinkTasks(ctx context.Context, a, b, kind string) error {
+	var q url.Values
+	if kind != "" {
+		q = url.Values{"kind": {kind}}
+	}
+	return c.do(ctx, http.MethodDelete, "/api/v1/tasks/"+url.PathEscape(a)+"/relations/"+url.PathEscape(b), q, nil, nil)
+}
+
+// --- milestones ---
+
+func (c *Client) ListMilestones(ctx context.Context, prefix string) ([]model.Milestone, error) {
+	var out []model.Milestone
+	if err := c.do(ctx, http.MethodGet, "/api/v1/projects/"+url.PathEscape(prefix)+"/milestones", nil, nil, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *Client) CreateMilestone(ctx context.Context, prefix string, in model.CreateMilestoneInput) (*model.Milestone, error) {
+	var out model.Milestone
+	if err := c.do(ctx, http.MethodPost, "/api/v1/projects/"+url.PathEscape(prefix)+"/milestones", nil, in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *Client) UpdateMilestone(ctx context.Context, id string, in model.UpdateMilestoneInput) (*model.Milestone, error) {
+	var out model.Milestone
+	if err := c.do(ctx, http.MethodPatch, "/api/v1/milestones/"+url.PathEscape(id), nil, in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *Client) DeleteMilestone(ctx context.Context, id string) error {
+	return c.do(ctx, http.MethodDelete, "/api/v1/milestones/"+url.PathEscape(id), nil, nil, nil)
+}
+
+func (c *Client) MoveMilestone(ctx context.Context, id string, in model.MoveInput) (*model.Milestone, error) {
+	var out model.Milestone
+	if err := c.do(ctx, http.MethodPost, "/api/v1/milestones/"+url.PathEscape(id)+"/move", nil, in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// --- list, search and data ---
+
+// ListTasks lists tasks; zero-valued options are omitted from the request.
+func (c *Client) ListTasks(ctx context.Context, opts model.ListOptions) (*model.Page[model.Task], error) {
+	q := url.Values{}
+	if opts.Query != "" {
+		q.Set("q", opts.Query)
+	}
+	if opts.Sort != "" {
+		q.Set("sort", opts.Sort)
+	}
+	if opts.Cursor != "" {
+		q.Set("cursor", opts.Cursor)
+	}
+	if opts.Limit != 0 {
+		q.Set("limit", strconv.Itoa(opts.Limit))
+	}
+	var out model.Page[model.Task]
+	if err := c.do(ctx, http.MethodGet, "/api/v1/tasks", q, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// Search runs a full-text search; a zero limit uses the server default.
+func (c *Client) Search(ctx context.Context, q string, limit int) ([]model.SearchHit, error) {
+	v := url.Values{"q": {q}}
+	if limit != 0 {
+		v.Set("limit", strconv.Itoa(limit))
+	}
+	var out model.SearchResponse
+	if err := c.do(ctx, http.MethodGet, "/api/v1/search", v, nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Hits, nil
+}
+
+// Export returns a snapshot of the whole database.
+func (c *Client) Export(ctx context.Context) (*model.Snapshot, error) {
+	var out model.Snapshot
+	if err := c.do(ctx, http.MethodGet, "/api/v1/data/export", nil, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// Import loads a snapshot into an empty database.
+func (c *Client) Import(ctx context.Context, s *model.Snapshot) error {
+	return c.do(ctx, http.MethodPost, "/api/v1/data/import", nil, s, nil)
+}
+
+// Backup asks the server to write a database copy and returns its path on the server.
+func (c *Client) Backup(ctx context.Context) (string, error) {
+	var out struct {
+		Path string `json:"path"`
+	}
+	if err := c.do(ctx, http.MethodPost, "/api/v1/data/backup", nil, nil, &out); err != nil {
+		return "", err
+	}
+	return out.Path, nil
+}

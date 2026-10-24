@@ -1,0 +1,406 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/fuda/internal/server"
+	"github.com/ksoichiro/fuda/internal/store"
+)
+
+func newTestServer(t *testing.T) *httptest.Server {
+	t.Helper()
+	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "fuda.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(server.New(st, server.Options{Version: "test", BackupDir: t.TempDir()}))
+	t.Cleanup(func() {
+		ts.Close()
+		_ = st.Close()
+	})
+	return ts
+}
+
+// runCLI runs the fuda command against srv and returns its stdout.
+func runCLI(t *testing.T, srv *httptest.Server, args ...string) (string, error) {
+	t.Helper()
+	out, _, err := runCLIErr(t, srv, args...)
+	return out, err
+}
+
+// runCLIErr is runCLI that also returns what was written to stderr.
+func runCLIErr(t *testing.T, srv *httptest.Server, args ...string) (stdout, stderr string, err error) {
+	t.Helper()
+	// Keep the developer's real config and environment out of the test.
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	for _, k := range []string{"FUDA_URL", "FUDA_ACTOR", "FUDA_TOKEN", "FUDA_LISTEN", "FUDA_DATA_DIR"} {
+		t.Setenv(k, "")
+	}
+	cmd := NewRootCmd()
+	var out, errOut bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&errOut)
+	full := append([]string{"--url", srv.URL, "--actor", "test"}, args...)
+	cmd.SetArgs(full)
+	err = execute(cmd)
+	return out.String(), errOut.String(), err
+}
+
+func mustRun(t *testing.T, srv *httptest.Server, args ...string) string {
+	t.Helper()
+	out, err := runCLI(t, srv, args...)
+	if err != nil {
+		t.Fatalf("fuda %v: %v", args, err)
+	}
+	return out
+}
+
+func TestProjectCreateAndList(t *testing.T) {
+	srv := newTestServer(t)
+	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
+	out := mustRun(t, srv, "project", "list")
+	if !strings.Contains(out, "PREFIX") || !strings.Contains(out, "MOD") || !strings.Contains(out, "Module") {
+		t.Errorf("list output = %q", out)
+	}
+	show := mustRun(t, srv, "project", "show", "MOD")
+	if !strings.Contains(show, "Module") || !strings.Contains(show, "Task types") || !strings.Contains(show, "Statuses") {
+		t.Errorf("show output = %q", show)
+	}
+	mustRun(t, srv, "project", "update", "MOD", "--archive")
+	if out := mustRun(t, srv, "project", "list"); strings.Contains(out, "Module") {
+		t.Errorf("archived project listed: %q", out)
+	}
+	if out := mustRun(t, srv, "project", "list", "--all"); !strings.Contains(out, "yes") {
+		t.Errorf("--all output = %q", out)
+	}
+}
+
+func TestTaskCreateShowUpdate(t *testing.T) {
+	srv := newTestServer(t)
+	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
+	out := mustRun(t, srv, "task", "create", "-p", "MOD", "日本語のタイトル", "--body", "hello body")
+	if !strings.Contains(out, "MOD-1") {
+		t.Fatalf("create output = %q", out)
+	}
+	mustRun(t, srv, "task", "update", "MOD-1", "--status", "Done", "--priority", "P1")
+	mustRun(t, srv, "task", "update", "MOD-1", "--priority", "P1") // idempotent
+	show := mustRun(t, srv, "task", "show", "MOD-1")
+	for _, want := range []string{"MOD-1  日本語のタイトル", "Done", "P1", "  hello body"} {
+		if !strings.Contains(show, want) {
+			t.Errorf("show missing %q in:\n%s", want, show)
+		}
+	}
+	if !strings.Contains(show, "test") {
+		t.Errorf("show should include the actor in activity:\n%s", show)
+	}
+	mustRun(t, srv, "task", "update", "MOD-1", "--no-priority")
+}
+
+func TestTaskListJSON(t *testing.T) {
+	srv := newTestServer(t)
+	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
+	mustRun(t, srv, "task", "create", "-p", "MOD", "one")
+	out := mustRun(t, srv, "--json", "task", "list", "-p", "MOD")
+	var page model.Page[model.Task]
+	if err := json.Unmarshal([]byte(out), &page); err != nil {
+		t.Fatalf("unmarshal %q: %v", out, err)
+	}
+	if len(page.Items) != 1 || page.Items[0].DisplayID != "MOD-1" {
+		t.Errorf("items = %+v", page.Items)
+	}
+	table := mustRun(t, srv, "task", "list", "-p", "MOD")
+	if !strings.Contains(table, "MOD-1") || !strings.Contains(table, "TITLE") {
+		t.Errorf("table = %q", table)
+	}
+}
+
+func TestTaskMoveTop(t *testing.T) {
+	srv := newTestServer(t)
+	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
+	mustRun(t, srv, "task", "create", "-p", "MOD", "one")
+	mustRun(t, srv, "task", "create", "-p", "MOD", "two")
+	mustRun(t, srv, "task", "move", "MOD-2", "--top")
+	var page model.Page[model.Task]
+	out := mustRun(t, srv, "--json", "task", "list", "-p", "MOD")
+	if err := json.Unmarshal([]byte(out), &page); err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Items) != 2 || page.Items[0].DisplayID != "MOD-2" {
+		t.Errorf("order = %+v", page.Items)
+	}
+	if _, err := runCLI(t, srv, "task", "move", "MOD-2"); err == nil {
+		t.Error("move without position should fail")
+	}
+}
+
+func TestServerStatus(t *testing.T) {
+	srv := newTestServer(t)
+	out := mustRun(t, srv, "server", "status")
+	if want := "ok test at " + srv.URL; strings.TrimSpace(out) != want {
+		t.Errorf("status = %q, want %q", out, want)
+	}
+}
+
+func TestServerStatusDown(t *testing.T) {
+	srv := newTestServer(t)
+	url := srv.URL
+	srv.Close()
+	_, stderr, err := runCLIErr(t, srv, "server", "status")
+	if err == nil || !strings.Contains(err.Error(), url) {
+		t.Fatalf("err = %v, want mention of %s", err, url)
+	}
+	if !strings.HasPrefix(stderr, "error: ") || !strings.Contains(stderr, url) {
+		t.Errorf("stderr = %q, want error: prefix and %s", stderr, url)
+	}
+}
+
+func TestTaskDeleteRequiresYes(t *testing.T) {
+	srv := newTestServer(t)
+	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
+	mustRun(t, srv, "task", "create", "-p", "MOD", "one")
+	_, err := runCLI(t, srv, "task", "delete", "MOD-1")
+	if err == nil || !strings.Contains(err.Error(), "refusing to delete without --yes") {
+		t.Fatalf("err = %v", err)
+	}
+	if out := mustRun(t, srv, "task", "list", "-p", "MOD"); !strings.Contains(out, "MOD-1") {
+		t.Errorf("task was deleted: %q", out)
+	}
+	mustRun(t, srv, "task", "delete", "MOD-1", "--yes")
+	if out := mustRun(t, srv, "task", "list", "-p", "MOD", "--all"); strings.Contains(out, "MOD-1") {
+		t.Errorf("task still listed: %q", out)
+	}
+}
+
+func TestTaskListStatusFlag(t *testing.T) {
+	srv := newTestServer(t)
+	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
+	mustRun(t, srv, "task", "create", "-p", "MOD", "open one")
+	mustRun(t, srv, "task", "create", "-p", "MOD", "finished one", "--status", "Done")
+	mustRun(t, srv, "task", "create", "-p", "MOD", "started one", "--status", "In Progress")
+	out := mustRun(t, srv, "task", "list", "-p", "MOD", "--status", "Done")
+	if !strings.Contains(out, "MOD-2") || strings.Contains(out, "MOD-1") || strings.Contains(out, "MOD-3") {
+		t.Errorf("--status Done output = %q", out)
+	}
+	out = mustRun(t, srv, "task", "list", "-p", "MOD", "--status", "In Progress")
+	if !strings.Contains(out, "MOD-3") || strings.Contains(out, "MOD-1") || strings.Contains(out, "MOD-2") {
+		t.Errorf("--status \"In Progress\" output = %q", out)
+	}
+	out = mustRun(t, srv, "task", "list", "-p", "MOD", "--category", "done")
+	if !strings.Contains(out, "MOD-2") || strings.Contains(out, "MOD-1") || strings.Contains(out, "MOD-3") {
+		t.Errorf("--category done output = %q", out)
+	}
+}
+
+func TestTaskListAllShowsOpenAndFinished(t *testing.T) {
+	srv := newTestServer(t)
+	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
+	mustRun(t, srv, "task", "create", "-p", "MOD", "open one")
+	mustRun(t, srv, "task", "create", "-p", "MOD", "finished one", "--status", "Done")
+	if out := mustRun(t, srv, "task", "list", "-p", "MOD"); !strings.Contains(out, "MOD-1") || strings.Contains(out, "MOD-2") {
+		t.Errorf("default output = %q", out)
+	}
+	if out := mustRun(t, srv, "task", "list", "-p", "MOD", "--all"); !strings.Contains(out, "MOD-1") || !strings.Contains(out, "MOD-2") {
+		t.Errorf("--all output = %q, want both MOD-1 and MOD-2", out)
+	}
+}
+
+func TestDisplayWidth(t *testing.T) {
+	if got := displayWidth("abc"); got != 3 {
+		t.Errorf("ascii = %d", got)
+	}
+	if got := displayWidth("日本語"); got != 6 {
+		t.Errorf("cjk = %d", got)
+	}
+	var b bytes.Buffer
+	printTable(&b, []string{"A", "B"}, [][]string{{"日本", "x"}, {"ab", "y"}})
+	lines := strings.Split(strings.TrimRight(b.String(), "\n"), "\n")
+	if len(lines) != 3 {
+		t.Fatalf("lines = %q", lines)
+	}
+	col := func(l, cell string) int { return displayWidth(l[:strings.Index(l, cell)]) }
+	if col(lines[1], "x") != col(lines[2], "y") || col(lines[0], "B") != col(lines[1], "x") {
+		t.Errorf("misaligned:\n%s", b.String())
+	}
+}
+
+func TestAPIErrorFormat(t *testing.T) {
+	srv := newTestServer(t)
+	_, err := runCLI(t, srv, "project", "show", "NOPE")
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	if got := formatError(err); !strings.HasPrefix(got, "error: ") || !strings.Contains(got, "(HTTP 404)") {
+		t.Errorf("formatError = %q", got)
+	}
+}
+
+func TestCommentAddFromStdin(t *testing.T) {
+	srv := newTestServer(t)
+	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
+	mustRun(t, srv, "task", "create", "-p", "MOD", "one")
+
+	cmd := NewRootCmd()
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&out)
+	cmd.SetIn(strings.NewReader("from stdin\nsecond line\n"))
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	cmd.SetArgs([]string{"--url", srv.URL, "--actor", "test", "comment", "add", "MOD-1"})
+	if err := execute(cmd); err != nil {
+		t.Fatalf("comment add: %v", err)
+	}
+	if !strings.Contains(out.String(), "test") {
+		t.Errorf("add output = %q", out.String())
+	}
+	mustRun(t, srv, "comment", "add", "MOD-1", "-m", "inline")
+
+	list := mustRun(t, srv, "comment", "list", "MOD-1")
+	for _, want := range []string{"ACTOR", "from stdin", "inline"} {
+		if !strings.Contains(list, want) {
+			t.Errorf("list missing %q in:\n%s", want, list)
+		}
+	}
+	if strings.Contains(list, "second line") {
+		t.Errorf("list should show only the first line:\n%s", list)
+	}
+
+	file := filepath.Join(t.TempDir(), "c.md")
+	if err := os.WriteFile(file, []byte("from file"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mustRun(t, srv, "comment", "add", "MOD-1", "--file", file)
+
+	if _, err := runCLI(t, srv, "comment", "add", "MOD-1", "-m", "x", "--file", file); err == nil {
+		t.Error("-m with --file should fail")
+	}
+	empty := NewRootCmd()
+	empty.SetOut(&out)
+	empty.SetErr(&out)
+	empty.SetIn(strings.NewReader("  \n"))
+	empty.SetArgs([]string{"--url", srv.URL, "comment", "add", "MOD-1"})
+	if err := empty.Execute(); err == nil || !strings.Contains(err.Error(), "comment body is empty") {
+		t.Errorf("empty body err = %v", err)
+	}
+}
+
+func TestLinkAddAndShow(t *testing.T) {
+	srv := newTestServer(t)
+	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
+	mustRun(t, srv, "task", "create", "-p", "MOD", "one")
+	mustRun(t, srv, "task", "create", "-p", "MOD", "two")
+	mustRun(t, srv, "link", "add", "MOD-1", "MOD-2")
+	show := mustRun(t, srv, "task", "show", "MOD-1")
+	if !strings.Contains(show, "Related:") || !strings.Contains(show, "MOD-2") {
+		t.Errorf("show missing related:\n%s", show)
+	}
+	mustRun(t, srv, "link", "remove", "MOD-1", "MOD-2")
+	if show := mustRun(t, srv, "task", "show", "MOD-1"); strings.Contains(show, "Related:") {
+		t.Errorf("link not removed:\n%s", show)
+	}
+}
+
+func TestMilestoneCreateAndComplete(t *testing.T) {
+	srv := newTestServer(t)
+	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
+	mustRun(t, srv, "milestone", "create", "-p", "MOD", "v1", "--date", "2026-12-01", "--description", "first")
+	mustRun(t, srv, "milestone", "create", "-p", "MOD", "v2")
+
+	var ms []model.Milestone
+	if err := json.Unmarshal([]byte(mustRun(t, srv, "--json", "milestone", "list", "-p", "MOD")), &ms); err != nil || len(ms) != 2 {
+		t.Fatalf("json list = %v, %v", ms, err)
+	}
+	v1, v2 := ms[0].ID, ms[1].ID
+
+	list := mustRun(t, srv, "milestone", "list", "-p", "MOD")
+	for _, want := range []string{"NAME", "TARGET", "COMPLETED", "v1", "2026-12-01"} {
+		if !strings.Contains(list, want) {
+			t.Errorf("list missing %q in:\n%s", want, list)
+		}
+	}
+
+	mustRun(t, srv, "milestone", "update", v1, "--name", "v1.0")
+	mustRun(t, srv, "milestone", "update", v1, "--no-date")
+	if _, err := runCLI(t, srv, "milestone", "update", v1, "--date", "2026-01-01", "--no-date"); err == nil {
+		t.Error("--date with --no-date should fail")
+	}
+	if _, err := runCLI(t, srv, "milestone", "move", v2, "--top", "--bottom"); err == nil {
+		t.Error("two anchors should fail")
+	}
+	mustRun(t, srv, "milestone", "move", v2, "--top")
+
+	mustRun(t, srv, "milestone", "complete", v1)
+	ms = nil
+	if err := json.Unmarshal([]byte(mustRun(t, srv, "--json", "milestone", "list", "-p", "MOD")), &ms); err != nil {
+		t.Fatal(err)
+	}
+	if len(ms) != 2 || ms[0].ID != v2 {
+		t.Fatalf("order after move = %+v", ms)
+	}
+	for _, m := range ms {
+		if m.ID == v1 && (m.CompletedAt == nil || m.Name != "v1.0" || m.TargetDate != nil) {
+			t.Errorf("v1 = %+v", m)
+		}
+	}
+	mustRun(t, srv, "milestone", "complete", v1, "--reopen")
+	out := mustRun(t, srv, "--json", "milestone", "complete", v1)
+	if !strings.Contains(out, "completed_at") {
+		t.Errorf("json = %q", out)
+	}
+}
+
+func TestSearchFindsComment(t *testing.T) {
+	srv := newTestServer(t)
+	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
+	mustRun(t, srv, "task", "create", "-p", "MOD", "needle task")
+	mustRun(t, srv, "comment", "add", "MOD-1", "-m", "a zebrafish appears")
+	out := mustRun(t, srv, "search", "zebrafish", "-p", "MOD")
+	if !strings.Contains(out, "MOD-1") || !strings.Contains(out, "SNIPPET") {
+		t.Errorf("search output = %q", out)
+	}
+	if out := mustRun(t, srv, "search", "zebrafish", "-p", "OTHER", "--limit", "5"); strings.Contains(out, "MOD-1") {
+		t.Errorf("project filter ignored: %q", out)
+	}
+}
+
+func TestDataExportImportFiles(t *testing.T) {
+	src := newTestServer(t)
+	mustRun(t, src, "project", "create", "MOD", "--name", "Module")
+	mustRun(t, src, "task", "create", "-p", "MOD", "one")
+	file := filepath.Join(t.TempDir(), "snap.json")
+	mustRun(t, src, "data", "export", "--out", file)
+	raw, err := os.ReadFile(file)
+	if err != nil || !bytes.HasSuffix(raw, []byte("}\n")) || !bytes.Contains(raw, []byte("\n  \"")) {
+		t.Fatalf("export file = %q, %v", raw, err)
+	}
+	if _, err := runCLI(t, src, "data", "export", "--format", "md", "--out", file); err == nil || !strings.Contains(err.Error(), "Markdown") {
+		t.Errorf("format err = %v", err)
+	}
+	if out := mustRun(t, src, "data", "export", "--out", "-"); !strings.Contains(out, "\"projects\"") {
+		t.Errorf("stdout export = %q", out)
+	}
+
+	dst := newTestServer(t)
+	mustRun(t, dst, "data", "import", file)
+	if got, want := mustRun(t, dst, "project", "list"), mustRun(t, src, "project", "list"); got != want {
+		t.Errorf("project list = %q, want %q", got, want)
+	}
+	if _, err := runCLI(t, dst, "data", "import", filepath.Join(t.TempDir(), "missing.json")); err == nil {
+		t.Error("missing file should fail")
+	}
+	bad := filepath.Join(t.TempDir(), "bad.json")
+	_ = os.WriteFile(bad, []byte("nope"), 0o600)
+	if _, err := runCLI(t, dst, "data", "import", bad); err == nil {
+		t.Error("non-JSON file should fail")
+	}
+	if out := mustRun(t, dst, "data", "backup"); !strings.Contains(out, ".db") {
+		t.Errorf("backup output = %q", out)
+	}
+}

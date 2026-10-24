@@ -1,0 +1,122 @@
+# Deploying fuda on a Mac
+
+fuda runs as one process that owns the SQLite database. This guide runs it as a
+launchd user agent, exposes it to your other devices with Tailscale Serve, and
+connects Claude Code to it.
+
+## Install
+
+```sh
+make install
+```
+
+This builds the binary and writes it to `$(go env GOPATH)/bin/fuda`, which is
+`~/go/bin/fuda` with the default GOPATH. The plists below assume that path.
+
+## Run at login with launchd
+
+Copy the two plists and load them:
+
+```sh
+mkdir -p ~/Library/LaunchAgents ~/Library/Logs
+cp deploy/launchd/com.ksoichiro.fuda.plist ~/Library/LaunchAgents/
+cp deploy/launchd/com.ksoichiro.fuda-backup.plist ~/Library/LaunchAgents/
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.fuda.plist
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.fuda-backup.plist
+```
+
+To stop and unload the agents:
+
+```sh
+launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.fuda.plist
+launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.fuda-backup.plist
+```
+
+Both plists run the command through `/bin/sh -c`. launchd expands neither `~`
+nor `$HOME` in `ProgramArguments` or `StandardOutPath`, so the shell expands
+`$HOME` and also handles the redirection into `~/Library/Logs/fuda.log`. If the
+binary lives elsewhere, edit the path inside the plist.
+
+The server plist has `RunAtLoad` and `KeepAlive`, so it starts at login and
+restarts if it exits. Check it with `fuda server status` or read the log:
+
+```sh
+tail -f ~/Library/Logs/fuda.log
+```
+
+## Nightly backup
+
+`com.ksoichiro.fuda-backup.plist` runs `fuda data backup` every day at 03:30
+through `StartCalendarInterval`. The server must be running because the CLI
+asks it to write the backup. Output goes to the same log file.
+
+## HTTPS and remote access with Tailscale Serve
+
+The server binds to `127.0.0.1:3832` and does not speak TLS. Let Tailscale
+terminate TLS in front of it:
+
+```sh
+tailscale serve --bg 127.0.0.1:3832
+```
+
+The service is then reachable from your tailnet at
+`https://<machine>.<tailnet>.ts.net`. Point other devices at it with
+`FUDA_URL=https://<machine>.<tailnet>.ts.net` or `url` in
+`~/.config/fuda/config.toml`.
+
+## Optional bearer token
+
+To require a token, set `FUDA_TOKEN` or `token = "..."` in
+`~/.config/fuda/config.toml`. Clients send it as a bearer token. Set the same
+value on the server and on every machine that runs the CLI.
+
+## Data, backup and restore
+
+Data lives in `$XDG_DATA_HOME/fuda`, or `~/.local/share/fuda` when that is
+unset. Override it with `FUDA_DATA_DIR` or `data_dir` in the config file. The
+database is `fuda.db` in that directory and backups go to its `backups`
+subdirectory.
+
+- `fuda data backup` writes a database backup on the server and prints its path.
+- `fuda data export --out fuda.json` writes a JSON snapshot of everything.
+- `fuda data import fuda.json` loads a snapshot into an empty database.
+
+To restore, start a server on an empty data directory, then run
+`fuda data import` with the snapshot.
+
+## Connect Claude Code
+
+```sh
+claude mcp add fuda -- ~/go/bin/fuda mcp stdio --actor claude-code
+```
+
+stdio is the recommended transport for Claude Code because the actor is fixed
+per process, so every change is attributed to `claude-code`. Other MCP clients
+can use the HTTP endpoint at `/mcp` instead. There the actor comes from the
+`X-Fuda-Actor` header, and defaults to `agent` when the header is absent.
+
+### Remote `/mcp` through Tailscale Serve
+
+By default `/mcp` rejects requests whose `Host` header is not a loopback
+address with 403 Forbidden. This protects against DNS rebinding, but it also
+blocks requests that Tailscale Serve forwards with the public host name. To use
+`/mcp` from other devices, set this in `~/.config/fuda/config.toml` on the
+server machine and restart the server:
+
+```toml
+mcp_remote = true
+token = "..."
+```
+
+`FUDA_MCP_REMOTE=1` does the same. Set `token` alongside it so that only
+clients holding the token can reach the API and MCP. stdio needs none of this
+because `fuda mcp stdio` talks to the server over the API.
+
+## Instructions for tracked repositories
+
+Paste this into the CLAUDE.md of each repository whose work you track in fuda:
+
+```markdown
+When you finish work on a fuda task, record the commit SHAs, branch names and PR URLs as a comment on that task.
+Never write fuda task IDs into commits, branches or files of this repository.
+```

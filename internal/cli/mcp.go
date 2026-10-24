@@ -1,0 +1,32 @@
+package cli
+
+import (
+	"log/slog"
+	"os"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/spf13/cobra"
+
+	fudamcp "github.com/ksoichiro/fuda/internal/mcp"
+)
+
+func newMCPCmd(a *app) *cobra.Command {
+	cmd := &cobra.Command{Use: "mcp", Short: "Model Context Protocol server for AI agents"}
+	cmd.AddCommand(newMCPStdioCmd(a))
+	return cmd
+}
+
+// newMCPStdioCmd proxies MCP over stdio to the running HTTP server. The actor
+// is per process, which is why stdio is the recommended transport for Claude Code.
+func newMCPStdioCmd(a *app) *cobra.Command {
+	return &cobra.Command{
+		Use:   "stdio",
+		Short: "Serve MCP over stdio, proxying to the fuda server (--url, --actor)",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			// Stdout carries the protocol, so logs go to stderr at warn level or above.
+			slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn})))
+			return fudamcp.NewServer(a.client, Version).Run(ctx(cmd), &mcp.StdioTransport{})
+		},
+	}
+}

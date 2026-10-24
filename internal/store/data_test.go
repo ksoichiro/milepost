@@ -1,0 +1,179 @@
+package store
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/ksoichiro/fuda/internal/model"
+)
+
+// dataFixture builds two projects with milestones, nested tasks, comments,
+// activity, a relation and an archived project.
+func dataFixture(t *testing.T) *Store {
+	t.Helper()
+	s := newTestStore(t)
+	ctx := t.Context()
+	mustProject(t, s, "AAA")
+	mustProject(t, s, "BBB")
+	mustMilestone(t, s, "AAA", "v1")
+	body, prio, ms := "searchable body", "P1", "v1"
+	mustTask(t, s, "AAA", model.CreateTaskInput{Title: "parent", Body: &body, Priority: &prio, Milestone: &ms})
+	parent := "AAA-1"
+	mustTask(t, s, "AAA", model.CreateTaskInput{Title: "child", Parent: &parent})
+	mustTask(t, s, "BBB", model.CreateTaskInput{Title: "other"})
+	if _, err := s.AddComment(ctx, "agent-1", mustDisplayID(t, "AAA-1"), model.CreateCommentInput{Body: "uniquecommentword"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.LinkTasks(ctx, "me", mustDisplayID(t, "AAA-2"), mustDisplayID(t, "BBB-1"), "related"); err != nil {
+		t.Fatal(err)
+	}
+	done := "Done"
+	mustUpdate(t, s, "AAA-2", model.UpdateTaskInput{Status: &done})
+	archived := true
+	if _, err := s.UpdateProject(ctx, "me", "BBB", model.UpdateProjectInput{Archived: &archived}); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func TestExportImportRoundTrip(t *testing.T) {
+	src := dataFixture(t)
+	want, err := src.Export(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(want.Projects) != 2 || len(want.Relations) != 1 || want.Projects[1].ArchivedAt == nil {
+		t.Fatalf("unexpected export: %d projects, %d relations", len(want.Projects), len(want.Relations))
+	}
+	if len(want.Projects[0].Tasks[0].Comments) != 1 || len(want.Projects[0].Tasks[1].Activity) == 0 {
+		t.Fatal("export is missing comments or activity")
+	}
+
+	// Go through JSON so the wire format is part of the round trip.
+	b, err := json.Marshal(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded model.Snapshot
+	if err := json.Unmarshal(b, &decoded); err != nil {
+		t.Fatal(err)
+	}
+
+	dst := newTestStore(t)
+	if err := dst.Import(t.Context(), &decoded); err != nil {
+		t.Fatalf("Import: %v", err)
+	}
+	got, err := dst.Export(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got.ExportedAt = want.ExportedAt
+	if !reflect.DeepEqual(got, want) {
+		gb, _ := json.MarshalIndent(got, "", " ")
+		wb, _ := json.MarshalIndent(want, "", " ")
+		t.Errorf("round trip differs\ngot:  %s\nwant: %s", gb, wb)
+	}
+
+	hits, err := dst.SearchTasks(t.Context(), "uniquecommentword", 0)
+	if err != nil || len(hits) != 1 || hits[0].Task.DisplayID != "AAA-1" {
+		t.Errorf("search after import = %+v, %v", hits, err)
+	}
+	// The counter continues after the imported numbers.
+	nt, err := dst.CreateTask(t.Context(), "me", "AAA", model.CreateTaskInput{Title: "next"})
+	if err != nil || nt.Number != 3 {
+		t.Errorf("CreateTask after import = %+v, %v", nt, err)
+	}
+}
+
+func TestImportNonEmptyRejected(t *testing.T) {
+	src := dataFixture(t)
+	snap, err := src.Export(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dst := newTestStore(t)
+	mustProject(t, dst, "ZZZ")
+	if err := dst.Import(t.Context(), snap); !errors.Is(err, ErrConflict) {
+		t.Fatalf("Import into non-empty = %v, want ErrConflict", err)
+	}
+	var n int
+	if err := dst.DB().QueryRow(`SELECT COUNT(*) FROM projects`).Scan(&n); err != nil || n != 1 {
+		t.Errorf("project count = %d, %v; want 1", n, err)
+	}
+}
+
+func TestImportInvalidSnapshots(t *testing.T) {
+	src := dataFixture(t)
+	cases := map[string]func(s *model.Snapshot){
+		"version":          func(s *model.Snapshot) { s.Version = 2 },
+		"duplicate prefix": func(s *model.Snapshot) { s.Projects[1].Prefix = s.Projects[0].Prefix },
+		"duplicate id":     func(s *model.Snapshot) { s.Projects[1].ID = s.Projects[0].ID },
+		"foreign status": func(s *model.Snapshot) {
+			s.Projects[0].Tasks[0].StatusID = s.Projects[1].Statuses[0].ID
+		},
+		"unknown parent": func(s *model.Snapshot) {
+			p := "nope"
+			s.Projects[0].Tasks[1].ParentID = &p
+		},
+		"unknown milestone": func(s *model.Snapshot) {
+			m := "nope"
+			s.Projects[0].Tasks[0].MilestoneID = &m
+		},
+		"relation to unknown task": func(s *model.Snapshot) { s.Relations[0].TaskBID = "zzzz" },
+		"next number too low":      func(s *model.Snapshot) { s.Projects[0].NextTaskNumber = 2 },
+	}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			snap, err := src.Export(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			mutate(snap)
+			dst := newTestStore(t)
+			if err := dst.Import(t.Context(), snap); !errors.Is(err, ErrInvalid) {
+				t.Fatalf("Import = %v, want ErrInvalid", err)
+			}
+			var n int
+			if err := dst.DB().QueryRow(`SELECT COUNT(*) FROM projects`).Scan(&n); err != nil || n != 0 {
+				t.Errorf("project count = %d, %v; want 0", n, err)
+			}
+		})
+	}
+}
+
+func TestExportEmptyHasNonNilSlices(t *testing.T) {
+	s := newTestStore(t)
+	snap, err := s.Export(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(snap)
+	if !strings.Contains(string(b), `"projects":[]`) || !strings.Contains(string(b), `"relations":[]`) {
+		t.Errorf("empty export JSON = %s", b)
+	}
+}
+
+func TestBackupCreatesReadableCopy(t *testing.T) {
+	s := dataFixture(t)
+	dir := t.TempDir() + "/nested/backups"
+	path, err := s.Backup(t.Context(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(path, dir+"/fuda-") || !strings.HasSuffix(path, ".db") {
+		t.Errorf("backup path = %q", path)
+	}
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM projects`).Scan(&n); err != nil || n != 2 {
+		t.Errorf("backup project count = %d, %v; want 2", n, err)
+	}
+}

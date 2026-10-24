@@ -1,0 +1,197 @@
+package server_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/ksoichiro/fuda/internal/client"
+	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/fuda/internal/server"
+	"github.com/ksoichiro/fuda/internal/store"
+)
+
+// newTestServer starts the real server on a temp-file store and returns it
+// with a client pointed at it. A token set via opts is also given to the client.
+func newTestServer(t *testing.T, opts ...func(*server.Options)) (*httptest.Server, *client.Client) {
+	t.Helper()
+	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "fuda.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := server.Options{Version: "test"}
+	for _, f := range opts {
+		f(&o)
+	}
+	ts := httptest.NewServer(server.New(st, o))
+	t.Cleanup(ts.Close)
+	return ts, client.New(ts.URL, "tester", o.Token)
+}
+
+func TestHealth(t *testing.T) {
+	_, c := newTestServer(t)
+	h, err := c.Health(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h.Status != "ok" || h.Version != "test" {
+		t.Errorf("health = %+v", h)
+	}
+}
+
+func TestTokenRequiredWhenConfigured(t *testing.T) {
+	ts, c := newTestServer(t, func(o *server.Options) { o.Token = "secret" })
+
+	if _, err := client.New(ts.URL, "", "").ListProjects(context.Background(), false); err == nil {
+		t.Fatal("expected 401")
+	} else {
+		var ae *client.APIError
+		if !errors.As(err, &ae) || ae.Status != http.StatusUnauthorized {
+			t.Errorf("err = %v", err)
+		}
+	}
+	if _, err := c.ListProjects(context.Background(), false); err != nil {
+		t.Errorf("with token: %v", err)
+	}
+	if _, err := client.New(ts.URL, "", "").Health(context.Background()); err != nil {
+		t.Errorf("health must be exempt: %v", err)
+	}
+}
+
+func TestOpenAPIServed(t *testing.T) {
+	ts, _ := newTestServer(t)
+	resp, err := http.Get(ts.URL + "/api/openapi.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var doc struct {
+		Paths map[string]any `json:"paths"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&doc); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := doc.Paths["/api/v1/projects"]; !ok {
+		t.Errorf("paths = %v", doc.Paths)
+	}
+}
+
+func TestRootWithoutStatic(t *testing.T) {
+	ts, _ := newTestServer(t)
+	resp, err := http.Get(ts.URL + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		t.Errorf("status = %d", resp.StatusCode)
+	}
+}
+
+func TestHTTPMCPEndpointServesInitialize(t *testing.T) {
+	ts, _ := newTestServer(t)
+	body := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"t","version":"0"}}}`
+	req, err := http.NewRequest(http.MethodPost, ts.URL+"/mcp", strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		t.Errorf("status = %d", resp.StatusCode)
+	}
+}
+
+// postInitializeWithHost sends an MCP initialize request with the given Host
+// header, as a reverse proxy such as Tailscale Serve would forward it.
+func postInitializeWithHost(t *testing.T, ts *httptest.Server, host string) int {
+	t.Helper()
+	body := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"t","version":"0"}}}`
+	req, err := http.NewRequest(http.MethodPost, ts.URL+"/mcp", strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Host = host
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	return resp.StatusCode
+}
+
+func TestHTTPMCPRejectsNonLoopbackHostByDefault(t *testing.T) {
+	ts, _ := newTestServer(t)
+	if got := postInitializeWithHost(t, ts, "fuda.example.ts.net"); got != http.StatusForbidden {
+		t.Errorf("status = %d, want 403", got)
+	}
+}
+
+func TestHTTPMCPAllowsNonLoopbackHostWhenRemoteEnabled(t *testing.T) {
+	ts, _ := newTestServer(t, func(o *server.Options) { o.MCPAllowRemote = true })
+	if got := postInitializeWithHost(t, ts, "fuda.example.ts.net"); got != http.StatusOK {
+		t.Errorf("status = %d, want 200", got)
+	}
+}
+
+func TestHTTPMCPEndpointRequiresToken(t *testing.T) {
+	ts, _ := newTestServer(t, func(o *server.Options) { o.Token = "secret" })
+	resp, err := http.Post(ts.URL+"/mcp", "application/json", strings.NewReader("{}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Errorf("status = %d, want 401", resp.StatusCode)
+	}
+}
+
+type headerTransport map[string]string
+
+func (h headerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	for k, v := range h {
+		r.Header.Set(k, v)
+	}
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+func TestHTTPMCPSessionUsesActorHeaderAndToken(t *testing.T) {
+	ctx := context.Background()
+	ts, c := newTestServer(t, func(o *server.Options) { o.Token = "secret" })
+	if _, err := c.CreateProject(ctx, model.CreateProjectInput{Prefix: "MOD", Name: "Module"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.CreateTask(ctx, "MOD", model.CreateTaskInput{Title: "T"}); err != nil {
+		t.Fatal(err)
+	}
+	hc := &http.Client{Transport: headerTransport{"Authorization": "Bearer secret", "X-Fuda-Actor": "http-agent"}}
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "t", Version: "0"}, nil).
+		Connect(ctx, &mcp.StreamableClientTransport{Endpoint: ts.URL + "/mcp", HTTPClient: hc}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = cs.Close() }()
+	res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "add_comment", Arguments: map[string]any{"id": "MOD-1", "body": "hi"}})
+	if err != nil || res.IsError {
+		t.Fatalf("add_comment: %v %v", err, res.Content[0].(*mcp.TextContent).Text)
+	}
+	cms, err := c.ListComments(ctx, "MOD-1")
+	if err != nil || len(cms) != 1 || cms[0].Actor != "http-agent" {
+		t.Errorf("comments = %+v, err %v", cms, err)
+	}
+}

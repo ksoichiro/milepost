@@ -1,0 +1,255 @@
+// Package model defines the fuda domain types shared by the store, API, CLI and MCP layers.
+package model
+
+import (
+	"encoding/json"
+	"fmt"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Category is the fixed classification of a workflow status.
+type Category string
+
+// Status categories.
+const (
+	CategoryBacklog    Category = "backlog"
+	CategoryTodo       Category = "todo"
+	CategoryInProgress Category = "in_progress"
+	CategoryDone       Category = "done"
+	CategoryCanceled   Category = "canceled"
+)
+
+// ParseCategory validates s and returns it as a Category.
+func ParseCategory(s string) (Category, error) {
+	switch c := Category(s); c {
+	case CategoryBacklog, CategoryTodo, CategoryInProgress, CategoryDone, CategoryCanceled:
+		return c, nil
+	}
+	return "", fmt.Errorf("invalid category %q", s)
+}
+
+// IsFinished reports whether the category is terminal (done or canceled).
+func (c Category) IsFinished() bool {
+	return c == CategoryDone || c == CategoryCanceled
+}
+
+// Priority is a task priority; P0 is the highest.
+type Priority string
+
+// Priorities.
+const (
+	P0 Priority = "P0"
+	P1 Priority = "P1"
+	P2 Priority = "P2"
+	P3 Priority = "P3"
+)
+
+// ParsePriority validates s and returns it as a Priority.
+func ParsePriority(s string) (Priority, error) {
+	switch p := Priority(s); p {
+	case P0, P1, P2, P3:
+		return p, nil
+	}
+	return "", fmt.Errorf("invalid priority %q", s)
+}
+
+var (
+	prefixRe    = regexp.MustCompile(`^[A-Z][A-Z0-9]{1,9}$`)
+	displayIDRe = regexp.MustCompile(`^([A-Z][A-Z0-9]{1,9})-([1-9][0-9]*)$`)
+)
+
+// ValidPrefix reports whether s is a valid project prefix.
+func ValidPrefix(s string) bool { return prefixRe.MatchString(s) }
+
+// DisplayID is a human-readable task identifier such as MOD-42.
+type DisplayID struct {
+	Prefix string
+	Number int64
+}
+
+// ParseDisplayID parses a display ID, upper-casing it first.
+func ParseDisplayID(s string) (DisplayID, error) {
+	m := displayIDRe.FindStringSubmatch(strings.ToUpper(s))
+	if m == nil {
+		return DisplayID{}, fmt.Errorf("invalid display id %q", s)
+	}
+	n, err := strconv.ParseInt(m[2], 10, 64)
+	if err != nil {
+		return DisplayID{}, fmt.Errorf("invalid display id %q: %w", s, err)
+	}
+	return DisplayID{Prefix: m[1], Number: n}, nil
+}
+
+// String returns the canonical form, e.g. "MOD-42".
+func (d DisplayID) String() string { return d.Prefix + "-" + strconv.FormatInt(d.Number, 10) }
+
+// Project groups tasks under a unique prefix.
+type Project struct {
+	ID             string     `json:"id"`
+	Prefix         string     `json:"prefix"`
+	Name           string     `json:"name"`
+	Description    string     `json:"description"`
+	NextTaskNumber int64      `json:"next_task_number"`
+	ArchivedAt     *time.Time `json:"archived_at"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+}
+
+// TaskType is a project-defined kind of task (bug, feature, ...).
+type TaskType struct {
+	ID        string    `json:"id"`
+	ProjectID string    `json:"project_id"`
+	Name      string    `json:"name"`
+	Rank      string    `json:"rank"`
+	IsDefault bool      `json:"is_default"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// Status is a project-defined workflow status.
+type Status struct {
+	ID        string    `json:"id"`
+	ProjectID string    `json:"project_id"`
+	Name      string    `json:"name"`
+	Category  Category  `json:"category"`
+	Rank      string    `json:"rank"`
+	IsDefault bool      `json:"is_default"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// Milestone is a project-defined delivery target.
+type Milestone struct {
+	ID          string     `json:"id"`
+	ProjectID   string     `json:"project_id"`
+	Name        string     `json:"name"`
+	Description string     `json:"description"`
+	Rank        string     `json:"rank"`
+	TargetDate  *string    `json:"target_date"` // YYYY-MM-DD
+	CompletedAt *time.Time `json:"completed_at"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
+}
+
+// Task is a single issue.
+type Task struct {
+	ID              string     `json:"id"`
+	ProjectID       string     `json:"project_id"`
+	Prefix          string     `json:"prefix"`
+	Number          int64      `json:"number"`
+	DisplayID       string     `json:"display_id"`
+	Title           string     `json:"title"`
+	Body            *string    `json:"body"`
+	TypeID          string     `json:"type_id"`
+	TypeName        string     `json:"type_name"`
+	StatusID        string     `json:"status_id"`
+	StatusName      string     `json:"status_name"`
+	StatusCategory  Category   `json:"status_category"`
+	Priority        *Priority  `json:"priority"`
+	Rank            string     `json:"rank"`
+	ParentID        *string    `json:"parent_id"`
+	ParentDisplayID *string    `json:"parent_display_id"`
+	MilestoneID     *string    `json:"milestone_id"`
+	MilestoneName   *string    `json:"milestone_name"`
+	CompletedAt     *time.Time `json:"completed_at"`
+	CreatedAt       time.Time  `json:"created_at"`
+	UpdatedAt       time.Time  `json:"updated_at"`
+}
+
+// Comment is a note attached to a task.
+type Comment struct {
+	ID        string    `json:"id"`
+	TaskID    string    `json:"task_id"`
+	Body      string    `json:"body"`
+	Actor     string    `json:"actor"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// Relation links two tasks.
+type Relation struct {
+	TaskAID   string    `json:"task_a_id"`
+	TaskBID   string    `json:"task_b_id"`
+	Kind      string    `json:"kind"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// RelatedTask is a task as seen from the other end of a Relation.
+type RelatedTask struct {
+	DisplayID string `json:"display_id"`
+	Title     string `json:"title"`
+	Kind      string `json:"kind"`
+}
+
+// Activity records one field change on a task.
+type Activity struct {
+	ID       string    `json:"id"`
+	TaskID   string    `json:"task_id"`
+	Actor    string    `json:"actor"`
+	At       time.Time `json:"at"`
+	Field    string    `json:"field"`
+	OldValue *string   `json:"old_value"`
+	NewValue *string   `json:"new_value"`
+}
+
+// Event is a change notification published to subscribers.
+type Event struct {
+	ID        string          `json:"id"`
+	At        time.Time       `json:"at"`
+	Type      string          `json:"type"`
+	ProjectID string          `json:"project_id"`
+	TaskID    *string         `json:"task_id"`
+	Actor     string          `json:"actor"`
+	Payload   json.RawMessage `json:"payload"`
+}
+
+// TaskDetail is a task with its related data.
+type TaskDetail struct {
+	Task
+	Parent   *Task         `json:"parent"`
+	Children []Task        `json:"children"`
+	Related  []RelatedTask `json:"related"`
+	Comments []Comment     `json:"comments"`
+	Activity []Activity    `json:"activity"`
+}
+
+// SearchHit is one full-text search result.
+type SearchHit struct {
+	Task    Task   `json:"task"`
+	Snippet string `json:"snippet"`
+}
+
+// SearchResponse is the body of GET /api/v1/search.
+type SearchResponse struct {
+	Hits []SearchHit `json:"hits"`
+}
+
+// SnapshotVersion is the only snapshot format version this build reads and writes.
+const SnapshotVersion = 1
+
+// Snapshot is a full export of the database. Events are not included.
+type Snapshot struct {
+	Version    int               `json:"version"`
+	ExportedAt time.Time         `json:"exported_at"`
+	Projects   []ProjectSnapshot `json:"projects"`
+	Relations  []Relation        `json:"relations"`
+}
+
+// ProjectSnapshot is a project with everything that belongs to it.
+type ProjectSnapshot struct {
+	Project
+	TaskTypes  []TaskType     `json:"task_types"`
+	Statuses   []Status       `json:"statuses"`
+	Milestones []Milestone    `json:"milestones"`
+	Tasks      []TaskSnapshot `json:"tasks"`
+}
+
+// TaskSnapshot is a task with its comments and activity.
+type TaskSnapshot struct {
+	Task
+	Comments []Comment  `json:"comments"`
+	Activity []Activity `json:"activity"`
+}

@@ -1,0 +1,127 @@
+package model
+
+import "time"
+
+// CreateProjectInput is the request body for creating a project.
+type CreateProjectInput struct {
+	Prefix      string `json:"prefix"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+}
+
+// UpdateProjectInput is the request body for updating a project.
+type UpdateProjectInput struct {
+	Prefix      *string `json:"prefix,omitempty"`
+	Name        *string `json:"name,omitempty"`
+	Description *string `json:"description,omitempty"`
+	Archived    *bool   `json:"archived,omitempty"`
+}
+
+// CreateTaskInput is the request body for creating a task.
+// Type, Status and Milestone are names, Parent is a display ID.
+type CreateTaskInput struct {
+	Title     string  `json:"title"`
+	Body      *string `json:"body,omitempty"`
+	Type      *string `json:"type,omitempty"`
+	Status    *string `json:"status,omitempty"`
+	Priority  *string `json:"priority,omitempty"`
+	Parent    *string `json:"parent,omitempty"`
+	Milestone *string `json:"milestone,omitempty"`
+	Position  string  `json:"position,omitempty"` // "top" or "bottom" (default)
+}
+
+// UpdateTaskInput is the request body for updating a task.
+// The Clear* flags set the corresponding field to null.
+type UpdateTaskInput struct {
+	Title             *string    `json:"title,omitempty"`
+	Body              *string    `json:"body,omitempty"`
+	Type              *string    `json:"type,omitempty"`
+	Status            *string    `json:"status,omitempty"`
+	Priority          *string    `json:"priority,omitempty"`
+	Parent            *string    `json:"parent,omitempty"`
+	Milestone         *string    `json:"milestone,omitempty"`
+	ClearBody         bool       `json:"clear_body,omitempty"`
+	ClearPriority     bool       `json:"clear_priority,omitempty"`
+	ClearParent       bool       `json:"clear_parent,omitempty"`
+	ClearMilestone    bool       `json:"clear_milestone,omitempty"`
+	ExpectedUpdatedAt *time.Time `json:"expected_updated_at,omitempty"`
+}
+
+// MoveInput positions an item relative to a neighbour (display ID or ID) or at an end.
+type MoveInput struct {
+	After    *string `json:"after,omitempty"`
+	Before   *string `json:"before,omitempty"`
+	Position *string `json:"position,omitempty"`
+}
+
+// CreateTypeInput is the request body for creating a task type.
+type CreateTypeInput struct {
+	Name      string `json:"name"`
+	IsDefault bool   `json:"is_default,omitempty"`
+}
+
+// UpdateTypeInput is the request body for updating a task type.
+type UpdateTypeInput struct {
+	Name      *string `json:"name,omitempty"`
+	IsDefault *bool   `json:"is_default,omitempty"`
+}
+
+// CreateStatusInput is the request body for creating a status.
+type CreateStatusInput struct {
+	Name      string   `json:"name"`
+	Category  Category `json:"category"`
+	IsDefault bool     `json:"is_default,omitempty"`
+}
+
+// UpdateStatusInput is the request body for updating a status.
+type UpdateStatusInput struct {
+	Name      *string   `json:"name,omitempty"`
+	Category  *Category `json:"category,omitempty"`
+	IsDefault *bool     `json:"is_default,omitempty"`
+}
+
+// CreateMilestoneInput is the request body for creating a milestone.
+type CreateMilestoneInput struct {
+	Name        string  `json:"name"`
+	Description string  `json:"description,omitempty"`
+	TargetDate  *string `json:"target_date,omitempty"` // YYYY-MM-DD
+}
+
+// UpdateMilestoneInput is the request body for updating a milestone.
+type UpdateMilestoneInput struct {
+	Name            *string `json:"name,omitempty"`
+	Description     *string `json:"description,omitempty"`
+	TargetDate      *string `json:"target_date,omitempty"`
+	ClearTargetDate bool    `json:"clear_target_date,omitempty"`
+	Completed       *bool   `json:"completed,omitempty"`
+}
+
+// CreateCommentInput is the request body for adding a comment.
+type CreateCommentInput struct {
+	Body string `json:"body"`
+}
+
+// UpdateCommentInput is the request body for editing a comment.
+type UpdateCommentInput struct {
+	Body string `json:"body"`
+}
+
+// RelationInput is the request body for linking two tasks. Kind defaults to "related".
+type RelationInput struct {
+	Other string `json:"other"`
+	Kind  string `json:"kind,omitempty"`
+}
+
+// ListOptions controls task listing: search query, sort key, cursor pagination.
+type ListOptions struct {
+	Query  string
+	Sort   string
+	Cursor string
+	Limit  int
+}
+
+// Page is one page of a cursor-paginated list.
+type Page[T any] struct {
+	Items      []T    `json:"items"`
+	NextCursor string `json:"next_cursor"`
+}

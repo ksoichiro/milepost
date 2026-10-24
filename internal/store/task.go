@@ -1,0 +1,565 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/oklog/ulid/v2"
+
+	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/fuda/internal/rank"
+)
+
+// taskCols and taskFrom are shared by every task query so that scanTask sees
+// one column layout. Later list and search queries append WHERE/ORDER BY.
+const (
+	taskCols = `t.id, t.project_id, p.prefix, t.number, t.title, t.body,
+		t.type_id, ty.name, t.status_id, st.name, st.category, t.priority, t.rank,
+		t.parent_id, pp.prefix, pt.number, t.milestone_id, m.name,
+		t.completed_at, t.created_at, t.updated_at`
+	taskFrom = ` FROM tasks t
+		JOIN projects p ON p.id = t.project_id
+		JOIN task_types ty ON ty.id = t.type_id
+		JOIN statuses st ON st.id = t.status_id
+		LEFT JOIN milestones m ON m.id = t.milestone_id
+		LEFT JOIN tasks pt ON pt.id = t.parent_id
+		LEFT JOIN projects pp ON pp.id = pt.project_id`
+	taskSelect = `SELECT ` + taskCols + taskFrom
+)
+
+// scanTask scans one row produced by taskSelect.
+func scanTask(r rowScanner) (*model.Task, error) {
+	var t model.Task
+	var body, cat, prio string
+	var parentID, parentPrefix, milestoneID, milestoneName, completed sql.NullString
+	var parentNumber sql.NullInt64
+	var created, updated string
+	if err := r.Scan(&t.ID, &t.ProjectID, &t.Prefix, &t.Number, &t.Title, &body,
+		&t.TypeID, &t.TypeName, &t.StatusID, &t.StatusName, &cat, &prio, &t.Rank,
+		&parentID, &parentPrefix, &parentNumber, &milestoneID, &milestoneName,
+		&completed, &created, &updated); err != nil {
+		return nil, err
+	}
+	t.DisplayID = model.DisplayID{Prefix: t.Prefix, Number: t.Number}.String()
+	if body != "" {
+		t.Body = &body
+	}
+	t.StatusCategory = model.Category(cat)
+	if prio != "" {
+		p := model.Priority(prio)
+		t.Priority = &p
+	}
+	if parentID.Valid {
+		t.ParentID = &parentID.String
+		d := model.DisplayID{Prefix: parentPrefix.String, Number: parentNumber.Int64}.String()
+		t.ParentDisplayID = &d
+	}
+	if milestoneID.Valid {
+		t.MilestoneID = &milestoneID.String
+		t.MilestoneName = &milestoneName.String
+	}
+	if completed.Valid {
+		c, err := parseTime(completed.String)
+		if err != nil {
+			return nil, err
+		}
+		t.CompletedAt = &c
+	}
+	var err error
+	if t.CreatedAt, t.UpdatedAt, err = parseTimes(created, updated); err != nil {
+		return nil, err
+	}
+	return &t, nil
+}
+
+func taskByDisplayID(tx *sql.Tx, id model.DisplayID) (*model.Task, error) {
+	t, err := scanTask(tx.QueryRow(taskSelect+` WHERE p.prefix = ? AND t.number = ?`, id.Prefix, id.Number))
+	if err != nil {
+		return nil, notFoundIfNoRows(err, "task "+id.String())
+	}
+	return t, nil
+}
+
+func taskByID(tx *sql.Tx, id string) (*model.Task, error) {
+	t, err := scanTask(tx.QueryRow(taskSelect+` WHERE t.id = ?`, id))
+	if err != nil {
+		return nil, notFoundIfNoRows(err, "task "+id)
+	}
+	return t, nil
+}
+
+// appendActivity records one field change on a task. Nil values mean unset.
+func appendActivity(tx *sql.Tx, taskID, actor, field string, oldValue, newValue *string) error {
+	now := nowString()
+	_, err := tx.Exec(
+		`INSERT INTO activity (id, task_id, actor, at, field, old_value, new_value, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		ulid.Make().String(), taskID, actor, now, field, oldValue, newValue, now, now)
+	if err != nil {
+		return fmt.Errorf("insert activity: %w", err)
+	}
+	return nil
+}
+
+// appendEvent writes an event row with a JSON-encoded payload. The actor goes
+// in its own column, so payloads never repeat it. Payloads stay minimal:
+//
+//   - task.*: display_id, plus fields (changed field names) on task.updated
+//   - comment.added: display_id and comment_id
+//   - relation.added and relation.removed: display_id, other_display_id and
+//     kind. A relation is undirected, so the event is oriented by ULID: task_id
+//     and display_id are the task with the smaller ULID, other_display_id is
+//     the other one.
+//   - milestone.*, task_type.*, status.*: id and name
+//   - project.*: prefix, plus old_prefix on project.updated when it changed
+func appendEvent(tx *sql.Tx, actor, eventType, projectID string, taskID *string, payload any) error {
+	b, err := json.Marshal(payload)
+	if err != nil {
+		return fmt.Errorf("marshal event payload: %w", err)
+	}
+	now := nowString()
+	_, err = tx.Exec(
+		`INSERT INTO events (id, at, type, project_id, task_id, actor, payload, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		ulid.Make().String(), now, eventType, projectID, taskID, actor, string(b), now, now)
+	if err != nil {
+		return fmt.Errorf("insert event: %w", err)
+	}
+	return nil
+}
+
+// strOrNil returns a pointer to s, or nil when s is empty.
+func strOrNil(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+func derefStr(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}
+
+// parseOptionalPriority validates a priority name; nil stays nil.
+func parseOptionalPriority(p *string) (string, error) {
+	if p == nil {
+		return "", nil
+	}
+	v, err := model.ParsePriority(*p)
+	if err != nil {
+		return "", fmt.Errorf("%w: %v", ErrInvalid, err)
+	}
+	return string(v), nil
+}
+
+// resolveParent resolves a parent display ID within the project of a task.
+// selfID is the task being updated ("" on create); the walk up from the
+// proposed parent rejects the task itself and any descendant of it.
+func resolveParent(tx *sql.Tx, prefix, selfID, parent string) (*model.Task, error) {
+	did, err := model.ParseDisplayID(parent)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
+	}
+	if did.Prefix != prefix {
+		return nil, fmt.Errorf("%w: parent %s belongs to another project", ErrInvalid, did)
+	}
+	p, err := taskByDisplayID(tx, did)
+	if err != nil {
+		return nil, invalidIfNotFound(err)
+	}
+	for cur := p; cur != nil; {
+		if selfID != "" && cur.ID == selfID {
+			return nil, fmt.Errorf("%w: parent %s would create a cycle", ErrInvalid, did)
+		}
+		if cur.ParentID == nil {
+			break
+		}
+		if cur, err = taskByID(tx, *cur.ParentID); err != nil {
+			return nil, err
+		}
+	}
+	return p, nil
+}
+
+// invalidIfNotFound turns ErrNotFound from a lookup of a referenced row into ErrInvalid.
+func invalidIfNotFound(err error) error {
+	if errors.Is(err, ErrNotFound) {
+		return fmt.Errorf("%w: %v", ErrInvalid, err)
+	}
+	return err
+}
+
+// CreateTask creates a task in the project with the given prefix.
+func (s *Store) CreateTask(ctx context.Context, actor, prefix string, in model.CreateTaskInput) (*model.Task, error) {
+	title := strings.TrimSpace(in.Title)
+	if title == "" {
+		return nil, fmt.Errorf("%w: title is required", ErrInvalid)
+	}
+	prio, err := parseOptionalPriority(in.Priority)
+	if err != nil {
+		return nil, err
+	}
+	if in.Position != "" && in.Position != "top" && in.Position != "bottom" {
+		return nil, fmt.Errorf("%w: position must be top or bottom", ErrInvalid)
+	}
+	var out *model.Task
+	err = s.withTx(ctx, func(tx *sql.Tx) error {
+		p, err := projectByPrefix(tx, prefix)
+		if err != nil {
+			return err
+		}
+		var typ *model.TaskType
+		if in.Type != nil {
+			typ, err = resolveType(tx, p.ID, *in.Type)
+		} else {
+			typ, err = defaultType(tx, p.ID)
+		}
+		if err != nil {
+			return err
+		}
+		var st *model.Status
+		if in.Status != nil {
+			st, err = resolveStatus(tx, p.ID, *in.Status)
+		} else {
+			st, err = defaultStatus(tx, p.ID)
+		}
+		if err != nil {
+			return err
+		}
+		var milestoneID, parentID any
+		if in.Milestone != nil {
+			m, err := resolveMilestone(tx, p.ID, *in.Milestone)
+			if err != nil {
+				return err
+			}
+			milestoneID = m.ID
+		}
+		if in.Parent != nil {
+			parent, err := resolveParent(tx, p.Prefix, "", *in.Parent)
+			if err != nil {
+				return err
+			}
+			parentID = parent.ID
+		}
+		rnk, err := newTaskRank(tx, p.ID, in.Position == "top")
+		if err != nil {
+			return err
+		}
+		now := nowString()
+		var completed any
+		if st.Category.IsFinished() {
+			completed = now
+		}
+		id := ulid.Make().String()
+		if _, err := tx.Exec(
+			`INSERT INTO tasks (id, project_id, number, title, body, type_id, status_id, priority, rank,
+			                    parent_id, milestone_id, completed_at, created_at, updated_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			id, p.ID, p.NextTaskNumber, title, derefStr(in.Body), typ.ID, st.ID, prio, rnk,
+			parentID, milestoneID, completed, now, now); err != nil {
+			return fmt.Errorf("insert task: %w", err)
+		}
+		if _, err := tx.Exec(`UPDATE projects SET next_task_number = next_task_number + 1 WHERE id = ?`, p.ID); err != nil {
+			return fmt.Errorf("advance task number: %w", err)
+		}
+		if err := appendActivity(tx, id, actor, "created", nil, nil); err != nil {
+			return err
+		}
+		did := model.DisplayID{Prefix: p.Prefix, Number: p.NextTaskNumber}.String()
+		if err := appendEvent(tx, actor, "task.created", p.ID, &id, map[string]any{"display_id": did}); err != nil {
+			return err
+		}
+		if err := upsertFTS(tx, id); err != nil {
+			return err
+		}
+		out, err = taskByID(tx, id)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// newTaskRank returns a rank above the first or below the last task of the project.
+func newTaskRank(tx *sql.Tx, projectID string, top bool) (string, error) {
+	if !top {
+		return nextRank(tx, "tasks", projectID)
+	}
+	var first sql.NullString
+	if err := tx.QueryRow(`SELECT MIN(rank) FROM tasks WHERE project_id = ?`, projectID).Scan(&first); err != nil {
+		return "", err
+	}
+	if !first.Valid {
+		return rank.Initial(), nil
+	}
+	return rank.Between("", first.String)
+}
+
+// GetTask returns a task with its parent, children, relations, comments and activity.
+func (s *Store) GetTask(ctx context.Context, id model.DisplayID) (*model.TaskDetail, error) {
+	var out *model.TaskDetail
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		t, err := taskByDisplayID(tx, id)
+		if err != nil {
+			return err
+		}
+		d := &model.TaskDetail{Task: *t, Children: []model.Task{}, Related: []model.RelatedTask{},
+			Comments: []model.Comment{}, Activity: []model.Activity{}}
+		if t.ParentID != nil {
+			if d.Parent, err = taskByID(tx, *t.ParentID); err != nil {
+				return err
+			}
+		}
+		if err := loadChildren(tx, d); err != nil {
+			return err
+		}
+		if d.Related, err = loadRelated(tx, t.ID); err != nil {
+			return err
+		}
+		if d.Comments, err = loadComments(tx, t.ID); err != nil {
+			return err
+		}
+		if err := loadActivity(tx, d); err != nil {
+			return err
+		}
+		out = d
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func loadChildren(tx *sql.Tx, d *model.TaskDetail) error {
+	rows, err := tx.Query(taskSelect+` WHERE t.parent_id = ? ORDER BY t.rank`, d.ID)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		c, err := scanTask(rows)
+		if err != nil {
+			return err
+		}
+		d.Children = append(d.Children, *c)
+	}
+	return rows.Err()
+}
+
+func loadActivity(tx *sql.Tx, d *model.TaskDetail) error {
+	rows, err := tx.Query(
+		`SELECT id, task_id, actor, at, field, old_value, new_value FROM activity WHERE task_id = ? ORDER BY at, id`, d.ID)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var a model.Activity
+		var at string
+		var oldV, newV sql.NullString
+		if err := rows.Scan(&a.ID, &a.TaskID, &a.Actor, &at, &a.Field, &oldV, &newV); err != nil {
+			return err
+		}
+		if a.At, err = parseTime(at); err != nil {
+			return err
+		}
+		a.OldValue, a.NewValue = nullStr(oldV), nullStr(newV)
+		d.Activity = append(d.Activity, a)
+	}
+	return rows.Err()
+}
+
+func nullStr(n sql.NullString) *string {
+	if !n.Valid {
+		return nil
+	}
+	return &n.String
+}
+
+// fieldChange is one changed field destined for the activity log.
+type fieldChange struct {
+	field    string
+	old, new *string
+}
+
+// UpdateTask applies the non-nil fields of in to a task.
+func (s *Store) UpdateTask(ctx context.Context, actor string, id model.DisplayID, in model.UpdateTaskInput) (*model.Task, error) {
+	if (in.Body != nil && in.ClearBody) || (in.Priority != nil && in.ClearPriority) ||
+		(in.Parent != nil && in.ClearParent) || (in.Milestone != nil && in.ClearMilestone) {
+		return nil, fmt.Errorf("%w: a clear flag cannot be combined with a value for the same field", ErrInvalid)
+	}
+	if in.Title != nil && strings.TrimSpace(*in.Title) == "" {
+		return nil, fmt.Errorf("%w: title is required", ErrInvalid)
+	}
+	prio, err := parseOptionalPriority(in.Priority)
+	if err != nil {
+		return nil, err
+	}
+	var out *model.Task
+	err = s.withTx(ctx, func(tx *sql.Tx) error {
+		cur, err := taskByDisplayID(tx, id)
+		if err != nil {
+			return err
+		}
+		if in.ExpectedUpdatedAt != nil && !in.ExpectedUpdatedAt.Equal(cur.UpdatedAt) {
+			return fmt.Errorf("%w: task %s was modified at %s", ErrConflict, id, cur.UpdatedAt.Format(time.RFC3339Nano))
+		}
+		var changes []fieldChange
+		title, body := cur.Title, derefStr(cur.Body)
+		typeID, statusID := cur.TypeID, cur.StatusID
+		priority := string(derefPriority(cur.Priority))
+		parentID, milestoneID := cur.ParentID, cur.MilestoneID
+		completed := cur.CompletedAt != nil
+
+		if in.Title != nil && strings.TrimSpace(*in.Title) != cur.Title {
+			nt := strings.TrimSpace(*in.Title)
+			changes = append(changes, fieldChange{"title", &cur.Title, &nt})
+			title = nt
+		}
+		bodyChanged := false
+		if in.Body != nil && *in.Body != body {
+			body, bodyChanged = *in.Body, true
+		} else if in.ClearBody && body != "" {
+			body, bodyChanged = "", true
+		}
+		if in.Type != nil {
+			t, err := resolveType(tx, cur.ProjectID, *in.Type)
+			if err != nil {
+				return err
+			}
+			if t.ID != cur.TypeID {
+				changes = append(changes, fieldChange{"type", &cur.TypeName, &t.Name})
+				typeID = t.ID
+			}
+		}
+		if in.Status != nil {
+			st, err := resolveStatus(tx, cur.ProjectID, *in.Status)
+			if err != nil {
+				return err
+			}
+			if st.ID != cur.StatusID {
+				changes = append(changes, fieldChange{"status", &cur.StatusName, &st.Name})
+				statusID = st.ID
+				completed = st.Category.IsFinished()
+			}
+		}
+		if in.Priority != nil || in.ClearPriority {
+			if prio != priority {
+				changes = append(changes, fieldChange{"priority", strOrNil(priority), strOrNil(prio)})
+				priority = prio
+			}
+		}
+		if in.Milestone != nil {
+			m, err := resolveMilestone(tx, cur.ProjectID, *in.Milestone)
+			if err != nil {
+				return err
+			}
+			if cur.MilestoneID == nil || *cur.MilestoneID != m.ID {
+				changes = append(changes, fieldChange{"milestone", cur.MilestoneName, &m.Name})
+				milestoneID = &m.ID
+			}
+		} else if in.ClearMilestone && cur.MilestoneID != nil {
+			changes = append(changes, fieldChange{"milestone", cur.MilestoneName, nil})
+			milestoneID = nil
+		}
+		if in.Parent != nil {
+			pt, err := resolveParent(tx, cur.Prefix, cur.ID, *in.Parent)
+			if err != nil {
+				return err
+			}
+			if cur.ParentID == nil || *cur.ParentID != pt.ID {
+				changes = append(changes, fieldChange{"parent", cur.ParentDisplayID, &pt.DisplayID})
+				parentID = &pt.ID
+			}
+		} else if in.ClearParent && cur.ParentID != nil {
+			changes = append(changes, fieldChange{"parent", cur.ParentDisplayID, nil})
+			parentID = nil
+		}
+		if bodyChanged {
+			changes = append(changes, fieldChange{"body", nil, nil})
+		}
+		if len(changes) == 0 {
+			out = cur
+			return nil
+		}
+
+		now := nowString()
+		var completedAt any
+		switch {
+		case completed && cur.CompletedAt != nil:
+			completedAt = formatTime(*cur.CompletedAt)
+		case completed:
+			completedAt = now
+		}
+		if _, err := tx.Exec(
+			`UPDATE tasks SET title = ?, body = ?, type_id = ?, status_id = ?, priority = ?, parent_id = ?,
+			                  milestone_id = ?, completed_at = ?, updated_at = ? WHERE id = ?`,
+			title, body, typeID, statusID, priority, parentID, milestoneID, completedAt, now, cur.ID); err != nil {
+			return fmt.Errorf("update task: %w", err)
+		}
+		fields := make([]string, 0, len(changes))
+		for _, c := range changes {
+			if err := appendActivity(tx, cur.ID, actor, c.field, c.old, c.new); err != nil {
+				return err
+			}
+			fields = append(fields, c.field)
+		}
+		if err := appendEvent(tx, actor, "task.updated", cur.ProjectID, &cur.ID,
+			map[string]any{"display_id": cur.DisplayID, "fields": fields}); err != nil {
+			return err
+		}
+		if err := upsertFTS(tx, cur.ID); err != nil {
+			return err
+		}
+		out, err = taskByID(tx, cur.ID)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func derefPriority(p *model.Priority) model.Priority {
+	if p == nil {
+		return ""
+	}
+	return *p
+}
+
+// DeleteTask removes a task together with its comments, activity and relations.
+// A task that still has children is ErrConflict.
+func (s *Store) DeleteTask(ctx context.Context, actor string, id model.DisplayID) error {
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		t, err := taskByDisplayID(tx, id)
+		if err != nil {
+			return err
+		}
+		var n int
+		if err := tx.QueryRow(`SELECT COUNT(*) FROM tasks WHERE parent_id = ?`, t.ID).Scan(&n); err != nil {
+			return err
+		}
+		if n > 0 {
+			return fmt.Errorf("%w: task %s has %d child task(s)", ErrConflict, id, n)
+		}
+		// comments, activity and relations go with the task through ON DELETE CASCADE.
+		if _, err := tx.Exec(`DELETE FROM tasks WHERE id = ?`, t.ID); err != nil {
+			return fmt.Errorf("delete task: %w", err)
+		}
+		if err := deleteFTS(tx, t.ID); err != nil {
+			return err
+		}
+		return appendEvent(tx, actor, "task.deleted", t.ProjectID, &t.ID,
+			map[string]any{"display_id": t.DisplayID})
+	})
+}

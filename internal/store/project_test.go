@@ -1,0 +1,551 @@
+package store
+
+import (
+	"database/sql"
+	"errors"
+	"testing"
+
+	"github.com/ksoichiro/fuda/internal/model"
+)
+
+func mustProject(t *testing.T, s *Store, prefix string) *model.Project {
+	t.Helper()
+	p, err := s.CreateProject(t.Context(), "tester", model.CreateProjectInput{Prefix: prefix, Name: prefix + " project"})
+	if err != nil {
+		t.Fatalf("CreateProject(%s): %v", prefix, err)
+	}
+	return p
+}
+
+func statusByName(t *testing.T, s *Store, prefix, name string) model.Status {
+	t.Helper()
+	list, err := s.ListStatuses(t.Context(), prefix)
+	if err != nil {
+		t.Fatalf("ListStatuses: %v", err)
+	}
+	for _, st := range list {
+		if st.Name == name {
+			return st
+		}
+	}
+	t.Fatalf("status %q not found", name)
+	return model.Status{}
+}
+
+func typeByName(t *testing.T, s *Store, prefix, name string) model.TaskType {
+	t.Helper()
+	list, err := s.ListTaskTypes(t.Context(), prefix)
+	if err != nil {
+		t.Fatalf("ListTaskTypes: %v", err)
+	}
+	for _, ty := range list {
+		if ty.Name == name {
+			return ty
+		}
+	}
+	t.Fatalf("type %q not found", name)
+	return model.TaskType{}
+}
+
+func TestCreateProjectDefaults(t *testing.T) {
+	s := newTestStore(t)
+	p := mustProject(t, s, "MOD")
+	if p.NextTaskNumber != 1 {
+		t.Errorf("NextTaskNumber = %d, want 1", p.NextTaskNumber)
+	}
+	if p.ArchivedAt != nil {
+		t.Errorf("ArchivedAt = %v, want nil", p.ArchivedAt)
+	}
+
+	types, err := s.ListTaskTypes(t.Context(), "MOD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantTypes := []string{"Goal", "Feature", "Task", "Step"}
+	if len(types) != len(wantTypes) {
+		t.Fatalf("got %d types, want %d", len(types), len(wantTypes))
+	}
+	for i, ty := range types {
+		if ty.Name != wantTypes[i] {
+			t.Errorf("type[%d] = %q, want %q", i, ty.Name, wantTypes[i])
+		}
+		if ty.IsDefault != (ty.Name == "Task") {
+			t.Errorf("type %q IsDefault = %v", ty.Name, ty.IsDefault)
+		}
+		if i > 0 && types[i-1].Rank >= ty.Rank {
+			t.Errorf("type ranks not increasing: %q then %q", types[i-1].Rank, ty.Rank)
+		}
+	}
+
+	statuses, err := s.ListStatuses(t.Context(), "MOD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantStatuses := []struct {
+		name string
+		cat  model.Category
+	}{
+		{"Backlog", model.CategoryBacklog},
+		{"Todo", model.CategoryTodo},
+		{"In Progress", model.CategoryInProgress},
+		{"Done", model.CategoryDone},
+		{"Canceled", model.CategoryCanceled},
+	}
+	if len(statuses) != len(wantStatuses) {
+		t.Fatalf("got %d statuses, want %d", len(statuses), len(wantStatuses))
+	}
+	for i, st := range statuses {
+		if st.Name != wantStatuses[i].name || st.Category != wantStatuses[i].cat {
+			t.Errorf("status[%d] = %q/%q, want %q/%q", i, st.Name, st.Category, wantStatuses[i].name, wantStatuses[i].cat)
+		}
+		if st.IsDefault != (st.Name == "Backlog") {
+			t.Errorf("status %q IsDefault = %v", st.Name, st.IsDefault)
+		}
+		if i > 0 && statuses[i-1].Rank >= st.Rank {
+			t.Errorf("status ranks not increasing")
+		}
+	}
+
+	var n int
+	if err := s.DB().QueryRow(`SELECT COUNT(*) FROM events WHERE type = 'project.created' AND project_id = ?`, p.ID).Scan(&n); err != nil || n != 1 {
+		t.Errorf("project.created events = %d, err %v", n, err)
+	}
+}
+
+func TestCreateProjectInvalidPrefix(t *testing.T) {
+	s := newTestStore(t)
+	_, err := s.CreateProject(t.Context(), "tester", model.CreateProjectInput{Prefix: "mod", Name: "x"})
+	if !errors.Is(err, ErrInvalid) {
+		t.Fatalf("err = %v, want ErrInvalid", err)
+	}
+}
+
+func TestCreateProjectDuplicatePrefix(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	_, err := s.CreateProject(t.Context(), "tester", model.CreateProjectInput{Prefix: "MOD", Name: "again"})
+	if !errors.Is(err, ErrConflict) {
+		t.Fatalf("err = %v, want ErrConflict", err)
+	}
+}
+
+func TestGetProjectNotFound(t *testing.T) {
+	s := newTestStore(t)
+	if _, err := s.GetProject(t.Context(), "NOPE"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestUpdateProjectPrefix(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	np := "NEW"
+	if _, err := s.UpdateProject(t.Context(), "tester", "MOD", model.UpdateProjectInput{Prefix: &np}); err != nil {
+		t.Fatalf("UpdateProject: %v", err)
+	}
+	if _, err := s.GetProject(t.Context(), "NEW"); err != nil {
+		t.Errorf("GetProject(NEW): %v", err)
+	}
+	if _, err := s.GetProject(t.Context(), "MOD"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("GetProject(MOD) err = %v, want ErrNotFound", err)
+	}
+	bad := "bad"
+	if _, err := s.UpdateProject(t.Context(), "tester", "NEW", model.UpdateProjectInput{Prefix: &bad}); !errors.Is(err, ErrInvalid) {
+		t.Errorf("invalid prefix err = %v, want ErrInvalid", err)
+	}
+	mustProject(t, s, "OTH")
+	if _, err := s.UpdateProject(t.Context(), "tester", "NEW", model.UpdateProjectInput{Prefix: &[]string{"OTH"}[0]}); !errors.Is(err, ErrConflict) {
+		t.Errorf("duplicate prefix err = %v, want ErrConflict", err)
+	}
+}
+
+func TestUpdateProjectArchive(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	yes, no := true, false
+	p, err := s.UpdateProject(t.Context(), "tester", "MOD", model.UpdateProjectInput{Archived: &yes})
+	if err != nil || p.ArchivedAt == nil {
+		t.Fatalf("archive: %v, %v", p, err)
+	}
+	list, err := s.ListProjects(t.Context(), false)
+	if err != nil || len(list) != 0 {
+		t.Errorf("ListProjects(false) = %d, %v; want 0", len(list), err)
+	}
+	list, err = s.ListProjects(t.Context(), true)
+	if err != nil || len(list) != 1 {
+		t.Errorf("ListProjects(true) = %d, %v; want 1", len(list), err)
+	}
+	p, err = s.UpdateProject(t.Context(), "tester", "MOD", model.UpdateProjectInput{Archived: &no})
+	if err != nil || p.ArchivedAt != nil {
+		t.Fatalf("unarchive: %v, %v", p, err)
+	}
+	var n int
+	if err := s.DB().QueryRow(`SELECT COUNT(*) FROM events WHERE type = 'project.updated'`).Scan(&n); err != nil || n != 2 {
+		t.Errorf("project.updated events = %d, err %v", n, err)
+	}
+}
+
+func TestDeleteStatusInUseRequiresReplacement(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	todo := statusByName(t, s, "MOD", "Todo")
+	backlog := statusByName(t, s, "MOD", "Backlog")
+	taskID := mustTask(t, s, "MOD", model.CreateTaskInput{Title: "t", Status: ptr("Todo")}).ID
+
+	if err := s.DeleteStatus(t.Context(), "tester", todo.ID, nil); !errors.Is(err, ErrConflict) {
+		t.Fatalf("without replacement err = %v, want ErrConflict", err)
+	}
+	if err := s.DeleteStatus(t.Context(), "tester", todo.ID, &backlog.ID); err != nil {
+		t.Fatalf("with replacement: %v", err)
+	}
+	var got string
+	if err := s.DB().QueryRow(`SELECT status_id FROM tasks WHERE id = ?`, taskID).Scan(&got); err != nil || got != backlog.ID {
+		t.Errorf("task status = %q, err %v; want %q", got, err, backlog.ID)
+	}
+	if err := s.DeleteStatus(t.Context(), "tester", todo.ID, nil); !errors.Is(err, ErrNotFound) {
+		t.Errorf("second delete err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestDeleteLastDoneStatusRejected(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	done := statusByName(t, s, "MOD", "Done")
+	if err := s.DeleteStatus(t.Context(), "tester", done.ID, nil); !errors.Is(err, ErrConflict) {
+		t.Fatalf("err = %v, want ErrConflict", err)
+	}
+	canceled := statusByName(t, s, "MOD", "Canceled")
+	cat := model.CategoryTodo
+	if _, err := s.UpdateStatus(t.Context(), "tester", canceled.ID, model.UpdateStatusInput{Category: &cat}); !errors.Is(err, ErrConflict) {
+		t.Errorf("recategorize last canceled err = %v, want ErrConflict", err)
+	}
+	// With a second done status the first can go.
+	if _, err := s.CreateStatus(t.Context(), "tester", "MOD", model.CreateStatusInput{Name: "Shipped", Category: model.CategoryDone}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteStatus(t.Context(), "tester", done.ID, nil); err != nil {
+		t.Errorf("delete with another done: %v", err)
+	}
+}
+
+func TestDeleteDefaultStatusRejected(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	backlog := statusByName(t, s, "MOD", "Backlog")
+	if err := s.DeleteStatus(t.Context(), "tester", backlog.ID, nil); !errors.Is(err, ErrConflict) {
+		t.Fatalf("err = %v, want ErrConflict", err)
+	}
+}
+
+func TestReplaceWithFromOtherProjectRejected(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustProject(t, s, "OTH")
+	todo := statusByName(t, s, "MOD", "Todo")
+	otherBacklog := statusByName(t, s, "OTH", "Backlog")
+	if err := s.DeleteStatus(t.Context(), "tester", todo.ID, &otherBacklog.ID); !errors.Is(err, ErrInvalid) {
+		t.Errorf("status other project err = %v, want ErrInvalid", err)
+	}
+	if err := s.DeleteStatus(t.Context(), "tester", todo.ID, &todo.ID); !errors.Is(err, ErrInvalid) {
+		t.Errorf("status self err = %v, want ErrInvalid", err)
+	}
+	step := typeByName(t, s, "MOD", "Step")
+	otherTask := typeByName(t, s, "OTH", "Task")
+	if err := s.DeleteTaskType(t.Context(), "tester", step.ID, &otherTask.ID); !errors.Is(err, ErrInvalid) {
+		t.Errorf("type other project err = %v, want ErrInvalid", err)
+	}
+	if err := s.DeleteTaskType(t.Context(), "tester", step.ID, &step.ID); !errors.Is(err, ErrInvalid) {
+		t.Errorf("type self err = %v, want ErrInvalid", err)
+	}
+}
+
+func TestDeleteTypeInUseRequiresReplacement(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	step := typeByName(t, s, "MOD", "Step")
+	task := typeByName(t, s, "MOD", "Task")
+	taskID := mustTask(t, s, "MOD", model.CreateTaskInput{Title: "t", Type: ptr("Step")}).ID
+
+	if err := s.DeleteTaskType(t.Context(), "tester", step.ID, nil); !errors.Is(err, ErrConflict) {
+		t.Fatalf("without replacement err = %v, want ErrConflict", err)
+	}
+	if err := s.DeleteTaskType(t.Context(), "tester", step.ID, &task.ID); err != nil {
+		t.Fatalf("with replacement: %v", err)
+	}
+	var got string
+	if err := s.DB().QueryRow(`SELECT type_id FROM tasks WHERE id = ?`, taskID).Scan(&got); err != nil || got != task.ID {
+		t.Errorf("task type = %q, err %v; want %q", got, err, task.ID)
+	}
+	if err := s.DeleteTaskType(t.Context(), "tester", task.ID, nil); !errors.Is(err, ErrConflict) {
+		t.Errorf("delete default type err = %v, want ErrConflict", err)
+	}
+}
+
+func TestSetDefaultTypeMovesFlag(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	feature := typeByName(t, s, "MOD", "Feature")
+	yes, no := true, false
+	if _, err := s.UpdateTaskType(t.Context(), "tester", feature.ID, model.UpdateTypeInput{IsDefault: &yes}); err != nil {
+		t.Fatal(err)
+	}
+	list, _ := s.ListTaskTypes(t.Context(), "MOD")
+	n := 0
+	for _, ty := range list {
+		if ty.IsDefault {
+			n++
+			if ty.ID != feature.ID {
+				t.Errorf("default = %q, want Feature", ty.Name)
+			}
+		}
+	}
+	if n != 1 {
+		t.Errorf("default count = %d, want 1", n)
+	}
+	if _, err := s.UpdateTaskType(t.Context(), "tester", feature.ID, model.UpdateTypeInput{IsDefault: &no}); !errors.Is(err, ErrInvalid) {
+		t.Errorf("unset default err = %v, want ErrInvalid", err)
+	}
+	created, err := s.CreateTaskType(t.Context(), "tester", "MOD", model.CreateTypeInput{Name: "Bug", IsDefault: true})
+	if err != nil || !created.IsDefault {
+		t.Fatalf("create default type: %v, %v", created, err)
+	}
+	list, _ = s.ListTaskTypes(t.Context(), "MOD")
+	n = 0
+	for _, ty := range list {
+		if ty.IsDefault {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("default count after create = %d, want 1", n)
+	}
+	if _, err := s.CreateTaskType(t.Context(), "tester", "MOD", model.CreateTypeInput{Name: "bug"}); !errors.Is(err, ErrConflict) {
+		t.Errorf("duplicate name err = %v, want ErrConflict", err)
+	}
+}
+
+func TestSetDefaultStatusMovesFlag(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	todo := statusByName(t, s, "MOD", "Todo")
+	yes, no := true, false
+	if _, err := s.UpdateStatus(t.Context(), "tester", todo.ID, model.UpdateStatusInput{IsDefault: &yes}); err != nil {
+		t.Fatal(err)
+	}
+	list, _ := s.ListStatuses(t.Context(), "MOD")
+	n := 0
+	for _, st := range list {
+		if st.IsDefault {
+			n++
+			if st.ID != todo.ID {
+				t.Errorf("default = %q, want Todo", st.Name)
+			}
+		}
+	}
+	if n != 1 {
+		t.Errorf("default count = %d, want 1", n)
+	}
+	if _, err := s.UpdateStatus(t.Context(), "tester", todo.ID, model.UpdateStatusInput{IsDefault: &no}); !errors.Is(err, ErrInvalid) {
+		t.Errorf("unset default err = %v, want ErrInvalid", err)
+	}
+	bad := model.Category("bogus")
+	if _, err := s.UpdateStatus(t.Context(), "tester", todo.ID, model.UpdateStatusInput{Category: &bad}); !errors.Is(err, ErrInvalid) {
+		t.Errorf("bad category err = %v, want ErrInvalid", err)
+	}
+}
+
+func TestResolvers(t *testing.T) {
+	s := newTestStore(t)
+	p := mustProject(t, s, "MOD")
+	err := s.readTx(t.Context(), func(tx *sql.Tx) error {
+		if got, err := resolveType(tx, p.ID, "feature"); err != nil || got.Name != "Feature" {
+			t.Errorf("resolveType = %v, %v", got, err)
+		}
+		if _, err := resolveType(tx, p.ID, "nope"); !errors.Is(err, ErrInvalid) {
+			t.Errorf("resolveType missing err = %v", err)
+		}
+		if got, err := resolveStatus(tx, p.ID, "in progress"); err != nil || got.Name != "In Progress" {
+			t.Errorf("resolveStatus = %v, %v", got, err)
+		}
+		if _, err := resolveStatus(tx, p.ID, "nope"); !errors.Is(err, ErrInvalid) {
+			t.Errorf("resolveStatus missing err = %v", err)
+		}
+		if _, err := resolveMilestone(tx, p.ID, "v1"); !errors.Is(err, ErrInvalid) {
+			t.Errorf("resolveMilestone missing err = %v", err)
+		}
+		if got, err := defaultType(tx, p.ID); err != nil || got.Name != "Task" {
+			t.Errorf("defaultType = %v, %v", got, err)
+		}
+		if got, err := defaultStatus(tx, p.ID); err != nil || got.Name != "Backlog" {
+			t.Errorf("defaultStatus = %v, %v", got, err)
+		}
+		if got, err := projectByPrefix(tx, "MOD"); err != nil || got.ID != p.ID {
+			t.Errorf("projectByPrefix = %v, %v", got, err)
+		}
+		if _, err := projectByPrefix(tx, "NOPE"); !errors.Is(err, ErrNotFound) {
+			t.Errorf("projectByPrefix missing err = %v", err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDeleteStatusReassignRecomputesCompletedAt(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	todo := statusByName(t, s, "MOD", "Todo")
+	done := statusByName(t, s, "MOD", "Done")
+	task := mustTask(t, s, "MOD", model.CreateTaskInput{Title: "t", Status: ptr("Todo")})
+	if task.CompletedAt != nil {
+		t.Fatalf("precondition: completed_at = %v", task.CompletedAt)
+	}
+	if err := s.DeleteStatus(t.Context(), "tester", todo.ID, &done.ID); err != nil {
+		t.Fatalf("DeleteStatus: %v", err)
+	}
+	var c sql.NullString
+	if err := s.DB().QueryRow(`SELECT completed_at FROM tasks WHERE id = ?`, task.ID).Scan(&c); err != nil {
+		t.Fatal(err)
+	}
+	if !c.Valid {
+		t.Error("completed_at is NULL, want set after moving to a done status")
+	}
+}
+
+func TestDeleteStatusReassignClearsCompletedAt(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	shipped, err := s.CreateStatus(t.Context(), "tester", "MOD", model.CreateStatusInput{Name: "Shipped", Category: model.CategoryDone})
+	if err != nil {
+		t.Fatalf("CreateStatus: %v", err)
+	}
+	todo := statusByName(t, s, "MOD", "Todo")
+	task := mustTask(t, s, "MOD", model.CreateTaskInput{Title: "t", Status: ptr("Shipped")})
+	if err := s.DeleteStatus(t.Context(), "tester", shipped.ID, &todo.ID); err != nil {
+		t.Fatalf("DeleteStatus: %v", err)
+	}
+	var c sql.NullString
+	if err := s.DB().QueryRow(`SELECT completed_at FROM tasks WHERE id = ?`, task.ID).Scan(&c); err != nil {
+		t.Fatal(err)
+	}
+	if c.Valid {
+		t.Errorf("completed_at = %q, want NULL after moving to an open status", c.String)
+	}
+}
+
+func completedAtValid(t *testing.T, s *Store, taskID string) bool {
+	t.Helper()
+	var c sql.NullString
+	if err := s.DB().QueryRow(`SELECT completed_at FROM tasks WHERE id = ?`, taskID).Scan(&c); err != nil {
+		t.Fatal(err)
+	}
+	return c.Valid
+}
+
+func TestUpdateStatusCategoryChangeRecomputesCompletedAt(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	review, err := s.CreateStatus(t.Context(), "tester", "MOD", model.CreateStatusInput{Name: "Review", Category: model.CategoryInProgress})
+	if err != nil {
+		t.Fatalf("CreateStatus: %v", err)
+	}
+	task := mustTask(t, s, "MOD", model.CreateTaskInput{Title: "t", Status: ptr("Review")})
+	if completedAtValid(t, s, task.ID) {
+		t.Fatal("precondition: completed_at set for an in_progress status")
+	}
+
+	done := model.CategoryDone
+	if _, err := s.UpdateStatus(t.Context(), "tester", review.ID, model.UpdateStatusInput{Category: &done}); err != nil {
+		t.Fatalf("UpdateStatus to done: %v", err)
+	}
+	if !completedAtValid(t, s, task.ID) {
+		t.Error("completed_at is NULL, want set after the status became done")
+	}
+
+	todo := model.CategoryTodo
+	if _, err := s.UpdateStatus(t.Context(), "tester", review.ID, model.UpdateStatusInput{Category: &todo}); err != nil {
+		t.Fatalf("UpdateStatus to todo: %v", err)
+	}
+	if completedAtValid(t, s, task.ID) {
+		t.Error("completed_at is set, want NULL after the status became todo")
+	}
+}
+
+// reassignEvents returns the task.updated payloads written for the given tasks,
+// keyed by task ID.
+func reassignEvents(t *testing.T, s *Store, taskIDs ...string) map[string][]string {
+	t.Helper()
+	out := map[string][]string{}
+	for _, id := range taskIDs {
+		rows, err := s.DB().Query(`SELECT payload FROM events WHERE type = 'task.updated' AND task_id = ? ORDER BY id`, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for rows.Next() {
+			var p string
+			if err := rows.Scan(&p); err != nil {
+				t.Fatal(err)
+			}
+			out[id] = append(out[id], p)
+		}
+		if err := rows.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return out
+}
+
+func TestDeleteStatusReassignRecordsActivity(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	todo := statusByName(t, s, "MOD", "Todo")
+	backlog := statusByName(t, s, "MOD", "Backlog")
+	a := mustTask(t, s, "MOD", model.CreateTaskInput{Title: "a", Status: ptr("Todo")})
+	b := mustTask(t, s, "MOD", model.CreateTaskInput{Title: "b", Status: ptr("Todo")})
+	untouched := mustTask(t, s, "MOD", model.CreateTaskInput{Title: "c"})
+	if err := s.DeleteStatus(t.Context(), "agent-x", todo.ID, &backlog.ID); err != nil {
+		t.Fatalf("DeleteStatus: %v", err)
+	}
+	for _, task := range []*model.Task{a, b} {
+		acts := activityRows(t, s, task.DisplayID)
+		last := acts[len(acts)-1]
+		if last.Field != "status" || last.Actor != "agent-x" || strVal(last.OldValue) != "Todo" || strVal(last.NewValue) != "Backlog" {
+			t.Errorf("%s activity = %+v, want status Todo -> Backlog by agent-x", task.DisplayID, last)
+		}
+	}
+	if acts := activityRows(t, s, untouched.DisplayID); len(acts) != 1 {
+		t.Errorf("untouched task activity = %+v, want only created", acts)
+	}
+	got := reassignEvents(t, s, a.ID, b.ID, untouched.ID)
+	for _, task := range []*model.Task{a, b} {
+		want := `{"display_id":"` + task.DisplayID + `","fields":["status"]}`
+		if len(got[task.ID]) != 1 || got[task.ID][0] != want {
+			t.Errorf("%s task.updated = %v, want [%s]", task.DisplayID, got[task.ID], want)
+		}
+	}
+	if len(got[untouched.ID]) != 0 {
+		t.Errorf("untouched task events = %v, want none", got[untouched.ID])
+	}
+}
+
+func TestDeleteTaskTypeReassignRecordsActivity(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	step := typeByName(t, s, "MOD", "Step")
+	feature := typeByName(t, s, "MOD", "Feature")
+	a := mustTask(t, s, "MOD", model.CreateTaskInput{Title: "a", Type: ptr("Step")})
+	if err := s.DeleteTaskType(t.Context(), "agent-x", step.ID, &feature.ID); err != nil {
+		t.Fatalf("DeleteTaskType: %v", err)
+	}
+	acts := activityRows(t, s, a.DisplayID)
+	last := acts[len(acts)-1]
+	if last.Field != "type" || last.Actor != "agent-x" || strVal(last.OldValue) != "Step" || strVal(last.NewValue) != "Feature" {
+		t.Errorf("activity = %+v, want type Step -> Feature by agent-x", last)
+	}
+	got := reassignEvents(t, s, a.ID)
+	want := `{"display_id":"MOD-1","fields":["type"]}`
+	if len(got[a.ID]) != 1 || got[a.ID][0] != want {
+		t.Errorf("task.updated = %v, want [%s]", got[a.ID], want)
+	}
+}
