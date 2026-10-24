@@ -227,6 +227,33 @@ test("statusSelectorPatchesStatus", async () => {
   );
 });
 
+// With finished hidden, Done drops MOD-1 from the list while its detail is
+// open: the detail must keep showing it, and the list selection moves on.
+test("markingTheOpenTaskDoneKeepsTheDetailAndMovesTheSelection", async () => {
+  const user = userEvent.setup();
+  const { router, detail } = await openDetail();
+  const list = screen.getByRole("listbox", { name: "Tasks" });
+  const selected = () =>
+    within(list)
+      .getAllByRole("option")
+      .filter((candidate) => candidate.getAttribute("aria-selected") === "true")
+      .map((candidate) => candidate.firstElementChild?.textContent);
+  await waitFor(() => expect(selected()).toEqual(["MOD-1"]));
+
+  await user.click(within(detail).getByRole("button", { name: "Status: In Progress" }));
+  await user.click(await screen.findByRole("option", { name: "Done" }));
+
+  await waitFor(() => expect(within(list).queryByText("MOD-1")).toBeNull());
+  expect(selected()).toEqual(["MOD-2"]);
+  expect(router.state.location.pathname).toBe("/p/MOD/tasks/MOD-1");
+  const shown = screen.getByRole("region", { name: "Task MOD-1" });
+  expect(within(shown).getByRole("textbox", { name: "Task title" })).toHaveValue(
+    "Add the ore generation config",
+  );
+  expect(within(shown).getByRole("button", { name: "Status: Done" })).toBeInTheDocument();
+  expect(within(shown).queryByText(/Could not load/)).toBeNull();
+});
+
 test("parentPickerSetsAndClearsParent", async () => {
   const user = userEvent.setup();
   const { detail } = await openDetail("/p/MOD/tasks/MOD-2");
