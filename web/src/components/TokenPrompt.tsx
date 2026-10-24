@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
 import { authEvents } from "../api/client";
 import { setPreferences } from "../lib/preferences";
+import styles from "./TokenPrompt.module.css";
 
 export function TokenPrompt() {
   const queryClient = useQueryClient();
@@ -28,14 +29,14 @@ export function TokenPrompt() {
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Portal>
-        <Dialog.Overlay className="token-prompt-overlay" />
-        <Dialog.Content className="token-prompt">
-          <Dialog.Title>Access token required</Dialog.Title>
-          <Dialog.Description>
+        <Dialog.Overlay className={styles.overlay} />
+        <Dialog.Content className={styles.dialog}>
+          <Dialog.Title className={styles.title}>Access token required</Dialog.Title>
+          <Dialog.Description className={styles.description}>
             This server requires a bearer token. It is stored in this browser only.
           </Dialog.Description>
-          <form onSubmit={save}>
-            <label>
+          <form className={styles.form} onSubmit={save}>
+            <label className={styles.field}>
               Access token
               <input
                 type="password"
@@ -45,7 +46,11 @@ export function TokenPrompt() {
                 required
               />
             </label>
-            <button type="submit">Save</button>
+            <div className={styles.actions}>
+              <button className={styles.primary} type="submit">
+                Save
+              </button>
+            </div>
           </form>
         </Dialog.Content>
       </Dialog.Portal>

@@ -8,6 +8,7 @@ import { getPreferences } from "../lib/preferences";
 import { renderWithProviders } from "../test/render";
 import { server } from "../test/server";
 import { TokenPrompt } from "./TokenPrompt";
+import styles from "./TokenPrompt.module.css";
 
 function ProjectCount() {
   const projects = useProjects();
@@ -49,5 +50,20 @@ describe("TokenPrompt", () => {
     });
 
     expect(await screen.findByLabelText("Access token")).toBeInTheDocument();
+  });
+
+  // jsdom has no layout, so this pins the stylesheet hook: without the
+  // module classes the portal renders unstyled below the fold while the
+  // modal blocks the page.
+  it("uses the module stylesheet for the overlay and the dialog", async () => {
+    renderWithProviders(<TokenPrompt />);
+    act(() => {
+      authEvents.dispatchEvent(new Event("authRequired"));
+    });
+
+    const dialog = await screen.findByRole("dialog");
+    expect(styles.dialog).toBeTruthy();
+    expect(dialog).toHaveClass(styles.dialog!);
+    expect(document.querySelector(`.${styles.overlay}`)).not.toBeNull();
   });
 });
