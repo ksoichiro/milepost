@@ -29,15 +29,14 @@ open source later, so identifiers, comments, and docs are in English.
 ## Status (2026-10-24)
 
 Slice 1 (API, CLI, MCP, export) is merged into `main`. Slice 2 (web UI)
-is in progress on branch `fuda-web`; see the plan for which tasks are
-done.
+is implemented on branch `fuda-web`; all tasks of its plan are complete.
 
 ## Stack
 
 - Go 1.26 (pinned in `.mise.toml`), module `github.com/ksoichiro/fuda`.
 - SQLite via `modernc.org/sqlite` (pure Go), goose migrations, chi +
   Huma v2 (OpenAPI generated from handlers), official MCP Go SDK, cobra.
-- Later: React 19 + TypeScript + Vite in `web/`, embedded in the binary.
+- Web UI: React 19 + TypeScript + Vite in `web/`, embedded in the binary.
 
 Exact versions are listed in the plan header. Do not downgrade them.
 
@@ -64,6 +63,9 @@ make build   # bin/fuda (runs make web first)
 make web     # build the web UI into internal/webui/dist
 make test    # go test -race ./...
 make lint    # golangci-lint run
+make seed    # demo data into an empty server (FUDA_URL, default :3832)
+make web-e2e # build, then Playwright flows against a seeded throwaway server
+make web-size # gzipped entry bundle budget (256000 bytes)
 make ci      # Go lint + test, web lint + test, openapi-check; same as GitHub Actions
 pnpm --dir web dev                 # Vite on 127.0.0.1:5173, proxies /api and /mcp to :3832
 ./bin/fuda server run              # local server on 127.0.0.1:3832

@@ -60,7 +60,9 @@ tailscale serve --bg 127.0.0.1:3832
 ```
 
 The service is then reachable from your tailnet at
-`https://<machine>.<tailnet>.ts.net`. Point other devices at it with
+`https://<machine>.<tailnet>.ts.net`. The web UI is served from the same
+port, so the same URL opens the app in a browser. Point other devices at it
+with
 `FUDA_URL=https://<machine>.<tailnet>.ts.net` or `url` in
 `~/.config/fuda/config.toml`.
 
