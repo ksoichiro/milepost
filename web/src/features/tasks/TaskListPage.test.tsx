@@ -151,3 +151,35 @@ test("desktopKeepsTheListBesideTheDetail", async () => {
   expect(await screen.findByRole("listbox", { name: "Tasks" })).toBeInTheDocument();
   expect(await screen.findByRole("region", { name: "Task MOD-1" })).toBeInTheDocument();
 });
+
+// Below 1024px the list is not rendered under the detail, so a field key
+// would edit a row nobody can see and pop open once the detail closes.
+test("tabletFieldShortcutsWaitWhileTheDetailReplacesTheList", async () => {
+  mockViewport(900);
+  const user = userEvent.setup();
+  const { router } = renderApp("/p/MOD/tasks/MOD-1");
+  const detail = await screen.findByRole("region", { name: "Task MOD-1" });
+  await within(detail).findByRole("textbox", { name: "Task title" });
+  expect(screen.queryByRole("listbox", { name: "Tasks" })).not.toBeInTheDocument();
+
+  // j still follows the list order.
+  await user.keyboard("j");
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/tasks/MOD-2"));
+  await within(await screen.findByRole("region", { name: "Task MOD-2" })).findByRole("textbox", {
+    name: "Task title",
+  });
+
+  await user.keyboard("p");
+  expect(screen.queryByRole("listbox", { name: "Priority" })).not.toBeInTheDocument();
+  expect(document.body).not.toHaveAttribute("data-popover-open");
+
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD"));
+  const list = await screen.findByRole("listbox", { name: "Tasks" });
+  await within(list).findAllByRole("option");
+  for (const name of ["Priority", "Status", "Type", "Milestone"]) {
+    expect(screen.queryByRole("listbox", { name })).not.toBeInTheDocument();
+  }
+  expect(document.body).not.toHaveAttribute("data-popover-open");
+  expect(within(list).queryByRole("textbox")).not.toBeInTheDocument();
+});

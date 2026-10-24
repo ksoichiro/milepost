@@ -245,15 +245,26 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
     }
   }
 
+  // Below 1024px there is no room for the detail beside the list, so it takes
+  // the list's place. The list is unmounted, not just hidden, so its rows and
+  // the "+" are out of the accessibility tree too.
+  const detailReplacesList = detail !== undefined && viewport !== "desktop";
+
   // "global" keeps the list keys alive under the detail pane's scope, which is
   // pushed above this one; a popover or dialog suppresses them by focus.
   useShortcuts([
-    { keys: "c", when: "global", handler: () => startCreate() },
-    { keys: "p", when: "global", handler: () => startEdit("priority") },
-    { keys: "s", when: "global", handler: () => startEdit("status") },
-    { keys: "t", when: "global", handler: () => startEdit("type") },
-    { keys: "m", when: "global", handler: () => startEdit("milestone") },
-    { keys: "e", when: "global", handler: () => startEdit("title") },
+    // The row keys edit rows on screen. While the detail replaces the list
+    // there are none, and the edit would pop open once the detail closes.
+    ...(detailReplacesList
+      ? []
+      : [
+          { keys: "c", when: "global" as const, handler: () => startCreate() },
+          { keys: "p", when: "global" as const, handler: () => startEdit("priority") },
+          { keys: "s", when: "global" as const, handler: () => startEdit("status") },
+          { keys: "t", when: "global" as const, handler: () => startEdit("type") },
+          { keys: "m", when: "global" as const, handler: () => startEdit("milestone") },
+          { keys: "e", when: "global" as const, handler: () => startEdit("title") },
+        ]),
     { keys: "alt+arrowup", when: "global", handler: () => moveSelected("up") },
     { keys: "alt+arrowdown", when: "global", handler: () => moveSelected("down") },
     { keys: "alt+shift+arrowup", when: "global", handler: () => moveSelected("top") },
@@ -340,11 +351,6 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
   } else {
     body = <Skeleton />;
   }
-
-  // Below 1024px there is no room for the detail beside the list, so it takes
-  // the list's place. The list is unmounted, not just hidden, so its rows and
-  // the "+" are out of the accessibility tree too.
-  const detailReplacesList = detail !== undefined && viewport !== "desktop";
 
   return (
     <div className={styles.page} data-detail={detail !== undefined || undefined}>
