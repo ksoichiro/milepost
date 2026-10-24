@@ -1,4 +1,4 @@
-import { useNavigate, useRouter } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ApiError } from "../../api/client";
 import { queryTouchesFinished, useLookups, useTasks } from "../../api/queries";
@@ -9,7 +9,7 @@ import { rememberListState } from "../../lib/lastVisited";
 import { useShortcuts } from "../../lib/useShortcuts";
 import { flatten, groupTasks } from "./grouping";
 import type { TaskListSearch } from "./search";
-import { rememberedSelection, rememberSelection, useSelection } from "./selection";
+import { useSelection } from "./selection";
 import { TaskList } from "./TaskList";
 import styles from "./TaskListPage.module.css";
 import { TaskListToolbar } from "./TaskListToolbar";
@@ -65,18 +65,10 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
         : flatten(groupTasks(tasks, group, groupLookups, { showDone, selectedId: null })),
     [tasks, group, groupLookups, showDone],
   );
-  const router = useRouter();
-  // Read once: it only restores the row that was selected before a remount.
-  const [restoredId] = useState(() => rememberedSelection(router, prefix));
   const selection = useSelection(flat, {
-    urlId: openId !== undefined ? (openedTask?.id ?? null) : restoredId,
+    urlId: openId !== undefined ? (openedTask?.id ?? null) : null,
   });
   const { selectedId } = selection;
-  useEffect(() => {
-    // A fresh mount has no selection until its data arrives; that must not
-    // erase the row it is about to restore.
-    if (selectedId !== null) rememberSelection(router, prefix, selectedId);
-  }, [router, prefix, selectedId]);
   const groups = useMemo(
     () =>
       tasks === undefined ? [] : groupTasks(tasks, group, groupLookups, { showDone, selectedId }),

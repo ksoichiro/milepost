@@ -12,10 +12,11 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as PreferencesRouteImport } from './routes/preferences'
 import { Route as PPrefixRouteImport } from './routes/p.$prefix'
-import { Route as PPrefixIndexRouteImport } from './routes/p.$prefix.index'
+import { Route as PPrefixTasksRouteImport } from './routes/p.$prefix._tasks'
 import { Route as PPrefixMilestonesRouteImport } from './routes/p.$prefix.milestones'
 import { Route as PPrefixSettingsRouteImport } from './routes/p.$prefix.settings'
-import { Route as PPrefixTasksIdRouteImport } from './routes/p.$prefix.tasks.$id'
+import { Route as PPrefixTasksIndexRouteImport } from './routes/p.$prefix._tasks.index'
+import { Route as PPrefixTasksTasksIdRouteImport } from './routes/p.$prefix._tasks.tasks.$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -32,9 +33,8 @@ const PPrefixRoute = PPrefixRouteImport.update({
   path: '/p/$prefix',
   getParentRoute: () => rootRouteImport,
 } as any)
-const PPrefixIndexRoute = PPrefixIndexRouteImport.update({
-  id: '/',
-  path: '/',
+const PPrefixTasksRoute = PPrefixTasksRouteImport.update({
+  id: '/_tasks',
   getParentRoute: () => PPrefixRoute,
 } as any)
 const PPrefixMilestonesRoute = PPrefixMilestonesRouteImport.update({
@@ -47,10 +47,15 @@ const PPrefixSettingsRoute = PPrefixSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => PPrefixRoute,
 } as any)
-const PPrefixTasksIdRoute = PPrefixTasksIdRouteImport.update({
+const PPrefixTasksIndexRoute = PPrefixTasksIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => PPrefixTasksRoute,
+} as any)
+const PPrefixTasksTasksIdRoute = PPrefixTasksTasksIdRouteImport.update({
   id: '/tasks/$id',
   path: '/tasks/$id',
-  getParentRoute: () => PPrefixRoute,
+  getParentRoute: () => PPrefixTasksRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
@@ -59,26 +64,27 @@ export interface FileRoutesByFullPath {
   '/p/$prefix': typeof PPrefixRouteWithChildren
   '/p/$prefix/milestones': typeof PPrefixMilestonesRoute
   '/p/$prefix/settings': typeof PPrefixSettingsRoute
-  '/p/$prefix/': typeof PPrefixIndexRoute
-  '/p/$prefix/tasks/$id': typeof PPrefixTasksIdRoute
+  '/p/$prefix/': typeof PPrefixTasksIndexRoute
+  '/p/$prefix/tasks/$id': typeof PPrefixTasksTasksIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/preferences': typeof PreferencesRoute
+  '/p/$prefix': typeof PPrefixTasksIndexRoute
   '/p/$prefix/milestones': typeof PPrefixMilestonesRoute
   '/p/$prefix/settings': typeof PPrefixSettingsRoute
-  '/p/$prefix': typeof PPrefixIndexRoute
-  '/p/$prefix/tasks/$id': typeof PPrefixTasksIdRoute
+  '/p/$prefix/tasks/$id': typeof PPrefixTasksTasksIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/preferences': typeof PreferencesRoute
   '/p/$prefix': typeof PPrefixRouteWithChildren
+  '/p/$prefix/_tasks': typeof PPrefixTasksRouteWithChildren
   '/p/$prefix/milestones': typeof PPrefixMilestonesRoute
   '/p/$prefix/settings': typeof PPrefixSettingsRoute
-  '/p/$prefix/': typeof PPrefixIndexRoute
-  '/p/$prefix/tasks/$id': typeof PPrefixTasksIdRoute
+  '/p/$prefix/_tasks/': typeof PPrefixTasksIndexRoute
+  '/p/$prefix/_tasks/tasks/$id': typeof PPrefixTasksTasksIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -94,19 +100,20 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/preferences'
+    | '/p/$prefix'
     | '/p/$prefix/milestones'
     | '/p/$prefix/settings'
-    | '/p/$prefix'
     | '/p/$prefix/tasks/$id'
   id:
     | '__root__'
     | '/'
     | '/preferences'
     | '/p/$prefix'
+    | '/p/$prefix/_tasks'
     | '/p/$prefix/milestones'
     | '/p/$prefix/settings'
-    | '/p/$prefix/'
-    | '/p/$prefix/tasks/$id'
+    | '/p/$prefix/_tasks/'
+    | '/p/$prefix/_tasks/tasks/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -138,11 +145,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PPrefixRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/p/$prefix/': {
-      id: '/p/$prefix/'
-      path: '/'
-      fullPath: '/p/$prefix/'
-      preLoaderRoute: typeof PPrefixIndexRouteImport
+    '/p/$prefix/_tasks': {
+      id: '/p/$prefix/_tasks'
+      path: ''
+      fullPath: '/p/$prefix'
+      preLoaderRoute: typeof PPrefixTasksRouteImport
       parentRoute: typeof PPrefixRoute
     }
     '/p/$prefix/milestones': {
@@ -159,28 +166,47 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PPrefixSettingsRouteImport
       parentRoute: typeof PPrefixRoute
     }
-    '/p/$prefix/tasks/$id': {
-      id: '/p/$prefix/tasks/$id'
+    '/p/$prefix/_tasks/': {
+      id: '/p/$prefix/_tasks/'
+      path: '/'
+      fullPath: '/p/$prefix/'
+      preLoaderRoute: typeof PPrefixTasksIndexRouteImport
+      parentRoute: typeof PPrefixTasksRoute
+    }
+    '/p/$prefix/_tasks/tasks/$id': {
+      id: '/p/$prefix/_tasks/tasks/$id'
       path: '/tasks/$id'
       fullPath: '/p/$prefix/tasks/$id'
-      preLoaderRoute: typeof PPrefixTasksIdRouteImport
-      parentRoute: typeof PPrefixRoute
+      preLoaderRoute: typeof PPrefixTasksTasksIdRouteImport
+      parentRoute: typeof PPrefixTasksRoute
     }
   }
 }
 
+interface PPrefixTasksRouteChildren {
+  PPrefixTasksIndexRoute: typeof PPrefixTasksIndexRoute
+  PPrefixTasksTasksIdRoute: typeof PPrefixTasksTasksIdRoute
+}
+
+const PPrefixTasksRouteChildren: PPrefixTasksRouteChildren = {
+  PPrefixTasksIndexRoute: PPrefixTasksIndexRoute,
+  PPrefixTasksTasksIdRoute: PPrefixTasksTasksIdRoute,
+}
+
+const PPrefixTasksRouteWithChildren = PPrefixTasksRoute._addFileChildren(
+  PPrefixTasksRouteChildren,
+)
+
 interface PPrefixRouteChildren {
+  PPrefixTasksRoute: typeof PPrefixTasksRouteWithChildren
   PPrefixMilestonesRoute: typeof PPrefixMilestonesRoute
   PPrefixSettingsRoute: typeof PPrefixSettingsRoute
-  PPrefixIndexRoute: typeof PPrefixIndexRoute
-  PPrefixTasksIdRoute: typeof PPrefixTasksIdRoute
 }
 
 const PPrefixRouteChildren: PPrefixRouteChildren = {
+  PPrefixTasksRoute: PPrefixTasksRouteWithChildren,
   PPrefixMilestonesRoute: PPrefixMilestonesRoute,
   PPrefixSettingsRoute: PPrefixSettingsRoute,
-  PPrefixIndexRoute: PPrefixIndexRoute,
-  PPrefixTasksIdRoute: PPrefixTasksIdRoute,
 }
 
 const PPrefixRouteWithChildren =

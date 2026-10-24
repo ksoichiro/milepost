@@ -208,3 +208,16 @@ test("typingTargetSuppressesAllButEscape", () => {
   press(registry, "Enter");
   expect(enter.handler).toHaveBeenCalledTimes(1);
 });
+
+test("capsLockDoesNotAddShift", () => {
+  const registry = createShortcutRegistry({ isMac: true });
+  const j = binding("j");
+  const shiftJ = binding("shift+j");
+  registry.push([j, shiftJ]);
+
+  // With Caps Lock on, the browser reports "J" although Shift is not held.
+  press(registry, "J");
+
+  expect(j.handler).toHaveBeenCalledTimes(1);
+  expect(shiftJ.handler).not.toHaveBeenCalled();
+});

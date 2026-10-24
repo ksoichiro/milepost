@@ -1,24 +1,6 @@
 import { useCallback, useState } from "react";
 import type { Task } from "../../api/types";
 
-// The list and the detail are separate routes that each render the list, so
-// moving between them remounts it. The selection is kept per router (one per
-// app, a fresh one per test) and project so that it survives that.
-const remembered = new WeakMap<object, Map<string, string>>();
-
-export function rememberSelection(owner: object, prefix: string, id: string): void {
-  let byPrefix = remembered.get(owner);
-  if (!byPrefix) {
-    byPrefix = new Map();
-    remembered.set(owner, byPrefix);
-  }
-  byPrefix.set(prefix, id);
-}
-
-export function rememberedSelection(owner: object, prefix: string): string | null {
-  return remembered.get(owner)?.get(prefix) ?? null;
-}
-
 export type Selection = {
   selectedId: string | null;
   select(id: string | null): void;

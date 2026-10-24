@@ -1,4 +1,10 @@
-import { createFileRoute, redirect, stripSearchParams } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  Outlet,
+  redirect,
+  stripSearchParams,
+  useParams,
+} from "@tanstack/react-router";
 import { useCallback } from "react";
 import { TaskListPage } from "../features/tasks/TaskListPage";
 import {
@@ -8,7 +14,10 @@ import {
 } from "../features/tasks/search";
 import { withRememberedListState } from "../lib/lastVisited";
 
-export const Route = createFileRoute("/p/$prefix/")({
+// A pathless layout, so the list is mounted once and stays mounted while the
+// detail opens and closes beside it. That keeps selection, open popovers and
+// inline edits alive across navigation. The children inherit its search.
+export const Route = createFileRoute("/p/$prefix/_tasks")({
   validateSearch: validateTaskListSearch,
   // Defaults stay out of the URL so plain links and shared URLs stay short.
   search: { middlewares: [stripSearchParams(taskListSearchDefaults)] },
@@ -20,7 +29,7 @@ export const Route = createFileRoute("/p/$prefix/")({
     if (cause !== "enter") return;
     const filled = withRememberedListState(params.prefix, search, location.searchStr);
     if (filled !== null) {
-      throw redirect({ to: "/p/$prefix", params, search: filled, replace: true });
+      throw redirect({ to: location.pathname, search: filled, replace: true });
     }
   },
   component: TaskListRoute,
@@ -28,6 +37,9 @@ export const Route = createFileRoute("/p/$prefix/")({
 
 function TaskListRoute() {
   const { prefix } = Route.useParams();
+  // The layout's own params stop at the prefix; the child's id is only
+  // visible through a non-strict read.
+  const { id } = useParams({ strict: false });
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   // Stable so the filter's debounce is not restarted by every render.
@@ -36,5 +48,12 @@ function TaskListRoute() {
       void navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true }),
     [navigate],
   );
-  return <TaskListPage prefix={prefix} search={search} onSearchChange={onSearchChange} />;
+  return (
+    <TaskListPage
+      prefix={prefix}
+      search={search}
+      onSearchChange={onSearchChange}
+      {...(id !== undefined && { openId: id, detail: <Outlet /> })}
+    />
+  );
 }

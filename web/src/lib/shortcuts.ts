@@ -78,13 +78,14 @@ function strokeOf(event: KeyboardEvent, isMac: boolean): Stroke | null {
   const raw = event.key;
   const key = raw.toLowerCase();
   // A shifted symbol is already its own character ("?" is shift+/), so only
-  // letters and named keys carry shift as a modifier.
+  // letters and named keys carry shift as a modifier. The flag decides, not
+  // the case of the key: Caps Lock upper-cases a letter without Shift.
   const symbol = raw.length === 1 && !isLetter(raw);
   return {
     key,
     mod: isMac ? event.metaKey : event.ctrlKey,
     alt: event.altKey,
-    shift: symbol ? false : event.shiftKey || (isLetter(raw) && raw !== key),
+    shift: symbol ? false : event.shiftKey,
   };
 }
 
