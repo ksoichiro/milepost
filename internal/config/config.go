@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 
 	"github.com/BurntSushi/toml"
 )
@@ -23,6 +24,9 @@ type Config struct {
 	URL     string `toml:"url"`
 	Actor   string `toml:"actor"`
 	Token   string `toml:"token"`
+	// MCPRemote lets /mcp answer requests forwarded with a non-loopback Host,
+	// as Tailscale Serve does. Off by default (DNS rebinding protection).
+	MCPRemote bool `toml:"mcp_remote"`
 }
 
 // Default returns the built-in settings (no config file, no environment).
@@ -57,6 +61,13 @@ func Load() (Config, error) {
 		if v := os.Getenv(env); v != "" {
 			*dst = v
 		}
+	}
+	if v := os.Getenv("FUDA_MCP_REMOTE"); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return Config{}, fmt.Errorf("FUDA_MCP_REMOTE=%q: want 1, true, 0 or false", v)
+		}
+		c.MCPRemote = b
 	}
 	return c, nil
 }

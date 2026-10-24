@@ -114,6 +114,40 @@ func TestHTTPMCPEndpointServesInitialize(t *testing.T) {
 	}
 }
 
+// postInitializeWithHost sends an MCP initialize request with the given Host
+// header, as a reverse proxy such as Tailscale Serve would forward it.
+func postInitializeWithHost(t *testing.T, ts *httptest.Server, host string) int {
+	t.Helper()
+	body := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"t","version":"0"}}}`
+	req, err := http.NewRequest(http.MethodPost, ts.URL+"/mcp", strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Host = host
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	return resp.StatusCode
+}
+
+func TestHTTPMCPRejectsNonLoopbackHostByDefault(t *testing.T) {
+	ts, _ := newTestServer(t)
+	if got := postInitializeWithHost(t, ts, "fuda.example.ts.net"); got != http.StatusForbidden {
+		t.Errorf("status = %d, want 403", got)
+	}
+}
+
+func TestHTTPMCPAllowsNonLoopbackHostWhenRemoteEnabled(t *testing.T) {
+	ts, _ := newTestServer(t, func(o *server.Options) { o.MCPAllowRemote = true })
+	if got := postInitializeWithHost(t, ts, "fuda.example.ts.net"); got != http.StatusOK {
+		t.Errorf("status = %d, want 200", got)
+	}
+}
+
 func TestHTTPMCPEndpointRequiresToken(t *testing.T) {
 	ts, _ := newTestServer(t, func(o *server.Options) { o.Token = "secret" })
 	resp, err := http.Post(ts.URL+"/mcp", "application/json", strings.NewReader("{}"))

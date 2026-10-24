@@ -65,9 +65,10 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	defer func() { _ = st.Close() }()
 
 	handler := server.New(st, server.Options{
-		Version:   Version,
-		Token:     cfg.Token,
-		BackupDir: filepath.Join(cfg.DataDir, "backups"),
+		Version:        Version,
+		Token:          cfg.Token,
+		BackupDir:      filepath.Join(cfg.DataDir, "backups"),
+		MCPAllowRemote: cfg.MCPRemote,
 	})
 	srv := &http.Server{Addr: cfg.Listen, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 

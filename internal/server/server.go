@@ -42,6 +42,11 @@ type Options struct {
 	// MCPActor is the actor recorded for Streamable HTTP MCP sessions that send
 	// no X-Fuda-Actor header. Defaults to "agent".
 	MCPActor string
+	// MCPAllowRemote turns off the MCP SDK's DNS rebinding protection, which
+	// rejects /mcp requests on a loopback listener whose Host header is not
+	// loopback. A reverse proxy such as Tailscale Serve forwards the public
+	// host name, so remote MCP clients need this. Pair it with Token.
+	MCPAllowRemote bool
 }
 
 type server struct {
@@ -82,7 +87,11 @@ func New(st *store.Store, opts Options) http.Handler {
 			actor = defaultActor
 		}
 		return fudamcp.NewServer(client.NewInProcess(inProcess, actor), opts.Version)
-	}, nil)
+	}, &mcp.StreamableHTTPOptions{
+		DisableLocalhostProtection: opts.MCPAllowRemote,
+		// Clients that vanish without DELETE would otherwise keep sessions forever.
+		SessionTimeout: time.Hour,
+	})
 	root := chi.NewRouter()
 	root.Use(logRequests)
 	root.Use(tokenAuth(opts.Token))

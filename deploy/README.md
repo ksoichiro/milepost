@@ -94,6 +94,23 @@ per process, so every change is attributed to `claude-code`. Other MCP clients
 can use the HTTP endpoint at `/mcp` instead. There the actor comes from the
 `X-Fuda-Actor` header, and defaults to `agent` when the header is absent.
 
+### Remote `/mcp` through Tailscale Serve
+
+By default `/mcp` rejects requests whose `Host` header is not a loopback
+address with 403 Forbidden. This protects against DNS rebinding, but it also
+blocks requests that Tailscale Serve forwards with the public host name. To use
+`/mcp` from other devices, set this in `~/.config/fuda/config.toml` on the
+server machine and restart the server:
+
+```toml
+mcp_remote = true
+token = "..."
+```
+
+`FUDA_MCP_REMOTE=1` does the same. Set `token` alongside it so that only
+clients holding the token can reach the API and MCP. stdio needs none of this
+because `fuda mcp stdio` talks to the server over the API.
+
 ## Instructions for tracked repositories
 
 Paste this into the CLAUDE.md of each repository whose work you track in fuda:
