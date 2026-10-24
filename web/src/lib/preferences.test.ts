@@ -1,0 +1,59 @@
+import { act, renderHook } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { getPreferences, setPreferences, usePreferences } from "./preferences";
+
+const storageKey = "fuda.preferences.v1";
+
+describe("preferences", () => {
+  it("returns the defaults when nothing is stored", () => {
+    expect(getPreferences()).toEqual({
+      actor: "owner",
+      launchTemplate: "{id} をやって",
+      theme: "system",
+      token: null,
+    });
+  });
+
+  it("persists a patch and keeps the other fields", () => {
+    setPreferences({ actor: "soichiro", token: "secret" });
+
+    expect(getPreferences()).toEqual({
+      actor: "soichiro",
+      launchTemplate: "{id} をやって",
+      theme: "system",
+      token: "secret",
+    });
+    expect(JSON.parse(localStorage.getItem(storageKey) ?? "null")).toMatchObject({
+      actor: "soichiro",
+      token: "secret",
+    });
+  });
+
+  it("falls back to the defaults when the stored JSON is invalid", () => {
+    localStorage.setItem(storageKey, "{not json");
+
+    expect(getPreferences()).toEqual({
+      actor: "owner",
+      launchTemplate: "{id} をやって",
+      theme: "system",
+      token: null,
+    });
+  });
+
+  it("ignores stored fields of the wrong type", () => {
+    localStorage.setItem(storageKey, JSON.stringify({ actor: 42, theme: "dark" }));
+
+    expect(getPreferences()).toMatchObject({ actor: "owner", theme: "dark" });
+  });
+
+  it("re-renders subscribers when preferences change", () => {
+    const { result } = renderHook(() => usePreferences());
+    expect(result.current.theme).toBe("system");
+
+    act(() => {
+      setPreferences({ theme: "dark" });
+    });
+
+    expect(result.current.theme).toBe("dark");
+  });
+});

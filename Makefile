@@ -32,6 +32,7 @@ web-test:
 
 openapi:
 	go run ./internal/cmd/openapi -out web/openapi.json
+	pnpm --dir web openapi
 
 openapi-check: openapi
 	git diff --exit-code -- web/openapi.json web/src/api/schema.d.ts
