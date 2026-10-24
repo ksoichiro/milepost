@@ -37,8 +37,13 @@ function renderList(props: { selectedId?: string | null } = {}) {
       tasks={tasks}
       groups={groups}
       selectedId={props.selectedId ?? null}
+      editing={null}
+      lookups={{ statuses, types: [], milestones: [] }}
       onSelect={onSelect}
       onOpen={onOpen}
+      onEdit={vi.fn()}
+      onPick={vi.fn()}
+      onRename={vi.fn()}
     />,
   );
   return { onSelect, onOpen };
@@ -89,7 +94,7 @@ test("finishedRowsAreMarked", () => {
   expect(row("MOD-1")).not.toHaveAttribute("data-finished");
 });
 
-test("clickSelectsAndDoubleClickOrEnterOpens", async () => {
+test("clickSelectsAndEnterOpens", async () => {
   const user = userEvent.setup();
   const { onSelect, onOpen } = renderList({ selectedId: "01TASKMOD2" });
 
@@ -100,8 +105,9 @@ test("clickSelectsAndDoubleClickOrEnterOpens", async () => {
   expect(onSelect).toHaveBeenLastCalledWith("01TASKMOD1");
   expect(onOpen).not.toHaveBeenCalled();
 
+  // A double click on a row no longer opens it: on the title it edits.
   await user.dblClick(row("MOD-3"));
-  expect(onOpen).toHaveBeenLastCalledWith("01TASKMOD3");
+  expect(onOpen).not.toHaveBeenCalled();
 
   row("MOD-2").focus();
   await user.keyboard("{Enter}");

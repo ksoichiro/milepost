@@ -1,16 +1,19 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ApiError } from "../../api/client";
+import { useMoveTask, useUpdateTask } from "../../api/mutations";
 import { queryTouchesFinished, useLookups, useTasks } from "../../api/queries";
-import type { Task } from "../../api/types";
+import type { Task, UpdateTaskInput } from "../../api/types";
 import { Skeleton } from "../../components/Skeleton";
 import { copyText } from "../../lib/clipboard";
 import { rememberListState } from "../../lib/lastVisited";
 import { useShortcuts } from "../../lib/useShortcuts";
+import type { PopoverField } from "./FieldPopover";
 import { flatten, groupTasks } from "./grouping";
 import type { TaskListSearch } from "./search";
 import { useSelection } from "./selection";
 import { TaskList } from "./TaskList";
+import type { RowEdit } from "./TaskRow";
 import styles from "./TaskListPage.module.css";
 import { TaskListToolbar } from "./TaskListToolbar";
 
@@ -77,6 +80,73 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
 
   const detailOpen = openId !== undefined;
 
+  const updateTask = useUpdateTask(prefix);
+  const moveTask = useMoveTask(prefix);
+  const [editing, setEditing] = useState<{ id: string; field: RowEdit } | null>(null);
+  const popoverLookups = useMemo(
+    () => ({
+      statuses: lookups.statuses ?? [],
+      types: lookups.types ?? [],
+      milestones: lookups.milestones ?? [],
+    }),
+    [lookups.statuses, lookups.types, lookups.milestones],
+  );
+
+  // Editing a row also selects it, without opening the detail.
+  function onEdit(id: string, edit: RowEdit | null) {
+    if (edit === null) {
+      setEditing(null);
+      return;
+    }
+    selection.select(id);
+    setEditing({ id, field: edit });
+  }
+
+  function onPick(task: Task, field: PopoverField, value: string | null) {
+    const current = {
+      priority: task.priority,
+      status: task.status_name,
+      type: task.type_name,
+      milestone: task.milestone_name,
+    }[field];
+    if (value === current) return;
+    const patch: UpdateTaskInput = {};
+    if (field === "priority") {
+      if (value === null) patch.clear_priority = true;
+      else patch.priority = value;
+    } else if (field === "milestone") {
+      if (value === null) patch.clear_milestone = true;
+      else patch.milestone = value;
+    } else if (value !== null) {
+      patch[field] = value;
+    }
+    updateTask.mutate({ id: task.display_id, patch });
+  }
+
+  function onRename(task: Task, title: string) {
+    updateTask.mutate({ id: task.display_id, patch: { title } });
+  }
+
+  // Rank moves stay inside the group the row is shown in, so the neighbor is
+  // the visible one; at the edge there is nothing to move past.
+  function moveSelected(direction: "up" | "down" | "top" | "bottom") {
+    const group = groups.find((candidate) => candidate.tasks.some((t) => t.id === selectedId));
+    const index = group?.tasks.findIndex((t) => t.id === selectedId) ?? -1;
+    const current = group?.tasks[index];
+    if (!group || !current) return;
+    const prev = group.tasks[index - 1];
+    const next = group.tasks[index + 1];
+    if (direction === "up" && prev) {
+      moveTask.mutate({ id: current.display_id, move: { before: prev.display_id } });
+    } else if (direction === "down" && next) {
+      moveTask.mutate({ id: current.display_id, move: { after: next.display_id } });
+    } else if (direction === "top" && prev) {
+      moveTask.mutate({ id: current.display_id, move: { position: "top" } });
+    } else if (direction === "bottom" && next) {
+      moveTask.mutate({ id: current.display_id, move: { position: "bottom" } });
+    }
+  }
+
   function open(id: string | null) {
     const task = tasks?.find((candidate) => candidate.id === id);
     if (!task) return;
@@ -100,7 +170,20 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
 
   const selectedTask = flat.find((task) => task.id === selectedId);
 
+  function startEdit(field: RowEdit) {
+    if (selectedTask) setEditing({ id: selectedTask.id, field });
+  }
+
   useShortcuts([
+    { keys: "p", when: "list", handler: () => startEdit("priority") },
+    { keys: "s", when: "list", handler: () => startEdit("status") },
+    { keys: "t", when: "list", handler: () => startEdit("type") },
+    { keys: "m", when: "list", handler: () => startEdit("milestone") },
+    { keys: "e", when: "list", handler: () => startEdit("title") },
+    { keys: "alt+arrowup", when: "list", handler: () => moveSelected("up") },
+    { keys: "alt+arrowdown", when: "list", handler: () => moveSelected("down") },
+    { keys: "alt+shift+arrowup", when: "list", handler: () => moveSelected("top") },
+    { keys: "alt+shift+arrowdown", when: "list", handler: () => moveSelected("bottom") },
     { keys: "j", when: "list", handler: () => moveTo(selection.next()) },
     { keys: "arrowdown", when: "list", handler: () => moveTo(selection.next()) },
     { keys: "k", when: "list", handler: () => moveTo(selection.prev()) },
@@ -158,8 +241,13 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
         tasks={tasks}
         groups={groups}
         selectedId={selectedId}
+        editing={editing}
+        lookups={popoverLookups}
         onSelect={onSelect}
         onOpen={open}
+        onEdit={onEdit}
+        onPick={onPick}
+        onRename={onRename}
       />
     );
   } else if (tasksQuery.isError) {

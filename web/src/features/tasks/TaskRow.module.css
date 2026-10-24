@@ -117,3 +117,62 @@
   font-size: 11px;
   text-overflow: ellipsis;
 }
+
+.titleInput {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  padding: 0 4px;
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  user-select: text;
+}
+
+/* The status dot is clickable; the hit area is larger than the 10px dot. */
+.dotButton {
+  display: inline-flex;
+  flex: none;
+  padding: 4px;
+  margin: -4px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+button.chip {
+  background: transparent;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+button.chip:hover {
+  border-color: var(--fg-muted);
+}
+
+/* The priority chip is mainly the anchor for its popover, so it stays quiet:
+   a bare label without a border. */
+.priority {
+  flex: none;
+  min-width: 2ch;
+  padding: 1px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--fg-muted);
+  cursor: pointer;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  text-align: center;
+}
+
+.priority:hover {
+  color: var(--fg);
+}
+
+.dotButton:focus-visible,
+.priority:focus-visible,
+button.chip:focus-visible {
+  outline: 1px solid var(--accent);
+}

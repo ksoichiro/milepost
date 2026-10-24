@@ -12,3 +12,6 @@ export type TaskType = Schemas["TaskType"];
 export type Milestone = Schemas["MilestoneSummary"];
 export type Project = Schemas["ProjectSummary"];
 export type SearchHit = Schemas["SearchHit"];
+export type UpdateTaskInput = Schemas["UpdateTaskInput"];
+export type CreateTaskInput = Schemas["CreateTaskInput"];
+export type MoveInput = Schemas["MoveInput"];

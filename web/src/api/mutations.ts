@@ -1,0 +1,196 @@
+import type { QueryClient } from "@tanstack/react-query";
+import { api, expectData } from "./client";
+import { useReportedMutation } from "./mutations.tasks";
+import { queryKeys } from "./queries";
+import type { components } from "./schema";
+
+export * from "./mutations.tasks";
+
+type Schemas = components["schemas"];
+
+// Lookups are denormalized into every task row (status_name, milestone_name,
+// ...), so changing one also refreshes the lists. No optimistic copy: these
+// screens wait for the server.
+function settleLookup(key: (prefix: string) => readonly unknown[]) {
+  return (qc: QueryClient, prefix: string) => {
+    void qc.invalidateQueries({ queryKey: key(prefix) });
+    void qc.invalidateQueries({ queryKey: queryKeys.tasksPrefix(prefix) });
+    void qc.invalidateQueries({ queryKey: queryKeys.projects });
+  };
+}
+
+function invalidateProjects(qc: QueryClient) {
+  void qc.invalidateQueries({ queryKey: queryKeys.projects });
+}
+
+export function useUpdateProject(prefix: string) {
+  return useReportedMutation(
+    async (patch: Schemas["UpdateProjectInput"]) =>
+      expectData(
+        await api.PATCH("/api/v1/projects/{prefix}", { params: { path: { prefix } }, body: patch }),
+      ),
+    invalidateProjects,
+  );
+}
+
+export function useCreateProject() {
+  return useReportedMutation(
+    async (input: Schemas["CreateProjectInput"]) =>
+      expectData(await api.POST("/api/v1/projects", { body: input })),
+    invalidateProjects,
+  );
+}
+
+// Milestones
+
+export function useCreateMilestone(prefix: string) {
+  const settle = settleLookup(queryKeys.milestones);
+  return useReportedMutation(
+    async (input: Schemas["CreateMilestoneInput"]) =>
+      expectData(
+        await api.POST("/api/v1/projects/{prefix}/milestones", {
+          params: { path: { prefix } },
+          body: input,
+        }),
+      ),
+    (qc) => settle(qc, prefix),
+  );
+}
+
+export function useUpdateMilestone(prefix: string) {
+  const settle = settleLookup(queryKeys.milestones);
+  return useReportedMutation(
+    async ({ id, patch }: { id: string; patch: Schemas["UpdateMilestoneInput"] }) =>
+      expectData(
+        await api.PATCH("/api/v1/milestones/{id}", { params: { path: { id } }, body: patch }),
+      ),
+    (qc) => settle(qc, prefix),
+  );
+}
+
+export function useMoveMilestone(prefix: string) {
+  const settle = settleLookup(queryKeys.milestones);
+  return useReportedMutation(
+    async ({ id, move }: { id: string; move: Schemas["MoveInput"] }) =>
+      expectData(
+        await api.POST("/api/v1/milestones/{id}/move", { params: { path: { id } }, body: move }),
+      ),
+    (qc) => settle(qc, prefix),
+  );
+}
+
+export function useDeleteMilestone(prefix: string) {
+  const settle = settleLookup(queryKeys.milestones);
+  return useReportedMutation(
+    async (id: string) => {
+      await api.DELETE("/api/v1/milestones/{id}", { params: { path: { id } } });
+    },
+    (qc) => settle(qc, prefix),
+  );
+}
+
+// Statuses
+
+export function useCreateStatus(prefix: string) {
+  const settle = settleLookup(queryKeys.statuses);
+  return useReportedMutation(
+    async (input: Schemas["CreateStatusInput"]) =>
+      expectData(
+        await api.POST("/api/v1/projects/{prefix}/statuses", {
+          params: { path: { prefix } },
+          body: input,
+        }),
+      ),
+    (qc) => settle(qc, prefix),
+  );
+}
+
+export function useUpdateStatus(prefix: string) {
+  const settle = settleLookup(queryKeys.statuses);
+  return useReportedMutation(
+    async ({ id, patch }: { id: string; patch: Schemas["UpdateStatusInput"] }) =>
+      expectData(
+        await api.PATCH("/api/v1/statuses/{id}", { params: { path: { id } }, body: patch }),
+      ),
+    (qc) => settle(qc, prefix),
+  );
+}
+
+export function useDeleteStatus(prefix: string) {
+  const settle = settleLookup(queryKeys.statuses);
+  return useReportedMutation(
+    async ({ id, replaceWith }: { id: string; replaceWith?: string }) => {
+      await api.DELETE("/api/v1/statuses/{id}", {
+        params: {
+          path: { id },
+          ...(replaceWith !== undefined && { query: { replace_with: replaceWith } }),
+        },
+      });
+    },
+    (qc) => settle(qc, prefix),
+  );
+}
+
+export function useMoveStatus(prefix: string) {
+  const settle = settleLookup(queryKeys.statuses);
+  return useReportedMutation(
+    async ({ id, move }: { id: string; move: Schemas["MoveInput"] }) =>
+      expectData(
+        await api.POST("/api/v1/statuses/{id}/move", { params: { path: { id } }, body: move }),
+      ),
+    (qc) => settle(qc, prefix),
+  );
+}
+
+// Task types
+
+export function useCreateType(prefix: string) {
+  const settle = settleLookup(queryKeys.types);
+  return useReportedMutation(
+    async (input: Schemas["CreateTypeInput"]) =>
+      expectData(
+        await api.POST("/api/v1/projects/{prefix}/task-types", {
+          params: { path: { prefix } },
+          body: input,
+        }),
+      ),
+    (qc) => settle(qc, prefix),
+  );
+}
+
+export function useUpdateType(prefix: string) {
+  const settle = settleLookup(queryKeys.types);
+  return useReportedMutation(
+    async ({ id, patch }: { id: string; patch: Schemas["UpdateTypeInput"] }) =>
+      expectData(
+        await api.PATCH("/api/v1/task-types/{id}", { params: { path: { id } }, body: patch }),
+      ),
+    (qc) => settle(qc, prefix),
+  );
+}
+
+export function useDeleteType(prefix: string) {
+  const settle = settleLookup(queryKeys.types);
+  return useReportedMutation(
+    async ({ id, replaceWith }: { id: string; replaceWith?: string }) => {
+      await api.DELETE("/api/v1/task-types/{id}", {
+        params: {
+          path: { id },
+          ...(replaceWith !== undefined && { query: { replace_with: replaceWith } }),
+        },
+      });
+    },
+    (qc) => settle(qc, prefix),
+  );
+}
+
+export function useMoveType(prefix: string) {
+  const settle = settleLookup(queryKeys.types);
+  return useReportedMutation(
+    async ({ id, move }: { id: string; move: Schemas["MoveInput"] }) =>
+      expectData(
+        await api.POST("/api/v1/task-types/{id}/move", { params: { path: { id } }, body: move }),
+      ),
+    (qc) => settle(qc, prefix),
+  );
+}

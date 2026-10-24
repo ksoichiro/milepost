@@ -1,6 +1,8 @@
-import type { KeyboardEvent } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import type { StatusCategory, Task } from "../../api/types";
+import { FieldPopover, type PopoverField, type PopoverLookups } from "./FieldPopover";
 import { isFinished } from "./grouping";
+import { InlineTitle } from "./InlineTitle";
 import { bodyLength, richness } from "./richness";
 import styles from "./TaskRow.module.css";
 
@@ -27,20 +29,69 @@ export function StatusDot({ name, category }: { name: string; category: StatusCa
   return <span className={styles.dot} data-category={category} title={name} aria-label={name} />;
 }
 
+export type RowEdit = PopoverField | "title";
+
 type Props = {
   task: Task;
   selected: boolean;
   focusable: boolean;
+  editing: RowEdit | null;
+  lookups: PopoverLookups;
   onSelect(id: string): void;
   onOpen(id: string): void;
+  onEdit(id: string, edit: RowEdit | null): void;
+  onPick(task: Task, field: PopoverField, value: string | null): void;
+  onRename(task: Task, title: string): void;
 };
 
-export function TaskRow({ task, selected, focusable, onSelect, onOpen }: Props) {
+export function TaskRow({
+  task,
+  selected,
+  focusable,
+  editing,
+  lookups,
+  onSelect,
+  onOpen,
+  onEdit,
+  onPick,
+  onRename,
+}: Props) {
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    // Enter inside the title input or on a chip belongs to that control.
+    if (event.target !== event.currentTarget) return;
     if (event.key === "Enter") {
       event.preventDefault();
       onOpen(task.id);
     }
+  }
+
+  // A chip is both the anchor of its popover and the click target that opens
+  // it. The click must not also select and navigate through the row.
+  function chip(field: PopoverField, content: ReactNode, className: string, label: string) {
+    return (
+      <FieldPopover
+        field={field}
+        task={task}
+        lookups={lookups}
+        open={editing === field}
+        onOpenChange={(open) => onEdit(task.id, open ? field : null)}
+        onPick={(value) => onPick(task, field, value)}
+      >
+        <button
+          type="button"
+          className={className}
+          aria-label={label}
+          tabIndex={-1}
+          onClick={(event) => {
+            event.stopPropagation();
+            onEdit(task.id, editing === field ? null : field);
+          }}
+          onDoubleClick={(event) => event.stopPropagation()}
+        >
+          {content}
+        </button>
+      </FieldPopover>
+    );
   }
 
   return (
@@ -52,23 +103,44 @@ export function TaskRow({ task, selected, focusable, onSelect, onOpen }: Props) 
       data-task-id={task.id}
       data-finished={isFinished(task) || undefined}
       onClick={() => onSelect(task.id)}
-      onDoubleClick={() => onOpen(task.id)}
       onKeyDown={onKeyDown}
     >
       <span className={styles.id}>{task.display_id}</span>
       <RichnessBar body={task.body} />
-      <StatusDot name={task.status_name} category={task.status_category} />
-      <span className={styles.title}>{task.title}</span>
+      {chip(
+        "status",
+        <StatusDot name={task.status_name} category={task.status_category} />,
+        styles.dotButton ?? "",
+        `Status ${task.status_name}`,
+      )}
+      <InlineTitle
+        title={task.title}
+        editing={editing === "title"}
+        {...{ className: editing === "title" ? styles.titleInput : styles.title }}
+        onStart={() => onEdit(task.id, "title")}
+        onSave={(title) => {
+          onEdit(task.id, null);
+          onRename(task, title);
+        }}
+        onCancel={() => onEdit(task.id, null)}
+      />
       {task.parent_display_id !== null && (
         <span className={styles.parent} title={`Parent ${task.parent_display_id}`}>
           {task.parent_display_id}
         </span>
       )}
-      <span className={styles.chip}>{task.type_name}</span>
-      {task.milestone_name !== null && (
-        <span className={styles.chip} data-kind="milestone">
-          {task.milestone_name}
-        </span>
+      {chip(
+        "priority",
+        task.priority ?? "·",
+        styles.priority ?? "",
+        `Priority ${task.priority ?? "none"}`,
+      )}
+      {chip("type", task.type_name, styles.chip ?? "", `Type ${task.type_name}`)}
+      {chip(
+        "milestone",
+        task.milestone_name ?? "·",
+        task.milestone_name === null ? (styles.priority ?? "") : (styles.chip ?? ""),
+        `Milestone ${task.milestone_name ?? "none"}`,
       )}
     </div>
   );

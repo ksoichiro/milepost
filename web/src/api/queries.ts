@@ -10,6 +10,8 @@ export const queryKeys = {
   statuses: (prefix: string) => ["projects", prefix, "statuses"] as const,
   types: (prefix: string) => ["projects", prefix, "types"] as const,
   milestones: (prefix: string) => ["projects", prefix, "milestones"] as const,
+  // Matches every cached list of a project, whatever its filter.
+  tasksPrefix: (prefix: string) => ["tasks", prefix] as const,
   tasks: (prefix: string, q: string, done: boolean) => ["tasks", prefix, { q, done }] as const,
   task: (id: string) => ["task", id] as const,
   search: (q: string) => ["search", q] as const,

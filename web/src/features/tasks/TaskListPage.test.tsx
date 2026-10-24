@@ -67,14 +67,14 @@ test("persistsGroupAndDoneChanges", async () => {
   expect(screen.getByRole("button", { name: "Priority" })).toHaveAttribute("aria-pressed", "true");
 });
 
-test("doubleClickOpensTheTaskRouteKeepingTheSearch", async () => {
+test("enterOpensTheTaskRouteKeepingTheSearch", async () => {
   const user = userEvent.setup();
   const { router } = renderApp("/p/MOD?group=status");
   await groupLabels();
 
   await user.click(row("MOD-1"));
   expect(row("MOD-1")).toHaveAttribute("aria-selected", "true");
-  await user.dblClick(row("MOD-1"));
+  await user.keyboard("{Enter}");
 
   await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/tasks/MOD-1"));
   expect(router.state.location.search).toMatchObject({ group: "status" });

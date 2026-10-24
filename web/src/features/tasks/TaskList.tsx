@@ -1,20 +1,38 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import type { Task } from "../../api/types";
+import type { PopoverField, PopoverLookups } from "./FieldPopover";
 import { GroupHeader } from "./GroupHeader";
 import { flatten, type Group } from "./grouping";
 import styles from "./TaskList.module.css";
-import { TaskRow } from "./TaskRow";
+import { TaskRow, type RowEdit } from "./TaskRow";
 
 type Props = {
   prefix: string;
   tasks: Task[];
   groups: Group[];
   selectedId: string | null;
+  editing: { id: string; field: RowEdit } | null;
+  lookups: PopoverLookups;
   onSelect(id: string): void;
   onOpen(id: string): void;
+  onEdit(id: string, edit: RowEdit | null): void;
+  onPick(task: Task, field: PopoverField, value: string | null): void;
+  onRename(task: Task, title: string): void;
 };
 
-export function TaskList({ prefix, tasks, groups, selectedId, onSelect, onOpen }: Props) {
+export function TaskList({
+  prefix,
+  tasks,
+  groups,
+  selectedId,
+  editing,
+  lookups,
+  onSelect,
+  onOpen,
+  onEdit,
+  onPick,
+  onRename,
+}: Props) {
   // One row is reachable with Tab (roving focus): the selected one, or the
   // first when nothing is selected yet.
   const visible = flatten(groups);
@@ -38,9 +56,34 @@ export function TaskList({ prefix, tasks, groups, selectedId, onSelect, onOpen }
     if (typeof row.scrollIntoView === "function") row.scrollIntoView({ block: "nearest" });
   }, [selectedId]);
 
+  // Moving a row down re-inserts its element, which drops focus to the body.
+  // The row that had focus gets it back so the keyboard keeps working.
+  const focusedRow = useRef<string | null>(null);
+  const order = visible.map((task) => task.id).join(",");
+  useLayoutEffect(() => {
+    const id = focusedRow.current;
+    const list = listRef.current;
+    if (id === null || list === null || document.activeElement !== document.body) return;
+    list.querySelector<HTMLElement>(`[data-task-id="${id}"]`)?.focus({ preventScroll: true });
+  }, [order]);
+
   return (
     <div
       ref={listRef}
+      onFocus={(event) => {
+        focusedRow.current =
+          (event.target as HTMLElement).closest<HTMLElement>("[data-task-id]")?.dataset.taskId ??
+          null;
+      }}
+      onBlur={(event) => {
+        // Focus that went to another control leaves the list for good.
+        if (
+          event.relatedTarget !== null &&
+          !listRef.current?.contains(event.relatedTarget as Node)
+        ) {
+          focusedRow.current = null;
+        }
+      }}
       role="listbox"
       aria-label="Tasks"
       className={styles.list}
@@ -55,8 +98,13 @@ export function TaskList({ prefix, tasks, groups, selectedId, onSelect, onOpen }
               task={task}
               selected={task.id === selectedId}
               focusable={task.id === focusId}
+              editing={editing?.id === task.id ? editing.field : null}
+              lookups={lookups}
               onSelect={onSelect}
               onOpen={onOpen}
+              onEdit={onEdit}
+              onPick={onPick}
+              onRename={onRename}
             />
           ))}
         </div>

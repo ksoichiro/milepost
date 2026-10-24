@@ -127,6 +127,30 @@ export const tasks: Schemas["Task"][] = [
   }),
 ];
 
+// Writes change the arrays above in place; each test starts from this copy.
+const pristineTasks = structuredClone(tasks);
+
+export function resetFixtures(): void {
+  tasks.splice(0, tasks.length, ...structuredClone(pristineTasks));
+  writes.length = 0;
+  hold = null;
+}
+
+// Every task write the handlers served, so tests can assert what the UI sent.
+export const writes: { method: string; id: string; body: unknown }[] = [];
+
+// Makes the write handlers wait until the returned function is called, so a
+// test can look at the optimistic state while the request is in flight.
+let hold: Promise<void> | null = null;
+
+export function holdWrites(): () => void {
+  let release = () => {};
+  hold = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return release;
+}
+
 const finishedCategories = new Set(["done", "canceled"]);
 
 // A deliberately small stand-in for the server's filter: enough for project
@@ -149,6 +173,93 @@ function knownProject(prefix: unknown) {
   return projects.some((candidate) => candidate.prefix === String(prefix).toUpperCase());
 }
 
+function findTask(id: unknown): Schemas["Task"] | undefined {
+  return tasks.find((candidate) => candidate.display_id.toUpperCase() === String(id).toUpperCase());
+}
+
+function named<T extends { name: string }>(list: T[], name: string): T | undefined {
+  return list.find((item) => item.name.toLowerCase() === name.toLowerCase());
+}
+
+function invalid(detail: string) {
+  return HttpResponse.json({ title: "Unprocessable Entity", status: 422, detail }, { status: 422 });
+}
+
+type Patch = Schemas["UpdateTaskInput"];
+
+// Applies the fields the web UI sends; unknown names are rejected the way the
+// store rejects them.
+function applyPatch(target: Schemas["Task"], patch: Patch): string | null {
+  if (patch.title !== undefined) target.title = patch.title;
+  if (patch.body !== undefined) target.body = patch.body;
+  if (patch.clear_body) target.body = null;
+  if (patch.priority !== undefined) target.priority = patch.priority;
+  if (patch.clear_priority) target.priority = null;
+  if (patch.status !== undefined) {
+    const status = named(statuses, patch.status);
+    if (!status) return `unknown status ${patch.status}`;
+    target.status_id = status.id;
+    target.status_name = status.name;
+    target.status_category = status.category;
+    target.completed_at = status.category === "done" ? createdAt : null;
+  }
+  if (patch.type !== undefined) {
+    const type = named(taskTypes, patch.type);
+    if (!type) return `unknown type ${patch.type}`;
+    target.type_id = type.id;
+    target.type_name = type.name;
+  }
+  if (patch.milestone !== undefined) {
+    const milestone = named(milestones, patch.milestone);
+    if (!milestone) return `unknown milestone ${patch.milestone}`;
+    target.milestone_id = milestone.id;
+    target.milestone_name = milestone.name;
+  }
+  if (patch.clear_milestone) {
+    target.milestone_id = null;
+    target.milestone_name = null;
+  }
+  target.updated_at = new Date().toISOString();
+  return null;
+}
+
+// Moves the task in the array and renumbers every rank by position, which is
+// enough for the list to come back in the new order.
+function applyMove(target: Schemas["Task"], move: Schemas["MoveInput"]): string | null {
+  const others = tasks.filter((candidate) => candidate !== target);
+  let index: number;
+  if (move.position === "top") index = 0;
+  else if (move.position === "bottom") index = others.length;
+  else {
+    const anchorId = move.before ?? move.after;
+    const anchor = others.findIndex(
+      (candidate) => candidate.display_id.toUpperCase() === String(anchorId).toUpperCase(),
+    );
+    if (anchor === -1) return `unknown anchor ${anchorId}`;
+    index = move.before !== undefined ? anchor : anchor + 1;
+  }
+  others.splice(index, 0, target);
+  tasks.splice(0, tasks.length, ...others);
+  tasks.forEach((candidate, position) => {
+    candidate.rank = `a${position}`;
+  });
+  return null;
+}
+
+// A handler that answers every matching write with a 500, for tests of the
+// revert path. Pass once to fail only the first request.
+export function failWith500(method: "patch" | "post", path: string, opts: { once?: boolean } = {}) {
+  return http[method](
+    path,
+    () =>
+      HttpResponse.json(
+        { title: "Internal Server Error", status: 500, detail: "database is locked" },
+        { status: 500 },
+      ),
+    opts.once ? { once: true } : {},
+  );
+}
+
 export const handlers = [
   http.get("*/api/v1/projects", () => HttpResponse.json(projects)),
   http.get("*/api/v1/projects/:prefix/statuses", ({ params }) =>
@@ -160,6 +271,24 @@ export const handlers = [
   http.get("*/api/v1/projects/:prefix/milestones", ({ params }) =>
     knownProject(params.prefix) ? HttpResponse.json(milestones) : notFound("project not found"),
   ),
+  http.patch("*/api/v1/tasks/:id", async ({ params, request }) => {
+    const body = (await request.json()) as Patch;
+    writes.push({ method: "PATCH", id: String(params.id), body });
+    await hold;
+    const target = findTask(params.id);
+    if (!target) return notFound("task not found");
+    const problem = applyPatch(target, body);
+    return problem === null ? HttpResponse.json(target) : invalid(problem);
+  }),
+  http.post("*/api/v1/tasks/:id/move", async ({ params, request }) => {
+    const body = (await request.json()) as Schemas["MoveInput"];
+    writes.push({ method: "POST", id: String(params.id), body });
+    await hold;
+    const target = findTask(params.id);
+    if (!target) return notFound("task not found");
+    const problem = applyMove(target, body);
+    return problem === null ? HttpResponse.json(target) : invalid(problem);
+  }),
   http.get("*/api/v1/tasks", ({ request }) => {
     const q = new URL(request.url).searchParams.get("q") ?? "";
     return HttpResponse.json({ items: listTasks(q), next_cursor: "" });
