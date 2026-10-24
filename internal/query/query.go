@@ -19,17 +19,20 @@ type Term struct {
 type Filter struct {
 	Project, Status, Category, Type, Priority, Milestone, Parent []Term
 	Open                                                         *bool
-	IDs                                                          []model.DisplayID
-	Text                                                         string
+	// OpenAll is set by open:all (or open:any): no open/finished restriction
+	// and no default open:true. Open is nil whenever OpenAll is set.
+	OpenAll bool
+	IDs     []model.DisplayID
+	Text    string
 }
 
 // SuppressesDefaultOpen reports whether the filter already says which tasks
 // to show by state, which disables the default "open only" rule of listing:
-// any category: or open: term, or a positive status: term (the user named a
+// any category: or open: term (including open:all), or a positive status: term (the user named a
 // status, possibly a finished one). A negated status: term names nothing to
 // show, so it keeps the default.
 func (f Filter) SuppressesDefaultOpen() bool {
-	if len(f.Category) > 0 || f.Open != nil {
+	if len(f.Category) > 0 || f.Open != nil || f.OpenAll {
 		return true
 	}
 	for _, t := range f.Status {
@@ -115,11 +118,17 @@ func (f *Filter) addToken(raw string, text *[]string) error {
 		case "true":
 			b = true
 		case "false":
+		case "all", "any":
+			if neg {
+				return &ParseError{Token: raw}
+			}
+			f.OpenAll, f.Open = true, nil
+			return nil
 		default:
 			return &ParseError{Token: raw}
 		}
 		b = b != neg
-		f.Open = &b
+		f.Open, f.OpenAll = &b, false
 	default:
 		return &ParseError{Token: raw}
 	}

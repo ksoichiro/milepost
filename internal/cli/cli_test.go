@@ -199,6 +199,19 @@ func TestTaskListStatusFlag(t *testing.T) {
 	}
 }
 
+func TestTaskListAllShowsOpenAndFinished(t *testing.T) {
+	srv := newTestServer(t)
+	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
+	mustRun(t, srv, "task", "create", "-p", "MOD", "open one")
+	mustRun(t, srv, "task", "create", "-p", "MOD", "finished one", "--status", "Done")
+	if out := mustRun(t, srv, "task", "list", "-p", "MOD"); !strings.Contains(out, "MOD-1") || strings.Contains(out, "MOD-2") {
+		t.Errorf("default output = %q", out)
+	}
+	if out := mustRun(t, srv, "task", "list", "-p", "MOD", "--all"); !strings.Contains(out, "MOD-1") || !strings.Contains(out, "MOD-2") {
+		t.Errorf("--all output = %q, want both MOD-1 and MOD-2", out)
+	}
+}
+
 func TestDisplayWidth(t *testing.T) {
 	if got := displayWidth("abc"); got != 3 {
 		t.Errorf("ascii = %d", got)

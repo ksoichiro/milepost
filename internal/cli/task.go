@@ -83,7 +83,7 @@ func newTaskListCmd(a *app) *cobra.Command {
 				q = strings.TrimSpace(q + " category:" + category)
 			}
 			if all {
-				q = strings.TrimSpace(q + " open:false")
+				q = strings.TrimSpace(q + " open:all")
 			}
 			page, err := a.client.ListTasks(ctx(cmd), model.ListOptions{Query: q, Sort: sortKey, Limit: limit})
 			if err != nil {
@@ -109,7 +109,7 @@ func newTaskListCmd(a *app) *cobra.Command {
 	f.StringVar(&sortKey, "sort", "", "sort: rank, priority, updated or created")
 	f.StringVar(&status, "status", "", "only tasks in this status, finished ones included")
 	f.StringVar(&category, "category", "", "only tasks in this category: backlog, todo, in_progress, done or canceled")
-	f.BoolVar(&all, "all", false, "include finished tasks")
+	f.BoolVar(&all, "all", false, "include finished tasks (adds open:all to the query)")
 	f.IntVar(&limit, "limit", 0, "maximum number of tasks")
 	return cmd
 }

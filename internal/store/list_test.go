@@ -86,6 +86,21 @@ func TestListStatusNameShowsFinished(t *testing.T) {
 	}
 }
 
+func TestListOpenAllShowsEverything(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "a"})
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "b"})
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "c"})
+	setStatus(t, s, "MOD-2", "Done")
+	setStatus(t, s, "MOD-3", "Canceled")
+	for _, q := range []string{"open:all", "open:any"} {
+		if got := listIDs(t, s, model.ListOptions{Query: q}); !sameIDs(got, []string{"MOD-1", "MOD-2", "MOD-3"}) {
+			t.Errorf("%s = %v", q, got)
+		}
+	}
+}
+
 func TestListNegation(t *testing.T) {
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")

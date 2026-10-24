@@ -120,3 +120,29 @@ func TestSuppressesDefaultOpen(t *testing.T) {
 		}
 	}
 }
+
+func TestParseOpenAll(t *testing.T) {
+	for _, in := range []string{"open:all", "open:any", "open:true open:all"} {
+		f, err := Parse(in)
+		if err != nil {
+			t.Fatalf("Parse(%q): %v", in, err)
+		}
+		if !f.OpenAll || f.Open != nil {
+			t.Errorf("Parse(%q) OpenAll = %v Open = %v, want true, nil", in, f.OpenAll, f.Open)
+		}
+		if !f.SuppressesDefaultOpen() {
+			t.Errorf("Parse(%q) should suppress the default open filter", in)
+		}
+	}
+	f, err := Parse("open:all open:false")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.OpenAll || f.Open == nil || *f.Open {
+		t.Errorf("later open:false: OpenAll = %v Open = %v", f.OpenAll, f.Open)
+	}
+	var pe *ParseError
+	if _, err := Parse("-open:all"); !errors.As(err, &pe) {
+		t.Errorf("-open:all err = %v, want *ParseError", err)
+	}
+}
