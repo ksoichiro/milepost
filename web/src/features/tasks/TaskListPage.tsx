@@ -274,13 +274,19 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
     { keys: "g p", when: "global", handler: () => onSearchChange({ group: "priority" }) },
     { keys: "g s", when: "global", handler: () => onSearchChange({ group: "status" }) },
     { keys: "g m", when: "global", handler: () => onSearchChange({ group: "milestone" }) },
-    {
-      keys: "y",
-      when: "global",
-      handler: () => {
-        if (selectedTask) void copyText(selectedTask.display_id);
-      },
-    },
+    // With the detail open it owns "y" (the opened task may not be in this
+    // list at all), and the first matching binding wins.
+    ...(detailOpen
+      ? []
+      : [
+          {
+            keys: "y",
+            when: "global" as const,
+            handler: () => {
+              if (selectedTask) void copyText(selectedTask.display_id);
+            },
+          },
+        ]),
   ]);
 
   const filterRejected =

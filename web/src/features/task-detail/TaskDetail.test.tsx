@@ -29,6 +29,17 @@ test("copyIdWritesDisplayId", async () => {
   expect(await screen.findByText("Copied")).toBeInTheDocument();
 });
 
+test("yCopiesTheOpenedTaskEvenWhenTheListHidesIt", async () => {
+  const user = userEvent.setup();
+  const writeText = vi.spyOn(navigator.clipboard, "writeText");
+  // MOD-4 is Done and "show finished" is off, so the list does not contain it.
+  await openDetail("/p/MOD/tasks/MOD-4");
+
+  await user.keyboard("y");
+
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith("MOD-4"));
+});
+
 test("copyLaunchTextUsesTemplate", async () => {
   const user = userEvent.setup();
   const writeText = vi.spyOn(navigator.clipboard, "writeText");
