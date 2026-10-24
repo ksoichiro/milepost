@@ -77,6 +77,12 @@ function invalidateTask(qc: QueryClient, prefix: string, id: string): void {
   void qc.invalidateQueries({ queryKey: queryKeys.task(id) });
 }
 
+export type WriteOptions = {
+  // For autosave editors, which report failures themselves: a toast's Retry
+  // would replay the text it failed with, even after newer text was saved.
+  quiet?: boolean;
+};
+
 type Write<V extends { id: string }> = {
   mutationFn(variables: V): Promise<Task>;
   // Returns the list as the write will leave it, or the same array if the
@@ -88,7 +94,11 @@ type Write<V extends { id: string }> = {
 // The write path shared by every mutation of an existing task: patch the
 // caches at once, put them back and say why if the server refuses, then
 // settle on what the server returned and what it holds now.
-function useTaskWrite<V extends { id: string }>(prefix: string, write: Write<V>) {
+function useTaskWrite<V extends { id: string }>(
+  prefix: string,
+  write: Write<V>,
+  opts: WriteOptions = {},
+) {
   const qc = useQueryClient();
   // onError needs the mutate function that useMutation returns, so the retry
   // reaches it through a ref.
@@ -113,6 +123,7 @@ function useTaskWrite<V extends { id: string }>(prefix: string, write: Write<V>)
     },
     onError: (error, variables, saved) => {
       restore(qc, variables.id, saved);
+      if (opts.quiet) return;
       toast.error(errorMessage(error), { retry: () => mutateRef.current(variables) });
     },
     onSuccess: (task, variables) => {
@@ -184,19 +195,25 @@ function changesFor(
 
 export type UpdateTaskVariables = { id: string; patch: UpdateTaskInput };
 
-export function useUpdateTask(prefix: string) {
-  return useTaskWrite<UpdateTaskVariables>(prefix, {
-    mutationFn: async ({ id, patch }) =>
-      expectData(await api.PATCH("/api/v1/tasks/{id}", { params: { path: { id } }, body: patch })),
-    optimisticList: (tasks, { id, patch }, qc) => {
-      const changes = changesFor(patch, qc, prefix, tasks);
-      return tasks.map((task) => (sameTask(task, id) ? { ...task, ...changes } : task));
+export function useUpdateTask(prefix: string, opts: WriteOptions = {}) {
+  return useTaskWrite<UpdateTaskVariables>(
+    prefix,
+    {
+      mutationFn: async ({ id, patch }) =>
+        expectData(
+          await api.PATCH("/api/v1/tasks/{id}", { params: { path: { id } }, body: patch }),
+        ),
+      optimisticList: (tasks, { id, patch }, qc) => {
+        const changes = changesFor(patch, qc, prefix, tasks);
+        return tasks.map((task) => (sameTask(task, id) ? { ...task, ...changes } : task));
+      },
+      optimisticDetail: (detail, { patch }, qc) => ({
+        ...detail,
+        ...changesFor(patch, qc, prefix, []),
+      }),
     },
-    optimisticDetail: (detail, { patch }, qc) => ({
-      ...detail,
-      ...changesFor(patch, qc, prefix, []),
-    }),
-  });
+    opts,
+  );
 }
 
 function compareRank(a: Task, b: Task): number {
@@ -250,6 +267,7 @@ function useReportedMutation<V, R>(
   // Lets a caller handle a failure itself (open a picker, say) instead of
   // having it toasted as well.
   handled?: (error: Error, variables: V) => boolean,
+  opts: WriteOptions = {},
 ) {
   const qc = useQueryClient();
   const mutateRef = useRef<(variables: V) => void>(() => {});
@@ -257,7 +275,7 @@ function useReportedMutation<V, R>(
     retry: false,
     mutationFn: whenOnline(mutationFn),
     onError: (error, variables) => {
-      if (handled?.(error, variables)) return;
+      if (opts.quiet || handled?.(error, variables)) return;
       toast.error(errorMessage(error), { retry: () => mutateRef.current(variables) });
     },
     onSettled: (_data, _error, variables) => settle(qc, variables),

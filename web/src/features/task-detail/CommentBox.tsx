@@ -23,6 +23,12 @@ export function CommentBox({ id }: { id: string }) {
     if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
       void submit();
+    } else if (event.key === "Escape") {
+      // Escape leaves the box instead of closing the detail, which would
+      // unmount it and drop the draft.
+      event.preventDefault();
+      event.stopPropagation();
+      event.currentTarget.blur();
     }
   }
 

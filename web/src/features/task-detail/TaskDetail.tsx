@@ -19,6 +19,8 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
   const taskQuery = useTask(id);
   const lookups = useLookups(prefix);
   const updateTask = useUpdateTask(prefix);
+  // Autosave reports its own failures (see useAutosave).
+  const autosaveTask = useUpdateTask(prefix, { quiet: true });
   const task = taskQuery.data;
 
   // j/k and Escape come from the list scope, which lets its keys through (see
@@ -43,7 +45,7 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
   }
 
   const save = (patch: UpdateTaskInput) =>
-    updateTask.mutateAsync({ id: task.display_id, patch }).then(() => undefined);
+    autosaveTask.mutateAsync({ id: task.display_id, patch }).then(() => undefined);
 
   return (
     <section className={styles.detail} aria-label={`Task ${id}`}>

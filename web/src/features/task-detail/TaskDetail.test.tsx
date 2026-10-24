@@ -1,10 +1,12 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
+import { toast } from "../../components/Toast";
 import { markNetworkError, markNetworkOk } from "../../lib/online";
 import { setPreferences } from "../../lib/preferences";
-import { tasks, writes } from "../../test/handlers";
+import { failWith500, tasks, writes } from "../../test/handlers";
 import { renderApp } from "../../test/render";
+import { server } from "../../test/server";
 
 async function openDetail(route = "/p/MOD/tasks/MOD-1") {
   const app = renderApp(route);
@@ -286,5 +288,105 @@ test("selectorsAreDisabledWhenOffline", async () => {
     }
   } finally {
     markNetworkOk();
+  }
+});
+
+test("escapeInTheCommentBoxKeepsTheDraftAndTheDetail", async () => {
+  const user = userEvent.setup();
+  const { router, detail } = await openDetail();
+  const box = within(detail).getByRole("textbox", { name: "Comment" });
+
+  await user.type(box, "Half a thought");
+  await user.keyboard("{Escape}");
+
+  expect(router.state.location.pathname).toBe("/p/MOD/tasks/MOD-1");
+  expect(box).toHaveValue("Half a thought");
+  expect(box).not.toHaveFocus();
+});
+
+test("escapeInTheTitleRevertsTheDraftWithoutClosing", async () => {
+  const user = userEvent.setup();
+  const { router, detail } = await openDetail();
+  const title = within(detail).getByRole("textbox", { name: "Task title" });
+
+  await user.type(title, " (draft)");
+  await user.keyboard("{Escape}");
+
+  expect(router.state.location.pathname).toBe("/p/MOD/tasks/MOD-1");
+  expect(title).toHaveValue("Add the ore generation config");
+  expect(title).not.toHaveFocus();
+  // Past the debounce: the reverted draft is never sent.
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  expect(writes).toEqual([]);
+});
+
+// A toast's Retry replays the text it failed with; clicked after newer text
+// was saved, it would overwrite that. The mounted editor shows its own
+// failure and retries the current text instead.
+test("bodySaveFailureShowsNoToastWhileMounted", async () => {
+  const toastError = vi.spyOn(toast, "error");
+  try {
+    server.use(failWith500("patch", "*/api/v1/tasks/:id"));
+    const user = userEvent.setup();
+    const { detail, unmount } = await openDetail();
+
+    await user.type(within(detail).getByRole("textbox", { name: "Body" }), " more");
+
+    expect(await within(detail).findByText("Save failed", {}, { timeout: 3000 })).toBeVisible();
+    expect(toastError).not.toHaveBeenCalled();
+
+    // Unmounting flushes the unsaved text, which fails and is toasted; wait
+    // for it here so it does not land in the next test.
+    unmount();
+    await waitFor(() => expect(toastError).toHaveBeenCalledTimes(1));
+  } finally {
+    toastError.mockRestore();
+  }
+});
+
+test("titleSaveFailureToastsWithoutRetryWhileMounted", async () => {
+  const toastError = vi.spyOn(toast, "error");
+  try {
+    server.use(failWith500("patch", "*/api/v1/tasks/:id"));
+    const user = userEvent.setup();
+    const { detail } = await openDetail();
+    const title = within(detail).getByRole("textbox", { name: "Task title" });
+
+    await user.type(title, "!");
+    await user.tab();
+
+    await waitFor(() => expect(toastError).toHaveBeenCalledTimes(1));
+    expect(toastError).toHaveBeenCalledWith("database is locked");
+  } finally {
+    toastError.mockRestore();
+  }
+});
+
+test("aFailedFlushOnCloseToastsWithRetry", async () => {
+  const toastError = vi.spyOn(toast, "error");
+  try {
+    server.use(failWith500("patch", "*/api/v1/tasks/:id", { once: true }));
+    const user = userEvent.setup();
+    const { detail } = await openDetail();
+    await user.type(within(detail).getByRole("textbox", { name: "Body" }), " more");
+
+    await user.click(within(detail).getByRole("button", { name: "Close" }));
+
+    // The editor is gone, so the toast holds the only copy of the text.
+    await waitFor(() => expect(toastError).toHaveBeenCalledTimes(1));
+    expect(toastError).toHaveBeenCalledWith("database is locked", {
+      retry: expect.any(Function),
+    });
+    const retry = (toastError.mock.calls[0]?.[1] as { retry: () => void }).retry;
+    retry();
+    await waitFor(() =>
+      expect(writes).toContainEqual({
+        method: "PATCH",
+        id: "MOD-1",
+        body: { body: expect.stringMatching(/ more$/) },
+      }),
+    );
+  } finally {
+    toastError.mockRestore();
   }
 });

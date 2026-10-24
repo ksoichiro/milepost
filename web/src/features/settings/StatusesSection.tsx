@@ -18,6 +18,8 @@ function categoryLabel(category: StatusCategory): string {
 export function StatusesSection({ prefix, statuses }: { prefix: string; statuses: Status[] }) {
   const create = useCreateStatus(prefix);
   const update = useUpdateStatus(prefix);
+  // Autosave reports its own failures (see useAutosave).
+  const rename = useUpdateStatus(prefix, { quiet: true });
   const remove = useDeleteStatus(prefix);
   const move = useMoveStatus(prefix);
   const [name, setName] = useState("");
@@ -41,7 +43,7 @@ export function StatusesSection({ prefix, statuses }: { prefix: string; statuses
       <RankedList
         label="Statuses"
         items={statuses}
-        onRename={(id, next) => update.mutateAsync({ id, patch: { name: next } }).then(() => {})}
+        onRename={(id, next) => rename.mutateAsync({ id, patch: { name: next } }).then(() => {})}
         onSetDefault={(id) => update.mutate({ id, patch: { is_default: true } })}
         onMove={(id, to) => move.mutate({ id, move: to })}
         onDelete={(id, replaceWith) => remove.mutateAsync({ id, replaceWith })}

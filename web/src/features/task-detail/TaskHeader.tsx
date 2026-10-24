@@ -1,5 +1,5 @@
 import { ArrowLeft, Copy, X } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { TaskDetail } from "../../api/types";
 import { copyLaunchText, copyTaskId } from "../../lib/launchText";
 import { useAutosave } from "../../lib/useAutosave";
@@ -18,6 +18,9 @@ export function TaskHeader({ task, onSaveTitle, onClose }: Props) {
     enabled: title.trim() !== "",
     baseline: task.title,
   });
+
+  // Set by Escape so the blur it causes does not save the draft it threw away.
+  const reverting = useRef(false);
 
   const [seen, setSeen] = useState(task.title);
   if (task.title !== seen) {
@@ -59,12 +62,24 @@ export function TaskHeader({ task, onSaveTitle, onClose }: Props) {
         value={title}
         onChange={(event) => setTitle(event.target.value)}
         onBlur={() => {
+          if (reverting.current) {
+            reverting.current = false;
+            return;
+          }
           // Leaving an emptied field puts the real title back.
           if (title.trim() === "") setTitle(task.title);
           else void flush();
         }}
         onKeyDown={(event) => {
           if (event.key === "Enter") event.currentTarget.blur();
+          else if (event.key === "Escape") {
+            // Escape leaves the field instead of closing the detail.
+            event.preventDefault();
+            event.stopPropagation();
+            reverting.current = true;
+            setTitle(task.title);
+            event.currentTarget.blur();
+          }
         }}
       />
     </header>

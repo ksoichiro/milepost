@@ -29,6 +29,8 @@ export function MilestoneRow({
   onEditEnd,
 }: Props) {
   const update = useUpdateMilestone(prefix);
+  // Autosave reports its own failures (see useAutosave).
+  const autosave = useUpdateMilestone(prefix, { quiet: true });
   const move = useMoveMilestone(prefix);
   const [editing, setEditing] = useState(startEditing);
   // The date being edited; null when the field shows the server's value.
@@ -45,7 +47,7 @@ export function MilestoneRow({
   const percent = total === 0 ? 0 : Math.round((milestone.done_task_count / total) * 100);
 
   function patch(fields: components["schemas"]["UpdateMilestoneInput"]) {
-    return update.mutateAsync({ id: milestone.id, patch: fields }).then(() => undefined);
+    return autosave.mutateAsync({ id: milestone.id, patch: fields }).then(() => undefined);
   }
 
   function commitDate(value: string) {

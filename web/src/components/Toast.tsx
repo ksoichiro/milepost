@@ -28,9 +28,15 @@ function dismiss(id: number): void {
   }
 }
 
+// The same message replaces the earlier toast instead of stacking: repeated
+// failures of one kind say nothing new, and an older Retry would replay
+// older input.
 function push(item: Omit<ToastItem, "id">): number {
   const id = nextId++;
-  setItems([...items, { ...item, id }]);
+  setItems([
+    ...items.filter((other) => other.kind !== item.kind || other.message !== item.message),
+    { ...item, id },
+  ]);
   return id;
 }
 

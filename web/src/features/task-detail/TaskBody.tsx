@@ -21,7 +21,10 @@ export function TaskBody({ task, onSave }: Props) {
   const serverBody = task.body ?? "";
   const [text, setText] = useState(serverBody);
   const [preview, setPreview] = useState(false);
-  const { status, retry } = useAutosave(text, onSave, { baseline: serverBody });
+  const { status, retry } = useAutosave(text, onSave, {
+    baseline: serverBody,
+    showsFailure: true,
+  });
 
   // A background refresh brings in what an agent wrote meanwhile. It replaces
   // the text only when there is no unsaved edit to lose.

@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { api, ApiError, expectData } from "./client";
-import { useReportedMutation } from "./mutations.tasks";
+import { useReportedMutation, type WriteOptions } from "./mutations.tasks";
 import { queryKeys } from "./queries";
 import type { components } from "./schema";
 
@@ -29,13 +29,15 @@ function invalidateProjects(qc: QueryClient) {
   void qc.invalidateQueries({ queryKey: queryKeys.projects });
 }
 
-export function useUpdateProject(prefix: string) {
+export function useUpdateProject(prefix: string, opts: WriteOptions = {}) {
   return useReportedMutation(
     async (patch: Schemas["UpdateProjectInput"]) =>
       expectData(
         await api.PATCH("/api/v1/projects/{prefix}", { params: { path: { prefix } }, body: patch }),
       ),
     invalidateProjects,
+    undefined,
+    opts,
   );
 }
 
@@ -63,7 +65,7 @@ export function useCreateMilestone(prefix: string) {
   );
 }
 
-export function useUpdateMilestone(prefix: string) {
+export function useUpdateMilestone(prefix: string, opts: WriteOptions = {}) {
   const settle = settleLookup(queryKeys.milestones);
   return useReportedMutation(
     async ({ id, patch }: { id: string; patch: Schemas["UpdateMilestoneInput"] }) =>
@@ -71,6 +73,8 @@ export function useUpdateMilestone(prefix: string) {
         await api.PATCH("/api/v1/milestones/{id}", { params: { path: { id } }, body: patch }),
       ),
     (qc) => settle(qc, prefix),
+    undefined,
+    opts,
   );
 }
 
@@ -111,7 +115,7 @@ export function useCreateStatus(prefix: string) {
   );
 }
 
-export function useUpdateStatus(prefix: string) {
+export function useUpdateStatus(prefix: string, opts: WriteOptions = {}) {
   const settle = settleLookup(queryKeys.statuses);
   return useReportedMutation(
     async ({ id, patch }: { id: string; patch: Schemas["UpdateStatusInput"] }) =>
@@ -119,6 +123,8 @@ export function useUpdateStatus(prefix: string) {
         await api.PATCH("/api/v1/statuses/{id}", { params: { path: { id } }, body: patch }),
       ),
     (qc) => settle(qc, prefix),
+    undefined,
+    opts,
   );
 }
 
@@ -165,7 +171,7 @@ export function useCreateType(prefix: string) {
   );
 }
 
-export function useUpdateType(prefix: string) {
+export function useUpdateType(prefix: string, opts: WriteOptions = {}) {
   const settle = settleLookup(queryKeys.types);
   return useReportedMutation(
     async ({ id, patch }: { id: string; patch: Schemas["UpdateTypeInput"] }) =>
@@ -173,6 +179,8 @@ export function useUpdateType(prefix: string) {
         await api.PATCH("/api/v1/task-types/{id}", { params: { path: { id } }, body: patch }),
       ),
     (qc) => settle(qc, prefix),
+    undefined,
+    opts,
   );
 }
 

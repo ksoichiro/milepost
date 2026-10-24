@@ -15,6 +15,8 @@ type Confirm = "prefix" | "archive" | null;
 
 export function ProjectSection({ project }: { project: Project }) {
   const update = useUpdateProject(project.prefix);
+  // Autosave reports its own failures (see useAutosave).
+  const autosave = useUpdateProject(project.prefix, { quiet: true });
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [prefixDraft, setPrefixDraft] = useState(project.prefix);
@@ -54,7 +56,7 @@ export function ProjectSection({ project }: { project: Project }) {
           label="Project name"
           value={project.name}
           required
-          save={(name) => update.mutateAsync({ name }).then(() => {})}
+          save={(name) => autosave.mutateAsync({ name }).then(() => {})}
         />
       </div>
       <div className={styles.field}>
@@ -64,7 +66,7 @@ export function ProjectSection({ project }: { project: Project }) {
           label="Project description"
           value={project.description}
           multiline
-          save={(description) => update.mutateAsync({ description }).then(() => {})}
+          save={(description) => autosave.mutateAsync({ description }).then(() => {})}
         />
       </div>
       <div className={styles.field}>
