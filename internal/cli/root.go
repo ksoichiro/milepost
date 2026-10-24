@@ -1,25 +1,53 @@
 package cli
 
 import (
+	"context"
 	"os"
 	"os/user"
 
 	"github.com/spf13/cobra"
+
+	"github.com/ksoichiro/fuda/internal/client"
+	"github.com/ksoichiro/fuda/internal/config"
 )
 
 const defaultURL = "http://127.0.0.1:3832"
 
-// Execute runs the root command with os.Args.
+// noClientAnnotation marks commands that must work without a reachable server
+// or a loadable client config (the client is not built for them).
+const noClientAnnotation = "fuda/no-client"
+
+// app carries state resolved from the root flags to every subcommand.
+type app struct {
+	client *client.Client
+	url    string
+	json   bool
+}
+
+// Execute runs the root command with os.Args and prints any error to stderr.
 func Execute() error {
-	return NewRootCmd().Execute()
+	cmd := NewRootCmd()
+	err := cmd.Execute()
+	if err != nil {
+		_, _ = os.Stderr.WriteString(formatError(err) + "\n")
+	}
+	return err
 }
 
 // NewRootCmd builds the fuda root command with its persistent flags.
 func NewRootCmd() *cobra.Command {
+	a := &app{}
 	root := &cobra.Command{
-		Use:          "fuda",
-		Short:        "A personal issue tracker",
-		SilenceUsage: true,
+		Use:           "fuda",
+		Short:         "A personal issue tracker",
+		SilenceUsage:  true,
+		SilenceErrors: true,
+		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+			if cmd.Annotations[noClientAnnotation] == "true" {
+				return nil
+			}
+			return a.init(cmd)
+		},
 	}
 
 	flags := root.PersistentFlags()
@@ -27,8 +55,42 @@ func NewRootCmd() *cobra.Command {
 	flags.String("actor", defaultActor(), "actor name sent with requests (env FUDA_ACTOR)")
 	flags.Bool("json", false, "print output as JSON")
 
-	root.AddCommand(newVersionCmd())
+	root.AddCommand(
+		newVersionCmd(),
+		newServerCmd(a),
+		newProjectCmd(a),
+		newTaskCmd(a),
+	)
 	return root
+}
+
+// init resolves flags, then config file and environment, into a client.
+// An explicit flag wins over the config file.
+func (a *app) init(cmd *cobra.Command) error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	flags := cmd.Flags()
+	a.url, _ = flags.GetString("url")
+	if !flags.Changed("url") {
+		a.url = cfg.URL
+	}
+	actor, _ := flags.GetString("actor")
+	if !flags.Changed("actor") && cfg.Actor != "" {
+		actor = cfg.Actor
+	}
+	a.json, _ = flags.GetBool("json")
+	a.client = client.New(a.url, actor, cfg.Token)
+	return nil
+}
+
+// ctx returns the command's context, never nil.
+func ctx(cmd *cobra.Command) context.Context {
+	if c := cmd.Context(); c != nil {
+		return c
+	}
+	return context.Background()
 }
 
 func envOr(key, fallback string) string {

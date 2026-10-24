@@ -1,0 +1,376 @@
+package cli
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/ksoichiro/fuda/internal/model"
+)
+
+func newTaskCmd(a *app) *cobra.Command {
+	cmd := &cobra.Command{Use: "task", Short: "Manage tasks"}
+	cmd.AddCommand(
+		newTaskListCmd(a), newTaskShowCmd(a), newTaskCreateCmd(a),
+		newTaskUpdateCmd(a), newTaskMoveCmd(a), newTaskDeleteCmd(a),
+	)
+	return cmd
+}
+
+func dash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
+}
+
+func priorityOf(t model.Task) string {
+	if t.Priority == nil {
+		return ""
+	}
+	return string(*t.Priority)
+}
+
+func derefOr(s *string, fallback string) string {
+	if s == nil {
+		return fallback
+	}
+	return *s
+}
+
+func printTaskLine(w io.Writer, verb string, t *model.Task) error {
+	_, err := fmt.Fprintf(w, "%s %s  %s\n", verb, t.DisplayID, t.Title)
+	return err
+}
+
+// readBody resolves --body / --body-file; set is false when neither was given.
+func readBody(cmd *cobra.Command, body, bodyFile string) (text string, set bool, err error) {
+	f := cmd.Flags()
+	switch {
+	case f.Changed("body") && f.Changed("body-file"):
+		return "", false, fmt.Errorf("--body and --body-file are mutually exclusive")
+	case f.Changed("body"):
+		return body, true, nil
+	case f.Changed("body-file"):
+		var b []byte
+		if bodyFile == "-" {
+			b, err = io.ReadAll(cmd.InOrStdin())
+		} else {
+			b, err = os.ReadFile(bodyFile)
+		}
+		if err != nil {
+			return "", false, err
+		}
+		return string(b), true, nil
+	}
+	return "", false, nil
+}
+
+func newTaskListCmd(a *app) *cobra.Command {
+	var project, query, sortKey string
+	var all bool
+	var limit int
+	cmd := &cobra.Command{
+		Use:   "list",
+		Short: "List tasks",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			q := query
+			if project != "" {
+				q = strings.TrimSpace("project:" + project + " " + q)
+			}
+			if all {
+				q = strings.TrimSpace(q + " open:false")
+			}
+			page, err := a.client.ListTasks(ctx(cmd), model.ListOptions{Query: q, Sort: sortKey, Limit: limit})
+			if err != nil {
+				return err
+			}
+			if a.json {
+				return printJSON(cmd.OutOrStdout(), page)
+			}
+			rows := make([][]string, 0, len(page.Items))
+			for _, t := range page.Items {
+				rows = append(rows, []string{t.DisplayID, t.StatusName, dash(priorityOf(t)), t.TypeName, t.Title})
+			}
+			printTable(cmd.OutOrStdout(), []string{"ID", "STATUS", "PRI", "TYPE", "TITLE"}, rows)
+			if page.NextCursor != "" {
+				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "more results available, raise --limit to see them")
+			}
+			return nil
+		},
+	}
+	f := cmd.Flags()
+	f.StringVarP(&project, "project", "p", "", "project prefix")
+	f.StringVarP(&query, "query", "q", "", "search query")
+	f.StringVar(&sortKey, "sort", "", "sort: rank, priority, updated or created")
+	f.BoolVar(&all, "all", false, "include finished tasks")
+	f.IntVar(&limit, "limit", 0, "maximum number of tasks")
+	return cmd
+}
+
+func newTaskShowCmd(a *app) *cobra.Command {
+	return &cobra.Command{
+		Use:   "show <ID>",
+		Short: "Show a task with comments and activity",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			d, err := a.client.GetTask(ctx(cmd), args[0])
+			if err != nil {
+				return err
+			}
+			if a.json {
+				return printJSON(cmd.OutOrStdout(), d)
+			}
+			printTaskDetail(cmd.OutOrStdout(), d)
+			return nil
+		},
+	}
+}
+
+type timelineEntry struct {
+	at   time.Time
+	text string
+}
+
+func printTaskDetail(w io.Writer, d *model.TaskDetail) {
+	p := func(format string, args ...any) { _, _ = fmt.Fprintf(w, format, args...) }
+	p("%s  %s\n", d.DisplayID, d.Title)
+	p("  Type:      %s\n", d.TypeName)
+	p("  Status:    %s\n", d.StatusName)
+	p("  Priority:  %s\n", dash(priorityOf(d.Task)))
+	p("  Milestone: %s\n", dash(derefOr(d.MilestoneName, "")))
+	p("  Parent:    %s\n", dash(derefOr(d.ParentDisplayID, "")))
+
+	p("\n")
+	if body := derefOr(d.Body, ""); strings.TrimSpace(body) != "" {
+		p("%s\n", indent(body))
+	} else {
+		p("  (no body)\n")
+	}
+
+	if len(d.Children) > 0 {
+		p("\nChildren:\n")
+		for _, c := range d.Children {
+			p("  %s  [%s] %s\n", c.DisplayID, c.StatusName, c.Title)
+		}
+	}
+	if len(d.Related) > 0 {
+		p("\nRelated:\n")
+		for _, r := range d.Related {
+			p("  %s  (%s) %s\n", r.DisplayID, r.Kind, r.Title)
+		}
+	}
+
+	var tl []timelineEntry
+	for _, c := range d.Comments {
+		tl = append(tl, timelineEntry{c.CreatedAt, fmt.Sprintf("%s  %s  commented\n%s\n", ts(c.CreatedAt), c.Actor, indent(c.Body))})
+	}
+	for _, ac := range d.Activity {
+		tl = append(tl, timelineEntry{ac.At, fmt.Sprintf("%s  %s  %s: %s -> %s\n",
+			ts(ac.At), ac.Actor, ac.Field, dash(derefOr(ac.OldValue, "")), dash(derefOr(ac.NewValue, "")))})
+	}
+	if len(tl) == 0 {
+		return
+	}
+	sort.SliceStable(tl, func(i, j int) bool { return tl[i].at.Before(tl[j].at) })
+	p("\nHistory:\n")
+	for _, e := range tl {
+		p("%s", e.text)
+	}
+}
+
+func ts(t time.Time) string { return t.Local().Format("2006-01-02 15:04") }
+
+func newTaskCreateCmd(a *app) *cobra.Command {
+	var project, typ, status, priority, parent, milestone, body, bodyFile string
+	var top bool
+	cmd := &cobra.Command{
+		Use:   "create -p PREFIX <title>",
+		Short: "Create a task",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			in := model.CreateTaskInput{Title: args[0]}
+			f := cmd.Flags()
+			for _, s := range []struct {
+				name string
+				val  *string
+				dst  **string
+			}{
+				{"type", &typ, &in.Type}, {"status", &status, &in.Status}, {"priority", &priority, &in.Priority},
+				{"parent", &parent, &in.Parent}, {"milestone", &milestone, &in.Milestone},
+			} {
+				if f.Changed(s.name) {
+					*s.dst = s.val
+				}
+			}
+			text, set, err := readBody(cmd, body, bodyFile)
+			if err != nil {
+				return err
+			}
+			if set {
+				in.Body = &text
+			}
+			if top {
+				in.Position = "top"
+			}
+			t, err := a.client.CreateTask(ctx(cmd), project, in)
+			if err != nil {
+				return err
+			}
+			if a.json {
+				return printJSON(cmd.OutOrStdout(), t)
+			}
+			return printTaskLine(cmd.OutOrStdout(), "created", t)
+		},
+	}
+	f := cmd.Flags()
+	f.StringVarP(&project, "project", "p", "", "project prefix (required)")
+	f.StringVar(&typ, "type", "", "task type name")
+	f.StringVar(&status, "status", "", "status name")
+	f.StringVar(&priority, "priority", "", "priority P0-P3")
+	f.StringVar(&parent, "parent", "", "parent task ID")
+	f.StringVar(&milestone, "milestone", "", "milestone name")
+	f.StringVar(&body, "body", "", "task body (Markdown)")
+	f.StringVar(&bodyFile, "body-file", "", "read the body from a file ('-' for stdin)")
+	f.BoolVar(&top, "top", false, "put the task at the top of the rank order")
+	_ = cmd.MarkFlagRequired("project")
+	return cmd
+}
+
+func newTaskUpdateCmd(a *app) *cobra.Command {
+	var title, status, typ, priority, parent, milestone, body, bodyFile string
+	var noPriority, noParent, noMilestone bool
+	cmd := &cobra.Command{
+		Use:   "update <ID>",
+		Short: "Update a task",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			f := cmd.Flags()
+			for _, pair := range [][2]string{{"priority", "no-priority"}, {"parent", "no-parent"}, {"milestone", "no-milestone"}} {
+				if f.Changed(pair[0]) && f.Changed(pair[1]) {
+					return fmt.Errorf("--%s and --%s are mutually exclusive", pair[0], pair[1])
+				}
+			}
+			in := model.UpdateTaskInput{ClearPriority: noPriority, ClearParent: noParent, ClearMilestone: noMilestone}
+			for _, s := range []struct {
+				name string
+				val  *string
+				dst  **string
+			}{
+				{"title", &title, &in.Title}, {"status", &status, &in.Status}, {"type", &typ, &in.Type},
+				{"priority", &priority, &in.Priority}, {"parent", &parent, &in.Parent}, {"milestone", &milestone, &in.Milestone},
+			} {
+				if f.Changed(s.name) {
+					*s.dst = s.val
+				}
+			}
+			text, set, err := readBody(cmd, body, bodyFile)
+			if err != nil {
+				return err
+			}
+			if set {
+				in.Body = &text
+			}
+			t, err := a.client.UpdateTask(ctx(cmd), args[0], in)
+			if err != nil {
+				return err
+			}
+			if a.json {
+				return printJSON(cmd.OutOrStdout(), t)
+			}
+			return printTaskLine(cmd.OutOrStdout(), "updated", t)
+		},
+	}
+	f := cmd.Flags()
+	f.StringVar(&title, "title", "", "new title")
+	f.StringVar(&status, "status", "", "status name")
+	f.StringVar(&typ, "type", "", "task type name")
+	f.StringVar(&priority, "priority", "", "priority P0-P3")
+	f.BoolVar(&noPriority, "no-priority", false, "clear the priority")
+	f.StringVar(&parent, "parent", "", "parent task ID")
+	f.BoolVar(&noParent, "no-parent", false, "clear the parent")
+	f.StringVar(&milestone, "milestone", "", "milestone name")
+	f.BoolVar(&noMilestone, "no-milestone", false, "clear the milestone")
+	f.StringVar(&body, "body", "", "task body (Markdown)")
+	f.StringVar(&bodyFile, "body-file", "", "read the body from a file ('-' for stdin)")
+	return cmd
+}
+
+func newTaskMoveCmd(a *app) *cobra.Command {
+	var after, before string
+	var top, bottom bool
+	cmd := &cobra.Command{
+		Use:   "move <ID> (--after ID | --before ID | --top | --bottom)",
+		Short: "Change a task's rank order",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			f := cmd.Flags()
+			n := 0
+			for _, name := range []string{"after", "before", "top", "bottom"} {
+				if f.Changed(name) {
+					n++
+				}
+			}
+			if n != 1 {
+				return fmt.Errorf("specify exactly one of --after, --before, --top, --bottom")
+			}
+			var in model.MoveInput
+			switch {
+			case f.Changed("after"):
+				in.After = &after
+			case f.Changed("before"):
+				in.Before = &before
+			case top:
+				pos := "top"
+				in.Position = &pos
+			case bottom:
+				pos := "bottom"
+				in.Position = &pos
+			}
+			t, err := a.client.MoveTask(ctx(cmd), args[0], in)
+			if err != nil {
+				return err
+			}
+			if a.json {
+				return printJSON(cmd.OutOrStdout(), t)
+			}
+			return printTaskLine(cmd.OutOrStdout(), "moved", t)
+		},
+	}
+	f := cmd.Flags()
+	f.StringVar(&after, "after", "", "place after this task ID")
+	f.StringVar(&before, "before", "", "place before this task ID")
+	f.BoolVar(&top, "top", false, "move to the top")
+	f.BoolVar(&bottom, "bottom", false, "move to the bottom")
+	return cmd
+}
+
+func newTaskDeleteCmd(a *app) *cobra.Command {
+	var yes bool
+	cmd := &cobra.Command{
+		Use:   "delete <ID> --yes",
+		Short: "Delete a task",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if !yes {
+				return fmt.Errorf("refusing to delete without --yes")
+			}
+			if err := a.client.DeleteTask(ctx(cmd), args[0]); err != nil {
+				return err
+			}
+			if a.json {
+				return printJSON(cmd.OutOrStdout(), map[string]string{"deleted": args[0]})
+			}
+			_, err := fmt.Fprintf(cmd.OutOrStdout(), "deleted %s\n", args[0])
+			return err
+		},
+	}
+	cmd.Flags().BoolVar(&yes, "yes", false, "confirm deletion")
+	return cmd
+}

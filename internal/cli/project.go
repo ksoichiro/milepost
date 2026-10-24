@@ -1,0 +1,172 @@
+package cli
+
+import (
+	"fmt"
+
+	"github.com/spf13/cobra"
+
+	"github.com/ksoichiro/fuda/internal/model"
+)
+
+func newProjectCmd(a *app) *cobra.Command {
+	cmd := &cobra.Command{Use: "project", Short: "Manage projects"}
+	cmd.AddCommand(newProjectListCmd(a), newProjectCreateCmd(a), newProjectShowCmd(a), newProjectUpdateCmd(a))
+	return cmd
+}
+
+func yesNo(b bool) string {
+	if b {
+		return "yes"
+	}
+	return "no"
+}
+
+func newProjectListCmd(a *app) *cobra.Command {
+	var all bool
+	cmd := &cobra.Command{
+		Use:   "list",
+		Short: "List projects",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			ps, err := a.client.ListProjects(ctx(cmd), all)
+			if err != nil {
+				return err
+			}
+			if a.json {
+				return printJSON(cmd.OutOrStdout(), ps)
+			}
+			rows := make([][]string, 0, len(ps))
+			for _, p := range ps {
+				rows = append(rows, []string{p.Prefix, p.Name, yesNo(p.ArchivedAt != nil)})
+			}
+			printTable(cmd.OutOrStdout(), []string{"PREFIX", "NAME", "ARCHIVED"}, rows)
+			return nil
+		},
+	}
+	cmd.Flags().BoolVar(&all, "all", false, "include archived projects")
+	return cmd
+}
+
+func newProjectCreateCmd(a *app) *cobra.Command {
+	var name, description string
+	cmd := &cobra.Command{
+		Use:   "create <PREFIX>",
+		Short: "Create a project",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			p, err := a.client.CreateProject(ctx(cmd), model.CreateProjectInput{Prefix: args[0], Name: name, Description: description})
+			if err != nil {
+				return err
+			}
+			if a.json {
+				return printJSON(cmd.OutOrStdout(), p)
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "created project %s  %s\n", p.Prefix, p.Name)
+			return err
+		},
+	}
+	cmd.Flags().StringVar(&name, "name", "", "project name (required)")
+	cmd.Flags().StringVar(&description, "description", "", "project description")
+	_ = cmd.MarkFlagRequired("name")
+	return cmd
+}
+
+func newProjectShowCmd(a *app) *cobra.Command {
+	return &cobra.Command{
+		Use:   "show <PREFIX>",
+		Short: "Show a project with its task types and statuses",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, w := a.client, cmd.OutOrStdout()
+			p, err := c.GetProject(ctx(cmd), args[0])
+			if err != nil {
+				return err
+			}
+			types, err := c.ListTaskTypes(ctx(cmd), args[0])
+			if err != nil {
+				return err
+			}
+			statuses, err := c.ListStatuses(ctx(cmd), args[0])
+			if err != nil {
+				return err
+			}
+			if a.json {
+				return printJSON(w, struct {
+					model.Project
+					TaskTypes []model.TaskType `json:"task_types"`
+					Statuses  []model.Status   `json:"statuses"`
+				}{*p, types, statuses})
+			}
+			_, _ = fmt.Fprintf(w, "%s  %s\n", p.Prefix, p.Name)
+			if p.Description != "" {
+				_, _ = fmt.Fprintf(w, "Description: %s\n", p.Description)
+			}
+			_, _ = fmt.Fprintf(w, "Archived: %s\n", yesNo(p.ArchivedAt != nil))
+			_, _ = fmt.Fprintln(w, "\nTask types:")
+			typeRows := make([][]string, 0, len(types))
+			for _, t := range types {
+				typeRows = append(typeRows, []string{t.Name, defaultMark(t.IsDefault)})
+			}
+			printTable(w, []string{"NAME", "DEFAULT"}, typeRows)
+			_, _ = fmt.Fprintln(w, "\nStatuses:")
+			statusRows := make([][]string, 0, len(statuses))
+			for _, s := range statuses {
+				statusRows = append(statusRows, []string{s.Name, string(s.Category), defaultMark(s.IsDefault)})
+			}
+			printTable(w, []string{"NAME", "CATEGORY", "DEFAULT"}, statusRows)
+			return nil
+		},
+	}
+}
+
+func defaultMark(b bool) string {
+	if b {
+		return "yes"
+	}
+	return ""
+}
+
+func newProjectUpdateCmd(a *app) *cobra.Command {
+	var name, description, prefix string
+	var archive, unarchive bool
+	cmd := &cobra.Command{
+		Use:   "update <PREFIX>",
+		Short: "Update a project",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if archive && unarchive {
+				return fmt.Errorf("--archive and --unarchive are mutually exclusive")
+			}
+			var in model.UpdateProjectInput
+			f := cmd.Flags()
+			if f.Changed("name") {
+				in.Name = &name
+			}
+			if f.Changed("description") {
+				in.Description = &description
+			}
+			if f.Changed("prefix") {
+				in.Prefix = &prefix
+			}
+			if archive || unarchive {
+				in.Archived = &archive
+			}
+			p, err := a.client.UpdateProject(ctx(cmd), args[0], in)
+			if err != nil {
+				return err
+			}
+			if a.json {
+				return printJSON(cmd.OutOrStdout(), p)
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "updated project %s  %s\n", p.Prefix, p.Name)
+			return err
+		},
+	}
+	f := cmd.Flags()
+	f.StringVar(&name, "name", "", "new name")
+	f.StringVar(&description, "description", "", "new description")
+	f.StringVar(&prefix, "prefix", "", "new prefix")
+	f.BoolVar(&archive, "archive", false, "archive the project")
+	f.BoolVar(&unarchive, "unarchive", false, "unarchive the project")
+	return cmd
+}
