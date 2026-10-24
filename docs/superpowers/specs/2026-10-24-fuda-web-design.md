@@ -119,7 +119,8 @@ Visual design is plain and dense: 12.5 to 13px base font in the list,
 system font stack, hairline separators, no cards in the list. Dark mode
 follows `prefers-color-scheme`; both themes are defined as CSS custom
 property tokens from day one. Priority labels have fixed colors (P0 red,
-P1 amber, P2 blue, P3 gray, none dim) that are the same in both themes.
+P1 amber, P2 blue, P3 gray, none dim): same hue in both themes; the dark
+theme may adjust lightness for contrast.
 
 ### 4.2 Routes
 
