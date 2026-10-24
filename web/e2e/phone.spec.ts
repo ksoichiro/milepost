@@ -6,7 +6,9 @@ const iphone: Partial<(typeof devices)[string]> = { ...devices["iPhone 14"] };
 delete iphone.defaultBrowserType;
 test.use(iphone);
 
-test("phone: stacked rows, detail page, back, floating button", async ({ page }) => {
+test("phone: stacked rows, detail page, back, floating button", async ({ page }, testInfo) => {
+  // Unique per attempt: the database keeps what an earlier attempt created.
+  const created = `Created on the phone ${Date.now()}-${testInfo.retry}`;
   await openProject(page);
 
   const first = rows(page).first();
@@ -25,7 +27,7 @@ test("phone: stacked rows, detail page, back, floating button", async ({ page })
   await page.getByRole("button", { name: "New task" }).click();
   const title = page.getByRole("textbox", { name: "Title" });
   await expect(title).toBeVisible();
-  await title.fill("Created on the phone");
+  await title.fill(created);
   await title.press("Enter");
-  await expect(rows(page).filter({ hasText: "Created on the phone" })).toHaveCount(1);
+  await expect(rows(page).filter({ hasText: created })).toHaveCount(1);
 });

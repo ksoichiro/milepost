@@ -24,12 +24,20 @@ test("settings: reorder a status and complete a milestone", async ({ page }) => 
   expect(after).not.toEqual(before);
 
   await page.goto("/p/MOD/milestones");
-  const complete = page.getByRole("button", { name: "Complete" });
+  // Counts are read first and compared relatively, so a retry that finds an
+  // earlier attempt's completed milestone still passes.
+  const complete = page.getByRole("button", { name: "Complete", exact: true });
+  await expect(complete.first()).toBeVisible();
   const open = await complete.count();
-  expect(open).toBeGreaterThan(0);
+  const summary = page.getByText(/^Completed \(\d+\)$/);
+  const doneBefore =
+    (await summary.count()) === 0 ? 0 : Number(/\d+/.exec(await summary.innerText())?.[0]);
   await complete.first().click();
-  await expect(page.getByRole("button", { name: "Complete" })).toHaveCount(open - 1);
+  await expect(complete).toHaveCount(open - 1);
   // Completed milestones move into a collapsed section.
-  await page.getByText("Completed (1)").click();
-  await expect(page.getByRole("button", { name: "Reopen" })).toHaveCount(1);
+  await expect(summary).toHaveText(`Completed (${doneBefore + 1})`);
+  await summary.click();
+  await expect(page.getByRole("button", { name: "Reopen", exact: true })).toHaveCount(
+    doneBefore + 1,
+  );
 });

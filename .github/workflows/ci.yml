@@ -39,11 +39,14 @@ jobs:
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
       - run: make build
-      - run: make web-size
+      - run: ./scripts/check-bundle-size.sh
       - run: pnpm --dir web exec playwright install --with-deps chromium
-      - run: make web-e2e
+      # The binary is already built; `make web-e2e` would build it again.
+      - run: pnpm --dir web e2e
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: playwright-report
-          path: web/playwright-report
+          path: |
+            web/playwright-report
+            web/test-results

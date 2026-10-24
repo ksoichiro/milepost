@@ -3,7 +3,9 @@ import { expect, openProject, rows, test } from "./fixtures";
 test("detail: edit the body, copy IDs, create a task at the top of the group", async ({
   page,
   context,
-}) => {
+}, testInfo) => {
+  // Unique per attempt: the database keeps what an earlier attempt created.
+  const title = `Created by the end-to-end flow ${Date.now()}-${testInfo.retry}`;
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await openProject(page);
 
@@ -30,12 +32,12 @@ test("detail: edit the body, copy IDs, create a task at the top of the group", a
   await page.keyboard.press("c");
   const input = page.getByRole("textbox", { name: /^New task in / });
   await expect(input).toBeVisible();
-  await input.fill("Created by the end-to-end flow");
+  await input.fill(title);
   await input.press("Enter");
   await expect(input).toBeHidden();
 
-  const created = rows(page).filter({ hasText: "Created by the end-to-end flow" });
+  const created = rows(page).filter({ hasText: title });
   await expect(created).toHaveCount(1);
   const group = page.getByRole("group").filter({ has: created });
-  await expect(group.getByRole("option").first()).toContainText("Created by the end-to-end flow");
+  await expect(group.getByRole("option").first()).toContainText(title);
 });

@@ -10,6 +10,9 @@ export default defineConfig({
   // The flows mutate the one seeded database, so they run one at a time.
   workers: 1,
   fullyParallel: false,
+  // The flows leave their changes in the shared database, so each one reads its
+  // starting state instead of assuming a fresh seed and uses unique titles.
+  // That is what lets a retry pass.
   retries: process.env.CI ? 1 : 0,
   reporter: [["list"], ["html", { open: "never" }]],
   use: {

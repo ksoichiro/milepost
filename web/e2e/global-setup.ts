@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync, mkdtempSync, openSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -38,18 +38,33 @@ export default async function globalSetup(): Promise<void> {
   const url = `http://127.0.0.1:${port}`;
   const dataDir = mkdtempSync(join(tmpdir(), "fuda-e2e-"));
 
+  mkdirSync(stateDir, { recursive: true });
+  const log = openSync(join(stateDir, "e2e-server.log"), "w");
   const server = spawn(join(root, "bin/fuda"), ["server", "run"], {
     cwd: root,
     env: { ...process.env, FUDA_LISTEN: `127.0.0.1:${port}`, FUDA_DATA_DIR: dataDir },
-    stdio: "ignore",
+    stdio: ["ignore", log, log],
     detached: true,
   });
   server.unref();
-  mkdirSync(stateDir, { recursive: true });
+  closeSync(log);
   writeFileSync(pidFile, String(server.pid));
 
-  await waitHealthy(url);
-  execFileSync(join(root, "scripts/seed.sh"), [url], { cwd: root, stdio: "inherit" });
+  // Playwright skips globalTeardown when the setup throws, so a failure here
+  // has to stop the server itself.
+  try {
+    await waitHealthy(url);
+    execFileSync(join(root, "scripts/seed.sh"), [url], { cwd: root, stdio: "inherit" });
+  } catch (error) {
+    try {
+      process.kill(Number(server.pid));
+    } catch {
+      // Already gone.
+    }
+    rmSync(pidFile, { force: true });
+    rmSync(dataDir, { recursive: true, force: true });
+    throw error;
+  }
   process.env.FUDA_E2E_URL = url;
   // Workers are started after the setup, but the file is a fallback should the
   // environment not reach them.
