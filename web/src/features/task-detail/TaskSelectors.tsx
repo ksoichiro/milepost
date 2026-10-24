@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useOnline } from "../../lib/online";
 import type { TaskDetail, UpdateTaskInput } from "../../api/types";
 import { FieldPopover, type PopoverField, type PopoverLookups } from "../tasks/FieldPopover";
 import { ParentPicker } from "./ParentPicker";
@@ -37,6 +38,7 @@ function patchFor(field: PopoverField, value: string | null): UpdateTaskInput {
 
 export function TaskSelectors({ task, lookups, onPatch }: Props) {
   const [open, setOpen] = useState<PopoverField | null>(null);
+  const online = useOnline();
   return (
     <div className={styles.selectors}>
       {fields.map(({ field, label }) => {
@@ -57,6 +59,8 @@ export function TaskSelectors({ task, lookups, onPatch }: Props) {
               type="button"
               className={styles.chip}
               aria-label={`${label}: ${value ?? "none"}`}
+              disabled={!online}
+              title={online ? undefined : "offline"}
               onClick={() => setOpen(field)}
             >
               {value ?? label}

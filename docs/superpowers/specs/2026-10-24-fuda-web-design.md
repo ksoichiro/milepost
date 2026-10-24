@@ -372,13 +372,17 @@ This section exists because of the anti-goals.
 - `vite-plugin-pwa` in `generateSW` mode with a web manifest (name
   "fuda", standalone display, theme colors for both schemes, maskable
   icon).
-- Precache the app shell. Runtime caching for `GET /api/v1/*` with
-  stale-while-revalidate, limited to 200 entries and 7 days. Writes are
+- Precache the app shell. Runtime caching for `GET /api/v1/*` is
+  network-first with a 3 second timeout, limited to 200 entries and 7
+  days. It is not stale-while-revalidate because the refetch after a
+  write must see fresh data and React Query never sees a background
+  update. Writes are
   never cached or queued.
 - An offline indicator appears in the top bar when `navigator.onLine`
   is false or a request fails with a network error. In that state
   mutations are disabled in the UI with a tooltip "offline", and any
-  attempted write fails fast with a toast.
+  attempted write fails fast with a toast. Forms outside the task
+  list fail fast with a toast.
 - The service worker is registered only in secure contexts; on plain
   `http://127.0.0.1` in development the app runs without it.
 

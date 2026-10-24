@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
+import { markNetworkError, markNetworkOk } from "../../lib/online";
 import { setPreferences } from "../../lib/preferences";
 import { tasks, writes } from "../../test/handlers";
 import { renderApp } from "../../test/render";
@@ -269,4 +270,21 @@ test("relatedCanBeLinkedAndUnlinked", async () => {
     expect(writes).toContainEqual({ method: "DELETE", id: "MOD-1/relations/MOD-2", body: null }),
   );
   await waitFor(() => expect(related.queryByText("MOD-2")).toBeNull());
+});
+
+test("selectorsAreDisabledWhenOffline", async () => {
+  const { detail } = await openDetail();
+  const chip = within(detail).getByRole("button", { name: /^Status:/ });
+  expect(chip).toBeEnabled();
+
+  markNetworkError();
+  try {
+    await waitFor(() => expect(chip).toBeDisabled());
+    expect(chip).toHaveAttribute("title", "offline");
+    for (const name of [/^Priority:/, /^Type:/, /^Milestone:/]) {
+      expect(within(detail).getByRole("button", { name })).toBeDisabled();
+    }
+  } finally {
+    markNetworkOk();
+  }
 });

@@ -23,6 +23,7 @@ import type {
 
 // A write that cannot reach the server fails at once with a toast instead of
 // hanging; the UI also disables its triggers, so this catches stray calls.
+// Task writes check in onMutate instead, ahead of their optimistic patch.
 function whenOnline<V, R>(fn: (variables: V) => Promise<R>): (variables: V) => Promise<R> {
   return (variables) => {
     if (!isOnline()) return Promise.reject(new ApiError(0, "offline"));
@@ -94,8 +95,12 @@ function useTaskWrite<V extends { id: string }>(prefix: string, write: Write<V>)
   const mutateRef = useRef<(variables: V) => void>(() => {});
   const mutation = useMutation<Task, Error, V, Snapshot>({
     retry: false,
-    mutationFn: whenOnline(write.mutationFn),
+    mutationFn: write.mutationFn,
     onMutate: async (variables) => {
+      // Checked before the optimistic patch so an offline call neither
+      // flashes the change nor rolls back and refetches. onError and
+      // onSettled then see no snapshot.
+      if (!isOnline()) throw new ApiError(0, "offline");
       const saved = await snapshot(qc, prefix, variables.id);
       const { optimisticList, optimisticDetail } = write;
       if (optimisticList) mapLists(qc, prefix, (tasks) => optimisticList(tasks, variables, qc));
@@ -116,7 +121,9 @@ function useTaskWrite<V extends { id: string }>(prefix: string, write: Write<V>)
         detail === undefined ? detail : { ...detail, ...task },
       );
     },
-    onSettled: (_task, _error, variables) => invalidateTask(qc, prefix, variables.id),
+    onSettled: (_task, _error, variables, saved) => {
+      if (saved !== undefined) invalidateTask(qc, prefix, variables.id);
+    },
   });
   const { mutate } = mutation;
   useEffect(() => {

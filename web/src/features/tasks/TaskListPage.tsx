@@ -158,6 +158,7 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
   // Rank moves stay inside the group the row is shown in, so the neighbor is
   // the visible one; at the edge there is nothing to move past.
   function moveSelected(direction: "up" | "down" | "top" | "bottom") {
+    if (!isOnline()) return;
     const group = groups.find((candidate) => candidate.tasks.some((t) => t.id === selectedId));
     const index = group?.tasks.findIndex((t) => t.id === selectedId) ?? -1;
     const current = group?.tasks[index];

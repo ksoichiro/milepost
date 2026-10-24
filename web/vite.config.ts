@@ -42,14 +42,17 @@ export default defineConfig({
         navigateFallback: "/index.html",
         navigateFallbackDenylist: [/^\/api\//, /^\/mcp/],
         // Reads stay available offline (last list renders); writes are never
-        // cached and fail fast in the UI.
+        // cached and fail fast in the UI. Network-first, not
+        // stale-while-revalidate: the refetch after a write must see fresh
+        // data, and React Query never sees an SWR background update.
         runtimeCaching: [
           {
             urlPattern: ({ url, request }) =>
               url.pathname.startsWith("/api/v1/") && request.method === "GET",
-            handler: "StaleWhileRevalidate",
+            handler: "NetworkFirst",
             options: {
               cacheName: "fuda-api",
+              networkTimeoutSeconds: 3,
               expiration: { maxEntries: 200, maxAgeSeconds: 604800 },
             },
           },

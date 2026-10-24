@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
+import { markNetworkError, markNetworkOk } from "../../lib/online";
 import { tasks, writes } from "../../test/handlers";
 import { renderApp } from "../../test/render";
 
@@ -258,4 +259,25 @@ test("groupHeaderPlusOpensTheRowInThatGroup", async () => {
   expect(writes).toEqual([
     { method: "POST", id: "MOD", body: { title: "Unprioritized", position: "top" } },
   ]);
+});
+
+test("rankMovesAreIgnoredWhenOffline", async () => {
+  const user = userEvent.setup();
+  const changelog = tasks.find((task) => task.display_id === "MOD-3");
+  if (changelog) changelog.priority = "P2";
+  renderApp("/p/MOD");
+  await waitForRows();
+  await user.click(row("MOD-3"));
+  writes.length = 0;
+
+  markNetworkError();
+  try {
+    await user.keyboard("{Alt>}{ArrowUp}{/Alt}");
+    await user.keyboard("{Alt>}{Shift>}{ArrowUp}{/Shift}{/Alt}");
+    expect(writes).toEqual([]);
+    // Ignored outright, not attempted and toasted.
+    expect(screen.queryByText("You are offline")).toBeNull();
+  } finally {
+    markNetworkOk();
+  }
 });

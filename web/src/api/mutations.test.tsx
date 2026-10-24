@@ -6,7 +6,7 @@ import { toast } from "../components/Toast";
 import { failWith500, holdWrites, tasks, writes } from "../test/handlers";
 import { server } from "../test/server";
 import { createTestQueryClient, createWrapper } from "../test/render";
-import { useMoveTask, useUpdateTask } from "./mutations";
+import { useCreateTask, useMoveTask, useUpdateTask } from "./mutations";
 import { useLookups, useTasks } from "./queries";
 
 // The list and the lookups stay observed, as they are on screen: an
@@ -162,14 +162,45 @@ test("mutationsFailFastWhenOffline", async () => {
   const view = setup();
   await loaded(view);
   writes.length = 0;
+  const before = titleOf(view, "MOD-2");
+  // Every title the cache ever holds, so a flash of the optimistic patch that
+  // is rolled back before the test looks is still caught.
+  const seen = new Set<string | undefined>();
+  const unsubscribe = view.queryClient.getQueryCache().subscribe(() => {
+    for (const [, data] of view.queryClient.getQueriesData<{ display_id: string; title: string }[]>(
+      {
+        queryKey: ["tasks"],
+      },
+    )) {
+      seen.add(data?.find((task) => task.display_id === "MOD-2")?.title);
+    }
+  });
   markNetworkError();
   try {
     view.result.current.update.mutate({ id: "MOD-2", patch: { title: "Never sent" } });
     await waitFor(() => expect(toastError).toHaveBeenCalled());
     expect(toastError.mock.calls[0]?.[0]).toBe("You are offline");
+    expect(titleOf(view, "MOD-2")).toBe(before);
+    expect(seen.has("Never sent")).toBe(false);
     expect(writes).toEqual([]);
-    expect(titleOf(view, "MOD-2")).not.toBe("Never sent");
+  } finally {
+    unsubscribe();
+    markNetworkOk();
+  }
+});
+
+test("reportedMutationsFailFastWhenOffline", async () => {
+  const queryClient = createTestQueryClient();
+  const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+  const view = renderHook(() => useCreateTask("MOD"), { wrapper: createWrapper(queryClient) });
+  markNetworkError();
+  try {
+    view.result.current.mutate({ title: "Never sent" });
+    await waitFor(() => expect(toastError).toHaveBeenCalled());
+    expect(toastError.mock.calls[0]?.[0]).toBe("You are offline");
+    expect(writes).toEqual([]);
   } finally {
     markNetworkOk();
   }
+  invalidate.mockRestore();
 });
