@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/user"
 
@@ -26,10 +27,14 @@ type app struct {
 
 // Execute runs the root command with os.Args and prints any error to stderr.
 func Execute() error {
-	cmd := NewRootCmd()
+	return execute(NewRootCmd())
+}
+
+// execute runs cmd and prints any error to its error stream (stderr by default).
+func execute(cmd *cobra.Command) error {
 	err := cmd.Execute()
 	if err != nil {
-		_, _ = os.Stderr.WriteString(formatError(err) + "\n")
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), formatError(err))
 	}
 	return err
 }

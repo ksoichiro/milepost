@@ -31,6 +31,13 @@ func newTestServer(t *testing.T) *httptest.Server {
 // runCLI runs the fuda command against srv and returns its stdout.
 func runCLI(t *testing.T, srv *httptest.Server, args ...string) (string, error) {
 	t.Helper()
+	out, _, err := runCLIErr(t, srv, args...)
+	return out, err
+}
+
+// runCLIErr is runCLI that also returns what was written to stderr.
+func runCLIErr(t *testing.T, srv *httptest.Server, args ...string) (stdout, stderr string, err error) {
+	t.Helper()
 	// Keep the developer's real config and environment out of the test.
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	for _, k := range []string{"FUDA_URL", "FUDA_ACTOR", "FUDA_TOKEN", "FUDA_LISTEN", "FUDA_DATA_DIR"} {
@@ -42,8 +49,8 @@ func runCLI(t *testing.T, srv *httptest.Server, args ...string) (string, error) 
 	cmd.SetErr(&errOut)
 	full := append([]string{"--url", srv.URL, "--actor", "test"}, args...)
 	cmd.SetArgs(full)
-	err := cmd.Execute()
-	return out.String(), err
+	err = execute(cmd)
+	return out.String(), errOut.String(), err
 }
 
 func mustRun(t *testing.T, srv *httptest.Server, args ...string) string {
@@ -145,9 +152,12 @@ func TestServerStatusDown(t *testing.T) {
 	srv := newTestServer(t)
 	url := srv.URL
 	srv.Close()
-	_, err := runCLI(t, srv, "server", "status")
+	_, stderr, err := runCLIErr(t, srv, "server", "status")
 	if err == nil || !strings.Contains(err.Error(), url) {
 		t.Fatalf("err = %v, want mention of %s", err, url)
+	}
+	if !strings.HasPrefix(stderr, "error: ") || !strings.Contains(stderr, url) {
+		t.Errorf("stderr = %q, want error: prefix and %s", stderr, url)
 	}
 }
 
