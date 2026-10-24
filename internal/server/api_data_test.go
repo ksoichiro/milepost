@@ -2,10 +2,13 @@ package server_test
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/ksoichiro/fuda/internal/model"
@@ -79,5 +82,31 @@ func TestBackupWithoutDirIs500(t *testing.T) {
 	_, c := newTestServer(t)
 	if _, err := c.Backup(context.Background()); apiStatus(t, err) != http.StatusInternalServerError {
 		t.Errorf("err = %v", err)
+	}
+}
+
+func TestImportLargeSnapshotAccepted(t *testing.T) {
+	ctx := context.Background()
+	_, src := newTestServer(t)
+	setupProject(t, src)
+	big := strings.Repeat("x", 50<<10)
+	for i := 0; i < 30; i++ {
+		mkTask(t, src, fmt.Sprintf("big %d", i), func(in *model.CreateTaskInput) { in.Body = &big })
+	}
+	snap, err := src.Export(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := json.Marshal(snap); len(b) <= 1<<20 {
+		t.Fatalf("snapshot is only %d bytes, want over 1 MiB", len(b))
+	}
+
+	_, dst := newTestServer(t)
+	if err := dst.Import(ctx, snap); err != nil {
+		t.Fatal(err)
+	}
+	got, err := dst.ListTasks(ctx, model.ListOptions{Limit: 100})
+	if err != nil || len(got.Items) != 30 {
+		t.Errorf("imported %d tasks, %v; want 30", len(got.Items), err)
 	}
 }

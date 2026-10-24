@@ -55,7 +55,10 @@ func (s *server) registerData(api huma.API, version string) {
 		})
 	huma.Register(api, huma.Operation{OperationID: "import-data", Method: http.MethodPost,
 		Path: "/api/v1/data/import", Summary: "Import a snapshot into an empty database", Tags: tags,
-		DefaultStatus: http.StatusNoContent},
+		DefaultStatus: http.StatusNoContent,
+		// A snapshot holds every task, comment and activity row, far beyond
+		// Huma's 1 MiB default body limit.
+		MaxBodyBytes: 256 << 20},
 		func(ctx context.Context, in *importInput) (*noContent, error) {
 			if err := s.st.Import(ctx, &in.Body); err != nil {
 				return nil, mapErr(err)
