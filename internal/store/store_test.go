@@ -3,6 +3,7 @@ package store
 import (
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestOpenCreatesSchema(t *testing.T) {
@@ -54,5 +55,16 @@ func TestOpenIsIdempotent(t *testing.T) {
 	}
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestTimestampStringsSortChronologically(t *testing.T) {
+	// Nanoseconds ending in zeros are trimmed by RFC3339Nano, which would make
+	// the earlier string sort after the later one ("Z" sorts after digits).
+	base := time.Date(2026, 1, 2, 3, 4, 5, 500_000_000, time.UTC)
+	later := base.Add(10 * time.Microsecond)
+	a, b := formatTime(base), formatTime(later)
+	if a >= b {
+		t.Errorf("formatTime(%v) = %q should sort before formatTime(%v) = %q", base, a, later, b)
 	}
 }

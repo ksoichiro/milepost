@@ -138,7 +138,7 @@ func (s *Store) UpdateMilestone(ctx context.Context, actor, id string, in model.
 		}
 		var completed any
 		if m.CompletedAt != nil {
-			completed = m.CompletedAt.Format(time.RFC3339Nano)
+			completed = formatTime(*m.CompletedAt)
 		}
 		if in.Completed != nil {
 			switch {

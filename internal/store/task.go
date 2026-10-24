@@ -487,7 +487,7 @@ func (s *Store) UpdateTask(ctx context.Context, actor string, id model.DisplayID
 		var completedAt any
 		switch {
 		case completed && cur.CompletedAt != nil:
-			completedAt = cur.CompletedAt.Format(time.RFC3339Nano)
+			completedAt = formatTime(*cur.CompletedAt)
 		case completed:
 			completedAt = now
 		}

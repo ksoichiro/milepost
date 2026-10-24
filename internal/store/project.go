@@ -35,7 +35,14 @@ var (
 	}
 )
 
-func nowString() string { return time.Now().UTC().Format(time.RFC3339Nano) }
+// timeLayout is a fixed-width RFC3339 layout. RFC3339Nano trims trailing zeros,
+// which would make stored strings sort out of time order.
+const timeLayout = "2006-01-02T15:04:05.000000000Z07:00"
+
+// formatTime formats t in UTC for storage.
+func formatTime(t time.Time) string { return t.UTC().Format(timeLayout) }
+
+func nowString() string { return formatTime(time.Now()) }
 
 func parseTime(s string) (time.Time, error) {
 	t, err := time.Parse(time.RFC3339Nano, s)
@@ -339,7 +346,7 @@ func (s *Store) UpdateProject(ctx context.Context, actor, prefix string, in mode
 		}
 		var archived any
 		if p.ArchivedAt != nil {
-			archived = p.ArchivedAt.Format(time.RFC3339Nano)
+			archived = formatTime(*p.ArchivedAt)
 		}
 		if in.Archived != nil {
 			switch {
