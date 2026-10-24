@@ -1,0 +1,235 @@
+import * as Dialog from "@radix-ui/react-dialog";
+import { useNavigate, useParams } from "@tanstack/react-router";
+import { useEffect, useState, type KeyboardEvent } from "react";
+import { useProjects, useSearch } from "../../api/queries";
+import type { Project, SearchHit } from "../../api/types";
+import { getPreferences, setPreferences } from "../../lib/preferences";
+import { NewProjectDialog } from "../shell/NewProjectDialog";
+import { requestCreate } from "../tasks/createRequest";
+import styles from "./CommandPalette.module.css";
+import { commandsFor, nextTheme, type Command } from "./commands";
+import { splitHighlights } from "./highlight";
+import { closePalette, usePaletteOpen } from "./paletteState";
+
+const typingPauseMs = 150;
+const displayIdPattern = /^[A-Za-z][A-Za-z0-9]{1,9}-[1-9][0-9]*$/;
+
+type Item =
+  | { kind: "hit"; id: string; hit: SearchHit }
+  | { kind: "command"; id: string; command: Command }
+  | { kind: "project"; id: string; project: Project };
+
+function Highlighted({ text }: { text: string }) {
+  return splitHighlights(text).map((segment, index) =>
+    segment.hit ? <mark key={index}>{segment.text}</mark> : segment.text,
+  );
+}
+
+function PaletteBody({ onNewProject }: { onNewProject(): void }) {
+  const navigate = useNavigate();
+  const { prefix } = useParams({ strict: false });
+  const projects = (useProjects().data ?? []).filter((project) => project.archived_at === null);
+  const [text, setText] = useState("");
+  const [debounced, setDebounced] = useState("");
+  const [active, setActive] = useState(0);
+  // Arrow keys count as a choice; until one is pressed, Enter on a display ID
+  // means that ID and not whatever hit happens to be first.
+  const [moved, setMoved] = useState(false);
+  const [pickingProject, setPickingProject] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(text.trim()), typingPauseMs);
+    return () => clearTimeout(timer);
+  }, [text]);
+
+  const search = useSearch(text.trim() === "" ? "" : debounced);
+  const hits = text.trim() === "" || pickingProject ? [] : (search.data ?? []);
+
+  const items: Item[] = [];
+  if (pickingProject) {
+    const needle = text.trim().toLowerCase();
+    for (const project of projects) {
+      if (`${project.prefix} ${project.name}`.toLowerCase().includes(needle)) {
+        items.push({ kind: "project", id: `project-${project.id}`, project });
+      }
+    }
+  } else {
+    for (const hit of hits) items.push({ kind: "hit", id: `hit-${hit.task.id}`, hit });
+    for (const command of commandsFor(prefix, text)) {
+      items.push({ kind: "command", id: `command-${command.id}`, command });
+    }
+  }
+  const current = Math.min(active, Math.max(items.length - 1, 0));
+
+  function go(to: () => Promise<void>) {
+    closePalette();
+    void to();
+  }
+
+  function openList(listPrefix: string) {
+    go(() => navigate({ to: "/p/$prefix", params: { prefix: listPrefix } }));
+  }
+
+  function openTask(displayId: string, taskPrefix: string) {
+    go(() =>
+      navigate({ to: "/p/$prefix/tasks/$id", params: { prefix: taskPrefix, id: displayId } }),
+    );
+  }
+
+  function runCommand(command: Command) {
+    if (command.id === "switch-project") {
+      setPickingProject(true);
+      setText("");
+      setActive(0);
+    } else if (command.id === "new-project") {
+      closePalette();
+      onNewProject();
+    } else if (command.id === "toggle-theme") {
+      setPreferences({ theme: nextTheme(getPreferences().theme) });
+      closePalette();
+    } else if (command.id === "preferences") {
+      go(() => navigate({ to: "/preferences" }));
+    } else if (prefix === undefined) {
+      // The remaining commands are scoped and are not offered without a project.
+      closePalette();
+    } else if (command.id === "new-task") {
+      requestCreate();
+      openList(prefix);
+    } else if (command.id === "milestones") {
+      go(() => navigate({ to: "/p/$prefix/milestones", params: { prefix } }));
+    } else if (command.id === "settings") {
+      go(() => navigate({ to: "/p/$prefix/settings", params: { prefix } }));
+    }
+  }
+
+  function activate(item: Item | undefined, listOnly: boolean) {
+    if (!item) return;
+    if (item.kind === "hit") {
+      if (listOnly) openList(item.hit.task.prefix);
+      else openTask(item.hit.task.display_id, item.hit.task.prefix);
+    } else if (item.kind === "project") {
+      openList(item.project.prefix);
+    } else {
+      runCommand(item.command);
+    }
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.nativeEvent.isComposing) return;
+    const mod = event.metaKey || event.ctrlKey;
+    const pressed = event.key;
+    if (pressed === "ArrowDown" || pressed === "ArrowUp") {
+      const step = pressed === "ArrowDown" ? 1 : -1;
+      setActive(Math.min(Math.max(current + step, 0), items.length - 1));
+      setMoved(true);
+    } else if (pressed === "Enter") {
+      const typed = text.trim();
+      if (!pickingProject && !moved && !mod && displayIdPattern.test(typed)) {
+        const [typedPrefix = "", number = ""] = typed.toUpperCase().split("-");
+        openTask(`${typedPrefix}-${number}`, typedPrefix);
+      } else {
+        activate(items[current], mod);
+      }
+    } else if (pressed === "Escape") {
+      // Handled here so the list's own Escape (close the detail) does not
+      // also run for the same press.
+      closePalette();
+    } else if (mod && pressed.toLowerCase() === "k") {
+      closePalette();
+    } else {
+      return;
+    }
+    event.preventDefault();
+  }
+
+  function renderItem(item: Item) {
+    if (item.kind === "hit") {
+      const { task, snippet } = item.hit;
+      return (
+        <>
+          <span className={styles.id}>{task.display_id}</span>
+          <span className={styles.title}>
+            <Highlighted text={snippet === "" ? task.title : snippet} />
+          </span>
+          <span className={styles.meta}>
+            {task.prefix} · {task.status_name}
+          </span>
+        </>
+      );
+    }
+    if (item.kind === "project") {
+      return (
+        <>
+          <span className={styles.id}>{item.project.prefix}</span>
+          <span className={styles.title}>{item.project.name}</span>
+        </>
+      );
+    }
+    return <span className={styles.title}>{item.command.label}</span>;
+  }
+
+  const firstCommand = items.findIndex((item) => item.kind === "command");
+  return (
+    <>
+      <input
+        className={styles.input}
+        role="combobox"
+        aria-label="Search tasks and commands"
+        aria-expanded
+        aria-controls="palette-results"
+        aria-activedescendant={items[current] ? `palette-${items[current].id}` : undefined}
+        placeholder={pickingProject ? "Switch to project" : "Search tasks or type a command"}
+        autoFocus
+        autoComplete="off"
+        value={text}
+        onChange={(event) => {
+          setText(event.target.value);
+          setActive(0);
+          setMoved(false);
+        }}
+        onKeyDown={onKeyDown}
+      />
+      <div id="palette-results" role="listbox" aria-label="Results" className={styles.results}>
+        {items.map((item, index) => (
+          <div key={item.id}>
+            {index === firstCommand && (
+              <div className={styles.group} aria-hidden>
+                Commands
+              </div>
+            )}
+            <div
+              id={`palette-${item.id}`}
+              role="option"
+              aria-selected={index === current}
+              data-active={index === current || undefined}
+              className={styles.option}
+              onMouseMove={() => setActive(index)}
+              onClick={() => activate(item, false)}
+            >
+              {renderItem(item)}
+            </div>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+export function CommandPalette() {
+  const open = usePaletteOpen();
+  const [newProjectOpen, setNewProjectOpen] = useState(false);
+  return (
+    <>
+      <Dialog.Root open={open} onOpenChange={(next) => !next && closePalette()}>
+        <Dialog.Portal>
+          <Dialog.Overlay className={styles.overlay} />
+          <Dialog.Content className={styles.dialog} aria-describedby={undefined}>
+            <Dialog.Title className={styles.visuallyHidden}>Command palette</Dialog.Title>
+            <PaletteBody onNewProject={() => setNewProjectOpen(true)} />
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+      <NewProjectDialog open={newProjectOpen} onOpenChange={setNewProjectOpen} />
+    </>
+  );
+}

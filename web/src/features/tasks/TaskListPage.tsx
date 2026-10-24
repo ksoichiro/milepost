@@ -13,6 +13,7 @@ import type { PopoverField } from "./FieldPopover";
 import { flatten, groupTasks, type Group } from "./grouping";
 import type { TaskListSearch } from "./search";
 import { useSelection } from "./selection";
+import { takeCreateRequest, useCreateRequested } from "./createRequest";
 import { NewTaskSheet } from "./NewTaskSheet";
 import { TaskList } from "./TaskList";
 import type { RowEdit } from "./TaskRow";
@@ -208,6 +209,16 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
     const sheet = window.matchMedia?.("(max-width: 767px)").matches ?? false;
     setCreating({ groupKey: chosen.key, sheet });
   }
+
+  // The palette's "New task" may arrive before the tasks have loaded, so the
+  // request is kept until the list can act on it. The state is set while
+  // rendering (as `shown` is above) and the effect only clears the flag.
+  const createRequested = useCreateRequested();
+  const canCreate = tasks !== undefined && !lookups.isPending;
+  if (createRequested && canCreate) startCreate();
+  useEffect(() => {
+    if (createRequested && canCreate) takeCreateRequest();
+  }, [createRequested, canCreate]);
 
   async function createIn(target: Group, title: string) {
     const input: CreateTaskInput = { title, position: "top" };

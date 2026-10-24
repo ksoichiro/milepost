@@ -8,7 +8,8 @@ import { TokenPrompt } from "../../components/TokenPrompt";
 import { usePreferences } from "../../lib/preferences";
 import { applyTheme } from "../../lib/theme";
 import { ShortcutProvider, useShortcuts } from "../../lib/useShortcuts";
-import { openPalette } from "../palette/paletteState";
+import { CommandPalette } from "../palette/CommandPalette";
+import { closePalette, openPalette, usePaletteOpen } from "../palette/paletteState";
 import styles from "./AppLayout.module.css";
 import { ProjectMenu } from "./ProjectMenu";
 import { Rail } from "./Rail";
@@ -17,7 +18,15 @@ import { Rail } from "./Rail";
 // stack: "?" works from every screen unless something above takes the key.
 function GlobalShortcuts() {
   const [overlayOpen, setOverlayOpen] = useState(false);
-  useShortcuts([{ keys: "?", when: "global", handler: () => setOverlayOpen(true) }]);
+  const paletteOpen = usePaletteOpen();
+  useShortcuts([
+    { keys: "?", when: "global", handler: () => setOverlayOpen(true) },
+    {
+      keys: "mod+k",
+      when: "global",
+      handler: () => (paletteOpen ? closePalette() : openPalette()),
+    },
+  ]);
   return <ShortcutOverlay open={overlayOpen} onOpenChange={setOverlayOpen} />;
 }
 
@@ -32,6 +41,7 @@ export function AppLayout() {
   return (
     <ShortcutProvider>
       <GlobalShortcuts />
+      <CommandPalette />
       <div className={styles.shell}>
         <div className={styles.railSlot}>
           <Rail currentPrefix={prefix} />
