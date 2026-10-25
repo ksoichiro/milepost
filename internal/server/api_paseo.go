@@ -110,6 +110,7 @@ type paseoStartRequest struct {
 	Provider string `json:"provider,omitempty" doc:"Paseo provider ID; empty means Paseo's default"`
 	Model    string `json:"model,omitempty" doc:"Model ID; empty means the provider's default"`
 	Thinking string `json:"thinking,omitempty" doc:"Thinking option ID; empty means the model's default"`
+	Mode     string `json:"mode,omitempty" doc:"Permission mode ID; empty means the provider's default"`
 }
 
 type paseoStartInput struct {
@@ -225,12 +226,20 @@ func (s *server) registerPaseo(api huma.API) {
 				Cwd: repo, Title: d.DisplayID + " " + d.Title, Prompt: in.Body.Prompt,
 				Labels:   map[string]string{"fuda_task": d.DisplayID},
 				Provider: in.Body.Provider, Model: in.Body.Model, Thinking: in.Body.Thinking,
+				Mode: in.Body.Mode,
 			})
 			if err != nil {
 				return nil, huma.Error502BadGateway(err.Error())
 			}
-			comment := fmt.Sprintf("Started in Paseo: agent `%s` (%s / %s / %s), new worktree of `%s`.",
-				agentID, orDefault(in.Body.Provider), orDefault(in.Body.Model), orDefault(in.Body.Thinking), repo)
+			// Cosmetic: the agent is running, so a failed rename only gets logged.
+			if err := r.RenameWorkspace(bg, agentID, d.DisplayID+" "+d.Title); err != nil {
+				slog.Warn("rename paseo workspace", "task", d.DisplayID, "agent_id", agentID, "err", err)
+			}
+			settings := fmt.Sprintf("%s / %s / %s", orDefault(in.Body.Provider), orDefault(in.Body.Model), orDefault(in.Body.Thinking))
+			if in.Body.Mode != "" {
+				settings += " / " + in.Body.Mode
+			}
+			comment := fmt.Sprintf("Started in Paseo: agent `%s` (%s), new worktree of `%s`.", agentID, settings, repo)
 			t, err := s.st.RecordAgentStart(bg, actorFrom(in.Actor), id, comment)
 			if err != nil {
 				slog.Error("record agent start", "task", d.DisplayID, "agent_id", agentID, "err", err)

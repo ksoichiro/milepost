@@ -70,7 +70,7 @@ func TestProvidersKeepsAvailableAndMapsModels(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []Provider{{
-		ID: "claude", Label: "Claude", DefaultMode: "auto",
+		ID: "claude", Label: "Claude", DefaultMode: "auto", Modes: []Mode{},
 		Models: []Model{
 			{ID: "claude-opus-5-5", Label: "Opus 5.5", Thinking: []string{"low", "medium", "high"}, DefaultThinking: "medium"},
 			{ID: "claude-haiku", Label: "Haiku", Thinking: []string{}},
@@ -82,6 +82,7 @@ func TestProvidersKeepsAvailableAndMapsModels(t *testing.T) {
 	wantCalls := [][]string{
 		{"provider", "ls", "--json"},
 		{"provider", "models", "claude", "--json"},
+		{"ls", "-g", "--json"},
 	}
 	if c := calls(t, argsFile); !reflect.DeepEqual(c, wantCalls) {
 		t.Errorf("calls = %v, want %v", c, wantCalls)
@@ -104,6 +105,7 @@ esac`)
 }
 
 func TestRunPassesArgsVerbatim(t *testing.T) {
+	fixStartID(t, "01START")
 	bin, argsFile := stub(t, `echo '{"id":"abc"}'`)
 	_, err := NewCLI(bin).Run(context.Background(), RunInput{
 		Cwd:    "/repo",
@@ -117,7 +119,7 @@ func TestRunPassesArgsVerbatim(t *testing.T) {
 	want := []string{
 		"run", "--no-wait", "--json", "--cwd", "/repo", "--new-workspace", "worktree",
 		"--title=-rf title",
-		"--label", "fuda_task=FUDA-1", "--label", "zeta=2",
+		"--label", "fuda_start=01START", "--label", "fuda_task=FUDA-1", "--label", "zeta=2",
 		"--", "-rf; $(echo x)",
 	}
 	got := calls(t, argsFile)
@@ -130,10 +132,11 @@ func TestRunPassesArgsVerbatim(t *testing.T) {
 }
 
 func TestRunOptionalFlags(t *testing.T) {
+	fixStartID(t, "01START")
 	bin, argsFile := stub(t, `echo '{"id":"abc"}'`)
 	_, err := NewCLI(bin).Run(context.Background(), RunInput{
 		Cwd: "/repo", Title: "T", Prompt: "p",
-		Provider: "claude", Model: "m", Thinking: "high",
+		Provider: "claude", Model: "m", Thinking: "high", Mode: "plan",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -141,7 +144,8 @@ func TestRunOptionalFlags(t *testing.T) {
 	want := []string{
 		"run", "--no-wait", "--json", "--cwd", "/repo", "--new-workspace", "worktree",
 		"--title=T",
-		"--provider", "claude", "--model", "m", "--thinking", "high",
+		"--label", "fuda_start=01START",
+		"--provider", "claude", "--model", "m", "--thinking", "high", "--mode", "plan",
 		"--", "p",
 	}
 	if got := calls(t, argsFile); len(got) != 1 || !reflect.DeepEqual(got[0], want) {
@@ -153,6 +157,7 @@ func TestRunReturnsAgentID(t *testing.T) {
 	for name, out := range map[string]string{
 		"top level": `{"id":"abc"}`,
 		"nested":    `{"agent":{"id":"abc"},"other":1}`,
+		"agentId":   `{"agentId":"abc"}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			bin, _ := stub(t, "echo '"+out+"'")
@@ -165,7 +170,7 @@ func TestRunReturnsAgentID(t *testing.T) {
 }
 
 func TestRunWithoutAgentIDIsError(t *testing.T) {
-	bin, _ := stub(t, `echo '{"ok":true}'`)
+	bin, _ := stub(t, `case "$1" in ls) echo '[]' ;; *) echo '{"ok":true}' ;; esac`)
 	_, err := NewCLI(bin).Run(context.Background(), RunInput{Cwd: "/r", Title: "t", Prompt: "p"})
 	var pe *Error
 	if !errors.As(err, &pe) || pe.Message != wantUnconfirmed+" (paseo run returned no agent id)" {
@@ -321,5 +326,154 @@ func TestResolve(t *testing.T) {
 				t.Errorf("got %q, %v; want %q", got, err, tt.want)
 			}
 		})
+	}
+}
+
+func fixStartID(t *testing.T, id string) {
+	t.Helper()
+	old := newStartID
+	newStartID = func() string { return id }
+	t.Cleanup(func() { newStartID = old })
+}
+
+func TestRunFindsAgentByStartLabel(t *testing.T) {
+	fixStartID(t, "01START")
+	bin, argsFile := stub(t, `case "$1" in ls) echo '[{"id":"found-1","shortId":"f"}]' ;; *) echo '{"ok":true}' ;; esac`)
+	id, err := NewCLI(bin).Run(context.Background(), RunInput{Cwd: "/r", Title: "t", Prompt: "p"})
+	if err != nil || id != "found-1" {
+		t.Fatalf("got %q, %v", id, err)
+	}
+	got := calls(t, argsFile)
+	want := []string{"ls", "-g", "--label", "fuda_start=01START", "--json"}
+	if len(got) != 2 || !reflect.DeepEqual(got[1], want) {
+		t.Errorf("calls = %v, want second %q", got, want)
+	}
+}
+
+func TestRunStartLabelLookupNeedsExactlyOne(t *testing.T) {
+	for name, out := range map[string]string{"none": `[]`, "two": `[{"id":"a"},{"id":"b"}]`} {
+		t.Run(name, func(t *testing.T) {
+			bin, _ := stub(t, `case "$1" in ls) echo '`+out+`' ;; *) echo '{"ok":true}' ;; esac`)
+			_, err := NewCLI(bin).Run(context.Background(), RunInput{Cwd: "/r", Title: "t", Prompt: "p"})
+			var pe *Error
+			if !errors.As(err, &pe) || pe.Message != wantUnconfirmed+" (paseo run returned no agent id)" {
+				t.Errorf("err = %v", err)
+			}
+		})
+	}
+}
+
+func TestRunGeneratesDistinctStartLabels(t *testing.T) {
+	a, b := newStartID(), newStartID()
+	if a == "" || a == b {
+		t.Errorf("ids %q %q", a, b)
+	}
+}
+
+func TestChildEnvironmentDropsCallerAgent(t *testing.T) {
+	t.Setenv("PASEO_AGENT_ID", "parent")
+	t.Setenv("PASEO_AGENT_CWD", "/parent")
+	t.Setenv("PASEO_HOME", "/home/paseo")
+	dir := t.TempDir()
+	envFile := filepath.Join(dir, "env.txt")
+	bin, _ := stub(t, `env > '`+envFile+`'`)
+	if err := NewCLI(bin).Open(context.Background(), "abc"); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(envFile) //nolint:gosec // test path
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := string(data)
+	if strings.Contains(env, "PASEO_AGENT_ID") || strings.Contains(env, "PASEO_AGENT_CWD") {
+		t.Errorf("caller agent variables leaked:\n%s", env)
+	}
+	if !strings.Contains(env, "PASEO_HOME=/home/paseo") {
+		t.Errorf("PASEO_HOME missing:\n%s", env)
+	}
+}
+
+const renameStub = `
+case "$1" in
+inspect) echo '{"Id":"agent-1","Cwd":"/abs/wt"}' ;;
+workspace)
+  case "$2" in
+  ls) echo '[{"workspaceId":"wks_a","cwd":"/abs/other"},{"workspaceId":"wks_b","cwd":"/abs/wt"}]' ;;
+  esac ;;
+esac`
+
+func TestRenameWorkspace(t *testing.T) {
+	bin, argsFile := stub(t, renameStub)
+	if err := NewCLI(bin).RenameWorkspace(context.Background(), "agent-1", "FUDA-1 Fix it"); err != nil {
+		t.Fatal(err)
+	}
+	want := [][]string{
+		{"inspect", "agent-1", "--json"},
+		{"workspace", "ls", "--json"},
+		{"workspace", "rename", "wks_b", "FUDA-1 Fix it"},
+	}
+	if got := calls(t, argsFile); !reflect.DeepEqual(got, want) {
+		t.Errorf("calls = %v, want %v", got, want)
+	}
+}
+
+func TestRenameWorkspaceNoMatch(t *testing.T) {
+	bin, argsFile := stub(t, `
+case "$1" in
+inspect) echo '{"Cwd":"/abs/none"}' ;;
+workspace) echo '[{"workspaceId":"wks_a","cwd":"/abs/other"}]' ;;
+esac`)
+	if err := NewCLI(bin).RenameWorkspace(context.Background(), "agent-1", "T"); err == nil {
+		t.Fatal("want error")
+	}
+	for _, c := range calls(t, argsFile) {
+		if len(c) > 1 && c[1] == "rename" {
+			t.Errorf("rename must not run: %v", c)
+		}
+	}
+}
+
+func TestProvidersFillModesFromNewestAgent(t *testing.T) {
+	bin, argsFile := stub(t, providersStub+`
+case "$1" in
+ls) cat <<'JSON'
+[{"id":"c-old","provider":"claude/claude-opus-5-5","created":"3 days ago"},
+ {"id":"x-1","provider":"codex/gpt","created":"1 minutes ago"},
+ {"id":"c-new","provider":"claude/claude-haiku","created":"2 hours ago"}]
+JSON
+;;
+inspect) echo '{"Id":"c-new","AvailableModes":[{"id":"plan","label":"Plan Mode"},{"id":"auto","label":"Auto mode"}]}' ;;
+esac`)
+	got, err := NewCLI(bin).Providers(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Mode{{ID: "plan", Label: "Plan Mode"}, {ID: "auto", Label: "Auto mode"}}
+	if len(got) != 1 || !reflect.DeepEqual(got[0].Modes, want) {
+		t.Fatalf("got %#v", got)
+	}
+	found := false
+	for _, c := range calls(t, argsFile) {
+		if len(c) > 0 && c[0] == "inspect" {
+			found = true
+			if !reflect.DeepEqual(c, []string{"inspect", "c-new", "--json"}) {
+				t.Errorf("inspect call = %v", c)
+			}
+		}
+	}
+	if !found {
+		t.Error("inspect not called")
+	}
+}
+
+func TestProvidersWithoutAgentHaveEmptyModes(t *testing.T) {
+	bin, _ := stub(t, providersStub+`
+case "$1" in ls) echo '[]' ;; esac`)
+	got, err := NewCLI(bin).Providers(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Modes == nil || len(got[0].Modes) != 0 {
+		t.Errorf("got %#v", got)
 	}
 }

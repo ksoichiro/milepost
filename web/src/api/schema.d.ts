@@ -747,6 +747,10 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        Mode: {
+            id: string;
+            label: string;
+        };
         Model: {
             default_thinking: string;
             id: string;
@@ -781,6 +785,8 @@ export interface components {
              * @example https://example.com/schemas/PaseoStartRequest.json
              */
             readonly $schema?: string;
+            /** @description Permission mode ID; empty means the provider's default */
+            mode?: string;
             /** @description Model ID; empty means the provider's default */
             model?: string;
             /** @description First message to the agent; must not be blank */
@@ -917,6 +923,7 @@ export interface components {
             id: string;
             label: string;
             models: components["schemas"]["Model"][] | null;
+            modes: components["schemas"]["Mode"][] | null;
         };
         RefineStatus: {
             /**

@@ -515,6 +515,22 @@
         ],
         "type": "object"
       },
+      "Mode": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "type": "object"
+      },
       "Model": {
         "additionalProperties": false,
         "properties": {
@@ -610,6 +626,10 @@
             ],
             "format": "uri",
             "readOnly": true,
+            "type": "string"
+          },
+          "mode": {
+            "description": "Permission mode ID; empty means the provider's default",
             "type": "string"
           },
           "model": {
@@ -1007,12 +1027,22 @@
               "array",
               "null"
             ]
+          },
+          "modes": {
+            "items": {
+              "$ref": "#/components/schemas/Mode"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           }
         },
         "required": [
           "id",
           "label",
           "default_mode",
+          "modes",
           "models"
         ],
         "type": "object"

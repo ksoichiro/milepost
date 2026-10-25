@@ -33,6 +33,7 @@ type fakePaseo struct {
 	runErr    error
 	agentID   string
 	onRun     func()
+	renameErr error
 
 	blockTask string
 	entered   chan struct{}
@@ -98,6 +99,11 @@ func (f *fakePaseo) Run(_ context.Context, in paseo.RunInput) (string, error) {
 func (f *fakePaseo) Open(_ context.Context, agentID string) error {
 	f.record("open " + agentID)
 	return nil
+}
+
+func (f *fakePaseo) RenameWorkspace(_ context.Context, agentID, title string) error {
+	f.record("rename " + agentID + " " + title)
+	return f.renameErr
 }
 
 type paseoEnv struct {
@@ -299,7 +305,7 @@ func TestPaseoStartRecordsAndMoves(t *testing.T) {
 	if len(comments) != 1 || comments[0].(map[string]any)["body"] != want {
 		t.Errorf("comments = %v, want %q", comments, want)
 	}
-	if calls := f.Calls(); len(calls) != 2 || calls[0] != "ensure "+repo || calls[1] != "run" {
+	if calls := f.Calls(); len(calls) != 3 || calls[0] != "ensure "+repo || calls[1] != "run" || calls[2] != "rename agent-1 "+id+" Fix the thing" {
 		t.Errorf("calls = %v", calls)
 	}
 	f.mu.Lock()
@@ -307,6 +313,44 @@ func TestPaseoStartRecordsAndMoves(t *testing.T) {
 	f.mu.Unlock()
 	if in.Title != id+" Fix the thing" || in.Labels["fuda_task"] != id || in.Cwd != repo || in.Prompt != "do it" || in.Provider != "claude" || in.Model != "" {
 		t.Errorf("run input = %+v", in)
+	}
+}
+
+func TestPaseoStartRenameFailureStillSucceeds(t *testing.T) {
+	f := newFakePaseo()
+	f.renameErr = errors.New("no workspace")
+	e := newPaseoServer(t, server.Options{Token: paseoToken, Paseo: f})
+	id := e.seed(t, "PA", t.TempDir())
+	status, out := e.call(t, http.MethodPost, "/api/v1/tasks/"+id+"/paseo-start", map[string]string{"prompt": "go"})
+	if status != http.StatusOK || out["agent_id"] != "agent-1" {
+		t.Fatalf("status = %d %v", status, out)
+	}
+	task, _ := out["task"].(map[string]any)
+	if task["status_name"] != "In Progress" {
+		t.Errorf("status_name = %v", task["status_name"])
+	}
+}
+
+func TestPaseoStartPassesModeAndNamesItInComment(t *testing.T) {
+	f := newFakePaseo()
+	e := newPaseoServer(t, server.Options{Token: paseoToken, Paseo: f})
+	repo := t.TempDir()
+	id := e.seed(t, "PA", repo)
+	status, out := e.call(t, http.MethodPost, "/api/v1/tasks/"+id+"/paseo-start",
+		map[string]string{"prompt": "go", "provider": "claude", "model": "m", "thinking": "high", "mode": "plan"})
+	if status != http.StatusOK {
+		t.Fatalf("status = %d %v", status, out)
+	}
+	task, _ := out["task"].(map[string]any)
+	comments, _ := task["comments"].([]any)
+	want := "Started in Paseo: agent `agent-1` (claude / m / high / plan), new worktree of `" + repo + "`."
+	if len(comments) != 1 || comments[0].(map[string]any)["body"] != want {
+		t.Errorf("comments = %v, want %q", comments, want)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.runs[0].Mode != "plan" {
+		t.Errorf("mode = %q", f.runs[0].Mode)
 	}
 }
 

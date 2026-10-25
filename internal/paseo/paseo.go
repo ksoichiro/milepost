@@ -11,10 +11,14 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/oklog/ulid/v2"
 )
 
 const (
@@ -39,6 +43,10 @@ var (
 	killGrace = 2 * time.Second
 )
 
+// newStartID makes the value of the fuda_start label. It is a variable so
+// tests can fix it.
+var newStartID = func() string { return ulid.Make().String() }
+
 // appPath is a variable so tests do not depend on Paseo.app being installed.
 var appPath = AppPath
 
@@ -50,20 +58,29 @@ type Model struct {
 	DefaultThinking string   `json:"default_thinking"`
 }
 
-// Provider is an available agent provider with its models.
+// Mode is a permission mode an agent can run in.
+type Mode struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+}
+
+// Provider is an available agent provider with its models. Modes comes from
+// an existing agent of the provider, so it is empty until one exists.
 type Provider struct {
 	ID          string  `json:"id"`
 	Label       string  `json:"label"`
 	DefaultMode string  `json:"default_mode"`
+	Modes       []Mode  `json:"modes"`
 	Models      []Model `json:"models"`
 }
 
-// RunInput describes one `paseo run`. Empty Provider, Model and Thinking
-// mean Paseo's default.
+// RunInput describes one `paseo run`. Empty Provider, Model, Thinking and
+// Mode mean Paseo's default.
 type RunInput struct {
 	Cwd, Title, Prompt        string
 	Labels                    map[string]string
 	Provider, Model, Thinking string
+	Mode                      string
 }
 
 // Runner is what the server needs from Paseo.
@@ -72,6 +89,8 @@ type Runner interface {
 	EnsureProject(ctx context.Context, path string) error
 	Run(ctx context.Context, in RunInput) (agentID string, err error)
 	Open(ctx context.Context, agentID string) error
+	// RenameWorkspace gives the agent's workspace a readable title.
+	RenameWorkspace(ctx context.Context, agentID, title string) error
 }
 
 // Error is a failure reported by Paseo (non-zero exit or a JSON error object).
@@ -157,9 +176,113 @@ func (c *CLI) Providers(ctx context.Context) ([]Provider, error) {
 			}
 			models = append(models, Model{ID: m.ID, Label: m.Model, Thinking: thinking, DefaultThinking: m.DefaultThinkingOptionID})
 		}
-		providers = append(providers, Provider{ID: p.Provider, Label: p.Label, DefaultMode: p.DefaultMode, Models: models})
+		providers = append(providers, Provider{ID: p.Provider, Label: p.Label, DefaultMode: p.DefaultMode, Modes: []Mode{}, Models: models})
+	}
+	if len(providers) > 0 {
+		c.fillModes(ctx, providers)
 	}
 	return providers, nil
+}
+
+type agentJSON struct {
+	ID       string `json:"id"`
+	Provider string `json:"provider"`
+	Created  string `json:"created"`
+}
+
+var agoRE = regexp.MustCompile(`(\d+)\s*(second|minute|hour|day|week|month|year)`)
+
+var unitSeconds = map[string]int{
+	"second": 1, "minute": 60, "hour": 3600, "day": 86400,
+	"week": 7 * 86400, "month": 30 * 86400, "year": 365 * 86400,
+}
+
+// ageSeconds reads ls's relative "created" text ("3 hours ago"). Text it
+// cannot read counts as very old so it never wins "newest".
+func ageSeconds(created string) int {
+	m := agoRE.FindStringSubmatch(created)
+	if m == nil {
+		if strings.Contains(created, "now") {
+			return 0
+		}
+		return int(^uint(0) >> 1)
+	}
+	n, _ := strconv.Atoi(m[1])
+	return n * unitSeconds[m[2]]
+}
+
+// fillModes sets Modes on each provider from the AvailableModes of its newest
+// agent. `provider ls` only gives mode labels as one string, so an existing
+// agent is the only source of mode IDs. Failures leave Modes empty: the
+// dialog then just hides the Mode select.
+func (c *CLI) fillModes(ctx context.Context, providers []Provider) {
+	out, err := c.exec(ctx, "ls", "-g", "--json")
+	if err != nil {
+		return
+	}
+	var agents []agentJSON
+	if json.Unmarshal(out, &agents) != nil {
+		return
+	}
+	for i := range providers {
+		best := -1
+		for j, a := range agents {
+			if a.ID == "" || strings.SplitN(a.Provider, "/", 2)[0] != providers[i].ID {
+				continue
+			}
+			if best < 0 || ageSeconds(a.Created) < ageSeconds(agents[best].Created) {
+				best = j
+			}
+		}
+		if best < 0 {
+			continue
+		}
+		iout, err := c.exec(ctx, "inspect", agents[best].ID, "--json")
+		if err != nil {
+			continue
+		}
+		var info struct {
+			AvailableModes []Mode `json:"AvailableModes"`
+		}
+		if json.Unmarshal(iout, &info) == nil && info.AvailableModes != nil {
+			providers[i].Modes = info.AvailableModes
+		}
+	}
+}
+
+// RenameWorkspace titles the workspace that holds the agent. The workspace is
+// found by the agent's cwd because no command maps an agent to its workspace.
+func (c *CLI) RenameWorkspace(ctx context.Context, agentID, title string) error {
+	ctx, cancel := context.WithTimeout(ctx, otherTimeout)
+	defer cancel()
+	out, err := c.exec(ctx, "inspect", agentID, "--json")
+	if err != nil {
+		return err
+	}
+	var info struct {
+		Cwd string `json:"Cwd"`
+	}
+	if json.Unmarshal(out, &info) != nil || info.Cwd == "" {
+		return &Error{Message: "paseo inspect returned no cwd for the agent"}
+	}
+	out, err = c.exec(ctx, "workspace", "ls", "--json")
+	if err != nil {
+		return err
+	}
+	var list []struct {
+		WorkspaceID string `json:"workspaceId"`
+		Cwd         string `json:"cwd"`
+	}
+	if err := json.Unmarshal(out, &list); err != nil {
+		return &Error{Message: "paseo workspace ls returned output fuda could not read"}
+	}
+	for _, w := range list {
+		if w.Cwd == info.Cwd {
+			_, err := c.exec(ctx, "workspace", "rename", w.WorkspaceID, title)
+			return err
+		}
+	}
+	return &Error{Message: "no Paseo workspace has the agent's directory " + info.Cwd}
 }
 
 // EnsureProject registers path with Paseo unless it is already listed. It is
@@ -197,15 +320,23 @@ func (c *CLI) Run(ctx context.Context, in RunInput) (string, error) {
 		// The = form keeps a title starting with "-" from being read as a flag.
 		"--title=" + in.Title,
 	}
-	keys := make([]string, 0, len(in.Labels))
-	for k := range in.Labels {
+	// The run output may not carry the agent ID, so each start gets a unique
+	// label to find the agent again with `paseo ls --label`.
+	startID := newStartID()
+	labels := map[string]string{}
+	for k, v := range in.Labels {
+		labels[k] = v
+	}
+	labels["fuda_start"] = startID
+	keys := make([]string, 0, len(labels))
+	for k := range labels {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
 	for _, k := range keys {
-		args = append(args, "--label", k+"="+in.Labels[k])
+		args = append(args, "--label", k+"="+labels[k])
 	}
-	for _, f := range [][2]string{{"--provider", in.Provider}, {"--model", in.Model}, {"--thinking", in.Thinking}} {
+	for _, f := range [][2]string{{"--provider", in.Provider}, {"--model", in.Model}, {"--thinking", in.Thinking}, {"--mode", in.Mode}} {
 		if f[1] != "" {
 			args = append(args, f[0], f[1])
 		}
@@ -222,8 +353,9 @@ func (c *CLI) Run(ctx context.Context, in RunInput) (string, error) {
 		return "", err
 	}
 	var res struct {
-		ID    string `json:"id"`
-		Agent struct {
+		ID      string `json:"id"`
+		AgentID string `json:"agentId"`
+		Agent   struct {
 			ID string `json:"id"`
 		} `json:"agent"`
 	}
@@ -231,8 +363,16 @@ func (c *CLI) Run(ctx context.Context, in RunInput) (string, error) {
 	switch {
 	case res.ID != "":
 		return res.ID, nil
+	case res.AgentID != "":
+		return res.AgentID, nil
 	case res.Agent.ID != "":
 		return res.Agent.ID, nil
+	}
+	if lout, lerr := c.exec(ctx, "ls", "-g", "--label", "fuda_start="+startID, "--json"); lerr == nil {
+		var found []agentJSON
+		if json.Unmarshal(lout, &found) == nil && len(found) == 1 && found[0].ID != "" {
+			return found[0].ID, nil
+		}
 	}
 	// Exit 0 means the agent most likely exists, so do not invite a retry.
 	return "", &Error{Message: unconfirmedMsg + " (paseo run returned no agent id)"}
@@ -258,6 +398,9 @@ func (c *CLI) exec(ctx context.Context, args ...string) ([]byte, error) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = killGrace
+	// A server started from inside a Paseo agent would otherwise make every
+	// new agent a child of that agent.
+	cmd.Env = childEnv(os.Environ())
 
 	if err := cmd.Start(); err != nil {
 		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, exec.ErrNotFound) {
@@ -314,3 +457,16 @@ func (c *capBuffer) Write(p []byte) (int, error) {
 }
 
 func (c *capBuffer) Bytes() []byte { return c.buf.Bytes() }
+
+// childEnv drops the caller's agent identity and keeps the rest (PASEO_HOME
+// included).
+func childEnv(env []string) []string {
+	out := make([]string, 0, len(env))
+	for _, e := range env {
+		if strings.HasPrefix(e, "PASEO_AGENT_ID=") || strings.HasPrefix(e, "PASEO_AGENT_CWD=") {
+			continue
+		}
+		out = append(out, e)
+	}
+	return out
+}
