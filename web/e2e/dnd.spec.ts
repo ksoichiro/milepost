@@ -25,12 +25,19 @@ test("drag: move a task into another priority group and keep it after reload", a
   // target, so dnd-kit sees a drag and not a click.
   await page.mouse.move(startX, startY - 10, { steps: 3 });
   await page.mouse.move(startX, to.y + to.height / 2 - 4, { steps: 10 });
+  // Wait for the PATCH so the reload below cannot cancel the write and the
+  // persistence check does not pass on the optimistic update alone.
+  const patched = page.waitForResponse(
+    (r) => r.request().method() === "PATCH" && r.url().includes("/api/v1/tasks/") && r.ok(),
+  );
   await page.mouse.up();
+  await patched;
 
   const first = p0.getByRole("option").first();
   await expect(first).toHaveAttribute("data-task-id", taskId as string);
   await expect(first.getByLabel("Priority P0")).toHaveText("P0");
   await expect(dragged).toHaveAttribute("aria-selected", "true");
+  await expect(p1.locator(`[data-task-id="${taskId}"]`)).toHaveCount(0);
 
   await page.reload();
   const reloaded = page.getByRole("group", { name: "P0" }).getByRole("option").first();
