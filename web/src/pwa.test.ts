@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { recoverFromDeploys } from "./pwa";
+import { recoverFromDeploys, swUrl } from "./pwa";
 
 function fakePage() {
   const reload = vi.fn();
@@ -39,4 +39,9 @@ test("theFirstInstallDoesNotReload", () => {
   container.dispatchEvent(new Event("controllerchange"));
 
   expect(reload).not.toHaveBeenCalled();
+});
+
+test("theWorkerUrlCarriesTheBasePath", () => {
+  expect(swUrl("/", "https://h")).toBe("https://h/sw.js");
+  expect(swUrl("/pv/", "https://h")).toBe("https://h/pv/sw.js");
 });

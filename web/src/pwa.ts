@@ -1,3 +1,5 @@
+import { basePath } from "./lib/base";
+
 type Page = Pick<EventTarget, "addEventListener"> & { location: Pick<Location, "reload"> };
 type Container = Pick<ServiceWorkerContainer, "controller" | "addEventListener">;
 
@@ -19,6 +21,12 @@ export function recoverFromDeploys(page: Page, container: Container | undefined)
   });
 }
 
+// The worker lives at the base so its default scope is the base and a preview
+// never controls another instance on the same origin.
+export function swUrl(base: string, origin: string): string {
+  return `${origin}${base}sw.js`;
+}
+
 // A service worker needs a secure context (the Tailscale HTTPS URL), and the
 // dev server must keep serving fresh modules, so it is production-only.
 //
@@ -31,5 +39,5 @@ if (import.meta.env.PROD) {
   const sw =
     window.isSecureContext && "serviceWorker" in navigator ? navigator.serviceWorker : undefined;
   recoverFromDeploys(window, sw);
-  if (sw !== undefined) void sw.register("/sw.js");
+  if (sw !== undefined) void sw.register(swUrl(basePath, location.origin));
 }
