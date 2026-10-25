@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -45,13 +46,31 @@ func (g *gateRunner) Run(ctx context.Context, _ refine.Input, _ string) (refine.
 
 // captureLogs routes slog to a buffer for the test, so expected warnings do not
 // clutter test output, and restores the default afterwards.
-func captureLogs(t *testing.T) *bytes.Buffer {
+func captureLogs(t *testing.T) *syncBuffer {
 	t.Helper()
-	var buf bytes.Buffer
+	buf := &syncBuffer{}
 	prev := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	slog.SetDefault(slog.New(slog.NewTextHandler(buf, nil)))
 	t.Cleanup(func() { slog.SetDefault(prev) })
-	return &buf
+	return buf
+}
+
+// syncBuffer is written by server goroutines and read by the test.
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
 }
 
 // newRefineServer wires a real refine manager over a fake runner. Cleanups run
@@ -238,8 +257,13 @@ func TestRefineEndpointsWithoutManagerAre503(t *testing.T) {
 		}
 	}
 	// 503 means refine is unavailable, not that the server is broken.
-	if strings.Contains(logs.String(), "level=ERROR") || !strings.Contains(logs.String(), "level=WARN") {
-		t.Errorf("503 should be logged at WARN only:\n%s", logs)
+	// The request is logged after the response is written, so wait for all three.
+	deadline := time.Now().Add(2 * time.Second)
+	for strings.Count(logs.String(), "level=WARN") < 3 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if got := logs.String(); strings.Count(got, "level=WARN") != 3 || strings.Contains(got, "level=ERROR") {
+		t.Errorf("want three WARN lines and no ERROR for 503:\n%s", got)
 	}
 }
 
