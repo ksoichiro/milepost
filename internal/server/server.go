@@ -17,6 +17,7 @@ import (
 
 	"github.com/ksoichiro/fuda/internal/client"
 	fudamcp "github.com/ksoichiro/fuda/internal/mcp"
+	"github.com/ksoichiro/fuda/internal/paseo"
 	"github.com/ksoichiro/fuda/internal/refine"
 	"github.com/ksoichiro/fuda/internal/store"
 )
@@ -50,6 +51,10 @@ type Options struct {
 	// Refine runs claude to refine tasks. When nil the refine endpoints answer
 	// 503, so callers that never refine (most tests) need no manager.
 	Refine *refine.Manager
+	// Paseo starts coding agents on tasks. When nil the Paseo endpoints answer
+	// 503 with PaseoReason, which says why no paseo binary was resolved.
+	Paseo       paseo.Runner
+	PaseoReason string
 	// BasePath is the normalized URL prefix (leading and trailing "/") the server
 	// is mounted under, for a proxy that forwards /<name>/ unchanged. Empty or "/"
 	// means the root.
@@ -62,6 +67,7 @@ type server struct {
 	st        *store.Store
 	backupDir string
 	refine    *refine.Manager
+	paseo     *paseoState
 }
 
 // New builds the HTTP handler: logging, optional token auth, then the API.
@@ -146,13 +152,15 @@ func registerAPI(r chi.Router, st *store.Store, opts Options) huma.API {
 	}
 	api := humachi.New(r, cfg)
 
-	s := &server{st: st, backupDir: opts.BackupDir, refine: opts.Refine}
+	s := &server{st: st, backupDir: opts.BackupDir, refine: opts.Refine,
+		paseo: newPaseoState(opts.Paseo, opts.PaseoReason, opts.Token != "")}
 	s.registerData(api, opts.Version)
 	s.registerProjects(api)
 	s.registerTasks(api)
 	s.registerMilestones(api)
 	s.registerList(api)
 	s.registerRefine(api)
+	s.registerPaseo(api)
 	return api
 }
 
