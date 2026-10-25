@@ -1,3 +1,4 @@
+import { appUrl } from "../../lib/base";
 import { renderLaunchText } from "../../lib/launchText";
 import { setPreferences, usePreferences, type Theme } from "../../lib/preferences";
 import styles from "./PreferencesScreen.module.css";
@@ -41,7 +42,7 @@ export function PreferencesScreen() {
           {renderLaunchText(
             preferences.launchTemplate,
             sample,
-            `${location.origin}/p/MOD/tasks/${sample.display_id}`,
+            appUrl(`/p/MOD/tasks/${sample.display_id}`),
           )}
         </output>
       </div>

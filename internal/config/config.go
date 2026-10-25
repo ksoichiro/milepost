@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/BurntSushi/toml"
@@ -27,8 +28,13 @@ type Config struct {
 	Token   string `toml:"token"`
 	// MCPRemote lets /mcp answer requests forwarded with a non-loopback Host,
 	// as Tailscale Serve does. Off by default (DNS rebinding protection).
-	MCPRemote bool   `toml:"mcp_remote"`
-	Refine    Refine `toml:"refine"`
+	MCPRemote bool `toml:"mcp_remote"`
+	// BasePath is the URL prefix the server lives under behind a proxy. Load
+	// normalizes it to start and end with "/"; "/" means no prefix.
+	BasePath string `toml:"base_path"`
+	// InstanceLabel names this server in the web UI (shown by preview servers).
+	InstanceLabel string `toml:"instance_label"`
+	Refine        Refine `toml:"refine"`
 }
 
 // Refine configures the refine feature (claude -p runs on tasks).
@@ -57,7 +63,7 @@ func (d *Duration) UnmarshalText(b []byte) error {
 // Default returns the built-in settings (no config file, no environment).
 func Default() Config {
 	return Config{
-		Listen: defaultListen, DataDir: defaultDataDir(), URL: defaultURL,
+		Listen: defaultListen, DataDir: defaultDataDir(), URL: defaultURL, BasePath: "/",
 		Refine: Refine{Timeout: Duration(5 * time.Minute), MaxConcurrent: 2, Language: "Japanese"},
 	}
 }
@@ -80,11 +86,13 @@ func Load() (Config, error) {
 		}
 	}
 	for env, dst := range map[string]*string{
-		"FUDA_LISTEN":   &c.Listen,
-		"FUDA_DATA_DIR": &c.DataDir,
-		"FUDA_URL":      &c.URL,
-		"FUDA_ACTOR":    &c.Actor,
-		"FUDA_TOKEN":    &c.Token,
+		"FUDA_BASE_PATH":      &c.BasePath,
+		"FUDA_INSTANCE_LABEL": &c.InstanceLabel,
+		"FUDA_LISTEN":         &c.Listen,
+		"FUDA_DATA_DIR":       &c.DataDir,
+		"FUDA_URL":            &c.URL,
+		"FUDA_ACTOR":          &c.Actor,
+		"FUDA_TOKEN":          &c.Token,
 
 		"FUDA_REFINE_CLAUDE_PATH": &c.Refine.ClaudePath,
 		"FUDA_REFINE_LANGUAGE":    &c.Refine.Language,
@@ -119,7 +127,39 @@ func Load() (Config, error) {
 	if c.Refine.MaxConcurrent < 1 {
 		return Config{}, errors.New("refine max_concurrent (config key refine.max_concurrent or FUDA_REFINE_MAX_CONCURRENT) must be at least 1")
 	}
+	// Normalize after env is applied so every source gets the same checks.
+	bp, err := NormalizeBasePath(c.BasePath)
+	if err != nil {
+		return Config{}, fmt.Errorf("base_path / FUDA_BASE_PATH: %w", err)
+	}
+	c.BasePath = bp
 	return c, nil
+}
+
+// NormalizeBasePath returns s as a URL path prefix that starts and ends with
+// "/". Segments are limited to unreserved URL characters, and "." and ".."
+// are refused, so the result is safe to embed in routes and HTML unescaped.
+func NormalizeBasePath(s string) (string, error) {
+	t := strings.Trim(s, "/")
+	if t == "" {
+		return "/", nil
+	}
+	for _, seg := range strings.Split(t, "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return "", fmt.Errorf("invalid base path %q: empty, . or .. segment", s)
+		}
+		for _, r := range seg {
+			if !isSegmentChar(r) {
+				return "", fmt.Errorf("invalid base path %q: character %q not allowed", s, r)
+			}
+		}
+	}
+	return "/" + t + "/", nil
+}
+
+func isSegmentChar(r rune) bool {
+	return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' ||
+		r == '.' || r == '_' || r == '~' || r == '-'
 }
 
 func configFilePath() string {

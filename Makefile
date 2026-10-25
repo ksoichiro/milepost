@@ -2,7 +2,7 @@ BINARY := bin/fuda
 VERSION ?= $(shell git describe --tags --always --dirty)
 LDFLAGS := -X github.com/ksoichiro/fuda/internal/cli.Version=$(VERSION)
 
-.PHONY: build install deploy test lint ci openapi openapi-check web web-lint web-test web-e2e web-size seed
+.PHONY: build install deploy restart test lint ci openapi openapi-check web web-lint web-test web-e2e web-size seed preview preview-stop install-preview
 
 FUDA_URL ?= http://127.0.0.1:3832
 
@@ -19,6 +19,10 @@ deploy:
 	@test "$$(git branch --show-current)" = main || { echo "deploy runs only on main (on $$(git branch --show-current))" >&2; exit 1; }
 	$(shell go env GOPATH)/bin/fuda data backup
 	$(MAKE) install
+	$(MAKE) restart
+
+# Restart the launchd-managed production server (kills it first with -k).
+restart:
 	launchctl kickstart -k gui/$$(id -u)/com.ksoichiro.fuda
 
 test:
@@ -61,3 +65,14 @@ web-size: web
 # Fills a fresh server (FUDA_URL) with demo data; refuses a non-empty one.
 seed:
 	./scripts/seed.sh $(FUDA_URL)
+
+# Per-worktree preview server next to production (see docs for fuda-preview).
+# PREVIEW_FLAGS=--reset wipes and re-seeds the preview's data.
+preview: build
+	go run ./cmd/fuda-preview start $(PREVIEW_FLAGS)
+
+preview-stop:
+	go run ./cmd/fuda-preview stop
+
+install-preview:
+	go build -o $(shell go env GOPATH)/bin/fuda-preview ./cmd/fuda-preview

@@ -1,3 +1,4 @@
+import { appUrl } from "./base";
 import { copyText } from "./clipboard";
 import { getPreferences } from "./preferences";
 
@@ -13,7 +14,7 @@ export function renderLaunchText(
 }
 
 export function taskUrl(prefix: string, displayId: string): string {
-  return `${location.origin}/p/${prefix}/tasks/${displayId}`;
+  return appUrl(`/p/${prefix}/tasks/${displayId}`);
 }
 
 export function renderLaunchTextFromPreferences(

@@ -31,6 +31,8 @@
   top: 12px;
   right: 16px;
   z-index: 20;
+  display: flex;
+  gap: 8px;
 }
 
 .status:empty {

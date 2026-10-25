@@ -1,0 +1,241 @@
+package preview
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+)
+
+const (
+	healthTimeout = 10 * time.Second
+	// stopGrace matches the server's own graceful shutdown timeout.
+	stopGrace = 5 * time.Second
+)
+
+// StartOptions configures Start.
+type StartOptions struct {
+	Registry Registry
+	Worktree string
+	// Binary is the fuda executable to run as `<Binary> server run`.
+	Binary string
+	Commit string
+	// Reset wipes the preview's data directory before starting.
+	Reset bool
+	// Seed fills a freshly created data directory. url is the preview's
+	// loopback URL without a trailing slash, env is the environment the
+	// fuda CLI must run with so it reads the preview's own config.
+	Seed func(ctx context.Context, url string, env []string) error
+}
+
+// previewEnv builds the child environment from the caller's. Everything that
+// could point the preview at production (token, listen address, data dir, ...)
+// is dropped before the preview's own values are added.
+func previewEnv(base []string, extra ...string) []string {
+	drop := []string{"FUDA_TOKEN=", "FUDA_LISTEN=", "FUDA_DATA_DIR=", "FUDA_BASE_PATH=", "FUDA_INSTANCE_LABEL=", "XDG_CONFIG_HOME="}
+	var out []string
+outer:
+	for _, kv := range base {
+		for _, p := range drop {
+			if strings.HasPrefix(kv, p) {
+				continue outer
+			}
+		}
+		out = append(out, kv)
+	}
+	return append(out, extra...)
+}
+
+func freePort() (int, error) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = l.Close() }()
+	return l.Addr().(*net.TCPAddr).Port, nil
+}
+
+// Start runs a preview server for the worktree and registers it. A previous
+// process for the same name is stopped first, its data is kept unless Reset is
+// set, and demo data is seeded only into a newly created data directory.
+func Start(ctx context.Context, o StartOptions) (Entry, error) {
+	reg := o.Registry
+	name, err := Name(o.Worktree)
+	if err != nil {
+		return Entry{}, err
+	}
+	prev, err := reg.Load(name)
+	switch {
+	case err == nil:
+		// A name is held by the worktree that created it, unless that
+		// worktree is gone (deleted and recreated under the same name).
+		if prev.Worktree != o.Worktree {
+			if fi, serr := os.Stat(prev.Worktree); serr == nil && fi.IsDir() {
+				return Entry{}, fmt.Errorf("preview name %q is held by worktree %s, stop it there or remove it first", name, prev.Worktree)
+			}
+		}
+		if prev.Running() {
+			if err := Stop(prev.PID, stopGrace); err != nil {
+				return Entry{}, fmt.Errorf("stop previous preview: %w", err)
+			}
+		}
+	case !errors.Is(err, ErrNoPreview):
+		return Entry{}, err
+	}
+
+	data := reg.DataDir(name)
+	if o.Reset {
+		if err := os.RemoveAll(data); err != nil {
+			return Entry{}, err
+		}
+	}
+	_, statErr := os.Stat(data)
+	fresh := errors.Is(statErr, os.ErrNotExist)
+	if err := os.MkdirAll(data, 0o700); err != nil {
+		return Entry{}, err
+	}
+	// Every failure from here on must stop the child and drop a data dir this
+	// call created, or the next start would treat it as existing and skip
+	// seeding.
+	started := false
+	var killChild func()
+	defer func() {
+		if started {
+			return
+		}
+		if killChild != nil {
+			killChild()
+		}
+		if fresh {
+			_ = os.RemoveAll(data)
+		}
+	}()
+	if err := os.MkdirAll(reg.ConfigDir(name), 0o700); err != nil {
+		return Entry{}, err
+	}
+
+	port, err := freePort()
+	if err != nil {
+		return Entry{}, err
+	}
+	logf, err := os.OpenFile(reg.LogPath(name), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return Entry{}, err
+	}
+	defer func() { _ = logf.Close() }()
+
+	cmd := exec.Command(o.Binary, "server", "run")
+	cmd.Dir = o.Worktree
+	cmd.Env = previewEnv(os.Environ(),
+		"FUDA_LISTEN="+net.JoinHostPort("127.0.0.1", strconv.Itoa(port)),
+		"FUDA_DATA_DIR="+data,
+		"FUDA_BASE_PATH=/"+name+"/",
+		"FUDA_INSTANCE_LABEL="+name,
+		"XDG_CONFIG_HOME="+reg.ConfigDir(name),
+	)
+	cmd.Stdout = logf
+	cmd.Stderr = logf
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := cmd.Start(); err != nil {
+		return Entry{}, fmt.Errorf("start %s: %w", o.Binary, err)
+	}
+	exited := make(chan struct{})
+	go func() { // reap the child so a long-lived caller leaves no zombie
+		_ = cmd.Wait()
+		close(exited)
+	}()
+
+	killChild = func() {
+		_ = cmd.Process.Kill()
+		<-exited
+	}
+
+	base := fmt.Sprintf("http://127.0.0.1:%d/%s", port, name)
+	if err := waitHealthy(ctx, base+"/api/v1/health", exited); err != nil {
+		return Entry{}, fmt.Errorf("%w\n%s", err, logTail(reg.LogPath(name)))
+	}
+
+	if fresh && o.Seed != nil {
+		env := previewEnv(os.Environ(), "XDG_CONFIG_HOME="+reg.ConfigDir(name))
+		if err := o.Seed(ctx, base, env); err != nil {
+			return Entry{}, fmt.Errorf("seed: %w", err)
+		}
+	}
+
+	e := Entry{
+		Name:      name,
+		Worktree:  o.Worktree,
+		Port:      port,
+		PID:       cmd.Process.Pid,
+		StartedAt: time.Now().UTC(),
+		Commit:    o.Commit,
+	}
+	if err := reg.Save(e); err != nil {
+		return Entry{}, err
+	}
+	started = true
+	return e, nil
+}
+
+func waitHealthy(ctx context.Context, url string, exited <-chan struct{}) error {
+	ctx, cancel := context.WithTimeout(ctx, healthTimeout)
+	defer cancel()
+	for {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+		if err != nil {
+			return err
+		}
+		if resp, err := http.DefaultClient.Do(req); err == nil {
+			_, _ = io.Copy(io.Discard, resp.Body)
+			_ = resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				return nil
+			}
+		}
+		select {
+		case <-exited:
+			return errors.New("preview server exited before becoming healthy")
+		case <-ctx.Done():
+			return fmt.Errorf("preview server not healthy at %s: %w", url, ctx.Err())
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+}
+
+func logTail(path string) string {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	lines := strings.Split(strings.TrimRight(string(b), "\n"), "\n")
+	if len(lines) > 20 {
+		lines = lines[len(lines)-20:]
+	}
+	return strings.Join(lines, "\n")
+}
+
+// StopPreview stops the named preview's process. The directory (data, config,
+// log) is kept unless purge is set. A missing process is not an error.
+func StopPreview(reg Registry, name string, purge bool) error {
+	e, err := reg.Load(name)
+	if err != nil {
+		return err
+	}
+	if e.Running() {
+		if err := Stop(e.PID, stopGrace); err != nil {
+			return err
+		}
+	}
+	if purge {
+		return reg.Remove(name)
+	}
+	return nil
+}

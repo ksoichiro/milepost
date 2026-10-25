@@ -41,7 +41,7 @@ func runCLIErr(t *testing.T, srv *httptest.Server, args ...string) (stdout, stde
 	t.Helper()
 	// Keep the developer's real config and environment out of the test.
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	for _, k := range []string{"FUDA_URL", "FUDA_ACTOR", "FUDA_TOKEN", "FUDA_LISTEN", "FUDA_DATA_DIR"} {
+	for _, k := range []string{"FUDA_URL", "FUDA_ACTOR", "FUDA_TOKEN", "FUDA_LISTEN", "FUDA_DATA_DIR", "FUDA_BASE_PATH", "FUDA_INSTANCE_LABEL"} {
 		t.Setenv(k, "")
 	}
 	cmd := NewRootCmd()

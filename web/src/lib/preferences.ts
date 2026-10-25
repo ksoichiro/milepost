@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { storageKey as namespaced } from "./base";
 
 export type Theme = "system" | "light" | "dark";
 
@@ -9,7 +10,7 @@ export type Preferences = {
   token: string | null;
 };
 
-const storageKey = "fuda.preferences.v1";
+const storageKey = namespaced("fuda.preferences.v1");
 
 const defaults: Preferences = {
   actor: "owner",

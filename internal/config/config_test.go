@@ -14,7 +14,7 @@ func isolate(t *testing.T) string {
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "cfg"))
 	t.Setenv("XDG_DATA_HOME", "")
-	for _, k := range []string{"FUDA_LISTEN", "FUDA_DATA_DIR", "FUDA_URL", "FUDA_ACTOR", "FUDA_TOKEN", "FUDA_MCP_REMOTE", "FUDA_REFINE_CLAUDE_PATH", "FUDA_REFINE_TIMEOUT", "FUDA_REFINE_MAX_CONCURRENT", "FUDA_REFINE_LANGUAGE"} {
+	for _, k := range []string{"FUDA_LISTEN", "FUDA_DATA_DIR", "FUDA_URL", "FUDA_ACTOR", "FUDA_TOKEN", "FUDA_MCP_REMOTE", "FUDA_BASE_PATH", "FUDA_INSTANCE_LABEL", "FUDA_REFINE_CLAUDE_PATH", "FUDA_REFINE_TIMEOUT", "FUDA_REFINE_MAX_CONCURRENT", "FUDA_REFINE_LANGUAGE"} {
 		t.Setenv(k, "")
 	}
 	return home
@@ -48,7 +48,7 @@ func TestConfigEnvOverrides(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Config{Listen: "0.0.0.0:9000", DataDir: "/data/x", URL: "http://example:9000", Actor: "me", Token: "tok", Refine: Default().Refine}
+	want := Config{Listen: "0.0.0.0:9000", DataDir: "/data/x", URL: "http://example:9000", Actor: "me", Token: "tok", BasePath: "/", Refine: Default().Refine}
 	if c != want {
 		t.Errorf("got %+v, want %+v", c, want)
 	}
@@ -186,5 +186,46 @@ func TestLoadRefineInvalidFileIsError(t *testing.T) {
 	}
 	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "refine.max_concurrent") {
 		t.Errorf("err = %v", err)
+	}
+}
+
+func TestNormalizeBasePath(t *testing.T) {
+	ok := map[string]string{"": "/", "/": "/", "pv": "/pv/", "/pv": "/pv/", "/a/b/": "/a/b/", "/A.b_c~d-1/": "/A.b_c~d-1/"}
+	for in, want := range ok {
+		got, err := NormalizeBasePath(in)
+		if err != nil || got != want {
+			t.Errorf("NormalizeBasePath(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+	for _, in := range []string{"/a//b/", "/../", "/./", "/a b/", "/a?b/", "/a_/b%/"} {
+		if got, err := NormalizeBasePath(in); err == nil {
+			t.Errorf("NormalizeBasePath(%q) = %q, want error", in, got)
+		}
+	}
+}
+
+func TestLoadReadsBasePathAndLabelFromEnv(t *testing.T) {
+	isolate(t)
+	c, err := Load()
+	if err != nil || c.BasePath != "/" || c.InstanceLabel != "" {
+		t.Fatalf("defaults = %q %q, err %v", c.BasePath, c.InstanceLabel, err)
+	}
+	t.Setenv("FUDA_BASE_PATH", "pv")
+	t.Setenv("FUDA_INSTANCE_LABEL", "pv")
+	c, err = Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.BasePath != "/pv/" || c.InstanceLabel != "pv" {
+		t.Errorf("got %q %q", c.BasePath, c.InstanceLabel)
+	}
+}
+
+func TestLoadRejectsInvalidBasePath(t *testing.T) {
+	isolate(t)
+	t.Setenv("FUDA_BASE_PATH", "/a//b")
+	_, err := Load()
+	if err == nil || !strings.Contains(err.Error(), "base_path") {
+		t.Errorf("err = %v, want mention of base_path", err)
 	}
 }
