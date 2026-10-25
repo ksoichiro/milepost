@@ -210,3 +210,30 @@ test("providersErrorShowsReason", async () => {
   expect(await screen.findByText("paseo is not installed")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Start" })).toBeDisabled();
 });
+
+test("closeIsIgnoredWhilePendingAndOutcomeShows", async () => {
+  const user = userEvent.setup();
+  useProviders();
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let requests = 0;
+  server.use(
+    http.post("*/api/v1/tasks/MOD-1/paseo-start", async () => {
+      requests += 1;
+      await gate;
+      return HttpResponse.json({ agent_id: "abc", task: detail });
+    }),
+  );
+  const onClose = renderDialog();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Start" })).toBeEnabled());
+  await user.click(screen.getByRole("button", { name: "Start" }));
+  await waitFor(() => expect(requests).toBe(1));
+  await user.keyboard("{Escape}");
+  await user.keyboard("{Meta>}{Enter}{/Meta}");
+  expect(onClose).not.toHaveBeenCalled();
+  release();
+  expect(await screen.findByText("abc")).toBeInTheDocument();
+  expect(requests).toBe(1);
+});

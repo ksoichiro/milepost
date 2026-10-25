@@ -114,7 +114,13 @@ export function StartPaseoDialog({ task, repoPath, onClose }: Props) {
   const done = outcome?.kind === "started" || outcome?.kind === "unrecorded" ? outcome : null;
 
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
+    <Dialog.Root
+      open
+      onOpenChange={(open) => {
+        // Closing mid-start would drop the outcome and invite a second start.
+        if (!open && !pending) onClose();
+      }}
+    >
       <Dialog.Portal>
         <Dialog.Overlay className={styles.overlay} />
         <Dialog.Content
