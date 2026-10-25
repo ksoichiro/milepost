@@ -1,0 +1,223 @@
+package markdown
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ksoichiro/fuda/internal/model"
+)
+
+func sp(s string) *string { return &s }
+
+func fixture() *model.Snapshot {
+	t0 := time.Date(2026, 10, 24, 9, 0, 0, 0, time.UTC)
+	jst := time.FixedZone("JST", 9*3600)
+	p1 := model.P1
+	mod := model.ProjectSnapshot{
+		Project: model.Project{ID: "p-mod", Prefix: "MOD", Name: "Modules", Description: "Module work."},
+		Statuses: []model.Status{
+			{Name: "Backlog", Category: model.CategoryBacklog},
+			{Name: "Todo", Category: model.CategoryTodo},
+		},
+		TaskTypes: []model.TaskType{{Name: "task"}, {Name: "bug"}},
+		Milestones: []model.Milestone{
+			{Name: "v0.3", TargetDate: sp("2026-11-01")},
+			{Name: "later"},
+		},
+		Tasks: []model.TaskSnapshot{
+			{Task: model.Task{
+				ID: "t-mod-2", Prefix: "MOD", Number: 2, DisplayID: "MOD-2", Title: "Child | pipe",
+				Body: sp("Child body"), TypeName: "task", StatusName: "Todo", StatusCategory: model.CategoryTodo,
+				Priority: &p1, Rank: "a0", ParentID: sp("t-mod-1"), ParentDisplayID: sp("MOD-1"),
+				CreatedAt: t0, UpdatedAt: t0.In(jst),
+			}, Comments: []model.Comment{{Actor: "claude-code", Body: "done it", CreatedAt: time.Date(2026, 10, 24, 18, 12, 33, 0, jst)}}},
+			{Task: model.Task{
+				ID: "t-mod-1", Prefix: "MOD", Number: 1, DisplayID: "MOD-1", Title: "Parent",
+				TypeName: "task", StatusName: "Backlog", StatusCategory: model.CategoryBacklog,
+				Rank: "b0", CreatedAt: t0, UpdatedAt: t0,
+			}},
+		},
+	}
+	web := model.ProjectSnapshot{
+		Project: model.Project{ID: "p-web", Prefix: "WEB", Name: "Web"},
+		Tasks: []model.TaskSnapshot{{Task: model.Task{
+			ID: "t-web-1", Prefix: "WEB", Number: 1, DisplayID: "WEB-1", Title: "Web task",
+			TypeName: "task", StatusName: "Todo", StatusCategory: model.CategoryTodo, Rank: "a0",
+			CreatedAt: t0, UpdatedAt: t0,
+		}}},
+	}
+	return &model.Snapshot{
+		Version:   1,
+		Projects:  []model.ProjectSnapshot{web, mod},
+		Relations: []model.Relation{{TaskAID: "t-web-1", TaskBID: "t-mod-2", Kind: "related"}},
+	}
+}
+
+func render(t *testing.T, snap *model.Snapshot, prefixes []string) map[string]string {
+	t.Helper()
+	files, err := Render(snap, prefixes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := map[string]string{}
+	for _, f := range files {
+		m[f.Path] = string(f.Content)
+	}
+	return m
+}
+
+func paths(files []File) []string {
+	var p []string
+	for _, f := range files {
+		p = append(p, f.Path)
+	}
+	return p
+}
+
+func TestRenderLayout(t *testing.T) {
+	files, err := Render(fixture(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Join(paths(files), ",")
+	want := "MOD/README.md,MOD/MOD-1.md,MOD/MOD-2.md,WEB/README.md,WEB/WEB-1.md"
+	if got != want {
+		t.Errorf("paths = %s, want %s", got, want)
+	}
+}
+
+func TestTaskFileFrontMatterAndBody(t *testing.T) {
+	got := render(t, fixture(), nil)["MOD/MOD-2.md"]
+	want := `---
+id: "MOD-2"
+project: "MOD"
+title: "Child | pipe"
+type: "task"
+status: "Todo"
+status_category: "todo"
+priority: "P1"
+milestone: null
+parent: "MOD-1"
+children: []
+related: ["WEB-1"]
+created_at: "2026-10-24T09:00:00Z"
+updated_at: "2026-10-24T09:00:00Z"
+completed_at: null
+---
+
+# Child | pipe
+
+Child body
+
+## Comments
+
+### claude-code, 2026-10-24T09:12:33Z
+
+done it
+`
+	if got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestNilBodyAndNoComments(t *testing.T) {
+	got := render(t, fixture(), nil)["MOD/MOD-1.md"]
+	if !strings.HasSuffix(got, "---\n\n# Parent\n") {
+		t.Errorf("unexpected tail:\n%s", got)
+	}
+	for _, s := range []string{"## Comments", "priority: null", `children: ["MOD-2"]`, "parent: null"} {
+		wantIn := s != "## Comments"
+		if strings.Contains(got, s) != wantIn {
+			t.Errorf("contains(%q) = %v, want %v", s, !wantIn, wantIn)
+		}
+	}
+}
+
+func TestFrontMatterQuotesEveryString(t *testing.T) {
+	snap := fixture()
+	snap.Projects[1].Tasks[0].Title = `He said "hi": \ ok`
+	snap.Projects[1].Tasks[1].Title = "two\nlines"
+	got := render(t, snap, nil)
+	if !strings.Contains(got["MOD/MOD-2.md"], `title: "He said \"hi\": \\ ok"`) {
+		t.Errorf("quote escaping missing:\n%s", got["MOD/MOD-2.md"])
+	}
+	if !strings.Contains(got["MOD/MOD-1.md"], `title: "two\nlines"`) {
+		t.Errorf("newline escaping missing:\n%s", got["MOD/MOD-1.md"])
+	}
+}
+
+func TestBodyStartingWithFrontMatterDelimiter(t *testing.T) {
+	snap := fixture()
+	snap.Projects[1].Tasks[0].Body = sp("---\nnot front matter")
+	got := render(t, snap, nil)["MOD/MOD-2.md"]
+	if !strings.Contains(got, "# Child | pipe\n\n---\nnot front matter\n") {
+		t.Errorf("body not verbatim:\n%s", got)
+	}
+	if !strings.HasPrefix(got, "---\n") || strings.Index(got, "\n---\n") > strings.Index(got, "# ") {
+		t.Errorf("front matter block malformed:\n%s", got)
+	}
+}
+
+func TestReadmeListsTasksInRankOrder(t *testing.T) {
+	got := render(t, fixture(), nil)["MOD/README.md"]
+	want := `# Modules
+
+Module work.
+
+## Statuses
+
+- Backlog (backlog)
+- Todo (todo)
+
+## Task types
+
+- task
+- bug
+
+## Milestones
+
+- v0.3 (2026-11-01)
+- later (no date)
+
+## Tasks
+
+| ID | Status | Priority | Title |
+| --- | --- | --- | --- |
+| [MOD-2](MOD-2.md) | Todo | P1 | Child \| pipe |
+| [MOD-1](MOD-1.md) | Backlog | - | Parent |
+`
+	if got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestRenderFiltersPrefixes(t *testing.T) {
+	files, err := Render(fixture(), []string{"mod"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		if !strings.HasPrefix(f.Path, "MOD/") {
+			t.Errorf("unexpected file %s", f.Path)
+		}
+	}
+	for _, f := range files {
+		if f.Path == "MOD/MOD-2.md" && !strings.Contains(string(f.Content), `related: ["WEB-1"]`) {
+			t.Errorf("cross-project relation lost:\n%s", f.Content)
+		}
+	}
+	if _, err := Render(fixture(), []string{"NOPE"}); err == nil || !strings.Contains(err.Error(), "NOPE") {
+		t.Errorf("err = %v, want mention of NOPE", err)
+	}
+}
+
+func TestTaskCount(t *testing.T) {
+	files, err := Render(fixture(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := TaskCount(files); n != 3 {
+		t.Errorf("TaskCount = %d, want 3", n)
+	}
+}
