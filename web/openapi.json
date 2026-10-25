@@ -176,6 +176,12 @@
           },
           "prefix": {
             "type": "string"
+          },
+          "refine_language": {
+            "type": "string"
+          },
+          "repo_path": {
+            "type": "string"
           }
         },
         "required": [
@@ -603,6 +609,18 @@
           "prefix": {
             "type": "string"
           },
+          "refine_language": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "repo_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "updated_at": {
             "format": "date-time",
             "type": "string"
@@ -616,7 +634,9 @@
           "next_task_number",
           "archived_at",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "repo_path",
+          "refine_language"
         ],
         "type": "object"
       },
@@ -658,6 +678,18 @@
           },
           "prefix": {
             "type": "string"
+          },
+          "refine_language": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "repo_path": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "statuses": {
             "items": {
@@ -703,7 +735,9 @@
           "next_task_number",
           "archived_at",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "repo_path",
+          "refine_language"
         ],
         "type": "object"
       },
@@ -741,6 +775,18 @@
           "prefix": {
             "type": "string"
           },
+          "refine_language": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "repo_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "updated_at": {
             "format": "date-time",
             "type": "string"
@@ -755,7 +801,9 @@
           "next_task_number",
           "archived_at",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "repo_path",
+          "refine_language"
         ],
         "type": "object"
       },
@@ -1522,6 +1570,12 @@
             "type": "string"
           },
           "prefix": {
+            "type": "string"
+          },
+          "refine_language": {
+            "type": "string"
+          },
+          "repo_path": {
             "type": "string"
           }
         },
