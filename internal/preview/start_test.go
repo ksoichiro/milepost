@@ -268,3 +268,24 @@ func TestStartFailedFirstStartReseeds(t *testing.T) {
 		t.Fatalf("seed calls = %d, want 1", len(*calls))
 	}
 }
+
+func TestStartBadBinaryLeavesNoDataDir(t *testing.T) {
+	reg, name, calls, o := startFixture(t)
+	good := o.Binary
+	o.Binary = filepath.Join(t.TempDir(), "missing")
+	if _, err := Start(context.Background(), o); err == nil {
+		t.Fatal("want spawn error")
+	}
+	if _, err := os.Stat(reg.DataDir(name)); !os.IsNotExist(err) {
+		t.Fatalf("data dir should be removed, err = %v", err)
+	}
+	o.Binary = good
+	e, err := Start(context.Background(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stopAfter(t, e)
+	if len(*calls) != 1 {
+		t.Fatalf("seed calls = %d, want 1", len(*calls))
+	}
+}

@@ -102,6 +102,22 @@ func Start(ctx context.Context, o StartOptions) (Entry, error) {
 	if err := os.MkdirAll(data, 0o700); err != nil {
 		return Entry{}, err
 	}
+	// Every failure from here on must stop the child and drop a data dir this
+	// call created, or the next start would treat it as existing and skip
+	// seeding.
+	started := false
+	var killChild func()
+	defer func() {
+		if started {
+			return
+		}
+		if killChild != nil {
+			killChild()
+		}
+		if fresh {
+			_ = os.RemoveAll(data)
+		}
+	}()
 	if err := os.MkdirAll(reg.ConfigDir(name), 0o700); err != nil {
 		return Entry{}, err
 	}
@@ -137,26 +153,19 @@ func Start(ctx context.Context, o StartOptions) (Entry, error) {
 		close(exited)
 	}()
 
-	// A failed first start must not leave an unseeded data dir behind, or the
-	// next start would treat it as existing and skip seeding.
-	abort := func() {
+	killChild = func() {
 		_ = cmd.Process.Kill()
 		<-exited
-		if fresh {
-			_ = os.RemoveAll(data)
-		}
 	}
 
 	base := fmt.Sprintf("http://127.0.0.1:%d/%s", port, name)
 	if err := waitHealthy(ctx, base+"/api/v1/health", exited); err != nil {
-		abort()
 		return Entry{}, fmt.Errorf("%w\n%s", err, logTail(reg.LogPath(name)))
 	}
 
 	if fresh && o.Seed != nil {
 		env := previewEnv(os.Environ(), "XDG_CONFIG_HOME="+reg.ConfigDir(name))
 		if err := o.Seed(ctx, base, env); err != nil {
-			abort()
 			return Entry{}, fmt.Errorf("seed: %w", err)
 		}
 	}
@@ -170,9 +179,9 @@ func Start(ctx context.Context, o StartOptions) (Entry, error) {
 		Commit:    o.Commit,
 	}
 	if err := reg.Save(e); err != nil {
-		abort()
 		return Entry{}, err
 	}
+	started = true
 	return e, nil
 }
 
