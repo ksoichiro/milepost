@@ -1,0 +1,4 @@
+#!/bin/sh
+cat > "$STUB_DIR/stdin.txt"
+pwd -P > "$STUB_DIR/pwd.txt"
+cat "$(dirname "$0")/success.json"
