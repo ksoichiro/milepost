@@ -133,8 +133,12 @@ func (p *Proxy) Sweep() []string {
 		if _, err := os.Stat(e.Worktree); err == nil || !errors.Is(err, os.ErrNotExist) {
 			continue
 		}
-		if err := Stop(e.PID, 5*time.Second); err != nil {
-			slog.Warn("sweep: stop preview", "name", e.Name, "err", err)
+		// Running() (not just Alive) because the recorded pid may have been
+		// recycled by an unrelated process since the preview died.
+		if e.Running() {
+			if err := Stop(e.PID, 5*time.Second); err != nil {
+				slog.Warn("sweep: stop preview", "name", e.Name, "err", err)
+			}
 		}
 		if err := p.Registry.Remove(e.Name); err != nil {
 			slog.Warn("sweep: remove preview", "name", e.Name, "err", err)

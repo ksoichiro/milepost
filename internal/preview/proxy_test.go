@@ -1,14 +1,17 @@
 package preview
 
 import (
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"os/exec"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func backendPort(t *testing.T, srv *httptest.Server) int {
@@ -141,14 +144,60 @@ func TestProxyListPage(t *testing.T) {
 	}
 }
 
+// startListeningChild runs the test binary as the fake preview server so the
+// entry passes Running(), which needs a live pid and an answering port.
+func startListeningChild(t *testing.T) (pid, port int) {
+	t.Helper()
+	port, err := freePort()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(os.Args[0])
+	cmd.Env = append(os.Environ(), "FUDA_PREVIEW_FAKE=1", "FUDA_DATA_DIR="+t.TempDir(),
+		"FUDA_BASE_PATH=/", fmt.Sprintf("FUDA_LISTEN=127.0.0.1:%d", port))
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	go func() { _ = cmd.Wait() }()
+	t.Cleanup(func() { _ = cmd.Process.Kill() })
+	e := Entry{PID: cmd.Process.Pid, Port: port}
+	for i := 0; i < 100 && !e.Running(); i++ {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if !e.Running() {
+		t.Fatal("fake server did not start")
+	}
+	return e.PID, port
+}
+
+func TestSweepSparesProcessWithoutListener(t *testing.T) {
+	reg := Registry{Root: t.TempDir()}
+	gone := t.TempDir() + "/gone"
+	// A live pid with a closed port stands for a recycled pid.
+	pid := startSleep(t)
+	if err := reg.Save(Entry{Name: "gone", Worktree: gone, Port: 1, PID: pid}); err != nil {
+		t.Fatal(err)
+	}
+	removed := (&Proxy{Registry: reg}).Sweep()
+	if len(removed) != 1 {
+		t.Fatalf("removed = %v", removed)
+	}
+	if _, err := os.Stat(reg.Dir("gone")); !os.IsNotExist(err) {
+		t.Fatalf("registry dir still there: %v", err)
+	}
+	if !Alive(pid) {
+		t.Fatal("unrelated process was stopped")
+	}
+}
+
 func TestSweepRemovesDeletedWorktree(t *testing.T) {
 	reg := Registry{Root: t.TempDir()}
 	gone := t.TempDir() + "/gone"
 	if err := os.Mkdir(gone, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	pid := startSleep(t)
-	if err := reg.Save(Entry{Name: "gone", Worktree: gone, Port: 1, PID: pid}); err != nil {
+	pid, port := startListeningChild(t)
+	if err := reg.Save(Entry{Name: "gone", Worktree: gone, Port: port, PID: pid}); err != nil {
 		t.Fatal(err)
 	}
 	if err := reg.Save(Entry{Name: "kept", Worktree: t.TempDir(), Port: 1, PID: os.Getpid()}); err != nil {
