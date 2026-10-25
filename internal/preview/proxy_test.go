@@ -1,0 +1,174 @@
+package preview
+
+import (
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+func backendPort(t *testing.T, srv *httptest.Server) int {
+	t.Helper()
+	u, err := url.Parse(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := strconv.Atoi(u.Port())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func get(t *testing.T, h http.Handler, target string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, target, nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestProxyForwardsKeepingPath(t *testing.T) {
+	reg := Registry{Root: t.TempDir()}
+	var gotPath, gotQuery, gotHost string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath, gotQuery, gotHost = r.URL.Path, r.URL.RawQuery, r.Host
+		_, _ = io.WriteString(w, "hello from a")
+	}))
+	defer srv.Close()
+	if err := reg.Save(Entry{Name: "a", Worktree: t.TempDir(), Port: backendPort(t, srv), PID: os.Getpid()}); err != nil {
+		t.Fatal(err)
+	}
+	rec := get(t, &Proxy{Registry: reg}, "/a/api/v1/health?x=1")
+	if rec.Code != http.StatusOK || rec.Body.String() != "hello from a" {
+		t.Fatalf("got %d %q", rec.Code, rec.Body.String())
+	}
+	if gotPath != "/a/api/v1/health" || gotQuery != "x=1" {
+		t.Fatalf("backend saw %q ?%q", gotPath, gotQuery)
+	}
+	if !strings.HasPrefix(gotHost, "127.0.0.1:") {
+		t.Fatalf("backend Host = %q, want loopback", gotHost)
+	}
+}
+
+func TestProxyRedirectsBareName(t *testing.T) {
+	reg := Registry{Root: t.TempDir()}
+	rec := get(t, &Proxy{Registry: reg}, "/a?x=1")
+	if rec.Code != http.StatusPermanentRedirect {
+		t.Fatalf("code = %d", rec.Code)
+	}
+	if loc := rec.Header().Get("Location"); loc != "/a/?x=1" {
+		t.Fatalf("Location = %q", loc)
+	}
+}
+
+func TestProxyUnknownName(t *testing.T) {
+	reg := Registry{Root: t.TempDir()}
+	rec := get(t, &Proxy{Registry: reg}, "/nope/")
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("code = %d", rec.Code)
+	}
+	if ct := rec.Header().Get("Content-Type"); ct != "text/html; charset=utf-8" {
+		t.Fatalf("Content-Type = %q", ct)
+	}
+	if !strings.Contains(rec.Body.String(), "nope") {
+		t.Fatalf("body does not name the preview: %q", rec.Body.String())
+	}
+}
+
+func TestProxyRejectsUnsafeNames(t *testing.T) {
+	root := t.TempDir()
+	reg := Registry{Root: root + "/reg"}
+	// A decoy that a traversal would reach if the name were not validated.
+	if err := (Registry{Root: root}).Save(Entry{Name: "reg", Worktree: "/x", Port: 1, PID: os.Getpid()}); err != nil {
+		t.Fatal(err)
+	}
+	for _, target := range []string{"/../", "/%2e%2e/", "/A/", "/a%2Fb/", "/a.b/"} {
+		rec := get(t, &Proxy{Registry: reg}, target)
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("%s: code = %d, want 404", target, rec.Code)
+		}
+	}
+}
+
+func TestProxyStoppedPage(t *testing.T) {
+	reg := Registry{Root: t.TempDir()}
+	srv := httptest.NewServer(http.NotFoundHandler())
+	port := backendPort(t, srv)
+	srv.Close() // the port is now closed
+	wt := "/work/<tree>"
+	if err := reg.Save(Entry{Name: "a", Worktree: wt, Port: port, PID: os.Getpid()}); err != nil {
+		t.Fatal(err)
+	}
+	rec := get(t, &Proxy{Registry: reg}, "/a/")
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("code = %d", rec.Code)
+	}
+	if ct := rec.Header().Get("Content-Type"); ct != "text/html; charset=utf-8" {
+		t.Fatalf("Content-Type = %q", ct)
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, "make preview") || !strings.Contains(body, "/work/&lt;tree&gt;") {
+		t.Fatalf("body = %q", body)
+	}
+}
+
+func TestProxyListPage(t *testing.T) {
+	reg := Registry{Root: t.TempDir()}
+	srv := httptest.NewServer(http.NotFoundHandler())
+	defer srv.Close()
+	closed := httptest.NewServer(http.NotFoundHandler())
+	closedPort := backendPort(t, closed)
+	closed.Close()
+	for name, port := range map[string]int{"up": backendPort(t, srv), "down": closedPort} {
+		if err := reg.Save(Entry{Name: name, Worktree: "/w/" + name, Port: port, PID: os.Getpid()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rec := get(t, &Proxy{Registry: reg}, "/")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("code = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{`href="/up/"`, `href="/down/"`, "running", "stopped"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("body missing %q: %s", want, body)
+		}
+	}
+}
+
+func TestSweepRemovesDeletedWorktree(t *testing.T) {
+	reg := Registry{Root: t.TempDir()}
+	gone := t.TempDir() + "/gone"
+	if err := os.Mkdir(gone, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	pid := startSleep(t)
+	if err := reg.Save(Entry{Name: "gone", Worktree: gone, Port: 1, PID: pid}); err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.Save(Entry{Name: "kept", Worktree: t.TempDir(), Port: 1, PID: os.Getpid()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(gone); err != nil {
+		t.Fatal(err)
+	}
+
+	removed := (&Proxy{Registry: reg}).Sweep()
+	if len(removed) != 1 || removed[0] != "gone" {
+		t.Fatalf("removed = %v", removed)
+	}
+	if _, err := os.Stat(reg.Dir("gone")); !os.IsNotExist(err) {
+		t.Fatalf("registry dir still there: %v", err)
+	}
+	if Alive(pid) {
+		t.Fatal("process still alive")
+	}
+	if _, err := reg.Load("kept"); err != nil {
+		t.Fatalf("kept entry lost: %v", err)
+	}
+}

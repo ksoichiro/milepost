@@ -6,11 +6,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"net/http"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"text/tabwriter"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -30,7 +35,7 @@ func newRoot() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: false,
 	}
-	root.AddCommand(startCmd(), stopCmd(), listCmd())
+	root.AddCommand(startCmd(), stopCmd(), listCmd(), proxyCmd())
 	return root
 }
 
@@ -150,4 +155,35 @@ func listCmd() *cobra.Command {
 			return w.Flush()
 		},
 	}
+}
+
+func proxyCmd() *cobra.Command {
+	var listen string
+	cmd := &cobra.Command{
+		Use:   "proxy",
+		Short: "Route /<name>/ to the matching preview server and sweep removed worktrees",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			ctx, stop := signal.NotifyContext(cmd.Context(), syscall.SIGINT, syscall.SIGTERM)
+			defer stop()
+
+			p := &preview.Proxy{Registry: preview.DefaultRegistry()}
+			go p.RunSweeper(ctx, time.Minute)
+
+			srv := &http.Server{Addr: listen, Handler: p, ReadHeaderTimeout: 10 * time.Second}
+			errc := make(chan error, 1)
+			go func() { errc <- srv.ListenAndServe() }()
+			slog.Info("fuda-preview proxy listening", "addr", listen)
+			select {
+			case err := <-errc:
+				return err
+			case <-ctx.Done():
+			}
+			shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			return srv.Shutdown(shutCtx)
+		},
+	}
+	cmd.Flags().StringVar(&listen, "listen", "127.0.0.1:3833", "address to listen on")
+	return cmd
 }
