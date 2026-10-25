@@ -45,6 +45,11 @@ type UpdateTaskInput struct {
 	ClearParent       bool       `json:"clear_parent,omitempty"`
 	ClearMilestone    bool       `json:"clear_milestone,omitempty"`
 	ExpectedUpdatedAt *time.Time `json:"expected_updated_at,omitempty"`
+	// After, Before and Position reposition the task in the same transaction as
+	// the field changes (at most one may be set), like MoveInput.
+	After    *string `json:"after,omitempty"`
+	Before   *string `json:"before,omitempty"`
+	Position *string `json:"position,omitempty"`
 }
 
 // MoveInput positions an item relative to a neighbour (display ID or ID) or at an end.

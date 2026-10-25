@@ -100,6 +100,47 @@ func rankBetweenNeighbours(tx *sql.Tx, table, projectID, movingID, anchorID, sid
 	return rank.Between(prev, next)
 }
 
+// resolveTaskAnchor resolves the anchor display ID of target to a task ID in
+// the project of t. It returns "" for top and bottom moves.
+func resolveTaskAnchor(tx *sql.Tx, t *model.Task, target moveTarget) (string, error) {
+	if target.anchor == "" {
+		return "", nil
+	}
+	aid, err := model.ParseDisplayID(target.anchor)
+	if err != nil {
+		return "", fmt.Errorf("%w: %v", ErrInvalid, err)
+	}
+	a, err := taskByDisplayID(tx, aid)
+	if err != nil {
+		return "", invalidIfNotFound(err)
+	}
+	if a.ProjectID != t.ProjectID {
+		return "", fmt.Errorf("%w: %s is in a different project", ErrInvalid, a.DisplayID)
+	}
+	if a.ID == t.ID {
+		return "", fmt.Errorf("%w: cannot move %s relative to itself", ErrInvalid, t.DisplayID)
+	}
+	return a.ID, nil
+}
+
+// applyTaskMove writes the new rank of t and records the task.moved event.
+// MoveTask and UpdateTask share it so both move a task the same way.
+func applyTaskMove(tx *sql.Tx, actor string, t *model.Task, target moveTarget) error {
+	anchorID, err := resolveTaskAnchor(tx, t, target)
+	if err != nil {
+		return err
+	}
+	r, err := rankBetweenNeighbours(tx, "tasks", t.ProjectID, t.ID, anchorID, target.side)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`UPDATE tasks SET rank = ?, updated_at = ? WHERE id = ?`, r, nowString(), t.ID); err != nil {
+		return fmt.Errorf("move task: %w", err)
+	}
+	return appendEvent(tx, actor, "task.moved", t.ProjectID, &t.ID,
+		map[string]any{"display_id": t.DisplayID})
+}
+
 // MoveTask repositions a task in its project's task order. After and Before
 // take display IDs of tasks in the same project.
 func (s *Store) MoveTask(ctx context.Context, actor string, id model.DisplayID, in model.MoveInput) (*model.Task, error) {
@@ -113,33 +154,7 @@ func (s *Store) MoveTask(ctx context.Context, actor string, id model.DisplayID, 
 		if err != nil {
 			return err
 		}
-		anchorID := ""
-		if target.anchor != "" {
-			aid, err := model.ParseDisplayID(target.anchor)
-			if err != nil {
-				return fmt.Errorf("%w: %v", ErrInvalid, err)
-			}
-			a, err := taskByDisplayID(tx, aid)
-			if err != nil {
-				return invalidIfNotFound(err)
-			}
-			if a.ProjectID != t.ProjectID {
-				return fmt.Errorf("%w: %s is in a different project", ErrInvalid, a.DisplayID)
-			}
-			if a.ID == t.ID {
-				return fmt.Errorf("%w: cannot move %s relative to itself", ErrInvalid, t.DisplayID)
-			}
-			anchorID = a.ID
-		}
-		r, err := rankBetweenNeighbours(tx, "tasks", t.ProjectID, t.ID, anchorID, target.side)
-		if err != nil {
-			return err
-		}
-		if _, err := tx.Exec(`UPDATE tasks SET rank = ?, updated_at = ? WHERE id = ?`, r, nowString(), t.ID); err != nil {
-			return fmt.Errorf("move task: %w", err)
-		}
-		if err := appendEvent(tx, actor, "task.moved", t.ProjectID, &t.ID,
-			map[string]any{"display_id": t.DisplayID}); err != nil {
+		if err := applyTaskMove(tx, actor, t, target); err != nil {
 			return err
 		}
 		out, err = taskByID(tx, t.ID)
