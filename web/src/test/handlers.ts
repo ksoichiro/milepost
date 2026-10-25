@@ -594,6 +594,9 @@ export const handlers = [
       running: [],
     } satisfies Schemas["RefineStatus"]),
   ),
+  http.get("*/api/v1/paseo/status", () =>
+    HttpResponse.json({ available: true, reason: "" } satisfies Schemas["PaseoStatus"]),
+  ),
   http.get("*/api/v1/projects", () =>
     HttpResponse.json(projects.filter((candidate) => candidate.archived_at === null)),
   ),

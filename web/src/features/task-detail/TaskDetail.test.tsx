@@ -1,10 +1,11 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
 import { expect, test, vi } from "vitest";
 import { toast } from "../../components/Toast";
 import { markNetworkError, markNetworkOk } from "../../lib/online";
 import { setPreferences } from "../../lib/preferences";
-import { failWith500, tasks, writes } from "../../test/handlers";
+import { failWith500, projects, tasks, writes } from "../../test/handlers";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/server";
 
@@ -420,4 +421,57 @@ test("aFailedFlushOnCloseToastsWithRetry", async () => {
   } finally {
     toastError.mockRestore();
   }
+});
+
+function startable() {
+  (projects[0] as { repo_path: string | null }).repo_path = "/src/mod";
+  server.use(http.get("*/api/v1/paseo/providers", () => HttpResponse.json([])));
+}
+
+test("startButtonOpensDialog", async () => {
+  const user = userEvent.setup();
+  startable();
+  const { detail } = await openDetail();
+
+  await user.click(await within(detail).findByRole("button", { name: "Start in Paseo" }));
+
+  expect(await screen.findByRole("dialog", { name: "Start MOD-1 in Paseo" })).toBeInTheDocument();
+});
+
+test("startButtonHiddenWithoutRepoPath", async () => {
+  server.use(http.get("*/api/v1/paseo/providers", () => HttpResponse.json([])));
+  const { detail } = await openDetail();
+
+  // Refine shows up in the same header, so the header has rendered.
+  await within(detail).findByRole("button", { name: "Refine" });
+  expect(within(detail).queryByRole("button", { name: "Start in Paseo" })).not.toBeInTheDocument();
+});
+
+test("startButtonHiddenForDoneTask", async () => {
+  startable();
+  const { detail } = await openDetail("/p/MOD/tasks/MOD-4");
+
+  await within(detail).findByRole("button", { name: "Refine" });
+  expect(within(detail).queryByRole("button", { name: "Start in Paseo" })).not.toBeInTheDocument();
+});
+
+test("shiftSOpensDialog", async () => {
+  const user = userEvent.setup();
+  startable();
+  await openDetail();
+  await screen.findByRole("button", { name: "Start in Paseo" });
+
+  await user.keyboard("{Shift>}S{/Shift}");
+
+  expect(await screen.findByRole("dialog", { name: "Start MOD-1 in Paseo" })).toBeInTheDocument();
+});
+
+test("shiftSToastsTheReasonWhenBlocked", async () => {
+  const user = userEvent.setup();
+  const info = vi.spyOn(toast, "info");
+  await openDetail();
+
+  await user.keyboard("{Shift>}S{/Shift}");
+
+  expect(info).toHaveBeenCalledWith("Set the repository path in project settings");
 });

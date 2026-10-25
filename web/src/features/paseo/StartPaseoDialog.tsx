@@ -3,7 +3,7 @@ import { useState, type FormEvent, type KeyboardEvent } from "react";
 import { ApiError } from "../../api/client";
 import { useOpenPaseoAgent, useStartPaseo } from "../../api/mutations";
 import { usePaseoProviders } from "../../api/queries";
-import type { PaseoStartInput, TaskDetail } from "../../api/types";
+import type { PaseoStartInput } from "../../api/types";
 import { renderLaunchTextFromPreferences, taskUrl } from "../../lib/launchText";
 import { getPreferences, setPreferences } from "../../lib/preferences";
 import { useViewport } from "../../lib/useViewport";
@@ -11,7 +11,8 @@ import { pickChoices, type PaseoChoices } from "./choices";
 import styles from "./StartPaseoDialog.module.css";
 
 type Props = {
-  task: TaskDetail & { prefix: string };
+  // Only what the dialog shows and the launch text needs, so a list row works.
+  task: { display_id: string; title: string; prefix: string };
   repoPath: string;
   onClose(): void;
 };

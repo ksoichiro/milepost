@@ -9,6 +9,7 @@ import { Skeleton } from "../../components/Skeleton";
 import { copyText } from "../../lib/clipboard";
 import { rememberListState } from "../../lib/lastVisited";
 import { isOnline, useOnline } from "../../lib/online";
+import { usePaseoStart } from "../paseo/usePaseoStart";
 import { useViewport } from "../../lib/useViewport";
 import { useShortcuts } from "../../lib/useShortcuts";
 import type { PopoverField } from "./FieldPopover";
@@ -207,6 +208,7 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
   }
 
   const selectedTask = flat.find((task) => task.id === selectedId);
+  const paseo = usePaseoStart(prefix, selectedTask);
 
   function startEdit(field: RowEdit) {
     if (selectedTask && isOnline()) setEditing({ id: selectedTask.id, field });
@@ -324,6 +326,7 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
               if (selectedTask) void copyText(selectedTask.display_id);
             },
           },
+          { keys: "shift+s", when: "global" as const, handler: paseo.request },
         ]),
   ]);
 
@@ -397,6 +400,7 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
         </section>
       )}
       {detail !== undefined && <div className={styles.detailPane}>{detail}</div>}
+      {paseo.dialog}
     </div>
   );
 }

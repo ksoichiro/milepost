@@ -81,6 +81,7 @@ the browser or "Add to Home Screen" on a phone.
 | `h` | Show or hide finished tasks |
 | `/` | Focus the filter |
 | `y` / `Shift+Y` | Copy the task ID / launch text |
+| `Shift+S` | Start the task in Paseo |
 | Drag a row | Reorder, or drop into another group to change its priority, status, or milestone |
 
 ## Previews
