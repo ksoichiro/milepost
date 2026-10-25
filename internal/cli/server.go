@@ -54,6 +54,23 @@ func newServerRunCmd() *cobra.Command {
 	return cmd
 }
 
+// applyServerFlags lets --base-path and --instance-label override the config
+// and environment, normalizing the base path like Load does.
+func applyServerFlags(cmd *cobra.Command, cfg *config.Config) error {
+	if cmd.Flags().Changed("base-path") {
+		v, _ := cmd.Flags().GetString("base-path")
+		bp, err := config.NormalizeBasePath(v)
+		if err != nil {
+			return fmt.Errorf("--base-path: %w", err)
+		}
+		cfg.BasePath = bp
+	}
+	if cmd.Flags().Changed("instance-label") {
+		cfg.InstanceLabel, _ = cmd.Flags().GetString("instance-label")
+	}
+	return nil
+}
+
 func runServer(cmd *cobra.Command, cfg config.Config) error {
 	if err := os.MkdirAll(cfg.DataDir, 0o755); err != nil {
 		return fmt.Errorf("create data dir: %w", err)
