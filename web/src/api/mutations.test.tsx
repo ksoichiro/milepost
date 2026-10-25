@@ -6,8 +6,9 @@ import { toast } from "../components/Toast";
 import { failWith500, holdWrites, tasks, writes } from "../test/handlers";
 import { server } from "../test/server";
 import { createTestQueryClient, createWrapper } from "../test/render";
-import { useCreateTask, useMoveTask, useUpdateTask } from "./mutations";
-import { useLookups, useTasks } from "./queries";
+import { useCreateTask, useMoveTask, useStartPaseo, useUpdateTask } from "./mutations";
+import { ApiError } from "./client";
+import { queryKeys, useLookups, useTask, useTasks } from "./queries";
 
 // The list and the lookups stay observed, as they are on screen: an
 // unobserved query would be dropped as soon as it is written.
@@ -225,4 +226,68 @@ test("reportedMutationsFailFastWhenOffline", async () => {
     markNetworkOk();
     invalidate.mockRestore();
   }
+});
+
+function paseoSetup() {
+  const queryClient = createTestQueryClient();
+  const view = renderHook(
+    () => ({
+      list: useTasks("MOD", "", false),
+      task: useTask("MOD-1"),
+      start: useStartPaseo("MOD-1"),
+    }),
+    { wrapper: createWrapper(queryClient) },
+  );
+  return { queryClient, ...view };
+}
+
+test("startPaseoInvalidatesTask", async () => {
+  const view = paseoSetup();
+  await waitFor(() => expect(view.result.current.task.data).toBeDefined());
+  const detail = view.result.current.task.data;
+  server.use(
+    http.post("*/api/v1/tasks/:id/paseo-start", () =>
+      HttpResponse.json({ agent_id: "abc", task: detail }),
+    ),
+  );
+  const invalidate = vi.spyOn(view.queryClient, "invalidateQueries");
+
+  view.result.current.start.mutate({ prompt: "go" });
+
+  await waitFor(() => expect(view.result.current.start.isSuccess).toBe(true));
+  expect(view.result.current.start.data?.agent_id).toBe("abc");
+  const keys = invalidate.mock.calls.map(([filters]) => filters?.queryKey);
+  expect(keys).toContainEqual(queryKeys.task("MOD-1"));
+  expect(keys).toContainEqual(["tasks"]);
+  expect(toastError).not.toHaveBeenCalled();
+});
+
+test("startPaseoErrorKeepsAgentId", async () => {
+  const view = paseoSetup();
+  await waitFor(() => expect(view.result.current.task.data).toBeDefined());
+  server.use(
+    http.post("*/api/v1/tasks/:id/paseo-start", () =>
+      HttpResponse.json(
+        {
+          title: "Internal Server Error",
+          status: 500,
+          detail: "database is locked",
+          agent_id: "abc",
+        },
+        { status: 500 },
+      ),
+    ),
+  );
+  const invalidate = vi.spyOn(view.queryClient, "invalidateQueries");
+
+  view.result.current.start.mutate({ prompt: "go" });
+
+  await waitFor(() => expect(view.result.current.start.isError).toBe(true));
+  const error = view.result.current.start.error;
+  expect(error).toBeInstanceOf(ApiError);
+  expect((error as ApiError).agentId).toBe("abc");
+  const keys = invalidate.mock.calls.map(([filters]) => filters?.queryKey);
+  expect(keys).toContainEqual(queryKeys.task("MOD-1"));
+  // The dialog shows the error inline.
+  expect(toastError).not.toHaveBeenCalled();
 });
