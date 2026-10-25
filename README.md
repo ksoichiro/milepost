@@ -30,6 +30,27 @@ In another terminal:
 Run `./bin/fuda --help` and `--help` on any subcommand for the rest. The API
 documentation is served at `http://127.0.0.1:3832/api/docs`.
 
+## Refine
+
+The Refine button in the task detail asks Claude to rewrite a vague task into
+a clear title and body. The server runs `claude -p` on the machine it runs on,
+so it uses the Claude Code subscription that is signed in there and needs no
+API key. The result is posted as a "Refine proposal" comment, and Apply puts
+it into the task. The previous body is kept under an "Original text" fold.
+Anything Claude could not know is marked `**[TBD: ...]**`. When the project
+has a local repository path (project settings), Claude may read that
+directory, read-only. A failed run posts a "Refine failed" comment with Retry.
+
+Configure it in the `[refine]` section of `~/.config/fuda/config.toml`, or
+with the environment variables:
+
+| Key | Environment | Default |
+| --- | --- | --- |
+| `claude_path` | `FUDA_REFINE_CLAUDE_PATH` | `claude` from `PATH`, then `~/.local/bin/claude`, then `/opt/homebrew/bin/claude` |
+| `timeout` | `FUDA_REFINE_TIMEOUT` | `5m` |
+| `max_concurrent` | `FUDA_REFINE_MAX_CONCURRENT` | `2` |
+| `language` | `FUDA_REFINE_LANGUAGE` | `Japanese` |
+
 ## Export
 
 ```sh
@@ -76,6 +97,8 @@ for the instruction block to paste into other repositories. See
 - [Slice 2 plan](docs/superpowers/plans/2026-10-24-fuda-web.md)
 - [Polish design](docs/superpowers/specs/2026-10-25-fuda-polish-design.md)
 - [Slice 3 plan](docs/superpowers/plans/2026-10-25-fuda-polish.md)
+- [Refine design](docs/superpowers/specs/2026-10-25-fuda-refine-design.md)
+- [Refine plan](docs/superpowers/plans/2026-10-25-fuda-refine.md)
 
 ## License
 

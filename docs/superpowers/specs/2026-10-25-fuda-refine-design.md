@@ -387,7 +387,7 @@ recorded in tests.
 | `repo_missing` | `repo_path` vanished between start and run | "Repository path <path> does not exist." |
 | `invalid_output` | result did not parse | "Claude returned output fuda could not read." |
 | `api_error` | other errors reported by Claude (overloaded, 5xx) | the message Claude gave |
-| `interrupted` | server restarted during the run | "The server restarted while refining." |
+| `interrupted` | server stopped during the run, or found a run left `running` at startup | "The server stopped while refining." on shutdown, "The server restarted while refining." when found at startup |
 | `other` | anything else | "Refine failed." with stderr excerpt |
 
 Every failure comment has the Retry button. No automatic retry.

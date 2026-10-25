@@ -96,16 +96,16 @@ No product code. This task decides the argv that Task 5 pins, and may stop the p
 - Produces: `model.Project` gains `RepoPath *string` (json `repo_path`) and `RefineLanguage *string` (json `refine_language`). `CreateProjectInput` and `UpdateProjectInput` gain `RepoPath, RefineLanguage *string` (`omitempty`). On update an empty string clears to null. `model.SnapshotVersion = 2`. `func validateRepoPath(p string) error` (absolute and an existing directory, else `ErrInvalid` naming the path).
 - The migration also creates the `refinements` table used by Task 3 (columns from spec 4.2: `id`, `task_id` FK cascade, `state`, `actor`, `base_title`, `base_body`, `proposed_title`, `proposed_body`, `error_kind`, `error_detail`, `comment_id` FK `ON DELETE SET NULL`, `started_at`, `process_started_at`, `finished_at`, `applied_at`, `created_at`, `updated_at`) and `CREATE UNIQUE INDEX refinements_one_running ON refinements(task_id) WHERE state = 'running'`.
 
-- [ ] **Step 1: Write failing tests:**
+- [x] **Step 1: Write failing tests:**
   - `TestProjectRepoPathRoundTrip`: create with `RepoPath: t.TempDir()`, `RefineLanguage: "English"`, get returns both. Update with `RepoPath: ptr("")` clears to nil.
   - `TestProjectRepoPathValidation`: table, each `ErrInvalid`: relative `"repo"`, a path that does not exist, a path to a regular file.
   - `TestExportImportCarriesRefineFields`: export has `Version == 2` and both fields. Import into an empty store keeps them.
   - `TestImportVersion1Snapshot`: a version 1 JSON fixture without the fields imports, fields nil.
   - `TestImportDoesNotCheckRepoPath`: snapshot with `repo_path` `/nonexistent/x` imports without error.
-- [ ] **Step 2: Run** `go test ./internal/store -run 'TestProjectRepoPath|TestExportImportCarriesRefine|TestImportVersion1|TestImportDoesNotCheckRepoPath' -v`. Expect compile failure.
-- [ ] **Step 3: Implement** the migration, model fields, `scanProject` and the project `SELECT` lists, create and update handling with `validateRepoPath` (skip for empty on update), export and insert. `Import` accepts versions 1 and 2.
-- [ ] **Step 4: Run** `go test -race ./internal/store && golangci-lint run ./internal/...`. Expect PASS.
-- [ ] **Step 5: Commit** `feat(store): add repository path and refine language to projects`.
+- [x] **Step 2: Run** `go test ./internal/store -run 'TestProjectRepoPath|TestExportImportCarriesRefine|TestImportVersion1|TestImportDoesNotCheckRepoPath' -v`. Expect compile failure.
+- [x] **Step 3: Implement** the migration, model fields, `scanProject` and the project `SELECT` lists, create and update handling with `validateRepoPath` (skip for empty on update), export and insert. `Import` accepts versions 1 and 2.
+- [x] **Step 4: Run** `go test -race ./internal/store && golangci-lint run ./internal/...`. Expect PASS.
+- [x] **Step 5: Commit** `feat(store): add repository path and refine language to projects`.
 
 ### Task 3: Store: refinement lifecycle
 
@@ -142,7 +142,7 @@ No product code. This task decides the argv that Task 5 pins, and may stop the p
   ```
   `Succeed`/`Fail` on a missing refinement (task deleted, cascade) return `ErrNotFound`. On a refinement not `running` they return `ErrConflict`. `Queued` is `process_started_at IS NULL`.
 
-- [ ] **Step 1: Write failing tests** in `refine_test.go`:
+- [x] **Step 1: Write failing tests** in `refine_test.go`:
   - `TestStartRefinementRecordsActivityAndEvent`: state `running`, `BaseTitle`/`BaseBody` equal the task's. Activity has a row `field == "refine"`, `new_value == "started"`, actor = caller. Event `refinement.started` with `display_id`. `RefineContext` carries project name, description, `RepoPath` and `RefineLanguage` (`""` when null).
   - `TestStartRefinementTwiceConflicts`: second start while running is `ErrConflict`. After `FailRefinement` a new start succeeds.
   - `TestSucceedRefinementWritesProposalComment`: comment actor `claude-code` with the given body, `comment_id` set, state `succeeded`, proposed fields set, `finished_at` set, event `refinement.succeeded`. Task title and body unchanged.
@@ -152,10 +152,10 @@ No product code. This task decides the argv that Task 5 pins, and may stop the p
   - `TestListRunningRefinements`: one queued, one with `MarkRefinementProcessStarted`, one succeeded. Returns the two running, oldest first, `Queued` true then false, with prefix and title.
   - `TestGetTaskIncludesRefinementsNewestFirst`, and `[]` (not nil) when none.
   - Existing `AddComment` tests stay green after the `insertComment` extraction.
-- [ ] **Step 2: Run** `go test ./internal/store -run 'Refinement|Refinements' -v`. Expect compile failure.
-- [ ] **Step 3: Implement.** Map the partial index violation to `ErrConflict` with `isUniqueViolation`. Activity `refine` goes through `appendActivity`, not `recordChange`.
-- [ ] **Step 4: Run** `go test -race ./internal/store && golangci-lint run ./internal/...`. Expect PASS.
-- [ ] **Step 5: Commit** `feat(store): track refinement runs with comments, activity and events`.
+- [x] **Step 2: Run** `go test ./internal/store -run 'Refinement|Refinements' -v`. Expect compile failure.
+- [x] **Step 3: Implement.** Map the partial index violation to `ErrConflict` with `isUniqueViolation`. Activity `refine` goes through `appendActivity`, not `recordChange`.
+- [x] **Step 4: Run** `go test -race ./internal/store && golangci-lint run ./internal/...`. Expect PASS.
+- [x] **Step 5: Commit** `feat(store): track refinement runs with comments, activity and events`.
 
 ### Task 4: Store: apply a proposal
 
@@ -167,16 +167,16 @@ No product code. This task decides the argv that Task 5 pins, and may stop the p
 - Consumes: Task 3.
 - Produces: `func (s *Store) ApplyRefinement(ctx context.Context, actor string, id model.DisplayID, rid string) (*model.Task, error)`. Unexported `func appliedBody(proposed string, original *string) string` (format in Global Constraints).
 
-- [ ] **Step 1: Write failing tests:**
+- [x] **Step 1: Write failing tests:**
   - `TestApplyRefinementReplacesTitleAndBody`: title = proposed, body = `appliedBody(proposed, original)`, `applied_at` set. Activity has title and body rows by the caller, then `refine`/`applied`. Event `refinement.applied`.
   - `TestApplyUsesBodyAtApplyTime`: after start, the owner patches the body to `edited` and the priority to P1. Apply puts `edited` inside the details block.
   - `TestAppliedBodyOmitsEmptyOriginal`: nil and `""` original give exactly the proposed body.
   - `TestApplyRefinementConflicts`: table of `ErrConflict`: running, failed, already applied.
   - `TestApplyRefinementWrongTask`: rid of another task is `ErrNotFound`.
-- [ ] **Step 2: Run** `go test ./internal/store -run 'TestApply' -v`. Expect compile failure.
-- [ ] **Step 3: Implement** inside one `withTx`, reusing the title and body change path of `UpdateTask` (`recordChange`, `upsertFTS`, `task.updated` event) rather than duplicating it.
-- [ ] **Step 4: Run** `go test -race ./internal/store && golangci-lint run ./internal/...`. Expect PASS.
-- [ ] **Step 5: Commit** `feat(store): apply a refine proposal to the task`.
+- [x] **Step 2: Run** `go test ./internal/store -run 'TestApply' -v`. Expect compile failure.
+- [x] **Step 3: Implement** inside one `withTx`, reusing the title and body change path of `UpdateTask` (`recordChange`, `upsertFTS`, `task.updated` event) rather than duplicating it.
+- [x] **Step 4: Run** `go test -race ./internal/store && golangci-lint run ./internal/...`. Expect PASS.
+- [x] **Step 5: Commit** `feat(store): apply a refine proposal to the task`.
 
 ### Task 5: `internal/refine`: prompt, comments, and the `claude -p` runner
 
@@ -203,7 +203,7 @@ No product code. This task decides the argv that Task 5 pins, and may stop the p
   func Resolve(configured string, lookPath func(string) (string, error), home string) (string, error)
   ```
 
-- [ ] **Step 1: Write failing tests:**
+- [x] **Step 1: Write failing tests:**
   - `TestPromptIncludesContextAndRules`: output contains display ID, title, body, project name, the language, the literal rule lines from spec 4.4 (TBD blank form, "Possible separate tasks", untrusted data). With `RepoPath == ""` it says no repository is available. With a body containing `{{` the template still renders it verbatim.
   - `TestProposalCommentFormat`, `TestFailureCommentFormat` (exact strings from Global Constraints, no code block when detail is empty), `TestFailureCommentTruncatesOnRuneBoundary` (detail of 3000 bytes of `あ` yields at most 2048 bytes inside the fence and valid UTF-8).
   - `TestArgvPinned`: `argv()` equals the slice recorded in Task 1 Findings. No element contains the task text.
@@ -214,10 +214,10 @@ No product code. This task decides the argv that Task 5 pins, and may stop the p
   - `TestClaudeRunnerMissingBinary`: nonexistent path → `not_found`.
   - `TestResolve`: configured path wins, then `PATH`, then `~/.local/bin/claude`, then `/opt/homebrew/bin/claude` (use a fake `lookPath` and temp `home`). Nothing found returns an error naming what was tried.
   - `TestLiveClaudeConfinement` (skipped unless `FUDA_REFINE_LIVE=1` and `claude` resolves): repeats the Task 1 inside and outside reads through `ClaudeRunner`.
-- [ ] **Step 2: Run** `go test ./internal/refine -v`. Expect compile failure.
-- [ ] **Step 3: Implement.** `exec.CommandContext` is not enough for the group kill: set `SysProcAttr{Setpgid: true}` and kill `-pid` on timeout. Cap captured stdout and stderr (for example 1 MiB each). Write any settings file the argv needs into a temp file removed after the run.
-- [ ] **Step 4: Run** `go test -race ./internal/refine && golangci-lint run ./internal/...`. Expect PASS (live test skipped).
-- [ ] **Step 5: Commit** `feat(refine): run claude -p with a read-only, confined tool set`.
+- [x] **Step 2: Run** `go test ./internal/refine -v`. Expect compile failure.
+- [x] **Step 3: Implement.** `exec.CommandContext` is not enough for the group kill: set `SysProcAttr{Setpgid: true}` and kill `-pid` on timeout. Cap captured stdout and stderr (for example 1 MiB each). Write any settings file the argv needs into a temp file removed after the run.
+- [x] **Step 4: Run** `go test -race ./internal/refine && golangci-lint run ./internal/...`. Expect PASS (live test skipped).
+- [x] **Step 5: Commit** `feat(refine): run claude -p with a read-only, confined tool set`.
 
 ### Task 6: `internal/refine`: manager
 
@@ -239,7 +239,7 @@ No product code. This task decides the argv that Task 5 pins, and may stop the p
   ```
   `Start` returns `ErrUnavailable` (wrapping the reason) before touching the store when `ClaudePath` is empty, and `store.ErrInvalid` when the project's `repo_path` is set but missing. The goroutine: acquire the semaphore, recheck `repo_path` (`repo_missing`), `MarkRefinementProcessStarted`, choose the work dir (repo or a fresh `os.MkdirTemp` removed after), apply `cfg.Language` when the context language is empty, `Run`, then `Succeed` or `Fail` with the comment strings from Task 5. A finish error of `store.ErrNotFound` is logged at info and dropped.
 
-- [ ] **Step 1: Write failing tests** with a fake `Runner` (channel-controlled) and a real temp store:
+- [x] **Step 1: Write failing tests** with a fake `Runner` (channel-controlled) and a real temp store:
   - `TestManagerSuccessFlow`: `Start` returns `running`. After the fake returns, the task has a proposal comment and the refinement is `succeeded`.
   - `TestManagerFailureFlow`: fake returns `&Error{Kind: "usage_limit", Reason: "Claude usage limit reached."}` → failure comment starting `Refine failed: Claude usage limit reached.`
   - `TestManagerConcurrencyLimit`: `MaxConcurrent: 2`, three starts on three tasks. `Status` shows two not queued and one queued until a fake returns.
@@ -250,10 +250,10 @@ No product code. This task decides the argv that Task 5 pins, and may stop the p
   - `TestManagerTaskDeletedMidRun`: delete the task while the fake blocks, release it, no panic, no comment, `Status` empty.
   - `TestManagerRecoverMarksInterrupted`: a `running` row inserted through the store before `NewManager` becomes `interrupted` with a comment after `Recover`.
   - `TestManagerCloseCancelsRuns`: `Close` cancels the context the fake receives and returns.
-- [ ] **Step 2: Run** `go test ./internal/refine -run TestManager -v`. Expect compile failure.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** `go test -race ./internal/refine && golangci-lint run ./internal/...`. Expect PASS.
-- [ ] **Step 5: Commit** `feat(refine): queue refine runs with a concurrency limit`.
+- [x] **Step 2: Run** `go test ./internal/refine -run TestManager -v`. Expect compile failure.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** `go test -race ./internal/refine && golangci-lint run ./internal/...`. Expect PASS.
+- [x] **Step 5: Commit** `feat(refine): queue refine runs with a concurrency limit`.
 
 ### Task 7: Config, HTTP API, client, server wiring
 
@@ -270,14 +270,14 @@ No product code. This task decides the argv that Task 5 pins, and may stop the p
   - `client.(*Client).StartRefinement(ctx, id string) (*model.Refinement, error)`, `ApplyRefinement(ctx, id, rid string) (*model.Task, error)`, `RefineStatus(ctx) (*model.RefineStatus, error)`.
   - `fuda server run`: resolves `claude_path` with `refine.Resolve` (failure becomes the unavailable reason and a startup warning, not a fatal error), builds `ClaudeRunner` and the manager, calls `Recover` before serving, and `Close` on shutdown.
 
-- [ ] **Step 1: Write failing tests:**
+- [x] **Step 1: Write failing tests:**
   - `TestLoadRefineDefaultsAndEnv`: defaults, a `[refine]` TOML block, env overrides win, `FUDA_REFINE_TIMEOUT=abc` errors.
   - `api_refine_test.go` with a manager over a fake runner: `TestStartRefinementReturns202`, `TestStartRefinementTwiceIs409`, `TestStartRefinementUnavailableIs503`, `TestRefineStatusListsRunning`, `TestApplyRefinementOverHTTP` (start, release fake, apply, task title changed), `TestRefineEndpointsWithoutManagerAre503`, `TestStartRefinementRepoMissingIs422`.
   - `TestProjectRepoPathOverHTTP`: create and update with `repo_path` and `refine_language`, relative path is 422.
-- [ ] **Step 2: Run** `go test ./internal/config ./internal/server -run 'Refine|RepoPath' -v`. Expect failure.
-- [ ] **Step 3: Implement**, then `make openapi` and confirm `schema.d.ts` has `Refinement`, `RefineStatus`, `RunningRefinement`, and `repo_path` on `Project`.
-- [ ] **Step 4: Run** `make ci`. Expect green.
-- [ ] **Step 5: Commit** `feat(server): expose refine start, apply and status`.
+- [x] **Step 2: Run** `go test ./internal/config ./internal/server -run 'Refine|RepoPath' -v`. Expect failure.
+- [x] **Step 3: Implement**, then `make openapi` and confirm `schema.d.ts` has `Refinement`, `RefineStatus`, `RunningRefinement`, and `repo_path` on `Project`.
+- [x] **Step 4: Run** `make ci`. Expect green.
+- [x] **Step 5: Commit** `feat(server): expose refine start, apply and status`.
 
 ### Task 8: Web: project settings fields
 
@@ -288,11 +288,11 @@ No product code. This task decides the argv that Task 5 pins, and may stop the p
 **Interfaces:**
 - Consumes: `repo_path`, `refine_language` on `Project` and `UpdateProjectInput` (Task 7), `default_language` from `/refine/status`, `useUpdateProject`, `AutosaveInput`. This task adds `useRefineStatus()` and `queryKeys.refineStatus` to `queries.ts` (polling rules land in Task 10). Task 9 reuses them.
 
-- [ ] **Step 1: Write failing tests:** `repoPathAutosaves` (typing a path sends `PATCH` with `repo_path`), `repoPathClearSendsEmpty` (clearing sends `repo_path: ""`), `repoPath422ShowsError` (problem detail shown the way other `AutosaveInput` failures are), `refineLanguagePlaceholderShowsDefault` (with `/refine/status` returning `default_language: "Japanese"`, the empty field has placeholder `Japanese (default)`).
-- [ ] **Step 2: Run** `pnpm --dir web test -- SettingsScreen`. Expect failure.
-- [ ] **Step 3: Implement** two `AutosaveInput`s labelled "Local repository path" and "Refine language" under the description.
-- [ ] **Step 4: Run** `pnpm --dir web lint && pnpm --dir web test`. Expect PASS.
-- [ ] **Step 5: Commit** `feat(web): edit repository path and refine language in project settings`.
+- [x] **Step 1: Write failing tests:** `repoPathAutosaves` (typing a path sends `PATCH` with `repo_path`), `repoPathClearSendsEmpty` (clearing sends `repo_path: ""`), `repoPath422ShowsError` (problem detail shown the way other `AutosaveInput` failures are), `refineLanguagePlaceholderShowsDefault` (with `/refine/status` returning `default_language: "Japanese"`, the empty field has placeholder `Japanese (default)`).
+- [x] **Step 2: Run** `pnpm --dir web test -- SettingsScreen`. Expect failure.
+- [x] **Step 3: Implement** two `AutosaveInput`s labelled "Local repository path" and "Refine language" under the description.
+- [x] **Step 4: Run** `pnpm --dir web lint && pnpm --dir web test`. Expect PASS.
+- [x] **Step 5: Commit** `feat(web): edit repository path and refine language in project settings`.
 
 ### Task 9: Web: Refine button, polling, proposal and failure cards
 
@@ -304,7 +304,7 @@ No product code. This task decides the argv that Task 5 pins, and may stop the p
 - Consumes: Task 7 endpoints and schema types, `useRefineStatus` (Task 8).
 - Produces: `useStartRefine(id: string)` (invalidates the task and refine status), `useApplyRefinement(id: string, prefix: string)` (invalidates the task, the project's task lists, refine status), `Activity` gains prop `refinements: Schemas["Refinement"][]`, `RefineCard({ refinement, comment, task })`.
 
-- [ ] **Step 1: Write failing tests:**
+- [x] **Step 1: Write failing tests:**
   - `refineButtonStartsRun`: click sends `POST .../refinements`. The button becomes "Waiting..." then, when the task payload has `process_started_at`, "Refining... 0:05" style elapsed text (fake timers).
   - `refineButtonDisabledWhenUnavailable`: status `available: false, reason: "claude not found at /x."` → disabled with that tooltip.
   - `refineButtonConflictShowsRunning`: 409 → the task is refetched and the running state shows. No error toast for 409.
@@ -314,10 +314,10 @@ No product code. This task decides the argv that Task 5 pins, and may stop the p
   - `failureCardRetries`: failed refinement card shows "Refine failed" and "Retry". Click starts a new run.
   - `tbdBlankHighlighted`: `**[TBD: version]**` and `**[要確認: version]**` in a proposal get the highlight class. Plain bold does not.
   - `refineActivityRows`: activity `refine`/`started` renders "owner started refine", `refine`/`applied` renders "owner applied a refine proposal".
-- [ ] **Step 2: Run** `pnpm --dir web test -- refine Activity`. Expect failure.
-- [ ] **Step 3: Implement.** The blank highlight matches strong text that starts with `[` and ends with `]` inside the proposal card only.
-- [ ] **Step 4: Run** `pnpm --dir web lint && pnpm --dir web test && make web-size`. Expect PASS and the budget held.
-- [ ] **Step 5: Commit** `feat(web): start refine runs and apply proposals from the task detail`.
+- [x] **Step 2: Run** `pnpm --dir web test -- refine Activity`. Expect failure.
+- [x] **Step 3: Implement.** The blank highlight matches strong text that starts with `[` and ends with `]` inside the proposal card only.
+- [x] **Step 4: Run** `pnpm --dir web lint && pnpm --dir web test && make web-size`. Expect PASS and the budget held.
+- [x] **Step 5: Commit** `feat(web): start refine runs and apply proposals from the task detail`.
 
 ### Task 10: Web: running indicator and same-tab completion toast
 
@@ -329,17 +329,17 @@ No product code. This task decides the argv that Task 5 pins, and may stop the p
 - Consumes: `useRefineStatus` (Task 8), `useStartRefine` (Task 9) (calls `trackStarted(displayID)` from `refineTracking.ts`).
 - Produces: `RefineIndicator({ variant: "rail" | "topbar" })`, `trackStarted(id: string): void`, `useRefineCompletionToasts(): void` (mounted once in `AppLayout`).
 
-- [ ] **Step 1: Write failing tests:**
+- [x] **Step 1: Write failing tests:**
   - `indicatorHiddenWhenIdle`: empty running list renders nothing.
   - `indicatorShowsCountBadge`: two running and one queued → badge `3`, accessible name and tooltip `2 refining, 1 waiting`, no visible text label. Rail variant keeps the rail's fixed width (the element has no label span).
   - `indicatorPopoverLists`: click opens a list with display ID, truncated title, running or waiting icon (by accessible label), elapsed time. Clicking a row navigates to `/p/<prefix>/tasks/<id>`.
   - `statusPollsFastOnlyWhileRunning`: refetch interval 3000 with entries, 30000 without.
   - `completionToastForTrackedOnly`: a tracked ID leaving the running list → refetch that task, toast `<ID> refined` or `<ID> refine failed` (from its newest refinement state) with an "Open" action. An untracked ID leaving → no toast.
   - `infoToastAction` in `Toast.test.tsx`.
-- [ ] **Step 2: Run** `pnpm --dir web test -- RefineIndicator refineTracking Toast`. Expect failure.
-- [ ] **Step 3: Implement** with a lucide icon (for example `Sparkles`) at the size the rail and top bar already use (16 and 18).
-- [ ] **Step 4: Run** `pnpm --dir web lint && pnpm --dir web test && make web-size`. Expect PASS.
-- [ ] **Step 5: Commit** `feat(web): show running refinements across projects`.
+- [x] **Step 2: Run** `pnpm --dir web test -- RefineIndicator refineTracking Toast`. Expect failure.
+- [x] **Step 3: Implement** with a lucide icon (for example `Sparkles`) at the size the rail and top bar already use (16 and 18).
+- [x] **Step 4: Run** `pnpm --dir web lint && pnpm --dir web test && make web-size`. Expect PASS.
+- [x] **Step 5: Commit** `feat(web): show running refinements across projects`.
 
 ### Task 11: End to end flow, docs, plan hygiene
 
@@ -350,8 +350,8 @@ No product code. This task decides the argv that Task 5 pins, and may stop the p
 **Interfaces:**
 - Consumes: everything above.
 
-- [ ] **Step 1: Write the e2e test:** the stub reads stdin, sleeps 1s, prints a success result in the format from Task 1 Findings with a title `Crash when entering the time dimension` and a body containing `**[TBD: Minecraft version]**`. Flow: open a seeded task, press Refine, see the indicator badge `1`, wait for the proposal card, Apply, see the new title in the header and the list, expand "Original text" and see the old body. A second test points a task's project at a stub that exits 1 with `stub failure` on stderr and expects a "Refine failed" card with Retry.
-- [ ] **Step 2: Run** `make web-e2e`. Expect PASS.
-- [ ] **Step 3: Docs.** `README.md`: what Refine does, `[refine]` keys and defaults, that it uses the signed-in Claude Code subscription. `deploy/README.md`: launchd `PATH` does not include `~/.local/bin`, so set `claude_path` if `Resolve` misses it, plus the Task 1 auth result. `AGENTS.md`: status mentions refine. Check whether the main design 4.4 Activity bullet needs the `refine` field added and amend it if so.
-- [ ] **Step 4: Run** `make ci`. Expect green. Quote the result.
-- [ ] **Step 5: Commit** `docs: document refine and its configuration`.
+- [x] **Step 1: Write the e2e test:** the stub reads stdin, sleeps 1s, prints a success result in the format from Task 1 Findings with a title `Crash when entering the time dimension` and a body containing `**[TBD: Minecraft version]**`. Flow: open a seeded task, press Refine, see the indicator badge `1`, wait for the proposal card, Apply, see the new title in the header and the list, expand "Original text" and see the old body. A second test points a task's project at a stub that exits 1 with `stub failure` on stderr and expects a "Refine failed" card with Retry.
+- [x] **Step 2: Run** `make web-e2e`. Expect PASS.
+- [x] **Step 3: Docs.** `README.md`: what Refine does, `[refine]` keys and defaults, that it uses the signed-in Claude Code subscription. `deploy/README.md`: launchd `PATH` does not include `~/.local/bin`, so set `claude_path` if `Resolve` misses it, plus the Task 1 auth result. `AGENTS.md`: status mentions refine. Check whether the main design 4.4 Activity bullet needs the `refine` field added and amend it if so.
+- [x] **Step 4: Run** `make ci`. Expect green. Quote the result.
+- [x] **Step 5: Commit** `docs: document refine and its configuration`.

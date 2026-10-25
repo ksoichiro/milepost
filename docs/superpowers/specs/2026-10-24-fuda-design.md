@@ -289,7 +289,8 @@ All records have an internal ULID primary key, `created_at`, and
 
 - `task_id`, `actor`, `at`, `field`, `old_value`, `new_value`.
 - Written automatically by the server for changes to status, type,
-  priority, milestone, parent, title, and for comment creation. Body
+  priority, milestone, parent, title, refine (`started`, `applied`), and
+  for comment creation. Body
   edits record that an edit happened, not the diff.
 - Title and body edits by the same actor on the same field fold into the
   task's newest activity row while it is less than 10 minutes old, so

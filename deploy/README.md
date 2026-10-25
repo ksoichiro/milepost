@@ -49,6 +49,17 @@ restarts if it exits. Check it with `fuda server status` or read the log:
 tail -f ~/Library/Logs/fuda.log
 ```
 
+### Refine and `claude`
+
+The launchd `PATH` does not include `~/.local/bin`, where Claude Code usually
+lives. At startup the server looks for `claude` on `PATH`, then at
+`~/.local/bin/claude` and `/opt/homebrew/bin/claude`. If yours is elsewhere,
+set `claude_path` under `[refine]` in `~/.config/fuda/config.toml` (or
+`FUDA_REFINE_CLAUDE_PATH`). A launchd user agent reads the Claude Code
+subscription sign-in from the keychain without extra setup, so
+`claude setup-token` is not needed. If Claude Code is not signed in, Refine
+fails with a comment that says so.
+
 ## Nightly backup
 
 `com.ksoichiro.fuda-backup.plist` runs `fuda data backup` every day at 03:30

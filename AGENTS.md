@@ -32,6 +32,9 @@ open source later, so identifiers, comments, and docs are in English.
 Slice 1 (API, CLI, MCP, export), slice 2 (web UI) and slice 3 (drag and
 drop, Markdown export) are merged into `main`. The next plan is slice 4
 (offline write queue, webhook delivery, agent launching, see spec section 5).
+Refine (an AI rewrite of a task's title and body through `claude -p`, see
+`docs/superpowers/specs/2026-10-25-fuda-refine-design.md`) is built on the
+`implement-fuda-9` branch and not merged yet.
 
 ## Stack
 
