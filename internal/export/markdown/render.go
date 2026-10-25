@@ -36,6 +36,12 @@ func Render(snap *model.Snapshot, prefixes []string) ([]File, error) {
 	byPrefix := map[string]*model.ProjectSnapshot{}
 	for i := range snap.Projects {
 		p := &snap.Projects[i]
+		// The prefix becomes a directory name. The snapshot comes over HTTP,
+		// so a prefix like "../x" is refused here rather than trusted to have
+		// been validated by the server.
+		if !model.ValidPrefix(p.Prefix) {
+			return nil, fmt.Errorf("invalid project prefix %q", p.Prefix)
+		}
 		byPrefix[strings.ToUpper(p.Prefix)] = p
 		for j := range p.Tasks {
 			index[p.Tasks[j].ID] = &p.Tasks[j].Task

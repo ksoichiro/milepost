@@ -212,6 +212,20 @@ func TestRenderFiltersPrefixes(t *testing.T) {
 	}
 }
 
+// Paths are built from the prefix, so one the API would refuse (it could
+// climb out of the export directory) stops the render.
+func TestRenderRejectsInvalidPrefix(t *testing.T) {
+	snap := fixture()
+	snap.Projects[0].Prefix = "../x"
+	files, err := Render(snap, nil)
+	if err == nil || !strings.Contains(err.Error(), "../x") {
+		t.Fatalf("err = %v, want mention of ../x", err)
+	}
+	if files != nil {
+		t.Errorf("files = %v, want nil", files)
+	}
+}
+
 func TestTaskCount(t *testing.T) {
 	files, err := Render(fixture(), nil)
 	if err != nil {

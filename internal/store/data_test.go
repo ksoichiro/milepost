@@ -177,3 +177,26 @@ func TestBackupCreatesReadableCopy(t *testing.T) {
 		t.Errorf("backup project count = %d, %v; want 2", n, err)
 	}
 }
+
+// A prefix becomes a directory name in the Markdown export, so an import must
+// not let one in that the API would have refused.
+func TestImportRejectsInvalidPrefix(t *testing.T) {
+	src := dataFixture(t)
+	snap, err := src.Export(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap.Projects[0].Prefix = "../x"
+	dst := newTestStore(t)
+	err = dst.Import(t.Context(), snap)
+	if !errors.Is(err, ErrInvalid) {
+		t.Fatalf("Import = %v, want ErrInvalid", err)
+	}
+	if !strings.Contains(err.Error(), "../x") {
+		t.Errorf("error %q does not name the prefix", err)
+	}
+	var n int
+	if err := dst.DB().QueryRow(`SELECT COUNT(*) FROM projects`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("project count = %d, %v; want 0", n, err)
+	}
+}

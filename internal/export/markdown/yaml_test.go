@@ -8,6 +8,7 @@ func TestQuoteYAML(t *testing.T) {
 		`He said "hi": \ ok`: `"He said \"hi\": \\ ok"`,
 		"line1\nline2":       `"line1\nline2"`,
 		"":                   `""`,
+		"a\tb é \x00":        `"a\tb é \x00"`,
 	}
 	for in, want := range cases {
 		if got := quoteYAML(in); got != want {
