@@ -425,6 +425,7 @@ Drag and drop reordering of tasks is designed for (rank model, move
 endpoint) but the first version may ship with "move up / move down /
 move to top" buttons and keyboard shortcuts; the owner accepted this
 as a later refinement.
+Drag and drop is specified in [the polish design](2026-10-25-fuda-polish-design.md).
 
 ### 4.10 Offline
 
@@ -475,6 +476,7 @@ The server keeps an append-only `events` table (task created, status
 changed, comment added, and so on) and can POST each event as JSON to
 configured webhook URLs. Nothing consumes it in the initial version. It
 is the hook for a later Paseo integration or an in-app agent launcher.
+Delivery is deferred to slice 4, and the table is written today.
 
 ## 5. Roadmap (suggested slices)
 
@@ -483,10 +485,11 @@ is the hook for a later Paseo integration or an in-app agent launcher.
    export/import. Usable from Claude Code before any UI exists.
 2. **Web**: project list screen, task detail panel, milestones screen,
    settings, search. Keyboard shortcuts. PWA shell with read cache.
-3. **Polish**: drag and drop, Markdown export, backup command, launchd
-   templates, webhook delivery.
-4. **Later**: offline write queue, semantic search, agent launching,
-   additional relation kinds.
+3. **Polish**: drag and drop, Markdown export. The backup command and
+   launchd templates shipped in slice 1, and webhook delivery moved to
+   slice 4.
+4. **Later**: offline write queue, webhook delivery, semantic search,
+   agent launching, additional relation kinds.
 
 ## 6. Left to the builder
 

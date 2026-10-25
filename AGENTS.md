@@ -23,14 +23,15 @@ open source later, so identifiers, comments, and docs are in English.
    and wins where they differ.
 3. `docs/superpowers/plans/2026-10-24-fuda-web.md`: the implementation
    plan for slice 2 (web UI). Tasks are checkboxes; work them in order,
-   one commit per task. Slice 1 was built from
-   `docs/superpowers/plans/2026-10-24-fuda-core.md`, kept for history.
+   one commit per task. Slice 3 was built from
+   `docs/superpowers/plans/2026-10-25-fuda-polish.md` and slice 1 from
+   `docs/superpowers/plans/2026-10-24-fuda-core.md`, both kept for history.
 
 ## Status (2026-10-25)
 
-Slice 1 (API, CLI, MCP, export) and slice 2 (web UI) are merged into
-`main`. The next plan is slice 3 (drag and drop, Markdown export, backup
-command, launchd templates, webhook delivery; spec section 5).
+Slice 1 (API, CLI, MCP, export), slice 2 (web UI) and slice 3 (drag and
+drop, Markdown export) are merged into `main`. The next plan is slice 4
+(offline write queue, webhook delivery, agent launching, see spec section 5).
 
 ## Stack
 

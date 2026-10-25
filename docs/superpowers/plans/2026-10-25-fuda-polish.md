@@ -1,6 +1,6 @@
 # fuda polish (slice 3) Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Ship roadmap slice 3 of fuda: drag and drop reordering in every list of the web UI (tasks across and within groups, milestones, statuses, task types) and `fuda data export --format markdown`.
 
@@ -70,16 +70,16 @@ Docs: amendments listed in spec 4.6.
 **Interfaces:**
 - Produces: `model.UpdateTaskInput{After, Before, Position *string}` (json `after`, `before`, `position`, all `omitempty`); `func resolveTaskAnchor(tx *sql.Tx, t *model.Task, target moveTarget) (anchorID string, err error)`; `func applyTaskMove(tx *sql.Tx, actor string, t *model.Task, target moveTarget) error` (writes rank and `updated_at`, appends `task.moved`). `MoveTask` is rewritten on top of them with identical behavior.
 
-- [ ] **Step 1: Write failing tests** in `task_test.go`, using `seedTasks`, `taskOrder`, `assertOrder` from `move_test.go`:
+- [x] **Step 1: Write failing tests** in `task_test.go`, using `seedTasks`, `taskOrder`, `assertOrder` from `move_test.go`:
   - `TestUpdateTaskWithBeforeMovesAndChangesField`: 3 tasks; update `MOD-3` with `Priority: ptr("P0"), Before: ptr("MOD-1")`; order `MOD-3, MOD-1, MOD-2`; priority `P0`; events of type `task.updated` and `task.moved` both exist for the task, in that order by `at`/rowid.
   - `TestUpdateTaskPositionOnlyMoves`: update `MOD-1` with only `Position: ptr("bottom")`; order `MOD-2, MOD-3, MOD-1`; `updated_at` advanced; no `task.updated` event, one `task.moved`.
   - `TestUpdateTaskMoveValidation`: table of `ErrInvalid` cases: two anchors; `Before` = self; `Position: ptr("middle")`; `After` pointing at a task in another project.
   - `TestUpdateTaskInvalidFieldLeavesRankUnchanged`: `Status: ptr("Nope"), Before: ptr("MOD-1")` on `MOD-3` → `ErrInvalid` and `taskRanks` unchanged.
   - `TestUpdateTaskConflictWithMoveLeavesRank`: stale `ExpectedUpdatedAt` plus `Position: top` → `ErrConflict`, ranks unchanged.
-- [ ] **Step 2: Run** `go test ./internal/store -run 'TestUpdateTask(WithBefore|PositionOnly|MoveValidation|InvalidField|ConflictWithMove)' -v`; expect compile failure on the new fields.
-- [ ] **Step 3: Implement.** Add the fields. In `move.go`, extract `resolveTaskAnchor` and `applyTaskMove` from `MoveTask`. In `UpdateTask`: before the transaction, when any position field is set, `parseMove(model.MoveInput{...})`; inside, keep the field logic as is, replace the `len(changes) == 0` early return with `len(changes) == 0 && !hasMove`, run the field `UPDATE`/activity/`task.updated` only when `len(changes) > 0`, then `applyTaskMove` when `hasMove`, then `upsertFTS` and reload.
-- [ ] **Step 4: Run** `go test -race ./internal/store` and `golangci-lint run ./internal/...`; expect PASS, and the existing `TestMoveTask*` still green.
-- [ ] **Step 5: Commit** `feat(store): let UpdateTask reposition the task in the same transaction`.
+- [x] **Step 2: Run** `go test ./internal/store -run 'TestUpdateTask(WithBefore|PositionOnly|MoveValidation|InvalidField|ConflictWithMove)' -v`; expect compile failure on the new fields.
+- [x] **Step 3: Implement.** Add the fields. In `move.go`, extract `resolveTaskAnchor` and `applyTaskMove` from `MoveTask`. In `UpdateTask`: before the transaction, when any position field is set, `parseMove(model.MoveInput{...})`; inside, keep the field logic as is, replace the `len(changes) == 0` early return with `len(changes) == 0 && !hasMove`, run the field `UPDATE`/activity/`task.updated` only when `len(changes) > 0`, then `applyTaskMove` when `hasMove`, then `upsertFTS` and reload.
+- [x] **Step 4: Run** `go test -race ./internal/store` and `golangci-lint run ./internal/...`; expect PASS, and the existing `TestMoveTask*` still green.
+- [x] **Step 5: Commit** `feat(store): let UpdateTask reposition the task in the same transaction`.
 
 ### Task 2: Server and client: position through `PATCH`
 
@@ -91,11 +91,11 @@ Docs: amendments listed in spec 4.6.
 - Consumes: Task 1 fields. `client.UpdateTask` already sends `UpdateTaskInput`.
 - Produces: `components["schemas"]["UpdateTaskInput"]` with optional `after`, `before`, `position` in `schema.d.ts`.
 
-- [ ] **Step 1: Write failing tests** in `api_task_test.go` with the client, like `TestMoveTaskAfter`: `TestPatchWithBeforeMovesAndChangesPriority` (three tasks; patch C with priority P0 and before A; returned `Rank < A.Rank`, `Priority == "P0"`); `TestPatchTwoAnchorsIs422`.
-- [ ] **Step 2: Run** `go test ./internal/server -run 'TestPatch(WithBefore|TwoAnchors)' -v` with Task 1 temporarily stashed or on the commit before it; expect failure (Huma rejects the unknown properties with 422, or the rank is unchanged). With Task 1 in place both should pass; if the two-anchor case is not 422, check `mapErr`.
-- [ ] **Step 3: Regenerate.** Run `make openapi` to regenerate `web/openapi.json` and `schema.d.ts`; confirm `UpdateTaskInput` lists the three properties.
-- [ ] **Step 4: Run** `make ci`; expect green including `openapi-check`.
-- [ ] **Step 5: Commit** `feat(server): accept before, after and position in PATCH /tasks/{id}`.
+- [x] **Step 1: Write failing tests** in `api_task_test.go` with the client, like `TestMoveTaskAfter`: `TestPatchWithBeforeMovesAndChangesPriority` (three tasks; patch C with priority P0 and before A; returned `Rank < A.Rank`, `Priority == "P0"`); `TestPatchTwoAnchorsIs422`.
+- [x] **Step 2: Run** `go test ./internal/server -run 'TestPatch(WithBefore|TwoAnchors)' -v` with Task 1 temporarily stashed or on the commit before it; expect failure (Huma rejects the unknown properties with 422, or the rank is unchanged). With Task 1 in place both should pass; if the two-anchor case is not 422, check `mapErr`.
+- [x] **Step 3: Regenerate.** Run `make openapi` to regenerate `web/openapi.json` and `schema.d.ts`; confirm `UpdateTaskInput` lists the three properties.
+- [x] **Step 4: Run** `make ci`; expect green including `openapi-check`.
+- [x] **Step 5: Commit** `feat(server): accept before, after and position in PATCH /tasks/{id}`.
 
 ### Task 3: Markdown rendering package
 
@@ -116,7 +116,7 @@ Docs: amendments listed in spec 4.6.
   ```
   Internal: `func frontMatter(pairs []kv) string` where `kv{key string; value any}` and `value` is `string`, `*string`, `[]string`, `nil`; strings are quoted with `strconv.Quote`-style escaping (write `quoteYAML(s string) string`).
 
-- [ ] **Step 1: Write failing tests** with a hand-built `model.Snapshot` (two projects `MOD` and `WEB`; `MOD` has a parent `MOD-1` with child `MOD-2`, `MOD-2` related to `WEB-1`, one comment on `MOD-2`, `MOD-1` with nil body and nil priority):
+- [x] **Step 1: Write failing tests** with a hand-built `model.Snapshot` (two projects `MOD` and `WEB`; `MOD` has a parent `MOD-1` with child `MOD-2`, `MOD-2` related to `WEB-1`, one comment on `MOD-2`, `MOD-1` with nil body and nil priority):
   - `TestRenderLayout`: paths are exactly `MOD/README.md, MOD/MOD-1.md, MOD/MOD-2.md, WEB/README.md, WEB/WEB-1.md` (sorted).
   - `TestTaskFileFrontMatterAndBody`: `MOD/MOD-2.md` begins with `---\nid: "MOD-2"\nproject: "MOD"\ntitle: ...` through `completed_at: null\n---\n\n# <title>\n\n<body>\n\n## Comments\n\n### claude-code, 2026-10-24T09:12:33Z\n\n<comment>\n`; `children: []`, `related: ["WEB-1"]`, `parent: "MOD-1"`.
   - `TestNilBodyAndNoComments`: `MOD/MOD-1.md` ends right after the `# title` line (plus one newline), no `## Comments`, `priority: null`, `children: ["MOD-2"]`.
@@ -125,10 +125,10 @@ Docs: amendments listed in spec 4.6.
   - `TestReadmeListsTasksInRankOrder`: `MOD/README.md` has `# <name>`, description, `## Statuses` (`- Backlog (backlog)` lines), `## Task types`, `## Milestones` (`- v0.3 (2026-11-01)` or `(no date)`), `## Tasks` table rows `| [MOD-2](MOD-2.md) | Todo | P1 | title |` ordered by rank; a `|` in a title is written as `\|`.
   - `TestRenderFiltersPrefixes`: `prefixes = ["mod"]` yields only `MOD/*`; `MOD-2` still has `related: ["WEB-1"]`; `["NOPE"]` returns an error mentioning `NOPE`.
   - `TestTaskCount` counts 3 for the full render.
-- [ ] **Step 2: Run** `go test ./internal/export/markdown -v`; expect compile failure.
-- [ ] **Step 3: Implement** `yaml.go` (`quoteYAML`, `frontMatter`) and `render.go` (`Render`, `TaskCount`, unexported `renderTask`, `renderReadme`). Children come from `ParentID` equality across the project's tasks; related from `snap.Relations` where either end is the task, mapped to display IDs through an ID→display-ID index built over all projects (so cross-project IDs resolve even when filtered out).
-- [ ] **Step 4: Run** `go test -race ./internal/export/... && golangci-lint run ./internal/export/...`; expect PASS.
-- [ ] **Step 5: Commit** `feat(export): render a snapshot as a Markdown tree`.
+- [x] **Step 2: Run** `go test ./internal/export/markdown -v`; expect compile failure.
+- [x] **Step 3: Implement** `yaml.go` (`quoteYAML`, `frontMatter`) and `render.go` (`Render`, `TaskCount`, unexported `renderTask`, `renderReadme`). Children come from `ParentID` equality across the project's tasks; related from `snap.Relations` where either end is the task, mapped to display IDs through an ID→display-ID index built over all projects (so cross-project IDs resolve even when filtered out).
+- [x] **Step 4: Run** `go test -race ./internal/export/... && golangci-lint run ./internal/export/...`; expect PASS.
+- [x] **Step 5: Commit** `feat(export): render a snapshot as a Markdown tree`.
 
 ### Task 4: CLI: `--format markdown` and `--project`
 
@@ -139,12 +139,12 @@ Docs: amendments listed in spec 4.6.
 **Interfaces:**
 - Consumes: `markdown.Render`, `markdown.TaskCount`.
 
-- [ ] **Step 1: Write failing tests** in `cli_test.go` (new `TestDataExportMarkdown`): create `MOD` with two tasks and `WEB` with one; `data export --format markdown --out DIR` creates `DIR/MOD/README.md`, `DIR/MOD/MOD-1.md`, `DIR/MOD/MOD-2.md`, `DIR/WEB/WEB-1.md`; stdout is `exported 3 tasks to DIR`; `--json` prints `{"exported": DIR, "tasks": 3}`; `--project mod` writes only `MOD/`; `--project NOPE` fails; `--format markdown --out -` fails mentioning a directory; a pre-existing `DIR/MOD/stale.md` survives a second export; file mode is `0600`. Update the existing assertion that `--format md` fails: it now fails with `unsupported format "md"` (accepted values `json`, `markdown`).
-- [ ] **Step 2: Run** `go test ./internal/cli -run TestDataExportMarkdown -v`; expect failure on the unsupported-format error.
-- [ ] **Step 3: Implement** in `newDataExportCmd`: `--format json|markdown`, `--project` (`StringArrayVar`, repeatable, only valid with `markdown`: error otherwise), write files with `os.MkdirAll(dir, 0o700)` and `os.WriteFile(path, content, 0o600)`.
-- [ ] **Step 4: Document**: in `README.md` add a short "Export" paragraph with the two commands (`--format json --out fuda.json`, `--format markdown --out ./export/`, `--project`); in `deploy/README.md` one sentence that a nightly Markdown export can be added to the backup plist's command if wanted.
-- [ ] **Step 5: Run** `make ci`; expect green.
-- [ ] **Step 6: Commit** `feat(cli): add Markdown export with a per-project filter`.
+- [x] **Step 1: Write failing tests** in `cli_test.go` (new `TestDataExportMarkdown`): create `MOD` with two tasks and `WEB` with one; `data export --format markdown --out DIR` creates `DIR/MOD/README.md`, `DIR/MOD/MOD-1.md`, `DIR/MOD/MOD-2.md`, `DIR/WEB/WEB-1.md`; stdout is `exported 3 tasks to DIR`; `--json` prints `{"exported": DIR, "tasks": 3}`; `--project mod` writes only `MOD/`; `--project NOPE` fails; `--format markdown --out -` fails mentioning a directory; a pre-existing `DIR/MOD/stale.md` survives a second export; file mode is `0600`. Update the existing assertion that `--format md` fails: it now fails with `unsupported format "md"` (accepted values `json`, `markdown`).
+- [x] **Step 2: Run** `go test ./internal/cli -run TestDataExportMarkdown -v`; expect failure on the unsupported-format error.
+- [x] **Step 3: Implement** in `newDataExportCmd`: `--format json|markdown`, `--project` (`StringArrayVar`, repeatable, only valid with `markdown`: error otherwise), write files with `os.MkdirAll(dir, 0o700)` and `os.WriteFile(path, content, 0o600)`.
+- [x] **Step 4: Document**: in `README.md` add a short "Export" paragraph with the two commands (`--format json --out fuda.json`, `--format markdown --out ./export/`, `--project`); in `deploy/README.md` one sentence that a nightly Markdown export can be added to the backup plist's command if wanted.
+- [x] **Step 5: Run** `make ci`; expect green.
+- [x] **Step 6: Commit** `feat(cli): add Markdown export with a per-project filter`.
 
 ### Task 5: Web: drop planning, pointer gate, dependency, test stub
 
@@ -179,14 +179,14 @@ Docs: amendments listed in spec 4.6.
   ```
   `mockDndKit` uses `vi.mock("@dnd-kit/core")` so `DndContext` renders its children and records the latest `onDragStart`/`onDragEnd`/`onDragCancel`/`onDragOver`; `useDraggable`/`useDroppable` return inert refs with `isDragging`/`isOver` false and expose `attributes` with `data-draggable="true"`; `DragOverlay` renders nothing. `end()` builds `{ active: { id, rect: { current: { translated: rects.active } } }, over: { id, rect: rects.over } }`.
 
-- [ ] **Step 1: Write failing tests.**
+- [x] **Step 1: Write failing tests.**
   - `dropPlan.test.ts` with groups built from `groupTasks` over copies of the msw fixture tasks (`MOD-1` P0 In Progress, `MOD-2` P2 Todo, `MOD-3` none Backlog, `MOD-4` P1 Done), with `MOD-3` set to `P2` as `TaskList.mutations.test.tsx` does so P2 has two rows (MOD-2 then MOD-3 by rank): `sideOfPicksBeforeAboveCenter`; `sameGroupRowSendsMove` (MOD-3 before MOD-2 → `{kind:"move", id:"MOD-3", move:{before:"MOD-2"}}`); `sameSpotIsNoop` (MOD-2 after MOD-2, and MOD-2 before MOD-3, which it already precedes → `null`); `otherGroupRowSendsPatchWithPosition` (MOD-2 before MOD-1 in priority mode → `{kind:"patch", patch:{priority:"P0", before:"MOD-1"}}`); `noPriorityGroupClears` (→ `clear_priority: true`); `statusModeSendsStatusName`; `milestoneModeSendsNameOrClear`; `headerOfOtherGroupSendsFieldOnly` when that group is empty; `headerOfGroupWithRowsSendsBeforeFirstSameStateRow`; `headerOfOwnGroupIsNoop`; `differentFinishedStateRowIsNoop` (open MOD-2 onto finished MOD-4 → `null`).
   - `ReorderList.test.ts`: `planReorderBeforeAndAfter`, `planReorderSelfIsNull`.
   - `mutations.test.tsx`: `patchWithBeforePlacesRowOptimistically` (existing style of the file: mutate, read the cached list before the held write resolves; the task carries the new priority and a rank between its new neighbors).
-- [ ] **Step 2: Run** `pnpm --dir web test -- dropPlan ReorderList mutations`; expect failures on missing modules.
-- [ ] **Step 3: Implement.** `pnpm --dir web add @dnd-kit/core@6.3.1`. Write `pointer.ts`, `dropPlan.ts`, the pure half of `ReorderList.tsx`, `test/dnd.ts`, extend `viewport.ts`. In `useUpdateTask.optimisticList`, after `changesFor`, call `moved(tasks, id, { before, after, position })` when any is set (reuse the existing `moved`; it already sorts by rank).
-- [ ] **Step 4: Run** `pnpm --dir web test` and `pnpm --dir web lint`; expect green. Run `make web-size` and record the total in this task's commit message body; stop if it exceeds 256000.
-- [ ] **Step 5: Commit** `feat(web): add drop planning and the dnd-kit dependency`.
+- [x] **Step 2: Run** `pnpm --dir web test -- dropPlan ReorderList mutations`; expect failures on missing modules.
+- [x] **Step 3: Implement.** `pnpm --dir web add @dnd-kit/core@6.3.1`. Write `pointer.ts`, `dropPlan.ts`, the pure half of `ReorderList.tsx`, `test/dnd.ts`, extend `viewport.ts`. In `useUpdateTask.optimisticList`, after `changesFor`, call `moved(tasks, id, { before, after, position })` when any is set (reuse the existing `moved`; it already sorts by rank).
+- [x] **Step 4: Run** `pnpm --dir web test` and `pnpm --dir web lint`; expect green. Run `make web-size` and record the total in this task's commit message body; stop if it exceeds 256000.
+- [x] **Step 5: Commit** `feat(web): add drop planning and the dnd-kit dependency`.
 
 ### Task 6: Web: drag tasks in the list
 
@@ -198,7 +198,7 @@ Docs: amendments listed in spec 4.6.
 - Consumes: Task 5 exports.
 - Produces: `TaskList` prop `onDrop(request: Exclude<DropRequest, null>): void` and `onDragStart(id: string): void`; `TaskRow` props `dragHandle?: { ref: (el: HTMLElement | null) => void; attributes: Record<string, unknown>; listeners: Record<string, unknown> }`, `dragging?: boolean`, `dropSide?: Side | null`, `droppable?: boolean`; `GroupHeader` prop `over?: boolean`. Row element attributes: `data-dragging="true"` while the source, `data-drop-side="before" | "after"` on the row under the pointer; header `data-drop-over="true"`.
 
-- [ ] **Step 1: Write failing tests** in `TaskList.dnd.test.tsx` using `mockDndKit()`, `mockViewport(1280)`, `renderApp("/p/MOD")`, `writes`, `holdWrites`, `failWith500`:
+- [x] **Step 1: Write failing tests** in `TaskList.dnd.test.tsx` using `mockDndKit()`, `mockViewport(1280)`, `renderApp("/p/MOD")`, `writes`, `holdWrites`, `failWith500`:
   - `finePointerMarksRowsDraggable`: every row has `data-draggable="true"`.
   - `coarsePointerDisablesDrag`: `mockViewport(390)` → no `data-draggable` anywhere and no `DndContext` handlers registered.
   - `dragStartSelectsTheRow`: `start("row:<MOD-2 id>")` → `aria-selected="true"` on the MOD-2 row.
@@ -207,10 +207,10 @@ Docs: amendments listed in spec 4.6.
   - `headerDropPatchesFieldOnly`: in `group=status`, `end("row:<MOD-2 id>", "group:<key of Canceled>")` → `PATCH MOD-2 {status:"Canceled"}` without `before`/`after`.
   - `rejectedDropRevertsAndToasts`: `server.use(failWith500("patch", "*/api/v1/tasks/:id"))`, cross-group drop → after settle MOD-2 is back in P2 and a toast with `role="alert"` containing `database is locked` is shown.
   - `finishedRowIsNotADropTarget`: with `done=true`, MOD-4's row has no `data-droppable` (or `useDroppable` was called with `disabled: true`; assert through the stub's recorded options).
-- [ ] **Step 2: Run** `pnpm --dir web test -- TaskList.dnd`; expect failures.
-- [ ] **Step 3: Implement.** `TaskList` wraps the groups in `DndContext` (only when `finePointer()`; otherwise renders exactly as before) with `dragSensors()`, `collisionDetection={pointerWithin}`, `onDragStart` → `onDragStart(taskId)`, `onDragOver` → store `{overId, side}` in state using `sideOf`, `onDragEnd` → `planDrop(groups, draggedDisplayId, target)` and `onDrop` when non-null, `onDragCancel` → clear. Droppable ids `row:<task.id>` and `group:<group.key>`; `TaskRow` calls `useDraggable({ id: "row:"+task.id })` and `useDroppable({ id, disabled: !droppable })` inside a small `DraggableTaskRow` wrapper so `TaskRow` itself stays dumb (keep the wrapper in `TaskList.tsx`). `DragOverlay` renders the display ID and title of the active task. `TaskListPage` passes `onDragStart={(id) => selection.select(id)}` and `onDrop` that calls `moveTask.mutate` or `updateTask.mutate`, guarded by `isOnline()`. CSS: `[data-dragging]` opacity .4; `[data-drop-side="before"]` a 2 px top border in the accent color, `after` bottom border; `[data-drop-over]` header background tint.
-- [ ] **Step 4: Run** `pnpm --dir web test && pnpm --dir web lint`; all slice 2 tests must still pass without edits.
-- [ ] **Step 5: Commit** `feat(web): drag tasks within and across groups`.
+- [x] **Step 2: Run** `pnpm --dir web test -- TaskList.dnd`; expect failures.
+- [x] **Step 3: Implement.** `TaskList` wraps the groups in `DndContext` (only when `finePointer()`; otherwise renders exactly as before) with `dragSensors()`, `collisionDetection={pointerWithin}`, `onDragStart` → `onDragStart(taskId)`, `onDragOver` → store `{overId, side}` in state using `sideOf`, `onDragEnd` → `planDrop(groups, draggedDisplayId, target)` and `onDrop` when non-null, `onDragCancel` → clear. Droppable ids `row:<task.id>` and `group:<group.key>`; `TaskRow` calls `useDraggable({ id: "row:"+task.id })` and `useDroppable({ id, disabled: !droppable })` inside a small `DraggableTaskRow` wrapper so `TaskRow` itself stays dumb (keep the wrapper in `TaskList.tsx`). `DragOverlay` renders the display ID and title of the active task. `TaskListPage` passes `onDragStart={(id) => selection.select(id)}` and `onDrop` that calls `moveTask.mutate` or `updateTask.mutate`, guarded by `isOnline()`. CSS: `[data-dragging]` opacity .4; `[data-drop-side="before"]` a 2 px top border in the accent color, `after` bottom border; `[data-drop-over]` header background tint.
+- [x] **Step 4: Run** `pnpm --dir web test && pnpm --dir web lint`; all slice 2 tests must still pass without edits.
+- [x] **Step 5: Commit** `feat(web): drag tasks within and across groups`.
 
 ### Task 7: Web: drag handles for milestones, statuses, task types
 
@@ -233,11 +233,11 @@ Docs: amendments listed in spec 4.6.
   ```
   `ReorderList` renders its children as given when `finePointer()` is false and `useReorderRow` then returns inert values. Only the open milestones list is reorderable; completed milestones keep buttons only.
 
-- [ ] **Step 1: Write failing tests** (with `mockDndKit`, `mockViewport(1280)`): in `MilestonesScreen.test.tsx` `dragHandleDropSendsBeforeOverId` (`end("<id of 0.3.0>", "<id of 0.2.0>", before)` → `POST <0.3.0 id> {before: <0.2.0 id>}`) and `dropOnSelfSendsNothing`; in `StatusesSection.test.tsx` `dragDropSendsAfter` (`end(Done, Todo, after)` → `POST Done {after: Todo}`); a `coarsePointerKeepsButtonsOnly` test in one of them asserting no handle has `aria-label="Drag to reorder"` at 390 px.
-- [ ] **Step 2: Run** `pnpm --dir web test -- Milestones Statuses`; expect failures.
-- [ ] **Step 3: Implement** `ReorderList`/`useReorderRow` over `DndContext` + `useDraggable` + `useDroppable` (`pointerWithin`, `dragSensors()`, `sideOf`, `planReorder`), then use them: `MilestonesScreen` wraps the open `<ul>` in `ReorderList` with `onMove={(id, move) => moveMilestone.mutate({ id, move })}`; `MilestoneRow` and `RankedList` items take `rowRef` on the `<li>` and render the `GripVertical` inside a `<span ref={handleRef} {...handleProps} className={styles.handle}>`. Reuse the Task 6 CSS attribute names (`data-dragging`, `data-drop-side`).
-- [ ] **Step 4: Run** `pnpm --dir web test && pnpm --dir web lint && make web-size`; expect green and under budget.
-- [ ] **Step 5: Commit** `feat(web): drag milestones, statuses and task types by their handle`.
+- [x] **Step 1: Write failing tests** (with `mockDndKit`, `mockViewport(1280)`): in `MilestonesScreen.test.tsx` `dragHandleDropSendsBeforeOverId` (`end("<id of 0.3.0>", "<id of 0.2.0>", before)` → `POST <0.3.0 id> {before: <0.2.0 id>}`) and `dropOnSelfSendsNothing`; in `StatusesSection.test.tsx` `dragDropSendsAfter` (`end(Done, Todo, after)` → `POST Done {after: Todo}`); a `coarsePointerKeepsButtonsOnly` test in one of them asserting no handle has `aria-label="Drag to reorder"` at 390 px.
+- [x] **Step 2: Run** `pnpm --dir web test -- Milestones Statuses`; expect failures.
+- [x] **Step 3: Implement** `ReorderList`/`useReorderRow` over `DndContext` + `useDraggable` + `useDroppable` (`pointerWithin`, `dragSensors()`, `sideOf`, `planReorder`), then use them: `MilestonesScreen` wraps the open `<ul>` in `ReorderList` with `onMove={(id, move) => moveMilestone.mutate({ id, move })}`; `MilestoneRow` and `RankedList` items take `rowRef` on the `<li>` and render the `GripVertical` inside a `<span ref={handleRef} {...handleProps} className={styles.handle}>`. Reuse the Task 6 CSS attribute names (`data-dragging`, `data-drop-side`).
+- [x] **Step 4: Run** `pnpm --dir web test && pnpm --dir web lint && make web-size`; expect green and under budget.
+- [x] **Step 5: Commit** `feat(web): drag milestones, statuses and task types by their handle`.
 
 ### Task 8: End to end flow, spec amendments, plan hygiene
 
@@ -245,8 +245,8 @@ Docs: amendments listed in spec 4.6.
 - Create: `web/e2e/dnd.spec.ts`
 - Modify: `docs/superpowers/specs/2026-10-24-fuda-design.md` (sections 4.4 rank sentence, 4.9, 4.11 if the README file is worth a word, 4.13, 5), `docs/superpowers/specs/2026-10-24-fuda-web-design.md` (4.3, 4.5, 4.6 pointers), `README.md` (key table: add a line "Drag a row to reorder or regroup"), `AGENTS.md` status, this plan's checkboxes.
 
-- [ ] **Step 1: Write the e2e test** `dnd.spec.ts`: `openProject`; pick the last row of group `P1` (as `triage.spec.ts` does) and the first row of `P0`; `source.hover()`, `page.mouse.down()`, move in 10 steps to 4 px above the target's vertical center (`boundingBox()`), `page.mouse.up()`; expect the dragged id to be the first `option` inside group `P0`, its priority chip to read `P0`, and `aria-selected="true"`. Reload and expect the same order (the server persisted it).
-- [ ] **Step 2: Run** `make web-e2e`; expect the new test to pass with the others (4 + 1).
-- [ ] **Step 3: Amend the documents** as spec 4.6 lists: main design section 5 (`3. Polish: drag and drop, Markdown export (backup command and launchd templates shipped in slice 1; webhook delivery moved to slice 4)`), 4.13 (one sentence: delivery deferred, table written today), 4.9 and web design 4.3/4.5/4.6 (one-line pointer to the polish spec), README key table, `AGENTS.md` "Status" paragraph (slice 3 merged; next is slice 4: offline write queue, webhook delivery, agent launching).
-- [ ] **Step 4: Run** `make ci`; quote the result.
-- [ ] **Step 5: Commit** `docs: close slice 3 and point the designs at the polish spec`.
+- [x] **Step 1: Write the e2e test** `dnd.spec.ts`: `openProject`; pick the last row of group `P1` (as `triage.spec.ts` does) and the first row of `P0`; `source.hover()`, `page.mouse.down()`, move in 10 steps to 4 px above the target's vertical center (`boundingBox()`), `page.mouse.up()`; expect the dragged id to be the first `option` inside group `P0`, its priority chip to read `P0`, and `aria-selected="true"`. Reload and expect the same order (the server persisted it).
+- [x] **Step 2: Run** `make web-e2e`; expect the new test to pass with the others (4 + 1).
+- [x] **Step 3: Amend the documents** as spec 4.6 lists: main design section 5 (`3. Polish: drag and drop, Markdown export (backup command and launchd templates shipped in slice 1; webhook delivery moved to slice 4)`), 4.13 (one sentence: delivery deferred, table written today), 4.9 and web design 4.3/4.5/4.6 (one-line pointer to the polish spec), README key table, `AGENTS.md` "Status" paragraph (slice 3 merged; next is slice 4: offline write queue, webhook delivery, agent launching).
+- [x] **Step 4: Run** `make ci`; quote the result.
+- [x] **Step 5: Commit** `docs: close slice 3 and point the designs at the polish spec`.

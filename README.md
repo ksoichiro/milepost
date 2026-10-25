@@ -60,6 +60,7 @@ the browser or "Add to Home Screen" on a phone.
 | `h` | Show or hide finished tasks |
 | `/` | Focus the filter |
 | `y` / `Shift+Y` | Copy the task ID / launch text |
+| Drag a row | Reorder, or drop into another group to change its priority, status, or milestone |
 
 ## For AI agents
 
@@ -73,6 +74,8 @@ for the instruction block to paste into other repositories. See
 - [Slice 1 plan](docs/superpowers/plans/2026-10-24-fuda-core.md)
 - [Web UI design](docs/superpowers/specs/2026-10-24-fuda-web-design.md)
 - [Slice 2 plan](docs/superpowers/plans/2026-10-24-fuda-web.md)
+- [Polish design](docs/superpowers/specs/2026-10-25-fuda-polish-design.md)
+- [Slice 3 plan](docs/superpowers/plans/2026-10-25-fuda-polish.md)
 
 ## License
 

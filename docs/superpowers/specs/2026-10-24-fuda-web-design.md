@@ -166,6 +166,7 @@ wide ordering from the main design. Moving a task up or down moves it
 relative to its neighbor in the current group (the UI sends
 `before`/`after` with the neighbor's display ID), so manual order is
 meaningful inside any grouping.
+Drag and drop is specified in [the polish design](2026-10-25-fuda-polish-design.md).
 
 **Row.** Fixed-height single line, left to right:
 
@@ -256,6 +257,8 @@ only user; the template is editable in Preferences).
 
 ### 4.5 Milestones
 
+Drag and drop is specified in [the polish design](2026-10-25-fuda-polish-design.md).
+
 Ordered list of the project's milestones with a move handle (up/down
 buttons in this slice, calling the existing milestone move endpoint; the
 handle is visual only), name and description
@@ -272,7 +275,8 @@ Three sections, all edited in place:
 - **Project**: name, description, prefix. Changing the prefix shows the
   warning from the main design (existing IDs change) and requires
   confirmation.
-- **Statuses**: ordered list with name, fixed category label, default
+- **Statuses** (drag and drop is specified in
+  [the polish design](2026-10-25-fuda-polish-design.md)): ordered list with name, fixed category label, default
   marker, move up/down (through the new move endpoints in 4.16), and
   delete. Deleting a status in use opens an
   inline picker for `replace_with`; deleting the last `done` or
