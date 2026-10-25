@@ -7,8 +7,11 @@ const original = window.matchMedia;
 const listeners = new Set<{ query: string; list: MediaQueryList; fn: Listener }>();
 let currentWidth = 1280;
 
-// Only the width queries the app uses: (max-width: Npx) and (min-width: Npx).
+// Only the queries the app uses: (max-width: Npx), (min-width: Npx) and
+// (pointer: fine|coarse). A tablet-sized or wider viewport stands for a mouse.
 function matches(query: string, width: number): boolean {
+  if (/\(pointer:\s*fine\)/.test(query)) return width >= 768;
+  if (/\(pointer:\s*coarse\)/.test(query)) return width < 768;
   const max = /\(max-width:\s*(\d+)px\)/.exec(query);
   if (max) return width <= Number(max[1]);
   const min = /\(min-width:\s*(\d+)px\)/.exec(query);

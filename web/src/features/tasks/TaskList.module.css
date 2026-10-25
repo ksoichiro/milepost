@@ -71,3 +71,22 @@
     opacity: 1;
   }
 }
+
+.header[data-drop-over] {
+  background: color-mix(in srgb, var(--accent) 18%, var(--bg));
+}
+
+/* Follows the pointer; one line styled like a row. */
+.overlay {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: var(--bg-raised);
+  color: var(--fg);
+  font-size: 13px;
+  white-space: nowrap;
+}

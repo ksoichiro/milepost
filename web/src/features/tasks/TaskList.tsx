@@ -1,8 +1,28 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import {
+  DndContext,
+  DragOverlay,
+  pointerWithin,
+  useDraggable,
+  useDroppable,
+  type DragEndEvent,
+  type DragOverEvent,
+} from "@dnd-kit/core";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+} from "react";
 import type { Task } from "../../api/types";
+import { useDragSensors, useKeyGuard } from "../../components/dnd/reorder";
+import { sideOfPointer } from "../../components/dnd/side";
+import { finePointer } from "../../lib/pointer";
+import { planDrop, type DropRequest, type DropTarget, type Side } from "./dropPlan";
 import type { PopoverField, PopoverLookups } from "./FieldPopover";
 import { GroupHeader } from "./GroupHeader";
-import { flatten, type Group } from "./grouping";
+import { flatten, isFinished, type Group } from "./grouping";
 import styles from "./TaskList.module.css";
 import { NewTaskRow } from "./NewTaskRow";
 import { TaskRow, type RowEdit } from "./TaskRow";
@@ -24,7 +44,71 @@ type Props = {
   onAdd(group: Group): void;
   onCreate(group: Group, title: string): Promise<void>;
   onCancelCreate(): void;
+  // Optional so that a list without drag handling still type-checks.
+  onDragStart?(id: string): void;
+  onDrop?(request: Exclude<DropRequest, null>): void;
 };
+
+// Droppable and draggable ids carry their kind so that a row and a header
+// can never collide.
+const ROW = "row:";
+const GROUP = "group:";
+
+type Over = { overId: string; side: Side } | null;
+
+// useDraggable and useDroppable only work under a DndContext, so a coarse
+// pointer renders TaskRow directly and never reaches this wrapper.
+function DraggableTaskRow({
+  droppable,
+  ...rest
+}: Omit<ComponentProps<typeof TaskRow>, "dragHandle" | "dragging"> & { droppable: boolean }) {
+  const id = ROW + rest.task.id;
+  const drag = useDraggable({ id });
+  const drop = useDroppable({ id, disabled: !droppable });
+  const { setNodeRef: setDragRef } = drag;
+  const { setNodeRef: setDropRef } = drop;
+  // Stable, so that droppables are not unobserved and re-observed on every
+  // re-render while dragging.
+  const ref = useCallback(
+    (el: HTMLElement | null) => {
+      setDragRef(el);
+      setDropRef(el);
+    },
+    [setDragRef, setDropRef],
+  );
+  return (
+    <TaskRow
+      {...rest}
+      dragHandle={{
+        ref,
+        listeners: drag.listeners,
+      }}
+      dragging={drag.isDragging}
+    />
+  );
+}
+
+function DroppableGroupHeader({
+  group,
+  onAdd,
+  over,
+}: {
+  group: Group;
+  onAdd(group: Group): void;
+  over: boolean;
+}) {
+  const drop = useDroppable({ id: GROUP + group.key });
+  return <GroupHeader group={group} onAdd={onAdd} over={over} dropRef={drop.setNodeRef} />;
+}
+
+function Overlay({ task }: { task: Task }) {
+  return (
+    <div className={styles.overlay}>
+      <span>{task.display_id}</span>
+      <span>{task.title}</span>
+    </div>
+  );
+}
 
 export function TaskList({
   prefix,
@@ -42,7 +126,20 @@ export function TaskList({
   onAdd,
   onCreate,
   onCancelCreate,
+  onDragStart,
+  onDrop,
 }: Props) {
+  const fine = finePointer();
+  const sensors = useDragSensors();
+  // Task.id of the dragged row, and the row or header under the pointer.
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [over, setOver] = useState<Over>(null);
+  const activeTask = tasks.find((task) => task.id === activeId);
+  // A drop on the dragged row or on its own group header changes nothing, so
+  // neither shows drop feedback.
+  const activeGroup = groups.find((group) => group.tasks.some((task) => task.id === activeId));
+  useKeyGuard(activeId !== null);
+
   // One row is reachable with Tab (roving focus): the selected one, or the
   // first when nothing is selected yet.
   const visible = flatten(groups);
@@ -77,7 +174,7 @@ export function TaskList({
     list.querySelector<HTMLElement>(`[data-task-id="${id}"]`)?.focus({ preventScroll: true });
   }, [order]);
 
-  return (
+  const list = (
     <div
       ref={listRef}
       onFocus={(event) => {
@@ -101,7 +198,15 @@ export function TaskList({
     >
       {groups.map((group) => (
         <div key={group.key} role="group" aria-label={group.label} className={styles.group}>
-          <GroupHeader group={group} onAdd={onAdd} />
+          {fine ? (
+            <DroppableGroupHeader
+              group={group}
+              onAdd={onAdd}
+              over={over?.overId === GROUP + group.key && group !== activeGroup}
+            />
+          ) : (
+            <GroupHeader group={group} onAdd={onAdd} />
+          )}
           {creatingIn === group.key && (
             <NewTaskRow
               group={group}
@@ -109,24 +214,94 @@ export function TaskList({
               onCancel={onCancelCreate}
             />
           )}
-          {group.tasks.map((task) => (
-            <TaskRow
-              key={task.id}
-              task={task}
-              selected={task.id === selectedId}
-              focusable={task.id === focusId}
-              editing={editing?.id === task.id ? editing.field : null}
-              lookups={lookups}
-              onSelect={onSelect}
-              onOpen={onOpen}
-              onEdit={onEdit}
-              onPick={onPick}
-              onRename={onRename}
-            />
-          ))}
+          {group.tasks.map((task) => {
+            const rowProps = {
+              task,
+              selected: task.id === selectedId,
+              focusable: task.id === focusId,
+              editing: editing?.id === task.id ? editing.field : null,
+              lookups,
+              onSelect,
+              onOpen,
+              onEdit,
+              onPick,
+              onRename,
+            };
+            if (!fine) return <TaskRow key={task.id} {...rowProps} />;
+            return (
+              <DraggableTaskRow
+                key={task.id}
+                {...rowProps}
+                // Finished tasks sort below open ones, so a drop across that
+                // boundary has no position and is refused up front.
+                droppable={activeTask === undefined || isFinished(activeTask) === isFinished(task)}
+                dropSide={over?.overId === ROW + task.id && task.id !== activeId ? over.side : null}
+              />
+            );
+          })}
         </div>
       ))}
       {tasks.length === 0 && creatingIn === null && <p className={styles.empty}>No tasks match.</p>}
     </div>
+  );
+
+  if (!fine) return list;
+
+  function trackOver(event: DragOverEvent) {
+    const next: Over = event.over
+      ? { overId: String(event.over.id), side: sideOfPointer(event) ?? over?.side ?? "after" }
+      : null;
+    setOver((prev) => (prev?.overId === next?.overId && prev?.side === next?.side ? prev : next));
+  }
+
+  function finish() {
+    setActiveId(null);
+    setOver(null);
+  }
+
+  function handleDragEnd(event: DragEndEvent) {
+    // A position can be missing when the pointer left before the last
+    // measure; the side from the last dragover is the best remaining guess.
+    const fallback = over?.side ?? "after";
+    finish();
+    if (!event.over) return;
+    const overId = String(event.over.id);
+    const target: DropTarget = overId.startsWith(GROUP)
+      ? { kind: "group", groupKey: overId.slice(GROUP.length) }
+      : { kind: "row", taskId: overId.slice(ROW.length), side: sideOfPointer(event) ?? fallback };
+    const request = planDrop(groups, String(event.active.id).slice(ROW.length), target);
+    if (request) onDrop?.(request);
+  }
+
+  return (
+    <DndContext
+      sensors={sensors}
+      collisionDetection={pointerWithin}
+      onDragStart={(event) => {
+        const id = String(event.active.id).slice(ROW.length);
+        setActiveId(id);
+        onDragStart?.(id);
+      }}
+      // dragover fires only when the target changes, so the side is tracked
+      // on move too: the line must match where handleDragEnd will land.
+      onDragOver={trackOver}
+      onDragMove={trackOver}
+      onDragEnd={handleDragEnd}
+      onDragCancel={finish}
+      // Drag is pointer-only, so dnd-kit's keyboard instructions and live
+      // announcements would describe controls that do not exist.
+      accessibility={{
+        screenReaderInstructions: { draggable: "" },
+        announcements: {
+          onDragStart: () => undefined,
+          onDragOver: () => undefined,
+          onDragEnd: () => undefined,
+          onDragCancel: () => undefined,
+        },
+      }}
+    >
+      {list}
+      <DragOverlay>{activeTask ? <Overlay task={activeTask} /> : null}</DragOverlay>
+    </DndContext>
   );
 }

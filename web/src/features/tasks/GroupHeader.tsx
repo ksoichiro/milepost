@@ -2,11 +2,21 @@ import { Plus } from "lucide-react";
 import type { Group } from "./grouping";
 import styles from "./TaskList.module.css";
 
-type Props = { group: Group; onAdd?: (group: Group) => void };
+type Props = {
+  group: Group;
+  onAdd?: (group: Group) => void;
+  over?: boolean;
+  dropRef?: (el: HTMLElement | null) => void;
+};
 
-export function GroupHeader({ group, onAdd }: Props) {
+export function GroupHeader({ group, onAdd, over, dropRef }: Props) {
   return (
-    <div className={styles.header} data-group={group.key}>
+    <div
+      ref={dropRef}
+      className={styles.header}
+      data-group={group.key}
+      data-drop-over={over || undefined}
+    >
       <span className={styles.label}>{group.label}</span>
       <span className={styles.count}>{group.tasks.length}</span>
       {onAdd && (

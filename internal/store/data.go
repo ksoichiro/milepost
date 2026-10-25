@@ -224,6 +224,11 @@ func validateSnapshot(snap *model.Snapshot) error {
 		if err := claim("project", p.ID); err != nil {
 			return err
 		}
+		// The API refuses such a prefix on create, and the Markdown export
+		// turns it into a directory name.
+		if !model.ValidPrefix(p.Prefix) {
+			return invalid("invalid project prefix %q", p.Prefix)
+		}
 		if prefixes[p.Prefix] {
 			return invalid("duplicate project prefix %s", p.Prefix)
 		}

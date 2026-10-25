@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"maps"
 	"testing"
 	"time"
 
@@ -541,5 +542,141 @@ func TestEventsCarryActor(t *testing.T) {
 	var n int
 	if err := s.DB().QueryRow(`SELECT COUNT(*) FROM events WHERE project_id = ? AND actor = ''`, p.ID).Scan(&n); err != nil || n != 0 {
 		t.Errorf("events without actor = %d, err %v", n, err)
+	}
+}
+
+// eventTypes returns the event types of a task in insertion order.
+func eventTypes(t *testing.T, s *Store, taskID string) []string {
+	t.Helper()
+	rows, err := s.DB().Query(`SELECT type FROM events WHERE task_id = ? ORDER BY id`, taskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var typ string
+		if err := rows.Scan(&typ); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, typ)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestUpdateTaskWithBeforeMovesAndChangesField(t *testing.T) {
+	s := newTestStore(t)
+	seedTasks(t, s, "MOD", 3)
+	got := mustUpdate(t, s, "MOD-3", model.UpdateTaskInput{Priority: ptr("P0"), Before: ptr("MOD-1")})
+	assertOrder(t, taskOrder(t, s, "MOD"), "MOD-3", "MOD-1", "MOD-2")
+	if got.Priority == nil || *got.Priority != "P0" {
+		t.Fatalf("priority = %v, want P0", got.Priority)
+	}
+	types := eventTypes(t, s, got.ID)
+	want := []string{"task.created", "task.updated", "task.moved"}
+	if len(types) != len(want) {
+		t.Fatalf("events = %v, want %v", types, want)
+	}
+	for i := range want {
+		if types[i] != want[i] {
+			t.Fatalf("events = %v, want %v", types, want)
+		}
+	}
+}
+
+func TestUpdateTaskPositionOnlyMoves(t *testing.T) {
+	s := newTestStore(t)
+	seedTasks(t, s, "MOD", 3)
+	before, err := s.GetTask(t.Context(), mustDisplayID(t, "MOD-1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(5 * time.Millisecond)
+	got := mustUpdate(t, s, "MOD-1", model.UpdateTaskInput{Position: ptr("bottom")})
+	assertOrder(t, taskOrder(t, s, "MOD"), "MOD-2", "MOD-3", "MOD-1")
+	if !got.UpdatedAt.After(before.UpdatedAt) {
+		t.Fatalf("updated_at = %v, want after %v", got.UpdatedAt, before.UpdatedAt)
+	}
+	types := eventTypes(t, s, got.ID)
+	if len(types) != 2 || types[0] != "task.created" || types[1] != "task.moved" {
+		t.Fatalf("events = %v, want [task.created task.moved]", types)
+	}
+}
+
+func TestUpdateTaskMoveValidation(t *testing.T) {
+	s := newTestStore(t)
+	seedTasks(t, s, "MOD", 3)
+	seedTasks(t, s, "OTH", 1)
+	tests := []struct {
+		name string
+		in   model.UpdateTaskInput
+	}{
+		{"two anchors", model.UpdateTaskInput{After: ptr("MOD-1"), Before: ptr("MOD-2")}},
+		{"before self", model.UpdateTaskInput{Before: ptr("MOD-3")}},
+		{"bad position", model.UpdateTaskInput{Position: ptr("middle")}},
+		{"anchor in another project", model.UpdateTaskInput{After: ptr("OTH-1")}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := s.UpdateTask(t.Context(), "tester", mustDisplayID(t, "MOD-3"), tt.in)
+			if !errors.Is(err, ErrInvalid) {
+				t.Fatalf("err = %v, want ErrInvalid", err)
+			}
+		})
+	}
+}
+
+func TestUpdateTaskInvalidFieldLeavesRankUnchanged(t *testing.T) {
+	s := newTestStore(t)
+	seedTasks(t, s, "MOD", 3)
+	ranks := taskRanks(t, s, "MOD")
+	_, err := s.UpdateTask(t.Context(), "tester", mustDisplayID(t, "MOD-3"),
+		model.UpdateTaskInput{Status: ptr("Nope"), Before: ptr("MOD-1")})
+	if !errors.Is(err, ErrInvalid) {
+		t.Fatalf("err = %v, want ErrInvalid", err)
+	}
+	if got := taskRanks(t, s, "MOD"); !maps.Equal(got, ranks) {
+		t.Fatalf("ranks = %v, want %v", got, ranks)
+	}
+}
+
+func TestUpdateTaskConflictWithMoveLeavesRank(t *testing.T) {
+	s := newTestStore(t)
+	seedTasks(t, s, "MOD", 3)
+	ranks := taskRanks(t, s, "MOD")
+	stale := time.Now().Add(-time.Hour)
+	_, err := s.UpdateTask(t.Context(), "tester", mustDisplayID(t, "MOD-3"),
+		model.UpdateTaskInput{Position: ptr("top"), ExpectedUpdatedAt: &stale})
+	if !errors.Is(err, ErrConflict) {
+		t.Fatalf("err = %v, want ErrConflict", err)
+	}
+	if got := taskRanks(t, s, "MOD"); !maps.Equal(got, ranks) {
+		t.Fatalf("ranks = %v, want %v", got, ranks)
+	}
+}
+
+// The anchor is resolved after the field UPDATE, so a bad anchor has to roll
+// that UPDATE back too.
+func TestUpdateTaskBadAnchorRollsBackField(t *testing.T) {
+	s := newTestStore(t)
+	seedTasks(t, s, "MOD", 3)
+	ranks := taskRanks(t, s, "MOD")
+	_, err := s.UpdateTask(t.Context(), "tester", mustDisplayID(t, "MOD-3"),
+		model.UpdateTaskInput{Priority: ptr("P0"), After: ptr("MOD-99")})
+	if !errors.Is(err, ErrInvalid) {
+		t.Fatalf("err = %v, want ErrInvalid", err)
+	}
+	got, err := s.GetTask(t.Context(), mustDisplayID(t, "MOD-3"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Priority != nil {
+		t.Fatalf("priority = %v, want nil", *got.Priority)
+	}
+	if after := taskRanks(t, s, "MOD"); !maps.Equal(after, ranks) {
+		t.Fatalf("ranks = %v, want %v", after, ranks)
 	}
 }

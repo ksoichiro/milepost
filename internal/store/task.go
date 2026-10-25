@@ -405,6 +405,15 @@ func (s *Store) UpdateTask(ctx context.Context, actor string, id model.DisplayID
 	if err != nil {
 		return nil, err
 	}
+	// A move is validated up front like MoveTask does. It runs after the field
+	// changes inside the same transaction, so a drop across groups is atomic.
+	hasMove := in.After != nil || in.Before != nil || in.Position != nil
+	var target moveTarget
+	if hasMove {
+		if target, err = parseMove(model.MoveInput{After: in.After, Before: in.Before, Position: in.Position}); err != nil {
+			return nil, err
+		}
+	}
 	var out *model.Task
 	err = s.withTx(ctx, func(tx *sql.Tx) error {
 		cur, err := taskByDisplayID(tx, id)
@@ -488,35 +497,42 @@ func (s *Store) UpdateTask(ctx context.Context, actor string, id model.DisplayID
 		if bodyChanged {
 			changes = append(changes, fieldChange{"body", nil, nil})
 		}
-		if len(changes) == 0 {
+		if len(changes) == 0 && !hasMove {
 			out = cur
 			return nil
 		}
 
-		now := nowString()
-		var completedAt any
-		switch {
-		case completed && cur.CompletedAt != nil:
-			completedAt = formatTime(*cur.CompletedAt)
-		case completed:
-			completedAt = now
-		}
-		if _, err := tx.Exec(
-			`UPDATE tasks SET title = ?, body = ?, type_id = ?, status_id = ?, priority = ?, parent_id = ?,
-			                  milestone_id = ?, completed_at = ?, updated_at = ? WHERE id = ?`,
-			title, body, typeID, statusID, priority, parentID, milestoneID, completedAt, now, cur.ID); err != nil {
-			return fmt.Errorf("update task: %w", err)
-		}
-		fields := make([]string, 0, len(changes))
-		for _, c := range changes {
-			if err := appendActivity(tx, cur.ID, actor, c.field, c.old, c.new); err != nil {
+		if len(changes) > 0 {
+			now := nowString()
+			var completedAt any
+			switch {
+			case completed && cur.CompletedAt != nil:
+				completedAt = formatTime(*cur.CompletedAt)
+			case completed:
+				completedAt = now
+			}
+			if _, err := tx.Exec(
+				`UPDATE tasks SET title = ?, body = ?, type_id = ?, status_id = ?, priority = ?, parent_id = ?,
+				                  milestone_id = ?, completed_at = ?, updated_at = ? WHERE id = ?`,
+				title, body, typeID, statusID, priority, parentID, milestoneID, completedAt, now, cur.ID); err != nil {
+				return fmt.Errorf("update task: %w", err)
+			}
+			fields := make([]string, 0, len(changes))
+			for _, c := range changes {
+				if err := appendActivity(tx, cur.ID, actor, c.field, c.old, c.new); err != nil {
+					return err
+				}
+				fields = append(fields, c.field)
+			}
+			if err := appendEvent(tx, actor, "task.updated", cur.ProjectID, &cur.ID,
+				map[string]any{"display_id": cur.DisplayID, "fields": fields}); err != nil {
 				return err
 			}
-			fields = append(fields, c.field)
 		}
-		if err := appendEvent(tx, actor, "task.updated", cur.ProjectID, &cur.ID,
-			map[string]any{"display_id": cur.DisplayID, "fields": fields}); err != nil {
-			return err
+		if hasMove {
+			if err := applyTaskMove(tx, actor, cur, target); err != nil {
+				return err
+			}
 		}
 		if err := upsertFTS(tx, cur.ID); err != nil {
 			return err

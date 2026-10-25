@@ -1,8 +1,11 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
-import { writes } from "../../test/handlers";
+// Installs the @dnd-kit/core mock, so it comes before anything that imports it.
+import { mockDndKit } from "../../test/dnd";
+import { statuses, writes } from "../../test/handlers";
 import { renderApp } from "../../test/render";
+import { mockViewport } from "../../test/viewport";
 
 async function rowOf(name: string): Promise<HTMLElement> {
   const list = await screen.findByRole("list", { name: "Statuses" });
@@ -84,4 +87,45 @@ test("addStatusPostsNameAndCategory", async () => {
     }),
   );
   expect(await screen.findByDisplayValue("Review")).toBeInTheDocument();
+});
+
+function idOfStatus(name: string): string {
+  const found = statuses.find((status) => status.name === name);
+  if (!found) throw new Error(`no status ${name}`);
+  return found.id;
+}
+
+test("dragDropSendsAfter", async () => {
+  mockViewport(1280);
+  const dnd = mockDndKit();
+  renderApp("/p/MOD/settings");
+
+  const row = await rowOf("Done");
+  expect(row.querySelector('[data-drag-handle="true"]')).not.toBeNull();
+
+  dnd.start(idOfStatus("Done"));
+  // The pointer went down at y=20 and moved to y=80, below the center.
+  dnd.end(idOfStatus("Done"), idOfStatus("Todo"), {
+    clientY: 20,
+    deltaY: 60,
+    over: { top: 0, height: 100 },
+  });
+
+  await waitFor(() =>
+    expect(writes).toContainEqual({
+      method: "POST",
+      id: idOfStatus("Done"),
+      body: { after: idOfStatus("Todo") },
+    }),
+  );
+});
+
+test("coarsePointerKeepsButtonsOnly", async () => {
+  mockViewport(390);
+  renderApp("/p/MOD/settings");
+
+  const row = await rowOf("Todo");
+  expect(document.querySelector("[data-drag-handle]")).toBeNull();
+  expect(within(row).getByRole("button", { name: "Move up" })).toBeInTheDocument();
+  expect(within(row).getByRole("button", { name: "Move down" })).toBeInTheDocument();
 });

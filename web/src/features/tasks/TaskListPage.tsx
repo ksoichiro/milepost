@@ -14,6 +14,7 @@ import { useShortcuts } from "../../lib/useShortcuts";
 import type { PopoverField } from "./FieldPopover";
 import { flatten, groupTasks, type Group } from "./grouping";
 import type { TaskListSearch } from "./search";
+import type { DropRequest } from "./dropPlan";
 import { useSelection } from "./selection";
 import { takeCreateRequest, useCreateRequested } from "./createRequest";
 import { NewTaskSheet } from "./NewTaskSheet";
@@ -174,6 +175,12 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
     } else if (direction === "bottom" && next) {
       moveTask.mutate({ id: current.display_id, move: { position: "bottom" } });
     }
+  }
+
+  function onDrop(request: Exclude<DropRequest, null>) {
+    if (!isOnline()) return;
+    if (request.kind === "move") moveTask.mutate({ id: request.id, move: request.move });
+    else updateTask.mutate({ id: request.id, patch: request.patch });
   }
 
   function open(id: string | null) {
@@ -343,6 +350,8 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
         onAdd={startCreate}
         onCreate={createIn}
         onCancelCreate={() => setCreating(null)}
+        onDragStart={(id) => selection.select(id)}
+        onDrop={onDrop}
       />
     );
   } else if (tasksQuery.isError) {

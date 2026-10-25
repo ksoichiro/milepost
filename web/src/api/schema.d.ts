@@ -937,6 +937,8 @@ export interface components {
              * @example https://example.com/schemas/UpdateTaskInput.json
              */
             readonly $schema?: string;
+            after?: string;
+            before?: string;
             body?: string;
             clear_body?: boolean;
             clear_milestone?: boolean;
@@ -946,6 +948,7 @@ export interface components {
             expected_updated_at?: string;
             milestone?: string;
             parent?: string;
+            position?: string;
             priority?: string;
             status?: string;
             title?: string;

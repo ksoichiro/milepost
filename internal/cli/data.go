@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"github.com/spf13/cobra"
 
+	"github.com/ksoichiro/fuda/internal/export/markdown"
 	"github.com/ksoichiro/fuda/internal/model"
 )
 
@@ -18,17 +20,30 @@ func newDataCmd(a *app) *cobra.Command {
 
 func newDataExportCmd(a *app) *cobra.Command {
 	var format, out string
+	var projects []string
 	cmd := &cobra.Command{
 		Use:   "export --out PATH",
-		Short: "Export all data as a JSON snapshot ('-' for stdout)",
+		Short: "Export all data as a JSON snapshot or a Markdown tree",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if format != "json" {
-				return fmt.Errorf("unsupported format %q: only json is supported, Markdown export is not yet supported", format)
+			switch format {
+			case "json":
+				if len(projects) > 0 {
+					return fmt.Errorf("--project is only valid with --format markdown")
+				}
+			case "markdown":
+				if out == "-" {
+					return fmt.Errorf("--format markdown writes files, so --out must be a directory, not '-'")
+				}
+			default:
+				return fmt.Errorf("unsupported format %q: accepted values are json and markdown", format)
 			}
 			snap, err := a.client.Export(ctx(cmd))
 			if err != nil {
 				return err
+			}
+			if format == "markdown" {
+				return writeMarkdownExport(cmd, a, snap, projects, out)
 			}
 			if out == "-" {
 				return printJSON(cmd.OutOrStdout(), snap)
@@ -52,10 +67,35 @@ func newDataExportCmd(a *app) *cobra.Command {
 		},
 	}
 	f := cmd.Flags()
-	f.StringVar(&format, "format", "json", "export format (json)")
-	f.StringVar(&out, "out", "", "output file ('-' for stdout, required)")
+	f.StringVar(&format, "format", "json", "export format (json or markdown)")
+	f.StringVar(&out, "out", "", "output file for json ('-' for stdout) or directory for markdown (required)")
+	f.StringArrayVar(&projects, "project", nil, "only export this project prefix (markdown only, repeatable)")
 	_ = cmd.MarkFlagRequired("out")
 	return cmd
+}
+
+// writeMarkdownExport overwrites files it renders and never deletes anything
+// else in dir, so a hand-written note next to the export survives a re-run.
+func writeMarkdownExport(cmd *cobra.Command, a *app, snap *model.Snapshot, projects []string, dir string) error {
+	files, err := markdown.Render(snap, projects)
+	if err != nil {
+		return err
+	}
+	for _, f := range files {
+		path := filepath.Join(dir, filepath.FromSlash(f.Path))
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			return err
+		}
+		if err := os.WriteFile(path, f.Content, 0o600); err != nil {
+			return err
+		}
+	}
+	n := markdown.TaskCount(files)
+	if a.json {
+		return printJSON(cmd.OutOrStdout(), map[string]any{"exported": dir, "tasks": n})
+	}
+	_, err = fmt.Fprintf(cmd.OutOrStdout(), "exported %d tasks to %s\n", n, dir)
+	return err
 }
 
 func newDataImportCmd(a *app) *cobra.Command {
