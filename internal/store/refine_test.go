@@ -2,6 +2,7 @@ package store
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/ksoichiro/fuda/internal/model"
@@ -247,5 +248,125 @@ func TestGetTaskIncludesRefinementsNewestFirst(t *testing.T) {
 	d, _ = s.GetTask(t.Context(), id)
 	if len(d.Refinements) != 2 || d.Refinements[0].ID != r2.ID || d.Refinements[1].ID != r1.ID {
 		t.Errorf("refinements = %+v", d.Refinements)
+	}
+}
+
+func succeededRefinement(t *testing.T, s *Store, id model.DisplayID) *model.Refinement {
+	t.Helper()
+	r, _, err := s.StartRefinement(t.Context(), "owner", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SucceedRefinement(t.Context(), r.ID, "Better title", "Better body", "Refine proposal"); err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func TestApplyRefinementReplacesTitleAndBody(t *testing.T) {
+	s := newTestStore(t)
+	id := refineSetup(t, s, "MOD")
+	r := succeededRefinement(t, s, id)
+	got, err := s.ApplyRefinement(t.Context(), "alice", id, r.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Title != "Better title" || strVal(got.Body) != appliedBody("Better body", ptr("some body")) {
+		t.Errorf("task = %q %q", got.Title, strVal(got.Body))
+	}
+	d, err := s.GetTask(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Title != got.Title || strVal(d.Body) != strVal(got.Body) {
+		t.Errorf("stored task = %q %q", d.Title, strVal(d.Body))
+	}
+	if d.Refinements[0].AppliedAt == nil {
+		t.Error("applied_at not set")
+	}
+	acts := d.Activity
+	if len(acts) < 3 {
+		t.Fatalf("activity = %+v", acts)
+	}
+	tail := acts[len(acts)-3:]
+	for i, want := range []string{"title", "body", "refine"} {
+		if tail[i].Field != want || tail[i].Actor != "alice" {
+			t.Errorf("activity[%d] = %+v, want %s by alice", i, tail[i], want)
+		}
+	}
+	if strVal(tail[2].NewValue) != "applied" {
+		t.Errorf("refine row = %+v", tail[2])
+	}
+	if eventCount(t, s, "refinement.applied") != 1 {
+		t.Error("missing refinement.applied event")
+	}
+}
+
+func TestApplyUsesBodyAtApplyTime(t *testing.T) {
+	s := newTestStore(t)
+	id := refineSetup(t, s, "MOD")
+	r := succeededRefinement(t, s, id)
+	if _, err := s.UpdateTask(t.Context(), "owner", id, model.UpdateTaskInput{Body: ptr("edited"), Priority: ptr("P1")}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.ApplyRefinement(t.Context(), "owner", id, r.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := appliedBody("Better body", ptr("edited")); strVal(got.Body) != want || !strings.Contains(want, "edited") {
+		t.Errorf("body = %q, want %q", strVal(got.Body), want)
+	}
+	if got.Priority == nil || *got.Priority != "P1" {
+		t.Errorf("priority = %v, want P1 kept", got.Priority)
+	}
+}
+
+func TestAppliedBodyOmitsEmptyOriginal(t *testing.T) {
+	if got := appliedBody("new", nil); got != "new" {
+		t.Errorf("nil original = %q", got)
+	}
+	if got := appliedBody("new", ptr("")); got != "new" {
+		t.Errorf("empty original = %q", got)
+	}
+	want := "new\n\n<details>\n<summary>Original text</summary>\n\nold\n\n</details>"
+	if got := appliedBody("new", ptr("old")); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestApplyRefinementConflicts(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	for _, title := range []string{"running", "failed", "applied"} {
+		mustTask(t, s, "MOD", model.CreateTaskInput{Title: title})
+	}
+	run, _, _ := s.StartRefinement(t.Context(), "owner", mustDisplayID(t, "MOD-1"))
+	failed, _, _ := s.StartRefinement(t.Context(), "owner", mustDisplayID(t, "MOD-2"))
+	if err := s.FailRefinement(t.Context(), failed.ID, model.RefineErrorOther, "", "c"); err != nil {
+		t.Fatal(err)
+	}
+	done := succeededRefinement(t, s, mustDisplayID(t, "MOD-3"))
+	if _, err := s.ApplyRefinement(t.Context(), "owner", mustDisplayID(t, "MOD-3"), done.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ name, id, rid string }{
+		{"running", "MOD-1", run.ID}, {"failed", "MOD-2", failed.ID}, {"already applied", "MOD-3", done.ID},
+	} {
+		if _, err := s.ApplyRefinement(t.Context(), "owner", mustDisplayID(t, c.id), c.rid); !errors.Is(err, ErrConflict) {
+			t.Errorf("%s: err = %v, want ErrConflict", c.name, err)
+		}
+	}
+}
+
+func TestApplyRefinementWrongTask(t *testing.T) {
+	s := newTestStore(t)
+	id := refineSetup(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "other"})
+	r := succeededRefinement(t, s, id)
+	if _, err := s.ApplyRefinement(t.Context(), "owner", mustDisplayID(t, "MOD-2"), r.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("wrong task err = %v, want ErrNotFound", err)
+	}
+	if _, err := s.ApplyRefinement(t.Context(), "owner", id, "missing"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("missing err = %v, want ErrNotFound", err)
 	}
 }

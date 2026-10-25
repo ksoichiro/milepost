@@ -272,3 +272,54 @@ func (s *Store) ListRunningRefinements(ctx context.Context) ([]model.RunningRefi
 	}
 	return out, nil
 }
+
+// appliedBody builds the task body for an applied proposal. The text being
+// replaced stays in a collapsed block so nothing the owner wrote is lost.
+func appliedBody(proposed string, original *string) string {
+	if original == nil || *original == "" {
+		return proposed
+	}
+	return proposed + "\n\n<details>\n<summary>Original text</summary>\n\n" + *original + "\n\n</details>"
+}
+
+// ApplyRefinement replaces the task's title and body with a succeeded
+// proposal. The body at apply time, not at refine start, is what the details
+// block keeps, so edits made while the run was going are not lost.
+func (s *Store) ApplyRefinement(ctx context.Context, actor string, id model.DisplayID, rid string) (*model.Task, error) {
+	var out *model.Task
+	err := s.withTx(ctx, func(tx *sql.Tx) error {
+		t, err := taskByDisplayID(tx, id)
+		if err != nil {
+			return err
+		}
+		var taskID, state string
+		var propTitle, propBody, applied sql.NullString
+		if err := tx.QueryRow(`SELECT task_id, state, proposed_title, proposed_body, applied_at FROM refinements WHERE id = ?`, rid).
+			Scan(&taskID, &state, &propTitle, &propBody, &applied); err != nil {
+			return notFoundIfNoRows(err, "refinement "+rid)
+		}
+		if taskID != t.ID {
+			return fmt.Errorf("%w: refinement %s on %s", ErrNotFound, rid, id)
+		}
+		if state != string(model.RefinementSucceeded) || applied.Valid {
+			return fmt.Errorf("%w: refinement %s cannot be applied (%s)", ErrConflict, rid, state)
+		}
+		body := appliedBody(propBody.String, t.Body)
+		if out, err = updateTaskTx(tx, actor, id, model.UpdateTaskInput{Title: &propTitle.String, Body: &body}, "", false, moveTarget{}); err != nil {
+			return err
+		}
+		now := nowString()
+		if _, err := tx.Exec(`UPDATE refinements SET applied_at = ?, updated_at = ? WHERE id = ?`, now, now, rid); err != nil {
+			return fmt.Errorf("mark refinement applied: %w", err)
+		}
+		appliedValue := "applied"
+		if err := appendActivity(tx, t.ID, actor, "refine", nil, &appliedValue); err != nil {
+			return err
+		}
+		return refinementEvent(tx, actor, "refinement.applied", t, rid)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
