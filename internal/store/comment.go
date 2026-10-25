@@ -59,6 +59,28 @@ func requireCommentBody(body string) error {
 	return nil
 }
 
+// insertComment inserts a comment, refreshes the search index, and records the
+// comment activity and comment.added event. It returns the new comment ID.
+func insertComment(tx *sql.Tx, t *model.Task, actor, body string) (string, error) {
+	cid, now := ulid.Make().String(), nowString()
+	if _, err := tx.Exec(
+		`INSERT INTO comments (id, task_id, body, actor, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
+		cid, t.ID, body, actor, now, now); err != nil {
+		return "", fmt.Errorf("insert comment: %w", err)
+	}
+	if err := upsertFTS(tx, t.ID); err != nil {
+		return "", err
+	}
+	if err := appendActivity(tx, t.ID, actor, "comment", nil, &cid); err != nil {
+		return "", err
+	}
+	if err := appendEvent(tx, actor, "comment.added", t.ProjectID, &t.ID,
+		map[string]any{"display_id": t.DisplayID, "comment_id": cid}); err != nil {
+		return "", err
+	}
+	return cid, nil
+}
+
 // AddComment appends a comment to a task, records activity and emits comment.added.
 func (s *Store) AddComment(ctx context.Context, actor string, id model.DisplayID, in model.CreateCommentInput) (*model.Comment, error) {
 	if err := requireCommentBody(in.Body); err != nil {
@@ -70,20 +92,8 @@ func (s *Store) AddComment(ctx context.Context, actor string, id model.DisplayID
 		if err != nil {
 			return err
 		}
-		cid, now := ulid.Make().String(), nowString()
-		if _, err := tx.Exec(
-			`INSERT INTO comments (id, task_id, body, actor, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
-			cid, t.ID, in.Body, actor, now, now); err != nil {
-			return fmt.Errorf("insert comment: %w", err)
-		}
-		if err := upsertFTS(tx, t.ID); err != nil {
-			return err
-		}
-		if err := appendActivity(tx, t.ID, actor, "comment", nil, &cid); err != nil {
-			return err
-		}
-		if err := appendEvent(tx, actor, "comment.added", t.ProjectID, &t.ID,
-			map[string]any{"display_id": t.DisplayID, "comment_id": cid}); err != nil {
+		cid, err := insertComment(tx, t, actor, in.Body)
+		if err != nil {
 			return err
 		}
 		out, err = commentByID(tx, cid)

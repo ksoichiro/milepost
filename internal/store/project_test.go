@@ -3,6 +3,9 @@ package store
 import (
 	"database/sql"
 	"errors"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/ksoichiro/fuda/internal/model"
@@ -566,5 +569,80 @@ func TestListProjectSummariesCountsOpenTasks(t *testing.T) {
 	}
 	if got[0].OpenTaskCount != 1 || got[1].OpenTaskCount != 0 {
 		t.Fatalf("open counts = %d, %d, want 1, 0", got[0].OpenTaskCount, got[1].OpenTaskCount)
+	}
+}
+
+func TestProjectRepoPathRoundTrip(t *testing.T) {
+	s := newTestStore(t)
+	dir := t.TempDir()
+	p, err := s.CreateProject(t.Context(), "tester", model.CreateProjectInput{
+		Prefix: "RPR", Name: "repo", RepoPath: ptr(dir), RefineLanguage: ptr("English"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.GetProject(t.Context(), "RPR")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.RepoPath == nil || *got.RepoPath != dir || got.RefineLanguage == nil || *got.RefineLanguage != "English" {
+		t.Fatalf("got repo_path=%v refine_language=%v", got.RepoPath, got.RefineLanguage)
+	}
+	if p.RepoPath == nil || *p.RepoPath != dir {
+		t.Fatalf("create result lost repo_path: %v", p.RepoPath)
+	}
+
+	// An unrelated update keeps both values.
+	if got, err = s.UpdateProject(t.Context(), "tester", "RPR", model.UpdateProjectInput{Name: ptr("renamed")}); err != nil {
+		t.Fatal(err)
+	}
+	if got.RepoPath == nil || got.RefineLanguage == nil {
+		t.Fatal("unrelated update cleared the refine fields")
+	}
+
+	got, err = s.UpdateProject(t.Context(), "tester", "RPR", model.UpdateProjectInput{RepoPath: ptr(""), RefineLanguage: ptr("")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.RepoPath != nil || got.RefineLanguage != nil {
+		t.Fatalf("empty string should clear: repo_path=%v refine_language=%v", got.RepoPath, got.RefineLanguage)
+	}
+
+	// An empty string on create means null as well.
+	p, err = s.CreateProject(t.Context(), "tester", model.CreateProjectInput{Prefix: "RPE", Name: "e", RepoPath: ptr("")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.RepoPath != nil {
+		t.Fatalf("empty repo_path on create = %v, want nil", p.RepoPath)
+	}
+}
+
+func TestProjectRepoPathValidation(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "f")
+	if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cases := map[string]string{
+		"relative":     "repo",
+		"missing":      filepath.Join(t.TempDir(), "nope"),
+		"regular file": file,
+	}
+	for name, path := range cases {
+		t.Run(name, func(t *testing.T) {
+			s := newTestStore(t)
+			_, err := s.CreateProject(t.Context(), "tester", model.CreateProjectInput{Prefix: "RPV", Name: "v", RepoPath: ptr(path)})
+			if !errors.Is(err, ErrInvalid) {
+				t.Fatalf("create: err = %v, want ErrInvalid", err)
+			}
+			mustProject(t, s, "RPW")
+			_, err = s.UpdateProject(t.Context(), "tester", "RPW", model.UpdateProjectInput{RepoPath: ptr(path)})
+			if !errors.Is(err, ErrInvalid) {
+				t.Fatalf("update: err = %v, want ErrInvalid", err)
+			}
+			if err != nil && !strings.Contains(err.Error(), path) {
+				t.Fatalf("error %q does not name the path", err)
+			}
+		})
 	}
 }

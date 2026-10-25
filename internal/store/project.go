@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -15,7 +17,7 @@ import (
 )
 
 const (
-	projectCols = `id, prefix, name, description, next_task_number, archived_at, created_at, updated_at`
+	projectCols = `id, prefix, name, description, next_task_number, archived_at, created_at, updated_at, repo_path, refine_language`
 	typeCols    = `id, project_id, name, rank, is_default, created_at, updated_at`
 	statusCols  = `id, project_id, name, category, rank, is_default, created_at, updated_at`
 )
@@ -57,10 +59,16 @@ type rowScanner interface{ Scan(dest ...any) error }
 
 func scanProject(r rowScanner) (*model.Project, error) {
 	var p model.Project
-	var archived sql.NullString
+	var archived, repoPath, refineLang sql.NullString
 	var created, updated string
-	if err := r.Scan(&p.ID, &p.Prefix, &p.Name, &p.Description, &p.NextTaskNumber, &archived, &created, &updated); err != nil {
+	if err := r.Scan(&p.ID, &p.Prefix, &p.Name, &p.Description, &p.NextTaskNumber, &archived, &created, &updated, &repoPath, &refineLang); err != nil {
 		return nil, err
+	}
+	if repoPath.Valid {
+		p.RepoPath = &repoPath.String
+	}
+	if refineLang.Valid {
+		p.RefineLanguage = &refineLang.String
 	}
 	var err error
 	if archived.Valid {
@@ -118,6 +126,26 @@ func scanStatus(r rowScanner) (*model.Status, error) {
 		return nil, err
 	}
 	return &st, nil
+}
+
+// validateRepoPath requires an absolute path to an existing directory.
+func validateRepoPath(p string) error {
+	if !filepath.IsAbs(p) {
+		return fmt.Errorf("%w: repo_path %q must be an absolute path", ErrInvalid, p)
+	}
+	fi, err := os.Stat(p)
+	if err != nil || !fi.IsDir() {
+		return fmt.Errorf("%w: repo_path %q is not an existing directory", ErrInvalid, p)
+	}
+	return nil
+}
+
+// nullIfEmpty maps nil and "" to SQL NULL.
+func nullIfEmpty(s *string) any {
+	if s == nil || *s == "" {
+		return nil
+	}
+	return *s
 }
 
 // notFoundIfNoRows maps sql.ErrNoRows to ErrNotFound with a description.
@@ -233,13 +261,19 @@ func (s *Store) CreateProject(ctx context.Context, actor string, in model.Create
 	if name == "" {
 		return nil, fmt.Errorf("%w: project name is required", ErrInvalid)
 	}
+	if in.RepoPath != nil && *in.RepoPath != "" {
+		if err := validateRepoPath(*in.RepoPath); err != nil {
+			return nil, err
+		}
+	}
 	var out *model.Project
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
 		now := nowString()
 		id := ulid.Make().String()
 		_, err := tx.Exec(
-			`INSERT INTO projects (id, prefix, name, description, next_task_number, created_at, updated_at)
-			 VALUES (?, ?, ?, ?, 1, ?, ?)`, id, in.Prefix, name, in.Description, now, now)
+			`INSERT INTO projects (id, prefix, name, description, next_task_number, created_at, updated_at, repo_path, refine_language)
+			 VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?)`, id, in.Prefix, name, in.Description, now, now,
+			nullIfEmpty(in.RepoPath), nullIfEmpty(in.RefineLanguage))
 		if err != nil {
 			if isUniqueViolation(err) {
 				return fmt.Errorf("%w: project prefix %s already exists", ErrConflict, in.Prefix)
@@ -384,6 +418,11 @@ func (s *Store) UpdateProject(ctx context.Context, actor, prefix string, in mode
 	if in.Name != nil && strings.TrimSpace(*in.Name) == "" {
 		return nil, fmt.Errorf("%w: project name is required", ErrInvalid)
 	}
+	if in.RepoPath != nil && *in.RepoPath != "" {
+		if err := validateRepoPath(*in.RepoPath); err != nil {
+			return nil, err
+		}
+	}
 	var out *model.Project
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
 		p, err := projectByPrefix(tx, prefix)
@@ -400,6 +439,19 @@ func (s *Store) UpdateProject(ctx context.Context, actor, prefix string, in mode
 		if in.Description != nil {
 			desc = *in.Description
 		}
+		var repoPath, refineLang any
+		if p.RepoPath != nil {
+			repoPath = *p.RepoPath
+		}
+		if p.RefineLanguage != nil {
+			refineLang = *p.RefineLanguage
+		}
+		if in.RepoPath != nil {
+			repoPath = nullIfEmpty(in.RepoPath)
+		}
+		if in.RefineLanguage != nil {
+			refineLang = nullIfEmpty(in.RefineLanguage)
+		}
 		var archived any
 		if p.ArchivedAt != nil {
 			archived = formatTime(*p.ArchivedAt)
@@ -412,8 +464,8 @@ func (s *Store) UpdateProject(ctx context.Context, actor, prefix string, in mode
 				archived = nowString()
 			}
 		}
-		_, err = tx.Exec(`UPDATE projects SET prefix = ?, name = ?, description = ?, archived_at = ?, updated_at = ? WHERE id = ?`,
-			newPrefix, name, desc, archived, nowString(), p.ID)
+		_, err = tx.Exec(`UPDATE projects SET prefix = ?, name = ?, description = ?, archived_at = ?, repo_path = ?, refine_language = ?, updated_at = ? WHERE id = ?`,
+			newPrefix, name, desc, archived, repoPath, refineLang, nowString(), p.ID)
 		if err != nil {
 			if isUniqueViolation(err) {
 				return fmt.Errorf("%w: project prefix %s already exists", ErrConflict, newPrefix)

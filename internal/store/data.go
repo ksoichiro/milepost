@@ -167,7 +167,7 @@ func scanRelation(r rowScanner) (*model.Relation, error) {
 // preserving IDs, numbers, ranks, actors and timestamps, then rebuilds the
 // search index. It returns ErrConflict when any project already exists.
 func (s *Store) Import(ctx context.Context, snap *model.Snapshot) error {
-	if snap == nil || snap.Version != model.SnapshotVersion {
+	if snap == nil || (snap.Version != 1 && snap.Version != model.SnapshotVersion) {
 		return fmt.Errorf("%w: unsupported snapshot version", ErrInvalid)
 	}
 	if err := validateSnapshot(snap); err != nil {
@@ -323,9 +323,9 @@ func validateSnapshot(snap *model.Snapshot) error {
 
 func insertSnapshot(tx *sql.Tx, snap *model.Snapshot) error {
 	for _, p := range snap.Projects {
-		if _, err := tx.Exec(`INSERT INTO projects (`+projectCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		if _, err := tx.Exec(`INSERT INTO projects (`+projectCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			p.ID, p.Prefix, p.Name, p.Description, p.NextTaskNumber, optTime(p.ArchivedAt),
-			formatTime(p.CreatedAt), formatTime(p.UpdatedAt)); err != nil {
+			formatTime(p.CreatedAt), formatTime(p.UpdatedAt), p.RepoPath, p.RefineLanguage); err != nil {
 			return fmt.Errorf("insert project %s: %w", p.Prefix, err)
 		}
 		for _, x := range p.TaskTypes {

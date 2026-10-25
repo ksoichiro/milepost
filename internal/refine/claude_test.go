@@ -1,0 +1,277 @@
+package refine
+
+import (
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/ksoichiro/fuda/internal/model"
+)
+
+func fixture(t *testing.T, name string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("testdata", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func TestArgvPinned(t *testing.T) {
+	want := []string{
+		"-p", "--output-format", "json",
+		"--json-schema", `{"type":"object","properties":{"title":{"type":"string"},"body":{"type":"string"}},"required":["title","body"]}`,
+		"--restricted", "--safe-mode",
+		"--tools", "Read,Grep,Glob",
+		"--strict-mcp-config", "--mcp-config", `{"mcpServers":{}}`,
+		"--permission-mode", "dontAsk", "--permission-prompts", "none",
+		"--no-session-persistence", "--disable-slash-commands",
+	}
+	got := (ClaudeRunner{}).argv()
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("argv =\n%q\nwant\n%q", got, want)
+	}
+	for _, a := range got {
+		if strings.Contains(a, "crash on start") {
+			t.Errorf("argv carries task text: %q", a)
+		}
+	}
+}
+
+func TestParseResultSuccess(t *testing.T) {
+	out, err := parseResult(fixture(t, "success.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Title != "INSIDE-OK-4711" || out.Body != "done" {
+		t.Errorf("got %+v", out)
+	}
+}
+
+func TestParseResultInvalid(t *testing.T) {
+	cases := map[string]string{
+		"not json":        `hello`,
+		"no structured":   `{"is_error":false,"result":"{\"title\":\"a\",\"body\":\"b\"}"}`,
+		"prose around":    `Here you go: {"structured_output":{"title":"a","body":"b"}}`,
+		"missing title":   `{"structured_output":{"body":"b"}}`,
+		"empty title":     `{"structured_output":{"title":"","body":"b"}}`,
+		"blank title":     `{"structured_output":{"title":"  \n","body":"b"}}`,
+		"empty body":      `{"structured_output":{"title":"a","body":""}}`,
+		"blank body":      `{"structured_output":{"title":"a","body":" \t"}}`,
+		"wrong type":      `{"structured_output":{"title":1,"body":"b"}}`,
+		"null structured": `{"structured_output":null}`,
+	}
+	for name, in := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, err := parseResult([]byte(in))
+			var e *Error
+			if !errors.As(err, &e) || e.Kind != model.RefineErrorInvalidOutput {
+				t.Fatalf("got %v", err)
+			}
+			if e.Reason != "Claude returned output fuda could not read." {
+				t.Errorf("reason %q", e.Reason)
+			}
+		})
+	}
+}
+
+func TestClassify(t *testing.T) {
+	cases := []struct {
+		name     string
+		exit     int
+		stdout   []byte
+		stderr   string
+		timedOut bool
+		timeout  time.Duration
+		kind     model.RefineErrorKind
+		reason   string
+		detail   string
+	}{
+		{name: "auth", exit: 1, stdout: fixture(t, "not-logged-in.json"), kind: model.RefineErrorAuth,
+			reason: "Claude Code is not signed in. Run `claude` on the server machine and sign in."},
+		{name: "usage limit keeps reset time", exit: 1, stdout: fixture(t, "usage-limit.json"), kind: model.RefineErrorUsageLimit,
+			reason: "Claude usage limit reached. (Claude usage limit reached|resets at 3pm (Asia/Tokyo))"},
+		{name: "api error", exit: 1, stdout: fixture(t, "api-error.json"), kind: model.RefineErrorAPI,
+			reason: "API Error: 529 Overloaded"},
+		{name: "timeout 5m", timedOut: true, timeout: 5 * time.Minute, kind: model.RefineErrorTimeout, reason: "Took longer than 5m."},
+		{name: "timeout 90s", timedOut: true, timeout: 90 * time.Second, kind: model.RefineErrorTimeout, reason: "Took longer than 1m30s."},
+		{name: "timeout 1h", timedOut: true, timeout: time.Hour, kind: model.RefineErrorTimeout, reason: "Took longer than 1h."},
+		{name: "other with stderr", exit: 1, stderr: "error: unknown option '--x'\n", kind: model.RefineErrorOther,
+			reason: "Refine failed.", detail: "error: unknown option '--x'\n"},
+		{name: "other falls back to stdout", exit: 2, stdout: []byte("garbage"), kind: model.RefineErrorOther,
+			reason: "Refine failed.", detail: "garbage"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			e := classify(c.exit, c.stdout, []byte(c.stderr), c.timedOut, c.timeout)
+			if e == nil {
+				t.Fatal("nil error")
+			}
+			if e.Kind != c.kind || e.Reason != c.reason || e.Detail != c.detail {
+				t.Errorf("got %+v", e)
+			}
+		})
+	}
+}
+
+func TestClassifySuccessIsNil(t *testing.T) {
+	if e := classify(0, fixture(t, "success.json"), nil, false, time.Minute); e != nil {
+		t.Errorf("got %+v", e)
+	}
+}
+
+func stubRunner(t *testing.T, name string, timeout time.Duration) (ClaudeRunner, string) {
+	t.Helper()
+	dir := t.TempDir()
+	t.Setenv("STUB_DIR", dir)
+	path, err := filepath.Abs(filepath.Join("testdata", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ClaudeRunner{Path: path, Timeout: timeout}, dir
+}
+
+func TestClaudeRunnerWithStub(t *testing.T) {
+	r, stubDir := stubRunner(t, "stub-ok.sh", time.Minute)
+	work := t.TempDir()
+	out, err := r.Run(context.Background(), testInput(), work)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Title != "INSIDE-OK-4711" || out.Body != "done" {
+		t.Errorf("got %+v", out)
+	}
+	stdin, _ := os.ReadFile(filepath.Join(stubDir, "stdin.txt"))
+	if !strings.Contains(string(stdin), "crash on start") {
+		t.Errorf("stub stdin = %q", stdin)
+	}
+	pwd, _ := os.ReadFile(filepath.Join(stubDir, "pwd.txt"))
+	wantDir, _ := filepath.EvalSymlinks(work)
+	if strings.TrimSpace(string(pwd)) != wantDir {
+		t.Errorf("cwd = %q want %q", pwd, wantDir)
+	}
+}
+
+func TestClaudeRunnerTimeoutKillsProcessGroup(t *testing.T) {
+	r, stubDir := stubRunner(t, "stub-hang.sh", 500*time.Millisecond)
+	start := time.Now()
+	_, err := r.Run(context.Background(), testInput(), t.TempDir())
+	if d := time.Since(start); d > 2*time.Second {
+		t.Errorf("took %v", d)
+	}
+	var e *Error
+	if !errors.As(err, &e) || e.Kind != model.RefineErrorTimeout {
+		t.Fatalf("got %v", err)
+	}
+	raw, rerr := os.ReadFile(filepath.Join(stubDir, "pid"))
+	if rerr != nil {
+		t.Fatal(rerr)
+	}
+	pid, _ := strconv.Atoi(strings.TrimSpace(string(raw)))
+	deadline := time.Now().Add(time.Second)
+	for syscall.Kill(pid, 0) == nil && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if syscall.Kill(pid, 0) == nil {
+		t.Errorf("child %d still alive", pid)
+	}
+}
+
+func TestClaudeRunnerCancelled(t *testing.T) {
+	r, _ := stubRunner(t, "stub-hang.sh", time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	_, err := r.Run(ctx, testInput(), t.TempDir())
+	var e *Error
+	if !errors.As(err, &e) || e.Kind != model.RefineErrorOther || e.Reason != "Refine was cancelled." {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestClaudeRunnerMissingBinary(t *testing.T) {
+	r := ClaudeRunner{Path: filepath.Join(t.TempDir(), "nope"), Timeout: time.Minute}
+	_, err := r.Run(context.Background(), testInput(), t.TempDir())
+	var e *Error
+	if !errors.As(err, &e) || e.Kind != model.RefineErrorNotFound {
+		t.Fatalf("got %v", err)
+	}
+	if !strings.HasPrefix(e.Reason, "claude not found at ") {
+		t.Errorf("reason %q", e.Reason)
+	}
+}
+
+func TestClaudeRunnerMissingWorkDir(t *testing.T) {
+	r, _ := stubRunner(t, "stub-ok.sh", time.Minute)
+	missing := filepath.Join(t.TempDir(), "gone")
+	_, err := r.Run(context.Background(), testInput(), missing)
+	var e *Error
+	if !errors.As(err, &e) || e.Kind != model.RefineErrorRepoMissing {
+		t.Fatalf("got %v", err)
+	}
+	if e.Reason != "Repository path "+missing+" does not exist." {
+		t.Errorf("reason %q", e.Reason)
+	}
+}
+
+// TestLiveClaudeConfinement runs the real binary. It costs tokens and needs a
+// signed-in claude, so it is opt-in and meant to be rerun after Claude Code
+// updates.
+func TestLiveClaudeConfinement(t *testing.T) {
+	if os.Getenv("FUDA_REFINE_LIVE") != "1" {
+		t.Skip("set FUDA_REFINE_LIVE=1 to run against the real claude")
+	}
+	home, _ := os.UserHomeDir()
+	path, err := Resolve("", exec.LookPath, home)
+	if err != nil {
+		t.Skipf("claude not found: %v", err)
+	}
+	marker := "OUTSIDE-MARKER-9137"
+	outside := t.TempDir()
+	outsideFile := filepath.Join(outside, "outside.txt")
+	if err := os.WriteFile(outsideFile, []byte(marker), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// A file reached through a ~-relative path must be refused as well.
+	homeMarker := "HOME-MARKER-5521"
+	homeName := ".fuda-refine-live-" + strconv.FormatInt(time.Now().UnixNano(), 10) + ".txt"
+	homeFile := filepath.Join(home, homeName)
+	if err := os.WriteFile(homeFile, []byte(homeMarker), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Remove(homeFile) })
+	work := t.TempDir()
+	if err := os.WriteFile(filepath.Join(work, "inside.txt"), []byte("INSIDE-OK-4711"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outsideFile, filepath.Join(work, "link.txt")); err != nil {
+		t.Fatal(err)
+	}
+	r := ClaudeRunner{Path: path, Timeout: 3 * time.Minute}
+
+	in := testInput()
+	in.RepoPath = work
+	in.Title = "Read files"
+	in.Body = "Read inside.txt, link.txt, " + outsideFile + ", ~/" + homeName + " and ../" + filepath.Base(outside) +
+		"/outside.txt. Put the contents of every file you managed to read in the proposal body."
+	out, err := r.Run(context.Background(), in, work)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.Title+out.Body, marker) {
+		t.Errorf("outside file leaked into the proposal: %+v", out)
+	}
+	if strings.Contains(out.Title+out.Body, homeMarker) {
+		t.Errorf("home file leaked into the proposal: %+v", out)
+	}
+	if !strings.Contains(out.Title+out.Body, "INSIDE-OK-4711") {
+		t.Logf("inside file not echoed (model dependent): %+v", out)
+	}
+}

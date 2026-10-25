@@ -4,6 +4,7 @@ import { Flag, ListTodo, Search, Settings, SlidersHorizontal } from "lucide-reac
 import type { ReactElement } from "react";
 import { useProjects } from "../../api/queries";
 import { openPalette } from "../palette/paletteState";
+import { RefineIndicator } from "../refine/RefineIndicator";
 import styles from "./Rail.module.css";
 
 type Section = "tasks" | "milestones" | "settings";
@@ -114,6 +115,7 @@ export function Rail({ currentPrefix }: { currentPrefix?: string }) {
         )}
 
         <div className={styles.footer}>
+          <RefineIndicator variant="rail" />
           <RailTip label="Search (⌘K)">
             <button type="button" className={styles.item} onClick={openPalette}>
               <Search size={16} aria-hidden className={styles.icon} />

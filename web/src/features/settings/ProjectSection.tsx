@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useUpdateProject } from "../../api/mutations";
-import { queryKeys } from "../../api/queries";
+import { queryKeys, useRefineStatus } from "../../api/queries";
 import type { Project } from "../../api/types";
 import { AutosaveInput } from "../../components/AutosaveInput";
 import { forgetProject } from "../../lib/lastVisited";
@@ -17,6 +17,7 @@ export function ProjectSection({ project }: { project: Project }) {
   const update = useUpdateProject(project.prefix);
   // Autosave reports its own failures (see useAutosave).
   const autosave = useUpdateProject(project.prefix, { quiet: true });
+  const refineStatus = useRefineStatus();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [prefixDraft, setPrefixDraft] = useState(project.prefix);
@@ -67,6 +68,29 @@ export function ProjectSection({ project }: { project: Project }) {
           value={project.description}
           multiline
           save={(description) => autosave.mutateAsync({ description }).then(() => {})}
+        />
+      </div>
+      <div className={styles.field}>
+        <span>Local repository path</span>
+        <AutosaveInput
+          className={styles.input}
+          label="Local repository path"
+          value={project.repo_path ?? ""}
+          save={(repo_path) => autosave.mutateAsync({ repo_path }).then(() => {})}
+        />
+      </div>
+      <div className={styles.field}>
+        <span>Refine language</span>
+        <AutosaveInput
+          className={styles.input}
+          label="Refine language"
+          placeholder={
+            refineStatus.data
+              ? `${refineStatus.data.default_language} (default)`
+              : "Default from server config"
+          }
+          value={project.refine_language ?? ""}
+          save={(refine_language) => autosave.mutateAsync({ refine_language }).then(() => {})}
         />
       </div>
       <div className={styles.field}>

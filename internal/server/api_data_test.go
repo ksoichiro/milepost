@@ -56,7 +56,7 @@ func TestImportNonEmptyIs409(t *testing.T) {
 
 func TestImportBadVersionIs422(t *testing.T) {
 	_, c := newTestServer(t)
-	err := c.Import(context.Background(), &model.Snapshot{Version: 2, Projects: []model.ProjectSnapshot{}, Relations: []model.Relation{}})
+	err := c.Import(context.Background(), &model.Snapshot{Version: 3, Projects: []model.ProjectSnapshot{}, Relations: []model.Relation{}})
 	if apiStatus(t, err) != http.StatusUnprocessableEntity {
 		t.Errorf("err = %v", err)
 	}
@@ -108,5 +108,56 @@ func TestImportLargeSnapshotAccepted(t *testing.T) {
 	got, err := dst.ListTasks(ctx, model.ListOptions{Limit: 100})
 	if err != nil || len(got.Items) != 30 {
 		t.Errorf("imported %d tasks, %v; want 30", len(got.Items), err)
+	}
+}
+
+// A version 1 file has no repo_path or refine_language keys on its projects.
+// The request schema must not require them.
+func TestImportVersion1SnapshotWithoutRefineFields(t *testing.T) {
+	ctx := context.Background()
+	_, src := newTestServer(t)
+	setupProject(t, src)
+	snap, err := src.Export(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var raw map[string]any
+	if err := json.Unmarshal(b, &raw); err != nil {
+		t.Fatal(err)
+	}
+	raw["version"] = 1
+	for _, p := range raw["projects"].([]any) {
+		delete(p.(map[string]any), "repo_path")
+		delete(p.(map[string]any), "refine_language")
+	}
+	if b, err = json.Marshal(raw); err != nil {
+		t.Fatal(err)
+	}
+
+	ts, dst := newTestServer(t)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, ts.URL+"/api/v1/data/import", strings.NewReader(string(b)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Fuda-Actor", "tester")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode/100 != 2 {
+		t.Fatalf("status = %d, want 2xx", resp.StatusCode)
+	}
+	ps, err := dst.ListProjects(ctx, true)
+	if err != nil || len(ps) != 1 {
+		t.Fatalf("projects = %+v, %v", ps, err)
+	}
+	if ps[0].RepoPath != nil || ps[0].RefineLanguage != nil {
+		t.Fatalf("repo_path=%v refine_language=%v, want nil", ps[0].RepoPath, ps[0].RefineLanguage)
 	}
 }

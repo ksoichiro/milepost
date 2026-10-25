@@ -1,0 +1,30 @@
+// Package refine turns a rough task into a proposal by running claude -p
+// with a read-only, confined tool set.
+package refine
+
+import (
+	"context"
+
+	"github.com/ksoichiro/fuda/internal/model"
+)
+
+// Input is everything the prompt needs.
+type Input = model.RefineContext
+
+// Output is a proposed title and body.
+type Output struct{ Title, Body string }
+
+// Error is a classified refine failure. Reason is plain words for the failure
+// comment, Detail an optional excerpt (stderr) shown in a code block.
+type Error struct {
+	Kind   model.RefineErrorKind
+	Reason string
+	Detail string
+}
+
+func (e *Error) Error() string { return string(e.Kind) + ": " + e.Reason }
+
+// Runner produces a proposal. The returned error is always an *Error.
+type Runner interface {
+	Run(ctx context.Context, in Input, workDir string) (Output, error)
+}

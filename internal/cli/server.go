@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"syscall"
@@ -15,6 +16,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/ksoichiro/fuda/internal/config"
+	"github.com/ksoichiro/fuda/internal/refine"
 	"github.com/ksoichiro/fuda/internal/server"
 	"github.com/ksoichiro/fuda/internal/store"
 	"github.com/ksoichiro/fuda/internal/webui"
@@ -87,11 +89,18 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	}
 	defer func() { _ = st.Close() }()
 
+	manager := newRefineManager(st, cfg.Refine)
+	defer manager.Close()
+	if err := manager.Recover(sigCtx); err != nil {
+		return fmt.Errorf("recover refinements: %w", err)
+	}
+
 	opts := server.Options{
 		Version:        Version,
 		Token:          cfg.Token,
 		BackupDir:      filepath.Join(cfg.DataDir, "backups"),
 		MCPAllowRemote: cfg.MCPRemote,
+		Refine:         manager,
 		BasePath:       cfg.BasePath,
 		InstanceLabel:  cfg.InstanceLabel,
 	}
@@ -120,6 +129,23 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 		return err
 	}
 	return nil
+}
+
+// newRefineManager builds the refine manager. A missing claude binary is not
+// fatal: the manager reports the reason through the status endpoint instead.
+func newRefineManager(st *store.Store, rc config.Refine) *refine.Manager {
+	home, _ := os.UserHomeDir()
+	path, err := refine.Resolve(rc.ClaudePath, exec.LookPath, home)
+	reason := ""
+	if err != nil {
+		reason = err.Error()
+		path = ""
+		slog.Warn("refine is unavailable", "reason", reason)
+	}
+	return refine.NewManager(st,
+		&refine.ClaudeRunner{Path: path, Timeout: time.Duration(rc.Timeout)},
+		refine.Config{ClaudePath: path, Timeout: time.Duration(rc.Timeout), MaxConcurrent: rc.MaxConcurrent, Language: rc.Language},
+		reason)
 }
 
 func newServerStatusCmd(a *app) *cobra.Command {

@@ -1,0 +1,90 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"net/http"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/fuda/internal/refine"
+)
+
+type refinementOutput struct{ Body *model.Refinement }
+type refineStatusOutput struct{ Body *model.RefineStatus }
+
+type startRefinementInput struct {
+	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
+}
+
+type applyRefinementInput struct {
+	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
+	RID   string `path:"rid" doc:"Refinement ID"`
+}
+
+// errRefineNotConfigured is returned when the server was built without a
+// refine manager (tests and the OpenAPI generator).
+func errRefineNotConfigured() error {
+	return huma.Error503ServiceUnavailable("refine is not configured")
+}
+
+// mapRefineErr maps ErrUnavailable to 503 with its reason, and everything else
+// through mapErr.
+func mapRefineErr(err error) error {
+	if errors.Is(err, refine.ErrUnavailable) {
+		return huma.Error503ServiceUnavailable(err.Error())
+	}
+	return mapErr(err)
+}
+
+func (s *server) registerRefine(api huma.API) {
+	tags := []string{"refine"}
+	huma.Register(api, huma.Operation{OperationID: "start-refinement", Method: http.MethodPost,
+		Path: "/api/v1/tasks/{id}/refinements", Summary: "Start refining a task with claude", Tags: tags,
+		DefaultStatus: http.StatusAccepted},
+		func(ctx context.Context, in *startRefinementInput) (*refinementOutput, error) {
+			if s.refine == nil {
+				return nil, errRefineNotConfigured()
+			}
+			id, err := parseID(in.ID)
+			if err != nil {
+				return nil, err
+			}
+			r, err := s.refine.Start(ctx, actorFrom(in.Actor), id)
+			if err != nil {
+				return nil, mapRefineErr(err)
+			}
+			return &refinementOutput{Body: r}, nil
+		})
+	huma.Register(api, huma.Operation{OperationID: "apply-refinement", Method: http.MethodPost,
+		Path: "/api/v1/tasks/{id}/refinements/{rid}/apply", Summary: "Apply a refine proposal to the task", Tags: tags},
+		func(ctx context.Context, in *applyRefinementInput) (*taskOutput, error) {
+			if s.refine == nil {
+				return nil, errRefineNotConfigured()
+			}
+			id, err := parseID(in.ID)
+			if err != nil {
+				return nil, err
+			}
+			t, err := s.st.ApplyRefinement(ctx, actorFrom(in.Actor), id, in.RID)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &taskOutput{Body: t}, nil
+		})
+	huma.Register(api, huma.Operation{OperationID: "get-refine-status", Method: http.MethodGet,
+		Path: "/api/v1/refine/status", Summary: "Report whether refine is available and what is running", Tags: tags},
+		func(ctx context.Context, _ *struct{}) (*refineStatusOutput, error) {
+			if s.refine == nil {
+				return nil, errRefineNotConfigured()
+			}
+			st, err := s.refine.Status(ctx)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &refineStatusOutput{Body: st}, nil
+		})
+}

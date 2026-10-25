@@ -1,0 +1,325 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"time"
+
+	"github.com/oklog/ulid/v2"
+
+	"github.com/ksoichiro/fuda/internal/model"
+)
+
+const refinementCols = `id, task_id, state, actor, base_title, base_body, proposed_title, proposed_body,
+	error_kind, error_detail, comment_id, started_at, process_started_at, finished_at, applied_at`
+
+func scanRefinement(r rowScanner) (*model.Refinement, error) {
+	var x model.Refinement
+	var baseBody, propTitle, propBody, kind, detail, commentID, processStarted, finished, applied sql.NullString
+	var started string
+	if err := r.Scan(&x.ID, &x.TaskID, &x.State, &x.Actor, &x.BaseTitle, &baseBody, &propTitle, &propBody,
+		&kind, &detail, &commentID, &started, &processStarted, &finished, &applied); err != nil {
+		return nil, err
+	}
+	var err error
+	if x.StartedAt, err = parseTime(started); err != nil {
+		return nil, err
+	}
+	for _, f := range []struct {
+		src sql.NullString
+		dst **time.Time
+	}{{processStarted, &x.ProcessStartedAt}, {finished, &x.FinishedAt}, {applied, &x.AppliedAt}} {
+		if !f.src.Valid {
+			continue
+		}
+		t, err := parseTime(f.src.String)
+		if err != nil {
+			return nil, err
+		}
+		*f.dst = &t
+	}
+	for _, f := range []struct {
+		src sql.NullString
+		dst **string
+	}{{baseBody, &x.BaseBody}, {propTitle, &x.ProposedTitle}, {propBody, &x.ProposedBody},
+		{detail, &x.ErrorDetail}, {commentID, &x.CommentID}} {
+		if f.src.Valid {
+			v := f.src.String
+			*f.dst = &v
+		}
+	}
+	if kind.Valid {
+		k := model.RefineErrorKind(kind.String)
+		x.ErrorKind = &k
+	}
+	return &x, nil
+}
+
+// loadRefinements returns the refinements of a task, newest first.
+func loadRefinements(tx *sql.Tx, taskID string) ([]model.Refinement, error) {
+	rows, err := tx.Query(`SELECT `+refinementCols+` FROM refinements WHERE task_id = ? ORDER BY started_at DESC, id DESC`, taskID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := []model.Refinement{}
+	for rows.Next() {
+		x, err := scanRefinement(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *x)
+	}
+	return out, rows.Err()
+}
+
+func refinementEvent(tx *sql.Tx, actor, typ string, t *model.Task, rid string) error {
+	return appendEvent(tx, actor, typ, t.ProjectID, &t.ID,
+		map[string]any{"display_id": t.DisplayID, "refinement_id": rid})
+}
+
+// StartRefinement records a running refinement for a task and returns what the
+// manager needs to build the prompt. A second start while one is running is
+// ErrConflict.
+func (s *Store) StartRefinement(ctx context.Context, actor string, id model.DisplayID) (*model.Refinement, *model.RefineContext, error) {
+	var r *model.Refinement
+	var rc *model.RefineContext
+	err := s.withTx(ctx, func(tx *sql.Tx) error {
+		t, err := taskByDisplayID(tx, id)
+		if err != nil {
+			return err
+		}
+		var desc string
+		var repoPath, lang sql.NullString
+		if err := tx.QueryRow(`SELECT description, repo_path, refine_language FROM projects WHERE id = ?`, t.ProjectID).
+			Scan(&desc, &repoPath, &lang); err != nil {
+			return err
+		}
+		rid, now := ulid.Make().String(), nowString()
+		if _, err := tx.Exec(
+			`INSERT INTO refinements (id, task_id, state, actor, base_title, base_body, started_at, created_at, updated_at)
+			 VALUES (?, ?, 'running', ?, ?, ?, ?, ?, ?)`,
+			rid, t.ID, actor, t.Title, t.Body, now, now, now); err != nil {
+			if isUniqueViolation(err) {
+				return fmt.Errorf("%w: %s already has a running refinement", ErrConflict, t.DisplayID)
+			}
+			return fmt.Errorf("insert refinement: %w", err)
+		}
+		started := "started"
+		if err := appendActivity(tx, t.ID, actor, "refine", nil, &started); err != nil {
+			return err
+		}
+		if err := refinementEvent(tx, actor, "refinement.started", t, rid); err != nil {
+			return err
+		}
+		if r, err = scanRefinement(tx.QueryRow(`SELECT `+refinementCols+` FROM refinements WHERE id = ?`, rid)); err != nil {
+			return err
+		}
+		var projectName string
+		if err := tx.QueryRow(`SELECT name FROM projects WHERE id = ?`, t.ProjectID).Scan(&projectName); err != nil {
+			return err
+		}
+		rc = &model.RefineContext{
+			RefinementID: rid, DisplayID: t.DisplayID, Title: t.Title, Body: derefStr(t.Body),
+			ProjectName: projectName, ProjectDescription: desc,
+			RepoPath: repoPath.String, Language: lang.String,
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	return r, rc, nil
+}
+
+// MarkRefinementProcessStarted records that the claude process actually began,
+// which ends the "queued" phase.
+func (s *Store) MarkRefinementProcessStarted(ctx context.Context, rid string) error {
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		now := nowString()
+		res, err := tx.Exec(`UPDATE refinements SET process_started_at = ?, updated_at = ? WHERE id = ?`, now, now, rid)
+		if err != nil {
+			return fmt.Errorf("mark refinement started: %w", err)
+		}
+		if n, err := res.RowsAffected(); err != nil {
+			return err
+		} else if n == 0 {
+			return fmt.Errorf("%w: refinement %s", ErrNotFound, rid)
+		}
+		return nil
+	})
+}
+
+// finishRefinement moves a running refinement to its final state and writes the
+// proposal or failure comment. set holds the extra column assignments.
+func finishRefinement(tx *sql.Tx, rid, state, eventType, comment string, set map[string]any) error {
+	var taskID, cur string
+	if err := tx.QueryRow(`SELECT task_id, state FROM refinements WHERE id = ?`, rid).Scan(&taskID, &cur); err != nil {
+		return notFoundIfNoRows(err, "refinement "+rid)
+	}
+	if cur != string(model.RefinementRunning) {
+		return fmt.Errorf("%w: refinement %s is %s", ErrConflict, rid, cur)
+	}
+	t, err := taskByID(tx, taskID)
+	if err != nil {
+		return err
+	}
+	cid, err := insertComment(tx, t, model.RefineActor, comment)
+	if err != nil {
+		return err
+	}
+	now := nowString()
+	if _, err := tx.Exec(
+		`UPDATE refinements SET state = ?, comment_id = ?, finished_at = ?, updated_at = ?,
+		        proposed_title = ?, proposed_body = ?, error_kind = ?, error_detail = ?
+		  WHERE id = ?`,
+		state, cid, now, now, set["proposed_title"], set["proposed_body"], set["error_kind"], set["error_detail"], rid); err != nil {
+		return fmt.Errorf("finish refinement: %w", err)
+	}
+	return refinementEvent(tx, model.RefineActor, eventType, t, rid)
+}
+
+// SucceedRefinement stores the proposal and writes it as a comment. The task
+// itself is not changed until the proposal is applied.
+func (s *Store) SucceedRefinement(ctx context.Context, rid, title, body, comment string) error {
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		return finishRefinement(tx, rid, string(model.RefinementSucceeded), "refinement.succeeded", comment,
+			map[string]any{"proposed_title": title, "proposed_body": body})
+	})
+}
+
+// FailRefinement records why a run failed and writes a failure comment.
+func (s *Store) FailRefinement(ctx context.Context, rid string, kind model.RefineErrorKind, detail, comment string) error {
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		return finishRefinement(tx, rid, string(model.RefinementFailed), "refinement.failed", comment,
+			map[string]any{"error_kind": string(kind), "error_detail": strOrNil(detail)})
+	})
+}
+
+// InterruptRefinements fails every refinement still running, as at server
+// start where the processes died with the previous server. It returns how many
+// rows were interrupted.
+func (s *Store) InterruptRefinements(ctx context.Context, comment string) (int, error) {
+	n := 0
+	err := s.withTx(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.Query(`SELECT id FROM refinements WHERE state = 'running' ORDER BY started_at, id`)
+		if err != nil {
+			return err
+		}
+		var ids []string
+		for rows.Next() {
+			var rid string
+			if err := rows.Scan(&rid); err != nil {
+				_ = rows.Close()
+				return err
+			}
+			ids = append(ids, rid)
+		}
+		if err := rows.Close(); err != nil {
+			return err
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		for _, rid := range ids {
+			if err := finishRefinement(tx, rid, string(model.RefinementFailed), "refinement.failed", comment,
+				map[string]any{"error_kind": string(model.RefineErrorInterrupted)}); err != nil {
+				return err
+			}
+		}
+		n = len(ids)
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return n, nil
+}
+
+// ListRunningRefinements returns the running refinements, oldest first.
+func (s *Store) ListRunningRefinements(ctx context.Context) ([]model.RunningRefinement, error) {
+	out := []model.RunningRefinement{}
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.Query(
+			`SELECT r.id, p.prefix, t.number, t.title, r.process_started_at IS NULL, r.started_at
+			   FROM refinements r
+			   JOIN tasks t ON t.id = r.task_id
+			   JOIN projects p ON p.id = t.project_id
+			  WHERE r.state = 'running'
+			  ORDER BY r.started_at, r.id`)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var x model.RunningRefinement
+			var number int64
+			var started string
+			if err := rows.Scan(&x.RefinementID, &x.ProjectPrefix, &number, &x.Title, &x.Queued, &started); err != nil {
+				return err
+			}
+			x.DisplayID = model.DisplayID{Prefix: x.ProjectPrefix, Number: number}.String()
+			if x.StartedAt, err = parseTime(started); err != nil {
+				return err
+			}
+			out = append(out, x)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// appliedBody builds the task body for an applied proposal. The text being
+// replaced stays in a collapsed block so nothing the owner wrote is lost.
+func appliedBody(proposed string, original *string) string {
+	if original == nil || *original == "" {
+		return proposed
+	}
+	return proposed + "\n\n<details>\n<summary>Original text</summary>\n\n" + *original + "\n\n</details>"
+}
+
+// ApplyRefinement replaces the task's title and body with a succeeded
+// proposal. The body at apply time, not at refine start, is what the details
+// block keeps, so edits made while the run was going are not lost.
+func (s *Store) ApplyRefinement(ctx context.Context, actor string, id model.DisplayID, rid string) (*model.Task, error) {
+	var out *model.Task
+	err := s.withTx(ctx, func(tx *sql.Tx) error {
+		t, err := taskByDisplayID(tx, id)
+		if err != nil {
+			return err
+		}
+		var taskID, state string
+		var propTitle, propBody, applied sql.NullString
+		if err := tx.QueryRow(`SELECT task_id, state, proposed_title, proposed_body, applied_at FROM refinements WHERE id = ?`, rid).
+			Scan(&taskID, &state, &propTitle, &propBody, &applied); err != nil {
+			return notFoundIfNoRows(err, "refinement "+rid)
+		}
+		if taskID != t.ID {
+			return fmt.Errorf("%w: refinement %s on %s", ErrNotFound, rid, id)
+		}
+		if state != string(model.RefinementSucceeded) || applied.Valid {
+			return fmt.Errorf("%w: refinement %s cannot be applied (%s)", ErrConflict, rid, state)
+		}
+		body := appliedBody(propBody.String, t.Body)
+		if out, err = updateTaskTx(tx, actor, id, model.UpdateTaskInput{Title: &propTitle.String, Body: &body}, "", false, moveTarget{}); err != nil {
+			return err
+		}
+		now := nowString()
+		if _, err := tx.Exec(`UPDATE refinements SET applied_at = ?, updated_at = ? WHERE id = ?`, now, now, rid); err != nil {
+			return fmt.Errorf("mark refinement applied: %w", err)
+		}
+		appliedValue := "applied"
+		if err := appendActivity(tx, t.ID, actor, "refine", nil, &appliedValue); err != nil {
+			return err
+		}
+		return refinementEvent(tx, actor, "refinement.applied", t, rid)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}

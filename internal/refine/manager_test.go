@@ -1,0 +1,637 @@
+package refine
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+	"unicode/utf8"
+
+	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/fuda/internal/store"
+)
+
+// call is one Run invocation seen by fakeRunner. The test answers it through
+// reply, or leaves it blocked until the context is cancelled.
+type call struct {
+	in      Input
+	workDir string
+	ctx     context.Context
+	reply   chan result
+}
+
+type result struct {
+	out Output
+	err error
+}
+
+type fakeRunner struct{ calls chan *call }
+
+func newFakeRunner() *fakeRunner { return &fakeRunner{calls: make(chan *call, 16)} }
+
+func (f *fakeRunner) Run(ctx context.Context, in Input, workDir string) (Output, error) {
+	c := &call{in: in, workDir: workDir, ctx: ctx, reply: make(chan result, 1)}
+	f.calls <- c
+	select {
+	case r := <-c.reply:
+		return r.out, r.err
+	case <-ctx.Done():
+		return Output{}, &Error{Kind: model.RefineErrorOther, Reason: "cancelled"}
+	}
+}
+
+func (f *fakeRunner) next(t *testing.T) *call {
+	t.Helper()
+	select {
+	case c := <-f.calls:
+		return c
+	case <-time.After(5 * time.Second):
+		t.Fatal("runner was not called")
+		return nil
+	}
+}
+
+func ptr[T any](v T) *T { return &v }
+
+func newStore(t *testing.T) *store.Store {
+	t.Helper()
+	s, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "fuda.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	return s
+}
+
+func newProject(t *testing.T, s *store.Store, prefix string, in model.CreateProjectInput) {
+	t.Helper()
+	in.Prefix, in.Name = prefix, prefix+" project"
+	if _, err := s.CreateProject(t.Context(), "tester", in); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func newTask(t *testing.T, s *store.Store, prefix string) model.DisplayID {
+	t.Helper()
+	task, err := s.CreateTask(t.Context(), "tester", prefix, model.CreateTaskInput{Title: "rough idea", Body: ptr("body")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := model.ParseDisplayID(task.DisplayID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func newTestManager(t *testing.T, s *store.Store, r Runner, cfg Config) *Manager {
+	t.Helper()
+	if cfg.ClaudePath == "" {
+		cfg.ClaudePath = "/usr/bin/claude"
+	}
+	m := NewManager(s, r, cfg, "")
+	t.Cleanup(m.Close)
+	return m
+}
+
+// waitFor polls until cond holds. Finishing a run happens after the fake
+// returns, so there is no channel to wait on.
+func waitFor(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func refinementState(t *testing.T, s *store.Store, id model.DisplayID) model.RefinementState {
+	t.Helper()
+	d, err := s.GetTask(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Refinements) == 0 {
+		t.Fatalf("%s has no refinement", id)
+	}
+	return d.Refinements[0].State
+}
+
+func waitState(t *testing.T, s *store.Store, id model.DisplayID, want model.RefinementState) {
+	t.Helper()
+	waitFor(t, "state "+string(want), func() bool { return refinementState(t, s, id) == want })
+}
+
+func lastComment(t *testing.T, s *store.Store, id model.DisplayID) *model.Comment {
+	t.Helper()
+	d, err := s.GetTask(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Comments) == 0 {
+		return nil
+	}
+	return &d.Comments[len(d.Comments)-1]
+}
+
+func TestManagerSuccessFlow(t *testing.T) {
+	s := newStore(t)
+	newProject(t, s, "MGR", model.CreateProjectInput{})
+	id := newTask(t, s, "MGR")
+	f := newFakeRunner()
+	m := newTestManager(t, s, f, Config{MaxConcurrent: 1})
+
+	r, err := m.Start(t.Context(), "owner", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.State != model.RefinementRunning {
+		t.Errorf("state = %s, want running", r.State)
+	}
+	c := f.next(t)
+	if c.in.RefinementID != r.ID || c.in.Title != "rough idea" {
+		t.Errorf("input = %+v", c.in)
+	}
+	c.reply <- result{out: Output{Title: "Clear title", Body: "Clear body"}}
+
+	waitState(t, s, id, model.RefinementSucceeded)
+	cm := lastComment(t, s, id)
+	if cm == nil || cm.Actor != model.RefineActor ||
+		cm.Body != "Refine proposal\n\n**Title:** Clear title\n\nClear body" {
+		t.Errorf("comment = %+v", cm)
+	}
+}
+
+func TestManagerFailureFlow(t *testing.T) {
+	s := newStore(t)
+	newProject(t, s, "MGR", model.CreateProjectInput{})
+	id := newTask(t, s, "MGR")
+	f := newFakeRunner()
+	m := newTestManager(t, s, f, Config{MaxConcurrent: 1})
+
+	if _, err := m.Start(t.Context(), "owner", id); err != nil {
+		t.Fatal(err)
+	}
+	f.next(t).reply <- result{err: &Error{Kind: model.RefineErrorUsageLimit, Reason: "Claude usage limit reached."}}
+
+	waitState(t, s, id, model.RefinementFailed)
+	cm := lastComment(t, s, id)
+	if cm == nil || !strings.HasPrefix(cm.Body, "Refine failed: Claude usage limit reached.") {
+		t.Errorf("comment = %+v", cm)
+	}
+}
+
+func TestManagerPlainErrorIsOther(t *testing.T) {
+	s := newStore(t)
+	newProject(t, s, "MGR", model.CreateProjectInput{})
+	id := newTask(t, s, "MGR")
+	f := newFakeRunner()
+	m := newTestManager(t, s, f, Config{MaxConcurrent: 1})
+
+	if _, err := m.Start(t.Context(), "owner", id); err != nil {
+		t.Fatal(err)
+	}
+	f.next(t).reply <- result{err: errors.New("boom")}
+
+	waitState(t, s, id, model.RefinementFailed)
+	d, err := s.GetTask(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := d.Refinements[0]
+	if r.ErrorKind == nil || *r.ErrorKind != model.RefineErrorOther || r.ErrorDetail == nil || *r.ErrorDetail != "boom" {
+		t.Errorf("refinement = %+v", r)
+	}
+	if cm := lastComment(t, s, id); cm == nil || !strings.HasPrefix(cm.Body, "Refine failed: Refine failed.") {
+		t.Errorf("comment = %+v", cm)
+	}
+}
+
+func TestManagerLongDetailIsBounded(t *testing.T) {
+	s := newStore(t)
+	newProject(t, s, "MGR", model.CreateProjectInput{})
+	id := newTask(t, s, "MGR")
+	f := newFakeRunner()
+	m := newTestManager(t, s, f, Config{MaxConcurrent: 1})
+
+	if _, err := m.Start(t.Context(), "owner", id); err != nil {
+		t.Fatal(err)
+	}
+	f.next(t).reply <- result{err: &Error{Kind: model.RefineErrorAPI, Reason: "API error.", Detail: strings.Repeat("あ", 2000)}}
+
+	waitState(t, s, id, model.RefinementFailed)
+	d, err := s.GetTask(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := len(*d.Refinements[0].ErrorDetail); got > maxDetailBytes || got < maxDetailBytes-3 {
+		t.Errorf("stored detail = %d bytes, want about %d", got, maxDetailBytes)
+	}
+}
+
+func TestManagerConcurrencyLimit(t *testing.T) {
+	s := newStore(t)
+	newProject(t, s, "MGR", model.CreateProjectInput{})
+	ids := []model.DisplayID{newTask(t, s, "MGR"), newTask(t, s, "MGR"), newTask(t, s, "MGR")}
+	f := newFakeRunner()
+	m := newTestManager(t, s, f, Config{MaxConcurrent: 2})
+
+	for _, id := range ids {
+		if _, err := m.Start(t.Context(), "owner", id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first, second := f.next(t), f.next(t)
+
+	queued := func() (notQueued, q int) {
+		st, err := m.Status(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range st.Running {
+			if r.Queued {
+				q++
+			} else {
+				notQueued++
+			}
+		}
+		return
+	}
+	if n, q := queued(); n != 2 || q != 1 {
+		t.Fatalf("running = %d not queued, %d queued; want 2 and 1", n, q)
+	}
+	select {
+	case <-f.calls:
+		t.Fatal("third run started past the limit")
+	default:
+	}
+
+	first.reply <- result{out: Output{Title: "t", Body: "b"}}
+	third := f.next(t)
+	second.reply <- result{out: Output{Title: "t", Body: "b"}}
+	third.reply <- result{out: Output{Title: "t", Body: "b"}}
+	waitFor(t, "empty status", func() bool {
+		st, _ := m.Status(t.Context())
+		return len(st.Running) == 0
+	})
+}
+
+func TestManagerUsesTempDirWithoutRepo(t *testing.T) {
+	s := newStore(t)
+	newProject(t, s, "MGR", model.CreateProjectInput{})
+	id := newTask(t, s, "MGR")
+	f := newFakeRunner()
+	m := newTestManager(t, s, f, Config{MaxConcurrent: 1})
+
+	if _, err := m.Start(t.Context(), "owner", id); err != nil {
+		t.Fatal(err)
+	}
+	c := f.next(t)
+	if !strings.HasPrefix(filepath.Base(c.workDir), "fuda-refine-") {
+		t.Errorf("workDir = %s", c.workDir)
+	}
+	if fi, err := os.Stat(c.workDir); err != nil || !fi.IsDir() {
+		t.Errorf("workDir not usable during the run: %v", err)
+	}
+	c.reply <- result{out: Output{Title: "t", Body: "b"}}
+	waitState(t, s, id, model.RefinementSucceeded)
+	waitFor(t, "temp dir removal", func() bool { _, err := os.Stat(c.workDir); return os.IsNotExist(err) })
+}
+
+func TestManagerUsesRepoPath(t *testing.T) {
+	s := newStore(t)
+	repo := t.TempDir()
+	newProject(t, s, "MGR", model.CreateProjectInput{RepoPath: ptr(repo)})
+	id := newTask(t, s, "MGR")
+	f := newFakeRunner()
+	m := newTestManager(t, s, f, Config{MaxConcurrent: 1})
+
+	if _, err := m.Start(t.Context(), "owner", id); err != nil {
+		t.Fatal(err)
+	}
+	c := f.next(t)
+	if c.workDir != repo || c.in.RepoPath != repo {
+		t.Errorf("workDir = %s, in.RepoPath = %s, want %s", c.workDir, c.in.RepoPath, repo)
+	}
+	c.reply <- result{out: Output{Title: "t", Body: "b"}}
+	waitState(t, s, id, model.RefinementSucceeded)
+	if _, err := os.Stat(repo); err != nil {
+		t.Errorf("repo was removed: %v", err)
+	}
+}
+
+func TestManagerDefaultLanguage(t *testing.T) {
+	s := newStore(t)
+	newProject(t, s, "DEF", model.CreateProjectInput{})
+	newProject(t, s, "ENG", model.CreateProjectInput{RefineLanguage: ptr("English")})
+	f := newFakeRunner()
+	m := newTestManager(t, s, f, Config{MaxConcurrent: 1, Language: "Japanese"})
+
+	for prefix, want := range map[string]string{"DEF": "Japanese", "ENG": "English"} {
+		if _, err := m.Start(t.Context(), "owner", newTask(t, s, prefix)); err != nil {
+			t.Fatal(err)
+		}
+		c := f.next(t)
+		if c.in.Language != want {
+			t.Errorf("%s: language = %q, want %q", prefix, c.in.Language, want)
+		}
+		c.reply <- result{out: Output{Title: "t", Body: "b"}}
+		waitFor(t, "run to finish", func() bool {
+			st, _ := m.Status(t.Context())
+			return len(st.Running) == 0
+		})
+	}
+}
+
+func TestManagerUnavailable(t *testing.T) {
+	s := newStore(t)
+	newProject(t, s, "MGR", model.CreateProjectInput{})
+	id := newTask(t, s, "MGR")
+	m := NewManager(s, newFakeRunner(), Config{MaxConcurrent: 1, Language: "Japanese"}, "claude was not found")
+	t.Cleanup(m.Close)
+
+	_, err := m.Start(t.Context(), "owner", id)
+	if !errors.Is(err, ErrUnavailable) || !strings.Contains(err.Error(), "claude was not found") {
+		t.Fatalf("err = %v, want ErrUnavailable with the reason", err)
+	}
+	d, err := s.GetTask(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Refinements) != 0 {
+		t.Errorf("refinements = %d, want 0", len(d.Refinements))
+	}
+	st, err := m.Status(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Available || st.Reason != "claude was not found" || st.DefaultLanguage != "Japanese" || st.Running == nil || len(st.Running) != 0 {
+		t.Errorf("status = %+v", st)
+	}
+}
+
+func TestManagerRepoMissingAtStart(t *testing.T) {
+	s := newStore(t)
+	repo := t.TempDir()
+	newProject(t, s, "MGR", model.CreateProjectInput{RepoPath: ptr(repo)})
+	id := newTask(t, s, "MGR")
+	if err := os.Remove(repo); err != nil {
+		t.Fatal(err)
+	}
+	m := newTestManager(t, s, newFakeRunner(), Config{MaxConcurrent: 1})
+
+	_, err := m.Start(t.Context(), "owner", id)
+	if !errors.Is(err, store.ErrInvalid) || !strings.Contains(err.Error(), repo) {
+		t.Fatalf("err = %v, want ErrInvalid naming %s", err, repo)
+	}
+	d, err := s.GetTask(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Refinements) != 0 {
+		t.Errorf("refinements = %d, want 0", len(d.Refinements))
+	}
+}
+
+func TestManagerRepoMissingAtRun(t *testing.T) {
+	s := newStore(t)
+	repo := t.TempDir()
+	newProject(t, s, "BLK", model.CreateProjectInput{})
+	newProject(t, s, "MGR", model.CreateProjectInput{RepoPath: ptr(repo)})
+	blocker, id := newTask(t, s, "BLK"), newTask(t, s, "MGR")
+	f := newFakeRunner()
+	m := newTestManager(t, s, f, Config{MaxConcurrent: 1})
+
+	if _, err := m.Start(t.Context(), "owner", blocker); err != nil {
+		t.Fatal(err)
+	}
+	held := f.next(t)
+	if _, err := m.Start(t.Context(), "owner", id); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(repo); err != nil {
+		t.Fatal(err)
+	}
+	held.reply <- result{out: Output{Title: "t", Body: "b"}}
+
+	waitState(t, s, id, model.RefinementFailed)
+	d, err := s.GetTask(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if k := d.Refinements[0].ErrorKind; k == nil || *k != model.RefineErrorRepoMissing {
+		t.Errorf("error kind = %v, want repo_missing", k)
+	}
+	select {
+	case <-f.calls:
+		t.Error("runner was called for a missing repo")
+	default:
+	}
+	if cm := lastComment(t, s, id); cm == nil || !strings.HasPrefix(cm.Body, "Refine failed: Repository path "+repo+" does not exist.") {
+		t.Errorf("comment = %+v", cm)
+	}
+}
+
+func TestManagerTaskDeletedMidRun(t *testing.T) {
+	s := newStore(t)
+	newProject(t, s, "MGR", model.CreateProjectInput{})
+	id := newTask(t, s, "MGR")
+	f := newFakeRunner()
+	m := newTestManager(t, s, f, Config{MaxConcurrent: 1})
+
+	if _, err := m.Start(t.Context(), "owner", id); err != nil {
+		t.Fatal(err)
+	}
+	c := f.next(t)
+	if err := s.DeleteTask(t.Context(), "owner", id); err != nil {
+		t.Fatal(err)
+	}
+	c.reply <- result{out: Output{Title: "t", Body: "b"}}
+	m.Close() // waits for the goroutine, so the finish attempt has happened
+
+	if _, err := s.GetTask(t.Context(), id); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("GetTask err = %v, want ErrNotFound", err)
+	}
+	st, err := m.Status(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(st.Running) != 0 {
+		t.Errorf("running = %+v, want none", st.Running)
+	}
+}
+
+func TestManagerRecoverMarksInterrupted(t *testing.T) {
+	s := newStore(t)
+	newProject(t, s, "MGR", model.CreateProjectInput{})
+	id := newTask(t, s, "MGR")
+	if _, _, err := s.StartRefinement(t.Context(), "owner", id); err != nil {
+		t.Fatal(err)
+	}
+	m := newTestManager(t, s, newFakeRunner(), Config{MaxConcurrent: 1})
+
+	if err := m.Recover(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	d, err := s.GetTask(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := d.Refinements[0]
+	if r.State != model.RefinementFailed || r.ErrorKind == nil || *r.ErrorKind != model.RefineErrorInterrupted {
+		t.Errorf("refinement = %+v", r)
+	}
+	if cm := lastComment(t, s, id); cm == nil || cm.Body != "Refine failed: The server restarted while refining." {
+		t.Errorf("comment = %+v", cm)
+	}
+}
+
+func TestManagerCloseCancelsRuns(t *testing.T) {
+	s := newStore(t)
+	newProject(t, s, "MGR", model.CreateProjectInput{})
+	id := newTask(t, s, "MGR")
+	f := newFakeRunner()
+	m := newTestManager(t, s, f, Config{MaxConcurrent: 1})
+
+	if _, err := m.Start(t.Context(), "owner", id); err != nil {
+		t.Fatal(err)
+	}
+	c := f.next(t)
+	done := make(chan struct{})
+	go func() { m.Close(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Close did not return")
+	}
+	if c.ctx.Err() == nil {
+		t.Error("run context was not cancelled")
+	}
+	if got := refinementState(t, s, id); got != model.RefinementFailed {
+		t.Errorf("state = %s, want failed so the row does not stay running", got)
+	}
+	assertInterrupted(t, s, id)
+}
+
+func assertInterrupted(t *testing.T, s *store.Store, id model.DisplayID) {
+	t.Helper()
+	d, err := s.GetTask(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if k := d.Refinements[0].ErrorKind; k == nil || *k != model.RefineErrorInterrupted {
+		t.Errorf("error kind = %v, want interrupted", k)
+	}
+	if cm := lastComment(t, s, id); cm == nil || cm.Body != "Refine failed: The server stopped while refining." {
+		t.Errorf("comment = %+v", cm)
+	}
+}
+
+func TestManagerCloseWhileQueued(t *testing.T) {
+	s := newStore(t)
+	newProject(t, s, "MGR", model.CreateProjectInput{})
+	running, queued := newTask(t, s, "MGR"), newTask(t, s, "MGR")
+	f := newFakeRunner()
+	m := newTestManager(t, s, f, Config{MaxConcurrent: 1})
+
+	if _, err := m.Start(t.Context(), "owner", running); err != nil {
+		t.Fatal(err)
+	}
+	f.next(t)
+	if _, err := m.Start(t.Context(), "owner", queued); err != nil {
+		t.Fatal(err)
+	}
+	m.Close()
+
+	assertInterrupted(t, s, queued)
+	select {
+	case <-f.calls:
+		t.Error("queued run reached the runner")
+	default:
+	}
+}
+
+func TestManagerLongReasonIsBounded(t *testing.T) {
+	s := newStore(t)
+	newProject(t, s, "MGR", model.CreateProjectInput{})
+	id := newTask(t, s, "MGR")
+	f := newFakeRunner()
+	m := newTestManager(t, s, f, Config{MaxConcurrent: 1})
+
+	if _, err := m.Start(t.Context(), "owner", id); err != nil {
+		t.Fatal(err)
+	}
+	f.next(t).reply <- result{err: &Error{Kind: model.RefineErrorAPI, Reason: strings.Repeat("あ", 2000)}}
+
+	waitState(t, s, id, model.RefinementFailed)
+	cm := lastComment(t, s, id)
+	reason := strings.TrimPrefix(cm.Body, "Refine failed: ")
+	if len(reason) > maxReasonBytes || len(reason) < maxReasonBytes-3 || !utf8.ValidString(reason) {
+		t.Errorf("reason is %d bytes (valid=%v)", len(reason), utf8.ValidString(reason))
+	}
+}
+
+func TestManagerFailsRunWhenStoreWriteFails(t *testing.T) {
+	boom := errors.New("disk on fire")
+	cases := []struct {
+		name string
+		hook func(m *Manager)
+	}{
+		{"mark started", func(m *Manager) {
+			m.markStarted = func(context.Context, string) error { return boom }
+		}},
+		{"succeed", func(m *Manager) {
+			m.succeed = func(context.Context, string, string, string, string) error { return boom }
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := newStore(t)
+			newProject(t, s, "MGR", model.CreateProjectInput{})
+			id := newTask(t, s, "MGR")
+			f := newFakeRunner()
+			m := newTestManager(t, s, f, Config{MaxConcurrent: 1})
+			c.hook(m)
+
+			if _, err := m.Start(t.Context(), "owner", id); err != nil {
+				t.Fatal(err)
+			}
+			if c.name == "succeed" {
+				f.next(t).reply <- result{out: Output{Title: "t", Body: "b"}}
+			}
+			waitState(t, s, id, model.RefinementFailed)
+			d, err := s.GetTask(t.Context(), id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := d.Refinements[0]
+			if r.ErrorKind == nil || *r.ErrorKind != model.RefineErrorOther || r.ErrorDetail == nil || *r.ErrorDetail != boom.Error() {
+				t.Errorf("refinement = %+v", r)
+			}
+		})
+	}
+}
+
+func TestManagerStartAfterCloseIsUnavailable(t *testing.T) {
+	s := newStore(t)
+	newProject(t, s, "MGR", model.CreateProjectInput{})
+	id := newTask(t, s, "MGR")
+	m := newTestManager(t, s, newFakeRunner(), Config{MaxConcurrent: 1})
+	m.Close()
+
+	if _, err := m.Start(t.Context(), "owner", id); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("err = %v, want ErrUnavailable", err)
+	}
+	d, err := s.GetTask(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Refinements) != 0 {
+		t.Errorf("Start after Close created %d refinements", len(d.Refinements))
+	}
+}

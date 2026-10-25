@@ -176,6 +176,12 @@
           },
           "prefix": {
             "type": "string"
+          },
+          "refine_language": {
+            "type": "string"
+          },
+          "repo_path": {
+            "type": "string"
           }
         },
         "required": [
@@ -603,6 +609,18 @@
           "prefix": {
             "type": "string"
           },
+          "refine_language": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "repo_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "updated_at": {
             "format": "date-time",
             "type": "string"
@@ -658,6 +676,18 @@
           },
           "prefix": {
             "type": "string"
+          },
+          "refine_language": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "repo_path": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "statuses": {
             "items": {
@@ -741,6 +771,18 @@
           "prefix": {
             "type": "string"
           },
+          "refine_language": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "repo_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "updated_at": {
             "format": "date-time",
             "type": "string"
@@ -756,6 +798,152 @@
           "archived_at",
           "created_at",
           "updated_at"
+        ],
+        "type": "object"
+      },
+      "RefineStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/RefineStatus.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "default_language": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "running": {
+            "items": {
+              "$ref": "#/components/schemas/RunningRefinement"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "available",
+          "default_language",
+          "running"
+        ],
+        "type": "object"
+      },
+      "Refinement": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/Refinement.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "applied_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "base_body": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "base_title": {
+            "type": "string"
+          },
+          "comment_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error_detail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error_kind": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "finished_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "process_started_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "proposed_body": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "proposed_title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "task_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "task_id",
+          "state",
+          "actor",
+          "base_title",
+          "base_body",
+          "proposed_title",
+          "proposed_body",
+          "error_kind",
+          "error_detail",
+          "comment_id",
+          "started_at",
+          "process_started_at",
+          "finished_at",
+          "applied_at"
         ],
         "type": "object"
       },
@@ -825,6 +1013,39 @@
         },
         "required": [
           "other"
+        ],
+        "type": "object"
+      },
+      "RunningRefinement": {
+        "additionalProperties": false,
+        "properties": {
+          "display_id": {
+            "type": "string"
+          },
+          "project_prefix": {
+            "type": "string"
+          },
+          "queued": {
+            "type": "boolean"
+          },
+          "refinement_id": {
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "refinement_id",
+          "display_id",
+          "title",
+          "project_prefix",
+          "queued",
+          "started_at"
         ],
         "type": "object"
       },
@@ -1203,6 +1424,15 @@
           "rank": {
             "type": "string"
           },
+          "refinements": {
+            "items": {
+              "$ref": "#/components/schemas/Refinement"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "related": {
             "items": {
               "$ref": "#/components/schemas/RelatedTask"
@@ -1241,6 +1471,7 @@
           "related",
           "comments",
           "activity",
+          "refinements",
           "id",
           "project_id",
           "prefix",
@@ -1522,6 +1753,12 @@
             "type": "string"
           },
           "prefix": {
+            "type": "string"
+          },
+          "refine_language": {
+            "type": "string"
+          },
+          "repo_path": {
             "type": "string"
           }
         },
@@ -2623,6 +2860,37 @@
         ]
       }
     },
+    "/api/v1/refine/status": {
+      "get": {
+        "operationId": "get-refine-status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefineStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Report whether refine is available and what is running",
+        "tags": [
+          "refine"
+        ]
+      }
+    },
     "/api/v1/search": {
       "get": {
         "operationId": "search-tasks",
@@ -3407,6 +3675,120 @@
         "summary": "Reposition a task",
         "tags": [
           "tasks"
+        ]
+      }
+    },
+    "/api/v1/tasks/{id}/refinements": {
+      "post": {
+        "operationId": "start-refinement",
+        "parameters": [
+          {
+            "description": "Who is making the change; defaults to unknown",
+            "in": "header",
+            "name": "X-Fuda-Actor",
+            "schema": {
+              "description": "Who is making the change; defaults to unknown",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Task display ID (case-insensitive)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Task display ID (case-insensitive)",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refinement"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Start refining a task with claude",
+        "tags": [
+          "refine"
+        ]
+      }
+    },
+    "/api/v1/tasks/{id}/refinements/{rid}/apply": {
+      "post": {
+        "operationId": "apply-refinement",
+        "parameters": [
+          {
+            "description": "Who is making the change; defaults to unknown",
+            "in": "header",
+            "name": "X-Fuda-Actor",
+            "schema": {
+              "description": "Who is making the change; defaults to unknown",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Task display ID (case-insensitive)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Task display ID (case-insensitive)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Refinement ID",
+            "in": "path",
+            "name": "rid",
+            "required": true,
+            "schema": {
+              "description": "Refinement ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Apply a refine proposal to the task",
+        "tags": [
+          "refine"
         ]
       }
     },

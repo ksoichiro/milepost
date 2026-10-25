@@ -109,7 +109,7 @@ func TestImportNonEmptyRejected(t *testing.T) {
 func TestImportInvalidSnapshots(t *testing.T) {
 	src := dataFixture(t)
 	cases := map[string]func(s *model.Snapshot){
-		"version":          func(s *model.Snapshot) { s.Version = 2 },
+		"version":          func(s *model.Snapshot) { s.Version = 3 },
 		"duplicate prefix": func(s *model.Snapshot) { s.Projects[1].Prefix = s.Projects[0].Prefix },
 		"duplicate id":     func(s *model.Snapshot) { s.Projects[1].ID = s.Projects[0].ID },
 		"foreign status": func(s *model.Snapshot) {
@@ -198,5 +198,101 @@ func TestImportRejectsInvalidPrefix(t *testing.T) {
 	var n int
 	if err := dst.DB().QueryRow(`SELECT COUNT(*) FROM projects`).Scan(&n); err != nil || n != 0 {
 		t.Errorf("project count = %d, %v; want 0", n, err)
+	}
+}
+
+func TestExportImportCarriesRefineFields(t *testing.T) {
+	src := newTestStore(t)
+	dir := t.TempDir()
+	if _, err := src.CreateProject(t.Context(), "me", model.CreateProjectInput{
+		Prefix: "AAA", Name: "a", RepoPath: ptr(dir), RefineLanguage: ptr("English"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	snap, err := src.Export(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap.Version != 2 {
+		t.Fatalf("version = %d, want 2", snap.Version)
+	}
+	b, err := json.Marshal(snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back model.Snapshot
+	if err := json.Unmarshal(b, &back); err != nil {
+		t.Fatal(err)
+	}
+	dst := newTestStore(t)
+	if err := dst.Import(t.Context(), &back); err != nil {
+		t.Fatal(err)
+	}
+	p, err := dst.GetProject(t.Context(), "AAA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.RepoPath == nil || *p.RepoPath != dir || p.RefineLanguage == nil || *p.RefineLanguage != "English" {
+		t.Fatalf("imported repo_path=%v refine_language=%v", p.RepoPath, p.RefineLanguage)
+	}
+}
+
+func TestImportVersion1Snapshot(t *testing.T) {
+	src := dataFixture(t)
+	snap, err := src.Export(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Strip the version 2 fields so the fixture matches what an older build wrote.
+	var raw map[string]any
+	if err := json.Unmarshal(b, &raw); err != nil {
+		t.Fatal(err)
+	}
+	raw["version"] = 1
+	for _, p := range raw["projects"].([]any) {
+		delete(p.(map[string]any), "repo_path")
+		delete(p.(map[string]any), "refine_language")
+	}
+	if b, err = json.Marshal(raw); err != nil {
+		t.Fatal(err)
+	}
+	var v1 model.Snapshot
+	if err := json.Unmarshal(b, &v1); err != nil {
+		t.Fatal(err)
+	}
+	dst := newTestStore(t)
+	if err := dst.Import(t.Context(), &v1); err != nil {
+		t.Fatal(err)
+	}
+	p, err := dst.GetProject(t.Context(), "AAA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.RepoPath != nil || p.RefineLanguage != nil {
+		t.Fatalf("v1 import: repo_path=%v refine_language=%v, want nil", p.RepoPath, p.RefineLanguage)
+	}
+}
+
+func TestImportDoesNotCheckRepoPath(t *testing.T) {
+	src := dataFixture(t)
+	snap, err := src.Export(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap.Projects[0].RepoPath = ptr("/nonexistent/x")
+	dst := newTestStore(t)
+	if err := dst.Import(t.Context(), snap); err != nil {
+		t.Fatalf("import: %v", err)
+	}
+	p, err := dst.GetProject(t.Context(), "AAA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.RepoPath == nil || *p.RepoPath != "/nonexistent/x" {
+		t.Fatalf("repo_path = %v", p.RepoPath)
 	}
 }

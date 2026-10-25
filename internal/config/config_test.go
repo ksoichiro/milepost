@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func isolate(t *testing.T) string {
@@ -13,7 +14,7 @@ func isolate(t *testing.T) string {
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "cfg"))
 	t.Setenv("XDG_DATA_HOME", "")
-	for _, k := range []string{"FUDA_LISTEN", "FUDA_DATA_DIR", "FUDA_URL", "FUDA_ACTOR", "FUDA_TOKEN", "FUDA_MCP_REMOTE", "FUDA_BASE_PATH", "FUDA_INSTANCE_LABEL"} {
+	for _, k := range []string{"FUDA_LISTEN", "FUDA_DATA_DIR", "FUDA_URL", "FUDA_ACTOR", "FUDA_TOKEN", "FUDA_MCP_REMOTE", "FUDA_BASE_PATH", "FUDA_INSTANCE_LABEL", "FUDA_REFINE_CLAUDE_PATH", "FUDA_REFINE_TIMEOUT", "FUDA_REFINE_MAX_CONCURRENT", "FUDA_REFINE_LANGUAGE"} {
 		t.Setenv(k, "")
 	}
 	return home
@@ -47,7 +48,7 @@ func TestConfigEnvOverrides(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Config{Listen: "0.0.0.0:9000", DataDir: "/data/x", URL: "http://example:9000", Actor: "me", Token: "tok", BasePath: "/"}
+	want := Config{Listen: "0.0.0.0:9000", DataDir: "/data/x", URL: "http://example:9000", Actor: "me", Token: "tok", BasePath: "/", Refine: Default().Refine}
 	if c != want {
 		t.Errorf("got %+v, want %+v", c, want)
 	}
@@ -110,6 +111,81 @@ func TestConfigMCPRemote(t *testing.T) {
 	t.Setenv("FUDA_MCP_REMOTE", "yes please")
 	if _, err := Load(); err == nil {
 		t.Error("invalid FUDA_MCP_REMOTE should fail")
+	}
+}
+
+func TestLoadRefineDefaultsAndEnv(t *testing.T) {
+	home := isolate(t)
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Refine{Timeout: Duration(5 * time.Minute), MaxConcurrent: 2, Language: "Japanese"}
+	if c.Refine != want {
+		t.Errorf("defaults = %+v, want %+v", c.Refine, want)
+	}
+
+	dir := filepath.Join(home, "cfg", "fuda")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	toml := "[refine]\nclaude_path = \"/x/claude\"\ntimeout = \"90s\"\nmax_concurrent = 4\nlanguage = \"English\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "config.toml"), []byte(toml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err = Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = Refine{ClaudePath: "/x/claude", Timeout: Duration(90 * time.Second), MaxConcurrent: 4, Language: "English"}
+	if c.Refine != want {
+		t.Errorf("file = %+v, want %+v", c.Refine, want)
+	}
+
+	t.Setenv("FUDA_REFINE_CLAUDE_PATH", "/y/claude")
+	t.Setenv("FUDA_REFINE_TIMEOUT", "2m")
+	t.Setenv("FUDA_REFINE_MAX_CONCURRENT", "1")
+	t.Setenv("FUDA_REFINE_LANGUAGE", "French")
+	c, err = Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = Refine{ClaudePath: "/y/claude", Timeout: Duration(2 * time.Minute), MaxConcurrent: 1, Language: "French"}
+	if c.Refine != want {
+		t.Errorf("env = %+v, want %+v", c.Refine, want)
+	}
+}
+
+func TestLoadRefineInvalidIsError(t *testing.T) {
+	for _, tc := range []struct{ name, val string }{
+		{"FUDA_REFINE_TIMEOUT", "abc"},
+		{"FUDA_REFINE_TIMEOUT", "0s"},
+		{"FUDA_REFINE_TIMEOUT", "-1m"},
+		{"FUDA_REFINE_MAX_CONCURRENT", "x"},
+		{"FUDA_REFINE_MAX_CONCURRENT", "0"},
+	} {
+		t.Run(tc.name+"="+tc.val, func(t *testing.T) {
+			isolate(t)
+			t.Setenv(tc.name, tc.val)
+			_, err := Load()
+			if err == nil || !strings.Contains(err.Error(), tc.name) {
+				t.Errorf("err = %v, want one naming %s", err, tc.name)
+			}
+		})
+	}
+}
+
+func TestLoadRefineInvalidFileIsError(t *testing.T) {
+	home := isolate(t)
+	dir := filepath.Join(home, "cfg", "fuda")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "config.toml"), []byte("[refine]\nmax_concurrent = 0\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "refine.max_concurrent") {
+		t.Errorf("err = %v", err)
 	}
 }
 

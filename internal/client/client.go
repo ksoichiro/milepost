@@ -295,6 +295,35 @@ func (c *Client) MoveTask(ctx context.Context, id string, in model.MoveInput) (*
 	return &out, nil
 }
 
+// --- refine ---
+
+// StartRefinement asks the server to refine a task; the run continues in the background.
+func (c *Client) StartRefinement(ctx context.Context, id string) (*model.Refinement, error) {
+	var out model.Refinement
+	if err := c.do(ctx, http.MethodPost, "/api/v1/tasks/"+url.PathEscape(id)+"/refinements", nil, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ApplyRefinement writes a succeeded refinement's proposal into the task.
+func (c *Client) ApplyRefinement(ctx context.Context, id, rid string) (*model.Task, error) {
+	var out model.Task
+	path := "/api/v1/tasks/" + url.PathEscape(id) + "/refinements/" + url.PathEscape(rid) + "/apply"
+	if err := c.do(ctx, http.MethodPost, path, nil, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *Client) RefineStatus(ctx context.Context) (*model.RefineStatus, error) {
+	var out model.RefineStatus
+	if err := c.do(ctx, http.MethodGet, "/api/v1/refine/status", nil, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // --- comments ---
 
 func (c *Client) ListComments(ctx context.Context, id string) ([]model.Comment, error) {

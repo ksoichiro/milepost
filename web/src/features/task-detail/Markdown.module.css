@@ -37,3 +37,12 @@
   padding: 2px 8px;
   border: 1px solid var(--border);
 }
+
+.markdown details {
+  margin: 8px 0;
+}
+
+.markdown summary {
+  cursor: pointer;
+  color: var(--fg-muted);
+}

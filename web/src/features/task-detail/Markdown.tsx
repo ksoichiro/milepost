@@ -1,13 +1,16 @@
-import ReactMarkdown from "react-markdown";
+import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import styles from "./Markdown.module.css";
+import { remarkOriginalFold } from "./remarkOriginalFold";
 
 // react-markdown does not render raw HTML, so agent-written text cannot inject
-// markup.
-export function Markdown({ children }: { children: string }) {
+// markup. The one block the server writes itself is rebuilt by remarkOriginalFold.
+export function Markdown({ children, components }: { children: string; components?: Components }) {
   return (
     <div className={styles.markdown}>
-      <ReactMarkdown remarkPlugins={[remarkGfm]}>{children}</ReactMarkdown>
+      <ReactMarkdown remarkPlugins={[remarkGfm, remarkOriginalFold]} components={components}>
+        {children}
+      </ReactMarkdown>
     </div>
   );
 }

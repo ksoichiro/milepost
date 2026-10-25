@@ -15,6 +15,8 @@ function project(id: string, prefix: string, name: string, openTaskCount: number
     next_task_number: openTaskCount + 1,
     open_task_count: openTaskCount,
     archived_at: null,
+    repo_path: null,
+    refine_language: null,
     created_at: createdAt,
     updated_at: createdAt,
   } satisfies Schemas["ProjectSummary"];
@@ -427,6 +429,7 @@ function detailOf(target: Schemas["Task"]): Schemas["TaskDetail"] {
     related,
     comments: comments.filter((comment) => comment.task_id === target.id),
     activity: activity.filter((entry) => entry.task_id === target.id),
+    refinements: [],
   };
 }
 
@@ -574,6 +577,9 @@ const lookupHandlers = [
     if (body.name !== undefined) target.name = body.name;
     if (body.description !== undefined) target.description = body.description;
     if (body.prefix !== undefined) target.prefix = body.prefix;
+    // The server stores an empty string as null.
+    if (body.repo_path !== undefined) target.repo_path = body.repo_path || null;
+    if (body.refine_language !== undefined) target.refine_language = body.refine_language || null;
     if (body.archived !== undefined) target.archived_at = body.archived ? createdAt : null;
     return HttpResponse.json(target);
   }),
@@ -581,6 +587,13 @@ const lookupHandlers = [
 
 export const handlers = [
   ...lookupHandlers,
+  http.get("*/api/v1/refine/status", () =>
+    HttpResponse.json({
+      available: true,
+      default_language: "Japanese",
+      running: [],
+    } satisfies Schemas["RefineStatus"]),
+  ),
   http.get("*/api/v1/projects", () =>
     HttpResponse.json(projects.filter((candidate) => candidate.archived_at === null)),
   ),

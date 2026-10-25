@@ -1,0 +1,107 @@
+.root {
+  position: relative;
+  display: flex;
+  flex: none;
+}
+
+/* Icon plus a count badge and nothing else, so the indicator never widens
+   the rail or the top bar. */
+.railTrigger,
+.topbarTrigger {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.railTrigger {
+  width: 28px;
+  height: 28px;
+}
+
+.topbarTrigger {
+  width: 36px;
+  height: 36px;
+}
+
+.railTrigger:hover,
+.topbarTrigger:hover {
+  background: var(--bg);
+}
+
+.badge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 14px;
+  padding: 0 3px;
+  border-radius: 7px;
+  background: var(--accent);
+  color: var(--bg-raised);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 14px;
+  text-align: center;
+}
+
+.panel {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: min(320px, calc(100vw - 16px));
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-raised);
+  color: var(--fg);
+  font-size: 13px;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.row:hover {
+  background: var(--bg);
+}
+
+.state {
+  flex: none;
+  color: var(--fg-muted);
+}
+
+.id {
+  flex: none;
+  color: var(--fg-muted);
+  font-weight: 600;
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.time {
+  flex: none;
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+}

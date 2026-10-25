@@ -1,0 +1,188 @@
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw";
+import { afterEach, expect, test, vi } from "vitest";
+import type { components } from "../../api/schema";
+import { tasks } from "../../test/handlers";
+import { renderWithProviders } from "../../test/render";
+import { server } from "../../test/server";
+import { refinement } from "./fixtures";
+import styles from "./RefineCard.module.css";
+import { RefineCard } from "./RefineCard";
+
+type Schemas = components["schemas"];
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+const baseTask = tasks[0] as Schemas["Task"];
+
+function detail(overrides: Partial<Schemas["TaskDetail"]> = {}): Schemas["TaskDetail"] {
+  return {
+    ...baseTask,
+    parent: { ...baseTask, id: "", display_id: "" },
+    children: [],
+    related: [],
+    comments: [],
+    activity: [],
+    refinements: [],
+    ...overrides,
+  };
+}
+
+function comment(body: string): Schemas["Comment"] {
+  return {
+    id: "01CMTREF",
+    task_id: baseTask.id,
+    body,
+    actor: "claude-code",
+    created_at: "2026-10-24T11:01:00.000000000Z",
+    updated_at: "2026-10-24T11:01:00.000000000Z",
+  };
+}
+
+const proposalComment = comment("Refine proposal\n\n**Title:** x\n\ny");
+
+function watchApply() {
+  const applied: string[] = [];
+  server.use(
+    http.post("*/api/v1/tasks/MOD-1/refinements/:rid/apply", ({ params }) => {
+      applied.push(String(params.rid));
+      return HttpResponse.json(baseTask);
+    }),
+  );
+  return applied;
+}
+
+test("proposalCardApplies", async () => {
+  const user = userEvent.setup();
+  const run = refinement();
+  const applied = watchApply();
+  // The task is unchanged since refine started, so no confirmation is asked.
+  server.use(
+    http.get("*/api/v1/tasks/MOD-1", () =>
+      HttpResponse.json(detail({ refinements: [{ ...run, applied_at: "2026-10-24T12:00:00Z" }] })),
+    ),
+  );
+  renderWithProviders(
+    <RefineCard refinement={run} comment={proposalComment} task={detail({ refinements: [run] })} />,
+  );
+
+  expect(screen.getByText("Refine proposal")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Apply" }));
+
+  await waitFor(() => expect(applied).toEqual([run.id]));
+});
+
+test("appliedProposalShowsDisabledApplied", () => {
+  const run = refinement({ applied_at: "2026-10-24T12:00:00Z" });
+  renderWithProviders(
+    <RefineCard refinement={run} comment={proposalComment} task={detail({ refinements: [run] })} />,
+  );
+
+  expect(screen.getByRole("button", { name: "Applied" })).toBeDisabled();
+});
+
+test("applyConfirmsOnlyOnTitleOrBodyChange", async () => {
+  const user = userEvent.setup();
+  const run = refinement();
+  const applied = watchApply();
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  const copy =
+    "This task was edited after refine started. The proposal does not include those edits. Apply anyway?";
+
+  const { unmount } = renderWithProviders(
+    <RefineCard
+      refinement={run}
+      comment={proposalComment}
+      task={detail({ title: "Edited title", refinements: [run] })}
+    />,
+  );
+  await user.click(screen.getByRole("button", { name: "Apply" }));
+  expect(confirm).toHaveBeenCalledWith(copy);
+  expect(applied).toEqual([]);
+  unmount();
+
+  confirm.mockClear();
+  const second = renderWithProviders(
+    <RefineCard
+      refinement={run}
+      comment={proposalComment}
+      task={detail({ body: "Edited body", refinements: [run] })}
+    />,
+  );
+  await user.click(screen.getByRole("button", { name: "Apply" }));
+  expect(confirm).toHaveBeenCalledWith(copy);
+  expect(applied).toEqual([]);
+  second.unmount();
+
+  confirm.mockClear();
+  renderWithProviders(
+    <RefineCard
+      refinement={run}
+      comment={proposalComment}
+      task={detail({ priority: "P3", refinements: [run] })}
+    />,
+  );
+  await user.click(screen.getByRole("button", { name: "Apply" }));
+  expect(confirm).not.toHaveBeenCalled();
+  await waitFor(() => expect(applied).toEqual([run.id]));
+});
+
+test("applyTreatsNullAndEmptyBodyAsEqual", async () => {
+  const user = userEvent.setup();
+  const run = refinement({ base_body: null });
+  const applied = watchApply();
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  renderWithProviders(
+    <RefineCard
+      refinement={run}
+      comment={proposalComment}
+      task={detail({ body: "", title: run.base_title, refinements: [run] })}
+    />,
+  );
+
+  await user.click(screen.getByRole("button", { name: "Apply" }));
+
+  expect(confirm).not.toHaveBeenCalled();
+  await waitFor(() => expect(applied).toHaveLength(1));
+});
+
+test("failureCardRetries", async () => {
+  const user = userEvent.setup();
+  const run = refinement({ state: "failed", comment_id: "01CMTREF", error_kind: "timeout" });
+  const started: string[] = [];
+  server.use(
+    http.post("*/api/v1/tasks/MOD-1/refinements", () => {
+      started.push("start");
+      return HttpResponse.json(refinement({ id: "01REF2", state: "running" }), { status: 202 });
+    }),
+  );
+  renderWithProviders(
+    <RefineCard
+      refinement={run}
+      comment={comment("Refine failed: timed out after 5m0s.")}
+      task={detail({ refinements: [run] })}
+    />,
+  );
+
+  expect(screen.getByText("Refine failed")).toBeInTheDocument();
+  expect(screen.getByText(/timed out after 5m0s\./)).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Retry" }));
+
+  await waitFor(() => expect(started).toHaveLength(1));
+});
+
+test("tbdBlankHighlighted", () => {
+  const run = refinement({
+    proposed_body: "**[TBD: version]** and **[要確認: version]** and **plain**",
+  });
+  renderWithProviders(
+    <RefineCard refinement={run} comment={proposalComment} task={detail({ refinements: [run] })} />,
+  );
+
+  expect(screen.getByText("[TBD: version]")).toHaveClass(styles.blank!);
+  expect(screen.getByText("[要確認: version]")).toHaveClass(styles.blank!);
+  expect(screen.getByText("plain")).not.toHaveClass(styles.blank!);
+});

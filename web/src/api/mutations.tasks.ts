@@ -8,6 +8,7 @@ import { useEffect, useRef } from "react";
 import { toast } from "../components/Toast";
 import { isOnline } from "../lib/online";
 import { ApiError, api, expectData } from "./client";
+import { trackStarted } from "../features/refine/refineTracking";
 import { queryKeys } from "./queries";
 import { rankBetween } from "./rank";
 import type {
@@ -317,6 +318,42 @@ export function useAddComment(id: string) {
       return expectData(result);
     },
     (qc) => void qc.invalidateQueries({ queryKey: queryKeys.task(id) }),
+  );
+}
+
+export function useStartRefine(id: string) {
+  return useReportedMutation(
+    async () => {
+      const run = expectData(
+        await api.POST("/api/v1/tasks/{id}/refinements", { params: { path: { id } } }),
+      );
+      // Only this tab's own starts toast on completion. Tracked here rather
+      // than in settle, which also runs for a refused start.
+      trackStarted(id);
+      return run;
+    },
+    (qc) => {
+      void qc.invalidateQueries({ queryKey: queryKeys.task(id) });
+      void qc.invalidateQueries({ queryKey: queryKeys.refineStatus });
+    },
+    // Another client started a run first. Settling refetches the task, which
+    // then shows that run, so there is nothing to report.
+    (error) => error instanceof ApiError && error.status === 409,
+  );
+}
+
+export function useApplyRefinement(id: string, prefix: string) {
+  return useReportedMutation(
+    async (refinementId: string) =>
+      expectData(
+        await api.POST("/api/v1/tasks/{id}/refinements/{rid}/apply", {
+          params: { path: { id, rid: refinementId } },
+        }),
+      ),
+    (qc) => {
+      invalidateTask(qc, prefix, id);
+      void qc.invalidateQueries({ queryKey: queryKeys.refineStatus });
+    },
   );
 }
 

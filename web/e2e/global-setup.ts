@@ -74,6 +74,8 @@ async function startServer(
       FUDA_LISTEN: `127.0.0.1:${port}`,
       FUDA_DATA_DIR: dir,
       XDG_CONFIG_HOME: configDir,
+      // A stub instead of the real claude: no network, no subscription use.
+      FUDA_REFINE_CLAUDE_PATH: resolve(import.meta.dirname, "stub-claude.sh"),
       ...extraEnv,
     },
     stdio: ["ignore", log, log],

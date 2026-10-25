@@ -7,6 +7,9 @@ type CreateProjectInput struct {
 	Prefix      string `json:"prefix"`
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
+	// RepoPath and RefineLanguage: an empty string means unset.
+	RepoPath       *string `json:"repo_path,omitempty"`
+	RefineLanguage *string `json:"refine_language,omitempty"`
 }
 
 // UpdateProjectInput is the request body for updating a project.
@@ -15,6 +18,9 @@ type UpdateProjectInput struct {
 	Name        *string `json:"name,omitempty"`
 	Description *string `json:"description,omitempty"`
 	Archived    *bool   `json:"archived,omitempty"`
+	// RepoPath and RefineLanguage: an empty string clears the value.
+	RepoPath       *string `json:"repo_path,omitempty"`
+	RefineLanguage *string `json:"refine_language,omitempty"`
 }
 
 // CreateTaskInput is the request body for creating a task.

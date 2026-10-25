@@ -359,7 +359,7 @@ func (s *Store) GetTask(ctx context.Context, id model.DisplayID) (*model.TaskDet
 			return err
 		}
 		d := &model.TaskDetail{Task: *t, Children: []model.Task{}, Related: []model.RelatedTask{},
-			Comments: []model.Comment{}, Activity: []model.Activity{}}
+			Comments: []model.Comment{}, Activity: []model.Activity{}, Refinements: []model.Refinement{}}
 		if t.ParentID != nil {
 			if d.Parent, err = taskByID(tx, *t.ParentID); err != nil {
 				return err
@@ -375,6 +375,9 @@ func (s *Store) GetTask(ctx context.Context, id model.DisplayID) (*model.TaskDet
 			return err
 		}
 		if err := loadActivity(tx, d); err != nil {
+			return err
+		}
+		if d.Refinements, err = loadRefinements(tx, t.ID); err != nil {
 			return err
 		}
 		out = d
@@ -462,134 +465,139 @@ func (s *Store) UpdateTask(ctx context.Context, actor string, id model.DisplayID
 	}
 	var out *model.Task
 	err = s.withTx(ctx, func(tx *sql.Tx) error {
-		cur, err := taskByDisplayID(tx, id)
-		if err != nil {
-			return err
-		}
-		if in.ExpectedUpdatedAt != nil && !in.ExpectedUpdatedAt.Equal(cur.UpdatedAt) {
-			return fmt.Errorf("%w: task %s was modified at %s", ErrConflict, id, cur.UpdatedAt.Format(time.RFC3339Nano))
-		}
-		var changes []fieldChange
-		title, body := cur.Title, derefStr(cur.Body)
-		typeID, statusID := cur.TypeID, cur.StatusID
-		priority := string(derefPriority(cur.Priority))
-		parentID, milestoneID := cur.ParentID, cur.MilestoneID
-		completed := cur.CompletedAt != nil
-
-		if in.Title != nil && strings.TrimSpace(*in.Title) != cur.Title {
-			nt := strings.TrimSpace(*in.Title)
-			changes = append(changes, fieldChange{"title", &cur.Title, &nt})
-			title = nt
-		}
-		bodyChanged := false
-		if in.Body != nil && *in.Body != body {
-			body, bodyChanged = *in.Body, true
-		} else if in.ClearBody && body != "" {
-			body, bodyChanged = "", true
-		}
-		if in.Type != nil {
-			t, err := resolveType(tx, cur.ProjectID, *in.Type)
-			if err != nil {
-				return err
-			}
-			if t.ID != cur.TypeID {
-				changes = append(changes, fieldChange{"type", &cur.TypeName, &t.Name})
-				typeID = t.ID
-			}
-		}
-		if in.Status != nil {
-			st, err := resolveStatus(tx, cur.ProjectID, *in.Status)
-			if err != nil {
-				return err
-			}
-			if st.ID != cur.StatusID {
-				changes = append(changes, fieldChange{"status", &cur.StatusName, &st.Name})
-				statusID = st.ID
-				completed = st.Category.IsFinished()
-			}
-		}
-		if in.Priority != nil || in.ClearPriority {
-			if prio != priority {
-				changes = append(changes, fieldChange{"priority", strOrNil(priority), strOrNil(prio)})
-				priority = prio
-			}
-		}
-		if in.Milestone != nil {
-			m, err := resolveMilestone(tx, cur.ProjectID, *in.Milestone)
-			if err != nil {
-				return err
-			}
-			if cur.MilestoneID == nil || *cur.MilestoneID != m.ID {
-				changes = append(changes, fieldChange{"milestone", cur.MilestoneName, &m.Name})
-				milestoneID = &m.ID
-			}
-		} else if in.ClearMilestone && cur.MilestoneID != nil {
-			changes = append(changes, fieldChange{"milestone", cur.MilestoneName, nil})
-			milestoneID = nil
-		}
-		if in.Parent != nil {
-			pt, err := resolveParent(tx, cur.Prefix, cur.ID, *in.Parent)
-			if err != nil {
-				return err
-			}
-			if cur.ParentID == nil || *cur.ParentID != pt.ID {
-				changes = append(changes, fieldChange{"parent", cur.ParentDisplayID, &pt.DisplayID})
-				parentID = &pt.ID
-			}
-		} else if in.ClearParent && cur.ParentID != nil {
-			changes = append(changes, fieldChange{"parent", cur.ParentDisplayID, nil})
-			parentID = nil
-		}
-		if bodyChanged {
-			changes = append(changes, fieldChange{"body", nil, nil})
-		}
-		if len(changes) == 0 && !hasMove {
-			out = cur
-			return nil
-		}
-
-		if len(changes) > 0 {
-			now := nowString()
-			var completedAt any
-			switch {
-			case completed && cur.CompletedAt != nil:
-				completedAt = formatTime(*cur.CompletedAt)
-			case completed:
-				completedAt = now
-			}
-			if _, err := tx.Exec(
-				`UPDATE tasks SET title = ?, body = ?, type_id = ?, status_id = ?, priority = ?, parent_id = ?,
-				                  milestone_id = ?, completed_at = ?, updated_at = ? WHERE id = ?`,
-				title, body, typeID, statusID, priority, parentID, milestoneID, completedAt, now, cur.ID); err != nil {
-				return fmt.Errorf("update task: %w", err)
-			}
-			fields := make([]string, 0, len(changes))
-			for _, c := range changes {
-				if err := recordChange(tx, cur.ID, actor, c); err != nil {
-					return err
-				}
-				fields = append(fields, c.field)
-			}
-			if err := appendEvent(tx, actor, "task.updated", cur.ProjectID, &cur.ID,
-				map[string]any{"display_id": cur.DisplayID, "fields": fields}); err != nil {
-				return err
-			}
-		}
-		if hasMove {
-			if err := applyTaskMove(tx, actor, cur, target); err != nil {
-				return err
-			}
-		}
-		if err := upsertFTS(tx, cur.ID); err != nil {
-			return err
-		}
-		out, err = taskByID(tx, cur.ID)
+		out, err = updateTaskTx(tx, actor, id, in, prio, hasMove, target)
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
+}
+
+// updateTaskTx applies in to the task inside an open transaction. prio is the
+// already-parsed priority and target the already-parsed move.
+func updateTaskTx(tx *sql.Tx, actor string, id model.DisplayID, in model.UpdateTaskInput, prio string, hasMove bool, target moveTarget) (*model.Task, error) {
+	cur, err := taskByDisplayID(tx, id)
+	if err != nil {
+		return nil, err
+	}
+	if in.ExpectedUpdatedAt != nil && !in.ExpectedUpdatedAt.Equal(cur.UpdatedAt) {
+		return nil, fmt.Errorf("%w: task %s was modified at %s", ErrConflict, id, cur.UpdatedAt.Format(time.RFC3339Nano))
+	}
+	var changes []fieldChange
+	title, body := cur.Title, derefStr(cur.Body)
+	typeID, statusID := cur.TypeID, cur.StatusID
+	priority := string(derefPriority(cur.Priority))
+	parentID, milestoneID := cur.ParentID, cur.MilestoneID
+	completed := cur.CompletedAt != nil
+
+	if in.Title != nil && strings.TrimSpace(*in.Title) != cur.Title {
+		nt := strings.TrimSpace(*in.Title)
+		changes = append(changes, fieldChange{"title", &cur.Title, &nt})
+		title = nt
+	}
+	bodyChanged := false
+	if in.Body != nil && *in.Body != body {
+		body, bodyChanged = *in.Body, true
+	} else if in.ClearBody && body != "" {
+		body, bodyChanged = "", true
+	}
+	if in.Type != nil {
+		t, err := resolveType(tx, cur.ProjectID, *in.Type)
+		if err != nil {
+			return nil, err
+		}
+		if t.ID != cur.TypeID {
+			changes = append(changes, fieldChange{"type", &cur.TypeName, &t.Name})
+			typeID = t.ID
+		}
+	}
+	if in.Status != nil {
+		st, err := resolveStatus(tx, cur.ProjectID, *in.Status)
+		if err != nil {
+			return nil, err
+		}
+		if st.ID != cur.StatusID {
+			changes = append(changes, fieldChange{"status", &cur.StatusName, &st.Name})
+			statusID = st.ID
+			completed = st.Category.IsFinished()
+		}
+	}
+	if in.Priority != nil || in.ClearPriority {
+		if prio != priority {
+			changes = append(changes, fieldChange{"priority", strOrNil(priority), strOrNil(prio)})
+			priority = prio
+		}
+	}
+	if in.Milestone != nil {
+		m, err := resolveMilestone(tx, cur.ProjectID, *in.Milestone)
+		if err != nil {
+			return nil, err
+		}
+		if cur.MilestoneID == nil || *cur.MilestoneID != m.ID {
+			changes = append(changes, fieldChange{"milestone", cur.MilestoneName, &m.Name})
+			milestoneID = &m.ID
+		}
+	} else if in.ClearMilestone && cur.MilestoneID != nil {
+		changes = append(changes, fieldChange{"milestone", cur.MilestoneName, nil})
+		milestoneID = nil
+	}
+	if in.Parent != nil {
+		pt, err := resolveParent(tx, cur.Prefix, cur.ID, *in.Parent)
+		if err != nil {
+			return nil, err
+		}
+		if cur.ParentID == nil || *cur.ParentID != pt.ID {
+			changes = append(changes, fieldChange{"parent", cur.ParentDisplayID, &pt.DisplayID})
+			parentID = &pt.ID
+		}
+	} else if in.ClearParent && cur.ParentID != nil {
+		changes = append(changes, fieldChange{"parent", cur.ParentDisplayID, nil})
+		parentID = nil
+	}
+	if bodyChanged {
+		changes = append(changes, fieldChange{"body", nil, nil})
+	}
+	if len(changes) == 0 && !hasMove {
+		return cur, nil
+	}
+
+	if len(changes) > 0 {
+		now := nowString()
+		var completedAt any
+		switch {
+		case completed && cur.CompletedAt != nil:
+			completedAt = formatTime(*cur.CompletedAt)
+		case completed:
+			completedAt = now
+		}
+		if _, err := tx.Exec(
+			`UPDATE tasks SET title = ?, body = ?, type_id = ?, status_id = ?, priority = ?, parent_id = ?,
+			                  milestone_id = ?, completed_at = ?, updated_at = ? WHERE id = ?`,
+			title, body, typeID, statusID, priority, parentID, milestoneID, completedAt, now, cur.ID); err != nil {
+			return nil, fmt.Errorf("update task: %w", err)
+		}
+		fields := make([]string, 0, len(changes))
+		for _, c := range changes {
+			if err := recordChange(tx, cur.ID, actor, c); err != nil {
+				return nil, err
+			}
+			fields = append(fields, c.field)
+		}
+		if err := appendEvent(tx, actor, "task.updated", cur.ProjectID, &cur.ID,
+			map[string]any{"display_id": cur.DisplayID, "fields": fields}); err != nil {
+			return nil, err
+		}
+	}
+	if hasMove {
+		if err := applyTaskMove(tx, actor, cur, target); err != nil {
+			return nil, err
+		}
+	}
+	if err := upsertFTS(tx, cur.ID); err != nil {
+		return nil, err
+	}
+	return taskByID(tx, cur.ID)
 }
 
 func derefPriority(p *model.Priority) model.Priority {

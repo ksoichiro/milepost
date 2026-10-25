@@ -1,0 +1,54 @@
+package refine
+
+import (
+	"strings"
+	"testing"
+	"unicode/utf8"
+
+	"github.com/ksoichiro/fuda/internal/model"
+)
+
+func TestProposalCommentFormat(t *testing.T) {
+	got := ProposalComment(Output{Title: "T", Body: "## B\ntext"})
+	want := "Refine proposal\n\n**Title:** T\n\n## B\ntext"
+	if got != want {
+		t.Errorf("got %q want %q", got, want)
+	}
+}
+
+func TestFailureCommentFormat(t *testing.T) {
+	got := FailureComment(&Error{Kind: model.RefineErrorOther, Reason: "Refine failed."})
+	if want := "Refine failed: Refine failed."; got != want {
+		t.Errorf("got %q want %q", got, want)
+	}
+	got = FailureComment(&Error{Kind: model.RefineErrorOther, Reason: "Boom.", Detail: "stderr text"})
+	if want := "Refine failed: Boom.\n\n```\nstderr text\n```"; got != want {
+		t.Errorf("got %q want %q", got, want)
+	}
+}
+
+func TestFailureCommentTruncatesOnRuneBoundary(t *testing.T) {
+	got := FailureComment(&Error{Reason: "x", Detail: strings.Repeat("あ", 1000)})
+	if !utf8.ValidString(got) {
+		t.Fatal("invalid UTF-8")
+	}
+	inner := strings.TrimSuffix(strings.TrimPrefix(got, "Refine failed: x\n\n```\n"), "\n```")
+	if len(inner) > 2048 || len(inner) < 2048-3 {
+		t.Errorf("fenced detail is %d bytes", len(inner))
+	}
+}
+
+func TestFailureCommentFenceOutgrowsBackticks(t *testing.T) {
+	got := FailureComment(&Error{Reason: "x", Detail: "a ```` b\n"})
+	want := "Refine failed: x\n\n`````\na ```` b\n`````"
+	if got != want {
+		t.Errorf("got %q want %q", got, want)
+	}
+}
+
+func TestFailureCommentTrimsTrailingNewlines(t *testing.T) {
+	got := FailureComment(&Error{Reason: "x", Detail: "err\n\n"})
+	if want := "Refine failed: x\n\n```\nerr\n```"; got != want {
+		t.Errorf("got %q want %q", got, want)
+	}
+}
