@@ -64,7 +64,7 @@ the browser or "Add to Home Screen" on a phone.
 
 ## Previews
 
-`make preview` starts a throwaway fuda server for the current git worktree
+`make preview` starts a separate fuda server, with its own data, for the current git worktree
 and prints a URL on a shared proxy (`:8443/<name>/`), so you can try a branch
 next to production. See the "Previews" section of
 [deploy/README.md](deploy/README.md) for setup.

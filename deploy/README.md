@@ -80,8 +80,10 @@ devices at it with
 
 ## Previews
 
-`fuda-preview` runs a throwaway fuda server per git worktree, so you can try a
-branch next to production. One proxy routes `/<name>/` to the right server and
+`fuda-preview` runs a separate fuda server per git worktree, each with its own
+data, so you can try a branch next to production. A preview keeps its data
+across `make preview` runs. Use `make preview PREVIEW_FLAGS=--reset` to wipe it
+and seed it again. One proxy routes `/<name>/` to the right server and
 removes previews whose worktree was deleted.
 
 Install the binary and load the proxy plist:
@@ -113,6 +115,11 @@ echo "https://<machine>.<tailnet>.ts.net:8443" > ~/.local/share/fuda-preview/ori
 start its preview, then open `https://<machine>.<tailnet>.ts.net:8443/`. That
 page lists every preview, and `https://<machine>.<tailnet>.ts.net:8443/<name>/`
 opens one of them.
+
+The proxy and `make preview` must agree on the registry location, which follows
+`XDG_DATA_HOME`. The launchd plist sets none, so leave `XDG_DATA_HOME` unset
+when you run `make preview` too (the normal case). If you do set it, the proxy
+will not see those previews.
 
 ## Optional bearer token
 
