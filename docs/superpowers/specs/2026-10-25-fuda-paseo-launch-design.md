@@ -160,7 +160,11 @@ Checked against Paseo 0.13.0: `provider ls` gives `provider`, `label`,
 `status` and `defaultMode`, and `provider models` gives `id`, `model`
 (the label), `thinkingOptionIds` and `defaultThinkingOptionId` per model.
 A model with no thinking options gets an empty list, and the dialog
-hides the Thinking select for it. The
+hides the Thinking select for it. `paseo provider ls` gives mode labels
+only, so each provider also gets `modes: [{"id", "label"}]` from the
+`AvailableModes` of the newest existing agent of that provider (`paseo
+ls -g --json`, then `paseo inspect <id> --json`). A provider with no
+agent yet gets an empty list, and the dialog hides the Mode select. The
 result is cached in memory for 10 minutes. A failed run is not cached.
 Errors map to 503 with the Paseo error message, so the dialog can show
 "Paseo is not reachable: ...".
@@ -204,7 +208,9 @@ The comment text (English, like other generated text):
 Started in Paseo: agent `<agent id>` (claude / claude-opus-5-5 / medium), new worktree of `<repo_path>`.
 ```
 
-Unset provider, model, or thinking are written as `default`.
+Unset provider, model, or thinking are written as `default`. When a
+mode other than the default was chosen, ` / <mode id>` follows the
+thinking value inside the parentheses.
 
 If step 3 fails after the agent started, the response is 500 and still
 includes `agent_id`, so the dialog can say "Agent started, but the task
@@ -227,11 +233,37 @@ binary to check argument building and JSON parsing.
 
 ### 4.5 Permission mode
 
-fuda never passes `--mode`. The agent starts in the provider's default
-mode as configured in Paseo (`auto` for Claude today). The start
-endpoint is reachable from anything that can reach the API, so a
-bypass mode chosen there would be a remote way to run an agent with no
-permission checks.
+Revised after the first real start (2026-10-26, owner's decision). The
+dialog offers a **Mode** select. Its options come from the provider's
+modes (section 4.3), its initial value is the provider's default mode,
+and the last choice is remembered per device like provider and model.
+fuda passes `--mode <id>` only when the chosen mode differs from the
+default. The first version refused to pass a mode at all, but the
+owner pointed out that this protects nothing: Paseo itself is reachable
+over Tailscale, and the start endpoint already requires the server token
+(section 4.6), so choosing a mode in fuda grants nothing that a paired
+Paseo client cannot already do.
+
+### 4.5a What the first real start taught
+
+- The agent ID could not be read from `paseo run --json` output. Each
+  start now adds a second, unique label `fuda_start=<ULID>`. When the
+  output has no ID, fuda runs `paseo ls -g --label fuda_start=<ULID>
+  --json` and takes the one agent it returns. Only when that also fails
+  is the start reported as unconfirmed.
+- A server started from inside a Paseo agent (previews always are)
+  inherits `PASEO_AGENT_ID` and `PASEO_AGENT_CWD`, and Paseo then creates
+  the new agent as a child of the calling agent. fuda removes both
+  variables from the environment of every `paseo` call.
+- The workspace showed Paseo's generated name (`tender-llama`). After a
+  successful start fuda renames the workspace to `<display id> <task
+  title>`: it reads the agent's `Cwd` with `paseo inspect <id> --json`,
+  finds the workspace with that `cwd` in `paseo workspace ls --json`, and
+  runs `paseo workspace rename <workspace id> <title>`. A rename failure
+  is logged and does not fail the start. The worktree directory and the
+  branch keep Paseo's generated names, because agents push branches and
+  a branch name with the tracker ID would reach the public repository
+  (main design 4.12).
 
 ### 4.6 Server configuration
 
