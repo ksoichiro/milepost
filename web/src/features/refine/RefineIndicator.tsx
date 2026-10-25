@@ -28,6 +28,8 @@ export function RefineIndicator({ variant }: { variant: Variant }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const visible = running.length > 0;
   const shown = open && visible;
+  // Without this the popover would reopen by itself when a later run appears.
+  if (open && !visible) setOpen(false);
 
   useEffect(() => {
     if (!shown) return;

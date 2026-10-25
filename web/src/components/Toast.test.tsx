@@ -1,5 +1,5 @@
 import { act, render, screen, within } from "@testing-library/react";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { toast, ToastHost } from "./Toast";
 
 const raised: number[] = [];
@@ -57,4 +57,28 @@ test("infoToastAction", () => {
 
   expect(calls).toEqual(["open"]);
   expect(screen.queryByText("MOD-1 refined")).not.toBeInTheDocument();
+});
+
+test("infoToastWithActionOutlastsThePlainDuration", () => {
+  vi.useFakeTimers();
+  try {
+    render(<ToastHost />);
+    act(() => {
+      raised.push(toast.info("plain"));
+      raised.push(toast.info("with action", { action: { label: "Undo", onClick: () => {} } }));
+    });
+
+    act(() => {
+      vi.advanceTimersByTime(3500);
+    });
+    expect(screen.queryByText("plain")).toBeNull();
+    expect(screen.getByText("with action")).toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(7000);
+    });
+    expect(screen.queryByText("with action")).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
 });

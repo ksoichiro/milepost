@@ -11,6 +11,8 @@ type ToastItem = {
 };
 
 const infoDurationMs = 3000;
+// Long enough to read the message and reach the button.
+const infoActionDurationMs = 10000;
 
 // A module-level store so that mutation callbacks, which run outside any
 // component, can raise a toast without a context.
@@ -49,7 +51,7 @@ export const toast = {
   },
   info(message: string, opts: { action?: { label: string; onClick: () => void } } = {}): number {
     const id = push({ kind: "info", message, ...(opts.action && { action: opts.action }) });
-    setTimeout(() => dismiss(id), infoDurationMs);
+    setTimeout(() => dismiss(id), opts.action ? infoActionDurationMs : infoDurationMs);
     return id;
   },
   dismiss,

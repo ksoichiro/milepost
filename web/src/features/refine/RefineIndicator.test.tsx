@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { expect, test, vi } from "vitest";
@@ -95,6 +95,29 @@ test("indicatorPopoverClosesOnEscape", async () => {
   expect(screen.getByRole("list", { name: "Refinements in progress" })).toBeInTheDocument();
   await user.keyboard("{Escape}");
 
+  expect(screen.queryByRole("list", { name: "Refinements in progress" })).toBeNull();
+});
+
+test("indicatorPopoverStaysClosedWhenRunsReturn", async () => {
+  const user = userEvent.setup();
+  serveStatus([running(1)]);
+  const { queryClient } = renderWithProviders(<RefineIndicator variant="rail" />, {
+    route: "/p/MOD",
+  });
+  await user.click(await screen.findByRole("button", { name: "1 refining" }));
+  expect(screen.getByRole("list", { name: "Refinements in progress" })).toBeInTheDocument();
+
+  const status = (list: Schemas["RunningRefinement"][]): Schemas["RefineStatus"] => ({
+    available: true,
+    default_language: "Japanese",
+    running: list,
+  });
+  act(() => queryClient.setQueryData(queryKeys.refineStatus, status([])));
+  await waitFor(() => expect(screen.queryByRole("button", { name: /refining/ })).toBeNull());
+  act(() => queryClient.setQueryData(queryKeys.refineStatus, status([running(2)])));
+
+  const button = await screen.findByRole("button", { name: "1 refining" });
+  expect(button).toHaveAttribute("aria-expanded", "false");
   expect(screen.queryByRole("list", { name: "Refinements in progress" })).toBeNull();
 });
 
