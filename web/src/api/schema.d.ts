@@ -666,8 +666,8 @@ export interface components {
             /** Format: int64 */
             next_task_number: number;
             prefix: string;
-            refine_language: string | null;
-            repo_path: string | null;
+            refine_language?: string | null;
+            repo_path?: string | null;
             /** Format: date-time */
             updated_at: string;
         };
@@ -683,8 +683,8 @@ export interface components {
             /** Format: int64 */
             next_task_number: number;
             prefix: string;
-            refine_language: string | null;
-            repo_path: string | null;
+            refine_language?: string | null;
+            repo_path?: string | null;
             statuses: components["schemas"]["Status"][] | null;
             task_types: components["schemas"]["TaskType"][] | null;
             tasks: components["schemas"]["TaskSnapshot"][] | null;
@@ -704,8 +704,8 @@ export interface components {
             /** Format: int64 */
             open_task_count: number;
             prefix: string;
-            refine_language: string | null;
-            repo_path: string | null;
+            refine_language?: string | null;
+            repo_path?: string | null;
             /** Format: date-time */
             updated_at: string;
         };

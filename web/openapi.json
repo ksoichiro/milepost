@@ -634,9 +634,7 @@
           "next_task_number",
           "archived_at",
           "created_at",
-          "updated_at",
-          "repo_path",
-          "refine_language"
+          "updated_at"
         ],
         "type": "object"
       },
@@ -735,9 +733,7 @@
           "next_task_number",
           "archived_at",
           "created_at",
-          "updated_at",
-          "repo_path",
-          "refine_language"
+          "updated_at"
         ],
         "type": "object"
       },
@@ -801,9 +797,7 @@
           "next_task_number",
           "archived_at",
           "created_at",
-          "updated_at",
-          "repo_path",
-          "refine_language"
+          "updated_at"
         ],
         "type": "object"
       },

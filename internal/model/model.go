@@ -97,9 +97,9 @@ type Project struct {
 	CreatedAt      time.Time  `json:"created_at"`
 	UpdatedAt      time.Time  `json:"updated_at"`
 	// RepoPath is an absolute path to a local checkout used by refine.
-	RepoPath *string `json:"repo_path"`
+	RepoPath *string `json:"repo_path" required:"false"`
 	// RefineLanguage overrides the global refine language when set.
-	RefineLanguage *string `json:"refine_language"`
+	RefineLanguage *string `json:"refine_language" required:"false"`
 }
 
 // ProjectSummary is a Project with its open task count, for list responses.
