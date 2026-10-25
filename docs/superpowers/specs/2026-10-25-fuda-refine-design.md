@@ -461,3 +461,63 @@ the problem detail.
 - Same-tab toast on completion, no indicator on task list rows (the
   rail indicator covers "what is running").
 - Export carries the two project fields but not refinements.
+
+## 7. Findings
+
+Recorded 2026-10-25 against Claude Code 2.1.310, from the owner's shell
+and from a launchd user agent started the same way as the fuda server.
+Both runs gave the same results.
+
+**Argv.** Run with the working directory set to `repo_path` (or the
+empty temp dir), prompt on stdin:
+
+```
+claude -p
+  --output-format json
+  --json-schema '{"type":"object","properties":{"title":{"type":"string"},"body":{"type":"string"}},"required":["title","body"]}'
+  --restricted --safe-mode
+  --tools Read,Grep,Glob
+  --strict-mcp-config --mcp-config '{"mcpServers":{}}'
+  --permission-mode dontAsk --permission-prompts none
+  --no-session-persistence --disable-slash-commands
+```
+
+- `--restricted` removes the code-running tools and WebFetch, ignores
+  user, project and local settings files, and confines file tools to the
+  working directory. `--safe-mode` disables CLAUDE.md, skills, plugins,
+  hooks and MCP servers while keeping the subscription sign-in.
+  `--bare` must not be used: it never reads OAuth or the keychain, so a
+  subscription sign-in fails with "Not logged in".
+- No settings file is needed. The OS sandbox fallback in 4.3 is not
+  needed.
+
+**Launchd auth.** A launchd user agent read the keychain sign-in without
+any extra setup. `claude setup-token` is not needed.
+
+**Read confinement.** Asked to read a file outside the working directory
+by absolute path, by `~`, by `..`, and through a symlink inside the
+directory pointing outside, every attempt was refused (the result lists
+the call under `permission_denials` and the model reports it could not
+read the file). No content leaked. A read inside the directory worked.
+Asked whether it had instructions about fuda or about replying in
+Japanese, the model said no, so the owner's global CLAUDE.md was not
+loaded.
+
+**Output.** One JSON object on stdout. Relevant fields:
+
+- success: exit 0, `"is_error": false`, `"subtype": "success"`,
+  `"structured_output": {"title": "...", "body": "..."}`. `result` holds
+  the same object as a JSON string. Parse `structured_output`.
+- not signed in: exit 1, `"is_error": true`,
+  `"terminal_reason": "api_error"`, `"result": "Not logged in · Please run /login"`,
+  empty stderr.
+- unknown flag: exit 1, empty stdout, stderr
+  `error: unknown option '--no-such-flag'`.
+- usage limit: could not be triggered. Expect `"is_error": true` with a
+  `result` mentioning the usage limit and possibly a reset time. The
+  classifier matches `limit` case-insensitively in `result` when
+  `is_error` is true, and keeps `result` as the reason.
+- A plain run of this size took 5 to 11 seconds.
+
+Full redacted samples are kept as test fixtures under
+`internal/refine/testdata/`.
