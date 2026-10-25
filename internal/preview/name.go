@@ -6,8 +6,15 @@ package preview
 import (
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
+
+// nameRe is the form Name produces. Names feed URL paths and filesystem
+// paths, so anything else must never reach the registry.
+var nameRe = regexp.MustCompile(`^[a-z0-9-]+$`)
+
+func validName(name string) bool { return nameRe.MatchString(name) }
 
 // Name derives the preview name from a worktree root: the base name,
 // lowercased, with every run of characters outside [a-z0-9-] replaced by "-"
@@ -31,6 +38,11 @@ func Name(worktreeRoot string) (string, error) {
 	name := strings.Trim(b.String(), "-")
 	if name == "" {
 		return "", fmt.Errorf("cannot derive a preview name from %q", worktreeRoot)
+	}
+	// The service worker treats /api/ and /mcp as server routes, so a preview
+	// under either name would have every navigation mistaken for an API call.
+	if name == "api" || name == "mcp" {
+		return "", fmt.Errorf("worktree directory name %q is reserved, rename the worktree directory", name)
 	}
 	return name, nil
 }

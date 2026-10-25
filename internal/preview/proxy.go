@@ -10,14 +10,9 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"os"
-	"regexp"
 	"strings"
 	"time"
 )
-
-// validName is the form Name produces. The request URL feeds the name into
-// filesystem paths, so anything else must never reach the registry.
-var validName = regexp.MustCompile(`^[a-z0-9-]+$`)
 
 // Proxy routes /<name>/... to the preview server registered under that name.
 type Proxy struct {
@@ -62,7 +57,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name, _, hasSlash := strings.Cut(rest, "/")
-	if !validName.MatchString(name) {
+	if !validName(name) {
 		renderPage(w, http.StatusNotFound, pageData{Title: "No preview", Kind: "unknown", Name: name})
 		return
 	}

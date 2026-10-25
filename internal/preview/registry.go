@@ -51,10 +51,18 @@ func (r Registry) DataDir(name string) string   { return filepath.Join(r.Dir(nam
 func (r Registry) ConfigDir(name string) string { return filepath.Join(r.Dir(name), "config") }
 func (r Registry) LogPath(name string) string   { return filepath.Join(r.Dir(name), "server.log") }
 
+// errInvalidName guards every operation that turns a name into a path.
+func errInvalidName(name string) error {
+	return fmt.Errorf("invalid preview name %q (want lowercase letters, digits and \"-\")", name)
+}
+
 func (r Registry) entryPath(name string) string { return filepath.Join(r.Dir(name), "preview.json") }
 
 // Load reads one entry. It returns ErrNoPreview when none is registered.
 func (r Registry) Load(name string) (Entry, error) {
+	if !validName(name) {
+		return Entry{}, errInvalidName(name)
+	}
 	b, err := os.ReadFile(r.entryPath(name))
 	if errors.Is(err, fs.ErrNotExist) {
 		return Entry{}, fmt.Errorf("%w: %s", ErrNoPreview, name)
@@ -85,7 +93,9 @@ func (r Registry) List() ([]Entry, error) {
 			continue
 		}
 		e, err := r.Load(de.Name())
-		if err != nil {
+		// The file's own name is what callers delete by, so it must be the
+		// directory's name. Anything else is a corrupt or hostile entry.
+		if err != nil || e.Name != de.Name() {
 			continue
 		}
 		out = append(out, e)
@@ -97,6 +107,9 @@ func (r Registry) List() ([]Entry, error) {
 // Save writes the entry atomically (temp file, then rename) so the proxy and
 // sweeper never read a partial file.
 func (r Registry) Save(e Entry) error {
+	if !validName(e.Name) {
+		return errInvalidName(e.Name)
+	}
 	dir := r.Dir(e.Name)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
@@ -126,6 +139,9 @@ func (r Registry) Save(e Entry) error {
 
 // Remove deletes the whole preview directory (entry, data, config, log).
 func (r Registry) Remove(name string) error {
+	if !validName(name) {
+		return errInvalidName(name)
+	}
 	return os.RemoveAll(r.Dir(name))
 }
 

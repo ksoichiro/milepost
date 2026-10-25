@@ -13,6 +13,8 @@ func TestName(t *testing.T) {
 		{in: "/x/feat_DnD.v2", want: "feat-dnd-v2"},
 		{in: "/x/--a--", want: "a"},
 		{in: "/x/___", wantErr: true},
+		{in: "/x/api", wantErr: true},
+		{in: "/x/MCP", wantErr: true},
 	}
 	for _, tt := range tests {
 		got, err := Name(tt.in)

@@ -1,6 +1,7 @@
 package preview
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -75,6 +76,56 @@ func TestRegistryListSorted(t *testing.T) {
 	}
 	if len(names) != 3 || names[0] != "a" || names[1] != "b" || names[2] != "c" {
 		t.Errorf("names = %v", names)
+	}
+}
+
+func TestRegistryListSkipsMismatchedNames(t *testing.T) {
+	reg := Registry{Root: t.TempDir()}
+	if err := reg.Save(Entry{Name: "ok", Port: 1}); err != nil {
+		t.Fatal(err)
+	}
+	for dir, name := range map[string]string{"empty": "", "trav": "../x", "other": "ok"} {
+		d := filepath.Join(reg.Root, dir)
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		b, _ := json.Marshal(Entry{Name: name, Port: 1})
+		if err := os.WriteFile(filepath.Join(d, "preview.json"), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	es, err := reg.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(es) != 1 || es[0].Name != "ok" {
+		t.Errorf("List = %+v, want only ok", es)
+	}
+}
+
+func TestRegistryRejectsInvalidNames(t *testing.T) {
+	root := t.TempDir()
+	reg := Registry{Root: filepath.Join(root, "reg")}
+	for _, d := range []string{"reg", "x"} {
+		if err := os.MkdirAll(filepath.Join(root, d), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"", "../x", "A", "a/b", "."} {
+		if err := reg.Remove(name); err == nil {
+			t.Errorf("Remove(%q) = nil, want error", name)
+		}
+		if _, err := reg.Load(name); err == nil || errors.Is(err, ErrNoPreview) {
+			t.Errorf("Load(%q) err = %v, want invalid-name error", name, err)
+		}
+		if err := reg.Save(Entry{Name: name}); err == nil {
+			t.Errorf("Save(%q) = nil, want error", name)
+		}
+	}
+	for _, p := range []string{reg.Root, filepath.Join(root, "x")} {
+		if _, err := os.Stat(p); err != nil {
+			t.Errorf("%s was touched: %v", p, err)
+		}
 	}
 }
 
