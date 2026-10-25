@@ -118,8 +118,13 @@ func TestHTTPMCPEndpointServesInitialize(t *testing.T) {
 // header, as a reverse proxy such as Tailscale Serve would forward it.
 func postInitializeWithHost(t *testing.T, ts *httptest.Server, host string) int {
 	t.Helper()
+	return postInitializeAt(t, ts, host, "/mcp")
+}
+
+func postInitializeAt(t *testing.T, ts *httptest.Server, host, path string) int {
+	t.Helper()
 	body := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"t","version":"0"}}}`
-	req, err := http.NewRequest(http.MethodPost, ts.URL+"/mcp", strings.NewReader(body))
+	req, err := http.NewRequest(http.MethodPost, ts.URL+path, strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}

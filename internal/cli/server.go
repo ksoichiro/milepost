@@ -27,7 +27,7 @@ func newServerCmd(a *app) *cobra.Command {
 }
 
 func newServerRunCmd() *cobra.Command {
-	var listen, dataDir string
+	var listen, dataDir, basePath, instanceLabel string
 	cmd := &cobra.Command{
 		Use:         "run",
 		Short:       "Run the fuda server",
@@ -49,6 +49,8 @@ func newServerRunCmd() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&listen, "listen", "", "address to listen on (env FUDA_LISTEN)")
 	cmd.Flags().StringVar(&dataDir, "data-dir", "", "data directory (env FUDA_DATA_DIR)")
+	cmd.Flags().StringVar(&basePath, "base-path", "", "URL prefix to serve under, e.g. /pv/ (env FUDA_BASE_PATH)")
+	cmd.Flags().StringVar(&instanceLabel, "instance-label", "", "label shown in the web UI (env FUDA_INSTANCE_LABEL)")
 	return cmd
 }
 
@@ -70,6 +72,8 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 		Token:          cfg.Token,
 		BackupDir:      filepath.Join(cfg.DataDir, "backups"),
 		MCPAllowRemote: cfg.MCPRemote,
+		BasePath:       cfg.BasePath,
+		InstanceLabel:  cfg.InstanceLabel,
 	}
 	if f, ok := webui.FS(); ok {
 		opts.Static = f
@@ -79,7 +83,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.ListenAndServe() }()
-	slog.Info("fuda server started", "listen", cfg.Listen, "data_dir", cfg.DataDir)
+	slog.Info("fuda server started", "listen", cfg.Listen, "data_dir", cfg.DataDir, "base_path", cfg.BasePath)
 
 	select {
 	case err := <-errCh:
