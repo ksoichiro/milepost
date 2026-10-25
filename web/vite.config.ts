@@ -39,6 +39,12 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // The worker is registered by hand (see src/pwa.ts), so nobody sends
+        // the SKIP_WAITING message that workbox-window would. Without these
+        // two flags a new worker sits in "waiting" until every tab closes and
+        // deploys never reach an open app.
+        skipWaiting: true,
+        clientsClaim: true,
         navigateFallback: "/index.html",
         navigateFallbackDenylist: [/^\/api\//, /^\/mcp/],
         // Reads stay available offline (last list renders); writes are never

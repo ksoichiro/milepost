@@ -23,9 +23,10 @@ export function recoverFromDeploys(page: Page, container: Container | undefined)
 // dev server must keep serving fresh modules, so it is production-only.
 //
 // Registered by hand instead of through virtual:pwa-register, which imports
-// workbox-window (not installed). registerType "autoUpdate" makes the
-// generated worker skip waiting and claim clients, so a plain register is
-// enough for updates to apply.
+// workbox-window (not installed). registerType "autoUpdate" alone only adds a
+// SKIP_WAITING message handler that workbox-window would call, so the worker
+// is built with skipWaiting and clientsClaim set directly (vite.config.ts);
+// a plain register is then enough for updates to apply.
 if (import.meta.env.PROD) {
   const sw =
     window.isSecureContext && "serviceWorker" in navigator ? navigator.serviceWorker : undefined;
