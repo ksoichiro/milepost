@@ -13,6 +13,11 @@ make install
 This builds the binary and writes it to `$(go env GOPATH)/bin/fuda`, which is
 `~/go/bin/fuda` with the default GOPATH. The plists below assume that path.
 
+To update a running install, run `make deploy` on `main`. It refuses to run
+on any other branch. It takes a database backup,
+runs `make install` and restarts the launchd agent. Pending migrations are
+applied when the new server starts.
+
 ## Run at login with launchd
 
 Copy the two plists and load them:
