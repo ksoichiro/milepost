@@ -2,7 +2,7 @@ BINARY := bin/fuda
 VERSION ?= $(shell git describe --tags --always --dirty)
 LDFLAGS := -X github.com/ksoichiro/fuda/internal/cli.Version=$(VERSION)
 
-.PHONY: build install test lint ci openapi openapi-check web web-lint web-test web-e2e web-size seed
+.PHONY: build install deploy test lint ci openapi openapi-check web web-lint web-test web-e2e web-size seed
 
 FUDA_URL ?= http://127.0.0.1:3832
 
@@ -11,6 +11,13 @@ build: web
 
 install:
 	go build -ldflags "$(LDFLAGS)" -o $(shell go env GOPATH)/bin/fuda ./cmd/fuda
+
+# Back up through the running server first, because the new binary applies
+# pending migrations on start. A failed backup aborts the deploy.
+deploy:
+	$(shell go env GOPATH)/bin/fuda data backup
+	$(MAKE) install
+	launchctl kickstart -k gui/$$(id -u)/com.ksoichiro.fuda
 
 test:
 	go test -race ./...
