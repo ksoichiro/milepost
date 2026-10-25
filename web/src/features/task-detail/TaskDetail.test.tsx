@@ -79,7 +79,11 @@ test("escapeClosesToListKeepingSearch", async () => {
 
   await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD"));
   expect(router.state.location.search).toMatchObject({ group: "status" });
-  expect(screen.queryByRole("region", { name: /^Task [A-Z]+-\d+$/ })).toBeNull();
+  // The router state changes before React commits the outlet removal, so the
+  // pane can still be in the DOM for a tick on a slow machine (seen on CI).
+  await waitFor(() =>
+    expect(screen.queryByRole("region", { name: /^Task [A-Z]+-\d+$/ })).toBeNull(),
+  );
 });
 
 test("closeButtonClosesToListKeepingSearch", async () => {
