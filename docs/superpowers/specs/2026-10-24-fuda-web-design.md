@@ -166,6 +166,7 @@ wide ordering from the main design. Moving a task up or down moves it
 relative to its neighbor in the current group (the UI sends
 `before`/`after` with the neighbor's display ID), so manual order is
 meaningful inside any grouping.
+
 Drag and drop is specified in [the polish design](2026-10-25-fuda-polish-design.md).
 
 **Row.** Fixed-height single line, left to right:
@@ -276,9 +277,9 @@ Three sections, all edited in place:
   warning from the main design (existing IDs change) and requires
   confirmation.
 - **Statuses** (drag and drop is specified in
-  [the polish design](2026-10-25-fuda-polish-design.md)): ordered list with name, fixed category label, default
-  marker, move up/down (through the new move endpoints in 4.16), and
-  delete. Deleting a status in use opens an
+  [the polish design](2026-10-25-fuda-polish-design.md)): ordered list
+  with name, fixed category label, default marker, move up/down (through
+  the new move endpoints in 4.16), and delete. Deleting a status in use opens an
   inline picker for `replace_with`; deleting the last `done` or
   `canceled` status is disabled with a tooltip. "Add status" asks for
   name and category.

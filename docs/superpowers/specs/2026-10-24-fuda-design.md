@@ -425,7 +425,8 @@ Drag and drop reordering of tasks is designed for (rank model, move
 endpoint) but the first version may ship with "move up / move down /
 move to top" buttons and keyboard shortcuts; the owner accepted this
 as a later refinement.
-Drag and drop is specified in [the polish design](2026-10-25-fuda-polish-design.md).
+
+Slice 3 added drag and drop, specified in [the polish design](2026-10-25-fuda-polish-design.md).
 
 ### 4.10 Offline
 

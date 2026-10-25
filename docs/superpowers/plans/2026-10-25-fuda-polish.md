@@ -1,6 +1,6 @@
 # fuda polish (slice 3) Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Ship roadmap slice 3 of fuda: drag and drop reordering in every list of the web UI (tasks across and within groups, milestones, statuses, task types) and `fuda data export --format markdown`.
 
