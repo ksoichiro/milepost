@@ -158,6 +158,28 @@ test("moveTaskSendsBeforeNeighborDisplayId", async () => {
   ]);
 });
 
+test("patchWithBeforePlacesRowOptimistically", async () => {
+  const view = setup();
+  await loaded(view);
+  const release = holdWrites();
+
+  view.result.current.update.mutate({ id: "MOD-3", patch: { priority: "P0", before: "MOD-2" } });
+
+  // In flight: MOD-3 has the new priority and sits between MOD-1 and MOD-2.
+  await waitFor(() =>
+    expect(view.result.current.list.data?.map((task) => task.display_id)).toEqual([
+      "MOD-1",
+      "MOD-3",
+      "MOD-2",
+    ]),
+  );
+  const placed = view.result.current.list.data?.find((task) => task.display_id === "MOD-3");
+  expect(placed?.priority).toBe("P0");
+  expect(placed !== undefined && placed.rank > "a0" && placed.rank < "a1").toBe(true);
+  release();
+  await waitFor(() => expect(view.result.current.update.isSuccess).toBe(true));
+});
+
 test("mutationsFailFastWhenOffline", async () => {
   const view = setup();
   await loaded(view);

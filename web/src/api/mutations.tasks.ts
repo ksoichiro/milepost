@@ -205,7 +205,10 @@ export function useUpdateTask(prefix: string, opts: WriteOptions = {}) {
         ),
       optimisticList: (tasks, { id, patch }, qc) => {
         const changes = changesFor(patch, qc, prefix, tasks);
-        return tasks.map((task) => (sameTask(task, id) ? { ...task, ...changes } : task));
+        const changed = tasks.map((task) => (sameTask(task, id) ? { ...task, ...changes } : task));
+        const { before, after, position } = patch;
+        if (before === undefined && after === undefined && position === undefined) return changed;
+        return moved(changed, id, { before, after, position });
       },
       optimisticDetail: (detail, { patch }, qc) => ({
         ...detail,
