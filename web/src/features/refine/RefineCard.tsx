@@ -1,0 +1,85 @@
+import { Children, type ReactNode } from "react";
+import { useApplyRefinement, useStartRefine } from "../../api/mutations";
+import type { components } from "../../api/schema";
+import { Markdown } from "../task-detail/Markdown";
+import styles from "./RefineCard.module.css";
+
+type Schemas = components["schemas"];
+
+type Props = {
+  refinement: Schemas["Refinement"];
+  comment: Schemas["Comment"];
+  task: Schemas["TaskDetail"];
+};
+
+const editedWarning =
+  "This task was edited after refine started. The proposal does not include those edits. Apply anyway?";
+
+function textOf(children: ReactNode): string {
+  return Children.toArray(children)
+    .map((child) => (typeof child === "string" || typeof child === "number" ? String(child) : ""))
+    .join("");
+}
+
+// Strong text in square brackets is a blank the proposal could not fill in.
+function Strong({ children }: { children?: ReactNode }) {
+  const text = textOf(children);
+  const blank = text.startsWith("[") && text.endsWith("]");
+  return <strong className={blank ? styles.blank : undefined}>{children}</strong>;
+}
+
+export function RefineCard({ refinement, comment, task }: Props) {
+  const apply = useApplyRefinement(task.display_id, task.prefix);
+  const start = useStartRefine(task.display_id);
+  const running = task.refinements?.some((run) => run.state === "running") ?? false;
+
+  if (refinement.state === "failed") {
+    // The comment starts with the "Refine failed:" label the heading replaces.
+    const reason = comment.body.replace(/^Refine failed:\s*/, "");
+    return (
+      <div className={`${styles.card} ${styles.failed}`}>
+        <h4 className={styles.heading}>Refine failed</h4>
+        <Markdown>{reason}</Markdown>
+        <div className={styles.actions}>
+          <button
+            type="button"
+            className={styles.button}
+            disabled={running || start.isPending}
+            onClick={() => start.mutate()}
+          >
+            Retry
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const applied = refinement.applied_at !== null;
+  const edited =
+    task.title !== refinement.base_title || (task.body ?? "") !== (refinement.base_body ?? "");
+
+  const onApply = () => {
+    if (edited && !window.confirm(editedWarning)) return;
+    apply.mutate(refinement.id);
+  };
+
+  return (
+    <div className={styles.card}>
+      <h4 className={styles.heading}>Refine proposal</h4>
+      <div className={styles.title}>
+        <strong>Title:</strong> {refinement.proposed_title}
+      </div>
+      <Markdown components={{ strong: Strong }}>{refinement.proposed_body ?? ""}</Markdown>
+      <div className={styles.actions}>
+        <button
+          type="button"
+          className={styles.button}
+          disabled={applied || apply.isPending}
+          onClick={onApply}
+        >
+          {applied ? "Applied" : "Apply"}
+        </button>
+      </div>
+    </div>
+  );
+}

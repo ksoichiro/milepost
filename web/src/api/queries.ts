@@ -34,6 +34,7 @@ function taskListQuery(prefix: string, q: string, done: boolean): string {
 
 const taskPageSize = 200;
 const taskListRefreshMs = 30_000;
+const refinePollMs = 3000;
 
 // Go encodes an empty slice as null, which the schema mirrors; lists are
 // normalized to arrays here so components never have to tell the two apart.
@@ -127,6 +128,10 @@ export function useTask(id: string) {
     queryKey: queryKeys.task(id),
     queryFn: async ({ signal }) =>
       expectData(await api.GET("/api/v1/tasks/{id}", { params: { path: { id } }, signal })),
+    // A refinement finishes on the server without any request from here, so
+    // the detail follows it until it is done.
+    refetchInterval: (query) =>
+      query.state.data?.refinements?.some((run) => run.state === "running") ? refinePollMs : false,
   });
 }
 

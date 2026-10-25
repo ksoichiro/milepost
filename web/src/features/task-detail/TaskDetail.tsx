@@ -73,7 +73,12 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
       <Related task={task} />
       <section className={styles.activity} aria-label="Activity">
         <h3 className={styles.heading}>Activity</h3>
-        <Activity comments={task.comments ?? []} activity={task.activity ?? []} />
+        <Activity
+          comments={task.comments ?? []}
+          activity={task.activity ?? []}
+          refinements={task.refinements ?? []}
+          task={task}
+        />
         <CommentBox id={task.display_id} />
       </section>
     </section>

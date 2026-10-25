@@ -1,5 +1,6 @@
 import type { components } from "../../api/schema";
 import { relativeTime } from "../../lib/relativeTime";
+import { RefineCard } from "../refine/RefineCard";
 import { Markdown } from "./Markdown";
 import styles from "./Activity.module.css";
 
@@ -8,6 +9,8 @@ type Schemas = components["schemas"];
 type Props = {
   comments: Schemas["Comment"][];
   activity: Schemas["Activity"][];
+  refinements: Schemas["Refinement"][];
+  task: Schemas["TaskDetail"];
 };
 
 type Entry =
@@ -22,12 +25,37 @@ function Time({ iso }: { iso: string }) {
   );
 }
 
-export function Activity({ comments, activity }: Props) {
+function describe(change: Schemas["Activity"]): string {
+  if (change.field === "refine" && change.new_value === "started") {
+    return `${change.actor} started refine`;
+  }
+  if (change.field === "refine" && change.new_value === "applied") {
+    return `${change.actor} applied a refine proposal`;
+  }
+  return `${change.actor} changed ${change.field} from ${change.old_value ?? "none"} to ${change.new_value ?? "none"}`;
+}
+
+export function Activity({ comments, activity, refinements, task }: Props) {
   // ISO timestamps of one format sort as strings; Date parsing is not needed.
   const entries: Entry[] = [
     ...comments.map((entry) => ({ kind: "comment" as const, at: entry.created_at, entry })),
     ...activity.map((entry) => ({ kind: "change" as const, at: entry.at, entry })),
   ].sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime());
+
+  // A refine run's result is a comment; the run it belongs to decides how it
+  // is drawn.
+  const renderBody = (comment: Schemas["Comment"]) => {
+    const run = refinements.find(
+      (candidate) =>
+        candidate.comment_id === comment.id &&
+        (candidate.state === "succeeded" || candidate.state === "failed"),
+    );
+    return run ? (
+      <RefineCard refinement={run} comment={comment} task={task} />
+    ) : (
+      <Markdown>{comment.body}</Markdown>
+    );
+  };
 
   if (entries.length === 0) return <p className={styles.empty}>No activity yet.</p>;
 
@@ -39,12 +67,11 @@ export function Activity({ comments, activity }: Props) {
             <div className={styles.meta}>
               <strong>{item.entry.actor}</strong> <Time iso={item.at} />
             </div>
-            <Markdown>{item.entry.body}</Markdown>
+            {renderBody(item.entry)}
           </li>
         ) : (
           <li key={item.entry.id} className={styles.change}>
-            {item.entry.actor} changed {item.entry.field} from {item.entry.old_value ?? "none"} to{" "}
-            {item.entry.new_value ?? "none"} <Time iso={item.at} />
+            {describe(item.entry)} <Time iso={item.at} />
           </li>
         ),
       )}

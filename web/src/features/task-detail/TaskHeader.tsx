@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import type { TaskDetail } from "../../api/types";
 import { copyLaunchText, copyTaskId } from "../../lib/launchText";
 import { useAutosave } from "../../lib/useAutosave";
+import { RefineButton } from "../refine/RefineButton";
 import styles from "./TaskHeader.module.css";
 
 type Props = {
@@ -36,6 +37,7 @@ export function TaskHeader({ task, onSaveTitle, onClose }: Props) {
         </button>
         <span className={styles.id}>{task.display_id}</span>
         <span className={styles.spacer} />
+        <RefineButton task={task} />
         <button
           type="button"
           className={styles.action}

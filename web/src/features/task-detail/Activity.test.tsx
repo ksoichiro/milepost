@@ -1,11 +1,30 @@
 import { render, screen, within } from "@testing-library/react";
 import { expect, test } from "vitest";
-import { activity, comments } from "../../test/handlers";
+import type { components } from "../../api/schema";
+import { activity, comments, tasks } from "../../test/handlers";
 import { Activity } from "./Activity";
+
+const base = tasks[0] as components["schemas"]["Task"];
+const detail: components["schemas"]["TaskDetail"] = {
+  ...base,
+  parent: { ...base, id: "", display_id: "" },
+  children: [],
+  related: [],
+  comments: [],
+  activity: [],
+  refinements: [],
+};
 
 test("interleavesCommentsAndChangesByTime", () => {
   // Handed over in the wrong order on purpose: the component sorts.
-  render(<Activity comments={[...comments]} activity={[...activity].reverse()} />);
+  render(
+    <Activity
+      comments={[...comments]}
+      activity={[...activity].reverse()}
+      refinements={[]}
+      task={detail}
+    />,
+  );
 
   const items = within(screen.getByRole("list", { name: "Activity" })).getAllByRole("listitem");
 
@@ -18,13 +37,37 @@ test("interleavesCommentsAndChangesByTime", () => {
 });
 
 test("showsAbsoluteTimeInTitle", () => {
-  render(<Activity comments={[...comments]} activity={[]} />);
+  render(<Activity comments={[...comments]} activity={[]} refinements={[]} task={detail} />);
 
   const time = screen.getByRole("time");
   expect(time).toHaveAttribute("title", "2026-10-24T10:00:00.000000000Z");
 });
 
 test("emptyStateWhenNothingHappened", () => {
-  render(<Activity comments={[]} activity={[]} />);
+  render(<Activity comments={[]} activity={[]} refinements={[]} task={detail} />);
   expect(screen.getByText("No activity yet.")).toBeInTheDocument();
+});
+
+test("refineActivityRows", () => {
+  const row = (id: string, value: string) => ({
+    id,
+    task_id: "01TASKMOD1",
+    actor: "owner",
+    at: id === "a" ? "2026-10-24T11:00:00Z" : "2026-10-24T12:00:00Z",
+    field: "refine",
+    old_value: null,
+    new_value: value,
+  });
+  render(
+    <Activity
+      comments={[]}
+      activity={[row("a", "started"), row("b", "applied")]}
+      refinements={[]}
+      task={detail}
+    />,
+  );
+
+  const items = within(screen.getByRole("list", { name: "Activity" })).getAllByRole("listitem");
+  expect(items[0]).toHaveTextContent("owner started refine");
+  expect(items[1]).toHaveTextContent("owner applied a refine proposal");
 });

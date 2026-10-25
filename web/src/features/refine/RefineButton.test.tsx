@@ -1,0 +1,142 @@
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw";
+import { afterEach, expect, test, vi } from "vitest";
+import { useTask } from "../../api/queries";
+import type { components } from "../../api/schema";
+import { toast } from "../../components/Toast";
+import { tasks } from "../../test/handlers";
+import { renderWithProviders } from "../../test/render";
+import { server } from "../../test/server";
+import { refinement } from "./fixtures";
+import { RefineButton } from "./RefineButton";
+
+type Schemas = components["schemas"];
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+function Harness() {
+  const query = useTask("MOD-1");
+  return query.data ? <RefineButton task={query.data} /> : null;
+}
+
+function detailWith(refinements: Schemas["Refinement"][]): Schemas["TaskDetail"] {
+  const base = tasks[0] as Schemas["Task"];
+  return {
+    ...base,
+    parent: { ...base, id: "", display_id: "" },
+    children: [],
+    related: [],
+    comments: [],
+    activity: [],
+    refinements,
+  };
+}
+
+test("refineButtonStartsRun", async () => {
+  const user = userEvent.setup();
+  let current: Schemas["Refinement"][] = [];
+  const started: string[] = [];
+  server.use(
+    http.get("*/api/v1/tasks/MOD-1", () => HttpResponse.json(detailWith(current))),
+    http.post("*/api/v1/tasks/MOD-1/refinements", () => {
+      const run = refinement({ state: "running", process_started_at: null, comment_id: null });
+      started.push(run.id);
+      current = [run];
+      return HttpResponse.json(run, { status: 202 });
+    }),
+  );
+  renderWithProviders(<Harness />);
+
+  await user.click(await screen.findByRole("button", { name: "Refine" }));
+
+  expect(await screen.findByRole("button", { name: "Waiting..." })).toBeDisabled();
+  expect(started).toHaveLength(1);
+});
+
+test("refineButtonShowsElapsedTime", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const startedAt = new Date(Date.now() - 5000).toISOString();
+  server.use(
+    http.get("*/api/v1/tasks/MOD-1", () =>
+      HttpResponse.json(
+        detailWith([
+          refinement({ state: "running", process_started_at: startedAt, comment_id: null }),
+        ]),
+      ),
+    ),
+  );
+  renderWithProviders(<Harness />);
+
+  expect(await screen.findByRole("button", { name: /^Refining\.\.\. 0:0[5-6]$/ })).toBeDisabled();
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(await screen.findByRole("button", { name: /^Refining\.\.\. 0:1[0-1]$/ })).toBeDisabled();
+});
+
+test("refineButtonDisabledWhenUnavailable", async () => {
+  server.use(
+    http.get("*/api/v1/refine/status", () =>
+      HttpResponse.json({
+        available: false,
+        reason: "claude not found at /x.",
+        default_language: "Japanese",
+        running: [],
+      } satisfies Schemas["RefineStatus"]),
+    ),
+  );
+  renderWithProviders(<Harness />);
+
+  const button = await screen.findByRole("button", { name: "Refine" });
+  await waitFor(() => expect(button).toBeDisabled());
+  expect(button).toHaveAttribute("title", "claude not found at /x.");
+});
+
+test("refineButtonConflictShowsRunning", async () => {
+  const user = userEvent.setup();
+  const errorToast = vi.spyOn(toast, "error");
+  let current: Schemas["Refinement"][] = [];
+  server.use(
+    http.get("*/api/v1/tasks/MOD-1", () => HttpResponse.json(detailWith(current))),
+    http.post("*/api/v1/tasks/MOD-1/refinements", () => {
+      // Another client started the run first.
+      current = [refinement({ state: "running", process_started_at: null, comment_id: null })];
+      return HttpResponse.json(
+        { title: "Conflict", status: 409, detail: "a refinement is already running" },
+        { status: 409 },
+      );
+    }),
+  );
+  renderWithProviders(<Harness />);
+
+  await user.click(await screen.findByRole("button", { name: "Refine" }));
+
+  expect(await screen.findByRole("button", { name: "Waiting..." })).toBeDisabled();
+  expect(errorToast).not.toHaveBeenCalled();
+});
+
+test("taskPollsWhileRefining", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  let reads = 0;
+  let current = [refinement({ state: "running", process_started_at: null, comment_id: null })];
+  server.use(
+    http.get("*/api/v1/tasks/MOD-1", () => {
+      reads += 1;
+      return HttpResponse.json(detailWith(current));
+    }),
+  );
+  renderWithProviders(<Harness />);
+  await screen.findByRole("button", { name: "Waiting..." });
+  const afterFirst = reads;
+
+  await vi.advanceTimersByTimeAsync(3100);
+  await waitFor(() => expect(reads).toBeGreaterThan(afterFirst));
+
+  current = [refinement()];
+  await vi.advanceTimersByTimeAsync(3100);
+  await screen.findByRole("button", { name: "Refine" });
+  const afterFinish = reads;
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(reads).toBe(afterFinish);
+});
