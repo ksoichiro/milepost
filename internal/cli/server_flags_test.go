@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"io"
+	"strings"
 	"testing"
 
 	"github.com/ksoichiro/fuda/internal/config"
@@ -42,5 +44,22 @@ func TestServerRunRejectsInvalidBasePathFlag(t *testing.T) {
 	cfg := config.Default()
 	if err := applyServerFlags(cmd, &cfg); err == nil {
 		t.Error("want error for invalid --base-path")
+	}
+}
+
+// Goes through RunE so a missing applyServerFlags call is caught. The error
+// is returned before runServer, so no server starts.
+func TestServerRunCommandRejectsInvalidBasePath(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	for _, k := range []string{"FUDA_BASE_PATH", "FUDA_INSTANCE_LABEL", "FUDA_LISTEN", "FUDA_DATA_DIR"} {
+		t.Setenv(k, "")
+	}
+	cmd := NewRootCmd()
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(io.Discard)
+	cmd.SetArgs([]string{"server", "run", "--data-dir", t.TempDir(), "--base-path", "/a//b"})
+	err := cmd.Execute()
+	if err == nil || !strings.Contains(err.Error(), "--base-path") {
+		t.Errorf("err = %v, want --base-path error", err)
 	}
 }

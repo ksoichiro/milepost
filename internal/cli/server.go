@@ -44,6 +44,9 @@ func newServerRunCmd() *cobra.Command {
 			if cmd.Flags().Changed("data-dir") {
 				cfg.DataDir = dataDir
 			}
+			if err := applyServerFlags(cmd, &cfg); err != nil {
+				return err
+			}
 			return runServer(cmd, cfg)
 		},
 	}
