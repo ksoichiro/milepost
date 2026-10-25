@@ -19,10 +19,25 @@ type Proxy struct {
 	Registry Registry
 }
 
+// The pages are mostly opened from a phone, so each preview is a whole-width
+// tap target and long worktree paths wrap instead of widening the page.
 var pageTmpl = template.Must(template.New("page").Parse(`<!doctype html>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>{{.Title}}</title>
-<body style="font-family: system-ui, sans-serif; max-width: 40rem; margin: 3rem auto; padding: 0 1rem">
+<style>
+body { font-family: system-ui, sans-serif; max-width: 40rem; margin: 0 auto; padding: 1rem; line-height: 1.4 }
+h1 { font-size: 1.4rem }
+code { overflow-wrap: anywhere }
+ul { list-style: none; padding: 0; margin: 0 }
+li { margin: 0 0 .75rem }
+.card { display: block; padding: .75rem 1rem; border: 1px solid #8884; border-radius: .5rem; color: inherit; text-decoration: none }
+.name { font-weight: 600; font-size: 1.1rem }
+.state { font-size: .85rem; padding: .1rem .5rem; border-radius: 1rem; margin-left: .5rem; background: #8882 }
+.running { background: #2a73; }
+.path { display: block; margin-top: .25rem; font-size: .85rem; opacity: .75 }
+</style>
 <h1>{{.Title}}</h1>
 {{if eq .Kind "unknown"}}<p>No preview named <code>{{.Name}}</code> is registered.</p>
 <p><a href="/">All previews</a></p>
@@ -30,11 +45,10 @@ var pageTmpl = template.Must(template.New("page").Parse(`<!doctype html>
 <p>Run <code>make preview</code> in <code>{{.Worktree}}</code> to start it again.</p>
 <p><a href="/">All previews</a></p>
 {{else}}{{if .Rows}}<ul>
-{{range .Rows}}<li><a href="/{{.Name}}/">{{.Name}}</a> ({{.State}}) <code>{{.Worktree}}</code></li>
+{{range .Rows}}<li><a class="card" href="/{{.Name}}/"><span class="name">{{.Name}}</span><span class="state {{.State}}">{{.State}}</span><code class="path">{{.Worktree}}</code></a></li>
 {{end}}</ul>
 {{else}}<p>No previews are registered.</p>
 {{end}}{{end}}
-</body>
 `))
 
 type pageRow struct{ Name, State, Worktree string }

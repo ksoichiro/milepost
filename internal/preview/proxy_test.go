@@ -148,6 +148,18 @@ func TestProxyListPage(t *testing.T) {
 	}
 }
 
+// The list is opened from a phone most of the time. Without a viewport meta
+// tag mobile browsers lay it out at desktop width and shrink it.
+func TestProxyPagesFitPhones(t *testing.T) {
+	reg := Registry{Root: t.TempDir()}
+	for _, path := range []string{"/", "/nope/"} {
+		body := get(t, &Proxy{Registry: reg}, path).Body.String()
+		if !strings.Contains(body, `<meta name="viewport" content="width=device-width, initial-scale=1">`) {
+			t.Errorf("%s: no viewport meta: %s", path, body)
+		}
+	}
+}
+
 // startListeningChild runs the test binary as the fake preview server so the
 // entry passes Running(), which needs a live pid and an answering port.
 func startListeningChild(t *testing.T, name string) (pid, port int) {
