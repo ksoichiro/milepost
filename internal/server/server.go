@@ -94,7 +94,7 @@ func New(st *store.Store, opts Options) http.Handler {
 	root.Handle(mcpPrefix+"/*", mcpHandler)
 	root.Handle("/*", r)
 
-	r.NotFound(notFoundHandler(opts.Static))
+	r.NotFound(notFoundHandler(opts.Static, opts))
 	if opts.Static == nil {
 		r.Get("/", func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
