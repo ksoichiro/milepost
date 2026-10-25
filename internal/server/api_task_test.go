@@ -89,6 +89,36 @@ func TestPatchParentCycleIs422(t *testing.T) {
 	}
 }
 
+func TestPatchWithBeforeMovesAndChangesPriority(t *testing.T) {
+	_, c := newTestServer(t)
+	setupProject(t, c)
+	a := mkTask(t, c, "A")
+	mkTask(t, c, "B")
+	cc := mkTask(t, c, "C")
+	got, err := c.UpdateTask(context.Background(), cc.DisplayID, model.UpdateTaskInput{Priority: sp("P0"), Before: &a.DisplayID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Rank >= a.Rank {
+		t.Errorf("rank %q should sort before %q", got.Rank, a.Rank)
+	}
+	if got.Priority == nil || *got.Priority != model.Priority("P0") {
+		t.Errorf("priority = %v", got.Priority)
+	}
+}
+
+func TestPatchTwoAnchorsIs422(t *testing.T) {
+	_, c := newTestServer(t)
+	setupProject(t, c)
+	a := mkTask(t, c, "A")
+	b := mkTask(t, c, "B")
+	cc := mkTask(t, c, "C")
+	_, err := c.UpdateTask(context.Background(), cc.DisplayID, model.UpdateTaskInput{After: &a.DisplayID, Before: &b.DisplayID})
+	if apiStatus(t, err) != http.StatusUnprocessableEntity {
+		t.Errorf("err = %v", err)
+	}
+}
+
 func TestPatchExpectedUpdatedAtConflictIs409(t *testing.T) {
 	_, c := newTestServer(t)
 	setupProject(t, c)

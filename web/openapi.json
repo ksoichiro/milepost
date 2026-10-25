@@ -1563,6 +1563,12 @@
             "readOnly": true,
             "type": "string"
           },
+          "after": {
+            "type": "string"
+          },
+          "before": {
+            "type": "string"
+          },
           "body": {
             "type": "string"
           },
@@ -1586,6 +1592,9 @@
             "type": "string"
           },
           "parent": {
+            "type": "string"
+          },
+          "position": {
             "type": "string"
           },
           "priority": {
