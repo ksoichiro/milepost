@@ -92,7 +92,7 @@
   color: var(--fg-muted);
 }
 
-.handle[role="button"] {
+.handle[data-drag-handle] {
   cursor: grab;
   touch-action: none;
 }

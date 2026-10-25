@@ -101,11 +101,13 @@ test("dragDropSendsAfter", async () => {
   renderApp("/p/MOD/settings");
 
   const row = await rowOf("Done");
-  expect(within(row).getByRole("button", { name: "Drag to reorder" })).toBeInTheDocument();
+  expect(row.querySelector('[data-drag-handle="true"]')).not.toBeNull();
 
   dnd.start(idOfStatus("Done"));
+  // The pointer went down at y=20 and moved to y=80, below the center.
   dnd.end(idOfStatus("Done"), idOfStatus("Todo"), {
-    active: { top: 200, height: 10 },
+    clientY: 20,
+    deltaY: 60,
     over: { top: 0, height: 100 },
   });
 
@@ -123,7 +125,7 @@ test("coarsePointerKeepsButtonsOnly", async () => {
   renderApp("/p/MOD/settings");
 
   const row = await rowOf("Todo");
-  expect(screen.queryByLabelText("Drag to reorder")).toBeNull();
+  expect(document.querySelector("[data-drag-handle]")).toBeNull();
   expect(within(row).getByRole("button", { name: "Move up" })).toBeInTheDocument();
   expect(within(row).getByRole("button", { name: "Move down" })).toBeInTheDocument();
 });

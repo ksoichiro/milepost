@@ -16,9 +16,10 @@ import {
   type ComponentProps,
 } from "react";
 import type { Task } from "../../api/types";
-import { useDragSensors } from "../../components/dnd/reorder";
+import { useDragSensors, useKeyGuard } from "../../components/dnd/reorder";
+import { sideOfPointer } from "../../components/dnd/side";
 import { finePointer } from "../../lib/pointer";
-import { planDrop, sideOf, type DropRequest, type DropTarget, type Side } from "./dropPlan";
+import { planDrop, type DropRequest, type DropTarget, type Side } from "./dropPlan";
 import type { PopoverField, PopoverLookups } from "./FieldPopover";
 import { GroupHeader } from "./GroupHeader";
 import { flatten, isFinished, type Group } from "./grouping";
@@ -134,6 +135,10 @@ export function TaskList({
   const [activeId, setActiveId] = useState<string | null>(null);
   const [over, setOver] = useState<Over>(null);
   const activeTask = tasks.find((task) => task.id === activeId);
+  // A drop on the dragged row or on its own group header changes nothing, so
+  // neither shows drop feedback.
+  const activeGroup = groups.find((group) => group.tasks.some((task) => task.id === activeId));
+  useKeyGuard(activeId !== null);
 
   // One row is reachable with Tab (roving focus): the selected one, or the
   // first when nothing is selected yet.
@@ -197,7 +202,7 @@ export function TaskList({
             <DroppableGroupHeader
               group={group}
               onAdd={onAdd}
-              over={over?.overId === GROUP + group.key}
+              over={over?.overId === GROUP + group.key && group !== activeGroup}
             />
           ) : (
             <GroupHeader group={group} onAdd={onAdd} />
@@ -230,7 +235,7 @@ export function TaskList({
                 // Finished tasks sort below open ones, so a drop across that
                 // boundary has no position and is refused up front.
                 droppable={activeTask === undefined || isFinished(activeTask) === isFinished(task)}
-                dropSide={over?.overId === ROW + task.id ? over.side : null}
+                dropSide={over?.overId === ROW + task.id && task.id !== activeId ? over.side : null}
               />
             );
           })}
@@ -242,14 +247,9 @@ export function TaskList({
 
   if (!fine) return list;
 
-  function sideFor(event: DragOverEvent | DragEndEvent): Side | null {
-    const active = event.active.rect.current.translated;
-    return active && event.over?.rect ? sideOf(active, event.over.rect) : null;
-  }
-
   function trackOver(event: DragOverEvent) {
     const next: Over = event.over
-      ? { overId: String(event.over.id), side: sideFor(event) ?? over?.side ?? "after" }
+      ? { overId: String(event.over.id), side: sideOfPointer(event) ?? over?.side ?? "after" }
       : null;
     setOver((prev) => (prev?.overId === next?.overId && prev?.side === next?.side ? prev : next));
   }
@@ -260,15 +260,15 @@ export function TaskList({
   }
 
   function handleDragEnd(event: DragEndEvent) {
-    // A rect can be missing when the pointer left before the last measure; the
-    // side from the last dragover is the best remaining guess.
+    // A position can be missing when the pointer left before the last
+    // measure; the side from the last dragover is the best remaining guess.
     const fallback = over?.side ?? "after";
     finish();
     if (!event.over) return;
     const overId = String(event.over.id);
     const target: DropTarget = overId.startsWith(GROUP)
       ? { kind: "group", groupKey: overId.slice(GROUP.length) }
-      : { kind: "row", taskId: overId.slice(ROW.length), side: sideFor(event) ?? fallback };
+      : { kind: "row", taskId: overId.slice(ROW.length), side: sideOfPointer(event) ?? fallback };
     const request = planDrop(groups, String(event.active.id).slice(ROW.length), target);
     if (request) onDrop?.(request);
   }

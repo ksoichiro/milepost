@@ -1,5 +1,5 @@
 import { PointerSensor, useDraggable, useDroppable, useSensor, useSensors } from "@dnd-kit/core";
-import { createContext, useCallback, useContext } from "react";
+import { createContext, useCallback, useContext, useEffect } from "react";
 import type { MoveInput } from "../../api/types";
 import type { Side } from "./side";
 
@@ -11,6 +11,26 @@ export function planReorder(activeId: string, overId: string, side: Side): MoveI
 // A small distance keeps a plain click on a row from starting a drag.
 export function useDragSensors() {
   return useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+}
+
+// While a drag is active no key reaches the app: dnd-kit cancels on Escape
+// without preventDefault, so the window-level shortcuts would also close the
+// detail pane, and other keys would act on a list that is mid-move. This runs
+// in the capture phase on the document, before anything else. Escape keeps
+// propagating because dnd-kit's cancel listener sits on the document in the
+// bubble phase. preventDefault alone keeps it from the shortcuts, which skip
+// handled events.
+export function blockKeysWhileDragging(event: KeyboardEvent): void {
+  event.preventDefault();
+  if (event.key !== "Escape") event.stopPropagation();
+}
+
+export function useKeyGuard(dragging: boolean): void {
+  useEffect(() => {
+    if (!dragging) return;
+    document.addEventListener("keydown", blockKeysWhileDragging, true);
+    return () => document.removeEventListener("keydown", blockKeysWhileDragging, true);
+  }, [dragging]);
 }
 
 export type Over = { overId: string; side: Side };
@@ -49,12 +69,11 @@ export function useReorderRow(id: string) {
     rowRef,
     handleRef,
     // dnd-kit's own attributes are left out: they describe a keyboard
-    // sortable that does not exist here.
+    // sortable that does not exist here. The handle only takes a pointer and
+    // is hidden from assistive tech: Move up and Move down do the same job.
     handleProps: {
       ...drag.listeners,
-      "aria-label": "Drag to reorder",
-      role: "button",
-      tabIndex: -1,
+      "data-drag-handle": "true",
     } as Record<string, unknown>,
     dragging: state.activeId === id,
     dropSide: state.over?.overId === id && state.activeId !== id ? state.over.side : null,

@@ -23,11 +23,13 @@ vi.mock("@dnd-kit/core", async (importOriginal) => {
       onDragEnd?: Handler;
       onDragCancel?: Handler;
       onDragOver?: Handler;
+      onDragMove?: Handler;
     }) => {
       state.handlers.onDragStart = props.onDragStart;
       state.handlers.onDragEnd = props.onDragEnd;
       state.handlers.onDragCancel = props.onDragCancel;
       state.handlers.onDragOver = props.onDragOver;
+      state.handlers.onDragMove = props.onDragMove;
       return createElement("div", null, props.children);
     },
     DragOverlay: () => null,
@@ -45,7 +47,21 @@ vi.mock("@dnd-kit/core", async (importOriginal) => {
   };
 });
 
-const zero: Rect = { top: 0, height: 0 };
+// Where the pointer is: it went down at clientY and has moved deltaY since,
+// over a target with the rect `over`.
+export type Pointer = { clientY: number; deltaY: number; over: Rect };
+
+const still: Pointer = { clientY: 0, deltaY: 0, over: { top: 0, height: 0 } };
+
+// The fields of a DragMoveEvent or DragEndEvent the components read.
+function dragEvent(activeId: string, overId: string | null, pointer: Pointer) {
+  return {
+    active: { id: activeId },
+    activatorEvent: { clientY: pointer.clientY },
+    delta: { x: 0, y: pointer.deltaY },
+    over: overId === null ? null : { id: overId, rect: pointer.over },
+  };
+}
 
 // The latest options a row passed to useDroppable, for asserting `disabled`.
 export function droppableOptions(id: string): Record<string, unknown> | undefined {
@@ -63,15 +79,11 @@ export function mockDndKit() {
     start(activeId: string): void {
       fire("onDragStart", { active: { id: activeId } });
     },
-    end(
-      activeId: string,
-      overId: string | null,
-      rects: { active: Rect; over: Rect } = { active: zero, over: zero },
-    ): void {
-      fire("onDragEnd", {
-        active: { id: activeId, rect: { current: { translated: rects.active } } },
-        over: overId === null ? null : { id: overId, rect: rects.over },
-      });
+    move(activeId: string, overId: string | null, pointer: Pointer = still): void {
+      fire("onDragMove", dragEvent(activeId, overId, pointer));
+    },
+    end(activeId: string, overId: string | null, pointer: Pointer = still): void {
+      fire("onDragEnd", dragEvent(activeId, overId, pointer));
     },
     cancel(): void {
       fire("onDragCancel", {});

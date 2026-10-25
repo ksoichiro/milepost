@@ -8,13 +8,15 @@ import {
 import { useState, type ReactNode } from "react";
 import type { MoveInput } from "../../api/types";
 import { finePointer } from "../../lib/pointer";
-import { planReorder, ReorderContext, useDragSensors, type Over, type State } from "./reorder";
-import { sideOf, type Side } from "./side";
-
-function sideFor(event: DragOverEvent | DragEndEvent): Side | null {
-  const active = event.active.rect.current.translated;
-  return active && event.over?.rect ? sideOf(active, event.over.rect) : null;
-}
+import {
+  planReorder,
+  ReorderContext,
+  useDragSensors,
+  useKeyGuard,
+  type Over,
+  type State,
+} from "./reorder";
+import { sideOfPointer } from "./side";
 
 // Rows of one kind that are moved by a handle. The rows call useReorderRow;
 // a pointer that scrolls with the same gesture keeps the buttons only.
@@ -27,13 +29,14 @@ export function ReorderList({
 }) {
   const sensors = useDragSensors();
   const [state, setState] = useState<State>({ activeId: null, over: null });
+  useKeyGuard(state.activeId !== null);
 
   if (!finePointer()) return <>{children}</>;
 
   function trackOver(event: DragOverEvent) {
     const overId = event.over ? String(event.over.id) : null;
     setState((prev) => {
-      const side = sideFor(event) ?? prev.over?.side ?? "after";
+      const side = sideOfPointer(event) ?? prev.over?.side ?? "after";
       const next: Over | null = overId === null ? null : { overId, side };
       if (prev.over?.overId === next?.overId && prev.over?.side === next?.side) return prev;
       return { ...prev, over: next };
@@ -45,15 +48,15 @@ export function ReorderList({
   }
 
   function handleDragEnd(event: DragEndEvent) {
-    // A rect can be missing when the pointer left before the last measure; the
-    // side from the last dragover is the best remaining guess.
+    // A position can be missing when the pointer left before the last
+    // measure; the side from the last dragover is the best remaining guess.
     const fallback = state.over?.side ?? "after";
     finish();
     if (!event.over) return;
     const move = planReorder(
       String(event.active.id),
       String(event.over.id),
-      sideFor(event) ?? fallback,
+      sideOfPointer(event) ?? fallback,
     );
     if (move) onMove(String(event.active.id), move);
   }

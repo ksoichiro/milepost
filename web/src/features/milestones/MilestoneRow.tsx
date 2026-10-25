@@ -74,7 +74,7 @@ export function MilestoneRow({
       data-dragging={dragging || undefined}
       data-drop-side={dropSide ?? undefined}
     >
-      <span ref={handleRef} className={styles.handle} {...handleProps}>
+      <span ref={handleRef} className={styles.handle} aria-hidden="true" {...handleProps}>
         <GripVertical size={16} aria-hidden="true" />
       </span>
       <div className={styles.main}>

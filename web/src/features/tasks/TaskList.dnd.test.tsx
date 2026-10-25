@@ -8,7 +8,9 @@ import { renderApp } from "../../test/render";
 import { server } from "../../test/server";
 import { mockViewport } from "../../test/viewport";
 
-const before = { active: { top: 0, height: 10 }, over: { top: 0, height: 100 } };
+// The pointer went down at y=80 and moved up to y=20, above the center of a
+// 100px target that starts at the top.
+const before = { clientY: 80, deltaY: -60, over: { top: 0, height: 100 } };
 
 function idOf(displayId: string): string {
   const found = tasks.find((task) => task.display_id === displayId);
@@ -130,6 +132,7 @@ test("rejectedDropRevertsAndToasts", async () => {
 
   expect(await screen.findByRole("alert")).toHaveTextContent("database is locked");
   await waitFor(() => expect(rowIdsIn("P2")).toEqual(["MOD-2"]));
+  expect(rowIdsIn("P0")).toEqual(["MOD-1"]);
 });
 
 test("finishedRowIsNotADropTarget", async () => {
@@ -158,4 +161,72 @@ test("rowInTitleEditHasNoDragListeners", async () => {
   await within(row("MOD-2")).findByRole("textbox");
   expect(row("MOD-2")).not.toHaveAttribute("data-drag-listeners");
   expect(row("MOD-1")).toHaveAttribute("data-drag-listeners", "true");
+});
+
+test("dragMoveTracksTheSideFromThePointer", async () => {
+  const dnd = mockDndKit();
+  mockViewport(1280);
+  renderApp("/p/MOD");
+  await waitForRows();
+  const target = { top: 100, height: 40 };
+
+  act(() => dnd.start(`row:${idOf("MOD-2")}`));
+  // The pointer went down at y=300 and is now at y=110, above the center.
+  act(() =>
+    dnd.move(`row:${idOf("MOD-2")}`, `row:${idOf("MOD-1")}`, {
+      clientY: 300,
+      deltaY: -190,
+      over: target,
+    }),
+  );
+  await waitFor(() => expect(row("MOD-1")).toHaveAttribute("data-drop-side", "before"));
+
+  // Crossing the center at y=120 flips the line below the row.
+  act(() =>
+    dnd.move(`row:${idOf("MOD-2")}`, `row:${idOf("MOD-1")}`, {
+      clientY: 300,
+      deltaY: -170,
+      over: target,
+    }),
+  );
+  await waitFor(() => expect(row("MOD-1")).toHaveAttribute("data-drop-side", "after"));
+
+  // The dragged row and its own group are no-op targets and show no line.
+  act(() =>
+    dnd.move(`row:${idOf("MOD-2")}`, `row:${idOf("MOD-2")}`, {
+      clientY: 300,
+      deltaY: -190,
+      over: target,
+    }),
+  );
+  await waitFor(() => expect(row("MOD-1")).not.toHaveAttribute("data-drop-side"));
+  expect(row("MOD-2")).not.toHaveAttribute("data-drop-side");
+  act(() => dnd.move(`row:${idOf("MOD-2")}`, "group:P2"));
+  expect(document.querySelector("[data-drop-over]")).toBeNull();
+  act(() => dnd.move(`row:${idOf("MOD-2")}`, "group:P0"));
+  await waitFor(() => expect(document.querySelector("[data-drop-over]")).not.toBeNull());
+});
+
+test("escapeDuringDragKeepsTheDetailOpen", async () => {
+  const dnd = mockDndKit();
+  mockViewport(1280);
+  const { router } = renderApp("/p/MOD/tasks/MOD-1");
+  await waitForRows();
+  await screen.findByRole("region", { name: "Task MOD-1" });
+
+  act(() => dnd.start(`row:${idOf("MOD-2")}`));
+  await waitFor(() => expect(row("MOD-2")).toHaveAttribute("aria-selected", "true"));
+  const opened = router.state.location.pathname;
+  expect(opened).toMatch(/^\/p\/MOD\/tasks\//);
+  act(() => {
+    document.body.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+  });
+
+  // dnd-kit cancels the drag on that Escape; the app must not also close the
+  // detail pane.
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(router.state.location.pathname).toBe(opened);
+  expect(writes).toEqual([]);
 });

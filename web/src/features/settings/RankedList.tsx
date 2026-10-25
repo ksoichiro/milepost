@@ -37,7 +37,7 @@ function RankedItem({ id, children }: { id: string; children(handle: ReactNode):
       data-drop-side={dropSide ?? undefined}
     >
       {children(
-        <span ref={handleRef} className={styles.handle} {...handleProps}>
+        <span ref={handleRef} className={styles.handle} aria-hidden="true" {...handleProps}>
           <GripVertical size={16} aria-hidden="true" />
         </span>,
       )}
