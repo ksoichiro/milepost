@@ -15,7 +15,16 @@ afterEach(() => {
 function detail(body: string | null): TaskDetail {
   const base = tasks[0];
   if (!base) throw new Error("no fixture");
-  return { ...base, body, parent: base, children: [], related: [], comments: [], activity: [] };
+  return {
+    ...base,
+    body,
+    parent: base,
+    children: [],
+    related: [],
+    comments: [],
+    activity: [],
+    refinements: [],
+  };
 }
 
 function textarea() {

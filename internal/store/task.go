@@ -359,7 +359,7 @@ func (s *Store) GetTask(ctx context.Context, id model.DisplayID) (*model.TaskDet
 			return err
 		}
 		d := &model.TaskDetail{Task: *t, Children: []model.Task{}, Related: []model.RelatedTask{},
-			Comments: []model.Comment{}, Activity: []model.Activity{}}
+			Comments: []model.Comment{}, Activity: []model.Activity{}, Refinements: []model.Refinement{}}
 		if t.ParentID != nil {
 			if d.Parent, err = taskByID(tx, *t.ParentID); err != nil {
 				return err
@@ -375,6 +375,9 @@ func (s *Store) GetTask(ctx context.Context, id model.DisplayID) (*model.TaskDet
 			return err
 		}
 		if err := loadActivity(tx, d); err != nil {
+			return err
+		}
+		if d.Refinements, err = loadRefinements(tx, t.ID); err != nil {
 			return err
 		}
 		out = d

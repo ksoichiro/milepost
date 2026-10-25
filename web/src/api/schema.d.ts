@@ -709,6 +709,27 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        Refinement: {
+            actor: string;
+            /** Format: date-time */
+            applied_at: string | null;
+            base_body: string | null;
+            base_title: string;
+            comment_id: string | null;
+            error_detail: string | null;
+            error_kind: string | null;
+            /** Format: date-time */
+            finished_at: string | null;
+            id: string;
+            /** Format: date-time */
+            process_started_at: string | null;
+            proposed_body: string | null;
+            proposed_title: string | null;
+            /** Format: date-time */
+            started_at: string;
+            state: string;
+            task_id: string;
+        };
         RelatedTask: {
             display_id: string;
             kind: string;
@@ -837,6 +858,7 @@ export interface components {
             priority: string | null;
             project_id: string;
             rank: string;
+            refinements: components["schemas"]["Refinement"][] | null;
             related: components["schemas"]["RelatedTask"][] | null;
             status_category: string;
             status_id: string;

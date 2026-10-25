@@ -1,0 +1,251 @@
+package store
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/ksoichiro/fuda/internal/model"
+)
+
+func refineSetup(t *testing.T, s *Store, prefix string) model.DisplayID {
+	t.Helper()
+	mustProject(t, s, prefix)
+	mustTask(t, s, prefix, model.CreateTaskInput{Title: "rough idea", Body: ptr("some body")})
+	return mustDisplayID(t, prefix+"-1")
+}
+
+func eventCount(t *testing.T, s *Store, typ string) int {
+	t.Helper()
+	var n int
+	if err := s.DB().QueryRow(`SELECT COUNT(*) FROM events WHERE type = ?`, typ).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestStartRefinementRecordsActivityAndEvent(t *testing.T) {
+	s := newTestStore(t)
+	id := refineSetup(t, s, "MOD")
+	if _, err := s.DB().Exec(`UPDATE projects SET repo_path = '/tmp/repo', refine_language = 'English' WHERE prefix = 'MOD'`); err != nil {
+		t.Fatal(err)
+	}
+	r, rc, err := s.StartRefinement(t.Context(), "owner", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.State != model.RefinementRunning || r.BaseTitle != "rough idea" || strVal(r.BaseBody) != "some body" || r.Actor != "owner" {
+		t.Errorf("refinement = %+v", r)
+	}
+	if rc.RefinementID != r.ID || rc.DisplayID != "MOD-1" || rc.Title != "rough idea" || rc.Body != "some body" ||
+		rc.ProjectName != "MOD project" || rc.RepoPath != "/tmp/repo" || rc.Language != "English" {
+		t.Errorf("context = %+v", rc)
+	}
+	acts := activityRows(t, s, "MOD-1")
+	last := acts[len(acts)-1]
+	if last.Field != "refine" || strVal(last.NewValue) != "started" || last.Actor != "owner" {
+		t.Errorf("activity = %+v", last)
+	}
+	var payload string
+	if err := s.DB().QueryRow(`SELECT payload FROM events WHERE type = 'refinement.started'`).Scan(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"display_id":"MOD-1","refinement_id":"` + r.ID + `"}`; payload != want {
+		t.Errorf("payload = %s, want %s", payload, want)
+	}
+}
+
+func TestStartRefinementNullFieldsAreEmpty(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	_, rc, err := s.StartRefinement(t.Context(), "owner", mustDisplayID(t, "MOD-1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rc.Body != "" || rc.RepoPath != "" || rc.Language != "" {
+		t.Errorf("context = %+v", rc)
+	}
+}
+
+func TestStartRefinementTwiceConflicts(t *testing.T) {
+	s := newTestStore(t)
+	id := refineSetup(t, s, "MOD")
+	r, _, err := s.StartRefinement(t.Context(), "owner", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.StartRefinement(t.Context(), "owner", id); !errors.Is(err, ErrConflict) {
+		t.Fatalf("second start err = %v, want ErrConflict", err)
+	}
+	if err := s.FailRefinement(t.Context(), r.ID, model.RefineErrorTimeout, "", "Refine failed: timeout"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.StartRefinement(t.Context(), "owner", id); err != nil {
+		t.Errorf("start after fail: %v", err)
+	}
+}
+
+func TestSucceedRefinementWritesProposalComment(t *testing.T) {
+	s := newTestStore(t)
+	id := refineSetup(t, s, "MOD")
+	r, _, _ := s.StartRefinement(t.Context(), "owner", id)
+	if err := s.SucceedRefinement(t.Context(), r.ID, "Better title", "Better body", "Refine proposal\n\nbody"); err != nil {
+		t.Fatal(err)
+	}
+	d, err := s.GetTask(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Title != "rough idea" || strVal(d.Body) != "some body" {
+		t.Errorf("task changed: %q %q", d.Title, strVal(d.Body))
+	}
+	if len(d.Comments) != 1 || d.Comments[0].Actor != model.RefineActor || d.Comments[0].Body != "Refine proposal\n\nbody" {
+		t.Fatalf("comments = %+v", d.Comments)
+	}
+	if len(d.Refinements) != 1 {
+		t.Fatalf("refinements = %+v", d.Refinements)
+	}
+	got := d.Refinements[0]
+	if got.State != model.RefinementSucceeded || strVal(got.ProposedTitle) != "Better title" || strVal(got.ProposedBody) != "Better body" ||
+		strVal(got.CommentID) != d.Comments[0].ID || got.FinishedAt == nil {
+		t.Errorf("refinement = %+v", got)
+	}
+	if eventCount(t, s, "refinement.succeeded") != 1 || eventCount(t, s, "comment.added") != 1 {
+		t.Error("missing events")
+	}
+	if err := s.SucceedRefinement(t.Context(), r.ID, "t", "b", "c"); !errors.Is(err, ErrConflict) {
+		t.Errorf("second finish err = %v, want ErrConflict", err)
+	}
+}
+
+func TestFailRefinementWritesFailureComment(t *testing.T) {
+	s := newTestStore(t)
+	id := refineSetup(t, s, "MOD")
+	r, _, _ := s.StartRefinement(t.Context(), "owner", id)
+	if err := s.FailRefinement(t.Context(), r.ID, model.RefineErrorAuth, "login required", "Refine failed: auth"); err != nil {
+		t.Fatal(err)
+	}
+	d, _ := s.GetTask(t.Context(), id)
+	if len(d.Comments) != 1 || d.Comments[0].Actor != model.RefineActor || d.Comments[0].Body != "Refine failed: auth" {
+		t.Fatalf("comments = %+v", d.Comments)
+	}
+	got := d.Refinements[0]
+	if got.State != model.RefinementFailed || got.ErrorKind == nil || *got.ErrorKind != model.RefineErrorAuth ||
+		strVal(got.ErrorDetail) != "login required" || strVal(got.CommentID) != d.Comments[0].ID || got.FinishedAt == nil {
+		t.Errorf("refinement = %+v", got)
+	}
+	if eventCount(t, s, "refinement.failed") != 1 {
+		t.Error("missing refinement.failed event")
+	}
+}
+
+func TestFinishMissingRefinementIsNotFound(t *testing.T) {
+	s := newTestStore(t)
+	id := refineSetup(t, s, "MOD")
+	r, _, _ := s.StartRefinement(t.Context(), "owner", id)
+	if err := s.DeleteTask(t.Context(), "owner", id); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SucceedRefinement(t.Context(), r.ID, "t", "b", "c"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("succeed err = %v, want ErrNotFound", err)
+	}
+	if err := s.FailRefinement(t.Context(), r.ID, model.RefineErrorOther, "", "c"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("fail err = %v, want ErrNotFound", err)
+	}
+	var n int
+	if err := s.DB().QueryRow(`SELECT COUNT(*) FROM comments`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("comments = %d, %v", n, err)
+	}
+}
+
+func TestInterruptRefinements(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "a"})
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "b"})
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "c"})
+	for _, id := range []string{"MOD-1", "MOD-2"} {
+		if _, _, err := s.StartRefinement(t.Context(), "owner", mustDisplayID(t, id)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r3, _, _ := s.StartRefinement(t.Context(), "owner", mustDisplayID(t, "MOD-3"))
+	if err := s.SucceedRefinement(t.Context(), r3.ID, "t", "b", "proposal"); err != nil {
+		t.Fatal(err)
+	}
+	n, err := s.InterruptRefinements(t.Context(), "Refine failed: interrupted")
+	if err != nil || n != 2 {
+		t.Fatalf("Interrupt = %d, %v", n, err)
+	}
+	for _, id := range []string{"MOD-1", "MOD-2"} {
+		d, _ := s.GetTask(t.Context(), mustDisplayID(t, id))
+		got := d.Refinements[0]
+		if got.State != model.RefinementFailed || got.ErrorKind == nil || *got.ErrorKind != model.RefineErrorInterrupted || got.FinishedAt == nil {
+			t.Errorf("%s refinement = %+v", id, got)
+		}
+		if len(d.Comments) != 1 || d.Comments[0].Body != "Refine failed: interrupted" || d.Comments[0].Actor != model.RefineActor {
+			t.Errorf("%s comments = %+v", id, d.Comments)
+		}
+	}
+	d3, _ := s.GetTask(t.Context(), mustDisplayID(t, "MOD-3"))
+	if d3.Refinements[0].State != model.RefinementSucceeded || len(d3.Comments) != 1 || d3.Comments[0].Body != "proposal" {
+		t.Errorf("succeeded row touched: %+v", d3.Refinements[0])
+	}
+	if n, err := s.InterruptRefinements(t.Context(), "x"); err != nil || n != 0 {
+		t.Errorf("second Interrupt = %d, %v", n, err)
+	}
+}
+
+func TestListRunningRefinements(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	for _, title := range []string{"first", "second", "third"} {
+		mustTask(t, s, "MOD", model.CreateTaskInput{Title: title})
+	}
+	r1, _, _ := s.StartRefinement(t.Context(), "owner", mustDisplayID(t, "MOD-1"))
+	r2, _, _ := s.StartRefinement(t.Context(), "owner", mustDisplayID(t, "MOD-2"))
+	r3, _, _ := s.StartRefinement(t.Context(), "owner", mustDisplayID(t, "MOD-3"))
+	if err := s.MarkRefinementProcessStarted(t.Context(), r2.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SucceedRefinement(t.Context(), r3.ID, "t", "b", "c"); err != nil {
+		t.Fatal(err)
+	}
+	list, err := s.ListRunningRefinements(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 2 {
+		t.Fatalf("list = %+v", list)
+	}
+	if list[0].RefinementID != r1.ID || !list[0].Queued || list[0].DisplayID != "MOD-1" || list[0].Title != "first" || list[0].ProjectPrefix != "MOD" {
+		t.Errorf("list[0] = %+v", list[0])
+	}
+	if list[1].RefinementID != r2.ID || list[1].Queued || list[1].Title != "second" {
+		t.Errorf("list[1] = %+v", list[1])
+	}
+	if err := s.MarkRefinementProcessStarted(t.Context(), "missing"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("mark missing err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestGetTaskIncludesRefinementsNewestFirst(t *testing.T) {
+	s := newTestStore(t)
+	id := refineSetup(t, s, "MOD")
+	d, err := s.GetTask(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Refinements == nil || len(d.Refinements) != 0 {
+		t.Fatalf("refinements = %#v, want empty non-nil", d.Refinements)
+	}
+	r1, _, _ := s.StartRefinement(t.Context(), "owner", id)
+	if err := s.FailRefinement(t.Context(), r1.ID, model.RefineErrorOther, "", "c"); err != nil {
+		t.Fatal(err)
+	}
+	r2, _, _ := s.StartRefinement(t.Context(), "owner", id)
+	d, _ = s.GetTask(t.Context(), id)
+	if len(d.Refinements) != 2 || d.Refinements[0].ID != r2.ID || d.Refinements[1].ID != r1.ID {
+		t.Errorf("refinements = %+v", d.Refinements)
+	}
+}

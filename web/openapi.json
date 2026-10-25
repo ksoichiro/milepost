@@ -801,6 +801,105 @@
         ],
         "type": "object"
       },
+      "Refinement": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "type": "string"
+          },
+          "applied_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "base_body": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "base_title": {
+            "type": "string"
+          },
+          "comment_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error_detail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error_kind": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "finished_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "process_started_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "proposed_body": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "proposed_title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "task_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "task_id",
+          "state",
+          "actor",
+          "base_title",
+          "base_body",
+          "proposed_title",
+          "proposed_body",
+          "error_kind",
+          "error_detail",
+          "comment_id",
+          "started_at",
+          "process_started_at",
+          "finished_at",
+          "applied_at"
+        ],
+        "type": "object"
+      },
       "RelatedTask": {
         "additionalProperties": false,
         "properties": {
@@ -1245,6 +1344,15 @@
           "rank": {
             "type": "string"
           },
+          "refinements": {
+            "items": {
+              "$ref": "#/components/schemas/Refinement"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "related": {
             "items": {
               "$ref": "#/components/schemas/RelatedTask"
@@ -1283,6 +1391,7 @@
           "related",
           "comments",
           "activity",
+          "refinements",
           "id",
           "project_id",
           "prefix",

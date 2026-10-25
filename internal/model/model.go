@@ -233,6 +233,8 @@ type TaskDetail struct {
 	Related  []RelatedTask `json:"related"`
 	Comments []Comment     `json:"comments"`
 	Activity []Activity    `json:"activity"`
+	// Refinements are the refine runs on the task, newest first.
+	Refinements []Refinement `json:"refinements"`
 }
 
 // Snippet markers wrap matched terms in SearchHit.Snippet. Control characters

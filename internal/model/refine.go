@@ -1,0 +1,81 @@
+package model
+
+import "time"
+
+// RefineActor writes refine proposal and failure comments.
+const RefineActor = "claude-code"
+
+// RefinementState is the lifecycle state of a refinement run.
+type RefinementState string
+
+const (
+	RefinementRunning   RefinementState = "running"
+	RefinementSucceeded RefinementState = "succeeded"
+	RefinementFailed    RefinementState = "failed"
+)
+
+// RefineErrorKind classifies why a refinement failed.
+type RefineErrorKind string
+
+const (
+	RefineErrorUsageLimit    RefineErrorKind = "usage_limit"
+	RefineErrorAuth          RefineErrorKind = "auth"
+	RefineErrorTimeout       RefineErrorKind = "timeout"
+	RefineErrorNotFound      RefineErrorKind = "not_found"
+	RefineErrorRepoMissing   RefineErrorKind = "repo_missing"
+	RefineErrorInvalidOutput RefineErrorKind = "invalid_output"
+	RefineErrorAPI           RefineErrorKind = "api_error"
+	RefineErrorInterrupted   RefineErrorKind = "interrupted"
+	RefineErrorOther         RefineErrorKind = "other"
+)
+
+// Refinement is one refine run on a task. It is output only.
+type Refinement struct {
+	ID               string           `json:"id"`
+	TaskID           string           `json:"task_id"`
+	State            RefinementState  `json:"state"`
+	Actor            string           `json:"actor"`
+	BaseTitle        string           `json:"base_title"`
+	BaseBody         *string          `json:"base_body"`
+	ProposedTitle    *string          `json:"proposed_title"`
+	ProposedBody     *string          `json:"proposed_body"`
+	ErrorKind        *RefineErrorKind `json:"error_kind"`
+	ErrorDetail      *string          `json:"error_detail"`
+	CommentID        *string          `json:"comment_id"`
+	StartedAt        time.Time        `json:"started_at"`
+	ProcessStartedAt *time.Time       `json:"process_started_at"`
+	FinishedAt       *time.Time       `json:"finished_at"`
+	AppliedAt        *time.Time       `json:"applied_at"`
+}
+
+// RefineContext is what the refine manager needs to build a prompt. An empty
+// string means none (or, for Language, the global default).
+type RefineContext struct {
+	RefinementID       string `json:"refinement_id"`
+	DisplayID          string `json:"display_id"`
+	Title              string `json:"title"`
+	Body               string `json:"body"`
+	ProjectName        string `json:"project_name"`
+	ProjectDescription string `json:"project_description"`
+	RepoPath           string `json:"repo_path"`
+	Language           string `json:"language"`
+}
+
+// RunningRefinement is one in-progress run shown in the refine status.
+// Queued means the claude process has not started yet.
+type RunningRefinement struct {
+	RefinementID  string    `json:"refinement_id"`
+	DisplayID     string    `json:"display_id"`
+	Title         string    `json:"title"`
+	ProjectPrefix string    `json:"project_prefix"`
+	Queued        bool      `json:"queued"`
+	StartedAt     time.Time `json:"started_at"`
+}
+
+// RefineStatus reports whether refine can start and what is running.
+type RefineStatus struct {
+	Available       bool                `json:"available"`
+	Reason          string              `json:"reason,omitempty"`
+	DefaultLanguage string              `json:"default_language"`
+	Running         []RunningRefinement `json:"running"`
+}

@@ -429,6 +429,7 @@ function detailOf(target: Schemas["Task"]): Schemas["TaskDetail"] {
     related,
     comments: comments.filter((comment) => comment.task_id === target.id),
     activity: activity.filter((entry) => entry.task_id === target.id),
+    refinements: [],
   };
 }
 
