@@ -380,7 +380,7 @@ func TestDataExportImportFiles(t *testing.T) {
 	if err != nil || !bytes.HasSuffix(raw, []byte("}\n")) || !bytes.Contains(raw, []byte("\n  \"")) {
 		t.Fatalf("export file = %q, %v", raw, err)
 	}
-	if _, err := runCLI(t, src, "data", "export", "--format", "md", "--out", file); err == nil || !strings.Contains(err.Error(), "Markdown") {
+	if _, err := runCLI(t, src, "data", "export", "--format", "md", "--out", file); err == nil || !strings.Contains(err.Error(), `unsupported format "md"`) {
 		t.Errorf("format err = %v", err)
 	}
 	if out := mustRun(t, src, "data", "export", "--out", "-"); !strings.Contains(out, "\"projects\"") {
@@ -421,5 +421,67 @@ func TestSearchOutputHasNoControlCharacters(t *testing.T) {
 	}
 	if s := hits[0].Snippet; !strings.Contains(s, "zebrafish") || strings.ContainsAny(s, "\x02\x03") {
 		t.Errorf("--json snippet = %q", s)
+	}
+}
+
+func TestDataExportMarkdown(t *testing.T) {
+	srv := newTestServer(t)
+	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
+	mustRun(t, srv, "project", "create", "WEB", "--name", "Web")
+	mustRun(t, srv, "task", "create", "-p", "MOD", "one")
+	mustRun(t, srv, "task", "create", "-p", "MOD", "two")
+	mustRun(t, srv, "task", "create", "-p", "WEB", "three")
+
+	dir := filepath.Join(t.TempDir(), "export")
+	want := "exported 3 tasks to " + dir + "\n"
+	if got := mustRun(t, srv, "data", "export", "--format", "markdown", "--out", dir); got != want {
+		t.Errorf("stdout = %q, want %q", got, want)
+	}
+	for _, rel := range []string{"MOD/README.md", "MOD/MOD-1.md", "MOD/MOD-2.md", "WEB/WEB-1.md"} {
+		info, err := os.Stat(filepath.Join(dir, filepath.FromSlash(rel)))
+		if err != nil {
+			t.Errorf("missing %s: %v", rel, err)
+			continue
+		}
+		if info.Mode().Perm() != 0o600 {
+			t.Errorf("%s mode = %v, want 0600", rel, info.Mode().Perm())
+		}
+	}
+
+	stale := filepath.Join(dir, "MOD", "stale.md")
+	if err := os.WriteFile(stale, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mustRun(t, srv, "data", "export", "--format", "markdown", "--out", dir)
+	if _, err := os.Stat(stale); err != nil {
+		t.Errorf("stale file removed: %v", err)
+	}
+
+	out := mustRun(t, srv, "--json", "data", "export", "--format", "markdown", "--out", dir)
+	var got struct {
+		Exported string `json:"exported"`
+		Tasks    int    `json:"tasks"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil || got.Exported != dir || got.Tasks != 3 {
+		t.Errorf("json output = %q, %v", out, err)
+	}
+
+	only := filepath.Join(t.TempDir(), "only")
+	mustRun(t, srv, "data", "export", "--format", "markdown", "--project", "mod", "--out", only)
+	if _, err := os.Stat(filepath.Join(only, "MOD", "MOD-1.md")); err != nil {
+		t.Errorf("MOD not written: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(only, "WEB")); err == nil {
+		t.Error("WEB written despite --project mod")
+	}
+
+	if _, err := runCLI(t, srv, "data", "export", "--format", "markdown", "--project", "NOPE", "--out", filepath.Join(t.TempDir(), "x")); err == nil {
+		t.Error("unknown project should fail")
+	}
+	if _, err := runCLI(t, srv, "data", "export", "--format", "markdown", "--out", "-"); err == nil || !strings.Contains(err.Error(), "directory") {
+		t.Errorf("stdout markdown err = %v", err)
+	}
+	if _, err := runCLI(t, srv, "data", "export", "--format", "json", "--project", "MOD", "--out", filepath.Join(t.TempDir(), "x.json")); err == nil {
+		t.Error("--project with json should fail")
 	}
 }

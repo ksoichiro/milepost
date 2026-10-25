@@ -30,6 +30,17 @@ In another terminal:
 Run `./bin/fuda --help` and `--help` on any subcommand for the rest. The API
 documentation is served at `http://127.0.0.1:3832/api/docs`.
 
+## Export
+
+```sh
+./bin/fuda data export --format json --out fuda.json
+./bin/fuda data export --format markdown --out ./export/
+```
+
+The Markdown export writes one directory per project with a `README.md` and
+one file per task. Repeat `--project PREFIX` to export only some projects.
+Re-running it overwrites the generated files and leaves other files alone.
+
 ## Web UI
 
 The server serves the web UI on the same port, so `http://127.0.0.1:3832/` is

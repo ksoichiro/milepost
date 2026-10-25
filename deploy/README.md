@@ -49,6 +49,8 @@ tail -f ~/Library/Logs/fuda.log
 `com.ksoichiro.fuda-backup.plist` runs `fuda data backup` every day at 03:30
 through `StartCalendarInterval`. The server must be running because the CLI
 asks it to write the backup. Output goes to the same log file.
+If you also want a nightly Markdown export, add a `fuda data export --format
+markdown --out DIR` call to the command in the backup plist.
 
 ## HTTPS and remote access with Tailscale Serve
 
