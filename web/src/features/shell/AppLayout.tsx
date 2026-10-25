@@ -1,7 +1,9 @@
 import { Outlet, useParams } from "@tanstack/react-router";
 import { Search } from "lucide-react";
 import { useEffect, useState } from "react";
+import { InstanceBadge } from "../../components/InstanceBadge";
 import { OfflineBadge } from "../../components/OfflineBadge";
+import { instanceLabel } from "../../lib/base";
 import { ShortcutOverlay } from "../../components/ShortcutOverlay";
 import { ToastHost } from "../../components/Toast";
 import { TokenPrompt } from "../../components/TokenPrompt";
@@ -48,6 +50,7 @@ export function AppLayout() {
         </div>
         <header className={styles.topbar}>
           <ProjectMenu currentPrefix={prefix} />
+          <InstanceBadge label={instanceLabel} />
           <OfflineBadge />
           <button
             type="button"
@@ -60,6 +63,7 @@ export function AppLayout() {
         </header>
         <main className={styles.main}>
           <div className={styles.status}>
+            <InstanceBadge label={instanceLabel} />
             <OfflineBadge />
           </div>
           <Outlet />

@@ -19,6 +19,10 @@ export function readInstanceLabel(doc: Document): string | null {
 export const basePath = readBase(document);
 export const instanceLabel = readInstanceLabel(document);
 
+export function instanceTitle(label: string | null): string {
+  return label === null ? "fuda" : `${label} · fuda`;
+}
+
 // The router wants no trailing slash, except for the root itself.
 export function routerBasepath(base: string): string {
   return base === "/" ? "/" : base.replace(/\/$/, "");
