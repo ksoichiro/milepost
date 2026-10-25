@@ -1,5 +1,6 @@
 import type { KeyboardEvent, ReactNode } from "react";
 import type { StatusCategory, Task } from "../../api/types";
+import type { Side } from "../../components/dnd/side";
 import { useOnline } from "../../lib/online";
 import { useViewport } from "../../lib/useViewport";
 import { FieldPopover, type PopoverField, type PopoverLookups } from "./FieldPopover";
@@ -33,6 +34,14 @@ export function StatusDot({ name, category }: { name: string; category: StatusCa
 
 export type RowEdit = PopoverField | "title";
 
+// What dnd-kit hands out for a draggable element. The row only spreads it, so
+// it stays unaware of the library.
+export type DragHandle = {
+  ref: (el: HTMLElement | null) => void;
+  attributes: Record<string, unknown>;
+  listeners: Record<string, unknown> | undefined;
+};
+
 type Props = {
   task: Task;
   selected: boolean;
@@ -44,6 +53,9 @@ type Props = {
   onEdit(id: string, edit: RowEdit | null): void;
   onPick(task: Task, field: PopoverField, value: string | null): void;
   onRename(task: Task, title: string): void;
+  dragHandle?: DragHandle;
+  dragging?: boolean;
+  dropSide?: Side | null;
 };
 
 export function TaskRow({
@@ -57,6 +69,9 @@ export function TaskRow({
   onEdit,
   onPick,
   onRename,
+  dragHandle,
+  dragging,
+  dropSide,
 }: Props) {
   // Phones get two lines per row; the markup is the same and CSS reorders it.
   const stacked = useViewport() === "phone";
@@ -104,6 +119,12 @@ export function TaskRow({
 
   return (
     <div
+      // The drag attributes carry role="button" and their own tabIndex; the
+      // row is an option in a roving-focus listbox, so they come first and
+      // the row's own values win.
+      {...dragHandle?.attributes}
+      {...dragHandle?.listeners}
+      ref={dragHandle?.ref}
       role="option"
       aria-selected={selected}
       tabIndex={focusable ? 0 : -1}
@@ -111,6 +132,8 @@ export function TaskRow({
       data-task-id={task.id}
       data-finished={isFinished(task) || undefined}
       data-layout={stacked ? "stacked" : undefined}
+      data-dragging={dragging || undefined}
+      data-drop-side={dropSide ?? undefined}
       onClick={() => onSelect(task.id)}
       onKeyDown={onKeyDown}
     >
