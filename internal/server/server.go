@@ -160,6 +160,11 @@ func logRequests(next http.Handler) http.Handler {
 		if sw.status >= 500 {
 			level = slog.LevelError
 		}
+		// 503 is how refine reports a missing claude binary: an operator
+		// condition, not a server fault, so it must not look like one.
+		if sw.status == http.StatusServiceUnavailable {
+			level = slog.LevelWarn
+		}
 		slog.Log(r.Context(), level, "request",
 			"method", r.Method, "path", r.URL.Path, "status", sw.status, "duration", time.Since(start))
 	})

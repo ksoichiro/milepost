@@ -1,7 +1,9 @@
 package server_test
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -41,10 +43,22 @@ func (g *gateRunner) Run(ctx context.Context, _ refine.Input, _ string) (refine.
 	}
 }
 
+// captureLogs routes slog to a buffer for the test, so expected warnings do not
+// clutter test output, and restores the default afterwards.
+func captureLogs(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	return &buf
+}
+
 // newRefineServer wires a real refine manager over a fake runner. Cleanups run
 // last-in first: the manager closes before the server and the store.
 func newRefineServer(t *testing.T, g *gateRunner, claudePath, reason string) *client.Client {
 	t.Helper()
+	captureLogs(t)
 	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "fuda.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -202,6 +216,7 @@ func TestApplyRefinementOverHTTP(t *testing.T) {
 }
 
 func TestRefineEndpointsWithoutManagerAre503(t *testing.T) {
+	logs := captureLogs(t)
 	_, c := newTestServer(t)
 	ctx := context.Background()
 	if _, err := c.CreateProject(ctx, model.CreateProjectInput{Prefix: "NM", Name: "None"}); err != nil {
@@ -221,6 +236,10 @@ func TestRefineEndpointsWithoutManagerAre503(t *testing.T) {
 		if !strings.Contains(err.Error(), "refine is not configured") {
 			t.Errorf("%s: err = %v", name, err)
 		}
+	}
+	// 503 means refine is unavailable, not that the server is broken.
+	if strings.Contains(logs.String(), "level=ERROR") || !strings.Contains(logs.String(), "level=WARN") {
+		t.Errorf("503 should be logged at WARN only:\n%s", logs)
 	}
 }
 
