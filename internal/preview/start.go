@@ -137,16 +137,26 @@ func Start(ctx context.Context, o StartOptions) (Entry, error) {
 		close(exited)
 	}()
 
+	// A failed first start must not leave an unseeded data dir behind, or the
+	// next start would treat it as existing and skip seeding.
+	abort := func() {
+		_ = cmd.Process.Kill()
+		<-exited
+		if fresh {
+			_ = os.RemoveAll(data)
+		}
+	}
+
 	base := fmt.Sprintf("http://127.0.0.1:%d/%s", port, name)
 	if err := waitHealthy(ctx, base+"/api/v1/health", exited); err != nil {
-		_ = cmd.Process.Kill()
+		abort()
 		return Entry{}, fmt.Errorf("%w\n%s", err, logTail(reg.LogPath(name)))
 	}
 
 	if fresh && o.Seed != nil {
 		env := previewEnv(os.Environ(), "XDG_CONFIG_HOME="+reg.ConfigDir(name))
 		if err := o.Seed(ctx, base, env); err != nil {
-			_ = cmd.Process.Kill()
+			abort()
 			return Entry{}, fmt.Errorf("seed: %w", err)
 		}
 	}
@@ -160,7 +170,7 @@ func Start(ctx context.Context, o StartOptions) (Entry, error) {
 		Commit:    o.Commit,
 	}
 	if err := reg.Save(e); err != nil {
-		_ = cmd.Process.Kill()
+		abort()
 		return Entry{}, err
 	}
 	return e, nil

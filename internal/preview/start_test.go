@@ -2,6 +2,8 @@ package preview
 
 import (
 	"context"
+	"errors"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -221,4 +223,48 @@ func contains(list []string, s string) bool {
 		}
 	}
 	return false
+}
+
+func TestStartFailedFirstStartReseeds(t *testing.T) {
+	reg, name, calls, o := startFixture(t)
+	var failedURL string
+	o.Seed = func(_ context.Context, url string, _ []string) error {
+		failedURL = url
+		return errors.New("seed boom")
+	}
+	if _, err := Start(context.Background(), o); err == nil {
+		t.Fatal("want seed error")
+	}
+	if _, err := os.Stat(reg.DataDir(name)); !os.IsNotExist(err) {
+		t.Fatalf("data dir should be removed, err = %v", err)
+	}
+	// The failed child must be gone, so its port stops answering.
+	hostPort := strings.TrimPrefix(failedURL, "http://")
+	hostPort, _, _ = strings.Cut(hostPort, "/")
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		c, err := net.DialTimeout("tcp", hostPort, 100*time.Millisecond)
+		if err != nil {
+			break
+		}
+		_ = c.Close()
+		time.Sleep(50 * time.Millisecond)
+	}
+	if c, err := net.DialTimeout("tcp", hostPort, 100*time.Millisecond); err == nil {
+		_ = c.Close()
+		t.Fatal("failed child still serving")
+	}
+
+	o.Seed = func(_ context.Context, url string, env []string) error {
+		*calls = append(*calls, seedCall{url, env})
+		return nil
+	}
+	e, err := Start(context.Background(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stopAfter(t, e)
+	if len(*calls) != 1 {
+		t.Fatalf("seed calls = %d, want 1", len(*calls))
+	}
 }
