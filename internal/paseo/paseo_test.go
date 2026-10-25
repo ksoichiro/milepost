@@ -1,0 +1,297 @@
+package paseo
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+// stub writes a #!/bin/sh script that appends its argv (one entry per line,
+// each call closed by a "--call--" line) to the returned args file, then runs
+// body. Prompts in these tests are single-line so one line is one argv entry.
+func stub(t *testing.T, body string) (bin, argsFile string) {
+	t.Helper()
+	dir := t.TempDir()
+	argsFile = filepath.Join(dir, "args.txt")
+	script := "#!/bin/sh\nprintf '%s\\n' \"$@\" >> '" + argsFile + "'\necho --call-- >> '" + argsFile + "'\n" + body + "\n"
+	bin = filepath.Join(dir, "paseo")
+	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil { //nolint:gosec // test stub must be executable
+		t.Fatal(err)
+	}
+	return bin, argsFile
+}
+
+// calls returns the recorded invocations, one argv slice per call.
+func calls(t *testing.T, argsFile string) [][]string {
+	t.Helper()
+	data, err := os.ReadFile(argsFile) //nolint:gosec // test path
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		t.Fatal(err)
+	}
+	var out [][]string
+	var cur []string
+	for _, line := range strings.Split(strings.TrimSuffix(string(data), "\n"), "\n") {
+		if line == "--call--" {
+			out = append(out, cur)
+			cur = nil
+			continue
+		}
+		cur = append(cur, line)
+	}
+	return out
+}
+
+const providersStub = `
+case "$1 $2" in
+"provider ls") cat <<'JSON'
+[{"provider":"claude","label":"Claude","status":"available","enabled":"Enabled","defaultMode":"auto","modes":"a, b"},
+ {"provider":"codex","label":"Codex","status":"unavailable","enabled":"Enabled","defaultMode":"x","modes":""}]
+JSON
+;;
+"provider models") cat <<'JSON'
+[{"model":"Opus 5.5","id":"claude-opus-5-5","description":"d","thinkingOptionIds":["low","medium","high"],"defaultThinkingOptionId":"medium","thinkingOptions":"low, medium, high"},
+ {"model":"Haiku","id":"claude-haiku","description":"d"}]
+JSON
+;;
+esac`
+
+func TestProvidersKeepsAvailableAndMapsModels(t *testing.T) {
+	bin, argsFile := stub(t, providersStub)
+	got, err := NewCLI(bin).Providers(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Provider{{
+		ID: "claude", Label: "Claude", DefaultMode: "auto",
+		Models: []Model{
+			{ID: "claude-opus-5-5", Label: "Opus 5.5", Thinking: []string{"low", "medium", "high"}, DefaultThinking: "medium"},
+			{ID: "claude-haiku", Label: "Haiku", Thinking: []string{}},
+		},
+	}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %#v\nwant %#v", got, want)
+	}
+	wantCalls := [][]string{
+		{"provider", "ls", "--json"},
+		{"provider", "models", "claude", "--json"},
+	}
+	if c := calls(t, argsFile); !reflect.DeepEqual(c, wantCalls) {
+		t.Errorf("calls = %v, want %v", c, wantCalls)
+	}
+}
+
+func TestProvidersNoModelsIsEmptySlice(t *testing.T) {
+	bin, _ := stub(t, `
+case "$1 $2" in
+"provider ls") echo '[{"provider":"claude","label":"Claude","status":"available"}]' ;;
+"provider models") echo '[]' ;;
+esac`)
+	got, err := NewCLI(bin).Providers(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Models == nil || len(got[0].Models) != 0 {
+		t.Errorf("got %#v", got)
+	}
+}
+
+func TestRunPassesArgsVerbatim(t *testing.T) {
+	bin, argsFile := stub(t, `echo '{"id":"abc"}'`)
+	_, err := NewCLI(bin).Run(context.Background(), RunInput{
+		Cwd:    "/repo",
+		Title:  "-rf title",
+		Prompt: "-rf; $(echo x)",
+		Labels: map[string]string{"zeta": "2", "fuda_task": "FUDA-1"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"run", "--no-wait", "--json", "--cwd", "/repo", "--new-workspace", "worktree",
+		"--title=-rf title",
+		"--label", "fuda_task=FUDA-1", "--label", "zeta=2",
+		"--", "-rf; $(echo x)",
+	}
+	got := calls(t, argsFile)
+	if len(got) != 1 {
+		t.Fatalf("calls = %v", got)
+	}
+	if !reflect.DeepEqual(got[0], want) {
+		t.Errorf("argv = %q\nwant   %q", got[0], want)
+	}
+}
+
+func TestRunOptionalFlags(t *testing.T) {
+	bin, argsFile := stub(t, `echo '{"id":"abc"}'`)
+	_, err := NewCLI(bin).Run(context.Background(), RunInput{
+		Cwd: "/repo", Title: "T", Prompt: "p",
+		Provider: "claude", Model: "m", Thinking: "high",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"run", "--no-wait", "--json", "--cwd", "/repo", "--new-workspace", "worktree",
+		"--title=T",
+		"--provider", "claude", "--model", "m", "--thinking", "high",
+		"--", "p",
+	}
+	if got := calls(t, argsFile); len(got) != 1 || !reflect.DeepEqual(got[0], want) {
+		t.Errorf("argv = %q\nwant   %q", got, want)
+	}
+}
+
+func TestRunReturnsAgentID(t *testing.T) {
+	for name, out := range map[string]string{
+		"top level": `{"id":"abc"}`,
+		"nested":    `{"agent":{"id":"abc"},"other":1}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			bin, _ := stub(t, "echo '"+out+"'")
+			id, err := NewCLI(bin).Run(context.Background(), RunInput{Cwd: "/r", Title: "t", Prompt: "p"})
+			if err != nil || id != "abc" {
+				t.Errorf("got %q, %v", id, err)
+			}
+		})
+	}
+}
+
+func TestRunWithoutAgentIDIsError(t *testing.T) {
+	bin, _ := stub(t, `echo '{"ok":true}'`)
+	_, err := NewCLI(bin).Run(context.Background(), RunInput{Cwd: "/r", Title: "t", Prompt: "p"})
+	var pe *Error
+	if !errors.As(err, &pe) || pe.Message != "paseo run returned no agent id" {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestRunJSONErrorIsError(t *testing.T) {
+	bin, _ := stub(t, `echo '{"error":{"code":"X","message":"daemon down"}}'; exit 1`)
+	_, err := NewCLI(bin).Run(context.Background(), RunInput{Cwd: "/r", Title: "t", Prompt: "p"})
+	var pe *Error
+	if !errors.As(err, &pe) || pe.Message != "daemon down" {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestJSONErrorWithExitZeroIsError(t *testing.T) {
+	bin, _ := stub(t, `echo '{"error":{"code":"X","message":"odd"}}'`)
+	_, err := NewCLI(bin).Run(context.Background(), RunInput{Cwd: "/r", Title: "t", Prompt: "p"})
+	var pe *Error
+	if !errors.As(err, &pe) || pe.Message != "odd" {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestNonZeroExitUsesStderr(t *testing.T) {
+	bin, _ := stub(t, `echo 'boom' >&2; exit 3`)
+	err := NewCLI(bin).Open(context.Background(), "abc")
+	var pe *Error
+	if !errors.As(err, &pe) || pe.Message != "boom" {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestProvidersFailureIsError(t *testing.T) {
+	bin, _ := stub(t, `echo '{"error":{"code":"DAEMON_STATE_READ_FAILED","message":"Cannot connect to daemon"}}'; exit 1`)
+	_, err := NewCLI(bin).Providers(context.Background())
+	var pe *Error
+	if !errors.As(err, &pe) || pe.Message != "Cannot connect to daemon" {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestMissingBinaryIsError(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "nope")
+	err := NewCLI(missing).Open(context.Background(), "abc")
+	var pe *Error
+	if !errors.As(err, &pe) || !strings.Contains(pe.Message, missing) {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestEnsureProjectCreatesOnlyWhenMissing(t *testing.T) {
+	bin, argsFile := stub(t, `
+case "$1 $2" in
+"project ls") echo '[{"projectId":"prj_x","name":"a","kind":"git","path":"/a"}]' ;;
+esac`)
+	cli := NewCLI(bin)
+	if err := cli.EnsureProject(context.Background(), "/a"); err != nil {
+		t.Fatal(err)
+	}
+	if got := calls(t, argsFile); !reflect.DeepEqual(got, [][]string{{"project", "ls", "--json"}}) {
+		t.Errorf("existing project: calls = %v", got)
+	}
+	if err := cli.EnsureProject(context.Background(), "/b"); err != nil {
+		t.Fatal(err)
+	}
+	got := calls(t, argsFile)
+	if len(got) != 3 || !reflect.DeepEqual(got[2], []string{"project", "create", "/b"}) {
+		t.Errorf("missing project: calls = %v", got)
+	}
+}
+
+func TestOpenCallsAgentOpen(t *testing.T) {
+	bin, argsFile := stub(t, `exit 0`)
+	if err := NewCLI(bin).Open(context.Background(), "abc"); err != nil {
+		t.Fatal(err)
+	}
+	if got := calls(t, argsFile); !reflect.DeepEqual(got, [][]string{{"agent", "open", "abc"}}) {
+		t.Errorf("calls = %v", got)
+	}
+}
+
+func TestResolve(t *testing.T) {
+	dir := t.TempDir()
+	configured := filepath.Join(dir, "my-paseo")
+	app := filepath.Join(dir, "Paseo.app-paseo")
+	for _, p := range []string{configured, app} {
+		if err := os.WriteFile(p, []byte("#!/bin/sh\n"), 0o755); err != nil { //nolint:gosec // test stub
+			t.Fatal(err)
+		}
+	}
+	onPath := func(string) (string, error) { return "/usr/bin/paseo", nil }
+	notOnPath := func(string) (string, error) { return "", errors.New("not found") }
+
+	tests := []struct {
+		name       string
+		configured string
+		lookPath   func(string) (string, error)
+		appPath    string
+		want       string
+		wantErr    string
+	}{
+		{"configured wins", configured, onPath, app, configured, ""},
+		{"configured missing", filepath.Join(dir, "typo"), onPath, app, "", "typo"},
+		{"PATH", "", onPath, app, "/usr/bin/paseo", ""},
+		{"app fallback", "", notOnPath, app, app, ""},
+		{"nothing found", "", notOnPath, filepath.Join(dir, "absent"), "", "Paseo CLI not found"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			old := appPath
+			appPath = tt.appPath
+			t.Cleanup(func() { appPath = old })
+			got, err := Resolve(tt.configured, tt.lookPath)
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("err = %v, want containing %q", err, tt.wantErr)
+				}
+				if tt.wantErr == "Paseo CLI not found" && !strings.HasPrefix(err.Error(), tt.wantErr) {
+					t.Errorf("err %q must start with %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil || got != tt.want {
+				t.Errorf("got %q, %v; want %q", got, err, tt.want)
+			}
+		})
+	}
+}
