@@ -56,4 +56,20 @@ describe("pickChoices", () => {
       },
     );
   });
+
+  it("picksFirstOptionWhenDefaultThinkingIsNotOffered", () => {
+    const odd: PaseoProvider[] = [
+      {
+        id: "p",
+        label: "P",
+        default_mode: "auto",
+        models: [
+          { id: "m", label: "M", thinking: ["low", "high"], default_thinking: "" },
+          { id: "n", label: "N", thinking: ["low", "high"], default_thinking: "max" },
+        ],
+      },
+    ];
+    expect(pickChoices(odd, { provider: "p", model: "m", thinking: null }).thinking).toBe("low");
+    expect(pickChoices(odd, { provider: "p", model: "n", thinking: null }).thinking).toBe("low");
+  });
 });

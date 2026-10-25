@@ -13,11 +13,13 @@ export function pickChoices(providers: PaseoProvider[], saved: Saved): PaseoChoi
   const model = models.find((m) => m.id === saved.model) ?? models[0];
   if (model === undefined) return { provider: provider.id, model: "", thinking: "" };
   const options = model.thinking ?? [];
+  // The select shows what is sent, so a default that is not in the list
+  // (or empty) falls back to the first option.
   const thinking =
     saved.thinking !== null && options.includes(saved.thinking)
       ? saved.thinking
-      : options.length > 0
+      : options.includes(model.default_thinking)
         ? model.default_thinking
-        : "";
+        : (options[0] ?? "");
   return { provider: provider.id, model: model.id, thinking };
 }

@@ -1,5 +1,5 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import { useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { ApiError } from "../../api/client";
 import { useOpenPaseoAgent, useStartPaseo } from "../../api/mutations";
 import { usePaseoProviders } from "../../api/queries";
@@ -66,7 +66,15 @@ export function StartPaseoDialog({ task, repoPath, onClose }: Props) {
   const thinkingOptions = model?.thinking ?? [];
 
   const pending = start.isPending;
-  const canStart = choices !== null && prompt.trim() !== "" && !pending;
+  const contentRef = useRef<HTMLDivElement>(null);
+  // The focused control is disabled while pending, which drops focus to the
+  // body and lets list shortcuts (j/k/Enter) act behind the dialog. Parking
+  // focus on the dialog keeps them suppressed.
+  useEffect(() => {
+    if (pending) contentRef.current?.focus();
+  }, [pending]);
+  const canStart =
+    choices !== null && (providers?.length ?? 0) > 0 && prompt.trim() !== "" && !pending;
 
   function changeProvider(id: string) {
     if (providers === undefined) return;
@@ -125,6 +133,7 @@ export function StartPaseoDialog({ task, repoPath, onClose }: Props) {
       <Dialog.Portal>
         <Dialog.Overlay className={styles.overlay} />
         <Dialog.Content
+          ref={contentRef}
           className={phone ? styles.sheet : styles.dialog}
           aria-describedby={undefined}
         >
@@ -173,6 +182,10 @@ export function StartPaseoDialog({ task, repoPath, onClose }: Props) {
                 </p>
               ) : choices === null ? (
                 <p className={styles.muted}>Loading providers...</p>
+              ) : providers?.length === 0 ? (
+                <p role="alert" className={styles.error}>
+                  No Paseo providers are available
+                </p>
               ) : (
                 <div className={styles.selects}>
                   <label className={styles.field}>

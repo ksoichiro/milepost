@@ -237,3 +237,10 @@ test("closeIsIgnoredWhilePendingAndOutcomeShows", async () => {
   expect(await screen.findByText("abc")).toBeInTheDocument();
   expect(requests).toBe(1);
 });
+
+test("emptyProviderListShowsMessageAndKeepsStartDisabled", async () => {
+  server.use(http.get("*/api/v1/paseo/providers", () => HttpResponse.json([])));
+  renderDialog();
+  expect(await screen.findByText("No Paseo providers are available")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Start" })).toBeDisabled();
+});
