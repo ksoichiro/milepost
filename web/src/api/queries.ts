@@ -15,6 +15,7 @@ export const queryKeys = {
   tasks: (prefix: string, q: string, done: boolean) => ["tasks", prefix, { q, done }] as const,
   task: (id: string) => ["task", id] as const,
   search: (q: string) => ["search", q] as const,
+  refineStatus: ["refine-status"] as const,
 };
 
 // The store hides finished tasks unless the query itself talks about
@@ -136,5 +137,12 @@ export function useSearch(q: string) {
       expectData(await api.GET("/api/v1/search", { params: { query: { q } }, signal })).hits ?? [],
     enabled: q.length >= 1,
     staleTime: 10_000,
+  });
+}
+
+export function useRefineStatus() {
+  return useQuery({
+    queryKey: queryKeys.refineStatus,
+    queryFn: async ({ signal }) => expectData(await api.GET("/api/v1/refine/status", { signal })),
   });
 }

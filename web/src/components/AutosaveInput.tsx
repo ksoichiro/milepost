@@ -9,10 +9,19 @@ type Props = {
   // An empty value is never sent when the field is required.
   required?: boolean;
   className?: string;
+  placeholder?: string;
 };
 
 // A text field that keeps the user's draft and saves it after a pause.
-export function AutosaveInput({ label, value, save, multiline, required, className }: Props) {
+export function AutosaveInput({
+  label,
+  value,
+  save,
+  multiline,
+  required,
+  className,
+  placeholder,
+}: Props) {
   const [draft, setDraft] = useState(value);
   const trimmed = draft.trim();
   const { status } = useAutosave(trimmed, save, {
@@ -34,6 +43,7 @@ export function AutosaveInput({ label, value, save, multiline, required, classNa
     "aria-label": label,
     value: draft,
     required,
+    placeholder,
   };
   return multiline ? (
     <textarea {...shared} rows={3} onChange={(changed) => setDraft(changed.target.value)} />

@@ -1,8 +1,11 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, test } from "vitest";
+import { http, HttpResponse } from "msw";
+import { expect, test, vi } from "vitest";
+import { toast } from "../../components/Toast";
 import { writes } from "../../test/handlers";
 import { renderApp } from "../../test/render";
+import { server } from "../../test/server";
 
 test("prefixChangeRequiresConfirm", async () => {
   const user = userEvent.setup();
@@ -67,4 +70,70 @@ test("archiveProjectConfirmsThenGoesHome", async () => {
   );
   // "/" falls back to the first project that is still open.
   await waitFor(() => expect(router.state.location.pathname).toBe("/p/FUDA"));
+});
+
+test("repoPathAutosaves", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD/settings");
+
+  await user.type(await screen.findByLabelText("Local repository path"), "/src/mod");
+
+  await waitFor(
+    () =>
+      expect(writes).toContainEqual({
+        method: "PATCH",
+        id: "MOD",
+        body: { repo_path: "/src/mod" },
+      }),
+    { timeout: 3000 },
+  );
+});
+
+test("repoPathClearSendsEmpty", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD/settings");
+
+  const input = await screen.findByLabelText("Local repository path");
+  await user.type(input, "/src/mod");
+  await waitFor(() => expect(writes).toHaveLength(1), { timeout: 3000 });
+  await user.clear(input);
+
+  await waitFor(
+    () => expect(writes).toContainEqual({ method: "PATCH", id: "MOD", body: { repo_path: "" } }),
+    { timeout: 3000 },
+  );
+});
+
+test("repoPath422ShowsError", async () => {
+  const toastError = vi.spyOn(toast, "error");
+  try {
+    server.use(
+      http.patch(
+        "*/api/v1/projects/:prefix",
+        () =>
+          HttpResponse.json(
+            { title: "Unprocessable Entity", status: 422, detail: "repo_path must be absolute" },
+            { status: 422 },
+          ),
+        { once: true },
+      ),
+    );
+    const user = userEvent.setup();
+    renderApp("/p/MOD/settings");
+
+    await user.type(await screen.findByLabelText("Local repository path"), "relative");
+
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith("repo_path must be absolute"), {
+      timeout: 3000,
+    });
+  } finally {
+    toastError.mockRestore();
+  }
+});
+
+test("refineLanguagePlaceholderShowsDefault", async () => {
+  renderApp("/p/MOD/settings");
+
+  const input = await screen.findByLabelText("Refine language");
+  await waitFor(() => expect(input).toHaveAttribute("placeholder", "Japanese (default)"));
 });
