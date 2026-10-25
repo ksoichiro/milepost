@@ -96,6 +96,10 @@ type Project struct {
 	ArchivedAt     *time.Time `json:"archived_at"`
 	CreatedAt      time.Time  `json:"created_at"`
 	UpdatedAt      time.Time  `json:"updated_at"`
+	// RepoPath is an absolute path to a local checkout used by refine.
+	RepoPath *string `json:"repo_path"`
+	// RefineLanguage overrides the global refine language when set.
+	RefineLanguage *string `json:"refine_language"`
 }
 
 // ProjectSummary is a Project with its open task count, for list responses.
@@ -266,8 +270,9 @@ type SearchResponse struct {
 	Hits []SearchHit `json:"hits"`
 }
 
-// SnapshotVersion is the only snapshot format version this build reads and writes.
-const SnapshotVersion = 1
+// SnapshotVersion is the snapshot format version this build writes. Import
+// also accepts version 1, which lacks the project refine fields.
+const SnapshotVersion = 2
 
 // Snapshot is a full export of the database. Events are not included.
 type Snapshot struct {

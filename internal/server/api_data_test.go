@@ -56,7 +56,7 @@ func TestImportNonEmptyIs409(t *testing.T) {
 
 func TestImportBadVersionIs422(t *testing.T) {
 	_, c := newTestServer(t)
-	err := c.Import(context.Background(), &model.Snapshot{Version: 2, Projects: []model.ProjectSnapshot{}, Relations: []model.Relation{}})
+	err := c.Import(context.Background(), &model.Snapshot{Version: 3, Projects: []model.ProjectSnapshot{}, Relations: []model.Relation{}})
 	if apiStatus(t, err) != http.StatusUnprocessableEntity {
 		t.Errorf("err = %v", err)
 	}
