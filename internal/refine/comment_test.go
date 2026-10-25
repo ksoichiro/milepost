@@ -37,3 +37,18 @@ func TestFailureCommentTruncatesOnRuneBoundary(t *testing.T) {
 		t.Errorf("fenced detail is %d bytes", len(inner))
 	}
 }
+
+func TestFailureCommentFenceOutgrowsBackticks(t *testing.T) {
+	got := FailureComment(&Error{Reason: "x", Detail: "a ```` b\n"})
+	want := "Refine failed: x\n\n`````\na ```` b\n`````"
+	if got != want {
+		t.Errorf("got %q want %q", got, want)
+	}
+}
+
+func TestFailureCommentTrimsTrailingNewlines(t *testing.T) {
+	got := FailureComment(&Error{Reason: "x", Detail: "err\n\n"})
+	if want := "Refine failed: x\n\n```\nerr\n```"; got != want {
+		t.Errorf("got %q want %q", got, want)
+	}
+}

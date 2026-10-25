@@ -9,6 +9,9 @@ import (
 // comment is stored and may leave the machine through webhooks.
 const maxDetailBytes = 2048
 
+// maxReasonBytes bounds the one-line reason. Some reasons embed text from claude.
+const maxReasonBytes = 512
+
 // ProposalComment is the comment body that carries a proposal, readable
 // without the web UI.
 func ProposalComment(out Output) string {
@@ -21,7 +24,24 @@ func FailureComment(e *Error) string {
 	if e.Detail == "" {
 		return s
 	}
-	return s + "\n\n```\n" + truncateUTF8(e.Detail, maxDetailBytes) + "\n```"
+	detail := strings.TrimRight(truncateUTF8(e.Detail, maxDetailBytes), "\n")
+	// The detail is stderr or model output and may hold backtick runs. A longer
+	// fence keeps it from closing the block early.
+	fence := strings.Repeat("`", max(3, longestRun(detail, '`')+1))
+	return s + "\n\n" + fence + "\n" + detail + "\n" + fence
+}
+
+func longestRun(s string, c rune) int {
+	best, cur := 0, 0
+	for _, r := range s {
+		if r == c {
+			cur++
+			best = max(best, cur)
+		} else {
+			cur = 0
+		}
+	}
+	return best
 }
 
 func truncateUTF8(s string, max int) string {

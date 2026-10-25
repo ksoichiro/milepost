@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/ksoichiro/fuda/internal/model"
 	"github.com/ksoichiro/fuda/internal/store"
@@ -552,5 +553,85 @@ func TestManagerCloseWhileQueued(t *testing.T) {
 	case <-f.calls:
 		t.Error("queued run reached the runner")
 	default:
+	}
+}
+
+func TestManagerLongReasonIsBounded(t *testing.T) {
+	s := newStore(t)
+	newProject(t, s, "MGR", model.CreateProjectInput{})
+	id := newTask(t, s, "MGR")
+	f := newFakeRunner()
+	m := newTestManager(t, s, f, Config{MaxConcurrent: 1})
+
+	if _, err := m.Start(t.Context(), "owner", id); err != nil {
+		t.Fatal(err)
+	}
+	f.next(t).reply <- result{err: &Error{Kind: model.RefineErrorAPI, Reason: strings.Repeat("あ", 2000)}}
+
+	waitState(t, s, id, model.RefinementFailed)
+	cm := lastComment(t, s, id)
+	reason := strings.TrimPrefix(cm.Body, "Refine failed: ")
+	if len(reason) > maxReasonBytes || len(reason) < maxReasonBytes-3 || !utf8.ValidString(reason) {
+		t.Errorf("reason is %d bytes (valid=%v)", len(reason), utf8.ValidString(reason))
+	}
+}
+
+func TestManagerFailsRunWhenStoreWriteFails(t *testing.T) {
+	boom := errors.New("disk on fire")
+	cases := []struct {
+		name string
+		hook func(m *Manager)
+	}{
+		{"mark started", func(m *Manager) {
+			m.markStarted = func(context.Context, string) error { return boom }
+		}},
+		{"succeed", func(m *Manager) {
+			m.succeed = func(context.Context, string, string, string, string) error { return boom }
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := newStore(t)
+			newProject(t, s, "MGR", model.CreateProjectInput{})
+			id := newTask(t, s, "MGR")
+			f := newFakeRunner()
+			m := newTestManager(t, s, f, Config{MaxConcurrent: 1})
+			c.hook(m)
+
+			if _, err := m.Start(t.Context(), "owner", id); err != nil {
+				t.Fatal(err)
+			}
+			if c.name == "succeed" {
+				f.next(t).reply <- result{out: Output{Title: "t", Body: "b"}}
+			}
+			waitState(t, s, id, model.RefinementFailed)
+			d, err := s.GetTask(t.Context(), id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := d.Refinements[0]
+			if r.ErrorKind == nil || *r.ErrorKind != model.RefineErrorOther || r.ErrorDetail == nil || *r.ErrorDetail != boom.Error() {
+				t.Errorf("refinement = %+v", r)
+			}
+		})
+	}
+}
+
+func TestManagerStartAfterCloseIsUnavailable(t *testing.T) {
+	s := newStore(t)
+	newProject(t, s, "MGR", model.CreateProjectInput{})
+	id := newTask(t, s, "MGR")
+	m := newTestManager(t, s, newFakeRunner(), Config{MaxConcurrent: 1})
+	m.Close()
+
+	if _, err := m.Start(t.Context(), "owner", id); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("err = %v, want ErrUnavailable", err)
+	}
+	d, err := s.GetTask(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Refinements) != 0 {
+		t.Errorf("Start after Close created %d refinements", len(d.Refinements))
 	}
 }

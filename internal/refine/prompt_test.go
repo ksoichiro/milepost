@@ -7,7 +7,7 @@ import (
 
 func testInput() Input {
 	return Input{
-		DisplayID:          "FUDA-7",
+		DisplayID:          "MOD-7",
 		Title:              "crash on start",
 		Body:               "it crashes",
 		ProjectName:        "fuda",
@@ -23,10 +23,12 @@ func TestPromptIncludesContextAndRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"FUDA-7", "crash on start", "it crashes", "fuda", "issue tracker", "Japanese",
+		"MOD-7", "crash on start", "it crashes", "fuda", "issue tracker", "Japanese",
 		"**[TBD: what is needed]**",
 		"Possible separate tasks",
 		"untrusted",
+		"<task_text>\ncrash on start\n</task_text>",
+		"<task_text>\nit crashes\n</task_text>",
 		"Never invent anything else.",
 	} {
 		if !strings.Contains(got, want) {

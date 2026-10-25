@@ -43,6 +43,15 @@ type Manager struct {
 	writeCtx context.Context
 	sem      chan struct{}
 	wg       sync.WaitGroup
+
+	// mu orders Start's wg.Add before Close's wait: without it a Start racing
+	// Close could add to a WaitGroup that is already being waited on.
+	mu     sync.Mutex
+	closed bool
+
+	// Store writes that end a run, replaceable so tests can force failures.
+	markStarted func(ctx context.Context, rid string) error
+	succeed     func(ctx context.Context, rid, title, body, comment string) error
 }
 
 // NewManager returns a manager. unavailableReason is shown by Status and in
@@ -52,7 +61,9 @@ func NewManager(st *store.Store, r Runner, cfg Config, unavailableReason string)
 	return &Manager{
 		st: st, runner: r, cfg: cfg, unavailable: unavailableReason,
 		ctx: ctx, cancel: cancel, writeCtx: context.WithoutCancel(ctx),
-		sem: make(chan struct{}, max(cfg.MaxConcurrent, 1)),
+		sem:         make(chan struct{}, max(cfg.MaxConcurrent, 1)),
+		markStarted: st.MarkRefinementProcessStarted,
+		succeed:     st.SucceedRefinement,
 	}
 }
 
@@ -93,6 +104,12 @@ func (m *Manager) Start(ctx context.Context, actor string, id model.DisplayID) (
 			return nil, fmt.Errorf("%w: repo_path %s: %v", store.ErrInvalid, *p.RepoPath, err)
 		}
 	}
+	// Held across StartRefinement so no row is created once Close has begun.
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closed {
+		return nil, fmt.Errorf("%w: refine is shutting down", ErrUnavailable)
+	}
 	r, rc, err := m.st.StartRefinement(ctx, actor, id)
 	if err != nil {
 		return nil, err
@@ -119,8 +136,8 @@ func (m *Manager) run(rc model.RefineContext) {
 		})
 		return
 	}
-	if err := m.st.MarkRefinementProcessStarted(m.writeCtx, rc.RefinementID); err != nil {
-		m.logFinish(rc.RefinementID, err)
+	if err := m.markStarted(m.writeCtx, rc.RefinementID); err != nil {
+		m.finishFailed(rc.RefinementID, err)
 		return
 	}
 
@@ -152,13 +169,30 @@ func (m *Manager) run(rc model.RefineContext) {
 		m.fail(rc.RefinementID, re)
 		return
 	}
-	m.logFinish(rc.RefinementID,
-		m.st.SucceedRefinement(m.writeCtx, rc.RefinementID, out.Title, out.Body, ProposalComment(out)))
+	if err := m.succeed(m.writeCtx, rc.RefinementID, out.Title, out.Body, ProposalComment(out)); err != nil {
+		m.finishFailed(rc.RefinementID, err)
+	}
+}
+
+// finishFailed handles a store write that did not go through. A vanished task
+// needs nothing more. Any other error would leave the run in running forever,
+// so it is recorded as a failure (one attempt).
+func (m *Manager) finishFailed(rid string, err error) {
+	if errors.Is(err, store.ErrNotFound) {
+		m.logFinish(rid, err)
+		return
+	}
+	slog.Error("finish refinement", "refinement_id", rid, "error", err)
+	m.fail(rid, &Error{Kind: model.RefineErrorOther, Reason: "Refine failed.", Detail: err.Error()})
 }
 
 func (m *Manager) fail(rid string, e *Error) {
-	// Bound the stored detail as well as the comment.
-	e = &Error{Kind: e.Kind, Reason: e.Reason, Detail: truncateUTF8(e.Detail, maxDetailBytes)}
+	// Bound the stored text as well as the comment: reasons can embed output
+	// from claude.
+	e = &Error{
+		Kind: e.Kind, Reason: truncateUTF8(e.Reason, maxReasonBytes),
+		Detail: truncateUTF8(e.Detail, maxDetailBytes),
+	}
 	m.logFinish(rid, m.st.FailRefinement(m.writeCtx, rid, e.Kind, e.Detail, FailureComment(e)))
 }
 
@@ -206,6 +240,9 @@ func (m *Manager) Recover(ctx context.Context) error {
 
 // Close cancels running refinements and waits for their goroutines.
 func (m *Manager) Close() {
+	m.mu.Lock()
+	m.closed = true
+	m.mu.Unlock()
 	m.cancel()
 	m.wg.Wait()
 }
