@@ -1,0 +1,36 @@
+// Package preview is preview tooling for developing fuda: per-worktree
+// preview servers that run next to production. It is not part of the fuda
+// product binary and never opens the SQLite database.
+package preview
+
+import (
+	"fmt"
+	"path/filepath"
+	"strings"
+)
+
+// Name derives the preview name from a worktree root: the base name,
+// lowercased, with every run of characters outside [a-z0-9-] replaced by "-"
+// and leading and trailing "-" trimmed. The name becomes a URL path segment
+// and a directory name, so it must be restricted to safe characters.
+func Name(worktreeRoot string) (string, error) {
+	base := strings.ToLower(filepath.Base(worktreeRoot))
+	var b strings.Builder
+	lastDash := false
+	for _, r := range base {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' {
+			b.WriteRune(r)
+			lastDash = r == '-'
+			continue
+		}
+		if !lastDash {
+			b.WriteByte('-')
+			lastDash = true
+		}
+	}
+	name := strings.Trim(b.String(), "-")
+	if name == "" {
+		return "", fmt.Errorf("cannot derive a preview name from %q", worktreeRoot)
+	}
+	return name, nil
+}
