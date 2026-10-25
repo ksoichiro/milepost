@@ -149,13 +149,19 @@ your dotfiles, and keep it private:
 
 ```sh
 mkdir -p ~/.config/fuda
-printf 'token = "%s"\n' "$(openssl rand -hex 32)" >> ~/.config/fuda/config.toml
+grep -q '^token' ~/.config/fuda/config.toml 2>/dev/null ||
+  printf 'token = "%s"\n' "$(openssl rand -hex 32)" >> ~/.config/fuda/config.toml
 chmod 600 ~/.config/fuda/config.toml
 ```
 
+The `grep` guard keeps an existing token: a second `token` key would make the
+file invalid TOML and the server would not start. After you set or change the
+token, each browser and installed web app asks for it once.
+
 The same file serves the server, the CLI and `fuda mcp stdio`, so on this Mac
 the token lives in one place. Other machines that run the CLI need the same
-value (see [Optional bearer token](#optional-bearer-token)). The server finds the CLI bundled with the Paseo app
+value (see [Optional bearer token](#optional-bearer-token)). The server finds
+the CLI bundled with the Paseo app
 (`/Applications/Paseo.app/Contents/Resources/bin/paseo`) without any config.
 The `paseo` on your shell `PATH` is usually a shim that launchd cannot run,
 so to use another binary set `path` under `[paseo]` (or `FUDA_PASEO_PATH`):

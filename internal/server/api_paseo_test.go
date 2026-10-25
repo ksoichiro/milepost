@@ -123,19 +123,26 @@ func newPaseoServer(t *testing.T, opts server.Options) *paseoEnv {
 // call sends a request with the token and returns the status and the decoded body.
 func (e *paseoEnv) call(t *testing.T, method, path string, body any) (int, map[string]any) {
 	t.Helper()
-	var rd *bytes.Reader
+	status, out, err := e.do(method, path, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return status, out
+}
+
+// do is call without testing.T, so it is safe to use from other goroutines.
+func (e *paseoEnv) do(method, path string, body any) (int, map[string]any, error) {
+	rd := bytes.NewReader(nil)
 	if body != nil {
 		b, err := json.Marshal(body)
 		if err != nil {
-			t.Fatal(err)
+			return 0, nil, err
 		}
 		rd = bytes.NewReader(b)
-	} else {
-		rd = bytes.NewReader(nil)
 	}
 	req, err := http.NewRequest(method, e.ts.URL+path, rd)
 	if err != nil {
-		t.Fatal(err)
+		return 0, nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+paseoToken)
 	req.Header.Set("X-Fuda-Actor", "tester")
@@ -144,7 +151,7 @@ func (e *paseoEnv) call(t *testing.T, method, path string, body any) (int, map[s
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		t.Fatal(err)
+		return 0, nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	var out map[string]any
@@ -152,7 +159,7 @@ func (e *paseoEnv) call(t *testing.T, method, path string, body any) (int, map[s
 	if err := json.NewDecoder(resp.Body).Decode(&raw); err == nil {
 		_ = json.Unmarshal(raw, &out)
 	}
-	return resp.StatusCode, out
+	return resp.StatusCode, out, nil
 }
 
 func (e *paseoEnv) seed(t *testing.T, prefix, repoPath string) string {
@@ -295,7 +302,9 @@ func TestPaseoStartRecordsAndMoves(t *testing.T) {
 	if calls := f.Calls(); len(calls) != 2 || calls[0] != "ensure "+repo || calls[1] != "run" {
 		t.Errorf("calls = %v", calls)
 	}
+	f.mu.Lock()
 	in := f.runs[0]
+	f.mu.Unlock()
 	if in.Title != id+" Fix the thing" || in.Labels["fuda_task"] != id || in.Cwd != repo || in.Prompt != "do it" || in.Provider != "claude" || in.Model != "" {
 		t.Errorf("run input = %+v", in)
 	}
@@ -414,10 +423,14 @@ func TestPaseoStartConcurrentIs409(t *testing.T) {
 	other := e.seed(t, "PB", t.TempDir())
 	f.blockTask = id
 
-	first := make(chan int, 1)
+	type result struct {
+		status int
+		err    error
+	}
+	first := make(chan result, 1)
 	go func() {
-		status, _ := e.call(t, http.MethodPost, "/api/v1/tasks/"+id+"/paseo-start", map[string]string{"prompt": "go"})
-		first <- status
+		status, _, err := e.do(http.MethodPost, "/api/v1/tasks/"+id+"/paseo-start", map[string]string{"prompt": "go"})
+		first <- result{status, err}
 	}()
 	select {
 	case <-f.entered:
@@ -435,8 +448,8 @@ func TestPaseoStartConcurrentIs409(t *testing.T) {
 	}
 
 	close(f.release)
-	if s := <-first; s != http.StatusOK {
-		t.Errorf("first = %d", s)
+	if r := <-first; r.err != nil || r.status != http.StatusOK {
+		t.Errorf("first = %d, %v", r.status, r.err)
 	}
 	f.mu.Lock()
 	runs := len(f.runs)

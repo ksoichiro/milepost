@@ -1,6 +1,6 @@
 # fuda Paseo launch: design for the agent launching part of slice 4
 
-Date: 2026-10-25. Status: draft for review.
+Date: 2026-10-25. Status: implemented.
 
 Refines the "agent launching" item of section 5 (slice 4) of
 [the fuda design](2026-10-24-fuda-design.md) and adds to the task detail
@@ -140,8 +140,8 @@ The approved mockup is
   server and the fields enabled, so the owner can retry.
 - On the phone layout the dialog is a bottom sheet with the same fields.
   "Open in Paseo Desktop" is hidden there.
-- The button and `Shift+S` are disabled while the app is offline (web
-  design 4.10).
+- The button is hidden while the app is offline, and `Shift+S` shows the
+  toast "You are offline" (web design 4.10).
 
 ### 4.3 Server: provider list
 

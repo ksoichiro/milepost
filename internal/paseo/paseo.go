@@ -22,11 +22,20 @@ const (
 	// the server with a minimal PATH, so the CLI is often not on PATH.
 	AppPath = "/Applications/Paseo.app/Contents/Resources/bin/paseo"
 
-	runTimeout   = 60 * time.Second
 	otherTimeout = 15 * time.Second
 	// maxCapture bounds what is kept of each output stream.
 	maxCapture = 1 << 20
-	// killGrace is how long Wait may linger on pipes after the group is killed.
+
+	// unconfirmedMsg is returned when `paseo run` may have created the agent
+	// but fuda cannot tell, so a blind retry could start a duplicate.
+	unconfirmedMsg = "Paseo may have started the agent, but fuda could not confirm it. Check Paseo before trying again."
+)
+
+// Variables so tests can shorten them.
+var (
+	runTimeout = 60 * time.Second
+	// killGrace is how long Wait may linger on pipes after the process exited
+	// or the group was killed.
 	killGrace = 2 * time.Second
 )
 
@@ -206,6 +215,10 @@ func (c *CLI) Run(ctx context.Context, in RunInput) (string, error) {
 
 	out, err := c.exec(ctx, args...)
 	if err != nil {
+		// A timeout may have hit after Paseo created the agent.
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return "", &Error{Message: unconfirmedMsg + " (paseo run timed out)"}
+		}
 		return "", err
 	}
 	var res struct {
@@ -221,7 +234,8 @@ func (c *CLI) Run(ctx context.Context, in RunInput) (string, error) {
 	case res.Agent.ID != "":
 		return res.Agent.ID, nil
 	}
-	return "", &Error{Message: "paseo run returned no agent id"}
+	// Exit 0 means the agent most likely exists, so do not invite a retry.
+	return "", &Error{Message: unconfirmedMsg + " (paseo run returned no agent id)"}
 }
 
 // Open shows the agent in the Paseo app.
@@ -252,6 +266,12 @@ func (c *CLI) exec(ctx context.Context, args ...string) ([]byte, error) {
 		return nil, &Error{Message: err.Error()}
 	}
 	waitErr := cmd.Wait()
+	// The real paseo is a sh wrapper that execs a helper, and a descendant can
+	// keep the pipes open after paseo itself exited 0. Wait then reports
+	// ErrWaitDelay although the output is complete.
+	if errors.Is(waitErr, exec.ErrWaitDelay) {
+		waitErr = nil
+	}
 
 	if ctx.Err() != nil {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {

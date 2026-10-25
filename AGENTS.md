@@ -37,8 +37,7 @@ the per-worktree previews are merged too. Refine's spec is
 `docs/superpowers/specs/2026-10-25-fuda-refine-design.md` and its plan is
 `docs/superpowers/plans/2026-10-25-fuda-refine.md`.
 "Start in Paseo" (starting a Paseo agent on a task in a new worktree of the
-project's repository) is built on the `investigate-fuda-paseo-agent-launch`
-branch. Its spec is
+project's repository) is merged into `main`. Its spec is
 `docs/superpowers/specs/2026-10-25-fuda-paseo-launch-design.md` and its plan
 is `docs/superpowers/plans/2026-10-25-fuda-paseo-launch.md`.
 

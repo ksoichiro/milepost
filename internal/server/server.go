@@ -3,6 +3,7 @@ package server
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"io/fs"
 	"log/slog"
@@ -222,7 +223,7 @@ func tokenAuth(token string) func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			p := r.URL.Path
 			protected := strings.HasPrefix(p, apiPrefix) || p == mcpPrefix || strings.HasPrefix(p, mcpPrefix+"/")
-			if protected && p != healthPath && r.Header.Get("Authorization") != "Bearer "+token {
+			if protected && p != healthPath && subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+token)) != 1 {
 				writeProblem(w, http.StatusUnauthorized, "Unauthorized", "missing or invalid bearer token")
 				return
 			}

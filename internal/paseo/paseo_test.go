@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 // stub writes a #!/bin/sh script that appends its argv (one entry per line,
@@ -167,8 +168,35 @@ func TestRunWithoutAgentIDIsError(t *testing.T) {
 	bin, _ := stub(t, `echo '{"ok":true}'`)
 	_, err := NewCLI(bin).Run(context.Background(), RunInput{Cwd: "/r", Title: "t", Prompt: "p"})
 	var pe *Error
-	if !errors.As(err, &pe) || pe.Message != "paseo run returned no agent id" {
+	if !errors.As(err, &pe) || pe.Message != wantUnconfirmed+" (paseo run returned no agent id)" {
 		t.Errorf("err = %v", err)
+	}
+}
+
+const wantUnconfirmed = "Paseo may have started the agent, but fuda could not confirm it. Check Paseo before trying again."
+
+func TestRunTimeoutIsUnconfirmed(t *testing.T) {
+	old := runTimeout
+	runTimeout = 200 * time.Millisecond
+	t.Cleanup(func() { runTimeout = old })
+	bin, _ := stub(t, `sleep 5`)
+	_, err := NewCLI(bin).Run(context.Background(), RunInput{Cwd: "/r", Title: "t", Prompt: "p"})
+	var pe *Error
+	if !errors.As(err, &pe) || pe.Message != wantUnconfirmed+" (paseo run timed out)" {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestRunSucceedsWhenDescendantHoldsStdout(t *testing.T) {
+	old := killGrace
+	killGrace = 300 * time.Millisecond
+	t.Cleanup(func() { killGrace = old })
+	// The real paseo is a sh wrapper whose helper process can outlive it and
+	// keep the pipes open after the JSON was printed.
+	bin, _ := stub(t, `echo '{"id":"abc"}'; (sleep 2 &)`)
+	id, err := NewCLI(bin).Run(context.Background(), RunInput{Cwd: "/r", Title: "t", Prompt: "p"})
+	if err != nil || id != "abc" {
+		t.Errorf("got %q, %v", id, err)
 	}
 }
 
