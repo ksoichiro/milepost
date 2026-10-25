@@ -2,7 +2,7 @@ BINARY := bin/fuda
 VERSION ?= $(shell git describe --tags --always --dirty)
 LDFLAGS := -X github.com/ksoichiro/fuda/internal/cli.Version=$(VERSION)
 
-.PHONY: build install deploy test lint ci openapi openapi-check web web-lint web-test web-e2e web-size seed preview preview-stop install-preview
+.PHONY: build install deploy restart test lint ci openapi openapi-check web web-lint web-test web-e2e web-size seed preview preview-stop install-preview
 
 FUDA_URL ?= http://127.0.0.1:3832
 
@@ -19,6 +19,10 @@ deploy:
 	@test "$$(git branch --show-current)" = main || { echo "deploy runs only on main (on $$(git branch --show-current))" >&2; exit 1; }
 	$(shell go env GOPATH)/bin/fuda data backup
 	$(MAKE) install
+	$(MAKE) restart
+
+# Restart the launchd-managed production server (kills it first with -k).
+restart:
 	launchctl kickstart -k gui/$$(id -u)/com.ksoichiro.fuda
 
 test:
