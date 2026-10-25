@@ -431,6 +431,9 @@ func TestManagerRepoMissingAtRun(t *testing.T) {
 		t.Error("runner was called for a missing repo")
 	default:
 	}
+	if cm := lastComment(t, s, id); cm == nil || !strings.HasPrefix(cm.Body, "Refine failed: Repository path "+repo+" does not exist.") {
+		t.Errorf("comment = %+v", cm)
+	}
 }
 
 func TestManagerTaskDeletedMidRun(t *testing.T) {
@@ -510,5 +513,44 @@ func TestManagerCloseCancelsRuns(t *testing.T) {
 	}
 	if got := refinementState(t, s, id); got != model.RefinementFailed {
 		t.Errorf("state = %s, want failed so the row does not stay running", got)
+	}
+	assertInterrupted(t, s, id)
+}
+
+func assertInterrupted(t *testing.T, s *store.Store, id model.DisplayID) {
+	t.Helper()
+	d, err := s.GetTask(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if k := d.Refinements[0].ErrorKind; k == nil || *k != model.RefineErrorInterrupted {
+		t.Errorf("error kind = %v, want interrupted", k)
+	}
+	if cm := lastComment(t, s, id); cm == nil || cm.Body != "Refine failed: The server stopped while refining." {
+		t.Errorf("comment = %+v", cm)
+	}
+}
+
+func TestManagerCloseWhileQueued(t *testing.T) {
+	s := newStore(t)
+	newProject(t, s, "MGR", model.CreateProjectInput{})
+	running, queued := newTask(t, s, "MGR"), newTask(t, s, "MGR")
+	f := newFakeRunner()
+	m := newTestManager(t, s, f, Config{MaxConcurrent: 1})
+
+	if _, err := m.Start(t.Context(), "owner", running); err != nil {
+		t.Fatal(err)
+	}
+	f.next(t)
+	if _, err := m.Start(t.Context(), "owner", queued); err != nil {
+		t.Fatal(err)
+	}
+	m.Close()
+
+	assertInterrupted(t, s, queued)
+	select {
+	case <-f.calls:
+		t.Error("queued run reached the runner")
+	default:
 	}
 }

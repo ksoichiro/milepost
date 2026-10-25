@@ -114,8 +114,8 @@ func (m *Manager) run(rc model.RefineContext) {
 
 	if err := checkRepo(rc.RepoPath); err != nil {
 		m.fail(rc.RefinementID, &Error{
-			Kind: model.RefineErrorRepoMissing, Reason: "The repository path is not available.",
-			Detail: rc.RepoPath + ": " + err.Error(),
+			Kind: model.RefineErrorRepoMissing, Reason: "Repository path " + rc.RepoPath + " does not exist.",
+			Detail: err.Error(),
 		})
 		return
 	}
@@ -140,6 +140,11 @@ func (m *Manager) run(rc model.RefineContext) {
 
 	out, err := m.runner.Run(m.ctx, rc, workDir)
 	if err != nil {
+		if m.ctx.Err() != nil {
+			// Close cancelled the run, whatever the runner called it.
+			m.fail(rc.RefinementID, &Error{Kind: model.RefineErrorInterrupted, Reason: "The server stopped while refining."})
+			return
+		}
 		var re *Error
 		if !errors.As(err, &re) {
 			re = &Error{Kind: model.RefineErrorOther, Reason: "Refine failed.", Detail: err.Error()}
