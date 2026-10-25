@@ -16,7 +16,7 @@ import {
   type ComponentProps,
 } from "react";
 import type { Task } from "../../api/types";
-import { useDragSensors } from "../../components/dnd/ReorderList";
+import { useDragSensors } from "../../components/dnd/reorder";
 import { finePointer } from "../../lib/pointer";
 import { planDrop, sideOf, type DropRequest, type DropTarget, type Side } from "./dropPlan";
 import type { PopoverField, PopoverLookups } from "./FieldPopover";

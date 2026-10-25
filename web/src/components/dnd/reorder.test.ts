@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { planReorder } from "./ReorderList";
+import { planReorder } from "./reorder";
 
 test("planReorderBeforeAndAfter", () => {
   expect(planReorder("a", "b", "before")).toEqual({ before: "b" });

@@ -1,7 +1,8 @@
 import { Plus } from "lucide-react";
 import { useState } from "react";
-import { useCreateMilestone } from "../../api/mutations";
+import { useCreateMilestone, useMoveMilestone } from "../../api/mutations";
 import { useLookups } from "../../api/queries";
+import { ReorderList } from "../../components/dnd/ReorderList";
 import { Skeleton } from "../../components/Skeleton";
 import { MilestoneRow } from "./MilestoneRow";
 import styles from "./MilestonesScreen.module.css";
@@ -9,6 +10,7 @@ import styles from "./MilestonesScreen.module.css";
 export function MilestonesScreen({ prefix }: { prefix: string }) {
   const lookups = useLookups(prefix);
   const create = useCreateMilestone(prefix);
+  const moveMilestone = useMoveMilestone(prefix);
   // The row to put into name editing once the refetch brings it in.
   const [focusId, setFocusId] = useState<string | null>(null);
 
@@ -43,20 +45,22 @@ export function MilestonesScreen({ prefix }: { prefix: string }) {
           Add milestone
         </button>
       </div>
-      <ul className={styles.list} aria-label="Open milestones">
-        {open.map((milestone, index) => (
-          <MilestoneRow
-            key={milestone.id}
-            prefix={prefix}
-            milestone={milestone}
-            previousId={open[index - 1]?.id}
-            nextId={open[index + 1]?.id}
-            reorderable
-            startEditing={milestone.id === focusId}
-            onEditEnd={() => setFocusId(null)}
-          />
-        ))}
-      </ul>
+      <ReorderList onMove={(id, move) => moveMilestone.mutate({ id, move })}>
+        <ul className={styles.list} aria-label="Open milestones">
+          {open.map((milestone, index) => (
+            <MilestoneRow
+              key={milestone.id}
+              prefix={prefix}
+              milestone={milestone}
+              previousId={open[index - 1]?.id}
+              nextId={open[index + 1]?.id}
+              reorderable
+              startEditing={milestone.id === focusId}
+              onEditEnd={() => setFocusId(null)}
+            />
+          ))}
+        </ul>
+      </ReorderList>
       {completed.length > 0 && (
         <details className={styles.completed}>
           <summary>Completed ({completed.length})</summary>

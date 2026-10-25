@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, GripVertical, Pencil } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useMoveMilestone, useUpdateMilestone } from "../../api/mutations";
 import type { components } from "../../api/schema";
+import { useReorderRow } from "../../components/dnd/reorder";
 import { useAutosave } from "../../lib/useAutosave";
 import styles from "./MilestoneRow.module.css";
 
@@ -32,6 +33,7 @@ export function MilestoneRow({
   // Autosave reports its own failures (see useAutosave).
   const autosave = useUpdateMilestone(prefix, { quiet: true });
   const move = useMoveMilestone(prefix);
+  const { rowRef, handleRef, handleProps, dragging, dropSide } = useReorderRow(milestone.id);
   const [editing, setEditing] = useState(startEditing);
   // The date being edited; null when the field shows the server's value.
   const [dateDraft, setDateDraft] = useState<string | null>(null);
@@ -65,8 +67,16 @@ export function MilestoneRow({
   }
 
   return (
-    <li className={styles.row} data-completed={completed}>
-      <GripVertical className={styles.handle} size={16} aria-hidden="true" />
+    <li
+      ref={rowRef}
+      className={styles.row}
+      data-completed={completed}
+      data-dragging={dragging || undefined}
+      data-drop-side={dropSide ?? undefined}
+    >
+      <span ref={handleRef} className={styles.handle} {...handleProps}>
+        <GripVertical size={16} aria-hidden="true" />
+      </span>
       <div className={styles.main}>
         <div className={styles.title}>
           {editing ? (

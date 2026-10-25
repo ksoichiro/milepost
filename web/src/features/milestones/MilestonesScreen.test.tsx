@@ -1,8 +1,11 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test } from "vitest";
+// Installs the @dnd-kit/core mock, so it comes before anything that imports it.
+import { mockDndKit } from "../../test/dnd";
 import { renderApp } from "../../test/render";
-import { holdWrites, seedMilestones, writes } from "../../test/handlers";
+import { holdWrites, milestones, seedMilestones, writes } from "../../test/handlers";
+import { mockViewport } from "../../test/viewport";
 
 beforeEach(seedMilestones);
 
@@ -228,4 +231,54 @@ test("newRowEntersEditModeEvenWhenTheListRefetchesFirst", async () => {
   release();
   const input = await screen.findByLabelText("Name");
   await waitFor(() => expect(input).toHaveFocus());
+});
+
+function idOfMilestone(name: string): string {
+  const found = milestones.find((milestone) => milestone.name === name);
+  if (!found) throw new Error(`no milestone ${name}`);
+  return found.id;
+}
+
+test("dragHandleDropSendsBeforeOverId", async () => {
+  mockViewport(1280);
+  const dnd = mockDndKit();
+  renderApp("/p/MOD/milestones");
+  await screen.findByRole("list", { name: "Open milestones" });
+
+  expect(within(rowOf("0.3.0")).getByRole("button", { name: "Drag to reorder" })).toBeVisible();
+  // The completed list keeps its buttons only.
+  expect(
+    within(screen.getByRole("list", { name: "Completed milestones", hidden: true })).queryByRole(
+      "button",
+      { name: "Drag to reorder", hidden: true },
+    ),
+  ).toBeNull();
+
+  dnd.start(idOfMilestone("0.3.0"));
+  dnd.end(idOfMilestone("0.3.0"), idOfMilestone("0.2.0"), {
+    active: { top: 0, height: 10 },
+    over: { top: 0, height: 100 },
+  });
+
+  await waitFor(() =>
+    expect(writes).toContainEqual({
+      method: "POST",
+      id: idOfMilestone("0.3.0"),
+      body: { before: idOfMilestone("0.2.0") },
+    }),
+  );
+});
+
+test("dropOnSelfSendsNothing", async () => {
+  mockViewport(1280);
+  const dnd = mockDndKit();
+  renderApp("/p/MOD/milestones");
+  await screen.findByRole("list", { name: "Open milestones" });
+
+  dnd.start(idOfMilestone("0.2.0"));
+  dnd.end(idOfMilestone("0.2.0"), idOfMilestone("0.2.0"));
+
+  // A rejected write would arrive within the same turn, so give it one.
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(writes).toEqual([]);
 });
