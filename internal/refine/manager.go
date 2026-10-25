@@ -1,0 +1,206 @@
+package refine
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"sync"
+	"time"
+
+	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/fuda/internal/store"
+)
+
+// ErrUnavailable means refine cannot start, for example because no claude
+// binary was found. The wrapped message says why.
+var ErrUnavailable = errors.New("refine unavailable")
+
+// Config is the refine configuration after defaults and lookup are applied.
+type Config struct {
+	// ClaudePath is already resolved. Empty means refine is unavailable.
+	ClaudePath    string
+	Timeout       time.Duration
+	MaxConcurrent int
+	// Language is used when a project has no refine language of its own.
+	Language string
+}
+
+// Manager queues refine runs and records their outcome through the store.
+type Manager struct {
+	st          *store.Store
+	runner      Runner
+	cfg         Config
+	unavailable string
+
+	// ctx outlives the HTTP request that started a run (the request returns
+	// 202 at once) and is cancelled by Close.
+	ctx    context.Context
+	cancel context.CancelFunc
+	// writeCtx survives Close so runs cut short by shutdown can still record how
+	// they ended.
+	writeCtx context.Context
+	sem      chan struct{}
+	wg       sync.WaitGroup
+}
+
+// NewManager returns a manager. unavailableReason is shown by Status and in
+// ErrUnavailable when cfg.ClaudePath is empty.
+func NewManager(st *store.Store, r Runner, cfg Config, unavailableReason string) *Manager {
+	ctx, cancel := context.WithCancel(context.Background())
+	return &Manager{
+		st: st, runner: r, cfg: cfg, unavailable: unavailableReason,
+		ctx: ctx, cancel: cancel, writeCtx: context.WithoutCancel(ctx),
+		sem: make(chan struct{}, max(cfg.MaxConcurrent, 1)),
+	}
+}
+
+func (m *Manager) unavailableError() error {
+	if m.unavailable == "" {
+		return ErrUnavailable
+	}
+	return fmt.Errorf("%w: %s", ErrUnavailable, m.unavailable)
+}
+
+// checkRepo reports a repo_path that is set but is not a directory.
+func checkRepo(path string) error {
+	if path == "" {
+		return nil
+	}
+	fi, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	if !fi.IsDir() {
+		return errors.New("not a directory")
+	}
+	return nil
+}
+
+// Start records a running refinement and runs it in the background.
+func (m *Manager) Start(ctx context.Context, actor string, id model.DisplayID) (*model.Refinement, error) {
+	if m.cfg.ClaudePath == "" {
+		return nil, m.unavailableError()
+	}
+	// Looked up before StartRefinement so a bad path leaves no row behind.
+	p, err := m.st.GetProject(ctx, id.Prefix)
+	if err != nil {
+		return nil, err
+	}
+	if p.RepoPath != nil {
+		if err := checkRepo(*p.RepoPath); err != nil {
+			return nil, fmt.Errorf("%w: repo_path %s: %v", store.ErrInvalid, *p.RepoPath, err)
+		}
+	}
+	r, rc, err := m.st.StartRefinement(ctx, actor, id)
+	if err != nil {
+		return nil, err
+	}
+	m.wg.Add(1)
+	go m.run(*rc)
+	return r, nil
+}
+
+func (m *Manager) run(rc model.RefineContext) {
+	defer m.wg.Done()
+	select {
+	case m.sem <- struct{}{}:
+		defer func() { <-m.sem }()
+	case <-m.ctx.Done():
+		m.fail(rc.RefinementID, &Error{Kind: model.RefineErrorInterrupted, Reason: "The server stopped while refining."})
+		return
+	}
+
+	if err := checkRepo(rc.RepoPath); err != nil {
+		m.fail(rc.RefinementID, &Error{
+			Kind: model.RefineErrorRepoMissing, Reason: "The repository path is not available.",
+			Detail: rc.RepoPath + ": " + err.Error(),
+		})
+		return
+	}
+	if err := m.st.MarkRefinementProcessStarted(m.writeCtx, rc.RefinementID); err != nil {
+		m.logFinish(rc.RefinementID, err)
+		return
+	}
+
+	workDir := rc.RepoPath
+	if workDir == "" {
+		d, err := os.MkdirTemp("", "fuda-refine-")
+		if err != nil {
+			m.fail(rc.RefinementID, &Error{Kind: model.RefineErrorOther, Reason: "Refine failed.", Detail: err.Error()})
+			return
+		}
+		defer func() { _ = os.RemoveAll(d) }()
+		workDir = d
+	}
+	if rc.Language == "" {
+		rc.Language = m.cfg.Language
+	}
+
+	out, err := m.runner.Run(m.ctx, rc, workDir)
+	if err != nil {
+		var re *Error
+		if !errors.As(err, &re) {
+			re = &Error{Kind: model.RefineErrorOther, Reason: "Refine failed.", Detail: err.Error()}
+		}
+		m.fail(rc.RefinementID, re)
+		return
+	}
+	m.logFinish(rc.RefinementID,
+		m.st.SucceedRefinement(m.writeCtx, rc.RefinementID, out.Title, out.Body, ProposalComment(out)))
+}
+
+func (m *Manager) fail(rid string, e *Error) {
+	// Bound the stored detail as well as the comment.
+	e = &Error{Kind: e.Kind, Reason: e.Reason, Detail: truncateUTF8(e.Detail, maxDetailBytes)}
+	m.logFinish(rid, m.st.FailRefinement(m.writeCtx, rid, e.Kind, e.Detail, FailureComment(e)))
+}
+
+// logFinish drops ErrNotFound: the task was deleted while the run was going.
+func (m *Manager) logFinish(rid string, err error) {
+	switch {
+	case err == nil:
+	case errors.Is(err, store.ErrNotFound):
+		slog.Info("refinement vanished before it finished", "refinement_id", rid)
+	default:
+		slog.Error("finish refinement", "refinement_id", rid, "error", err)
+	}
+}
+
+// Status reports availability and the running refinements.
+func (m *Manager) Status(ctx context.Context) (*model.RefineStatus, error) {
+	running, err := m.st.ListRunningRefinements(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if running == nil {
+		running = []model.RunningRefinement{}
+	}
+	s := &model.RefineStatus{
+		Available: m.cfg.ClaudePath != "", DefaultLanguage: m.cfg.Language, Running: running,
+	}
+	if !s.Available {
+		s.Reason = m.unavailable
+	}
+	return s, nil
+}
+
+// Recover fails refinements left running by a previous server process.
+func (m *Manager) Recover(ctx context.Context) error {
+	comment := FailureComment(&Error{Kind: model.RefineErrorInterrupted, Reason: "The server restarted while refining."})
+	n, err := m.st.InterruptRefinements(ctx, comment)
+	if err != nil {
+		return err
+	}
+	if n > 0 {
+		slog.Info("interrupted refinements from a previous run", "count", n)
+	}
+	return nil
+}
+
+// Close cancels running refinements and waits for their goroutines.
+func (m *Manager) Close() {
+	m.cancel()
+	m.wg.Wait()
+}
