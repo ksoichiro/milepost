@@ -26,10 +26,11 @@ open source later, so identifiers, comments, and docs are in English.
    one commit per task. Slice 1 was built from
    `docs/superpowers/plans/2026-10-24-fuda-core.md`, kept for history.
 
-## Status (2026-10-24)
+## Status (2026-10-25)
 
-Slice 1 (API, CLI, MCP, export) is merged into `main`. Slice 2 (web UI)
-is implemented on branch `fuda-web`; all tasks of its plan are complete.
+Slice 1 (API, CLI, MCP, export) and slice 2 (web UI) are merged into
+`main`. The next plan is slice 3 (drag and drop, Markdown export, backup
+command, launchd templates, webhook delivery; spec section 5).
 
 ## Stack
 
