@@ -1,4 +1,5 @@
 import createClient, { type Middleware } from "openapi-fetch";
+import { basePath } from "../lib/base";
 import { markNetworkError, markNetworkOk } from "../lib/online";
 import { getPreferences } from "../lib/preferences";
 import type { paths } from "./schema";
@@ -68,9 +69,9 @@ const fudaMiddleware: Middleware = {
 };
 
 export const api = createClient<paths>({
-  // Same origin as the page. Resolved to an absolute URL because Request
+  // Same origin as the page, under the server's base path. Resolved to an absolute URL because Request
   // outside a browser (the test runner) rejects relative URLs.
-  baseUrl: new URL("/", window.location.href).href,
+  baseUrl: new URL(basePath, window.location.href).href,
   // Looked up per call so that fetch interceptors installed after this module
   // loads (MSW in tests) still see the requests.
   fetch: (request) => globalThis.fetch(request),

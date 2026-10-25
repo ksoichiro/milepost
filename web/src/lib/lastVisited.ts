@@ -1,6 +1,7 @@
+import { storageKey } from "./base";
 import { isTaskListGroup, type TaskListGroup, type TaskListSearch } from "../features/tasks/search";
 
-const projectKey = "fuda.lastVisited.project";
+const projectKey = storageKey("fuda.lastVisited.project");
 const listStatePrefix = "fuda.listState.";
 
 export type ListState = { group: TaskListGroup; done: boolean };
@@ -41,13 +42,13 @@ export function lastProject(): string | null {
 }
 
 export function rememberListState(prefix: string, state: ListState): void {
-  write(listStatePrefix + prefix, JSON.stringify(state));
+  write(storageKey(listStatePrefix + prefix), JSON.stringify(state));
 }
 
 // Partial because each field is applied only when the URL does not specify
 // it, and a value from an older version may be missing or invalid.
 export function listState(prefix: string): Partial<ListState> {
-  const raw = read(listStatePrefix + prefix);
+  const raw = read(storageKey(listStatePrefix + prefix));
   if (raw === null) return {};
   let stored: unknown;
   try {
