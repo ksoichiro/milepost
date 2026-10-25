@@ -38,7 +38,6 @@ export type RowEdit = PopoverField | "title";
 // it stays unaware of the library.
 export type DragHandle = {
   ref: (el: HTMLElement | null) => void;
-  attributes: Record<string, unknown>;
   listeners: Record<string, unknown> | undefined;
 };
 
@@ -119,11 +118,11 @@ export function TaskRow({
 
   return (
     <div
-      // The drag attributes carry role="button" and their own tabIndex; the
-      // row is an option in a roving-focus listbox, so they come first and
-      // the row's own values win.
-      {...dragHandle?.attributes}
-      {...dragHandle?.listeners}
+      // Pointer-only drag: dnd-kit's attributes (role=button, aria-pressed,
+      // keyboard instructions) would break the listbox option semantics, so
+      // only the listeners are spread. While the title is edited they are
+      // left off so selecting text in the input does not start a drag.
+      {...(editing === null ? dragHandle?.listeners : undefined)}
       ref={dragHandle?.ref}
       role="option"
       aria-selected={selected}
@@ -132,6 +131,7 @@ export function TaskRow({
       data-task-id={task.id}
       data-finished={isFinished(task) || undefined}
       data-layout={stacked ? "stacked" : undefined}
+      data-draggable={dragHandle ? "true" : undefined}
       data-dragging={dragging || undefined}
       data-drop-side={dropSide ?? undefined}
       onClick={() => onSelect(task.id)}

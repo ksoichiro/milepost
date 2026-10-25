@@ -7,7 +7,14 @@ import {
   type DragEndEvent,
   type DragOverEvent,
 } from "@dnd-kit/core";
-import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+} from "react";
 import type { Task } from "../../api/types";
 import { useDragSensors } from "../../components/dnd/ReorderList";
 import { finePointer } from "../../lib/pointer";
@@ -57,15 +64,22 @@ function DraggableTaskRow({
   const id = ROW + rest.task.id;
   const drag = useDraggable({ id });
   const drop = useDroppable({ id, disabled: !droppable });
+  const { setNodeRef: setDragRef } = drag;
+  const { setNodeRef: setDropRef } = drop;
+  // Stable, so that droppables are not unobserved and re-observed on every
+  // re-render while dragging.
+  const ref = useCallback(
+    (el: HTMLElement | null) => {
+      setDragRef(el);
+      setDropRef(el);
+    },
+    [setDragRef, setDropRef],
+  );
   return (
     <TaskRow
       {...rest}
       dragHandle={{
-        ref: (el) => {
-          drag.setNodeRef(el);
-          drop.setNodeRef(el);
-        },
-        attributes: { ...drag.attributes },
+        ref,
         listeners: drag.listeners,
       }}
       dragging={drag.isDragging}
@@ -233,6 +247,13 @@ export function TaskList({
     return active && event.over?.rect ? sideOf(active, event.over.rect) : null;
   }
 
+  function trackOver(event: DragOverEvent) {
+    const next: Over = event.over
+      ? { overId: String(event.over.id), side: sideFor(event) ?? over?.side ?? "after" }
+      : null;
+    setOver((prev) => (prev?.overId === next?.overId && prev?.side === next?.side ? prev : next));
+  }
+
   function finish() {
     setActiveId(null);
     setOver(null);
@@ -261,15 +282,23 @@ export function TaskList({
         setActiveId(id);
         onDragStart?.(id);
       }}
-      onDragOver={(event) => {
-        setOver(
-          event.over
-            ? { overId: String(event.over.id), side: sideFor(event) ?? over?.side ?? "after" }
-            : null,
-        );
-      }}
+      // dragover fires only when the target changes, so the side is tracked
+      // on move too: the line must match where handleDragEnd will land.
+      onDragOver={trackOver}
+      onDragMove={trackOver}
       onDragEnd={handleDragEnd}
       onDragCancel={finish}
+      // Drag is pointer-only, so dnd-kit's keyboard instructions and live
+      // announcements would describe controls that do not exist.
+      accessibility={{
+        screenReaderInstructions: { draggable: "" },
+        announcements: {
+          onDragStart: () => undefined,
+          onDragOver: () => undefined,
+          onDragEnd: () => undefined,
+          onDragCancel: () => undefined,
+        },
+      }}
     >
       {list}
       <DragOverlay>{activeTask ? <Overlay task={activeTask} /> : null}</DragOverlay>

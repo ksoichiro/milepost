@@ -32,8 +32,8 @@ vi.mock("@dnd-kit/core", async (importOriginal) => {
     },
     DragOverlay: () => null,
     useDraggable: () => ({
-      attributes: { "data-draggable": "true" },
-      listeners: undefined,
+      attributes: {},
+      listeners: { "data-drag-listeners": "true" },
       setNodeRef: () => {},
       isDragging: false,
       transform: null,

@@ -1,4 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { act } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { droppableOptions, mockDndKit } from "../../test/dnd";
@@ -142,4 +143,19 @@ test("finishedRowIsNotADropTarget", async () => {
 
   await waitFor(() => expect(droppableOptions(`row:${idOf("MOD-4")}`)?.disabled).toBe(true));
   expect(droppableOptions(`row:${idOf("MOD-1")}`)?.disabled).toBeFalsy();
+});
+
+test("rowInTitleEditHasNoDragListeners", async () => {
+  mockDndKit();
+  mockViewport(1280);
+  const user = userEvent.setup();
+  renderApp("/p/MOD");
+  await waitForRows();
+  expect(row("MOD-2")).toHaveAttribute("data-drag-listeners", "true");
+
+  await user.dblClick(within(row("MOD-2")).getByText("Fix the crafting recipe for the hammer"));
+
+  await within(row("MOD-2")).findByRole("textbox");
+  expect(row("MOD-2")).not.toHaveAttribute("data-drag-listeners");
+  expect(row("MOD-1")).toHaveAttribute("data-drag-listeners", "true");
 });
