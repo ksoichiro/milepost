@@ -35,6 +35,7 @@ function taskListQuery(prefix: string, q: string, done: boolean): string {
 const taskPageSize = 200;
 const taskListRefreshMs = 30_000;
 const refinePollMs = 3000;
+const refineIdlePollMs = 30_000;
 
 // Go encodes an empty slice as null, which the schema mirrors; lists are
 // normalized to arrays here so components never have to tell the two apart.
@@ -123,11 +124,17 @@ export function useTasks(prefix: string, q: string, done: boolean) {
   });
 }
 
-export function useTask(id: string) {
-  return useQuery({
+export function taskQueryOptions(id: string) {
+  return queryOptions({
     queryKey: queryKeys.task(id),
     queryFn: async ({ signal }) =>
       expectData(await api.GET("/api/v1/tasks/{id}", { params: { path: { id } }, signal })),
+  });
+}
+
+export function useTask(id: string) {
+  return useQuery({
+    ...taskQueryOptions(id),
     // A refinement finishes on the server without any request from here, so
     // the detail follows it until it is done.
     refetchInterval: (query) =>
@@ -149,5 +156,10 @@ export function useRefineStatus() {
   return useQuery({
     queryKey: queryKeys.refineStatus,
     queryFn: async ({ signal }) => expectData(await api.GET("/api/v1/refine/status", { signal })),
+    // Fast while something runs so the indicator and the completion toast
+    // follow it, slow otherwise to notice runs started from another client.
+    refetchInterval: (query) =>
+      query.state.data?.running?.length ? refinePollMs : refineIdlePollMs,
+    refetchIntervalInBackground: false,
   });
 }

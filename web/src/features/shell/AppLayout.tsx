@@ -9,6 +9,8 @@ import { usePreferences } from "../../lib/preferences";
 import { applyTheme } from "../../lib/theme";
 import { ShortcutProvider, useShortcuts } from "../../lib/useShortcuts";
 import { CommandPalette } from "../palette/CommandPalette";
+import { RefineIndicator } from "../refine/RefineIndicator";
+import { useRefineCompletionToasts } from "../refine/refineTracking";
 import { closePalette, openPalette, usePaletteOpen } from "../palette/paletteState";
 import styles from "./AppLayout.module.css";
 import { ProjectMenu } from "./ProjectMenu";
@@ -33,6 +35,7 @@ function GlobalShortcuts() {
 export function AppLayout() {
   const { theme } = usePreferences();
   const { prefix } = useParams({ strict: false });
+  useRefineCompletionToasts();
 
   useEffect(() => {
     applyTheme(theme);
@@ -49,6 +52,7 @@ export function AppLayout() {
         <header className={styles.topbar}>
           <ProjectMenu currentPrefix={prefix} />
           <OfflineBadge />
+          <RefineIndicator variant="topbar" />
           <button
             type="button"
             className={styles.iconButton}

@@ -41,3 +41,20 @@ test("theNewerDuplicateKeepsItsOwnRetry", () => {
 
   expect(calls).toEqual(["new"]);
 });
+
+test("infoToastAction", () => {
+  render(<ToastHost />);
+  const calls: string[] = [];
+
+  act(() => {
+    raised.push(
+      toast.info("MOD-1 refined", { action: { label: "Open", onClick: () => calls.push("open") } }),
+    );
+  });
+  act(() => {
+    screen.getByRole("button", { name: "Open" }).click();
+  });
+
+  expect(calls).toEqual(["open"]);
+  expect(screen.queryByText("MOD-1 refined")).not.toBeInTheDocument();
+});

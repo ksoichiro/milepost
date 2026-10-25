@@ -7,6 +7,7 @@ type ToastItem = {
   kind: "error" | "info";
   message: string;
   retry?: () => void;
+  action?: { label: string; onClick: () => void };
 };
 
 const infoDurationMs = 3000;
@@ -46,8 +47,8 @@ export const toast = {
   error(message: string, opts: { retry?: () => void } = {}): number {
     return push({ kind: "error", message, ...(opts.retry && { retry: opts.retry }) });
   },
-  info(message: string): number {
-    const id = push({ kind: "info", message });
+  info(message: string, opts: { action?: { label: string; onClick: () => void } } = {}): number {
+    const id = push({ kind: "info", message, ...(opts.action && { action: opts.action }) });
     setTimeout(() => dismiss(id), infoDurationMs);
     return id;
   },
@@ -85,6 +86,18 @@ export function ToastHost() {
               }}
             >
               Retry
+            </button>
+          )}
+          {item.action && (
+            <button
+              type="button"
+              className={styles.action}
+              onClick={() => {
+                dismiss(item.id);
+                item.action?.onClick();
+              }}
+            >
+              {item.action.label}
             </button>
           )}
           <button
