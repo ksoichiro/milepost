@@ -1,6 +1,7 @@
 package preview
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -8,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -122,7 +124,9 @@ func TestProxyStoppedPage(t *testing.T) {
 
 func TestProxyListPage(t *testing.T) {
 	reg := Registry{Root: t.TempDir()}
-	srv := httptest.NewServer(http.NotFoundHandler())
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK) // answers /up/api/v1/health
+	}))
 	defer srv.Close()
 	closed := httptest.NewServer(http.NotFoundHandler())
 	closedPort := backendPort(t, closed)
@@ -146,7 +150,7 @@ func TestProxyListPage(t *testing.T) {
 
 // startListeningChild runs the test binary as the fake preview server so the
 // entry passes Running(), which needs a live pid and an answering port.
-func startListeningChild(t *testing.T) (pid, port int) {
+func startListeningChild(t *testing.T, name string) (pid, port int) {
 	t.Helper()
 	port, err := freePort()
 	if err != nil {
@@ -154,13 +158,13 @@ func startListeningChild(t *testing.T) (pid, port int) {
 	}
 	cmd := exec.Command(os.Args[0])
 	cmd.Env = append(os.Environ(), "FUDA_PREVIEW_FAKE=1", "FUDA_DATA_DIR="+t.TempDir(),
-		"FUDA_BASE_PATH=/", fmt.Sprintf("FUDA_LISTEN=127.0.0.1:%d", port))
+		"FUDA_BASE_PATH=/"+name+"/", fmt.Sprintf("FUDA_LISTEN=127.0.0.1:%d", port))
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
 	go func() { _ = cmd.Wait() }()
 	t.Cleanup(func() { _ = cmd.Process.Kill() })
-	e := Entry{PID: cmd.Process.Pid, Port: port}
+	e := Entry{Name: name, PID: cmd.Process.Pid, Port: port}
 	for i := 0; i < 100 && !e.Running(); i++ {
 		time.Sleep(50 * time.Millisecond)
 	}
@@ -196,7 +200,7 @@ func TestSweepRemovesDeletedWorktree(t *testing.T) {
 	if err := os.Mkdir(gone, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	pid, port := startListeningChild(t)
+	pid, port := startListeningChild(t, "gone")
 	if err := reg.Save(Entry{Name: "gone", Worktree: gone, Port: port, PID: pid}); err != nil {
 		t.Fatal(err)
 	}
@@ -219,5 +223,57 @@ func TestSweepRemovesDeletedWorktree(t *testing.T) {
 	}
 	if _, err := reg.Load("kept"); err != nil {
 		t.Fatalf("kept entry lost: %v", err)
+	}
+}
+
+// A listener that is not a fuda server under this name must not count as the
+// preview, even when the pid is alive.
+func TestSweepSparesForeignListener(t *testing.T) {
+	reg := Registry{Root: t.TempDir()}
+	gone := t.TempDir() + "/gone"
+	srv := httptest.NewServer(http.NotFoundHandler())
+	defer srv.Close()
+	pid := startSleep(t)
+	if err := reg.Save(Entry{Name: "gone", Worktree: gone, Port: backendPort(t, srv), PID: pid}); err != nil {
+		t.Fatal(err)
+	}
+	if removed := (&Proxy{Registry: reg}).Sweep(); len(removed) != 1 {
+		t.Fatalf("removed = %v", removed)
+	}
+	if !Alive(pid) {
+		t.Fatal("unrelated process was stopped")
+	}
+}
+
+// preview.json is attacker-shaped input as far as the sweeper is concerned:
+// its name must never steer a delete.
+func TestSweepIgnoresEntryWithMismatchedName(t *testing.T) {
+	root := t.TempDir()
+	reg := Registry{Root: filepath.Join(root, "reg")}
+	if err := reg.Save(Entry{Name: "ok", Worktree: t.TempDir(), Port: 1, PID: 1}); err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(root, "x")
+	if err := os.MkdirAll(outside, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	gone := filepath.Join(root, "gone")
+	for dir, name := range map[string]string{"empty": "", "trav": "../x", "other": "ok"} {
+		d := filepath.Join(reg.Root, dir)
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		b, _ := json.Marshal(Entry{Name: name, Worktree: gone, Port: 1, PID: 1})
+		if err := os.WriteFile(filepath.Join(d, "preview.json"), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if removed := (&Proxy{Registry: reg}).Sweep(); len(removed) != 0 {
+		t.Fatalf("removed = %v", removed)
+	}
+	for _, p := range []string{reg.Root, outside, reg.Dir("ok"), filepath.Join(reg.Root, "empty"), filepath.Join(reg.Root, "trav")} {
+		if _, err := os.Stat(p); err != nil {
+			t.Errorf("%s was deleted: %v", p, err)
+		}
 	}
 }

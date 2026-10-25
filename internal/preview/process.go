@@ -1,9 +1,11 @@
 package preview
 
 import (
+	"context"
 	"errors"
-	"net"
-	"strconv"
+	"fmt"
+	"io"
+	"net/http"
 	"syscall"
 	"time"
 )
@@ -18,19 +20,29 @@ func Alive(pid int) bool {
 	return err == nil || errors.Is(err, syscall.EPERM)
 }
 
-// Running reports whether the preview process is alive and accepting TCP
-// connections. The dial guards against a recycled pid that now belongs to an
-// unrelated process.
+// Running reports whether the preview process is alive and its server answers
+// at the preview's own base path. A bare TCP dial is not enough: after a
+// reboot the recorded pid may belong to an unrelated process and any listener
+// may hold the port, but only a fuda server started with this name answers 200
+// at /<name>/api/v1/health.
 func (e Entry) Running() bool {
-	if !Alive(e.PID) {
+	if !validName(e.Name) || !Alive(e.PID) {
 		return false
 	}
-	c, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(e.Port)), 300*time.Millisecond)
+	url := fmt.Sprintf("http://127.0.0.1:%d/%s/api/v1/health", e.Port, e.Name)
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return false
 	}
-	_ = c.Close()
-	return true
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return false
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	_ = resp.Body.Close()
+	return resp.StatusCode == http.StatusOK
 }
 
 // Stop sends SIGTERM, waits up to grace for the process to exit, then sends

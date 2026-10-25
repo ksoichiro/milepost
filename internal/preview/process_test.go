@@ -1,7 +1,8 @@
 package preview
 
 import (
-	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"testing"
@@ -42,20 +43,27 @@ func TestStop(t *testing.T) {
 }
 
 func TestRunning(t *testing.T) {
-	if (Entry{PID: 999999, Port: 1}).Running() {
+	if (Entry{Name: "a", PID: 999999, Port: 1}).Running() {
 		t.Error("dead pid reported running")
 	}
-	// Live pid (this test process) with a closed port.
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	port := ln.Addr().(*net.TCPAddr).Port
-	e := Entry{PID: os.Getpid(), Port: port}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/a/api/v1/health" {
+			http.NotFound(w, r)
+		}
+	}))
+	port := backendPort(t, srv)
+	e := Entry{Name: "a", PID: os.Getpid(), Port: port}
 	if !e.Running() {
-		t.Error("live pid with open port reported not running")
+		t.Error("live pid with a healthy preview reported not running")
 	}
-	_ = ln.Close()
+	// Same listener, but it does not serve this name's health endpoint.
+	if (Entry{Name: "b", PID: os.Getpid(), Port: port}).Running() {
+		t.Error("foreign listener reported running")
+	}
+	if (Entry{PID: os.Getpid(), Port: port}).Running() {
+		t.Error("nameless entry reported running")
+	}
+	srv.Close()
 	if e.Running() {
 		t.Error("live pid with closed port reported running")
 	}
