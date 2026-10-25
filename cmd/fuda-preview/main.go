@@ -23,7 +23,12 @@ import (
 )
 
 func main() {
-	if err := newRoot().Execute(); err != nil {
+	// Cancelling on SIGINT/SIGTERM lets `start` run its cleanup (kill the
+	// child, drop a fresh data dir) instead of orphaning a setsid'd server.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := newRoot().ExecuteContext(ctx); err != nil {
+		stop()
 		os.Exit(1)
 	}
 }

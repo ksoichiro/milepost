@@ -24,6 +24,10 @@ func TestMain(m *testing.M) {
 }
 
 func runFakeServer() {
+	if os.Getenv("FUDA_PREVIEW_FAKE_HANG") == "1" {
+		_ = os.WriteFile(os.Getenv("FUDA_PREVIEW_PIDFILE"), []byte(strconv.Itoa(os.Getpid())), 0o600)
+		select {} // never becomes healthy
+	}
 	_ = os.WriteFile(filepath.Join(os.Getenv("FUDA_DATA_DIR"), "env.txt"),
 		[]byte(strings.Join(os.Environ(), "\n")+"\n"), 0o600)
 	mux := http.NewServeMux()
@@ -213,6 +217,61 @@ func TestStopPreviewPurge(t *testing.T) {
 	}
 	if _, err := os.Stat(reg.Dir(name)); !os.IsNotExist(err) {
 		t.Fatalf("dir should be gone, err = %v", err)
+	}
+}
+
+func TestStopPreviewRejectsInvalidName(t *testing.T) {
+	root := t.TempDir()
+	reg := Registry{Root: filepath.Join(root, "reg")}
+	if err := os.MkdirAll(filepath.Join(root, "x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"", "../x"} {
+		if err := StopPreview(reg, name, true); err == nil || errors.Is(err, ErrNoPreview) {
+			t.Errorf("StopPreview(%q) err = %v, want invalid-name error", name, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(root, "x")); err != nil {
+		t.Fatalf("directory outside the registry was touched: %v", err)
+	}
+}
+
+// A cancelled context (Ctrl-C in fuda-preview) during the health wait must run
+// the cleanup: no live child and no fresh data dir left behind.
+func TestStartCancelledDuringHealthWaitCleansUp(t *testing.T) {
+	reg, name, _, o := startFixture(t)
+	t.Setenv("FUDA_PREVIEW_FAKE_HANG", "1")
+	pidfile := filepath.Join(t.TempDir(), "pid")
+	t.Setenv("FUDA_PREVIEW_PIDFILE", pidfile)
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		time.Sleep(300 * time.Millisecond)
+		cancel()
+	}()
+	if _, err := Start(ctx, o); err == nil {
+		t.Fatal("want cancellation error")
+	}
+	if _, err := os.Stat(reg.DataDir(name)); !os.IsNotExist(err) {
+		t.Fatalf("fresh data dir should be removed, err = %v", err)
+	}
+	if _, err := reg.Load(name); !errors.Is(err, ErrNoPreview) {
+		t.Fatalf("entry should not be saved, err = %v", err)
+	}
+	b, err := os.ReadFile(pidfile)
+	if err != nil {
+		t.Fatalf("hanging child never started: %v", err)
+	}
+	pid, _ := strconv.Atoi(string(b))
+	if pid <= 0 {
+		t.Fatalf("bad pid %q", b)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for Alive(pid) && time.Now().Before(deadline) {
+		time.Sleep(25 * time.Millisecond)
+	}
+	if Alive(pid) {
+		_ = Stop(pid, time.Second)
+		t.Fatal("child still alive after cancelled Start")
 	}
 }
 
