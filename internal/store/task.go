@@ -106,6 +106,52 @@ func appendActivity(tx *sql.Tx, taskID, actor, field string, oldValue, newValue 
 	return nil
 }
 
+// activityMergeWindow bounds how long a title or body edit keeps folding into
+// the previous activity row. The web UI autosaves while typing, so without it
+// a single edit session leaves dozens of rows. A variable so tests can shrink it.
+var activityMergeWindow = 10 * time.Minute
+
+// recordChange logs a field change, folding title and body edits into the
+// task's latest activity row when it is the same actor editing the same field
+// within activityMergeWindow. Only the newest row qualifies, so a status change
+// in between keeps the history in order.
+func recordChange(tx *sql.Tx, taskID, actor string, c fieldChange) error {
+	if c.field != "title" && c.field != "body" {
+		return appendActivity(tx, taskID, actor, c.field, c.old, c.new)
+	}
+	var id, lastActor, field, at string
+	var oldValue *string
+	err := tx.QueryRow(
+		`SELECT id, actor, field, at, old_value FROM activity WHERE task_id = ? ORDER BY at DESC, id DESC LIMIT 1`,
+		taskID).Scan(&id, &lastActor, &field, &at, &oldValue)
+	if errors.Is(err, sql.ErrNoRows) {
+		return appendActivity(tx, taskID, actor, c.field, c.old, c.new)
+	}
+	if err != nil {
+		return fmt.Errorf("load last activity: %w", err)
+	}
+	last, err := parseTime(at)
+	if err != nil {
+		return err
+	}
+	if lastActor != actor || field != c.field || time.Since(last) > activityMergeWindow {
+		return appendActivity(tx, taskID, actor, c.field, c.old, c.new)
+	}
+	// Editing a title back to where the folded run started leaves no change.
+	if c.field == "title" && oldValue != nil && c.new != nil && *oldValue == *c.new {
+		if _, err := tx.Exec(`DELETE FROM activity WHERE id = ?`, id); err != nil {
+			return fmt.Errorf("delete activity: %w", err)
+		}
+		return nil
+	}
+	now := nowString()
+	if _, err := tx.Exec(`UPDATE activity SET at = ?, new_value = ?, updated_at = ? WHERE id = ?`,
+		now, c.new, now, id); err != nil {
+		return fmt.Errorf("merge activity: %w", err)
+	}
+	return nil
+}
+
 // appendEvent writes an event row with a JSON-encoded payload. The actor goes
 // in its own column, so payloads never repeat it. Payloads stay minimal:
 //
@@ -519,7 +565,7 @@ func (s *Store) UpdateTask(ctx context.Context, actor string, id model.DisplayID
 			}
 			fields := make([]string, 0, len(changes))
 			for _, c := range changes {
-				if err := appendActivity(tx, cur.ID, actor, c.field, c.old, c.new); err != nil {
+				if err := recordChange(tx, cur.ID, actor, c); err != nil {
 					return err
 				}
 				fields = append(fields, c.field)

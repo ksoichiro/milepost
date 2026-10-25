@@ -680,3 +680,76 @@ func TestUpdateTaskBadAnchorRollsBackField(t *testing.T) {
 		t.Fatalf("ranks = %v, want %v", after, ranks)
 	}
 }
+
+func fieldRows(t *testing.T, s *Store, id, field string) []model.Activity {
+	t.Helper()
+	var out []model.Activity
+	for _, a := range activityRows(t, s, id) {
+		if a.Field == field {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+func TestUpdateTaskFoldsRapidTitleEdits(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "a"})
+	for _, title := range []string{"ab", "abc", "abcd"} {
+		mustUpdate(t, s, "MOD-1", model.UpdateTaskInput{Title: ptr(title)})
+	}
+	rows := fieldRows(t, s, "MOD-1", "title")
+	if len(rows) != 1 {
+		t.Fatalf("title rows = %d, want 1", len(rows))
+	}
+	if strVal(rows[0].OldValue) != "a" || strVal(rows[0].NewValue) != "abcd" {
+		t.Errorf("row = %s -> %s, want a -> abcd", strVal(rows[0].OldValue), strVal(rows[0].NewValue))
+	}
+}
+
+func TestUpdateTaskFoldedTitleRevertLeavesNoRow(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "a"})
+	mustUpdate(t, s, "MOD-1", model.UpdateTaskInput{Title: ptr("ab")})
+	mustUpdate(t, s, "MOD-1", model.UpdateTaskInput{Title: ptr("a")})
+	if rows := fieldRows(t, s, "MOD-1", "title"); len(rows) != 0 {
+		t.Errorf("title rows = %d, want 0", len(rows))
+	}
+}
+
+func TestUpdateTaskFoldsRapidBodyEdits(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	for _, body := range []string{"h", "he", "hel"} {
+		mustUpdate(t, s, "MOD-1", model.UpdateTaskInput{Body: ptr(body)})
+	}
+	if rows := fieldRows(t, s, "MOD-1", "body"); len(rows) != 1 {
+		t.Errorf("body rows = %d, want 1", len(rows))
+	}
+}
+
+func TestUpdateTaskDoesNotFoldAcrossOtherChangesActorsOrWindow(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "a"})
+	mustUpdate(t, s, "MOD-1", model.UpdateTaskInput{Title: ptr("b")})
+	mustUpdate(t, s, "MOD-1", model.UpdateTaskInput{Priority: ptr("P1")})
+	mustUpdate(t, s, "MOD-1", model.UpdateTaskInput{Title: ptr("c")})
+	if _, err := s.UpdateTask(t.Context(), "other", mustDisplayID(t, "MOD-1"), model.UpdateTaskInput{Title: ptr("d")}); err != nil {
+		t.Fatal(err)
+	}
+	if rows := fieldRows(t, s, "MOD-1", "title"); len(rows) != 3 {
+		t.Errorf("title rows = %d, want 3", len(rows))
+	}
+	old := activityMergeWindow
+	activityMergeWindow = 0
+	t.Cleanup(func() { activityMergeWindow = old })
+	time.Sleep(2 * time.Millisecond)
+	mustUpdate(t, s, "MOD-1", model.UpdateTaskInput{Title: ptr("e")})
+	if rows := fieldRows(t, s, "MOD-1", "title"); len(rows) != 4 {
+		t.Errorf("title rows after window = %d, want 4", len(rows))
+	}
+}

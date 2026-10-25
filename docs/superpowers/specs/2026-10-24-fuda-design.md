@@ -291,6 +291,10 @@ All records have an internal ULID primary key, `created_at`, and
 - Written automatically by the server for changes to status, type,
   priority, milestone, parent, title, and for comment creation. Body
   edits record that an edit happened, not the diff.
+- Title and body edits by the same actor on the same field fold into the
+  task's newest activity row while it is less than 10 minutes old, so
+  autosave while typing leaves one row, not dozens. A title edited back to
+  its original value removes the row.
 - Read-only through the API; shown interleaved with comments in the task
   view.
 
