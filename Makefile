@@ -13,8 +13,10 @@ install:
 	go build -ldflags "$(LDFLAGS)" -o $(shell go env GOPATH)/bin/fuda ./cmd/fuda
 
 # Back up through the running server first, because the new binary applies
-# pending migrations on start. A failed backup aborts the deploy.
+# pending migrations on start. A failed backup aborts the deploy. Only main
+# is deployed, so the running server never gets a change that is not merged.
 deploy:
+	@test "$$(git branch --show-current)" = main || { echo "deploy runs only on main (on $$(git branch --show-current))" >&2; exit 1; }
 	$(shell go env GOPATH)/bin/fuda data backup
 	$(MAKE) install
 	launchctl kickstart -k gui/$$(id -u)/com.ksoichiro.fuda
