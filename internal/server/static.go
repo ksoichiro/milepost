@@ -1,6 +1,8 @@
 package server
 
 import (
+	"bytes"
+	"html"
 	"io/fs"
 	"mime"
 	"net/http"
@@ -28,11 +30,50 @@ func staticHeaders(next http.Handler) http.Handler {
 	})
 }
 
+// injectIndex adds the base URL and instance label right after the first
+// <head> (or at the start when there is none). The page cannot learn them from
+// its own URL because app routes are arbitrarily deep, and a <base> tag lets
+// the relative asset URLs keep working under a prefix.
+func injectIndex(index []byte, base, label string) []byte {
+	tags := `<base href="` + html.EscapeString(base) + `"><meta name="fuda-base" content="` + html.EscapeString(base) + `">`
+	if label != "" {
+		tags += `<meta name="fuda-instance" content="` + html.EscapeString(label) + `">`
+	}
+	const head = "<head>"
+	i := bytes.Index(index, []byte(head))
+	if i < 0 {
+		return append([]byte(tags), index...)
+	}
+	i += len(head)
+	out := make([]byte, 0, len(index)+len(tags))
+	out = append(out, index[:i]...)
+	out = append(out, tags...)
+	return append(out, index[i:]...)
+}
+
+// indexHandler serves the prepared index.html. It is read once because the
+// embedded files never change while the server runs.
+func indexHandler(index []byte) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+		_, _ = w.Write(index)
+	})
+}
+
 // notFoundHandler serves static files with an SPA fallback for non-API paths.
-func notFoundHandler(static fs.FS) http.HandlerFunc {
-	var files http.Handler
+// Paths arrive with the base path already stripped.
+func notFoundHandler(static fs.FS, opts Options) http.HandlerFunc {
+	var files, index http.Handler
 	if static != nil {
 		files = staticHeaders(http.FileServerFS(static))
+		if raw, err := fs.ReadFile(static, "index.html"); err == nil {
+			base := opts.BasePath
+			if base == "" {
+				base = "/"
+			}
+			index = indexHandler(injectIndex(raw, base, opts.InstanceLabel))
+		}
 	}
 	return func(w http.ResponseWriter, r *http.Request) {
 		p := r.URL.Path
@@ -43,6 +84,10 @@ func notFoundHandler(static fs.FS) http.HandlerFunc {
 		name := strings.TrimPrefix(path.Clean(p), "/")
 		if name == "" {
 			name = "."
+		}
+		if index != nil && (name == "." || name == "index.html") {
+			index.ServeHTTP(w, r)
+			return
 		}
 		if f, err := static.Open(name); err == nil {
 			_ = f.Close()
@@ -57,7 +102,10 @@ func notFoundHandler(static fs.FS) http.HandlerFunc {
 			writeProblem(w, http.StatusNotFound, "Not Found", "no such file")
 			return
 		}
-		// Serving "/" gives the fallback the same no-cache header as index.html.
+		if index != nil {
+			index.ServeHTTP(w, r)
+			return
+		}
 		r2 := r.Clone(r.Context())
 		r2.URL.Path = "/"
 		files.ServeHTTP(w, r2)

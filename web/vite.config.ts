@@ -4,6 +4,10 @@ import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 
 export default defineConfig({
+  // Relative URLs: one dist works under any base path chosen at run time. The
+  // server injects <base href> into index.html, which every relative URL
+  // (assets, manifest, icons) then resolves against.
+  base: "./",
   // The router plugin must run before the React plugin so that it can
   // generate the route tree and split route chunks first.
   plugins: [
@@ -23,15 +27,16 @@ export default defineConfig({
         name: "fuda",
         short_name: "fuda",
         display: "standalone",
-        start_url: "/",
+        start_url: ".",
+        scope: ".",
         // Matches --bg in tokens.css (light theme).
         theme_color: "#ffffff",
         background_color: "#ffffff",
         icons: [
-          { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
-          { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+          { src: "icons/icon-192.png", sizes: "192x192", type: "image/png" },
+          { src: "icons/icon-512.png", sizes: "512x512", type: "image/png" },
           {
-            src: "/icons/maskable-512.png",
+            src: "icons/maskable-512.png",
             sizes: "512x512",
             type: "image/png",
             purpose: "maskable",
@@ -45,16 +50,23 @@ export default defineConfig({
         // deploys never reach an open app.
         skipWaiting: true,
         clientsClaim: true,
-        navigateFallback: "/index.html",
-        navigateFallbackDenylist: [/^\/api\//, /^\/mcp/],
+        // Relative to the worker, so it resolves to the precached
+        // <base>/index.html. The denylist is unanchored because the base
+        // prefix is unknown at build time.
+        navigateFallback: "index.html",
+        navigateFallbackDenylist: [/\/api\//, /\/mcp(\/|$)/],
         // Reads stay available offline (last list renders); writes are never
         // cached and fail fast in the UI. Network-first, not
         // stale-while-revalidate: the refetch after a write must see fresh
         // data, and React Query never sees an SWR background update.
         runtimeCaching: [
           {
+            // The worker's own URL carries the base, so the API prefix is
+            // derived from it. Serialized into the worker as source, so it
+            // must not refer to anything outside itself.
             urlPattern: ({ url, request }) =>
-              url.pathname.startsWith("/api/v1/") && request.method === "GET",
+              url.pathname.startsWith(new URL("api/v1/", self.location.href).pathname) &&
+              request.method === "GET",
             handler: "NetworkFirst",
             options: {
               cacheName: "fuda-api",

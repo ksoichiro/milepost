@@ -78,6 +78,49 @@ devices at it with
 `FUDA_URL=https://<machine>.<tailnet>.ts.net` or `url` in
 `~/.config/fuda/config.toml`.
 
+## Previews
+
+`fuda-preview` runs a separate fuda server per git worktree, each with its own
+data, so you can try a branch next to production. A preview keeps its data
+across `make preview` runs. Use `make preview PREVIEW_FLAGS=--reset` to wipe it
+and seed it again. One proxy routes `/<name>/` to the right server and
+removes previews whose worktree was deleted.
+
+Install the binary and load the proxy plist:
+
+```sh
+make install-preview
+cp deploy/launchd/com.ksoichiro.fuda-preview.plist ~/Library/LaunchAgents/
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.fuda-preview.plist
+```
+
+The plist follows the same `/bin/sh -c` pattern as the server plist and logs to
+`~/Library/Logs/fuda-preview.log`. The proxy listens on `127.0.0.1:3833` and
+sweeps once a minute. Unload it with `launchctl bootout` as shown above.
+
+Expose it over HTTPS on its own port so it does not collide with the server:
+
+```sh
+tailscale serve --bg --https=8443 http://127.0.0.1:3833
+```
+
+Tell `fuda-preview` the public origin so it prints working URLs:
+
+```sh
+mkdir -p ~/.local/share/fuda-preview
+echo "https://<machine>.<tailnet>.ts.net:8443" > ~/.local/share/fuda-preview/origin
+```
+
+`FUDA_PREVIEW_ORIGIN` overrides the file. Run `make preview` in a worktree to
+start its preview, then open `https://<machine>.<tailnet>.ts.net:8443/`. That
+page lists every preview, and `https://<machine>.<tailnet>.ts.net:8443/<name>/`
+opens one of them.
+
+The proxy and `make preview` must agree on the registry location, which follows
+`XDG_DATA_HOME`. The launchd plist sets none, so leave `XDG_DATA_HOME` unset
+when you run `make preview` too (the normal case). If you do set it, the proxy
+will not see those previews.
+
 ## Optional bearer token
 
 To require a token, set `FUDA_TOKEN` or `token = "..."` in

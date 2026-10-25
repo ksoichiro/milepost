@@ -46,6 +46,12 @@ type Options struct {
 	// loopback. A reverse proxy such as Tailscale Serve forwards the public
 	// host name, so remote MCP clients need this. Pair it with Token.
 	MCPAllowRemote bool
+	// BasePath is the normalized URL prefix (leading and trailing "/") the server
+	// is mounted under, for a proxy that forwards /<name>/ unchanged. Empty or "/"
+	// means the root.
+	BasePath string
+	// InstanceLabel names this server in the web UI. Consumed by the index page.
+	InstanceLabel string
 }
 
 type server struct {
@@ -88,14 +94,38 @@ func New(st *store.Store, opts Options) http.Handler {
 	root.Handle(mcpPrefix+"/*", mcpHandler)
 	root.Handle("/*", r)
 
-	r.NotFound(notFoundHandler(opts.Static))
+	r.NotFound(notFoundHandler(opts.Static, opts))
 	if opts.Static == nil {
 		r.Get("/", func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 			_, _ = w.Write([]byte("fuda API server. See /api/docs for the API documentation.\n"))
 		})
 	}
+	if base := strings.TrimSuffix(opts.BasePath, "/"); base != "" {
+		return withBasePath(base, root)
+	}
 	return root
+}
+
+// withBasePath serves next only under base (no trailing slash). Routes inside
+// stay prefix-free, so the same handlers work at the root and under a prefix.
+func withBasePath(base string, next http.Handler) http.Handler {
+	stripped := http.StripPrefix(base, next)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == base:
+			target := base + "/"
+			if r.URL.RawQuery != "" {
+				target += "?" + r.URL.RawQuery
+			}
+			// 308 rather than 301 so a non-GET request keeps its method and body.
+			http.Redirect(w, r, target, http.StatusPermanentRedirect)
+		case strings.HasPrefix(r.URL.Path, base+"/"):
+			stripped.ServeHTTP(w, r)
+		default:
+			writeProblem(w, http.StatusNotFound, "Not Found", "no such route")
+		}
+	})
 }
 
 // registerAPI mounts every Huma operation on r. It is shared with OpenAPIJSON,
@@ -104,6 +134,11 @@ func registerAPI(r chi.Router, st *store.Store, opts Options) huma.API {
 	cfg := huma.DefaultConfig("fuda", opts.Version)
 	cfg.OpenAPIPath = "/api/openapi" // Huma appends .json/.yaml
 	cfg.DocsPath = "/api/docs"
+	if base := strings.TrimSuffix(opts.BasePath, "/"); base != "" {
+		// The docs page builds the spec URL from the server URL. Routes stay
+		// registered prefix-free, so this only affects generated links.
+		cfg.Servers = []*huma.Server{{URL: base}}
+	}
 	api := humachi.New(r, cfg)
 
 	s := &server{st: st, backupDir: opts.BackupDir}

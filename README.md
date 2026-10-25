@@ -62,6 +62,13 @@ the browser or "Add to Home Screen" on a phone.
 | `y` / `Shift+Y` | Copy the task ID / launch text |
 | Drag a row | Reorder, or drop into another group to change its priority, status, or milestone |
 
+## Previews
+
+`make preview` starts a separate fuda server, with its own data, for the current git worktree
+and prints a URL on a shared proxy (`:8443/<name>/`), so you can try a branch
+next to production. See the "Previews" section of
+[deploy/README.md](deploy/README.md) for setup.
+
 ## For AI agents
 
 See [deploy/README.md](deploy/README.md) to connect Claude Code over MCP and

@@ -11,17 +11,21 @@ import (
 	"github.com/ksoichiro/fuda/internal/server"
 )
 
-const indexBody = "<!doctype html><title>fuda</title>"
+const indexBody = "<!doctype html><html><head><title>fuda</title></head></html>"
 
-func staticServer(t *testing.T) *httptest.Server {
+func staticServer(t *testing.T, opts ...func(*server.Options)) *httptest.Server {
+	return staticServerWith(t, indexBody, opts...)
+}
+
+func staticServerWith(t *testing.T, index string, opts ...func(*server.Options)) *httptest.Server {
 	t.Helper()
 	files := fstest.MapFS{
-		"index.html":           {Data: []byte(indexBody)},
+		"index.html":           {Data: []byte(index)},
 		"sw.js":                {Data: []byte("// sw")},
 		"manifest.webmanifest": {Data: []byte("{}")},
 		"assets/app-abc123.js": {Data: []byte("console.log(1)")},
 	}
-	ts, _ := newTestServer(t, func(o *server.Options) { o.Static = files })
+	ts, _ := newTestServer(t, append([]func(*server.Options){func(o *server.Options) { o.Static = files }}, opts...)...)
 	return ts
 }
 
@@ -39,72 +43,150 @@ func get(t *testing.T, url string) (*http.Response, string) {
 	return resp, string(b)
 }
 
+// staticBases runs a test at the root and under a prefix. prefix is what the
+// client puts in front of every path.
+var staticBases = []struct {
+	name   string
+	base   string
+	prefix string
+}{
+	{"root", "", ""},
+	{"prefixed", "/pv/", "/pv"},
+}
+
+func eachBase(t *testing.T, f func(t *testing.T, ts *httptest.Server, prefix string)) {
+	t.Helper()
+	for _, b := range staticBases {
+		t.Run(b.name, func(t *testing.T) {
+			ts := staticServer(t, func(o *server.Options) { o.BasePath = b.base })
+			f(t, ts, b.prefix)
+		})
+	}
+}
+
 func TestStaticServesIndexForAppRoutes(t *testing.T) {
-	ts := staticServer(t)
-	resp, body := get(t, ts.URL+"/p/MOD/tasks/MOD-1")
-	if resp.StatusCode != http.StatusOK || body != indexBody {
-		t.Fatalf("status=%d body=%q", resp.StatusCode, body)
-	}
-	if got := resp.Header.Get("Cache-Control"); got != "no-cache" {
-		t.Fatalf("fallback Cache-Control = %q", got)
-	}
+	eachBase(t, func(t *testing.T, ts *httptest.Server, prefix string) {
+		resp, body := get(t, ts.URL+prefix+"/p/MOD/tasks/MOD-1")
+		if resp.StatusCode != http.StatusOK || !strings.Contains(body, "<title>fuda</title>") {
+			t.Fatalf("status=%d body=%q", resp.StatusCode, body)
+		}
+		if got := resp.Header.Get("Cache-Control"); got != "no-cache" {
+			t.Fatalf("fallback Cache-Control = %q", got)
+		}
+	})
 }
 
 func TestStaticServesAssetWithImmutableCache(t *testing.T) {
-	ts := staticServer(t)
-	resp, body := get(t, ts.URL+"/assets/app-abc123.js")
-	if resp.StatusCode != http.StatusOK || !strings.Contains(body, "console.log") {
-		t.Fatalf("status=%d body=%q", resp.StatusCode, body)
-	}
-	if got := resp.Header.Get("Cache-Control"); got != "public, max-age=31536000, immutable" {
-		t.Fatalf("Cache-Control = %q", got)
-	}
+	eachBase(t, func(t *testing.T, ts *httptest.Server, prefix string) {
+		resp, body := get(t, ts.URL+prefix+"/assets/app-abc123.js")
+		if resp.StatusCode != http.StatusOK || !strings.Contains(body, "console.log") {
+			t.Fatalf("status=%d body=%q", resp.StatusCode, body)
+		}
+		if got := resp.Header.Get("Cache-Control"); got != "public, max-age=31536000, immutable" {
+			t.Fatalf("Cache-Control = %q", got)
+		}
+	})
 }
 
 func TestStaticManifestContentType(t *testing.T) {
-	ts := staticServer(t)
-	resp, _ := get(t, ts.URL+"/manifest.webmanifest")
-	if got := resp.Header.Get("Content-Type"); !strings.HasPrefix(got, "application/manifest+json") {
-		t.Fatalf("Content-Type = %q", got)
-	}
+	eachBase(t, func(t *testing.T, ts *httptest.Server, prefix string) {
+		resp, _ := get(t, ts.URL+prefix+"/manifest.webmanifest")
+		if got := resp.Header.Get("Content-Type"); !strings.HasPrefix(got, "application/manifest+json") {
+			t.Fatalf("Content-Type = %q", got)
+		}
+	})
 }
 
 func TestStaticIndexAndSWAreNoCache(t *testing.T) {
-	ts := staticServer(t)
-	for _, p := range []string{"/", "/sw.js", "/manifest.webmanifest"} {
-		resp, _ := get(t, ts.URL+p)
-		if resp.StatusCode != http.StatusOK {
-			t.Fatalf("%s: status %d", p, resp.StatusCode)
+	eachBase(t, func(t *testing.T, ts *httptest.Server, prefix string) {
+		for _, p := range []string{"/", "/sw.js", "/manifest.webmanifest"} {
+			resp, _ := get(t, ts.URL+prefix+p)
+			if resp.StatusCode != http.StatusOK {
+				t.Fatalf("%s: status %d", p, resp.StatusCode)
+			}
+			if got := resp.Header.Get("Cache-Control"); got != "no-cache" {
+				t.Fatalf("%s: Cache-Control = %q", p, got)
+			}
 		}
-		if got := resp.Header.Get("Cache-Control"); got != "no-cache" {
-			t.Fatalf("%s: Cache-Control = %q", p, got)
-		}
-	}
+	})
 }
 
 func TestStaticNeverShadowsAPI404(t *testing.T) {
-	ts := staticServer(t)
-	resp, _ := get(t, ts.URL+"/api/v1/nope")
-	if resp.StatusCode != http.StatusNotFound {
-		t.Fatalf("status = %d", resp.StatusCode)
-	}
-	if got := resp.Header.Get("Content-Type"); got != "application/problem+json" {
-		t.Fatalf("Content-Type = %q", got)
-	}
+	eachBase(t, func(t *testing.T, ts *httptest.Server, prefix string) {
+		resp, _ := get(t, ts.URL+prefix+"/api/v1/nope")
+		if resp.StatusCode != http.StatusNotFound {
+			t.Fatalf("status = %d", resp.StatusCode)
+		}
+		if got := resp.Header.Get("Content-Type"); got != "application/problem+json" {
+			t.Fatalf("Content-Type = %q", got)
+		}
+	})
 }
 
 // A missing file must not be answered with index.html: a stale page of an
 // older build importing a hashed chunk would get HTML with a 200 and fail to
 // parse it, instead of a 404 it can recover from by reloading.
 func TestStaticMissingAssetIs404(t *testing.T) {
+	eachBase(t, func(t *testing.T, ts *httptest.Server, prefix string) {
+		for _, p := range []string{"/assets/app-old999.js", "/assets/nested/gone.css", "/icons/missing.png", "/favicon.ico"} {
+			resp, body := get(t, ts.URL+prefix+p)
+			if resp.StatusCode != http.StatusNotFound {
+				t.Fatalf("%s: status = %d body=%q", p, resp.StatusCode, body)
+			}
+			if got := resp.Header.Get("Content-Type"); got != "application/problem+json" {
+				t.Fatalf("%s: Content-Type = %q", p, got)
+			}
+		}
+	})
+}
+
+func TestIndexInjectsRootBase(t *testing.T) {
 	ts := staticServer(t)
-	for _, p := range []string{"/assets/app-old999.js", "/assets/nested/gone.css", "/icons/missing.png", "/favicon.ico"} {
+	resp, body := get(t, ts.URL+"/")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+	for _, want := range []string{`<base href="/">`, `<meta name="fuda-base" content="/">`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("body lacks %s: %q", want, body)
+		}
+	}
+	if strings.Contains(body, "fuda-instance") {
+		t.Errorf("unexpected fuda-instance: %q", body)
+	}
+	if got := resp.Header.Get("Cache-Control"); got != "no-cache" {
+		t.Errorf("Cache-Control = %q", got)
+	}
+	if got := resp.Header.Get("Content-Type"); got != "text/html; charset=utf-8" {
+		t.Errorf("Content-Type = %q", got)
+	}
+}
+
+func TestIndexInjectsBaseAndLabel(t *testing.T) {
+	ts := staticServer(t, func(o *server.Options) {
+		o.BasePath = "/pv/"
+		o.InstanceLabel = "a<b"
+	})
+	const injected = `<head><base href="/pv/"><meta name="fuda-base" content="/pv/"><meta name="fuda-instance" content="a&lt;b">`
+	for _, p := range []string{"/pv/", "/pv/index.html", "/pv/p/MOD/tasks/MOD-1"} {
 		resp, body := get(t, ts.URL+p)
-		if resp.StatusCode != http.StatusNotFound {
-			t.Fatalf("%s: status = %d body=%q", p, resp.StatusCode, body)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("%s: status = %d", p, resp.StatusCode)
 		}
-		if got := resp.Header.Get("Content-Type"); got != "application/problem+json" {
-			t.Fatalf("%s: Content-Type = %q", p, got)
+		if !strings.Contains(body, injected) {
+			t.Errorf("%s: body lacks injection right after <head>: %q", p, body)
 		}
+		if got := resp.Header.Get("Cache-Control"); got != "no-cache" {
+			t.Errorf("%s: Cache-Control = %q", p, got)
+		}
+	}
+}
+
+func TestIndexWithoutHead(t *testing.T) {
+	ts := staticServerWith(t, "<!doctype html><title>fuda</title>")
+	_, body := get(t, ts.URL+"/")
+	const want = `<base href="/"><meta name="fuda-base" content="/"><!doctype html><title>fuda</title>`
+	if body != want {
+		t.Fatalf("body = %q", body)
 	}
 }

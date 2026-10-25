@@ -57,3 +57,10 @@ describe("preferences", () => {
     expect(result.current.theme).toBe("dark");
   });
 });
+
+describe("storage key under the root base", () => {
+  it("rootBaseKeepsLegacyKeys", () => {
+    setPreferences({ actor: "kept" });
+    expect(localStorage.getItem("fuda.preferences.v1")).not.toBeNull();
+  });
+});

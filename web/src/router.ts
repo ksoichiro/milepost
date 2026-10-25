@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { createRouter, type RouterHistory } from "@tanstack/react-router";
+import { basePath, routerBasepath } from "./lib/base";
 import { routeTree } from "./routeTree.gen";
 
 export type RouterContext = { queryClient: QueryClient };
@@ -7,6 +8,7 @@ export type RouterContext = { queryClient: QueryClient };
 export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {
   return createRouter({
     routeTree,
+    basepath: routerBasepath(basePath),
     context: { queryClient },
     ...(history && { history }),
     defaultPreload: "intent",
