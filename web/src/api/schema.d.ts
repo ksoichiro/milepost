@@ -232,6 +232,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/refine/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Report whether refine is available and what is running */
+        get: operations["get-refine-status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/search": {
         parameters: {
             query?: never;
@@ -384,6 +401,40 @@ export interface paths {
         put?: never;
         /** Reposition a task */
         post: operations["move-task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{id}/refinements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start refining a task with claude */
+        post: operations["start-refinement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{id}/refinements/{rid}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply a refine proposal to the task */
+        post: operations["apply-refinement"];
         delete?: never;
         options?: never;
         head?: never;
@@ -709,7 +760,25 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        RefineStatus: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/RefineStatus.json
+             */
+            readonly $schema?: string;
+            available: boolean;
+            default_language: string;
+            reason?: string;
+            running: components["schemas"]["RunningRefinement"][] | null;
+        };
         Refinement: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/Refinement.json
+             */
+            readonly $schema?: string;
             actor: string;
             /** Format: date-time */
             applied_at: string | null;
@@ -751,6 +820,15 @@ export interface components {
             readonly $schema?: string;
             kind?: string;
             other: string;
+        };
+        RunningRefinement: {
+            display_id: string;
+            project_prefix: string;
+            queued: boolean;
+            refinement_id: string;
+            /** Format: date-time */
+            started_at: string;
+            title: string;
         };
         SearchHit: {
             snippet: string;
@@ -1693,6 +1771,35 @@ export interface operations {
             };
         };
     };
+    "get-refine-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefineStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "search-tasks": {
         parameters: {
             query?: {
@@ -2180,6 +2287,78 @@ export interface operations {
                 "application/json": components["schemas"]["MoveInput"];
             };
         };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "start-refinement": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Fuda-Actor"?: string;
+            };
+            path: {
+                /** @description Task display ID (case-insensitive) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refinement"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "apply-refinement": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Fuda-Actor"?: string;
+            };
+            path: {
+                /** @description Task display ID (case-insensitive) */
+                id: string;
+                /** @description Refinement ID */
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description OK */
             200: {

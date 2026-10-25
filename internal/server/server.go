@@ -17,6 +17,7 @@ import (
 
 	"github.com/ksoichiro/fuda/internal/client"
 	fudamcp "github.com/ksoichiro/fuda/internal/mcp"
+	"github.com/ksoichiro/fuda/internal/refine"
 	"github.com/ksoichiro/fuda/internal/store"
 )
 
@@ -46,11 +47,15 @@ type Options struct {
 	// loopback. A reverse proxy such as Tailscale Serve forwards the public
 	// host name, so remote MCP clients need this. Pair it with Token.
 	MCPAllowRemote bool
+	// Refine runs claude to refine tasks. When nil the refine endpoints answer
+	// 503, so callers that never refine (most tests) need no manager.
+	Refine *refine.Manager
 }
 
 type server struct {
 	st        *store.Store
 	backupDir string
+	refine    *refine.Manager
 }
 
 // New builds the HTTP handler: logging, optional token auth, then the API.
@@ -106,12 +111,13 @@ func registerAPI(r chi.Router, st *store.Store, opts Options) huma.API {
 	cfg.DocsPath = "/api/docs"
 	api := humachi.New(r, cfg)
 
-	s := &server{st: st, backupDir: opts.BackupDir}
+	s := &server{st: st, backupDir: opts.BackupDir, refine: opts.Refine}
 	s.registerData(api, opts.Version)
 	s.registerProjects(api)
 	s.registerTasks(api)
 	s.registerMilestones(api)
 	s.registerList(api)
+	s.registerRefine(api)
 	return api
 }
 

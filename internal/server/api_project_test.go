@@ -216,3 +216,35 @@ func TestListProjectsIncludesOpenTaskCount(t *testing.T) {
 		t.Fatalf("projects = %+v", got)
 	}
 }
+
+func TestProjectRepoPathOverHTTP(t *testing.T) {
+	_, c := newTestServer(t)
+	ctx := context.Background()
+	dir := t.TempDir()
+	repo, lang := dir, "English"
+	p, err := c.CreateProject(ctx, model.CreateProjectInput{Prefix: "RPH", Name: "Repo", RepoPath: &repo, RefineLanguage: &lang})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.RepoPath == nil || *p.RepoPath != dir || p.RefineLanguage == nil || *p.RefineLanguage != "English" {
+		t.Fatalf("create = repo %v, lang %v", p.RepoPath, p.RefineLanguage)
+	}
+
+	empty := ""
+	up, err := c.UpdateProject(ctx, "RPH", model.UpdateProjectInput{RepoPath: &empty, RefineLanguage: &empty})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if up.RepoPath != nil || up.RefineLanguage != nil {
+		t.Errorf("empty string should clear: repo %v, lang %v", up.RepoPath, up.RefineLanguage)
+	}
+
+	rel := "relative/path"
+	if _, err := c.UpdateProject(ctx, "RPH", model.UpdateProjectInput{RepoPath: &rel}); apiStatus(t, err) != http.StatusUnprocessableEntity {
+		t.Errorf("relative update: err = %v, want 422", err)
+	}
+	_, err = c.CreateProject(ctx, model.CreateProjectInput{Prefix: "RPI", Name: "Rel", RepoPath: &rel})
+	if apiStatus(t, err) != http.StatusUnprocessableEntity {
+		t.Errorf("relative create: err = %v, want 422", err)
+	}
+}

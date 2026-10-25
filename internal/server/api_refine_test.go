@@ -1,0 +1,242 @@
+package server_test
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ksoichiro/fuda/internal/client"
+	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/fuda/internal/refine"
+	"github.com/ksoichiro/fuda/internal/server"
+	"github.com/ksoichiro/fuda/internal/store"
+)
+
+// gateRunner blocks every run until release is closed or the run is cancelled.
+type gateRunner struct {
+	started chan struct{}
+	release chan struct{}
+	out     refine.Output
+}
+
+func newGateRunner() *gateRunner {
+	return &gateRunner{
+		started: make(chan struct{}, 16), release: make(chan struct{}),
+		out: refine.Output{Title: "Refined title", Body: "Refined body"},
+	}
+}
+
+func (g *gateRunner) Run(ctx context.Context, _ refine.Input, _ string) (refine.Output, error) {
+	g.started <- struct{}{}
+	select {
+	case <-g.release:
+		return g.out, nil
+	case <-ctx.Done():
+		return refine.Output{}, &refine.Error{Kind: model.RefineErrorOther, Reason: "cancelled"}
+	}
+}
+
+// newRefineServer wires a real refine manager over a fake runner. Cleanups run
+// last-in first: the manager closes before the server and the store.
+func newRefineServer(t *testing.T, g *gateRunner, claudePath, reason string) *client.Client {
+	t.Helper()
+	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "fuda.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	m := refine.NewManager(st, g, refine.Config{ClaudePath: claudePath, MaxConcurrent: 2, Language: "Japanese"}, reason)
+	ts := httptest.NewServer(server.New(st, server.Options{Version: "test", Refine: m}))
+	t.Cleanup(ts.Close)
+	t.Cleanup(m.Close)
+	return client.New(ts.URL, "tester", "")
+}
+
+func seedTask(t *testing.T, c *client.Client, repoPath string) string {
+	t.Helper()
+	ctx := context.Background()
+	in := model.CreateProjectInput{Prefix: "RF", Name: "Refine"}
+	if repoPath != "" {
+		in.RepoPath = &repoPath
+	}
+	if _, err := c.CreateProject(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	body := "rough body"
+	task, err := c.CreateTask(ctx, "RF", model.CreateTaskInput{Title: "rough idea", Body: &body})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return task.DisplayID
+}
+
+func waitStarted(t *testing.T, g *gateRunner) {
+	t.Helper()
+	select {
+	case <-g.started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("runner was not called")
+	}
+}
+
+func TestStartRefinementReturns202(t *testing.T) {
+	g := newGateRunner()
+	c := newRefineServer(t, g, "/usr/bin/claude", "")
+	id := seedTask(t, c, "")
+	r, err := c.StartRefinement(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.ID == "" || r.State != model.RefinementRunning || r.Actor != "tester" {
+		t.Errorf("refinement = %+v", r)
+	}
+	waitStarted(t, g)
+}
+
+func TestStartRefinementTwiceIs409(t *testing.T) {
+	g := newGateRunner()
+	c := newRefineServer(t, g, "/usr/bin/claude", "")
+	id := seedTask(t, c, "")
+	if _, err := c.StartRefinement(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
+	_, err := c.StartRefinement(context.Background(), id)
+	if got := apiStatus(t, err); got != http.StatusConflict {
+		t.Errorf("status = %d (%v), want 409", got, err)
+	}
+	waitStarted(t, g)
+}
+
+func TestStartRefinementUnavailableIs503(t *testing.T) {
+	c := newRefineServer(t, newGateRunner(), "", "claude not found: tried PATH")
+	id := seedTask(t, c, "")
+	_, err := c.StartRefinement(context.Background(), id)
+	if got := apiStatus(t, err); got != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d (%v), want 503", got, err)
+	}
+	if !strings.Contains(err.Error(), "claude not found: tried PATH") {
+		t.Errorf("err = %v, want the reason", err)
+	}
+}
+
+func TestRefineStatusListsRunning(t *testing.T) {
+	g := newGateRunner()
+	c := newRefineServer(t, g, "/usr/bin/claude", "")
+	ctx := context.Background()
+	s, err := c.RefineStatus(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.Available || s.DefaultLanguage != "Japanese" || len(s.Running) != 0 {
+		t.Errorf("idle status = %+v", s)
+	}
+
+	id := seedTask(t, c, "")
+	r, err := c.StartRefinement(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitStarted(t, g)
+	s, err = c.RefineStatus(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Running) != 1 || s.Running[0].RefinementID != r.ID || s.Running[0].DisplayID != id {
+		t.Errorf("running status = %+v", s)
+	}
+}
+
+func TestRefineStatusUnavailableReportsReason(t *testing.T) {
+	c := newRefineServer(t, newGateRunner(), "", "claude not found")
+	s, err := c.RefineStatus(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Available || s.Reason != "claude not found" {
+		t.Errorf("status = %+v", s)
+	}
+}
+
+func TestApplyRefinementOverHTTP(t *testing.T) {
+	g := newGateRunner()
+	c := newRefineServer(t, g, "/usr/bin/claude", "")
+	ctx := context.Background()
+	id := seedTask(t, c, "")
+	r, err := c.StartRefinement(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitStarted(t, g)
+	close(g.release)
+
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		d, err := c.GetTask(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(d.Refinements) > 0 && d.Refinements[0].State == model.RefinementSucceeded {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("refinement did not succeed")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	task, err := c.ApplyRefinement(ctx, id, r.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.Title != "Refined title" {
+		t.Errorf("title = %q", task.Title)
+	}
+	if task.Body == nil || !strings.HasPrefix(*task.Body, "Refined body") {
+		t.Errorf("body = %v", task.Body)
+	}
+}
+
+func TestRefineEndpointsWithoutManagerAre503(t *testing.T) {
+	_, c := newTestServer(t)
+	ctx := context.Background()
+	if _, err := c.CreateProject(ctx, model.CreateProjectInput{Prefix: "NM", Name: "None"}); err != nil {
+		t.Fatal(err)
+	}
+	task, err := c.CreateTask(ctx, "NM", model.CreateTaskInput{Title: "t"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, startErr := c.StartRefinement(ctx, task.DisplayID)
+	_, applyErr := c.ApplyRefinement(ctx, task.DisplayID, "x")
+	_, statusErr := c.RefineStatus(ctx)
+	for name, err := range map[string]error{"start": startErr, "apply": applyErr, "status": statusErr} {
+		if got := apiStatus(t, err); got != http.StatusServiceUnavailable {
+			t.Errorf("%s: status = %d (%v), want 503", name, got, err)
+		}
+		if !strings.Contains(err.Error(), "refine is not configured") {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+}
+
+func TestStartRefinementRepoMissingIs422(t *testing.T) {
+	c := newRefineServer(t, newGateRunner(), "/usr/bin/claude", "")
+	// The project API only accepts an existing directory, so remove it afterwards.
+	repo := filepath.Join(t.TempDir(), "gone")
+	if err := os.Mkdir(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	id := seedTask(t, c, repo)
+	if err := os.Remove(repo); err != nil {
+		t.Fatal(err)
+	}
+	_, err := c.StartRefinement(context.Background(), id)
+	if got := apiStatus(t, err); got != http.StatusUnprocessableEntity {
+		t.Errorf("status = %d (%v), want 422", got, err)
+	}
+}
