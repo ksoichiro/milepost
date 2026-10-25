@@ -657,3 +657,26 @@ func TestUpdateTaskConflictWithMoveLeavesRank(t *testing.T) {
 		t.Fatalf("ranks = %v, want %v", got, ranks)
 	}
 }
+
+// The anchor is resolved after the field UPDATE, so a bad anchor has to roll
+// that UPDATE back too.
+func TestUpdateTaskBadAnchorRollsBackField(t *testing.T) {
+	s := newTestStore(t)
+	seedTasks(t, s, "MOD", 3)
+	ranks := taskRanks(t, s, "MOD")
+	_, err := s.UpdateTask(t.Context(), "tester", mustDisplayID(t, "MOD-3"),
+		model.UpdateTaskInput{Priority: ptr("P0"), After: ptr("MOD-99")})
+	if !errors.Is(err, ErrInvalid) {
+		t.Fatalf("err = %v, want ErrInvalid", err)
+	}
+	got, err := s.GetTask(t.Context(), mustDisplayID(t, "MOD-3"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Priority != nil {
+		t.Fatalf("priority = %v, want nil", *got.Priority)
+	}
+	if after := taskRanks(t, s, "MOD"); !maps.Equal(after, ranks) {
+		t.Fatalf("ranks = %v, want %v", after, ranks)
+	}
+}
