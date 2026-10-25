@@ -46,6 +46,7 @@ Exact versions are listed in the plan header. Do not downgrade them.
 
 ```
 cmd/fuda/        main
+cmd/fuda-preview/ per-worktree preview servers and their proxy
 internal/cli/    cobra commands (HTTP client only, never opens the DB)
 internal/client/ typed HTTP client shared by CLI, MCP and tests
 internal/server/ HTTP API (Huma), MCP endpoint, static files
@@ -54,6 +55,7 @@ internal/model/  domain types and request structs
 internal/query/  filter language parser
 internal/rank/   fractional-index ordering keys
 internal/mcp/    MCP tools and resources (built over internal/client)
+internal/preview/ preview state, ports, proxy and sweep
 deploy/          launchd plist, tailscale serve notes
 docs/            specs and plans
 ```
@@ -68,6 +70,8 @@ make lint    # golangci-lint run
 make seed    # demo data into an empty server (FUDA_URL, default :3832)
 make web-e2e # build, then Playwright flows against a seeded throwaway server
 make web-size # gzipped entry bundle budget (256000 bytes)
+make preview # start or refresh this worktree's preview server, print its URL
+make preview-stop # stop this worktree's preview server
 make ci      # Go lint + test, web lint + test, openapi-check; same as GitHub Actions
 pnpm --dir web dev                 # Vite on 127.0.0.1:5173, proxies /api and /mcp to :3832
 ./bin/fuda server run              # local server on 127.0.0.1:3832
@@ -91,6 +95,11 @@ FUDA_DATA_DIR=$(mktemp -d) ./bin/fuda server run   # throwaway database
 - Commits: English, Conventional Commits (`feat(store): ...`,
   `fix(cli): ...`, `docs: ...`). Files end with a newline. Comments
   explain why, not what.
+- When the owner should try a change, run `make preview` in your worktree
+  and paste the printed URL into the chat. Rerun it after further changes,
+  there is no need to stop it. Run it like the other make targets (outside
+  the sandbox in Claude Code) so the server outlives the session and can
+  write `~/.local/share/fuda-preview`. See `deploy/README.md` ("Previews").
 - Do not start the next plan task, commit, or push without being asked,
   unless the operator has explicitly delegated a run of tasks.
 

@@ -231,11 +231,11 @@ A separate program, `cmd/fuda-preview`, not part of the `fuda` binary.
 
 ### 4.8 Sandbox
 
-Agents run `make preview` from Claude Code's sandbox, and the server it
-starts inherits that sandbox. The state directory (4.4) is outside the
-default write set, so the plan adds a write allow rule for it to the
-project `.claude/settings.json`, as AGENTS.md and CLAUDE.md prescribe
-for rules every agent needs. The owner approves that change.
+Agents run `make preview` outside Claude Code's sandbox, as every go and
+make command in this repository already must. The started server therefore
+inherits no sandbox, needs no write rule for the state directory (4.4), and
+outlives the agent session. If `make` ever runs sandboxed, a write rule for
+the state directory is needed then.
 
 ### 4.9 Agent workflow
 

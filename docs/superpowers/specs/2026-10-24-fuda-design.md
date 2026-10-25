@@ -130,6 +130,8 @@ valid certificate. This matters because service workers and PWA
 installation require a secure context; `http://<tailscale-ip>:<port>`
 would not qualify. Binding to localhost only also avoids the launchd
 start-order problem of binding to a Tailscale IP before it exists.
+Per-worktree preview servers are specified in
+`2026-10-25-fuda-preview-design.md`.
 Access control is the Tailscale network boundary. The repository ships
 the launchd plist and the `tailscale serve` one-liner in docs.
 
