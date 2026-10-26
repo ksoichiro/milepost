@@ -107,7 +107,9 @@ FUDA_DATA_DIR=$(mktemp -d) ./bin/fuda server run   # throwaway database
   `fix(cli): ...`, `docs: ...`). Files end with a newline. Comments
   explain why, not what.
 - When the owner should try a change, run `make preview` in your worktree
-  and paste the printed URL into the chat. Rerun it after further changes,
+  and paste the printed URL into the chat twice: as a Markdown link and in
+  a code block. Some chat clients (Paseo) cut a bare URL at the `:8443`
+  port, which leaves it unclickable. Rerun it after further changes,
   there is no need to stop it. Run it like the other make targets (outside
   the sandbox in Claude Code) so the server outlives the session and can
   write `~/.local/share/fuda-preview`. See `deploy/README.md` ("Previews").
