@@ -28,6 +28,9 @@ export function NewTaskRow({ group, onSubmit, onCancel }: Props) {
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    // Enter or Escape during IME composition confirms or cancels the
+    // conversion, not the new task.
+    if (event.nativeEvent.isComposing) return;
     if (event.key === "Enter") void submit();
     else if (event.key === "Escape") onCancel();
     else return;
