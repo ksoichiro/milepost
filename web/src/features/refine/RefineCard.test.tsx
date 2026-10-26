@@ -186,3 +186,57 @@ test("tbdBlankHighlighted", () => {
   expect(screen.getByText("[要確認: version]")).toHaveClass(styles.blank!);
   expect(screen.getByText("plain")).not.toHaveClass(styles.blank!);
 });
+
+test("appliedProposalStartsCollapsed", async () => {
+  const user = userEvent.setup();
+  const run = refinement({ applied_at: "2026-10-24T12:00:00Z" });
+  renderWithProviders(
+    <RefineCard refinement={run} comment={proposalComment} task={detail({ refinements: [run] })} />,
+  );
+
+  expect(screen.getByText("Refine proposal (applied)")).toBeInTheDocument();
+  expect(screen.getByText("Make veins configurable.")).not.toBeVisible();
+  await user.click(screen.getByText("Refine proposal (applied)"));
+  expect(screen.getByText("Make veins configurable.")).toBeVisible();
+});
+
+test("onlyLatestUnappliedProposalStaysOpen", () => {
+  const older = refinement();
+  const newer = refinement({
+    id: "01REF2",
+    comment_id: "01CMTREF2",
+    proposed_body: "Newer proposal.",
+    started_at: "2026-10-24T11:10:00.000000000Z",
+  });
+  const task = detail({ refinements: [older, newer] });
+  const { unmount } = renderWithProviders(
+    <RefineCard refinement={older} comment={proposalComment} task={task} />,
+  );
+  expect(screen.getByText("Refine proposal (superseded)")).toBeInTheDocument();
+  expect(screen.getByText("Make veins configurable.")).not.toBeVisible();
+  unmount();
+
+  renderWithProviders(<RefineCard refinement={newer} comment={proposalComment} task={task} />);
+  expect(screen.getByText("Refine proposal")).toBeInTheDocument();
+  expect(screen.getByText("Newer proposal.")).toBeVisible();
+});
+
+test("laterFailedRunDoesNotCollapseProposal", () => {
+  const proposal = refinement();
+  const failed = refinement({
+    id: "01REF2",
+    state: "failed",
+    comment_id: "01CMTREF2",
+    started_at: "2026-10-24T11:10:00.000000000Z",
+  });
+  renderWithProviders(
+    <RefineCard
+      refinement={proposal}
+      comment={proposalComment}
+      task={detail({ refinements: [proposal, failed] })}
+    />,
+  );
+
+  expect(screen.getByText("Refine proposal")).toBeInTheDocument();
+  expect(screen.getByText("Make veins configurable.")).toBeVisible();
+});
