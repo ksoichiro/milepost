@@ -63,9 +63,18 @@ export function RefineCard({ refinement, comment, task }: Props) {
     apply.mutate(refinement.id);
   };
 
-  return (
-    <div className={styles.card}>
-      <h4 className={styles.heading}>Refine proposal</h4>
+  // Only the latest unapplied proposal is still a decision to make; applied
+  // or superseded ones stay in the timeline as history, folded to their label.
+  const superseded = (task.refinements ?? []).some(
+    (run) =>
+      run.id !== refinement.id &&
+      run.state === "succeeded" &&
+      run.started_at > refinement.started_at,
+  );
+  const folded = applied ? "applied" : superseded ? "superseded" : null;
+
+  const content = (
+    <>
       <div className={styles.title}>
         <strong>Title:</strong> {refinement.proposed_title}
       </div>
@@ -80,6 +89,24 @@ export function RefineCard({ refinement, comment, task }: Props) {
           {applied ? "Applied" : "Apply"}
         </button>
       </div>
+    </>
+  );
+
+  if (folded) {
+    return (
+      <details className={styles.card}>
+        <summary className={`${styles.heading} ${styles.summary}`}>
+          Refine proposal ({folded})
+        </summary>
+        {content}
+      </details>
+    );
+  }
+
+  return (
+    <div className={styles.card}>
+      <h4 className={styles.heading}>Refine proposal</h4>
+      {content}
     </div>
   );
 }

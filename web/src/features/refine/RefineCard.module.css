@@ -50,3 +50,9 @@
   border-radius: 3px;
   background: var(--warning-bg, rgb(255 200 0 / 25%));
 }
+
+/* A folded card is history, so its label is muted like other folds. */
+.summary {
+  color: var(--fg-muted);
+  cursor: pointer;
+}

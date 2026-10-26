@@ -409,7 +409,12 @@ every 3 seconds instead of 30, and stops when nothing is running.
 **Activity.** Comments linked to a refinement render as cards with a
 label ("Refine proposal" or "Refine failed"), the Markdown content, and
 the action (Apply or Retry, or "Applied" after applying). `**[TBD: ...]**`
-blanks may get a highlight style. Other comments are unchanged. The
+blanks may get a highlight style. A proposal card starts collapsed to
+its label when it was applied ("Refine proposal (applied)") or when a
+later run produced another proposal ("Refine proposal (superseded)"),
+so only the latest unapplied proposal stays open. Failure cards stay
+open. The open or closed state is not remembered. Other comments are
+unchanged. The
 `refine` activity rows render as "refine started" and "refine applied"
 like other activity lines.
 
