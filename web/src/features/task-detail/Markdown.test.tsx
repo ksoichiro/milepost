@@ -49,3 +49,14 @@ test("otherRawHtmlStillRendersAsText", () => {
   expect(screen.getByText(/Secret/)).toBeInTheDocument();
   expect(container).toHaveTextContent("<details>");
 });
+
+test("linksOpenInANewTab", () => {
+  render(<Markdown>{"[docs](https://example.com) and https://example.org/x"}</Markdown>);
+
+  const links = screen.getAllByRole("link");
+  expect(links).toHaveLength(2);
+  for (const link of links) {
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+  }
+});
