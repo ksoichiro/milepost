@@ -31,10 +31,53 @@ func backendPort(t *testing.T, srv *httptest.Server) int {
 
 func get(t *testing.T, h http.Handler, target string) *httptest.ResponseRecorder {
 	t.Helper()
+	return getHost(t, h, "127.0.0.1:3833", target)
+}
+
+func getHost(t *testing.T, h http.Handler, host, target string) *httptest.ResponseRecorder {
+	t.Helper()
 	req := httptest.NewRequest(http.MethodGet, target, nil)
+	req.Host = host
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	return rec
+}
+
+func TestProxyHostAllowlist(t *testing.T) {
+	reg := Registry{Root: t.TempDir()}
+	t.Setenv("FUDA_PREVIEW_ORIGIN", "https://mac.tail1234.ts.net:8443")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "hello from a")
+	}))
+	defer srv.Close()
+	if err := reg.Save(Entry{Name: "a", Worktree: t.TempDir(), Port: backendPort(t, srv), PID: os.Getpid()}); err != nil {
+		t.Fatal(err)
+	}
+	p := &Proxy{Registry: reg}
+	for _, host := range []string{"127.0.0.1:3833", "localhost:3833", "[::1]:3833", "mac.tail1234.ts.net", "mac.tail1234.ts.net:8443", "MAC.tail1234.ts.net:8443"} {
+		if rec := getHost(t, p, host, "/a/"); rec.Code != http.StatusOK {
+			t.Errorf("Host %q: code = %d, want 200", host, rec.Code)
+		}
+	}
+	for _, host := range []string{"evil.example", "evil.example:3833", "other.tail1234.ts.net", "mac.tail1234.ts.net.evil.example", ""} {
+		for _, target := range []string{"/", "/a/"} {
+			if rec := getHost(t, p, host, target); rec.Code != http.StatusForbidden {
+				t.Errorf("Host %q %s: code = %d, want 403", host, target, rec.Code)
+			}
+		}
+	}
+}
+
+func TestProxyHostAllowlistWithoutOrigin(t *testing.T) {
+	reg := Registry{Root: t.TempDir()}
+	t.Setenv("FUDA_PREVIEW_ORIGIN", "")
+	p := &Proxy{Registry: reg}
+	if rec := getHost(t, p, "127.0.0.1:3833", "/"); rec.Code != http.StatusOK {
+		t.Fatalf("loopback: code = %d, want 200", rec.Code)
+	}
+	if rec := getHost(t, p, "mac.tail1234.ts.net", "/"); rec.Code != http.StatusForbidden {
+		t.Fatalf("tailnet name without origin: code = %d, want 403", rec.Code)
+	}
 }
 
 func TestProxyForwardsKeepingPath(t *testing.T) {

@@ -47,6 +47,7 @@ func startFixture(t *testing.T) (Registry, string, *[]seedCall, StartOptions) {
 	t.Helper()
 	t.Setenv("FUDA_PREVIEW_FAKE", "1")
 	t.Setenv("FUDA_TOKEN", "secret")
+	t.Setenv("FUDA_MCP_REMOTE", "1")
 	reg := Registry{Root: t.TempDir()}
 	wt := filepath.Join(t.TempDir(), "My-Tree")
 	if err := os.Mkdir(wt, 0o755); err != nil {
@@ -110,7 +111,7 @@ func TestStartRegistersAndSeeds(t *testing.T) {
 		}
 	}
 	for _, kv := range childEnv {
-		if strings.HasPrefix(kv, "FUDA_TOKEN=") {
+		if strings.HasPrefix(kv, "FUDA_TOKEN=") || strings.HasPrefix(kv, "FUDA_MCP_REMOTE=") {
 			t.Errorf("child env leaks %q", kv)
 		}
 	}
