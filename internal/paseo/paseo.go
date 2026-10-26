@@ -320,8 +320,8 @@ func (c *CLI) Run(ctx context.Context, in RunInput) (string, error) {
 		// The = form keeps a title starting with "-" from being read as a flag.
 		"--title=" + in.Title,
 	}
-	// The run output may not carry the agent ID, so each start gets a unique
-	// label to find the agent again with `paseo ls --label`.
+	// If the run output cannot be read (another Paseo version), the unique
+	// label still finds the agent with `paseo ls --label`.
 	startID := newStartID()
 	labels := map[string]string{}
 	for k, v := range in.Labels {
@@ -353,20 +353,10 @@ func (c *CLI) Run(ctx context.Context, in RunInput) (string, error) {
 		return "", err
 	}
 	var res struct {
-		ID      string `json:"id"`
 		AgentID string `json:"agentId"`
-		Agent   struct {
-			ID string `json:"id"`
-		} `json:"agent"`
 	}
-	_ = json.Unmarshal(out, &res)
-	switch {
-	case res.ID != "":
-		return res.ID, nil
-	case res.AgentID != "":
+	if json.Unmarshal(out, &res) == nil && res.AgentID != "" {
 		return res.AgentID, nil
-	case res.Agent.ID != "":
-		return res.Agent.ID, nil
 	}
 	if lout, lerr := c.exec(ctx, "ls", "-g", "--label", "fuda_start="+startID, "--json"); lerr == nil {
 		var found []agentJSON

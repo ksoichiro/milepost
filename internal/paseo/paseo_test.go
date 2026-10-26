@@ -106,7 +106,7 @@ esac`)
 
 func TestRunPassesArgsVerbatim(t *testing.T) {
 	fixStartID(t, "01START")
-	bin, argsFile := stub(t, `echo '{"id":"abc"}'`)
+	bin, argsFile := stub(t, runOutput)
 	_, err := NewCLI(bin).Run(context.Background(), RunInput{
 		Cwd:    "/repo",
 		Title:  "-rf title",
@@ -133,7 +133,7 @@ func TestRunPassesArgsVerbatim(t *testing.T) {
 
 func TestRunOptionalFlags(t *testing.T) {
 	fixStartID(t, "01START")
-	bin, argsFile := stub(t, `echo '{"id":"abc"}'`)
+	bin, argsFile := stub(t, runOutput)
 	_, err := NewCLI(bin).Run(context.Background(), RunInput{
 		Cwd: "/repo", Title: "T", Prompt: "p",
 		Provider: "claude", Model: "m", Thinking: "high", Mode: "plan",
@@ -153,19 +153,26 @@ func TestRunOptionalFlags(t *testing.T) {
 	}
 }
 
+// runOutput is what Paseo 0.13.0 prints for `paseo run --no-wait --json`
+// (toRunResult in @getpaseo/cli dist/commands/agent/run.js).
+const runOutput = `cat <<'JSON'
+{
+  "agentId": "abc",
+  "status": "running",
+  "provider": "claude",
+  "cwd": "/Users/me/.paseo/worktrees/0xtt5ux1/married-hyena",
+  "title": "FUDA-1 Fix it"
+}
+JSON`
+
 func TestRunReturnsAgentID(t *testing.T) {
-	for name, out := range map[string]string{
-		"top level": `{"id":"abc"}`,
-		"nested":    `{"agent":{"id":"abc"},"other":1}`,
-		"agentId":   `{"agentId":"abc"}`,
-	} {
-		t.Run(name, func(t *testing.T) {
-			bin, _ := stub(t, "echo '"+out+"'")
-			id, err := NewCLI(bin).Run(context.Background(), RunInput{Cwd: "/r", Title: "t", Prompt: "p"})
-			if err != nil || id != "abc" {
-				t.Errorf("got %q, %v", id, err)
-			}
-		})
+	bin, argsFile := stub(t, runOutput)
+	id, err := NewCLI(bin).Run(context.Background(), RunInput{Cwd: "/r", Title: "t", Prompt: "p"})
+	if err != nil || id != "abc" {
+		t.Errorf("got %q, %v", id, err)
+	}
+	if got := calls(t, argsFile); len(got) != 1 {
+		t.Errorf("calls = %v, want only the run", got)
 	}
 }
 
@@ -198,7 +205,7 @@ func TestRunSucceedsWhenDescendantHoldsStdout(t *testing.T) {
 	t.Cleanup(func() { killGrace = old })
 	// The real paseo is a sh wrapper whose helper process can outlive it and
 	// keep the pipes open after the JSON was printed.
-	bin, _ := stub(t, `echo '{"id":"abc"}'; (sleep 2 &)`)
+	bin, _ := stub(t, runOutput+"\n(sleep 2 &)")
 	id, err := NewCLI(bin).Run(context.Background(), RunInput{Cwd: "/r", Title: "t", Prompt: "p"})
 	if err != nil || id != "abc" {
 		t.Errorf("got %q, %v", id, err)
@@ -338,7 +345,14 @@ func fixStartID(t *testing.T, id string) {
 
 func TestRunFindsAgentByStartLabel(t *testing.T) {
 	fixStartID(t, "01START")
-	bin, argsFile := stub(t, `case "$1" in ls) echo '[{"id":"found-1","shortId":"f"}]' ;; *) echo '{"ok":true}' ;; esac`)
+	// The ls entry is what Paseo 0.13.0 prints for `paseo ls -g --label ... --json`.
+	bin, argsFile := stub(t, `case "$1" in
+ls) cat <<'JSON'
+[{"id":"found-1","shortId":"found-1","name":"FUDA-1 Fix it","provider":"claude/claude-opus-5-5","thinking":"medium","status":"running","cwd":"~/.paseo/worktrees/0xtt5ux1/married-hyena","created":"1 minutes ago"}]
+JSON
+;;
+*) echo '{"ok":true}' ;;
+esac`)
 	id, err := NewCLI(bin).Run(context.Background(), RunInput{Cwd: "/r", Title: "t", Prompt: "p"})
 	if err != nil || id != "found-1" {
 		t.Fatalf("got %q, %v", id, err)
