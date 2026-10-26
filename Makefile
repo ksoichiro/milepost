@@ -9,7 +9,9 @@ FUDA_URL ?= http://127.0.0.1:3832
 build: web
 	go build -ldflags "$(LDFLAGS)" -o $(BINARY) ./cmd/fuda
 
-install:
+# The web UI is embedded at build time, so install must rebuild it too or the
+# installed binary serves whatever internal/webui/dist last held.
+install: web
 	go build -ldflags "$(LDFLAGS)" -o $(shell go env GOPATH)/bin/fuda ./cmd/fuda
 
 # Back up through the running server first, because the new binary applies
