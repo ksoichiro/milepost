@@ -138,6 +138,43 @@ To require a token, set `FUDA_TOKEN` or `token = "..."` in
 `~/.config/fuda/config.toml`. Clients send it as a bearer token. Set the same
 value on the server and on every machine that runs the CLI.
 
+## Starting agents from fuda
+
+The web UI can start a Paseo agent on a task ("Start in Paseo"). This runs
+commands on the Mac, so the server enables it only when it has a token.
+Without one the button stays hidden and the API answers 403.
+
+Put the token in `~/.config/fuda/config.toml` as a real file, not a link into
+your dotfiles, and keep it private:
+
+```sh
+mkdir -p ~/.config/fuda
+grep -q '^token' ~/.config/fuda/config.toml 2>/dev/null ||
+  printf 'token = "%s"\n' "$(openssl rand -hex 32)" >> ~/.config/fuda/config.toml
+chmod 600 ~/.config/fuda/config.toml
+```
+
+The `grep` guard keeps an existing token: a second `token` key would make the
+file invalid TOML and the server would not start. After you set or change the
+token, each browser and installed web app asks for it once.
+
+The same file serves the server, the CLI and `fuda mcp stdio`, so on this Mac
+the token lives in one place. Other machines that run the CLI need the same
+value (see [Optional bearer token](#optional-bearer-token)). The server finds
+the CLI bundled with the Paseo app
+(`/Applications/Paseo.app/Contents/Resources/bin/paseo`) without any config.
+The `paseo` on your shell `PATH` is usually a shim that launchd cannot run,
+so to use another binary set `path` under `[paseo]` (or `FUDA_PASEO_PATH`):
+
+```toml
+[paseo]
+path = "/path/to/paseo"
+```
+
+Restart the server with `make restart` after changing the file. If Paseo
+cannot be found, the server logs `paseo is unavailable` at startup and the
+web UI shows the reason.
+
 ## Data, backup and restore
 
 Data lives in `$XDG_DATA_HOME/fuda`, or `~/.local/share/fuda` when that is

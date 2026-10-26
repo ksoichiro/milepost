@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useUpdateProject } from "../../api/mutations";
-import { queryKeys, useRefineStatus } from "../../api/queries";
+import { queryKeys, usePaseoStatus, useRefineStatus } from "../../api/queries";
 import type { Project } from "../../api/types";
 import { AutosaveInput } from "../../components/AutosaveInput";
 import { forgetProject } from "../../lib/lastVisited";
@@ -18,6 +18,7 @@ export function ProjectSection({ project }: { project: Project }) {
   // Autosave reports its own failures (see useAutosave).
   const autosave = useUpdateProject(project.prefix, { quiet: true });
   const refineStatus = useRefineStatus();
+  const paseoStatus = usePaseoStatus();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [prefixDraft, setPrefixDraft] = useState(project.prefix);
@@ -78,6 +79,9 @@ export function ProjectSection({ project }: { project: Project }) {
           value={project.repo_path ?? ""}
           save={(repo_path) => autosave.mutateAsync({ repo_path }).then(() => {})}
         />
+        {paseoStatus.data?.available === false && (
+          <small className={styles.hint}>{paseoStatus.data.reason}</small>
+        )}
       </div>
       <div className={styles.field}>
         <span>Refine language</span>

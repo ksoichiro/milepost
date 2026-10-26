@@ -54,7 +54,6 @@ repositories it tracks.
 - Due dates, start dates, time tracking, sprints.
 - Native mobile apps.
 - Full bidirectional offline sync.
-- Automatic launching of agent sessions from the tracker.
 - An in-app chat with agents.
 
 ### Anti-goals
@@ -497,7 +496,9 @@ Delivery is deferred to slice 4, and the table is written today.
    launchd templates shipped in slice 1, and webhook delivery moved to
    slice 4.
 4. **Later**: offline write queue, webhook delivery, semantic search,
-   agent launching, additional relation kinds.
+   agent launching (see
+   [the Paseo launch design](2026-10-25-fuda-paseo-launch-design.md)),
+   additional relation kinds.
 
 ## 6. Left to the builder
 

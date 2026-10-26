@@ -16,6 +16,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/ksoichiro/fuda/internal/config"
+	"github.com/ksoichiro/fuda/internal/paseo"
 	"github.com/ksoichiro/fuda/internal/refine"
 	"github.com/ksoichiro/fuda/internal/server"
 	"github.com/ksoichiro/fuda/internal/store"
@@ -95,12 +96,15 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 		return fmt.Errorf("recover refinements: %w", err)
 	}
 
+	runner, paseoReason := newPaseoRunner(cfg.Paseo)
 	opts := server.Options{
 		Version:        Version,
 		Token:          cfg.Token,
 		BackupDir:      filepath.Join(cfg.DataDir, "backups"),
 		MCPAllowRemote: cfg.MCPRemote,
 		Refine:         manager,
+		Paseo:          runner,
+		PaseoReason:    paseoReason,
 		BasePath:       cfg.BasePath,
 		InstanceLabel:  cfg.InstanceLabel,
 	}
@@ -146,6 +150,18 @@ func newRefineManager(st *store.Store, rc config.Refine) *refine.Manager {
 		&refine.ClaudeRunner{Path: path, Timeout: time.Duration(rc.Timeout)},
 		refine.Config{ClaudePath: path, Timeout: time.Duration(rc.Timeout), MaxConcurrent: rc.MaxConcurrent, Language: rc.Language},
 		reason)
+}
+
+// newPaseoRunner resolves the paseo binary. A missing binary is not fatal: the
+// runner is nil and the reason is reported through the status endpoint.
+func newPaseoRunner(pc config.Paseo) (paseo.Runner, string) {
+	path, err := paseo.Resolve(pc.Path, exec.LookPath)
+	if err != nil {
+		slog.Warn("paseo is unavailable", "reason", err.Error())
+		// A nil interface, not a nil *paseo.CLI, so the server sees no runner.
+		return nil, err.Error()
+	}
+	return paseo.NewCLI(path), ""
 }
 
 func newServerStatusCmd(a *app) *cobra.Command {

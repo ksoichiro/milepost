@@ -8,11 +8,14 @@ import styles from "./TaskHeader.module.css";
 
 type Props = {
   task: TaskDetail;
+  // Why the task cannot be started in Paseo (the button is hidden), or null.
+  startReason: string | null;
+  onStart(): void;
   onSaveTitle(title: string): Promise<void>;
   onClose(): void;
 };
 
-export function TaskHeader({ task, onSaveTitle, onClose }: Props) {
+export function TaskHeader({ task, startReason, onStart, onSaveTitle, onClose }: Props) {
   const [title, setTitle] = useState(task.title);
   // An empty title is not a valid value, so it is never sent.
   const { status, flush } = useAutosave(title, (value) => onSaveTitle(value.trim()), {
@@ -37,6 +40,16 @@ export function TaskHeader({ task, onSaveTitle, onClose }: Props) {
         </button>
         <span className={styles.id}>{task.display_id}</span>
         <span className={styles.spacer} />
+        {startReason === null && (
+          <button
+            type="button"
+            className={styles.action}
+            onClick={onStart}
+            title={`Start ${task.display_id} in Paseo`}
+          >
+            Start in Paseo
+          </button>
+        )}
         <RefineButton task={task} />
         <button
           type="button"

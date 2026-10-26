@@ -8,6 +8,11 @@ export type Preferences = {
   launchTemplate: string;
   theme: Theme;
   token: string | null;
+  // Last choices in the Start in Paseo dialog; null means Paseo's default.
+  paseoProvider: string | null;
+  paseoModel: string | null;
+  paseoThinking: string | null;
+  paseoMode: string | null;
 };
 
 const storageKey = namespaced("fuda.preferences.v1");
@@ -17,7 +22,15 @@ const defaults: Preferences = {
   launchTemplate: "{id} をやって",
   theme: "system",
   token: null,
+  paseoProvider: null,
+  paseoModel: null,
+  paseoThinking: null,
+  paseoMode: null,
 };
+
+function optionalString(value: unknown): string | null {
+  return typeof value === "string" && value !== "" ? value : null;
+}
 
 const themes: readonly string[] = ["system", "light", "dark"] satisfies Theme[];
 
@@ -41,7 +54,11 @@ function parse(raw: string | null): Preferences {
       typeof fields.theme === "string" && themes.includes(fields.theme)
         ? (fields.theme as Theme)
         : defaults.theme,
-    token: typeof fields.token === "string" && fields.token !== "" ? fields.token : null,
+    token: optionalString(fields.token),
+    paseoProvider: optionalString(fields.paseoProvider),
+    paseoModel: optionalString(fields.paseoModel),
+    paseoThinking: optionalString(fields.paseoThinking),
+    paseoMode: optionalString(fields.paseoMode),
   };
 }
 

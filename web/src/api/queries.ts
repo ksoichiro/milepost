@@ -1,6 +1,7 @@
 import { queryOptions, useQueries, useQuery } from "@tanstack/react-query";
 import { api, expectData } from "./client";
 import type { components } from "./schema";
+import type { PaseoProvider } from "./types";
 
 type Schemas = components["schemas"];
 
@@ -16,6 +17,8 @@ export const queryKeys = {
   task: (id: string) => ["task", id] as const,
   search: (q: string) => ["search", q] as const,
   refineStatus: ["refine-status"] as const,
+  paseoStatus: ["paseo-status"] as const,
+  paseoProviders: ["paseo-providers"] as const,
 };
 
 // The store hides finished tasks unless the query itself talks about
@@ -161,5 +164,26 @@ export function useRefineStatus() {
     refetchInterval: (query) =>
       query.state.data?.running?.length ? refinePollMs : refineIdlePollMs,
     refetchIntervalInBackground: false,
+  });
+}
+
+export function usePaseoStatus() {
+  return useQuery({
+    queryKey: queryKeys.paseoStatus,
+    queryFn: async ({ signal }) => expectData(await api.GET("/api/v1/paseo/status", { signal })),
+    staleTime: 60_000,
+  });
+}
+
+// Asking Paseo for its providers spawns the CLI, so the dialog enables this
+// only while it is open.
+export function usePaseoProviders(enabled: boolean) {
+  return useQuery({
+    queryKey: queryKeys.paseoProviders,
+    queryFn: async ({ signal }) =>
+      (expectData(await api.GET("/api/v1/paseo/providers", { signal })) as
+        PaseoProvider[] | null) ?? [],
+    enabled,
+    staleTime: 60_000,
   });
 }

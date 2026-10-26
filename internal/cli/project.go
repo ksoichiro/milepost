@@ -101,6 +101,9 @@ func newProjectShowCmd(a *app) *cobra.Command {
 			if p.Description != "" {
 				_, _ = fmt.Fprintf(w, "Description: %s\n", p.Description)
 			}
+			if p.RepoPath != nil && *p.RepoPath != "" {
+				_, _ = fmt.Fprintf(w, "repo: %s\n", *p.RepoPath)
+			}
 			_, _ = fmt.Fprintf(w, "Archived: %s\n", yesNo(p.ArchivedAt != nil))
 			_, _ = fmt.Fprintln(w, "\nTask types:")
 			typeRows := make([][]string, 0, len(types))
@@ -127,7 +130,7 @@ func defaultMark(b bool) string {
 }
 
 func newProjectUpdateCmd(a *app) *cobra.Command {
-	var name, description, prefix string
+	var name, description, prefix, repoPath string
 	var archive, unarchive bool
 	cmd := &cobra.Command{
 		Use:   "update <PREFIX>",
@@ -144,6 +147,9 @@ func newProjectUpdateCmd(a *app) *cobra.Command {
 			}
 			if f.Changed("description") {
 				in.Description = &description
+			}
+			if f.Changed("repo-path") {
+				in.RepoPath = &repoPath
 			}
 			if f.Changed("prefix") {
 				in.Prefix = &prefix
@@ -166,6 +172,7 @@ func newProjectUpdateCmd(a *app) *cobra.Command {
 	f.StringVar(&name, "name", "", "new name")
 	f.StringVar(&description, "description", "", "new description")
 	f.StringVar(&prefix, "prefix", "", "new prefix")
+	f.StringVar(&repoPath, "repo-path", "", "absolute path of the project's repository (empty clears it)")
 	f.BoolVar(&archive, "archive", false, "archive the project")
 	f.BoolVar(&unarchive, "unarchive", false, "unarchive the project")
 	return cmd

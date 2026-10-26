@@ -285,6 +285,10 @@ Three sections, all edited in place:
   name and category.
 - **Task types**: same shape as statuses without categories.
 
+The local repository path field also shows why "Start in Paseo" is
+unavailable, when it is (see
+[the Paseo launch design](2026-10-25-fuda-paseo-launch-design.md)).
+
 Project creation (prefix, name) and archiving live on this screen too;
 "New project" is reachable from the rail and the palette.
 
@@ -302,6 +306,7 @@ or popover has focus, except Escape.
 | `e` | Edit the selected row's title in place. |
 | `p`, `s`, `t`, `m` | Open the priority / status / type / milestone popover for the selected row. Inside: `0`-`3` and Backspace for priority, first letters or arrows and Enter elsewhere. |
 | `y` | Copy the selected task's display ID. `Shift+y` copies the launch text. |
+| `Shift+s` | Start the selected task in Paseo, or say why it cannot be started. |
 | `Alt+↑` / `Alt+↓` | Move the selected task before / after its neighbor in the current group (rank move). `Alt+Shift+↑` / `Alt+Shift+↓` move to top / bottom. |
 | `/` | Focus the filter field. |
 | `Cmd+K` (`Ctrl+K`) | Command palette (4.8). |

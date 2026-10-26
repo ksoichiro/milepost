@@ -137,3 +137,24 @@ test("refineLanguagePlaceholderShowsDefault", async () => {
   const input = await screen.findByLabelText("Refine language");
   await waitFor(() => expect(input).toHaveAttribute("placeholder", "Japanese (default)"));
 });
+
+test("repoPathShowsPaseoReason", async () => {
+  server.use(
+    http.get("*/api/v1/paseo/status", () =>
+      HttpResponse.json({ available: false, reason: "Starting agents requires a server token" }),
+    ),
+  );
+  renderApp("/p/MOD/settings");
+
+  expect(await screen.findByText("Starting agents requires a server token")).toBeInTheDocument();
+});
+
+test("repoPathShowsNothingWhenPaseoIsAvailable", async () => {
+  renderApp("/p/MOD/settings");
+
+  await screen.findByLabelText("Local repository path");
+  // The default status handler answers available, so give the query time to settle.
+  await waitFor(() =>
+    expect(screen.queryByText(/requires a server token/)).not.toBeInTheDocument(),
+  );
+});

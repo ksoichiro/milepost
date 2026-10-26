@@ -32,9 +32,14 @@ open source later, so identifiers, comments, and docs are in English.
 Slice 1 (API, CLI, MCP, export), slice 2 (web UI) and slice 3 (drag and
 drop, Markdown export) are merged into `main`. The next plan is slice 4
 (offline write queue, webhook delivery, agent launching, see spec section 5).
-Refine (an AI rewrite of a task's title and body through `claude -p`) is
-built. Its spec is `docs/superpowers/specs/2026-10-25-fuda-refine-design.md`
-and its plan is `docs/superpowers/plans/2026-10-25-fuda-refine.md`.
+Refine (an AI rewrite of a task's title and body through `claude -p`) and
+the per-worktree previews are merged too. Refine's spec is
+`docs/superpowers/specs/2026-10-25-fuda-refine-design.md` and its plan is
+`docs/superpowers/plans/2026-10-25-fuda-refine.md`.
+"Start in Paseo" (starting a Paseo agent on a task in a new worktree of the
+project's repository) is merged into `main`. Its spec is
+`docs/superpowers/specs/2026-10-25-fuda-paseo-launch-design.md` and its plan
+is `docs/superpowers/plans/2026-10-25-fuda-paseo-launch.md`.
 
 ## Stack
 

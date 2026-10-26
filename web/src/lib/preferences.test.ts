@@ -11,6 +11,10 @@ describe("preferences", () => {
       launchTemplate: "{id} をやって",
       theme: "system",
       token: null,
+      paseoProvider: null,
+      paseoModel: null,
+      paseoThinking: null,
+      paseoMode: null,
     });
   });
 
@@ -22,6 +26,10 @@ describe("preferences", () => {
       launchTemplate: "{id} をやって",
       theme: "system",
       token: "secret",
+      paseoProvider: null,
+      paseoModel: null,
+      paseoThinking: null,
+      paseoMode: null,
     });
     expect(JSON.parse(localStorage.getItem(storageKey) ?? "null")).toMatchObject({
       actor: "soichiro",
@@ -37,6 +45,10 @@ describe("preferences", () => {
       launchTemplate: "{id} をやって",
       theme: "system",
       token: null,
+      paseoProvider: null,
+      paseoModel: null,
+      paseoThinking: null,
+      paseoMode: null,
     });
   });
 
@@ -44,6 +56,32 @@ describe("preferences", () => {
     localStorage.setItem(storageKey, JSON.stringify({ actor: 42, theme: "dark" }));
 
     expect(getPreferences()).toMatchObject({ actor: "owner", theme: "dark" });
+  });
+
+  it("paseoChoicesRoundTripAndBadValuesFallBack", () => {
+    setPreferences({
+      paseoProvider: "claude",
+      paseoModel: "opus",
+      paseoThinking: "high",
+      paseoMode: "plan",
+    });
+    expect(getPreferences()).toMatchObject({
+      paseoProvider: "claude",
+      paseoModel: "opus",
+      paseoThinking: "high",
+      paseoMode: "plan",
+    });
+
+    localStorage.setItem(
+      storageKey,
+      JSON.stringify({ paseoProvider: 7, paseoModel: "", paseoThinking: ["x"], paseoMode: 3 }),
+    );
+    expect(getPreferences()).toMatchObject({
+      paseoProvider: null,
+      paseoModel: null,
+      paseoThinking: null,
+      paseoMode: null,
+    });
   });
 
   it("re-renders subscribers when preferences change", () => {

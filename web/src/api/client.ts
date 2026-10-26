@@ -10,12 +10,16 @@ const cachedHeader = "X-Fuda-Cached";
 export class ApiError extends Error {
   readonly status: number;
   readonly detail: string;
+  // Set when Paseo started an agent but the request failed afterwards, so the
+  // caller can still point at the running agent.
+  readonly agentId?: string;
 
-  constructor(status: number, detail: string) {
+  constructor(status: number, detail: string, agentId?: string) {
     super(detail);
     this.name = "ApiError";
     this.status = status;
     this.detail = detail;
+    if (agentId !== undefined) this.agentId = agentId;
   }
 }
 
@@ -25,17 +29,27 @@ export const authEvents = new EventTarget();
 
 async function toApiError(response: Response): Promise<ApiError> {
   let detail = "";
+  let agentId: string | undefined;
   try {
     const problem: unknown = JSON.parse(await response.clone().text());
     if (typeof problem === "object" && problem !== null) {
-      const { detail: problemDetail, title } = problem as { detail?: unknown; title?: unknown };
+      const {
+        detail: problemDetail,
+        title,
+        agent_id: problemAgentId,
+      } = problem as { detail?: unknown; title?: unknown; agent_id?: unknown };
+      if (typeof problemAgentId === "string" && problemAgentId !== "") agentId = problemAgentId;
       if (typeof problemDetail === "string" && problemDetail !== "") detail = problemDetail;
       else if (typeof title === "string") detail = title;
     }
   } catch {
     // Not problem JSON (a proxy error page, say); the status text has to do.
   }
-  return new ApiError(response.status, detail || response.statusText || `HTTP ${response.status}`);
+  return new ApiError(
+    response.status,
+    detail || response.statusText || `HTTP ${response.status}`,
+    agentId,
+  );
 }
 
 const fudaMiddleware: Middleware = {

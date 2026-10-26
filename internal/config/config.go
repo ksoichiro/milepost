@@ -35,6 +35,13 @@ type Config struct {
 	// InstanceLabel names this server in the web UI (shown by preview servers).
 	InstanceLabel string `toml:"instance_label"`
 	Refine        Refine `toml:"refine"`
+	Paseo         Paseo  `toml:"paseo"`
+}
+
+// Paseo configures starting Paseo agents on tasks.
+type Paseo struct {
+	// Path is the paseo binary. Empty means look it up at startup.
+	Path string `toml:"path"`
 }
 
 // Refine configures the refine feature (claude -p runs on tasks).
@@ -96,6 +103,8 @@ func Load() (Config, error) {
 
 		"FUDA_REFINE_CLAUDE_PATH": &c.Refine.ClaudePath,
 		"FUDA_REFINE_LANGUAGE":    &c.Refine.Language,
+
+		"FUDA_PASEO_PATH": &c.Paseo.Path,
 	} {
 		if v := os.Getenv(env); v != "" {
 			*dst = v

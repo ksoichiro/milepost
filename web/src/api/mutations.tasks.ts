@@ -15,6 +15,7 @@ import type {
   CreateTaskInput,
   Milestone,
   MoveInput,
+  PaseoStartInput,
   Status,
   Task,
   TaskDetail,
@@ -354,6 +355,40 @@ export function useApplyRefinement(id: string, prefix: string) {
       invalidateTask(qc, prefix, id);
       void qc.invalidateQueries({ queryKey: queryKeys.refineStatus });
     },
+  );
+}
+
+// The start dialog shows failures inline, so nothing is toasted here. A 500
+// that carries an agent_id means Paseo started the agent but fuda could not
+// record it, and the task is refetched in that case too.
+export function useStartPaseo(id: string) {
+  return useReportedMutation(
+    async (input: PaseoStartInput) =>
+      expectData(
+        await api.POST("/api/v1/tasks/{id}/paseo-start", {
+          params: { path: { id } },
+          body: input,
+        }),
+      ),
+    (qc) => {
+      void qc.invalidateQueries({ queryKey: queryKeys.task(id) });
+      // The prefix is not known here, and the status change moves the task
+      // between groups of its project's lists.
+      void qc.invalidateQueries({ queryKey: ["tasks"] });
+    },
+    undefined,
+    { quiet: true },
+  );
+}
+
+export function useOpenPaseoAgent() {
+  return useReportedMutation(
+    async (agentId: string) => {
+      await api.POST("/api/v1/paseo/agents/{agent_id}/open", {
+        params: { path: { agent_id: agentId } },
+      });
+    },
+    () => {},
   );
 }
 

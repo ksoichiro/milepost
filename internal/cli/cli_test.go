@@ -83,6 +83,23 @@ func TestProjectCreateAndList(t *testing.T) {
 	}
 }
 
+func TestProjectUpdateRepoPathFlag(t *testing.T) {
+	srv := newTestServer(t)
+	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
+	dir := t.TempDir()
+	mustRun(t, srv, "project", "update", "MOD", "--repo-path", dir)
+	if show := mustRun(t, srv, "project", "show", "MOD"); !strings.Contains(show, "repo: "+dir) {
+		t.Errorf("show missing repo line in:\n%s", show)
+	}
+	mustRun(t, srv, "project", "update", "MOD", "--repo-path", "")
+	if show := mustRun(t, srv, "project", "show", "MOD"); strings.Contains(show, "repo:") {
+		t.Errorf("repo line should be cleared:\n%s", show)
+	}
+	if _, err := runCLI(t, srv, "project", "update", "MOD", "--repo-path", "relative"); err == nil {
+		t.Error("relative path should fail")
+	}
+}
+
 func TestTaskCreateShowUpdate(t *testing.T) {
 	srv := newTestServer(t)
 	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
