@@ -29,6 +29,8 @@ export function TaskSearchPicker({ prefix, exclude, onPick, onClose, onClear }: 
   const hits = (useSearch(q).data ?? []).filter((hit) => hit.task.display_id !== exclude);
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    // A key the drag guard already handled is not handled again.
+    if (event.defaultPrevented) return;
     if (event.key === "ArrowDown") setActive((i) => Math.min(i + 1, hits.length - 1));
     else if (event.key === "ArrowUp") setActive((i) => Math.max(i - 1, 0));
     else if (event.key === "Enter") {

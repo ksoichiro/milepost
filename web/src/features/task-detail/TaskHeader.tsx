@@ -87,8 +87,9 @@ export function TaskHeader({ task, startReason, onStart, onSaveTitle, onClose }:
         }}
         onKeyDown={(event) => {
           // Enter or Escape during IME composition confirms or cancels the
-          // conversion, not the title.
-          if (event.nativeEvent.isComposing) return;
+          // conversion, not the title. A key the drag guard already handled
+          // is not handled again.
+          if (event.nativeEvent.isComposing || event.defaultPrevented) return;
           if (event.key === "Enter") event.currentTarget.blur();
           else if (event.key === "Escape") {
             // Escape leaves the field instead of closing the detail.
