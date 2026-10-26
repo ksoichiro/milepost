@@ -5,7 +5,9 @@ SQLite database and serves a JSON API, a CLI client and an MCP server. One
 person triages tasks and AI agents do most of the writing. It is meant to run
 on an always-on Mac behind Tailscale.
 
-Status: slices 1 and 2 are done (API, CLI, MCP and the web UI).
+Status: slices 1 to 3 are done (API, CLI, MCP, the web UI, drag and drop,
+Markdown export), plus Refine, per-worktree previews and "Start in Paseo".
+The remaining roadmap items are tracked as backlog tasks in fuda itself.
 
 ## Quickstart
 
@@ -107,6 +109,10 @@ for the instruction block to paste into other repositories. See
 - [Slice 3 plan](docs/superpowers/plans/2026-10-25-fuda-polish.md)
 - [Refine design](docs/superpowers/specs/2026-10-25-fuda-refine-design.md)
 - [Refine plan](docs/superpowers/plans/2026-10-25-fuda-refine.md)
+- [Preview design](docs/superpowers/specs/2026-10-25-fuda-preview-design.md)
+- [Preview plan](docs/superpowers/plans/2026-10-25-fuda-preview.md)
+- [Paseo launch design](docs/superpowers/specs/2026-10-25-fuda-paseo-launch-design.md)
+- [Paseo launch plan](docs/superpowers/plans/2026-10-25-fuda-paseo-launch.md)
 
 ## License
 

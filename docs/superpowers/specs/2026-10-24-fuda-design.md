@@ -498,7 +498,10 @@ Delivery is deferred to slice 4, and the table is written today.
 4. **Later**: offline write queue, webhook delivery, semantic search,
    agent launching (see
    [the Paseo launch design](2026-10-25-fuda-paseo-launch-design.md)),
-   additional relation kinds.
+   additional relation kinds. Agent launching shipped on 2026-10-25. The
+   others were reviewed on 2026-10-26 and none was needed yet, so they
+   are tracked as individual backlog tasks in fuda rather than planned
+   as a slice.
 
 ## 6. Left to the builder
 
