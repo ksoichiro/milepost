@@ -46,7 +46,15 @@ export function InlineTitle({ title, editing, className, onStart, onSave, onCanc
 
   if (!editing) {
     return (
-      <span className={className} onDoubleClick={onStart}>
+      <span
+        className={className}
+        onDoubleClick={(event) => {
+          // A double click elsewhere on the row opens the detail; on the
+          // title it edits in place instead.
+          event.stopPropagation();
+          onStart();
+        }}
+      >
         {title}
       </span>
     );

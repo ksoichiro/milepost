@@ -84,6 +84,64 @@ test("jWithTheDetailOpenSwitchesTheDetail", async () => {
   expect(selectedRow()).toEqual(["MOD-2"]);
 });
 
+test("doubleClickOutsideTheTitleOpensTheDetail", async () => {
+  const user = userEvent.setup();
+  const { router } = renderApp("/p/MOD");
+  await waitForRows();
+
+  await user.dblClick(within(row("MOD-2")).getByText("MOD-2"));
+
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/tasks/MOD-2"));
+  expect(selectedRow()).toEqual(["MOD-2"]);
+});
+
+test("enterWithTheDetailOpenFocusesTheDescription", async () => {
+  const user = userEvent.setup();
+  const { router } = renderApp("/p/MOD");
+  await waitForRows();
+
+  await user.keyboard("j{Enter}");
+  const detail = await screen.findByRole("region", { name: "Task MOD-1" });
+  const body = await within(detail).findByRole("textbox", { name: "Body" });
+  // The first Enter only opens, so j/k keep browsing.
+  expect(body).not.toHaveFocus();
+
+  await user.keyboard("{Enter}");
+
+  expect(body).toHaveFocus();
+  expect(router.state.location.pathname).toBe("/p/MOD/tasks/MOD-1");
+  // The caret lands after the text, ready to add to it.
+  const text = (body as HTMLTextAreaElement).value;
+  expect((body as HTMLTextAreaElement).selectionStart).toBe(text.length);
+});
+
+test("eWithTheDetailOpenFocusesTheDetailTitle", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD/tasks/MOD-1");
+  const detail = await screen.findByRole("region", { name: "Task MOD-1" });
+  const title = await within(detail).findByRole("textbox", { name: "Task title" });
+  await waitFor(() => expect(selectedRow()).toEqual(["MOD-1"]));
+
+  await user.keyboard("e");
+
+  expect(title).toHaveFocus();
+  // The row is not turned into an input as well.
+  expect(screen.queryByRole("textbox", { name: "Title" })).toBeNull();
+});
+
+test("rWithTheDetailOpenFocusesTheCommentBox", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD/tasks/MOD-1");
+  const detail = await screen.findByRole("region", { name: "Task MOD-1" });
+  const comment = await within(detail).findByRole("textbox", { name: "Comment" });
+
+  await user.keyboard("r");
+
+  expect(comment).toHaveFocus();
+  // The key that moved the focus is not typed into the box.
+  expect(comment).toHaveValue("");
+});
+
 test("selectionFollowsHistory", async () => {
   const user = userEvent.setup();
   const { router } = renderApp("/p/MOD/tasks/MOD-1");

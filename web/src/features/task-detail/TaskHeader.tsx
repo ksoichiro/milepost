@@ -74,6 +74,7 @@ export function TaskHeader({ task, startReason, onStart, onSaveTitle, onClose }:
       <input
         className={styles.title}
         aria-label="Task title"
+        data-shortcut="detail-title"
         value={title}
         onChange={(event) => setTitle(event.target.value)}
         onBlur={() => {

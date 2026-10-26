@@ -37,6 +37,7 @@ export function CommentBox({ id }: { id: string }) {
       <textarea
         className={styles.textarea}
         aria-label="Comment"
+        data-shortcut="comment"
         placeholder="Write a comment (Markdown). Cmd/Ctrl+Enter to post"
         rows={3}
         value={text}

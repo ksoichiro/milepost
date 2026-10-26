@@ -35,6 +35,18 @@ type Props = {
   detail?: ReactNode;
 };
 
+// The detail's fields are found by their data-shortcut name, as the filter
+// is, so the list does not reach into the detail's components.
+function focusDetailField(name: "body" | "detail-title" | "comment") {
+  const field = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(
+    `[data-shortcut="${name}"]`,
+  );
+  if (!field) return;
+  field.focus();
+  // The caret goes after the text, where an addition is typed.
+  field.setSelectionRange(field.value.length, field.value.length);
+}
+
 const noPriorityGroup: Group = {
   key: "none",
   label: "No priority",
@@ -195,6 +207,13 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
     });
   }
 
+  // Enter and a double click open a row; on the row whose detail is already
+  // open they go on into its description, so the keys alone reach the field.
+  function activate(id: string | null) {
+    if (detailOpen && (id === null || id === openedTask?.id)) focusDetailField("body");
+    else open(id);
+  }
+
   // With the detail open, the detail follows the selection.
   function moveTo(id: string | null) {
     if (detailOpen && id !== null && id !== openedTask?.id) open(id);
@@ -272,8 +291,16 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
           { keys: "s", when: "global" as const, handler: () => startEdit("status") },
           { keys: "t", when: "global" as const, handler: () => startEdit("type") },
           { keys: "m", when: "global" as const, handler: () => startEdit("milestone") },
-          { keys: "e", when: "global" as const, handler: () => startEdit("title") },
         ]),
+    // With the detail open, e edits the title there rather than in the row.
+    {
+      keys: "e",
+      when: "global",
+      handler: () => (detailOpen ? focusDetailField("detail-title") : startEdit("title")),
+    },
+    ...(detailOpen
+      ? [{ keys: "r", when: "global" as const, handler: () => focusDetailField("comment") }]
+      : []),
     { keys: "alt+arrowup", when: "global", handler: () => moveSelected("up") },
     { keys: "alt+arrowdown", when: "global", handler: () => moveSelected("down") },
     { keys: "alt+shift+arrowup", when: "global", handler: () => moveSelected("top") },
@@ -282,7 +309,7 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
     { keys: "arrowdown", when: "global", handler: () => moveTo(selection.next()) },
     { keys: "k", when: "global", handler: () => moveTo(selection.prev()) },
     { keys: "arrowup", when: "global", handler: () => moveTo(selection.prev()) },
-    { keys: "enter", when: "global", handler: () => open(selectedId) },
+    { keys: "enter", when: "global", handler: () => activate(selectedId) },
     {
       keys: "escape",
       when: "global",
@@ -345,7 +372,7 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
         editing={editing}
         lookups={popoverLookups}
         onSelect={onSelect}
-        onOpen={open}
+        onOpen={activate}
         onEdit={onEdit}
         onPick={onPick}
         onRename={onRename}
