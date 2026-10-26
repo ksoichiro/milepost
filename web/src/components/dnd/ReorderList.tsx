@@ -19,11 +19,14 @@ import {
 import { sideOfPointer } from "./side";
 
 // Rows of one kind that are moved by a handle. The rows call useReorderRow;
-// a pointer that scrolls with the same gesture keeps the buttons only.
+// a pointer that scrolls with the same gesture keeps the buttons only. ids
+// is the rows' order, which tells a drop that would not move the row.
 export function ReorderList({
+  ids,
   onMove,
   children,
 }: {
+  ids: readonly string[];
   onMove(id: string, move: MoveInput): void;
   children: ReactNode;
 }) {
@@ -57,6 +60,7 @@ export function ReorderList({
       String(event.active.id),
       String(event.over.id),
       sideOfPointer(event) ?? fallback,
+      ids,
     );
     if (move) onMove(String(event.active.id), move);
   }

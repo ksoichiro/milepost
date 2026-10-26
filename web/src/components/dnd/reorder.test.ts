@@ -1,13 +1,23 @@
 import { expect, test } from "vitest";
 import { blockKeysWhileDragging, planReorder } from "./reorder";
 
+const ids = ["a", "b", "c"];
+
 test("planReorderBeforeAndAfter", () => {
-  expect(planReorder("a", "b", "before")).toEqual({ before: "b" });
-  expect(planReorder("a", "b", "after")).toEqual({ after: "b" });
+  expect(planReorder("a", "c", "before", ids)).toEqual({ before: "c" });
+  expect(planReorder("a", "b", "after", ids)).toEqual({ after: "b" });
+  expect(planReorder("c", "a", "before", ids)).toEqual({ before: "a" });
+  expect(planReorder("c", "b", "before", ids)).toEqual({ before: "b" });
 });
 
 test("planReorderSelfIsNull", () => {
-  expect(planReorder("a", "a", "before")).toBeNull();
+  expect(planReorder("a", "a", "before", ids)).toBeNull();
+});
+
+test("planReorderOntoTheSameSlotIsNull", () => {
+  // After the row above, or before the row below, is where it already sits.
+  expect(planReorder("b", "a", "after", ids)).toBeNull();
+  expect(planReorder("b", "c", "before", ids)).toBeNull();
 });
 
 test("keyGuardStopsKeysButLetsEscapeReachDndKit", () => {

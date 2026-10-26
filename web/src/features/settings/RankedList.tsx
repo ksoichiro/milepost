@@ -74,7 +74,7 @@ export function RankedList<T extends Item>({
   }
 
   return (
-    <ReorderList onMove={onMove}>
+    <ReorderList ids={items.map((item) => item.id)} onMove={onMove}>
       <ul className={styles.list} aria-label={label}>
         {items.map((item, index) => {
           const blocked = deleteBlocked(item);

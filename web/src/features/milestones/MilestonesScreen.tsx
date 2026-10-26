@@ -45,7 +45,10 @@ export function MilestonesScreen({ prefix }: { prefix: string }) {
           Add milestone
         </button>
       </div>
-      <ReorderList onMove={(id, move) => moveMilestone.mutate({ id, move })}>
+      <ReorderList
+        ids={open.map((milestone) => milestone.id)}
+        onMove={(id, move) => moveMilestone.mutate({ id, move })}
+      >
         <ul className={styles.list} aria-label="Open milestones">
           {open.map((milestone, index) => (
             <MilestoneRow
