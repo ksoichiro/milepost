@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"html/template"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -64,7 +65,35 @@ func renderPage(w http.ResponseWriter, status int, d pageData) {
 	_ = pageTmpl.Execute(w, d)
 }
 
+// allowedHost reports whether the request's Host is loopback or the host of
+// the configured public origin. The proxy rewrites Host to loopback before
+// forwarding, which disarms each preview's own DNS rebinding check, so the
+// proxy has to check the original Host itself.
+func (p *Proxy) allowedHost(hostport string) bool {
+	host := hostport
+	if h, _, err := net.SplitHostPort(hostport); err == nil {
+		host = h
+	}
+	host = strings.ToLower(strings.TrimSuffix(strings.Trim(host, "[]"), "."))
+	if host == "localhost" {
+		return true
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		return ip.IsLoopback()
+	}
+	if o := Origin(p.Registry); o != "" {
+		if u, err := url.Parse(o); err == nil && u.Hostname() != "" {
+			return host == strings.ToLower(u.Hostname())
+		}
+	}
+	return false
+}
+
 func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if !p.allowedHost(r.Host) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
 	rest := strings.TrimPrefix(r.URL.Path, "/")
 	if rest == "" {
 		p.listPage(w)
