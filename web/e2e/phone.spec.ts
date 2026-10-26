@@ -1,5 +1,5 @@
 import { devices } from "@playwright/test";
-import { expect, openProject, rows, test } from "./fixtures";
+import { expect, expectHeaderPinned, openProject, rows, test } from "./fixtures";
 
 // The device preset names WebKit as its browser; the flows run on Chromium.
 const iphone: Partial<(typeof devices)[string]> = { ...devices["iPhone 14"] };
@@ -30,4 +30,14 @@ test("phone: stacked rows, detail page, back, floating button", async ({ page },
   await title.fill(created);
   await title.press("Enter");
   await expect(rows(page).filter({ hasText: created })).toHaveCount(1);
+});
+
+test("phone: the detail header stays below the top bar while scrolling", async ({ page }) => {
+  await openProject(page);
+  await rows(page).first().click();
+  await expect(page).toHaveURL(/\/tasks\//);
+
+  const topbar = await page.getByRole("banner").first().boundingBox();
+  expect(topbar).not.toBeNull();
+  await expectHeaderPinned(page, topbar!.height);
 });

@@ -47,3 +47,27 @@ export async function selectedDisplayId(page: Page): Promise<string> {
   if (match === null) throw new Error(`no display id in selected row: ${text}`);
   return match[0];
 }
+
+// Fills the body so the page scrolls, scrolls to
+// the bottom, then checks the title sits at `top` and nothing covers it.
+export async function expectHeaderPinned(page: Page, top: number): Promise<void> {
+  const body = page.getByRole("textbox", { name: "Body", exact: true });
+  await body.fill(Array.from({ length: 80 }, (_, i) => `Line ${i + 1}`).join("\n"));
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await page.getByRole("heading", { name: "Description" }).click();
+
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(300);
+
+  const title = page.getByRole("textbox", { name: "Task title" });
+  const box = await title.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.y).toBeGreaterThanOrEqual(top);
+  expect(box!.y).toBeLessThan(top + 80);
+  const covered = await title.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return document.elementFromPoint(r.left + 8, r.top + r.height / 2) !== el;
+  });
+  expect(covered).toBe(false);
+  await expect(page.getByRole("button", { name: "Copy ID" })).toBeInViewport();
+}

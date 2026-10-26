@@ -60,6 +60,10 @@
 
 @media (max-width: 767px) {
   .shell {
+    /* Fixed so content pinned below the bar (the task detail header) can
+       offset by it. */
+    --topbar-height: 45px;
+
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto 1fr;
     grid-template-areas:
@@ -78,6 +82,8 @@
     z-index: 10;
     display: flex;
     grid-area: topbar;
+    box-sizing: border-box;
+    height: var(--topbar-height);
     align-items: center;
     gap: 8px;
     min-width: 0;
