@@ -3,12 +3,23 @@ import remarkGfm from "remark-gfm";
 import styles from "./Markdown.module.css";
 import { remarkOriginalFold } from "./remarkOriginalFold";
 
+// A link must not navigate away from the tracker, so it opens in a new tab.
+// noopener keeps the opened page from reaching back through window.opener.
+const Link: Components["a"] = ({ href, title, children }) => (
+  <a href={href} title={title} target="_blank" rel="noopener noreferrer">
+    {children}
+  </a>
+);
+
 // react-markdown does not render raw HTML, so agent-written text cannot inject
 // markup. The one block the server writes itself is rebuilt by remarkOriginalFold.
 export function Markdown({ children, components }: { children: string; components?: Components }) {
   return (
     <div className={styles.markdown}>
-      <ReactMarkdown remarkPlugins={[remarkGfm, remarkOriginalFold]} components={components}>
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm, remarkOriginalFold]}
+        components={{ a: Link, ...components }}
+      >
         {children}
       </ReactMarkdown>
     </div>
