@@ -121,7 +121,7 @@ test("changingProviderResetsMode", async () => {
   expect(screen.getByLabelText("Mode")).toHaveValue("auto");
 });
 
-test("startSendsModeOnlyWhenItDiffersFromDefaultAndRemembersIt", async () => {
+test("startAlwaysSendsTheShownModeAndRemembersIt", async () => {
   const user = userEvent.setup();
   useProviders();
   const bodies: unknown[] = [];
@@ -135,7 +135,7 @@ test("startSendsModeOnlyWhenItDiffersFromDefaultAndRemembersIt", async () => {
   await waitFor(() => expect(screen.getByLabelText("Mode")).toHaveValue("auto"));
   await user.click(screen.getByRole("button", { name: "Start" }));
   await screen.findByText("abc");
-  expect(bodies[0]).not.toHaveProperty("mode");
+  expect(bodies[0]).toMatchObject({ mode: "auto" });
   expect(getPreferences().paseoMode).toBe("auto");
 });
 
@@ -176,7 +176,13 @@ test("cmdEnterStartsWithEditedPrompt", async () => {
   await user.type(prompt, "do it");
   await user.keyboard("{Meta>}{Enter}{/Meta}");
   expect(await screen.findByText("abc")).toBeInTheDocument();
-  expect(body).toEqual({ prompt: "do it", provider: "codex", model: "gpt", thinking: "low" });
+  expect(body).toEqual({
+    prompt: "do it",
+    provider: "codex",
+    model: "gpt",
+    thinking: "low",
+    mode: "auto",
+  });
   expect(getPreferences()).toMatchObject({
     paseoProvider: "codex",
     paseoModel: "gpt",

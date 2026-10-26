@@ -21,7 +21,7 @@ export function pickChoices(providers: PaseoProvider[], saved: Saved): PaseoChoi
       ? saved.mode
       : modeIds.includes(provider.default_mode)
         ? provider.default_mode
-        : (modeIds[0] ?? "");
+        : (modeIds[0] ?? provider.default_mode);
   const models = provider.models ?? [];
   const model = models.find((m) => m.id === saved.model) ?? models[0];
   if (model === undefined) return { provider: provider.id, model: "", thinking: "", mode };

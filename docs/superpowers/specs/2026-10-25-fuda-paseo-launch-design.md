@@ -208,9 +208,9 @@ The comment text (English, like other generated text):
 Started in Paseo: agent `<agent id>` (claude / claude-opus-5-5 / medium), new worktree of `<repo_path>`.
 ```
 
-Unset provider, model, or thinking are written as `default`. When a
-mode other than the default was chosen, ` / <mode id>` follows the
-thinking value inside the parentheses.
+Unset provider, model, or thinking are written as `default`. When a mode
+is sent (always, from the web UI), ` / <mode id>` follows the thinking
+value inside the parentheses.
 
 If step 3 fails after the agent started, the response is 500 and still
 includes `agent_id`, so the dialog can say "Agent started, but the task
@@ -237,8 +237,11 @@ Revised after the first real start (2026-10-26, owner's decision). The
 dialog offers a **Mode** select. Its options come from the provider's
 modes (section 4.3), its initial value is the provider's default mode,
 and the last choice is remembered per device like provider and model.
-fuda passes `--mode <id>` only when the chosen mode differs from the
-default. The first version refused to pass a mode at all, but the
+fuda always passes `--mode <id>` with the mode the dialog shows (the
+provider's `default_mode` when the provider lists no modes). The second
+real start showed why: without `--mode`, `paseo run` starts Claude in
+`default` ("Always Ask") even though `paseo provider ls` reports `auto`
+as the default, and the agent stopped at its first MCP call. The first version refused to pass a mode at all, but the
 owner pointed out that this protects nothing: Paseo itself is reachable
 over Tailscale, and the start endpoint already requires the server token
 (section 4.6), so choosing a mode in fuda grants nothing that a paired

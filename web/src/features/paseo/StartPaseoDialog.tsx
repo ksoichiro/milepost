@@ -103,9 +103,9 @@ export function StartPaseoDialog({ task, repoPath, onClose }: Props) {
       ...(choices.provider !== "" && { provider: choices.provider }),
       ...(choices.model !== "" && { model: choices.model }),
       ...(choices.thinking !== "" && { thinking: choices.thinking }),
-      // The server already uses the provider's default mode, so only a
-      // deliberate change is sent.
-      ...(choices.mode !== "" && choices.mode !== provider?.default_mode && { mode: choices.mode }),
+      // Always sent: without --mode Paseo starts in "Always Ask", not in the
+      // default mode that provider ls reports.
+      ...(choices.mode !== "" && { mode: choices.mode }),
     };
     setPreferences({
       paseoProvider: choices.provider || null,

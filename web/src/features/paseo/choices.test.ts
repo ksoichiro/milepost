@@ -43,7 +43,7 @@ describe("pickChoices", () => {
       provider: "codex",
       model: "gpt",
       thinking: "high",
-      mode: "",
+      mode: "auto",
     });
   });
 
@@ -103,8 +103,10 @@ describe("pickChoices", () => {
     expect(pickChoices(odd, claude).mode).toBe("plan");
   });
 
-  it("modeIsEmptyWhenProviderHasNoModes", () => {
-    expect(pickChoices(providers, { ...none, provider: "codex", mode: "plan" }).mode).toBe("");
+  it("modeFallsBackToDefaultModeWhenProviderHasNoModes", () => {
+    // Paseo starts in "Always Ask" when run gets no --mode, whatever
+    // provider ls reports as the default, so the default is always sent.
+    expect(pickChoices(providers, { ...none, provider: "codex", mode: "plan" }).mode).toBe("auto");
   });
 
   it("modeSurvivesWhenModelIsMissing", () => {
