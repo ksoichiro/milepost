@@ -3,8 +3,18 @@ import { createContext, useCallback, useContext, useEffect } from "react";
 import type { MoveInput } from "../../api/types";
 import type { Side } from "./side";
 
-export function planReorder(activeId: string, overId: string, side: Side): MoveInput | null {
+// ids is the list order. A drop next to the row's current neighbour on the
+// side facing it leaves the order unchanged, so it sends no move.
+export function planReorder(
+  activeId: string,
+  overId: string,
+  side: Side,
+  ids: readonly string[],
+): MoveInput | null {
   if (activeId === overId) return null;
+  const from = ids.indexOf(activeId);
+  const to = ids.indexOf(overId);
+  if (from !== -1 && to !== -1 && to - from === (side === "before" ? 1 : -1)) return null;
   return side === "before" ? { before: overId } : { after: overId };
 }
 
