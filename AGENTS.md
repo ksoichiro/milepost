@@ -27,11 +27,14 @@ open source later, so identifiers, comments, and docs are in English.
    `docs/superpowers/plans/2026-10-25-fuda-polish.md` and slice 1 from
    `docs/superpowers/plans/2026-10-24-fuda-core.md`, both kept for history.
 
-## Status (2026-10-25)
+## Status (2026-10-26)
 
 Slice 1 (API, CLI, MCP, export), slice 2 (web UI) and slice 3 (drag and
-drop, Markdown export) are merged into `main`. The next plan is slice 4
-(offline write queue, webhook delivery, agent launching, see spec section 5).
+drop, Markdown export) are merged into `main`. Of the "later" items in spec
+section 5, agent launching is done (see below); the rest (offline write
+queue, webhook delivery, semantic search, additional relation kinds) are
+not needed yet and live as backlog tasks in fuda itself, not in a plan
+here. There is no next slice; new work starts from a fuda task.
 Refine (an AI rewrite of a task's title and body through `claude -p`) and
 the per-worktree previews are merged too. Refine's spec is
 `docs/superpowers/specs/2026-10-25-fuda-refine-design.md` and its plan is
