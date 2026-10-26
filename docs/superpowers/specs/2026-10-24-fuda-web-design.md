@@ -197,8 +197,18 @@ row. The keyboard map is in 4.7.
 or milestone chip, or pressing the corresponding key, opens a popover
 anchored to the row with the choices for that field. Choosing applies
 immediately with an optimistic update; the row moves to its new group
-and stays selected. Title editing (`e` or double click) turns the title
-into an input in place; Enter saves, Escape cancels, blur saves.
+and stays selected. Title editing (`e` or a double click on the title)
+turns the title into an input in place; Enter saves, Escape cancels,
+blur saves.
+
+**Opening the detail.** A click selects a row; a double click anywhere
+on it except the title and the chips opens its detail, as Enter does, so
+the mouse alone reaches the detail. Enter (or a double click) on the row
+whose detail is already open focuses the detail's description, so the
+keys alone reach a field while the first Enter still leaves `j`/`k`
+browsing the list. With the detail open, `e` focuses the detail's title
+and `r` its comment box. Escape in any of these fields only leaves the
+field; a second Escape closes the detail.
 
 **Create.** `c` (or the "+" in a group header, or the phone's floating
 button) inserts an empty editable row at the top of the current group
@@ -300,10 +310,11 @@ or popover has focus, except Escape.
 | Key | Action |
 |-----|--------|
 | `j` / `k`, `↓` / `↑` | Select next / previous row across groups. |
-| `Enter` | Open the detail for the selected row. With the detail open, `j`/`k` switch the detail to the newly selected task. |
-| `Esc` | Close popover, cancel inline edit, else close detail, else blur filter. |
+| `Enter` | Open the detail for the selected row. With the detail open, `j`/`k` switch the detail to the newly selected task, and `Enter` again focuses its description. |
+| `Esc` | Close popover, cancel inline edit, leave a detail field, else close detail, else blur filter. |
 | `c` | New task at the top of the current group. |
-| `e` | Edit the selected row's title in place. |
+| `e` | Edit the selected row's title in place; with the detail open, focus the detail's title. |
+| `r` | With the detail open, focus its comment box. |
 | `p`, `s`, `t`, `m` | Open the priority / status / type / milestone popover for the selected row. Inside: `0`-`3` and Backspace for priority, first letters or arrows and Enter elsewhere. |
 | `y` | Copy the selected task's display ID. `Shift+y` copies the launch text. |
 | `Shift+s` | Start the selected task in Paseo, or say why it cannot be started. |

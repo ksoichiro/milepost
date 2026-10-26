@@ -10,14 +10,19 @@ const rows: { keys: string[][]; action: string }[] = [
   {
     keys: [["Enter"]],
     action:
-      "Open the detail for the selected row. With the detail open, j/k switch the detail to the newly selected task.",
+      "Open the detail for the selected row (or double click the row outside its title). With the detail open, j/k switch the detail to the newly selected task, and Enter again focuses its description.",
   },
   {
     keys: [["Esc"]],
-    action: "Close popover, cancel inline edit, else close detail, else blur filter.",
+    action:
+      "Close popover, cancel inline edit, leave a detail field, else close detail, else blur filter.",
   },
   { keys: [["c"]], action: "New task at the top of the current group." },
-  { keys: [["e"]], action: "Edit the selected row's title in place." },
+  {
+    keys: [["e"]],
+    action: "Edit the selected row's title in place, or the detail's title when it is open.",
+  },
+  { keys: [["r"]], action: "With the detail open, focus its comment box." },
   {
     keys: [["p"], ["s"], ["t"], ["m"]],
     action: "Open the priority / status / type / milestone popover for the selected row.",
