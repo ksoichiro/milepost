@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { expect, test, vi } from "vitest";
@@ -217,6 +217,25 @@ test("titleEditIsSavedAndEmptyTitleIsNot", async () => {
 
   await waitFor(() =>
     expect(writes).toEqual([{ method: "PATCH", id: "MOD-1", body: { title: "Better title" } }]),
+  );
+});
+
+test("enterThatConfirmsAnImeConversionKeepsTheTitleFocused", async () => {
+  const user = userEvent.setup();
+  const { detail } = await openDetail();
+  const title = within(detail).getByRole("textbox", { name: "Task title" });
+
+  await user.type(title, "日本語");
+  fireEvent.keyDown(title, { key: "Enter", isComposing: true });
+
+  expect(title).toHaveFocus();
+
+  await user.keyboard("{Enter}");
+  expect(title).not.toHaveFocus();
+  await waitFor(() =>
+    expect(writes).toEqual([
+      { method: "PATCH", id: "MOD-1", body: { title: "Add the ore generation config日本語" } },
+    ]),
   );
 });
 

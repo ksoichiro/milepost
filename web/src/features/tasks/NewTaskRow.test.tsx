@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import type { Group } from "./grouping";
@@ -32,6 +32,21 @@ test("escapeCancels", async () => {
 
   expect(onCancel).toHaveBeenCalledOnce();
   expect(onSubmit).not.toHaveBeenCalled();
+});
+
+test("enterThatConfirmsAnImeConversionDoesNotSubmit", async () => {
+  const user = userEvent.setup();
+  const { onSubmit, onCancel, input } = setup();
+
+  await user.type(input, "日本語");
+  fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+  fireEvent.keyDown(input, { key: "Escape", isComposing: true });
+
+  expect(onSubmit).not.toHaveBeenCalled();
+  expect(onCancel).not.toHaveBeenCalled();
+
+  await user.keyboard("{Enter}");
+  expect(onSubmit).toHaveBeenCalledExactlyOnceWith("日本語");
 });
 
 test("emptyEnterDoesNothing", async () => {

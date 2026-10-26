@@ -32,6 +32,9 @@ export function InlineTitle({ title, editing, className, onStart, onSave, onCanc
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    // Enter or Escape during IME composition confirms or cancels the
+    // conversion, not the edit.
+    if (event.nativeEvent.isComposing) return;
     if (event.key === "Enter") finish(true);
     else if (event.key === "Escape") finish(false);
     else return;

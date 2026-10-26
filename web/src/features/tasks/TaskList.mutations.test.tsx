@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import { markNetworkError, markNetworkOk } from "../../lib/online";
@@ -198,6 +198,26 @@ test("blurSavesTheTitle", async () => {
 
   await waitFor(() => expect(within(row("MOD-1")).getByText("Saved by blur")).toBeInTheDocument());
   expect(writes).toEqual([{ method: "PATCH", id: "MOD-1", body: { title: "Saved by blur" } }]);
+});
+
+test("enterThatConfirmsAnImeConversionKeepsEditing", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD");
+  await waitForRows();
+  await user.click(row("MOD-1"));
+
+  await user.keyboard("e");
+  const input = await screen.findByRole("textbox", { name: "Title" });
+  await user.clear(input);
+  await user.keyboard("日本語");
+  fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+
+  expect(screen.getByRole("textbox", { name: "Title" })).toHaveFocus();
+  expect(writes).toEqual([]);
+
+  await user.keyboard("{Enter}");
+  await waitFor(() => expect(within(row("MOD-1")).getByText("日本語")).toBeInTheDocument());
+  expect(writes).toEqual([{ method: "PATCH", id: "MOD-1", body: { title: "日本語" } }]);
 });
 
 test("cCreatesAtTopOfSelectedGroupWithGroupValue", async () => {
