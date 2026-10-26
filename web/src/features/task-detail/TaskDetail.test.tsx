@@ -232,6 +232,22 @@ test("statusSelectorPatchesStatus", async () => {
   );
 });
 
+// The chip carries the list's status dot, so the category reads by color.
+test("statusSelectorShowsTheCategoryDot", async () => {
+  const user = userEvent.setup();
+  const { detail } = await openDetail();
+  const chip = () => within(detail).getByRole("button", { name: /^Status:/ });
+
+  expect(within(chip()).getByTitle("In Progress")).toHaveAttribute("data-category", "in_progress");
+
+  await user.click(chip());
+  await user.click(await screen.findByRole("option", { name: "Done" }));
+
+  await waitFor(() =>
+    expect(within(chip()).getByTitle("Done")).toHaveAttribute("data-category", "done"),
+  );
+});
+
 // With finished hidden, Done drops MOD-1 from the list while its detail is
 // open: the detail must keep showing it, and the list selection moves on.
 test("markingTheOpenTaskDoneKeepsTheDetailAndMovesTheSelection", async () => {
