@@ -58,12 +58,14 @@ export function StartPaseoDialog({ task, repoPath, onClose }: Props) {
           provider: saved.paseoProvider,
           model: saved.paseoModel,
           thinking: saved.paseoThinking,
+          mode: saved.paseoMode,
         })
       : null);
   const provider = providers?.find((p) => p.id === choices?.provider);
   const models = provider?.models ?? [];
   const model = models.find((m) => m.id === choices?.model);
   const thinkingOptions = model?.thinking ?? [];
+  const modeOptions = provider?.modes ?? [];
 
   const pending = start.isPending;
   const contentRef = useRef<HTMLDivElement>(null);
@@ -78,12 +80,19 @@ export function StartPaseoDialog({ task, repoPath, onClose }: Props) {
 
   function changeProvider(id: string) {
     if (providers === undefined) return;
-    setPicked(pickChoices(providers, { provider: id, model: null, thinking: null }));
+    setPicked(pickChoices(providers, { provider: id, model: null, thinking: null, mode: null }));
   }
 
   function changeModel(id: string) {
     if (providers === undefined || choices === null) return;
-    setPicked(pickChoices(providers, { provider: choices.provider, model: id, thinking: null }));
+    setPicked(
+      pickChoices(providers, {
+        provider: choices.provider,
+        model: id,
+        thinking: null,
+        mode: choices.mode,
+      }),
+    );
   }
 
   function submit() {
@@ -94,11 +103,15 @@ export function StartPaseoDialog({ task, repoPath, onClose }: Props) {
       ...(choices.provider !== "" && { provider: choices.provider }),
       ...(choices.model !== "" && { model: choices.model }),
       ...(choices.thinking !== "" && { thinking: choices.thinking }),
+      // The server already uses the provider's default mode, so only a
+      // deliberate change is sent.
+      ...(choices.mode !== "" && choices.mode !== provider?.default_mode && { mode: choices.mode }),
     };
     setPreferences({
       paseoProvider: choices.provider || null,
       paseoModel: choices.model || null,
       paseoThinking: choices.thinking || null,
+      paseoMode: choices.mode || null,
     });
     setOutcome(null);
     start.mutate(input, {
@@ -232,6 +245,25 @@ export function StartPaseoDialog({ task, repoPath, onClose }: Props) {
                         {thinkingOptions.map((option) => (
                           <option key={option} value={option}>
                             {option}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  {modeOptions.length > 0 && (
+                    <label className={styles.field}>
+                      Mode
+                      <select
+                        className={styles.control}
+                        value={choices.mode}
+                        disabled={pending}
+                        onChange={(changeEvent) =>
+                          setPicked({ ...choices, mode: changeEvent.target.value })
+                        }
+                      >
+                        {modeOptions.map((option) => (
+                          <option key={option.id} value={option.id}>
+                            {option.label}
                           </option>
                         ))}
                       </select>

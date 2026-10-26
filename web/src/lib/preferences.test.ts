@@ -14,6 +14,7 @@ describe("preferences", () => {
       paseoProvider: null,
       paseoModel: null,
       paseoThinking: null,
+      paseoMode: null,
     });
   });
 
@@ -28,6 +29,7 @@ describe("preferences", () => {
       paseoProvider: null,
       paseoModel: null,
       paseoThinking: null,
+      paseoMode: null,
     });
     expect(JSON.parse(localStorage.getItem(storageKey) ?? "null")).toMatchObject({
       actor: "soichiro",
@@ -46,6 +48,7 @@ describe("preferences", () => {
       paseoProvider: null,
       paseoModel: null,
       paseoThinking: null,
+      paseoMode: null,
     });
   });
 
@@ -56,21 +59,28 @@ describe("preferences", () => {
   });
 
   it("paseoChoicesRoundTripAndBadValuesFallBack", () => {
-    setPreferences({ paseoProvider: "claude", paseoModel: "opus", paseoThinking: "high" });
+    setPreferences({
+      paseoProvider: "claude",
+      paseoModel: "opus",
+      paseoThinking: "high",
+      paseoMode: "plan",
+    });
     expect(getPreferences()).toMatchObject({
       paseoProvider: "claude",
       paseoModel: "opus",
       paseoThinking: "high",
+      paseoMode: "plan",
     });
 
     localStorage.setItem(
       storageKey,
-      JSON.stringify({ paseoProvider: 7, paseoModel: "", paseoThinking: ["x"] }),
+      JSON.stringify({ paseoProvider: 7, paseoModel: "", paseoThinking: ["x"], paseoMode: 3 }),
     );
     expect(getPreferences()).toMatchObject({
       paseoProvider: null,
       paseoModel: null,
       paseoThinking: null,
+      paseoMode: null,
     });
   });
 

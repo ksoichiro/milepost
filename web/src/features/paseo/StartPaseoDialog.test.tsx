@@ -18,6 +18,10 @@ const providers: Schemas["Provider"][] = [
     id: "claude",
     label: "Claude",
     default_mode: "auto",
+    modes: [
+      { id: "plan", label: "Plan Mode" },
+      { id: "auto", label: "Auto mode" },
+    ],
     models: [
       {
         id: "opus",
@@ -32,6 +36,7 @@ const providers: Schemas["Provider"][] = [
     id: "codex",
     label: "Codex",
     default_mode: "auto",
+    modes: [],
     models: [{ id: "gpt", label: "GPT", thinking: ["low", "high"], default_thinking: "low" }],
   },
 ];
@@ -93,6 +98,64 @@ test("hidesThinkingWhenModelHasNone", async () => {
   await screen.findByLabelText("Thinking");
   await user.selectOptions(screen.getByLabelText("Model"), "haiku");
   expect(screen.queryByLabelText("Thinking")).not.toBeInTheDocument();
+});
+
+test("modeSelectShowsDefaultAndHidesWhenProviderHasNoModes", async () => {
+  const user = userEvent.setup();
+  useProviders();
+  renderDialog();
+  await waitFor(() => expect(screen.getByLabelText("Mode")).toHaveValue("auto"));
+  expect(screen.getByRole("option", { name: "Plan Mode" })).toBeInTheDocument();
+  await user.selectOptions(screen.getByLabelText("Provider"), "codex");
+  expect(screen.queryByLabelText("Mode")).not.toBeInTheDocument();
+});
+
+test("changingProviderResetsMode", async () => {
+  const user = userEvent.setup();
+  useProviders();
+  renderDialog();
+  await waitFor(() => expect(screen.getByLabelText("Mode")).toHaveValue("auto"));
+  await user.selectOptions(screen.getByLabelText("Mode"), "plan");
+  await user.selectOptions(screen.getByLabelText("Provider"), "codex");
+  await user.selectOptions(screen.getByLabelText("Provider"), "claude");
+  expect(screen.getByLabelText("Mode")).toHaveValue("auto");
+});
+
+test("startSendsModeOnlyWhenItDiffersFromDefaultAndRemembersIt", async () => {
+  const user = userEvent.setup();
+  useProviders();
+  const bodies: unknown[] = [];
+  server.use(
+    http.post("*/api/v1/tasks/MOD-1/paseo-start", async ({ request }) => {
+      bodies.push(await request.json());
+      return HttpResponse.json({ agent_id: "abc", task: detail });
+    }),
+  );
+  renderDialog();
+  await waitFor(() => expect(screen.getByLabelText("Mode")).toHaveValue("auto"));
+  await user.click(screen.getByRole("button", { name: "Start" }));
+  await screen.findByText("abc");
+  expect(bodies[0]).not.toHaveProperty("mode");
+  expect(getPreferences().paseoMode).toBe("auto");
+});
+
+test("startSendsNonDefaultModeAndSavedModeIsPreselected", async () => {
+  const user = userEvent.setup();
+  useProviders();
+  let body: unknown;
+  server.use(
+    http.post("*/api/v1/tasks/MOD-1/paseo-start", async ({ request }) => {
+      body = await request.json();
+      return HttpResponse.json({ agent_id: "abc", task: detail });
+    }),
+  );
+  setPreferences({ paseoProvider: "claude", paseoMode: "plan" });
+  renderDialog();
+  await waitFor(() => expect(screen.getByLabelText("Mode")).toHaveValue("plan"));
+  await user.click(screen.getByRole("button", { name: "Start" }));
+  await screen.findByText("abc");
+  expect(body).toMatchObject({ provider: "claude", mode: "plan" });
+  expect(getPreferences().paseoMode).toBe("plan");
 });
 
 test("cmdEnterStartsWithEditedPrompt", async () => {

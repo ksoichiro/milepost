@@ -12,6 +12,7 @@ export type Preferences = {
   paseoProvider: string | null;
   paseoModel: string | null;
   paseoThinking: string | null;
+  paseoMode: string | null;
 };
 
 const storageKey = namespaced("fuda.preferences.v1");
@@ -24,6 +25,7 @@ const defaults: Preferences = {
   paseoProvider: null,
   paseoModel: null,
   paseoThinking: null,
+  paseoMode: null,
 };
 
 function optionalString(value: unknown): string | null {
@@ -56,6 +58,7 @@ function parse(raw: string | null): Preferences {
     paseoProvider: optionalString(fields.paseoProvider),
     paseoModel: optionalString(fields.paseoModel),
     paseoThinking: optionalString(fields.paseoThinking),
+    paseoMode: optionalString(fields.paseoMode),
   };
 }
 
