@@ -1,4 +1,4 @@
-import { expect, openProject, rows, test } from "./fixtures";
+import { expect, expectHeaderPinned, openProject, rows, test } from "./fixtures";
 
 test("detail: edit the body, copy IDs, create a task at the top of the group", async ({
   page,
@@ -40,4 +40,14 @@ test("detail: edit the body, copy IDs, create a task at the top of the group", a
   await expect(created).toHaveCount(1);
   const group = page.getByRole("group").filter({ has: created });
   await expect(group.getByRole("option").first()).toContainText(title);
+});
+
+test("detail: the header stays in view while the detail scrolls", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 480 });
+  await openProject(page);
+  await page.keyboard.press("j");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/tasks\//);
+
+  await expectHeaderPinned(page, 0);
 });

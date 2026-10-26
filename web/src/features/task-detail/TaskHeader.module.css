@@ -1,7 +1,15 @@
+/* Pinned so the title stays in view while a long body scrolls the page.
+   The background hides what scrolls underneath. Below the phone top bar,
+   which sits above it (z-index 10). */
 .header {
+  position: sticky;
+  top: var(--topbar-height, 0px);
+  z-index: 5;
   display: flex;
   flex-direction: column;
   gap: 6px;
+  padding-bottom: 6px;
+  background: var(--bg);
 }
 
 .bar {
