@@ -1,7 +1,8 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { expect, test, vi } from "vitest";
+import { useKeyGuard } from "../../components/dnd/reorder";
 import { mockViewport } from "../../test/viewport";
 import { milestones, statuses, taskTypes, tasks } from "../../test/handlers";
 import { FieldPopover, type PopoverField } from "./FieldPopover";
@@ -53,6 +54,19 @@ test("escapeCloses", async () => {
   await user.keyboard("{Escape}");
 
   expect(onOpenChange).toHaveBeenCalledWith(false);
+  expect(onPick).not.toHaveBeenCalled();
+});
+
+test("escapeDuringADragLeavesItOpen", async () => {
+  const user = userEvent.setup();
+  const { onPick, onOpenChange } = renderPopover();
+  // The guard is installed after the popover's own listener, as when a drag
+  // starts while the popover is already open; it must still win.
+  renderHook(() => useKeyGuard(true));
+
+  await user.keyboard("{Escape}");
+
+  expect(onOpenChange).not.toHaveBeenCalled();
   expect(onPick).not.toHaveBeenCalled();
 });
 

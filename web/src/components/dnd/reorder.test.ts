@@ -24,7 +24,7 @@ test("keyGuardStopsKeysButLetsEscapeReachDndKit", () => {
   const seen: string[] = [];
   const onDocument = (event: KeyboardEvent) => seen.push(`${event.key}:${event.defaultPrevented}`);
   document.addEventListener("keydown", onDocument);
-  document.addEventListener("keydown", blockKeysWhileDragging, true);
+  window.addEventListener("keydown", blockKeysWhileDragging, true);
   try {
     for (const key of ["Escape", "j"]) {
       document.body.dispatchEvent(
@@ -32,7 +32,7 @@ test("keyGuardStopsKeysButLetsEscapeReachDndKit", () => {
       );
     }
   } finally {
-    document.removeEventListener("keydown", blockKeysWhileDragging, true);
+    window.removeEventListener("keydown", blockKeysWhileDragging, true);
     document.removeEventListener("keydown", onDocument);
   }
   // dnd-kit listens on the document in the bubble phase: Escape must still

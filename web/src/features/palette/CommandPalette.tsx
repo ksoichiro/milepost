@@ -120,7 +120,8 @@ function PaletteBody({ onNewProject }: { onNewProject(): void }) {
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.nativeEvent.isComposing) return;
+    // A key the drag guard already handled is not handled again.
+    if (event.nativeEvent.isComposing || event.defaultPrevented) return;
     const mod = event.metaKey || event.ctrlKey;
     const pressed = event.key;
     if (pressed === "ArrowDown" || pressed === "ArrowUp") {

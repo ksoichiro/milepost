@@ -221,6 +221,8 @@ function NameEditor({
       onChange={(changed) => setDraft(changed.target.value)}
       onBlur={onDone}
       onKeyDown={(pressed) => {
+        // A key the drag guard already handled is not handled again.
+        if (pressed.defaultPrevented) return;
         if (pressed.key === "Enter" || pressed.key === "Escape") onDone();
       }}
     />
