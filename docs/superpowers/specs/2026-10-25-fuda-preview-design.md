@@ -206,8 +206,14 @@ A separate program, `cmd/fuda-preview`, not part of the `fuda` binary.
   check, no extra app logic for this case.)
 - `/` lists the registered previews with their worktree, commit, state,
   and a link. This page is the fallback when a chat link is lost.
-- Every minute it removes previews whose worktree directory no longer
-  exists: stop the process if alive, then delete the directory.
+- Every minute it removes previews whose worktree no longer exists: stop
+  the process if alive, then delete the directory. A worktree counts as
+  gone once its `.git` is gone, not only its directory, because a tool
+  may write into the old path after the worktree is removed (a
+  session-end hook logging under its cwd) and leave a bare directory
+  behind. `start` uses the same test when another worktree holds the
+  name. (Found when a Paseo archive left such a directory and the
+  preview stayed.)
 - Runs under launchd like production. The repository ships
   `deploy/launchd/com.ksoichiro.fuda-preview.plist` and the
   `tailscale serve --https=8443` line in `deploy/README.md`.
@@ -241,7 +247,9 @@ the state directory is needed then.
 
 AGENTS.md documents: run `make preview` in the worktree when the owner
 should try the change, and paste the printed URL into the chat. Rerun it
-after further changes. No need to stop it afterwards.
+after further changes. No need to stop it afterwards: archiving the
+workspace in Paseo removes the worktree, and the proxy then removes the
+preview within a minute (4.6).
 
 ## 5. Verification
 

@@ -80,7 +80,7 @@ func Start(ctx context.Context, o StartOptions) (Entry, error) {
 		// A name is held by the worktree that created it, unless that
 		// worktree is gone (deleted and recreated under the same name).
 		if prev.Worktree != o.Worktree {
-			if fi, serr := os.Stat(prev.Worktree); serr == nil && fi.IsDir() {
+			if !worktreeGone(prev.Worktree) {
 				return Entry{}, fmt.Errorf("preview name %q is held by worktree %s, stop it there or remove it first", name, prev.Worktree)
 			}
 		}
