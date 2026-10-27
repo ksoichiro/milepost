@@ -56,12 +56,16 @@ const GROUP = "group:";
 
 type Over = { overId: string; side: Side } | null;
 
-// useDraggable and useDroppable only work under a DndContext, so a coarse
-// pointer renders TaskRow directly and never reaches this wrapper.
+// A fine pointer drags the whole row. A coarse one scrolls with that gesture,
+// so the row stays the drop target and a grip becomes the drag source.
 function DraggableTaskRow({
   droppable,
+  fine,
   ...rest
-}: Omit<ComponentProps<typeof TaskRow>, "dragHandle" | "dragging"> & { droppable: boolean }) {
+}: Omit<ComponentProps<typeof TaskRow>, "dragHandle" | "dragging"> & {
+  droppable: boolean;
+  fine: boolean;
+}) {
   const id = ROW + rest.task.id;
   const drag = useDraggable({ id });
   const drop = useDroppable({ id, disabled: !droppable });
@@ -79,10 +83,11 @@ function DraggableTaskRow({
   return (
     <TaskRow
       {...rest}
-      dragHandle={{
-        ref,
-        listeners: drag.listeners,
-      }}
+      dragHandle={
+        fine
+          ? { ref, listeners: drag.listeners }
+          : { ref: setDropRef, listeners: drag.listeners, gripRef: setDragRef }
+      }
       dragging={drag.isDragging}
     />
   );
@@ -198,15 +203,11 @@ export function TaskList({
     >
       {groups.map((group) => (
         <div key={group.key} role="group" aria-label={group.label} className={styles.group}>
-          {fine ? (
-            <DroppableGroupHeader
-              group={group}
-              onAdd={onAdd}
-              over={over?.overId === GROUP + group.key && group !== activeGroup}
-            />
-          ) : (
-            <GroupHeader group={group} onAdd={onAdd} />
-          )}
+          <DroppableGroupHeader
+            group={group}
+            onAdd={onAdd}
+            over={over?.overId === GROUP + group.key && group !== activeGroup}
+          />
           {creatingIn === group.key && (
             <NewTaskRow
               group={group}
@@ -227,11 +228,11 @@ export function TaskList({
               onPick,
               onRename,
             };
-            if (!fine) return <TaskRow key={task.id} {...rowProps} />;
             return (
               <DraggableTaskRow
                 key={task.id}
                 {...rowProps}
+                fine={fine}
                 // Finished tasks sort below open ones, so a drop across that
                 // boundary has no position and is refused up front.
                 droppable={activeTask === undefined || isFinished(activeTask) === isFinished(task)}
@@ -244,8 +245,6 @@ export function TaskList({
       {tasks.length === 0 && creatingIn === null && <p className={styles.empty}>No tasks match.</p>}
     </div>
   );
-
-  if (!fine) return list;
 
   function trackOver(event: DragOverEvent) {
     const next: Over = event.over

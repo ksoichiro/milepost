@@ -236,6 +236,22 @@ button.chip:focus-visible {
   min-height: 28px;
 }
 
+.grip {
+  display: inline-flex;
+  flex: none;
+  order: -1;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
+  color: var(--fg-muted);
+  /* The row scrolls under a finger; only the grip takes the drag. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
 .row[data-dragging] {
   opacity: 0.4;
 }

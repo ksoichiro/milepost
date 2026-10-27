@@ -1,3 +1,4 @@
+import { GripVertical } from "lucide-react";
 import type { KeyboardEvent, ReactNode } from "react";
 import type { StatusCategory, Task } from "../../api/types";
 import type { Side } from "../../components/dnd/side";
@@ -37,8 +38,11 @@ export type RowEdit = PopoverField | "title";
 // What dnd-kit hands out for a draggable element. The row only spreads it, so
 // it stays unaware of the library.
 export type DragHandle = {
+  // Drop target, and also the drag source when gripRef is absent.
   ref: (el: HTMLElement | null) => void;
   listeners: Record<string, unknown> | undefined;
+  // Present on a coarse pointer: the grip is the drag source.
+  gripRef?: (el: HTMLElement | null) => void;
 };
 
 type Props = {
@@ -116,13 +120,16 @@ export function TaskRow({
     );
   }
 
+  const listeners = editing === null ? dragHandle?.listeners : undefined;
+  const gripRef = dragHandle?.gripRef;
+
   return (
     <div
       // Pointer-only drag: dnd-kit's attributes (role=button, aria-pressed,
       // keyboard instructions) would break the listbox option semantics, so
       // only the listeners are spread. While the title is edited they are
       // left off so selecting text in the input does not start a drag.
-      {...(editing === null ? dragHandle?.listeners : undefined)}
+      {...(gripRef ? undefined : listeners)}
       ref={dragHandle?.ref}
       role="option"
       aria-selected={selected}
@@ -138,6 +145,24 @@ export function TaskRow({
       onKeyDown={onKeyDown}
     >
       <span className={styles.id}>{task.display_id}</span>
+      {gripRef && (
+        // After the ID in the markup so the ID stays the row's first child;
+        // CSS puts the grip first. A tap on it must not reach the row, which
+        // opens the detail on a phone.
+        <span
+          ref={gripRef}
+          className={styles.grip}
+          aria-hidden="true"
+          {...listeners}
+          data-drag-handle="true"
+          onClick={(event) => event.stopPropagation()}
+          onDoubleClick={(event) => event.stopPropagation()}
+          // A long press would open the browser's menu.
+          onContextMenu={(event) => event.preventDefault()}
+        >
+          <GripVertical size={16} aria-hidden="true" />
+        </span>
+      )}
       <RichnessBar body={task.body} />
       {chip(
         "status",

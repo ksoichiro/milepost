@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { act } from "@testing-library/react";
 import { expect, test } from "vitest";
@@ -48,16 +48,107 @@ test("finePointerMarksRowsDraggable", async () => {
   for (const candidate of rows) expect(candidate).toHaveAttribute("data-draggable", "true");
 });
 
-test("coarsePointerDisablesDrag", async () => {
+// The grip that drags a task on a touch screen.
+function grip(displayId: string): HTMLElement {
+  const found = row(displayId).querySelector<HTMLElement>('[data-drag-handle="true"]');
+  if (!found) throw new Error(`no grip in ${displayId}`);
+  return found;
+}
+
+test("coarsePointerPutsListenersOnTheGrip", async () => {
+  mockDndKit();
+  mockViewport(390);
+  renderApp("/p/MOD");
+  await waitForRows();
+
+  for (const candidate of screen.getAllByRole("option")) {
+    expect(candidate).not.toHaveAttribute("data-drag-listeners");
+    const handle = candidate.querySelector('[data-drag-handle="true"]');
+    expect(handle).toHaveAttribute("data-drag-listeners", "true");
+    expect(handle).toHaveAttribute("aria-hidden", "true");
+  }
+});
+
+test("coarsePointerGripDropPostsMove", async () => {
+  const dnd = mockDndKit();
+  mockViewport(390);
+  const changelog = tasks.find((task) => task.display_id === "MOD-3");
+  if (changelog) changelog.priority = "P2";
+  renderApp("/p/MOD");
+  await waitForRows();
+
+  act(() => dnd.end(`row:${idOf("MOD-3")}`, `row:${idOf("MOD-2")}`, before));
+
+  await waitFor(() =>
+    expect(writes).toEqual([{ method: "POST", id: "MOD-3", body: { before: "MOD-2" } }]),
+  );
+});
+
+test("coarsePointerCrossGroupDropPatches", async () => {
   const dnd = mockDndKit();
   mockViewport(390);
   renderApp("/p/MOD");
   await waitForRows();
 
-  expect(document.querySelector("[data-draggable]")).toBeNull();
-  // No DndContext is mounted, so a drop event has nobody to reach.
-  dnd.end(`row:${idOf("MOD-2")}`, `row:${idOf("MOD-1")}`, before);
-  expect(writes).toEqual([]);
+  act(() => dnd.end(`row:${idOf("MOD-2")}`, `row:${idOf("MOD-1")}`, before));
+
+  await waitFor(() =>
+    expect(writes).toEqual([
+      { method: "PATCH", id: "MOD-2", body: { priority: "P0", before: "MOD-1" } },
+    ]),
+  );
+});
+
+test("gripClickDoesNotSelectOrOpen", async () => {
+  mockDndKit();
+  mockViewport(390);
+  const user = userEvent.setup();
+  const { router } = renderApp("/p/MOD");
+  await waitForRows();
+
+  await user.click(grip("MOD-1"));
+
+  expect(router.state.location.pathname).toBe("/p/MOD");
+  expect(row("MOD-1")).toHaveAttribute("aria-selected", "false");
+});
+
+test("gripSuppressesContextMenu", async () => {
+  mockDndKit();
+  mockViewport(390);
+  renderApp("/p/MOD");
+  await waitForRows();
+
+  expect(fireEvent.contextMenu(grip("MOD-1"))).toBe(false);
+});
+
+test("gripInChipEditHasNoListeners", async () => {
+  mockDndKit();
+  mockViewport(390);
+  const user = userEvent.setup();
+  renderApp("/p/MOD");
+  await waitForRows();
+
+  // A phone opens a chip's picker by tapping it; a title edit needs a double
+  // tap, which the row's tap to open the detail gets first.
+  await user.click(within(row("MOD-2")).getByRole("button", { name: /^Priority/ }));
+
+  // The picker opens as a modal sheet, which hides the rows from role queries.
+  const gripOf = (displayId: string) =>
+    document.querySelector(`[data-task-id="${idOf(displayId)}"] [data-drag-handle="true"]`);
+  await waitFor(() => expect(gripOf("MOD-2")).not.toHaveAttribute("data-drag-listeners"));
+  expect(gripOf("MOD-1")).toHaveAttribute("data-drag-listeners", "true");
+});
+
+test("finePointerRendersNoGrip", async () => {
+  mockDndKit();
+  mockViewport(1280);
+  renderApp("/p/MOD");
+  await waitForRows();
+
+  for (const candidate of screen.getAllByRole("option")) {
+    expect(candidate.querySelector("[data-drag-handle]")).toBeNull();
+    expect(candidate).toHaveAttribute("data-drag-listeners", "true");
+  }
 });
 
 test("dragStartSelectsTheRow", async () => {
