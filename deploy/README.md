@@ -95,7 +95,8 @@ devices at it with
 data, so you can try a branch next to production. A preview keeps its data
 across `make preview` runs. Use `make preview PREVIEW_FLAGS=--reset` to wipe it
 and seed it again. One proxy routes `/<name>/` to the right server and
-removes previews whose worktree was deleted.
+removes previews whose worktree was deleted, including one whose directory
+was left behind without `.git`.
 
 Install the binary and load the proxy plist:
 
