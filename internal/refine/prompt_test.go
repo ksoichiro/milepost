@@ -3,6 +3,9 @@ package refine
 import (
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/ksoichiro/fuda/internal/model"
 )
 
 func testInput() Input {
@@ -61,5 +64,71 @@ func TestPromptRendersTemplateSyntaxVerbatim(t *testing.T) {
 	}
 	if !strings.Contains(got, "use {{ .Title }} and {{end}} here") {
 		t.Errorf("body not rendered verbatim:\n%s", got)
+	}
+}
+
+func TestPromptIncludesCommentsOldestFirst(t *testing.T) {
+	in := testInput()
+	at := time.Date(2026, 10, 26, 16, 38, 0, 0, time.UTC)
+	in.Comments = []model.RefineComment{
+		{Actor: "owner", CreatedAt: at, Body: "use a cache instead"},
+		{Actor: "agent", CreatedAt: at.Add(time.Hour), Body: "no, drop the cache"},
+	}
+	got, err := Prompt(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := strings.Index(got, "<task_text>\nuse a cache instead\n</task_text>")
+	second := strings.Index(got, "<task_text>\nno, drop the cache\n</task_text>")
+	if first < 0 || second < first {
+		t.Fatalf("comments missing or out of order:\n%s", got)
+	}
+	for _, want := range []string{"owner, 2026-10-26T16:38:00Z", "agent, 2026-10-26T17:38:00Z", "follow the latest comment"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("prompt missing %q:\n%s", want, got)
+		}
+	}
+}
+
+func TestPromptWithoutComments(t *testing.T) {
+	got, err := Prompt(testInput())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, "Comments: none") {
+		t.Errorf("prompt does not say there are no comments:\n%s", got)
+	}
+}
+
+func TestPromptKeepsNewestCommentsWithinBudget(t *testing.T) {
+	in := testInput()
+	// Two of these fit the budget, three do not.
+	big := strings.Repeat("x", maxCommentBytes/2-100)
+	in.Comments = []model.RefineComment{
+		{Actor: "a", Body: "c-one " + big},
+		{Actor: "a", Body: "c-two " + big},
+		{Actor: "a", Body: "c-three " + big},
+	}
+	got, err := Prompt(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(got, "c-one ") || !strings.Contains(got, "c-two ") || !strings.Contains(got, "c-three ") {
+		t.Errorf("wrong comments kept")
+	}
+	if !strings.Contains(got, "1 older comment(s) left out") {
+		t.Errorf("prompt does not report the omitted comment")
+	}
+}
+
+func TestPromptTruncatesSingleHugeComment(t *testing.T) {
+	in := testInput()
+	in.Comments = []model.RefineComment{{Actor: "a", Body: "huge " + strings.Repeat("y", 2*maxCommentBytes)}}
+	got, err := Prompt(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, "huge ") || len(got) > 2*maxCommentBytes {
+		t.Errorf("huge comment not kept truncated (len %d)", len(got))
 	}
 }
