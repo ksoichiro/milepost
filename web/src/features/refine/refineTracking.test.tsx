@@ -4,16 +4,18 @@ import { afterEach, expect, test, vi } from "vitest";
 import { queryKeys } from "../../api/queries";
 import type { components } from "../../api/schema";
 import { toast, ToastHost } from "../../components/Toast";
+import { setPreferences } from "../../lib/preferences";
 import { tasks } from "../../test/handlers";
+import { FakeNotification, stubNotifications } from "../../test/notifications";
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
 import { refinement } from "./fixtures";
-import { trackStarted, useRefineCompletionToasts } from "./refineTracking";
+import { trackStarted, useRefineCompletionAlerts } from "./refineTracking";
 
 type Schemas = components["schemas"];
 
 function Harness() {
-  useRefineCompletionToasts();
+  useRefineCompletionAlerts();
   return <ToastHost />;
 }
 
@@ -54,13 +56,15 @@ function serve(list: () => Schemas["RunningRefinement"][], newest: Schemas["Refi
 
 afterEach(() => {
   toast.dismiss(0);
+  vi.unstubAllGlobals();
 });
 
 async function finishRun(displayID: string, tracked: boolean, newest: Schemas["Refinement"]) {
   let current = [runningEntry(displayID)];
   serve(() => current, newest);
   if (tracked) trackStarted(displayID);
-  const { queryClient } = renderWithProviders(<Harness />, { route: "/p/MOD" });
+  const rendered = renderWithProviders(<Harness />, { route: "/p/MOD" });
+  const { queryClient } = rendered;
   await waitFor(() =>
     expect(
       queryClient.getQueryData<Schemas["RefineStatus"]>(queryKeys.refineStatus)?.running,
@@ -68,7 +72,8 @@ async function finishRun(displayID: string, tracked: boolean, newest: Schemas["R
   );
   current = [];
   await queryClient.invalidateQueries({ queryKey: queryKeys.refineStatus });
-  return queryClient;
+  // Rendered with a route, so the router is always there.
+  return { queryClient, router: "router" in rendered ? rendered.router : undefined };
 }
 
 test("completionToastForTrackedOnly", async () => {
@@ -100,7 +105,7 @@ test("completionToastStaysUntilDismissed", async () => {
 });
 
 test("noToastForUntrackedRun", async () => {
-  const queryClient = await finishRun("MOD-3", false, refinement({ state: "succeeded" }));
+  const { queryClient } = await finishRun("MOD-3", false, refinement({ state: "succeeded" }));
 
   await waitFor(() =>
     expect(
@@ -109,4 +114,57 @@ test("noToastForUntrackedRun", async () => {
   );
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(screen.queryByText(/MOD-3/)).toBeNull();
+});
+
+test("notifiesAnyRunWhenEnabled", async () => {
+  stubNotifications("granted");
+  setPreferences({ refineNotifications: true });
+  await finishRun("MOD-4", false, refinement({ state: "succeeded" }));
+
+  await waitFor(() => expect(FakeNotification.shown).toHaveLength(1));
+  const shown = FakeNotification.shown[0];
+  expect(shown?.title).toBe("MOD-4 refined");
+  expect(shown?.options).toMatchObject({ body: "Something", tag: "01REF1" });
+  // Notifications go to every finished run, the toast only to this tab's own.
+  expect(screen.queryByText("MOD-4 refined")).toBeNull();
+});
+
+test("notificationReportsFailureAlongsideToast", async () => {
+  stubNotifications("granted");
+  setPreferences({ refineNotifications: true });
+  await finishRun("MOD-5", true, refinement({ state: "failed" }));
+
+  expect(await screen.findByText("MOD-5 refine failed")).toBeInTheDocument();
+  await waitFor(() => expect(FakeNotification.shown).toHaveLength(1));
+  expect(FakeNotification.shown[0]?.title).toBe("MOD-5 refine failed");
+});
+
+test("notificationClickOpensTask", async () => {
+  stubNotifications("granted");
+  setPreferences({ refineNotifications: true });
+  const { router } = await finishRun("MOD-6", false, refinement({ state: "succeeded" }));
+
+  await waitFor(() => expect(FakeNotification.shown).toHaveLength(1));
+  const shown = FakeNotification.shown[0];
+  shown?.onclick?.();
+
+  await waitFor(() => expect(router?.state.location.pathname).toBe("/p/MOD/tasks/MOD-6"));
+  expect(shown?.closed).toBe(true);
+});
+
+test("noNotificationWhenDisabled", async () => {
+  stubNotifications("granted");
+  await finishRun("MOD-7", true, refinement({ state: "succeeded" }));
+
+  expect(await screen.findByText("MOD-7 refined")).toBeInTheDocument();
+  expect(FakeNotification.shown).toHaveLength(0);
+});
+
+test("noNotificationWithoutPermission", async () => {
+  stubNotifications("denied");
+  setPreferences({ refineNotifications: true });
+  await finishRun("MOD-8", true, refinement({ state: "succeeded" }));
+
+  expect(await screen.findByText("MOD-8 refined")).toBeInTheDocument();
+  expect(FakeNotification.shown).toHaveLength(0);
 });

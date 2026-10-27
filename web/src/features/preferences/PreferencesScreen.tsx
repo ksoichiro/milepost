@@ -1,5 +1,11 @@
+import { useState } from "react";
 import { appUrl } from "../../lib/base";
 import { renderLaunchText } from "../../lib/launchText";
+import {
+  notificationSupport,
+  requestNotificationPermission,
+  type NotificationSupport,
+} from "../../lib/notifications";
 import { setPreferences, usePreferences, type Theme } from "../../lib/preferences";
 import styles from "./PreferencesScreen.module.css";
 
@@ -11,8 +17,27 @@ const themes: { value: Theme; label: string }[] = [
 
 const sample = { display_id: "MOD-42", title: "Example task" };
 
+const notificationHints: Record<NotificationSupport, string> = {
+  default: "The browser asks for permission when you turn this on.",
+  granted: "Shown for every refine that finishes while fuda is open in a tab.",
+  denied: "Notifications are blocked for this site. Allow them in the browser to turn this on.",
+  unsupported: "Notifications are not available here. They need HTTPS or localhost.",
+};
+
 export function PreferencesScreen() {
   const preferences = usePreferences();
+  const [support, setSupport] = useState(notificationSupport);
+  const notificationsOn = preferences.refineNotifications && support === "granted";
+
+  async function toggleNotifications(on: boolean) {
+    if (!on) {
+      setPreferences({ refineNotifications: false });
+      return;
+    }
+    const answer = await requestNotificationPermission();
+    setSupport(answer);
+    setPreferences({ refineNotifications: answer === "granted" });
+  }
 
   return (
     <div className={styles.screen}>
@@ -60,6 +85,18 @@ export function PreferencesScreen() {
           </label>
         ))}
       </fieldset>
+      <div className={styles.field}>
+        <label className={styles.radio}>
+          <input
+            type="checkbox"
+            checked={notificationsOn}
+            disabled={support === "denied" || support === "unsupported"}
+            onChange={(changed) => void toggleNotifications(changed.target.checked)}
+          />
+          Notify when a refine finishes
+        </label>
+        <span className={styles.hint}>{notificationHints[support]}</span>
+      </div>
       {preferences.token !== null && (
         <div>
           <button

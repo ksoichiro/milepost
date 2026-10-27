@@ -229,6 +229,17 @@ func startListeningChild(t *testing.T, name string) (pid, port int) {
 	return e.PID, port
 }
 
+// worktreeDir makes a directory that looks like a git worktree root, which is
+// what the sweeper and Start treat as a live worktree.
+func worktreeDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".git"), []byte("gitdir: /elsewhere\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
 func TestSweepSparesProcessWithoutListener(t *testing.T) {
 	reg := Registry{Root: t.TempDir()}
 	gone := t.TempDir() + "/gone"
@@ -259,7 +270,7 @@ func TestSweepRemovesDeletedWorktree(t *testing.T) {
 	if err := reg.Save(Entry{Name: "gone", Worktree: gone, Port: port, PID: pid}); err != nil {
 		t.Fatal(err)
 	}
-	if err := reg.Save(Entry{Name: "kept", Worktree: t.TempDir(), Port: 1, PID: os.Getpid()}); err != nil {
+	if err := reg.Save(Entry{Name: "kept", Worktree: worktreeDir(t), Port: 1, PID: os.Getpid()}); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Remove(gone); err != nil {
@@ -278,6 +289,26 @@ func TestSweepRemovesDeletedWorktree(t *testing.T) {
 	}
 	if _, err := reg.Load("kept"); err != nil {
 		t.Fatalf("kept entry lost: %v", err)
+	}
+}
+
+// Removing a worktree can leave its directory behind when a tool writes into
+// it afterwards (a session-end hook logging under the old cwd, say). Without
+// .git it is no longer a worktree, so its preview goes.
+func TestSweepRemovesWorktreeLeftoverDirectory(t *testing.T) {
+	reg := Registry{Root: t.TempDir()}
+	left := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(left, ".remember", "logs"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.Save(Entry{Name: "left", Worktree: left, Port: 1, PID: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if removed := (&Proxy{Registry: reg}).Sweep(); len(removed) != 1 || removed[0] != "left" {
+		t.Fatalf("removed = %v", removed)
+	}
+	if _, err := os.Stat(reg.Dir("left")); !os.IsNotExist(err) {
+		t.Fatalf("registry dir still there: %v", err)
 	}
 }
 
@@ -305,7 +336,7 @@ func TestSweepSparesForeignListener(t *testing.T) {
 func TestSweepIgnoresEntryWithMismatchedName(t *testing.T) {
 	root := t.TempDir()
 	reg := Registry{Root: filepath.Join(root, "reg")}
-	if err := reg.Save(Entry{Name: "ok", Worktree: t.TempDir(), Port: 1, PID: 1}); err != nil {
+	if err := reg.Save(Entry{Name: "ok", Worktree: worktreeDir(t), Port: 1, PID: 1}); err != nil {
 		t.Fatal(err)
 	}
 	outside := filepath.Join(root, "x")

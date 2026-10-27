@@ -110,7 +110,8 @@ FUDA_DATA_DIR=$(mktemp -d) ./bin/fuda server run   # throwaway database
   and paste the printed URL into the chat twice: as a Markdown link and in
   a code block. Some chat clients (Paseo) cut a bare URL at the `:8443`
   port, which leaves it unclickable. Rerun it after further changes,
-  there is no need to stop it. Run it like the other make targets (outside
+  there is no need to stop it: archiving the Paseo workspace removes the
+  worktree, and the proxy removes its preview within a minute. Run it like the other make targets (outside
   the sandbox in Claude Code) so the server outlives the session and can
   write `~/.local/share/fuda-preview`. See `deploy/README.md` ("Previews").
 - Do not start the next plan task, commit, or push without being asked,
