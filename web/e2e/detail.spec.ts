@@ -51,3 +51,29 @@ test("detail: the header stays in view while the detail scrolls", async ({ page 
 
   await expectHeaderPinned(page, 0);
 });
+
+test("detail: opening and closing a task leaves the list where it was scrolled", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 480 });
+  await openProject(page);
+  const list = page.getByRole("region", { name: "Task list" });
+  const listScroll = () => list.evaluate((el) => el.scrollTop);
+
+  await list.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  await expect.poll(listScroll).toBeGreaterThan(100);
+  const before = await listScroll();
+
+  await rows(page).last().click();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/tasks\//);
+  await expect(page.getByRole("textbox", { name: "Task title" })).toBeVisible();
+  expect(await listScroll()).toBe(before);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
+  await page.keyboard.press("Escape");
+  await expect(page).not.toHaveURL(/\/tasks\//);
+  expect(await listScroll()).toBe(before);
+});

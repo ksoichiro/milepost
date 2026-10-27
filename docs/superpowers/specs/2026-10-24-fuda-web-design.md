@@ -108,6 +108,11 @@ On wide screens (at and above 1024px) the app is a three-pane layout:
    selected task. Hidden when no task is selected; the list takes the
    width.
 
+On the task list screen the list and the detail pane each scroll on
+their own, filling the window height, so opening, switching or closing a
+task never moves the list. Switching tasks starts the detail pane at its
+top.
+
 Between 768px and 1024px the left rail collapses to icons with a
 tooltip. Below 768px (phones) the app is a single column: a top bar with
 a project menu and search icon, the list, and a floating "+" button. The
@@ -343,6 +348,10 @@ phone-specific editing ergonomics beyond "it works."
 Tablet (768–1023px): the icon rail stays; an open task replaces the list
 area and its close control returns to the list. The side-by-side pane
 needs the 1024px breakpoint.
+
+Below 1024px the page itself scrolls. The detail page opens at its top,
+and closing it (back, close or Escape) returns the list to where it was
+scrolled before the task was opened.
 
 ### 4.10 Speed and reliability
 
