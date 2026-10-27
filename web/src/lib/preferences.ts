@@ -8,6 +8,9 @@ export type Preferences = {
   launchTemplate: string;
   theme: Theme;
   token: string | null;
+  // Raise a browser notification when a refine finishes. Only meaningful
+  // once the browser has granted permission (see lib/notifications).
+  refineNotifications: boolean;
   // Last choices in the Start in Paseo dialog; null means Paseo's default.
   paseoProvider: string | null;
   paseoModel: string | null;
@@ -22,6 +25,7 @@ const defaults: Preferences = {
   launchTemplate: "{id} をやって",
   theme: "system",
   token: null,
+  refineNotifications: false,
   paseoProvider: null,
   paseoModel: null,
   paseoThinking: null,
@@ -55,6 +59,10 @@ function parse(raw: string | null): Preferences {
         ? (fields.theme as Theme)
         : defaults.theme,
     token: optionalString(fields.token),
+    refineNotifications:
+      typeof fields.refineNotifications === "boolean"
+        ? fields.refineNotifications
+        : defaults.refineNotifications,
     paseoProvider: optionalString(fields.paseoProvider),
     paseoModel: optionalString(fields.paseoModel),
     paseoThinking: optionalString(fields.paseoThinking),

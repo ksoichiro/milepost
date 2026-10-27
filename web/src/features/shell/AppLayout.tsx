@@ -12,7 +12,7 @@ import { applyTheme } from "../../lib/theme";
 import { ShortcutProvider, useShortcuts } from "../../lib/useShortcuts";
 import { CommandPalette } from "../palette/CommandPalette";
 import { RefineIndicator } from "../refine/RefineIndicator";
-import { useRefineCompletionToasts } from "../refine/refineTracking";
+import { useRefineCompletionAlerts } from "../refine/refineTracking";
 import { closePalette, openPalette, usePaletteOpen } from "../palette/paletteState";
 import styles from "./AppLayout.module.css";
 import { ProjectMenu } from "./ProjectMenu";
@@ -37,7 +37,7 @@ function GlobalShortcuts() {
 export function AppLayout() {
   const { theme } = usePreferences();
   const { prefix } = useParams({ strict: false });
-  useRefineCompletionToasts();
+  useRefineCompletionAlerts();
 
   useEffect(() => {
     applyTheme(theme);
