@@ -69,3 +69,41 @@
 .button:focus-visible {
   outline: 2px solid var(--accent);
 }
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.subheading {
+  margin: 0;
+  font-size: 15px;
+}
+
+.error {
+  color: var(--danger);
+  font-size: 12px;
+}
+
+.saveButton {
+  padding: 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-raised);
+  color: var(--fg);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.saveButton:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.saveButton:focus-visible {
+  outline: 2px solid var(--accent);
+}

@@ -82,6 +82,7 @@ test("refineButtonDisabledWhenUnavailable", async () => {
         available: false,
         reason: "claude not found at /x.",
         default_language: "Japanese",
+        model: null,
         running: [],
       } satisfies Schemas["RefineStatus"]),
     ),

@@ -2,6 +2,7 @@ import { appUrl } from "../../lib/base";
 import { renderLaunchText } from "../../lib/launchText";
 import { setPreferences, usePreferences, type Theme } from "../../lib/preferences";
 import styles from "./PreferencesScreen.module.css";
+import { ServerSection } from "./ServerSection";
 
 const themes: { value: Theme; label: string }[] = [
   { value: "system", label: "System" },
@@ -71,6 +72,7 @@ export function PreferencesScreen() {
           </button>
         </div>
       )}
+      <ServerSection />
     </div>
   );
 }

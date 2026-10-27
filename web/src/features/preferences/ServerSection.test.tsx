@@ -1,0 +1,156 @@
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw";
+import { afterEach, expect, test, vi } from "vitest";
+import type { components } from "../../api/schema";
+import { toast } from "../../components/Toast";
+import { renderWithProviders } from "../../test/render";
+import { server } from "../../test/server";
+import { ServerSection } from "./ServerSection";
+
+type Schemas = components["schemas"];
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+function settings(model: string | null, modelDefault: string | null) {
+  server.use(
+    http.get("*/api/v1/settings", () =>
+      HttpResponse.json({
+        refine_model: model,
+        refine_model_default: modelDefault,
+      } satisfies Schemas["Settings"]),
+    ),
+  );
+}
+
+test("showsTheStoredValue", async () => {
+  settings("opus", "sonnet");
+  renderWithProviders(<ServerSection />);
+
+  await waitFor(() => expect(screen.getByLabelText("Refine model")).toHaveValue("opus"));
+});
+
+test("placeholderNamesTheDefault", async () => {
+  settings(null, "sonnet");
+  renderWithProviders(<ServerSection />);
+
+  expect(await screen.findByPlaceholderText("sonnet (default)")).toBeInTheDocument();
+});
+
+test("placeholderFallsBackToClaudeCodeDefault", async () => {
+  settings(null, null);
+  renderWithProviders(<ServerSection />);
+
+  expect(await screen.findByPlaceholderText("Claude Code default")).toBeInTheDocument();
+});
+
+test("saveSendsTheModelAndShowsItAfterwards", async () => {
+  const user = userEvent.setup();
+  let stored: string | null = null;
+  let bodies: unknown[] = [];
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  server.use(
+    http.get("*/api/v1/settings", () =>
+      HttpResponse.json({ refine_model: stored, refine_model_default: null }),
+    ),
+    http.patch("*/api/v1/settings", async ({ request }) => {
+      const body = (await request.json()) as { refine_model: string };
+      bodies = [...bodies, body];
+      await gate;
+      stored = body.refine_model;
+      return HttpResponse.json({ refine_model: stored, refine_model_default: null });
+    }),
+  );
+  renderWithProviders(<ServerSection />);
+
+  await user.type(await screen.findByLabelText("Refine model"), "opus");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+
+  const busy = await screen.findByRole("button", { name: "Checking…" });
+  expect(busy).toBeDisabled();
+  expect(bodies).toEqual([{ refine_model: "opus" }]);
+
+  release();
+  expect(await screen.findByRole("button", { name: "Save" })).toBeEnabled();
+  expect(screen.getByLabelText("Refine model")).toHaveValue("opus");
+});
+
+test("rejectedModelShowsTheMessageKeepsTheInputAndRaisesNoToast", async () => {
+  const user = userEvent.setup();
+  const detail =
+    'Claude cannot use model "x". Check the name, or try an alias such as sonnet or opus.';
+  const raise = vi.spyOn(toast, "error");
+  server.use(
+    http.patch("*/api/v1/settings", () =>
+      HttpResponse.json({ title: "Unprocessable Entity", status: 422, detail }, { status: 422 }),
+    ),
+  );
+  renderWithProviders(<ServerSection />);
+
+  await user.type(await screen.findByLabelText("Refine model"), "x");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+
+  expect(await screen.findByText(detail)).toBeInTheDocument();
+  expect(screen.getByLabelText("Refine model")).toHaveValue("x");
+  expect(raise).not.toHaveBeenCalled();
+});
+
+test("clearingAndSavingSendsAnEmptyModel", async () => {
+  const user = userEvent.setup();
+  settings("opus", null);
+  const bodies: unknown[] = [];
+  server.use(
+    http.patch("*/api/v1/settings", async ({ request }) => {
+      bodies.push(await request.json());
+      return HttpResponse.json({ refine_model: null, refine_model_default: null });
+    }),
+  );
+  renderWithProviders(<ServerSection />);
+
+  const input = await screen.findByLabelText("Refine model");
+  await waitFor(() => expect(input).toHaveValue("opus"));
+  await user.clear(input);
+  await user.click(screen.getByRole("button", { name: "Save" }));
+
+  await waitFor(() => expect(bodies).toEqual([{ refine_model: "" }]));
+});
+
+test("enterSubmitsLikeSave", async () => {
+  const user = userEvent.setup();
+  const bodies: unknown[] = [];
+  server.use(
+    http.patch("*/api/v1/settings", async ({ request }) => {
+      bodies.push(await request.json());
+      return HttpResponse.json({ refine_model: "opus", refine_model_default: null });
+    }),
+  );
+  renderWithProviders(<ServerSection />);
+
+  await user.type(await screen.findByLabelText("Refine model"), "opus{Enter}");
+
+  await waitFor(() => expect(bodies).toEqual([{ refine_model: "opus" }]));
+});
+
+test("unavailableRefineDisablesTheFormAndShowsTheReason", async () => {
+  server.use(
+    http.get("*/api/v1/refine/status", () =>
+      HttpResponse.json({
+        available: false,
+        reason: "claude not found at /x.",
+        default_language: "Japanese",
+        model: null,
+        running: [],
+      } satisfies Schemas["RefineStatus"]),
+    ),
+  );
+  renderWithProviders(<ServerSection />);
+
+  expect(await screen.findByText("claude not found at /x.")).toBeInTheDocument();
+  expect(screen.getByLabelText("Refine model")).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+});
