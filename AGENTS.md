@@ -43,6 +43,10 @@ the per-worktree previews are merged too. Refine's spec is
 project's repository) is merged into `main`. Its spec is
 `docs/superpowers/specs/2026-10-25-fuda-paseo-launch-design.md` and its plan
 is `docs/superpowers/plans/2026-10-25-fuda-paseo-launch.md`.
+Drag and drop on touch screens (a grip on task rows, the existing grips of
+the other lists) is merged too. Its spec is
+`docs/superpowers/specs/2026-10-27-fuda-touch-reorder-design.md` and its
+plan is `docs/superpowers/plans/2026-10-27-fuda-touch-reorder.md`.
 
 ## Stack
 

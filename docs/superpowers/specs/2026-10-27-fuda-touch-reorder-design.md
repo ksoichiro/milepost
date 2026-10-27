@@ -1,6 +1,6 @@
 # fuda touch reorder: drag and drop on phones and tablets
 
-Date: 2026-10-27. Status: approved, not implemented.
+Date: 2026-10-27. Status: implemented.
 
 Extends [the polish design](2026-10-25-fuda-polish-design.md), whose
 section 2 listed drag and drop on touch devices as a non-goal and whose

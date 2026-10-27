@@ -47,7 +47,7 @@
 - Consumes: `mockDndKit()` from `web/src/test/dnd.ts`, `mockViewport(width)` from `web/src/test/viewport.ts` (390 means coarse).
 - Produces: `handleProps` from `useReorderRow` now also carries `onContextMenu(event)` that calls `event.preventDefault()`. Task 2 uses the same behavior on the task grip.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 In `StatusesSection.test.tsx`, replace `coarsePointerKeepsButtonsOnly` (the spec reverses that requirement; this is not weakening a test) with:
 
@@ -82,24 +82,24 @@ Add `fireEvent` to the `@testing-library/react` import.
 
 In `MilestonesScreen.test.tsx`, add `coarsePointerDragHandleDropSendsBeforeOverId`: the existing `dragHandleDropSendsBeforeOverId` body with `mockViewport(390)`, same expectations (handle on open rows, none on completed rows, POST `{ before: <0.2.0 id> }`).
 
-- [ ] **Step 2: Run them to verify they fail**
+- [x] **Step 2: Run them to verify they fail**
 
 Run: `pnpm --dir web exec vitest run src/features/settings/StatusesSection.test.tsx src/features/milestones/MilestonesScreen.test.tsx`
 Expected: the two new tests FAIL (no `[data-drag-handle="true"]` at 390 px); all others PASS.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 - `ReorderList`: always render the provider and `DndContext`. Hooks already run before the old early return, so only the return and the import go.
 - `handleProps`: add `onContextMenu: (event: Event) => event.preventDefault()`.
 - CSS, both files: on `.handle[data-drag-handle]` add `user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;`. Add `@media (pointer: coarse) { .handle[data-drag-handle] { min-width: 24px; min-height: 24px; align-items: center; justify-content: center; } }`.
 - Polish design: in section 2 replace the touch bullet with one line pointing to `2026-10-27-fuda-touch-reorder-design.md`; in section 4.1 add "Superseded by the touch reorder design, section 4.1." at the top.
 
-- [ ] **Step 4: Run the web tests**
+- [x] **Step 4: Run the web tests**
 
 Run: `pnpm --dir web exec vitest run`
 Expected: PASS. `TaskList.dnd.test.tsx > coarsePointerDisablesDrag` still passes here (TaskList is unchanged until Task 2).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add web/src/components/dnd web/src/lib/pointer.ts web/src/features/settings web/src/features/milestones docs/superpowers/specs/2026-10-25-fuda-polish-design.md
@@ -130,7 +130,7 @@ type DragHandle = {
 
   The grip is `<span className={styles.grip} data-drag-handle="true" aria-hidden="true">` with a `GripVertical` icon (size 16, as in `RankedList`), first child of the row. Listeners go on the grip when `gripRef` is set and on the row otherwise; in both cases they are left off while `editing !== null`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 Replace `coarsePointerDisablesDrag` (the spec reverses it) with these, all at `mockViewport(390)` unless stated. `grip(displayId)` is a local helper returning `row(displayId).querySelector('[data-drag-handle="true"]')`, throwing if null.
 
@@ -142,23 +142,23 @@ Replace `coarsePointerDisablesDrag` (the spec reverses it) with these, all at `m
 - `gripInTitleEditHasNoListeners`: the coarse twin of `rowInTitleEditHasNoDragListeners`; enter the edit the way the phone does it (read `TaskRow` for the phone's edit entry; if the phone has no inline title edit, drop this test and say so in the commit body). After the edit opens, the grip is still in the row and has no `data-drag-listeners`.
 - `finePointerRendersNoGrip` (1280): no `[data-drag-handle]` inside any row; rows keep `data-drag-listeners="true"`.
 
-- [ ] **Step 2: Run them to verify they fail**
+- [x] **Step 2: Run them to verify they fail**
 
 Run: `pnpm --dir web exec vitest run src/features/tasks/TaskList.dnd.test.tsx`
 Expected: the coarse tests FAIL (no grip); `finePointerRendersNoGrip` and the existing fine tests PASS.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 - `TaskList`: remove `if (!fine) return list;` and the `fine ?` branches so headers are always `DroppableGroupHeader` and rows always `DraggableTaskRow`. Pass `fine` to `DraggableTaskRow`; when false it passes `ref: setDropRef` and `gripRef: setDragRef` (both stable, as today), else today's combined ref. Update the comment above `DraggableTaskRow`.
 - `TaskRow`: render the grip when `dragHandle?.gripRef` is set. The grip's `onClick` and `onDoubleClick` call `event.stopPropagation()`; `onContextMenu` calls `event.preventDefault()`.
 - CSS `.grip`: `display: inline-flex; flex: none; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; color: var(--fg-muted); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;`. Stacked layout: `.row[data-layout="stacked"] .grip { order: 0; }` so it starts line one before the status dot.
 
-- [ ] **Step 4: Run the web checks**
+- [x] **Step 4: Run the web checks**
 
 Run: `pnpm --dir web exec vitest run && pnpm --dir web lint`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add web/src/features/tasks
@@ -186,7 +186,7 @@ export async function touchscreen(page: Page): Promise<{
 
   Built on `page.context().newCDPSession(page)` and `Input.dispatchTouchEvent` (`touchStart`, `touchMove`, `touchEnd`, one touch point).
 
-- [ ] **Step 1: Write the flows**
+- [x] **Step 1: Write the flows**
 
 `test.use({ ...devices["Pixel 7"] })` at the top of the spec. Each flow starts with `expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true)`; if that fails, stop and report instead of switching to mouse input.
 
@@ -195,17 +195,17 @@ export async function touchscreen(page: Page): Promise<{
 - `touch: drag past the visible edge scrolls and drops where the line is`: take the first row of `P0` by its grip; move to 10 px above the bottom of the viewport; keep sending small moves (1 px back and forth, about every 50 ms) until the first row of group `P3` is inside the viewport (poll its bounding box, timeout 10 s); move to 4 px above its center; wait for the `PATCH /api/v1/tasks/...` response; up. Expect the dragged task to be the first row of P3 and to show `Priority P3`.
 - `touch: drag a status by its grip`: open `/p/MOD/settings`, drag the `Done` status's grip above `Todo`; expect the `POST` move response and the new order after reload.
 
-- [ ] **Step 2: Run them**
+- [x] **Step 2: Run them**
 
 Run: `make web-e2e`
 Expected: the new flows PASS and all existing flows still pass. To see that the touch input really exercises `touch-action`, temporarily remove `touch-action: none` from `.grip` and check that the grip drag flows fail, then restore it. If a flow fails only because auto-scroll does not reach the scroll container, set `autoScroll` options on the `DndContext` in `TaskList` (spec 4.4) and note why in a comment.
 
-- [ ] **Step 3: Verify the whole suite**
+- [x] **Step 3: Verify the whole suite**
 
 Run: `make ci && make web-size`
 Expected: both PASS; quote the summary lines.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add web/e2e/touch.ts web/e2e/touch-dnd.spec.ts
@@ -223,23 +223,23 @@ git commit -m "test(web): drag by touch in Playwright through CDP touch events"
 - Consumes: everything above.
 - Produces: nothing new.
 
-- [ ] **Step 1: Start the preview**
+- [x] **Step 1: Start the preview**
 
 Run `make preview` outside the sandbox and paste the URL twice (Markdown link and code block), as `AGENTS.md` asks.
 
-- [ ] **Step 2: Ask the owner to try on the Android phone**
+- [x] **Step 2: Ask the owner to try on the Android phone**
 
 Ask for: a task drag inside a priority group, a drag into another group, a drag past the bottom edge, a long press on a grip (no menu, no text selection), scrolling the list from row text, a tap on a grip (no detail page), and a drag in statuses, task types and milestones. Stop and wait for the answer.
 
-- [ ] **Step 3: Tune from the feedback**
+- [x] **Step 3: Tune from the feedback**
 
 For each reported problem, change the matching knob (activation distance, `autoScroll` threshold or acceleration, grip size), with a comment that says what the phone showed. Add or adjust a test when the fix is testable. Rerun `make ci`, rerun `make preview`, and ask again. Repeat until the owner says it works.
 
-- [ ] **Step 4: Docs**
+- [x] **Step 4: Docs**
 
 Spec status line: `Status: implemented.` `AGENTS.md` status section: one sentence that touch drag and drop is in, with the spec and plan paths, like the other features there.
 
-- [ ] **Step 5: Verify and commit**
+- [x] **Step 5: Verify and commit**
 
 Run: `make ci`
 Expected: PASS; quote the summary.
