@@ -55,7 +55,10 @@ export function useRefineCompletionAlerts(): void {
           params: { prefix: run.project_prefix, id: run.display_id },
           search: true,
         });
-      if (showToast) toast.info(text, { action: { label: "Open", onClick: open } });
+      // Sticky: a run takes a minute or more, and the owner is usually busy
+      // elsewhere by the time it ends. A toast that times out would leave no
+      // way back to the task.
+      if (showToast) toast.info(text, { sticky: true, action: { label: "Open", onClick: open } });
       if (showNotification) {
         // Tagged by run, so every open tab announcing it yields one notification.
         const shown = notify(text, { body: run.title, tag: run.refinement_id });

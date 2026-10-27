@@ -1,6 +1,6 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, type MockInstance, test, vi } from "vitest";
 import { queryKeys } from "../../api/queries";
 import type { components } from "../../api/schema";
 import { toast, ToastHost } from "../../components/Toast";
@@ -54,8 +54,21 @@ function serve(list: () => Schemas["RunningRefinement"][], newest: Schemas["Refi
   );
 }
 
+let infoSpy: MockInstance<typeof toast.info>;
+
+beforeEach(() => {
+  infoSpy = vi.spyOn(toast, "info");
+});
+
+// Completion toasts are sticky and live in a module-level store, so one
+// left behind would show up in the next test.
 afterEach(() => {
-  toast.dismiss(0);
+  act(() => {
+    for (const result of infoSpy.mock.results) {
+      if (result.type === "return") toast.dismiss(result.value);
+    }
+  });
+  infoSpy.mockRestore();
   vi.unstubAllGlobals();
 });
 
@@ -87,6 +100,21 @@ test("completionToastReportsFailure", async () => {
   await finishRun("MOD-2", true, refinement({ state: "failed" }));
 
   expect(await screen.findByText("MOD-2 refine failed")).toBeInTheDocument();
+});
+
+test("completionToastStaysUntilDismissed", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    await finishRun("MOD-4", true, refinement({ state: "succeeded" }));
+    expect(await screen.findByText("MOD-4 refined")).toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(60000);
+    });
+    expect(screen.getByText("MOD-4 refined")).toBeInTheDocument();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("noToastForUntrackedRun", async () => {
