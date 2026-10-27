@@ -17,7 +17,7 @@ import {
 } from "react";
 import type { Task } from "../../api/types";
 import { useDragSensors, useKeyGuard } from "../../components/dnd/reorder";
-import { sideOfPointer } from "../../components/dnd/side";
+import { scrollAboveActivator, sideOfPointer } from "../../components/dnd/side";
 import { finePointer } from "../../lib/pointer";
 import { planDrop, type DropRequest, type DropTarget, type Side } from "./dropPlan";
 import type { PopoverField, PopoverLookups } from "./FieldPopover";
@@ -139,6 +139,10 @@ export function TaskList({
   // Task.id of the dragged row, and the row or header under the pointer.
   const [activeId, setActiveId] = useState<string | null>(null);
   const [over, setOver] = useState<Over>(null);
+  // The scroll above the dragged element when the drag started.
+  const startScroll = useRef(0);
+  const scrolled = (event: DragOverEvent | DragEndEvent) =>
+    scrollAboveActivator(event) - startScroll.current;
   const activeTask = tasks.find((task) => task.id === activeId);
   // A drop on the dragged row or on its own group header changes nothing, so
   // neither shows drop feedback.
@@ -248,7 +252,10 @@ export function TaskList({
 
   function trackOver(event: DragOverEvent) {
     const next: Over = event.over
-      ? { overId: String(event.over.id), side: sideOfPointer(event) ?? over?.side ?? "after" }
+      ? {
+          overId: String(event.over.id),
+          side: sideOfPointer(event, scrolled(event)) ?? over?.side ?? "after",
+        }
       : null;
     setOver((prev) => (prev?.overId === next?.overId && prev?.side === next?.side ? prev : next));
   }
@@ -267,7 +274,11 @@ export function TaskList({
     const overId = String(event.over.id);
     const target: DropTarget = overId.startsWith(GROUP)
       ? { kind: "group", groupKey: overId.slice(GROUP.length) }
-      : { kind: "row", taskId: overId.slice(ROW.length), side: sideOfPointer(event) ?? fallback };
+      : {
+          kind: "row",
+          taskId: overId.slice(ROW.length),
+          side: sideOfPointer(event, scrolled(event)) ?? fallback,
+        };
     const request = planDrop(groups, String(event.active.id).slice(ROW.length), target);
     if (request) onDrop?.(request);
   }
@@ -278,6 +289,7 @@ export function TaskList({
       collisionDetection={pointerWithin}
       onDragStart={(event) => {
         const id = String(event.active.id).slice(ROW.length);
+        startScroll.current = scrollAboveActivator(event);
         setActiveId(id);
         onDragStart?.(id);
       }}
