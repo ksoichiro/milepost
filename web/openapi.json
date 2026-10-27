@@ -1065,6 +1065,12 @@
           "default_language": {
             "type": "string"
           },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "reason": {
             "type": "string"
           },
@@ -1081,6 +1087,7 @@
         "required": [
           "available",
           "default_language",
+          "model",
           "running"
         ],
         "type": "object"

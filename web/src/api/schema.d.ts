@@ -934,6 +934,7 @@ export interface components {
             readonly $schema?: string;
             available: boolean;
             default_language: string;
+            model: string | null;
             reason?: string;
             running: components["schemas"]["RunningRefinement"][] | null;
         };
