@@ -312,7 +312,13 @@ export function TaskList({
       }}
     >
       {list}
-      <DragOverlay>{activeTask ? <Overlay task={activeTask} /> : null}</DragOverlay>
+      <DragOverlay
+        // dnd-kit sizes the overlay to the drag source, which on a touch
+        // screen is the grip; the overlay shows the task, so it sizes to that.
+        style={fine ? undefined : { width: "auto", height: "auto" }}
+      >
+        {activeTask ? <Overlay task={activeTask} /> : null}
+      </DragOverlay>
     </DndContext>
   );
 }

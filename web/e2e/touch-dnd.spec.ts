@@ -51,6 +51,11 @@ test("touch: drag a task by its grip within a group and keep it after reload", a
   // The first move clears the activation distance before heading up.
   await finger.move({ x: start.x, y: start.y - 10 }, 3);
   await finger.move({ x: start.x, y: to.y - 4 }, 10);
+  // The overlay that follows the finger shows the whole task, not a box the
+  // size of the grip that started the drag.
+  const overlay = await page.locator("[class*=_overlay_]").boundingBox();
+  const row = await target.boundingBox();
+  expect(overlay?.width ?? 0).toBeGreaterThan((row?.width ?? 0) / 2);
   const moved = page.waitForResponse(
     (r) => r.request().method() === "POST" && r.url().includes("/move") && r.ok(),
   );
