@@ -57,7 +57,10 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
         startReason={paseo.reason}
         onStart={paseo.request}
         onSaveTitle={(title) => save({ title })}
-        onClose={() => void navigate({ to: "/p/$prefix", params: { prefix }, search: true })}
+        onClose={() =>
+          // The list puts its own scroll back (see TaskListPage).
+          void navigate({ to: "/p/$prefix", params: { prefix }, search: true, resetScroll: false })
+        }
       />
       {!lookups.isPending && (
         <TaskSelectors

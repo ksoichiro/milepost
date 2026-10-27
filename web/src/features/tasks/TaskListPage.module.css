@@ -36,6 +36,21 @@
 }
 
 @media (min-width: 1024px) {
+  /* The panes scroll on their own within the window (less the main pane's
+     padding), so the page never does: opening or switching a task, which
+     resets the page scroll, leaves the list where it was. */
+  .page {
+    box-sizing: border-box;
+    height: calc(100dvh - 32px);
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .listPane,
+  .detailPane {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
   .page[data-detail] {
     grid-template-columns: minmax(0, 1fr) 420px;
   }
