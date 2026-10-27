@@ -1,4 +1,4 @@
-import { expect, expectHeaderPinned, openProject, rows, selectedRow, test } from "./fixtures";
+import { expect, expectHeaderPinned, openProject, rows, test } from "./fixtures";
 
 test("detail: edit the body, copy IDs, create a task at the top of the group", async ({
   page,
@@ -55,35 +55,31 @@ test("detail: the header stays in view while the detail scrolls", async ({ page 
 test("detail: opening and closing a task leaves the list where it was scrolled", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1280, height: 480 });
+  // Wide enough that the toolbar above the rows stays on one line beside the
+  // detail. Where it wraps (Linux fonts at 1280px), opening the detail pushes
+  // the rows down by a line, which is not what this checks.
+  await page.setViewportSize({ width: 1600, height: 480 });
   await openProject(page);
   const list = page.getByRole("region", { name: "Task list" });
+  const listScroll = () => list.evaluate((el) => el.scrollTop);
 
-  // Short of the bottom, where the list could not keep its rows in place
-  // should it get shorter.
   await list.evaluate((el) => {
-    el.scrollTop = el.scrollHeight - el.clientHeight - 150;
+    el.scrollTop = el.scrollHeight;
   });
-  await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBeGreaterThan(100);
+  await expect.poll(listScroll).toBeGreaterThan(100);
+  const before = await listScroll();
 
   // A row already in view, so clicking it does not scroll the list.
   const box = await list.boundingBox();
   expect(box).not.toBeNull();
   await page.mouse.click(box!.x + 80, box!.y + box!.height - 40);
-  // Compared on screen rather than by scrollTop: the toolbar above the rows
-  // may wrap differently as the list narrows and widens (it does on Linux),
-  // and the browser's scroll anchoring then shifts scrollTop to keep the rows
-  // where they were.
-  const rowTop = async () => (await selectedRow(page).boundingBox())!.y;
-  const before = await rowTop();
-
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/tasks\//);
   await expect(page.getByRole("textbox", { name: "Task title" })).toBeVisible();
-  expect(await rowTop()).toBeCloseTo(before, 0);
+  expect(await listScroll()).toBe(before);
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
 
   await page.keyboard.press("Escape");
   await expect(page).not.toHaveURL(/\/tasks\//);
-  expect(await rowTop()).toBeCloseTo(before, 0);
+  expect(await listScroll()).toBe(before);
 });
