@@ -120,10 +120,14 @@ func (s *Store) StartRefinement(ctx context.Context, actor string, id model.Disp
 		if err := tx.QueryRow(`SELECT name FROM projects WHERE id = ?`, t.ProjectID).Scan(&projectName); err != nil {
 			return err
 		}
+		comments, err := refineComments(tx, t.ID)
+		if err != nil {
+			return err
+		}
 		rc = &model.RefineContext{
 			RefinementID: rid, DisplayID: t.DisplayID, Title: t.Title, Body: derefStr(t.Body),
 			ProjectName: projectName, ProjectDescription: desc,
-			RepoPath: repoPath.String, Language: lang.String,
+			RepoPath: repoPath.String, Language: lang.String, Comments: comments,
 		}
 		return nil
 	})
@@ -131,6 +135,29 @@ func (s *Store) StartRefinement(ctx context.Context, actor string, id model.Disp
 		return nil, nil, err
 	}
 	return r, rc, nil
+}
+
+// refineComments returns the task's comments, oldest first, for the prompt.
+// Proposal and failure comments of earlier runs are left out so an old
+// proposal does not steer the new one. Filtering by actor would also drop the
+// comments of other agents that write as claude-code.
+func refineComments(tx *sql.Tx, taskID string) ([]model.RefineComment, error) {
+	rows, err := tx.Query(commentSelect+` WHERE task_id = ?
+		AND id NOT IN (SELECT comment_id FROM refinements WHERE task_id = ? AND comment_id IS NOT NULL)
+		ORDER BY created_at, id`, taskID, taskID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := []model.RefineComment{}
+	for rows.Next() {
+		c, err := scanComment(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, model.RefineComment{Actor: c.Actor, CreatedAt: c.CreatedAt, Body: c.Body})
+	}
+	return out, rows.Err()
 }
 
 // MarkRefinementProcessStarted records that the claude process actually began,

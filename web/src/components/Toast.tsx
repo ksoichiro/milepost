@@ -49,9 +49,16 @@ export const toast = {
   error(message: string, opts: { retry?: () => void } = {}): number {
     return push({ kind: "error", message, ...(opts.retry && { retry: opts.retry }) });
   },
-  info(message: string, opts: { action?: { label: string; onClick: () => void } } = {}): number {
+  // A sticky info toast stays like an error: for news the user may only
+  // look at after finishing something else, such as a background run.
+  info(
+    message: string,
+    opts: { action?: { label: string; onClick: () => void }; sticky?: boolean } = {},
+  ): number {
     const id = push({ kind: "info", message, ...(opts.action && { action: opts.action }) });
-    setTimeout(() => dismiss(id), opts.action ? infoActionDurationMs : infoDurationMs);
+    if (!opts.sticky) {
+      setTimeout(() => dismiss(id), opts.action ? infoActionDurationMs : infoDurationMs);
+    }
     return id;
   },
   dismiss,

@@ -53,6 +53,9 @@ func startFixture(t *testing.T) (Registry, string, *[]seedCall, StartOptions) {
 	if err := os.Mkdir(wt, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(wt, ".git"), []byte("gitdir: /elsewhere\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	calls := &[]seedCall{}
 	o := StartOptions{
 		Registry: reg,
@@ -175,7 +178,7 @@ func TestStartResetSeedsAgain(t *testing.T) {
 
 func TestStartRefusesNameHeldByOtherWorktree(t *testing.T) {
 	reg, name, _, o := startFixture(t)
-	other := t.TempDir()
+	other := worktreeDir(t)
 	if err := reg.Save(Entry{Name: name, Worktree: other}); err != nil {
 		t.Fatal(err)
 	}
@@ -195,6 +198,17 @@ func TestStartRefusesNameHeldByOtherWorktree(t *testing.T) {
 	if e.Worktree != o.Worktree {
 		t.Fatalf("worktree = %q", e.Worktree)
 	}
+
+	// A directory left behind by a removed worktree does not hold the name.
+	left := t.TempDir()
+	if err := reg.Save(Entry{Name: name, Worktree: left}); err != nil {
+		t.Fatal(err)
+	}
+	e, err = Start(context.Background(), o)
+	if err != nil {
+		t.Fatalf("takeover from leftover directory failed: %v", err)
+	}
+	stopAfter(t, e)
 }
 
 func TestStopPreviewPurge(t *testing.T) {

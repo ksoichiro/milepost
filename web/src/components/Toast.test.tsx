@@ -82,3 +82,30 @@ test("infoToastWithActionOutlastsThePlainDuration", () => {
     vi.useRealTimers();
   }
 });
+
+test("stickyInfoToastStaysUntilDismissed", () => {
+  vi.useFakeTimers();
+  try {
+    render(<ToastHost />);
+    act(() => {
+      raised.push(
+        toast.info("sticky", {
+          action: { label: "Open", onClick: () => {} },
+          sticky: true,
+        }),
+      );
+    });
+
+    act(() => {
+      vi.advanceTimersByTime(60000);
+    });
+    expect(screen.getByText("sticky")).toBeInTheDocument();
+
+    act(() => {
+      screen.getByRole("button", { name: "Dismiss" }).click();
+    });
+    expect(screen.queryByText("sticky")).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});

@@ -1,6 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiError } from "../../api/client";
 import { useCreateTask, useMoveTask, useUpdateTask } from "../../api/mutations";
 import { queryTouchesFinished, useLookups, useTasks } from "../../api/queries";
@@ -58,6 +58,11 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
   const { group, q, done } = search;
   const navigate = useNavigate();
   const viewport = useViewport();
+  // Below 1024px the page scrolls and the list is unmounted under the detail,
+  // so its scroll is kept here and put back once the list is rendered again
+  // (closing navigates without the router's reset to the top). Wider screens
+  // scroll the list and the detail pane on their own and never move the page.
+  const listScroll = useRef<number | null>(null);
   const tasksQuery = useTasks(prefix, q, done);
   const lookups = useLookups(prefix);
 
@@ -200,6 +205,7 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
     const task = tasks?.find((candidate) => candidate.id === id);
     if (!task) return;
     selection.select(task.id);
+    if (viewport !== "desktop" && detail === undefined) listScroll.current = window.scrollY;
     void navigate({
       to: "/p/$prefix/tasks/$id",
       params: { prefix, id: task.display_id },
@@ -278,6 +284,19 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
   // the "+" are out of the accessibility tree too.
   const detailReplacesList = detail !== undefined && viewport !== "desktop";
 
+  useLayoutEffect(() => {
+    if (detailReplacesList || listScroll.current === null) return;
+    window.scrollTo(0, listScroll.current);
+    listScroll.current = null;
+  }, [detailReplacesList]);
+
+  // The pane keeps its scroll across tasks, so a newly opened one would start
+  // where the last one was left.
+  const detailPane = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    detailPane.current?.scrollTo?.(0, 0);
+  }, [openId]);
+
   // "global" keeps the list keys alive under the detail pane's scope, which is
   // pushed above this one; a popover or dialog suppresses them by focus.
   useShortcuts([
@@ -315,7 +334,7 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
       when: "global",
       handler: () => {
         if (detailOpen) {
-          void navigate({ to: "/p/$prefix", params: { prefix }, search: true });
+          void navigate({ to: "/p/$prefix", params: { prefix }, search: true, resetScroll: false });
           return;
         }
         const active = document.activeElement;
@@ -426,7 +445,11 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
           )}
         </section>
       )}
-      {detail !== undefined && <div className={styles.detailPane}>{detail}</div>}
+      {detail !== undefined && (
+        <div ref={detailPane} className={styles.detailPane}>
+          {detail}
+        </div>
+      )}
       {paseo.dialog}
     </div>
   );

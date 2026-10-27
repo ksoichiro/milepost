@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { lastProject, listState, rememberListState, rememberProject } from "../../lib/lastVisited";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/server";
@@ -131,6 +131,35 @@ test("phoneOpeningATaskHidesTheListAndShowsBack", async () => {
   await user.click(screen.getByRole("button", { name: "Back" }));
   await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD"));
   expect(await screen.findByRole("listbox", { name: "Tasks" })).toBeInTheDocument();
+});
+
+// The list is unmounted under the detail page, and closing is a fresh
+// navigation that the router would scroll to the top.
+test("phoneClosingTheDetailReturnsTheListToItsScroll", async () => {
+  mockViewport(390);
+  const scrolls: unknown[][] = [];
+  const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation((...args: unknown[]) => {
+    scrolls.push(args);
+  });
+  Object.defineProperty(window, "scrollY", { configurable: true, value: 600 });
+  try {
+    const user = userEvent.setup();
+    const { router } = renderApp("/p/MOD");
+    await groupLabels();
+
+    await user.click(row("MOD-2"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/tasks/MOD-2"));
+    await screen.findByRole("button", { name: "Back" });
+    Object.defineProperty(window, "scrollY", { configurable: true, value: 0 });
+    scrolls.length = 0;
+
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    await screen.findByRole("listbox", { name: "Tasks" });
+    await waitFor(() => expect(scrolls.at(-1)).toEqual([0, 600]));
+  } finally {
+    scrollTo.mockRestore();
+    Reflect.deleteProperty(window, "scrollY");
+  }
 });
 
 test("phoneTappingARowOpensTheDetail", async () => {

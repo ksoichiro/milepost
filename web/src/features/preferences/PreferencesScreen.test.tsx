@@ -1,8 +1,13 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { getPreferences, setPreferences } from "../../lib/preferences";
+import { FakeNotification, stubNotifications } from "../../test/notifications";
 import { renderApp } from "../../test/render";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 test("editsPersistToPreferences", async () => {
   const user = userEvent.setup();
@@ -39,4 +44,43 @@ test("forgetTokenIsHiddenWithoutAToken", async () => {
 
   await screen.findByLabelText("Actor name");
   expect(screen.queryByRole("button", { name: "Forget token" })).toBeNull();
+});
+
+test("turningOnNotificationsAsksForPermission", async () => {
+  const user = userEvent.setup();
+  stubNotifications("default");
+  renderApp("/preferences");
+
+  const toggle = await screen.findByRole("checkbox", { name: "Notify when a refine finishes" });
+  await user.click(toggle);
+
+  expect(FakeNotification.permission).toBe("granted");
+  expect(getPreferences().refineNotifications).toBe(true);
+  expect(toggle).toBeChecked();
+
+  await user.click(toggle);
+  expect(getPreferences().refineNotifications).toBe(false);
+});
+
+test("refusedPermissionLeavesNotificationsOff", async () => {
+  const user = userEvent.setup();
+  stubNotifications("default");
+  FakeNotification.answer = "denied";
+  renderApp("/preferences");
+
+  const toggle = await screen.findByRole("checkbox", { name: "Notify when a refine finishes" });
+  await user.click(toggle);
+
+  expect(getPreferences().refineNotifications).toBe(false);
+  expect(toggle).not.toBeChecked();
+  expect(toggle).toBeDisabled();
+  expect(screen.getByText(/blocked/i)).toBeInTheDocument();
+});
+
+test("notificationsUnavailableWithoutTheApi", async () => {
+  renderApp("/preferences");
+
+  const toggle = await screen.findByRole("checkbox", { name: "Notify when a refine finishes" });
+  expect(toggle).toBeDisabled();
+  expect(screen.getByText(/not available/i)).toBeInTheDocument();
 });

@@ -11,6 +11,7 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -158,8 +159,19 @@ func (p *Proxy) listPage(w http.ResponseWriter) {
 	renderPage(w, http.StatusOK, pageData{Title: "fuda previews", Kind: "list", Rows: rows})
 }
 
-// Sweep removes previews whose worktree directory no longer exists, stopping
-// their server first. It returns the removed names.
+// worktreeGone reports whether path is no longer a git worktree. It checks
+// .git rather than the directory itself because tools may write into the old
+// path after the worktree is removed (a session-end hook logging under its
+// cwd recreates the directory), and such a leftover must not keep a preview
+// alive. Errors other than not-exist count as present, to never delete on a
+// transient failure.
+func worktreeGone(path string) bool {
+	_, err := os.Stat(filepath.Join(path, ".git"))
+	return errors.Is(err, os.ErrNotExist)
+}
+
+// Sweep removes previews whose worktree no longer exists, stopping their
+// server first. It returns the removed names.
 func (p *Proxy) Sweep() []string {
 	entries, err := p.Registry.List()
 	if err != nil {
@@ -168,7 +180,7 @@ func (p *Proxy) Sweep() []string {
 	}
 	var removed []string
 	for _, e := range entries {
-		if _, err := os.Stat(e.Worktree); err == nil || !errors.Is(err, os.ErrNotExist) {
+		if !worktreeGone(e.Worktree) {
 			continue
 		}
 		// Running() (not just Alive) because the recorded pid may have been

@@ -60,6 +60,15 @@ type RefineContext struct {
 	RepoPath           string `json:"repo_path"`
 	Language           string `json:"language"`
 	Model              string `json:"model"`
+	// Comments are oldest first, without the output of earlier runs.
+	Comments []RefineComment `json:"comments"`
+}
+
+// RefineComment is one task comment given to the refine prompt.
+type RefineComment struct {
+	Actor     string    `json:"actor"`
+	CreatedAt time.Time `json:"created_at"`
+	Body      string    `json:"body"`
 }
 
 // RunningRefinement is one in-progress run shown in the refine status.

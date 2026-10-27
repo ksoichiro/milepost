@@ -164,7 +164,9 @@ export function useRefineStatus() {
     // follow it, slow otherwise to notice runs started from another client.
     refetchInterval: (query) =>
       query.state.data?.running?.length ? refinePollMs : refineIdlePollMs,
-    refetchIntervalInBackground: false,
+    // A completion notification is for the owner who is in another tab or
+    // app, so a hidden tab has to keep noticing runs finish.
+    refetchIntervalInBackground: true,
   });
 }
 
