@@ -370,3 +370,47 @@ func TestApplyRefinementWrongTask(t *testing.T) {
 		t.Errorf("missing err = %v, want ErrNotFound", err)
 	}
 }
+
+func TestStartRefinementPassesCommentsWithoutRefineOutput(t *testing.T) {
+	s := newTestStore(t)
+	id := refineSetup(t, s, "MOD")
+	if _, err := s.AddComment(t.Context(), "owner", id, model.CreateCommentInput{Body: "first"}); err != nil {
+		t.Fatal(err)
+	}
+	r, _, err := s.StartRefinement(t.Context(), "owner", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SucceedRefinement(t.Context(), r.ID, "t", "b", "Refine proposal\n\nb"); err != nil {
+		t.Fatal(err)
+	}
+	r2, _, err := s.StartRefinement(t.Context(), "owner", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.FailRefinement(t.Context(), r2.ID, model.RefineErrorOther, "", "Refine failed: x"); err != nil {
+		t.Fatal(err)
+	}
+	// Other agents write as claude-code too, so their comments must stay.
+	if _, err := s.AddComment(t.Context(), model.RefineActor, id, model.CreateCommentInput{Body: "commit abc"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AddComment(t.Context(), "owner", id, model.CreateCommentInput{Body: "change of plan"}); err != nil {
+		t.Fatal(err)
+	}
+	_, rc, err := s.StartRefinement(t.Context(), "owner", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, c := range rc.Comments {
+		if c.CreatedAt.IsZero() {
+			t.Errorf("comment %q has no time", c.Body)
+		}
+		got = append(got, c.Actor+": "+c.Body)
+	}
+	want := []string{"owner: first", "claude-code: commit abc", "owner: change of plan"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("comments = %q, want %q", got, want)
+	}
+}
