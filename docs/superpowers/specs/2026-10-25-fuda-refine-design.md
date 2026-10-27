@@ -127,6 +127,17 @@ If the owner is still in the same tab when a run started from that tab
 finishes, a toast says "<ID> refined" or "<ID> refine failed" with a
 link to the task. This is a convenience. The comment is the record.
 
+When the owner turns on "Notify when a refine finishes" in Preferences,
+every run that finishes while a tab is open, wherever it was started,
+also raises a browser notification with the same text and the task
+title. Clicking it focuses the tab and opens the task. It fires whether
+or not the tab is in front, and for failures too, because either way
+the owner has something to look at. The notification is tagged with the
+refinement ID, so several open tabs collapse into one. Turning the
+option on asks the browser for permission. Without permission, or where
+the browser offers no notifications (an insecure origin, for example),
+the option stays off and only the toast remains.
+
 ### 4.2 Data
 
 New migration (do not edit `00001_init.sql`).
@@ -434,7 +445,9 @@ collapses to icons below 1024px, web design 4.1):
   time. Clicking a row opens that task.
 - Data comes from `/refine/status`. Polled every 3 seconds while the
   list is non-empty, otherwise on the normal 30 second cycle and right
-  after the owner starts a refine.
+  after the owner starts a refine. Polling continues while the tab is
+  hidden, so a completion notification (4.1) does not wait for the
+  owner to come back to the tab.
 
 **Project settings**, Project section, gains two fields edited in place
 like the others: "Local repository path" and "Refine language" (empty

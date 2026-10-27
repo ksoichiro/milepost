@@ -423,6 +423,8 @@ Stored in `localStorage`, edited at `/preferences`:
 - Actor name sent as `X-Fuda-Actor` (default `owner`).
 - Launch text template (default `{id} をやって`).
 - Theme: system / light / dark (default system).
+- Refine completion notifications: on / off (default off, refine
+  design 4.1).
 
 These are per browser on purpose; there is no server-side user record.
 
