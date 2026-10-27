@@ -66,10 +66,14 @@ const fudaMiddleware: Middleware = {
   async onResponse({ response }) {
     if (response.ok) {
       // The service worker marks the responses it answered from its cache
-      // because the network failed (see vite.config.ts). Only a fresh answer
-      // proves the server is reachable.
-      if (response.headers.get(cachedHeader) === "1") markNetworkError();
-      else markNetworkOk();
+      // with the reason (see src/sw/apiFallback.ts). Only a fresh answer
+      // proves the server is reachable. A fallback after a timeout proves
+      // nothing either way; the worker reports the late answer to pwa.ts.
+      // Any other value, including "1" from a worker of an older build,
+      // means the network failed.
+      const cached = response.headers.get(cachedHeader);
+      if (cached === null) markNetworkOk();
+      else if (cached !== "timeout") markNetworkError();
       return undefined;
     }
     const error = await toApiError(response);

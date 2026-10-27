@@ -405,6 +405,12 @@ This section exists because of the anti-goals.
   mutations are disabled in the UI with a tooltip "offline", and any
   attempted write fails fast with a toast. Forms outside the task
   list fail fast with a toast.
+- A read the service worker answered from its cache only because the
+  network took longer than the timeout is slow, not offline (over
+  Tailscale from a phone the first requests after opening the app often
+  take longer than 3 seconds). The worker reports how the late network
+  answer ended; on success the UI marks itself online and refetches, on
+  failure it shows the offline indicator.
 - The service worker is registered only in secure contexts; on plain
   `http://127.0.0.1` in development the app runs without it.
 
