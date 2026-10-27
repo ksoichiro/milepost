@@ -59,6 +59,7 @@ type RefineContext struct {
 	ProjectDescription string `json:"project_description"`
 	RepoPath           string `json:"repo_path"`
 	Language           string `json:"language"`
+	Model              string `json:"model"`
 }
 
 // RunningRefinement is one in-progress run shown in the refine status.

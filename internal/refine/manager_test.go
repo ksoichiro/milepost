@@ -28,7 +28,11 @@ type result struct {
 	err error
 }
 
-type fakeRunner struct{ calls chan *call }
+type fakeRunner struct {
+	calls chan *call
+	// checkErr is what CheckModel returns.
+	checkErr error
+}
 
 func newFakeRunner() *fakeRunner { return &fakeRunner{calls: make(chan *call, 16)} }
 
@@ -42,6 +46,8 @@ func (f *fakeRunner) Run(ctx context.Context, in Input, workDir string) (Output,
 		return Output{}, &Error{Kind: model.RefineErrorOther, Reason: "cancelled"}
 	}
 }
+
+func (f *fakeRunner) CheckModel(context.Context, string) error { return f.checkErr }
 
 func (f *fakeRunner) next(t *testing.T) *call {
 	t.Helper()

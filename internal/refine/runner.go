@@ -27,4 +27,7 @@ func (e *Error) Error() string { return string(e.Kind) + ": " + e.Reason }
 // Runner produces a proposal. The returned error is always an *Error.
 type Runner interface {
 	Run(ctx context.Context, in Input, workDir string) (Output, error)
+	// CheckModel asks claude for a one-word reply with the given model, to
+	// tell the owner early that the model cannot be used.
+	CheckModel(ctx context.Context, model string) error
 }
