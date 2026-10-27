@@ -1,6 +1,6 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { queryKeys } from "../../api/queries";
 import type { components } from "../../api/schema";
 import { toast, ToastHost } from "../../components/Toast";
@@ -82,6 +82,21 @@ test("completionToastReportsFailure", async () => {
   await finishRun("MOD-2", true, refinement({ state: "failed" }));
 
   expect(await screen.findByText("MOD-2 refine failed")).toBeInTheDocument();
+});
+
+test("completionToastStaysUntilDismissed", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    await finishRun("MOD-4", true, refinement({ state: "succeeded" }));
+    expect(await screen.findByText("MOD-4 refined")).toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(60000);
+    });
+    expect(screen.getByText("MOD-4 refined")).toBeInTheDocument();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("noToastForUntrackedRun", async () => {

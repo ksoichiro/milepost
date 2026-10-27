@@ -46,7 +46,11 @@ export function useRefineCompletionToasts(): void {
         b.started_at.localeCompare(a.started_at),
       )[0];
       const outcome = newest?.state === "succeeded" ? "refined" : "refine failed";
+      // Sticky: a run takes a minute or more, and the owner is usually busy
+      // elsewhere by the time it ends. A toast that times out would leave no
+      // way back to the task.
       toast.info(`${run.display_id} ${outcome}`, {
+        sticky: true,
         action: {
           label: "Open",
           onClick: () =>

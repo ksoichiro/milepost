@@ -125,7 +125,9 @@ changed once already, so the invocation is isolated in one place (4.3).
 
 If the owner is still in the same tab when a run started from that tab
 finishes, a toast says "<ID> refined" or "<ID> refine failed" with a
-link to the task. This is a convenience. The comment is the record.
+link to the task. The toast stays until the owner opens the task or
+dismisses it, since a run usually ends while they are busy with
+something else. This is a convenience. The comment is the record.
 
 ### 4.2 Data
 
