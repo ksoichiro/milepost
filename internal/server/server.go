@@ -161,6 +161,7 @@ func registerAPI(r chi.Router, st *store.Store, opts Options) huma.API {
 	s.registerMilestones(api)
 	s.registerList(api)
 	s.registerRefine(api)
+	s.registerSettings(api)
 	s.registerPaseo(api)
 	return api
 }

@@ -25,6 +25,8 @@ type gateRunner struct {
 	started chan struct{}
 	release chan struct{}
 	out     refine.Output
+	// checkErr is returned by CheckModel; nil means the model probe passes.
+	checkErr error
 }
 
 func newGateRunner() *gateRunner {
@@ -44,7 +46,7 @@ func (g *gateRunner) Run(ctx context.Context, _ refine.Input, _ string) (refine.
 	}
 }
 
-func (g *gateRunner) CheckModel(context.Context, string) error { return nil }
+func (g *gateRunner) CheckModel(context.Context, string) error { return g.checkErr }
 
 // captureLogs routes slog to a buffer for the test, so expected warnings do not
 // clutter test output, and restores the default afterwards.
@@ -250,7 +252,10 @@ func TestRefineEndpointsWithoutManagerAre503(t *testing.T) {
 	_, startErr := c.StartRefinement(ctx, task.DisplayID)
 	_, applyErr := c.ApplyRefinement(ctx, task.DisplayID, "x")
 	_, statusErr := c.RefineStatus(ctx)
-	for name, err := range map[string]error{"start": startErr, "apply": applyErr, "status": statusErr} {
+	_, getSettingsErr := c.Settings(ctx)
+	_, updateSettingsErr := c.UpdateSettings(ctx, model.UpdateSettingsInput{RefineModel: "opus"})
+	for name, err := range map[string]error{"start": startErr, "apply": applyErr, "status": statusErr,
+		"get settings": getSettingsErr, "update settings": updateSettingsErr} {
 		if got := apiStatus(t, err); got != http.StatusServiceUnavailable {
 			t.Errorf("%s: status = %d (%v), want 503", name, got, err)
 		}
@@ -259,13 +264,13 @@ func TestRefineEndpointsWithoutManagerAre503(t *testing.T) {
 		}
 	}
 	// 503 means refine is unavailable, not that the server is broken.
-	// The request is logged after the response is written, so wait for all three.
+	// The request is logged after the response is written, so wait for all five.
 	deadline := time.Now().Add(2 * time.Second)
-	for strings.Count(logs.String(), "level=WARN") < 3 && time.Now().Before(deadline) {
+	for strings.Count(logs.String(), "level=WARN") < 5 && time.Now().Before(deadline) {
 		time.Sleep(5 * time.Millisecond)
 	}
-	if got := logs.String(); strings.Count(got, "level=WARN") != 3 || strings.Contains(got, "level=ERROR") {
-		t.Errorf("want three WARN lines and no ERROR for 503:\n%s", got)
+	if got := logs.String(); strings.Count(got, "level=WARN") != 5 || strings.Contains(got, "level=ERROR") {
+		t.Errorf("want five WARN lines and no ERROR for 503:\n%s", got)
 	}
 }
 
