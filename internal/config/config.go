@@ -54,8 +54,8 @@ type Refine struct {
 	MaxConcurrent int      `toml:"max_concurrent"`
 	// Language is used when a project has no refine language of its own.
 	Language string `toml:"language"`
-	// Model is passed to claude --model when a project and the Preferences
-	// setting have none. Empty means the Claude Code default.
+	// Model is passed to claude --model when no model is set in Preferences
+	// (the web UI value wins). Empty means the Claude Code default.
 	Model string `toml:"model"`
 }
 
