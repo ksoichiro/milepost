@@ -1,5 +1,11 @@
-import { expect, test, vi } from "vitest";
-import { recoverFromDeploys, swUrl } from "./pwa";
+import { afterEach, expect, test, vi } from "vitest";
+import { isOnline, markNetworkError, markNetworkOk } from "./lib/online";
+import { followNetworkReports, recoverFromDeploys, swUrl } from "./pwa";
+import { networkReportType } from "./sw/apiFallback";
+
+afterEach(() => {
+  markNetworkOk();
+});
 
 function fakePage() {
   const reload = vi.fn();
@@ -44,4 +50,44 @@ test("theFirstInstallDoesNotReload", () => {
 test("theWorkerUrlCarriesTheBasePath", () => {
   expect(swUrl("/", "https://h")).toBe("https://h/sw.js");
   expect(swUrl("/pv/", "https://h")).toBe("https://h/pv/sw.js");
+});
+
+function report(container: EventTarget, data: unknown) {
+  container.dispatchEvent(new MessageEvent("message", { data }));
+}
+
+test("aLateAnswerFromTheServerMarksOnlineAndRefetches", () => {
+  const container = new EventTarget();
+  const refetch = vi.fn();
+  followNetworkReports(container, refetch);
+  markNetworkError();
+
+  report(container, { type: networkReportType, ok: true });
+
+  expect(isOnline()).toBe(true);
+  expect(refetch).toHaveBeenCalledTimes(1);
+});
+
+test("aLateFailureMarksOffline", () => {
+  const container = new EventTarget();
+  const refetch = vi.fn();
+  followNetworkReports(container, refetch);
+
+  report(container, { type: networkReportType, ok: false });
+
+  expect(isOnline()).toBe(false);
+  expect(refetch).not.toHaveBeenCalled();
+});
+
+test("otherWorkerMessagesAreIgnored", () => {
+  const container = new EventTarget();
+  const refetch = vi.fn();
+  followNetworkReports(container, refetch);
+  markNetworkError();
+
+  report(container, { type: "something-else", ok: true });
+  report(container, null);
+
+  expect(isOnline()).toBe(false);
+  expect(refetch).not.toHaveBeenCalled();
 });

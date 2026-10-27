@@ -1,6 +1,6 @@
 import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, it } from "vitest";
-import { isOnline, markNetworkOk } from "../lib/online";
+import { isOnline, markNetworkError, markNetworkOk } from "../lib/online";
 import { setPreferences } from "../lib/preferences";
 import { server } from "../test/server";
 import { ApiError, api, authEvents } from "./client";
@@ -159,6 +159,26 @@ describe("api client", () => {
       cached = false;
       await api.GET("/api/v1/projects");
       expect(isOnline()).toBe(true);
+    } finally {
+      markNetworkOk();
+    }
+  });
+
+  // A cache fallback after the 3 second timeout says nothing about
+  // reachability; the worker reports the late answer separately.
+  it("leavesTheOnlineStateAloneForACacheFallbackAfterATimeout", async () => {
+    server.use(
+      http.get("*/api/v1/projects", () =>
+        HttpResponse.json([], { headers: { "X-Fuda-Cached": "timeout" } }),
+      ),
+    );
+    try {
+      await api.GET("/api/v1/projects");
+      expect(isOnline()).toBe(true);
+
+      markNetworkError();
+      await api.GET("/api/v1/projects");
+      expect(isOnline()).toBe(false);
     } finally {
       markNetworkOk();
     }
