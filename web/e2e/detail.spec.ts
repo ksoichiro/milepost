@@ -60,13 +60,18 @@ test("detail: opening and closing a task leaves the list where it was scrolled",
   const list = page.getByRole("region", { name: "Task list" });
   const listScroll = () => list.evaluate((el) => el.scrollTop);
 
+  // Short of the bottom: the list gets shorter as it widens again on close
+  // (the toolbar wraps less), which would pull a scroll at the very end back.
   await list.evaluate((el) => {
-    el.scrollTop = el.scrollHeight;
+    el.scrollTop = el.scrollHeight - el.clientHeight - 150;
   });
   await expect.poll(listScroll).toBeGreaterThan(100);
   const before = await listScroll();
 
-  await rows(page).last().click();
+  // A row already in view, so clicking it does not scroll the list.
+  const box = await list.boundingBox();
+  expect(box).not.toBeNull();
+  await page.mouse.click(box!.x + 80, box!.y + box!.height - 40);
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/tasks\//);
   await expect(page.getByRole("textbox", { name: "Task title" })).toBeVisible();
