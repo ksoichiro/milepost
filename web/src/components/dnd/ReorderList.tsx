@@ -7,7 +7,6 @@ import {
 } from "@dnd-kit/core";
 import { useState, type ReactNode } from "react";
 import type { MoveInput } from "../../api/types";
-import { finePointer } from "../../lib/pointer";
 import {
   planReorder,
   ReorderContext,
@@ -18,9 +17,9 @@ import {
 } from "./reorder";
 import { sideOfPointer } from "./side";
 
-// Rows of one kind that are moved by a handle. The rows call useReorderRow;
-// a pointer that scrolls with the same gesture keeps the buttons only. ids
-// is the rows' order, which tells a drop that would not move the row.
+// Rows of one kind that are moved by a handle. The rows call useReorderRow.
+// The handle takes no scroll gesture, so a touch screen drags it too. ids is
+// the rows' order, which tells a drop that would not move the row.
 export function ReorderList({
   ids,
   onMove,
@@ -33,8 +32,6 @@ export function ReorderList({
   const sensors = useDragSensors();
   const [state, setState] = useState<State>({ activeId: null, over: null });
   useKeyGuard(state.activeId !== null);
-
-  if (!finePointer()) return <>{children}</>;
 
   function trackOver(event: DragOverEvent) {
     const overId = event.over ? String(event.over.id) : null;

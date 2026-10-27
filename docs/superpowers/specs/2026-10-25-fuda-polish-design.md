@@ -51,8 +51,8 @@ design conversation, and together they close section 5 item 3.
   Paseo's API rather than an event broadcast. Both are designed together
   with "agent launching" in slice 4. The `events` table keeps being
   written as today.
-- Drag and drop on touch devices. The phone and tablet layouts keep the
-  buttons. See 4.1 for the exact rule.
+- Drag and drop on touch devices. Later added by
+  [the touch reorder design](2026-10-27-fuda-touch-reorder-design.md).
 - Dragging tasks between projects, dragging to change `parent`, and
   multi-select drag.
 - Markdown import. Markdown is an output only; JSON remains the
@@ -86,6 +86,8 @@ design conversation, and together they close section 5 item 3.
 ## 4. Decisions
 
 ### 4.1 Where dragging is available
+
+Superseded by [the touch reorder design](2026-10-27-fuda-touch-reorder-design.md), section 4.1.
 
 Dragging is enabled when the primary pointer is fine
 (`matchMedia("(pointer: fine)")`), independent of viewport width. A

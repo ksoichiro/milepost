@@ -46,8 +46,7 @@ export function useKeyGuard(dragging: boolean): void {
 export type Over = { overId: string; side: Side };
 export type State = { activeId: string | null; over: Over | null };
 
-// Null outside a ReorderList and for a coarse pointer, which makes
-// useReorderRow inert.
+// Null outside a ReorderList, which makes useReorderRow inert.
 export const ReorderContext = createContext<State | null>(null);
 
 const noRef = () => {};
@@ -83,6 +82,8 @@ export function useReorderRow(id: string) {
     // is hidden from assistive tech: Move up and Move down do the same job.
     handleProps: {
       ...drag.listeners,
+      // A long press on a touch screen would open the browser's menu.
+      onContextMenu: (event: Event) => event.preventDefault(),
       "data-drag-handle": "true",
     } as Record<string, unknown>,
     dragging: state.activeId === id,
