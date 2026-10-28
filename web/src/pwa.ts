@@ -1,4 +1,6 @@
 import { basePath } from "./lib/base";
+import { markNetworkError, markNetworkOk } from "./lib/online";
+import { networkReportType } from "./sw/apiFallback";
 
 type Page = Pick<EventTarget, "addEventListener"> & { location: Pick<Location, "reload"> };
 type Container = Pick<ServiceWorkerContainer, "controller" | "addEventListener">;
@@ -18,6 +20,27 @@ export function recoverFromDeploys(page: Page, container: Container | undefined)
     if (!hadController || reloading) return;
     reloading = true;
     page.location.reload();
+  });
+}
+
+// The worker answers a slow read from its cache and later posts how the
+// network request ended (see src/sw/apiFallback.ts). A late success makes the
+// cached data stale, so the caller refetches.
+export function followNetworkReports(
+  container: Pick<EventTarget, "addEventListener">,
+  refetch: () => void,
+): void {
+  container.addEventListener("message", (event) => {
+    const data: unknown = (event as MessageEvent).data;
+    if (typeof data !== "object" || data === null) return;
+    const { type, ok } = data as { type?: unknown; ok?: unknown };
+    if (type !== networkReportType) return;
+    if (ok === true) {
+      markNetworkOk();
+      refetch();
+    } else {
+      markNetworkError();
+    }
   });
 }
 

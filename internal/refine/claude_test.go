@@ -35,13 +35,42 @@ func TestArgvPinned(t *testing.T) {
 		"--permission-mode", "dontAsk", "--permission-prompts", "none",
 		"--no-session-persistence", "--disable-slash-commands",
 	}
-	got := (ClaudeRunner{}).argv()
+	got := (ClaudeRunner{}).argv("")
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("argv =\n%q\nwant\n%q", got, want)
 	}
 	for _, a := range got {
 		if strings.Contains(a, "crash on start") {
 			t.Errorf("argv carries task text: %q", a)
+		}
+	}
+}
+
+func TestArgvWithModel(t *testing.T) {
+	base := (ClaudeRunner{}).argv("")
+	want := append(append([]string{}, base...), "--model", "opus")
+	if got := (ClaudeRunner{}).argv("opus"); !reflect.DeepEqual(got, want) {
+		t.Errorf("argv =\n%q\nwant\n%q", got, want)
+	}
+}
+
+func TestProbeArgv(t *testing.T) {
+	want := []string{
+		"-p", "--output-format", "json",
+		"--restricted", "--safe-mode",
+		"--tools", "",
+		"--strict-mcp-config", "--mcp-config", `{"mcpServers":{}}`,
+		"--permission-mode", "dontAsk", "--permission-prompts", "none",
+		"--no-session-persistence", "--disable-slash-commands",
+		"--model", "sonnet",
+	}
+	got := (ClaudeRunner{}).probeArgv("sonnet")
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("probeArgv =\n%q\nwant\n%q", got, want)
+	}
+	for _, a := range got {
+		if strings.Contains(a, "Read") {
+			t.Errorf("probe argv grants a tool: %q", a)
 		}
 	}
 }
@@ -89,6 +118,7 @@ func TestClassify(t *testing.T) {
 		exit     int
 		stdout   []byte
 		stderr   string
+		model    string
 		timedOut bool
 		timeout  time.Duration
 		kind     model.RefineErrorKind
@@ -97,6 +127,8 @@ func TestClassify(t *testing.T) {
 	}{
 		{name: "auth", exit: 1, stdout: fixture(t, "not-logged-in.json"), kind: model.RefineErrorAuth,
 			reason: "Claude Code is not signed in. Run `claude` on the server machine and sign in."},
+		{name: "unknown model", exit: 1, stdout: fixture(t, "unknown-model.json"), model: "no-such-model-xyz", kind: model.RefineErrorAPI,
+			reason: `Claude cannot use model "no-such-model-xyz". Change Refine model in Preferences, or refine.model in config.toml.`},
 		{name: "usage limit keeps reset time", exit: 1, stdout: fixture(t, "usage-limit.json"), kind: model.RefineErrorUsageLimit,
 			reason: "Claude usage limit reached. (Claude usage limit reached|resets at 3pm (Asia/Tokyo))"},
 		{name: "api error", exit: 1, stdout: fixture(t, "api-error.json"), kind: model.RefineErrorAPI,
@@ -111,7 +143,7 @@ func TestClassify(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			e := classify(c.exit, c.stdout, []byte(c.stderr), c.timedOut, c.timeout)
+			e := classify(c.exit, c.stdout, []byte(c.stderr), c.timedOut, c.timeout, c.model)
 			if e == nil {
 				t.Fatal("nil error")
 			}
@@ -123,7 +155,7 @@ func TestClassify(t *testing.T) {
 }
 
 func TestClassifySuccessIsNil(t *testing.T) {
-	if e := classify(0, fixture(t, "success.json"), nil, false, time.Minute); e != nil {
+	if e := classify(0, fixture(t, "success.json"), nil, false, time.Minute, ""); e != nil {
 		t.Errorf("got %+v", e)
 	}
 }
@@ -142,7 +174,9 @@ func stubRunner(t *testing.T, name string, timeout time.Duration) (ClaudeRunner,
 func TestClaudeRunnerWithStub(t *testing.T) {
 	r, stubDir := stubRunner(t, "stub-ok.sh", time.Minute)
 	work := t.TempDir()
-	out, err := r.Run(context.Background(), testInput(), work)
+	in := testInput()
+	in.Model = "opus"
+	out, err := r.Run(context.Background(), in, work)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,10 +187,53 @@ func TestClaudeRunnerWithStub(t *testing.T) {
 	if !strings.Contains(string(stdin), "crash on start") {
 		t.Errorf("stub stdin = %q", stdin)
 	}
+	args, _ := os.ReadFile(filepath.Join(stubDir, "args.txt"))
+	if !strings.HasSuffix(strings.TrimSpace(string(args)), "--model opus") {
+		t.Errorf("stub args = %q", args)
+	}
 	pwd, _ := os.ReadFile(filepath.Join(stubDir, "pwd.txt"))
 	wantDir, _ := filepath.EvalSymlinks(work)
 	if strings.TrimSpace(string(pwd)) != wantDir {
 		t.Errorf("cwd = %q want %q", pwd, wantDir)
+	}
+}
+
+func TestCheckModelOK(t *testing.T) {
+	r, stubDir := stubRunner(t, "stub-probe.sh", time.Minute)
+	if err := r.CheckModel(context.Background(), "sonnet"); err != nil {
+		t.Fatal(err)
+	}
+	args, _ := os.ReadFile(filepath.Join(stubDir, "args.txt"))
+	if !strings.HasSuffix(strings.TrimSpace(string(args)), "--model sonnet") {
+		t.Errorf("stub args = %q", args)
+	}
+	stdin, _ := os.ReadFile(filepath.Join(stubDir, "stdin.txt"))
+	if string(stdin) != "Reply with OK." {
+		t.Errorf("stub stdin = %q", stdin)
+	}
+}
+
+func TestCheckModelClassifies(t *testing.T) {
+	cases := []struct {
+		fixture string
+		kind    model.RefineErrorKind
+		reason  string
+	}{
+		{"unknown-model.json", model.RefineErrorAPI,
+			`Claude cannot use model "sonnet". Check the name, or try an alias such as sonnet or opus.`},
+		{"not-logged-in.json", model.RefineErrorAuth, reasonAuth},
+		{"usage-limit.json", model.RefineErrorUsageLimit, "Claude usage limit reached. (Claude usage limit reached|resets at 3pm (Asia/Tokyo))"},
+	}
+	for _, c := range cases {
+		t.Run(c.fixture, func(t *testing.T) {
+			r, _ := stubRunner(t, "stub-probe.sh", time.Minute)
+			t.Setenv("STUB_FIXTURE", c.fixture)
+			err := r.CheckModel(context.Background(), "sonnet")
+			var e *Error
+			if !errors.As(err, &e) || e.Kind != c.kind || e.Reason != c.reason {
+				t.Fatalf("got %+v", err)
+			}
+		})
 	}
 }
 

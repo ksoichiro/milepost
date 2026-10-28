@@ -95,7 +95,8 @@ devices at it with
 data, so you can try a branch next to production. A preview keeps its data
 across `make preview` runs. Use `make preview PREVIEW_FLAGS=--reset` to wipe it
 and seed it again. One proxy routes `/<name>/` to the right server and
-removes previews whose worktree was deleted.
+removes previews whose worktree was deleted, including one whose directory
+was left behind without `.git`.
 
 Install the binary and load the proxy plist:
 
@@ -122,7 +123,10 @@ mkdir -p ~/.local/share/fuda-preview
 echo "https://<machine>.<tailnet>.ts.net:8443" > ~/.local/share/fuda-preview/origin
 ```
 
-`FUDA_PREVIEW_ORIGIN` overrides the file. Run `make preview` in a worktree to
+`FUDA_PREVIEW_ORIGIN` overrides the file. The proxy also uses the origin to
+guard against DNS rebinding: it answers 403 unless the `Host` header is a
+loopback address or the origin's host name. Without an origin, only loopback
+works. Run `make preview` in a worktree to
 start its preview, then open `https://<machine>.<tailnet>.ts.net:8443/`. That
 page lists every preview, and `https://<machine>.<tailnet>.ts.net:8443/<name>/`
 opens one of them.

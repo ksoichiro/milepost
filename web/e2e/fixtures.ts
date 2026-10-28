@@ -48,18 +48,28 @@ export async function selectedDisplayId(page: Page): Promise<string> {
   return match[0];
 }
 
-// Fills the body so the page scrolls, scrolls to
-// the bottom, then checks the title sits at `top` and nothing covers it.
+// Fills the body so the detail scrolls, scrolls it to the bottom, then checks
+// the title sits at `top` and nothing covers it. Wide screens scroll the
+// detail pane, narrower ones the page.
 export async function expectHeaderPinned(page: Page, top: number): Promise<void> {
   const body = page.getByRole("textbox", { name: "Body", exact: true });
   await body.fill(Array.from({ length: 80 }, (_, i) => `Line ${i + 1}`).join("\n"));
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   await page.getByRole("heading", { name: "Description" }).click();
 
-  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(300);
-
   const title = page.getByRole("textbox", { name: "Task title" });
+  const scrolled = () =>
+    title.evaluate((el) => {
+      let scroller: Element | null = el.parentElement;
+      while (scroller !== null && getComputedStyle(scroller).overflowY !== "auto") {
+        scroller = scroller.parentElement;
+      }
+      scroller ??= document.documentElement;
+      scroller.scrollTop = scroller.scrollHeight;
+      return scroller.scrollTop;
+    });
+  await expect.poll(scrolled).toBeGreaterThan(300);
+
   const box = await title.boundingBox();
   expect(box).not.toBeNull();
   expect(box!.y).toBeGreaterThanOrEqual(top);

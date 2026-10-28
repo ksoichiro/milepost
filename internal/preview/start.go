@@ -38,9 +38,11 @@ type StartOptions struct {
 
 // previewEnv builds the child environment from the caller's. Everything that
 // could point the preview at production (token, listen address, data dir, ...)
-// is dropped before the preview's own values are added.
+// is dropped before the preview's own values are added. FUDA_MCP_REMOTE is
+// dropped too, so a preview never turns off its MCP DNS rebinding check,
+// which still guards its loopback port against direct requests.
 func previewEnv(base []string, extra ...string) []string {
-	drop := []string{"FUDA_TOKEN=", "FUDA_LISTEN=", "FUDA_DATA_DIR=", "FUDA_BASE_PATH=", "FUDA_INSTANCE_LABEL=", "XDG_CONFIG_HOME="}
+	drop := []string{"FUDA_TOKEN=", "FUDA_LISTEN=", "FUDA_DATA_DIR=", "FUDA_BASE_PATH=", "FUDA_INSTANCE_LABEL=", "FUDA_MCP_REMOTE=", "XDG_CONFIG_HOME="}
 	var out []string
 outer:
 	for _, kv := range base {
@@ -78,7 +80,7 @@ func Start(ctx context.Context, o StartOptions) (Entry, error) {
 		// A name is held by the worktree that created it, unless that
 		// worktree is gone (deleted and recreated under the same name).
 		if prev.Worktree != o.Worktree {
-			if fi, serr := os.Stat(prev.Worktree); serr == nil && fi.IsDir() {
+			if !worktreeGone(prev.Worktree) {
 				return Entry{}, fmt.Errorf("preview name %q is held by worktree %s, stop it there or remove it first", name, prev.Worktree)
 			}
 		}

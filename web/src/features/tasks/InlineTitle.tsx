@@ -33,8 +33,9 @@ export function InlineTitle({ title, editing, className, onStart, onSave, onCanc
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     // Enter or Escape during IME composition confirms or cancels the
-    // conversion, not the edit.
-    if (event.nativeEvent.isComposing) return;
+    // conversion, not the edit. A key the drag guard already handled is not
+    // handled again.
+    if (event.nativeEvent.isComposing || event.defaultPrevented) return;
     if (event.key === "Enter") finish(true);
     else if (event.key === "Escape") finish(false);
     else return;
@@ -46,7 +47,15 @@ export function InlineTitle({ title, editing, className, onStart, onSave, onCanc
 
   if (!editing) {
     return (
-      <span className={className} onDoubleClick={onStart}>
+      <span
+        className={className}
+        onDoubleClick={(event) => {
+          // A double click elsewhere on the row opens the detail; on the
+          // title it edits in place instead.
+          event.stopPropagation();
+          onStart();
+        }}
+      >
         {title}
       </span>
     );

@@ -52,6 +52,7 @@ with the environment variables:
 | `timeout` | `FUDA_REFINE_TIMEOUT` | `5m` |
 | `max_concurrent` | `FUDA_REFINE_MAX_CONCURRENT` | `2` |
 | `language` | `FUDA_REFINE_LANGUAGE` | `Japanese` |
+| `model` | `FUDA_REFINE_MODEL` | none (Claude Code default). An alias such as `sonnet` or a model ID. The value set in Preferences wins. |
 
 ## Export
 

@@ -2,6 +2,7 @@ import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
+import { apiFallbackPlugin } from "./src/sw/apiFallback";
 
 export default defineConfig({
   // Relative URLs: one dist works under any base path chosen at run time. The
@@ -72,25 +73,9 @@ export default defineConfig({
               cacheName: "fuda-api",
               networkTimeoutSeconds: 3,
               expiration: { maxEntries: 200, maxAgeSeconds: 604800 },
-              plugins: [
-                {
-                  // NetworkFirst reads the cache only when the network failed
-                  // or timed out. The fallback is a 200 like any other, so it
-                  // is marked for the API client, which then shows the
-                  // offline state. Serialized into the worker as source, so
-                  // it must not refer to anything outside itself.
-                  cachedResponseWillBeUsed: async ({ cachedResponse }) => {
-                    if (!cachedResponse) return cachedResponse;
-                    const headers = new Headers(cachedResponse.headers);
-                    headers.set("X-Fuda-Cached", "1");
-                    return new Response(await cachedResponse.blob(), {
-                      status: cachedResponse.status,
-                      statusText: cachedResponse.statusText,
-                      headers,
-                    });
-                  },
-                },
-              ],
+              // Marks cache fallbacks and reports late network answers;
+              // see src/sw/apiFallback.ts.
+              plugins: [apiFallbackPlugin],
             },
           },
         ],

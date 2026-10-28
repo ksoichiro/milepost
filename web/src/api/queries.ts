@@ -17,6 +17,7 @@ export const queryKeys = {
   task: (id: string) => ["task", id] as const,
   search: (q: string) => ["search", q] as const,
   refineStatus: ["refine-status"] as const,
+  settings: ["settings"] as const,
   paseoStatus: ["paseo-status"] as const,
   paseoProviders: ["paseo-providers"] as const,
 };
@@ -163,7 +164,16 @@ export function useRefineStatus() {
     // follow it, slow otherwise to notice runs started from another client.
     refetchInterval: (query) =>
       query.state.data?.running?.length ? refinePollMs : refineIdlePollMs,
-    refetchIntervalInBackground: false,
+    // A completion notification is for the owner who is in another tab or
+    // app, so a hidden tab has to keep noticing runs finish.
+    refetchIntervalInBackground: true,
+  });
+}
+
+export function useSettings() {
+  return useQuery({
+    queryKey: queryKeys.settings,
+    queryFn: async ({ signal }) => expectData(await api.GET("/api/v1/settings", { signal })),
   });
 }
 

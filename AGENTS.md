@@ -43,6 +43,10 @@ the per-worktree previews are merged too. Refine's spec is
 project's repository) is merged into `main`. Its spec is
 `docs/superpowers/specs/2026-10-25-fuda-paseo-launch-design.md` and its plan
 is `docs/superpowers/plans/2026-10-25-fuda-paseo-launch.md`.
+Choosing the Claude model refine runs on (config, environment, or the
+Preferences "Server" section) is built from
+`docs/superpowers/specs/2026-10-27-fuda-refine-model-design.md` and
+`docs/superpowers/plans/2026-10-27-fuda-refine-model.md`.
 Drag and drop on touch screens (a grip on task rows, the existing grips of
 the other lists) is merged too. Its spec is
 `docs/superpowers/specs/2026-10-27-fuda-touch-reorder-design.md` and its
@@ -114,7 +118,8 @@ FUDA_DATA_DIR=$(mktemp -d) ./bin/fuda server run   # throwaway database
   and paste the printed URL into the chat twice: as a Markdown link and in
   a code block. Some chat clients (Paseo) cut a bare URL at the `:8443`
   port, which leaves it unclickable. Rerun it after further changes,
-  there is no need to stop it. Run it like the other make targets (outside
+  there is no need to stop it: archiving the Paseo workspace removes the
+  worktree, and the proxy removes its preview within a minute. Run it like the other make targets (outside
   the sandbox in Claude Code) so the server outlives the session and can
   write `~/.local/share/fuda-preview`. See `deploy/README.md` ("Previews").
 - Do not start the next plan task, commit, or push without being asked,

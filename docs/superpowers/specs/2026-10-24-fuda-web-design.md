@@ -108,6 +108,11 @@ On wide screens (at and above 1024px) the app is a three-pane layout:
    selected task. Hidden when no task is selected; the list takes the
    width.
 
+On the task list screen the list and the detail pane each scroll on
+their own, filling the window height, so opening, switching or closing a
+task never moves the list. Switching tasks starts the detail pane at its
+top.
+
 Between 768px and 1024px the left rail collapses to icons with a
 tooltip. Below 768px (phones) the app is a single column: a top bar with
 a project menu and search icon, the list, and a floating "+" button. The
@@ -197,8 +202,18 @@ row. The keyboard map is in 4.7.
 or milestone chip, or pressing the corresponding key, opens a popover
 anchored to the row with the choices for that field. Choosing applies
 immediately with an optimistic update; the row moves to its new group
-and stays selected. Title editing (`e` or double click) turns the title
-into an input in place; Enter saves, Escape cancels, blur saves.
+and stays selected. Title editing (`e` or a double click on the title)
+turns the title into an input in place; Enter saves, Escape cancels,
+blur saves.
+
+**Opening the detail.** A click selects a row; a double click anywhere
+on it except the title and the chips opens its detail, as Enter does, so
+the mouse alone reaches the detail. Enter (or a double click) on the row
+whose detail is already open focuses the detail's description, so the
+keys alone reach a field while the first Enter still leaves `j`/`k`
+browsing the list. With the detail open, `e` focuses the detail's title
+and `r` its comment box. Escape in any of these fields only leaves the
+field; a second Escape closes the detail.
 
 **Create.** `c` (or the "+" in a group header, or the phone's floating
 button) inserts an empty editable row at the top of the current group
@@ -300,10 +315,11 @@ or popover has focus, except Escape.
 | Key | Action |
 |-----|--------|
 | `j` / `k`, `↓` / `↑` | Select next / previous row across groups. |
-| `Enter` | Open the detail for the selected row. With the detail open, `j`/`k` switch the detail to the newly selected task. |
-| `Esc` | Close popover, cancel inline edit, else close detail, else blur filter. |
+| `Enter` | Open the detail for the selected row. With the detail open, `j`/`k` switch the detail to the newly selected task, and `Enter` again focuses its description. |
+| `Esc` | Close popover, cancel inline edit, leave a detail field, else close detail, else blur filter. |
 | `c` | New task at the top of the current group. |
-| `e` | Edit the selected row's title in place. |
+| `e` | Edit the selected row's title in place; with the detail open, focus the detail's title. |
+| `r` | With the detail open, focus its comment box. |
 | `p`, `s`, `t`, `m` | Open the priority / status / type / milestone popover for the selected row. Inside: `0`-`3` and Backspace for priority, first letters or arrows and Enter elsewhere. |
 | `y` | Copy the selected task's display ID. `Shift+y` copies the launch text. |
 | `Shift+s` | Start the selected task in Paseo, or say why it cannot be started. |
@@ -343,6 +359,10 @@ phone-specific editing ergonomics beyond "it works."
 Tablet (768–1023px): the icon rail stays; an open task replaces the list
 area and its close control returns to the list. The side-by-side pane
 needs the 1024px breakpoint.
+
+Below 1024px the page itself scrolls. The detail page opens at its top,
+and closing it (back, close or Escape) returns the list to where it was
+scrolled before the task was opened.
 
 ### 4.10 Speed and reliability
 
@@ -394,6 +414,12 @@ This section exists because of the anti-goals.
   mutations are disabled in the UI with a tooltip "offline", and any
   attempted write fails fast with a toast. Forms outside the task
   list fail fast with a toast.
+- A read the service worker answered from its cache only because the
+  network took longer than the timeout is slow, not offline (over
+  Tailscale from a phone the first requests after opening the app often
+  take longer than 3 seconds). The worker reports how the late network
+  answer ended; on success the UI marks itself online and refetches, on
+  failure it shows the offline indicator.
 - The service worker is registered only in secure contexts; on plain
   `http://127.0.0.1` in development the app runs without it.
 
@@ -412,6 +438,8 @@ Stored in `localStorage`, edited at `/preferences`:
 - Actor name sent as `X-Fuda-Actor` (default `owner`).
 - Launch text template (default `{id} をやって`).
 - Theme: system / light / dark (default system).
+- Refine completion notifications: on / off (default off, refine
+  design 4.1).
 
 These are per browser on purpose; there is no server-side user record.
 

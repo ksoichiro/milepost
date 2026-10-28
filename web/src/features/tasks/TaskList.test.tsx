@@ -99,7 +99,7 @@ test("finishedRowsAreMarked", () => {
   expect(row("MOD-1")).not.toHaveAttribute("data-finished");
 });
 
-test("clickSelectsAndEnterOpens", async () => {
+test("clickSelectsAndEnterOrDoubleClickOpens", async () => {
   const user = userEvent.setup();
   const { onSelect, onOpen } = renderList({ selectedId: "01TASKMOD2" });
 
@@ -110,8 +110,11 @@ test("clickSelectsAndEnterOpens", async () => {
   expect(onSelect).toHaveBeenLastCalledWith("01TASKMOD1");
   expect(onOpen).not.toHaveBeenCalled();
 
-  // A double click on a row no longer opens it: on the title it edits.
-  await user.dblClick(row("MOD-3"));
+  // A double click outside the title opens the row; on the title it edits.
+  await user.dblClick(within(row("MOD-3")).getByText("MOD-3"));
+  expect(onOpen).toHaveBeenLastCalledWith("01TASKMOD3");
+  onOpen.mockClear();
+  await user.dblClick(within(row("MOD-1")).getByText("Add the ore generation config"));
   expect(onOpen).not.toHaveBeenCalled();
 
   row("MOD-2").focus();

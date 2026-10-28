@@ -47,9 +47,13 @@ func startFixture(t *testing.T) (Registry, string, *[]seedCall, StartOptions) {
 	t.Helper()
 	t.Setenv("FUDA_PREVIEW_FAKE", "1")
 	t.Setenv("FUDA_TOKEN", "secret")
+	t.Setenv("FUDA_MCP_REMOTE", "1")
 	reg := Registry{Root: t.TempDir()}
 	wt := filepath.Join(t.TempDir(), "My-Tree")
 	if err := os.Mkdir(wt, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wt, ".git"), []byte("gitdir: /elsewhere\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	calls := &[]seedCall{}
@@ -110,7 +114,7 @@ func TestStartRegistersAndSeeds(t *testing.T) {
 		}
 	}
 	for _, kv := range childEnv {
-		if strings.HasPrefix(kv, "FUDA_TOKEN=") {
+		if strings.HasPrefix(kv, "FUDA_TOKEN=") || strings.HasPrefix(kv, "FUDA_MCP_REMOTE=") {
 			t.Errorf("child env leaks %q", kv)
 		}
 	}
@@ -174,7 +178,7 @@ func TestStartResetSeedsAgain(t *testing.T) {
 
 func TestStartRefusesNameHeldByOtherWorktree(t *testing.T) {
 	reg, name, _, o := startFixture(t)
-	other := t.TempDir()
+	other := worktreeDir(t)
 	if err := reg.Save(Entry{Name: name, Worktree: other}); err != nil {
 		t.Fatal(err)
 	}
@@ -194,6 +198,17 @@ func TestStartRefusesNameHeldByOtherWorktree(t *testing.T) {
 	if e.Worktree != o.Worktree {
 		t.Fatalf("worktree = %q", e.Worktree)
 	}
+
+	// A directory left behind by a removed worktree does not hold the name.
+	left := t.TempDir()
+	if err := reg.Save(Entry{Name: name, Worktree: left}); err != nil {
+		t.Fatal(err)
+	}
+	e, err = Start(context.Background(), o)
+	if err != nil {
+		t.Fatalf("takeover from leftover directory failed: %v", err)
+	}
+	stopAfter(t, e)
 }
 
 func TestStopPreviewPurge(t *testing.T) {

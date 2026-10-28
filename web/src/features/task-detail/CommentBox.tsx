@@ -20,6 +20,8 @@ export function CommentBox({ id }: { id: string }) {
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    // A key the drag guard already handled is not handled again.
+    if (event.defaultPrevented) return;
     if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
       void submit();
@@ -37,6 +39,7 @@ export function CommentBox({ id }: { id: string }) {
       <textarea
         className={styles.textarea}
         aria-label="Comment"
+        data-shortcut="comment"
         placeholder="Write a comment (Markdown). Cmd/Ctrl+Enter to post"
         rows={3}
         value={text}

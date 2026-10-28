@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -21,7 +22,14 @@ const (
 	outputJSON = `{"type":"object","properties":{"title":{"type":"string"},"body":{"type":"string"}},"required":["title","body"]}`
 	// killGrace is how long Wait may linger on pipes after the group is killed.
 	killGrace = 2 * time.Second
+	// probeTimeout bounds CheckModel. A probe normally takes a couple of seconds.
+	probeTimeout = 60 * time.Second
+	probePrompt  = "Reply with OK."
 )
+
+// unknownModelMarker is the part of claude's message for a model that does not
+// exist or is not available to the account (see testdata/unknown-model.json).
+const unknownModelMarker = "issue with the selected model"
 
 const (
 	reasonInvalidOutput = "Claude returned output fuda could not read."
@@ -37,9 +45,10 @@ type ClaudeRunner struct {
 
 // argv is pinned by a test. --restricted and --safe-mode confine reads to the
 // working directory and keep the owner's CLAUDE.md and MCP servers out; do not
-// swap in --bare, which cannot use the subscription sign-in.
-func (r ClaudeRunner) argv() []string {
-	return []string{
+// swap in --bare, which cannot use the subscription sign-in. An empty model
+// leaves the choice to Claude Code.
+func (r ClaudeRunner) argv(model string) []string {
+	args := []string{
 		"-p", "--output-format", "json",
 		"--json-schema", outputJSON,
 		"--restricted", "--safe-mode",
@@ -47,6 +56,24 @@ func (r ClaudeRunner) argv() []string {
 		"--strict-mcp-config", "--mcp-config", `{"mcpServers":{}}`,
 		"--permission-mode", "dontAsk", "--permission-prompts", "none",
 		"--no-session-persistence", "--disable-slash-commands",
+	}
+	if model != "" {
+		args = append(args, "--model", model)
+	}
+	return args
+}
+
+// probeArgv keeps refine's confinement but grants no tools and no schema, so
+// the probe cannot touch files and costs almost nothing.
+func (r ClaudeRunner) probeArgv(model string) []string {
+	return []string{
+		"-p", "--output-format", "json",
+		"--restricted", "--safe-mode",
+		"--tools", "",
+		"--strict-mcp-config", "--mcp-config", `{"mcpServers":{}}`,
+		"--permission-mode", "dontAsk", "--permission-prompts", "none",
+		"--no-session-persistence", "--disable-slash-commands",
+		"--model", model,
 	}
 }
 
@@ -56,14 +83,54 @@ func (r ClaudeRunner) Run(ctx context.Context, in Input, workDir string) (Output
 	if err != nil {
 		return Output{}, &Error{Kind: model.RefineErrorOther, Reason: reasonOther, Detail: err.Error()}
 	}
+	p, err := r.exec(ctx, r.argv(in.Model), text, workDir, r.Timeout)
+	if err != nil {
+		return Output{}, err
+	}
+	if e := classify(p.exit, p.stdout, p.stderr, p.timedOut, r.Timeout, in.Model); e != nil {
+		return Output{}, e
+	}
+	return parseResult(p.stdout)
+}
 
-	runCtx, cancel := context.WithTimeout(ctx, r.Timeout)
+// CheckModel runs a minimal prompt with the model in an empty temporary
+// directory. The returned error is always an *Error.
+func (r ClaudeRunner) CheckModel(ctx context.Context, name string) error {
+	dir, err := os.MkdirTemp("", "fuda-probe-")
+	if err != nil {
+		return &Error{Kind: model.RefineErrorOther, Reason: reasonOther, Detail: err.Error()}
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	p, err := r.exec(ctx, r.probeArgv(name), probePrompt, dir, probeTimeout)
+	if err != nil {
+		return err
+	}
+	if isUnknownModel(p.stdout) {
+		return &Error{Kind: model.RefineErrorAPI, Reason: "Claude cannot use model " + strconv.Quote(name) + ". Check the name, or try an alias such as sonnet or opus."}
+	}
+	if e := classify(p.exit, p.stdout, p.stderr, p.timedOut, probeTimeout, ""); e != nil {
+		return e
+	}
+	return nil
+}
+
+// processResult is what is left of a finished claude process.
+type processResult struct {
+	stdout, stderr []byte
+	exit           int
+	timedOut       bool
+}
+
+// exec runs claude with the given arguments and stdin, and waits for it. A
+// failure to start, or a cancelled ctx, comes back as an *Error.
+func (r ClaudeRunner) exec(ctx context.Context, args []string, stdin, workDir string, timeout time.Duration) (processResult, error) {
+	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	var stdout, stderr capBuffer
-	cmd := exec.CommandContext(runCtx, r.Path, r.argv()...) //nolint:gosec // path comes from owner config
+	cmd := exec.CommandContext(runCtx, r.Path, args...) //nolint:gosec // path comes from owner config
 	cmd.Dir = workDir
-	cmd.Stdin = strings.NewReader(text)
+	cmd.Stdin = strings.NewReader(stdin)
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	// A new process group lets us kill claude and anything it spawned; the
@@ -73,26 +140,26 @@ func (r ClaudeRunner) Run(ctx context.Context, in Input, workDir string) (Output
 	cmd.WaitDelay = killGrace
 
 	if err := cmd.Start(); err != nil {
-		return Output{}, startError(err, r.Path, workDir)
+		return processResult{}, startError(err, r.Path, workDir)
 	}
 	waitErr := cmd.Wait()
 
 	if ctx.Err() != nil {
-		return Output{}, &Error{Kind: model.RefineErrorOther, Reason: "Refine was cancelled."}
+		return processResult{}, &Error{Kind: model.RefineErrorOther, Reason: "Refine was cancelled."}
 	}
-	timedOut := errors.Is(runCtx.Err(), context.DeadlineExceeded)
-	exit := 0
+	p := processResult{
+		stdout:   stdout.Bytes(),
+		stderr:   stderr.Bytes(),
+		timedOut: errors.Is(runCtx.Err(), context.DeadlineExceeded),
+	}
 	if waitErr != nil {
-		exit = -1
+		p.exit = -1
 		var ee *exec.ExitError
 		if errors.As(waitErr, &ee) {
-			exit = ee.ExitCode()
+			p.exit = ee.ExitCode()
 		}
 	}
-	if e := classify(exit, stdout.Bytes(), stderr.Bytes(), timedOut, r.Timeout); e != nil {
-		return Output{}, e
-	}
-	return parseResult(stdout.Bytes())
+	return p, nil
 }
 
 func startError(err error, path, workDir string) *Error {
@@ -135,7 +202,7 @@ func parseResult(stdout []byte) (Output, error) {
 
 // classify maps a finished process to a failure kind, or nil when the run
 // succeeded. Patterns come from the recorded samples in testdata.
-func classify(exitCode int, stdout, stderr []byte, timedOut bool, timeout time.Duration) *Error {
+func classify(exitCode int, stdout, stderr []byte, timedOut bool, timeout time.Duration, modelName string) *Error {
 	if timedOut {
 		return &Error{Kind: model.RefineErrorTimeout, Reason: "Took longer than " + formatDuration(timeout) + "."}
 	}
@@ -146,6 +213,8 @@ func classify(exitCode int, stdout, stderr []byte, timedOut bool, timeout time.D
 		switch {
 		case strings.Contains(res.Result, "Not logged in") || strings.Contains(res.Result, "/login"):
 			return &Error{Kind: model.RefineErrorAuth, Reason: reasonAuth}
+		case strings.Contains(res.Result, unknownModelMarker):
+			return &Error{Kind: model.RefineErrorAPI, Reason: "Claude cannot use model " + strconv.Quote(modelName) + ". Change Refine model in Preferences, or refine.model in config.toml."}
 		case strings.Contains(lower, "limit"):
 			return &Error{Kind: model.RefineErrorUsageLimit, Reason: "Claude usage limit reached. (" + res.Result + ")"}
 		default:
@@ -160,6 +229,12 @@ func classify(exitCode int, stdout, stderr []byte, timedOut bool, timeout time.D
 		detail = string(stdout)
 	}
 	return &Error{Kind: model.RefineErrorOther, Reason: reasonOther, Detail: detail}
+}
+
+// isUnknownModel reports whether claude rejected the model itself.
+func isUnknownModel(stdout []byte) bool {
+	var res resultJSON
+	return json.Unmarshal(stdout, &res) == nil && res.IsError && strings.Contains(res.Result, unknownModelMarker)
 }
 
 // formatDuration prints 5m instead of 5m0s.

@@ -14,7 +14,7 @@ func isolate(t *testing.T) string {
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "cfg"))
 	t.Setenv("XDG_DATA_HOME", "")
-	for _, k := range []string{"FUDA_LISTEN", "FUDA_DATA_DIR", "FUDA_URL", "FUDA_ACTOR", "FUDA_TOKEN", "FUDA_MCP_REMOTE", "FUDA_BASE_PATH", "FUDA_INSTANCE_LABEL", "FUDA_REFINE_CLAUDE_PATH", "FUDA_REFINE_TIMEOUT", "FUDA_REFINE_MAX_CONCURRENT", "FUDA_REFINE_LANGUAGE", "FUDA_PASEO_PATH"} {
+	for _, k := range []string{"FUDA_LISTEN", "FUDA_DATA_DIR", "FUDA_URL", "FUDA_ACTOR", "FUDA_TOKEN", "FUDA_MCP_REMOTE", "FUDA_BASE_PATH", "FUDA_INSTANCE_LABEL", "FUDA_REFINE_CLAUDE_PATH", "FUDA_REFINE_TIMEOUT", "FUDA_REFINE_MAX_CONCURRENT", "FUDA_REFINE_LANGUAGE", "FUDA_REFINE_MODEL", "FUDA_PASEO_PATH"} {
 		t.Setenv(k, "")
 	}
 	return home
@@ -253,5 +253,41 @@ func TestConfigPaseoPath(t *testing.T) {
 	}
 	if c.Paseo.Path != "/y/paseo" {
 		t.Errorf("env = %q", c.Paseo.Path)
+	}
+}
+
+func writeConfig(t *testing.T, home, body string) {
+	t.Helper()
+	dir := filepath.Join(home, "cfg", "fuda")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "config.toml"), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLoadRefineModel(t *testing.T) {
+	home := isolate(t)
+	c, err := Load()
+	if err != nil || c.Refine.Model != "" {
+		t.Fatalf("default = %q, %v", c.Refine.Model, err)
+	}
+	writeConfig(t, home, "[refine]\nmodel = \"sonnet\"\n")
+	if c, err = Load(); err != nil || c.Refine.Model != "sonnet" {
+		t.Fatalf("file = %q, %v", c.Refine.Model, err)
+	}
+	t.Setenv("FUDA_REFINE_MODEL", "opus")
+	if c, err = Load(); err != nil || c.Refine.Model != "opus" {
+		t.Fatalf("env = %q, %v", c.Refine.Model, err)
+	}
+}
+
+func TestLoadRefineModelInvalidIsError(t *testing.T) {
+	home := isolate(t)
+	writeConfig(t, home, "[refine]\nmodel = \"-x\"\n")
+	_, err := Load()
+	if err == nil || !strings.Contains(err.Error(), "refine.model") || !strings.Contains(err.Error(), "FUDA_REFINE_MODEL") {
+		t.Fatalf("err = %v", err)
 	}
 }

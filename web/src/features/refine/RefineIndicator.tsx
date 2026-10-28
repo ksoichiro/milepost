@@ -38,7 +38,8 @@ export function RefineIndicator({ variant }: { variant: Variant }) {
       if (!root.current?.contains(event.target as Node)) setOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
+      // A key the drag guard already handled is not handled again.
+      if (event.key === "Escape" && !event.defaultPrevented) {
         setOpen(false);
         trigger.current?.focus();
       }

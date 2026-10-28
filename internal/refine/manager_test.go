@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -28,7 +29,13 @@ type result struct {
 	err error
 }
 
-type fakeRunner struct{ calls chan *call }
+type fakeRunner struct {
+	calls chan *call
+	// checkErr is what CheckModel returns.
+	checkErr error
+	mu       sync.Mutex
+	checked  []string
+}
 
 func newFakeRunner() *fakeRunner { return &fakeRunner{calls: make(chan *call, 16)} }
 
@@ -41,6 +48,19 @@ func (f *fakeRunner) Run(ctx context.Context, in Input, workDir string) (Output,
 	case <-ctx.Done():
 		return Output{}, &Error{Kind: model.RefineErrorOther, Reason: "cancelled"}
 	}
+}
+
+func (f *fakeRunner) CheckModel(_ context.Context, model string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.checked = append(f.checked, model)
+	return f.checkErr
+}
+
+func (f *fakeRunner) checkedModels() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.checked...)
 }
 
 func (f *fakeRunner) next(t *testing.T) *call {
@@ -633,5 +653,179 @@ func TestManagerStartAfterCloseIsUnavailable(t *testing.T) {
 	}
 	if len(d.Refinements) != 0 {
 		t.Errorf("Start after Close created %d refinements", len(d.Refinements))
+	}
+}
+
+func finishRun(t *testing.T, m *Manager, c *call) {
+	t.Helper()
+	c.reply <- result{out: Output{Title: "t", Body: "b"}}
+	waitFor(t, "run to finish", func() bool {
+		st, _ := m.Status(t.Context())
+		return len(st.Running) == 0
+	})
+}
+
+func TestManagerPassesStoredModel(t *testing.T) {
+	s := newStore(t)
+	newProject(t, s, "MDL", model.CreateProjectInput{})
+	f := newFakeRunner()
+	m := newTestManager(t, s, f, Config{MaxConcurrent: 1, Model: "sonnet"})
+	if err := s.SetRefineModel(t.Context(), "owner", "opus"); err != nil {
+		t.Fatal(err)
+	}
+
+	run := func(want string) {
+		t.Helper()
+		if _, err := m.Start(t.Context(), "owner", newTask(t, s, "MDL")); err != nil {
+			t.Fatal(err)
+		}
+		c := f.next(t)
+		if c.in.Model != want {
+			t.Errorf("model = %q, want %q", c.in.Model, want)
+		}
+		finishRun(t, m, c)
+	}
+	run("opus")
+	if err := s.SetRefineModel(t.Context(), "owner", ""); err != nil {
+		t.Fatal(err)
+	}
+	run("sonnet")
+
+	f2 := newFakeRunner()
+	m2 := newTestManager(t, s, f2, Config{MaxConcurrent: 1})
+	if _, err := m2.Start(t.Context(), "owner", newTask(t, s, "MDL")); err != nil {
+		t.Fatal(err)
+	}
+	c := f2.next(t)
+	if c.in.Model != "" {
+		t.Errorf("model = %q, want empty", c.in.Model)
+	}
+	finishRun(t, m2, c)
+}
+
+func TestManagerModelResolvedPerRun(t *testing.T) {
+	s := newStore(t)
+	newProject(t, s, "MDL", model.CreateProjectInput{})
+	f := newFakeRunner()
+	m := newTestManager(t, s, f, Config{MaxConcurrent: 1, Model: "sonnet"})
+
+	if _, err := m.Start(t.Context(), "owner", newTask(t, s, "MDL")); err != nil {
+		t.Fatal(err)
+	}
+	a := f.next(t)
+	if _, err := m.Start(t.Context(), "owner", newTask(t, s, "MDL")); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetRefineModel(t.Context(), "owner", "opus"); err != nil {
+		t.Fatal(err)
+	}
+	a.reply <- result{out: Output{Title: "t", Body: "b"}}
+	b := f.next(t)
+	if a.in.Model != "sonnet" || b.in.Model != "opus" {
+		t.Errorf("models = %q, %q; want sonnet, opus", a.in.Model, b.in.Model)
+	}
+	finishRun(t, m, b)
+}
+
+func TestManagerUpdateSettingsProbes(t *testing.T) {
+	s := newStore(t)
+	f := newFakeRunner()
+	m := newTestManager(t, s, f, Config{Model: "sonnet"})
+
+	got, err := m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{RefineModel: " opus "})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := f.checkedModels(); len(c) != 1 || c[0] != "opus" {
+		t.Errorf("probed = %q, want [opus]", c)
+	}
+	if got.RefineModel == nil || *got.RefineModel != "opus" || got.RefineModelDefault == nil || *got.RefineModelDefault != "sonnet" {
+		t.Errorf("settings = %+v", got)
+	}
+	again, err := m.Settings(t.Context())
+	if err != nil || again.RefineModel == nil || *again.RefineModel != "opus" {
+		t.Errorf("Settings = %+v, %v", again, err)
+	}
+}
+
+func TestManagerUpdateSettingsProbeFails(t *testing.T) {
+	s := newStore(t)
+	f := newFakeRunner()
+	m := newTestManager(t, s, f, Config{})
+	if err := s.SetRefineModel(t.Context(), "owner", "haiku"); err != nil {
+		t.Fatal(err)
+	}
+	f.checkErr = &Error{Kind: model.RefineErrorAPI, Reason: "R"}
+
+	_, err := m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{RefineModel: "opus"})
+	if !errors.Is(err, store.ErrInvalid) || !strings.Contains(err.Error(), "R") {
+		t.Fatalf("err = %v", err)
+	}
+	if got, _ := s.RefineModel(t.Context()); got != "haiku" {
+		t.Errorf("stored = %q, want haiku", got)
+	}
+}
+
+func TestManagerUpdateSettingsInvalid(t *testing.T) {
+	s := newStore(t)
+	f := newFakeRunner()
+	m := newTestManager(t, s, f, Config{})
+	_, err := m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{RefineModel: "-x"})
+	if !errors.Is(err, store.ErrInvalid) {
+		t.Fatalf("err = %v", err)
+	}
+	if c := f.checkedModels(); len(c) != 0 {
+		t.Errorf("probed %q", c)
+	}
+}
+
+func TestManagerUpdateSettingsUnavailable(t *testing.T) {
+	s := newStore(t)
+	f := newFakeRunner()
+	m := NewManager(s, f, Config{}, "claude was not found")
+	t.Cleanup(m.Close)
+	if err := s.SetRefineModel(t.Context(), "owner", "haiku"); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{RefineModel: "opus"}); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("err = %v, want ErrUnavailable", err)
+	}
+	got, err := m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{RefineModel: ""})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.RefineModel != nil {
+		t.Errorf("RefineModel = %q, want nil", *got.RefineModel)
+	}
+	if c := f.checkedModels(); len(c) != 0 {
+		t.Errorf("probed %q", c)
+	}
+}
+
+func TestManagerStatusReportsModel(t *testing.T) {
+	s := newStore(t)
+	m := newTestManager(t, s, newFakeRunner(), Config{Model: "sonnet"})
+	m2 := newTestManager(t, s, newFakeRunner(), Config{})
+
+	status := func(m *Manager) *string {
+		t.Helper()
+		st, err := m.Status(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st.Model
+	}
+	if got := status(m2); got != nil {
+		t.Errorf("neither set: %q, want nil", *got)
+	}
+	if got := status(m); got == nil || *got != "sonnet" {
+		t.Errorf("config only: %v", got)
+	}
+	if err := s.SetRefineModel(t.Context(), "owner", "opus"); err != nil {
+		t.Fatal(err)
+	}
+	if got := status(m); got == nil || *got != "opus" {
+		t.Errorf("stored: %v", got)
 	}
 }

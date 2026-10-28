@@ -61,7 +61,16 @@ export function TaskBody({ task, onSave }: Props) {
           // Rows follow the lines; browsers with field-sizing also follow
           // wrapped lines through the stylesheet.
           rows={Math.max(4, text.split("\n").length + 1)}
+          data-shortcut="body"
           onChange={(event) => setText(event.target.value)}
+          onKeyDown={(event) => {
+            // Escape during IME composition cancels the conversion.
+            if (event.nativeEvent.isComposing || event.key !== "Escape") return;
+            // Escape leaves the field, so a second one closes the detail.
+            event.preventDefault();
+            event.stopPropagation();
+            event.currentTarget.blur();
+          }}
         />
       )}
     </section>

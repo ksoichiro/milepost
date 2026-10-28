@@ -142,6 +142,7 @@ export function TaskRow({
       data-dragging={dragging || undefined}
       data-drop-side={dropSide ?? undefined}
       onClick={() => onSelect(task.id)}
+      onDoubleClick={() => onOpen(task.id)}
       onKeyDown={onKeyDown}
     >
       <span className={styles.id}>{task.display_id}</span>

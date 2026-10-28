@@ -26,10 +26,12 @@ export function useDragSensors() {
 // While a drag is active no key reaches the app: dnd-kit cancels on Escape
 // without preventDefault, so the window-level shortcuts would also close the
 // detail pane, and other keys would act on a list that is mid-move. This runs
-// in the capture phase on the document, before anything else. Escape keeps
-// propagating because dnd-kit's cancel listener sits on the document in the
-// bubble phase. preventDefault alone keeps it from the shortcuts, which skip
-// handled events.
+// in the capture phase on the window, before anything else, including the
+// capture listener on the document that an open Radix popover or dialog may
+// have added before the drag started. Escape keeps propagating because
+// dnd-kit's cancel listener sits on the document in the bubble phase.
+// preventDefault alone keeps it from the shortcuts, Radix layers and the
+// Escape handlers of inputs, which all skip handled events.
 export function blockKeysWhileDragging(event: KeyboardEvent): void {
   event.preventDefault();
   if (event.key !== "Escape") event.stopPropagation();
@@ -38,8 +40,8 @@ export function blockKeysWhileDragging(event: KeyboardEvent): void {
 export function useKeyGuard(dragging: boolean): void {
   useEffect(() => {
     if (!dragging) return;
-    document.addEventListener("keydown", blockKeysWhileDragging, true);
-    return () => document.removeEventListener("keydown", blockKeysWhileDragging, true);
+    window.addEventListener("keydown", blockKeysWhileDragging, true);
+    return () => window.removeEventListener("keydown", blockKeysWhileDragging, true);
   }, [dragging]);
 }
 

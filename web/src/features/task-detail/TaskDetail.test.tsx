@@ -371,6 +371,23 @@ test("escapeInTheCommentBoxKeepsTheDraftAndTheDetail", async () => {
   expect(box).not.toHaveFocus();
 });
 
+test("escapeInTheDescriptionLeavesTheFieldWithoutClosing", async () => {
+  const user = userEvent.setup();
+  const { router, detail } = await openDetail();
+  const body = within(detail).getByRole("textbox", { name: "Body" });
+
+  await user.type(body, " more");
+  await user.keyboard("{Escape}");
+
+  expect(router.state.location.pathname).toBe("/p/MOD/tasks/MOD-1");
+  expect(body).not.toHaveFocus();
+  expect((body as HTMLTextAreaElement).value).toMatch(/ more$/);
+
+  // A second Escape, now outside the field, closes the detail.
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD"));
+});
+
 test("escapeInTheTitleRevertsTheDraftWithoutClosing", async () => {
   const user = userEvent.setup();
   const { router, detail } = await openDetail();

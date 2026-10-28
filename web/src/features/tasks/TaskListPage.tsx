@@ -1,6 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiError } from "../../api/client";
 import { useCreateTask, useMoveTask, useUpdateTask } from "../../api/mutations";
 import { queryTouchesFinished, useLookups, useTasks } from "../../api/queries";
@@ -35,6 +35,18 @@ type Props = {
   detail?: ReactNode;
 };
 
+// The detail's fields are found by their data-shortcut name, as the filter
+// is, so the list does not reach into the detail's components.
+function focusDetailField(name: "body" | "detail-title" | "comment") {
+  const field = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(
+    `[data-shortcut="${name}"]`,
+  );
+  if (!field) return;
+  field.focus();
+  // The caret goes after the text, where an addition is typed.
+  field.setSelectionRange(field.value.length, field.value.length);
+}
+
 const noPriorityGroup: Group = {
   key: "none",
   label: "No priority",
@@ -46,6 +58,11 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
   const { group, q, done } = search;
   const navigate = useNavigate();
   const viewport = useViewport();
+  // Below 1024px the page scrolls and the list is unmounted under the detail,
+  // so its scroll is kept here and put back once the list is rendered again
+  // (closing navigates without the router's reset to the top). Wider screens
+  // scroll the list and the detail pane on their own and never move the page.
+  const listScroll = useRef<number | null>(null);
   const tasksQuery = useTasks(prefix, q, done);
   const lookups = useLookups(prefix);
 
@@ -188,11 +205,19 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
     const task = tasks?.find((candidate) => candidate.id === id);
     if (!task) return;
     selection.select(task.id);
+    if (viewport !== "desktop" && detail === undefined) listScroll.current = window.scrollY;
     void navigate({
       to: "/p/$prefix/tasks/$id",
       params: { prefix, id: task.display_id },
       search: true,
     });
+  }
+
+  // Enter and a double click open a row; on the row whose detail is already
+  // open they go on into its description, so the keys alone reach the field.
+  function activate(id: string | null) {
+    if (detailOpen && (id === null || id === openedTask?.id)) focusDetailField("body");
+    else open(id);
   }
 
   // With the detail open, the detail follows the selection.
@@ -259,6 +284,19 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
   // the "+" are out of the accessibility tree too.
   const detailReplacesList = detail !== undefined && viewport !== "desktop";
 
+  useLayoutEffect(() => {
+    if (detailReplacesList || listScroll.current === null) return;
+    window.scrollTo(0, listScroll.current);
+    listScroll.current = null;
+  }, [detailReplacesList]);
+
+  // The pane keeps its scroll across tasks, so a newly opened one would start
+  // where the last one was left.
+  const detailPane = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    detailPane.current?.scrollTo?.(0, 0);
+  }, [openId]);
+
   // "global" keeps the list keys alive under the detail pane's scope, which is
   // pushed above this one; a popover or dialog suppresses them by focus.
   useShortcuts([
@@ -272,8 +310,16 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
           { keys: "s", when: "global" as const, handler: () => startEdit("status") },
           { keys: "t", when: "global" as const, handler: () => startEdit("type") },
           { keys: "m", when: "global" as const, handler: () => startEdit("milestone") },
-          { keys: "e", when: "global" as const, handler: () => startEdit("title") },
         ]),
+    // With the detail open, e edits the title there rather than in the row.
+    {
+      keys: "e",
+      when: "global",
+      handler: () => (detailOpen ? focusDetailField("detail-title") : startEdit("title")),
+    },
+    ...(detailOpen
+      ? [{ keys: "r", when: "global" as const, handler: () => focusDetailField("comment") }]
+      : []),
     { keys: "alt+arrowup", when: "global", handler: () => moveSelected("up") },
     { keys: "alt+arrowdown", when: "global", handler: () => moveSelected("down") },
     { keys: "alt+shift+arrowup", when: "global", handler: () => moveSelected("top") },
@@ -282,13 +328,13 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
     { keys: "arrowdown", when: "global", handler: () => moveTo(selection.next()) },
     { keys: "k", when: "global", handler: () => moveTo(selection.prev()) },
     { keys: "arrowup", when: "global", handler: () => moveTo(selection.prev()) },
-    { keys: "enter", when: "global", handler: () => open(selectedId) },
+    { keys: "enter", when: "global", handler: () => activate(selectedId) },
     {
       keys: "escape",
       when: "global",
       handler: () => {
         if (detailOpen) {
-          void navigate({ to: "/p/$prefix", params: { prefix }, search: true });
+          void navigate({ to: "/p/$prefix", params: { prefix }, search: true, resetScroll: false });
           return;
         }
         const active = document.activeElement;
@@ -345,7 +391,7 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
         editing={editing}
         lookups={popoverLookups}
         onSelect={onSelect}
-        onOpen={open}
+        onOpen={activate}
         onEdit={onEdit}
         onPick={onPick}
         onRename={onRename}
@@ -399,7 +445,11 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
           )}
         </section>
       )}
-      {detail !== undefined && <div className={styles.detailPane}>{detail}</div>}
+      {detail !== undefined && (
+        <div ref={detailPane} className={styles.detailPane}>
+          {detail}
+        </div>
+      )}
       {paseo.dialog}
     </div>
   );

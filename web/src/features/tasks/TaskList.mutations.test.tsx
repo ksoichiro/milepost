@@ -125,13 +125,15 @@ test("altArrowMovesWithinGroupOnly", async () => {
   expect(writes[1]).toEqual({ method: "POST", id: "MOD-2", body: { position: "top" } });
 });
 
-test("eEditsTitleEnterSavesEscapeCancels", async () => {
+test("inlineTitleEnterSavesEscapeCancelsWithTheDetailOpen", async () => {
   const user = userEvent.setup();
   const { router } = renderApp("/p/MOD/tasks/MOD-1");
   await waitForRows();
   await waitFor(() => expect(selectedIds()).toEqual(["MOD-1"]));
 
-  await user.keyboard("e");
+  // With the detail open, e goes to the detail's title; a double click on
+  // the row's title still edits in place.
+  await user.dblClick(within(row("MOD-1")).getByText("Add the ore generation config"));
   const input = await screen.findByRole("textbox", { name: "Title" });
   expect(input).toHaveFocus();
   await user.keyboard("Renamed task{Enter}");
@@ -140,7 +142,7 @@ test("eEditsTitleEnterSavesEscapeCancels", async () => {
   expect(writes).toEqual([{ method: "PATCH", id: "MOD-1", body: { title: "Renamed task" } }]);
   expect(screen.queryByRole("textbox", { name: "Title" })).toBeNull();
 
-  await user.keyboard("e");
+  await user.dblClick(within(row("MOD-1")).getByText("Renamed task"));
   await screen.findByRole("textbox", { name: "Title" });
   await user.keyboard("Discarded{Escape}");
 

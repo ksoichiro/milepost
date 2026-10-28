@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"html/template"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -64,7 +66,35 @@ func renderPage(w http.ResponseWriter, status int, d pageData) {
 	_ = pageTmpl.Execute(w, d)
 }
 
+// allowedHost reports whether the request's Host is loopback or the host of
+// the configured public origin. The proxy rewrites Host to loopback before
+// forwarding, which disarms each preview's own DNS rebinding check, so the
+// proxy has to check the original Host itself.
+func (p *Proxy) allowedHost(hostport string) bool {
+	host := hostport
+	if h, _, err := net.SplitHostPort(hostport); err == nil {
+		host = h
+	}
+	host = strings.ToLower(strings.TrimSuffix(strings.Trim(host, "[]"), "."))
+	if host == "localhost" {
+		return true
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		return ip.IsLoopback()
+	}
+	if o := Origin(p.Registry); o != "" {
+		if u, err := url.Parse(o); err == nil && u.Hostname() != "" {
+			return host == strings.ToLower(u.Hostname())
+		}
+	}
+	return false
+}
+
 func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if !p.allowedHost(r.Host) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
 	rest := strings.TrimPrefix(r.URL.Path, "/")
 	if rest == "" {
 		p.listPage(w)
@@ -129,8 +159,19 @@ func (p *Proxy) listPage(w http.ResponseWriter) {
 	renderPage(w, http.StatusOK, pageData{Title: "fuda previews", Kind: "list", Rows: rows})
 }
 
-// Sweep removes previews whose worktree directory no longer exists, stopping
-// their server first. It returns the removed names.
+// worktreeGone reports whether path is no longer a git worktree. It checks
+// .git rather than the directory itself because tools may write into the old
+// path after the worktree is removed (a session-end hook logging under its
+// cwd recreates the directory), and such a leftover must not keep a preview
+// alive. Errors other than not-exist count as present, to never delete on a
+// transient failure.
+func worktreeGone(path string) bool {
+	_, err := os.Stat(filepath.Join(path, ".git"))
+	return errors.Is(err, os.ErrNotExist)
+}
+
+// Sweep removes previews whose worktree no longer exists, stopping their
+// server first. It returns the removed names.
 func (p *Proxy) Sweep() []string {
 	entries, err := p.Registry.List()
 	if err != nil {
@@ -139,7 +180,7 @@ func (p *Proxy) Sweep() []string {
 	}
 	var removed []string
 	for _, e := range entries {
-		if _, err := os.Stat(e.Worktree); err == nil || !errors.Is(err, os.ErrNotExist) {
+		if !worktreeGone(e.Worktree) {
 			continue
 		}
 		// Running() (not just Alive) because the recorded pid may have been
