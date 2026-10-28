@@ -13,10 +13,18 @@
   font-size: 13px;
 }
 
+/* A filled card without a border, so a posted comment does not look like
+   the bordered comment box below it. */
 .comment {
-  padding: 8px;
-  border: 1px solid var(--border);
+  padding: 8px 10px;
   border-radius: 6px;
+  background: var(--bg-raised);
+}
+
+/* Markdown code blocks use --bg-raised too and would vanish into the card.
+   The extra class outranks the Markdown module's `.markdown pre`. */
+.list .comment pre {
+  background: var(--bg);
 }
 
 .meta {
