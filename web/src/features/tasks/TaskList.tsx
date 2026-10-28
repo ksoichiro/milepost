@@ -17,7 +17,7 @@ import {
 } from "react";
 import type { Task } from "../../api/types";
 import { useDragSensors, useKeyGuard } from "../../components/dnd/reorder";
-import { sideOfPointer } from "../../components/dnd/side";
+import { scrollAboveActivator, sideOfPointer } from "../../components/dnd/side";
 import { finePointer } from "../../lib/pointer";
 import { planDrop, type DropRequest, type DropTarget, type Side } from "./dropPlan";
 import type { PopoverField, PopoverLookups } from "./FieldPopover";
@@ -56,12 +56,16 @@ const GROUP = "group:";
 
 type Over = { overId: string; side: Side } | null;
 
-// useDraggable and useDroppable only work under a DndContext, so a coarse
-// pointer renders TaskRow directly and never reaches this wrapper.
+// A fine pointer drags the whole row. A coarse one scrolls with that gesture,
+// so the row stays the drop target and a grip becomes the drag source.
 function DraggableTaskRow({
   droppable,
+  fine,
   ...rest
-}: Omit<ComponentProps<typeof TaskRow>, "dragHandle" | "dragging"> & { droppable: boolean }) {
+}: Omit<ComponentProps<typeof TaskRow>, "dragHandle" | "dragging"> & {
+  droppable: boolean;
+  fine: boolean;
+}) {
   const id = ROW + rest.task.id;
   const drag = useDraggable({ id });
   const drop = useDroppable({ id, disabled: !droppable });
@@ -79,10 +83,11 @@ function DraggableTaskRow({
   return (
     <TaskRow
       {...rest}
-      dragHandle={{
-        ref,
-        listeners: drag.listeners,
-      }}
+      dragHandle={
+        fine
+          ? { ref, listeners: drag.listeners }
+          : { ref: setDropRef, listeners: drag.listeners, gripRef: setDragRef }
+      }
       dragging={drag.isDragging}
     />
   );
@@ -134,6 +139,10 @@ export function TaskList({
   // Task.id of the dragged row, and the row or header under the pointer.
   const [activeId, setActiveId] = useState<string | null>(null);
   const [over, setOver] = useState<Over>(null);
+  // The scroll above the dragged element when the drag started.
+  const startScroll = useRef(0);
+  const scrolled = (event: DragOverEvent | DragEndEvent) =>
+    scrollAboveActivator(event) - startScroll.current;
   const activeTask = tasks.find((task) => task.id === activeId);
   // A drop on the dragged row or on its own group header changes nothing, so
   // neither shows drop feedback.
@@ -198,15 +207,11 @@ export function TaskList({
     >
       {groups.map((group) => (
         <div key={group.key} role="group" aria-label={group.label} className={styles.group}>
-          {fine ? (
-            <DroppableGroupHeader
-              group={group}
-              onAdd={onAdd}
-              over={over?.overId === GROUP + group.key && group !== activeGroup}
-            />
-          ) : (
-            <GroupHeader group={group} onAdd={onAdd} />
-          )}
+          <DroppableGroupHeader
+            group={group}
+            onAdd={onAdd}
+            over={over?.overId === GROUP + group.key && group !== activeGroup}
+          />
           {creatingIn === group.key && (
             <NewTaskRow
               group={group}
@@ -227,11 +232,11 @@ export function TaskList({
               onPick,
               onRename,
             };
-            if (!fine) return <TaskRow key={task.id} {...rowProps} />;
             return (
               <DraggableTaskRow
                 key={task.id}
                 {...rowProps}
+                fine={fine}
                 // Finished tasks sort below open ones, so a drop across that
                 // boundary has no position and is refused up front.
                 droppable={activeTask === undefined || isFinished(activeTask) === isFinished(task)}
@@ -245,11 +250,12 @@ export function TaskList({
     </div>
   );
 
-  if (!fine) return list;
-
   function trackOver(event: DragOverEvent) {
     const next: Over = event.over
-      ? { overId: String(event.over.id), side: sideOfPointer(event) ?? over?.side ?? "after" }
+      ? {
+          overId: String(event.over.id),
+          side: sideOfPointer(event, scrolled(event)) ?? over?.side ?? "after",
+        }
       : null;
     setOver((prev) => (prev?.overId === next?.overId && prev?.side === next?.side ? prev : next));
   }
@@ -268,7 +274,11 @@ export function TaskList({
     const overId = String(event.over.id);
     const target: DropTarget = overId.startsWith(GROUP)
       ? { kind: "group", groupKey: overId.slice(GROUP.length) }
-      : { kind: "row", taskId: overId.slice(ROW.length), side: sideOfPointer(event) ?? fallback };
+      : {
+          kind: "row",
+          taskId: overId.slice(ROW.length),
+          side: sideOfPointer(event, scrolled(event)) ?? fallback,
+        };
     const request = planDrop(groups, String(event.active.id).slice(ROW.length), target);
     if (request) onDrop?.(request);
   }
@@ -279,6 +289,7 @@ export function TaskList({
       collisionDetection={pointerWithin}
       onDragStart={(event) => {
         const id = String(event.active.id).slice(ROW.length);
+        startScroll.current = scrollAboveActivator(event);
         setActiveId(id);
         onDragStart?.(id);
       }}
@@ -301,7 +312,13 @@ export function TaskList({
       }}
     >
       {list}
-      <DragOverlay>{activeTask ? <Overlay task={activeTask} /> : null}</DragOverlay>
+      <DragOverlay
+        // dnd-kit sizes the overlay to the drag source, which on a touch
+        // screen is the grip; the overlay shows the task, so it sizes to that.
+        style={fine ? undefined : { width: "auto", height: "auto" }}
+      >
+        {activeTask ? <Overlay task={activeTask} /> : null}
+      </DragOverlay>
     </DndContext>
   );
 }

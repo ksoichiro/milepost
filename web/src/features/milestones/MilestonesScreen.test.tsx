@@ -270,6 +270,37 @@ test("dragHandleDropSendsBeforeOverId", async () => {
   );
 });
 
+test("coarsePointerDragHandleDropSendsBeforeOverId", async () => {
+  mockViewport(390);
+  const dnd = mockDndKit();
+  renderApp("/p/MOD/milestones");
+  await screen.findByRole("list", { name: "Open milestones" });
+
+  expect(rowOf("0.3.0").querySelector('[data-drag-handle="true"]')).toBeVisible();
+  // The completed list keeps its buttons only.
+  expect(
+    screen
+      .getByRole("list", { name: "Completed milestones", hidden: true })
+      .querySelector("[data-drag-handle]"),
+  ).toBeNull();
+
+  dnd.start(idOfMilestone("0.3.0"));
+  // The pointer went down at y=80 and moved to y=20, above the center.
+  dnd.end(idOfMilestone("0.3.0"), idOfMilestone("0.2.0"), {
+    clientY: 80,
+    deltaY: -60,
+    over: { top: 0, height: 100 },
+  });
+
+  await waitFor(() =>
+    expect(writes).toContainEqual({
+      method: "POST",
+      id: idOfMilestone("0.3.0"),
+      body: { before: idOfMilestone("0.2.0") },
+    }),
+  );
+});
+
 test("dropOnSelfSendsNothing", async () => {
   mockViewport(1280);
   const dnd = mockDndKit();

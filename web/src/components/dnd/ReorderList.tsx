@@ -5,9 +5,8 @@ import {
   type DragEndEvent,
   type DragOverEvent,
 } from "@dnd-kit/core";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import type { MoveInput } from "../../api/types";
-import { finePointer } from "../../lib/pointer";
 import {
   planReorder,
   ReorderContext,
@@ -16,11 +15,11 @@ import {
   type Over,
   type State,
 } from "./reorder";
-import { sideOfPointer } from "./side";
+import { scrollAboveActivator, sideOfPointer } from "./side";
 
-// Rows of one kind that are moved by a handle. The rows call useReorderRow;
-// a pointer that scrolls with the same gesture keeps the buttons only. ids
-// is the rows' order, which tells a drop that would not move the row.
+// Rows of one kind that are moved by a handle. The rows call useReorderRow.
+// The handle takes no scroll gesture, so a touch screen drags it too. ids is
+// the rows' order, which tells a drop that would not move the row.
 export function ReorderList({
   ids,
   onMove,
@@ -33,13 +32,15 @@ export function ReorderList({
   const sensors = useDragSensors();
   const [state, setState] = useState<State>({ activeId: null, over: null });
   useKeyGuard(state.activeId !== null);
-
-  if (!finePointer()) return <>{children}</>;
+  // The scroll above the handle when the drag started.
+  const startScroll = useRef(0);
+  const scrolled = (event: DragOverEvent | DragEndEvent) =>
+    scrollAboveActivator(event) - startScroll.current;
 
   function trackOver(event: DragOverEvent) {
     const overId = event.over ? String(event.over.id) : null;
     setState((prev) => {
-      const side = sideOfPointer(event) ?? prev.over?.side ?? "after";
+      const side = sideOfPointer(event, scrolled(event)) ?? prev.over?.side ?? "after";
       const next: Over | null = overId === null ? null : { overId, side };
       if (prev.over?.overId === next?.overId && prev.over?.side === next?.side) return prev;
       return { ...prev, over: next };
@@ -59,7 +60,7 @@ export function ReorderList({
     const move = planReorder(
       String(event.active.id),
       String(event.over.id),
-      sideOfPointer(event) ?? fallback,
+      sideOfPointer(event, scrolled(event)) ?? fallback,
       ids,
     );
     if (move) onMove(String(event.active.id), move);
@@ -70,7 +71,10 @@ export function ReorderList({
       <DndContext
         sensors={sensors}
         collisionDetection={pointerWithin}
-        onDragStart={(event) => setState({ activeId: String(event.active.id), over: null })}
+        onDragStart={(event) => {
+          startScroll.current = scrollAboveActivator(event);
+          setState({ activeId: String(event.active.id), over: null });
+        }}
         // dragover fires only when the target changes, so the side is tracked
         // on move too: the line must match where handleDragEnd will land.
         onDragOver={trackOver}

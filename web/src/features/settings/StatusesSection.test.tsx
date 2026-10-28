@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 // Installs the @dnd-kit/core mock, so it comes before anything that imports it.
@@ -120,12 +120,32 @@ test("dragDropSendsAfter", async () => {
   );
 });
 
-test("coarsePointerKeepsButtonsOnly", async () => {
+test("coarsePointerActivatesHandleAndKeepsButtons", async () => {
   mockViewport(390);
+  const dnd = mockDndKit();
   renderApp("/p/MOD/settings");
 
   const row = await rowOf("Todo");
-  expect(document.querySelector("[data-drag-handle]")).toBeNull();
+  const handle = row.querySelector('[data-drag-handle="true"]');
+  expect(handle).not.toBeNull();
+  // A long press must not open the browser's menu over the handle.
+  expect(fireEvent.contextMenu(handle as Element)).toBe(false);
   expect(within(row).getByRole("button", { name: "Move up" })).toBeInTheDocument();
   expect(within(row).getByRole("button", { name: "Move down" })).toBeInTheDocument();
+
+  // The same drop as dragDropSendsAfter.
+  dnd.start(idOfStatus("Done"));
+  // The pointer went down at y=20 and moved to y=80, below the center.
+  dnd.end(idOfStatus("Done"), idOfStatus("Todo"), {
+    clientY: 20,
+    deltaY: 60,
+    over: { top: 0, height: 100 },
+  });
+  await waitFor(() =>
+    expect(writes).toContainEqual({
+      method: "POST",
+      id: idOfStatus("Done"),
+      body: { after: idOfStatus("Todo") },
+    }),
+  );
 });

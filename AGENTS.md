@@ -47,6 +47,10 @@ Choosing the Claude model refine runs on (config, environment, or the
 Preferences "Server" section) is built from
 `docs/superpowers/specs/2026-10-27-fuda-refine-model-design.md` and
 `docs/superpowers/plans/2026-10-27-fuda-refine-model.md`.
+Drag and drop on touch screens (a grip on task rows, the existing grips of
+the other lists) is merged too. Its spec is
+`docs/superpowers/specs/2026-10-27-fuda-touch-reorder-design.md` and its
+plan is `docs/superpowers/plans/2026-10-27-fuda-touch-reorder.md`.
 
 ## Stack
 

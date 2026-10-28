@@ -19,6 +19,20 @@
 .handle[data-drag-handle] {
   cursor: grab;
   touch-action: none;
+  /* A finger held on the handle must not select text or open the callout. */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* A finger needs a bigger target than the 16px icon; a mouse keeps the icon. */
+@media (pointer: coarse) {
+  .handle[data-drag-handle] {
+    min-width: 24px;
+    min-height: 24px;
+    align-items: center;
+    justify-content: center;
+  }
 }
 
 .row[data-dragging] {
