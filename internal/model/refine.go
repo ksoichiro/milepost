@@ -59,6 +59,7 @@ type RefineContext struct {
 	ProjectDescription string `json:"project_description"`
 	RepoPath           string `json:"repo_path"`
 	Language           string `json:"language"`
+	Model              string `json:"model"`
 	// Comments are oldest first, without the output of earlier runs.
 	Comments []RefineComment `json:"comments"`
 }
@@ -83,8 +84,22 @@ type RunningRefinement struct {
 
 // RefineStatus reports whether refine can start and what is running.
 type RefineStatus struct {
-	Available       bool                `json:"available"`
-	Reason          string              `json:"reason,omitempty"`
-	DefaultLanguage string              `json:"default_language"`
-	Running         []RunningRefinement `json:"running"`
+	Available       bool   `json:"available"`
+	Reason          string `json:"reason,omitempty"`
+	DefaultLanguage string `json:"default_language"`
+	// Model is the effective model, nil when Claude Code's default applies.
+	Model   *string             `json:"model"`
+	Running []RunningRefinement `json:"running"`
+}
+
+// Settings holds the server-wide settings. Nil means unset.
+type Settings struct {
+	RefineModel        *string `json:"refine_model"`
+	RefineModelDefault *string `json:"refine_model_default"`
+}
+
+// UpdateSettingsInput is the PATCH /settings body. An empty RefineModel
+// clears the stored value.
+type UpdateSettingsInput struct {
+	RefineModel string `json:"refine_model" required:"true"`
 }

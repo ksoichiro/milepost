@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/ksoichiro/fuda/internal/model"
 )
 
 const (
@@ -52,6 +54,9 @@ type Refine struct {
 	MaxConcurrent int      `toml:"max_concurrent"`
 	// Language is used when a project has no refine language of its own.
 	Language string `toml:"language"`
+	// Model is passed to claude --model when no model is set in Preferences
+	// (the web UI value wins). Empty means the Claude Code default.
+	Model string `toml:"model"`
 }
 
 // Duration is a time.Duration that TOML reads from a string such as "5m".
@@ -103,6 +108,7 @@ func Load() (Config, error) {
 
 		"FUDA_REFINE_CLAUDE_PATH": &c.Refine.ClaudePath,
 		"FUDA_REFINE_LANGUAGE":    &c.Refine.Language,
+		"FUDA_REFINE_MODEL":       &c.Refine.Model,
 
 		"FUDA_PASEO_PATH": &c.Paseo.Path,
 	} {
@@ -136,6 +142,11 @@ func Load() (Config, error) {
 	if c.Refine.MaxConcurrent < 1 {
 		return Config{}, errors.New("refine max_concurrent (config key refine.max_concurrent or FUDA_REFINE_MAX_CONCURRENT) must be at least 1")
 	}
+	m, err := model.NormalizeRefineModel(c.Refine.Model)
+	if err != nil {
+		return Config{}, fmt.Errorf("refine model (config key refine.model or FUDA_REFINE_MODEL): %w", err)
+	}
+	c.Refine.Model = m
 	// Normalize after env is applied so every source gets the same checks.
 	bp, err := NormalizeBasePath(c.BasePath)
 	if err != nil {

@@ -591,9 +591,23 @@ export const handlers = [
     HttpResponse.json({
       available: true,
       default_language: "Japanese",
+      model: null,
       running: [],
     } satisfies Schemas["RefineStatus"]),
   ),
+  http.get("*/api/v1/settings", () =>
+    HttpResponse.json({
+      refine_model: null,
+      refine_model_default: null,
+    } satisfies Schemas["Settings"]),
+  ),
+  http.patch("*/api/v1/settings", async ({ request }) => {
+    const body = (await request.json()) as { refine_model: string };
+    return HttpResponse.json({
+      refine_model: body.refine_model || null,
+      refine_model_default: null,
+    } satisfies Schemas["Settings"]);
+  }),
   http.get("*/api/v1/paseo/status", () =>
     HttpResponse.json({ available: true, reason: "" } satisfies Schemas["PaseoStatus"]),
   ),

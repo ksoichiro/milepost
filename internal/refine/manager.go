@@ -1,6 +1,7 @@
 package refine
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -25,6 +26,8 @@ type Config struct {
 	MaxConcurrent int
 	// Language is used when a project has no refine language of its own.
 	Language string
+	// Model is the config or environment value, used when no model is stored.
+	Model string
 }
 
 // Manager queues refine runs and records their outcome through the store.
@@ -155,6 +158,15 @@ func (m *Manager) run(rc model.RefineContext) {
 		rc.Language = m.cfg.Language
 	}
 
+	// Read per run so a change applies to the next run without a restart.
+	// Runs already started keep the value they read.
+	stored, err := m.st.RefineModel(m.writeCtx)
+	if err != nil {
+		m.finishFailed(rc.RefinementID, err)
+		return
+	}
+	rc.Model = cmp.Or(stored, m.cfg.Model)
+
 	out, err := m.runner.Run(m.ctx, rc, workDir)
 	if err != nil {
 		if m.ctx.Err() != nil {
@@ -216,13 +228,63 @@ func (m *Manager) Status(ctx context.Context) (*model.RefineStatus, error) {
 	if running == nil {
 		running = []model.RunningRefinement{}
 	}
+	stored, err := m.st.RefineModel(ctx)
+	if err != nil {
+		return nil, err
+	}
 	s := &model.RefineStatus{
 		Available: m.cfg.ClaudePath != "", DefaultLanguage: m.cfg.Language, Running: running,
+		Model: nonEmpty(cmp.Or(stored, m.cfg.Model)),
 	}
 	if !s.Available {
 		s.Reason = m.unavailable
 	}
 	return s, nil
+}
+
+// nonEmpty returns nil for "" so that "unset" is never reported as a pointer
+// to an empty string.
+func nonEmpty(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+// Settings reports the stored model and the config default. It works when
+// refine is unavailable because it only reads the store and config.
+func (m *Manager) Settings(ctx context.Context) (*model.Settings, error) {
+	stored, err := m.st.RefineModel(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &model.Settings{RefineModel: nonEmpty(stored), RefineModelDefault: nonEmpty(m.cfg.Model)}, nil
+}
+
+// UpdateSettings saves the refine model. A non-empty value is probed first
+// so a typo is refused here instead of failing every later run. The probe
+// skips the concurrency limit: it is a short call the owner is waiting on.
+func (m *Manager) UpdateSettings(ctx context.Context, actor string, in model.UpdateSettingsInput) (*model.Settings, error) {
+	value, err := model.NormalizeRefineModel(in.RefineModel)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", store.ErrInvalid, err)
+	}
+	if value != "" {
+		if m.cfg.ClaudePath == "" {
+			return nil, m.unavailableError()
+		}
+		if err := m.runner.CheckModel(ctx, value); err != nil {
+			var re *Error
+			if errors.As(err, &re) {
+				return nil, fmt.Errorf("%w: %s", store.ErrInvalid, re.Reason)
+			}
+			return nil, err
+		}
+	}
+	if err := m.st.SetRefineModel(ctx, actor, value); err != nil {
+		return nil, err
+	}
+	return m.Settings(ctx)
 }
 
 // Recover fails refinements left running by a previous server process.

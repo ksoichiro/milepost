@@ -324,6 +324,24 @@ func (c *Client) RefineStatus(ctx context.Context) (*model.RefineStatus, error) 
 	return &out, nil
 }
 
+// --- settings ---
+
+func (c *Client) Settings(ctx context.Context) (*model.Settings, error) {
+	var out model.Settings
+	if err := c.do(ctx, http.MethodGet, "/api/v1/settings", nil, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *Client) UpdateSettings(ctx context.Context, in model.UpdateSettingsInput) (*model.Settings, error) {
+	var out model.Settings
+	if err := c.do(ctx, http.MethodPatch, "/api/v1/settings", nil, in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // --- comments ---
 
 func (c *Client) ListComments(ctx context.Context, id string) ([]model.Comment, error) {

@@ -263,7 +263,8 @@ environment overrides like the existing keys):
 The global language lives in the config file rather than the web UI
 because fuda has no global settings screen yet. Changing it needs a
 server restart. (Designer's call. A UI for it can come with a future
-global settings screen.)
+global settings screen.) The refine model is set in the web UI as well,
+see `2026-10-27-fuda-refine-model-design.md`.
 
 **First plan task.** Before building anything else, run the intended
 command line from the launchd-started server on the owner's machine and

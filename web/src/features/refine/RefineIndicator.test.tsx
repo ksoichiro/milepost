@@ -31,6 +31,7 @@ function serveStatus(list: Schemas["RunningRefinement"][]) {
       HttpResponse.json({
         available: true,
         default_language: "Japanese",
+        model: null,
         running: list,
       } satisfies Schemas["RefineStatus"]),
     ),
@@ -110,6 +111,7 @@ test("indicatorPopoverStaysClosedWhenRunsReturn", async () => {
   const status = (list: Schemas["RunningRefinement"][]): Schemas["RefineStatus"] => ({
     available: true,
     default_language: "Japanese",
+    model: null,
     running: list,
   });
   act(() => queryClient.setQueryData(queryKeys.refineStatus, status([])));
@@ -132,6 +134,7 @@ test("statusPollsFastOnlyWhileRunning", async () => {
         return HttpResponse.json({
           available: true,
           default_language: "Japanese",
+          model: null,
           running: current,
         } satisfies Schemas["RefineStatus"]);
       }),

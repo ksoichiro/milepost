@@ -1,4 +1,4 @@
-import type { QueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { api, ApiError, expectData } from "./client";
 import { useReportedMutation, type WriteOptions } from "./mutations.tasks";
 import { queryKeys } from "./queries";
@@ -209,4 +209,18 @@ export function useMoveType(prefix: string) {
       ),
     (qc) => settle(qc, prefix),
   );
+}
+
+// A plain mutation: the Preferences section shows the failure under the field
+// (a rejected model name is the common case), so no toast reports it.
+export function useUpdateSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (refineModel: string) =>
+      expectData(await api.PATCH("/api/v1/settings", { body: { refine_model: refineModel } })),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.settings });
+      void qc.invalidateQueries({ queryKey: queryKeys.refineStatus });
+    },
+  });
 }
