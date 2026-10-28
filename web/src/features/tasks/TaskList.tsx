@@ -316,6 +316,10 @@ export function TaskList({
         // dnd-kit sizes the overlay to the drag source, which on a touch
         // screen is the grip; the overlay shows the task, so it sizes to that.
         style={fine ? undefined : { width: "auto", height: "auto" }}
+        // The drop animation first scrolls the drag source into view, and the
+        // source still sits where the drag started until the move re-renders,
+        // so a drag that auto-scrolled would jump the page back on drop.
+        dropAnimation={null}
       >
         {activeTask ? <Overlay task={activeTask} /> : null}
       </DragOverlay>
