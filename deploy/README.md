@@ -111,6 +111,11 @@ The plist follows the same `/bin/sh -c` pattern as the server plist and logs to
 `~/Library/Logs/fuda-preview.log`. The proxy listens on `127.0.0.1:3833` and
 sweeps once a minute. Unload it with `launchctl bootout` as shown above.
 
+To update the proxy after a change to `fuda-preview` is merged, run
+`make deploy-preview` on `main`. Like `make deploy` it refuses other
+branches. It runs `make install-preview` and restarts the proxy's launchd
+agent. Preview servers keep running across the restart.
+
 Expose it over HTTPS on its own port so it does not collide with the server:
 
 ```sh

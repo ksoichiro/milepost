@@ -2,7 +2,7 @@ BINARY := bin/fuda
 VERSION ?= $(shell git describe --tags --always --dirty)
 LDFLAGS := -X github.com/ksoichiro/fuda/internal/cli.Version=$(VERSION)
 
-.PHONY: build install deploy restart test lint ci openapi openapi-check web web-lint web-test web-e2e web-size seed preview preview-stop install-preview
+.PHONY: build install deploy restart test lint ci openapi openapi-check web web-lint web-test web-e2e web-size seed preview preview-stop install-preview deploy-preview restart-preview
 
 FUDA_URL ?= http://127.0.0.1:3832
 
@@ -79,3 +79,14 @@ preview-stop:
 
 install-preview:
 	go build -o $(shell go env GOPATH)/bin/fuda-preview ./cmd/fuda-preview
+
+# Like deploy, only main is installed: the proxy serves every worktree's
+# preview, so it must not run a branch's unmerged code. Restarting the proxy
+# leaves the preview servers running.
+deploy-preview:
+	@test "$$(git branch --show-current)" = main || { echo "deploy-preview runs only on main (on $$(git branch --show-current))" >&2; exit 1; }
+	$(MAKE) install-preview
+	$(MAKE) restart-preview
+
+restart-preview:
+	launchctl kickstart -k gui/$$(id -u)/com.ksoichiro.fuda-preview
