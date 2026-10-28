@@ -115,6 +115,8 @@ FUDA_DATA_DIR=$(mktemp -d) ./bin/fuda server run   # throwaway database
   `fix(cli): ...`, `docs: ...`). Files end with a newline. Comments
   explain why, not what.
 - When the owner should try a change, run `make preview` in your worktree
+  (`make preview TASK=<task ID>` when you work on a fuda task, so the
+  preview shows the ID next to the worktree name; later runs keep it)
   and paste the printed URL into the chat twice: as a Markdown link and in
   a code block. Some chat clients (Paseo) cut a bare URL at the `:8443`
   port, which leaves it unclickable. Rerun it after further changes,

@@ -363,3 +363,76 @@ func TestStartBadBinaryLeavesNoDataDir(t *testing.T) {
 		t.Fatalf("seed calls = %d, want 1", len(*calls))
 	}
 }
+
+func childEnv(t *testing.T, reg Registry, name string) []string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(reg.DataDir(name), "env.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Split(strings.TrimSpace(string(b)), "\n")
+}
+
+func TestStartTaskLabelsAndSticks(t *testing.T) {
+	reg, name, _, o := startFixture(t)
+	task := "FUDA-52"
+	o.Task = &task
+	first, err := Start(context.Background(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stopAfter(t, first)
+	if first.Task != task {
+		t.Fatalf("task = %q", first.Task)
+	}
+	if want := "FUDA_INSTANCE_LABEL=FUDA-52 · " + name; !contains(childEnv(t, reg, name), want) {
+		t.Fatalf("child env lacks %q", want)
+	}
+
+	// A rerun without a task keeps the previous one.
+	o.Task = nil
+	second, err := Start(context.Background(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stopAfter(t, second)
+	if saved, _ := reg.Load(name); saved.Task != task {
+		t.Fatalf("saved task = %q, want %q", saved.Task, task)
+	}
+
+	empty := ""
+	o.Task = &empty
+	third, err := Start(context.Background(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stopAfter(t, third)
+	if third.Task != "" {
+		t.Fatalf("task = %q, want cleared", third.Task)
+	}
+	if want := "FUDA_INSTANCE_LABEL=" + name; !contains(childEnv(t, reg, name), want) {
+		t.Fatalf("child env lacks %q", want)
+	}
+}
+
+func TestStartRejectsInvalidTask(t *testing.T) {
+	reg, name, _, o := startFixture(t)
+	for _, task := range []string{"fuda-52", "FUDA", "FUDA-", "FUDA-1x", "A-1", "FUDA-52 x"} {
+		o.Task = &task
+		if _, err := Start(context.Background(), o); err == nil {
+			t.Errorf("task %q: want error", task)
+		}
+	}
+	if _, err := reg.Load(name); !errors.Is(err, ErrNoPreview) {
+		t.Fatalf("entry should not be saved, err = %v", err)
+	}
+}
+
+func TestEntryLabel(t *testing.T) {
+	if got := (Entry{Name: "a"}).Label(); got != "a" {
+		t.Errorf("label = %q", got)
+	}
+	if got := (Entry{Name: "a", Task: "FUDA-1"}).Label(); got != "FUDA-1 · a" {
+		t.Errorf("label = %q", got)
+	}
+}

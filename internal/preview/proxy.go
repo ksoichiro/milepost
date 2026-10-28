@@ -43,21 +43,21 @@ li { margin: 0 0 .75rem }
 <h1>{{.Title}}</h1>
 {{if eq .Kind "unknown"}}<p>No preview named <code>{{.Name}}</code> is registered.</p>
 <p><a href="/">All previews</a></p>
-{{else if eq .Kind "stopped"}}<p>The preview server for <code>{{.Name}}</code> is not running.</p>
+{{else if eq .Kind "stopped"}}<p>The preview server for <code>{{.Label}}</code> is not running.</p>
 <p>Run <code>make preview</code> in <code>{{.Worktree}}</code> to start it again.</p>
 <p><a href="/">All previews</a></p>
 {{else}}{{if .Rows}}<ul>
-{{range .Rows}}<li><a class="card" href="/{{.Name}}/"><span class="name">{{.Name}}</span><span class="state {{.State}}">{{.State}}</span><code class="path">{{.Worktree}}</code></a></li>
+{{range .Rows}}<li><a class="card" href="/{{.Name}}/"><span class="name">{{if .Task}}<span class="task">{{.Task}}</span> · {{end}}{{.Name}}</span><span class="state {{.State}}">{{.State}}</span><code class="path">{{.Worktree}}</code></a></li>
 {{end}}</ul>
 {{else}}<p>No previews are registered.</p>
 {{end}}{{end}}
 `))
 
-type pageRow struct{ Name, State, Worktree string }
+type pageRow struct{ Name, Task, State, Worktree string }
 
 type pageData struct {
-	Title, Kind, Name, Worktree string
-	Rows                        []pageRow
+	Title, Kind, Name, Label, Worktree string
+	Rows                               []pageRow
 }
 
 func renderPage(w http.ResponseWriter, status int, d pageData) {
@@ -139,7 +139,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func stoppedPage(w http.ResponseWriter, e Entry) {
-	renderPage(w, http.StatusServiceUnavailable, pageData{Title: "Preview stopped", Kind: "stopped", Name: e.Name, Worktree: e.Worktree})
+	renderPage(w, http.StatusServiceUnavailable, pageData{Title: "Preview stopped", Kind: "stopped", Name: e.Name, Label: e.Label(), Worktree: e.Worktree})
 }
 
 func (p *Proxy) listPage(w http.ResponseWriter) {
@@ -154,7 +154,7 @@ func (p *Proxy) listPage(w http.ResponseWriter) {
 		if e.Running() {
 			state = "running"
 		}
-		rows = append(rows, pageRow{Name: e.Name, State: state, Worktree: e.Worktree})
+		rows = append(rows, pageRow{Name: e.Name, Task: e.Task, State: state, Worktree: e.Worktree})
 	}
 	renderPage(w, http.StatusOK, pageData{Title: "fuda previews", Kind: "list", Rows: rows})
 }

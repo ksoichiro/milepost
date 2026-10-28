@@ -60,6 +60,7 @@ func currentWorktree() (string, error) {
 
 func startCmd() *cobra.Command {
 	var reset bool
+	var task string
 	cmd := &cobra.Command{
 		Use:   "start",
 		Short: "Start (or restart) the preview for the current worktree",
@@ -77,6 +78,11 @@ func startCmd() *cobra.Command {
 			if _, err := os.Stat(bin); err != nil {
 				return fmt.Errorf("%s not found, run 'make build' first", bin)
 			}
+			// Only an explicit --task changes the task, so a rerun keeps it.
+			var taskOpt *string
+			if cmd.Flags().Changed("task") {
+				taskOpt = &task
+			}
 			reg := preview.DefaultRegistry()
 			e, err := preview.Start(cmd.Context(), preview.StartOptions{
 				Registry: reg,
@@ -84,6 +90,7 @@ func startCmd() *cobra.Command {
 				Binary:   bin,
 				Commit:   commit,
 				Reset:    reset,
+				Task:     taskOpt,
 				Seed: func(ctx context.Context, url string, env []string) error {
 					c := exec.CommandContext(ctx, filepath.Join(wt, "scripts", "seed.sh"), url)
 					c.Dir = wt
@@ -105,6 +112,7 @@ func startCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&reset, "reset", false, "wipe the preview's data and seed it again")
+	cmd.Flags().StringVar(&task, "task", "", "fuda task ID to show next to the name (kept on later starts, \"\" clears it)")
 	return cmd
 }
 
@@ -155,7 +163,11 @@ func listCmd() *cobra.Command {
 				if e.Running() {
 					state = "running"
 				}
-				_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", e.Name, state, e.Worktree, preview.PublicURL(reg, e))
+				task := e.Task
+				if task == "" {
+					task = "-"
+				}
+				_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", e.Name, task, state, e.Worktree, preview.PublicURL(reg, e))
 			}
 			return w.Flush()
 		},

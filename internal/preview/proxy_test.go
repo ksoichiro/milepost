@@ -163,6 +163,16 @@ func TestProxyStoppedPage(t *testing.T) {
 	if !strings.Contains(body, "make preview") || !strings.Contains(body, "/work/&lt;tree&gt;") {
 		t.Fatalf("body = %q", body)
 	}
+	if strings.Contains(body, "·") {
+		t.Fatalf("body shows a task separator without a task: %q", body)
+	}
+
+	if err := reg.Save(Entry{Name: "a", Worktree: wt, Port: port, PID: os.Getpid(), Task: "FUDA-52"}); err != nil {
+		t.Fatal(err)
+	}
+	if body := get(t, &Proxy{Registry: reg}, "/a/").Body.String(); !strings.Contains(body, "FUDA-52 · a") {
+		t.Fatalf("stopped page lacks task: %q", body)
+	}
 }
 
 func TestProxyListPage(t *testing.T) {
@@ -175,7 +185,11 @@ func TestProxyListPage(t *testing.T) {
 	closedPort := backendPort(t, closed)
 	closed.Close()
 	for name, port := range map[string]int{"up": backendPort(t, srv), "down": closedPort} {
-		if err := reg.Save(Entry{Name: name, Worktree: "/w/" + name, Port: port, PID: os.Getpid()}); err != nil {
+		task := ""
+		if name == "up" {
+			task = "FUDA-52"
+		}
+		if err := reg.Save(Entry{Name: name, Worktree: "/w/" + name, Port: port, PID: os.Getpid(), Task: task}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -184,7 +198,7 @@ func TestProxyListPage(t *testing.T) {
 		t.Fatalf("code = %d", rec.Code)
 	}
 	body := rec.Body.String()
-	for _, want := range []string{`href="/up/"`, `href="/down/"`, "running", "stopped"} {
+	for _, want := range []string{`href="/up/"`, `href="/down/"`, "running", "stopped", `<span class="task">FUDA-52</span>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("body missing %q: %s", want, body)
 		}
