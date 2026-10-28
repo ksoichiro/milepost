@@ -152,7 +152,7 @@ one subdirectory per name:
 ```
 origin           optional, one line: the public origin (see 4.7)
 <name>/
-  preview.json   name, worktree path, port, pid, started_at, commit
+  preview.json   name, worktree path, port, pid, started_at, commit, task
   data/          FUDA_DATA_DIR of that preview
   config/        empty XDG_CONFIG_HOME for that preview (see 4.5)
   server.log
@@ -188,7 +188,8 @@ A separate program, `cmd/fuda-preview`, not part of the `fuda` binary.
      configured it prints the localhost URL and says how to set it.
 - `fuda-preview stop [name]`: stops the server and keeps its data.
   `--purge` also deletes the directory. `make preview-stop` wraps it.
-- `fuda-preview list`: name, worktree, URL, running or stopped.
+- `fuda-preview list`: name, task (`-` when none), running or stopped,
+  worktree, URL.
 - `fuda-preview proxy`: the long-running router (4.6).
 
 ### 4.6 Proxy
@@ -235,7 +236,25 @@ A separate program, `cmd/fuda-preview`, not part of the `fuda` binary.
   fuda for real under a subpath should not see a preview marker.
   (Builder check: derived from the base path in the first draft.)
 
-### 4.8 Sandbox
+### 4.8 Task ID
+
+The owner thinks of work by its fuda task ID, not by the worktree name,
+so a preview can carry the ID of the task it was started for.
+
+- `fuda-preview start --task <ID>` (`make preview TASK=<ID>`) records it
+  as `task` in `preview.json`. The ID must look like a fuda display ID
+  (`[A-Z][A-Z0-9]{1,9}-<number>`). It comes from the agent, which knows
+  the task from its session. The branch name is not used, because the
+  branch is pushed and tracker IDs stay out of the repository.
+- Without `--task`, `start` keeps the task of the previous entry for the
+  same worktree, so a rerun after a change does not lose it.
+  `--task ""` clears it.
+- Where a task is set, it is shown next to the name as
+  `<task> · <name>`: the instance label (rail badge and document
+  title), the proxy's list page, and its stopped page. Without a task
+  everything shows the name alone, as before.
+
+### 4.9 Sandbox
 
 Agents run `make preview` outside Claude Code's sandbox, as every go and
 make command in this repository already must. The started server therefore
@@ -243,10 +262,10 @@ inherits no sandbox, needs no write rule for the state directory (4.4), and
 outlives the agent session. If `make` ever runs sandboxed, a write rule for
 the state directory is needed then.
 
-### 4.9 Agent workflow
+### 4.10 Agent workflow
 
 AGENTS.md documents: run `make preview` in the worktree when the owner
-should try the change, and paste the printed URL into the chat. Rerun it
+should try the change (with `TASK=<ID>` when the work is a fuda task), and paste the printed URL into the chat. Rerun it
 after further changes. No need to stop it afterwards: archiving the
 workspace in Paseo removes the worktree, and the proxy then removes the
 preview within a minute (4.6).

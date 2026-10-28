@@ -70,8 +70,9 @@ seed:
 
 # Per-worktree preview server next to production (see docs for fuda-preview).
 # PREVIEW_FLAGS=--reset wipes and re-seeds the preview's data.
+# TASK=<fuda task ID> shows the task next to the preview name.
 preview: build
-	go run ./cmd/fuda-preview start $(PREVIEW_FLAGS)
+	go run ./cmd/fuda-preview start $(if $(TASK),--task $(TASK)) $(PREVIEW_FLAGS)
 
 preview-stop:
 	go run ./cmd/fuda-preview stop

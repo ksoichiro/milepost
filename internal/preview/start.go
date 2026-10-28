@@ -28,6 +28,9 @@ type StartOptions struct {
 	// Binary is the fuda executable to run as `<Binary> server run`.
 	Binary string
 	Commit string
+	// Task is the fuda task ID to show next to the name. nil keeps the
+	// previous entry's task, so a rerun need not repeat it; "" clears it.
+	Task *string
 	// Reset wipes the preview's data directory before starting.
 	Reset bool
 	// Seed fills a freshly created data directory. url is the preview's
@@ -74,9 +77,19 @@ func Start(ctx context.Context, o StartOptions) (Entry, error) {
 	if err != nil {
 		return Entry{}, err
 	}
+	if o.Task != nil && *o.Task != "" && !validTask(*o.Task) {
+		return Entry{}, fmt.Errorf("invalid task ID %q (want a fuda ID such as ABC-12)", *o.Task)
+	}
+	task := ""
+	if o.Task != nil {
+		task = *o.Task
+	}
 	prev, err := reg.Load(name)
 	switch {
 	case err == nil:
+		if o.Task == nil && prev.Worktree == o.Worktree {
+			task = prev.Task
+		}
 		// A name is held by the worktree that created it, unless that
 		// worktree is gone (deleted and recreated under the same name).
 		if prev.Worktree != o.Worktree {
@@ -124,6 +137,7 @@ func Start(ctx context.Context, o StartOptions) (Entry, error) {
 		return Entry{}, err
 	}
 
+	e := Entry{Name: name, Worktree: o.Worktree, Commit: o.Commit, Task: task}
 	port, err := freePort()
 	if err != nil {
 		return Entry{}, err
@@ -140,7 +154,7 @@ func Start(ctx context.Context, o StartOptions) (Entry, error) {
 		"FUDA_LISTEN="+net.JoinHostPort("127.0.0.1", strconv.Itoa(port)),
 		"FUDA_DATA_DIR="+data,
 		"FUDA_BASE_PATH=/"+name+"/",
-		"FUDA_INSTANCE_LABEL="+name,
+		"FUDA_INSTANCE_LABEL="+e.Label(),
 		"XDG_CONFIG_HOME="+reg.ConfigDir(name),
 	)
 	cmd.Stdout = logf
@@ -172,14 +186,9 @@ func Start(ctx context.Context, o StartOptions) (Entry, error) {
 		}
 	}
 
-	e := Entry{
-		Name:      name,
-		Worktree:  o.Worktree,
-		Port:      port,
-		PID:       cmd.Process.Pid,
-		StartedAt: time.Now().UTC(),
-		Commit:    o.Commit,
-	}
+	e.Port = port
+	e.PID = cmd.Process.Pid
+	e.StartedAt = time.Now().UTC()
 	if err := reg.Save(e); err != nil {
 		return Entry{}, err
 	}

@@ -94,7 +94,8 @@ devices at it with
 `fuda-preview` runs a separate fuda server per git worktree, each with its own
 data, so you can try a branch next to production. A preview keeps its data
 across `make preview` runs. Use `make preview PREVIEW_FLAGS=--reset` to wipe it
-and seed it again. One proxy routes `/<name>/` to the right server and
+and seed it again. `make preview TASK=<task ID>` shows a fuda task ID next to
+the preview name, and later runs keep it. One proxy routes `/<name>/` to the right server and
 removes previews whose worktree was deleted, including one whose directory
 was left behind without `.git`.
 

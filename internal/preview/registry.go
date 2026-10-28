@@ -23,6 +23,19 @@ type Entry struct {
 	PID       int       `json:"pid"`
 	StartedAt time.Time `json:"started_at"`
 	Commit    string    `json:"commit"`
+	// Task is the fuda task ID the preview was started for, if any. It is
+	// omitted when empty because the proxy is installed from main and may
+	// read entries written by older or newer branches.
+	Task string `json:"task,omitempty"`
+}
+
+// Label is how the preview is shown to the owner: the task ID next to the
+// name when there is one, since the owner thinks of work by task ID.
+func (e Entry) Label() string {
+	if e.Task == "" {
+		return e.Name
+	}
+	return e.Task + " · " + e.Name
 }
 
 // Registry is the on-disk store of preview entries, one directory per name.

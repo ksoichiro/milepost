@@ -16,6 +16,11 @@ var nameRe = regexp.MustCompile(`^[a-z0-9-]+$`)
 
 func validName(name string) bool { return nameRe.MatchString(name) }
 
+// taskRe matches a fuda display ID: a project prefix, "-", and a number.
+var taskRe = regexp.MustCompile(`^[A-Z][A-Z0-9]{1,9}-[1-9][0-9]*$`)
+
+func validTask(task string) bool { return taskRe.MatchString(task) }
+
 // Name derives the preview name from a worktree root: the base name,
 // lowercased, with every run of characters outside [a-z0-9-] replaced by "-"
 // and leading and trailing "-" trimmed. The name becomes a URL path segment
