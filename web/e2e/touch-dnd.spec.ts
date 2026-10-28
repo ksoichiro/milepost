@@ -134,6 +134,10 @@ test("touch: drag past the visible edge scrolls and drops where the line is", as
   const first = p3.getByRole("option").first();
   await expect(first).toHaveAttribute("data-task-id", taskId as string);
   await expect(first.getByLabel("Priority P3")).toHaveText("P3");
+  // The page stays where the task was dropped instead of jumping back to
+  // where the drag started, so the moved task is still on screen.
+  await expect(page.locator("[class*=_overlay_]")).toHaveCount(0);
+  await expect(first).toBeInViewport();
 });
 
 test("touch: drag a status by its grip", async ({ page }) => {
