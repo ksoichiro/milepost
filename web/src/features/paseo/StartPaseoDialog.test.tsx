@@ -313,3 +313,24 @@ test("emptyProviderListShowsMessageAndKeepsStartDisabled", async () => {
   expect(await screen.findByText("No Paseo providers are available")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Start" })).toBeDisabled();
 });
+
+test("warnsAboutOpenQuestionsWithoutBlocking", async () => {
+  useProviders();
+  renderWithProviders(
+    <StartPaseoDialog
+      task={{ ...detail, body: "**[TBD: version]**\n\n**[TBD: biome]**", prefix: "MOD" }}
+      repoPath="/repo/mod"
+      onClose={vi.fn()}
+    />,
+  );
+
+  expect(screen.getByText("2 open questions remain in the description.")).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Start" })).toBeEnabled());
+});
+
+test("noWarningWithoutOpenQuestions", async () => {
+  useProviders();
+  renderDialog();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Start" })).toBeEnabled());
+  expect(screen.queryByText(/open question/)).toBeNull();
+});
