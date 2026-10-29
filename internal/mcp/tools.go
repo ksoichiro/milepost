@@ -22,7 +22,7 @@ const (
 		"those, and `open:all` shows both. `open:true` is the default, and any `status:`, `category:` or `open:` " +
 		"term disables it. "
 	finishNote = "When finishing work, record commit SHAs, branches or PR URLs as a comment on the task. " +
-		"Never write fuda IDs into the tracked repository (code, commits or docs). "
+		"Never write fuda IDs into the tracked repository (code, docs, commit messages, branch names, PR titles or bodies). "
 )
 
 // result is what a tool handler produces: the API value and its Markdown rendering.
