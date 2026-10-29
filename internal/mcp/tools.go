@@ -153,6 +153,10 @@ func registerTools(s *mcp.Server, c *client.Client) {
 			}
 			var b strings.Builder
 			for _, p := range ps {
+				if p.RepoPath != nil && *p.RepoPath != "" {
+					fmt.Fprintf(&b, "- %s: %s (%s)\n", p.Prefix, p.Name, *p.RepoPath)
+					continue
+				}
 				fmt.Fprintf(&b, "- %s: %s\n", p.Prefix, p.Name)
 			}
 			return result{items(ps), orNone(b.String())}, nil
