@@ -51,6 +51,10 @@ Drag and drop on touch screens (a grip on task rows, the existing grips of
 the other lists) is merged too. Its spec is
 `docs/superpowers/specs/2026-10-27-fuda-touch-reorder-design.md` and its
 plan is `docs/superpowers/plans/2026-10-27-fuda-touch-reorder.md`.
+Open questions (the refine blanks left in a task body, listed above the
+description and answered from there) are merged too. Its spec is
+`docs/superpowers/specs/2026-10-29-fuda-open-questions-design.md` and its
+plan is `docs/superpowers/plans/2026-10-29-fuda-open-questions.md`.
 
 ## Stack
 
