@@ -97,6 +97,11 @@
   color: var(--fg-muted);
 }
 
+.warning {
+  margin: 0;
+  color: var(--warn);
+}
+
 .error {
   margin: 0;
   color: var(--danger);

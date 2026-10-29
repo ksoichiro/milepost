@@ -1,0 +1,98 @@
+import { useId, useState } from "react";
+import { answerBlank, findBlanks, type Blank } from "../refine/blanks";
+import styles from "./OpenQuestions.module.css";
+
+type Props = {
+  text: string;
+  onChange(text: string): void;
+};
+
+function Row({ blank, onAnswer }: { blank: Blank; onAnswer(answer: string): void }) {
+  const id = useId();
+  const [answer, setAnswer] = useState("");
+  const ready = answer.trim() !== "";
+  const submit = () => {
+    if (ready) onAnswer(answer);
+  };
+
+  return (
+    <li className={styles.row}>
+      <span id={id} className={styles.label}>
+        {blank.label}
+      </span>
+      <input
+        className={styles.input}
+        aria-label={`Answer ${blank.label}`}
+        value={answer}
+        onChange={(event) => setAnswer(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return;
+          if (event.key === "Enter") {
+            event.preventDefault();
+            submit();
+          } else if (event.key === "Escape") {
+            // Like the body textarea: leave the field, a second one closes.
+            event.preventDefault();
+            event.stopPropagation();
+            event.currentTarget.blur();
+          }
+        }}
+      />
+      <button
+        type="button"
+        className={styles.button}
+        aria-describedby={id}
+        disabled={!ready}
+        onClick={submit}
+      >
+        Answer
+      </button>
+    </li>
+  );
+}
+
+// The blanks refine left in the body, listed above it so they are seen
+// first. It works on the text being edited, so an answer is an ordinary
+// edit that autosave picks up and an unsaved edit is never lost.
+export function OpenQuestions({ text, onChange }: Props) {
+  const blanks = findBlanks(text);
+  // Once the last blank is answered here, the box says so instead of
+  // vanishing under the cursor.
+  const [answered, setAnswered] = useState(false);
+  if (blanks.length === 0 && !answered) return null;
+
+  // Rows are keyed by label and occurrence, not offset, so answering one
+  // keeps the half-typed answers of the rows after it.
+  const seen = new Map<string, number>();
+  const keyed = blanks.map((blank) => {
+    const count = seen.get(blank.label) ?? 0;
+    seen.set(blank.label, count + 1);
+    return { blank, key: `${blank.label}#${count}` };
+  });
+
+  const title = blanks.length === 0 ? "Open questions" : `Open questions (${blanks.length})`;
+  return (
+    <section className={styles.box} aria-label={title}>
+      <h4 className={styles.title}>{title}</h4>
+      {blanks.length === 0 ? (
+        <p className={styles.hint}>All open questions are answered.</p>
+      ) : (
+        <>
+          <p className={styles.hint}>Answer these before starting work.</p>
+          <ul className={styles.list}>
+            {keyed.map(({ blank, key }) => (
+              <Row
+                key={key}
+                blank={blank}
+                onAnswer={(answer) => {
+                  setAnswered(true);
+                  onChange(answerBlank(text, blank, answer));
+                }}
+              />
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}

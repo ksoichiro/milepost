@@ -7,12 +7,13 @@ import type { PaseoStartInput } from "../../api/types";
 import { renderLaunchTextFromPreferences, taskUrl } from "../../lib/launchText";
 import { getPreferences, setPreferences } from "../../lib/preferences";
 import { useViewport } from "../../lib/useViewport";
+import { findBlanks } from "../refine/blanks";
 import { pickChoices, type PaseoChoices } from "./choices";
 import styles from "./StartPaseoDialog.module.css";
 
 type Props = {
   // Only what the dialog shows and the launch text needs, so a list row works.
-  task: { display_id: string; title: string; prefix: string };
+  task: { display_id: string; title: string; body: string | null; prefix: string };
   repoPath: string;
   onClose(): void;
 };
@@ -132,6 +133,9 @@ export function StartPaseoDialog({ task, repoPath, onClose }: Props) {
     }
   }
 
+  // A warning only: the owner may start on purpose to have the agent
+  // work the questions out.
+  const openQuestions = findBlanks(task.body ?? "").length;
   const providerError = providersQuery.error;
   const done = outcome?.kind === "started" || outcome?.kind === "unrecorded" ? outcome : null;
 
@@ -270,6 +274,13 @@ export function StartPaseoDialog({ task, repoPath, onClose }: Props) {
                     </label>
                   )}
                 </div>
+              )}
+              {openQuestions > 0 && (
+                <p className={styles.warning}>
+                  {openQuestions === 1
+                    ? "1 open question remains in the description."
+                    : `${openQuestions} open questions remain in the description.`}
+                </p>
               )}
               {outcome?.kind === "error" && (
                 <p role="alert" className={styles.error}>
