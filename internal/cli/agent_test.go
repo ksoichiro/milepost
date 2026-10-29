@@ -136,6 +136,15 @@ func TestAgentContextNoMatch(t *testing.T) {
 	}
 }
 
+func TestAgentContextNotARepo(t *testing.T) {
+	srv := newTestServer(t)
+	agentProject(t, srv, gitInit(t), "")
+	out, _, err := runCLIErr(t, srv, "agent", "context", "--dir", t.TempDir())
+	if err != nil || out != "" {
+		t.Errorf("out = %q, err = %v", out, err)
+	}
+}
+
 func TestAgentContextIgnoresArchived(t *testing.T) {
 	srv := newTestServer(t)
 	repo := gitInit(t)

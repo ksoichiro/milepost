@@ -118,7 +118,7 @@ Write fuda task titles, bodies and comments in Japanese.
 No match:
 
 ```
-No fuda project has this repository as its repo_path. Set repo_path in the project's settings to link it, or ask the user which project to use.
+No fuda project has this repository as its repo_path. Set repo_path in the project's settings to link it.
 ```
 
 The language line is omitted when the project's `refine_language` is unset and refine status fails or has an empty `default_language`.

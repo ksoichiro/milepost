@@ -65,9 +65,14 @@ func runAgentContext(cmd *cobra.Command, a *app, dir string) error {
 		return err
 	}
 	out := cmd.OutOrStdout()
-	p := matchProject(projects, repoRoot(dir))
+	root, inRepo := repoRoot(dir)
+	p := matchProject(projects, root)
 	if p == nil {
-		_, err = fmt.Fprintln(out, "No fuda project has this repository as its repo_path. Set repo_path in the project's settings to link it, or ask the user which project to use.")
+		if !inRepo {
+			// A session in ~ or a scratch directory has nothing to do with fuda.
+			return nil
+		}
+		_, err = fmt.Fprintln(out, "No fuda project has this repository as its repo_path. Set repo_path in the project's settings to link it.")
 		return err
 	}
 	if _, err := fmt.Fprintf(out, "This repository is tracked in fuda as project %s (%s).\n", p.Prefix, p.Name); err != nil {
@@ -92,9 +97,10 @@ func runAgentContext(cmd *cobra.Command, a *app, dir string) error {
 // repoRoot returns the main checkout of the repository containing dir. Linked
 // worktrees share the common git dir, so its parent is the same for all of
 // them, which is what a project's repo_path points at. Outside a repository it
-// returns dir.
-func repoRoot(dir string) string {
-	root := dir
+// returns dir with inRepo false, so a project whose repo_path is a plain
+// directory still matches.
+func repoRoot(dir string) (root string, inRepo bool) {
+	root = dir
 	c, cancel := context.WithTimeout(context.Background(), agentContextTimeout)
 	defer cancel()
 	git := exec.CommandContext(c, "git", "rev-parse", "--path-format=absolute", "--git-common-dir")
@@ -102,9 +108,10 @@ func repoRoot(dir string) string {
 	if out, err := git.Output(); err == nil {
 		if common := strings.TrimSpace(string(out)); common != "" {
 			root = filepath.Dir(common)
+			inRepo = true
 		}
 	}
-	return resolvePath(root)
+	return resolvePath(root), inRepo
 }
 
 // resolvePath cleans p and resolves symlinks (macOS /var is a symlink to
