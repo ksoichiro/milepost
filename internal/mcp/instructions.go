@@ -13,6 +13,6 @@ Duplicates: run search_tasks or list_tasks before creating a task. If a matching
 
 Finishing work: comment the commit SHAs, branch names and PR URLs on the task.
 
-Task IDs such as ABC-12 belong to fuda only. Never write task IDs into files, commits or PRs of the tracked repository.
+Task IDs such as ABC-12 belong to fuda only. Never write task IDs into files, commit messages (merge commits included), branch names, or PR titles and bodies of the tracked repository.
 
 Register follow-up work, deferred items, known problems and anything the user said to do later as tasks.`

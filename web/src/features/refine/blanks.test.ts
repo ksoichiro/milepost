@@ -1,0 +1,69 @@
+import { expect, test } from "vitest";
+import { answerBlank, findBlanks } from "./blanks";
+
+function labels(body: string) {
+  return findBlanks(body).map((blank) => blank.label);
+}
+
+test("labelIsTheTextAfterTheFirstColon", () => {
+  const body = [
+    "- Version: **[TBD: target version]**",
+    "- 対象: **[要確認：対象バージョン]**",
+    "- **[which biome]**",
+    "- **[TBD: a: b]**",
+  ].join("\n");
+  expect(labels(body)).toEqual(["target version", "対象バージョン", "which biome", "a: b"]);
+});
+
+test("plainStrongTextIsNotABlank", () => {
+  expect(labels("**Goal**: ship it. **[partly] bracketed**")).toEqual([]);
+});
+
+test("markersInCodeAreNotBlanks", () => {
+  const body = [
+    "The format is `**[TBD: what is needed]**`.",
+    "",
+    "```",
+    "**[TBD: inside a block]**",
+    "```",
+    "",
+    "**[TBD: real one]**",
+  ].join("\n");
+  expect(labels(body)).toEqual(["real one"]);
+});
+
+test("markersInTheOriginalTextFoldAreNotBlanks", () => {
+  const body = [
+    "**[TBD: current]**",
+    "",
+    "<details>",
+    "<summary>Original text</summary>",
+    "",
+    "**[TBD: from an earlier proposal]**",
+    "",
+    "</details>",
+  ].join("\n");
+  expect(labels(body)).toEqual(["current"]);
+});
+
+test("offsetsCoverTheMarker", () => {
+  const body = "Before **[TBD: x]** after";
+  const [blank] = findBlanks(body);
+  expect(blank && body.slice(blank.start, blank.end)).toBe("**[TBD: x]**");
+});
+
+test("answerReplacesOnlyThatMarker", () => {
+  const body = "A **[TBD: same]** and B **[TBD: same]**";
+  const second = findBlanks(body)[1];
+  if (!second) throw new Error("no blank");
+  const answered = answerBlank(body, second, "  yes  ");
+  expect(answered).toBe("A **[TBD: same]** and B **same:** yes");
+  expect(labels(answered)).toEqual(["same"]);
+});
+
+test("answerIsKeptOnOneLine", () => {
+  const body = "**[TBD: x]**";
+  const [blank] = findBlanks(body);
+  if (!blank) throw new Error("no blank");
+  expect(answerBlank(body, blank, "one\ntwo")).toBe("**x:** one two");
+});

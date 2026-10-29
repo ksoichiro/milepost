@@ -103,3 +103,58 @@ test("previewRendersMarkdown", () => {
   fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   expect(textarea()).toHaveValue("- one\n- **two**");
 });
+
+test("noOpenQuestionsBoxWithoutBlanks", () => {
+  render(<TaskBody task={detail("**Goal**: ship it")} onSave={vi.fn()} />);
+
+  expect(screen.queryByRole("region", { name: /Open questions/ })).toBeNull();
+});
+
+test("openQuestionsListTheBlanks", () => {
+  render(<TaskBody task={detail("- **[TBD: version]**\n- **[要確認: 対象]**")} onSave={vi.fn()} />);
+
+  const box = screen.getByRole("region", { name: "Open questions (2)" });
+  expect(box).toHaveTextContent("Answer these before starting work.");
+  expect(screen.getByRole("textbox", { name: "Answer version" })).toBeInTheDocument();
+  expect(screen.getByRole("textbox", { name: "Answer 対象" })).toBeInTheDocument();
+});
+
+test("answeringReplacesTheMarkerAndAutosaves", async () => {
+  const onSave = vi.fn().mockResolvedValue(undefined);
+  render(<TaskBody task={detail("V: **[TBD: version]**\nB: **[TBD: biome]**")} onSave={onSave} />);
+  const answer = screen.getByRole("button", { name: "Answer", description: "version" });
+  expect(answer).toBeDisabled();
+
+  fireEvent.change(screen.getByRole("textbox", { name: "Answer version" }), {
+    target: { value: "1.21" },
+  });
+  fireEvent.click(answer);
+
+  expect(textarea()).toHaveValue("V: **version:** 1.21\nB: **[TBD: biome]**");
+  expect(screen.getByRole("region", { name: "Open questions (1)" })).toBeInTheDocument();
+  await advance(800);
+  expect(onSave).toHaveBeenCalledWith("V: **version:** 1.21\nB: **[TBD: biome]**");
+});
+
+test("enterSubmitsAnAnswer", () => {
+  render(<TaskBody task={detail("**[TBD: version]**")} onSave={vi.fn()} />);
+  const input = screen.getByRole("textbox", { name: "Answer version" });
+
+  fireEvent.change(input, { target: { value: "1.21" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+
+  expect(textarea()).toHaveValue("**version:** 1.21");
+});
+
+test("answeringTheLastBlankSaysAllAnswered", () => {
+  render(<TaskBody task={detail("**[TBD: version]**")} onSave={vi.fn()} />);
+
+  fireEvent.change(screen.getByRole("textbox", { name: "Answer version" }), {
+    target: { value: "1.21" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Answer" }));
+
+  expect(screen.getByRole("region", { name: "Open questions" })).toHaveTextContent(
+    "All open questions are answered.",
+  );
+});

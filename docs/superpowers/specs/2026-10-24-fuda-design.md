@@ -461,8 +461,12 @@ detect conflicts and surface them rather than silently overwrite.
 
 ### 4.12 Tracked repositories stay clean
 
-Tracker IDs are not written into commit messages, branch names, or files
-of the tracked repositories. Instead the link goes the other way:
+Tracker IDs are not written into anything that reaches the tracked
+repository's remote: commit messages (merge commits included), branch
+names, PR titles and bodies, or files. A public reader who finds
+`MOD-42` in the history will go looking for an issue tracker they cannot
+reach, which is a poor experience for an open source project. Instead
+the link goes the other way:
 
 - When an agent finishes work on a task it adds a comment with the
   commit SHA(s), branch, or PR URL. The agent instructions (CLAUDE.md of
@@ -473,9 +477,13 @@ of the tracked repositories. Instead the link goes the other way:
 - Items worth public discussion get a GitHub issue created by the owner
   and its URL recorded on the task.
 
-Branch names are the owner's choice; using the task ID in a local-only
-branch name is harmless since branches are not pushed with the ID
-unless the owner wants that.
+A task ID in a local-only branch name is not enough to keep it out of
+the remote: renaming the branch before pushing still leaves the old name
+in the message of any merge commit made on it (`Merge branch 'main' into
+implement-mod-42`), and that message reaches `main`. Agents therefore
+never put the ID in branch names at all. Sessions started from fuda
+keep Paseo's generated worktree and branch names for the same reason
+(see the Paseo launch design).
 
 ### 4.13 Events for future automation
 
