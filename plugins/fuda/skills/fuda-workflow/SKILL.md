@@ -1,0 +1,74 @@
+---
+name: fuda-workflow
+description: Use when the user mentions a fuda task ID (such as ABC-12), asks to work on, register, or update fuda tasks, or when a session is ending with unfinished work that should be recorded in fuda.
+---
+
+# fuda workflow
+
+fuda is the user's issue tracker. The always-on rules (which project, which language,
+what never to write into repositories) come from the instructions of the
+fuda MCP server, so follow those and do not restate them here. This skill
+covers the task lifecycle.
+
+Tools are named by short name below. Use whichever form your client
+exposes for the fuda MCP server.
+
+## Status semantics
+
+Status names vary per project. Decide by the status `category`
+(`backlog`, `todo`, `in_progress`, `done`, `canceled`), never by the name.
+Call `list_statuses` to see which statuses map to which category.
+
+## Starting work on a task
+
+1. Call `get_task` with the ID. Read the body, comments, parent, and
+   linked tasks before acting.
+2. Move it to a status whose category is `in_progress` with
+   `update_task`, unless it already is in one.
+3. If the task is unclear, ask the user before starting.
+
+## During the work
+
+- Record progress and decisions with `add_comment`: findings, the chosen
+  approach, blockers, and anything a later reader would need.
+- Record commit SHAs and PR URLs as comments, once they exist.
+- When you find follow-up work, a known issue, or something the user said
+  to do later, run `search_tasks` first. If a task already covers it, add
+  a comment there. Otherwise call `create_task` in the project for the
+  current repository.
+- Use `update_task` for title, body, priority, or status changes the
+  user asked for.
+
+## Finishing
+
+- Add a final comment summarizing what was done, with commit SHAs and PR
+  URLs.
+- Move the task to a `done` category status only when the user says the
+  work is done. A merged PR or passing tests alone is not enough. When the
+  work seems finished, say so and ask.
+- Use a `canceled` category status only when the user decides to drop the
+  task.
+
+## End of session
+
+Before the session ends, list unfinished items: work left half done,
+deferred follow-ups, known issues. Register each one with `create_task`
+(or a comment on an existing task), after confirming the list with the
+user if unsure.
+
+## CLI fallback
+
+If the MCP tools are not available, use the `fuda` CLI, which talks to the
+same server. Pass `--actor claude-code` (or set `FUDA_ACTOR`) so writes
+carry your name.
+
+```
+fuda task show ABC-12
+fuda task list -p ABC
+fuda search "query"
+fuda task create -p ABC "Title" --body "Details"
+fuda task update ABC-12 --status "In Progress"
+fuda comment add ABC-12 -m "Progress note"
+fuda comment list ABC-12
+fuda project show ABC
+```
