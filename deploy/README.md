@@ -233,5 +233,5 @@ Paste this into the CLAUDE.md of each repository whose work you track in fuda:
 
 ```markdown
 When you finish work on a fuda task, record the commit SHAs, branch names and PR URLs as a comment on that task.
-Never write fuda task IDs into commits, branches or files of this repository.
+Never write fuda task IDs into commit messages (merge commits included), branch names, PR titles or bodies, or files of this repository.
 ```
