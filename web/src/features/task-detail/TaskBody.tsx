@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { TaskDetail } from "../../api/types";
 import { useAutosave, type AutosaveStatus } from "../../lib/useAutosave";
 import { Markdown } from "./Markdown";
+import { OpenQuestions } from "./OpenQuestions";
 import styles from "./TaskBody.module.css";
 
 type Props = {
@@ -36,6 +37,7 @@ export function TaskBody({ task, onSave }: Props) {
 
   return (
     <section className={styles.body} aria-label="Description">
+      <OpenQuestions text={text} onChange={setText} />
       <div className={styles.bar}>
         <h3 className={styles.heading}>Description</h3>
         <span className={styles.status} data-status={status} aria-live="polite">
