@@ -100,8 +100,9 @@ OpenAPI and the generated TypeScript types are regenerated.
 ### 4.4 Web UI
 
 **Task row.** When `refine_pending` is true, the row shows a lucide
-`Sparkles` icon (the icon of the running indicator) directly after the
-title, in the accent color, with the tooltip and accessible name
+`Sparkles` icon (the icon of the running indicator) at the end of the
+title column, before the parent and the chips, so markers line up across
+rows. It is in the accent color, with the tooltip and accessible name
 "Refine proposal waiting". It is not a button. On the stacked phone
 layout it stays next to the title. It takes no space when absent.
 
