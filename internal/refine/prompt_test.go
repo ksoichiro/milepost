@@ -34,6 +34,8 @@ func TestPromptIncludesContextAndRules(t *testing.T) {
 		"<task_text>\ncrash on start\n</task_text>",
 		"<task_text>\nit crashes\n</task_text>",
 		"Never invent anything else.",
+		"objection",
+		"Do not object on age",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("prompt missing %q:\n%s", want, got)
@@ -53,6 +55,9 @@ func TestPromptWithoutRepository(t *testing.T) {
 	}
 	if !strings.Contains(got, "No repository is available") {
 		t.Errorf("prompt does not say no repository is available:\n%s", got)
+	}
+	if strings.Contains(got, "objection") {
+		t.Errorf("prompt asks for an objection without a repository:\n%s", got)
 	}
 }
 

@@ -16,6 +16,20 @@ func TestProposalCommentFormat(t *testing.T) {
 	}
 }
 
+func TestProposalCommentWithObjection(t *testing.T) {
+	for kind, label := range map[model.ObjectionKind]string{
+		model.ObjectionResolved: "already resolved",
+		model.ObjectionGone:     "target gone",
+		model.ObjectionConflict: "conflicts with the repository",
+	} {
+		got := ProposalComment(Output{Title: "T", Body: "B", Objection: &model.Objection{Kind: kind, Reason: "R"}})
+		want := "Refine proposal\n\n**Objection (" + label + "):** R\n\n**Title:** T\n\nB"
+		if got != want {
+			t.Errorf("%s: got %q want %q", kind, got, want)
+		}
+	}
+}
+
 func TestFailureCommentFormat(t *testing.T) {
 	got := FailureComment(&Error{Kind: model.RefineErrorOther, Reason: "Refine failed."})
 	if want := "Refine failed: Refine failed."; got != want {

@@ -63,6 +63,10 @@ The marker on task rows with a refine proposal waiting, and Dismiss next to
 Apply, are built from
 `docs/superpowers/specs/2026-10-30-fuda-refine-pending-design.md` and
 `docs/superpowers/plans/2026-10-30-fuda-refine-pending.md`.
+Refine objections (a warning on the proposal when the task no longer fits
+the repository: already resolved, target gone, or conflicting) are built
+from `docs/superpowers/specs/2026-10-30-fuda-refine-objection-design.md` and
+`docs/superpowers/plans/2026-10-30-fuda-refine-objection.md`.
 
 ## Stack
 

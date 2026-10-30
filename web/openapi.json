@@ -1158,6 +1158,18 @@
           "id": {
             "type": "string"
           },
+          "objection_kind": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "objection_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "process_started_at": {
             "format": "date-time",
             "type": [
@@ -1197,6 +1209,8 @@
           "base_body",
           "proposed_title",
           "proposed_body",
+          "objection_kind",
+          "objection_reason",
           "error_kind",
           "error_detail",
           "comment_id",
