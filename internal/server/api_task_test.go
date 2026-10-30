@@ -276,3 +276,67 @@ func TestParallelPatchesSucceed(t *testing.T) {
 		}
 	}
 }
+
+func TestLinkPullRequestStatusAndActor(t *testing.T) {
+	ts, c := newTestServer(t)
+	ctx := context.Background()
+	setupProject(t, c)
+	mkTask(t, c, "A")
+	post := func(body string) int {
+		t.Helper()
+		req, err := http.NewRequest(http.MethodPost, ts.URL+"/api/v1/tasks/MOD-1/pull-requests", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Fuda-Actor", "claude-code")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		return resp.StatusCode
+	}
+	const pr = `{"url":"https://github.com/o/r/pull/7","branch":"feat/x"}`
+	if got := post(pr); got != http.StatusCreated {
+		t.Fatalf("first POST = %d, want 201", got)
+	}
+	if got := post(pr); got != http.StatusOK {
+		t.Fatalf("second POST = %d, want 200", got)
+	}
+	d, err := c.GetTask(ctx, "MOD-1")
+	if err != nil || len(d.PullRequests) != 1 {
+		t.Fatalf("detail = %+v, %v", d, err)
+	}
+	if got := d.PullRequests[0]; got.Actor != "claude-code" || got.Number != 7 || got.Branch != "feat/x" {
+		t.Errorf("pull request = %+v", got)
+	}
+}
+
+func TestPullRequestErrorsAndUnlink(t *testing.T) {
+	_, c := newTestServer(t)
+	ctx := context.Background()
+	setupProject(t, c)
+	mkTask(t, c, "A")
+	if _, err := c.LinkPullRequest(ctx, "MOD-1", model.LinkPullRequestInput{URL: "not a url"}); apiStatus(t, err) != http.StatusUnprocessableEntity {
+		t.Error("bad url want 422")
+	}
+	in := model.LinkPullRequestInput{URL: "https://github.com/o/r/pull/7"}
+	if _, err := c.LinkPullRequest(ctx, "MOD-99", in); apiStatus(t, err) != http.StatusNotFound {
+		t.Error("unknown task want 404")
+	}
+	d, err := c.LinkPullRequest(ctx, "mod-1", in)
+	if err != nil || len(d.PullRequests) != 1 {
+		t.Fatalf("link = %+v, %v", d, err)
+	}
+	if apiStatus(t, c.UnlinkPullRequest(ctx, "MOD-1", "nope")) != http.StatusNotFound {
+		t.Error("unlink unknown want 404")
+	}
+	if err := c.UnlinkPullRequest(ctx, "MOD-1", d.PullRequests[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	d, _ = c.GetTask(ctx, "MOD-1")
+	if len(d.PullRequests) != 0 {
+		t.Errorf("after unlink = %+v", d.PullRequests)
+	}
+}
