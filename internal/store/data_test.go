@@ -318,15 +318,12 @@ func TestExportImportCarriesPullRequests(t *testing.T) {
 	if err := dst.Import(t.Context(), snap); err != nil {
 		t.Fatal(err)
 	}
-	var got model.PullRequest
-	err = dst.DB().QueryRow(`SELECT id, task_id, url, number, branch, agent_id, actor, created_at, updated_at
-		FROM pull_requests`).Scan(&got.ID, &got.TaskID, &got.URL, &got.Number, &got.Branch, &got.AgentID,
-		&got.Actor, new(string), new(string))
+	got, err := dst.Export(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.ID != prs[0].ID || got.TaskID != prs[0].TaskID || got.Number != 33 {
-		t.Fatalf("imported PR = %+v, want %+v", got, prs[0])
+	if !reflect.DeepEqual(got.Projects[0].Tasks[0].PullRequests, prs) {
+		t.Fatalf("imported PRs = %+v, want %+v", got.Projects[0].Tasks[0].PullRequests, prs)
 	}
 }
 
