@@ -1,4 +1,4 @@
-import { GripVertical } from "lucide-react";
+import { GripVertical, Sparkles } from "lucide-react";
 import type { KeyboardEvent, ReactNode } from "react";
 import type { StatusCategory, Task } from "../../api/types";
 import type { Side } from "../../components/dnd/side";
@@ -182,6 +182,16 @@ export function TaskRow({
         }}
         onCancel={() => onEdit(task.id, null)}
       />
+      {task.refine_pending && (
+        <span
+          className={styles.refinePending}
+          title="Refine proposal waiting"
+          aria-label="Refine proposal waiting"
+          role="img"
+        >
+          <Sparkles size={14} aria-hidden="true" />
+        </span>
+      )}
       {task.parent_display_id !== null && (
         <span className={styles.parent} title={`Parent ${task.parent_display_id}`}>
           {task.parent_display_id}

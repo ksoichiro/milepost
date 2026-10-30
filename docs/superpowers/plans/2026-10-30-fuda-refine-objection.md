@@ -34,7 +34,7 @@
 ### Task 1: Store and model
 
 **Files:**
-- Create: `internal/store/migrations/00004_refine_objection.sql`
+- Create: `internal/store/migrations/00005_refine_objection.sql`
 - Modify: `internal/model/refine.go`, `internal/store/refine.go`, `internal/refine/manager.go` (only the `succeed` field type and the call, passing `nil`), `internal/refine/manager_test.go` (the stubbed `succeed` signature), `internal/store/refine_test.go`, `web/openapi.json`, `web/src/api/schema.d.ts`, `web/src/features/refine/fixtures.ts`
 - Test: `internal/store/refine_test.go`
 

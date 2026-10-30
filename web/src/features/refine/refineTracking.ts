@@ -31,6 +31,9 @@ export function useRefineCompletionAlerts(): void {
       (run) => !current.some((c) => c.display_id === run.display_id),
     );
     previous.current = current;
+    // A finished run may leave a proposal waiting, which task rows mark. Every
+    // tab refreshes its lists, not only the one that raises the toast.
+    if (gone.length > 0) void qc.invalidateQueries({ queryKey: ["tasks"] });
     for (const run of gone) {
       const showToast = tracked.delete(key(run.display_id));
       const showNotification = refineNotificationsOn();

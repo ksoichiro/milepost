@@ -21,6 +21,7 @@ export function refinement(overrides: Partial<Schemas["Refinement"]> = {}): Sche
     process_started_at: "2026-10-24T11:00:01.000000000Z",
     finished_at: "2026-10-24T11:01:00.000000000Z",
     applied_at: null,
+    dismissed_at: null,
     ...overrides,
   };
 }

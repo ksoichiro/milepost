@@ -73,6 +73,7 @@ type Refinement struct {
 	ProcessStartedAt *time.Time       `json:"process_started_at"`
 	FinishedAt       *time.Time       `json:"finished_at"`
 	AppliedAt        *time.Time       `json:"applied_at"`
+	DismissedAt      *time.Time       `json:"dismissed_at"`
 }
 
 // RefineContext is what the refine manager needs to build a prompt. An empty
