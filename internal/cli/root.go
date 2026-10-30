@@ -71,6 +71,7 @@ func NewRootCmd() *cobra.Command {
 		newSearchCmd(a),
 		newDataCmd(a),
 		newMCPCmd(a),
+		newAgentCmd(a),
 	)
 	return root
 }

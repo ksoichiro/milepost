@@ -15,7 +15,7 @@ const taskURIPrefix = "fuda://tasks/"
 
 // NewServer returns an MCP server whose tools and resources call the fuda API through c.
 func NewServer(c *client.Client, version string) *mcp.Server {
-	s := mcp.NewServer(&mcp.Implementation{Name: "fuda", Version: version}, nil)
+	s := mcp.NewServer(&mcp.Implementation{Name: "fuda", Version: version}, &mcp.ServerOptions{Instructions: Instructions})
 	registerTools(s, c)
 	s.AddResourceTemplate(&mcp.ResourceTemplate{
 		URITemplate: taskURIPrefix + "{id}",

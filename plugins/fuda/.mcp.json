@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "fuda": {
+      "command": "${CLAUDE_PLUGIN_ROOT}/scripts/fuda",
+      "args": [
+        "mcp",
+        "stdio",
+        "--actor",
+        "claude-code"
+      ],
+      "env": {
+        "CLAUDE_PLUGIN_OPTION_FUDA_PATH": "${user_config.fuda_path}"
+      }
+    }
+  }
+}

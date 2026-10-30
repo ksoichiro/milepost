@@ -51,6 +51,10 @@ Drag and drop on touch screens (a grip on task rows, the existing grips of
 the other lists) is merged too. Its spec is
 `docs/superpowers/specs/2026-10-27-fuda-touch-reorder-design.md` and its
 plan is `docs/superpowers/plans/2026-10-27-fuda-touch-reorder.md`.
+The Claude Code plugin (`plugins/fuda`, marketplace in `.claude-plugin/`, MCP
+usage instructions, `fuda agent context`) is built from
+`docs/superpowers/specs/2026-10-29-fuda-agent-plugin-design.md` and
+`docs/superpowers/plans/2026-10-29-fuda-agent-plugin.md`.
 
 ## Stack
 
@@ -75,6 +79,8 @@ internal/query/  filter language parser
 internal/rank/   fractional-index ordering keys
 internal/mcp/    MCP tools and resources (built over internal/client)
 internal/preview/ preview state, ports, proxy and sweep
+plugins/         Claude Code plugin (MCP server, hook, skill)
+.claude-plugin/  plugin marketplace manifest
 deploy/          launchd plist, tailscale serve notes
 docs/            specs and plans
 ```

@@ -96,9 +96,17 @@ next to production. See the "Previews" section of
 
 ## For AI agents
 
-See [deploy/README.md](deploy/README.md) to connect Claude Code over MCP and
-for the instruction block to paste into other repositories. See
-[AGENTS.md](AGENTS.md) if you are working on fuda itself.
+Install the Claude Code plugin to connect agents over MCP, with usage
+instructions and a session hook included:
+
+```sh
+claude plugin marketplace add ksoichiro/fuda
+claude plugin install fuda@fuda
+```
+
+See [deploy/README.md](deploy/README.md) for requirements, the manual
+`claude mcp add` alternative and migration. See [AGENTS.md](AGENTS.md) if you
+are working on fuda itself.
 
 ## Documents
 
