@@ -61,6 +61,10 @@ func exportAll(tx *sql.Tx, snap *model.Snapshot) error {
 	if err != nil {
 		return err
 	}
+	prs, err := queryAll(tx, `SELECT `+prCols+` FROM pull_requests ORDER BY created_at, id`, scanPullRequest)
+	if err != nil {
+		return err
+	}
 	relations, err := queryAll(tx,
 		`SELECT task_a_id, task_b_id, kind, created_at FROM relations ORDER BY task_a_id, task_b_id, kind`, scanRelation)
 	if err != nil {
@@ -95,7 +99,8 @@ func exportAll(tx *sql.Tx, snap *model.Snapshot) error {
 	byTask := map[string]*model.TaskSnapshot{}
 	for _, t := range tasks {
 		p := byProject[t.ProjectID]
-		p.Tasks = append(p.Tasks, model.TaskSnapshot{Task: t, Comments: []model.Comment{}, Activity: []model.Activity{}})
+		p.Tasks = append(p.Tasks, model.TaskSnapshot{Task: t, Comments: []model.Comment{}, Activity: []model.Activity{},
+			PullRequests: []model.PullRequest{}})
 	}
 	for _, p := range byProject {
 		for i := range p.Tasks {
@@ -109,6 +114,10 @@ func exportAll(tx *sql.Tx, snap *model.Snapshot) error {
 	for _, a := range activity {
 		t := byTask[a.TaskID]
 		t.Activity = append(t.Activity, a)
+	}
+	for _, pr := range prs {
+		t := byTask[pr.TaskID]
+		t.PullRequests = append(t.PullRequests, pr)
 	}
 	snap.Relations = append(snap.Relations, relations...)
 	return nil
@@ -149,6 +158,21 @@ func scanActivity(r rowScanner) (*model.Activity, error) {
 	return &a, nil
 }
 
+const prCols = `id, task_id, url, number, branch, agent_id, actor, created_at, updated_at`
+
+func scanPullRequest(r rowScanner) (*model.PullRequest, error) {
+	var p model.PullRequest
+	var created, updated string
+	if err := r.Scan(&p.ID, &p.TaskID, &p.URL, &p.Number, &p.Branch, &p.AgentID, &p.Actor, &created, &updated); err != nil {
+		return nil, err
+	}
+	var err error
+	if p.CreatedAt, p.UpdatedAt, err = parseTimes(created, updated); err != nil {
+		return nil, err
+	}
+	return &p, nil
+}
+
 func scanRelation(r rowScanner) (*model.Relation, error) {
 	var rel model.Relation
 	var created string
@@ -167,7 +191,7 @@ func scanRelation(r rowScanner) (*model.Relation, error) {
 // preserving IDs, numbers, ranks, actors and timestamps, then rebuilds the
 // search index. It returns ErrConflict when any project already exists.
 func (s *Store) Import(ctx context.Context, snap *model.Snapshot) error {
-	if snap == nil || (snap.Version != 1 && snap.Version != model.SnapshotVersion) {
+	if snap == nil || (snap.Version < 1 || snap.Version > model.SnapshotVersion) {
 		return fmt.Errorf("%w: unsupported snapshot version", ErrInvalid)
 	}
 	if err := validateSnapshot(snap); err != nil {
@@ -300,6 +324,24 @@ func validateSnapshot(snap *model.Snapshot) error {
 					return invalid("comment %s belongs to another task", c.ID)
 				}
 			}
+			prURLs := map[string]bool{}
+			for _, pr := range t.PullRequests {
+				if err := claim("pull request", pr.ID); err != nil {
+					return err
+				}
+				if pr.TaskID != t.ID {
+					return invalid("pull request %s belongs to another task", pr.ID)
+				}
+				// Imported rows bypass LinkPullRequest, so enforce its invariants here.
+				u, n, err := NormalizePRURL(pr.URL)
+				if err != nil || u != pr.URL || n != pr.Number {
+					return invalid("pull request %s has a malformed url or number", pr.ID)
+				}
+				if prURLs[pr.URL] {
+					return invalid("pull request %s duplicates url %s on task %s", pr.ID, pr.URL, t.ID)
+				}
+				prURLs[pr.URL] = true
+			}
 			for _, a := range t.Activity {
 				if err := claim("activity", a.ID); err != nil {
 					return err
@@ -389,6 +431,13 @@ func insertTask(tx *sql.Tx, t model.TaskSnapshot) error {
 			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			a.ID, a.TaskID, a.Actor, at, a.Field, a.OldValue, a.NewValue, at, at); err != nil {
 			return fmt.Errorf("insert activity %s: %w", a.ID, err)
+		}
+	}
+	for _, pr := range t.PullRequests {
+		if _, err := tx.Exec(`INSERT INTO pull_requests (`+prCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			pr.ID, pr.TaskID, pr.URL, pr.Number, pr.Branch, pr.AgentID, pr.Actor,
+			formatTime(pr.CreatedAt), formatTime(pr.UpdatedAt)); err != nil {
+			return fmt.Errorf("insert pull request %s: %w", pr.ID, err)
 		}
 	}
 	return nil

@@ -277,7 +277,7 @@ because `fuda mcp stdio` talks to the server over the API.
 Nothing needs to be pasted into the CLAUDE.md of tracked repositories. The MCP
 server sends usage instructions to every client, over stdio and `/mcp`. They
 say to match the project by its repository path, to write in the project's
-`refine_language`, to record commit SHAs, branch names and PR URLs as comments
+`refine_language`, to record pull requests with `link_pull_request` and comment commit SHAs
 on the task, to never write fuda task IDs into the repository (files, commit
 messages including merge commits, branch names, PR titles or bodies), and to
 register follow-up work as tasks. The plugin adds the session hook and the

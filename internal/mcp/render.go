@@ -66,6 +66,10 @@ func renderTask(d *model.TaskDetail) string {
 			fmt.Fprintf(&b, "- %s %s\n", r.DisplayID, r.Title)
 		}
 	}
+	if len(d.PullRequests) > 0 {
+		b.WriteString("\n## Pull requests\n\n")
+		b.WriteString(renderPullRequests(d.PullRequests))
+	}
 
 	type entry struct {
 		at   time.Time
@@ -101,4 +105,19 @@ func quoteVal(v *string) string {
 		return "(none)"
 	}
 	return fmt.Sprintf("%q", *v)
+}
+
+func renderPullRequests(prs []model.PullRequest) string {
+	var b strings.Builder
+	for _, p := range prs {
+		fmt.Fprintf(&b, "- %s (id %s)", p.URL, p.ID)
+		if p.Branch != "" {
+			fmt.Fprintf(&b, ", branch %s", p.Branch)
+		}
+		if p.AgentID != "" {
+			fmt.Fprintf(&b, ", agent %s", p.AgentID)
+		}
+		b.WriteString("\n")
+	}
+	return b.String()
 }

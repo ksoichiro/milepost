@@ -257,3 +257,60 @@ func TestListBadQueryReturnsErrInvalid(t *testing.T) {
 		t.Errorf("err = %v, want ErrInvalid wrapping *query.ParseError", err)
 	}
 }
+
+func prFixture(t *testing.T) *Store {
+	t.Helper()
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "a"})
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "b"})
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "c"})
+	if _, err := s.LinkPullRequest(t.Context(), "me", mustDisplayID(t, "MOD-1"), model.LinkPullRequestInput{URL: prURL, Branch: "b-a"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.LinkPullRequest(t.Context(), "me", mustDisplayID(t, "MOD-2"), model.LinkPullRequestInput{URL: "https://github.com/o/r/pull/34"}); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func TestListFilterPullRequest(t *testing.T) {
+	s := prFixture(t)
+	for q, want := range map[string][]string{
+		"pr:33":  {"MOD-1"},
+		"pr:#33": {"MOD-1"},
+		"pr:https://github.com/o/r/pull/33/files": {"MOD-1"},
+		"-pr:33":      {"MOD-2", "MOD-3"},
+		"branch:b-a":  {"MOD-1"},
+		"pr:33 pr:34": {"MOD-1", "MOD-2"},
+	} {
+		if got := listIDs(t, s, model.ListOptions{Query: q}); !sameIDs(got, want) {
+			t.Errorf("%q = %v, want %v", q, got, want)
+		}
+	}
+	for _, q := range []string{"pr:abc", "pr:0", "pr:https://github.com/o/r/issues/3"} {
+		if _, err := s.ListTasks(t.Context(), model.ListOptions{Query: q}); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%q: err = %v, want ErrInvalid", q, err)
+		}
+	}
+}
+
+func TestListBarePullRequestRefs(t *testing.T) {
+	s := prFixture(t)
+	mustProject(t, s, "OTH")
+	mustTask(t, s, "OTH", model.CreateTaskInput{Title: "d"})
+	if _, err := s.LinkPullRequest(t.Context(), "me", mustDisplayID(t, "OTH-1"), model.LinkPullRequestInput{URL: prURL}); err != nil {
+		t.Fatal(err)
+	}
+	for q, want := range map[string][]string{
+		"#34":                 {"MOD-2"},
+		"#99":                 {},
+		prURL + "/files":      {"MOD-1", "OTH-1"},
+		"#33 project:MOD":     {"MOD-1"},
+		"#33 #34 project:MOD": {"MOD-1", "MOD-2"},
+	} {
+		if got := listIDs(t, s, model.ListOptions{Query: q}); !sameIDs(got, want) {
+			t.Errorf("%q = %v, want %v", q, got, want)
+		}
+	}
+}

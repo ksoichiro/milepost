@@ -68,6 +68,25 @@ type unlinkInput struct {
 	Kind  string `query:"kind" doc:"Relation kind; defaults to related"`
 }
 
+type linkPullRequestInput struct {
+	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
+	Body  model.LinkPullRequestInput
+}
+
+type unlinkPullRequestInput struct {
+	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
+	PRID  string `path:"pr_id" doc:"Pull request ID"`
+}
+
+// linkPullRequestOutput carries a per-call status because the same operation
+// answers 201 when the pull request is new and 200 when it was updated.
+type linkPullRequestOutput struct {
+	Status int
+	Body   *model.TaskDetail
+}
+
 type taskOutput struct{ Body *model.Task }
 type taskDetailOutput struct{ Body *model.TaskDetail }
 type commentOutput struct{ Body *model.Comment }
@@ -148,6 +167,7 @@ func (s *server) registerTasks(api huma.API) {
 		})
 	s.registerComments(api)
 	s.registerRelations(api)
+	s.registerPullRequests(api)
 }
 
 func (s *server) registerComments(api huma.API) {
@@ -245,4 +265,43 @@ func kindOrDefault(k string) string {
 		return "related"
 	}
 	return k
+}
+
+func (s *server) registerPullRequests(api huma.API) {
+	tags := []string{"pull-requests"}
+	huma.Register(api, huma.Operation{OperationID: "link-pull-request", Method: http.MethodPost,
+		Path: "/api/v1/tasks/{id}/pull-requests", Summary: "Record a pull request on a task", Tags: tags,
+		DefaultStatus: http.StatusCreated},
+		func(ctx context.Context, in *linkPullRequestInput) (*linkPullRequestOutput, error) {
+			id, err := parseID(in.ID)
+			if err != nil {
+				return nil, err
+			}
+			created, err := s.st.LinkPullRequest(ctx, actorFrom(in.Actor), id, in.Body)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			d, err := s.st.GetTask(ctx, id)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			status := http.StatusOK
+			if created {
+				status = http.StatusCreated
+			}
+			return &linkPullRequestOutput{Status: status, Body: d}, nil
+		})
+	huma.Register(api, huma.Operation{OperationID: "unlink-pull-request", Method: http.MethodDelete,
+		Path: "/api/v1/tasks/{id}/pull-requests/{pr_id}", Summary: "Remove a pull request from a task", Tags: tags,
+		DefaultStatus: http.StatusNoContent},
+		func(ctx context.Context, in *unlinkPullRequestInput) (*noContent, error) {
+			id, err := parseID(in.ID)
+			if err != nil {
+				return nil, err
+			}
+			if err := s.st.UnlinkPullRequest(ctx, actorFrom(in.Actor), id, in.PRID); err != nil {
+				return nil, mapErr(err)
+			}
+			return &noContent{}, nil
+		})
 }

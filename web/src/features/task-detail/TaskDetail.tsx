@@ -9,6 +9,7 @@ import { useShortcuts } from "../../lib/useShortcuts";
 import { Activity } from "./Activity";
 import { Children } from "./Children";
 import { CommentBox } from "./CommentBox";
+import { PullRequests } from "./PullRequests";
 import { Related } from "./Related";
 import { TaskBody } from "./TaskBody";
 import { TaskHeader } from "./TaskHeader";
@@ -79,6 +80,7 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
       />
       <Children task={task} />
       <Related task={task} />
+      <PullRequests task={task} />
       <section className={styles.activity} aria-label="Activity">
         <h3 className={styles.heading}>Activity</h3>
         <Activity

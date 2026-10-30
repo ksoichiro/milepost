@@ -169,3 +169,29 @@ func TestSearchSnippetUsesControlMarkers(t *testing.T) {
 		t.Errorf("literal brackets were altered: %q", sn)
 	}
 }
+
+func TestSearchPullRequestRefs(t *testing.T) {
+	s := prFixture(t)
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "d", Body: ptr("mentions b-a and 33")})
+	for _, q := range []string{"#33", prURL, prURL + "/files"} {
+		if got := hitIDs(searchIDs(t, s, q)); !sameIDs(got, []string{"MOD-1"}) {
+			t.Errorf("%q = %v", q, got)
+		}
+	}
+	if got := hitIDs(searchIDs(t, s, "b-a")); !sameIDs(got, []string{"MOD-1", "MOD-4"}) {
+		t.Errorf("b-a = %v", got)
+	}
+	if got := hitIDs(searchIDs(t, s, "33")); !sameIDs(got, []string{"MOD-4"}) {
+		t.Errorf("33 = %v", got)
+	}
+	if got := hitIDs(searchIDs(t, s, "MOD-3 #33")); !sameIDs(got, []string{"MOD-3", "MOD-1"}) {
+		t.Errorf("id then pr = %v", got)
+	}
+}
+
+func TestSearchInvalidPullRequestFilter(t *testing.T) {
+	s := prFixture(t)
+	if _, err := s.SearchTasks(t.Context(), "pr:abc", 0); !errors.Is(err, ErrInvalid) {
+		t.Errorf("err = %v, want ErrInvalid", err)
+	}
+}

@@ -13,6 +13,7 @@ const detail: components["schemas"]["TaskDetail"] = {
   comments: [],
   activity: [],
   refinements: [],
+  pull_requests: [],
 };
 
 test("interleavesCommentsAndChangesByTime", () => {
@@ -97,4 +98,32 @@ test("bodyChangeOmitsValues", () => {
   const item = within(screen.getByRole("list", { name: "Activity" })).getByRole("listitem");
   expect(item).toHaveTextContent("owner changed description");
   expect(item).not.toHaveTextContent("none");
+});
+
+test("pullRequestActivityRows", () => {
+  const url = "https://github.com/o/r/pull/33";
+  const row = (id: string, at: string, oldValue: string | null, newValue: string | null) => ({
+    id,
+    task_id: "01TASKMOD1",
+    actor: "claude-code",
+    at,
+    field: "pull_request",
+    old_value: oldValue,
+    new_value: newValue,
+  });
+  render(
+    <Activity
+      comments={[]}
+      activity={[
+        row("a", "2026-10-24T11:00:00Z", null, url),
+        row("b", "2026-10-24T12:00:00Z", url, null),
+      ]}
+      refinements={[]}
+      task={detail}
+    />,
+  );
+
+  const items = within(screen.getByRole("list", { name: "Activity" })).getAllByRole("listitem");
+  expect(items[0]).toHaveTextContent("claude-code linked PR #33");
+  expect(items[1]).toHaveTextContent("claude-code unlinked PR #33");
 });

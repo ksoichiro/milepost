@@ -493,6 +493,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{id}/pull-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record a pull request on a task */
+        post: operations["link-pull-request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{id}/pull-requests/{pr_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a pull request from a task */
+        delete: operations["unlink-pull-request"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{id}/refinements": {
         parameters: {
             query?: never;
@@ -744,6 +778,17 @@ export interface components {
             status: string;
             version: string;
         };
+        LinkPullRequestInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/LinkPullRequestInput.json
+             */
+            readonly $schema?: string;
+            agent_id?: string;
+            branch?: string;
+            url: string;
+        };
         Milestone: {
             /**
              * Format: uri
@@ -960,6 +1005,20 @@ export interface components {
             models: components["schemas"]["Model"][] | null;
             modes: components["schemas"]["Mode"][] | null;
         };
+        PullRequest: {
+            actor: string;
+            agent_id: string;
+            branch: string;
+            /** Format: date-time */
+            created_at: string;
+            id: string;
+            /** Format: int64 */
+            number: number;
+            task_id: string;
+            /** Format: date-time */
+            updated_at: string;
+            url: string;
+        };
         RefineStatus: {
             /**
              * Format: uri
@@ -1151,6 +1210,7 @@ export interface components {
             prefix: string;
             priority: string | null;
             project_id: string;
+            pull_requests: components["schemas"]["PullRequest"][] | null;
             rank: string;
             refine_pending: boolean;
             refinements: components["schemas"]["Refinement"][] | null;
@@ -1183,6 +1243,7 @@ export interface components {
             prefix: string;
             priority: string | null;
             project_id: string;
+            pull_requests: components["schemas"]["PullRequest"][] | null;
             rank: string;
             refine_pending: boolean;
             status_category: string;
@@ -2724,6 +2785,80 @@ export interface operations {
                 content: {
                     "application/problem+json": components["schemas"]["PaseoStartedError"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "link-pull-request": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Fuda-Actor"?: string;
+            };
+            path: {
+                /** @description Task display ID (case-insensitive) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkPullRequestInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDetail"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "unlink-pull-request": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Fuda-Actor"?: string;
+            };
+            path: {
+                /** @description Task display ID (case-insensitive) */
+                id: string;
+                /** @description Pull request ID */
+                pr_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {

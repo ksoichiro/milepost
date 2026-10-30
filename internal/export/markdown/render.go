@@ -160,6 +160,16 @@ func renderTask(p *model.ProjectSnapshot, t model.TaskSnapshot, children, relate
 	if t.Body != nil && *t.Body != "" {
 		b.WriteString("\n" + withNewline(*t.Body))
 	}
+	if len(t.PullRequests) > 0 {
+		b.WriteString("\n## Pull requests\n\n")
+		for _, pr := range t.PullRequests {
+			b.WriteString("- " + pr.URL)
+			if pr.Branch != "" {
+				b.WriteString(" (" + pr.Branch + ")")
+			}
+			b.WriteString("\n")
+		}
+	}
 	if len(t.Comments) > 0 {
 		b.WriteString("\n## Comments\n")
 		for _, c := range t.Comments {

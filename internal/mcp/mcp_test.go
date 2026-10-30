@@ -17,7 +17,7 @@ import (
 )
 
 // newSession wires a real in-process fuda server to an MCP client session.
-func newSession(t *testing.T, actor string) (*mcp.ClientSession, *client.Client) {
+func newSession(t *testing.T, actor string, opts ...fudamcp.Option) (*mcp.ClientSession, *client.Client) {
 	t.Helper()
 	ctx := context.Background()
 	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "fuda.db"))
@@ -31,7 +31,7 @@ func newSession(t *testing.T, actor string) (*mcp.ClientSession, *client.Client)
 	}
 
 	t1, t2 := mcp.NewInMemoryTransports()
-	ss, err := fudamcp.NewServer(c, "test").Connect(ctx, t1, nil)
+	ss, err := fudamcp.NewServer(c, "test", opts...).Connect(ctx, t1, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +90,7 @@ func TestToolsListed(t *testing.T) {
 	}
 	want := []string{
 		"list_projects", "list_tasks", "search_tasks", "get_task", "create_task", "update_task",
-		"move_task", "delete_task", "add_comment", "link_tasks", "unlink_tasks", "list_milestones",
+		"move_task", "delete_task", "add_comment", "link_tasks", "unlink_tasks", "link_pull_request", "list_milestones",
 		"create_milestone", "update_milestone", "list_statuses", "list_task_types",
 	}
 	for _, n := range want {
@@ -257,7 +257,7 @@ func TestSearchTasksTextHasNoControlCharacters(t *testing.T) {
 func TestServerAdvertisesInstructions(t *testing.T) {
 	cs, _ := newSession(t, "agent")
 	got := cs.InitializeResult().Instructions
-	for _, want := range []string{"repo_path", "refine_language", "commit", "task IDs", "search_tasks"} {
+	for _, want := range []string{"repo_path", "refine_language", "commit", "task IDs", "search_tasks", "call link_pull_request"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("instructions missing %q:\n%s", want, got)
 		}
@@ -286,5 +286,47 @@ func TestListProjectsTextShowsRepoPath(t *testing.T) {
 	}
 	if !strings.Contains(out, "- BARE: Bare\n") {
 		t.Errorf("project without repo_path should have no parentheses: %q", out)
+	}
+}
+
+func TestLinkPullRequestFillsLocalContext(t *testing.T) {
+	ctx := context.Background()
+	local := client.LocalPRContext{
+		Getenv:    func(string) string { return "agent-1" },
+		GitBranch: func() (string, error) { return "feat-x", nil },
+	}
+	cs, c := newSession(t, "agent", fudamcp.WithLocalPRContext(local))
+	if _, err := c.CreateTask(ctx, "MOD", model.CreateTaskInput{Title: "one"}); err != nil {
+		t.Fatal(err)
+	}
+	res := call(t, cs, "link_pull_request", map[string]any{"id": "MOD-1", "url": "https://github.com/o/r/pull/33"})
+	if res.IsError {
+		t.Fatalf("error: %s", text(t, res))
+	}
+	d, err := c.GetTask(ctx, "MOD-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.PullRequests) != 1 || d.PullRequests[0].Branch != "feat-x" || d.PullRequests[0].AgentID != "agent-1" {
+		t.Errorf("pull requests = %+v", d.PullRequests)
+	}
+}
+
+func TestLinkPullRequestWithoutLocalContext(t *testing.T) {
+	ctx := context.Background()
+	cs, c := newSession(t, "agent")
+	if _, err := c.CreateTask(ctx, "MOD", model.CreateTaskInput{Title: "one"}); err != nil {
+		t.Fatal(err)
+	}
+	res := call(t, cs, "link_pull_request", map[string]any{"id": "MOD-1", "url": "https://github.com/o/r/pull/33", "branch": "given"})
+	if res.IsError {
+		t.Fatalf("error: %s", text(t, res))
+	}
+	d, err := c.GetTask(ctx, "MOD-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.PullRequests) != 1 || d.PullRequests[0].Branch != "given" || d.PullRequests[0].AgentID != "" {
+		t.Errorf("pull requests = %+v", d.PullRequests)
 	}
 }

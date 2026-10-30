@@ -432,3 +432,14 @@ export function useUnlinkTasks() {
 }
 
 export { useReportedMutation };
+
+export function useUnlinkPullRequest() {
+  return useReportedMutation(
+    async ({ id, prId }: { id: string; prId: string }) => {
+      await api.DELETE("/api/v1/tasks/{id}/pull-requests/{pr_id}", {
+        params: { path: { id, pr_id: prId } },
+      });
+    },
+    (qc, { id }) => void qc.invalidateQueries({ queryKey: queryKeys.task(id) }),
+  );
+}

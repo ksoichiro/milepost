@@ -338,6 +338,36 @@ func TestLinkAddAndShow(t *testing.T) {
 	}
 }
 
+func TestPullRequestAddAndRemove(t *testing.T) {
+	t.Setenv("PASEO_AGENT_ID", "")
+	srv := newTestServer(t)
+	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
+	mustRun(t, srv, "task", "create", "-p", "MOD", "one")
+	t.Setenv("PASEO_AGENT_ID", "agent-xyz")
+	if out := mustRun(t, srv, "pr", "add", "MOD-1", "https://GitHub.com/o/r/pull/33/files", "--branch", "feat-x"); !strings.Contains(out, "recorded https://github.com/o/r/pull/33 on MOD-1") {
+		t.Errorf("pr add output = %q, want normalized URL", out)
+	}
+	show := mustRun(t, srv, "task", "show", "MOD-1")
+	if !strings.Contains(show, "#33") || !strings.Contains(show, "feat-x") {
+		t.Fatalf("show missing pull request:\n%s", show)
+	}
+	if !strings.Contains(show, "agent: agent-xyz") {
+		t.Errorf("show missing agent:\n%s", show)
+	}
+	out := mustRun(t, srv, "--json", "task", "show", "MOD-1")
+	var d model.TaskDetail
+	if err := json.Unmarshal([]byte(out), &d); err != nil || len(d.PullRequests) != 1 {
+		t.Fatalf("json = %s, err %v", out, err)
+	}
+	if !strings.Contains(show, d.PullRequests[0].ID) {
+		t.Errorf("show missing PR ID %s:\n%s", d.PullRequests[0].ID, show)
+	}
+	mustRun(t, srv, "pr", "remove", "MOD-1", d.PullRequests[0].ID)
+	if show := mustRun(t, srv, "task", "show", "MOD-1"); strings.Contains(show, "#33") {
+		t.Errorf("pull request not removed:\n%s", show)
+	}
+}
+
 func TestMilestoneCreateAndComplete(t *testing.T) {
 	srv := newTestServer(t)
 	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
@@ -514,5 +544,41 @@ func TestDataExportMarkdown(t *testing.T) {
 	}
 	if _, err := runCLI(t, srv, "data", "export", "--format", "json", "--project", "MOD", "--out", filepath.Join(t.TempDir(), "x.json")); err == nil {
 		t.Error("--project with json should fail")
+	}
+}
+
+func TestDataExportMarkdownListsPullRequests(t *testing.T) {
+	src := newTestServer(t)
+	mustRun(t, src, "project", "create", "MOD", "--name", "Module")
+	mustRun(t, src, "task", "create", "-p", "MOD", "one")
+	var snap model.Snapshot
+	if err := json.Unmarshal([]byte(mustRun(t, src, "data", "export", "--out", "-")), &snap); err != nil {
+		t.Fatal(err)
+	}
+	task := &snap.Projects[0].Tasks[0]
+	task.PullRequests = []model.PullRequest{{
+		ID: "01PR", TaskID: task.ID, URL: "https://github.com/o/r/pull/7", Number: 7, Branch: "feat/x",
+		Actor: "me", CreatedAt: task.CreatedAt, UpdatedAt: task.CreatedAt,
+	}}
+	b, err := json.Marshal(snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "snap.json")
+	if err := os.WriteFile(file, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// The CLI has no way to record a pull request yet, so import one.
+	dst := newTestServer(t)
+	mustRun(t, dst, "data", "import", file)
+
+	dir := filepath.Join(t.TempDir(), "export")
+	mustRun(t, dst, "data", "export", "--format", "markdown", "--out", dir)
+	raw, err := os.ReadFile(filepath.Join(dir, "MOD", "MOD-1.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), "## Pull requests\n\n- https://github.com/o/r/pull/7 (feat/x)\n") {
+		t.Errorf("markdown = %q", raw)
 	}
 }

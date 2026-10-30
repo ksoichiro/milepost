@@ -400,6 +400,22 @@ func (c *Client) UnlinkTasks(ctx context.Context, a, b, kind string) error {
 	return c.do(ctx, http.MethodDelete, "/api/v1/tasks/"+url.PathEscape(a)+"/relations/"+url.PathEscape(b), q, nil, nil)
 }
 
+// --- pull requests ---
+
+// LinkPullRequest records a pull request on a task and returns the task.
+func (c *Client) LinkPullRequest(ctx context.Context, id string, in model.LinkPullRequestInput) (*model.TaskDetail, error) {
+	var out model.TaskDetail
+	if err := c.do(ctx, http.MethodPost, "/api/v1/tasks/"+url.PathEscape(id)+"/pull-requests", nil, in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// UnlinkPullRequest removes a pull request (by its ID) from a task.
+func (c *Client) UnlinkPullRequest(ctx context.Context, id, prID string) error {
+	return c.do(ctx, http.MethodDelete, "/api/v1/tasks/"+url.PathEscape(id)+"/pull-requests/"+url.PathEscape(prID), nil, nil, nil)
+}
+
 // --- milestones ---
 
 func (c *Client) ListMilestones(ctx context.Context, prefix string) ([]model.Milestone, error) {

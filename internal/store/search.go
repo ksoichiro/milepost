@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strconv"
+	"strings"
 
 	"github.com/ksoichiro/fuda/internal/model"
 )
@@ -71,7 +73,10 @@ func (s *Store) SearchTasks(ctx context.Context, q string, limit int) ([]model.S
 	err = s.readTx(ctx, func(tx *sql.Tx) error {
 		seen := map[string]bool{}
 		if len(f.IDs) > 0 {
-			idWhere, idArgs := buildWhere(f, true, false)
+			// The PR refs are staged separately below, so keep them out of the ID lookup.
+			idFilter := f
+			idFilter.PRRefs = nil
+			idWhere, idArgs := buildWhere(idFilter, true, false)
 			rows, err := tx.Query(taskSelect+` WHERE `+idWhere+` ORDER BY p.prefix, t.number LIMIT ?`, append(idArgs, limit)...)
 			if err != nil {
 				return fmt.Errorf("search by id: %w", err)
@@ -89,8 +94,55 @@ func (s *Store) SearchTasks(ctx context.Context, q string, limit int) ([]model.S
 				return err
 			}
 		}
+		// Pull request and branch stages come between the display ID and
+		// full-text stages: an exact reference beats a fuzzy match.
+		stage := func(cond string, condArgs []any) error {
+			rows, err := tx.Query(taskSelect+` WHERE (`+where+`) AND (`+cond+`) ORDER BY p.prefix, t.number LIMIT ?`,
+				append(append(append([]any{}, args...), condArgs...), limit+len(seen))...)
+			if err != nil {
+				return fmt.Errorf("search by pull request: %w", err)
+			}
+			defer func() { _ = rows.Close() }()
+			for rows.Next() && len(hits) < limit {
+				t, err := scanTask(rows)
+				if err != nil {
+					return err
+				}
+				if seen[t.ID] {
+					continue
+				}
+				seen[t.ID] = true
+				hits = append(hits, model.SearchHit{Task: *t})
+			}
+			return rows.Err()
+		}
+		var prConds []string
+		var prArgs []any
+		for _, ref := range f.PRRefs {
+			// A token that does not normalize simply matches nothing.
+			if n, ok := strings.CutPrefix(ref, "#"); ok {
+				num, err := strconv.ParseInt(n, 10, 64)
+				if err == nil {
+					prConds = append(prConds, "t.id IN (SELECT task_id FROM pull_requests WHERE number = ?)")
+					prArgs = append(prArgs, num)
+				}
+			} else if u, _, err := NormalizePRURL(ref); err == nil {
+				prConds = append(prConds, "t.id IN (SELECT task_id FROM pull_requests WHERE url = ?)")
+				prArgs = append(prArgs, u)
+			}
+		}
+		if len(prConds) > 0 {
+			if err := stage(strings.Join(prConds, " OR "), prArgs); err != nil {
+				return err
+			}
+		}
+		for _, w := range f.Words {
+			if err := stage("t.id IN (SELECT task_id FROM pull_requests WHERE branch = ?)", []any{w}); err != nil {
+				return err
+			}
+		}
 		if f.Text == "" {
-			if len(f.IDs) == 0 {
+			if len(f.IDs) == 0 && len(f.PRRefs) == 0 {
 				return searchByFilterOnly(tx, where, args, limit, &hits)
 			}
 			return nil

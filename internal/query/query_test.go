@@ -146,3 +146,30 @@ func TestParseOpenAll(t *testing.T) {
 		t.Errorf("-open:all err = %v, want *ParseError", err)
 	}
 }
+
+func TestParsePullRequestTokens(t *testing.T) {
+	f, err := Parse(`pr:33 -pr:#33 branch:feature/x`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []Term{{Value: "33"}, {Value: "#33", Negated: true}}; !reflect.DeepEqual(f.PR, want) {
+		t.Errorf("PR = %+v", f.PR)
+	}
+	if !reflect.DeepEqual(f.Branch, terms("feature/x")) {
+		t.Errorf("Branch = %+v", f.Branch)
+	}
+
+	f, err = Parse(`#33 https://github.com/o/r/pull/33 docs-x 33`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"#33", "https://github.com/o/r/pull/33"}; !reflect.DeepEqual(f.PRRefs, want) {
+		t.Errorf("PRRefs = %v", f.PRRefs)
+	}
+	if f.Text != "docs-x 33" {
+		t.Errorf("Text = %q", f.Text)
+	}
+	if want := []string{"docs-x", "33"}; !reflect.DeepEqual(f.Words, want) {
+		t.Errorf("Words = %v", f.Words)
+	}
+}

@@ -1,0 +1,28 @@
+.number {
+  flex: none;
+  color: var(--accent);
+  font-size: 13px;
+}
+
+.branch {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--fg);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spacer {
+  flex: 1;
+}
+
+/* The full ID stays in the DOM so it can be selected and copied. */
+.agent {
+  overflow: hidden;
+  min-width: 0;
+  max-width: 8ch;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

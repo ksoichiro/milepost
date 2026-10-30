@@ -28,6 +28,10 @@ func dataFixture(t *testing.T) *Store {
 	if _, err := s.AddComment(ctx, "agent-1", mustDisplayID(t, "AAA-1"), model.CreateCommentInput{Body: "uniquecommentword"}); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := s.LinkPullRequest(ctx, "agent-1", mustDisplayID(t, "AAA-1"),
+		model.LinkPullRequestInput{URL: prURL, Branch: "feat/x", AgentID: "ag-1"}); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.LinkTasks(ctx, "me", mustDisplayID(t, "AAA-2"), mustDisplayID(t, "BBB-1"), "related"); err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +113,7 @@ func TestImportNonEmptyRejected(t *testing.T) {
 func TestImportInvalidSnapshots(t *testing.T) {
 	src := dataFixture(t)
 	cases := map[string]func(s *model.Snapshot){
-		"version":          func(s *model.Snapshot) { s.Version = 3 },
+		"version":          func(s *model.Snapshot) { s.Version = 4 },
 		"duplicate prefix": func(s *model.Snapshot) { s.Projects[1].Prefix = s.Projects[0].Prefix },
 		"duplicate id":     func(s *model.Snapshot) { s.Projects[1].ID = s.Projects[0].ID },
 		"foreign status": func(s *model.Snapshot) {
@@ -124,7 +128,22 @@ func TestImportInvalidSnapshots(t *testing.T) {
 			s.Projects[0].Tasks[0].MilestoneID = &m
 		},
 		"relation to unknown task": func(s *model.Snapshot) { s.Relations[0].TaskBID = "zzzz" },
-		"next number too low":      func(s *model.Snapshot) { s.Projects[0].NextTaskNumber = 2 },
+		"pull request of another task": func(s *model.Snapshot) {
+			s.Projects[0].Tasks[0].PullRequests[0].TaskID = s.Projects[0].Tasks[1].ID
+		},
+		"pull request url not normalized": func(s *model.Snapshot) {
+			s.Projects[0].Tasks[0].PullRequests[0].URL += "/files"
+		},
+		"pull request number mismatch": func(s *model.Snapshot) {
+			s.Projects[0].Tasks[0].PullRequests[0].Number = 99
+		},
+		"duplicate pull request url": func(s *model.Snapshot) {
+			t := &s.Projects[0].Tasks[0]
+			dup := t.PullRequests[0]
+			dup.ID = "dup-pr"
+			t.PullRequests = append(t.PullRequests, dup)
+		},
+		"next number too low": func(s *model.Snapshot) { s.Projects[0].NextTaskNumber = 2 },
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -213,8 +232,8 @@ func TestExportImportCarriesRefineFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if snap.Version != 2 {
-		t.Fatalf("version = %d, want 2", snap.Version)
+	if snap.Version != 3 {
+		t.Fatalf("version = %d, want 3", snap.Version)
 	}
 	b, err := json.Marshal(snap)
 	if err != nil {
@@ -294,5 +313,65 @@ func TestImportDoesNotCheckRepoPath(t *testing.T) {
 	}
 	if p.RepoPath == nil || *p.RepoPath != "/nonexistent/x" {
 		t.Fatalf("repo_path = %v", p.RepoPath)
+	}
+}
+
+func TestExportImportCarriesPullRequests(t *testing.T) {
+	src := dataFixture(t)
+	snap, err := src.Export(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	prs := snap.Projects[0].Tasks[0].PullRequests
+	if len(prs) != 1 || prs[0].URL != prURL || prs[0].Branch != "feat/x" || prs[0].AgentID != "ag-1" || prs[0].Actor != "agent-1" {
+		t.Fatalf("exported PRs = %+v", prs)
+	}
+	dst := newTestStore(t)
+	if err := dst.Import(t.Context(), snap); err != nil {
+		t.Fatal(err)
+	}
+	got, err := dst.Export(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got.Projects[0].Tasks[0].PullRequests, prs) {
+		t.Fatalf("imported PRs = %+v, want %+v", got.Projects[0].Tasks[0].PullRequests, prs)
+	}
+}
+
+func TestImportVersion2SnapshotWithoutPullRequests(t *testing.T) {
+	src := dataFixture(t)
+	snap, err := src.Export(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var raw map[string]any
+	if err := json.Unmarshal(b, &raw); err != nil {
+		t.Fatal(err)
+	}
+	raw["version"] = 2
+	for _, p := range raw["projects"].([]any) {
+		for _, task := range p.(map[string]any)["tasks"].([]any) {
+			delete(task.(map[string]any), "pull_requests")
+		}
+	}
+	if b, err = json.Marshal(raw); err != nil {
+		t.Fatal(err)
+	}
+	var v2 model.Snapshot
+	if err := json.Unmarshal(b, &v2); err != nil {
+		t.Fatal(err)
+	}
+	dst := newTestStore(t)
+	if err := dst.Import(t.Context(), &v2); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := dst.DB().QueryRow(`SELECT COUNT(*) FROM pull_requests`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("pull_requests = %d, %v; want 0", n, err)
 	}
 }
