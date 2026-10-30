@@ -12,14 +12,14 @@ import (
 )
 
 const refinementCols = `id, task_id, state, actor, base_title, base_body, proposed_title, proposed_body,
-	error_kind, error_detail, comment_id, started_at, process_started_at, finished_at, applied_at`
+	objection_kind, objection_reason, error_kind, error_detail, comment_id, started_at, process_started_at, finished_at, applied_at`
 
 func scanRefinement(r rowScanner) (*model.Refinement, error) {
 	var x model.Refinement
-	var baseBody, propTitle, propBody, kind, detail, commentID, processStarted, finished, applied sql.NullString
+	var baseBody, propTitle, propBody, objKind, objReason, kind, detail, commentID, processStarted, finished, applied sql.NullString
 	var started string
 	if err := r.Scan(&x.ID, &x.TaskID, &x.State, &x.Actor, &x.BaseTitle, &baseBody, &propTitle, &propBody,
-		&kind, &detail, &commentID, &started, &processStarted, &finished, &applied); err != nil {
+		&objKind, &objReason, &kind, &detail, &commentID, &started, &processStarted, &finished, &applied); err != nil {
 		return nil, err
 	}
 	var err error
@@ -43,11 +43,15 @@ func scanRefinement(r rowScanner) (*model.Refinement, error) {
 		src sql.NullString
 		dst **string
 	}{{baseBody, &x.BaseBody}, {propTitle, &x.ProposedTitle}, {propBody, &x.ProposedBody},
-		{detail, &x.ErrorDetail}, {commentID, &x.CommentID}} {
+		{objReason, &x.ObjectionReason}, {detail, &x.ErrorDetail}, {commentID, &x.CommentID}} {
 		if f.src.Valid {
 			v := f.src.String
 			*f.dst = &v
 		}
+	}
+	if objKind.Valid {
+		k := model.ObjectionKind(objKind.String)
+		x.ObjectionKind = &k
 	}
 	if kind.Valid {
 		k := model.RefineErrorKind(kind.String)
@@ -199,9 +203,11 @@ func finishRefinement(tx *sql.Tx, rid, state, eventType, comment string, set map
 	now := nowString()
 	if _, err := tx.Exec(
 		`UPDATE refinements SET state = ?, comment_id = ?, finished_at = ?, updated_at = ?,
-		        proposed_title = ?, proposed_body = ?, error_kind = ?, error_detail = ?
+		        proposed_title = ?, proposed_body = ?, objection_kind = ?, objection_reason = ?,
+		        error_kind = ?, error_detail = ?
 		  WHERE id = ?`,
-		state, cid, now, now, set["proposed_title"], set["proposed_body"], set["error_kind"], set["error_detail"], rid); err != nil {
+		state, cid, now, now, set["proposed_title"], set["proposed_body"], set["objection_kind"], set["objection_reason"],
+		set["error_kind"], set["error_detail"], rid); err != nil {
 		return fmt.Errorf("finish refinement: %w", err)
 	}
 	return refinementEvent(tx, model.RefineActor, eventType, t, rid)
@@ -209,10 +215,14 @@ func finishRefinement(tx *sql.Tx, rid, state, eventType, comment string, set map
 
 // SucceedRefinement stores the proposal and writes it as a comment. The task
 // itself is not changed until the proposal is applied.
-func (s *Store) SucceedRefinement(ctx context.Context, rid, title, body, comment string) error {
+func (s *Store) SucceedRefinement(ctx context.Context, rid, title, body string, obj *model.Objection, comment string) error {
+	set := map[string]any{"proposed_title": title, "proposed_body": body}
+	if obj != nil {
+		set["objection_kind"] = string(obj.Kind)
+		set["objection_reason"] = obj.Reason
+	}
 	return s.withTx(ctx, func(tx *sql.Tx) error {
-		return finishRefinement(tx, rid, string(model.RefinementSucceeded), "refinement.succeeded", comment,
-			map[string]any{"proposed_title": title, "proposed_body": body})
+		return finishRefinement(tx, rid, string(model.RefinementSucceeded), "refinement.succeeded", comment, set)
 	})
 }
 

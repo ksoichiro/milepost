@@ -54,7 +54,7 @@ type Manager struct {
 
 	// Store writes that end a run, replaceable so tests can force failures.
 	markStarted func(ctx context.Context, rid string) error
-	succeed     func(ctx context.Context, rid, title, body, comment string) error
+	succeed     func(ctx context.Context, rid, title, body string, obj *model.Objection, comment string) error
 }
 
 // NewManager returns a manager. unavailableReason is shown by Status and in
@@ -181,7 +181,7 @@ func (m *Manager) run(rc model.RefineContext) {
 		m.fail(rc.RefinementID, re)
 		return
 	}
-	if err := m.succeed(m.writeCtx, rc.RefinementID, out.Title, out.Body, ProposalComment(out)); err != nil {
+	if err := m.succeed(m.writeCtx, rc.RefinementID, out.Title, out.Body, nil, ProposalComment(out)); err != nil {
 		m.finishFailed(rc.RefinementID, err)
 	}
 }

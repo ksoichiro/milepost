@@ -974,6 +974,8 @@ export interface components {
             /** Format: date-time */
             finished_at: string | null;
             id: string;
+            objection_kind: string | null;
+            objection_reason: string | null;
             /** Format: date-time */
             process_started_at: string | null;
             proposed_body: string | null;
