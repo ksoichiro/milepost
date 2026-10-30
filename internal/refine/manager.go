@@ -181,7 +181,12 @@ func (m *Manager) run(rc model.RefineContext) {
 		m.fail(rc.RefinementID, re)
 		return
 	}
-	if err := m.succeed(m.writeCtx, rc.RefinementID, out.Title, out.Body, nil, ProposalComment(out)); err != nil {
+	if rc.RepoPath == "" {
+		// Without a repository there is no evidence to cite (the prompt does
+		// not ask), so an objection here is unfounded.
+		out.Objection = nil
+	}
+	if err := m.succeed(m.writeCtx, rc.RefinementID, out.Title, out.Body, out.Objection, ProposalComment(out)); err != nil {
 		m.finishFailed(rc.RefinementID, err)
 	}
 }

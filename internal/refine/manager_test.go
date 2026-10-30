@@ -829,3 +829,45 @@ func TestManagerStatusReportsModel(t *testing.T) {
 		t.Errorf("stored: %v", got)
 	}
 }
+
+// objectionRun runs one refine whose runner returns an objection and returns
+// the stored refinement and the proposal comment.
+func objectionRun(t *testing.T, in model.CreateProjectInput) (model.Refinement, *model.Comment) {
+	t.Helper()
+	s := newStore(t)
+	newProject(t, s, "MGR", in)
+	id := newTask(t, s, "MGR")
+	f := newFakeRunner()
+	m := newTestManager(t, s, f, Config{MaxConcurrent: 1})
+	if _, err := m.Start(t.Context(), "owner", id); err != nil {
+		t.Fatal(err)
+	}
+	f.next(t).reply <- result{out: Output{Title: "t", Body: "b",
+		Objection: &model.Objection{Kind: model.ObjectionResolved, Reason: "r"}}}
+	waitState(t, s, id, model.RefinementSucceeded)
+	d, err := s.GetTask(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d.Refinements[0], lastComment(t, s, id)
+}
+
+func TestManagerStoresObjection(t *testing.T) {
+	r, cm := objectionRun(t, model.CreateProjectInput{RepoPath: ptr(t.TempDir())})
+	if r.ObjectionKind == nil || *r.ObjectionKind != model.ObjectionResolved || r.ObjectionReason == nil || *r.ObjectionReason != "r" {
+		t.Errorf("objection = %v %v", r.ObjectionKind, r.ObjectionReason)
+	}
+	if want := "Refine proposal\n\n**Objection (already resolved):** r\n\n**Title:** t\n\nb"; cm == nil || cm.Body != want {
+		t.Errorf("comment = %+v, want body %q", cm, want)
+	}
+}
+
+func TestManagerDropsObjectionWithoutRepo(t *testing.T) {
+	r, cm := objectionRun(t, model.CreateProjectInput{})
+	if r.ObjectionKind != nil || r.ObjectionReason != nil {
+		t.Errorf("objection = %v %v, want none", r.ObjectionKind, r.ObjectionReason)
+	}
+	if want := "Refine proposal\n\n**Title:** t\n\nb"; cm == nil || cm.Body != want {
+		t.Errorf("comment = %+v, want body %q", cm, want)
+	}
+}
