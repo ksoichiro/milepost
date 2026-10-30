@@ -309,6 +309,11 @@ The prompt (kept in one Go template file, English) gives the AI:
   - Never invent anything else. Where a needed fact is missing, write a
     blank in the form `**[TBD: what is needed]**` (translated to the
     output language, for example `**[要確認: 再現する Minecraft のバージョン]**`).
+    What is needed is a specific question that can be answered without
+    reading the rest of the body, naming the thing it asks about, not a
+    bare "TBD" or "which one?". The web UI lists blanks apart from the
+    body (open questions design 3.2), and an answer replaces the marker
+    with `**<label>:** <answer>`, so the label has to stand on its own.
   - If the text contains unrelated topics, keep the main one and list
     the others under a "Possible separate tasks" heading. Do not drop
     them.
