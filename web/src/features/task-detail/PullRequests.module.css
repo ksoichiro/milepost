@@ -1,0 +1,19 @@
+.number {
+  flex: none;
+  color: var(--accent);
+  font-size: 13px;
+}
+
+.branch {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--fg);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spacer {
+  flex: 1;
+}

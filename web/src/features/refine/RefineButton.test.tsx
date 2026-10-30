@@ -32,6 +32,7 @@ function detailWith(refinements: Schemas["Refinement"][]): Schemas["TaskDetail"]
     comments: [],
     activity: [],
     refinements,
+    pull_requests: [],
   };
 }
 

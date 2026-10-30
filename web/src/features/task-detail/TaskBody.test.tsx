@@ -24,6 +24,7 @@ function detail(body: string | null): TaskDetail {
     comments: [],
     activity: [],
     refinements: [],
+    pull_requests: [],
   };
 }
 

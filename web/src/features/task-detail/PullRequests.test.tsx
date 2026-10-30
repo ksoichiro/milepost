@@ -1,0 +1,138 @@
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw";
+import { afterEach, expect, test, vi } from "vitest";
+import type { components } from "../../api/schema";
+import { tasks } from "../../test/handlers";
+import { renderWithProviders } from "../../test/render";
+import { server } from "../../test/server";
+import { PullRequests } from "./PullRequests";
+
+type Schemas = components["schemas"];
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+const baseTask = tasks[0] as Schemas["Task"];
+const agentId = "0123456789abcdef-agent";
+
+function pullRequest(overrides: Partial<Schemas["PullRequest"]> = {}): Schemas["PullRequest"] {
+  return {
+    id: "01PR1",
+    task_id: baseTask.id,
+    url: "https://github.com/o/r/pull/33",
+    number: 33,
+    branch: "feat/x",
+    agent_id: agentId,
+    actor: "claude-code",
+    created_at: "2026-10-24T11:00:00.000000000Z",
+    updated_at: "2026-10-24T11:00:00.000000000Z",
+    ...overrides,
+  };
+}
+
+function detail(pull_requests: Schemas["PullRequest"][]): Schemas["TaskDetail"] {
+  return {
+    ...baseTask,
+    parent: { ...baseTask, id: "", display_id: "" },
+    children: [],
+    related: [],
+    comments: [],
+    activity: [],
+    refinements: [],
+    pull_requests,
+  };
+}
+
+function paseo(available: boolean) {
+  server.use(
+    http.get("*/api/v1/paseo/status", () =>
+      HttpResponse.json({ available, reason: available ? "" : "off" }),
+    ),
+  );
+}
+
+test("rendersNothingWithoutPullRequests", () => {
+  renderWithProviders(<PullRequests task={detail([])} />);
+  expect(screen.queryByText("Pull requests")).not.toBeInTheDocument();
+});
+
+test("showsPullRequestDetails", () => {
+  renderWithProviders(<PullRequests task={detail([pullRequest()])} />);
+
+  expect(screen.getByRole("heading", { name: "Pull requests" })).toBeInTheDocument();
+  const link = screen.getByRole("link", { name: "#33" });
+  expect(link).toHaveAttribute("href", "https://github.com/o/r/pull/33");
+  expect(link).toHaveAttribute("target", "_blank");
+  expect(screen.getByText("o/r")).toBeInTheDocument();
+  expect(screen.getByText("feat/x")).toBeInTheDocument();
+  expect(screen.getByText("01234567")).toHaveAttribute("title", agentId);
+});
+
+test("opensAgentInPaseoWhenEnabled", async () => {
+  const user = userEvent.setup();
+  paseo(true);
+  let opened = "";
+  server.use(
+    http.post("*/api/v1/paseo/agents/:id/open", ({ params }) => {
+      opened = String(params.id);
+      return new HttpResponse(null, { status: 204 });
+    }),
+  );
+  renderWithProviders(<PullRequests task={detail([pullRequest()])} />);
+
+  await user.click(await screen.findByRole("button", { name: "Open in Paseo Desktop" }));
+  await waitFor(() => expect(opened).toBe(agentId));
+});
+
+test("hidesOpenButtonWhenPaseoUnavailable", async () => {
+  paseo(false);
+  renderWithProviders(<PullRequests task={detail([pullRequest()])} />);
+  await screen.findByRole("link", { name: "#33" });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(screen.queryByRole("button", { name: "Open in Paseo Desktop" })).not.toBeInTheDocument();
+});
+
+test("hidesOpenButtonWithoutAgent", async () => {
+  paseo(true);
+  renderWithProviders(<PullRequests task={detail([pullRequest({ agent_id: "" })])} />);
+  await screen.findByRole("link", { name: "#33" });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(screen.queryByRole("button", { name: "Open in Paseo Desktop" })).not.toBeInTheDocument();
+});
+
+test("removeAsksThenDeletes", async () => {
+  const user = userEvent.setup();
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  let deleted = "";
+  server.use(
+    http.delete("*/api/v1/tasks/:id/pull-requests/:prId", ({ params }) => {
+      deleted = `${String(params.id)}/${String(params.prId)}`;
+      return new HttpResponse(null, { status: 204 });
+    }),
+  );
+  renderWithProviders(<PullRequests task={detail([pullRequest()])} />);
+
+  await user.click(screen.getByRole("button", { name: "Remove PR #33" }));
+
+  expect(confirm).toHaveBeenCalledWith("Remove PR #33 from this task?");
+  await waitFor(() => expect(deleted).toBe("MOD-1/01PR1"));
+});
+
+test("removeDeclinedDoesNotDelete", async () => {
+  const user = userEvent.setup();
+  vi.spyOn(window, "confirm").mockReturnValue(false);
+  let called = false;
+  server.use(
+    http.delete("*/api/v1/tasks/:id/pull-requests/:prId", () => {
+      called = true;
+      return new HttpResponse(null, { status: 204 });
+    }),
+  );
+  renderWithProviders(<PullRequests task={detail([pullRequest()])} />);
+
+  await user.click(screen.getByRole("button", { name: "Remove PR #33" }));
+
+  expect(called).toBe(false);
+});
