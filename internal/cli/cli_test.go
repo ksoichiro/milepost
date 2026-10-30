@@ -121,6 +121,20 @@ func TestTaskCreateShowUpdate(t *testing.T) {
 	mustRun(t, srv, "task", "update", "MOD-1", "--no-priority")
 }
 
+func TestTaskShowBodyChangeOmitsValues(t *testing.T) {
+	srv := newTestServer(t)
+	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
+	mustRun(t, srv, "task", "create", "-p", "MOD", "Body me")
+	mustRun(t, srv, "task", "update", "MOD-1", "--body", "new body")
+	show := mustRun(t, srv, "task", "show", "MOD-1")
+	if !strings.Contains(show, "test  description changed\n") {
+		t.Errorf("show should report the body change without values:\n%s", show)
+	}
+	if strings.Contains(show, "body: - -> -") {
+		t.Errorf("show should not print empty body values:\n%s", show)
+	}
+}
+
 func TestTaskListJSON(t *testing.T) {
 	srv := newTestServer(t)
 	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")

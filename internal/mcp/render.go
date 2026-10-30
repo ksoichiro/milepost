@@ -76,6 +76,13 @@ func renderTask(d *model.TaskDetail) string {
 		log = append(log, entry{c.CreatedAt, fmt.Sprintf("### Comment by %s, %s\n\n%s\n", c.Actor, c.CreatedAt.Format(timeLayout), c.Body)})
 	}
 	for _, a := range d.Activity {
+		// Body rows carry no values (the store does not copy the body into
+		// activity), so "from (none) to (none)" would be misleading.
+		if a.Field == "body" {
+			log = append(log, entry{a.At, fmt.Sprintf("- Activity: %s changed description, %s\n",
+				a.Actor, a.At.Format(timeLayout))})
+			continue
+		}
 		log = append(log, entry{a.At, fmt.Sprintf("- Activity: %s changed %s from %s to %s, %s\n",
 			a.Actor, a.Field, quoteVal(a.OldValue), quoteVal(a.NewValue), a.At.Format(timeLayout))})
 	}

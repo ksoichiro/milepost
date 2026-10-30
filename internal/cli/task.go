@@ -172,6 +172,11 @@ func printTaskDetail(w io.Writer, d *model.TaskDetail) {
 		tl = append(tl, timelineEntry{c.CreatedAt, fmt.Sprintf("%s  %s  commented\n%s\n", ts(c.CreatedAt), c.Actor, indent(c.Body))})
 	}
 	for _, ac := range d.Activity {
+		// Body rows carry no values; "- -> -" would read as an empty body.
+		if ac.Field == "body" {
+			tl = append(tl, timelineEntry{ac.At, fmt.Sprintf("%s  %s  description changed\n", ts(ac.At), ac.Actor)})
+			continue
+		}
 		tl = append(tl, timelineEntry{ac.At, fmt.Sprintf("%s  %s  %s: %s -> %s\n",
 			ts(ac.At), ac.Actor, ac.Field, dash(derefOr(ac.OldValue, "")), dash(derefOr(ac.NewValue, "")))})
 	}
