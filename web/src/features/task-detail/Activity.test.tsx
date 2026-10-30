@@ -71,3 +71,29 @@ test("refineActivityRows", () => {
   expect(items[0]).toHaveTextContent("owner started refine");
   expect(items[1]).toHaveTextContent("owner applied a refine proposal");
 });
+
+test("bodyChangeOmitsValues", () => {
+  // The store does not keep body values, so "from none to none" would be wrong.
+  render(
+    <Activity
+      comments={[]}
+      activity={[
+        {
+          id: "b",
+          task_id: "01TASKMOD1",
+          actor: "owner",
+          at: "2026-10-24T11:00:00Z",
+          field: "body",
+          old_value: null,
+          new_value: null,
+        },
+      ]}
+      refinements={[]}
+      task={detail}
+    />,
+  );
+
+  const item = within(screen.getByRole("list", { name: "Activity" })).getByRole("listitem");
+  expect(item).toHaveTextContent("owner changed description");
+  expect(item).not.toHaveTextContent("none");
+});
