@@ -253,3 +253,38 @@ func TestSearchTasksTextHasNoControlCharacters(t *testing.T) {
 		t.Errorf("structured snippet = %q", snippet)
 	}
 }
+
+func TestServerAdvertisesInstructions(t *testing.T) {
+	cs, _ := newSession(t, "agent")
+	got := cs.InitializeResult().Instructions
+	for _, want := range []string{"repo_path", "refine_language", "commit", "task IDs", "search_tasks"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("instructions missing %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "mcp__") {
+		t.Errorf("instructions name prefixed tools:\n%s", got)
+	}
+	if len(got) > 1500 {
+		t.Errorf("instructions are %d bytes, want <= 1500", len(got))
+	}
+}
+
+func TestListProjectsTextShowsRepoPath(t *testing.T) {
+	cs, c := newSession(t, "agent")
+	ctx := context.Background()
+	dir := t.TempDir()
+	if _, err := c.UpdateProject(ctx, "MOD", model.UpdateProjectInput{RepoPath: &dir}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.CreateProject(ctx, model.CreateProjectInput{Prefix: "BARE", Name: "Bare"}); err != nil {
+		t.Fatal(err)
+	}
+	out := text(t, call(t, cs, "list_projects", nil))
+	if !strings.Contains(out, "- MOD: Module ("+dir+")\n") {
+		t.Errorf("list_projects = %q", out)
+	}
+	if !strings.Contains(out, "- BARE: Bare\n") {
+		t.Errorf("project without repo_path should have no parentheses: %q", out)
+	}
+}

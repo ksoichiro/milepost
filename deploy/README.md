@@ -201,6 +201,45 @@ To restore, start a server on an empty data directory, then run
 
 ## Connect Claude Code
 
+Install the plugin:
+
+```sh
+claude plugin marketplace add ksoichiro/fuda
+claude plugin install fuda@fuda
+```
+
+While the repository is private, add a local clone instead:
+`claude plugin marketplace add /path/to/fuda`.
+
+The plugin registers the MCP server `fuda` (stdio, actor `claude-code`), a
+SessionStart hook that tells the agent which project the current repository
+belongs to and which language to write in, and the skill `fuda:fuda-workflow`.
+It does not cover Codex yet.
+
+Requirements:
+
+- A running fuda server.
+- A `fuda` binary new enough to have `fuda agent context`. Rebuild and
+  reinstall it after updating.
+- Each project's repository path set, so the agent can match a repository to
+  its project. Use the web UI project settings or
+  `fuda project update PREFIX --repo-path /abs/path`.
+
+The plugin finds the binary through the plugin option `fuda_path`, then `fuda`
+on `PATH`, then `$GOBIN/fuda`, then `~/go/bin/fuda`. Claude Code started from
+a GUI or Paseo may not have your shell's `PATH`, so set the option when the
+binary is elsewhere:
+
+```sh
+claude plugin install fuda@fuda --config fuda_path=/abs/path/fuda
+```
+
+Change it later with `/plugin configure fuda@fuda`.
+
+### Manual setup
+
+Without the plugin, add the server by hand:
+
 ```sh
 claude mcp add fuda -- ~/go/bin/fuda mcp stdio --actor claude-code
 ```
@@ -209,6 +248,12 @@ stdio is the recommended transport for Claude Code because the actor is fixed
 per process, so every change is attributed to `claude-code`. Other MCP clients
 can use the HTTP endpoint at `/mcp` instead. There the actor comes from the
 `X-Fuda-Actor` header, and defaults to `agent` when the header is absent.
+
+### Migrating from `claude mcp add`
+
+After installing the plugin, run `claude mcp remove fuda` so the tools are not
+registered twice. Plugin tools are named `mcp__plugin_fuda_fuda__*` instead of
+`mcp__fuda__*`, so update any permission rules that use the old prefix.
 
 ### Remote `/mcp` through Tailscale Serve
 
@@ -229,9 +274,11 @@ because `fuda mcp stdio` talks to the server over the API.
 
 ## Instructions for tracked repositories
 
-Paste this into the CLAUDE.md of each repository whose work you track in fuda:
-
-```markdown
-When you finish work on a fuda task, record the commit SHAs, branch names and PR URLs as a comment on that task.
-Never write fuda task IDs into commit messages (merge commits included), branch names, PR titles or bodies, or files of this repository.
-```
+Nothing needs to be pasted into the CLAUDE.md of tracked repositories. The MCP
+server sends usage instructions to every client, over stdio and `/mcp`. They
+say to match the project by its repository path, to write in the project's
+`refine_language`, to record commit SHAs, branch names and PR URLs as comments
+on the task, to never write fuda task IDs into the repository (files, commit
+messages including merge commits, branch names, PR titles or bodies), and to
+register follow-up work as tasks. The plugin adds the session hook and the
+`fuda:fuda-workflow` skill on top.

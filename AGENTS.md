@@ -55,6 +55,10 @@ Open questions (the refine blanks left in a task body, listed above the
 description and answered from there) are merged too. Its spec is
 `docs/superpowers/specs/2026-10-29-fuda-open-questions-design.md` and its
 plan is `docs/superpowers/plans/2026-10-29-fuda-open-questions.md`.
+The Claude Code plugin (`plugins/fuda`, marketplace in `.claude-plugin/`, MCP
+usage instructions, `fuda agent context`) is built from
+`docs/superpowers/specs/2026-10-29-fuda-agent-plugin-design.md` and
+`docs/superpowers/plans/2026-10-29-fuda-agent-plugin.md`.
 
 ## Stack
 
@@ -79,6 +83,8 @@ internal/query/  filter language parser
 internal/rank/   fractional-index ordering keys
 internal/mcp/    MCP tools and resources (built over internal/client)
 internal/preview/ preview state, ports, proxy and sweep
+plugins/         Claude Code plugin (MCP server, hook, skill)
+.claude-plugin/  plugin marketplace manifest
 deploy/          launchd plist, tailscale serve notes
 docs/            specs and plans
 ```
