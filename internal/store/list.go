@@ -69,10 +69,11 @@ func normalizePRFilterValue(v string) (string, error) {
 func buildWhere(f query.Filter, withIDs, withText bool) (string, []any) {
 	var conds []string
 	var args []any
-	add := func(terms []query.Term, expr string, arg func(string) any) {
+	addBy := func(terms []query.Term, exprFor func(string) string, arg func(string) any) {
 		var posConds []string
 		var posArgs []any
 		for _, t := range terms {
+			expr := exprFor(t.Value)
 			if t.Negated {
 				conds = append(conds, "NOT COALESCE(("+expr+"), 0)")
 				args = append(args, arg(t.Value))
@@ -86,6 +87,9 @@ func buildWhere(f query.Filter, withIDs, withText bool) (string, []any) {
 			args = append(args, posArgs...)
 		}
 	}
+	add := func(terms []query.Term, expr string, arg func(string) any) {
+		addBy(terms, func(string) string { return expr }, arg)
+	}
 	same := func(v string) any { return v }
 	upper := func(v string) any { return strings.ToUpper(v) }
 	lower := func(v string) any { return strings.ToLower(v) }
@@ -96,7 +100,20 @@ func buildWhere(f query.Filter, withIDs, withText bool) (string, []any) {
 	add(f.Priority, "t.priority = ?", upper)
 	add(f.Milestone, "lower(m.name) = lower(?)", same)
 	add(f.Parent, "pp.prefix || '-' || pt.number = ?", upper)
-	add(f.PR, "t.id IN (SELECT task_id FROM pull_requests WHERE ? IN (url, CAST(number AS TEXT)))", same)
+	// normalizePRFilterValue yields digits or a URL, so each term can use its
+	// own index (number or url) instead of a combined predicate that cannot.
+	addBy(f.PR, func(v string) string {
+		if strings.HasPrefix(v, "http") {
+			return "t.id IN (SELECT task_id FROM pull_requests WHERE url = ?)"
+		}
+		return "t.id IN (SELECT task_id FROM pull_requests WHERE number = ?)"
+	}, func(v string) any {
+		if strings.HasPrefix(v, "http") {
+			return v
+		}
+		n, _ := strconv.ParseInt(v, 10, 64)
+		return n
+	})
 	add(f.Branch, "t.id IN (SELECT task_id FROM pull_requests WHERE branch = ?)", same)
 	if f.Open != nil {
 		if *f.Open {
