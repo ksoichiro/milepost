@@ -240,3 +240,44 @@ test("laterFailedRunDoesNotCollapseProposal", () => {
   expect(screen.getByText("Refine proposal")).toBeInTheDocument();
   expect(screen.getByText("Make veins configurable.")).toBeVisible();
 });
+
+test("objectionShownAboveTitle", () => {
+  const run = refinement({
+    objection_kind: "gone",
+    objection_reason: "Removed in `web/src/x.tsx`.",
+  });
+  renderWithProviders(
+    <RefineCard refinement={run} comment={proposalComment} task={detail({ refinements: [run] })} />,
+  );
+
+  const heading = screen.getByText("Objection (target gone)");
+  const box = heading.closest(`.${styles.objection}`);
+  expect(box).not.toBeNull();
+  expect(screen.getByText("web/src/x.tsx").tagName).toBe("CODE");
+  const title = screen.getByText("Title:");
+  expect(box!.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+test("noObjectionNoBox", () => {
+  const run = refinement();
+  const { container } = renderWithProviders(
+    <RefineCard refinement={run} comment={proposalComment} task={detail({ refinements: [run] })} />,
+  );
+
+  expect(container.querySelector(`.${styles.objection}`)).toBeNull();
+});
+
+test("appliedProposalKeepsObjectionInFold", () => {
+  const run = refinement({
+    applied_at: "2026-10-24T12:00:00Z",
+    objection_kind: "conflict",
+    objection_reason: "Contradicts the spec.",
+  });
+  renderWithProviders(
+    <RefineCard refinement={run} comment={proposalComment} task={detail({ refinements: [run] })} />,
+  );
+
+  const heading = screen.getByText("Objection (conflicts with the repository)");
+  expect(heading.closest("details")).not.toBeNull();
+  expect(heading).not.toBeVisible();
+});

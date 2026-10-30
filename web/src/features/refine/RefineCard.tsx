@@ -12,6 +12,13 @@ type Props = {
   task: Schemas["TaskDetail"];
 };
 
+// Same labels as the proposal comment the server writes.
+const objectionLabels: Record<string, string> = {
+  resolved: "already resolved",
+  gone: "target gone",
+  conflict: "conflicts with the repository",
+};
+
 const editedWarning =
   "This task was edited after refine started. The proposal does not include those edits. Apply anyway?";
 
@@ -73,8 +80,18 @@ export function RefineCard({ refinement, comment, task }: Props) {
   );
   const folded = applied ? "applied" : superseded ? "superseded" : null;
 
+  const objection = refinement.objection_kind && refinement.objection_reason && (
+    <div className={styles.objection}>
+      <h5 className={styles.objectionHeading}>
+        Objection ({objectionLabels[refinement.objection_kind] ?? refinement.objection_kind})
+      </h5>
+      <Markdown>{refinement.objection_reason}</Markdown>
+    </div>
+  );
+
   const content = (
     <>
+      {objection}
       <div className={styles.title}>
         <strong>Title:</strong> {refinement.proposed_title}
       </div>
