@@ -1921,6 +1921,15 @@
           "project_id": {
             "type": "string"
           },
+          "pull_requests": {
+            "items": {
+              "$ref": "#/components/schemas/PullRequest"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "rank": {
             "type": "string"
           },
@@ -1950,6 +1959,7 @@
         "required": [
           "comments",
           "activity",
+          "pull_requests",
           "id",
           "project_id",
           "prefix",

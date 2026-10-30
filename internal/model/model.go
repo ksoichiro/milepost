@@ -296,8 +296,9 @@ type SearchResponse struct {
 }
 
 // SnapshotVersion is the snapshot format version this build writes. Import
-// also accepts version 1, which lacks the project refine fields.
-const SnapshotVersion = 2
+// also accepts version 1, which lacks the project refine fields, and version
+// 2, which lacks pull requests.
+const SnapshotVersion = 3
 
 // Snapshot is a full export of the database. Events are not included.
 type Snapshot struct {
@@ -316,9 +317,10 @@ type ProjectSnapshot struct {
 	Tasks      []TaskSnapshot `json:"tasks"`
 }
 
-// TaskSnapshot is a task with its comments and activity.
+// TaskSnapshot is a task with its comments, activity and pull requests.
 type TaskSnapshot struct {
 	Task
-	Comments []Comment  `json:"comments"`
-	Activity []Activity `json:"activity"`
+	Comments     []Comment     `json:"comments"`
+	Activity     []Activity    `json:"activity"`
+	PullRequests []PullRequest `json:"pull_requests"`
 }

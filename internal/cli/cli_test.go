@@ -516,3 +516,39 @@ func TestDataExportMarkdown(t *testing.T) {
 		t.Error("--project with json should fail")
 	}
 }
+
+func TestDataExportMarkdownListsPullRequests(t *testing.T) {
+	src := newTestServer(t)
+	mustRun(t, src, "project", "create", "MOD", "--name", "Module")
+	mustRun(t, src, "task", "create", "-p", "MOD", "one")
+	var snap model.Snapshot
+	if err := json.Unmarshal([]byte(mustRun(t, src, "data", "export", "--out", "-")), &snap); err != nil {
+		t.Fatal(err)
+	}
+	task := &snap.Projects[0].Tasks[0]
+	task.PullRequests = []model.PullRequest{{
+		ID: "01PR", TaskID: task.ID, URL: "https://github.com/o/r/pull/7", Number: 7, Branch: "feat/x",
+		Actor: "me", CreatedAt: task.CreatedAt, UpdatedAt: task.CreatedAt,
+	}}
+	b, err := json.Marshal(snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "snap.json")
+	if err := os.WriteFile(file, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// The CLI has no way to record a pull request yet, so import one.
+	dst := newTestServer(t)
+	mustRun(t, dst, "data", "import", file)
+
+	dir := filepath.Join(t.TempDir(), "export")
+	mustRun(t, dst, "data", "export", "--format", "markdown", "--out", dir)
+	raw, err := os.ReadFile(filepath.Join(dir, "MOD", "MOD-1.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), "## Pull requests\n\n- https://github.com/o/r/pull/7 (feat/x)\n") {
+		t.Errorf("markdown = %q", raw)
+	}
+}
