@@ -32,6 +32,9 @@ function describe(change: Schemas["Activity"]): string {
   if (change.field === "refine" && change.new_value === "applied") {
     return `${change.actor} applied a refine proposal`;
   }
+  if (change.field === "refine" && change.new_value === "dismissed") {
+    return `${change.actor} dismissed a refine proposal`;
+  }
   // The store keeps no values for body changes: the body can be long and
   // autosave would copy it into every row.
   if (change.field === "body") {

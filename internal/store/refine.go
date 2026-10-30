@@ -12,14 +12,15 @@ import (
 )
 
 const refinementCols = `id, task_id, state, actor, base_title, base_body, proposed_title, proposed_body,
-	error_kind, error_detail, comment_id, started_at, process_started_at, finished_at, applied_at`
+	error_kind, error_detail, comment_id, started_at, process_started_at, finished_at, applied_at,
+	dismissed_at`
 
 func scanRefinement(r rowScanner) (*model.Refinement, error) {
 	var x model.Refinement
-	var baseBody, propTitle, propBody, kind, detail, commentID, processStarted, finished, applied sql.NullString
+	var baseBody, propTitle, propBody, kind, detail, commentID, processStarted, finished, applied, dismissed sql.NullString
 	var started string
 	if err := r.Scan(&x.ID, &x.TaskID, &x.State, &x.Actor, &x.BaseTitle, &baseBody, &propTitle, &propBody,
-		&kind, &detail, &commentID, &started, &processStarted, &finished, &applied); err != nil {
+		&kind, &detail, &commentID, &started, &processStarted, &finished, &applied, &dismissed); err != nil {
 		return nil, err
 	}
 	var err error
@@ -29,7 +30,7 @@ func scanRefinement(r rowScanner) (*model.Refinement, error) {
 	for _, f := range []struct {
 		src sql.NullString
 		dst **time.Time
-	}{{processStarted, &x.ProcessStartedAt}, {finished, &x.FinishedAt}, {applied, &x.AppliedAt}} {
+	}{{processStarted, &x.ProcessStartedAt}, {finished, &x.FinishedAt}, {applied, &x.AppliedAt}, {dismissed, &x.DismissedAt}} {
 		if !f.src.Valid {
 			continue
 		}
@@ -320,15 +321,15 @@ func (s *Store) ApplyRefinement(ctx context.Context, actor string, id model.Disp
 			return err
 		}
 		var taskID, state string
-		var propTitle, propBody, applied sql.NullString
-		if err := tx.QueryRow(`SELECT task_id, state, proposed_title, proposed_body, applied_at FROM refinements WHERE id = ?`, rid).
-			Scan(&taskID, &state, &propTitle, &propBody, &applied); err != nil {
+		var propTitle, propBody, applied, dismissed sql.NullString
+		if err := tx.QueryRow(`SELECT task_id, state, proposed_title, proposed_body, applied_at, dismissed_at FROM refinements WHERE id = ?`, rid).
+			Scan(&taskID, &state, &propTitle, &propBody, &applied, &dismissed); err != nil {
 			return notFoundIfNoRows(err, "refinement "+rid)
 		}
 		if taskID != t.ID {
 			return fmt.Errorf("%w: refinement %s on %s", ErrNotFound, rid, id)
 		}
-		if state != string(model.RefinementSucceeded) || applied.Valid {
+		if state != string(model.RefinementSucceeded) || applied.Valid || dismissed.Valid {
 			return fmt.Errorf("%w: refinement %s cannot be applied (%s)", ErrConflict, rid, state)
 		}
 		body := appliedBody(propBody.String, t.Body)
@@ -344,6 +345,47 @@ func (s *Store) ApplyRefinement(ctx context.Context, actor string, id model.Disp
 			return err
 		}
 		return refinementEvent(tx, actor, "refinement.applied", t, rid)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// DismissRefinement closes a succeeded proposal without applying it. The task
+// itself is left alone, so its updated_at does not move.
+func (s *Store) DismissRefinement(ctx context.Context, actor string, id model.DisplayID, rid string) (*model.Task, error) {
+	var out *model.Task
+	err := s.withTx(ctx, func(tx *sql.Tx) error {
+		t, err := taskByDisplayID(tx, id)
+		if err != nil {
+			return err
+		}
+		var taskID, state string
+		var applied, dismissed sql.NullString
+		if err := tx.QueryRow(`SELECT task_id, state, applied_at, dismissed_at FROM refinements WHERE id = ?`, rid).
+			Scan(&taskID, &state, &applied, &dismissed); err != nil {
+			return notFoundIfNoRows(err, "refinement "+rid)
+		}
+		if taskID != t.ID {
+			return fmt.Errorf("%w: refinement %s on %s", ErrNotFound, rid, id)
+		}
+		if state != string(model.RefinementSucceeded) || applied.Valid || dismissed.Valid {
+			return fmt.Errorf("%w: refinement %s cannot be dismissed (%s)", ErrConflict, rid, state)
+		}
+		now := nowString()
+		if _, err := tx.Exec(`UPDATE refinements SET dismissed_at = ?, updated_at = ? WHERE id = ?`, now, now, rid); err != nil {
+			return fmt.Errorf("mark refinement dismissed: %w", err)
+		}
+		dismissedValue := "dismissed"
+		if err := appendActivity(tx, t.ID, actor, "refine", nil, &dismissedValue); err != nil {
+			return err
+		}
+		if err := refinementEvent(tx, actor, "refinement.dismissed", t, rid); err != nil {
+			return err
+		}
+		out, err = taskByID(tx, t.ID)
+		return err
 	})
 	if err != nil {
 		return nil, err

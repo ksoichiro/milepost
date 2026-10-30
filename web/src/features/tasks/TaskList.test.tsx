@@ -9,10 +9,12 @@ import { TaskList } from "./TaskList";
 
 const [ore, hammer, changelog, mappings] = fixtureTasks as [Task, Task, Task, Task];
 
-// The ore task gets a parent and a milestone so every part of a row shows.
+// The ore task gets a parent, a milestone and a pending refine proposal so
+// every part of a row shows.
 const tasks: Task[] = [
   {
     ...ore,
+    refine_pending: true,
     parent_id: "01TASKMOD9",
     parent_display_id: "MOD-9",
     milestone_id: "01MS1",
@@ -89,6 +91,13 @@ test("rendersRowsWithIdTitleChipsAndParent", () => {
   expect(within(second).getAllByText("Task")).toHaveLength(1);
   expect(within(second).getByTitle("0 characters")).toHaveAttribute("data-level", "0");
   expect(within(second).getByTitle("Todo")).toHaveAttribute("data-category", "todo");
+});
+
+test("pendingRefineRowsShowMarker", () => {
+  renderList();
+
+  expect(within(row("MOD-1")).getByLabelText("Refine proposal waiting")).toBeInTheDocument();
+  expect(within(row("MOD-2")).queryByLabelText("Refine proposal waiting")).toBeNull();
 });
 
 test("finishedRowsAreMarked", () => {
