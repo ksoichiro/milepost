@@ -59,6 +59,10 @@ The Claude Code plugin (`plugins/fuda`, marketplace in `.claude-plugin/`, MCP
 usage instructions, `fuda agent context`) is built from
 `docs/superpowers/specs/2026-10-29-fuda-agent-plugin-design.md` and
 `docs/superpowers/plans/2026-10-29-fuda-agent-plugin.md`.
+Pull requests recorded on a task (`link_pull_request`, `fuda pr add`, the
+`pr:` and `branch:` filters, the task detail's "Pull requests" section) are
+built from `docs/superpowers/specs/2026-10-30-fuda-pull-requests-design.md`
+and `docs/superpowers/plans/2026-10-30-fuda-pull-requests.md`.
 
 ## Stack
 
@@ -148,5 +152,6 @@ reasoning.
 - The task list is flat (one row per task); children appear in the
   detail view.
 - Tracker IDs are never written into the repositories fuda tracks; agents
-  record commit SHAs and PR URLs as comments on the task instead.
+  record commit SHAs as comments and PRs with `link_pull_request` on the
+  task instead.
 - TLS is terminated by `tailscale serve`; the server binds to localhost.

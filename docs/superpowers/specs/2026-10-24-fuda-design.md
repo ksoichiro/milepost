@@ -322,6 +322,9 @@ display and filtering only.
   `open:true`). The CLI mirrors this with `--status` and `--category`.
   MCP tool descriptions spell out the difference.
 - Searching by display ID (`MOD-42`) returns that task first.
+- Pull requests recorded on tasks add the `pr:` and `branch:` filters and
+  exact PR and branch lookups in search. See
+  `2026-10-30-fuda-pull-requests-design.md`.
 - A `related` endpoint returns the parent, children, and relations of a
   task in one call so agents can walk the neighborhood cheaply.
 - Semantic search is out of scope initially. The schema reserves nothing
@@ -362,6 +365,7 @@ vocabulary so agents use them correctly:
 - `create_task`, `update_task`, `move_task`, `delete_task`
 - `add_comment`
 - `link_tasks`, `unlink_tasks`
+- `link_pull_request` (see `2026-10-30-fuda-pull-requests-design.md`)
 - `list_milestones`, `create_milestone`, `update_milestone`
 - `list_statuses`, `list_task_types` (so agents can resolve names)
 
