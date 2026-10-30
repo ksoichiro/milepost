@@ -19,9 +19,10 @@ import (
 const (
 	// maxCapture bounds what is kept of each output stream.
 	maxCapture = 1 << 20
-	// kind is a plain string, not an enum, so an off-list kind drops the
-	// objection in parseResult instead of failing the whole run.
-	outputJSON = `{"type":"object","properties":{"title":{"type":"string"},"body":{"type":"string"},"objection":{"type":"object","properties":{"kind":{"type":"string"},"reason":{"type":"string"}},"required":["kind","reason"]}},"required":["title","body"]}`
+	// The objection schema is loose (kind a plain string, no required
+	// fields) so a sloppy objection is dropped in parseResult instead of
+	// failing claude's schema check and with it the whole run.
+	outputJSON = `{"type":"object","properties":{"title":{"type":"string"},"body":{"type":"string"},"objection":{"type":"object","properties":{"kind":{"type":"string"},"reason":{"type":"string"}}}},"required":["title","body"]}`
 	// killGrace is how long Wait may linger on pipes after the group is killed.
 	killGrace = 2 * time.Second
 	// probeTimeout bounds CheckModel. A probe normally takes a couple of seconds.

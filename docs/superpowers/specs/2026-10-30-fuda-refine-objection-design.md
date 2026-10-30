@@ -96,8 +96,9 @@ Exact wording is left to the builder.
 The JSON schema passed to `claude -p` (`outputJSON` in
 `internal/refine/claude.go`) gains an optional `objection` object:
 `{"kind": string, "reason": string}`. The prompt names the three kinds,
-but the schema keeps `kind` a plain string rather than an `enum`, so an
-off-list kind cannot fail the whole run (see below). `title` and `body`
+but the schema keeps `kind` a plain string rather than an `enum` and
+marks neither field required, so an off-list kind or a missing field
+cannot fail claude's schema check and with it the whole run (see below). `title` and `body`
 stay required.
 
 `refine.Output` gains the objection. An objection with an unknown kind

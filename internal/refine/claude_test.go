@@ -28,7 +28,7 @@ func fixture(t *testing.T, name string) []byte {
 func TestArgvPinned(t *testing.T) {
 	want := []string{
 		"-p", "--output-format", "json",
-		"--json-schema", `{"type":"object","properties":{"title":{"type":"string"},"body":{"type":"string"},"objection":{"type":"object","properties":{"kind":{"type":"string"},"reason":{"type":"string"}},"required":["kind","reason"]}},"required":["title","body"]}`,
+		"--json-schema", `{"type":"object","properties":{"title":{"type":"string"},"body":{"type":"string"},"objection":{"type":"object","properties":{"kind":{"type":"string"},"reason":{"type":"string"}}}},"required":["title","body"]}`,
 		"--restricted", "--safe-mode",
 		"--tools", "Read,Grep,Glob",
 		"--strict-mcp-config", "--mcp-config", `{"mcpServers":{}}`,
