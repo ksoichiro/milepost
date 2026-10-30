@@ -943,6 +943,20 @@ export interface components {
             models: components["schemas"]["Model"][] | null;
             modes: components["schemas"]["Mode"][] | null;
         };
+        PullRequest: {
+            actor: string;
+            agent_id: string;
+            branch: string;
+            /** Format: date-time */
+            created_at: string;
+            id: string;
+            /** Format: int64 */
+            number: number;
+            task_id: string;
+            /** Format: date-time */
+            updated_at: string;
+            url: string;
+        };
         RefineStatus: {
             /**
              * Format: uri
@@ -1129,6 +1143,7 @@ export interface components {
             prefix: string;
             priority: string | null;
             project_id: string;
+            pull_requests: components["schemas"]["PullRequest"][] | null;
             rank: string;
             refinements: components["schemas"]["Refinement"][] | null;
             related: components["schemas"]["RelatedTask"][] | null;
