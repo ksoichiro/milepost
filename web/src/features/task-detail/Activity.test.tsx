@@ -62,7 +62,7 @@ test("refineActivityRows", () => {
   render(
     <Activity
       comments={[]}
-      activity={[row("a", "started"), row("b", "applied")]}
+      activity={[row("a", "started"), row("b", "applied"), row("c", "dismissed")]}
       refinements={[]}
       task={detail}
     />,
@@ -71,6 +71,7 @@ test("refineActivityRows", () => {
   const items = within(screen.getByRole("list", { name: "Activity" })).getAllByRole("listitem");
   expect(items[0]).toHaveTextContent("owner started refine");
   expect(items[1]).toHaveTextContent("owner applied a refine proposal");
+  expect(items[2]).toHaveTextContent("owner dismissed a refine proposal");
 });
 
 test("bodyChangeOmitsValues", () => {

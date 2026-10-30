@@ -90,7 +90,7 @@ func TestSucceedRefinementWritesProposalComment(t *testing.T) {
 	s := newTestStore(t)
 	id := refineSetup(t, s, "MOD")
 	r, _, _ := s.StartRefinement(t.Context(), "owner", id)
-	if err := s.SucceedRefinement(t.Context(), r.ID, "Better title", "Better body", "Refine proposal\n\nbody"); err != nil {
+	if err := s.SucceedRefinement(t.Context(), r.ID, "Better title", "Better body", nil, "Refine proposal\n\nbody"); err != nil {
 		t.Fatal(err)
 	}
 	d, err := s.GetTask(t.Context(), id)
@@ -114,7 +114,7 @@ func TestSucceedRefinementWritesProposalComment(t *testing.T) {
 	if eventCount(t, s, "refinement.succeeded") != 1 || eventCount(t, s, "comment.added") != 1 {
 		t.Error("missing events")
 	}
-	if err := s.SucceedRefinement(t.Context(), r.ID, "t", "b", "c"); !errors.Is(err, ErrConflict) {
+	if err := s.SucceedRefinement(t.Context(), r.ID, "t", "b", nil, "c"); !errors.Is(err, ErrConflict) {
 		t.Errorf("second finish err = %v, want ErrConflict", err)
 	}
 }
@@ -147,7 +147,7 @@ func TestFinishMissingRefinementIsNotFound(t *testing.T) {
 	if err := s.DeleteTask(t.Context(), "owner", id); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SucceedRefinement(t.Context(), r.ID, "t", "b", "c"); !errors.Is(err, ErrNotFound) {
+	if err := s.SucceedRefinement(t.Context(), r.ID, "t", "b", nil, "c"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("succeed err = %v, want ErrNotFound", err)
 	}
 	if err := s.FailRefinement(t.Context(), r.ID, model.RefineErrorOther, "", "c"); !errors.Is(err, ErrNotFound) {
@@ -171,7 +171,7 @@ func TestInterruptRefinements(t *testing.T) {
 		}
 	}
 	r3, _, _ := s.StartRefinement(t.Context(), "owner", mustDisplayID(t, "MOD-3"))
-	if err := s.SucceedRefinement(t.Context(), r3.ID, "t", "b", "proposal"); err != nil {
+	if err := s.SucceedRefinement(t.Context(), r3.ID, "t", "b", nil, "proposal"); err != nil {
 		t.Fatal(err)
 	}
 	n, err := s.InterruptRefinements(t.Context(), "Refine failed: interrupted")
@@ -209,7 +209,7 @@ func TestListRunningRefinements(t *testing.T) {
 	if err := s.MarkRefinementProcessStarted(t.Context(), r2.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SucceedRefinement(t.Context(), r3.ID, "t", "b", "c"); err != nil {
+	if err := s.SucceedRefinement(t.Context(), r3.ID, "t", "b", nil, "c"); err != nil {
 		t.Fatal(err)
 	}
 	list, err := s.ListRunningRefinements(t.Context())
@@ -257,7 +257,7 @@ func succeededRefinement(t *testing.T, s *Store, id model.DisplayID) *model.Refi
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SucceedRefinement(t.Context(), r.ID, "Better title", "Better body", "Refine proposal"); err != nil {
+	if err := s.SucceedRefinement(t.Context(), r.ID, "Better title", "Better body", nil, "Refine proposal"); err != nil {
 		t.Fatal(err)
 	}
 	return r
@@ -381,7 +381,7 @@ func TestStartRefinementPassesCommentsWithoutRefineOutput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SucceedRefinement(t.Context(), r.ID, "t", "b", "Refine proposal\n\nb"); err != nil {
+	if err := s.SucceedRefinement(t.Context(), r.ID, "t", "b", nil, "Refine proposal\n\nb"); err != nil {
 		t.Fatal(err)
 	}
 	r2, _, err := s.StartRefinement(t.Context(), "owner", id)
@@ -412,5 +412,209 @@ func TestStartRefinementPassesCommentsWithoutRefineOutput(t *testing.T) {
 	want := []string{"owner: first", "claude-code: commit abc", "owner: change of plan"}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Errorf("comments = %q, want %q", got, want)
+	}
+}
+
+func TestDismissRefinementMarksDismissed(t *testing.T) {
+	s := newTestStore(t)
+	id := refineSetup(t, s, "MOD")
+	r := succeededRefinement(t, s, id)
+	before, err := s.GetTask(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.DismissRefinement(t.Context(), "alice", id, r.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.RefinePending {
+		t.Error("returned task still pending")
+	}
+	d, err := s.GetTask(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Refinements[0].DismissedAt == nil {
+		t.Error("dismissed_at not set")
+	}
+	if d.Title != before.Title || strVal(d.Body) != strVal(before.Body) || !d.UpdatedAt.Equal(before.UpdatedAt) {
+		t.Errorf("task changed: %q %q %v, was %q %q %v",
+			d.Title, strVal(d.Body), d.UpdatedAt, before.Title, strVal(before.Body), before.UpdatedAt)
+	}
+	last := d.Activity[len(d.Activity)-1]
+	if last.Field != "refine" || strVal(last.NewValue) != "dismissed" || last.Actor != "alice" {
+		t.Errorf("last activity = %+v", last)
+	}
+	if eventCount(t, s, "refinement.dismissed") != 1 {
+		t.Error("missing refinement.dismissed event")
+	}
+}
+
+func TestDismissRefinementConflicts(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	for _, title := range []string{"running", "failed", "applied", "dismissed"} {
+		mustTask(t, s, "MOD", model.CreateTaskInput{Title: title})
+	}
+	run, _, _ := s.StartRefinement(t.Context(), "owner", mustDisplayID(t, "MOD-1"))
+	failed, _, _ := s.StartRefinement(t.Context(), "owner", mustDisplayID(t, "MOD-2"))
+	if err := s.FailRefinement(t.Context(), failed.ID, model.RefineErrorOther, "", "c"); err != nil {
+		t.Fatal(err)
+	}
+	applied := succeededRefinement(t, s, mustDisplayID(t, "MOD-3"))
+	if _, err := s.ApplyRefinement(t.Context(), "owner", mustDisplayID(t, "MOD-3"), applied.ID); err != nil {
+		t.Fatal(err)
+	}
+	dismissed := succeededRefinement(t, s, mustDisplayID(t, "MOD-4"))
+	if _, err := s.DismissRefinement(t.Context(), "owner", mustDisplayID(t, "MOD-4"), dismissed.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ name, id, rid string }{
+		{"running", "MOD-1", run.ID}, {"failed", "MOD-2", failed.ID},
+		{"already applied", "MOD-3", applied.ID}, {"already dismissed", "MOD-4", dismissed.ID},
+	} {
+		if _, err := s.DismissRefinement(t.Context(), "owner", mustDisplayID(t, c.id), c.rid); !errors.Is(err, ErrConflict) {
+			t.Errorf("%s: err = %v, want ErrConflict", c.name, err)
+		}
+	}
+}
+
+func TestApplyDismissedRefinementConflicts(t *testing.T) {
+	s := newTestStore(t)
+	id := refineSetup(t, s, "MOD")
+	r := succeededRefinement(t, s, id)
+	if _, err := s.DismissRefinement(t.Context(), "owner", id, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ApplyRefinement(t.Context(), "owner", id, r.ID); !errors.Is(err, ErrConflict) {
+		t.Errorf("apply after dismiss err = %v, want ErrConflict", err)
+	}
+}
+
+func TestDismissRefinementWrongTask(t *testing.T) {
+	s := newTestStore(t)
+	id := refineSetup(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "other"})
+	r := succeededRefinement(t, s, id)
+	if _, err := s.DismissRefinement(t.Context(), "owner", mustDisplayID(t, "MOD-2"), r.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("wrong task err = %v, want ErrNotFound", err)
+	}
+	if _, err := s.DismissRefinement(t.Context(), "owner", id, "missing"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("missing err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestRefinePending(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	ctx := t.Context()
+	cases := []struct {
+		name  string
+		setup func(id model.DisplayID)
+		want  bool
+	}{
+		{"no refinements", func(model.DisplayID) {}, false},
+		{"only running", func(id model.DisplayID) {
+			if _, _, err := s.StartRefinement(ctx, "owner", id); err != nil {
+				t.Fatal(err)
+			}
+		}, false},
+		{"succeeded", func(id model.DisplayID) { succeededRefinement(t, s, id) }, true},
+		{"applied", func(id model.DisplayID) {
+			r := succeededRefinement(t, s, id)
+			if _, err := s.ApplyRefinement(ctx, "owner", id, r.ID); err != nil {
+				t.Fatal(err)
+			}
+		}, false},
+		{"dismissed", func(id model.DisplayID) {
+			r := succeededRefinement(t, s, id)
+			if _, err := s.DismissRefinement(ctx, "owner", id, r.ID); err != nil {
+				t.Fatal(err)
+			}
+		}, false},
+		{"later run failed", func(id model.DisplayID) {
+			succeededRefinement(t, s, id)
+			r, _, err := s.StartRefinement(ctx, "owner", id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := s.FailRefinement(ctx, r.ID, model.RefineErrorOther, "", "c"); err != nil {
+				t.Fatal(err)
+			}
+		}, true},
+		{"superseded by applied", func(id model.DisplayID) {
+			succeededRefinement(t, s, id)
+			r := succeededRefinement(t, s, id)
+			if _, err := s.ApplyRefinement(ctx, "owner", id, r.ID); err != nil {
+				t.Fatal(err)
+			}
+		}, false},
+		{"superseded by open", func(id model.DisplayID) {
+			old := succeededRefinement(t, s, id)
+			if _, err := s.DismissRefinement(ctx, "owner", id, old.ID); err != nil {
+				t.Fatal(err)
+			}
+			succeededRefinement(t, s, id)
+		}, true},
+	}
+	want := map[string]bool{}
+	for _, c := range cases {
+		task := mustTask(t, s, "MOD", model.CreateTaskInput{Title: c.name})
+		c.setup(mustDisplayID(t, task.DisplayID))
+		want[task.DisplayID] = c.want
+		d, err := s.GetTask(ctx, mustDisplayID(t, task.DisplayID))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d.RefinePending != c.want {
+			t.Errorf("%s: detail refine_pending = %v, want %v", c.name, d.RefinePending, c.want)
+		}
+	}
+	page, err := s.ListTasks(ctx, model.ListOptions{Limit: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Items) != len(cases) {
+		t.Fatalf("listed %d tasks, want %d", len(page.Items), len(cases))
+	}
+	for _, task := range page.Items {
+		if task.RefinePending != want[task.DisplayID] {
+			t.Errorf("%s (%s): list refine_pending = %v, want %v", task.DisplayID, task.Title, task.RefinePending, want[task.DisplayID])
+		}
+	}
+}
+
+func TestSucceedRefinementStoresObjection(t *testing.T) {
+	s := newTestStore(t)
+	id := refineSetup(t, s, "MOD")
+	r, _, _ := s.StartRefinement(t.Context(), "owner", id)
+	obj := &model.Objection{Kind: model.ObjectionResolved, Reason: "Built in `internal/x.go`."}
+	if err := s.SucceedRefinement(t.Context(), r.ID, "t", "b", obj, "c"); err != nil {
+		t.Fatal(err)
+	}
+	d, err := s.GetTask(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := d.Refinements[0]
+	if got.ObjectionKind == nil || *got.ObjectionKind != model.ObjectionResolved ||
+		strVal(got.ObjectionReason) != "Built in `internal/x.go`." {
+		t.Errorf("objection = %v %v", got.ObjectionKind, got.ObjectionReason)
+	}
+}
+
+func TestSucceedRefinementWithoutObjection(t *testing.T) {
+	s := newTestStore(t)
+	id := refineSetup(t, s, "MOD")
+	r, _, _ := s.StartRefinement(t.Context(), "owner", id)
+	if err := s.SucceedRefinement(t.Context(), r.ID, "t", "b", nil, "c"); err != nil {
+		t.Fatal(err)
+	}
+	d, err := s.GetTask(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := d.Refinements[0]; got.ObjectionKind != nil || got.ObjectionReason != nil {
+		t.Errorf("objection = %v %v, want none", got.ObjectionKind, got.ObjectionReason)
 	}
 }

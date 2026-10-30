@@ -1203,6 +1203,13 @@
               "null"
             ]
           },
+          "dismissed_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "error_detail": {
             "type": [
               "string",
@@ -1224,6 +1231,18 @@
           },
           "id": {
             "type": "string"
+          },
+          "objection_kind": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "objection_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "process_started_at": {
             "format": "date-time",
@@ -1264,13 +1283,16 @@
           "base_body",
           "proposed_title",
           "proposed_body",
+          "objection_kind",
+          "objection_reason",
           "error_kind",
           "error_detail",
           "comment_id",
           "started_at",
           "process_started_at",
           "finished_at",
-          "applied_at"
+          "applied_at",
+          "dismissed_at"
         ],
         "type": "object"
       },
@@ -1626,6 +1648,9 @@
           "rank": {
             "type": "string"
           },
+          "refine_pending": {
+            "type": "boolean"
+          },
           "status_category": {
             "type": "string"
           },
@@ -1670,7 +1695,8 @@
           "milestone_name",
           "completed_at",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "refine_pending"
         ],
         "type": "object"
       },
@@ -1791,6 +1817,9 @@
           "rank": {
             "type": "string"
           },
+          "refine_pending": {
+            "type": "boolean"
+          },
           "refinements": {
             "items": {
               "$ref": "#/components/schemas/Refinement"
@@ -1860,7 +1889,8 @@
           "milestone_name",
           "completed_at",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "refine_pending"
         ],
         "type": "object"
       },
@@ -1960,6 +1990,9 @@
           "rank": {
             "type": "string"
           },
+          "refine_pending": {
+            "type": "boolean"
+          },
           "status_category": {
             "type": "string"
           },
@@ -2007,7 +2040,8 @@
           "milestone_name",
           "completed_at",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "refine_pending"
         ],
         "type": "object"
       },
@@ -4560,6 +4594,68 @@
           }
         },
         "summary": "Apply a refine proposal to the task",
+        "tags": [
+          "refine"
+        ]
+      }
+    },
+    "/api/v1/tasks/{id}/refinements/{rid}/dismiss": {
+      "post": {
+        "operationId": "dismiss-refinement",
+        "parameters": [
+          {
+            "description": "Who is making the change; defaults to unknown",
+            "in": "header",
+            "name": "X-Fuda-Actor",
+            "schema": {
+              "description": "Who is making the change; defaults to unknown",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Task display ID (case-insensitive)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Task display ID (case-insensitive)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Refinement ID",
+            "in": "path",
+            "name": "rid",
+            "required": true,
+            "schema": {
+              "description": "Refinement ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Dismiss a refine proposal without applying it",
         "tags": [
           "refine"
         ]

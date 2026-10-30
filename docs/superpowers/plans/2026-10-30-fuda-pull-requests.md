@@ -35,7 +35,7 @@
 ### Task 1: Store, model and migration
 
 **Files:**
-- Create: `internal/store/migrations/00004_pull_requests.sql`, `internal/store/pullrequest.go`, `internal/store/pullrequest_test.go`
+- Create: `internal/store/migrations/00006_pull_requests.sql`, `internal/store/pullrequest.go`, `internal/store/pullrequest_test.go`
 - Modify: `internal/model/model.go` (types, `TaskDetail`), `internal/store/task.go` (`GetTask` loads PRs)
 
 **Interfaces:**
@@ -57,7 +57,7 @@
 
 - [x] **Step 2: Run** `go test ./internal/store -run 'PullRequest|NormalizePRURL'` → FAIL (undefined).
 
-- [x] **Step 3: Migration** `00004_pull_requests.sql`: table per spec 3.1 (`id TEXT PRIMARY KEY`, `task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE`, `url TEXT NOT NULL`, `number INTEGER NOT NULL`, `branch TEXT NOT NULL DEFAULT ''`, `agent_id TEXT NOT NULL DEFAULT ''`, `actor TEXT NOT NULL`, `created_at`, `updated_at`), `UNIQUE (task_id, url)`, indexes on `url`, `number`, `branch`. Down drops it.
+- [x] **Step 3: Migration** `00006_pull_requests.sql`: table per spec 3.1 (`id TEXT PRIMARY KEY`, `task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE`, `url TEXT NOT NULL`, `number INTEGER NOT NULL`, `branch TEXT NOT NULL DEFAULT ''`, `agent_id TEXT NOT NULL DEFAULT ''`, `actor TEXT NOT NULL`, `created_at`, `updated_at`), `UNIQUE (task_id, url)`, indexes on `url`, `number`, `branch`. Down drops it.
 
 - [x] **Step 4: Implement** `pullrequest.go`: `NormalizePRURL` with `net/url` (find the `pull` segment followed by digits, keep `scheme://host/<segments up to the number>`), `loadPullRequests(tx, taskID)`, `LinkPullRequest` (`INSERT … ON CONFLICT (task_id, url) DO UPDATE SET branch = CASE WHEN excluded.branch <> '' THEN excluded.branch ELSE branch END, agent_id = …, updated_at = excluded.updated_at`; detect create by checking existence first in the same tx), `UnlinkPullRequest` (`DELETE … WHERE id = ? AND task_id = ?`). Use `appendActivity` / `appendEvent` with payload `{"display_id", "url", "number"}`. Wire `loadPullRequests` into `GetTask`.
 

@@ -19,7 +19,10 @@ import (
 const (
 	// maxCapture bounds what is kept of each output stream.
 	maxCapture = 1 << 20
-	outputJSON = `{"type":"object","properties":{"title":{"type":"string"},"body":{"type":"string"}},"required":["title","body"]}`
+	// The objection schema is loose (kind a plain string, no required
+	// fields) so a sloppy objection is dropped in parseResult instead of
+	// failing claude's schema check and with it the whole run.
+	outputJSON = `{"type":"object","properties":{"title":{"type":"string"},"body":{"type":"string"},"objection":{"type":"object","properties":{"kind":{"type":"string"},"reason":{"type":"string"}}}},"required":["title","body"]}`
 	// killGrace is how long Wait may linger on pipes after the group is killed.
 	killGrace = 2 * time.Second
 	// probeTimeout bounds CheckModel. A probe normally takes a couple of seconds.
@@ -188,8 +191,9 @@ func parseResult(stdout []byte) (Output, error) {
 		return Output{}, invalid
 	}
 	var out struct {
-		Title string `json:"title"`
-		Body  string `json:"body"`
+		Title     string          `json:"title"`
+		Body      string          `json:"body"`
+		Objection json.RawMessage `json:"objection"`
 	}
 	if err := json.Unmarshal(*res.StructuredOutput, &out); err != nil {
 		return Output{}, invalid
@@ -197,7 +201,24 @@ func parseResult(stdout []byte) (Output, error) {
 	if strings.TrimSpace(out.Title) == "" || strings.TrimSpace(out.Body) == "" {
 		return Output{}, invalid
 	}
-	return Output{Title: out.Title, Body: out.Body}, nil
+	return Output{Title: out.Title, Body: out.Body, Objection: parseObjection(out.Objection)}, nil
+}
+
+// parseObjection returns nil for anything but a known kind with a reason. A
+// sloppy objection must not cost the owner the proposal.
+func parseObjection(raw json.RawMessage) *model.Objection {
+	var o struct {
+		Kind   string `json:"kind"`
+		Reason string `json:"reason"`
+	}
+	if len(raw) == 0 || json.Unmarshal(raw, &o) != nil {
+		return nil
+	}
+	kind := model.ObjectionKind(o.Kind)
+	if !kind.Valid() || strings.TrimSpace(o.Reason) == "" {
+		return nil
+	}
+	return &model.Objection{Kind: kind, Reason: o.Reason}
 }
 
 // classify maps a finished process to a failure kind, or nil when the run

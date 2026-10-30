@@ -316,6 +316,16 @@ func (c *Client) ApplyRefinement(ctx context.Context, id, rid string) (*model.Ta
 	return &out, nil
 }
 
+// DismissRefinement closes a succeeded refinement's proposal without applying it.
+func (c *Client) DismissRefinement(ctx context.Context, id, rid string) (*model.Task, error) {
+	var out model.Task
+	path := "/api/v1/tasks/" + url.PathEscape(id) + "/refinements/" + url.PathEscape(rid) + "/dismiss"
+	if err := c.do(ctx, http.MethodPost, path, nil, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 func (c *Client) RefineStatus(ctx context.Context) (*model.RefineStatus, error) {
 	var out model.RefineStatus
 	if err := c.do(ctx, http.MethodGet, "/api/v1/refine/status", nil, nil, &out); err != nil {

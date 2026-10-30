@@ -29,6 +29,31 @@ const (
 	RefineErrorOther         RefineErrorKind = "other"
 )
 
+// ObjectionKind says how a task no longer fits the repository.
+type ObjectionKind string
+
+const (
+	ObjectionResolved ObjectionKind = "resolved"
+	ObjectionGone     ObjectionKind = "gone"
+	ObjectionConflict ObjectionKind = "conflict"
+)
+
+// Valid reports whether k is one of the known kinds.
+func (k ObjectionKind) Valid() bool {
+	switch k {
+	case ObjectionResolved, ObjectionGone, ObjectionConflict:
+		return true
+	}
+	return false
+}
+
+// Objection is a refine run's warning that the task no longer fits the
+// repository, with the evidence in Reason.
+type Objection struct {
+	Kind   ObjectionKind
+	Reason string
+}
+
 // Refinement is one refine run on a task. It is output only.
 type Refinement struct {
 	ID               string           `json:"id"`
@@ -39,6 +64,8 @@ type Refinement struct {
 	BaseBody         *string          `json:"base_body"`
 	ProposedTitle    *string          `json:"proposed_title"`
 	ProposedBody     *string          `json:"proposed_body"`
+	ObjectionKind    *ObjectionKind   `json:"objection_kind"`
+	ObjectionReason  *string          `json:"objection_reason"`
 	ErrorKind        *RefineErrorKind `json:"error_kind"`
 	ErrorDetail      *string          `json:"error_detail"`
 	CommentID        *string          `json:"comment_id"`
@@ -46,6 +73,7 @@ type Refinement struct {
 	ProcessStartedAt *time.Time       `json:"process_started_at"`
 	FinishedAt       *time.Time       `json:"finished_at"`
 	AppliedAt        *time.Time       `json:"applied_at"`
+	DismissedAt      *time.Time       `json:"dismissed_at"`
 }
 
 // RefineContext is what the refine manager needs to build a prompt. An empty

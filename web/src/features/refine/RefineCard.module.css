@@ -14,6 +14,24 @@
   color: var(--danger, var(--fg));
 }
 
+/* The objection has to be read before Apply, so it borrows the warning color
+   the open questions box uses. */
+.objection {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--warn);
+  border-radius: 4px;
+}
+
+.objectionHeading {
+  margin: 0;
+  color: var(--warn);
+  font-size: 13px;
+  font-weight: 600;
+}
+
 .title {
   font-size: 13px;
 }

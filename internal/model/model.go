@@ -176,6 +176,8 @@ type Task struct {
 	CompletedAt     *time.Time `json:"completed_at"`
 	CreatedAt       time.Time  `json:"created_at"`
 	UpdatedAt       time.Time  `json:"updated_at"`
+	// RefinePending is computed: a refine proposal waits for Apply or Dismiss.
+	RefinePending bool `json:"refine_pending"`
 }
 
 // Comment is a note attached to a task.

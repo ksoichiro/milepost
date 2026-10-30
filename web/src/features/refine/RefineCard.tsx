@@ -1,5 +1,5 @@
 import { Children, type ReactNode } from "react";
-import { useApplyRefinement, useStartRefine } from "../../api/mutations";
+import { useApplyRefinement, useDismissRefinement, useStartRefine } from "../../api/mutations";
 import type { components } from "../../api/schema";
 import { Markdown } from "../task-detail/Markdown";
 import styles from "./RefineCard.module.css";
@@ -10,6 +10,13 @@ type Props = {
   refinement: Schemas["Refinement"];
   comment: Schemas["Comment"];
   task: Schemas["TaskDetail"];
+};
+
+// Same labels as the proposal comment the server writes.
+const objectionLabels: Record<string, string> = {
+  resolved: "already resolved",
+  gone: "target gone",
+  conflict: "conflicts with the repository",
 };
 
 const editedWarning =
@@ -30,6 +37,7 @@ function Strong({ children }: { children?: ReactNode }) {
 
 export function RefineCard({ refinement, comment, task }: Props) {
   const apply = useApplyRefinement(task.display_id, task.prefix);
+  const dismiss = useDismissRefinement(task.display_id, task.prefix);
   const start = useStartRefine(task.display_id);
   const running = task.refinements?.some((run) => run.state === "running") ?? false;
 
@@ -55,6 +63,8 @@ export function RefineCard({ refinement, comment, task }: Props) {
   }
 
   const applied = refinement.applied_at !== null;
+  const dismissed = refinement.dismissed_at !== null;
+  const deciding = apply.isPending || dismiss.isPending;
   const edited =
     task.title !== refinement.base_title || (task.body ?? "") !== (refinement.base_body ?? "");
 
@@ -63,18 +73,29 @@ export function RefineCard({ refinement, comment, task }: Props) {
     apply.mutate(refinement.id);
   };
 
-  // Only the latest unapplied proposal is still a decision to make; applied
-  // or superseded ones stay in the timeline as history, folded to their label.
+  // Only the latest open proposal is still a decision to make; applied,
+  // dismissed or superseded ones stay in the timeline as history, folded to
+  // their label.
   const superseded = (task.refinements ?? []).some(
     (run) =>
       run.id !== refinement.id &&
       run.state === "succeeded" &&
       run.started_at > refinement.started_at,
   );
-  const folded = applied ? "applied" : superseded ? "superseded" : null;
+  const folded = applied ? "applied" : dismissed ? "dismissed" : superseded ? "superseded" : null;
+
+  const objection = refinement.objection_kind && refinement.objection_reason && (
+    <div className={styles.objection}>
+      <h5 className={styles.objectionHeading}>
+        Objection ({objectionLabels[refinement.objection_kind] ?? refinement.objection_kind})
+      </h5>
+      <Markdown>{refinement.objection_reason}</Markdown>
+    </div>
+  );
 
   const content = (
     <>
+      {objection}
       <div className={styles.title}>
         <strong>Title:</strong> {refinement.proposed_title}
       </div>
@@ -83,11 +104,21 @@ export function RefineCard({ refinement, comment, task }: Props) {
         <button
           type="button"
           className={styles.button}
-          disabled={applied || apply.isPending}
+          disabled={applied || dismissed || deciding}
           onClick={onApply}
         >
-          {applied ? "Applied" : "Apply"}
+          {applied ? "Applied" : dismissed ? "Dismissed" : "Apply"}
         </button>
+        {!folded && (
+          <button
+            type="button"
+            className={styles.button}
+            disabled={deciding}
+            onClick={() => dismiss.mutate(refinement.id)}
+          >
+            Dismiss
+          </button>
+        )}
       </div>
     </>
   );

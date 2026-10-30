@@ -561,6 +561,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{id}/refinements/{rid}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Dismiss a refine proposal without applying it */
+        post: operations["dismiss-refinement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{id}/relations": {
         parameters: {
             query?: never;
@@ -1028,11 +1045,15 @@ export interface components {
             base_body: string | null;
             base_title: string;
             comment_id: string | null;
+            /** Format: date-time */
+            dismissed_at: string | null;
             error_detail: string | null;
             error_kind: string | null;
             /** Format: date-time */
             finished_at: string | null;
             id: string;
+            objection_kind: string | null;
+            objection_reason: string | null;
             /** Format: date-time */
             process_started_at: string | null;
             proposed_body: string | null;
@@ -1152,6 +1173,7 @@ export interface components {
             priority: string | null;
             project_id: string;
             rank: string;
+            refine_pending: boolean;
             status_category: string;
             status_id: string;
             status_name: string;
@@ -1190,6 +1212,7 @@ export interface components {
             project_id: string;
             pull_requests: components["schemas"]["PullRequest"][] | null;
             rank: string;
+            refine_pending: boolean;
             refinements: components["schemas"]["Refinement"][] | null;
             related: components["schemas"]["RelatedTask"][] | null;
             status_category: string;
@@ -1222,6 +1245,7 @@ export interface components {
             project_id: string;
             pull_requests: components["schemas"]["PullRequest"][] | null;
             rank: string;
+            refine_pending: boolean;
             status_category: string;
             status_id: string;
             status_name: string;
@@ -2883,6 +2907,43 @@ export interface operations {
         };
     };
     "apply-refinement": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Fuda-Actor"?: string;
+            };
+            path: {
+                /** @description Task display ID (case-insensitive) */
+                id: string;
+                /** @description Refinement ID */
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "dismiss-refinement": {
         parameters: {
             query?: never;
             header?: {

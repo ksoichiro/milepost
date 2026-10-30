@@ -17,11 +17,16 @@ import (
 
 // taskCols and taskFrom are shared by every task query so that scanTask sees
 // one column layout. Later list and search queries append WHERE/ORDER BY.
+// The last column is refine_pending: the newest succeeded refinement is
+// neither applied nor dismissed, the rule the detail's proposal card uses.
 const (
 	taskCols = `t.id, t.project_id, p.prefix, t.number, t.title, t.body,
 		t.type_id, ty.name, t.status_id, st.name, st.category, t.priority, t.rank,
 		t.parent_id, pp.prefix, pt.number, t.milestone_id, m.name,
-		t.completed_at, t.created_at, t.updated_at`
+		t.completed_at, t.created_at, t.updated_at,
+		COALESCE((SELECT r.applied_at IS NULL AND r.dismissed_at IS NULL FROM refinements r
+			WHERE r.task_id = t.id AND r.state = 'succeeded'
+			ORDER BY r.started_at DESC, r.id DESC LIMIT 1), 0)`
 	taskFrom = ` FROM tasks t
 		JOIN projects p ON p.id = t.project_id
 		JOIN task_types ty ON ty.id = t.type_id
@@ -42,7 +47,7 @@ func scanTask(r rowScanner) (*model.Task, error) {
 	if err := r.Scan(&t.ID, &t.ProjectID, &t.Prefix, &t.Number, &t.Title, &body,
 		&t.TypeID, &t.TypeName, &t.StatusID, &t.StatusName, &cat, &prio, &t.Rank,
 		&parentID, &parentPrefix, &parentNumber, &milestoneID, &milestoneName,
-		&completed, &created, &updated); err != nil {
+		&completed, &created, &updated, &t.RefinePending); err != nil {
 		return nil, err
 	}
 	t.DisplayID = model.DisplayID{Prefix: t.Prefix, Number: t.Number}.String()

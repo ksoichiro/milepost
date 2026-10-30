@@ -59,6 +59,14 @@ The Claude Code plugin (`plugins/fuda`, marketplace in `.claude-plugin/`, MCP
 usage instructions, `fuda agent context`) is built from
 `docs/superpowers/specs/2026-10-29-fuda-agent-plugin-design.md` and
 `docs/superpowers/plans/2026-10-29-fuda-agent-plugin.md`.
+The marker on task rows with a refine proposal waiting, and Dismiss next to
+Apply, are built from
+`docs/superpowers/specs/2026-10-30-fuda-refine-pending-design.md` and
+`docs/superpowers/plans/2026-10-30-fuda-refine-pending.md`.
+Refine objections (a warning on the proposal when the task no longer fits
+the repository: already resolved, target gone, or conflicting) are built
+from `docs/superpowers/specs/2026-10-30-fuda-refine-objection-design.md` and
+`docs/superpowers/plans/2026-10-30-fuda-refine-objection.md`.
 Pull requests recorded on a task (`link_pull_request`, `fuda pr add`, the
 `pr:` and `branch:` filters, the task detail's "Pull requests" section) are
 built from `docs/superpowers/specs/2026-10-30-fuda-pull-requests-design.md`

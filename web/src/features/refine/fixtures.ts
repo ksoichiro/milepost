@@ -12,6 +12,8 @@ export function refinement(overrides: Partial<Schemas["Refinement"]> = {}): Sche
     base_body: "Ore veins should be configurable per biome.",
     proposed_title: "Add ore generation config per biome",
     proposed_body: "Make veins configurable.\n\n**[TBD: version]**",
+    objection_kind: null,
+    objection_reason: null,
     error_kind: null,
     error_detail: null,
     comment_id: "01CMTREF",
@@ -19,6 +21,7 @@ export function refinement(overrides: Partial<Schemas["Refinement"]> = {}): Sche
     process_started_at: "2026-10-24T11:00:01.000000000Z",
     finished_at: "2026-10-24T11:01:00.000000000Z",
     applied_at: null,
+    dismissed_at: null,
     ...overrides,
   };
 }

@@ -41,7 +41,12 @@ API key. The result is posted as a "Refine proposal" comment, and Apply puts
 it into the task. The previous body is kept under an "Original text" fold.
 Anything Claude could not know is marked `**[TBD: ...]**`. When the project
 has a local repository path (project settings), Claude may read that
-directory, read-only. A failed run posts a "Refine failed" comment with Retry.
+directory, read-only. In that case Claude also checks whether the task still
+fits the repository. When it finds evidence that the task is already resolved,
+that what it is about is gone, or that it conflicts with the code or the
+recorded design, the proposal carries an "Objection" with the files that show
+it. The proposal can still be applied, and canceling the task stays a manual
+choice. A failed run posts a "Refine failed" comment with Retry.
 
 Configure it in the `[refine]` section of `~/.config/fuda/config.toml`, or
 with the environment variables:

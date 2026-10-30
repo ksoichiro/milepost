@@ -133,6 +133,7 @@ function task(
     completed_at: fields.status.category === "done" ? createdAt : null,
     created_at: createdAt,
     updated_at: createdAt,
+    refine_pending: false,
   };
 }
 
@@ -409,6 +410,7 @@ function createTask(prefix: string, input: CreateInput): Schemas["Task"] | strin
     completed_at: null,
     created_at: createdAt,
     updated_at: createdAt,
+    refine_pending: false,
   };
   tasks.push(created);
   return created;
