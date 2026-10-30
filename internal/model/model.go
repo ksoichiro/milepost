@@ -188,6 +188,27 @@ type Comment struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
+// PullRequest is a pull request recorded on a task.
+type PullRequest struct {
+	ID        string    `json:"id"`
+	TaskID    string    `json:"task_id"`
+	URL       string    `json:"url"`
+	Number    int64     `json:"number"`
+	Branch    string    `json:"branch"`
+	AgentID   string    `json:"agent_id"`
+	Actor     string    `json:"actor"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// LinkPullRequestInput records a pull request on a task. Empty Branch and
+// AgentID keep the values already stored when the same URL is recorded again.
+type LinkPullRequestInput struct {
+	URL     string `json:"url"`
+	Branch  string `json:"branch,omitempty"`
+	AgentID string `json:"agent_id,omitempty"`
+}
+
 // Relation links two tasks.
 type Relation struct {
 	TaskAID   string    `json:"task_a_id"`
@@ -235,6 +256,8 @@ type TaskDetail struct {
 	Activity []Activity    `json:"activity"`
 	// Refinements are the refine runs on the task, newest first.
 	Refinements []Refinement `json:"refinements"`
+	// PullRequests are the pull requests recorded on the task, oldest first.
+	PullRequests []PullRequest `json:"pull_requests"`
 }
 
 // Snippet markers wrap matched terms in SearchHit.Snippet. Control characters

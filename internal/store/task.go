@@ -359,7 +359,8 @@ func (s *Store) GetTask(ctx context.Context, id model.DisplayID) (*model.TaskDet
 			return err
 		}
 		d := &model.TaskDetail{Task: *t, Children: []model.Task{}, Related: []model.RelatedTask{},
-			Comments: []model.Comment{}, Activity: []model.Activity{}, Refinements: []model.Refinement{}}
+			Comments: []model.Comment{}, Activity: []model.Activity{}, Refinements: []model.Refinement{},
+			PullRequests: []model.PullRequest{}}
 		if t.ParentID != nil {
 			if d.Parent, err = taskByID(tx, *t.ParentID); err != nil {
 				return err
@@ -378,6 +379,9 @@ func (s *Store) GetTask(ctx context.Context, id model.DisplayID) (*model.TaskDet
 			return err
 		}
 		if d.Refinements, err = loadRefinements(tx, t.ID); err != nil {
+			return err
+		}
+		if d.PullRequests, err = loadPullRequests(tx, t.ID); err != nil {
 			return err
 		}
 		out = d
@@ -622,7 +626,7 @@ func (s *Store) DeleteTask(ctx context.Context, actor string, id model.DisplayID
 		if n > 0 {
 			return fmt.Errorf("%w: task %s has %d child task(s)", ErrConflict, id, n)
 		}
-		// comments, activity and relations go with the task through ON DELETE CASCADE.
+		// comments, activity, relations and pull requests go with the task through ON DELETE CASCADE.
 		if _, err := tx.Exec(`DELETE FROM tasks WHERE id = ?`, t.ID); err != nil {
 			return fmt.Errorf("delete task: %w", err)
 		}

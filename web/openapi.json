@@ -1047,6 +1047,53 @@
         ],
         "type": "object"
       },
+      "PullRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "type": "string"
+          },
+          "agent_id": {
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "task_id": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "task_id",
+          "url",
+          "number",
+          "branch",
+          "agent_id",
+          "actor",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
       "RefineStatus": {
         "additionalProperties": false,
         "properties": {
@@ -1705,6 +1752,15 @@
           "project_id": {
             "type": "string"
           },
+          "pull_requests": {
+            "items": {
+              "$ref": "#/components/schemas/PullRequest"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "rank": {
             "type": "string"
           },
@@ -1756,6 +1812,7 @@
           "comments",
           "activity",
           "refinements",
+          "pull_requests",
           "id",
           "project_id",
           "prefix",
