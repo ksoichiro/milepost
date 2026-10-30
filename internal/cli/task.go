@@ -166,6 +166,15 @@ func printTaskDetail(w io.Writer, d *model.TaskDetail) {
 			p("  %s  (%s) %s\n", r.DisplayID, r.Kind, r.Title)
 		}
 	}
+	if len(d.PullRequests) > 0 {
+		p("\nPull requests:\n")
+		for _, pr := range d.PullRequests {
+			p("  #%d  %s  %s\n", pr.Number, pr.URL, pr.ID)
+			if pr.Branch != "" {
+				p("      branch: %s\n", pr.Branch)
+			}
+		}
+	}
 
 	var tl []timelineEntry
 	for _, c := range d.Comments {

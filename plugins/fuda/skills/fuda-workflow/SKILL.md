@@ -31,7 +31,8 @@ Call `list_statuses` to see which statuses map to which category.
 
 - Record progress and decisions with `add_comment`: findings, the chosen
   approach, blockers, and anything a later reader would need.
-- Record commit SHAs and PR URLs as comments, once they exist.
+- Record commit SHAs as comments once they exist. Record each pull request
+  with `link_pull_request` right after creating it, not as a comment.
 - When you find follow-up work, a known issue, or something the user said
   to do later, run `search_tasks` first. If a task already covers it, add
   a comment there. Otherwise call `create_task` in the project for the
@@ -41,8 +42,8 @@ Call `list_statuses` to see which statuses map to which category.
 
 ## Finishing
 
-- Add a final comment summarizing what was done, with commit SHAs and PR
-  URLs.
+- Make sure every pull request is recorded with `link_pull_request`, then
+  add a final comment summarizing what was done, with commit SHAs.
 - Move the task to a `done` category status only when the user says the
   work is done. A merged PR or passing tests alone is not enough. When the
   work seems finished, say so and ask.
@@ -70,5 +71,6 @@ fuda task create -p ABC "Title" --body "Details"
 fuda task update ABC-12 --status "In Progress"
 fuda comment add ABC-12 -m "Progress note"
 fuda comment list ABC-12
+fuda pr add ABC-12 <PR URL>
 fuda project show ABC
 ```

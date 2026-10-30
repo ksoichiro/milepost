@@ -7,6 +7,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
 
+	"github.com/ksoichiro/fuda/internal/client"
 	fudamcp "github.com/ksoichiro/fuda/internal/mcp"
 )
 
@@ -26,7 +27,7 @@ func newMCPStdioCmd(a *app) *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			// Stdout carries the protocol, so logs go to stderr at warn level or above.
 			slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn})))
-			return fudamcp.NewServer(a.client, Version).Run(ctx(cmd), &mcp.StdioTransport{})
+			return fudamcp.NewServer(a.client, Version, fudamcp.WithLocalPRContext(client.DefaultLocalPRContext())).Run(ctx(cmd), &mcp.StdioTransport{})
 		},
 	}
 }

@@ -21,3 +21,16 @@ func TestRenderTaskBodyActivityOmitsValues(t *testing.T) {
 		t.Errorf("body activity should not show values:\n%s", out)
 	}
 }
+
+func TestRenderTaskPullRequests(t *testing.T) {
+	d := &model.TaskDetail{}
+	d.DisplayID = "MOD-1"
+	d.PullRequests = []model.PullRequest{{ID: "pr-1", URL: "https://github.com/o/r/pull/33", Number: 33, Branch: "feat-x", AgentID: "agent-9"}}
+
+	out := renderTask(d)
+	for _, want := range []string{"## Pull requests", "https://github.com/o/r/pull/33", "feat-x", "agent-9"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+}

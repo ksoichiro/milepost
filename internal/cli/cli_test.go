@@ -338,6 +338,30 @@ func TestLinkAddAndShow(t *testing.T) {
 	}
 }
 
+func TestPullRequestAddAndRemove(t *testing.T) {
+	t.Setenv("PASEO_AGENT_ID", "")
+	srv := newTestServer(t)
+	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
+	mustRun(t, srv, "task", "create", "-p", "MOD", "one")
+	mustRun(t, srv, "pr", "add", "MOD-1", "https://github.com/o/r/pull/33", "--branch", "feat-x")
+	show := mustRun(t, srv, "task", "show", "MOD-1")
+	if !strings.Contains(show, "#33") || !strings.Contains(show, "feat-x") {
+		t.Fatalf("show missing pull request:\n%s", show)
+	}
+	out := mustRun(t, srv, "--json", "task", "show", "MOD-1")
+	var d model.TaskDetail
+	if err := json.Unmarshal([]byte(out), &d); err != nil || len(d.PullRequests) != 1 {
+		t.Fatalf("json = %s, err %v", out, err)
+	}
+	if !strings.Contains(show, d.PullRequests[0].ID) {
+		t.Errorf("show missing PR ID %s:\n%s", d.PullRequests[0].ID, show)
+	}
+	mustRun(t, srv, "pr", "remove", "MOD-1", d.PullRequests[0].ID)
+	if show := mustRun(t, srv, "task", "show", "MOD-1"); strings.Contains(show, "#33") {
+		t.Errorf("pull request not removed:\n%s", show)
+	}
+}
+
 func TestMilestoneCreateAndComplete(t *testing.T) {
 	srv := newTestServer(t)
 	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")

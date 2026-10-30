@@ -21,7 +21,7 @@ const (
 		"(backlog, todo, in_progress, done, canceled). `open:true` hides done and canceled, `open:false` shows only " +
 		"those, and `open:all` shows both. `open:true` is the default, and any `status:`, `category:` or `open:` " +
 		"term disables it. "
-	finishNote = "When finishing work, record commit SHAs, branches or PR URLs as a comment on the task. " +
+	finishNote = "When finishing work, record commit SHAs and branches as a comment on the task, and pull requests with link_pull_request. " +
 		"Never write fuda IDs into the tracked repository (code, docs, commit messages, branch names, PR titles or bodies). "
 )
 
@@ -127,6 +127,12 @@ type linkIn struct {
 	B string `json:"b" jsonschema:"second task ID"`
 }
 
+type linkPullRequestIn struct {
+	ID     string `json:"id" jsonschema:"task ID such as MOD-42"`
+	URL    string `json:"url" jsonschema:"pull request URL"`
+	Branch string `json:"branch,omitempty" jsonschema:"head branch; defaults to the current git branch"`
+}
+
 type createMilestoneIn struct {
 	Project     string `json:"project" jsonschema:"project prefix, e.g. MOD"`
 	Name        string `json:"name"`
@@ -144,7 +150,7 @@ type updateMilestoneIn struct {
 
 type none struct{}
 
-func registerTools(s *mcp.Server, c *client.Client) {
+func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext) {
 	add(s, c, "list_projects", "List all projects with their prefixes. "+idNote,
 		func(ctx context.Context, c *client.Client, _ none) (result, error) {
 			ps, err := c.ListProjects(ctx, false)
@@ -192,7 +198,7 @@ func registerTools(s *mcp.Server, c *client.Client) {
 			return result{map[string]any{"hits": hits}, orNone(b.String())}, nil
 		})
 
-	add(s, c, "get_task", "Get one task with its fields, body, children, related tasks, comments and activity. "+idNote,
+	add(s, c, "get_task", "Get one task with its fields, body, children, related tasks, pull requests, comments and activity. "+idNote,
 		func(ctx context.Context, c *client.Client, in idArg) (result, error) {
 			d, err := c.GetTask(ctx, in.ID)
 			if err != nil {
@@ -276,6 +282,15 @@ func registerTools(s *mcp.Server, c *client.Client) {
 				return result{}, err
 			}
 			return result{map[string]any{"a": in.A, "b": in.B, "linked": false}, fmt.Sprintf("Unlinked %s and %s", in.A, in.B)}, nil
+		})
+
+	add(s, c, "link_pull_request", "Record a pull request opened for a task. Call it right after creating the PR; the URL is enough. "+idNote,
+		func(ctx context.Context, c *client.Client, in linkPullRequestIn) (result, error) {
+			d, err := c.LinkPullRequest(ctx, in.ID, local.Fill(model.LinkPullRequestInput{URL: in.URL, Branch: in.Branch}))
+			if err != nil {
+				return result{}, err
+			}
+			return result{d.PullRequests, "Recorded pull request on " + in.ID + "\n" + renderPullRequests(d.PullRequests)}, nil
 		})
 
 	add(s, c, "list_milestones", "List a project's milestones (names are used in task `milestone` fields).",

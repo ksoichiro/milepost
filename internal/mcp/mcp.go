@@ -13,10 +13,28 @@ import (
 
 const taskURIPrefix = "fuda://tasks/"
 
+// Option configures NewServer.
+type Option func(*options)
+
+type options struct {
+	local client.LocalPRContext
+}
+
+// WithLocalPRContext fills pull request links with the caller's git branch and
+// agent ID. Only the stdio server uses it: the HTTP endpoint runs in the
+// server process, where those would describe the wrong machine state.
+func WithLocalPRContext(l client.LocalPRContext) Option {
+	return func(o *options) { o.local = l }
+}
+
 // NewServer returns an MCP server whose tools and resources call the fuda API through c.
-func NewServer(c *client.Client, version string) *mcp.Server {
+func NewServer(c *client.Client, version string, opts ...Option) *mcp.Server {
+	var o options
+	for _, opt := range opts {
+		opt(&o)
+	}
 	s := mcp.NewServer(&mcp.Implementation{Name: "fuda", Version: version}, &mcp.ServerOptions{Instructions: Instructions})
-	registerTools(s, c)
+	registerTools(s, c, o.local)
 	s.AddResourceTemplate(&mcp.ResourceTemplate{
 		URITemplate: taskURIPrefix + "{id}",
 		Name:        "task",
