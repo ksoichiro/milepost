@@ -28,7 +28,7 @@ func fixture(t *testing.T, name string) []byte {
 func TestArgvPinned(t *testing.T) {
 	want := []string{
 		"-p", "--output-format", "json",
-		"--json-schema", `{"type":"object","properties":{"title":{"type":"string"},"body":{"type":"string"}},"required":["title","body"]}`,
+		"--json-schema", `{"type":"object","properties":{"title":{"type":"string"},"body":{"type":"string"},"objection":{"type":"object","properties":{"kind":{"type":"string"},"reason":{"type":"string"}},"required":["kind","reason"]}},"required":["title","body"]}`,
 		"--restricted", "--safe-mode",
 		"--tools", "Read,Grep,Glob",
 		"--strict-mcp-config", "--mcp-config", `{"mcpServers":{}}`,
@@ -82,6 +82,43 @@ func TestParseResultSuccess(t *testing.T) {
 	}
 	if out.Title != "INSIDE-OK-4711" || out.Body != "done" {
 		t.Errorf("got %+v", out)
+	}
+}
+
+func TestParseResultObjection(t *testing.T) {
+	in := func(objection string) []byte {
+		return []byte(`{"structured_output":{"title":"a","body":"b","objection":` + objection + `}}`)
+	}
+	out, err := parseResult(in(`{"kind":"conflict","reason":"r"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Objection == nil || *out.Objection != (model.Objection{Kind: model.ObjectionConflict, Reason: "r"}) {
+		t.Errorf("objection = %+v", out.Objection)
+	}
+
+	// A sloppy objection is dropped so the proposal survives.
+	dropped := map[string][]byte{
+		"absent":        []byte(`{"structured_output":{"title":"a","body":"b"}}`),
+		"null":          in(`null`),
+		"empty":         in(`{}`),
+		"unknown kind":  in(`{"kind":"maybe","reason":"r"}`),
+		"wrong case":    in(`{"kind":"Resolved","reason":"r"}`),
+		"spaced kind":   in(`{"kind":" gone ","reason":"r"}`),
+		"blank reason":  in(`{"kind":"gone","reason":"  "}`),
+		"kind not text": in(`{"kind":1,"reason":"r"}`),
+		"not an object": in(`"resolved"`),
+	}
+	for name, stdout := range dropped {
+		t.Run(name, func(t *testing.T) {
+			out, err := parseResult(stdout)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if out.Title != "a" || out.Body != "b" || out.Objection != nil {
+				t.Errorf("got %+v", out)
+			}
+		})
 	}
 }
 

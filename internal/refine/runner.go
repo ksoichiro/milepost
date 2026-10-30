@@ -11,8 +11,12 @@ import (
 // Input is everything the prompt needs.
 type Input = model.RefineContext
 
-// Output is a proposed title and body.
-type Output struct{ Title, Body string }
+// Output is a proposed title and body, with an optional objection that the
+// task no longer fits the repository.
+type Output struct {
+	Title, Body string
+	Objection   *model.Objection
+}
 
 // Error is a classified refine failure. Reason is plain words for the failure
 // comment, Detail an optional excerpt (stderr) shown in a code block.
