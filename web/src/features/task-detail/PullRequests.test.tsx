@@ -67,7 +67,7 @@ test("showsPullRequestDetails", () => {
   expect(link).toHaveAttribute("target", "_blank");
   expect(screen.getByText("o/r")).toBeInTheDocument();
   expect(screen.getByText("feat/x")).toBeInTheDocument();
-  expect(screen.getByText("01234567")).toHaveAttribute("title", agentId);
+  expect(screen.getByText(agentId)).toHaveAttribute("title", agentId);
 });
 
 test("opensAgentInPaseoWhenEnabled", async () => {

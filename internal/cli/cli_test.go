@@ -343,10 +343,16 @@ func TestPullRequestAddAndRemove(t *testing.T) {
 	srv := newTestServer(t)
 	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
 	mustRun(t, srv, "task", "create", "-p", "MOD", "one")
-	mustRun(t, srv, "pr", "add", "MOD-1", "https://github.com/o/r/pull/33", "--branch", "feat-x")
+	t.Setenv("PASEO_AGENT_ID", "agent-xyz")
+	if out := mustRun(t, srv, "pr", "add", "MOD-1", "https://GitHub.com/o/r/pull/33/files", "--branch", "feat-x"); !strings.Contains(out, "recorded https://github.com/o/r/pull/33 on MOD-1") {
+		t.Errorf("pr add output = %q, want normalized URL", out)
+	}
 	show := mustRun(t, srv, "task", "show", "MOD-1")
 	if !strings.Contains(show, "#33") || !strings.Contains(show, "feat-x") {
 		t.Fatalf("show missing pull request:\n%s", show)
+	}
+	if !strings.Contains(show, "agent: agent-xyz") {
+		t.Errorf("show missing agent:\n%s", show)
 	}
 	out := mustRun(t, srv, "--json", "task", "show", "MOD-1")
 	var d model.TaskDetail

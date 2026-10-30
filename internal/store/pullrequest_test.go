@@ -10,12 +10,13 @@ import (
 func TestNormalizePRURL(t *testing.T) {
 	const canon = "https://github.com/o/r/pull/33"
 	ok := map[string]int64{
-		canon:                         33,
-		canon + "/":                   33,
-		canon + "/files":              33,
-		canon + "?x=1#y":              33,
-		"  " + canon + "  ":           33,
-		"http://example.com/a/pull/7": 7,
+		canon:                            33,
+		canon + "/":                      33,
+		canon + "/files":                 33,
+		canon + "?x=1#y":                 33,
+		"  " + canon + "  ":              33,
+		"http://example.com/a/pull/7":    7,
+		"https://GitHub.com/o/r/pull/33": 33,
 	}
 	for in, num := range ok {
 		got, n, err := NormalizePRURL(in)

@@ -41,8 +41,8 @@ export function PullRequests({ task }: { task: TaskDetail }) {
             <span className={styles.id}>{repoOf(pr.url)}</span>
             {pr.branch && <span className={prStyles.branch}>{pr.branch}</span>}
             {pr.agent_id && (
-              <span className={styles.id} title={pr.agent_id}>
-                {pr.agent_id.slice(0, 8)}
+              <span className={`${styles.id} ${prStyles.agent}`} title={pr.agent_id}>
+                {pr.agent_id}
               </span>
             )}
             <span className={prStyles.spacer} />

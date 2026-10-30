@@ -17,3 +17,12 @@
 .spacer {
   flex: 1;
 }
+
+/* The full ID stays in the DOM so it can be selected and copied. */
+.agent {
+  overflow: hidden;
+  min-width: 0;
+  max-width: 8ch;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

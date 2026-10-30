@@ -131,6 +131,18 @@ func TestImportInvalidSnapshots(t *testing.T) {
 		"pull request of another task": func(s *model.Snapshot) {
 			s.Projects[0].Tasks[0].PullRequests[0].TaskID = s.Projects[0].Tasks[1].ID
 		},
+		"pull request url not normalized": func(s *model.Snapshot) {
+			s.Projects[0].Tasks[0].PullRequests[0].URL += "/files"
+		},
+		"pull request number mismatch": func(s *model.Snapshot) {
+			s.Projects[0].Tasks[0].PullRequests[0].Number = 99
+		},
+		"duplicate pull request url": func(s *model.Snapshot) {
+			t := &s.Projects[0].Tasks[0]
+			dup := t.PullRequests[0]
+			dup.ID = "dup-pr"
+			t.PullRequests = append(t.PullRequests, dup)
+		},
 		"next number too low": func(s *model.Snapshot) { s.Projects[0].NextTaskNumber = 2 },
 	}
 	for name, mutate := range cases {

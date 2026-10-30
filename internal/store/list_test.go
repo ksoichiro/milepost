@@ -294,3 +294,23 @@ func TestListFilterPullRequest(t *testing.T) {
 		}
 	}
 }
+
+func TestListBarePullRequestRefs(t *testing.T) {
+	s := prFixture(t)
+	mustProject(t, s, "OTH")
+	mustTask(t, s, "OTH", model.CreateTaskInput{Title: "d"})
+	if _, err := s.LinkPullRequest(t.Context(), "me", mustDisplayID(t, "OTH-1"), model.LinkPullRequestInput{URL: prURL}); err != nil {
+		t.Fatal(err)
+	}
+	for q, want := range map[string][]string{
+		"#34":                 {"MOD-2"},
+		"#99":                 {},
+		prURL + "/files":      {"MOD-1", "OTH-1"},
+		"#33 project:MOD":     {"MOD-1"},
+		"#33 #34 project:MOD": {"MOD-1", "MOD-2"},
+	} {
+		if got := listIDs(t, s, model.ListOptions{Query: q}); !sameIDs(got, want) {
+			t.Errorf("%q = %v, want %v", q, got, want)
+		}
+	}
+}

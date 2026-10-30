@@ -73,7 +73,10 @@ func (s *Store) SearchTasks(ctx context.Context, q string, limit int) ([]model.S
 	err = s.readTx(ctx, func(tx *sql.Tx) error {
 		seen := map[string]bool{}
 		if len(f.IDs) > 0 {
-			idWhere, idArgs := buildWhere(f, true, false)
+			// The PR refs are staged separately below, so keep them out of the ID lookup.
+			idFilter := f
+			idFilter.PRRefs = nil
+			idWhere, idArgs := buildWhere(idFilter, true, false)
 			rows, err := tx.Query(taskSelect+` WHERE `+idWhere+` ORDER BY p.prefix, t.number LIMIT ?`, append(idArgs, limit)...)
 			if err != nil {
 				return fmt.Errorf("search by id: %w", err)

@@ -324,6 +324,7 @@ func validateSnapshot(snap *model.Snapshot) error {
 					return invalid("comment %s belongs to another task", c.ID)
 				}
 			}
+			prURLs := map[string]bool{}
 			for _, pr := range t.PullRequests {
 				if err := claim("pull request", pr.ID); err != nil {
 					return err
@@ -331,6 +332,15 @@ func validateSnapshot(snap *model.Snapshot) error {
 				if pr.TaskID != t.ID {
 					return invalid("pull request %s belongs to another task", pr.ID)
 				}
+				// Imported rows bypass LinkPullRequest, so enforce its invariants here.
+				u, n, err := NormalizePRURL(pr.URL)
+				if err != nil || u != pr.URL || n != pr.Number {
+					return invalid("pull request %s has a malformed url or number", pr.ID)
+				}
+				if prURLs[pr.URL] {
+					return invalid("pull request %s duplicates url %s on task %s", pr.ID, pr.URL, t.ID)
+				}
+				prURLs[pr.URL] = true
 			}
 			for _, a := range t.Activity {
 				if err := claim("activity", a.ID); err != nil {

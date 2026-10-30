@@ -15,7 +15,8 @@ import (
 
 // NormalizePRURL reduces a pull request URL to scheme://host/<path>/pull/<n>
 // so that /files, trailing slashes, queries and fragments do not create
-// duplicates. Only the "pull" segment followed by digits is recognized.
+// duplicates. The host is lowercased because DNS names are case-insensitive,
+// while the path is left alone. Only the "pull" segment followed by digits is recognized.
 func NormalizePRURL(raw string) (string, int64, error) {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
@@ -30,7 +31,7 @@ func NormalizePRURL(raw string) (string, int64, error) {
 		if err != nil || n <= 0 {
 			break
 		}
-		return u.Scheme + "://" + u.Host + "/" + strings.Join(segs[:i+2], "/"), n, nil
+		return u.Scheme + "://" + strings.ToLower(u.Host) + "/" + strings.Join(segs[:i+2], "/"), n, nil
 	}
 	return "", 0, fmt.Errorf("%w: not a pull request URL (expected .../pull/<number>): %q", ErrInvalid, raw)
 }

@@ -130,6 +130,27 @@ func buildWhere(f query.Filter, withIDs, withText bool) (string, []any) {
 		}
 		conds = append(conds, "("+strings.Join(ors, " OR ")+")")
 	}
+	if withIDs && len(f.PRRefs) > 0 {
+		// Bare "#<n>" and URL tokens select by pull request like pr: does. A
+		// ref that does not normalize matches nothing instead of being dropped,
+		// which would widen the result to every task.
+		var ors []string
+		for _, ref := range f.PRRefs {
+			if n, ok := strings.CutPrefix(ref, "#"); ok {
+				if num, err := strconv.ParseInt(n, 10, 64); err == nil {
+					ors = append(ors, "t.id IN (SELECT task_id FROM pull_requests WHERE number = ?)")
+					args = append(args, num)
+					continue
+				}
+			} else if u, _, err := NormalizePRURL(ref); err == nil {
+				ors = append(ors, "t.id IN (SELECT task_id FROM pull_requests WHERE url = ?)")
+				args = append(args, u)
+				continue
+			}
+			ors = append(ors, "0")
+		}
+		conds = append(conds, "("+strings.Join(ors, " OR ")+")")
+	}
 	if withText && f.Text != "" {
 		conds = append(conds, "t.id IN (SELECT task_id FROM tasks_fts WHERE tasks_fts MATCH ?)")
 		args = append(args, ftsMatch(f.Text))

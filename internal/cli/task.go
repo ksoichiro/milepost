@@ -173,6 +173,9 @@ func printTaskDetail(w io.Writer, d *model.TaskDetail) {
 			if pr.Branch != "" {
 				p("      branch: %s\n", pr.Branch)
 			}
+			if pr.AgentID != "" {
+				p("      agent: %s\n", pr.AgentID)
+			}
 		}
 	}
 

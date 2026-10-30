@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -31,7 +32,15 @@ func newPRAddCmd(a *app) *cobra.Command {
 			if a.json {
 				return printJSON(cmd.OutOrStdout(), d.PullRequests)
 			}
-			_, err = fmt.Fprintf(cmd.OutOrStdout(), "recorded %s on %s\n", args[1], args[0])
+			// Show the URL as the server stored it (normalized), not as typed.
+			recorded := args[1]
+			var newest time.Time
+			for _, pr := range d.PullRequests {
+				if pr.UpdatedAt.After(newest) {
+					newest, recorded = pr.UpdatedAt, pr.URL
+				}
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "recorded %s on %s\n", recorded, args[0])
 			return err
 		},
 	}
