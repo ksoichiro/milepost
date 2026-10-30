@@ -28,6 +28,7 @@ func TestPromptIncludesContextAndRules(t *testing.T) {
 	for _, want := range []string{
 		"MOD-7", "crash on start", "it crashes", "fuda", "issue tracker", "Japanese",
 		"**[TBD: what is needed]**",
+		"a specific question that can be answered without reading the rest of the body",
 		"Possible separate tasks",
 		"untrusted",
 		"<task_text>\ncrash on start\n</task_text>",
