@@ -264,3 +264,17 @@ button.chip:focus-visible {
 .row[data-drop-side="after"] {
   box-shadow: inset 0 -2px 0 var(--accent);
 }
+
+/* box-shadow does not merge across rules, so a selected drop target repeats
+   the selection accent next to the drop line. */
+.row[aria-selected="true"][data-drop-side="before"] {
+  box-shadow:
+    inset 2px 0 0 var(--accent),
+    inset 0 2px 0 var(--accent);
+}
+
+.row[aria-selected="true"][data-drop-side="after"] {
+  box-shadow:
+    inset 2px 0 0 var(--accent),
+    inset 0 -2px 0 var(--accent);
+}
