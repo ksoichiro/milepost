@@ -118,6 +118,13 @@
   text-overflow: ellipsis;
 }
 
+.refinePending {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: var(--accent);
+}
+
 .titleInput {
   flex: 1;
   min-width: 0;
@@ -209,7 +216,8 @@ button.chip:focus-visible {
 }
 
 .row[data-layout="stacked"] .title,
-.row[data-layout="stacked"] .titleInput {
+.row[data-layout="stacked"] .titleInput,
+.row[data-layout="stacked"] .refinePending {
   order: 1;
 }
 

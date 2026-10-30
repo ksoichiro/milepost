@@ -182,3 +182,21 @@ test("noNotificationWithoutPermission", async () => {
   expect(await screen.findByText("MOD-8 refined")).toBeInTheDocument();
   expect(FakeNotification.shown).toHaveLength(0);
 });
+
+test("finishedRunRefreshesTaskLists", async () => {
+  // Not started here and notifications off: no toast, but the list must still
+  // learn that the task now has a proposal waiting.
+  let current = [runningEntry("MOD-5")];
+  serve(() => current, refinement({ state: "succeeded" }));
+  const { queryClient } = renderWithProviders(<Harness />, { route: "/p/MOD" });
+  await waitFor(() =>
+    expect(
+      queryClient.getQueryData<Schemas["RefineStatus"]>(queryKeys.refineStatus)?.running,
+    ).toHaveLength(1),
+  );
+  const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+  current = [];
+  await queryClient.refetchQueries({ queryKey: queryKeys.refineStatus });
+
+  await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["tasks"] }));
+});

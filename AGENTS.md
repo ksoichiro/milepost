@@ -59,6 +59,10 @@ The Claude Code plugin (`plugins/fuda`, marketplace in `.claude-plugin/`, MCP
 usage instructions, `fuda agent context`) is built from
 `docs/superpowers/specs/2026-10-29-fuda-agent-plugin-design.md` and
 `docs/superpowers/plans/2026-10-29-fuda-agent-plugin.md`.
+The marker on task rows with a refine proposal waiting, and Dismiss next to
+Apply, are built from
+`docs/superpowers/specs/2026-10-30-fuda-refine-pending-design.md` and
+`docs/superpowers/plans/2026-10-30-fuda-refine-pending.md`.
 
 ## Stack
 

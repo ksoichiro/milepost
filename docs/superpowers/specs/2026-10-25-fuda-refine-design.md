@@ -423,6 +423,9 @@ Every failure comment has the Retry button. No automatic retry.
 
 ### 4.7 Web UI
 
+> Dismissing a proposal and the task row marker for a waiting proposal are
+> specified in [the refine pending design](2026-10-30-fuda-refine-pending-design.md).
+
 **Task detail header** gets a **Refine** button next to "Copy launch
 text". States:
 
