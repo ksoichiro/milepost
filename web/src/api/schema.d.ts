@@ -1175,6 +1175,7 @@ export interface components {
             prefix: string;
             priority: string | null;
             project_id: string;
+            pull_requests: components["schemas"]["PullRequest"][] | null;
             rank: string;
             status_category: string;
             status_id: string;
