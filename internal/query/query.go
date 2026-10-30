@@ -18,12 +18,20 @@ type Term struct {
 // Filter is a parsed filter string.
 type Filter struct {
 	Project, Status, Category, Type, Priority, Milestone, Parent []Term
+	PR, Branch                                                   []Term
 	Open                                                         *bool
 	// OpenAll is set by open:all (or open:any): no open/finished restriction
 	// and no default open:true. Open is nil whenever OpenAll is set.
 	OpenAll bool
 	IDs     []model.DisplayID
-	Text    string
+	// PRRefs are bare "#<n>" or pull request URL tokens. They are kept out of
+	// Text because they are matched against recorded pull requests, not the
+	// full-text index.
+	PRRefs []string
+	// Words are the bare unquoted words of Text. Search also tries them as
+	// exact branch names.
+	Words []string
+	Text  string
 }
 
 // SuppressesDefaultOpen reports whether the filter already says which tasks
@@ -78,6 +86,10 @@ func Parse(s string) (Filter, error) {
 }
 
 func (f *Filter) addToken(raw string, text *[]string) error {
+	if isPRRef(raw) {
+		f.PRRefs = append(f.PRRefs, raw)
+		return nil
+	}
 	neg := false
 	body := raw
 	if strings.HasPrefix(body, "-") && len(body) > 1 {
@@ -112,6 +124,10 @@ func (f *Filter) addToken(raw string, text *[]string) error {
 		f.Milestone = append(f.Milestone, t)
 	case "parent":
 		f.Parent = append(f.Parent, t)
+	case "pr":
+		f.PR = append(f.PR, t)
+	case "branch":
+		f.Branch = append(f.Branch, t)
 	case "open":
 		var b bool
 		switch val {
@@ -151,5 +167,16 @@ func (f *Filter) addBare(raw string, text *[]string) error {
 		return nil
 	}
 	*text = append(*text, raw)
+	f.Words = append(f.Words, raw)
 	return nil
+}
+
+// isPRRef reports whether a bare token looks like a pull request reference:
+// "#<digits>" or an http(s) URL with a /pull/ segment. Only the shape is
+// checked here, the store normalizes and validates it.
+func isPRRef(raw string) bool {
+	if n, ok := strings.CutPrefix(raw, "#"); ok {
+		return n != "" && strings.Trim(n, "0123456789") == ""
+	}
+	return (strings.HasPrefix(raw, "http://") || strings.HasPrefix(raw, "https://")) && strings.Contains(raw, "/pull/")
 }

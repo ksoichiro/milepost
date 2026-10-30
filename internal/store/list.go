@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/ksoichiro/fuda/internal/model"
@@ -29,7 +30,34 @@ func parseFilter(q string) (query.Filter, error) {
 			return query.Filter{}, fmt.Errorf("%w: parent: %v", ErrInvalid, err)
 		}
 	}
+	for i, t := range f.PR {
+		v, err := normalizePRFilterValue(t.Value)
+		if err != nil {
+			return query.Filter{}, err
+		}
+		f.PR[i].Value = v
+	}
 	return f, nil
+}
+
+// normalizePRFilterValue turns a pr: value ("33", "#33" or a pull request URL)
+// into digits or a normalized URL. A URL always contains non-digits, so the
+// two forms cannot collide.
+func normalizePRFilterValue(v string) (string, error) {
+	if n, ok := strings.CutPrefix(v, "#"); ok {
+		v = n
+	}
+	if v != "" && strings.Trim(v, "0123456789") == "" {
+		if n, err := strconv.ParseInt(v, 10, 64); err != nil || n <= 0 {
+			return "", fmt.Errorf("%w: pr: %q is not a pull request number", ErrInvalid, v)
+		}
+		return strings.TrimLeft(v, "0"), nil
+	}
+	u, _, err := NormalizePRURL(v)
+	if err != nil {
+		return "", fmt.Errorf("pr: %w", err)
+	}
+	return u, nil
 }
 
 // buildWhere turns a filter into a SQL condition over the taskFrom aliases and
@@ -68,6 +96,8 @@ func buildWhere(f query.Filter, withIDs, withText bool) (string, []any) {
 	add(f.Priority, "t.priority = ?", upper)
 	add(f.Milestone, "lower(m.name) = lower(?)", same)
 	add(f.Parent, "pp.prefix || '-' || pt.number = ?", upper)
+	add(f.PR, "t.id IN (SELECT task_id FROM pull_requests WHERE ? IN (url, CAST(number AS TEXT)))", same)
+	add(f.Branch, "t.id IN (SELECT task_id FROM pull_requests WHERE branch = ?)", same)
 	if f.Open != nil {
 		if *f.Open {
 			conds = append(conds, "st.category NOT IN ('done', 'canceled')")
