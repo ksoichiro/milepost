@@ -11,6 +11,8 @@ export type Preferences = {
   // Raise a browser notification when a refine finishes. Only meaningful
   // once the browser has granted permission (see lib/notifications).
   refineNotifications: boolean;
+  // Raise a browser notification when an agent stops and waits for the owner.
+  agentNotifications: boolean;
   // Last choices in the Start in Paseo dialog; null means Paseo's default.
   paseoProvider: string | null;
   paseoModel: string | null;
@@ -30,6 +32,7 @@ const defaults: Preferences = {
   theme: "system",
   token: null,
   refineNotifications: false,
+  agentNotifications: false,
   paseoProvider: null,
   paseoModel: null,
   paseoThinking: null,
@@ -70,6 +73,10 @@ function parse(raw: string | null): Preferences {
       typeof fields.refineNotifications === "boolean"
         ? fields.refineNotifications
         : defaults.refineNotifications,
+    agentNotifications:
+      typeof fields.agentNotifications === "boolean"
+        ? fields.agentNotifications
+        : defaults.agentNotifications,
     paseoProvider: optionalString(fields.paseoProvider),
     paseoModel: optionalString(fields.paseoModel),
     paseoThinking: optionalString(fields.paseoThinking),

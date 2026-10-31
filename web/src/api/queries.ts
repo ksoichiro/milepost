@@ -21,6 +21,7 @@ export const queryKeys = {
   paseoStatus: ["paseo-status"] as const,
   paseoProviders: ["paseo-providers"] as const,
   agentStatus: ["agent-status"] as const,
+  agentAttention: ["agent-attention"] as const,
   agentSession: (id: string) => ["agent-session", id] as const,
   agentChanges: (id: string) => ["agent-session", id, "changes"] as const,
   finishCandidates: (taskId: string) => ["task", taskId, "finish-candidates"] as const,
@@ -46,6 +47,8 @@ const taskListRefreshMs = 30_000;
 const taskListAgentRefreshMs = 10_000;
 const refinePollMs = 3000;
 const refineIdlePollMs = 30_000;
+const agentAttentionPollMs = 10_000;
+const agentAttentionIdlePollMs = 30_000;
 
 // Go encodes an empty slice as null, which the schema mirrors; lists are
 // normalized to arrays here so components never have to tell the two apart.
@@ -178,6 +181,23 @@ export function useRefineStatus() {
       query.state.data?.running?.length ? refinePollMs : refineIdlePollMs,
     // A completion notification is for the owner who is in another tab or
     // app, so a hidden tab has to keep noticing runs finish.
+    refetchIntervalInBackground: true,
+  });
+}
+
+export function useAgentAttention(enabled: boolean) {
+  return useQuery({
+    queryKey: queryKeys.agentAttention,
+    queryFn: async ({ signal }) =>
+      expectData(await api.GET("/api/v1/agent-sessions/attention", { signal })).items ?? [],
+    enabled,
+    // Fast while an agent works, since that is when it can stop; slow
+    // otherwise to notice sessions started from another client.
+    refetchInterval: (query) =>
+      query.state.data?.some((item) => item.badge === "working")
+        ? agentAttentionPollMs
+        : agentAttentionIdlePollMs,
+    // The notification is for the owner who is in another tab or app.
     refetchIntervalInBackground: true,
   });
 }

@@ -18,26 +18,42 @@ const themes: { value: Theme; label: string }[] = [
 
 const sample = { display_id: "MOD-42", title: "Example task" };
 
-const notificationHints: Record<NotificationSupport, string> = {
+// Why a notification option cannot be turned on, shared by both options.
+const blockedHints: Partial<Record<NotificationSupport, string>> = {
   default: "The browser asks for permission when you turn this on.",
-  granted: "Shown for every refine that finishes while fuda is open in a tab.",
   denied: "Notifications are blocked for this site. Allow them in the browser to turn this on.",
   unsupported: "Notifications are not available here. They need HTTPS or localhost.",
 };
 
+const notificationOptions = [
+  {
+    field: "refineNotifications",
+    label: "Notify when a refine finishes",
+    granted: "Shown for every refine that finishes while fuda is open in a tab.",
+  },
+  {
+    field: "agentNotifications",
+    label: "Notify when an agent needs you",
+    granted:
+      "Shown when an agent waits for an answer, ends its turn or fails, while fuda is open in a tab.",
+  },
+] as const;
+
 export function PreferencesScreen() {
   const preferences = usePreferences();
   const [support, setSupport] = useState(notificationSupport);
-  const notificationsOn = preferences.refineNotifications && support === "granted";
 
-  async function toggleNotifications(on: boolean) {
+  async function toggleNotifications(
+    field: (typeof notificationOptions)[number]["field"],
+    on: boolean,
+  ) {
     if (!on) {
-      setPreferences({ refineNotifications: false });
+      setPreferences({ [field]: false });
       return;
     }
     const answer = await requestNotificationPermission();
     setSupport(answer);
-    setPreferences({ refineNotifications: answer === "granted" });
+    setPreferences({ [field]: answer === "granted" });
   }
 
   return (
@@ -86,18 +102,22 @@ export function PreferencesScreen() {
           </label>
         ))}
       </fieldset>
-      <div className={styles.field}>
-        <label className={styles.radio}>
-          <input
-            type="checkbox"
-            checked={notificationsOn}
-            disabled={support === "denied" || support === "unsupported"}
-            onChange={(changed) => void toggleNotifications(changed.target.checked)}
-          />
-          Notify when a refine finishes
-        </label>
-        <span className={styles.hint}>{notificationHints[support]}</span>
-      </div>
+      {notificationOptions.map((option) => (
+        <div key={option.field} className={styles.field}>
+          <label className={styles.radio}>
+            <input
+              type="checkbox"
+              checked={preferences[option.field] && support === "granted"}
+              disabled={support === "denied" || support === "unsupported"}
+              onChange={(changed) => void toggleNotifications(option.field, changed.target.checked)}
+            />
+            {option.label}
+          </label>
+          <span className={styles.hint}>
+            {support === "granted" ? option.granted : blockedHints[support]}
+          </span>
+        </div>
+      ))}
       {preferences.token !== null && (
         <div>
           <button

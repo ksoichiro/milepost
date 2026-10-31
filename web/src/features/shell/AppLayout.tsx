@@ -10,6 +10,7 @@ import { TokenPrompt } from "../../components/TokenPrompt";
 import { usePreferences } from "../../lib/preferences";
 import { applyTheme } from "../../lib/theme";
 import { ShortcutProvider, useShortcuts } from "../../lib/useShortcuts";
+import { useAgentAlerts } from "../agent/agentAlerts";
 import { CommandPalette } from "../palette/CommandPalette";
 import { RefineIndicator } from "../refine/RefineIndicator";
 import { useRefineCompletionAlerts } from "../refine/refineTracking";
@@ -38,6 +39,7 @@ export function AppLayout() {
   const { theme } = usePreferences();
   const { prefix } = useParams({ strict: false });
   useRefineCompletionAlerts();
+  useAgentAlerts();
 
   useEffect(() => {
     applyTheme(theme);
