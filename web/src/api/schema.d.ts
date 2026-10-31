@@ -1351,6 +1351,16 @@ export interface components {
             before?: string;
             position?: string;
         };
+        PRBadge: {
+            checks: string | null;
+            is_draft: boolean;
+            mergeable: string | null;
+            /** Format: int64 */
+            number: number;
+            state: string | null;
+            url: string;
+            watching: boolean;
+        };
         PRStatus: {
             mergeable: boolean;
             /** Format: int64 */
@@ -1695,6 +1705,7 @@ export interface components {
             number: number;
             parent_display_id: string | null;
             parent_id: string | null;
+            pr_badges?: components["schemas"]["PRBadge"][] | null;
             prefix: string;
             priority: string | null;
             project_id: string;
@@ -1735,6 +1746,7 @@ export interface components {
             parent: components["schemas"]["Task"];
             parent_display_id: string | null;
             parent_id: string | null;
+            pr_badges?: components["schemas"]["PRBadge"][] | null;
             prefix: string;
             priority: string | null;
             project_id: string;
@@ -1769,6 +1781,7 @@ export interface components {
             number: number;
             parent_display_id: string | null;
             parent_id: string | null;
+            pr_badges?: components["schemas"]["PRBadge"][] | null;
             prefix: string;
             priority: string | null;
             project_id: string;

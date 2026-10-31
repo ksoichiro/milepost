@@ -256,14 +256,31 @@ func (s *Store) ListTasks(ctx context.Context, opts model.ListOptions) (*model.P
 			}
 			page.Items = append(page.Items, *t)
 		}
-		return rows.Err()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		if len(page.Items) > limit {
+			page.Items = page.Items[:limit]
+			page.NextCursor = encodeCursor(offset + limit)
+		}
+		ids := make([]string, len(page.Items))
+		for i, t := range page.Items {
+			ids[i] = t.ID
+		}
+		badges, err := loadPRBadges(tx, ids)
+		if err != nil {
+			return fmt.Errorf("load pull request badges: %w", err)
+		}
+		for i := range page.Items {
+			page.Items[i].PRBadges = badges[page.Items[i].ID]
+			if page.Items[i].PRBadges == nil {
+				page.Items[i].PRBadges = []model.PRBadge{}
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err
-	}
-	if len(page.Items) > limit {
-		page.Items = page.Items[:limit]
-		page.NextCursor = encodeCursor(offset + limit)
 	}
 	return page, nil
 }

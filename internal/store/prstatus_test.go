@@ -154,3 +154,51 @@ func TestListWatchedPullRequests(t *testing.T) {
 		t.Errorf("GetPullRequest missing: %v", err)
 	}
 }
+
+func TestListTasksPRBadges(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	for _, title := range []string{"a", "b", "c"} {
+		mustTask(t, s, "MOD", model.CreateTaskInput{Title: title})
+	}
+	id := mustDisplayID(t, "MOD-1")
+	if _, err := s.LinkPullRequest(t.Context(), "me", id, model.LinkPullRequestInput{URL: prURL}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.LinkPullRequest(t.Context(), "me", id, model.LinkPullRequestInput{URL: "https://github.com/o/r/pull/34"}); err != nil {
+		t.Fatal(err)
+	}
+	d, err := s.GetTask(t.Context(), id)
+	if err != nil || len(d.PullRequests) != 2 {
+		t.Fatalf("GetTask: %v, %+v", err, d)
+	}
+	c := model.PRCheck{State: "OPEN", Checks: "failing", Mergeable: "MERGEABLE"}
+	if err := s.RecordPullRequestCheck(t.Context(), d.PullRequests[0].ID, c, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+
+	page, err := s.ListTasks(t.Context(), model.ListOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID := map[string]model.Task{}
+	for _, task := range page.Items {
+		byID[task.DisplayID] = task
+	}
+	b := byID["MOD-1"].PRBadges
+	if len(b) != 2 || b[0].Number != 33 || b[1].Number != 34 {
+		t.Fatalf("MOD-1 badges = %+v", b)
+	}
+	if b[0].URL != prURL || b[0].State == nil || *b[0].State != "OPEN" || b[0].Checks == nil || *b[0].Checks != "failing" ||
+		b[0].Mergeable == nil || *b[0].Mergeable != "MERGEABLE" || !b[0].Watching {
+		t.Errorf("first badge = %+v", b[0])
+	}
+	if b[1].State != nil || b[1].Checks != nil || !b[1].Watching {
+		t.Errorf("unchecked badge = %+v", b[1])
+	}
+	for _, d := range []string{"MOD-2", "MOD-3"} {
+		if got := byID[d].PRBadges; got == nil || len(got) != 0 {
+			t.Errorf("%s badges = %#v, want non-nil empty", d, got)
+		}
+	}
+}

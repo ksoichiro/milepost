@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"time"
 
 	"github.com/ksoichiro/fuda/internal/model"
@@ -110,4 +111,44 @@ func (s *Store) StopPullRequestWatch(ctx context.Context, prID string) error {
 		_, err := tx.Exec(`UPDATE pull_requests SET watch_until = NULL WHERE id = ?`, prID)
 		return err
 	})
+}
+
+// loadPRBadges returns the pull requests of the given tasks by task ID,
+// oldest first, in one query so a list page costs one round trip.
+func loadPRBadges(tx *sql.Tx, taskIDs []string) (map[string][]model.PRBadge, error) {
+	out := map[string][]model.PRBadge{}
+	if len(taskIDs) == 0 {
+		return out, nil
+	}
+	args := make([]any, len(taskIDs))
+	for i, id := range taskIDs {
+		args[i] = id
+	}
+	now := time.Now()
+	rows, err := tx.Query(`SELECT task_id, number, url, state, is_draft, checks, mergeable, watch_until
+		FROM pull_requests WHERE task_id IN (`+strings.TrimSuffix(strings.Repeat("?,", len(taskIDs)), ",")+`)
+		ORDER BY created_at, id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var taskID string
+		var b model.PRBadge
+		var draft sql.NullInt64
+		var watchUntil sql.NullString
+		if err := rows.Scan(&taskID, &b.Number, &b.URL, &b.State, &draft, &b.Checks, &b.Mergeable, &watchUntil); err != nil {
+			return nil, err
+		}
+		b.IsDraft = draft.Int64 != 0
+		if watchUntil.Valid {
+			t, err := parseTime(watchUntil.String)
+			if err != nil {
+				return nil, err
+			}
+			b.Watching = t.After(now)
+		}
+		out[taskID] = append(out[taskID], b)
+	}
+	return out, rows.Err()
 }

@@ -181,6 +181,20 @@ type Task struct {
 	// AgentState is computed from the newest session that is not finished:
 	// working, needs_you, your_turn or failed. Null when there is none.
 	AgentState *string `json:"agent_state" required:"false"`
+	// PRBadges are the task's pull requests, oldest first, filled on list
+	// responses only. Omitted from JSON when empty.
+	PRBadges []PRBadge `json:"pr_badges,omitempty" required:"false"`
+}
+
+// PRBadge is the part of a pull request's status a list row shows.
+type PRBadge struct {
+	Number    int64   `json:"number"`
+	URL       string  `json:"url"`
+	State     *string `json:"state"`
+	IsDraft   bool    `json:"is_draft"`
+	Checks    *string `json:"checks"`
+	Mergeable *string `json:"mergeable"`
+	Watching  bool    `json:"watching"`
 }
 
 // Comment is a note attached to a task.
