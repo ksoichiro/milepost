@@ -28,7 +28,7 @@ export function ServerSection() {
 
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    update.mutate(draft.trim());
+    update.mutate({ refine_model: draft.trim() });
   }
 
   return (

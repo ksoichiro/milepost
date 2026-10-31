@@ -2223,6 +2223,10 @@
             "readOnly": true,
             "type": "string"
           },
+          "pr_watch_minutes": {
+            "format": "int64",
+            "type": "integer"
+          },
           "refine_model": {
             "type": [
               "string",
@@ -2238,7 +2242,8 @@
         },
         "required": [
           "refine_model",
-          "refine_model_default"
+          "refine_model_default",
+          "pr_watch_minutes"
         ],
         "type": "object"
       },
@@ -2986,13 +2991,14 @@
             "readOnly": true,
             "type": "string"
           },
+          "pr_watch_minutes": {
+            "format": "int64",
+            "type": "integer"
+          },
           "refine_model": {
             "type": "string"
           }
         },
-        "required": [
-          "refine_model"
-        ],
         "type": "object"
       },
       "UpdateStatusInput": {

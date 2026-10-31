@@ -605,13 +605,15 @@ export const handlers = [
     HttpResponse.json({
       refine_model: null,
       refine_model_default: null,
+      pr_watch_minutes: 30,
     } satisfies Schemas["Settings"]),
   ),
   http.patch("*/api/v1/settings", async ({ request }) => {
-    const body = (await request.json()) as { refine_model: string };
+    const body = (await request.json()) as { refine_model?: string; pr_watch_minutes?: number };
     return HttpResponse.json({
       refine_model: body.refine_model || null,
       refine_model_default: null,
+      pr_watch_minutes: body.pr_watch_minutes ?? 30,
     } satisfies Schemas["Settings"]);
   }),
   http.get("*/api/v1/paseo/status", () =>

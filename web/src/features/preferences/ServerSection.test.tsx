@@ -20,6 +20,7 @@ function settings(model: string | null, modelDefault: string | null) {
       HttpResponse.json({
         refine_model: model,
         refine_model_default: modelDefault,
+        pr_watch_minutes: 30,
       } satisfies Schemas["Settings"]),
     ),
   );

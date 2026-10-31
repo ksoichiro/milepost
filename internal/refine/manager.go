@@ -263,31 +263,49 @@ func (m *Manager) Settings(ctx context.Context) (*model.Settings, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &model.Settings{RefineModel: nonEmpty(stored), RefineModelDefault: nonEmpty(m.cfg.Model)}, nil
+	watch, err := m.st.PRWatchMinutes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &model.Settings{RefineModel: nonEmpty(stored), RefineModelDefault: nonEmpty(m.cfg.Model), PRWatchMinutes: watch}, nil
 }
 
-// UpdateSettings saves the refine model. A non-empty value is probed first
-// so a typo is refused here instead of failing every later run. The probe
-// skips the concurrency limit: it is a short call the owner is waiting on.
+// UpdateSettings saves the fields that are present. A non-empty refine model
+// is probed first so a typo is refused here instead of failing every later
+// run. The probe skips the concurrency limit: it is a short call the owner is
+// waiting on. Every field is validated before any is written so a refused
+// request changes nothing.
 func (m *Manager) UpdateSettings(ctx context.Context, actor string, in model.UpdateSettingsInput) (*model.Settings, error) {
-	value, err := model.NormalizeRefineModel(in.RefineModel)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %v", store.ErrInvalid, err)
+	if w := in.PRWatchMinutes; w != nil && (*w < 0 || *w > model.MaxPRWatchMinutes) {
+		return nil, fmt.Errorf("%w: pr_watch_minutes must be between 0 and %d", store.ErrInvalid, model.MaxPRWatchMinutes)
 	}
-	if value != "" {
-		if m.cfg.ClaudePath == "" {
-			return nil, m.unavailableError()
+	var value string
+	if in.RefineModel != nil {
+		var err error
+		value, err = model.NormalizeRefineModel(*in.RefineModel)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %v", store.ErrInvalid, err)
 		}
-		if err := m.runner.CheckModel(ctx, value); err != nil {
-			var re *Error
-			if errors.As(err, &re) {
-				return nil, fmt.Errorf("%w: %s", store.ErrInvalid, re.Reason)
+		if value != "" {
+			if m.cfg.ClaudePath == "" {
+				return nil, m.unavailableError()
 			}
+			if err := m.runner.CheckModel(ctx, value); err != nil {
+				var re *Error
+				if errors.As(err, &re) {
+					return nil, fmt.Errorf("%w: %s", store.ErrInvalid, re.Reason)
+				}
+				return nil, err
+			}
+		}
+		if err := m.st.SetRefineModel(ctx, actor, value); err != nil {
 			return nil, err
 		}
 	}
-	if err := m.st.SetRefineModel(ctx, actor, value); err != nil {
-		return nil, err
+	if in.PRWatchMinutes != nil {
+		if err := m.st.SetPRWatchMinutes(ctx, actor, *in.PRWatchMinutes); err != nil {
+			return nil, err
+		}
 	}
 	return m.Settings(ctx)
 }

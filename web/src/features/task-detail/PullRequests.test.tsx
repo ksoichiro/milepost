@@ -28,6 +28,13 @@ function pullRequest(overrides: Partial<Schemas["PullRequest"]> = {}): Schemas["
     actor: "claude-code",
     created_at: "2026-10-24T11:00:00.000000000Z",
     updated_at: "2026-10-24T11:00:00.000000000Z",
+    state: null,
+    is_draft: false,
+    mergeable: null,
+    checks: null,
+    checked_at: null,
+    watching: false,
+    watch_until: null,
     ...overrides,
   };
 }

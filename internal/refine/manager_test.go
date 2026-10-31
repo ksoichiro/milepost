@@ -732,7 +732,7 @@ func TestManagerUpdateSettingsProbes(t *testing.T) {
 	f := newFakeRunner()
 	m := newTestManager(t, s, f, Config{Model: "sonnet"})
 
-	got, err := m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{RefineModel: " opus "})
+	got, err := m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{RefineModel: new(" opus ")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -757,7 +757,7 @@ func TestManagerUpdateSettingsProbeFails(t *testing.T) {
 	}
 	f.checkErr = &Error{Kind: model.RefineErrorAPI, Reason: "R"}
 
-	_, err := m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{RefineModel: "opus"})
+	_, err := m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{RefineModel: new("opus")})
 	if !errors.Is(err, store.ErrInvalid) || !strings.Contains(err.Error(), "R") {
 		t.Fatalf("err = %v", err)
 	}
@@ -770,7 +770,7 @@ func TestManagerUpdateSettingsInvalid(t *testing.T) {
 	s := newStore(t)
 	f := newFakeRunner()
 	m := newTestManager(t, s, f, Config{})
-	_, err := m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{RefineModel: "-x"})
+	_, err := m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{RefineModel: new("-x")})
 	if !errors.Is(err, store.ErrInvalid) {
 		t.Fatalf("err = %v", err)
 	}
@@ -788,10 +788,10 @@ func TestManagerUpdateSettingsUnavailable(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{RefineModel: "opus"}); !errors.Is(err, ErrUnavailable) {
+	if _, err := m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{RefineModel: new("opus")}); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("err = %v, want ErrUnavailable", err)
 	}
-	got, err := m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{RefineModel: ""})
+	got, err := m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{RefineModel: new("")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -869,5 +869,61 @@ func TestManagerDropsObjectionWithoutRepo(t *testing.T) {
 	}
 	if want := "Refine proposal\n\n**Title:** t\n\nb"; cm == nil || cm.Body != want {
 		t.Errorf("comment = %+v, want body %q", cm, want)
+	}
+}
+
+func TestUpdateSettingsWatchOnly(t *testing.T) {
+	s := newStore(t)
+	f := newFakeRunner()
+	m := newTestManager(t, s, f, Config{})
+	if err := s.SetRefineModel(t.Context(), "owner", "sonnet"); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{PRWatchMinutes: new(10)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.RefineModel == nil || *got.RefineModel != "sonnet" || got.PRWatchMinutes != 10 {
+		t.Errorf("settings = %+v", got)
+	}
+	if c := f.checkedModels(); len(c) != 0 {
+		t.Errorf("probed %q", c)
+	}
+}
+
+func TestUpdateSettingsRefineOnlyKeepsWatch(t *testing.T) {
+	s := newStore(t)
+	m := newTestManager(t, s, newFakeRunner(), Config{})
+	if err := s.SetPRWatchMinutes(t.Context(), "owner", 10); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetRefineModel(t.Context(), "owner", "sonnet"); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{RefineModel: new("")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.RefineModel != nil || got.PRWatchMinutes != 10 {
+		t.Errorf("settings = %+v", got)
+	}
+}
+
+func TestUpdateSettingsWatchOutOfRange(t *testing.T) {
+	s := newStore(t)
+	m := newTestManager(t, s, newFakeRunner(), Config{})
+	_, err := m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{PRWatchMinutes: new(241)})
+	if !errors.Is(err, store.ErrInvalid) {
+		t.Fatalf("err = %v, want ErrInvalid", err)
+	}
+}
+
+func TestSettingsDefaultWatch(t *testing.T) {
+	m := newTestManager(t, newStore(t), newFakeRunner(), Config{})
+	got, err := m.Settings(t.Context())
+	if err != nil || got.PRWatchMinutes != 30 {
+		t.Errorf("settings = %+v, %v; want watch 30", got, err)
 	}
 }

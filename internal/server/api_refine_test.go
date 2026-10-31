@@ -296,7 +296,7 @@ func TestRefineEndpointsWithoutManagerAre503(t *testing.T) {
 	_, dismissErr := c.DismissRefinement(ctx, task.DisplayID, "x")
 	_, statusErr := c.RefineStatus(ctx)
 	_, getSettingsErr := c.Settings(ctx)
-	_, updateSettingsErr := c.UpdateSettings(ctx, model.UpdateSettingsInput{RefineModel: "opus"})
+	_, updateSettingsErr := c.UpdateSettings(ctx, model.UpdateSettingsInput{RefineModel: new("opus")})
 	for name, err := range map[string]error{"start": startErr, "apply": applyErr, "dismiss": dismissErr, "status": statusErr,
 		"get settings": getSettingsErr, "update settings": updateSettingsErr} {
 		if got := apiStatus(t, err); got != http.StatusServiceUnavailable {

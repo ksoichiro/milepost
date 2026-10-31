@@ -1637,6 +1637,8 @@ export interface components {
              * @example https://example.com/schemas/Settings.json
              */
             readonly $schema?: string;
+            /** Format: int64 */
+            pr_watch_minutes: number;
             refine_model: string | null;
             refine_model_default: string | null;
         };
@@ -1842,7 +1844,9 @@ export interface components {
              * @example https://example.com/schemas/UpdateSettingsInput.json
              */
             readonly $schema?: string;
-            refine_model: string;
+            /** Format: int64 */
+            pr_watch_minutes?: number;
+            refine_model?: string;
         };
         UpdateStatusInput: {
             /**
