@@ -214,6 +214,7 @@ beyond the subscription.
 ```toml
 [agent]
 idle_timeout = "12h"
+log_retention = "168h"
 worktree_dir = "~/.fuda/worktrees"
 
 [github]

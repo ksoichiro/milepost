@@ -82,6 +82,67 @@
         ],
         "type": "object"
       },
+      "AgentAttention": {
+        "additionalProperties": false,
+        "properties": {
+          "badge": {
+            "description": "The task list's agent_state: working, needs_you, your_turn or failed",
+            "type": "string"
+          },
+          "display_id": {
+            "type": "string"
+          },
+          "project_prefix": {
+            "type": "string"
+          },
+          "question": {
+            "description": "Whether a needs_you session waits on an AskUserQuestion rather than a permission",
+            "type": "boolean"
+          },
+          "session_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id",
+          "display_id",
+          "project_prefix",
+          "title",
+          "badge",
+          "question"
+        ],
+        "type": "object"
+      },
+      "AgentAttentionOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AgentAttentionOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AgentAttention"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "AgentChangesOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -3243,6 +3304,37 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/agent-sessions/attention": {
+      "get": {
+        "operationId": "list-agent-attention",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentAttentionOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List each task's newest session that is not finished",
+        "tags": [
+          "agent-sessions"
+        ]
+      }
+    },
     "/api/v1/agent-sessions/status": {
       "get": {
         "operationId": "get-agent-status",

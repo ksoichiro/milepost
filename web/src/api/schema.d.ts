@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/api/v1/agent-sessions/attention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List each task's newest session that is not finished */
+        get: operations["list-agent-attention"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agent-sessions/status": {
         parameters: {
             query?: never;
@@ -901,6 +918,25 @@ export interface components {
             request_id: string;
             /** @description For allow: the tool input to use, with the answers of a question */
             updated_input?: unknown;
+        };
+        AgentAttention: {
+            /** @description The task list's agent_state: working, needs_you, your_turn or failed */
+            badge: string;
+            display_id: string;
+            project_prefix: string;
+            /** @description Whether a needs_you session waits on an AskUserQuestion rather than a permission */
+            question: boolean;
+            session_id: string;
+            title: string;
+        };
+        AgentAttentionOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AgentAttentionOutputBody.json
+             */
+            readonly $schema?: string;
+            items: components["schemas"]["AgentAttention"][] | null;
         };
         AgentChangesOutputBody: {
             /**
@@ -1948,6 +1984,35 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    "list-agent-attention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentAttentionOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "get-agent-status": {
         parameters: {
             query?: never;

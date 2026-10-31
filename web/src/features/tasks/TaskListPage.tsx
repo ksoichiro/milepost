@@ -1,10 +1,9 @@
 import { useNavigate } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { ApiError } from "../../api/client";
 import { useCreateTask, useMoveTask, useUpdateTask } from "../../api/mutations";
-import { queryTouchesFinished, taskQueryOptions, useLookups, useTasks } from "../../api/queries";
+import { queryTouchesFinished, useLookups, useRefineStatus, useTasks } from "../../api/queries";
 import type { CreateTaskInput, Task, UpdateTaskInput } from "../../api/types";
 import { Skeleton } from "../../components/Skeleton";
 import { copyText } from "../../lib/clipboard";
@@ -67,6 +66,13 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
   const listScroll = useRef<number | null>(null);
   const tasksQuery = useTasks(prefix, q, done);
   const lookups = useLookups(prefix);
+  // The status query already polls while a run is in flight, so rows follow a
+  // run without the task list itself being refetched.
+  const running = useRefineStatus().data?.running;
+  const refining = useMemo(
+    () => new Map((running ?? []).map((run) => [run.display_id.toUpperCase(), run.queued])),
+    [running],
+  );
 
   // A changed filter or toggle is a new query with nothing cached yet. The
   // last list of this project stays on screen meanwhile (and while a rejected
@@ -76,15 +82,6 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
     setShown({ prefix, tasks: tasksQuery.data });
   }
   const tasks = tasksQuery.data ?? (shown?.prefix === prefix ? shown.tasks : undefined);
-
-  // The list rows only know the badge state, which drops finished sessions, so
-  // the open task's detail (shared with the detail pane) says whether it has
-  // any session and the pane should be wide.
-  const openedDetail = useQuery({
-    ...taskQueryOptions(openId ?? ""),
-    enabled: openId !== undefined,
-  }).data;
-  const hasSessions = (openedDetail?.agent_sessions ?? []).length > 0;
 
   const opened = openId?.toUpperCase();
   const openedTask = tasks?.find((task) => task.display_id.toUpperCase() === opened);
@@ -401,6 +398,7 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
         tasks={tasks}
         groups={groups}
         selectedId={selectedId}
+        refining={refining}
         editing={editing}
         lookups={popoverLookups}
         onSelect={onSelect}
@@ -424,11 +422,7 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
   }
 
   return (
-    <div
-      className={styles.page}
-      data-detail={detail !== undefined || undefined}
-      data-agent={(detail !== undefined && hasSessions) || undefined}
-    >
+    <div className={styles.page} data-detail={detail !== undefined || undefined}>
       {!detailReplacesList && (
         <section className={styles.listPane} aria-label="Task list">
           <h1 className={styles.visuallyHidden}>Tasks</h1>

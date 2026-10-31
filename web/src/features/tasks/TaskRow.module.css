@@ -66,6 +66,27 @@
   border-radius: 50%;
 }
 
+/* Ready to start: the play triangle tells it from backlog without relying on
+   color alone. It is cut out in the page background so it reads in both
+   themes. */
+.dot[data-category="todo"] {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.dot[data-category="todo"]::after {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 4px;
+  height: 5px;
+  background: var(--bg);
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+  content: "";
+  /* Nudged right of center so the triangle looks optically centered. */
+  transform: translate(-40%, -50%);
+}
+
 .dot[data-category="in_progress"] {
   border-color: var(--warn);
   background: var(--warn);
@@ -123,6 +144,30 @@
   flex: none;
   align-items: center;
   color: var(--accent);
+}
+
+/* Same box as the pending marker, so a row never changes size. The pulse
+   fades and shrinks the sparkle without moving its neighbours. */
+.refinePending[data-refine="running"] svg {
+  animation: refine-pulse 1.4s ease-in-out infinite;
+}
+
+.refinePending[data-refine="waiting"] {
+  color: var(--fg-muted);
+}
+
+/* A still sparkle still reads as "refining" next to the title. */
+@media (prefers-reduced-motion: reduce) {
+  .refinePending[data-refine="running"] svg {
+    animation: none;
+  }
+}
+
+@keyframes refine-pulse {
+  50% {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
 }
 
 .agentBadge {

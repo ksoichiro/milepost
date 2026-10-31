@@ -78,7 +78,9 @@ Feasibility was checked with throwaway spikes on 2026-10-30 and
 - A file viewer: open files named in the conversation (a design document
   to review, for example) inside fuda.
 - A list of sessions across projects.
-- Notifications when an agent needs the owner (Web Push for the PWA).
+- Notifications when an agent needs the owner. Done for open tabs in
+  `2026-10-31-fuda-agent-notifications-design.md`; Web Push for the PWA
+  is still to come.
 - A terminal in fuda.
 - "Always allow" answers that write permission rules.
 - Sessions in the JSON export.
@@ -275,6 +277,17 @@ session are marked void and can no longer be answered. The next message
 resumes the conversation as usual. Hosts are not restarted on their own,
 so agents survive a fuda restart but not a reboot.
 
+The spool and the log do not grow without bound. A host that starts
+and finds lines the server already has (seq up to the server's
+`last_seq`) writes the rest to `<session id>.jsonl.tmp` and renames it
+over the spool, so a host killed midway leaves the old spool intact.
+The server removes the spool and the log of a session that has been
+`finished` for longer than `log_retention` (default 7 days), and those
+of a session it no longer knows (its task was deleted) once they are as
+old. It checks once at start and every hour, and skips a session whose
+host it is resuming. A finished session that is resumed later starts a
+new spool and numbers its events from the server's `last_seq`.
+
 ### 4.4 Claude invocation
 
 ```
@@ -431,11 +444,12 @@ only). In words:
   key is free today) and the shortcut overlay lists it. The chosen tab
   is kept per task while the page is open, and the URL carries it
   (`?tab=agent`) so a reload and a shared link keep it.
-- Width on desktop: when the task has sessions, the detail pane takes
-  half of the window (at least 560px) on both tabs, so switching tabs
-  does not move the layout (owner's feedback after the first real use,
-  2026-10-31). A task without sessions keeps the 480px pane. On the
-  phone layout the detail is full screen as today.
+- Width on desktop: the detail pane takes half of the window (at least
+  560px) for every task, with or without sessions and on both tabs, so
+  neither switching tabs nor moving through the list moves the layout
+  (owner's feedback after the first real use, 2026-10-31, and again when
+  the 480px pane for tasks without sessions made the width jump between
+  rows). On the phone layout the detail is full screen as today.
 - The Agent tab fills the pane's height: the conversation scrolls on its
   own and the input box stays at the bottom without a gap below it. The
   list pane, the detail pane and the conversation use thin scrollbars.
@@ -618,6 +632,8 @@ out, as for Paseo.
 ### 4.15 Configuration
 
 - `[agent] idle_timeout` (default `12h`, env `FUDA_AGENT_IDLE_TIMEOUT`).
+- `[agent] log_retention` (default `168h`, env
+  `FUDA_AGENT_LOG_RETENTION`, 4.3).
 - `[agent] worktree_dir` (default `~/.fuda/worktrees`, env
   `FUDA_AGENT_WORKTREE_DIR`, 4.5).
 - `[github] gh_path` (env `FUDA_GH_PATH`).

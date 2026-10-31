@@ -103,8 +103,14 @@ On wide screens (at and above 1024px) the app is a three-pane layout:
 1. **Left rail** (about 180px): project list with each project's open
    task count, then the current project's sections (Tasks, Milestones,
    Settings), then a search affordance that opens the command palette.
+   The bottom of the rail shows the running server's version (the commit
+   hash for untagged builds) in small muted text. The server injects it
+   into `index.html` as a `fuda-version` meta tag, like the instance
+   label, so it needs no request and matches the server that served the
+   page. It is hidden on the icon rail and absent under `pnpm dev`.
 2. **Main pane**: the current screen (task list, milestones, settings).
-3. **Detail pane** (about 420px, only on the task list screen): the
+3. **Detail pane** (half of the window, at least 560px, only on the task
+   list screen, see section 4.8 of the agent sessions design): the
    selected task. Hidden when no task is selected; the list takes the
    width.
 
@@ -183,9 +189,11 @@ Drag and drop is specified in [the polish design](2026-10-25-fuda-polish-design.
    shows the character count. This is a heuristic the owner accepted as
    a stand-in for a future LLM readiness label; keep it isolated in one
    function so it can be replaced by a server-provided field later.
-3. Status dot (hollow for `backlog`/`todo`, filled amber for
-   `in_progress`, filled green for `done`, strikethrough gray for
-   `canceled`), with the status name in a tooltip.
+3. Status dot (hollow gray for `backlog`, filled blue with a play
+   triangle for `todo`, filled amber for `in_progress`, filled green for
+   `done`, strikethrough gray for `canceled`), with the status name in a
+   tooltip. `todo` means ready to start, so it differs from `backlog` in
+   shape as well as color.
 4. Title, truncated with an ellipsis.
 5. Parent display ID as a small dim label when the task has a parent.
 6. Type chip, milestone chip (omitted when none).
@@ -440,6 +448,8 @@ Stored in `localStorage`, edited at `/preferences`:
 - Theme: system / light / dark (default system).
 - Refine completion notifications: on / off (default off, refine
   design 4.1).
+- Agent notifications: on / off (default off, agent notifications
+  design 3.4).
 
 These are per browser on purpose; there is no server-side user record.
 

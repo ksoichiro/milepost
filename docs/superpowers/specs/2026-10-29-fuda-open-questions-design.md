@@ -65,7 +65,11 @@ The text inside the brackets is the label. When it contains a colon
 (`:` or `：`), the part after the first colon is the label, so
 `**[TBD: target version]**` and `**[要確認: 対象バージョン]**` show as
 "target version" and "対象バージョン". Without a colon the whole text is
-the label.
+the label. A colon inside a code span does not count.
+
+The label keeps the Markdown source of the marker, so inline code such
+as `` `--ok` `` survives in the list and in the answered line. The list
+shows code spans as code.
 
 Answering replaces exactly that marker (by its position in the body,
 so two markers with the same text stay apart) with

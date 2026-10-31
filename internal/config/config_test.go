@@ -14,7 +14,7 @@ func isolate(t *testing.T) string {
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "cfg"))
 	t.Setenv("XDG_DATA_HOME", "")
-	for _, k := range []string{"FUDA_LISTEN", "FUDA_DATA_DIR", "FUDA_URL", "FUDA_ACTOR", "FUDA_TOKEN", "FUDA_MCP_REMOTE", "FUDA_BASE_PATH", "FUDA_INSTANCE_LABEL", "FUDA_REFINE_CLAUDE_PATH", "FUDA_REFINE_TIMEOUT", "FUDA_REFINE_MAX_CONCURRENT", "FUDA_REFINE_LANGUAGE", "FUDA_REFINE_MODEL", "FUDA_PASEO_PATH", "FUDA_AGENT_IDLE_TIMEOUT", "FUDA_AGENT_WORKTREE_DIR", "FUDA_AGENT_STUB", "FUDA_GH_PATH"} {
+	for _, k := range []string{"FUDA_LISTEN", "FUDA_DATA_DIR", "FUDA_URL", "FUDA_ACTOR", "FUDA_TOKEN", "FUDA_MCP_REMOTE", "FUDA_BASE_PATH", "FUDA_INSTANCE_LABEL", "FUDA_REFINE_CLAUDE_PATH", "FUDA_REFINE_TIMEOUT", "FUDA_REFINE_MAX_CONCURRENT", "FUDA_REFINE_LANGUAGE", "FUDA_REFINE_MODEL", "FUDA_PASEO_PATH", "FUDA_AGENT_IDLE_TIMEOUT", "FUDA_AGENT_LOG_RETENTION", "FUDA_AGENT_WORKTREE_DIR", "FUDA_AGENT_STUB", "FUDA_GH_PATH"} {
 		t.Setenv(k, "")
 	}
 	return home
@@ -356,5 +356,36 @@ func TestAgentWorktreeDirIsAbsolute(t *testing.T) {
 	}
 	if !filepath.IsAbs(c.Agent.WorktreeDir) || !strings.HasSuffix(c.Agent.WorktreeDir, filepath.Join("rel", "wt")) {
 		t.Errorf("WorktreeDir = %q", c.Agent.WorktreeDir)
+	}
+}
+
+func TestAgentLogRetention(t *testing.T) {
+	home := isolate(t)
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if time.Duration(c.Agent.LogRetention) != 7*24*time.Hour {
+		t.Errorf("default LogRetention = %v", time.Duration(c.Agent.LogRetention))
+	}
+	cfgDir := filepath.Join(home, "cfg", "fuda")
+	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cfgDir, "config.toml"), []byte("[agent]\nlog_retention = \"48h\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if c, err = Load(); err != nil || time.Duration(c.Agent.LogRetention) != 48*time.Hour {
+		t.Errorf("file LogRetention = %v, %v", time.Duration(c.Agent.LogRetention), err)
+	}
+	t.Setenv("FUDA_AGENT_LOG_RETENTION", "720h")
+	if c, err = Load(); err != nil || time.Duration(c.Agent.LogRetention) != 720*time.Hour {
+		t.Errorf("env LogRetention = %v, %v", time.Duration(c.Agent.LogRetention), err)
+	}
+	for _, bad := range []string{"later", "0s", "-1h"} {
+		t.Setenv("FUDA_AGENT_LOG_RETENTION", bad)
+		if _, err := Load(); err == nil {
+			t.Errorf("log retention %q accepted", bad)
+		}
 	}
 }

@@ -3,13 +3,14 @@ import { Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { InstanceBadge } from "../../components/InstanceBadge";
 import { OfflineBadge } from "../../components/OfflineBadge";
-import { instanceLabel } from "../../lib/base";
+import { instanceLabel, serverVersion } from "../../lib/base";
 import { ShortcutOverlay } from "../../components/ShortcutOverlay";
 import { ToastHost } from "../../components/Toast";
 import { TokenPrompt } from "../../components/TokenPrompt";
 import { usePreferences } from "../../lib/preferences";
 import { applyTheme } from "../../lib/theme";
 import { ShortcutProvider, useShortcuts } from "../../lib/useShortcuts";
+import { useAgentAlerts } from "../agent/agentAlerts";
 import { CommandPalette } from "../palette/CommandPalette";
 import { RefineIndicator } from "../refine/RefineIndicator";
 import { useRefineCompletionAlerts } from "../refine/refineTracking";
@@ -38,6 +39,7 @@ export function AppLayout() {
   const { theme } = usePreferences();
   const { prefix } = useParams({ strict: false });
   useRefineCompletionAlerts();
+  useAgentAlerts();
 
   useEffect(() => {
     applyTheme(theme);
@@ -49,7 +51,7 @@ export function AppLayout() {
       <CommandPalette />
       <div className={styles.shell}>
         <div className={styles.railSlot}>
-          <Rail currentPrefix={prefix} />
+          <Rail currentPrefix={prefix} version={serverVersion} />
         </div>
         <header className={styles.topbar}>
           <ProjectMenu currentPrefix={prefix} />

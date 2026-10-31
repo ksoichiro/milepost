@@ -113,6 +113,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	go agentMgr.RunSweeper(sigCtx, 30*time.Second)
 	watcher := prwatch.New(sigCtx, st, gh, time.Now)
 	go watcher.Run(prwatch.Interval)
+	go agentMgr.RunFileCleaner(sigCtx, time.Hour)
 	opts := server.Options{
 		Version:        Version,
 		Token:          cfg.Token,
@@ -139,7 +140,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.ListenAndServe() }()
-	slog.Info("fuda server started", "listen", cfg.Listen, "data_dir", cfg.DataDir, "base_path", cfg.BasePath)
+	slog.Info("fuda server started", "version", Version, "listen", cfg.Listen, "data_dir", cfg.DataDir, "base_path", cfg.BasePath)
 
 	select {
 	case err := <-errCh:

@@ -432,3 +432,22 @@ func TestFinishChecksMergedPullRequests(t *testing.T) {
 		t.Errorf("checked = %v, want [%s]", got, pr)
 	}
 }
+
+func TestAgentAttentionList(t *testing.T) {
+	e := newAgentAPI(t, func(o *server.Options) { o.Token = "" })
+	status, out := e.do(t, http.MethodGet, "/api/v1/agent-sessions/attention", "", nil)
+	if items, ok := out["items"].([]any); status != http.StatusOK || !ok || len(items) != 0 {
+		t.Fatalf("empty attention = %d %v", status, out)
+	}
+	a := e.liveSession(t)
+	status, out = e.do(t, http.MethodGet, "/api/v1/agent-sessions/attention", "", nil)
+	items, _ := out["items"].([]any)
+	if status != http.StatusOK || len(items) != 1 {
+		t.Fatalf("attention = %d %v", status, out)
+	}
+	got := items[0].(map[string]any)
+	if got["session_id"] != a.ID || got["display_id"] != "MOD-1" || got["project_prefix"] != "MOD" ||
+		got["badge"] != "working" || got["question"] != false {
+		t.Errorf("item = %v", got)
+	}
+}

@@ -124,7 +124,7 @@ function CardRow({
   return (
     <div className={styles.card} data-state={item.answer === undefined ? "void" : "answered"}>
       <span className={styles.toolName}>{item.toolName}</span>
-      <span className={styles.cardState}>{label}</span>
+      <span>{label}</span>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { answerBlank, findBlanks, type Blank } from "../refine/blanks";
+import { answerBlank, findBlanks, labelParts, type Blank } from "../refine/blanks";
 import styles from "./OpenQuestions.module.css";
 
 type Props = {
@@ -11,6 +11,8 @@ function Row({ blank, onAnswer }: { blank: Blank; onAnswer(answer: string): void
   const id = useId();
   const [answer, setAnswer] = useState("");
   const ready = answer.trim() !== "";
+  const parts = labelParts(blank.label);
+  const plain = parts.map((part) => part.text).join("");
   const submit = () => {
     if (ready) onAnswer(answer);
   };
@@ -18,11 +20,19 @@ function Row({ blank, onAnswer }: { blank: Blank; onAnswer(answer: string): void
   return (
     <li className={styles.row}>
       <span id={id} className={styles.label}>
-        {blank.label}
+        {parts.map((part, index) =>
+          part.code ? (
+            <code key={index} className={styles.code}>
+              {part.text}
+            </code>
+          ) : (
+            part.text
+          ),
+        )}
       </span>
       <input
         className={styles.input}
-        aria-label={`Answer ${blank.label}`}
+        aria-label={`Answer ${plain}`}
         value={answer}
         onChange={(event) => setAnswer(event.target.value)}
         onKeyDown={(event) => {

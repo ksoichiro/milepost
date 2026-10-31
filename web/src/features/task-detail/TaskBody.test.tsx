@@ -122,6 +122,20 @@ test("openQuestionsListTheBlanks", () => {
   expect(screen.getByRole("textbox", { name: "Answer 対象" })).toBeInTheDocument();
 });
 
+test("openQuestionsShowInlineCodeAsCode", () => {
+  render(<TaskBody task={detail("**[TBD: use `--ok` or not]**")} onSave={vi.fn()} />);
+
+  const box = screen.getByRole("region", { name: "Open questions (1)" });
+  expect(box).toHaveTextContent("use --ok or not");
+  expect(screen.getByText("--ok").tagName).toBe("CODE");
+  const input = screen.getByRole("textbox", { name: "Answer use --ok or not" });
+
+  fireEvent.change(input, { target: { value: "yes" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+
+  expect(textarea()).toHaveValue("**use `--ok` or not:** yes");
+});
+
 test("answeringReplacesTheMarkerAndAutosaves", async () => {
   const onSave = vi.fn().mockResolvedValue(undefined);
   render(<TaskBody task={detail("V: **[TBD: version]**\nB: **[TBD: biome]**")} onSave={onSave} />);
