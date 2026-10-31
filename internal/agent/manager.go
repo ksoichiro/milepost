@@ -71,6 +71,11 @@ type ManagerConfig struct {
 	Kill      func(pid int, sig syscall.Signal)
 	StopGrace time.Duration
 	StartWait time.Duration
+	// Alive reports whether a process exists; nil means signal 0. Tests set it.
+	Alive func(pid int) bool
+	// StartedAt is when the server started; zero means now. Hosts get
+	// hostStaleAfter from it before they count as gone.
+	StartedAt time.Time
 	// LogDir holds the hosts' logs, <session>.log; a start failure quotes the
 	// tail of the log.
 	LogDir string
@@ -87,7 +92,11 @@ type Manager struct {
 	subs     map[string]map[chan struct{}]struct{}
 	// procs are the hosts this server started, by session. A host started
 	// before a restart is not here; the sweep then relies on host_seen_at.
-	procs map[string]HostProcess
+	procs   map[string]HostProcess
+	started time.Time
+	// resuming holds a channel per session whose host is being resumed; it is
+	// closed when that is done.
+	resuming map[string]chan struct{}
 	// answering holds "<session>/<request>" of answers that are in flight or
 	// were delivered, so two quick answers cannot both reach claude before the
 	// host's owner event is stored.
@@ -103,6 +112,15 @@ func NewManager(st *store.Store, cfg ManagerConfig) *Manager {
 	if cfg.Kill == nil {
 		cfg.Kill = func(pid int, sig syscall.Signal) { _ = syscall.Kill(pid, sig) }
 	}
+	if cfg.Alive == nil {
+		cfg.Alive = func(pid int) bool {
+			err := syscall.Kill(pid, 0)
+			return err == nil || errors.Is(err, syscall.EPERM)
+		}
+	}
+	if cfg.StartedAt.IsZero() {
+		cfg.StartedAt = time.Now()
+	}
 	if cfg.StopGrace <= 0 {
 		cfg.StopGrace = DefaultStopGrace
 	}
@@ -110,7 +128,7 @@ func NewManager(st *store.Store, cfg ManagerConfig) *Manager {
 		cfg.StartWait = DefaultStartWait
 	}
 	return &Manager{st: st, queue: q, cfg: cfg, starting: map[string]struct{}{}, subs: map[string]map[chan struct{}]struct{}{},
-		procs: map[string]HostProcess{}, answering: map[string]struct{}{}}
+		started: cfg.StartedAt, resuming: map[string]chan struct{}{}, procs: map[string]HostProcess{}, answering: map[string]struct{}{}}
 }
 
 // Subscribe returns a channel that gets a signal after events were stored for
@@ -470,7 +488,7 @@ const hostStaleAfter = 60 * time.Second
 // hostGone reports whether the session has no host: it ended, or nothing was
 // heard from it for hostStaleAfter. A session that never heard from its host
 // is measured from its creation (or the last resume, which sets host_seen_at).
-func hostGone(a *model.AgentSession, now time.Time) bool {
+func (m *Manager) hostGone(a *model.AgentSession, now time.Time) bool {
 	switch a.State {
 	case model.AgentStopped, model.AgentFailed, model.AgentFinished:
 		return true
@@ -478,6 +496,11 @@ func hostGone(a *model.AgentSession, now time.Time) bool {
 	seen := a.CreatedAt
 	if a.HostSeenAt != nil {
 		seen = *a.HostSeenAt
+	}
+	// A host cannot poll a server that was down, so for the first
+	// hostStaleAfter after a start every host counts as seen at the start.
+	if seen.Before(m.started) {
+		seen = m.started
 	}
 	return now.Sub(seen) > hostStaleAfter
 }
@@ -493,7 +516,7 @@ func (m *Manager) Send(ctx context.Context, sessionID, text string) error {
 	if err != nil {
 		return err
 	}
-	if hostGone(a, time.Now()) && !m.hostAlive(sessionID) {
+	if m.hostGone(a, time.Now()) && !m.hostAlive(sessionID) {
 		if err := m.resume(ctx, a); err != nil {
 			return err
 		}
@@ -507,20 +530,44 @@ func (m *Manager) resume(ctx context.Context, a *model.AgentSession) error {
 	if m.cfg.Spawn == nil {
 		return errors.New("agent sessions have no host spawner")
 	}
-	unlock, ok := m.lockStart("resume:" + a.ID)
-	if !ok {
-		return fmt.Errorf("%w: the agent session is already being resumed", store.ErrConflict)
+	// A second message waits for the resume in flight and then goes to its host.
+	for {
+		m.mu.Lock()
+		ch, busy := m.resuming[a.ID]
+		if !busy {
+			ch = make(chan struct{})
+			m.resuming[a.ID] = ch
+		}
+		m.mu.Unlock()
+		if !busy {
+			defer func() {
+				m.mu.Lock()
+				delete(m.resuming, a.ID)
+				m.mu.Unlock()
+				close(ch)
+			}()
+			break
+		}
+		select {
+		case <-ch:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
 	}
-	defer unlock()
 	// Whatever happens next must not be cut off by the client leaving.
 	bg := context.WithoutCancel(ctx)
 	// Another request may have resumed it while this one waited for the lock.
 	if cur, err := m.st.GetAgentSession(bg, a.ID); err != nil {
 		return err
-	} else if !hostGone(cur, time.Now()) || m.hostAlive(a.ID) {
+	} else if !m.hostGone(cur, time.Now()) || m.hostAlive(a.ID) {
 		return nil
 	} else {
 		a = cur
+	}
+	// A host from before a server restart may be up and merely quiet: it takes
+	// the message when it polls again, and a second host would fight it.
+	if a.State != model.AgentFinished && a.HostPID > 0 && m.oldHostAlive(a) {
+		return nil
 	}
 
 	upd := model.AgentSessionUpdate{}
@@ -585,7 +632,7 @@ func (m *Manager) Answer(ctx context.Context, sessionID, requestID string, a str
 	if err != nil {
 		return err
 	}
-	if hostGone(sess, time.Now()) && !m.hostAlive(sessionID) {
+	if m.hostGone(sess, time.Now()) && !m.hostAlive(sessionID) {
 		return fmt.Errorf("%w: the request can no longer be answered", store.ErrConflict)
 	}
 	key := sessionID + "/" + requestID
@@ -624,7 +671,7 @@ func (m *Manager) Interrupt(ctx context.Context, sessionID string) error {
 	if err != nil {
 		return err
 	}
-	if hostGone(sess, time.Now()) && !m.hostAlive(sessionID) {
+	if m.hostGone(sess, time.Now()) && !m.hostAlive(sessionID) {
 		return ErrNotReachable
 	}
 	return m.queue.Push(sessionID, Command{Kind: "interrupt", Line: stream.Interrupt(newClaudeSessionID())})(ctx)
@@ -647,7 +694,7 @@ func (m *Manager) Sweep(ctx context.Context) error {
 	now := time.Now()
 	for i := range live {
 		a := &live[i]
-		if !hostGone(a, now) || m.hostAlive(a.ID) {
+		if !m.hostGone(a, now) || m.hostAlive(a.ID) {
 			continue
 		}
 		upd := model.AgentSessionUpdate{}
@@ -680,4 +727,20 @@ func (m *Manager) RunSweeper(ctx context.Context, every time.Duration) {
 			}
 		}
 	}
+}
+
+// oldHostAlive reports whether the session's recorded host process still
+// runs. A host this server saw exit is not alive, whatever its pid maps to now.
+func (m *Manager) oldHostAlive(a *model.AgentSession) bool {
+	m.mu.Lock()
+	p, known := m.procs[a.ID]
+	m.mu.Unlock()
+	if known && p.Done != nil {
+		select {
+		case <-p.Done:
+			return false
+		default:
+		}
+	}
+	return m.cfg.Alive(a.HostPID)
 }

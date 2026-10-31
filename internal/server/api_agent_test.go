@@ -5,6 +5,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -19,8 +21,9 @@ import (
 )
 
 type agentAPIEnv struct {
-	st  *store.Store
-	url string
+	st      *store.Store
+	url     string
+	handler http.Handler
 }
 
 // newAgentAPI starts a server over a store with project MOD (repo path set)
@@ -44,7 +47,8 @@ func newAgentAPIQueue(t *testing.T, mod func(*server.Options), q *agent.Queue) *
 	if mod != nil {
 		mod(&o)
 	}
-	ts := httptest.NewServer(server.New(st, o))
+	h := server.New(st, o)
+	ts := httptest.NewServer(h)
 	t.Cleanup(ts.Close)
 	ctx := t.Context()
 	repo := t.TempDir()
@@ -54,7 +58,7 @@ func newAgentAPIQueue(t *testing.T, mod func(*server.Options), q *agent.Queue) *
 	if _, err := st.CreateTask(ctx, "tester", "MOD", model.CreateTaskInput{Title: "x"}); err != nil {
 		t.Fatal(err)
 	}
-	return &agentAPIEnv{st: st, url: ts.URL}
+	return &agentAPIEnv{st: st, url: ts.URL, handler: h}
 }
 
 func (e *agentAPIEnv) do(t *testing.T, method, path, token string, body any) (int, map[string]any) {
@@ -283,5 +287,32 @@ func TestDeleteTaskStopsHost(t *testing.T) {
 	cmds := q.Poll(t.Context(), a.ID, time.Second)
 	if len(cmds) != 1 || cmds[0].Kind != "stop" {
 		t.Errorf("commands = %+v, want one stop", cmds)
+	}
+}
+
+func TestStreamEndsWithBaseContext(t *testing.T) {
+	e := newAgentAPI(t, nil)
+	a := e.liveSession(t)
+	base, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	// The real server sets BaseContext to the signal context.
+	ts := httptest.NewUnstartedServer(e.handler)
+	ts.Config.BaseContext = func(net.Listener) context.Context { return base }
+	ts.Start()
+	defer ts.Close()
+	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/api/v1/agent-sessions/"+a.ID+"/stream", nil)
+	req.Header.Set("Authorization", "Bearer "+agentToken)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	done := make(chan struct{})
+	go func() { _, _ = io.Copy(io.Discard, resp.Body); close(done) }()
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("the stream outlived the base context")
 	}
 }

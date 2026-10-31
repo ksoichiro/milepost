@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -125,7 +126,10 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 		opts.Static = f
 	}
 	handler := server.New(st, opts)
-	srv := &http.Server{Addr: cfg.Listen, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
+	// BaseContext ends open streams (SSE) when a signal arrives, so Shutdown
+	// does not wait for them until its deadline.
+	srv := &http.Server{Addr: cfg.Listen, Handler: handler, ReadHeaderTimeout: 10 * time.Second,
+		BaseContext: func(net.Listener) context.Context { return sigCtx }}
 
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.ListenAndServe() }()

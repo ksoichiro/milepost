@@ -544,7 +544,8 @@ func TestInterruptEndsTurn(t *testing.T) {
 }
 
 func TestSweepMarksVanishedHosts(t *testing.T) {
-	e := newStartEnv(t, time.Second, nil, nil)
+	// The manager started long ago, so the restart grace is over.
+	e := newStartEnv(t, time.Second, func(c *agent.ManagerConfig) { c.StartedAt = time.Now().Add(-time.Hour) }, nil)
 	ctx := t.Context()
 	if _, err := e.st.CreateTask(ctx, "tester", "MOD", model.CreateTaskInput{Title: "y"}); err != nil {
 		t.Fatal(err)
@@ -586,4 +587,83 @@ func TestSweepMarksVanishedHosts(t *testing.T) {
 
 func newUUID(seed string) string {
 	return "00000000-0000-4000-8000-" + fmt.Sprintf("%012s", strings.ReplaceAll(seed, "MOD-", ""))
+}
+
+func TestSweepSparesHostsRightAfterRestart(t *testing.T) {
+	e := newStartEnv(t, time.Second, nil, nil)
+	ctx := t.Context()
+	id, _ := model.ParseDisplayID("MOD-1")
+	a, err := e.st.CreateAgentSession(ctx, "tester", id, model.NewAgentSession{
+		ClaudeSessionID: newUUID("MOD-1"), WorktreePath: "/tmp/x", Branch: "b", Prompt: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The host last polled before the server went down for several minutes.
+	state, old := model.AgentRunning, time.Now().Add(-10*time.Minute)
+	if err := e.st.UpdateAgentSession(ctx, a.ID, model.AgentSessionUpdate{State: &state, HostSeenAt: &old}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.m.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.state(t, a.ID); got != model.AgentRunning {
+		t.Errorf("state = %s, want running (the host gets time to poll again)", got)
+	}
+}
+
+func TestResumeSkipsSpawnWhileOldHostAlive(t *testing.T) {
+	var spawned atomic.Int32
+	q := agent.NewQueue()
+	e := newStartEnv(t, time.Second, func(c *agent.ManagerConfig) {
+		c.Queue = q
+		c.Alive = func(pid int) bool { return pid == 4242 }
+	}, func(func() string) agent.Spawner {
+		return func(string) (agent.HostProcess, error) { spawned.Add(1); return agent.HostProcess{}, nil }
+	})
+	ctx := t.Context()
+	id, _ := model.ParseDisplayID("MOD-1")
+	a, err := e.st.CreateAgentSession(ctx, "tester", id, model.NewAgentSession{
+		ClaudeSessionID: newUUID("MOD-1"), WorktreePath: e.repo, Branch: "b", Prompt: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, old, pid := model.AgentFailed, time.Now().Add(-10*time.Minute), 4242
+	if err := e.st.UpdateAgentSession(ctx, a.ID, model.AgentSessionUpdate{State: &state, HostSeenAt: &old, HostPID: &pid}); err != nil {
+		t.Fatal(err)
+	}
+	errc := make(chan error, 1)
+	go func() { errc <- e.m.Send(ctx, a.ID, "hi") }()
+	cmds := q.Poll(ctx, a.ID, 5*time.Second)
+	if len(cmds) != 1 || cmds[0].Kind != "message" {
+		t.Fatalf("commands = %+v", cmds)
+	}
+	q.Ack(a.ID, cmds[0].ID)
+	if err := <-errc; err != nil {
+		t.Fatal(err)
+	}
+	if n := spawned.Load(); n != 0 {
+		t.Errorf("spawned %d hosts while the old one is alive", n)
+	}
+}
+
+func TestConcurrentSendsDuringResume(t *testing.T) {
+	var spawned atomic.Int32
+	e := newStartEnv(t, 10*time.Second, nil, func(u func() string) agent.Spawner {
+		inner := hostSpawner(t)(u)
+		return func(sid string) (agent.HostProcess, error) { spawned.Add(1); return inner(sid) }
+	})
+	a := startStopped(t, e)
+	spawned.Store(0)
+	errs := make(chan error, 2)
+	for _, text := range []string{"one", "two"} {
+		go func() { errs <- e.m.Send(t.Context(), a.ID, text) }()
+	}
+	for range 2 {
+		if err := <-errs; err != nil {
+			t.Errorf("Send = %v", err)
+		}
+	}
+	if n := spawned.Load(); n != 1 {
+		t.Errorf("spawned %d hosts, want 1", n)
+	}
 }
