@@ -3,6 +3,7 @@ package refine
 import (
 	"sort"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -118,9 +119,10 @@ func labelOf(line string, start, end int) (Blank, bool) {
 		_, size := utf8.DecodeRuneInString(head[c:])
 		from = start + c + size
 	}
-	label := line[from:end]
-	lead := len(label) - len(strings.TrimLeft(label, " \t\r\n"))
-	label = strings.TrimSpace(label)
+	// One trim function on both sides keeps the offsets on rune boundaries
+	// when the label is padded with Unicode spaces such as U+3000.
+	label := strings.TrimRightFunc(strings.TrimLeftFunc(line[from:end], unicode.IsSpace), unicode.IsSpace)
+	lead := len(line[from:end]) - len(strings.TrimLeftFunc(line[from:end], unicode.IsSpace))
 	if label == "" {
 		return Blank{}, false
 	}

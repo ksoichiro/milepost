@@ -3,6 +3,7 @@ package refine
 import (
 	"reflect"
 	"testing"
+	"unicode/utf8"
 )
 
 func labels(bs []Blank) []string {
@@ -84,6 +85,21 @@ func TestReplaceLabelsDropsUnsafe(t *testing.T) {
 	}
 	got := ReplaceLabels(body, bs, map[int]string{1: "`config.toml` の値"})
 	if got != "**[要確認: `config.toml` の値]** and **[要確認: b]**" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestFindBlanksUnicodeSpace(t *testing.T) {
+	body := "**[要確認：\u3000保存先\u3000]**"
+	bs := FindBlanks(body)
+	if len(bs) != 1 || bs[0].Label != "保存先" {
+		t.Fatalf("blanks = %+v", bs)
+	}
+	if got := body[bs[0].LabelStart:bs[0].LabelEnd]; got != bs[0].Label {
+		t.Errorf("offsets select %q, want %q", got, bs[0].Label)
+	}
+	got := ReplaceLabels(body, bs, map[int]string{1: "保存先の種類"})
+	if !utf8.ValidString(got) || got != "**[要確認：\u3000保存先の種類\u3000]**" {
 		t.Errorf("got %q", got)
 	}
 }
