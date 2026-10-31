@@ -75,6 +75,11 @@ Pull requests recorded on a task (`link_pull_request`, `fuda pr add`, the
 `pr:` and `branch:` filters, the task detail's "Pull requests" section) are
 built from `docs/superpowers/specs/2026-10-30-fuda-pull-requests-design.md`
 and `docs/superpowers/plans/2026-10-30-fuda-pull-requests.md`.
+The status of those pull requests (open, draft, merged or closed, CI and
+mergeability, watched on GitHub for a while after recording, shown in the task
+list and detail, the watch time set in Preferences) is built from
+`docs/superpowers/specs/2026-10-31-fuda-pr-status-design.md` and
+`docs/superpowers/plans/2026-10-31-fuda-pr-status.md`.
 
 ## Stack
 

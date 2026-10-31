@@ -1,6 +1,6 @@
 # Pull Request Status Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Store the GitHub status of every recorded pull request, keep it fresh for a set time after it is recorded, and show it with the PR number in the task list and the task detail.
 
@@ -58,7 +58,7 @@
   - `func (s *Store) StopPullRequestWatch(ctx context.Context, prID string) error` (missing row → nil)
   - `LinkPullRequest` keeps its signature and also sets `watch_until` from the setting, on insert and on conflict.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 In `prstatus_test.go`:
 - `TestLinkPullRequestStartsWatch`: link with the default setting; `GetTask` shows `WatchUntil` within a minute of now+30m, `Watching == true`, all status fields nil, `CheckedAt == nil`.
@@ -72,21 +72,21 @@ In `prstatus_test.go`:
 In `settings_test.go`:
 - `TestPRWatchMinutes`: unset → 30; set 0 → 0; set 240 → 240; set -1 and 241 → `errors.Is(err, ErrInvalid)`.
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `go test ./internal/store -run 'PRWatch|PullRequestCheck|WatchedPull|LinkPullRequest' -v`
 Expected: FAIL (undefined methods and fields).
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 Migration adds six nullable columns (`state TEXT`, `is_draft INTEGER`, `checks TEXT`, `mergeable TEXT`, `checked_at TEXT`, `watch_until TEXT`) and an index on `watch_until`; Down drops them. `LinkPullRequest` reads the setting inside its transaction. Snapshot export/import code is not changed (status stays out of export).
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `go test ./internal/store -v`
 Expected: PASS, including the existing pull request and export tests.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add internal/store internal/model
@@ -106,28 +106,28 @@ git commit -m "feat(store): store pull request status and watch end"
   - `model.UpdateSettingsInput{ RefineModel *string json:"refine_model,omitempty"; PRWatchMinutes *int json:"pr_watch_minutes,omitempty" }` (both optional)
   - web: `useUpdateSettings()` mutation takes `{ refine_model?: string; pr_watch_minutes?: number }`
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 - `TestUpdateSettingsWatchOnly` (refine manager, with a runner whose `CheckModel` fails the test if called): stored refine model `sonnet`; update `{PRWatchMinutes: 10}`; result has `RefineModel == "sonnet"` and `PRWatchMinutes == 10`.
 - `TestUpdateSettingsRefineOnlyKeepsWatch`: watch set to 10; update `{RefineModel: ""}`; watch still 10, refine model cleared.
 - `TestUpdateSettingsWatchOutOfRange`: `{PRWatchMinutes: 241}` → `ErrInvalid`; via HTTP → 422.
 - `TestSettingsDefaultWatch`: fresh store → `PRWatchMinutes == 30`.
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `go test ./internal/refine ./internal/server -run Settings -v`
 Expected: FAIL.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 `UpdateSettings` handles each non-nil field; the refine probe runs only for a non-nil, non-empty `RefineModel`. Run `make openapi`. Change `ServerSection` to call `update.mutate({ refine_model: draft.trim() })` (no behavior change yet).
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `go test ./internal/refine ./internal/server && pnpm --dir web test -- ServerSection`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add internal web/openapi.json web/src
@@ -146,23 +146,23 @@ git commit -m "feat(server): make the settings update partial and add the PR wat
   - `Task` gains `PRBadges []PRBadge json:"pr_badges,omitempty" required:"false"`; `ListTasks` always fills it (empty slice for no PRs).
   - `func loadPRBadges(tx *sql.Tx, taskIDs []string) (map[string][]model.PRBadge, error)` (one `WHERE task_id IN (...)` query, oldest first)
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `TestListTasksPRBadges`: three tasks, task 1 with two PRs (one with a recorded check `OPEN/failing`), task 2 with none. `ListTasks` gives task 1 two badges in record order with the check values and `Watching == true`, task 2 a non-nil empty slice.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `go test ./internal/store -run PRBadges -v`
 Expected: FAIL.
 
-- [ ] **Step 3: Implement** the loader and call it once per page inside the `ListTasks` read transaction. Run `make openapi`.
+- [x] **Step 3: Implement** the loader and call it once per page inside the `ListTasks` read transaction. Run `make openapi`.
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `go test ./internal/store ./internal/server`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add internal web/openapi.json web/src/api/schema.d.ts
@@ -189,7 +189,7 @@ git commit -m "feat(store): list each task's pull requests with their status"
   - `func (w *Watcher) CheckSoon(prID string)` (background, one check)
   - `func (w *Watcher) Refresh(ctx context.Context, prs []model.PullRequest)` (waits; applies the refresh skip rules)
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 `github_test.go`:
 - `TestCheckParses`: fixtures `pr_failing`→`{OPEN,false,failing,…}`, `pr_pending`→pending, `pr_success`→passing, `pr_empty_rollup`→none, `pr_conflict`→`Mergeable CONFLICTING`, new `pr_draft`→`IsDraft true`; args are `pr view <url> --json number,title,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup`.
@@ -203,21 +203,21 @@ git commit -m "feat(store): list each task's pull requests with their status"
 - `TestRefreshSkips`: PRs watching, `MERGED`, checked 10 s ago, checked 2 min ago, `CLOSED` checked 2 min ago, never checked; only the last three are checked.
 - `TestCheckSoon`: after `CheckSoon`, the status appears (poll the store with a deadline).
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `go test ./internal/agent ./internal/prwatch -v`
 Expected: FAIL.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 `ghView` gains `IsDraft`; one parse feeds both `status(url)` and a new `check()`. `newGitHub` returns `agent.StubGitHub{}` in stub mode. Log check failures with `slog.Warn` including the URL.
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `go test -race ./internal/agent ./internal/prwatch ./internal/cli`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add internal/agent internal/prwatch internal/cli
@@ -237,7 +237,7 @@ git commit -m "feat(prwatch): watch recorded pull requests on GitHub"
   - `func (c *Client) RefreshPullRequests(ctx context.Context, id string) (*model.TaskDetail, error)`
   - `func PRStatusText(p PullRequest, loc *time.Location) string` in `internal/model`: `""` when `CheckedAt == nil`, else e.g. `open, checks failing, mergeable (checked 2026-10-31 21:40)`; draft reads `draft`; merged/closed omit checks and mergeability; `none` omits checks; `UNKNOWN` reads `checking mergeability`; `CONFLICTING` reads `conflicts`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 - `TestPRStatusText`: the cases above with `time.UTC`.
 - `TestLinkPullRequestChecksSoon` (server, watcher with fake checker): POST a PR; the fake receives the normalized URL within a deadline.
@@ -245,19 +245,19 @@ git commit -m "feat(prwatch): watch recorded pull requests on GitHub"
 - `TestGetTaskRunsNoCheck`: GET task and GET list never call the fake checker.
 - MCP and CLI render tests: a checked PR line ends with the status text; an unchecked line is unchanged.
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `go test ./internal/model ./internal/server ./internal/mcp ./internal/cli -run 'PRStatus|PullRequest|Render' -v`
 Expected: FAIL.
 
-- [ ] **Step 3: Implement** and run `make openapi`. The link handler finds the PR's ID in the returned detail by the URL from `store.NormalizePRURL(in.Body.URL)` and calls `CheckSoon` with it. The refresh handler loads the detail, calls `Refresh` with its PRs, then loads the detail again. In `runServer`, create the gh client once and pass it to both the agent manager and the watcher.
+- [x] **Step 3: Implement** and run `make openapi`. The link handler finds the PR's ID in the returned detail by the URL from `store.NormalizePRURL(in.Body.URL)` and calls `CheckSoon` with it. The refresh handler loads the detail, calls `Refresh` with its PRs, then loads the detail again. In `runServer`, create the gh client once and pass it to both the agent manager and the watcher.
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `make test`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add internal web/openapi.json web/src/api/schema.d.ts
@@ -279,27 +279,27 @@ git commit -m "feat(server): check pull requests after recording and on refresh"
   - `checkMark(pr): "✓" | "✗" | "●" | null` (null for merged/closed/none/unchecked)
   - `<PRStatusIcon pr={pr} size={13} />` (lucide icon with `data-state`, `aria-hidden`)
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 - `prStatus.test.ts`: open/failing/mergeable → `Open · ✗ Checks failing · Mergeable` with glyphs and `Open · Checks failing · Mergeable` without; draft/pending/conflicting → `Draft · ● Checks pending · Conflicts`; open/none/UNKNOWN → `Open · Checking mergeability`; merged → `Merged`; closed → `Closed`; unchecked → `""`. `checkMark` for each.
 - Row test: a task with badges `#43` (open, failing) and `#41` (merged) renders `#43` with `✗` and `#41` with no mark, link `href`s are the URLs with `target="_blank"`, title `#43 Open · Checks failing · Mergeable`; clicking `#43` does not call `onSelect` or `onOpen`. A badge never checked renders `#12` alone.
 - `taskRefetchInterval`: a list with no agent state but a watching badge → 10 000; with none → 30 000.
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `pnpm --dir web test -- prStatus TaskList queries`
 Expected: FAIL.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 Badges go after the agent badge and before the parent. The link stops click and double-click propagation. In the stacked (phone) layout the badges sit on the second line with the chips.
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `pnpm --dir web lint && pnpm --dir web test`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add web/src
@@ -316,7 +316,7 @@ git commit -m "feat(web): show pull request status on task rows"
 - Consumes: Task 6 helpers and icon; Task 5 refresh endpoint
 - Produces: `useRefreshPullRequests()` mutation `(id: string)` that writes the returned detail into `queryKeys.task(id)` and invalidates the task lists.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 - Watched PR checked 20 s ago: row shows the icon, `Open · ✗ Checks failing · Mergeable` and `Watching, checked just now` (use `relativeTime`).
 - Not watched, checked 2 h ago: `checked 2h ago`.
@@ -325,21 +325,21 @@ git commit -m "feat(web): show pull request status on task rows"
 - Existing tests (remove confirmation, Open agent session, Paseo button) still pass.
 - `useTask` interval: a detail with a watching PR refetches at 10 000; otherwise the existing refine rule.
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `pnpm --dir web test -- PullRequests`
 Expected: FAIL.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 The refresh is fired from an effect keyed on the task's display ID. The relative time carries the absolute time in its `title`.
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `pnpm --dir web lint && pnpm --dir web test`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add web/src
@@ -355,24 +355,24 @@ git commit -m "feat(web): show pull request status in the task detail"
 **Interfaces:**
 - Consumes: Task 2 `useUpdateSettings({ pr_watch_minutes })`
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 - `ServerSection.test.tsx`: the `Pull request watch` field shows the stored value (30); saving 10 PATCHes `{ pr_watch_minutes: 10 }` only, and the refine `Checking…` label never appears; 300 shows the server's 422 message.
 - `pr-status.spec.ts` (stub server): record PRs `.../pull/41`, `/42`, `/46` on a seeded task through the API with `X-Fuda-Actor: e2e`; the list row shows `#41 ✓`, `#42 ✗`, `#46` with the merged icon and no mark (poll with `expect` until they appear); the detail shows `Merged` for `#46` and `Watching, checked` for `#41`.
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `pnpm --dir web test -- ServerSection` then `make web-e2e`
 Expected: FAIL on the new cases.
 
-- [ ] **Step 3: Implement** the field (number input, min 0, max 240, its own Save button) and the docs edits: in the pull requests design's non-goal add "Now covered by `2026-10-31-fuda-pr-status-design.md`."; in AGENTS.md Status add a sentence naming this spec and plan.
+- [x] **Step 3: Implement** the field (number input, min 0, max 240, its own Save button) and the docs edits: in the pull requests design's non-goal add "Now covered by `2026-10-31-fuda-pr-status-design.md`."; in AGENTS.md Status add a sentence naming this spec and plan.
 
-- [ ] **Step 4: Run all checks**
+- [x] **Step 4: Run all checks**
 
 Run: `make ci && make web-e2e`
 Expected: both pass.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add web docs AGENTS.md
