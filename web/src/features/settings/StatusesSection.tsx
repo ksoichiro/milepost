@@ -9,7 +9,14 @@ import type { Status, StatusCategory } from "../../api/types";
 import { RankedList } from "./RankedList";
 import styles from "./SettingsScreen.module.css";
 
-const categories: StatusCategory[] = ["backlog", "todo", "in_progress", "done", "canceled"];
+const categories: StatusCategory[] = [
+  "backlog",
+  "todo",
+  "in_progress",
+  "waiting",
+  "done",
+  "canceled",
+];
 
 function categoryLabel(category: StatusCategory): string {
   return category.replace("_", " ");

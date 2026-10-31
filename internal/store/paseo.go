@@ -40,17 +40,20 @@ func (s *Store) startableTask(ctx context.Context, id model.DisplayID, allowFini
 	return d, p, nil
 }
 
-// RecordAgentStart adds the comment and, for a backlog or todo task, moves it
-// to the project's first in_progress status, in one transaction. The move goes
-// through updateTaskTx so it follows the same rules as any status change. A
-// project without an in_progress status keeps the task where it is.
+// RecordAgentStart adds the comment and, for a backlog, todo or waiting task,
+// moves it to the project's first in_progress status, in one transaction. A
+// waiting task is moved too because the web UI asks before starting one, so a
+// start means the wait is over. The move goes through updateTaskTx so it
+// follows the same rules as any status change. A project without an
+// in_progress status keeps the task where it is.
 func (s *Store) RecordAgentStart(ctx context.Context, actor string, id model.DisplayID, comment string) (*model.TaskDetail, error) {
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
 		t, err := taskByDisplayID(tx, id)
 		if err != nil {
 			return err
 		}
-		if t.StatusCategory == model.CategoryBacklog || t.StatusCategory == model.CategoryTodo {
+		switch t.StatusCategory {
+		case model.CategoryBacklog, model.CategoryTodo, model.CategoryWaiting:
 			var name string
 			err := tx.QueryRow(
 				`SELECT name FROM statuses WHERE project_id = ? AND category = ? ORDER BY rank LIMIT 1`,

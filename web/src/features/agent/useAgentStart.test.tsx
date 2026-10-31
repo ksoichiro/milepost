@@ -1,7 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import type { components } from "../../api/schema";
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
@@ -59,6 +59,22 @@ test("startAllowedOnFinishedTask", async () => {
   await waitFor(() => expect(screen.getByText("reason: none")).toBeInTheDocument());
   await user.click(screen.getByRole("button", { name: "go" }));
   expect(await screen.findByText("Start MOD-1 agent")).toBeInTheDocument();
+});
+
+test("startOnWaitingTaskAsksFirst", async () => {
+  const user = userEvent.setup();
+  setup("/repo");
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  renderWithProviders(<Harness category="waiting" />, { route: "/" });
+  await waitFor(() => expect(screen.getByText("reason: none")).toBeInTheDocument());
+  await user.click(screen.getByRole("button", { name: "go" }));
+  expect(confirm).toHaveBeenCalledOnce();
+  expect(screen.queryByText("Start MOD-1 agent")).not.toBeInTheDocument();
+
+  confirm.mockReturnValue(true);
+  await user.click(screen.getByRole("button", { name: "go" }));
+  expect(await screen.findByText("Start MOD-1 agent")).toBeInTheDocument();
+  confirm.mockRestore();
 });
 
 function withSession(state: string) {

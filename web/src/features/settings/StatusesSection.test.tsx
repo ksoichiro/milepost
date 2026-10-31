@@ -89,6 +89,24 @@ test("addStatusPostsNameAndCategory", async () => {
   expect(await screen.findByDisplayValue("Review")).toBeInTheDocument();
 });
 
+test("addStatusOffersWaitingCategory", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD/settings");
+
+  await screen.findByRole("list", { name: "Statuses" });
+  await user.type(screen.getByLabelText("Status name"), "On hold");
+  await user.selectOptions(screen.getByLabelText("Status category"), "waiting");
+  await user.click(screen.getByRole("button", { name: "Add status" }));
+
+  await waitFor(() =>
+    expect(writes).toContainEqual({
+      method: "POST",
+      id: "MOD/statuses",
+      body: { name: "On hold", category: "waiting" },
+    }),
+  );
+});
+
 function idOfStatus(name: string): string {
   const found = statuses.find((status) => status.name === name);
   if (!found) throw new Error(`no status ${name}`);

@@ -199,10 +199,11 @@ Drag and drop is specified in [the polish design](2026-10-25-fuda-polish-design.
    a stand-in for a future LLM readiness label; keep it isolated in one
    function so it can be replaced by a server-provided field later.
 3. Status dot (hollow gray for `backlog`, filled blue with a play
-   triangle for `todo`, filled amber for `in_progress`, filled green for
-   `done`, strikethrough gray for `canceled`), with the status name in a
-   tooltip. `todo` means ready to start, so it differs from `backlog` in
-   shape as well as color.
+   triangle for `todo`, filled amber for `in_progress`, an amber ring with
+   pause bars for `waiting`, filled green for `done`, strikethrough gray
+   for `canceled`), with the status name in a tooltip. `todo` means ready
+   to start, so it differs from `backlog` in shape as well as color, and
+   `waiting` pairs with it as the paused counterpart.
 4. Title, truncated with an ellipsis.
 5. Parent display ID as a small dim label when the task has a parent.
 6. Type chip, milestone chip (omitted when none).

@@ -18,14 +18,17 @@ const (
 	CategoryBacklog    Category = "backlog"
 	CategoryTodo       Category = "todo"
 	CategoryInProgress Category = "in_progress"
-	CategoryDone       Category = "done"
-	CategoryCanceled   Category = "canceled"
+	// CategoryWaiting is open work that waits on someone outside, such as an
+	// answer to a question, so nobody can move it forward now.
+	CategoryWaiting  Category = "waiting"
+	CategoryDone     Category = "done"
+	CategoryCanceled Category = "canceled"
 )
 
 // ParseCategory validates s and returns it as a Category.
 func ParseCategory(s string) (Category, error) {
 	switch c := Category(s); c {
-	case CategoryBacklog, CategoryTodo, CategoryInProgress, CategoryDone, CategoryCanceled:
+	case CategoryBacklog, CategoryTodo, CategoryInProgress, CategoryWaiting, CategoryDone, CategoryCanceled:
 		return c, nil
 	}
 	return "", fmt.Errorf("invalid category %q", s)

@@ -36,9 +36,9 @@ type Store struct {
 	writeMu sync.Mutex
 }
 
-// Open creates the parent directory, opens the database at path with the
-// required pragmas and applies all pending migrations.
-func Open(ctx context.Context, path string) (*Store, error) {
+// openDB creates the parent directory and opens the database at path with the
+// required pragmas, without migrating it.
+func openDB(ctx context.Context, path string) (*sql.DB, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, fmt.Errorf("create database directory: %w", err)
 	}
@@ -58,6 +58,16 @@ func Open(ctx context.Context, path string) (*Store, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("ping database: %w", err)
 	}
+	return db, nil
+}
+
+// Open creates the parent directory, opens the database at path with the
+// required pragmas and applies all pending migrations.
+func Open(ctx context.Context, path string) (*Store, error) {
+	db, err := openDB(ctx, path)
+	if err != nil {
+		return nil, err
+	}
 	if err := migrate(ctx, db); err != nil {
 		_ = db.Close()
 		return nil, err
@@ -65,14 +75,22 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	return &Store{db: db}, nil
 }
 
-func migrate(ctx context.Context, db *sql.DB) error {
+func newMigrationProvider(db *sql.DB) (*goose.Provider, error) {
 	sub, err := fs.Sub(migrationsFS, "migrations")
 	if err != nil {
-		return fmt.Errorf("migrations fs: %w", err)
+		return nil, fmt.Errorf("migrations fs: %w", err)
 	}
-	provider, err := goose.NewProvider(goose.DialectSQLite3, db, sub)
+	provider, err := goose.NewProvider(goose.DialectSQLite3, db, sub, goose.WithGoMigrations(goMigrations...))
 	if err != nil {
-		return fmt.Errorf("create migration provider: %w", err)
+		return nil, fmt.Errorf("create migration provider: %w", err)
+	}
+	return provider, nil
+}
+
+func migrate(ctx context.Context, db *sql.DB) error {
+	provider, err := newMigrationProvider(db)
+	if err != nil {
+		return err
 	}
 	if _, err := provider.Up(ctx); err != nil {
 		return fmt.Errorf("apply migrations: %w", err)

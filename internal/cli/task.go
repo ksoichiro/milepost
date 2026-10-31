@@ -108,7 +108,7 @@ func newTaskListCmd(a *app) *cobra.Command {
 	f.StringVarP(&query, "query", "q", "", "search query")
 	f.StringVar(&sortKey, "sort", "", "sort: rank, priority, updated or created")
 	f.StringVar(&status, "status", "", "only tasks in this status, finished ones included")
-	f.StringVar(&category, "category", "", "only tasks in this category: backlog, todo, in_progress, done or canceled")
+	f.StringVar(&category, "category", "", "only tasks in this category: backlog, todo, in_progress, waiting, done or canceled")
 	f.BoolVar(&all, "all", false, "include finished tasks (adds open:all to the query)")
 	f.IntVar(&limit, "limit", 0, "maximum number of tasks")
 	return cmd

@@ -12,7 +12,7 @@ import (
 )
 
 // dataFixture builds two projects with milestones, nested tasks, comments,
-// activity, a relation and an archived project.
+// activity, a relation, a waiting task and an archived project.
 func dataFixture(t *testing.T) *Store {
 	t.Helper()
 	s := newTestStore(t)
@@ -37,6 +37,8 @@ func dataFixture(t *testing.T) *Store {
 	}
 	done := "Done"
 	mustUpdate(t, s, "AAA-2", model.UpdateTaskInput{Status: &done})
+	waiting := "Waiting"
+	mustUpdate(t, s, "BBB-1", model.UpdateTaskInput{Status: &waiting})
 	archived := true
 	if _, err := s.UpdateProject(ctx, "me", "BBB", model.UpdateProjectInput{Archived: &archived}); err != nil {
 		t.Fatal(err)

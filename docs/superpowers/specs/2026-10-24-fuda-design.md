@@ -259,13 +259,21 @@ All records have an internal ULID primary key, `created_at`, and
 **Status** (per project)
 
 - `name`, `category`, `rank`, `is_default`.
-- `category` is one of `backlog`, `todo`, `in_progress`, `done`,
-  `canceled`. Categories are fixed by the system; names are free. Views
-  that need semantics (cross-project lists, "is this finished", the
+- `category` is one of `backlog`, `todo`, `in_progress`, `waiting`,
+  `done`, `canceled`. Categories are fixed by the system; names are free.
+  Views that need semantics (cross-project lists, "is this finished", the
   default filter that hides finished work) use the category only.
+- `waiting` is open work that cannot move until someone outside acts, such
+  as an answer to a follow-up question on user feedback. It counts as
+  unfinished (`open:true` keeps it). Starting an agent on a waiting task
+  asks for confirmation in the web UI, and the start then moves it to
+  `in_progress` like a `backlog` or `todo` task.
 - Default set for a new project: Backlog (backlog), Todo (todo),
-  In Progress (in_progress), Done (done), Canceled (canceled).
-  Default status is Backlog.
+  In Progress (in_progress), Waiting (waiting), Done (done),
+  Canceled (canceled). Default status is Backlog. Projects created before
+  `waiting` existed get a Waiting status from a migration, ranked in front
+  of their first done or canceled status, unless they already have a
+  status named Waiting.
 - Invariants: exactly one default status per project; at least one
   status in category `done` and one in `canceled` must exist (the
   completion logic and the "hide finished" filter depend on them).
