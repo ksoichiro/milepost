@@ -21,6 +21,8 @@ function settings(model: string | null, modelDefault: string | null) {
       HttpResponse.json({
         refine_model: model,
         refine_model_default: modelDefault,
+        refine_check_model: null,
+        refine_check_model_default: "haiku",
         pr_watch_minutes: 30,
         ...noAgentDefaults,
       } satisfies Schemas["Settings"]),
@@ -161,6 +163,8 @@ test("savingTheWatchTimeSendsOnlyThatFieldAndNeverShowsChecking", async () => {
       return HttpResponse.json({
         refine_model: null,
         refine_model_default: null,
+        refine_check_model: null,
+        refine_check_model_default: "haiku",
         pr_watch_minutes: 10,
       });
     }),
@@ -212,7 +216,8 @@ test("unavailableRefineDisablesTheFormAndShowsTheReason", async () => {
   );
   renderWithProviders(<ServerSection />);
 
-  expect(await screen.findByText("claude not found at /x.")).toBeInTheDocument();
+  // The reason shows under both refine fields.
+  expect(await screen.findAllByText("claude not found at /x.")).toHaveLength(2);
   expect(screen.getByLabelText("Refine model")).toBeDisabled();
   expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
 });
@@ -223,6 +228,8 @@ function agentSettings(fields: Partial<Schemas["Settings"]>) {
       HttpResponse.json({
         refine_model: null,
         refine_model_default: null,
+        refine_check_model: null,
+        refine_check_model_default: "haiku",
         pr_watch_minutes: 30,
         ...noAgentDefaults,
         ...fields,
@@ -266,6 +273,8 @@ test("savingAgentDefaultsSendsAllThreeAndShowsChecking", async () => {
       return HttpResponse.json({
         refine_model: null,
         refine_model_default: null,
+        refine_check_model: null,
+        refine_check_model_default: "haiku",
         pr_watch_minutes: 30,
         ...noAgentDefaults,
         agent_model: "opus",
@@ -308,4 +317,77 @@ test("aRejectedAgentModelShowsTheMessageAndKeepsTheChoice", async () => {
 
   expect(await screen.findByRole("alert")).toHaveTextContent('Claude cannot use model "fable".');
   expect(screen.getByLabelText("Agent model")).toHaveValue("fable");
+});
+
+test("refineCheckModelShowsThePlaceholderAndHint", async () => {
+  renderWithProviders(<ServerSection />);
+
+  expect(await screen.findByPlaceholderText("haiku (default)")).toBeInTheDocument();
+  expect(
+    screen.getByText(
+      "Checks that each open question reads on its own. A small model such as haiku is enough.",
+    ),
+  ).toBeInTheDocument();
+});
+
+test("savingTheRefineCheckModelSendsOnlyThatField", async () => {
+  const user = userEvent.setup();
+  const bodies: unknown[] = [];
+  server.use(
+    http.patch("*/api/v1/settings", async ({ request }) => {
+      bodies.push(await request.json());
+      return HttpResponse.json({
+        refine_model: null,
+        refine_model_default: null,
+        refine_check_model: "sonnet",
+        refine_check_model_default: "haiku",
+        pr_watch_minutes: 30,
+        ...noAgentDefaults,
+      } satisfies Schemas["Settings"]);
+    }),
+  );
+  renderWithProviders(<ServerSection />);
+
+  await user.type(await screen.findByLabelText("Refine check model"), "sonnet");
+  await user.click(screen.getByRole("button", { name: "Save refine check model" }));
+
+  await waitFor(() => expect(bodies).toEqual([{ refine_check_model: "sonnet" }]));
+});
+
+test("rejectedCheckModelShowsTheMessageUnderItsFieldOnly", async () => {
+  const user = userEvent.setup();
+  const detail = 'Claude cannot use model "x". Check the name.';
+  server.use(
+    http.patch("*/api/v1/settings", () =>
+      HttpResponse.json({ title: "Unprocessable Entity", status: 422, detail }, { status: 422 }),
+    ),
+  );
+  renderWithProviders(<ServerSection />);
+
+  await user.type(await screen.findByLabelText("Refine check model"), "x");
+  await user.click(screen.getByRole("button", { name: "Save refine check model" }));
+
+  expect(await screen.findByText(detail)).toBeInTheDocument();
+  expect(screen.getAllByText(detail)).toHaveLength(1);
+  expect(screen.getByLabelText("Refine check model")).toHaveValue("x");
+  expect(screen.getByLabelText("Refine model").parentElement).not.toHaveTextContent(detail);
+});
+
+test("unavailableRefineDisablesTheCheckModelField", async () => {
+  server.use(
+    http.get("*/api/v1/refine/status", () =>
+      HttpResponse.json({
+        available: false,
+        reason: "claude not found at /x.",
+        default_language: "Japanese",
+        model: null,
+        running: [],
+      } satisfies Schemas["RefineStatus"]),
+    ),
+  );
+  renderWithProviders(<ServerSection />);
+
+  await waitFor(() => expect(screen.getByLabelText("Refine check model")).toBeDisabled());
+  expect(screen.getByRole("button", { name: "Save refine check model" })).toBeDisabled();
+  expect(screen.getAllByText("claude not found at /x.")).toHaveLength(2);
 });

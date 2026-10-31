@@ -6,6 +6,9 @@ import styles from "./PreferencesScreen.module.css";
 
 const modelHint = "An alias such as sonnet or opus, or a model ID such as claude-sonnet-5-5.";
 
+const checkModelHint =
+  "Checks that each open question reads on its own. A small model such as haiku is enough.";
+
 const watchHint =
   "After a pull request is recorded, fuda checks its status on GitHub every 30 seconds for this long. 0 turns watching off. Up to 240.";
 
@@ -159,6 +162,62 @@ function AgentDefaultsField() {
   );
 }
 
+// Its own mutation and form so a rejected check model never shows under the
+// refine model, and saving one does not overwrite the other's draft.
+function RefineCheckModelField() {
+  const settings = useSettings();
+  const refine = useRefineStatus();
+  const update = useUpdateSettings();
+  const stored = settings.data?.refine_check_model ?? "";
+  const [draft, setDraft] = useState(stored);
+  const [synced, setSynced] = useState(stored);
+  if (stored !== synced && !update.isPending) {
+    setSynced(stored);
+    setDraft(stored);
+  }
+
+  const unavailable = refine.data?.available === false;
+  const modelDefault = settings.data?.refine_check_model_default;
+  const placeholder = modelDefault ? `${modelDefault} (default)` : "Claude Code default";
+
+  function submit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    update.mutate({ refine_check_model: draft.trim() });
+  }
+
+  return (
+    <form className={styles.section} onSubmit={submit}>
+      <div className={styles.field}>
+        <label htmlFor="pref-refine-check-model">Refine check model</label>
+        <input
+          id="pref-refine-check-model"
+          className={styles.input}
+          value={draft}
+          placeholder={placeholder}
+          disabled={unavailable}
+          onChange={(changed) => setDraft(changed.target.value)}
+        />
+        <span className={styles.hint}>{unavailable ? refine.data?.reason : checkModelHint}</span>
+        {update.error && (
+          <span className={styles.error} role="alert">
+            {update.error.message}
+          </span>
+        )}
+      </div>
+      <div>
+        <button
+          type="submit"
+          className={styles.saveButton}
+          aria-label="Save refine check model"
+          disabled={unavailable || update.isPending}
+        >
+          {update.isPending ? "Checking…" : "Save"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
 export function ServerSection() {
   const settings = useSettings();
   const refine = useRefineStatus();
@@ -213,6 +272,7 @@ export function ServerSection() {
           </button>
         </div>
       </form>
+      <RefineCheckModelField />
       <AgentDefaultsField />
       <WatchField />
     </>
