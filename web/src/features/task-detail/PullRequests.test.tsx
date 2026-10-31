@@ -6,6 +6,7 @@ import type { components } from "../../api/schema";
 import { tasks } from "../../test/handlers";
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
+import { taskRefetchIntervalFor } from "../../api/queries";
 import { PullRequests } from "./PullRequests";
 
 type Schemas = components["schemas"];
@@ -156,4 +157,75 @@ test("prLinksToSession", async () => {
   expect(link.getAttribute("href")).toContain("tab=agent");
   expect(link.getAttribute("href")).toContain("session=s1");
   expect(screen.queryByRole("button", { name: "Open in Paseo Desktop" })).not.toBeInTheDocument();
+});
+
+function ago(ms: number): string {
+  return new Date(Date.now() - ms).toISOString();
+}
+
+test("showsStatusOfAWatchedPullRequest", () => {
+  const checkedAt = ago(20_000);
+  renderWithProviders(
+    <PullRequests
+      task={detail([
+        pullRequest({
+          state: "OPEN",
+          checks: "failing",
+          mergeable: "MERGEABLE",
+          checked_at: checkedAt,
+          watching: true,
+          watch_until: ago(-600_000),
+        }),
+      ])}
+    />,
+  );
+  expect(screen.getByText("Open · ✗ Checks failing · Mergeable")).toBeInTheDocument();
+  const time = screen.getByText("Watching, checked just now");
+  expect(time).toHaveAttribute("title", new Date(checkedAt).toLocaleString());
+});
+
+test("showsCheckedTimeOfAPullRequestNotWatched", () => {
+  renderWithProviders(
+    <PullRequests
+      task={detail([pullRequest({ state: "MERGED", checked_at: ago(2 * 3_600_000) })])}
+    />,
+  );
+  expect(screen.getByText("Merged")).toBeInTheDocument();
+  expect(screen.getByText("checked 2h ago")).toBeInTheDocument();
+});
+
+test("showsUnknownStatusForAPullRequestNeverChecked", () => {
+  renderWithProviders(<PullRequests task={detail([pullRequest()])} />);
+  expect(screen.getByText("Status unknown")).toBeInTheDocument();
+});
+
+test("refreshesOncePerTaskOpened", async () => {
+  // Refreshes fired by earlier tests may still be in flight; let them land
+  // on the default handler before this test's handler is installed.
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  const posted: string[] = [];
+  server.use(
+    http.post("*/api/v1/tasks/:id/pull-requests/refresh", ({ params }) => {
+      posted.push(String(params.id));
+      return HttpResponse.json(detail([pullRequest()]));
+    }),
+  );
+  const view = renderWithProviders(<PullRequests task={detail([pullRequest()])} />);
+  await waitFor(() => expect(posted).toEqual([baseTask.display_id]));
+
+  view.rerender(<PullRequests task={detail([pullRequest({ checks: "passing" })])} />);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(posted).toHaveLength(1);
+
+  view.rerender(<PullRequests task={{ ...detail([pullRequest()]), display_id: "MOD-9" }} />);
+  await waitFor(() => expect(posted).toEqual([baseTask.display_id, "MOD-9"]));
+});
+
+test("pollsTheDetailWhileAPullRequestIsWatched", () => {
+  const watching = detail([pullRequest({ watching: true })]);
+  expect(taskRefetchIntervalFor(watching)).toBe(10_000);
+  expect(taskRefetchIntervalFor(detail([pullRequest()]))).toBe(false);
+  const refining = { ...detail([]), refinements: [{ state: "running" }] } as Schemas["TaskDetail"];
+  expect(taskRefetchIntervalFor(refining)).not.toBe(false);
+  expect(taskRefetchIntervalFor(undefined)).toBe(false);
 });

@@ -313,3 +313,21 @@ export function useFinishTask(taskId: string) {
     () => true,
   );
 }
+
+// Fired when a task detail is opened. Failures stay silent: the section keeps
+// showing the last known status, and the server never fails on a gh error.
+export function useRefreshPullRequests() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) =>
+      expectData(
+        await api.POST("/api/v1/tasks/{id}/pull-requests/refresh", {
+          params: { path: { id } },
+        }),
+      ),
+    onSuccess: (detail, id) => {
+      qc.setQueryData(queryKeys.task(id), detail);
+      void qc.invalidateQueries({ queryKey: ["tasks"] });
+    },
+  });
+}

@@ -714,6 +714,10 @@ export const handlers = [
     const target = findTask(params.id);
     return target ? HttpResponse.json(detailOf(target)) : notFound("task not found");
   }),
+  http.post("*/api/v1/tasks/:id/pull-requests/refresh", ({ params }) => {
+    const target = findTask(params.id);
+    return target ? HttpResponse.json(detailOf(target)) : notFound("task not found");
+  }),
   http.post("*/api/v1/tasks/:id/comments", async ({ params, request }) => {
     const body = (await request.json()) as Schemas["CreateCommentInput"];
     writes.push({ method: "POST", id: `${String(params.id)}/comments`, body });

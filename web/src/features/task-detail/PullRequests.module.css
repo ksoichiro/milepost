@@ -26,3 +26,14 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.status,
+.time {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.status {
+  color: var(--fg);
+}

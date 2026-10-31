@@ -152,13 +152,19 @@ export function taskQueryOptions(id: string) {
   });
 }
 
+export function taskRefetchIntervalFor(task: Schemas["TaskDetail"] | undefined): number | false {
+  // A refinement finishes on the server without any request from here, so
+  // the detail follows it until it is done. A watched pull request changes
+  // status there too.
+  if (task?.refinements?.some((run) => run.state === "running")) return refinePollMs;
+  if (task?.pull_requests?.some((pr) => pr.watching)) return taskListAgentRefreshMs;
+  return false;
+}
+
 export function useTask(id: string) {
   return useQuery({
     ...taskQueryOptions(id),
-    // A refinement finishes on the server without any request from here, so
-    // the detail follows it until it is done.
-    refetchInterval: (query) =>
-      query.state.data?.refinements?.some((run) => run.state === "running") ? refinePollMs : false,
+    refetchInterval: (query) => taskRefetchIntervalFor(query.state.data),
   });
 }
 
