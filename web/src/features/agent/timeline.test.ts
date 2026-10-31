@@ -16,7 +16,7 @@ describe("buildTimeline", () => {
       "running",
       wt,
     );
-    expect(items).toEqual([{ kind: "owner", seq: 1, text: "hello" }]);
+    expect(items).toEqual([{ kind: "owner", key: "owner-1", seq: 1, text: "hello" }]);
   });
 
   it("toolResultAttaches", () => {
@@ -81,7 +81,7 @@ describe("buildTimeline", () => {
       "running",
       wt,
     );
-    expect(items).toEqual([{ kind: "text", seq: 2, text: "visible" }]);
+    expect(items).toEqual([{ kind: "text", key: "text-2-1", seq: 2, text: "visible" }]);
   });
 
   it("pendingCard", () => {
@@ -149,7 +149,13 @@ describe("buildTimeline", () => {
       "idle",
       wt,
     );
-    expect(items[0]).toEqual({ kind: "turn", seq: 1, durationMs: 3284, error: undefined });
+    expect(items[0]).toEqual({
+      kind: "turn",
+      key: "turn-1",
+      seq: 1,
+      durationMs: 3284,
+      error: undefined,
+    });
     expect(items[1]).toMatchObject({ kind: "turn", durationMs: 1662 });
     expect((items[1] as { error?: string }).error).toContain("ede_diagnostic");
   });
@@ -171,5 +177,24 @@ describe("buildTimeline", () => {
       "Worktree recreated: /w/new",
       "Agent exited (code 2)",
     ]);
+  });
+
+  it("multiBlockEventGetsUniqueKeys", () => {
+    const multi = {
+      type: "assistant",
+      parent_tool_use_id: null,
+      message: {
+        content: [
+          { type: "text", text: "one" },
+          { type: "text", text: "two" },
+          { type: "tool_use", id: "t1", name: "Bash", input: {} },
+          { type: "tool_use", id: "t2", name: "Bash", input: {} },
+        ],
+      },
+    };
+    const items = buildTimeline([ev(5, "claude", "assistant", multi)], "running", wt);
+    const ids = items.map(({ key }) => key);
+    expect(items).toHaveLength(4);
+    expect(new Set(ids).size).toBe(4);
   });
 });

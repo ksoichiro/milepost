@@ -2,10 +2,11 @@ import type { AgentEvent } from "../../api/types";
 import { toolSummary } from "./toolSummary";
 
 export type TimelineItem =
-  | { kind: "owner"; seq: number; text: string }
-  | { kind: "text"; seq: number; text: string }
+  | { kind: "owner"; key: string; seq: number; text: string }
+  | { kind: "text"; key: string; seq: number; text: string }
   | {
       kind: "tool";
+      key: string;
       seq: number;
       id: string;
       name: string;
@@ -17,6 +18,7 @@ export type TimelineItem =
     }
   | {
       kind: "card";
+      key: string;
       seq: number;
       requestId: string;
       toolName: string;
@@ -24,8 +26,8 @@ export type TimelineItem =
       answer?: { behavior: string; text: string };
       pending: boolean;
     }
-  | { kind: "turn"; seq: number; durationMs: number; error?: string }
-  | { kind: "system"; seq: number; text: string };
+  | { kind: "turn"; key: string; seq: number; durationMs: number; error?: string }
+  | { kind: "system"; key: string; seq: number; text: string };
 
 type Rec = Record<string, unknown>;
 type ToolItem = Extract<TimelineItem, { kind: "tool" }>;
@@ -116,20 +118,29 @@ export function buildTimeline(
     const payload = rec(event.payload) ?? {};
     if (event.source === "host") {
       const text = hostText(event);
-      if (text !== undefined) items.push({ kind: "system", seq: event.seq, text });
+      if (text !== undefined)
+        items.push({ kind: "system", key: `system-${event.seq}`, seq: event.seq, text });
     } else if (event.source === "owner") {
       if (event.type !== "user") continue;
       const text = ownerText(payload);
-      if (text !== "") items.push({ kind: "owner", seq: event.seq, text });
+      if (text !== "")
+        items.push({ kind: "owner", key: `owner-${event.seq}`, seq: event.seq, text });
     } else if (event.type === "assistant") {
       const target = listFor(payload.parent_tool_use_id);
-      for (const block of blocks(payload)) {
+      // One event can hold several blocks, so the key needs the block index.
+      for (const [index, block] of blocks(payload).entries()) {
         if (block.type === "text" && typeof block.text === "string" && block.text !== "") {
-          target.push({ kind: "text", seq: event.seq, text: block.text });
+          target.push({
+            kind: "text",
+            key: `text-${event.seq}-${index}`,
+            seq: event.seq,
+            text: block.text,
+          });
         } else if (block.type === "tool_use" && typeof block.id === "string") {
           const name = typeof block.name === "string" ? block.name : "";
           const tool: ToolItem = {
             kind: "tool",
+            key: `tool-${block.id}`,
             seq: event.seq,
             id: block.id,
             name,
@@ -159,6 +170,7 @@ export function buildTimeline(
       const answer = answers.get(requestId);
       items.push({
         kind: "card",
+        key: `card-${requestId}`,
         seq: event.seq,
         requestId,
         toolName: typeof request.tool_name === "string" ? request.tool_name : "",
@@ -171,6 +183,7 @@ export function buildTimeline(
       const errors = Array.isArray(payload.errors) ? payload.errors.map(String).join("\n") : "";
       items.push({
         kind: "turn",
+        key: `turn-${event.seq}`,
         seq: event.seq,
         durationMs: typeof payload.duration_ms === "number" ? payload.duration_ms : 0,
         error: failed ? errors || String(payload.result ?? payload.subtype ?? "error") : undefined,

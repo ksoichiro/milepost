@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useTask } from "../../api/queries";
 import type { AgentSession } from "../../api/types";
 import styles from "./AgentTab.module.css";
@@ -8,8 +9,9 @@ import { useAgentStream } from "./useAgentStream";
 function Conversation({ initial }: { initial: AgentSession }) {
   const { events, session } = useAgentStream(initial.id);
   const state = session?.state ?? initial.state;
-  const items = buildTimeline(events, state, session?.worktree_path ?? initial.worktree_path);
-  return <Timeline items={items} />;
+  const worktree = session?.worktree_path ?? initial.worktree_path;
+  const items = useMemo(() => buildTimeline(events, state, worktree), [events, state, worktree]);
+  return <Timeline items={items} sessionState={state} />;
 }
 
 export function AgentTab({ taskId }: { taskId: string }) {
