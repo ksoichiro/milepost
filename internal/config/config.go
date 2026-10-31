@@ -177,6 +177,13 @@ func Load() (Config, error) {
 	if rest, ok := strings.CutPrefix(c.Agent.WorktreeDir, "~/"); ok {
 		c.Agent.WorktreeDir = filepath.Join(homeDir(), rest)
 	}
+	// A relative root would resolve against the repository in git -C, which
+	// puts worktrees inside it.
+	abs, err := filepath.Abs(c.Agent.WorktreeDir)
+	if err != nil {
+		return Config{}, fmt.Errorf("agent worktree_dir %q: %w", c.Agent.WorktreeDir, err)
+	}
+	c.Agent.WorktreeDir = abs
 	// Checked after the env pass so the message names whichever source was wrong.
 	if c.Refine.Timeout <= 0 {
 		return Config{}, errors.New("refine timeout (config key refine.timeout or FUDA_REFINE_TIMEOUT) must be positive")

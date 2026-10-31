@@ -346,3 +346,15 @@ func TestAgentEnv(t *testing.T) {
 		t.Error("bad idle timeout accepted")
 	}
 }
+
+func TestAgentWorktreeDirIsAbsolute(t *testing.T) {
+	isolate(t)
+	t.Setenv("FUDA_AGENT_WORKTREE_DIR", "rel/wt")
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !filepath.IsAbs(c.Agent.WorktreeDir) || !strings.HasSuffix(c.Agent.WorktreeDir, filepath.Join("rel", "wt")) {
+		t.Errorf("WorktreeDir = %q", c.Agent.WorktreeDir)
+	}
+}

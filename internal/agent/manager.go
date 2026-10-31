@@ -246,7 +246,11 @@ func (m *Manager) Start(ctx context.Context, actor string, id model.DisplayID, i
 	if err := m.st.UpdateAgentSession(bg, a.ID, model.AgentSessionUpdate{HostPID: &pid}); err != nil {
 		return nil, m.failStart(bg, repo, wt, a.ID, pid, err.Error())
 	}
-	if reason := m.waitForInit(ctx, a.ID, wake); reason != "" {
+	if reason, hostExited := m.waitForInit(ctx, a.ID, wake); reason != "" {
+		if hostExited {
+			// The spawner's Wait may have reaped it, and the pid may be reused.
+			pid = 0
+		}
 		return nil, m.failStart(bg, repo, wt, a.ID, pid, reason)
 	}
 
@@ -262,20 +266,20 @@ func (m *Manager) Start(ctx context.Context, actor string, id model.DisplayID, i
 
 // waitForInit returns "" once claude's system/init event is stored, or the
 // reason why it will not come: the host exited, the wait ran out, or ctx ended.
-func (m *Manager) waitForInit(ctx context.Context, sessionID string, wake <-chan struct{}) string {
+func (m *Manager) waitForInit(ctx context.Context, sessionID string, wake <-chan struct{}) (reason string, hostExited bool) {
 	timer := time.NewTimer(m.cfg.StartWait)
 	defer timer.Stop()
 	var after int64
 	for {
 		evs, err := m.st.AgentEvents(ctx, sessionID, after, 0)
 		if err != nil {
-			return err.Error()
+			return err.Error(), false
 		}
 		for _, ev := range evs {
 			after = ev.Seq
 			switch {
 			case ev.Source == "claude" && ev.Type == "system/init":
-				return ""
+				return "", false
 			case ev.Source == "host" && ev.Type == "host/exit":
 				var x struct {
 					Message string `json:"message"`
@@ -284,15 +288,15 @@ func (m *Manager) waitForInit(ctx context.Context, sessionID string, wake <-chan
 				if x.Message == "" {
 					x.Message = "the host exited before claude started"
 				}
-				return x.Message
+				return x.Message, true
 			}
 		}
 		select {
 		case <-wake:
 		case <-timer.C:
-			return fmt.Sprintf("claude did not start within %s", m.cfg.StartWait)
+			return fmt.Sprintf("claude did not start within %s", m.cfg.StartWait), false
 		case <-ctx.Done():
-			return "start was canceled"
+			return "start was canceled", false
 		}
 	}
 }
@@ -315,8 +319,10 @@ func (m *Manager) failStart(ctx context.Context, repo string, wt Worktree, sessi
 	return fmt.Errorf("%w: %s", ErrStartFailed, reason)
 }
 
+// removeWorktree forces the removal: a session that never started holds no
+// owner work, and a claude that is still dying may have left files behind.
 func (m *Manager) removeWorktree(ctx context.Context, repo string, wt Worktree) {
-	if err := m.cfg.Worktrees.Remove(ctx, repo, wt.Path, wt.Branch, true); err != nil {
+	if err := m.cfg.Worktrees.RemoveForce(ctx, repo, wt.Path, wt.Branch); err != nil {
 		slog.Warn("remove worktree of a failed start", "path", wt.Path, "err", err)
 	}
 }

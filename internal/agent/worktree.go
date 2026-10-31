@@ -169,6 +169,24 @@ func (w Worktrees) Remove(ctx context.Context, repo, path, branch string, delete
 	return nil
 }
 
+// RemoveForce deletes the worktree even with uncommitted changes, and its
+// branch. Only for a session that never started, which holds no owner work.
+func (w Worktrees) RemoveForce(ctx context.Context, repo, path, branch string) error {
+	if exists(path) {
+		if _, err := w.git(ctx, repo, "worktree", "remove", "--force", path); err != nil {
+			return err
+		}
+	} else if _, err := w.git(ctx, repo, "worktree", "prune"); err != nil {
+		return err
+	}
+	if w.branchExists(ctx, repo, branch) {
+		if _, err := w.git(ctx, repo, "branch", "-D", branch); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Changes lists the files that differ from base: committed and uncommitted
 // changes of tracked files, plus untracked files (design 4.13).
 func (w Worktrees) Changes(ctx context.Context, path, base string) ([]Change, error) {

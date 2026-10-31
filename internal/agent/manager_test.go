@@ -238,3 +238,33 @@ func newStartEnvWithHosts(t *testing.T, startWait time.Duration) *startEnv {
 	t.Helper()
 	return newStartEnv(t, startWait, hostSpawner(t))
 }
+
+func TestStartFailureForceRemovesDirtyWorktree(t *testing.T) {
+	var e *startEnv
+	e = newStartEnv(t, 100*time.Millisecond, func(func() string) agent.Spawner {
+		// A claude that wrote a file before dying leaves the tree dirty.
+		return func(sessionID string) (int, error) {
+			a, err := e.st.GetAgentSession(context.Background(), sessionID)
+			if err != nil {
+				return 0, err
+			}
+			return 0, os.WriteFile(filepath.Join(a.WorktreePath, "scratch.txt"), []byte("x"), 0o644)
+		}
+	})
+	_, err := startTask(t, e, agent.StartInput{Prompt: "hello"})
+	if !errors.Is(err, agent.ErrStartFailed) {
+		t.Fatalf("Start = %v", err)
+	}
+	sessions, err := e.st.ListAgentSessions(t.Context(), taskID(t, e))
+	if err != nil || len(sessions) != 1 {
+		t.Fatalf("sessions = %+v, %v", sessions, err)
+	}
+	s := sessions[0]
+	if _, err := os.Stat(s.WorktreePath); !os.IsNotExist(err) {
+		t.Errorf("worktree %s remains: %v", s.WorktreePath, err)
+	}
+	out, _ := exec.Command("git", "-C", e.repo, "branch", "--list", s.Branch).Output()
+	if strings.TrimSpace(string(out)) != "" {
+		t.Errorf("branch %s remains", s.Branch)
+	}
+}
