@@ -85,7 +85,10 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
     autosaveTask.mutateAsync({ id: task.display_id, patch }).then(() => undefined);
 
   return (
-    <section className={styles.detail} aria-label={`Task ${id}`}>
+    <section
+      className={hasSessions && tab === "agent" ? `${styles.detail} ${styles.fill}` : styles.detail}
+      aria-label={`Task ${id}`}
+    >
       <TaskHeader
         task={task}
         startReason={paseo.reason}

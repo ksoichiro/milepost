@@ -5,6 +5,13 @@
   min-width: 0;
 }
 
+/* The Agent tab fills the pane's height so its input box sits at the bottom. */
+@media (min-width: 1024px) {
+  .fill {
+    height: 100%;
+  }
+}
+
 .activity {
   display: flex;
   flex-direction: column;

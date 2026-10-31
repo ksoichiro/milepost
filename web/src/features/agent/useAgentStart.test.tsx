@@ -60,3 +60,33 @@ test("startAllowedOnFinishedTask", async () => {
   await user.click(screen.getByRole("button", { name: "go" }));
   expect(await screen.findByText("Start MOD-1 agent")).toBeInTheDocument();
 });
+
+function withSession(state: string) {
+  server.use(
+    http.get("*/api/v1/tasks/MOD-1", () =>
+      HttpResponse.json({ display_id: "MOD-1", agent_sessions: [{ id: "s1", state }] }),
+    ),
+  );
+}
+
+test.each(["starting", "running", "requires_action", "idle"])(
+  "startBlockedWhileASessionIs %s",
+  async (state) => {
+    setup("/repo");
+    withSession(state);
+    renderWithProviders(<Harness category="todo" />, { route: "/" });
+    expect(
+      await screen.findByText("reason: An agent is already working on this task"),
+    ).toBeInTheDocument();
+  },
+);
+
+test.each(["stopped", "failed", "finished"])("startAllowedWhenTheSessionIs %s", async (state) => {
+  setup("/repo");
+  withSession(state);
+  renderWithProviders(<Harness category="todo" />, { route: "/" });
+  // The task has loaded once the status and projects have; give it a beat.
+  await waitFor(() => expect(screen.getByText("reason: none")).toBeInTheDocument());
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(screen.getByText("reason: none")).toBeInTheDocument();
+});

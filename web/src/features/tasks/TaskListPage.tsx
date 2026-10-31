@@ -1,9 +1,10 @@
 import { useNavigate } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { ApiError } from "../../api/client";
 import { useCreateTask, useMoveTask, useUpdateTask } from "../../api/mutations";
-import { queryTouchesFinished, useLookups, useTasks } from "../../api/queries";
+import { queryTouchesFinished, taskQueryOptions, useLookups, useTasks } from "../../api/queries";
 import type { CreateTaskInput, Task, UpdateTaskInput } from "../../api/types";
 import { Skeleton } from "../../components/Skeleton";
 import { copyText } from "../../lib/clipboard";
@@ -75,6 +76,15 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
     setShown({ prefix, tasks: tasksQuery.data });
   }
   const tasks = tasksQuery.data ?? (shown?.prefix === prefix ? shown.tasks : undefined);
+
+  // The list rows only know the badge state, which drops finished sessions, so
+  // the open task's detail (shared with the detail pane) says whether it has
+  // any session and the pane should be wide.
+  const openedDetail = useQuery({
+    ...taskQueryOptions(openId ?? ""),
+    enabled: openId !== undefined,
+  }).data;
+  const hasSessions = (openedDetail?.agent_sessions ?? []).length > 0;
 
   const opened = openId?.toUpperCase();
   const openedTask = tasks?.find((task) => task.display_id.toUpperCase() === opened);
@@ -417,7 +427,7 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
     <div
       className={styles.page}
       data-detail={detail !== undefined || undefined}
-      data-tab={search.tab === "agent" ? "agent" : undefined}
+      data-agent={(detail !== undefined && hasSessions) || undefined}
     >
       {!detailReplacesList && (
         <section className={styles.listPane} aria-label="Task list">

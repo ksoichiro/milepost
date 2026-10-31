@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import type { TaskDetail } from "../../api/types";
 import { copyLaunchText, copyTaskId } from "../../lib/launchText";
 import { useAutosave } from "../../lib/useAutosave";
+import { AGENT_BUSY } from "../agent/useAgentStart";
 import { RefineButton } from "../refine/RefineButton";
 import styles from "./TaskHeader.module.css";
 
@@ -11,7 +12,8 @@ type Props = {
   // Why the task cannot be started in Paseo (the button is hidden), or null.
   startReason: string | null;
   onStart(): void;
-  // Why an agent session cannot be started (the button is hidden), or null.
+  // Why an agent session cannot be started, or null. The button is hidden,
+  // except for AGENT_BUSY, which shows it disabled.
   agentReason: string | null;
   onStartAgent(): void;
   onSaveTitle(title: string): Promise<void>;
@@ -51,12 +53,13 @@ export function TaskHeader({
         </button>
         <span className={styles.id}>{task.display_id}</span>
         <span className={styles.spacer} />
-        {agentReason === null && (
+        {(agentReason === null || agentReason === AGENT_BUSY) && (
           <button
             type="button"
             className={styles.action}
             onClick={onStartAgent}
-            title={`Start an agent on ${task.display_id} (shift+a)`}
+            disabled={agentReason !== null}
+            title={agentReason ?? `Start an agent on ${task.display_id} (shift+a)`}
           >
             Start agent
           </button>
