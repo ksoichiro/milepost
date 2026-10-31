@@ -17,7 +17,7 @@ import (
 var goMigrations = []*goose.Migration{
 	// No down: the added statuses may hold tasks by then, and deleting them
 	// would lose which tasks were waiting.
-	goose.NewGoMigration(9, &goose.GoFunc{RunTx: addWaitingStatuses}, nil),
+	goose.NewGoMigration(10, &goose.GoFunc{RunTx: addWaitingStatuses}, nil),
 }
 
 // addWaitingStatuses gives every existing project the Waiting status that new
