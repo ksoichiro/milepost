@@ -16,8 +16,14 @@ export function readInstanceLabel(doc: Document): string | null {
   return content === null || content === "" ? null : content;
 }
 
+export function readServerVersion(doc: Document): string | null {
+  const content = metaContent(doc, "fuda-version");
+  return content === null || content === "" ? null : content;
+}
+
 export const basePath = readBase(document);
 export const instanceLabel = readInstanceLabel(document);
+export const serverVersion = readServerVersion(document);
 
 export function instanceTitle(label: string | null): string {
   return label === null ? "fuda" : `${label} · fuda`;

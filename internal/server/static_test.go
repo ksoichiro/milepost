@@ -141,7 +141,7 @@ func TestStaticMissingAssetIs404(t *testing.T) {
 }
 
 func TestIndexInjectsRootBase(t *testing.T) {
-	ts := staticServer(t)
+	ts := staticServer(t, func(o *server.Options) { o.Version = "" })
 	resp, body := get(t, ts.URL+"/")
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d", resp.StatusCode)
@@ -151,8 +151,10 @@ func TestIndexInjectsRootBase(t *testing.T) {
 			t.Errorf("body lacks %s: %q", want, body)
 		}
 	}
-	if strings.Contains(body, "fuda-instance") {
-		t.Errorf("unexpected fuda-instance: %q", body)
+	for _, unwanted := range []string{"fuda-instance", "fuda-version"} {
+		if strings.Contains(body, unwanted) {
+			t.Errorf("unexpected %s: %q", unwanted, body)
+		}
 	}
 	if got := resp.Header.Get("Cache-Control"); got != "no-cache" {
 		t.Errorf("Cache-Control = %q", got)
@@ -166,8 +168,9 @@ func TestIndexInjectsBaseAndLabel(t *testing.T) {
 	ts := staticServer(t, func(o *server.Options) {
 		o.BasePath = "/pv/"
 		o.InstanceLabel = "a<b"
+		o.Version = "5d3ae9e-dirty"
 	})
-	const injected = `<head><base href="/pv/"><meta name="fuda-base" content="/pv/"><meta name="fuda-instance" content="a&lt;b">`
+	const injected = `<head><base href="/pv/"><meta name="fuda-base" content="/pv/"><meta name="fuda-instance" content="a&lt;b"><meta name="fuda-version" content="5d3ae9e-dirty">`
 	for _, p := range []string{"/pv/", "/pv/index.html", "/pv/p/MOD/tasks/MOD-1"} {
 		resp, body := get(t, ts.URL+p)
 		if resp.StatusCode != http.StatusOK {
@@ -183,7 +186,7 @@ func TestIndexInjectsBaseAndLabel(t *testing.T) {
 }
 
 func TestIndexWithoutHead(t *testing.T) {
-	ts := staticServerWith(t, "<!doctype html><title>fuda</title>")
+	ts := staticServerWith(t, "<!doctype html><title>fuda</title>", func(o *server.Options) { o.Version = "" })
 	_, body := get(t, ts.URL+"/")
 	const want = `<base href="/"><meta name="fuda-base" content="/"><!doctype html><title>fuda</title>`
 	if body != want {

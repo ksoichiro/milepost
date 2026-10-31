@@ -32,7 +32,13 @@ function RailTip({ label, children }: { label: string; children: ReactElement })
   );
 }
 
-export function Rail({ currentPrefix }: { currentPrefix?: string }) {
+export function Rail({
+  currentPrefix,
+  version = null,
+}: {
+  currentPrefix?: string;
+  version?: string | null;
+}) {
   const { data } = useProjects();
   const projects = (data ?? []).filter((project) => project.archived_at === null);
   const { pathname } = useLocation();
@@ -129,6 +135,11 @@ export function Rail({ currentPrefix }: { currentPrefix?: string }) {
               <span className={styles.label}>Preferences</span>
             </Link>
           </RailTip>
+          {version !== null && (
+            <div className={styles.version} data-testid="server-version">
+              {version}
+            </div>
+          )}
         </div>
       </aside>
     </Tooltip.Provider>

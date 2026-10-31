@@ -1,0 +1,330 @@
+- generic [ref=e3]:
+  - complementary [ref=e5]:
+    - generic [ref=e6]: fuda
+    - navigation "Projects" [ref=e7]:
+      - list [ref=e8]:
+        - listitem [ref=e9]:
+          - link "MOD ChronoDawn 28" [ref=e10] [cursor=pointer]:
+            - /url: /proud-moose/p/MOD
+            - generic [ref=e11]: MOD
+            - generic [ref=e12]: ChronoDawn
+            - generic [ref=e13]: "28"
+        - listitem [ref=e14]:
+          - link "TOYS ToyBox 3" [ref=e15] [cursor=pointer]:
+            - /url: /proud-moose/p/TOYS
+            - generic [ref=e16]: TOYS
+            - generic [ref=e17]: ToyBox
+            - generic [ref=e18]: "3"
+    - navigation "Project sections" [ref=e19]:
+      - list [ref=e20]:
+        - listitem [ref=e21]:
+          - link "Tasks" [ref=e22] [cursor=pointer]:
+            - /url: /proud-moose/p/MOD
+        - listitem [ref=e27]:
+          - link "Milestones" [ref=e28] [cursor=pointer]:
+            - /url: /proud-moose/p/MOD/milestones
+        - listitem [ref=e32]:
+          - link "Settings" [ref=e33] [cursor=pointer]:
+            - /url: /proud-moose/p/MOD/settings
+    - generic [ref=e38]:
+      - button "Search ⌘K" [ref=e39] [cursor=pointer]:
+        - generic [ref=e43]: Search
+        - generic [ref=e44]: ⌘K
+      - link "Preferences" [ref=e45] [cursor=pointer]:
+        - /url: /proud-moose/preferences
+      - generic [ref=e48]: 5d3ae9e-dirty
+  - main [ref=e49]:
+    - generic [ref=e50]: FUDA-96 · proud-moose
+    - region "Task list" [ref=e53]:
+      - heading "Tasks" [level=1] [ref=e54]
+      - generic [ref=e55]:
+        - searchbox "Filter" [ref=e57]
+        - group "Group by" [ref=e58]:
+          - button "Priority" [pressed] [ref=e59] [cursor=pointer]
+          - button "Status" [ref=e60] [cursor=pointer]
+          - button "Milestone" [ref=e61] [cursor=pointer]
+        - generic [ref=e62]:
+          - checkbox "Show finished" [ref=e63]
+          - text: Show finished
+      - listbox "Tasks" [ref=e64]:
+        - group "P0" [ref=e65]:
+          - generic [ref=e66]:
+            - generic [ref=e67]: P0
+            - generic [ref=e68]: "2"
+            - button "Add task to P0" [ref=e69] [cursor=pointer]
+          - option "MOD-1 Body 620 characters Status In Progress Rework the boss arena trigger Priority P0 Type Task Milestone none" [ref=e71]:
+            - generic [ref=e72]: MOD-1
+            - generic "Body 620 characters" [ref=e73]
+            - button "Status In Progress" [ref=e77] [cursor=pointer]:
+              - generic "In Progress" [ref=e78]
+            - generic [ref=e79]: Rework the boss arena trigger
+            - button "Priority P0" [ref=e80] [cursor=pointer]: P0
+            - button "Type Task" [ref=e81] [cursor=pointer]: Task
+            - button "Milestone none" [ref=e82] [cursor=pointer]: ·
+          - option "MOD-5 Body 148 characters Status Todo Crash when opening the map near the portal Priority P0 Type Bug Milestone none" [ref=e83]:
+            - generic [ref=e84]: MOD-5
+            - generic "Body 148 characters" [ref=e85]
+            - button "Status Todo" [ref=e89] [cursor=pointer]:
+              - generic "Todo" [ref=e90]
+            - generic [ref=e91]: Crash when opening the map near the portal
+            - button "Priority P0" [ref=e92] [cursor=pointer]: P0
+            - button "Type Bug" [ref=e93] [cursor=pointer]: Bug
+            - button "Milestone none" [ref=e94] [cursor=pointer]: ·
+        - group "P1" [ref=e95]:
+          - generic [ref=e96]:
+            - generic [ref=e97]: P1
+            - generic [ref=e98]: "5"
+            - button "Add task to P1" [ref=e99] [cursor=pointer]
+          - option "MOD-2 Body 148 characters Status In Progress Fix duplicate loot in the second dungeon Priority P1 Type Bug Milestone none" [ref=e101]:
+            - generic [ref=e102]: MOD-2
+            - generic "Body 148 characters" [ref=e103]
+            - button "Status In Progress" [ref=e107] [cursor=pointer]:
+              - generic "In Progress" [ref=e108]
+            - generic [ref=e109]: Fix duplicate loot in the second dungeon
+            - button "Priority P1" [ref=e110] [cursor=pointer]: P1
+            - button "Type Bug" [ref=e111] [cursor=pointer]: Bug
+            - button "Milestone none" [ref=e112] [cursor=pointer]: ·
+          - option "MOD-3 Body 44 characters Status Todo Add the dawn crystal recipe Priority P1 Type Task Milestone v0.3" [ref=e113]:
+            - generic [ref=e114]: MOD-3
+            - generic "Body 44 characters" [ref=e115]
+            - button "Status Todo" [ref=e119] [cursor=pointer]:
+              - generic "Todo" [ref=e120]
+            - generic [ref=e121]: Add the dawn crystal recipe
+            - button "Priority P1" [ref=e122] [cursor=pointer]: P1
+            - button "Type Task" [ref=e123] [cursor=pointer]: Task
+            - button "Milestone v0.3" [ref=e124] [cursor=pointer]: v0.3
+          - option "MOD-9 Body 0 characters Status Todo Add a config screen for difficulty Priority P1 Type Task Milestone v0.4" [ref=e125]:
+            - generic [ref=e126]: MOD-9
+            - generic "Body 0 characters" [ref=e127]
+            - button "Status Todo" [ref=e131] [cursor=pointer]:
+              - generic "Todo" [ref=e132]
+            - generic [ref=e133]: Add a config screen for difficulty
+            - button "Priority P1" [ref=e134] [cursor=pointer]: P1
+            - button "Type Task" [ref=e135] [cursor=pointer]: Task
+            - button "Milestone v0.4" [ref=e136] [cursor=pointer]: v0.4
+          - option "MOD-23 Body 620 characters Status In Progress Dungeon generation overhaul Priority P1 Type Task Milestone v0.3" [ref=e137]:
+            - generic [ref=e138]: MOD-23
+            - generic "Body 620 characters" [ref=e139]
+            - button "Status In Progress" [ref=e143] [cursor=pointer]:
+              - generic "In Progress" [ref=e144]
+            - generic [ref=e145]: Dungeon generation overhaul
+            - button "Priority P1" [ref=e146] [cursor=pointer]: P1
+            - button "Type Task" [ref=e147] [cursor=pointer]: Task
+            - button "Milestone v0.3" [ref=e148] [cursor=pointer]: v0.3
+          - option "MOD-24 Body 0 characters Status Todo Room templates for the second dungeon MOD-23 Priority P1 Type Task Milestone none" [ref=e149]:
+            - generic [ref=e150]: MOD-24
+            - generic "Body 0 characters" [ref=e151]
+            - button "Status Todo" [ref=e155] [cursor=pointer]:
+              - generic "Todo" [ref=e156]
+            - generic [ref=e157]: Room templates for the second dungeon
+            - generic "Parent MOD-23" [ref=e158]: MOD-23
+            - button "Priority P1" [ref=e159] [cursor=pointer]: P1
+            - button "Type Task" [ref=e160] [cursor=pointer]: Task
+            - button "Milestone none" [ref=e161] [cursor=pointer]: ·
+        - group "P2" [ref=e162]:
+          - generic [ref=e163]:
+            - generic [ref=e164]: P2
+            - generic [ref=e165]: "7"
+            - button "Add task to P2" [ref=e166] [cursor=pointer]
+          - option "MOD-4 Body 0 characters Status Todo Tune mob spawn rates in the ruins Priority P2 Type Task Milestone v0.3" [ref=e168]:
+            - generic [ref=e169]: MOD-4
+            - generic "Body 0 characters" [ref=e170]
+            - button "Status Todo" [ref=e174] [cursor=pointer]:
+              - generic "Todo" [ref=e175]
+            - generic [ref=e176]: Tune mob spawn rates in the ruins
+            - button "Priority P2" [ref=e177] [cursor=pointer]: P2
+            - button "Type Task" [ref=e178] [cursor=pointer]: Task
+            - button "Milestone v0.3" [ref=e179] [cursor=pointer]: v0.3
+          - option "MOD-7 Body 0 characters Status Todo Portal frame flickers on shaders Priority P2 Type Bug Milestone none" [ref=e180]:
+            - generic [ref=e181]: MOD-7
+            - generic "Body 0 characters" [ref=e182]
+            - button "Status Todo" [ref=e186] [cursor=pointer]:
+              - generic "Todo" [ref=e187]
+            - generic [ref=e188]: Portal frame flickers on shaders
+            - button "Priority P2" [ref=e189] [cursor=pointer]: P2
+            - button "Type Bug" [ref=e190] [cursor=pointer]: Bug
+            - button "Milestone none" [ref=e191] [cursor=pointer]: ·
+          - option "MOD-8 Body 620 characters Status Todo Document the datapack format Priority P2 Type Task Milestone v0.4" [ref=e192]:
+            - generic [ref=e193]: MOD-8
+            - generic "Body 620 characters" [ref=e194]
+            - button "Status Todo" [ref=e198] [cursor=pointer]:
+              - generic "Todo" [ref=e199]
+            - generic [ref=e200]: Document the datapack format
+            - button "Priority P2" [ref=e201] [cursor=pointer]: P2
+            - button "Type Task" [ref=e202] [cursor=pointer]: Task
+            - button "Milestone v0.4" [ref=e203] [cursor=pointer]: v0.4
+          - option "MOD-22 Body 148 characters Status Backlog Rare drop table review Priority P2 Type Task Milestone none" [ref=e204]:
+            - generic [ref=e205]: MOD-22
+            - generic "Body 148 characters" [ref=e206]
+            - button "Status Backlog" [ref=e210] [cursor=pointer]:
+              - generic "Backlog" [ref=e211]
+            - generic [ref=e212]: Rare drop table review
+            - button "Priority P2" [ref=e213] [cursor=pointer]: P2
+            - button "Type Task" [ref=e214] [cursor=pointer]: Task
+            - button "Milestone none" [ref=e215] [cursor=pointer]: ·
+          - option "MOD-25 Body 44 characters Status Todo Corridor connectivity check MOD-23 Priority P2 Type Task Milestone none" [ref=e216]:
+            - generic [ref=e217]: MOD-25
+            - generic "Body 44 characters" [ref=e218]
+            - button "Status Todo" [ref=e222] [cursor=pointer]:
+              - generic "Todo" [ref=e223]
+            - generic [ref=e224]: Corridor connectivity check
+            - generic "Parent MOD-23" [ref=e225]: MOD-23
+            - button "Priority P2" [ref=e226] [cursor=pointer]: P2
+            - button "Type Task" [ref=e227] [cursor=pointer]: Task
+            - button "Milestone none" [ref=e228] [cursor=pointer]: ·
+          - option "MOD-26 Body 0 characters Status Todo Release checklist Priority P2 Type Task Milestone v0.4" [ref=e229]:
+            - generic [ref=e230]: MOD-26
+            - generic "Body 0 characters" [ref=e231]
+            - button "Status Todo" [ref=e235] [cursor=pointer]:
+              - generic "Todo" [ref=e236]
+            - generic [ref=e237]: Release checklist
+            - button "Priority P2" [ref=e238] [cursor=pointer]: P2
+            - button "Type Task" [ref=e239] [cursor=pointer]: Task
+            - button "Milestone v0.4" [ref=e240] [cursor=pointer]: v0.4
+          - option "MOD-32 Body 0 characters Status Todo Datapack loading order Priority P2 Type Task Milestone none" [ref=e241]:
+            - generic [ref=e242]: MOD-32
+            - generic "Body 0 characters" [ref=e243]
+            - button "Status Todo" [ref=e247] [cursor=pointer]:
+              - generic "Todo" [ref=e248]
+            - generic [ref=e249]: Datapack loading order
+            - button "Priority P2" [ref=e250] [cursor=pointer]: P2
+            - button "Type Task" [ref=e251] [cursor=pointer]: Task
+            - button "Milestone none" [ref=e252] [cursor=pointer]: ·
+        - group "P3" [ref=e253]:
+          - generic [ref=e254]:
+            - generic [ref=e255]: P3
+            - generic [ref=e256]: "3"
+            - button "Add task to P3" [ref=e257] [cursor=pointer]
+          - option "MOD-6 Body 44 characters Status Todo Localize item tooltips Priority P3 Type Task Milestone none" [ref=e259]:
+            - generic [ref=e260]: MOD-6
+            - generic "Body 44 characters" [ref=e261]
+            - button "Status Todo" [ref=e265] [cursor=pointer]:
+              - generic "Todo" [ref=e266]
+            - generic [ref=e267]: Localize item tooltips
+            - button "Priority P3" [ref=e268] [cursor=pointer]: P3
+            - button "Type Task" [ref=e269] [cursor=pointer]: Task
+            - button "Milestone none" [ref=e270] [cursor=pointer]: ·
+          - option "MOD-10 Body 44 characters Status Todo Sound effects for the dawn bell Priority P3 Type Task Milestone none" [ref=e271]:
+            - generic [ref=e272]: MOD-10
+            - generic "Body 44 characters" [ref=e273]
+            - button "Status Todo" [ref=e277] [cursor=pointer]:
+              - generic "Todo" [ref=e278]
+            - generic [ref=e279]: Sound effects for the dawn bell
+            - button "Priority P3" [ref=e280] [cursor=pointer]: P3
+            - button "Type Task" [ref=e281] [cursor=pointer]: Task
+            - button "Milestone none" [ref=e282] [cursor=pointer]: ·
+          - option "MOD-21 Body 44 characters Status Backlog Creative tab icon Priority P3 Type Task Milestone none" [ref=e283]:
+            - generic [ref=e284]: MOD-21
+            - generic "Body 44 characters" [ref=e285]
+            - button "Status Backlog" [ref=e289] [cursor=pointer]:
+              - generic "Backlog" [ref=e290]
+            - generic [ref=e291]: Creative tab icon
+            - button "Priority P3" [ref=e292] [cursor=pointer]: P3
+            - button "Type Task" [ref=e293] [cursor=pointer]: Task
+            - button "Milestone none" [ref=e294] [cursor=pointer]: ·
+        - group "No priority" [ref=e295]:
+          - generic [ref=e296]:
+            - generic [ref=e297]: No priority
+            - generic [ref=e298]: "11"
+            - button "Add task to No priority" [ref=e299] [cursor=pointer]
+          - option "MOD-11 Body 0 characters Status Backlog Evaluate a ranged weapon line Priority none Type Task Milestone none" [ref=e301]:
+            - generic [ref=e302]: MOD-11
+            - generic "Body 0 characters" [ref=e303]
+            - button "Status Backlog" [ref=e307] [cursor=pointer]:
+              - generic "Backlog" [ref=e308]
+            - generic [ref=e309]: Evaluate a ranged weapon line
+            - button "Priority none" [ref=e310] [cursor=pointer]: ·
+            - button "Type Task" [ref=e311] [cursor=pointer]: Task
+            - button "Milestone none" [ref=e312] [cursor=pointer]: ·
+          - option "MOD-12 Body 0 characters Status Backlog Villager trades for dawn items Priority none Type Task Milestone none" [ref=e313]:
+            - generic [ref=e314]: MOD-12
+            - generic "Body 0 characters" [ref=e315]
+            - button "Status Backlog" [ref=e319] [cursor=pointer]:
+              - generic "Backlog" [ref=e320]
+            - generic [ref=e321]: Villager trades for dawn items
+            - button "Priority none" [ref=e322] [cursor=pointer]: ·
+            - button "Type Task" [ref=e323] [cursor=pointer]: Task
+            - button "Milestone none" [ref=e324] [cursor=pointer]: ·
+          - option "MOD-13 Body 0 characters Status Backlog Biome color pass Priority none Type Task Milestone none" [ref=e325]:
+            - generic [ref=e326]: MOD-13
+            - generic "Body 0 characters" [ref=e327]
+            - button "Status Backlog" [ref=e331] [cursor=pointer]:
+              - generic "Backlog" [ref=e332]
+            - generic [ref=e333]: Biome color pass
+            - button "Priority none" [ref=e334] [cursor=pointer]: ·
+            - button "Type Task" [ref=e335] [cursor=pointer]: Task
+            - button "Milestone none" [ref=e336] [cursor=pointer]: ·
+          - option "MOD-14 Body 0 characters Status Backlog Particle effects for the portal Priority none Type Task Milestone none" [ref=e337]:
+            - generic [ref=e338]: MOD-14
+            - generic "Body 0 characters" [ref=e339]
+            - button "Status Backlog" [ref=e343] [cursor=pointer]:
+              - generic "Backlog" [ref=e344]
+            - generic [ref=e345]: Particle effects for the portal
+            - button "Priority none" [ref=e346] [cursor=pointer]: ·
+            - button "Type Task" [ref=e347] [cursor=pointer]: Task
+            - button "Milestone none" [ref=e348] [cursor=pointer]: ·
+          - option "MOD-15 Body 0 characters Status Backlog Advancement tree layout Priority none Type Task Milestone none" [ref=e349]:
+            - generic [ref=e350]: MOD-15
+            - generic "Body 0 characters" [ref=e351]
+            - button "Status Backlog" [ref=e355] [cursor=pointer]:
+              - generic "Backlog" [ref=e356]
+            - generic [ref=e357]: Advancement tree layout
+            - button "Priority none" [ref=e358] [cursor=pointer]: ·
+            - button "Type Task" [ref=e359] [cursor=pointer]: Task
+            - button "Milestone none" [ref=e360] [cursor=pointer]: ·
+          - option "MOD-16 Body 0 characters Status Backlog Compatibility with other mods Priority none Type Task Milestone none" [ref=e361]:
+            - generic [ref=e362]: MOD-16
+            - generic "Body 0 characters" [ref=e363]
+            - button "Status Backlog" [ref=e367] [cursor=pointer]:
+              - generic "Backlog" [ref=e368]
+            - generic [ref=e369]: Compatibility with other mods
+            - button "Priority none" [ref=e370] [cursor=pointer]: ·
+            - button "Type Task" [ref=e371] [cursor=pointer]: Task
+            - button "Milestone none" [ref=e372] [cursor=pointer]: ·
+          - option "MOD-17 Body 0 characters Status Backlog Gamepad support for the journal Priority none Type Task Milestone none" [ref=e373]:
+            - generic [ref=e374]: MOD-17
+            - generic "Body 0 characters" [ref=e375]
+            - button "Status Backlog" [ref=e379] [cursor=pointer]:
+              - generic "Backlog" [ref=e380]
+            - generic [ref=e381]: Gamepad support for the journal
+            - button "Priority none" [ref=e382] [cursor=pointer]: ·
+            - button "Type Task" [ref=e383] [cursor=pointer]: Task
+            - button "Milestone none" [ref=e384] [cursor=pointer]: ·
+          - option "MOD-18 Body 0 characters Status Backlog Boss music loop Priority none Type Task Milestone none" [ref=e385]:
+            - generic [ref=e386]: MOD-18
+            - generic "Body 0 characters" [ref=e387]
+            - button "Status Backlog" [ref=e391] [cursor=pointer]:
+              - generic "Backlog" [ref=e392]
+            - generic [ref=e393]: Boss music loop
+            - button "Priority none" [ref=e394] [cursor=pointer]: ·
+            - button "Type Task" [ref=e395] [cursor=pointer]: Task
+            - button "Milestone none" [ref=e396] [cursor=pointer]: ·
+          - option "MOD-19 Body 0 characters Status Backlog Fog distance tuning Priority none Type Task Milestone none" [ref=e397]:
+            - generic [ref=e398]: MOD-19
+            - generic "Body 0 characters" [ref=e399]
+            - button "Status Backlog" [ref=e403] [cursor=pointer]:
+              - generic "Backlog" [ref=e404]
+            - generic [ref=e405]: Fog distance tuning
+            - button "Priority none" [ref=e406] [cursor=pointer]: ·
+            - button "Type Task" [ref=e407] [cursor=pointer]: Task
+            - button "Milestone none" [ref=e408] [cursor=pointer]: ·
+          - option "MOD-20 Body 0 characters Status Backlog Structure spacing audit Priority none Type Task Milestone none" [ref=e409]:
+            - generic [ref=e410]: MOD-20
+            - generic "Body 0 characters" [ref=e411]
+            - button "Status Backlog" [ref=e415] [cursor=pointer]:
+              - generic "Backlog" [ref=e416]
+            - generic [ref=e417]: Structure spacing audit
+            - button "Priority none" [ref=e418] [cursor=pointer]: ·
+            - button "Type Task" [ref=e419] [cursor=pointer]: Task
+            - button "Milestone none" [ref=e420] [cursor=pointer]: ·
+          - option "MOD-27 Body 0 characters Status Todo Write the changelog MOD-26 Priority none Type Task Milestone none" [ref=e421]:
+            - generic [ref=e422]: MOD-27
+            - generic "Body 0 characters" [ref=e423]
+            - button "Status Todo" [ref=e427] [cursor=pointer]:
+              - generic "Todo" [ref=e428]
+            - generic [ref=e429]: Write the changelog
+            - generic "Parent MOD-26" [ref=e430]: MOD-26
+            - button "Priority none" [ref=e431] [cursor=pointer]: ·
+            - button "Type Task" [ref=e432] [cursor=pointer]: Task
+            - button "Milestone none" [ref=e433] [cursor=pointer]: ·
+      - status [ref=e434]
