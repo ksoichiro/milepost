@@ -32,6 +32,9 @@ type Props = {
   tasks: Task[];
   groups: Group[];
   selectedId: string | null;
+  // Runs in flight by upper-case display ID; the value tells whether the run
+  // is still queued. Optional so that a list without refine status type-checks.
+  refining?: ReadonlyMap<string, boolean>;
   editing: { id: string; field: RowEdit } | null;
   lookups: PopoverLookups;
   onSelect(id: string): void;
@@ -120,6 +123,7 @@ export function TaskList({
   tasks,
   groups,
   selectedId,
+  refining,
   editing,
   lookups,
   onSelect,
@@ -220,8 +224,15 @@ export function TaskList({
             />
           )}
           {group.tasks.map((task) => {
+            const queued = refining?.get(task.display_id.toUpperCase());
             const rowProps = {
               task,
+              refine:
+                queued === undefined
+                  ? undefined
+                  : queued
+                    ? ("waiting" as const)
+                    : ("running" as const),
               selected: task.id === selectedId,
               focusable: task.id === focusId,
               editing: editing?.id === task.id ? editing.field : null,

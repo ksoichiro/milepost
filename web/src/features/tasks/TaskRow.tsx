@@ -1,4 +1,4 @@
-import { GripVertical, Sparkles } from "lucide-react";
+import { Clock, GripVertical, Sparkles } from "lucide-react";
 import type { KeyboardEvent, ReactNode } from "react";
 import type { StatusCategory, Task } from "../../api/types";
 import type { Side } from "../../components/dnd/side";
@@ -48,6 +48,8 @@ export type DragHandle = {
 
 type Props = {
   task: Task;
+  // A refine run in flight on this task, if any.
+  refine?: "running" | "waiting" | undefined;
   selected: boolean;
   focusable: boolean;
   editing: RowEdit | null;
@@ -64,6 +66,7 @@ type Props = {
 
 export function TaskRow({
   task,
+  refine,
   selected,
   focusable,
   editing,
@@ -183,7 +186,7 @@ export function TaskRow({
         }}
         onCancel={() => onEdit(task.id, null)}
       />
-      {task.refine_pending && (
+      {task.refine_pending ? (
         <span
           className={styles.refinePending}
           title="Refine proposal waiting"
@@ -192,6 +195,24 @@ export function TaskRow({
         >
           <Sparkles size={14} aria-hidden="true" />
         </span>
+      ) : (
+        // A waiting proposal wins: refine cannot rerun over it, and when both
+        // hold anyway the proposal is what the owner has to act on.
+        refine !== undefined && (
+          <span
+            className={styles.refinePending}
+            data-refine={refine}
+            title={`Refine ${refine}`}
+            aria-label={`Refine ${refine}`}
+            role="img"
+          >
+            {refine === "running" ? (
+              <Sparkles size={14} aria-hidden="true" />
+            ) : (
+              <Clock size={14} aria-hidden="true" />
+            )}
+          </span>
+        )
       )}
       {task.agent_state != null && (
         <span className={styles.agentBadge}>

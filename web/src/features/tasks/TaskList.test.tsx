@@ -26,7 +26,9 @@ const tasks: Task[] = [
   mappings,
 ];
 
-function renderList(props: { selectedId?: string | null } = {}) {
+function renderList(
+  props: { selectedId?: string | null; refining?: ReadonlyMap<string, boolean> } = {},
+) {
   const onSelect = vi.fn();
   const onOpen = vi.fn();
   const groups = groupTasks(
@@ -41,6 +43,7 @@ function renderList(props: { selectedId?: string | null } = {}) {
       tasks={tasks}
       groups={groups}
       selectedId={props.selectedId ?? null}
+      refining={props.refining}
       editing={null}
       lookups={{ statuses, types: [], milestones: [] }}
       onSelect={onSelect}
@@ -99,6 +102,27 @@ test("pendingRefineRowsShowMarker", () => {
 
   expect(within(row("MOD-1")).getByLabelText("Refine proposal waiting")).toBeInTheDocument();
   expect(within(row("MOD-2")).queryByLabelText("Refine proposal waiting")).toBeNull();
+});
+
+test("refiningRowsShowRunningOrWaitingMarker", () => {
+  // The map is keyed by upper-case display ID; the value is "queued".
+  renderList({
+    refining: new Map([
+      ["MOD-2", false],
+      ["MOD-3", true],
+    ]),
+  });
+
+  expect(within(row("MOD-2")).getByLabelText("Refine running")).toBeInTheDocument();
+  expect(within(row("MOD-3")).getByLabelText("Refine waiting")).toBeInTheDocument();
+  expect(within(row("MOD-4")).queryByLabelText(/^Refine/)).toBeNull();
+});
+
+test("pendingMarkerWinsOverRunningMarker", () => {
+  renderList({ refining: new Map([["MOD-1", false]]) });
+
+  expect(within(row("MOD-1")).getByLabelText("Refine proposal waiting")).toBeInTheDocument();
+  expect(within(row("MOD-1")).queryByLabelText("Refine running")).toBeNull();
 });
 
 test("rowShowsAgentBadge", () => {

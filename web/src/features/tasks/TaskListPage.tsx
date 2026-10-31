@@ -4,7 +4,13 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { useQuery } from "@tanstack/react-query";
 import { ApiError } from "../../api/client";
 import { useCreateTask, useMoveTask, useUpdateTask } from "../../api/mutations";
-import { queryTouchesFinished, taskQueryOptions, useLookups, useTasks } from "../../api/queries";
+import {
+  queryTouchesFinished,
+  taskQueryOptions,
+  useLookups,
+  useRefineStatus,
+  useTasks,
+} from "../../api/queries";
 import type { CreateTaskInput, Task, UpdateTaskInput } from "../../api/types";
 import { Skeleton } from "../../components/Skeleton";
 import { copyText } from "../../lib/clipboard";
@@ -67,6 +73,13 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
   const listScroll = useRef<number | null>(null);
   const tasksQuery = useTasks(prefix, q, done);
   const lookups = useLookups(prefix);
+  // The status query already polls while a run is in flight, so rows follow a
+  // run without the task list itself being refetched.
+  const running = useRefineStatus().data?.running;
+  const refining = useMemo(
+    () => new Map((running ?? []).map((run) => [run.display_id.toUpperCase(), run.queued])),
+    [running],
+  );
 
   // A changed filter or toggle is a new query with nothing cached yet. The
   // last list of this project stays on screen meanwhile (and while a rejected
@@ -401,6 +414,7 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
         tasks={tasks}
         groups={groups}
         selectedId={selectedId}
+        refining={refining}
         editing={editing}
         lookups={popoverLookups}
         onSelect={onSelect}
