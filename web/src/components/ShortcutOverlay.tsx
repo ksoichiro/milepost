@@ -59,6 +59,13 @@ const rows: { keys: string[][]; action: string }[] = [
   },
   {
     keys: [
+      ["Cmd", "B"],
+      ["Ctrl", "B"],
+    ],
+    action: "Hide or show the left rail (wide screens).",
+  },
+  {
+    keys: [
       ["g", "p"],
       ["g", "s"],
       ["g", "m"],
