@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/oklog/ulid/v2"
 
@@ -39,7 +40,7 @@ func NormalizePRURL(raw string) (string, int64, error) {
 // loadPullRequests returns the pull requests of a task, oldest first.
 func loadPullRequests(tx *sql.Tx, taskID string) ([]model.PullRequest, error) {
 	rows, err := tx.Query(
-		`SELECT id, task_id, url, number, branch, agent_id, actor, created_at, updated_at
+		`SELECT `+prStatusCols+`
 		 FROM pull_requests WHERE task_id = ? ORDER BY created_at, id`, taskID)
 	if err != nil {
 		return nil, err
@@ -47,15 +48,11 @@ func loadPullRequests(tx *sql.Tx, taskID string) ([]model.PullRequest, error) {
 	defer func() { _ = rows.Close() }()
 	out := []model.PullRequest{}
 	for rows.Next() {
-		var p model.PullRequest
-		var created, updated string
-		if err := rows.Scan(&p.ID, &p.TaskID, &p.URL, &p.Number, &p.Branch, &p.AgentID, &p.Actor, &created, &updated); err != nil {
+		p, err := scanPullRequestStatus(rows, time.Now())
+		if err != nil {
 			return nil, err
 		}
-		if p.CreatedAt, p.UpdatedAt, err = parseTimes(created, updated); err != nil {
-			return nil, err
-		}
-		out = append(out, p)
+		out = append(out, *p)
 	}
 	return out, rows.Err()
 }
@@ -80,14 +77,23 @@ func (s *Store) LinkPullRequest(ctx context.Context, actor string, id model.Disp
 		}
 		created = n == 0
 		now := nowString()
+		minutes, err := prWatchMinutesTx(tx)
+		if err != nil {
+			return err
+		}
+		var watchUntil any // NULL when watching is off
+		if minutes > 0 {
+			watchUntil = formatTime(time.Now().Add(time.Duration(minutes) * time.Minute))
+		}
 		if _, err := tx.Exec(
-			`INSERT INTO pull_requests (id, task_id, url, number, branch, agent_id, actor, created_at, updated_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+			`INSERT INTO pull_requests (id, task_id, url, number, branch, agent_id, actor, created_at, updated_at, watch_until)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			 ON CONFLICT (task_id, url) DO UPDATE SET
 			   branch = CASE WHEN excluded.branch <> '' THEN excluded.branch ELSE pull_requests.branch END,
 			   agent_id = CASE WHEN excluded.agent_id <> '' THEN excluded.agent_id ELSE pull_requests.agent_id END,
-			   updated_at = excluded.updated_at`,
-			ulid.Make().String(), t.ID, u, number, in.Branch, in.AgentID, actor, now, now); err != nil {
+			   updated_at = excluded.updated_at,
+			   watch_until = excluded.watch_until`,
+			ulid.Make().String(), t.ID, u, number, in.Branch, in.AgentID, actor, now, now, watchUntil); err != nil {
 			return fmt.Errorf("insert pull request: %w", err)
 		}
 		if !created {

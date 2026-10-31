@@ -204,7 +204,48 @@ type PullRequest struct {
 	Actor     string    `json:"actor"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+	// The fields below are the last GitHub status seen by the watcher. They
+	// are nil until the first check and are not part of exports.
+	State      *string    `json:"state"`
+	IsDraft    bool       `json:"is_draft"`
+	Checks     *string    `json:"checks"`
+	Mergeable  *string    `json:"mergeable"`
+	CheckedAt  *time.Time `json:"checked_at"`
+	WatchUntil *time.Time `json:"watch_until"`
+	// Watching is computed when the row is loaded: WatchUntil is in the future.
+	Watching bool `json:"watching"`
 }
+
+// PRCheck is one GitHub status reading of a pull request.
+type PRCheck struct {
+	State     string
+	IsDraft   bool
+	Checks    string
+	Mergeable string
+}
+
+// Pull request states, check rollups and mergeability as stored.
+const (
+	PRStateOpen   = "OPEN"
+	PRStateClosed = "CLOSED"
+	PRStateMerged = "MERGED"
+
+	PRChecksPassing = "passing"
+	PRChecksFailing = "failing"
+	PRChecksPending = "pending"
+	PRChecksNone    = "none"
+
+	PRMergeable    = "MERGEABLE"
+	PRConflicting  = "CONFLICTING"
+	PRMergeUnknown = "UNKNOWN"
+)
+
+// DefaultPRWatchMinutes is how long a pull request is watched after it is
+// linked when no setting overrides it. MaxPRWatchMinutes caps the setting.
+const (
+	DefaultPRWatchMinutes = 30
+	MaxPRWatchMinutes     = 240
+)
 
 // LinkPullRequestInput records a pull request on a task. Empty Branch and
 // AgentID keep the values already stored when the same URL is recorded again.

@@ -1524,14 +1524,23 @@ export interface components {
             agent_id: string;
             branch: string;
             /** Format: date-time */
+            checked_at: string | null;
+            checks: string | null;
+            /** Format: date-time */
             created_at: string;
             id: string;
+            is_draft: boolean;
+            mergeable: string | null;
             /** Format: int64 */
             number: number;
+            state: string | null;
             task_id: string;
             /** Format: date-time */
             updated_at: string;
             url: string;
+            /** Format: date-time */
+            watch_until: string | null;
+            watching: boolean;
         };
         RefineStatus: {
             /**

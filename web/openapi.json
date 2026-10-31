@@ -1811,6 +1811,19 @@
           "branch": {
             "type": "string"
           },
+          "checked_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "checks": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "created_at": {
             "format": "date-time",
             "type": "string"
@@ -1818,9 +1831,24 @@
           "id": {
             "type": "string"
           },
+          "is_draft": {
+            "type": "boolean"
+          },
+          "mergeable": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "number": {
             "format": "int64",
             "type": "integer"
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "task_id": {
             "type": "string"
@@ -1831,6 +1859,16 @@
           },
           "url": {
             "type": "string"
+          },
+          "watch_until": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "watching": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -1842,7 +1880,14 @@
           "agent_id",
           "actor",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "state",
+          "is_draft",
+          "checks",
+          "mergeable",
+          "checked_at",
+          "watch_until",
+          "watching"
         ],
         "type": "object"
       },
