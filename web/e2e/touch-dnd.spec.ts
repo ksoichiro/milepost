@@ -146,6 +146,9 @@ test("touch: drag a status by its grip", async ({ page }) => {
   const items = statuses.getByRole("listitem");
   await expect(items.first()).toBeVisible();
   const lastName = await items.last().getByLabel("Name").inputValue();
+  // The list starts near the bottom of the phone screen, and a touch outside
+  // the viewport never reaches the page, so bring the last row into view.
+  await items.last().scrollIntoViewIfNeeded();
 
   const finger = await touchscreen(page);
   const start = await center(grip(items.last()));
