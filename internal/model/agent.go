@@ -42,6 +42,17 @@ type AgentSession struct {
 	PreviewURL *string `json:"preview_url"`
 }
 
+// AgentAttention is the newest session that is not finished of one task, as
+// the web client needs it to notify the owner when an agent stops.
+type AgentAttention struct {
+	SessionID     string `json:"session_id"`
+	DisplayID     string `json:"display_id"`
+	ProjectPrefix string `json:"project_prefix"`
+	Title         string `json:"title"`
+	Badge         string `json:"badge" doc:"The task list's agent_state: working, needs_you, your_turn or failed"`
+	Question      bool   `json:"question" doc:"Whether a needs_you session waits on an AskUserQuestion rather than a permission"`
+}
+
 // AgentEvent is one stored line of a session's conversation. Source is
 // "claude", "owner" or "host".
 type AgentEvent struct {

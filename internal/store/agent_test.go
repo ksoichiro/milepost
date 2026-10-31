@@ -449,3 +449,55 @@ func TestAgentHostInfo(t *testing.T) {
 		t.Errorf("unknown session = %v", err)
 	}
 }
+
+func TestAgentAttention(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	for _, title := range []string{"working", "question", "approval", "old", "fin", "none"} {
+		mustTask(t, s, "MOD", model.CreateTaskInput{Title: title})
+	}
+	newSession(t, s, "MOD-1")
+	q := newSession(t, s, "MOD-2")
+	mustAppend(t, s, q.ID,
+		claudeEvent(1, "control_request/can_use_tool", `{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Bash"}}`),
+		claudeEvent(2, "control_request/can_use_tool", `{"type":"control_request","request_id":"r2","request":{"subtype":"can_use_tool","tool_name":"AskUserQuestion"}}`))
+	ap := newSession(t, s, "MOD-3")
+	mustAppend(t, s, ap.ID,
+		claudeEvent(1, "control_request/can_use_tool", `{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"AskUserQuestion"}}`),
+		model.AgentEvent{Seq: 2, Source: "owner", Type: "control_response", Payload: []byte(`{"type":"control_response","response":{"subtype":"success","request_id":"r1"}}`)},
+		claudeEvent(3, "control_request/can_use_tool", `{"type":"control_request","request_id":"r2","request":{"subtype":"can_use_tool","tool_name":"Edit"}}`))
+	// An older failed session is hidden by the newer idle one.
+	old := newSession(t, s, "MOD-4")
+	setState(t, s, old.ID, model.AgentFailed)
+	newer := newSession(t, s, "MOD-4")
+	setState(t, s, newer.ID, model.AgentIdle)
+	fin := newSession(t, s, "MOD-5")
+	setState(t, s, fin.ID, model.AgentFinished)
+
+	got, err := s.AgentAttention(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	type row struct {
+		session, display, prefix, title, badge string
+		question                               bool
+	}
+	want := []row{
+		{q.ID, "MOD-2", "MOD", "question", "needs_you", true},
+		{ap.ID, "MOD-3", "MOD", "approval", "needs_you", false},
+		{newer.ID, "MOD-4", "MOD", "old", "your_turn", false},
+	}
+	var rows []row
+	for _, a := range got {
+		if a.Badge == "working" {
+			if a.DisplayID != "MOD-1" || a.Question {
+				t.Errorf("working row = %+v", a)
+			}
+			continue
+		}
+		rows = append(rows, row{a.SessionID, a.DisplayID, a.ProjectPrefix, a.Title, a.Badge, a.Question})
+	}
+	if len(got) != 4 || fmt.Sprint(rows) != fmt.Sprint(want) {
+		t.Errorf("attention = %+v, want working MOD-1 and %+v", got, want)
+	}
+}

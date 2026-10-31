@@ -78,7 +78,9 @@ Feasibility was checked with throwaway spikes on 2026-10-30 and
 - A file viewer: open files named in the conversation (a design document
   to review, for example) inside fuda.
 - A list of sessions across projects.
-- Notifications when an agent needs the owner (Web Push for the PWA).
+- Notifications when an agent needs the owner. Done for open tabs in
+  `2026-10-31-fuda-agent-notifications-design.md`; Web Push for the PWA
+  is still to come.
 - A terminal in fuda.
 - "Always allow" answers that write permission rules.
 - Sessions in the JSON export.

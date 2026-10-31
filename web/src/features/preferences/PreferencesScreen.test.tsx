@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { getPreferences, setPreferences } from "../../lib/preferences";
@@ -8,6 +8,13 @@ import { renderApp } from "../../test/render";
 afterEach(() => {
   vi.unstubAllGlobals();
 });
+
+// Each notification option has its own hint next to it.
+function hintOf(toggle: HTMLElement) {
+  const field = toggle.closest("div");
+  if (field === null) throw new Error("toggle outside a field");
+  return within(field);
+}
 
 test("editsPersistToPreferences", async () => {
   const user = userEvent.setup();
@@ -74,7 +81,7 @@ test("refusedPermissionLeavesNotificationsOff", async () => {
   expect(getPreferences().refineNotifications).toBe(false);
   expect(toggle).not.toBeChecked();
   expect(toggle).toBeDisabled();
-  expect(screen.getByText(/blocked/i)).toBeInTheDocument();
+  expect(hintOf(toggle).getByText(/blocked/i)).toBeInTheDocument();
 });
 
 test("notificationsUnavailableWithoutTheApi", async () => {
@@ -82,5 +89,24 @@ test("notificationsUnavailableWithoutTheApi", async () => {
 
   const toggle = await screen.findByRole("checkbox", { name: "Notify when a refine finishes" });
   expect(toggle).toBeDisabled();
-  expect(screen.getByText(/not available/i)).toBeInTheDocument();
+  expect(hintOf(toggle).getByText(/not available/i)).toBeInTheDocument();
+});
+
+test("agentNotificationsHaveTheirOwnToggle", async () => {
+  const user = userEvent.setup();
+  stubNotifications("default");
+  renderApp("/preferences");
+
+  const toggle = await screen.findByRole("checkbox", { name: "Notify when an agent needs you" });
+  await user.click(toggle);
+
+  expect(FakeNotification.permission).toBe("granted");
+  expect(getPreferences().agentNotifications).toBe(true);
+  expect(getPreferences().refineNotifications).toBe(false);
+  expect(toggle).toBeChecked();
+  expect(screen.getByRole("checkbox", { name: "Notify when a refine finishes" })).not.toBeChecked();
+  expect(hintOf(toggle).getByText(/an agent waits/i)).toBeInTheDocument();
+
+  await user.click(toggle);
+  expect(getPreferences().agentNotifications).toBe(false);
 });

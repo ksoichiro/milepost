@@ -445,6 +445,8 @@ Stored in `localStorage`, edited at `/preferences`:
 - Theme: system / light / dark (default system).
 - Refine completion notifications: on / off (default off, refine
   design 4.1).
+- Agent notifications: on / off (default off, agent notifications
+  design 3.4).
 
 These are per browser on purpose; there is no server-side user record.
 
