@@ -72,7 +72,10 @@ export function OpenQuestions({ text, onChange }: Props) {
 
   const title = blanks.length === 0 ? "Open questions" : `Open questions (${blanks.length})`;
   return (
-    <section className={styles.box} aria-label={title}>
+    <section
+      className={blanks.length === 0 ? `${styles.box} ${styles.answered}` : styles.box}
+      aria-label={title}
+    >
       <h4 className={styles.title}>{title}</h4>
       {blanks.length === 0 ? (
         <p className={styles.hint}>All open questions are answered.</p>

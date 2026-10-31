@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { TaskDetail } from "../../api/types";
 import { tasks } from "../../test/handlers";
+import openQuestionsStyles from "./OpenQuestions.module.css";
 import { TaskBody } from "./TaskBody";
 
 beforeEach(() => {
@@ -157,5 +158,21 @@ test("answeringTheLastBlankSaysAllAnswered", () => {
 
   expect(screen.getByRole("region", { name: "Open questions" })).toHaveTextContent(
     "All open questions are answered.",
+  );
+});
+
+test("allAnsweredBoxUsesTheSuccessColor", () => {
+  render(<TaskBody task={detail("**[TBD: version]**")} onSave={vi.fn()} />);
+  expect(screen.getByRole("region", { name: "Open questions (1)" })).not.toHaveClass(
+    openQuestionsStyles.answered!,
+  );
+
+  fireEvent.change(screen.getByRole("textbox", { name: "Answer version" }), {
+    target: { value: "1.21" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Answer" }));
+
+  expect(screen.getByRole("region", { name: "Open questions" })).toHaveClass(
+    openQuestionsStyles.answered!,
   );
 });
