@@ -2,6 +2,8 @@ import { memo, useLayoutEffect, useRef, useState } from "react";
 import { Markdown } from "../task-detail/Markdown";
 import type { TimelineItem } from "./timeline";
 import styles from "./ConversationTimeline.module.css";
+import { PermissionCard } from "./PermissionCard";
+import { QuestionCard } from "./QuestionCard";
 
 // Within this distance of the bottom the view keeps following new items.
 const followThresholdPx = 40;
@@ -53,7 +55,15 @@ function sameItem(a: TimelineItem, b: TimelineItem): boolean {
   }
 }
 
-function ToolRow({ item, live }: { item: Extract<TimelineItem, { kind: "tool" }>; live: boolean }) {
+function ToolRow({
+  item,
+  live,
+  sessionId,
+}: {
+  item: Extract<TimelineItem, { kind: "tool" }>;
+  live: boolean;
+  sessionId: string;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <div className={styles.tool} data-error={item.isError || undefined}>
@@ -80,7 +90,7 @@ function ToolRow({ item, live }: { item: Extract<TimelineItem, { kind: "tool" }>
           {item.children.length > 0 && (
             <div className={styles.children}>
               {item.children.map((child) => (
-                <Item key={child["key"]} item={child} live={live} />
+                <Item key={child["key"]} item={child} live={live} sessionId={sessionId} />
               ))}
             </div>
           )}
@@ -90,11 +100,29 @@ function ToolRow({ item, live }: { item: Extract<TimelineItem, { kind: "tool" }>
   );
 }
 
-// Task 12 replaces this with the interactive cards.
-function CardPlaceholder({ item }: { item: Extract<TimelineItem, { kind: "card" }> }) {
-  const label = item.answer !== undefined ? "answered" : item.pending ? "pending" : "void";
+function CardRow({
+  item,
+  sessionId,
+}: {
+  item: Extract<TimelineItem, { kind: "card" }>;
+  sessionId: string;
+}) {
+  if (item.pending) {
+    return item.toolName === "AskUserQuestion" ? (
+      <QuestionCard sessionId={sessionId} item={item} />
+    ) : (
+      <PermissionCard sessionId={sessionId} item={item} />
+    );
+  }
+  // Answered or void: one line.
+  const label =
+    item.answer === undefined
+      ? "void"
+      : item.answer.behavior === "deny"
+        ? `denied${item.answer.text !== "" ? `: ${item.answer.text}` : ""}`
+        : `allowed${item.answer.text !== "" ? `: ${item.answer.text}` : ""}`;
   return (
-    <div className={styles.card} data-state={label}>
+    <div className={styles.card} data-state={item.answer === undefined ? "void" : "answered"}>
       <span className={styles.toolName}>{item.toolName}</span>
       <span className={styles.cardState}>{label}</span>
     </div>
@@ -102,7 +130,15 @@ function CardPlaceholder({ item }: { item: Extract<TimelineItem, { kind: "card" 
 }
 
 const Item = memo(
-  function Item({ item, live }: { item: TimelineItem; live: boolean }) {
+  function Item({
+    item,
+    live,
+    sessionId,
+  }: {
+    item: TimelineItem;
+    live: boolean;
+    sessionId: string;
+  }) {
     switch (item.kind) {
       case "owner":
         return <div className={styles.owner}>{item.text}</div>;
@@ -113,9 +149,9 @@ const Item = memo(
           </div>
         );
       case "tool":
-        return <ToolRow item={item} live={live} />;
+        return <ToolRow item={item} live={live} sessionId={sessionId} />;
       case "card":
-        return <CardPlaceholder item={item} />;
+        return <CardRow item={item} sessionId={sessionId} />;
       case "turn":
         return (
           <div className={styles.turn} data-error={item.error !== undefined || undefined}>
@@ -130,10 +166,19 @@ const Item = memo(
         return <div className={styles.system}>{item.text}</div>;
     }
   },
-  (prev, next) => prev.live === next.live && sameItem(prev.item, next.item),
+  (prev, next) =>
+    prev.live === next.live && prev.sessionId === next.sessionId && sameItem(prev.item, next.item),
 );
 
-export function Timeline({ items, sessionState }: { items: TimelineItem[]; sessionState: string }) {
+export function Timeline({
+  items,
+  sessionState,
+  sessionId,
+}: {
+  items: TimelineItem[];
+  sessionState: string;
+  sessionId: string;
+}) {
   const live = liveStates.has(sessionState);
   const ref = useRef<HTMLDivElement>(null);
   const following = useRef(true);
@@ -152,7 +197,7 @@ export function Timeline({ items, sessionState }: { items: TimelineItem[]; sessi
   return (
     <div ref={ref} className={styles.timeline} onScroll={onScroll} data-testid="timeline">
       {items.map((item) => (
-        <Item key={item["key"]} item={item} live={live} />
+        <Item key={item["key"]} item={item} live={live} sessionId={sessionId} />
       ))}
     </div>
   );

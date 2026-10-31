@@ -263,6 +263,8 @@ export function useSendAgentMessage(sessionId: string) {
       });
     },
     (qc) => settleAgent(qc, undefined, sessionId),
+    // The message box shows the failure next to the text it keeps.
+    () => true,
   );
 }
 
@@ -275,6 +277,8 @@ export function useAnswerAgent(sessionId: string) {
       });
     },
     (qc) => settleAgent(qc, undefined, sessionId),
+    // Someone else answered first; the card says so and the stream collapses it.
+    (error) => error instanceof ApiError && error.status === 409,
   );
 }
 

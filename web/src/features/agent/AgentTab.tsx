@@ -1,8 +1,10 @@
 import { useMemo } from "react";
+import { useInterruptAgent } from "../../api/mutations";
 import { useTask } from "../../api/queries";
 import type { AgentSession } from "../../api/types";
 import styles from "./AgentTab.module.css";
 import { Timeline } from "./ConversationTimeline";
+import { MessageBox } from "./MessageBox";
 import { buildTimeline } from "./timeline";
 import { useAgentStream } from "./useAgentStream";
 
@@ -11,7 +13,24 @@ function Conversation({ initial }: { initial: AgentSession }) {
   const state = session?.state ?? initial.state;
   const worktree = session?.worktree_path ?? initial.worktree_path;
   const items = useMemo(() => buildTimeline(events, state, worktree), [events, state, worktree]);
-  return <Timeline items={items} sessionState={state} />;
+  const interrupt = useInterruptAgent(initial.id);
+  return (
+    <>
+      {(state === "running" || state === "requires_action") && (
+        // Task 13 moves this into the toolbar.
+        <button
+          type="button"
+          className={styles.interrupt}
+          disabled={interrupt.isPending}
+          onClick={() => interrupt.mutate()}
+        >
+          Interrupt
+        </button>
+      )}
+      <Timeline items={items} sessionState={state} sessionId={initial.id} />
+      <MessageBox sessionId={initial.id} finished={state === "finished"} />
+    </>
+  );
 }
 
 export function AgentTab({ taskId }: { taskId: string }) {

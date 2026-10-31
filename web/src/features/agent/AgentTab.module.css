@@ -10,3 +10,21 @@
   color: var(--fg-muted);
   font-size: 13px;
 }
+
+.interrupt {
+  align-self: flex-start;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-raised);
+  color: var(--fg);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.interrupt:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
