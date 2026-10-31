@@ -468,11 +468,13 @@ func (s *Store) LatestAgentRateLimit(ctx context.Context) (model.AgentRateLimit,
 		if err != nil {
 			return err
 		}
+		// Windows are kept raw so that an unknown or malformed one (claude
+		// may add keys whose value is not an object) cannot fail the whole
+		// read. Such a window is treated as missing.
 		var info struct {
-			Windows map[string]*struct {
-				Utilization float64 `json:"utilization"`
-				ResetsAt    int64   `json:"resetsAt"`
-				Status      string  `json:"status"`
+			Windows struct {
+				FiveHour json.RawMessage `json:"five_hour"`
+				SevenDay json.RawMessage `json:"seven_day"`
 			} `json:"unifiedWindows"`
 		}
 		if err := json.Unmarshal([]byte(raw), &info); err != nil {
@@ -483,14 +485,18 @@ func (s *Store) LatestAgentRateLimit(ctx context.Context) (model.AgentRateLimit,
 			return err
 		}
 		out.ReceivedAt = &t
-		window := func(name string) *model.RateLimitWindow {
-			w := info.Windows[name]
-			if w == nil {
+		window := func(raw json.RawMessage) *model.RateLimitWindow {
+			var w struct {
+				Utilization float64 `json:"utilization"`
+				ResetsAt    float64 `json:"resetsAt"` // may be fractional
+				Status      string  `json:"status"`
+			}
+			if len(raw) == 0 || json.Unmarshal(raw, &w) != nil {
 				return nil
 			}
-			return &model.RateLimitWindow{Utilization: w.Utilization, ResetsAt: time.Unix(w.ResetsAt, 0).UTC(), Status: w.Status}
+			return &model.RateLimitWindow{Utilization: w.Utilization, ResetsAt: time.Unix(int64(w.ResetsAt), 0).UTC(), Status: w.Status}
 		}
-		out.FiveHour, out.SevenDay = window("five_hour"), window("seven_day")
+		out.FiveHour, out.SevenDay = window(info.Windows.FiveHour), window(info.Windows.SevenDay)
 		return nil
 	})
 	return out, err

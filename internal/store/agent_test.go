@@ -496,6 +496,27 @@ func TestAppendRateLimitAllowed(t *testing.T) {
 	}
 }
 
+func TestLatestAgentRateLimitToleratesUnexpectedWindows(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a := newSession(t, s, "MOD-1")
+	payload := `{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":1793476800,"rateLimitType":"five_hour","unifiedWindows":{` +
+		`"seven_day_overage_included":false,` +
+		`"five_hour":{"utilization":0.2,"resetsAt":1793476800.5,"status":"allowed"}}}}`
+	mustAppend(t, s, a.ID, claudeEvent(1, "rate_limit_event", payload))
+	rl := latestRateLimit(t, s)
+	if rl.FiveHour == nil || rl.FiveHour.Utilization != 0.2 {
+		t.Fatalf("five hour = %+v", rl.FiveHour)
+	}
+	if want := time.Unix(1793476800, 0).UTC(); !rl.FiveHour.ResetsAt.Equal(want) {
+		t.Errorf("resets_at = %v, want %v", rl.FiveHour.ResetsAt, want)
+	}
+	if rl.SevenDay != nil {
+		t.Errorf("seven day = %+v, want nil", rl.SevenDay)
+	}
+}
+
 func TestAppendRateLimitRejectedIsAlsoStored(t *testing.T) {
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
