@@ -1,0 +1,680 @@
+# fuda agent sessions: running Claude Code agents inside fuda
+
+Date: 2026-10-31. Status: approved by the owner on 2026-10-31.
+
+Extends the main design (`2026-10-24-fuda-design.md`), the web design
+(`2026-10-24-fuda-web-design.md`), the Paseo launch design
+(`2026-10-25-fuda-paseo-launch-design.md`), the preview design
+(`2026-10-25-fuda-preview-design.md`) and the pull requests design
+(`2026-10-30-fuda-pull-requests-design.md`). Those documents still apply
+unless this one says otherwise.
+
+## 1. Intent
+
+Today the owner hands a task to an agent with "Start in Paseo" and then
+works in two apps. Paseo shows the conversation and fuda shows the task.
+The owner switches between them all day, and the closing steps are
+messages typed to the agent:
+
+1. The agent opens a PR and asks the owner to merge it, because the
+   auto mode classifier will not let it merge a PR without an approving
+   review, and a personal repository has no second reviewer.
+2. The owner opens GitHub and merges.
+3. The owner tells the agent "merged", and the agent moves the fuda
+   task to Done.
+4. The owner watches that happen, then archives the Paseo workspace by
+   hand.
+
+Only step 2 needs the owner's judgement. The rest is relaying and
+cleaning up.
+
+During the work the owner steps in when the agent asks something: a
+design question, a choice between subagent and inline implementation,
+an approval that auto mode refused (an `rm -rf` of scratch files, a
+command outside the sandbox), or a request to check the preview and give
+feedback. Questions come both as AskUserQuestion choices and as plain
+text that ends the turn.
+
+This design moves the agent into fuda. The task detail gets an "Agent"
+tab with the conversation, the input box, approvals and questions, the
+preview link, the worktree path, the changed files, and one "Merge and
+finish" button that merges the PR, moves the task to Done, stops the
+agent and removes the worktree. The task list shows which tasks are
+working, waiting for an approval, or waiting for the owner.
+
+The owner's reason (2026-10-30): with the agent inside
+fuda the flow gets much smoother, task status can follow the agent, and
+the responsive web UI already covers the phone, so losing the Paseo
+mobile app is not a blocker.
+
+Feasibility was checked with throwaway spikes on 2026-10-30 and
+2026-10-31 (section 7).
+
+## 2. Goals, non-goals, anti-goals
+
+### Goals (stage 1, this design and its plan)
+
+- Start a Claude Code agent on a task from fuda, in a new git worktree of
+  the project's repository, with the owner's normal Claude Code setup
+  (CLAUDE.md, plugins, MCP servers, hooks, auto mode).
+- Read the conversation in the task detail while it runs, and after the
+  task is finished.
+- Send a message at any time. A message sent while the agent works is
+  taken in at its next step (steer), as checked in section 7.
+- Answer permission prompts and AskUserQuestion questions in fuda.
+- Interrupt the agent.
+- See at a glance, in the task list, which tasks have an agent working,
+  waiting for an approval or answer, or waiting for the owner's turn.
+- Open the worktree's preview, copy the worktree path, and see the list
+  of changed files.
+- Merge the PR and finish the task with one button.
+- Continue a conversation later, also after the task was finished and
+  its worktree removed, and start a fresh conversation on the same task.
+- Work the same from the MacBook browser and the iPhone.
+- Keep agents running when the fuda server restarts (`make deploy`).
+
+### Later stages (not in this plan, recorded so stage 1 does not block them)
+
+- A file viewer: open files named in the conversation (a design document
+  to review, for example) inside fuda.
+- A list of sessions across projects.
+- Notifications when an agent needs the owner (Web Push for the PWA).
+- A terminal in fuda.
+- "Always allow" answers that write permission rules.
+- Sessions in the JSON export.
+- Other agents (Codex and others).
+
+### Non-goals
+
+- Replacing Paseo now. "Start in Paseo" stays next to the new action
+  until the owner decides to remove it.
+- Running agents on other machines.
+- Editing or deleting past messages.
+- Image attachments in messages.
+- Deploying (`make deploy`) from fuda.
+- Recovering a session whose host process died together with its claude
+  process mid-turn, beyond resuming the conversation (section 4.7).
+
+### Anti-goals
+
+- Anything that bills beyond the owner's Claude Max subscription. Agents
+  run on the claude.ai sign-in (section 3), never with an API key.
+- A fuda restart that kills running agents.
+- Losing a conversation when the worktree is removed.
+- A finishing flow that needs more steps than today's "merge on GitHub,
+  tell the agent, archive the workspace".
+- Merging anything the owner did not explicitly ask to merge.
+- Writing task IDs into the tracked repository (main design 4.12):
+  branch names, worktree directory names and commits stay free of them.
+
+## 3. Constraints
+
+- The fuda server runs as a launchd user agent and is restarted with
+  `launchctl kickstart -k` (`make restart`, `make deploy`). launchd kills
+  the job's process group on restart, so anything that must survive is
+  started in its own session (`Setsid`), as `internal/preview/start.go`
+  already does. Verified in section 7.
+- launchd's environment is not a login shell. The `PATH` lacks mise
+  shims and `~/go/bin` (known from the Paseo and plugin work). An agent
+  needs the same tools as a terminal session.
+- `claude` signs in with claude.ai (`claude auth status`:
+  `authMethod: claude.ai`, `subscriptionType: max`), and no
+  `ANTHROPIC_API_KEY` is set. Usage counts against the Max plan.
+  `rate_limit_event` reports `overageStatus: rejected`
+  (`org_level_disabled`), so hitting the limit stops the agent instead of
+  billing. `total_cost_usd` in results is an API-price estimate, not a
+  charge. Refine already runs `claude -p` from the launchd server with
+  this sign-in.
+- Only `fuda server run` opens the SQLite file (AGENTS.md). Other fuda
+  processes talk HTTP.
+- The owner's Claude Code sandbox allows reads under
+  `~/src/github.com/ksoichiro` and `~/.paseo/worktrees` but not the rest
+  of the home directory. The worktree root of fuda (4.5) has to be added
+  to that list, as was done for Paseo.
+- fuda may become open source. Nothing may depend on the owner's personal
+  git settings, such as a global ignore of `.worktrees/`.
+- Endpoints that run commands on the MacBook require a server token, as
+  the Paseo endpoints do (Paseo launch design 4.6).
+- The task detail pane is 420px wide on desktop today
+  (`TaskListPage.module.css`). Agent replies are long and need more room.
+
+## 4. Decisions
+
+### 4.1 Pieces
+
+```
+browser ──HTTP/SSE──> fuda server ──SQLite
+                         ^   |
+              HTTP (host │   │ spawns with Setsid
+              initiated) │   v
+                      fuda agent host ──stdio (stream-json)──> claude -p
+```
+
+- **fuda server** owns the data, the HTTP API, the UI, worktree creation
+  and removal, and GitHub calls.
+- **fuda agent host** is a hidden subcommand of the same binary
+  (`fuda agent host`). One host runs per live conversation. It owns the
+  claude process's stdin and stdout, forwards events to the server, and
+  takes commands from it. It never opens the database.
+- **claude** runs in print mode with streaming JSON in and out.
+
+All host to server traffic is started by the host (HTTP to the server's
+listen address with the server token). A server restart therefore only
+looks like a short network failure to the host, and the server needs no
+way to find hosts again.
+
+### 4.2 Data model
+
+New table `agent_sessions`, one row per conversation:
+
+| column | notes |
+|---|---|
+| id | ULID. Also the value of `FUDA_AGENT_ID` (4.11) |
+| task_id | FK to tasks, `ON DELETE CASCADE` |
+| claude_session_id | UUID passed to `--session-id`, used for `--resume` |
+| worktree_path | absolute path |
+| branch | current local branch of the worktree |
+| model, effort, permission_mode | as chosen at start, empty for default |
+| state | `starting`, `running`, `requires_action`, `idle`, `stopped`, `failed`, `finished` (4.6) |
+| state_detail | short text for `failed` and `stopped` |
+| host_pid | pid of the current host, 0 when none |
+| host_seen_at | last time the host contacted the server |
+| actor | who started it |
+| created_at, updated_at, finished_at | |
+
+New table `agent_events`, the stored conversation:
+
+| column | notes |
+|---|---|
+| id | ULID |
+| session_id | FK to agent_sessions, `ON DELETE CASCADE` |
+| seq | integer assigned by the host, unique per session |
+| source | `claude` (a stdout line), `owner` (a message, answer or command from fuda), `host` (start, exit, worktree recreated) |
+| type | the event's `type`, plus `subtype` when present (`assistant`, `user`, `result/success`, `control_request/can_use_tool`, ...) |
+| payload | the JSON line as text |
+| created_at | |
+
+Index on `(session_id, seq)`. The server ignores an event whose seq it
+already has, so the host can resend after a failure.
+
+What is stored (the host filters before sending):
+
+- Kept: `system/init`, `assistant`, `user` (tool results and replayed
+  user messages), `result/*`, `system/session_state_changed`,
+  `control_request/*`, `control_response`, `system/task_*`, and anything
+  unknown (so a new event type is not lost).
+- Dropped: `system/thinking_tokens`, `system/ui_status`, and
+  `rate_limit_event` whose status is `allowed`.
+- A text block or tool result longer than 64 KiB keeps its first and last
+  16 KiB with a marker between them. Thinking blocks are kept as they are
+  (they are not shown, see 4.8).
+
+The task list rows gain `agent_state` (computed, like `refine_pending`):
+the badge state of the newest session of the task that is not
+`finished`, or null. `TaskDetail` gains `agent_sessions` (newest first,
+without events).
+
+Activity rows and events follow the existing pattern:
+`agent_session.started`, `agent_session.finished`. Individual messages
+write no activity rows.
+
+Sessions and events are not part of the JSON or Markdown export in
+stage 1. The database backup covers them.
+
+### 4.3 Host process
+
+The server starts a host with `exec.Command(<own binary>, "agent",
+"host", "--session", <id>)`, `Setsid: true`, stdout and stderr to
+`<data dir>/agents/<session id>.log`, and these environment variables:
+`FUDA_URL` (the server's own address), `FUDA_TOKEN`, and the agent
+environment described in 4.4. The server reaps the child (as preview
+does) and does not wait for it otherwise.
+
+The host:
+
+1. Fetches its session (`GET /api/v1/agent-sessions/{id}/host`), which
+   returns the argv parts it needs: worktree, claude session ID, model,
+   effort, permission mode, and whether to start or resume.
+2. Starts claude (4.4) in the worktree, in its own process group.
+3. Reads stdout line by line, filters (4.2), numbers each kept line with
+   the next seq, appends it to a spool file
+   (`<data dir>/agents/<session id>.jsonl`), and sends it in batches with
+   `POST /api/v1/agent-sessions/{id}/events`. On failure it keeps the
+   spool and retries with backoff (1s doubling to 30s). On success it
+   records the highest acknowledged seq. The spool is the source of
+   truth until the server has the events.
+4. Long-polls `GET /api/v1/agent-sessions/{id}/commands?wait=25s` and
+   writes each command to claude's stdin: a user message, a
+   `control_response` (approval or answer), or a `control_request`
+   interrupt. It confirms each command with
+   `POST .../commands/{command id}/ack` after the write. Each poll also
+   updates `host_seen_at`.
+5. Ends when claude exits: it sends a `host/exit` event with the exit
+   code and the last stderr lines, flushes the spool, and exits. It ends
+   claude itself (closes stdin, then kills the process group after 10s)
+   on a `stop` command or after `idle_timeout` (default 12 hours) in the
+   `idle` state.
+
+The server keeps pending commands in memory, per session. A command
+waits for the host's ack for up to 15 seconds. Without an ack the
+request that created it fails with 503 "The agent is not reachable" and
+the command is dropped, so a message is never delivered twice and the
+owner can resend it. Commands lost in a server restart fail the same
+way.
+
+A session is considered to have no host when `host_seen_at` is older than
+60 seconds. Sending a message to such a session starts a new host that
+resumes the conversation (4.7).
+
+A host can vanish without a `host/exit` event (killed, crashed, or the
+MacBook restarted). The server sweeps every 30 seconds and once at start:
+a session in `starting`, `running` or `requires_action` with no host
+becomes `failed` ("The agent process ended unexpectedly"), and one in
+`idle` becomes `stopped`. Pending approval and question cards of a swept
+session are marked void and can no longer be answered. The next message
+resumes the conversation as usual. Hosts are not restarted on their own,
+so agents survive a fuda restart but not a reboot.
+
+### 4.4 Claude invocation
+
+```
+claude -p
+  --input-format stream-json --output-format stream-json --verbose
+  --replay-user-messages
+  --permission-prompts host --permission-prompt-tool stdio
+  --permission-mode <mode>
+  (--session-id <uuid> | --resume <uuid>)
+  [--model <model>] [--effort <level>]
+```
+
+- No `--safe-mode`, `--restricted`, `--strict-mcp-config` or
+  `--setting-sources`. The agent loads the owner's user, project and
+  local settings, plugins, MCP servers and hooks, like an agent started
+  in a terminal. (A spike found that `--safe-mode` also drops MCP servers
+  given with `--mcp-config`.)
+- No `--no-session-persistence`: Claude Code keeps its own transcript, so
+  `--resume` works.
+- The prompt is not an argument. The host writes it to stdin as the
+  first user message, so start and resume share one path.
+- The claude binary is resolved like refine's (`[refine] claude_path`,
+  then `PATH`, then the known install locations). Agent sessions use the
+  same setting. A separate key is not worth it for one machine.
+- Environment: the host builds the environment of the owner's login
+  shell (run `$SHELL -l -c 'env -0'` once per host start and use its
+  output), then sets `FUDA_AGENT_ID=<session id>` and removes
+  `PASEO_AGENT_ID`, `PASEO_AGENT_CWD`, and variables Claude Code sets for
+  its own children (`CLAUDECODE` and those starting with `CLAUDE_CODE_`)
+  so a server started from inside an agent (previews) does not leak them.
+  If the login shell call fails, the host falls back to its own
+  environment and records a `host/warning` event.
+- Permission modes offered: `auto` (default), `acceptEdits`, `manual`,
+  `plan`. `bypassPermissions` is not offered.
+
+### 4.5 Worktrees
+
+- Location: `<worktree root>/<project prefix in lower case>/<name>`.
+  The root is `[agent] worktree_dir` (env `FUDA_AGENT_WORKTREE_DIR`),
+  default `~/.fuda/worktrees`, outside the repository like Paseo's
+  `~/.paseo/worktrees` (owner's decision), so the main checkout gets no
+  untracked directory whatever the repository's ignore rules are. The
+  server creates the directories if needed. `deploy/README.md` notes that
+  the root must be readable in the Claude Code sandbox settings.
+- Name: a generated two-word name (`adjective-animal`, as Paseo does),
+  retried until neither the directory nor the branch exists. The branch
+  has the same name. Neither contains the task ID (main design 4.12).
+  The preview name follows from the directory name as today.
+- Base: the server runs `git fetch origin` in the repository (failure
+  is logged and ignored), then branches from `origin/HEAD` when it
+  resolves, else from the repository's current `HEAD`. The resolved
+  commit is recorded in the `host/start` event.
+- Removal (finish, 4.10): `git worktree remove <path>` without `--force`.
+  If it fails because of uncommitted or untracked changes, the worktree
+  stays, the session still finishes, and the owner gets the message
+  "Worktree kept: it has uncommitted changes" with the path to copy. The
+  local branch is then deleted with `git branch -D`, but only after a
+  successful merge or when its PR is already merged.
+- Recreate (continue after finish, 4.7): same path, new branch
+  `<name>-2` (then `-3`, ...) from a fresh base as above. A `host/worktree`
+  event records it. Continuing the conversation in the recreated
+  directory works (spike 4).
+
+### 4.6 States and badges
+
+Session state comes from claude's `system/session_state_changed` events
+and from the host's life:
+
+| state | set when | list badge | tab label |
+|---|---|---|---|
+| starting | row created, host not yet running claude | Working | Starting |
+| running | `session_state_changed: running` | Working | Working |
+| requires_action | `session_state_changed: requires_action` | Needs you (amber) | Approval needed / Question |
+| idle | `session_state_changed: idle` | Your turn (green) | Your turn |
+| stopped | host exited after `idle`, by `stop`, or by idle timeout | Your turn when the last turn ended normally, none otherwise | Stopped |
+| failed | host could not start claude, or claude exited mid-turn | Failed (red) | Failed |
+| finished | Merge and finish, or Finish without merging | none | Finished |
+
+"Your turn" stays until the owner replies or finishes the session,
+whether or not the process is still alive: a stopped session resumes on
+the next message (4.7). A `requires_action` whose pending request is
+AskUserQuestion is labeled "Question" in the tab, otherwise "Approval
+needed". The list shows one badge per task: the newest non-finished
+session.
+
+The task's own status changes only at start (to the first
+`in_progress` status, as the Paseo start does) and at finish (4.10). The
+badge is separate from the status (Priority and rank are separate too).
+
+### 4.7 Start, continue, start fresh, interrupt, stop
+
+**Start.** `POST /api/v1/tasks/{id}/agent-sessions` with
+`{"prompt", "model", "effort", "permission_mode"}`. Steps:
+
+1. 404 / 422 checks as the Paseo start (project `repo_path`, directory
+   exists), plus 409 if the task already has a session that is not
+   `finished`, `stopped` or `failed`. Finished tasks may be started (the
+   follow-up cases in 4.7 "start fresh").
+2. Create the worktree (4.5), insert the session (`starting`), start the
+   host.
+3. Wait up to 30 seconds for the host's `system/init` event. On timeout
+   or a host exit, the session becomes `failed` with the log tail, the
+   worktree is removed, and the request returns 502 with the reason.
+4. In one transaction: add the comment and move the task to the first
+   `in_progress` status when its category is `backlog` or `todo`.
+   Comment: ``Started agent session `<id>` (<model> / <effort> / <mode>), worktree `<path>`, branch `<branch>`.``
+   Unset values are written as `default`.
+5. Return the session.
+
+One start per task at a time (in-memory lock, as the Paseo start).
+
+**Continue.** Sending a message (`POST /api/v1/agent-sessions/{id}/messages`)
+to a session without a live host starts one with `--resume`. When the
+session is `finished`, the worktree is recreated first (4.5) and the
+session goes back to `starting`. The task status does not change on
+continue (owner's examples: a follow-up docs PR, registering related
+tasks after a merge, both on an already finished task). Finishing again
+moves it to Done again, which is a no-op when it already is.
+
+**Start fresh.** The start dialog is also offered when the task has
+sessions. A fresh session gets its own worktree and conversation. The
+tab shows the newest session and a select to switch to older ones.
+
+**Interrupt.** Sends the `interrupt` control request. claude stops the
+current step, answers `control_response`, ends the turn with
+`result/error_during_execution`, and goes `idle`. The process stays, so
+the next message continues at once (spike 1).
+
+**Stop.** Not a button in stage 1. Processes end by idle timeout,
+finish, or task deletion. Deleting a task sends `stop` to its live
+hosts before the rows are removed.
+
+### 4.8 Agent tab
+
+Approved layout: option B of
+`.superpowers/brainstorm/18959-1793405339/content/layout.html` (local
+only). In words:
+
+- The task detail gets two tabs under the header: "Detail" (today's
+  content) and "Agent". The tabs appear only when the task has at least
+  one session. `a` switches between them while the detail is open (the
+  key is free today) and the shortcut overlay lists it. The chosen tab
+  is kept per task while the page is open, and the URL carries it
+  (`?tab=agent`) so a reload and a shared link keep it.
+- Width on desktop: the detail pane grows from 420px to 480px for the
+  Detail tab and to half of the window (at least 560px) for the Agent
+  tab. On the phone layout the detail is full screen as today.
+- Toolbar under the tabs: session select (when there are several),
+  state label, "Preview" (4.12), "Copy path", "Changes (n)" (4.13),
+  "Interrupt" (only while `running` or `requires_action`), and
+  "Merge and finish" (4.10). Actions that run commands are hidden
+  offline and when the server reports agent sessions unavailable (4.14).
+- Conversation, oldest at top, scrolled to the bottom on open and kept
+  there while new events arrive unless the owner scrolled up:
+  - Owner messages and agent text as Markdown (the existing renderer).
+  - Each tool call as one collapsed line: tool name and its main
+    argument (`Bash: go test ./...`, `Edit: internal/agent/host.go`).
+    Expanding shows the input and the result.
+  - Subagent output (events with `parent_tool_use_id`) folds under the
+    tool call that started it.
+  - Thinking blocks and `system/init` are not shown.
+  - A thin divider after each `result`, with duration, and the error for
+    `result/error_*`.
+  - `host/*` events as small system lines (started, resumed, worktree
+    recreated, exited with code).
+- Permission prompt card (`can_use_tool` for anything but
+  AskUserQuestion): tool name, its input (a Bash command as code, an Edit
+  as the path and a diff of `old_string`/`new_string`, other tools as
+  JSON), "Allow" and "Deny". Deny takes an optional message. The answer
+  is `{"behavior":"allow","updatedInput":<input>}` or
+  `{"behavior":"deny","message":<text>}`. An `ExitPlanMode` request shows
+  its plan as Markdown.
+- Question card (`can_use_tool` for AskUserQuestion): each question with
+  its header, its options as buttons (checkboxes when `multiSelect`), and
+  an "Other" text field. Submitting sends `allow` with `updatedInput` =
+  the input plus `answers` (question text to the chosen label, or labels
+  joined with ", " for multi-select, or the typed text). Verified in
+  spike 5.
+- An answered card collapses to one line with the answer.
+- Input box fixed at the bottom of the tab. `Cmd+Enter` sends. Enabled in
+  every state but `finished` (sending to a finished session continues it,
+  4.7, and the button reads "Continue"). While a card is pending, the
+  input stays enabled, and its message goes to claude as a normal user
+  message (whether claude takes it before the card is answered is left
+  to the builder to check, section 6).
+- Live updates: `GET /api/v1/agent-sessions/{id}/stream?after=<seq>`
+  (Server-Sent Events) sends new events and state changes. The client
+  reconnects with the last seq it has.
+- The task list query polls every 10 seconds while any row has an
+  `agent_state` that is not null, so badges follow without a page
+  reload.
+
+Labels in the UI are English like the rest of the web UI.
+
+### 4.9 Start dialog
+
+Same shape as the Paseo start dialog (Paseo launch design 4.2): the
+prompt prefilled from the launch template, then Model, Effort and Mode
+selects, Start (`Cmd+Enter`) and Cancel. Model choices: default, and
+the aliases `fable`, `opus`, `sonnet`, `haiku` (the server-side setting
+of refine's model is not reused, since agents and refine have different
+needs). Effort: default, `low`, `medium`, `high`, `xhigh`, `max`. Mode:
+4.4. The last choices are remembered per device.
+
+The task header gets "Start agent" next to "Start in Paseo", with the
+same visibility rules except that finished tasks may be started.
+`Shift+A` opens the dialog (free today).
+
+### 4.10 Merge and finish
+
+Finishing works on the task, not on one session. A common case is one
+session opening the PR and a second one, started fresh, fixing review
+comments, and both must be cleaned up together. The button is in the
+toolbar whatever session is shown. Pressing it opens a small confirm
+view that lists the task's PRs that are open on GitHub and were recorded
+by any of the task's sessions (`agent_id` = a session ID, 4.11), plus
+the open PRs whose branch equals the branch of one of those sessions.
+For each it shows title, number, and checks state from
+`gh pr view <url> --json number,title,state,mergeable,mergeStateStatus,statusCheckRollup`.
+
+- One PR: preselected. Several: checkboxes, all selected.
+- A PR whose checks failed or are pending, or that is not mergeable, is
+  shown with the reason and is not selectable.
+- No open PR (already merged by hand, or no PR at all): the view offers
+  "Finish without merging".
+
+Confirming runs, in order, stopping at the first failure and reporting
+it:
+
+1. `gh pr merge <url> --merge` for each selected PR. fuda's own history
+   uses merge commits, so `--merge` is fixed in stage 1. Other
+   repositories may want squash or rebase, so a per-project merge method
+   is a planned follow-up (owner's note).
+2. Move the task to the project's first `done` status by position.
+3. For every session of the task that is not `finished`: send `stop` to
+   its host if live, remove its worktree and delete its local branch
+   (4.5), and mark it `finished`.
+4. Add a comment listing the merged PR URLs.
+
+A failure in step 1 changes nothing else. A worktree that cannot be
+removed in step 3 is reported but does not stop the other steps. The server runs `gh` with the login shell
+environment (4.4) so it finds the owner's `gh` and its keychain token.
+The `gh` binary is resolved like `claude` (`[github] gh_path`, then
+`PATH`, then `/opt/homebrew/bin/gh`).
+
+This covers the part of the PR status follow-up that this flow needs.
+The PR list in the Detail tab does not change in stage 1.
+
+### 4.11 Recording PRs from fuda agents
+
+The stdio MCP server and the CLI fill `agent_id` from `PASEO_AGENT_ID`
+today (pull requests design 3.3). They also read `FUDA_AGENT_ID` when
+`PASEO_AGENT_ID` is unset. The column stays one "agent ID". The task
+detail's PR list links an ID that matches a fuda session to that
+session's tab instead of offering "Show in Paseo".
+
+### 4.12 Preview link
+
+The server reads the preview registry (`internal/preview`) for an entry
+whose worktree equals the session's worktree and whose server is
+healthy, and returns its URL in the session (`preview_url`, null when
+none). The toolbar shows "Preview" only then. The session response is
+refetched when a turn ends, so a preview started by the agent appears
+without a reload.
+
+### 4.13 Changed files
+
+`GET /api/v1/agent-sessions/{id}/changes` returns the files that differ
+from the session's base: `git diff --name-status <merge-base>` against
+the base commit (committed and uncommitted changes), plus untracked files
+from `git status --porcelain`. Each entry has a path and a status letter
+(`A`, `M`, `D`, `R`, `?`). "Changes (n)" opens the list in a popover. It
+is fetched when the tab opens and when a turn ends. Without a worktree
+(finished) the button is hidden.
+
+### 4.14 Availability and security
+
+`GET /api/v1/agent-sessions/status` returns `{"available", "reason"}`
+like the Paseo and refine status endpoints. Reasons: no server token,
+claude not found, or `git` not found. All agent session endpoints except
+reading sessions and events require the token, as the Paseo endpoints
+do. The host authenticates with the same token.
+
+An approval answered in fuda is as powerful as the agent's own
+permissions. The token requirement is what keeps other tailnet devices
+out, as for Paseo.
+
+### 4.15 Configuration
+
+- `[agent] idle_timeout` (default `12h`, env `FUDA_AGENT_IDLE_TIMEOUT`).
+- `[agent] worktree_dir` (default `~/.fuda/worktrees`, env
+  `FUDA_AGENT_WORKTREE_DIR`, 4.5).
+- `[github] gh_path` (env `FUDA_GH_PATH`).
+- The claude path comes from `[refine] claude_path` (4.4).
+
+### 4.16 Testing and trying it out
+
+- `internal/agent` tests run the host against a stub `claude` (a small
+  program that reads stream-json from stdin and writes scripted events,
+  including `can_use_tool` requests and `session_state_changed`), as
+  refine and Paseo tests use stub binaries.
+- The claude path can point at that stub (`[refine] claude_path`), so
+  `make web-e2e` and a preview can exercise the whole flow, tab, cards
+  and badges included, without a real agent. A preview gets agent
+  sessions only with the stub: it keeps running without a token, so the
+  stage 1 plan adds a preview-only switch that allows the agent endpoints
+  without a token when the claude path is the stub. Previews never start
+  a real claude.
+- The owner tries real agents after merge and `make deploy` (owner's
+  decision). "Start in Paseo" stays as the fallback.
+
+### 4.17 Documentation
+
+- Main design: section 5 and the agent launching non-goal point here.
+- Paseo launch design: one line saying agent sessions run next to it.
+- `AGENTS.md` status and `README.md` when merged.
+- `deploy/README.md`: the `gh` and login shell requirements.
+
+## 5. What the owner decided
+
+- Stage 1 contents as in section 2. The file viewer is left for later:
+  copying the worktree path and reading files in a terminal is enough to
+  work (the owner's call).
+- Layout B (tabs in the detail pane), wider panes, a key to switch tabs.
+- Conversations are kept, also after finishing.
+- A task can have several conversations. Continue resumes the previous
+  one. Start fresh begins a new one.
+- Merge and finish removes the worktree at once. Continue recreates it
+  at the same path and resumes the conversation.
+- Claude Code only in stage 1. "Start in Paseo" stays.
+- Agents start with the owner's normal setup and auto mode by default.
+- Previews exercise the feature with a stub claude only. Real agents are
+  tried after merge and deploy, with Paseo as the fallback.
+- If an action the auto mode classifier refuses does not reach fuda as a
+  `can_use_tool` request, that is accepted: the agent reports the refusal
+  in text and the owner answers in the input box ("Your turn"). The first
+  task of the plan checks the real behavior, and if refusals do arrive as
+  requests they use the normal approval card.
+
+The rest of section 4 is the designer's call and may be changed in
+review.
+
+## 6. Left to the builder
+
+Check these against the real tools before relying on them:
+
+- What reaches the host when the auto mode classifier refuses a tool
+  call (section 5). Two spike attempts could not make it refuse a
+  harmless command that the prompt asked for explicitly.
+- That the login shell environment (4.4) gives the agent `go`, `pnpm`,
+  `mise` and `gh` when started from the launchd server, and that hooks
+  and plugins load in print mode as in a terminal session.
+- That `gh pr merge` works from the launchd server with the keychain
+  token.
+- What claude does with a user message sent while a `can_use_tool`
+  request is pending.
+- How `--replay-user-messages` echoes messages sent with `--resume`, so
+  the timeline shows each owner message once.
+- How big a day of events gets, and whether 64 KiB truncation is enough.
+
+Free to choose:
+
+- The generated name word lists.
+- Batch sizes and timings of the host's event upload.
+- Styling of the tab, cards and badges, following the existing detail
+  pane and refine card.
+- The exact one-line summary per tool.
+- Wording of errors.
+
+## 7. Spike results (2026-10-30 and 2026-10-31)
+
+All runs used `haiku` in temporary directories, Claude Code 2.1.314.
+Scripts were throwaway (`.superpowers/spike/`, untracked).
+
+1. **Message during a turn.** With `--input-format stream-json`, a user
+   message sent while a `sleep 15` tool ran was added right after the
+   tool result and answered in the same turn.
+2. **Interrupt.** A `control_request` with `subtype: interrupt` stopped
+   the turn at once, returned `control_response`, ended with
+   `result/error_during_execution`, and the same process took the next
+   message.
+3. **Permission prompt over stdio.** With `--permission-prompts host
+   --permission-prompt-tool stdio`, a Write in `manual` mode produced
+   `control_request` `can_use_tool` with tool name and input and
+   `session_state_changed: requires_action`. An `allow` sent 120 seconds
+   and, in a second run, 15 minutes later let the tool run and the turn
+   finish. The same through an MCP permission tool also worked for 120
+   seconds but is not needed. A sandboxed Bash `mkdir` was allowed
+   without a prompt.
+4. **Surviving a restart.** In a throwaway launchd job, `launchctl
+   kickstart -k` killed a plain child but not a `Setsid` child.
+5. **Resume in a recreated worktree.** After `git worktree remove` and
+   `git worktree add` at the same path on a new branch, `--resume <id>`
+   continued the conversation with its earlier content. Resuming from
+   another directory also worked, and appended to the transcript of the
+   original directory.
+6. **AskUserQuestion.** It arrived as `can_use_tool` with
+   `tool_name: AskUserQuestion`, the questions, headers, options with
+   descriptions, `multiSelect`, and `requires_user_interaction: true`.
+   Answering `allow` with `updatedInput.answers` (question to label)
+   gave the tool result "Your questions have been answered" and the
+   agent used the answer.
+7. **Billing.** See section 3.
