@@ -1067,10 +1067,10 @@ export interface components {
              * @example https://example.com/schemas/AgentRateLimit.json
              */
             readonly $schema?: string;
-            five_hour: components["schemas"]["RateLimitWindow"];
+            five_hour: components["schemas"]["RateLimitWindow"] | null;
             /** Format: date-time */
             received_at: string | null;
-            seven_day: components["schemas"]["RateLimitWindow"];
+            seven_day: components["schemas"]["RateLimitWindow"] | null;
         };
         AgentSession: {
             /**

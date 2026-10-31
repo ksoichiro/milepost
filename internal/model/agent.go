@@ -3,6 +3,8 @@ package model
 import (
 	"encoding/json"
 	"time"
+
+	"github.com/danielgtaylor/huma/v2"
 )
 
 // AgentState is the state of an agent session (design 4.6).
@@ -127,4 +129,20 @@ type AgentRateLimit struct {
 	ReceivedAt *time.Time       `json:"received_at"`
 	FiveHour   *RateLimitWindow `json:"five_hour"`
 	SevenDay   *RateLimitWindow `json:"seven_day"`
+}
+
+// TransformSchema declares the windows nullable. Huma leaves a pointer to a
+// struct as a bare $ref, so the generated TypeScript would not allow the null
+// the API returns.
+func (AgentRateLimit) TransformSchema(r huma.Registry, s *huma.Schema) *huma.Schema {
+	target := s
+	if s.Ref != "" {
+		target = r.SchemaFromRef(s.Ref)
+	}
+	for _, k := range []string{"five_hour", "seven_day"} {
+		if p := target.Properties[k]; p != nil && p.Ref != "" {
+			target.Properties[k] = &huma.Schema{OneOf: []*huma.Schema{p, {Type: "null"}}}
+		}
+	}
+	return s
 }

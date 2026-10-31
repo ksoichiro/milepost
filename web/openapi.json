@@ -448,7 +448,14 @@
             "type": "string"
           },
           "five_hour": {
-            "$ref": "#/components/schemas/RateLimitWindow"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RateLimitWindow"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "received_at": {
             "format": "date-time",
@@ -458,7 +465,14 @@
             ]
           },
           "seven_day": {
-            "$ref": "#/components/schemas/RateLimitWindow"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RateLimitWindow"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [

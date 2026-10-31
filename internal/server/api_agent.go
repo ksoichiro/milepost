@@ -169,8 +169,9 @@ func (s *server) registerAgent(api huma.API) {
 			return out, nil
 		})
 
-	// Read-only and without the token check, like /attention: the web client
-	// shows the plan usage the sessions last reported.
+	// Read-only and without the agent gate, like /attention (the global bearer
+	// token still applies): the web client shows the plan usage the sessions
+	// last reported.
 	huma.Register(api, huma.Operation{OperationID: "get-agent-rate-limit", Method: http.MethodGet,
 		Path: "/api/v1/agent-sessions/rate-limit", Summary: "Get the newest Claude plan usage an agent session reported", Tags: tags},
 		func(ctx context.Context, _ *struct{}) (*agentRateLimitOutput, error) {
