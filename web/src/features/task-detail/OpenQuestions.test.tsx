@@ -29,6 +29,14 @@ test("blanksDisableMarkReviewed", () => {
   expect(button()).toBeDisabled();
 });
 
+test("blanksHintWhenMarkReviewedBecomesAvailable", () => {
+  const hint = "Mark reviewed becomes available once every question is answered.";
+  const { rerender } = render(<OpenQuestions text={blank} onChange={() => {}} review={review()} />);
+  expect(screen.getByText(hint)).toBeInTheDocument();
+  rerender(<OpenQuestions text={blank} onChange={() => {}} />);
+  expect(screen.queryByText(hint)).not.toBeInTheDocument();
+});
+
 test("noBlanksEnablesMarkReviewed", async () => {
   const props = review();
   render(<OpenQuestions text={clean} onChange={() => {}} review={props} />);

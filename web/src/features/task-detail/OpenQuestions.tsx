@@ -105,6 +105,11 @@ export function OpenQuestions({ text, onChange, review }: Props) {
       ) : (
         <>
           <p className={styles.hint}>Answer these before starting work.</p>
+          {review && (
+            <p className={styles.hint}>
+              Mark reviewed becomes available once every question is answered.
+            </p>
+          )}
           <ul className={styles.list}>
             {keyed.map(({ blank, key }) => (
               <Row

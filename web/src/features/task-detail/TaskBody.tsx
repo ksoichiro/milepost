@@ -20,35 +20,11 @@ const statusLabels: Record<AutosaveStatus, string> = {
   failed: "Save failed",
 };
 
-// The mutation hook lives here, not in TaskBody, so the body editor needs the
-// query client only while a review is pending.
-function ReviewQuestions({
-  task,
-  refinementId,
-  text,
-  onChange,
-  saved,
-}: {
-  task: TaskDetail;
-  refinementId: string;
-  text: string;
-  onChange(text: string): void;
-  saved: boolean;
-}) {
-  const review = useReviewRefinement(task.display_id, task.prefix);
-  return (
-    <OpenQuestions
-      text={text}
-      onChange={onChange}
-      review={{ onReview: () => review.mutate(refinementId), saved, busy: review.isPending }}
-    />
-  );
-}
-
 export function TaskBody({ task, onSave }: Props) {
   const serverBody = task.body ?? "";
   const [text, setText] = useState(serverBody);
   const [preview, setPreview] = useState(false);
+  const review = useReviewRefinement(task.display_id, task.prefix);
   const { status, retry } = useAutosave(text, onSave, {
     baseline: serverBody,
     showsFailure: true,
@@ -66,17 +42,19 @@ export function TaskBody({ task, onSave }: Props) {
 
   return (
     <section className={styles.body} aria-label="Description">
-      {pending ? (
-        <ReviewQuestions
-          task={task}
-          refinementId={pending.id}
-          text={text}
-          onChange={setText}
-          saved={status === "idle" || status === "saved"}
-        />
-      ) : (
-        <OpenQuestions text={text} onChange={setText} />
-      )}
+      <OpenQuestions
+        text={text}
+        onChange={setText}
+        review={
+          pending
+            ? {
+                onReview: () => review.mutate(pending.id),
+                saved: status === "idle" || status === "saved",
+                busy: review.isPending,
+              }
+            : undefined
+        }
+      />
       <div className={styles.bar}>
         <h3 className={styles.heading}>Description</h3>
         <span className={styles.status} data-status={status} aria-live="polite">
