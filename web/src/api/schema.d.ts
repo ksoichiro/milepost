@@ -1716,6 +1716,12 @@ export interface components {
              * @example https://example.com/schemas/Settings.json
              */
             readonly $schema?: string;
+            agent_effort: string | null;
+            agent_effort_default: string | null;
+            agent_mode: string | null;
+            agent_mode_default: string | null;
+            agent_model: string | null;
+            agent_model_default: string | null;
             /** Format: int64 */
             pr_watch_minutes: number;
             refine_model: string | null;
@@ -1926,6 +1932,12 @@ export interface components {
              * @example https://example.com/schemas/UpdateSettingsInput.json
              */
             readonly $schema?: string;
+            /** @description low, medium, high, xhigh or max; empty clears */
+            agent_effort?: string;
+            /** @description auto, acceptEdits, manual or plan; empty clears */
+            agent_mode?: string;
+            /** @description fable, opus, sonnet or haiku; empty clears */
+            agent_model?: string;
             /** Format: int64 */
             pr_watch_minutes?: number;
             refine_model?: string;

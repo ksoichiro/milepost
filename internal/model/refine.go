@@ -125,11 +125,22 @@ type Settings struct {
 	RefineModel        *string `json:"refine_model"`
 	RefineModelDefault *string `json:"refine_model_default"`
 	PRWatchMinutes     int     `json:"pr_watch_minutes"`
+	// The agent defaults stored from Preferences, and the config values used
+	// when none is stored. They prefill the Start agent dialog.
+	AgentModel         *string `json:"agent_model"`
+	AgentModelDefault  *string `json:"agent_model_default"`
+	AgentEffort        *string `json:"agent_effort"`
+	AgentEffortDefault *string `json:"agent_effort_default"`
+	AgentMode          *string `json:"agent_mode"`
+	AgentModeDefault   *string `json:"agent_mode_default"`
 }
 
 // UpdateSettingsInput is the PATCH /settings body. Absent fields stay as they
-// are. An empty RefineModel clears the stored value.
+// are. An empty RefineModel or agent value clears the stored value.
 type UpdateSettingsInput struct {
 	RefineModel    *string `json:"refine_model,omitempty"`
 	PRWatchMinutes *int    `json:"pr_watch_minutes,omitempty"`
+	AgentModel     *string `json:"agent_model,omitempty" doc:"fable, opus, sonnet or haiku; empty clears"`
+	AgentEffort    *string `json:"agent_effort,omitempty" doc:"low, medium, high, xhigh or max; empty clears"`
+	AgentMode      *string `json:"agent_mode,omitempty" doc:"auto, acceptEdits, manual or plan; empty clears"`
 }

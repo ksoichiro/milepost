@@ -4,7 +4,7 @@ import { HttpResponse, http } from "msw";
 import { expect, test, vi } from "vitest";
 import type { components } from "../../api/schema";
 import { getPreferences, setPreferences } from "../../lib/preferences";
-import { tasks } from "../../test/handlers";
+import { noAgentDefaults, tasks } from "../../test/handlers";
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
 import { StartAgentDialog } from "./StartAgentDialog";
@@ -92,4 +92,95 @@ test("startShowsTheFailure", async () => {
   await user.click(screen.getByRole("button", { name: "Start" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("claude exited");
   expect(onStarted).not.toHaveBeenCalled();
+});
+
+function agentSettings(fields: Partial<Schemas["Settings"]>) {
+  server.use(
+    http.get("*/api/v1/settings", () =>
+      HttpResponse.json({
+        refine_model: null,
+        refine_model_default: null,
+        pr_watch_minutes: 30,
+        ...noAgentDefaults,
+        ...fields,
+      } satisfies Schemas["Settings"]),
+    ),
+  );
+}
+
+test("opensWithTheServerDefaults", async () => {
+  setPreferences({
+    agentModel: null,
+    agentEffort: null,
+    agentMode: null,
+    agentChoiceDefaults: null,
+  });
+  agentSettings({ agent_model: "opus", agent_effort_default: "high", agent_mode: "plan" });
+  renderDialog();
+  await waitFor(() => expect(screen.getByLabelText("Model")).toHaveValue("opus"));
+  expect(screen.getByLabelText("Effort")).toHaveValue("high");
+  expect(screen.getByLabelText("Mode")).toHaveValue("plan");
+});
+
+test("keepsTheRememberedChoiceUntilTheDefaultChanges", async () => {
+  setPreferences({
+    agentModel: "haiku",
+    agentEffort: null,
+    agentMode: "manual",
+    agentChoiceDefaults: { model: "opus", effort: "", mode: "auto" },
+  });
+  agentSettings({ agent_model: "opus", agent_mode: "plan" });
+  renderDialog();
+  // Mode's default moved from auto to plan after the choice; model's did not.
+  await waitFor(() => expect(screen.getByLabelText("Mode")).toHaveValue("plan"));
+  expect(screen.getByLabelText("Model")).toHaveValue("haiku");
+});
+
+test("startRemembersTheDefaultsItWasMadeAgainst", async () => {
+  const user = userEvent.setup();
+  setPreferences({
+    agentModel: null,
+    agentEffort: null,
+    agentMode: null,
+    agentChoiceDefaults: null,
+  });
+  agentSettings({ agent_model: "opus" });
+  capture();
+  renderDialog();
+  await waitFor(() => expect(screen.getByLabelText("Model")).toHaveValue("opus"));
+  await user.selectOptions(screen.getByLabelText("Model"), "sonnet");
+  await user.click(screen.getByRole("button", { name: "Start" }));
+  await waitFor(() => expect(getPreferences().agentModel).toBe("sonnet"));
+  expect(getPreferences().agentChoiceDefaults).toEqual({ model: "opus", effort: "", mode: "auto" });
+});
+
+test("aChangeMadeBeforeTheSettingsArriveIsKept", async () => {
+  const user = userEvent.setup();
+  setPreferences({
+    agentModel: null,
+    agentEffort: null,
+    agentMode: null,
+    agentChoiceDefaults: null,
+  });
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  server.use(
+    http.get("*/api/v1/settings", async () => {
+      await gate;
+      return HttpResponse.json({
+        refine_model: null,
+        refine_model_default: null,
+        pr_watch_minutes: 30,
+        ...noAgentDefaults,
+        agent_model: "opus",
+      } satisfies Schemas["Settings"]);
+    }),
+  );
+  renderDialog();
+  await user.selectOptions(screen.getByLabelText("Model"), "haiku");
+  release();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(screen.getByLabelText("Model")).toHaveValue("haiku");
 });

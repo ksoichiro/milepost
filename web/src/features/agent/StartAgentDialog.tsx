@@ -1,6 +1,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { errorMessage, useStartAgent } from "../../api/mutations";
+import { useSettings } from "../../api/queries";
 import type { AgentSession, AgentStartInput } from "../../api/types";
 import { renderLaunchTextFromPreferences, taskUrl } from "../../lib/launchText";
 import { getPreferences, setPreferences } from "../../lib/preferences";
@@ -12,7 +13,9 @@ import {
   MODELS,
   MODES,
   choiceLabel,
+  effectiveAgentDefaults,
   pickAgentChoices,
+  resolveAgentChoices,
   type AgentChoices,
 } from "./choices";
 
@@ -30,14 +33,23 @@ export function StartAgentDialog({ task, repoPath, onClose, onStarted }: Props) 
   const [prompt, setPrompt] = useState(() =>
     renderLaunchTextFromPreferences(task, taskUrl(task.prefix, task.display_id)),
   );
-  const [choices, setChoices] = useState<AgentChoices>(() => {
-    const saved = getPreferences();
-    return pickAgentChoices({
-      model: saved.agentModel,
-      effort: saved.agentEffort,
-      mode: saved.agentMode,
-    });
-  });
+  const [saved] = useState(() => getPreferences());
+  const settings = useSettings();
+  const defaults = settings.data ? effectiveAgentDefaults(settings.data) : null;
+  // null until the owner changes a select, so the fields follow the settings
+  // when they arrive after the dialog opened (design: agent defaults 4.5).
+  const [edited, setEdited] = useState<AgentChoices | null>(null);
+  const choices =
+    edited ??
+    resolveAgentChoices(
+      pickAgentChoices({
+        model: saved.agentModel,
+        effort: saved.agentEffort,
+        mode: saved.agentMode,
+      }),
+      saved.agentChoiceDefaults,
+      defaults,
+    );
   const [error, setError] = useState<string | null>(null);
 
   const pending = start.isPending;
@@ -63,6 +75,8 @@ export function StartAgentDialog({ task, repoPath, onClose, onStarted }: Props) 
       agentModel: choices.model || null,
       agentEffort: choices.effort || null,
       agentMode: choices.mode,
+      // Without settings the defaults are unknown; keep the recorded ones.
+      ...(defaults !== null && { agentChoiceDefaults: defaults }),
     });
     setError(null);
     start.mutate(
@@ -128,7 +142,7 @@ export function StartAgentDialog({ task, repoPath, onClose, onStarted }: Props) 
                   value={choices.model}
                   disabled={pending}
                   onChange={(changeEvent) =>
-                    setChoices({ ...choices, model: changeEvent.target.value })
+                    setEdited({ ...choices, model: changeEvent.target.value })
                   }
                 >
                   {MODELS.map((value) => (
@@ -145,7 +159,7 @@ export function StartAgentDialog({ task, repoPath, onClose, onStarted }: Props) 
                   value={choices.effort}
                   disabled={pending}
                   onChange={(changeEvent) =>
-                    setChoices({ ...choices, effort: changeEvent.target.value })
+                    setEdited({ ...choices, effort: changeEvent.target.value })
                   }
                 >
                   {EFFORTS.map((value) => (
@@ -162,7 +176,7 @@ export function StartAgentDialog({ task, repoPath, onClose, onStarted }: Props) 
                   value={choices.mode}
                   disabled={pending}
                   onChange={(changeEvent) =>
-                    setChoices({ ...choices, mode: changeEvent.target.value })
+                    setEdited({ ...choices, mode: changeEvent.target.value })
                   }
                 >
                   {MODES.map((value) => (
