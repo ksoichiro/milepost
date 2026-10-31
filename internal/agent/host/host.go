@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -27,23 +28,27 @@ import (
 	"github.com/ksoichiro/fuda/internal/model"
 )
 
-// backoffStart is the first retry delay after a failed request. A variable so
-// tests can shorten it.
-var backoffStart = time.Second
+// backoffStart is the first retry delay after a failed request, and
+// stopGrace how long claude gets to exit after its stdin closed before its
+// process group is killed. Variables so tests can shorten them.
+var (
+	backoffStart = time.Second
+	stopGrace    = 10 * time.Second
+)
 
 const (
 	backoffMax = 30 * time.Second
 	pollWait   = 25 * time.Second
-	// stopGrace is how long claude gets to exit after its stdin closed before
-	// its process group is killed.
-	stopGrace = 10 * time.Second
 	// flushTimeout bounds the final upload when the server is down. What is
 	// left stays in the spool for the next host of the session.
 	flushTimeout = 30 * time.Second
-	batchEvents  = 100
-	batchBytes   = 8 << 20
-	stderrKeep   = 20
-	stderrLine   = 64 << 10
+	// requestTimeout bounds one upload or ack, so a hung request cannot hold
+	// up a stop.
+	requestTimeout = 10 * time.Second
+	batchEvents    = 100
+	batchBytes     = 8 << 20
+	stderrKeep     = 20
+	stderrLine     = 64 << 10
 
 	defaultIdleTimeout = 12 * time.Hour
 )
@@ -102,19 +107,35 @@ type host struct {
 
 	// mu orders events: a command is written to stdin and recorded under
 	// it, so claude's reply, read after the write, always gets a later seq.
-	mu        sync.Mutex
-	nextSeq   int64
-	spool     *os.File
-	pending   []model.AgentEvent // recorded, not yet acknowledged by the server
-	stdin     io.WriteCloser
+	// A write can block while claude does not read, so ending claude must
+	// never need mu.
+	mu          sync.Mutex
+	nextSeq     int64
+	spool       *os.File
+	pending     []model.AgentEvent // recorded, not yet acknowledged by the server
+	idleTimer   *time.Timer
+	gone        bool // the server no longer knows the session
+	spoolClaude bool // the spool holds claude events the server has not seen
+
+	kick chan struct{}
+
+	// stdin and pid are set once claude started, before any goroutine that
+	// uses them.
+	stdin io.WriteCloser
+	pid   int
+
+	ending    atomic.Bool
+	endOnce   sync.Once
+	endMu     sync.Mutex
 	endReason string
 	killTimer *time.Timer
-	idleTimer *time.Timer
-	gone      bool // the server no longer knows the session
 
-	kick    chan struct{}
-	endOnce sync.Once
-	pid     int
+	// cmds holds commands waiting to be written. A writer goroutine owns the
+	// writes, so the poll loop keeps polling (and can take a stop) while a
+	// write blocks.
+	cmdMu   sync.Mutex
+	cmds    []model.AgentCommand
+	cmdKick chan struct{}
 }
 
 // Run starts claude for the session and returns when claude has exited and
@@ -122,7 +143,7 @@ type host struct {
 // when claude could not be started; claude's own exit is reported in the
 // host/exit event.
 func Run(ctx context.Context, cfg Config) error {
-	h := &host{cfg: cfg, logf: cfg.Logf, kick: make(chan struct{}, 1)}
+	h := &host{cfg: cfg, logf: cfg.Logf, kick: make(chan struct{}, 1), cmdKick: make(chan struct{}, 1)}
 	if h.logf == nil {
 		h.logf = func(string, ...any) {}
 	}
@@ -141,6 +162,12 @@ func Run(ctx context.Context, cfg Config) error {
 		h.logf("spool: %v", err)
 	}
 	defer h.closeSpool()
+	if h.spoolClaude && !info.Resume {
+		// An earlier host started claude, which printed events the server
+		// never got. claude already knows the session ID, so resume it.
+		h.logf("the spool has claude events the server lacks; resuming")
+		info.Resume, info.Prompt = true, ""
+	}
 
 	upCtx, stopUploads := context.WithCancel(context.Background())
 	upDone := make(chan struct{})
@@ -165,9 +192,7 @@ func Run(ctx context.Context, cfg Config) error {
 		flush()
 		return errors.New(msg)
 	}
-	h.mu.Lock()
 	h.stdin, h.pid = cmd.stdin, cmd.Process.Pid
-	h.mu.Unlock()
 	h.logf("claude started (pid %d): %q", h.pid, argv)
 
 	readDone := make(chan struct{})
@@ -176,14 +201,16 @@ func Run(ctx context.Context, cfg Config) error {
 	go func() { stderrTail <- h.readStderr(stderr) }()
 
 	if !info.Resume && info.Prompt != "" {
-		if err := h.write(model.AgentCommand{Kind: "message", Line: stream.UserMessage(info.Prompt)}); err != nil {
-			h.logf("send prompt: %v", err)
-		}
+		// No ID: the prompt comes from the session, not from the queue, so
+		// there is nothing to ack.
+		h.enqueue(model.AgentCommand{Kind: "message", Line: stream.UserMessage(info.Prompt)})
 	}
 
 	pollCtx, stopPoll := context.WithCancel(ctx)
 	pollDone := make(chan struct{})
 	go func() { defer close(pollDone); h.pollLoop(pollCtx) }()
+	writeDone := make(chan struct{})
+	go func() { defer close(writeDone); h.writeLoop(pollCtx) }()
 
 	select {
 	case <-readDone:
@@ -195,16 +222,19 @@ func Run(ctx context.Context, cfg Config) error {
 	waitErr := cmd.Wait()
 	stopPoll()
 	<-pollDone
+	<-writeDone
 
 	h.mu.Lock()
-	if h.killTimer != nil {
-		h.killTimer.Stop()
-	}
 	if h.idleTimer != nil {
 		h.idleTimer.Stop()
 	}
-	reason := h.endReason
 	h.mu.Unlock()
+	h.endMu.Lock()
+	if h.killTimer != nil {
+		h.killTimer.Stop()
+	}
+	reason := h.endReason
+	h.endMu.Unlock()
 
 	exit := exitPayload{Code: cmd.ProcessState.ExitCode(), Reason: reason, Stderr: tail}
 	if reason == "" {
@@ -255,13 +285,16 @@ func startClaude(argv []string, dir string, env []string) (*claudeCmd, io.Reader
 // group if it is still there after stopGrace.
 func (h *host) end(reason string) {
 	h.endOnce.Do(func() {
-		h.mu.Lock()
-		defer h.mu.Unlock()
+		h.ending.Store(true)
 		h.logf("ending claude: %s", reason)
-		h.endReason = reason
-		_ = h.stdin.Close()
 		pid := h.pid
+		h.endMu.Lock()
+		h.endReason = reason
 		h.killTimer = time.AfterFunc(stopGrace, func() { _ = syscall.Kill(-pid, syscall.SIGKILL) })
+		h.endMu.Unlock()
+		// Closing also fails a write that is blocked on a full pipe, which
+		// releases mu.
+		_ = h.stdin.Close()
 	})
 }
 
@@ -303,6 +336,7 @@ func (h *host) openSpool(serverSeq int64) error {
 		if len(line) > 0 && !tooLong && json.Unmarshal(line, &ev) == nil {
 			if ev.Seq > serverSeq {
 				h.pending = append(h.pending, ev)
+				h.spoolClaude = h.spoolClaude || ev.Source == "claude"
 			}
 			if ev.Seq >= h.nextSeq {
 				h.nextSeq = ev.Seq + 1
@@ -310,6 +344,16 @@ func (h *host) openSpool(serverSeq int64) error {
 		}
 		if err != nil {
 			break
+		}
+	}
+	// A host killed in the middle of a write leaves a cut line. Start the
+	// next event on a fresh line so it is not glued to it.
+	if st, err := f.Stat(); err == nil && st.Size() > 0 {
+		last := make([]byte, 1)
+		if _, err := f.ReadAt(last, st.Size()-1); err == nil && last[0] != '\n' {
+			if _, err := f.Write([]byte{'\n'}); err != nil {
+				h.logf("spool: %v", err)
+			}
 		}
 	}
 	h.spool = f
@@ -450,11 +494,11 @@ func (h *host) write(c model.AgentCommand) error {
 	if err != nil {
 		return fmt.Errorf("command %s: %w", c.ID, err)
 	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.endReason != "" {
+	if h.ending.Load() {
 		return fmt.Errorf("command %s: claude is ending", c.ID)
 	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	if _, err := h.stdin.Write(append(bytes.Clone(line.Bytes()), '\n')); err != nil {
 		return fmt.Errorf("command %s: write to claude: %w", c.ID, err)
 	}
@@ -515,12 +559,7 @@ func (h *host) pollLoop(ctx context.Context) {
 				h.ack(ctx, c.ID)
 				h.end("stop")
 			case "message", "answer", "interrupt":
-				if err := h.write(c); err != nil {
-					// Not acked, so the server tells the owner it did not arrive.
-					h.logf("%v", err)
-					continue
-				}
-				h.ack(ctx, c.ID)
+				h.enqueue(c)
 			default:
 				h.logf("unknown command kind %q", c.Kind)
 			}
@@ -528,7 +567,49 @@ func (h *host) pollLoop(ctx context.Context) {
 	}
 }
 
+func (h *host) enqueue(c model.AgentCommand) {
+	h.cmdMu.Lock()
+	h.cmds = append(h.cmds, c)
+	h.cmdMu.Unlock()
+	select {
+	case h.cmdKick <- struct{}{}:
+	default:
+	}
+}
+
+// writeLoop writes queued commands to claude in order and acks each one
+// after its write. A command that could not be written is not acked, so the
+// server tells the owner it did not arrive.
+func (h *host) writeLoop(ctx context.Context) {
+	for {
+		h.cmdMu.Lock()
+		var c model.AgentCommand
+		ok := len(h.cmds) > 0
+		if ok {
+			c, h.cmds = h.cmds[0], h.cmds[1:]
+		}
+		h.cmdMu.Unlock()
+		if !ok {
+			select {
+			case <-h.cmdKick:
+				continue
+			case <-ctx.Done():
+				return
+			}
+		}
+		if err := h.write(c); err != nil {
+			h.logf("%v", err)
+			continue
+		}
+		if c.ID != "" {
+			h.ack(ctx, c.ID)
+		}
+	}
+}
+
 func (h *host) ack(ctx context.Context, id string) {
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
 	if err := h.cfg.Client.AckAgentCommand(ctx, h.cfg.SessionID, id); err != nil {
 		h.logf("ack command %s: %v", id, err)
 	}
@@ -591,7 +672,9 @@ func (h *host) uploader(ctx context.Context) {
 				return
 			}
 		}
-		_, err := h.cfg.Client.PostAgentEvents(ctx, h.cfg.SessionID, batch)
+		reqCtx, cancel := context.WithTimeout(ctx, requestTimeout)
+		_, err := h.cfg.Client.PostAgentEvents(reqCtx, h.cfg.SessionID, batch)
+		cancel()
 		if err == nil {
 			h.acked(batch[len(batch)-1].Seq)
 			backoff = backoffStart

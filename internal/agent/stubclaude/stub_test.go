@@ -272,3 +272,36 @@ func TestStubHugePrintsLongToolResult(t *testing.T) {
 	}
 	s.until("system/session_state_changed:idle")
 }
+
+func TestStubDeafIgnoresStdin(t *testing.T) {
+	inR, inW := io.Pipe()
+	outR, outW := io.Pipe()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	code := make(chan int, 1)
+	go func() { code <- Run(ctx, nil, inR, outW); _ = outW.Close() }()
+	go func() { _, _ = io.Copy(io.Discard, outR) }()
+	if _, err := inW.Write(append(stream.UserMessage("STUB-DEAF"), '\n')); err != nil {
+		t.Fatal(err)
+	}
+	// The stub reads one more line into its own channel at most; a second
+	// write must block.
+	_, _ = inW.Write(append(stream.UserMessage("one"), '\n'))
+	wrote := make(chan struct{})
+	go func() { _, _ = inW.Write(append(stream.UserMessage("two"), '\n')); close(wrote) }()
+	select {
+	case <-wrote:
+		t.Fatal("the stub read stdin after STUB-DEAF")
+	case <-time.After(200 * time.Millisecond):
+	}
+	cancel()
+	_ = inW.Close()
+	select {
+	case c := <-code:
+		if c != 0 {
+			t.Errorf("exit code = %d", c)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("stub did not end with ctx")
+	}
+}

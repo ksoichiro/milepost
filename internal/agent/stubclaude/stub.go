@@ -243,6 +243,17 @@ func (s *stub) turn(ctx context.Context, text string) (code int, done bool) {
 		// One 5 MiB tool result line, for the host's long line handling.
 		id := s.toolUse("Bash", map[string]any{"command": "cat huge.log"})
 		s.toolResult(id, strings.Repeat("x", 5<<20))
+	case strings.Contains(text, "STUB-DEAF"):
+		// Stops reading stdin until ctx ends or the process is killed, so a
+		// host's writes block once the pipe is full. The timer keeps Go's
+		// deadlock detector from ending the process when ctx never ends.
+		t := time.NewTimer(time.Hour)
+		defer t.Stop()
+		select {
+		case <-ctx.Done():
+		case <-t.C:
+		}
+		return 0, true
 	case strings.Contains(text, "STUB-SLOW"):
 		id := s.toolUse("Bash", map[string]any{"command": "sleep 60"})
 		switch s.waitInterrupt(ctx) {

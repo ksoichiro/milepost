@@ -529,3 +529,104 @@ func TestHostUploadsSpoolLeftovers(t *testing.T) {
 		t.Fatalf("events = %s", kinds(evs))
 	}
 }
+
+func TestHostStopWhileStdinBlocked(t *testing.T) {
+	old := stopGrace
+	stopGrace = 300 * time.Millisecond
+	t.Cleanup(func() { stopGrace = old })
+
+	f, c := newFakeServer(t, newInfo("STUB-DEAF"))
+	r := startHost(t, c, nil)
+	f.waitEvent(isState("running"))
+	// The stub takes one more line, then its stdin fills up and the host's
+	// write of the big message blocks.
+	f.push("message", stream.UserMessage("one"))
+	big := f.push("message", stream.UserMessage(strings.Repeat("y", 4<<20)))
+	time.Sleep(200 * time.Millisecond)
+	stop := f.push("stop", nil)
+	if err := r.wait(t, 5*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	acked := f.ackedIDs()
+	if !slices.Contains(acked, stop) || slices.Contains(acked, big) {
+		t.Errorf("acked = %v (stop %s, big %s)", acked, stop, big)
+	}
+	_, evs := f.waitEvent(isType("host", "host/exit"))
+	if strings.Contains(kinds(evs), "owner/user") && slices.ContainsFunc(evs, func(e model.AgentEvent) bool {
+		return e.Source == "owner" && len(e.Payload) > 1<<20
+	}) {
+		t.Error("the unwritten message was recorded as an owner event")
+	}
+}
+
+func TestHostResumesFromSpooledClaudeEvent(t *testing.T) {
+	// The last host saw claude's system/init but died before uploading it:
+	// claude knows the session ID, so the new host must resume.
+	info := newInfo("send me once")
+	info.LastSeq = 2
+	f, c := newFakeServer(t, info)
+	dir := t.TempDir()
+	init, _ := json.Marshal(model.AgentEvent{SessionID: "S1", Seq: 3, Source: "claude", Type: "system/init",
+		Payload: json.RawMessage(`{"type":"system","subtype":"init"}`)})
+	if err := os.WriteFile(dir+"/S1.jsonl", append(init, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := startHost(t, c, func(cfg *Config) { cfg.SpoolDir = dir })
+	f.waitEvent(func(e model.AgentEvent) bool { return e.Type == "host/start" })
+	f.push("message", stream.UserMessage("go on"))
+	f.waitEvent(func(e model.AgentEvent) bool {
+		return e.Type == "assistant" && strings.Contains(string(e.Payload), "Resumed "+info.ClaudeSessionID)
+	})
+	f.push("stop", nil)
+	if err := r.wait(t, 15*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range f.sorted() {
+		if strings.Contains(string(e.Payload), "send me once") {
+			t.Errorf("prompt sent again: seq %d %s", e.Seq, e.Type)
+		}
+		if e.Type == "host/start" && !strings.Contains(string(e.Payload), `"--resume"`) {
+			t.Errorf("host/start without --resume: %s", e.Payload)
+		}
+	}
+}
+
+func TestHostRepairsTornSpool(t *testing.T) {
+	info := newInfo("")
+	info.Resume = true
+	f, c := newFakeServer(t, info)
+	dir := t.TempDir()
+	whole, _ := json.Marshal(model.AgentEvent{SessionID: "S1", Seq: 1, Source: "host", Type: "host/warning",
+		Payload: json.RawMessage(`{"message":"whole"}`)})
+	torn, _ := json.Marshal(model.AgentEvent{SessionID: "S1", Seq: 2, Source: "host", Type: "host/warning",
+		Payload: json.RawMessage(`{"message":"torn"}`)})
+	spool := append(append(whole, '\n'), torn[:len(torn)/2]...)
+	if err := os.WriteFile(dir+"/S1.jsonl", spool, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := startHost(t, c, func(cfg *Config) { cfg.SpoolDir = dir })
+	f.waitEvent(isType("claude", "system/init"))
+	f.push("stop", nil)
+	if err := r.wait(t, 15*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	evs := f.sorted()
+	if len(evs) < 2 || evs[0].Seq != 1 || evs[1].Seq != 2 || evs[1].Type != "host/start" {
+		t.Fatalf("events = %s", kinds(evs))
+	}
+	// Every line after the torn one is whole again.
+	b, err := os.ReadFile(dir + "/S1.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")
+	if len(lines) < 4 || lines[1] != string(torn[:len(torn)/2]) {
+		t.Fatalf("spool lines = %d, second %q", len(lines), lines[1])
+	}
+	for i, l := range lines[2:] {
+		var e model.AgentEvent
+		if err := json.Unmarshal([]byte(l), &e); err != nil {
+			t.Errorf("line %d after the torn one: %v", i+3, err)
+		}
+	}
+}
