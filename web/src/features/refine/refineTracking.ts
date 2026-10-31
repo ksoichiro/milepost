@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { taskQueryOptions, useRefineStatus } from "../../api/queries";
 import type { components } from "../../api/schema";
@@ -13,7 +13,14 @@ type Running = components["schemas"]["RunningRefinement"];
 // browser notification, which the owner opts into, covers every run.
 const tracked = new Set<string>();
 
+// How long alerts for an open task stay: the same as a toast with a button.
+const attendedAlertMs = 10000;
+
 const key = (id: string) => id.toUpperCase();
+
+// Alerts raised while the task was not open, by display ID. Opening the task
+// later answers them, so they are dismissed then.
+const unattended = new Map<string, { toastId?: number; shown?: Notification }>();
 
 export function trackStarted(id: string): void {
   tracked.add(key(id));
@@ -24,6 +31,24 @@ export function useRefineCompletionAlerts(): void {
   const navigate = useNavigate();
   const running = useRefineStatus().data?.running;
   const previous = useRef<Running[]>([]);
+  // From the path: the layout this runs in only sees params down to the
+  // project prefix, not the task route's id below it.
+  const openId = useRouterState({
+    select: (s) => /^\/p\/[^/]+\/tasks\/([^/]+)/.exec(s.location.pathname)?.[1],
+  });
+  // Read when a run's outcome arrives, which can be long after the effect
+  // below captured its closure.
+  const openRef = useRef(openId);
+
+  useEffect(() => {
+    openRef.current = openId;
+    if (openId === undefined) return;
+    const alerts = unattended.get(key(openId));
+    if (alerts === undefined) return;
+    unattended.delete(key(openId));
+    if (alerts.toastId !== undefined) toast.dismiss(alerts.toastId);
+    alerts.shown?.close();
+  }, [openId]);
 
   useEffect(() => {
     const current = running ?? [];
@@ -58,21 +83,33 @@ export function useRefineCompletionAlerts(): void {
           params: { prefix: run.project_prefix, id: run.display_id },
           search: true,
         });
-      // Sticky: a run takes a minute or more, and the owner is usually busy
-      // elsewhere by the time it ends. A toast that times out would leave no
-      // way back to the task.
-      if (showToast) toast.info(text, { sticky: true, action: { label: "Open", onClick: open } });
+      // The owner is already looking at the task, so the alerts have nothing
+      // to add after a moment. Otherwise they stay: a run takes a minute or
+      // more, and the owner is usually busy elsewhere by the time it ends. A
+      // toast that timed out would leave no way back to the task.
+      const attended =
+        openRef.current !== undefined && key(openRef.current) === key(run.display_id);
+      const alerts: { toastId?: number; shown?: Notification } = {};
+      if (showToast) {
+        alerts.toastId = toast.info(text, {
+          sticky: !attended,
+          action: { label: "Open", onClick: open },
+        });
+      }
       if (showNotification) {
         // Tagged by run, so every open tab announcing it yields one notification.
         const shown = notify(text, { body: run.title, tag: run.refinement_id });
         if (shown !== null) {
+          alerts.shown = shown;
           shown.onclick = () => {
             window.focus();
             shown.close();
             open();
           };
+          if (attended) setTimeout(() => shown.close(), attendedAlertMs);
         }
       }
+      if (!attended) unattended.set(key(run.display_id), alerts);
     }
   }, [running, qc, navigate]);
 }
