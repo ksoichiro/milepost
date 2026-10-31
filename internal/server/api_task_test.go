@@ -368,7 +368,7 @@ func (f *fakePRChecker) seen() []string {
 	return append([]string(nil), f.urls...)
 }
 
-func newWatchedServer(t *testing.T, chk *fakePRChecker) *client.Client {
+func newWatchedServer(t *testing.T, chk *fakePRChecker) (*client.Client, *store.Store) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "fuda.db"))
@@ -378,12 +378,27 @@ func newWatchedServer(t *testing.T, chk *fakePRChecker) *client.Client {
 	w := prwatch.New(ctx, st, chk, time.Now)
 	ts := httptest.NewServer(server.New(st, server.Options{Version: "test", PRWatch: w}))
 	t.Cleanup(func() { ts.Close(); cancel() })
-	return client.New(ts.URL, "tester", "")
+	return client.New(ts.URL, "tester", ""), st
+}
+
+// linkDirect records MOD-1's pull request through the store, so no link-time
+// background check runs and the refresh endpoint is the only possible checker.
+// Watching is off because refresh skips pull requests the watcher keeps fresh.
+func linkDirect(t *testing.T, st *store.Store) {
+	t.Helper()
+	if err := st.SetPRWatchMinutes(context.Background(), "tester", 0); err != nil {
+		t.Fatal(err)
+	}
+	_, err := st.LinkPullRequest(context.Background(), "tester", model.DisplayID{Prefix: "MOD", Number: 1},
+		model.LinkPullRequestInput{URL: "https://github.com/o/r/pull/7"})
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestLinkPullRequestChecksSoon(t *testing.T) {
 	chk := &fakePRChecker{c: model.PRCheck{State: "OPEN", Checks: "passing", Mergeable: "MERGEABLE"}}
-	c := newWatchedServer(t, chk)
+	c, _ := newWatchedServer(t, chk)
 	setupProject(t, c)
 	mkTask(t, c, "A")
 	if _, err := c.LinkPullRequest(context.Background(), "MOD-1", model.LinkPullRequestInput{URL: "https://GitHub.com/o/r/pull/7/files"}); err != nil {
@@ -402,42 +417,38 @@ func TestLinkPullRequestChecksSoon(t *testing.T) {
 func TestRefreshPullRequests(t *testing.T) {
 	ctx := context.Background()
 	chk := &fakePRChecker{c: model.PRCheck{State: "OPEN", Checks: "passing", Mergeable: "MERGEABLE"}}
-	c := newWatchedServer(t, chk)
+	c, st := newWatchedServer(t, chk)
 	setupProject(t, c)
 	mkTask(t, c, "A")
 	if _, err := c.RefreshPullRequests(ctx, "MOD-99"); apiStatus(t, err) != http.StatusNotFound {
 		t.Error("unknown task want 404")
 	}
-	// Watch time 0 would still trigger the background check on link, so wait
-	// for it to settle before testing refresh on a never-checked PR.
-	if _, err := c.LinkPullRequest(ctx, "MOD-1", model.LinkPullRequestInput{URL: "https://github.com/o/r/pull/7"}); err != nil {
-		t.Fatal(err)
-	}
-	deadline := time.Now().Add(5 * time.Second)
-	for len(chk.seen()) == 0 && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
-	}
+	linkDirect(t, st)
 	d, err := c.RefreshPullRequests(ctx, "MOD-1")
 	if err != nil || len(d.PullRequests) != 1 {
 		t.Fatalf("refresh = %+v, %v", d, err)
 	}
-	if d.PullRequests[0].CheckedAt == nil {
-		t.Errorf("checked_at not set: %+v", d.PullRequests[0])
+	if got := chk.seen(); len(got) != 1 {
+		t.Errorf("checker calls = %v, want 1 from the refresh", got)
+	}
+	if p := d.PullRequests[0]; p.CheckedAt == nil || p.State == nil || *p.State != "OPEN" {
+		t.Errorf("status not recorded: %+v", p)
 	}
 }
 
 func TestRefreshPullRequestsCheckerError(t *testing.T) {
 	ctx := context.Background()
 	chk := &fakePRChecker{err: errors.New("gh down")}
-	c := newWatchedServer(t, chk)
+	c, st := newWatchedServer(t, chk)
 	setupProject(t, c)
 	mkTask(t, c, "A")
-	if _, err := c.LinkPullRequest(ctx, "MOD-1", model.LinkPullRequestInput{URL: "https://github.com/o/r/pull/7"}); err != nil {
-		t.Fatal(err)
-	}
+	linkDirect(t, st)
 	d, err := c.RefreshPullRequests(ctx, "MOD-1")
 	if err != nil || len(d.PullRequests) != 1 {
 		t.Fatalf("refresh = %+v, %v", d, err)
+	}
+	if got := chk.seen(); len(got) != 1 {
+		t.Errorf("checker calls = %v, want 1 from the refresh", got)
 	}
 	if p := d.PullRequests[0]; p.State != nil || p.CheckedAt != nil {
 		t.Errorf("fields changed on error: %+v", p)
@@ -461,22 +472,19 @@ func TestRefreshWithoutWatcherReturnsDetail(t *testing.T) {
 func TestGetTaskRunsNoCheck(t *testing.T) {
 	ctx := context.Background()
 	chk := &fakePRChecker{}
-	c := newWatchedServer(t, chk)
+	c, st := newWatchedServer(t, chk)
 	setupProject(t, c)
 	mkTask(t, c, "A")
-	if _, err := c.LinkPullRequest(ctx, "MOD-1", model.LinkPullRequestInput{URL: "https://github.com/o/r/pull/7"}); err != nil {
-		t.Fatal(err)
-	}
-	time.Sleep(200 * time.Millisecond) // let the link's own background check finish
-	before := len(chk.seen())
+	linkDirect(t, st)
 	if _, err := c.GetTask(ctx, "MOD-1"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := c.ListTasks(ctx, model.ListOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(200 * time.Millisecond)
-	if after := len(chk.seen()); after != before {
-		t.Errorf("GET called the checker: %d -> %d", before, after)
+	// A check would run in the background, so give one a moment to show up.
+	time.Sleep(100 * time.Millisecond)
+	if got := chk.seen(); len(got) != 0 {
+		t.Errorf("GET called the checker: %v", got)
 	}
 }

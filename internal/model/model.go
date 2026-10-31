@@ -419,5 +419,9 @@ func PRStatusText(p PullRequest, loc *time.Location) string {
 			}
 		}
 	}
-	return fmt.Sprintf("%s (checked %s)", strings.Join(parts, ", "), p.CheckedAt.In(loc).Format("2006-01-02 15:04"))
+	at := "checked " + p.CheckedAt.In(loc).Format("2006-01-02 15:04")
+	if len(parts) == 0 {
+		return at
+	}
+	return fmt.Sprintf("%s (%s)", strings.Join(parts, ", "), at)
 }
