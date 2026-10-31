@@ -76,6 +76,7 @@ export function PullRequests({ task }: { task: TaskDetail }) {
               type="button"
               className={styles.icon}
               aria-label={`Remove PR #${pr.number}`}
+              title={`Remove PR #${pr.number}`}
               onClick={() => {
                 if (!window.confirm(`Remove PR #${pr.number} from this task?`)) return;
                 unlink.mutate({ id: task.display_id, prId: pr.id });

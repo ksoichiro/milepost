@@ -333,6 +333,10 @@ test("relatedCanBeLinkedAndUnlinked", async () => {
   expect(await related.findByText("MOD-2")).toBeInTheDocument();
   expect(related.getByText("Fix the crafting recipe for the hammer")).toBeInTheDocument();
 
+  expect(related.getByRole("button", { name: "Unlink MOD-2" })).toHaveAttribute(
+    "title",
+    "Unlink MOD-2",
+  );
   await user.click(related.getByRole("button", { name: "Unlink MOD-2" }));
 
   await waitFor(() =>

@@ -43,6 +43,7 @@ export function Related({ task }: { task: TaskDetail }) {
                 type="button"
                 className={styles.icon}
                 aria-label={`Unlink ${other.display_id}`}
+                title={`Unlink ${other.display_id}`}
                 onClick={() => unlink.mutate({ id: task.display_id, other: other.display_id })}
               >
                 <Unlink size={14} aria-hidden />
