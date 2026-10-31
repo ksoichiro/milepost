@@ -54,6 +54,15 @@ test("showsThreeMeters", async () => {
   expect(screen.getByRole("button", { name: /Ctx 4%.*40,000 \/ 1,000,000 tokens/ })).toBeVisible();
 });
 
+test("contextMeterLevelFollowsPercent", () => {
+  const big = [
+    { ...events[0], payload: { message: { model: "m", usage: { input_tokens: 750_000 } } } },
+    events[1],
+  ] as AgentEvent[];
+  renderWithProviders(<UsageMeters events={big} />);
+  expect(screen.getByRole("button", { name: /Ctx 75%/ })).toHaveAttribute("data-level", "warn");
+});
+
 test("clickingAMeterOpensItsDetail", async () => {
   vi.setSystemTime(new Date(2026, 10, 1, 12, 0));
   reply(new Date(2026, 10, 1, 14, 0));

@@ -34,6 +34,14 @@
   background: var(--accent);
 }
 
+.meter[data-level="warn"] {
+  color: var(--warn);
+}
+
+.meter[data-level="danger"] {
+  color: var(--danger);
+}
+
 .meter[data-level="warn"] .fill {
   background: var(--warn);
 }
