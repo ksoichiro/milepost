@@ -316,8 +316,12 @@ The prompt (kept in one Go template file, English) gives the AI:
     What is needed is a specific question that can be answered without
     reading the rest of the body, naming the thing it asks about, not a
     bare "TBD" or "which one?". The web UI lists blanks apart from the
-    body (open questions design 3.2), and an answer replaces the marker
-    with `**<label>:** <answer>`, so the label has to stand on its own.
+    body (open questions design 3.2), showing each label alone in a
+    list, and an answer replaces the marker with `**<label>:** <answer>`,
+    so the label has to stand on its own and must not point into the
+    body ("the above", "this", "it"). A cheap second call checks and
+    rewrites labels that do not stand on their own (refine blank check
+    design).
   - If the text contains unrelated topics, keep the main one and list
     the others under a "Possible separate tasks" heading. Do not drop
     them.
