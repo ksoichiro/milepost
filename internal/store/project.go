@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	projectCols = `id, prefix, name, description, next_task_number, archived_at, created_at, updated_at, repo_path, refine_language`
+	projectCols = `id, prefix, name, description, next_task_number, archived_at, created_at, updated_at, repo_path, refine_language, refine_auto_apply`
 	typeCols    = `id, project_id, name, rank, is_default, created_at, updated_at`
 	statusCols  = `id, project_id, name, category, rank, is_default, created_at, updated_at`
 )
@@ -61,10 +61,12 @@ type rowScanner interface{ Scan(dest ...any) error }
 func scanProject(r rowScanner) (*model.Project, error) {
 	var p model.Project
 	var archived, repoPath, refineLang sql.NullString
+	var autoApply int
 	var created, updated string
-	if err := r.Scan(&p.ID, &p.Prefix, &p.Name, &p.Description, &p.NextTaskNumber, &archived, &created, &updated, &repoPath, &refineLang); err != nil {
+	if err := r.Scan(&p.ID, &p.Prefix, &p.Name, &p.Description, &p.NextTaskNumber, &archived, &created, &updated, &repoPath, &refineLang, &autoApply); err != nil {
 		return nil, err
 	}
+	p.RefineAutoApply = autoApply != 0
 	if repoPath.Valid {
 		p.RepoPath = &repoPath.String
 	}
@@ -267,14 +269,16 @@ func (s *Store) CreateProject(ctx context.Context, actor string, in model.Create
 			return nil, err
 		}
 	}
+	// New projects start with auto-apply on.
+	autoApply := in.RefineAutoApply == nil || *in.RefineAutoApply
 	var out *model.Project
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
 		now := nowString()
 		id := ulid.Make().String()
 		_, err := tx.Exec(
-			`INSERT INTO projects (id, prefix, name, description, next_task_number, created_at, updated_at, repo_path, refine_language)
-			 VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?)`, id, in.Prefix, name, in.Description, now, now,
-			nullIfEmpty(in.RepoPath), nullIfEmpty(in.RefineLanguage))
+			`INSERT INTO projects (id, prefix, name, description, next_task_number, created_at, updated_at, repo_path, refine_language, refine_auto_apply)
+			 VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?)`, id, in.Prefix, name, in.Description, now, now,
+			nullIfEmpty(in.RepoPath), nullIfEmpty(in.RefineLanguage), autoApply)
 		if err != nil {
 			if isUniqueViolation(err) {
 				return fmt.Errorf("%w: project prefix %s already exists", ErrConflict, in.Prefix)
@@ -453,6 +457,10 @@ func (s *Store) UpdateProject(ctx context.Context, actor, prefix string, in mode
 		if in.RefineLanguage != nil {
 			refineLang = nullIfEmpty(in.RefineLanguage)
 		}
+		autoApply := p.RefineAutoApply
+		if in.RefineAutoApply != nil {
+			autoApply = *in.RefineAutoApply
+		}
 		var archived any
 		if p.ArchivedAt != nil {
 			archived = formatTime(*p.ArchivedAt)
@@ -465,8 +473,8 @@ func (s *Store) UpdateProject(ctx context.Context, actor, prefix string, in mode
 				archived = nowString()
 			}
 		}
-		_, err = tx.Exec(`UPDATE projects SET prefix = ?, name = ?, description = ?, archived_at = ?, repo_path = ?, refine_language = ?, updated_at = ? WHERE id = ?`,
-			newPrefix, name, desc, archived, repoPath, refineLang, nowString(), p.ID)
+		_, err = tx.Exec(`UPDATE projects SET prefix = ?, name = ?, description = ?, archived_at = ?, repo_path = ?, refine_language = ?, refine_auto_apply = ?, updated_at = ? WHERE id = ?`,
+			newPrefix, name, desc, archived, repoPath, refineLang, autoApply, nowString(), p.ID)
 		if err != nil {
 			if isUniqueViolation(err) {
 				return fmt.Errorf("%w: project prefix %s already exists", ErrConflict, newPrefix)

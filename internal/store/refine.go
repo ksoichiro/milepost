@@ -13,17 +13,19 @@ import (
 
 const refinementCols = `id, task_id, state, actor, base_title, base_body, proposed_title, proposed_body,
 	objection_kind, objection_reason, error_kind, error_detail, comment_id, started_at, process_started_at,
-	finished_at, applied_at, dismissed_at`
+	finished_at, applied_at, dismissed_at, auto_applied, reviewed_at`
 
 func scanRefinement(r rowScanner) (*model.Refinement, error) {
 	var x model.Refinement
 	var baseBody, propTitle, propBody, objKind, objReason, kind, detail, commentID, processStarted, finished, applied,
-		dismissed sql.NullString
+		dismissed, reviewed sql.NullString
+	var autoApplied int
 	var started string
 	if err := r.Scan(&x.ID, &x.TaskID, &x.State, &x.Actor, &x.BaseTitle, &baseBody, &propTitle, &propBody,
-		&objKind, &objReason, &kind, &detail, &commentID, &started, &processStarted, &finished, &applied, &dismissed); err != nil {
+		&objKind, &objReason, &kind, &detail, &commentID, &started, &processStarted, &finished, &applied, &dismissed, &autoApplied, &reviewed); err != nil {
 		return nil, err
 	}
+	x.AutoApplied = autoApplied != 0
 	var err error
 	if x.StartedAt, err = parseTime(started); err != nil {
 		return nil, err
@@ -31,7 +33,7 @@ func scanRefinement(r rowScanner) (*model.Refinement, error) {
 	for _, f := range []struct {
 		src sql.NullString
 		dst **time.Time
-	}{{processStarted, &x.ProcessStartedAt}, {finished, &x.FinishedAt}, {applied, &x.AppliedAt}, {dismissed, &x.DismissedAt}} {
+	}{{processStarted, &x.ProcessStartedAt}, {finished, &x.FinishedAt}, {applied, &x.AppliedAt}, {dismissed, &x.DismissedAt}, {reviewed, &x.ReviewedAt}} {
 		if !f.src.Valid {
 			continue
 		}

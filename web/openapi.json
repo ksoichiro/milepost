@@ -753,6 +753,9 @@
           "prefix": {
             "type": "string"
           },
+          "refine_auto_apply": {
+            "type": "boolean"
+          },
           "refine_language": {
             "type": "string"
           },
@@ -1682,6 +1685,9 @@
           "prefix": {
             "type": "string"
           },
+          "refine_auto_apply": {
+            "type": "boolean"
+          },
           "refine_language": {
             "type": [
               "string",
@@ -1707,7 +1713,8 @@
           "next_task_number",
           "archived_at",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "refine_auto_apply"
         ],
         "type": "object"
       },
@@ -1749,6 +1756,9 @@
           },
           "prefix": {
             "type": "string"
+          },
+          "refine_auto_apply": {
+            "type": "boolean"
           },
           "refine_language": {
             "type": [
@@ -1806,7 +1816,8 @@
           "next_task_number",
           "archived_at",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "refine_auto_apply"
         ],
         "type": "object"
       },
@@ -1844,6 +1855,9 @@
           "prefix": {
             "type": "string"
           },
+          "refine_auto_apply": {
+            "type": "boolean"
+          },
           "refine_language": {
             "type": [
               "string",
@@ -1870,7 +1884,8 @@
           "next_task_number",
           "archived_at",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "refine_auto_apply"
         ],
         "type": "object"
       },
@@ -2120,6 +2135,9 @@
               "null"
             ]
           },
+          "auto_applied": {
+            "type": "boolean"
+          },
           "base_body": {
             "type": [
               "string",
@@ -2195,6 +2213,13 @@
               "null"
             ]
           },
+          "reviewed_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "started_at": {
             "format": "date-time",
             "type": "string"
@@ -2224,7 +2249,9 @@
           "process_started_at",
           "finished_at",
           "applied_at",
-          "dismissed_at"
+          "dismissed_at",
+          "auto_applied",
+          "reviewed_at"
         ],
         "type": "object"
       },
@@ -3200,6 +3227,9 @@
           },
           "prefix": {
             "type": "string"
+          },
+          "refine_auto_apply": {
+            "type": "boolean"
           },
           "refine_language": {
             "type": "string"

@@ -647,3 +647,42 @@ func TestProjectRepoPathValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestProjectRefineAutoApplyDefaultsOn(t *testing.T) {
+	s := newTestStore(t)
+	p := mustProject(t, s, "AAA")
+	if !p.RefineAutoApply {
+		t.Fatal("RefineAutoApply = false, want true by default")
+	}
+	off, err := s.CreateProject(t.Context(), "tester", model.CreateProjectInput{Prefix: "BBB", Name: "B", RefineAutoApply: ptr(false)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if off.RefineAutoApply {
+		t.Fatal("RefineAutoApply = true, want false when created with false")
+	}
+}
+
+func TestUpdateProjectRefineAutoApply(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "AAA")
+	p, err := s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{RefineAutoApply: ptr(false)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.RefineAutoApply {
+		t.Fatal("RefineAutoApply = true after setting false")
+	}
+	if p, err = s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{Name: ptr("Renamed")}); err != nil {
+		t.Fatal(err)
+	}
+	if p.RefineAutoApply {
+		t.Fatal("an update without the field must keep false")
+	}
+	if p, err = s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{RefineAutoApply: ptr(true)}); err != nil {
+		t.Fatal(err)
+	}
+	if !p.RefineAutoApply {
+		t.Fatal("RefineAutoApply = false after setting true")
+	}
+}
