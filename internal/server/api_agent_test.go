@@ -451,3 +451,38 @@ func TestAgentAttentionList(t *testing.T) {
 		t.Errorf("item = %v", got)
 	}
 }
+
+func TestAgentRateLimitEndpoint(t *testing.T) {
+	e := newAgentAPI(t, nil)
+	status, out := e.do(t, http.MethodGet, "/api/v1/agent-sessions/rate-limit", agentToken, nil)
+	if status != http.StatusOK {
+		t.Fatalf("empty rate limit = %d %v", status, out)
+	}
+	for _, k := range []string{"received_at", "five_hour", "seven_day"} {
+		if v, ok := out[k]; !ok || v != nil {
+			t.Errorf("empty %s = %v (present %v), want null", k, v, ok)
+		}
+	}
+
+	a := e.liveSession(t)
+	const info = `{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":1793422800,"rateLimitType":"five_hour","unifiedWindows":{` +
+		`"five_hour":{"utilization":0.08,"resetsAt":1793422800,"status":"allowed"},"seven_day":{"utilization":0.5,"resetsAt":1793426400,"status":"allowed"}}}}`
+	var payload map[string]any
+	if err := json.Unmarshal([]byte(info), &payload); err != nil {
+		t.Fatal(err)
+	}
+	status, _ = e.do(t, http.MethodPost, "/api/v1/agent-sessions/"+a.ID+"/events", agentToken, map[string]any{
+		"events": []map[string]any{{"seq": 1, "source": "claude", "type": "rate_limit_event", "payload": payload}}})
+	if status != http.StatusOK {
+		t.Fatalf("post events = %d", status)
+	}
+	status, out = e.do(t, http.MethodGet, "/api/v1/agent-sessions/rate-limit", agentToken, nil)
+	five, _ := out["five_hour"].(map[string]any)
+	seven, _ := out["seven_day"].(map[string]any)
+	if status != http.StatusOK || five == nil || seven == nil || five["utilization"] != 0.08 || seven["utilization"] != 0.5 {
+		t.Fatalf("rate limit = %d %v", status, out)
+	}
+	if _, err := time.Parse(time.RFC3339, five["resets_at"].(string)); err != nil {
+		t.Errorf("resets_at = %v: %v", five["resets_at"], err)
+	}
+}

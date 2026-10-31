@@ -21,6 +21,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent-sessions/rate-limit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get the newest Claude plan usage an agent session reported */
+        get: operations["get-agent-rate-limit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agent-sessions/status": {
         parameters: {
             query?: never;
@@ -1043,6 +1060,18 @@ export interface components {
             readonly $schema?: string;
             commands: components["schemas"]["AgentCommand"][] | null;
         };
+        AgentRateLimit: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AgentRateLimit.json
+             */
+            readonly $schema?: string;
+            five_hour: components["schemas"]["RateLimitWindow"] | null;
+            /** Format: date-time */
+            received_at: string | null;
+            seven_day: components["schemas"]["RateLimitWindow"] | null;
+        };
         AgentSession: {
             /**
              * Format: uri
@@ -1621,6 +1650,16 @@ export interface components {
             updated_at: string;
             url: string;
         };
+        RateLimitWindow: {
+            /** Format: date-time */
+            resets_at: string;
+            status: string;
+            /**
+             * Format: double
+             * @description Fraction of the window used, 0.08 = 8%
+             */
+            utilization: number;
+        };
         RefineStatus: {
             /**
              * Format: uri
@@ -2012,6 +2051,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentAttentionOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-agent-rate-limit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRateLimit"];
                 };
             };
             /** @description Error */

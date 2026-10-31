@@ -81,16 +81,6 @@ func Keep(e Event) bool {
 	case "system/thinking_tokens", "system/ui_status":
 		return false
 	}
-	if e.Type == "rate_limit_event" {
-		var r struct {
-			Info struct {
-				Status string `json:"status"`
-			} `json:"rate_limit_info"`
-		}
-		if json.Unmarshal(e.Raw, &r) == nil && r.Info.Status == "allowed" {
-			return false
-		}
-	}
 	return true
 }
 
