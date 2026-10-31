@@ -5,6 +5,8 @@ import styles from "./OpenQuestions.module.css";
 type Props = {
   text: string;
   onChange(text: string): void;
+  // Present only while an auto-applied refine awaits the owner's review.
+  review?: { onReview(): void; saved: boolean; busy: boolean };
 };
 
 function Row({ blank, onAnswer }: { blank: Blank; onAnswer(answer: string): void }) {
@@ -64,12 +66,12 @@ function Row({ blank, onAnswer }: { blank: Blank; onAnswer(answer: string): void
 // The blanks refine left in the body, listed above it so they are seen
 // first. It works on the text being edited, so an answer is an ordinary
 // edit that autosave picks up and an unsaved edit is never lost.
-export function OpenQuestions({ text, onChange }: Props) {
+export function OpenQuestions({ text, onChange, review }: Props) {
   const blanks = findBlanks(text);
   // Once the last blank is answered here, the box says so instead of
   // vanishing under the cursor.
   const [answered, setAnswered] = useState(false);
-  if (blanks.length === 0 && !answered) return null;
+  if (blanks.length === 0 && !answered && !review) return null;
 
   // Rows are keyed by label and occurrence, not offset, so answering one
   // keeps the half-typed answers of the rows after it.
@@ -80,7 +82,14 @@ export function OpenQuestions({ text, onChange }: Props) {
     return { blank, key: `${blank.label}#${count}` };
   });
 
-  const title = blanks.length === 0 ? "Open questions" : `Open questions (${blanks.length})`;
+  // With nothing answered here, a review-only box is about the applied refine,
+  // not about questions.
+  const title =
+    blanks.length > 0
+      ? `Open questions (${blanks.length})`
+      : answered
+        ? "Open questions"
+        : "Refine applied";
   return (
     <section
       className={blanks.length === 0 ? `${styles.box} ${styles.answered}` : styles.box}
@@ -88,7 +97,11 @@ export function OpenQuestions({ text, onChange }: Props) {
     >
       <h4 className={styles.title}>{title}</h4>
       {blanks.length === 0 ? (
-        <p className={styles.hint}>All open questions are answered.</p>
+        <p className={styles.hint}>
+          {answered
+            ? "All open questions are answered."
+            : "Read the refined description, then mark it reviewed."}
+        </p>
       ) : (
         <>
           <p className={styles.hint}>Answer these before starting work.</p>
@@ -105,6 +118,16 @@ export function OpenQuestions({ text, onChange }: Props) {
             ))}
           </ul>
         </>
+      )}
+      {review && (
+        <button
+          type="button"
+          className={styles.button}
+          disabled={blanks.length > 0 || !review.saved || review.busy}
+          onClick={review.onReview}
+        >
+          Mark reviewed
+        </button>
       )}
     </section>
   );

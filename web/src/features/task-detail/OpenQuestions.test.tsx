@@ -1,0 +1,111 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { expect, test, vi } from "vitest";
+import type { TaskDetail } from "../../api/types";
+import { tasks } from "../../test/handlers";
+import { refinement } from "../refine/fixtures";
+import { OpenQuestions } from "./OpenQuestions";
+import { reviewPendingRefinement } from "./reviewPending";
+
+const blank = "Make veins configurable.\n\n**[TBD: version]**";
+const clean = "Make veins configurable.";
+
+function review(overrides: Partial<{ saved: boolean; busy: boolean }> = {}) {
+  return { onReview: vi.fn(), saved: true, busy: false, ...overrides };
+}
+
+function button() {
+  return screen.getByRole("button", { name: "Mark reviewed" });
+}
+
+test("rendersNothingWithoutReviewAndBlanks", () => {
+  const { container } = render(<OpenQuestions text={clean} onChange={() => {}} />);
+  expect(container).toBeEmptyDOMElement();
+});
+
+test("blanksDisableMarkReviewed", () => {
+  render(<OpenQuestions text={blank} onChange={() => {}} review={review()} />);
+  expect(screen.getByRole("heading", { name: "Open questions (1)" })).toBeInTheDocument();
+  expect(button()).toBeDisabled();
+});
+
+test("noBlanksEnablesMarkReviewed", async () => {
+  const props = review();
+  render(<OpenQuestions text={clean} onChange={() => {}} review={props} />);
+  expect(screen.getByRole("heading", { name: "Refine applied" })).toBeInTheDocument();
+  expect(
+    screen.getByText("Read the refined description, then mark it reviewed."),
+  ).toBeInTheDocument();
+  expect(button()).toBeEnabled();
+  await userEvent.click(button());
+  expect(props.onReview).toHaveBeenCalledTimes(1);
+});
+
+test("answeringLastBlankWaitsForSave", async () => {
+  function Harness({ saved }: { saved: boolean }) {
+    return <OpenQuestions text={textState.text} onChange={onChange} review={review({ saved })} />;
+  }
+  const textState = { text: blank };
+  const onChange = vi.fn((next: string) => {
+    textState.text = next;
+  });
+  const { rerender } = render(<Harness saved />);
+  await userEvent.type(screen.getByRole("textbox", { name: /Answer/ }), "1.21");
+  await userEvent.click(screen.getByRole("button", { name: "Answer" }));
+  rerender(<Harness saved={false} />);
+  expect(screen.getByText("All open questions are answered.")).toBeInTheDocument();
+  expect(button()).toBeDisabled();
+  rerender(<Harness saved />);
+  expect(button()).toBeEnabled();
+});
+
+test("unsavedOrBusyDisablesMarkReviewed", () => {
+  const { rerender } = render(
+    <OpenQuestions text={clean} onChange={() => {}} review={review({ saved: false })} />,
+  );
+  expect(button()).toBeDisabled();
+  rerender(<OpenQuestions text={clean} onChange={() => {}} review={review({ busy: true })} />);
+  expect(button()).toBeDisabled();
+});
+
+function detail(refinements: TaskDetail["refinements"]): TaskDetail {
+  const base = tasks[0];
+  if (!base) throw new Error("no fixture");
+  return {
+    ...base,
+    parent: base,
+    children: [],
+    related: [],
+    comments: [],
+    activity: [],
+    refinements,
+    pull_requests: [],
+    agent_sessions: [],
+  };
+}
+
+test("reviewPendingReturnsNewestAutoAppliedUnreviewed", () => {
+  const older = refinement({ id: "01REF1", auto_applied: true });
+  const newer = refinement({
+    id: "01REF2",
+    auto_applied: true,
+    started_at: "2026-10-25T11:00:00.000000000Z",
+  });
+  expect(reviewPendingRefinement(detail([older, newer]))?.id).toBe("01REF2");
+});
+
+test("reviewPendingIgnoresOlderWhenNewerReviewed", () => {
+  const older = refinement({ id: "01REF1", auto_applied: true });
+  const newer = refinement({
+    id: "01REF2",
+    auto_applied: true,
+    reviewed_at: "2026-10-25T12:00:00.000000000Z",
+    started_at: "2026-10-25T11:00:00.000000000Z",
+  });
+  expect(reviewPendingRefinement(detail([older, newer]))).toBeUndefined();
+});
+
+test("reviewPendingIgnoresManualApply", () => {
+  const manual = refinement({ applied_at: "2026-10-24T11:02:00.000000000Z" });
+  expect(reviewPendingRefinement(detail([manual]))).toBeUndefined();
+});

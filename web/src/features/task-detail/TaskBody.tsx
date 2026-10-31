@@ -1,8 +1,10 @@
 import { useState } from "react";
+import { useReviewRefinement } from "../../api/mutations";
 import type { TaskDetail } from "../../api/types";
 import { useAutosave, type AutosaveStatus } from "../../lib/useAutosave";
 import { Markdown } from "./Markdown";
 import { OpenQuestions } from "./OpenQuestions";
+import { reviewPendingRefinement } from "./reviewPending";
 import styles from "./TaskBody.module.css";
 
 type Props = {
@@ -17,6 +19,31 @@ const statusLabels: Record<AutosaveStatus, string> = {
   saved: "Saved",
   failed: "Save failed",
 };
+
+// The mutation hook lives here, not in TaskBody, so the body editor needs the
+// query client only while a review is pending.
+function ReviewQuestions({
+  task,
+  refinementId,
+  text,
+  onChange,
+  saved,
+}: {
+  task: TaskDetail;
+  refinementId: string;
+  text: string;
+  onChange(text: string): void;
+  saved: boolean;
+}) {
+  const review = useReviewRefinement(task.display_id, task.prefix);
+  return (
+    <OpenQuestions
+      text={text}
+      onChange={onChange}
+      review={{ onReview: () => review.mutate(refinementId), saved, busy: review.isPending }}
+    />
+  );
+}
 
 export function TaskBody({ task, onSave }: Props) {
   const serverBody = task.body ?? "";
@@ -35,9 +62,21 @@ export function TaskBody({ task, onSave }: Props) {
     if ((status === "idle" || status === "saved") && serverBody !== text) setText(serverBody);
   }
 
+  const pending = reviewPendingRefinement(task);
+
   return (
     <section className={styles.body} aria-label="Description">
-      <OpenQuestions text={text} onChange={setText} />
+      {pending ? (
+        <ReviewQuestions
+          task={task}
+          refinementId={pending.id}
+          text={text}
+          onChange={setText}
+          saved={status === "idle" || status === "saved"}
+        />
+      ) : (
+        <OpenQuestions text={text} onChange={setText} />
+      )}
       <div className={styles.bar}>
         <h3 className={styles.heading}>Description</h3>
         <span className={styles.status} data-status={status} aria-live="polite">

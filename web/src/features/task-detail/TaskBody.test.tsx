@@ -1,7 +1,12 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { TaskDetail } from "../../api/types";
 import { tasks } from "../../test/handlers";
+import { renderWithProviders } from "../../test/render";
+import { server } from "../../test/server";
+import { refinement } from "../refine/fixtures";
 import openQuestionsStyles from "./OpenQuestions.module.css";
 import { TaskBody } from "./TaskBody";
 
@@ -190,4 +195,24 @@ test("allAnsweredBoxUsesTheSuccessColor", () => {
   expect(screen.getByRole("region", { name: "Open questions" })).toHaveClass(
     openQuestionsStyles.answered!,
   );
+});
+
+test("markReviewedPostsToTheReviewEndpoint", async () => {
+  vi.useRealTimers();
+  const posted: string[] = [];
+  server.use(
+    http.post("*/api/v1/tasks/MOD-1/refinements/:rid/review", ({ params }) => {
+      posted.push(String(params.rid));
+      return HttpResponse.json(tasks[0]);
+    }),
+  );
+  const task = {
+    ...detail("Make veins configurable."),
+    refinements: [refinement({ id: "01REFAUTO", auto_applied: true })],
+  };
+  renderWithProviders(<TaskBody task={task} onSave={vi.fn().mockResolvedValue(undefined)} />);
+
+  await userEvent.click(screen.getByRole("button", { name: "Mark reviewed" }));
+
+  await waitFor(() => expect(posted).toEqual(["01REFAUTO"]));
 });
