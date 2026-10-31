@@ -44,6 +44,504 @@
         ],
         "type": "object"
       },
+      "AgentAnswerInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AgentAnswerInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "behavior": {
+            "enum": [
+              "allow",
+              "deny"
+            ],
+            "type": "string"
+          },
+          "message": {
+            "description": "For deny: why",
+            "type": "string"
+          },
+          "request_id": {
+            "description": "request_id of the permission or question event",
+            "minLength": 1,
+            "type": "string"
+          },
+          "updated_input": {
+            "description": "For allow: the tool input to use, with the answers of a question"
+          }
+        },
+        "required": [
+          "request_id",
+          "behavior"
+        ],
+        "type": "object"
+      },
+      "AgentChangesOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AgentChangesOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/Change"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "changes"
+        ],
+        "type": "object"
+      },
+      "AgentCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "message",
+              "answer",
+              "interrupt",
+              "stop"
+            ],
+            "type": "string"
+          },
+          "line": {}
+        },
+        "required": [
+          "id",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "AgentEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "payload": {},
+          "seq": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "session_id": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id",
+          "seq",
+          "source",
+          "type",
+          "payload",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "AgentEventUpload": {
+        "additionalProperties": false,
+        "properties": {
+          "payload": {},
+          "seq": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "source": {
+            "enum": [
+              "claude",
+              "owner",
+              "host"
+            ],
+            "type": "string"
+          },
+          "type": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "seq",
+          "source",
+          "type",
+          "payload"
+        ],
+        "type": "object"
+      },
+      "AgentEventsInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AgentEventsInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/AgentEventUpload"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "events"
+        ],
+        "type": "object"
+      },
+      "AgentEventsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AgentEventsOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "inserted": {
+            "description": "Events the server had not stored yet",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "inserted"
+        ],
+        "type": "object"
+      },
+      "AgentHostInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AgentHostInfo.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "claude_session_id": {
+            "type": "string"
+          },
+          "effort": {
+            "type": "string"
+          },
+          "last_seq": {
+            "description": "Highest stored event seq; the host numbers new events after it",
+            "format": "int64",
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "permission_mode": {
+            "type": "string"
+          },
+          "prompt": {
+            "description": "First message of a new conversation; empty on resume",
+            "type": "string"
+          },
+          "resume": {
+            "description": "Resume the conversation instead of starting it",
+            "type": "boolean"
+          },
+          "worktree": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "worktree",
+          "claude_session_id",
+          "model",
+          "effort",
+          "permission_mode",
+          "resume",
+          "prompt",
+          "last_seq"
+        ],
+        "type": "object"
+      },
+      "AgentListEventsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AgentListEventsOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/AgentEvent"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "events"
+        ],
+        "type": "object"
+      },
+      "AgentMessageInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AgentMessageInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "text": {
+            "description": "The message to the agent",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      },
+      "AgentPollOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AgentPollOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "commands": {
+            "items": {
+              "$ref": "#/components/schemas/AgentCommand"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "commands"
+        ],
+        "type": "object"
+      },
+      "AgentSession": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AgentSession.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "base_commit": {
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "claude_session_id": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "effort": {
+            "type": "string"
+          },
+          "finished_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "host_pid": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "host_seen_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "permission_mode": {
+            "type": "string"
+          },
+          "preview_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "type": "string"
+          },
+          "state_detail": {
+            "type": "string"
+          },
+          "task_id": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "worktree_path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "task_id",
+          "claude_session_id",
+          "worktree_path",
+          "branch",
+          "base_commit",
+          "model",
+          "effort",
+          "permission_mode",
+          "state",
+          "state_detail",
+          "host_pid",
+          "host_seen_at",
+          "actor",
+          "created_at",
+          "updated_at",
+          "finished_at",
+          "preview_url"
+        ],
+        "type": "object"
+      },
+      "AgentStartRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AgentStartRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "effort": {
+            "description": "Effort level; empty means the model's default",
+            "type": "string"
+          },
+          "model": {
+            "description": "Claude model; empty means the Claude Code default",
+            "type": "string"
+          },
+          "permission_mode": {
+            "description": "auto, acceptEdits, manual or plan; empty means the Claude Code default",
+            "type": "string"
+          },
+          "prompt": {
+            "description": "First message to the agent; must not be blank",
+            "type": "string"
+          }
+        },
+        "required": [
+          "prompt"
+        ],
+        "type": "object"
+      },
+      "AgentStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AgentStatus.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "finish_available": {
+            "description": "Whether Merge and finish can run; it needs the server token but not claude",
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "Why agent sessions cannot be started; empty when available",
+            "type": "string"
+          }
+        },
+        "required": [
+          "available",
+          "reason",
+          "finish_available"
+        ],
+        "type": "object"
+      },
       "BackupOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -62,6 +560,23 @@
         },
         "required": [
           "path"
+        ],
+        "type": "object"
+      },
+      "Change": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "status": {
+            "description": "A, M, D, R or ? (untracked)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "status"
         ],
         "type": "object"
       },
@@ -365,6 +880,181 @@
         },
         "type": "object"
       },
+      "FinishCandidatesOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/FinishCandidatesOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/PRStatus"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "candidates"
+        ],
+        "type": "object"
+      },
+      "FinishFailure": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/FinishFailure.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "detail": {
+            "description": "A human-readable explanation specific to this occurrence of the problem.",
+            "examples": [
+              "Property foo is required but is missing."
+            ],
+            "type": "string"
+          },
+          "errors": {
+            "description": "Optional list of individual error details",
+            "items": {
+              "$ref": "#/components/schemas/ErrorDetail"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "instance": {
+            "description": "A URI reference that identifies the specific occurrence of the problem.",
+            "examples": [
+              "https://example.com/error-log/abc123"
+            ],
+            "format": "uri",
+            "type": "string"
+          },
+          "merged": {
+            "description": "Pull requests merged before the failure",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "status": {
+            "description": "HTTP status code",
+            "examples": [
+              400
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "description": "A short, human-readable summary of the problem type. This value should not change between occurrences of the error.",
+            "examples": [
+              "Bad Request"
+            ],
+            "type": "string"
+          },
+          "type": {
+            "default": "about:blank",
+            "description": "A URI reference to human-readable documentation for the error.",
+            "examples": [
+              "https://example.com/errors/example"
+            ],
+            "format": "uri",
+            "type": "string"
+          }
+        },
+        "required": [
+          "merged"
+        ],
+        "type": "object"
+      },
+      "FinishInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/FinishInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "merge": {
+            "description": "URLs of the pull requests to merge; each must be one of the finish candidates. Empty finishes without merging",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "status": {
+            "description": "Name of a status of the task's project to move the task to. Defaults to the project's first done status. The task's current status leaves it as is",
+            "type": "string"
+          }
+        },
+        "required": [
+          "merge"
+        ],
+        "type": "object"
+      },
+      "FinishResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/FinishResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "kept_worktrees": {
+            "description": "Worktrees that were not removed, for example because they have uncommitted changes",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "merged": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "task": {
+            "$ref": "#/components/schemas/TaskDetail"
+          }
+        },
+        "required": [
+          "task",
+          "merged",
+          "kept_worktrees"
+        ],
+        "type": "object"
+      },
       "HealthOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -610,6 +1300,41 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "PRStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "mergeable": {
+            "type": "boolean"
+          },
+          "number": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "reason": {
+            "description": "Why the pull request cannot be merged; empty when it can",
+            "type": "string"
+          },
+          "state": {
+            "description": "OPEN, CLOSED or MERGED; empty when gh could not check the pull request",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "number",
+          "title",
+          "state",
+          "mergeable",
+          "reason"
+        ],
         "type": "object"
       },
       "PageTask": {
@@ -1582,6 +2307,12 @@
             "readOnly": true,
             "type": "string"
           },
+          "agent_state": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "body": {
             "type": [
               "string",
@@ -1718,6 +2449,21 @@
             },
             "type": [
               "array",
+              "null"
+            ]
+          },
+          "agent_sessions": {
+            "items": {
+              "$ref": "#/components/schemas/AgentSession"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "agent_state": {
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -1869,6 +2615,7 @@
           "activity",
           "refinements",
           "pull_requests",
+          "agent_sessions",
           "id",
           "project_id",
           "prefix",
@@ -1903,6 +2650,12 @@
             },
             "type": [
               "array",
+              "null"
+            ]
+          },
+          "agent_state": {
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -2311,6 +3064,595 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/agent-sessions/status": {
+      "get": {
+        "operationId": "get-agent-status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Report whether agent sessions can be started",
+        "tags": [
+          "agent-sessions"
+        ]
+      }
+    },
+    "/api/v1/agent-sessions/{sid}": {
+      "get": {
+        "operationId": "get-agent-session",
+        "parameters": [
+          {
+            "description": "Agent session ID",
+            "in": "path",
+            "name": "sid",
+            "required": true,
+            "schema": {
+              "description": "Agent session ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentSession"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get an agent session",
+        "tags": [
+          "agent-sessions"
+        ]
+      }
+    },
+    "/api/v1/agent-sessions/{sid}/answers": {
+      "post": {
+        "description": "Answers 409 when the request was answered already.",
+        "operationId": "answer-agent-request",
+        "parameters": [
+          {
+            "description": "Agent session ID",
+            "in": "path",
+            "name": "sid",
+            "required": true,
+            "schema": {
+              "description": "Agent session ID",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentAnswerInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Answer a permission or question request",
+        "tags": [
+          "agent-sessions"
+        ]
+      }
+    },
+    "/api/v1/agent-sessions/{sid}/changes": {
+      "get": {
+        "description": "Files that differ from the session's base commit, committed or not, plus untracked files.",
+        "operationId": "list-agent-changes",
+        "parameters": [
+          {
+            "description": "Agent session ID",
+            "in": "path",
+            "name": "sid",
+            "required": true,
+            "schema": {
+              "description": "Agent session ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentChangesOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List the files a session changed",
+        "tags": [
+          "agent-sessions"
+        ]
+      }
+    },
+    "/api/v1/agent-sessions/{sid}/commands": {
+      "get": {
+        "description": "Answers 410 when the session is finished; the host then stops claude.",
+        "operationId": "poll-agent-commands",
+        "parameters": [
+          {
+            "description": "Agent session ID",
+            "in": "path",
+            "name": "sid",
+            "required": true,
+            "schema": {
+              "description": "Agent session ID",
+              "type": "string"
+            }
+          },
+          {
+            "description": "How long to wait for a command, as a Go duration (at most 60s; default 25s)",
+            "explode": false,
+            "in": "query",
+            "name": "wait",
+            "schema": {
+              "description": "How long to wait for a command, as a Go duration (at most 60s; default 25s)",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentPollOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Wait for commands for a session's host",
+        "tags": [
+          "agent-host"
+        ]
+      }
+    },
+    "/api/v1/agent-sessions/{sid}/commands/{cid}/ack": {
+      "post": {
+        "operationId": "ack-agent-command",
+        "parameters": [
+          {
+            "description": "Agent session ID",
+            "in": "path",
+            "name": "sid",
+            "required": true,
+            "schema": {
+              "description": "Agent session ID",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Command ID",
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "description": "Command ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Confirm that the host wrote a command to claude",
+        "tags": [
+          "agent-host"
+        ]
+      }
+    },
+    "/api/v1/agent-sessions/{sid}/events": {
+      "get": {
+        "operationId": "list-agent-events",
+        "parameters": [
+          {
+            "description": "Agent session ID",
+            "in": "path",
+            "name": "sid",
+            "required": true,
+            "schema": {
+              "description": "Agent session ID",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only events with a greater seq",
+            "explode": false,
+            "in": "query",
+            "name": "after",
+            "schema": {
+              "description": "Only events with a greater seq",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "At most this many events (default 500)",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "description": "At most this many events (default 500)",
+              "format": "int64",
+              "maximum": 5000,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentListEventsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List a session's events",
+        "tags": [
+          "agent-sessions"
+        ]
+      },
+      "post": {
+        "operationId": "post-agent-events",
+        "parameters": [
+          {
+            "description": "Agent session ID",
+            "in": "path",
+            "name": "sid",
+            "required": true,
+            "schema": {
+              "description": "Agent session ID",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentEventsInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentEventsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Upload events from a session's host",
+        "tags": [
+          "agent-host"
+        ]
+      }
+    },
+    "/api/v1/agent-sessions/{sid}/host": {
+      "get": {
+        "operationId": "get-agent-host-info",
+        "parameters": [
+          {
+            "description": "Agent session ID",
+            "in": "path",
+            "name": "sid",
+            "required": true,
+            "schema": {
+              "description": "Agent session ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentHostInfo"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Start parameters for a session's host process",
+        "tags": [
+          "agent-host"
+        ]
+      }
+    },
+    "/api/v1/agent-sessions/{sid}/interrupt": {
+      "post": {
+        "operationId": "interrupt-agent-session",
+        "parameters": [
+          {
+            "description": "Agent session ID",
+            "in": "path",
+            "name": "sid",
+            "required": true,
+            "schema": {
+              "description": "Agent session ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Interrupt the agent's current turn",
+        "tags": [
+          "agent-sessions"
+        ]
+      }
+    },
+    "/api/v1/agent-sessions/{sid}/messages": {
+      "post": {
+        "description": "Starts a host that resumes the conversation when the session has none. Answers 503 when the agent does not take the message in time.",
+        "operationId": "send-agent-message",
+        "parameters": [
+          {
+            "description": "Who is making the change; defaults to unknown",
+            "in": "header",
+            "name": "X-Fuda-Actor",
+            "schema": {
+              "description": "Who is making the change; defaults to unknown",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Agent session ID",
+            "in": "path",
+            "name": "sid",
+            "required": true,
+            "schema": {
+              "description": "Agent session ID",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentMessageInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Send a message to the agent",
+        "tags": [
+          "agent-sessions"
+        ]
+      }
+    },
     "/api/v1/comments/{id}": {
       "delete": {
         "operationId": "delete-comment",
@@ -4125,6 +5467,89 @@
         ]
       }
     },
+    "/api/v1/tasks/{id}/agent-sessions": {
+      "post": {
+        "description": "Creates a worktree, starts the session's host and waits for claude to come up. Answers 502 with the reason when it does not.",
+        "operationId": "start-agent-session",
+        "parameters": [
+          {
+            "description": "Who is making the change; defaults to unknown",
+            "in": "header",
+            "name": "X-Fuda-Actor",
+            "schema": {
+              "description": "Who is making the change; defaults to unknown",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Task display ID (case-insensitive)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Task display ID (case-insensitive)",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentStartRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentSession"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Start an agent session on a task",
+        "tags": [
+          "agent-sessions"
+        ]
+      }
+    },
     "/api/v1/tasks/{id}/comments": {
       "get": {
         "operationId": "list-comments",
@@ -4231,6 +5656,133 @@
         "summary": "Add a comment",
         "tags": [
           "comments"
+        ]
+      }
+    },
+    "/api/v1/tasks/{id}/finish": {
+      "post": {
+        "description": "Merges the selected pull requests, moves the task to done, stops the hosts, removes the worktrees and finishes the sessions. Answers 502 with the reason, changing nothing else, when a merge fails.",
+        "operationId": "finish-task-agent-sessions",
+        "parameters": [
+          {
+            "description": "Who is making the change; defaults to unknown",
+            "in": "header",
+            "name": "X-Fuda-Actor",
+            "schema": {
+              "description": "Who is making the change; defaults to unknown",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Task display ID (case-insensitive)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Task display ID (case-insensitive)",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinishInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinishResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinishFailure"
+                }
+              }
+            },
+            "description": "Pull requests were merged, but the task was not updated"
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinishFailure"
+                }
+              }
+            },
+            "description": "A merge failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Merge pull requests and finish a task's agent sessions",
+        "tags": [
+          "agent-sessions"
+        ]
+      }
+    },
+    "/api/v1/tasks/{id}/finish-candidates": {
+      "get": {
+        "description": "Each has its check state from GitHub; one that cannot be merged says why.",
+        "operationId": "list-finish-candidates",
+        "parameters": [
+          {
+            "description": "Task display ID (case-insensitive)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Task display ID (case-insensitive)",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinishCandidatesOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List the open pull requests of a task's agent sessions",
+        "tags": [
+          "agent-sessions"
         ]
       }
     },

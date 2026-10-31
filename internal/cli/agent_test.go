@@ -194,3 +194,31 @@ func TestAgentContextBadConfig(t *testing.T) {
 		t.Errorf("stdout = %q", out.String())
 	}
 }
+
+func TestAgentHostConfigFromEnv(t *testing.T) {
+	t.Setenv("FUDA_AGENT_CLAUDE", `["/bin/fuda","agent","stub-claude"]`)
+	t.Setenv("FUDA_AGENT_SPOOL", "/data/agents")
+	t.Setenv("FUDA_AGENT_IDLE_TIMEOUT", "2h")
+	t.Setenv("FUDA_TOKEN", "secret")
+	t.Setenv("SHELL", "/nonexistent/shell")
+	cfg, err := hostConfig("S1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(cfg.ClaudeArgv, " ") != "/bin/fuda agent stub-claude" || cfg.SpoolDir != "/data/agents" || cfg.IdleTimeout != 2*time.Hour {
+		t.Errorf("cfg = %+v", cfg)
+	}
+	// The login shell failed, so the host's own environment is used, without the token.
+	if cfg.EnvWarning == "" {
+		t.Error("no warning for the failed login shell")
+	}
+	for _, kv := range cfg.Env {
+		if strings.HasPrefix(kv, "FUDA_TOKEN=") {
+			t.Error("token passed to claude")
+		}
+	}
+	t.Setenv("FUDA_AGENT_CLAUDE", "not json")
+	if _, err := hostConfig("S1"); err == nil {
+		t.Error("bad FUDA_AGENT_CLAUDE accepted")
+	}
+}

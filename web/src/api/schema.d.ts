@@ -4,6 +4,189 @@
  */
 
 export interface paths {
+    "/api/v1/agent-sessions/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Report whether agent sessions can be started */
+        get: operations["get-agent-status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent-sessions/{sid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get an agent session */
+        get: operations["get-agent-session"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent-sessions/{sid}/answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer a permission or question request
+         * @description Answers 409 when the request was answered already.
+         */
+        post: operations["answer-agent-request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent-sessions/{sid}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the files a session changed
+         * @description Files that differ from the session's base commit, committed or not, plus untracked files.
+         */
+        get: operations["list-agent-changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent-sessions/{sid}/commands": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Wait for commands for a session's host
+         * @description Answers 410 when the session is finished; the host then stops claude.
+         */
+        get: operations["poll-agent-commands"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent-sessions/{sid}/commands/{cid}/ack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm that the host wrote a command to claude */
+        post: operations["ack-agent-command"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent-sessions/{sid}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List a session's events */
+        get: operations["list-agent-events"];
+        put?: never;
+        /** Upload events from a session's host */
+        post: operations["post-agent-events"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent-sessions/{sid}/host": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Start parameters for a session's host process */
+        get: operations["get-agent-host-info"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent-sessions/{sid}/interrupt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Interrupt the agent's current turn */
+        post: operations["interrupt-agent-session"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent-sessions/{sid}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a message to the agent
+         * @description Starts a host that resumes the conversation when the session has none. Answers 503 when the agent does not take the message in time.
+         */
+        post: operations["send-agent-message"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/comments/{id}": {
         parameters: {
             query?: never;
@@ -441,6 +624,26 @@ export interface paths {
         patch: operations["update-task"];
         trace?: never;
     };
+    "/api/v1/tasks/{id}/agent-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start an agent session on a task
+         * @description Creates a worktree, starts the session's host and waits for claude to come up. Answers 502 with the reason when it does not.
+         */
+        post: operations["start-agent-session"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{id}/comments": {
         parameters: {
             query?: never;
@@ -453,6 +656,46 @@ export interface paths {
         put?: never;
         /** Add a comment */
         post: operations["add-comment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{id}/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Merge pull requests and finish a task's agent sessions
+         * @description Merges the selected pull requests, moves the task to done, stops the hosts, removes the worktrees and finishes the sessions. Answers 502 with the reason, changing nothing else, when a merge fails.
+         */
+        post: operations["finish-task-agent-sessions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{id}/finish-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the open pull requests of a task's agent sessions
+         * @description Each has its check state from GitHub; one that cannot be merged says why.
+         */
+        get: operations["list-finish-candidates"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -626,6 +869,187 @@ export interface components {
             old_value: string | null;
             task_id: string;
         };
+        AgentAnswerInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AgentAnswerInputBody.json
+             */
+            readonly $schema?: string;
+            /** @enum {string} */
+            behavior: "allow" | "deny";
+            /** @description For deny: why */
+            message?: string;
+            /** @description request_id of the permission or question event */
+            request_id: string;
+            /** @description For allow: the tool input to use, with the answers of a question */
+            updated_input?: unknown;
+        };
+        AgentChangesOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AgentChangesOutputBody.json
+             */
+            readonly $schema?: string;
+            changes: components["schemas"]["Change"][] | null;
+        };
+        AgentCommand: {
+            id: string;
+            /** @enum {string} */
+            kind: "message" | "answer" | "interrupt" | "stop";
+            line?: unknown;
+        };
+        AgentEvent: {
+            /** Format: date-time */
+            created_at: string;
+            payload: unknown;
+            /** Format: int64 */
+            seq: number;
+            session_id: string;
+            source: string;
+            type: string;
+        };
+        AgentEventUpload: {
+            payload: unknown;
+            /** Format: int64 */
+            seq: number;
+            /** @enum {string} */
+            source: "claude" | "owner" | "host";
+            type: string;
+        };
+        AgentEventsInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AgentEventsInputBody.json
+             */
+            readonly $schema?: string;
+            events: components["schemas"]["AgentEventUpload"][] | null;
+        };
+        AgentEventsOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AgentEventsOutputBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description Events the server had not stored yet
+             */
+            inserted: number;
+        };
+        AgentHostInfo: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AgentHostInfo.json
+             */
+            readonly $schema?: string;
+            claude_session_id: string;
+            effort: string;
+            /**
+             * Format: int64
+             * @description Highest stored event seq; the host numbers new events after it
+             */
+            last_seq: number;
+            model: string;
+            permission_mode: string;
+            /** @description First message of a new conversation; empty on resume */
+            prompt: string;
+            /** @description Resume the conversation instead of starting it */
+            resume: boolean;
+            worktree: string;
+        };
+        AgentListEventsOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AgentListEventsOutputBody.json
+             */
+            readonly $schema?: string;
+            events: components["schemas"]["AgentEvent"][] | null;
+        };
+        AgentMessageInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AgentMessageInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description The message to the agent */
+            text: string;
+        };
+        AgentPollOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AgentPollOutputBody.json
+             */
+            readonly $schema?: string;
+            commands: components["schemas"]["AgentCommand"][] | null;
+        };
+        AgentSession: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AgentSession.json
+             */
+            readonly $schema?: string;
+            actor: string;
+            base_commit: string;
+            branch: string;
+            claude_session_id: string;
+            /** Format: date-time */
+            created_at: string;
+            effort: string;
+            /** Format: date-time */
+            finished_at: string | null;
+            /** Format: int64 */
+            host_pid: number;
+            /** Format: date-time */
+            host_seen_at: string | null;
+            id: string;
+            model: string;
+            permission_mode: string;
+            preview_url: string | null;
+            state: string;
+            state_detail: string;
+            task_id: string;
+            /** Format: date-time */
+            updated_at: string;
+            worktree_path: string;
+        };
+        AgentStartRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AgentStartRequest.json
+             */
+            readonly $schema?: string;
+            /** @description Effort level; empty means the model's default */
+            effort?: string;
+            /** @description Claude model; empty means the Claude Code default */
+            model?: string;
+            /** @description auto, acceptEdits, manual or plan; empty means the Claude Code default */
+            permission_mode?: string;
+            /** @description First message to the agent; must not be blank */
+            prompt: string;
+        };
+        AgentStatus: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AgentStatus.json
+             */
+            readonly $schema?: string;
+            available: boolean;
+            /** @description Whether Merge and finish can run; it needs the server token but not claude */
+            finish_available: boolean;
+            /** @description Why agent sessions cannot be started; empty when available */
+            reason: string;
+        };
         BackupOutputBody: {
             /**
              * Format: uri
@@ -634,6 +1058,11 @@ export interface components {
              */
             readonly $schema?: string;
             path: string;
+        };
+        Change: {
+            path: string;
+            /** @description A, M, D, R or ? (untracked) */
+            status: string;
         };
         Comment: {
             /**
@@ -768,6 +1197,80 @@ export interface components {
              */
             type: string;
         };
+        FinishCandidatesOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/FinishCandidatesOutputBody.json
+             */
+            readonly $schema?: string;
+            candidates: components["schemas"]["PRStatus"][] | null;
+        };
+        FinishFailure: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/FinishFailure.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description A human-readable explanation specific to this occurrence of the problem.
+             * @example Property foo is required but is missing.
+             */
+            detail?: string;
+            /** @description Optional list of individual error details */
+            errors?: components["schemas"]["ErrorDetail"][] | null;
+            /**
+             * Format: uri
+             * @description A URI reference that identifies the specific occurrence of the problem.
+             * @example https://example.com/error-log/abc123
+             */
+            instance?: string;
+            /** @description Pull requests merged before the failure */
+            merged: string[] | null;
+            /**
+             * Format: int64
+             * @description HTTP status code
+             * @example 400
+             */
+            status?: number;
+            /**
+             * @description A short, human-readable summary of the problem type. This value should not change between occurrences of the error.
+             * @example Bad Request
+             */
+            title?: string;
+            /**
+             * Format: uri
+             * @description A URI reference to human-readable documentation for the error.
+             * @default about:blank
+             * @example https://example.com/errors/example
+             */
+            type: string;
+        };
+        FinishInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/FinishInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description URLs of the pull requests to merge; each must be one of the finish candidates. Empty finishes without merging */
+            merge: string[];
+            /** @description Name of a status of the task's project to move the task to. Defaults to the project's first done status. The task's current status leaves it as is */
+            status?: string;
+        };
+        FinishResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/FinishResult.json
+             */
+            readonly $schema?: string;
+            /** @description Worktrees that were not removed, for example because they have uncommitted changes */
+            kept_worktrees: string[] | null;
+            merged: string[] | null;
+            task: components["schemas"]["TaskDetail"];
+        };
         HealthOutputBody: {
             /**
              * Format: uri
@@ -847,6 +1350,17 @@ export interface components {
             after?: string;
             before?: string;
             position?: string;
+        };
+        PRStatus: {
+            mergeable: boolean;
+            /** Format: int64 */
+            number: number;
+            /** @description Why the pull request cannot be merged; empty when it can */
+            reason: string;
+            /** @description OPEN, CLOSED or MERGED; empty when gh could not check the pull request */
+            state: string;
+            title: string;
+            url: string;
         };
         PageTask: {
             /**
@@ -1156,6 +1670,7 @@ export interface components {
              * @example https://example.com/schemas/Task.json
              */
             readonly $schema?: string;
+            agent_state?: string | null;
             body: string | null;
             /** Format: date-time */
             completed_at: string | null;
@@ -1191,6 +1706,8 @@ export interface components {
              */
             readonly $schema?: string;
             activity: components["schemas"]["Activity"][] | null;
+            agent_sessions: components["schemas"]["AgentSession"][] | null;
+            agent_state?: string | null;
             body: string | null;
             children: components["schemas"]["Task"][] | null;
             comments: components["schemas"]["Comment"][] | null;
@@ -1226,6 +1743,7 @@ export interface components {
         };
         TaskSnapshot: {
             activity: components["schemas"]["Activity"][] | null;
+            agent_state?: string | null;
             body: string | null;
             comments: components["schemas"]["Comment"][] | null;
             /** Format: date-time */
@@ -1371,6 +1889,435 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    "get-agent-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-agent-session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Agent session ID */
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentSession"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "answer-agent-request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Agent session ID */
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentAnswerInputBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-agent-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Agent session ID */
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentChangesOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "poll-agent-commands": {
+        parameters: {
+            query?: {
+                /** @description How long to wait for a command, as a Go duration (at most 60s; default 25s) */
+                wait?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Agent session ID */
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentPollOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "ack-agent-command": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Agent session ID */
+                sid: string;
+                /** @description Command ID */
+                cid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-agent-events": {
+        parameters: {
+            query?: {
+                /** @description Only events with a greater seq */
+                after?: number;
+                /** @description At most this many events (default 500) */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Agent session ID */
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentListEventsOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "post-agent-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Agent session ID */
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentEventsInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentEventsOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-agent-host-info": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Agent session ID */
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentHostInfo"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "interrupt-agent-session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Agent session ID */
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "send-agent-message": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Fuda-Actor"?: string;
+            };
+            path: {
+                /** @description Agent session ID */
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentMessageInputBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "delete-comment": {
         parameters: {
             query?: never;
@@ -2639,6 +3586,63 @@ export interface operations {
             };
         };
     };
+    "start-agent-session": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Fuda-Actor"?: string;
+            };
+            path: {
+                /** @description Task display ID (case-insensitive) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentStartRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentSession"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "list-comments": {
         parameters: {
             query?: never;
@@ -2697,6 +3701,95 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Comment"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "finish-task-agent-sessions": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Fuda-Actor"?: string;
+            };
+            path: {
+                /** @description Task display ID (case-insensitive) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FinishInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinishResult"];
+                };
+            };
+            /** @description Pull requests were merged, but the task was not updated */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["FinishFailure"];
+                };
+            };
+            /** @description A merge failed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["FinishFailure"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-finish-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Task display ID (case-insensitive) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinishCandidatesOutputBody"];
                 };
             };
             /** @description Error */

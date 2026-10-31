@@ -147,6 +147,7 @@ func (s *server) registerTasks(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
+			s.stopAgentHosts(ctx, id)
 			if err := s.st.DeleteTask(ctx, actorFrom(in.Actor), id); err != nil {
 				return nil, mapErr(err)
 			}

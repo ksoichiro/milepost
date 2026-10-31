@@ -1,0 +1,426 @@
+// Package stubclaude is a scripted stand-in for `claude -p` with stream-json
+// input and output. Host, server, e2e and preview tests run it instead of the
+// real claude, so its lines follow the shapes recorded in
+// internal/agent/stream/testdata.
+package stubclaude
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"math/rand/v2"
+	"os"
+	"os/exec"
+	"strings"
+	"sync/atomic"
+	"time"
+)
+
+// slowWait is how long STUB-SLOW waits for an interrupt.
+var slowWait = 60 * time.Second
+
+type inLine struct {
+	Type    string `json:"type"`
+	Message struct {
+		Content json.RawMessage `json:"content"`
+	} `json:"message"`
+	RequestID string `json:"request_id"`
+	Request   struct {
+		Subtype string `json:"subtype"`
+	} `json:"request"`
+	Response struct {
+		RequestID string `json:"request_id"`
+		Response  struct {
+			Behavior     string          `json:"behavior"`
+			Message      string          `json:"message"`
+			UpdatedInput json.RawMessage `json:"updatedInput"`
+		} `json:"response"`
+	} `json:"response"`
+}
+
+type stub struct {
+	sessionID string
+	resume    bool
+	replay    bool
+	// lazyInit holds system/init back until the first message, as real claude
+	// does with stream-json input, and not at all when that message fails.
+	lazyInit bool
+	out      io.Writer
+	in       <-chan inLine
+	seq      atomic.Int64
+	first    bool
+	// run keeps tool_use and request IDs apart between processes. A resumed
+	// claude must not reuse an ID the owner answered before the resume.
+	run string
+	// queue holds user messages that arrived while a turn was waiting, as
+	// real claude handles them after the current turn.
+	queue []string
+}
+
+// Run plays the stub until stdin ends (exit code 0), STUB-FAIL is received
+// (1) or ctx is done (0). Flags other than --session-id, --resume,
+// --replay-user-messages and --init-after-first-message are ignored.
+func Run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) int {
+	s := &stub{sessionID: "00000000-0000-4000-8000-000000000000", out: stdout, first: true,
+		run: fmt.Sprintf("%08x", rand.Uint32())}
+	for i := 0; i < len(args); i++ {
+		switch a := args[i]; {
+		case a == "--session-id" && i+1 < len(args):
+			i++
+			s.sessionID = args[i]
+		case a == "--resume" && i+1 < len(args):
+			i++
+			s.sessionID = args[i]
+			s.resume = true
+		case a == "--replay-user-messages":
+			s.replay = true
+		case a == "--init-after-first-message":
+			s.lazyInit = true
+		}
+	}
+
+	// A goroutine owns stdin so a turn can wait for a control message or
+	// for ctx without blocking in a read.
+	lines := make(chan inLine)
+	s.in = lines
+	go func() {
+		defer close(lines)
+		r := bufio.NewReaderSize(stdin, 64<<10)
+		for {
+			raw, err := r.ReadBytes('\n')
+			if raw = bytes.TrimSpace(raw); len(raw) > 0 {
+				var l inLine
+				if json.Unmarshal(raw, &l) == nil {
+					select {
+					case lines <- l:
+					case <-ctx.Done():
+						return
+					}
+				}
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+
+	emitInit := func() {
+		s.emit(map[string]any{
+			"type": "system", "subtype": "init", "cwd": ".", "session_id": s.sessionID,
+			"tools": []string{"Bash", "Write", "AskUserQuestion"}, "mcp_servers": []any{},
+			"model": "stub-claude", "permissionMode": "default", "uuid": s.uuid(),
+		})
+	}
+	if !s.lazyInit {
+		emitInit()
+	}
+	for {
+		var text string
+		if len(s.queue) > 0 {
+			if ctx.Err() != nil {
+				return 0
+			}
+			text, s.queue = s.queue[0], s.queue[1:]
+		} else {
+			select {
+			case <-ctx.Done():
+				return 0
+			case l, ok := <-lines:
+				if !ok {
+					return 0
+				}
+				var isUser bool
+				if text, isUser = userText(l); !isUser {
+					s.ackInterrupt(l)
+					continue
+				}
+			}
+		}
+		if s.lazyInit {
+			if !strings.Contains(text, "STUB-FAIL") {
+				emitInit()
+			}
+			s.lazyInit = false
+		}
+		if code, done := s.turn(ctx, text); done {
+			return code
+		}
+	}
+}
+
+// userText returns the text of a user message line.
+func userText(l inLine) (string, bool) {
+	var text string
+	if l.Type != "user" || json.Unmarshal(l.Message.Content, &text) != nil {
+		return "", false
+	}
+	return text, true
+}
+
+func (s *stub) uuid() string {
+	return fmt.Sprintf("00000000-0000-4000-8000-%012d", s.seq.Add(1))
+}
+
+func (s *stub) emit(v any) {
+	b, _ := json.Marshal(v)
+	_, _ = s.out.Write(append(b, '\n'))
+}
+
+func (s *stub) state(st string) {
+	s.emit(map[string]any{"type": "system", "subtype": "session_state_changed", "state": st, "uuid": s.uuid(), "session_id": s.sessionID})
+}
+
+func (s *stub) assistant(block map[string]any) {
+	s.emit(map[string]any{
+		"type": "assistant",
+		"message": map[string]any{
+			"model": "stub-claude", "id": "msg_" + s.uuid(), "type": "message", "role": "assistant",
+			"content": []any{block}, "stop_reason": nil,
+		},
+		"parent_tool_use_id": nil, "session_id": s.sessionID, "uuid": s.uuid(),
+	})
+}
+
+func (s *stub) text(t string) {
+	if s.first && s.resume {
+		t = "Resumed " + s.sessionID
+	}
+	s.first = false
+	s.assistant(map[string]any{"type": "text", "text": t})
+}
+
+func (s *stub) toolUse(name string, input map[string]any) string {
+	id := "toolu_" + s.run + "_" + s.uuid()
+	s.assistant(map[string]any{"type": "tool_use", "id": id, "name": name, "input": input})
+	return id
+}
+
+func (s *stub) toolResult(id, content string) {
+	s.emit(map[string]any{
+		"type": "user",
+		"message": map[string]any{"role": "user", "content": []any{
+			map[string]any{"tool_use_id": id, "type": "tool_result", "content": content},
+		}},
+		"parent_tool_use_id": nil, "session_id": s.sessionID, "uuid": s.uuid(),
+	})
+}
+
+func (s *stub) result(subtype string, isError bool, text string) {
+	s.emit(map[string]any{
+		"type": "result", "subtype": subtype, "is_error": isError, "result": text,
+		"session_id": s.sessionID, "uuid": s.uuid(), "stop_reason": "end_turn",
+		"terminal_reason": "completed", "permission_denials": []any{},
+	})
+}
+
+// turn handles one user message. done reports that the process must exit
+// with code.
+func (s *stub) turn(ctx context.Context, text string) (code int, done bool) {
+	if s.replay {
+		s.emit(map[string]any{
+			"type":     "user",
+			"message":  map[string]any{"role": "user", "content": text},
+			"isReplay": true, "parent_tool_use_id": nil, "session_id": s.sessionID, "uuid": s.uuid(),
+		})
+	}
+	s.state("running")
+	switch {
+	case strings.Contains(text, "STUB-FAIL"):
+		_, _ = fmt.Fprintln(os.Stderr, "stub failure")
+		return 1, true
+	case strings.Contains(text, "STUB-APPROVE"):
+		input := map[string]any{"file_path": "stub.txt", "content": "stub"}
+		id := s.toolUse("Write", input)
+		resp, ok := s.askPermission(ctx, "Write", id, input)
+		if !ok {
+			return 0, true
+		}
+		if resp.Interrupted {
+			return 0, false
+		}
+		if resp.Behavior == "deny" {
+			s.toolResult(id, "denied: "+resp.Message)
+		} else {
+			s.toolResult(id, "File created")
+		}
+	case strings.Contains(text, "STUB-ASK"):
+		input := map[string]any{"questions": []any{map[string]any{
+			"question": "Which color?", "header": "Color", "multiSelect": false,
+			"options": []any{
+				map[string]any{"label": "Red", "description": "Choose Red"},
+				map[string]any{"label": "Blue", "description": "Choose Blue"},
+			},
+		}}}
+		id := s.toolUse("AskUserQuestion", input)
+		resp, ok := s.askPermission(ctx, "AskUserQuestion", id, input)
+		if !ok {
+			return 0, true
+		}
+		if resp.Interrupted {
+			return 0, false
+		}
+		if resp.Behavior == "deny" {
+			s.toolResult(id, "denied: "+resp.Message)
+		} else {
+			s.toolResult(id, "Answered")
+			s.text("Chosen: " + chosen(resp.UpdatedInput, "Which color?"))
+		}
+	case strings.Contains(text, "STUB-HUGE"):
+		// One 5 MiB tool result line, for the host's long line handling.
+		id := s.toolUse("Bash", map[string]any{"command": "cat huge.log"})
+		s.toolResult(id, strings.Repeat("x", 5<<20))
+	case strings.Contains(text, "STUB-DEAF"):
+		// Stops reading stdin until ctx ends or the process is killed, so a
+		// host's writes block once the pipe is full. The timer keeps Go's
+		// deadlock detector from ending the process when ctx never ends.
+		t := time.NewTimer(time.Hour)
+		defer t.Stop()
+		select {
+		case <-ctx.Done():
+		case <-t.C:
+		}
+		return 0, true
+	case strings.Contains(text, "STUB-BG"):
+		// A tool that leaves a process behind in claude's process group, as a
+		// backgrounded dev server does. Its output goes to /dev/null so it does
+		// not hold the stub's stdout open.
+		bg := exec.Command("sleep", "60")
+		if err := bg.Start(); err != nil {
+			s.text("Background failed: " + err.Error())
+		} else {
+			s.text(fmt.Sprintf("Background pid %d", bg.Process.Pid))
+		}
+	case strings.Contains(text, "STUB-SLOW"):
+		id := s.toolUse("Bash", map[string]any{"command": "sleep 60"})
+		switch s.waitInterrupt(ctx) {
+		case waitAborted:
+			return 0, true
+		case waitInterrupted:
+			s.result("error_during_execution", true, "")
+			s.state("idle")
+			return 0, false
+		}
+		// Nothing interrupted the tool, so it finishes like in real claude.
+		s.toolResult(id, "")
+	default:
+		s.text("Stub reply to: " + text)
+		id := s.toolUse("Bash", map[string]any{"command": "echo stub"})
+		s.toolResult(id, "stub")
+	}
+	s.result("success", false, "ok")
+	s.state("idle")
+	return 0, false
+}
+
+type answer struct {
+	Behavior, Message string
+	UpdatedInput      json.RawMessage
+	// Interrupted reports that an interrupt ended the turn instead of an
+	// answer; the stub has sent the result and the idle state already.
+	Interrupted bool
+}
+
+// askPermission sends a can_use_tool request and waits for its response. ok is
+// false when stdin closed or ctx ended first.
+func (s *stub) askPermission(ctx context.Context, tool, toolUseID string, input map[string]any) (answer, bool) {
+	s.state("requires_action")
+	reqID := "req-" + s.run + "_" + s.uuid()
+	s.emit(map[string]any{
+		"type": "control_request", "request_id": reqID,
+		"request": map[string]any{
+			"subtype": "can_use_tool", "tool_name": tool, "display_name": tool,
+			"input": input, "tool_use_id": toolUseID,
+		},
+	})
+	for {
+		select {
+		case <-ctx.Done():
+			return answer{}, false
+		case l, ok := <-s.in:
+			if !ok {
+				return answer{}, false
+			}
+			if t, ok := userText(l); ok {
+				s.queue = append(s.queue, t)
+			}
+			if s.ackInterrupt(l) {
+				s.result("error_during_execution", true, "")
+				s.state("idle")
+				return answer{Interrupted: true}, true
+			}
+			if l.Type == "control_response" && l.Response.RequestID == reqID {
+				r := l.Response.Response
+				return answer{Behavior: r.Behavior, Message: r.Message, UpdatedInput: r.UpdatedInput}, true
+			}
+		}
+	}
+}
+
+type waitOutcome int
+
+const (
+	waitInterrupted waitOutcome = iota
+	waitTimedOut
+	waitAborted
+)
+
+// waitInterrupt answers an interrupt control_request. It reports a timeout
+// when nothing came in slowWait, and an abort when stdin closed or ctx ended.
+func (s *stub) waitInterrupt(ctx context.Context) waitOutcome {
+	timer := time.NewTimer(slowWait)
+	defer timer.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return waitAborted
+		case <-timer.C:
+			return waitTimedOut
+		case l, ok := <-s.in:
+			if !ok {
+				return waitAborted
+			}
+			if t, ok := userText(l); ok {
+				s.queue = append(s.queue, t)
+			}
+			if s.ackInterrupt(l) {
+				return waitInterrupted
+			}
+		}
+	}
+}
+
+// ackInterrupt answers an interrupt control_request and reports whether l was
+// one. Real claude acknowledges it whatever it is doing.
+func (s *stub) ackInterrupt(l inLine) bool {
+	if l.Type != "control_request" || l.Request.Subtype != "interrupt" {
+		return false
+	}
+	s.emit(map[string]any{"type": "control_response", "response": map[string]any{
+		"subtype": "success", "request_id": l.RequestID,
+	}})
+	return true
+}
+
+// chosen reads the label for question from updatedInput.answers. A list of
+// labels is joined with ", ".
+func chosen(updated json.RawMessage, question string) string {
+	var in struct {
+		Answers map[string]json.RawMessage `json:"answers"`
+	}
+	if json.Unmarshal(updated, &in) != nil {
+		return ""
+	}
+	raw := in.Answers[question]
+	var one string
+	if json.Unmarshal(raw, &one) == nil {
+		return one
+	}
+	var many []string
+	if json.Unmarshal(raw, &many) == nil {
+		return strings.Join(many, ", ")
+	}
+	return ""
+}

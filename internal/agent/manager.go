@@ -1,0 +1,1095 @@
+package agent
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/ksoichiro/fuda/internal/agent/host"
+	"github.com/ksoichiro/fuda/internal/agent/stream"
+	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/fuda/internal/preview"
+	"github.com/ksoichiro/fuda/internal/store"
+)
+
+// DefaultStartWait is how long Start waits for claude's system/init event.
+const DefaultStartWait = 30 * time.Second
+
+// logTailBytes is how much of a host's log goes into a start failure reason.
+const logTailBytes = 2048
+
+// ErrStartFailed means the host did not get claude running. The message is
+// the reason; the session is already marked failed and the worktree removed.
+var ErrStartFailed = errors.New("the agent session did not start")
+
+// HostProcess is a started host. Done is closed once the process has exited
+// and been reaped; a nil Done means the spawner cannot tell.
+type HostProcess struct {
+	PID  int
+	Done <-chan struct{}
+}
+
+// Spawner starts the detached host process of a session.
+type Spawner func(sessionID string) (HostProcess, error)
+
+// DefaultStopGrace is how long a host gets to exit after SIGTERM before
+// SIGKILL, and again after SIGKILL. It exceeds the host's own grace for
+// claude, so the host can kill claude's process group before it is killed.
+const DefaultStopGrace = host.StopGrace + 5*time.Second
+
+// PermissionModes are the values Start accepts for StartInput.PermissionMode,
+// besides the empty string (claude's default).
+var PermissionModes = []string{"auto", "acceptEdits", "manual", "plan"}
+
+// StartInput is what the owner chooses when starting a session. Empty Model,
+// Effort and PermissionMode mean claude's defaults.
+type StartInput struct {
+	Prompt, Model, Effort, PermissionMode string
+}
+
+// ErrSessionFinished is returned to a host polling a finished session, so it
+// stops claude.
+var ErrSessionFinished = errors.New("the agent session is finished")
+
+// ManagerConfig configures a Manager. A nil Queue gets a new one, and a zero
+// StartWait means DefaultStartWait.
+type ManagerConfig struct {
+	Queue     *Queue
+	Worktrees Worktrees
+	Spawn     Spawner
+	// Kill sends a signal to a host pid; nil means syscall.Kill. StopGrace
+	// zero means DefaultStopGrace.
+	Kill      func(pid int, sig syscall.Signal)
+	StopGrace time.Duration
+	StartWait time.Duration
+	// StartedAt is when the server started; zero means now. Hosts get
+	// hostStaleAfter from it before they count as gone.
+	StartedAt time.Time
+	// LogDir holds the hosts' logs, <session>.log; a start failure quotes the
+	// tail of the log.
+	LogDir string
+	// GitHub views and merges pull requests; nil means gh is not available.
+	GitHub GitHub
+	// Previews is where per-worktree previews are registered; a zero Root
+	// means preview.DefaultRegistry().
+	Previews preview.Registry
+}
+
+// Manager is the server side of agent sessions.
+type Manager struct {
+	st    *store.Store
+	queue *Queue
+	cfg   ManagerConfig
+
+	mu       sync.Mutex
+	starting map[string]struct{}
+	subs     map[string]map[chan struct{}]struct{}
+	// procs are the hosts this server started, by session. A host started
+	// before a restart is not here; the sweep then relies on host_seen_at.
+	procs   map[string]HostProcess
+	started time.Time
+	// resuming holds a channel per session whose host is being resumed; it is
+	// closed when that is done.
+	resuming map[string]chan struct{}
+	// answering holds "<session>/<request>" of answers that are in flight or
+	// were delivered, with the seq of the request event they answer, so two
+	// quick answers cannot both reach claude before the host's owner event is
+	// stored. A newer request with the same ID (after a resume) supersedes it.
+	answering map[string]int64
+}
+
+// NewManager returns a manager over st.
+func NewManager(st *store.Store, cfg ManagerConfig) *Manager {
+	q := cfg.Queue
+	if q == nil {
+		q = NewQueue()
+	}
+	if cfg.Kill == nil {
+		cfg.Kill = func(pid int, sig syscall.Signal) { _ = syscall.Kill(pid, sig) }
+	}
+	if cfg.StartedAt.IsZero() {
+		cfg.StartedAt = time.Now()
+	}
+	if cfg.StopGrace <= 0 {
+		cfg.StopGrace = DefaultStopGrace
+	}
+	if cfg.StartWait <= 0 {
+		cfg.StartWait = DefaultStartWait
+	}
+	return &Manager{st: st, queue: q, cfg: cfg, starting: map[string]struct{}{}, subs: map[string]map[chan struct{}]struct{}{},
+		started: cfg.StartedAt, resuming: map[string]chan struct{}{}, procs: map[string]HostProcess{}, answering: map[string]int64{}}
+}
+
+// Subscribe returns a channel that gets a signal after events were stored for
+// the session, and a function that ends the subscription. Signals coalesce:
+// the reader reads the events itself.
+func (m *Manager) Subscribe(sessionID string) (<-chan struct{}, func()) {
+	ch := make(chan struct{}, 1)
+	m.mu.Lock()
+	if m.subs[sessionID] == nil {
+		m.subs[sessionID] = map[chan struct{}]struct{}{}
+	}
+	m.subs[sessionID][ch] = struct{}{}
+	m.mu.Unlock()
+	return ch, func() {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		delete(m.subs[sessionID], ch)
+		if len(m.subs[sessionID]) == 0 {
+			delete(m.subs, sessionID)
+		}
+	}
+}
+
+// Notify wakes the session's subscribers.
+func (m *Manager) Notify(sessionID string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for ch := range m.subs[sessionID] {
+		select {
+		case ch <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// HostInfo returns what the session's host needs to start claude.
+func (m *Manager) HostInfo(ctx context.Context, sessionID string) (*model.AgentHostInfo, error) {
+	return m.st.AgentHostInfo(ctx, sessionID)
+}
+
+// AppendEvents stores events uploaded by the session's host.
+func (m *Manager) AppendEvents(ctx context.Context, sessionID string, evs []model.AgentEvent) (int, error) {
+	n, err := m.st.AppendAgentEvents(ctx, sessionID, evs)
+	if err != nil {
+		return 0, err
+	}
+	m.Notify(sessionID)
+	return n, nil
+}
+
+// PollCommands records that the host is alive and returns its pending
+// commands, waiting up to wait for one. A finished session returns
+// ErrSessionFinished.
+func (m *Manager) PollCommands(ctx context.Context, sessionID string, wait time.Duration) ([]Command, error) {
+	a, err := m.st.GetAgentSession(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	if a.State == model.AgentFinished {
+		return nil, ErrSessionFinished
+	}
+	now := time.Now()
+	if err := m.st.UpdateAgentSession(ctx, sessionID, model.AgentSessionUpdate{HostSeenAt: &now}); err != nil {
+		return nil, err
+	}
+	return m.queue.Poll(ctx, sessionID, wait), nil
+}
+
+// AckCommand confirms that the host wrote a command to claude. A command that
+// is no longer queued is store.ErrNotFound.
+func (m *Manager) AckCommand(sessionID, commandID string) error {
+	if !m.queue.Ack(sessionID, commandID) {
+		return fmt.Errorf("%w: command %s", store.ErrNotFound, commandID)
+	}
+	return nil
+}
+
+func newClaudeSessionID() string {
+	var b [16]byte
+	_, _ = rand.Read(b[:])
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
+}
+
+func orDefault(s string) string {
+	if s == "" {
+		return "default"
+	}
+	return s
+}
+
+// lockStart marks a start on taskID as in flight, so a double click or two
+// devices cannot start two sessions at once.
+func (m *Manager) lockStart(taskID string) (unlock func(), ok bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, busy := m.starting[taskID]; busy {
+		return nil, false
+	}
+	m.starting[taskID] = struct{}{}
+	return func() {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		delete(m.starting, taskID)
+	}, true
+}
+
+// Start makes a worktree for the task, records a session, starts its host and
+// waits for claude's system/init (design 4.7). A host that does not get there
+// leaves a failed session, no worktree, and ErrStartFailed with the reason.
+func (m *Manager) Start(ctx context.Context, actor string, id model.DisplayID, in StartInput) (*model.AgentSession, error) {
+	if strings.TrimSpace(in.Prompt) == "" {
+		return nil, fmt.Errorf("%w: prompt must not be blank", store.ErrInvalid)
+	}
+	if in.PermissionMode != "" && !slices.Contains(PermissionModes, in.PermissionMode) {
+		return nil, fmt.Errorf("%w: permission_mode must be one of %s", store.ErrInvalid, strings.Join(PermissionModes, ", "))
+	}
+	d, p, err := m.st.AgentStartableTask(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	repo := *p.RepoPath
+	// The path was checked when it was saved, but the directory may have
+	// moved since. This is a filesystem fact, not a store rule.
+	if fi, err := os.Stat(repo); err != nil || !fi.IsDir() {
+		return nil, fmt.Errorf("%w: repository path %s is not a directory on the server", store.ErrInvalid, repo)
+	}
+	unlock, ok := m.lockStart(d.ID)
+	if !ok {
+		return nil, fmt.Errorf("%w: an agent session is already being started on %s", store.ErrConflict, d.DisplayID)
+	}
+	defer unlock()
+	// CreateAgentSession enforces this too, but only after a worktree exists.
+	for _, other := range d.AgentSessions {
+		switch other.State {
+		case model.AgentStarting, model.AgentRunning, model.AgentRequiresAction, model.AgentIdle:
+			return nil, fmt.Errorf("%w: task %s already has a live agent session", store.ErrConflict, d.DisplayID)
+		}
+	}
+	if m.cfg.Spawn == nil {
+		return nil, errors.New("agent sessions have no host spawner")
+	}
+
+	wt, err := m.cfg.Worktrees.Create(ctx, repo, p.Prefix)
+	if err != nil {
+		return nil, fmt.Errorf("%w: create worktree: %v", ErrStartFailed, err)
+	}
+	// From here on a client disconnect must not leave a half-started session.
+	bg := context.WithoutCancel(ctx)
+	a, err := m.st.CreateAgentSession(ctx, actor, id, model.NewAgentSession{
+		ClaudeSessionID: newClaudeSessionID(), WorktreePath: wt.Path, Branch: wt.Branch, BaseCommit: wt.BaseCommit,
+		Model: in.Model, Effort: in.Effort, PermissionMode: in.PermissionMode, Prompt: in.Prompt})
+	if err != nil {
+		m.removeWorktree(bg, repo, wt)
+		return nil, err
+	}
+	// Subscribe before the host exists so its first events cannot be missed.
+	wake, unsub := m.Subscribe(a.ID)
+	defer unsub()
+	proc, err := m.cfg.Spawn(a.ID)
+	if err != nil {
+		return nil, m.failStart(bg, repo, wt, a.ID, HostProcess{}, fmt.Sprintf("start host: %v", err))
+	}
+	m.setProc(a.ID, proc)
+	if err := m.st.UpdateAgentSession(bg, a.ID, model.AgentSessionUpdate{HostPID: &proc.PID}); err != nil {
+		return nil, m.failStart(bg, repo, wt, a.ID, proc, err.Error())
+	}
+	if reason := m.waitForInit(ctx, a.ID, wake); reason != "" {
+		return nil, m.failStart(bg, repo, wt, a.ID, proc, reason)
+	}
+
+	comment := fmt.Sprintf("Started agent session `%s` (%s / %s / %s), worktree `%s`, branch `%s`.",
+		a.ID, orDefault(in.Model), orDefault(in.Effort), orDefault(in.PermissionMode), wt.Path, wt.Branch)
+	if _, err := m.st.RecordAgentStart(bg, actor, id, comment); err != nil {
+		// The session is running; only the bookkeeping failed.
+		slog.Error("record agent start", "task", d.DisplayID, "session", a.ID, "err", err)
+		return nil, err
+	}
+	return m.Session(bg, a.ID)
+}
+
+// waitForInit returns "" once claude's system/init event is stored, or the
+// reason why it will not come: the host exited, the wait ran out, or ctx ended.
+func (m *Manager) waitForInit(ctx context.Context, sessionID string, wake <-chan struct{}) string {
+	timer := time.NewTimer(m.cfg.StartWait)
+	defer timer.Stop()
+	var after int64
+	for {
+		evs, err := m.st.AgentEvents(ctx, sessionID, after, 0)
+		if err != nil {
+			return err.Error()
+		}
+		for _, ev := range evs {
+			after = ev.Seq
+			switch {
+			case ev.Source == "claude" && ev.Type == "system/init":
+				return ""
+			case ev.Source == "host" && ev.Type == "host/exit":
+				var x struct {
+					Message string `json:"message"`
+				}
+				_ = json.Unmarshal(ev.Payload, &x)
+				if x.Message == "" {
+					x.Message = "the host exited before claude started"
+				}
+				return x.Message
+			}
+		}
+		select {
+		case <-wake:
+		case <-timer.C:
+			return fmt.Sprintf("claude did not start within %s", m.cfg.StartWait)
+		case <-ctx.Done():
+			return "start was canceled"
+		}
+	}
+}
+
+// failStart marks the session failed with the reason (the host log's tail
+// when there is one), stops the host and removes the worktree.
+func (m *Manager) failStart(ctx context.Context, repo string, wt Worktree, sessionID string, proc HostProcess, reason string) error {
+	if tail := m.logTail(sessionID); tail != "" {
+		reason = reason + "\n" + tail
+	}
+	failed := model.AgentFailed
+	if err := m.st.UpdateAgentSession(ctx, sessionID, model.AgentSessionUpdate{State: &failed, StateDetail: &reason}); err != nil {
+		slog.Error("mark agent session failed", "session", sessionID, "err", err)
+	}
+	// The host (and a claude it has not yet stopped) may still write into the
+	// tree, so it has to be gone before the tree is removed.
+	if !m.stopHost(proc) {
+		// A live writer may still be in the tree: keep it for the owner.
+		reason += "\nThe host did not exit, so the worktree was kept: " + wt.Path
+		if err := m.st.UpdateAgentSession(ctx, sessionID, model.AgentSessionUpdate{StateDetail: &reason}); err != nil {
+			slog.Error("update agent session detail", "session", sessionID, "err", err)
+		}
+		return fmt.Errorf("%w: %s", ErrStartFailed, reason)
+	}
+	m.removeWorktree(ctx, repo, wt)
+	return fmt.Errorf("%w: %s", ErrStartFailed, reason)
+}
+
+// removeWorktree forces the removal: a session that never started holds no
+// owner work, and a claude that is still dying may have left files behind.
+func (m *Manager) removeWorktree(ctx context.Context, repo string, wt Worktree) {
+	if err := m.cfg.Worktrees.RemoveForce(ctx, repo, wt.Path, wt.Branch); err != nil {
+		slog.Warn("remove worktree of a failed start", "path", wt.Path, "err", err)
+	}
+}
+
+// logTail returns the end of the session's host log, or "".
+func (m *Manager) logTail(sessionID string) string {
+	if m.cfg.LogDir == "" {
+		return ""
+	}
+	f, err := os.Open(filepath.Join(m.cfg.LogDir, sessionID+".log"))
+	if err != nil {
+		return ""
+	}
+	defer func() { _ = f.Close() }()
+	fi, err := f.Stat()
+	if err != nil {
+		return ""
+	}
+	off := max(fi.Size()-logTailBytes, 0)
+	buf := make([]byte, fi.Size()-off)
+	if _, err := f.ReadAt(buf, off); err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(buf))
+}
+
+// Events returns a session's events with seq greater than after.
+func (m *Manager) Events(ctx context.Context, sessionID string, after int64, limit int) ([]model.AgentEvent, error) {
+	if _, err := m.st.GetAgentSession(ctx, sessionID); err != nil {
+		return nil, err
+	}
+	return m.st.AgentEvents(ctx, sessionID, after, limit)
+}
+
+// Session returns one session.
+func (m *Manager) Session(ctx context.Context, sessionID string) (*model.AgentSession, error) {
+	a, err := m.st.GetAgentSession(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	a.PreviewURL = m.PreviewURL(a.WorktreePath)
+	return a, nil
+}
+
+// stopHost ends a host that failed to start and waits until it has exited:
+// SIGTERM, then SIGKILL after StopGrace. A host that already exited is left
+// alone, since its pid may be reused. It reports false when the host is
+// known to still be running afterwards.
+func (m *Manager) stopHost(proc HostProcess) bool {
+	if proc.PID <= 0 {
+		return true
+	}
+	exited := func(wait time.Duration) bool {
+		if proc.Done == nil {
+			return false
+		}
+		// Check first: with wait 0 the timer and Done would race in select.
+		select {
+		case <-proc.Done:
+			return true
+		default:
+		}
+		t := time.NewTimer(wait)
+		defer t.Stop()
+		select {
+		case <-proc.Done:
+			return true
+		case <-t.C:
+			return false
+		}
+	}
+	if exited(0) {
+		return true
+	}
+	m.cfg.Kill(proc.PID, syscall.SIGTERM)
+	if exited(m.cfg.StopGrace) {
+		return true
+	}
+	m.cfg.Kill(proc.PID, syscall.SIGKILL)
+	if exited(m.cfg.StopGrace) {
+		return true
+	}
+	slog.Warn("agent host did not exit", "pid", proc.PID)
+	// Without a Done channel the exit cannot be observed; carry on.
+	return proc.Done == nil
+}
+
+func (m *Manager) setProc(sessionID string, p HostProcess) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.procs[sessionID] = p
+}
+
+// hostAlive reports whether this server started the session's host and it has
+// not exited.
+func (m *Manager) hostAlive(sessionID string) bool {
+	m.mu.Lock()
+	p, ok := m.procs[sessionID]
+	m.mu.Unlock()
+	if !ok || p.Done == nil {
+		return false
+	}
+	select {
+	case <-p.Done:
+		return false
+	default:
+		return true
+	}
+}
+
+// hostStaleAfter is how long a host may stay silent before it counts as gone
+// (design 4.3). Hosts poll every 25 seconds.
+const hostStaleAfter = 60 * time.Second
+
+// hostGone reports whether the session has no host: it ended, or nothing was
+// heard from it for hostStaleAfter. A session that never heard from its host
+// is measured from its creation (or the last resume, which sets host_seen_at).
+func (m *Manager) hostGone(a *model.AgentSession, now time.Time) bool {
+	switch a.State {
+	case model.AgentStopped, model.AgentFailed, model.AgentFinished:
+		return true
+	}
+	seen := a.CreatedAt
+	if a.HostSeenAt != nil {
+		seen = *a.HostSeenAt
+	}
+	// A host cannot poll a server that was down, so for the first
+	// hostStaleAfter after a start every host counts as seen at the start.
+	if seen.Before(m.started) {
+		seen = m.started
+	}
+	return now.Sub(seen) > hostStaleAfter
+}
+
+// Send delivers an owner message. A session without a host first gets one
+// that resumes the conversation (design 4.7); the message then waits for the
+// new host to take it.
+func (m *Manager) Send(ctx context.Context, sessionID, text string) error {
+	if strings.TrimSpace(text) == "" {
+		return fmt.Errorf("%w: text must not be blank", store.ErrInvalid)
+	}
+	a, err := m.st.GetAgentSession(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+	if m.hostGone(a, time.Now()) && !m.hostAlive(sessionID) {
+		if err := m.resume(ctx, a); err != nil {
+			return err
+		}
+	}
+	return m.queue.Push(sessionID, Command{Kind: "message", Line: stream.UserMessage(text)})(ctx)
+}
+
+// resume starts a host that resumes the session's conversation, recreating the
+// worktree of a finished session first unless finish kept it.
+func (m *Manager) resume(ctx context.Context, a *model.AgentSession) error {
+	if m.cfg.Spawn == nil {
+		return errors.New("agent sessions have no host spawner")
+	}
+	// A second message waits for the resume in flight and then goes to its host.
+	for {
+		m.mu.Lock()
+		ch, busy := m.resuming[a.ID]
+		if !busy {
+			ch = make(chan struct{})
+			m.resuming[a.ID] = ch
+		}
+		m.mu.Unlock()
+		if !busy {
+			defer func() {
+				m.mu.Lock()
+				delete(m.resuming, a.ID)
+				m.mu.Unlock()
+				close(ch)
+			}()
+			break
+		}
+		select {
+		case <-ch:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	// Whatever happens next must not be cut off by the client leaving.
+	bg := context.WithoutCancel(ctx)
+	// Another request may have resumed it while this one waited for the lock.
+	if cur, err := m.st.GetAgentSession(bg, a.ID); err != nil {
+		return err
+	} else if !m.hostGone(cur, time.Now()) || m.hostAlive(a.ID) {
+		return nil
+	} else {
+		a = cur
+	}
+	upd := model.AgentSessionUpdate{}
+	var recreated *Worktree
+	if a.State == model.AgentFinished {
+		repo, err := m.st.AgentSessionRepo(bg, a.ID)
+		if err != nil {
+			return err
+		}
+		if repo == "" {
+			return fmt.Errorf("%w: the project has no repository path", store.ErrInvalid)
+		}
+		upd.ClearFinishedAt = true
+		// A worktree finish kept (it had uncommitted changes) is continued as
+		// is, on its branch; only a removed one is made again.
+		if !m.cfg.Worktrees.Registered(bg, repo, a.WorktreePath) {
+			wt, err := m.cfg.Worktrees.Recreate(bg, repo, a.WorktreePath, a.Branch)
+			if err != nil {
+				return fmt.Errorf("%w: recreate worktree: %v", store.ErrInvalid, err)
+			}
+			recreated = &wt
+			upd.WorktreePath, upd.Branch, upd.BaseCommit = &wt.Path, &wt.Branch, &wt.BaseCommit
+		}
+	} else if fi, err := os.Stat(a.WorktreePath); err != nil || !fi.IsDir() {
+		return fmt.Errorf("%w: the worktree %s is gone", store.ErrInvalid, a.WorktreePath)
+	}
+	starting, empty, now := model.AgentStarting, "", time.Now()
+	upd.State, upd.StateDetail, upd.HostSeenAt = &starting, &empty, &now
+	if err := m.st.UpdateAgentSession(bg, a.ID, upd); err != nil {
+		return err
+	}
+	if recreated != nil {
+		payload, _ := json.Marshal(map[string]string{"worktree": recreated.Path, "branch": recreated.Branch, "base_commit": recreated.BaseCommit})
+		if err := m.st.AppendHostEvent(bg, a.ID, "host/worktree", payload); err != nil {
+			slog.Error("record recreated worktree", "session", a.ID, "err", err)
+		}
+	}
+	proc, err := m.cfg.Spawn(a.ID)
+	if err != nil {
+		reason := fmt.Sprintf("start host: %v", err)
+		failed := model.AgentFailed
+		if uerr := m.st.UpdateAgentSession(bg, a.ID, model.AgentSessionUpdate{State: &failed, StateDetail: &reason}); uerr != nil {
+			slog.Error("mark agent session failed", "session", a.ID, "err", uerr)
+		}
+		m.Notify(a.ID)
+		return fmt.Errorf("%w: %s", ErrNotReachable, reason)
+	}
+	m.setProc(a.ID, proc)
+	if err := m.st.UpdateAgentSession(bg, a.ID, model.AgentSessionUpdate{HostPID: &proc.PID}); err != nil {
+		return err
+	}
+	m.Notify(a.ID)
+	return nil
+}
+
+// Answer delivers the owner's reply to a permission or question request. A
+// request that was answered already, or whose host is gone, is
+// store.ErrConflict.
+func (m *Manager) Answer(ctx context.Context, sessionID, requestID string, a stream.Answer) error {
+	if requestID == "" {
+		return fmt.Errorf("%w: request_id must not be empty", store.ErrInvalid)
+	}
+	if a.Behavior != "allow" && a.Behavior != "deny" {
+		return fmt.Errorf("%w: behavior must be allow or deny", store.ErrInvalid)
+	}
+	sess, err := m.st.GetAgentSession(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+	if m.hostGone(sess, time.Now()) && !m.hostAlive(sessionID) {
+		return fmt.Errorf("%w: the request can no longer be answered", store.ErrConflict)
+	}
+	reqSeq, err := m.st.AgentRequestSeq(ctx, sessionID, requestID)
+	if err != nil {
+		return err
+	}
+	key := sessionID + "/" + requestID
+	m.mu.Lock()
+	seq, held := m.answering[key]
+	busy := held && seq >= reqSeq
+	if !busy {
+		m.answering[key] = reqSeq
+	}
+	m.mu.Unlock()
+	if busy {
+		return fmt.Errorf("%w: Already answered", store.ErrConflict)
+	}
+	release := func() {
+		m.mu.Lock()
+		if m.answering[key] == reqSeq {
+			delete(m.answering, key)
+		}
+		m.mu.Unlock()
+	}
+	done, err := m.st.PendingAnswerExists(ctx, sessionID, requestID)
+	if err != nil {
+		release()
+		return err
+	}
+	if done {
+		return fmt.Errorf("%w: Already answered", store.ErrConflict)
+	}
+	if err := m.queue.Push(sessionID, Command{Kind: "answer", Line: stream.ControlResponse(requestID, a)})(ctx); err != nil {
+		release()
+		return err
+	}
+	return nil
+}
+
+// Interrupt stops the current turn of a session whose host is up.
+func (m *Manager) Interrupt(ctx context.Context, sessionID string) error {
+	sess, err := m.st.GetAgentSession(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+	if m.hostGone(sess, time.Now()) && !m.hostAlive(sessionID) {
+		return ErrNotReachable
+	}
+	return m.queue.Push(sessionID, Command{Kind: "interrupt", Line: stream.Interrupt(newClaudeSessionID())})(ctx)
+}
+
+// Stop tells the session's host to end. It does not wait: the host may be
+// gone already, and the command then expires in the queue.
+func (m *Manager) Stop(sessionID string) {
+	m.queue.Push(sessionID, Command{Kind: "stop"})
+}
+
+// Sweep marks the sessions whose host vanished without a host/exit event
+// (design 4.3): starting, running and requires_action become failed, idle
+// becomes stopped.
+func (m *Manager) Sweep(ctx context.Context) error {
+	live, err := m.st.LiveAgentSessions(ctx)
+	if err != nil {
+		return err
+	}
+	now := time.Now()
+	for i := range live {
+		a := &live[i]
+		if !m.hostGone(a, now) || m.hostAlive(a.ID) {
+			continue
+		}
+		upd := model.AgentSessionUpdate{}
+		if a.State == model.AgentIdle {
+			stopped := model.AgentStopped
+			upd.State = &stopped
+		} else {
+			failed, detail := model.AgentFailed, "The agent process ended unexpectedly"
+			upd.State, upd.StateDetail = &failed, &detail
+		}
+		if err := m.st.UpdateAgentSession(ctx, a.ID, upd); err != nil {
+			return err
+		}
+		m.Notify(a.ID)
+	}
+	return nil
+}
+
+// RunSweeper sweeps every interval until ctx ends.
+func (m *Manager) RunSweeper(ctx context.Context, every time.Duration) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			if err := m.Sweep(ctx); err != nil && ctx.Err() == nil {
+				slog.Error("sweep agent sessions", "err", err)
+			}
+		}
+	}
+}
+
+// ErrMergeFailed means gh could not merge a pull request. Pull requests
+// merged before it stay merged; FinishError lists them.
+var ErrMergeFailed = errors.New("merging the pull request failed")
+
+// FinishError is a Finish that failed after merging some pull requests, so
+// the caller can tell the owner which ones are already merged.
+type FinishError struct {
+	Err    error
+	Merged []string
+}
+
+func (e *FinishError) Error() string { return e.Err.Error() }
+func (e *FinishError) Unwrap() error { return e.Err }
+
+func mergedNote(merged []string) string {
+	if len(merged) == 0 {
+		return ""
+	}
+	return " (already merged: " + strings.Join(merged, ", ") + ")"
+}
+
+// PreviewURL returns the URL of the running preview of the worktree, or nil.
+func (m *Manager) PreviewURL(worktree string) *string {
+	reg := m.cfg.Previews
+	if reg.Root == "" {
+		reg = preview.DefaultRegistry()
+	}
+	entries, err := reg.List()
+	if err != nil {
+		return nil
+	}
+	for _, e := range entries {
+		if e.Worktree == worktree && e.Running() {
+			u := preview.PublicURL(reg, e)
+			return &u
+		}
+	}
+	return nil
+}
+
+// Changes lists the files that differ from the session's base. A session
+// whose worktree is gone has none.
+func (m *Manager) Changes(ctx context.Context, sessionID string) ([]Change, error) {
+	a, err := m.st.GetAgentSession(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	if fi, err := os.Stat(a.WorktreePath); a.State == model.AgentFinished || err != nil || !fi.IsDir() {
+		return []Change{}, nil
+	}
+	return m.cfg.Worktrees.Changes(ctx, a.WorktreePath, a.BaseCommit)
+}
+
+func (m *Manager) github() GitHub {
+	if m.cfg.GitHub == nil {
+		return UnavailableGitHub{Err: errors.New("gh is not available")}
+	}
+	return m.cfg.GitHub
+}
+
+// sessionPRs returns the task's pull requests that belong to the session:
+// recorded with its ID or on its branch (design 4.10).
+func sessionPRs(d *model.TaskDetail, a model.AgentSession) []model.PullRequest {
+	var out []model.PullRequest
+	for _, pr := range d.PullRequests {
+		if belongsTo(pr, a) {
+			out = append(out, pr)
+		}
+	}
+	return out
+}
+
+func belongsTo(pr model.PullRequest, a model.AgentSession) bool {
+	return pr.AgentID == a.ID || (a.Branch != "" && pr.Branch == a.Branch)
+}
+
+// FinishCandidates returns the task's pull requests that are open on GitHub
+// and belong to any of its sessions, with their check state (design 4.10).
+// A pull request GitHub does not know is left out; one gh could not check is
+// listed as not mergeable with the error as its reason.
+func (m *Manager) FinishCandidates(ctx context.Context, id model.DisplayID) ([]PRStatus, error) {
+	d, err := m.st.GetTask(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return m.candidates(ctx, d)
+}
+
+func (m *Manager) candidates(ctx context.Context, d *model.TaskDetail) ([]PRStatus, error) {
+	out := []PRStatus{}
+	// In the order the PRs were recorded, whichever session found them.
+	for _, pr := range d.PullRequests {
+		if !slices.ContainsFunc(d.AgentSessions, func(a model.AgentSession) bool { return belongsTo(pr, a) }) {
+			continue
+		}
+		s, err := m.github().View(ctx, pr.URL)
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			// One pull request gh cannot check must not block finishing:
+			// it is listed as not mergeable and the rest stay usable.
+			out = append(out, uncheckedPR(pr.URL, err))
+			continue
+		}
+		if s.State == "OPEN" {
+			out = append(out, s)
+		}
+	}
+	return out, nil
+}
+
+// maxCheckErr bounds the gh error quoted in a PRStatus reason.
+const maxCheckErr = 200
+
+// uncheckedPR is a pull request whose status gh could not report.
+func uncheckedPR(url string, err error) PRStatus {
+	msg, _, _ := strings.Cut(strings.TrimSpace(err.Error()), "\n")
+	if r := []rune(msg); len(r) > maxCheckErr {
+		msg = string(r[:maxCheckErr]) + "..."
+	}
+	s := PRStatus{URL: url, Reason: "Could not check: " + msg}
+	if i := strings.LastIndex(url, "/pull/"); i >= 0 {
+		s.Number, _ = strconv.ParseInt(strings.TrimSuffix(url[i+len("/pull/"):], "/"), 10, 64)
+	}
+	return s
+}
+
+// FinishResult is what Finish did.
+type FinishResult struct {
+	Task          *model.TaskDetail `json:"task"`
+	Merged        []string          `json:"merged"`
+	KeptWorktrees []string          `json:"kept_worktrees" doc:"Worktrees that were not removed, for example because they have uncommitted changes"`
+}
+
+// Finish merges the selected pull requests, then moves the task to done,
+// stops the hosts of its unfinished sessions, removes their worktrees and
+// finishes them (design 4.10). A pull request that is not one of the
+// FinishCandidates, or cannot be merged, is store.ErrInvalid, except one that
+// is already merged: a retry after a partial failure counts it as merged and
+// skips it. A failed merge is ErrMergeFailed and changes nothing else on the
+// task except a comment naming the pull requests merged before it. Any
+// failure after a merge is a *FinishError carrying the merged URLs.
+func (m *Manager) Finish(ctx context.Context, actor string, id model.DisplayID, merge []string, status string) (*FinishResult, error) {
+	d, err := m.st.GetTask(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	// Checked before any merge, which cannot be undone.
+	if status != "" {
+		statuses, err := m.st.ListStatuses(ctx, id.Prefix)
+		if err != nil {
+			return nil, err
+		}
+		if !slices.ContainsFunc(statuses, func(s model.Status) bool { return s.Name == status }) {
+			return nil, fmt.Errorf("%w: unknown status %q", store.ErrInvalid, status)
+		}
+	}
+	unlock, ok := m.lockStart(d.ID)
+	if !ok {
+		return nil, fmt.Errorf("%w: an agent session is being started or finished on %s", store.ErrConflict, d.DisplayID)
+	}
+	defer unlock()
+
+	var toMerge, merged []string
+	if len(merge) > 0 {
+		cands, err := m.candidates(ctx, d)
+		if err != nil {
+			return nil, err
+		}
+		for _, u := range merge {
+			if slices.Contains(toMerge, u) || slices.Contains(merged, u) {
+				continue
+			}
+			i := slices.IndexFunc(cands, func(c PRStatus) bool { return c.URL == u })
+			if i < 0 {
+				// A retry after a partial merge lists PRs that are merged now.
+				if m.isMergedSessionPR(ctx, d, u) {
+					merged = append(merged, u)
+					continue
+				}
+				return nil, fmt.Errorf("%w: %s is not an open pull request of this task's agent sessions", store.ErrInvalid, u)
+			}
+			if !cands[i].Mergeable {
+				return nil, fmt.Errorf("%w: %s cannot be merged: %s", store.ErrInvalid, u, cands[i].Reason)
+			}
+			toMerge = append(toMerge, u)
+		}
+	}
+	// From the first merge on, a client leaving must not stop the cleanup.
+	bg := context.WithoutCancel(ctx)
+	mergedNow := 0
+	for _, u := range toMerge {
+		if err := m.github().Merge(bg, u); err != nil {
+			if mergedNow > 0 {
+				note := fmt.Sprintf("Finishing with agent sessions stopped: merged %s, then merging %s failed.", strings.Join(merged, ", "), u)
+				if _, cerr := m.st.AddComment(bg, actor, id, model.CreateCommentInput{Body: note}); cerr != nil {
+					slog.Error("record partial merge", "task", d.DisplayID, "merged", merged, "err", cerr)
+				}
+			}
+			return nil, &FinishError{Err: fmt.Errorf("%w: %s: %v%s", ErrMergeFailed, u, err, mergedNote(merged)), Merged: merged}
+		}
+		merged = append(merged, u)
+		mergedNow++
+	}
+	if merged == nil {
+		merged = []string{}
+	}
+
+	kept := []string{}
+	for _, a := range d.AgentSessions {
+		if a.State == model.AgentFinished {
+			continue
+		}
+		if m.finishSession(bg, d, a, merged) {
+			continue
+		}
+		if a.WorktreePath != "" {
+			kept = append(kept, a.WorktreePath)
+		}
+	}
+
+	comment := "Finished with agent sessions without merging."
+	if len(merged) > 0 {
+		comment = "Finished with agent sessions: merged " + strings.Join(merged, ", ") + "."
+	}
+	t, err := m.st.RecordAgentFinish(bg, actor, id, comment, status)
+	if err != nil {
+		slog.Error("record agent finish", "task", d.DisplayID, "merged", merged, "err", err)
+		if len(merged) > 0 {
+			return nil, &FinishError{Err: fmt.Errorf("%w%s", err, mergedNote(merged)), Merged: merged}
+		}
+		return nil, err
+	}
+	for _, a := range d.AgentSessions {
+		m.Notify(a.ID)
+	}
+	return &FinishResult{Task: t, Merged: merged, KeptWorktrees: kept}, nil
+}
+
+// isMergedSessionPR reports whether u is a PR of one of the task's sessions
+// that GitHub says is merged.
+func (m *Manager) isMergedSessionPR(ctx context.Context, d *model.TaskDetail, u string) bool {
+	for _, pr := range d.PullRequests {
+		if pr.URL != u || !slices.ContainsFunc(d.AgentSessions, func(a model.AgentSession) bool { return belongsTo(pr, a) }) {
+			continue
+		}
+		s, err := m.github().View(ctx, u)
+		return err == nil && s.State == "MERGED"
+	}
+	return false
+}
+
+// finishSession stops the session's host and removes its worktree. It reports
+// false when the worktree stays.
+func (m *Manager) finishSession(ctx context.Context, d *model.TaskDetail, a model.AgentSession, mergedNow []string) bool {
+	live := false
+	switch a.State {
+	case model.AgentStarting, model.AgentRunning, model.AgentRequiresAction, model.AgentIdle:
+		live = true
+	}
+	var wake <-chan struct{}
+	if live {
+		// Subscribed before the stop, so the host's exit cannot slip by.
+		ch, unsub := m.Subscribe(a.ID)
+		defer unsub()
+		wake = ch
+		m.Stop(a.ID)
+	}
+	m.mu.Lock()
+	p, ok := m.procs[a.ID]
+	m.mu.Unlock()
+	switch {
+	case ok && p.Done != nil:
+		t := time.NewTimer(m.cfg.StopGrace)
+		defer t.Stop()
+		select {
+		case <-p.Done:
+		case <-t.C:
+			// A live writer may still be in the tree.
+			slog.Warn("agent host did not exit at finish", "session", a.ID)
+			return false
+		}
+	case live:
+		// A host this server did not start (it ran before a restart) can only
+		// be seen through the store: its host/exit event, or its silence.
+		if !m.waitHostGone(ctx, a.ID, wake) {
+			slog.Warn("agent host did not exit at finish", "session", a.ID)
+			return false
+		}
+	}
+	repo, err := m.st.AgentSessionRepo(ctx, a.ID)
+	if err != nil || repo == "" {
+		slog.Warn("find repository of agent session", "session", a.ID, "err", err)
+		return false
+	}
+	err = m.cfg.Worktrees.Remove(ctx, repo, a.WorktreePath, a.Branch, m.prMerged(ctx, d, a, mergedNow))
+	switch {
+	case err == nil:
+		return true
+	case errors.Is(err, ErrWorktreeDirty):
+	default:
+		slog.Warn("remove worktree of agent session", "session", a.ID, "path", a.WorktreePath, "err", err)
+	}
+	return false
+}
+
+// hostPollEvery is how often waitHostGone looks at the session besides the
+// wake-ups from stored events; staleness has no event of its own.
+const hostPollEvery = 250 * time.Millisecond
+
+// waitHostGone waits up to StopGrace for the session's host to count as gone
+// (hostGone): its host/exit event was stored, or it fell silent past
+// hostStaleAfter. It reports whether that happened.
+func (m *Manager) waitHostGone(ctx context.Context, sessionID string, wake <-chan struct{}) bool {
+	deadline := time.NewTimer(m.cfg.StopGrace)
+	defer deadline.Stop()
+	tick := time.NewTicker(hostPollEvery)
+	defer tick.Stop()
+	for {
+		cur, err := m.st.GetAgentSession(ctx, sessionID)
+		if err != nil {
+			slog.Warn("read agent session at finish", "session", sessionID, "err", err)
+			return false
+		}
+		if m.hostGone(cur, time.Now()) {
+			return true
+		}
+		select {
+		case <-wake:
+		case <-tick.C:
+		case <-deadline.C:
+			return false
+		case <-ctx.Done():
+			return false
+		}
+	}
+}
+
+// prMerged reports whether one of the session's pull requests was merged now
+// or already is on GitHub, which is the only time the local branch may go.
+// A pull request GitHub cannot report counts as not merged.
+func (m *Manager) prMerged(ctx context.Context, d *model.TaskDetail, a model.AgentSession, mergedNow []string) bool {
+	for _, pr := range sessionPRs(d, a) {
+		if slices.Contains(mergedNow, pr.URL) {
+			return true
+		}
+		if s, err := m.github().View(ctx, pr.URL); err == nil && s.State == "MERGED" {
+			return true
+		}
+	}
+	return false
+}

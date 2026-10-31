@@ -54,7 +54,8 @@ repositories it tracks.
 - Due dates, start dates, time tracking, sprints.
 - Native mobile apps.
 - Full bidirectional offline sync.
-- An in-app chat with agents.
+- An in-app chat with agents. (Superseded by agent sessions, see
+  [the agent sessions design](2026-10-31-fuda-agent-sessions-design.md).)
 
 ### Anti-goals
 
@@ -513,7 +514,10 @@ Delivery is deferred to slice 4, and the table is written today.
    additional relation kinds. Agent launching shipped on 2026-10-25. The
    others were reviewed on 2026-10-26 and none was needed yet, so they
    are tracked as individual backlog tasks in fuda rather than planned
-   as a slice.
+   as a slice. Agent sessions inside fuda (start an agent on a task,
+   talk to it, answer its approvals, merge and finish) shipped on
+   2026-10-31, see
+   [the agent sessions design](2026-10-31-fuda-agent-sessions-design.md).
 
 ## 6. Left to the builder
 

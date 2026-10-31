@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -45,7 +46,7 @@ type StartOptions struct {
 // dropped too, so a preview never turns off its MCP DNS rebinding check,
 // which still guards its loopback port against direct requests.
 func previewEnv(base []string, extra ...string) []string {
-	drop := []string{"FUDA_TOKEN=", "FUDA_LISTEN=", "FUDA_DATA_DIR=", "FUDA_BASE_PATH=", "FUDA_INSTANCE_LABEL=", "FUDA_MCP_REMOTE=", "XDG_CONFIG_HOME="}
+	drop := []string{"FUDA_TOKEN=", "FUDA_LISTEN=", "FUDA_DATA_DIR=", "FUDA_BASE_PATH=", "FUDA_INSTANCE_LABEL=", "FUDA_MCP_REMOTE=", "XDG_CONFIG_HOME=", "FUDA_AGENT_"}
 	var out []string
 outer:
 	for _, kv := range base {
@@ -137,6 +138,15 @@ func Start(ctx context.Context, o StartOptions) (Entry, error) {
 		return Entry{}, err
 	}
 
+	// Agent sessions in a preview run against the stub claude and need a
+	// repository to branch from, so a fresh preview gets a scratch one.
+	demoRepo := filepath.Join(data, "demo-repo")
+	if fresh {
+		if err := initDemoRepo(ctx, demoRepo); err != nil {
+			return Entry{}, err
+		}
+	}
+
 	e := Entry{Name: name, Worktree: o.Worktree, Commit: o.Commit, Task: task}
 	port, err := freePort()
 	if err != nil {
@@ -156,6 +166,8 @@ func Start(ctx context.Context, o StartOptions) (Entry, error) {
 		"FUDA_BASE_PATH=/"+name+"/",
 		"FUDA_INSTANCE_LABEL="+e.Label(),
 		"XDG_CONFIG_HOME="+reg.ConfigDir(name),
+		"FUDA_AGENT_STUB=1",
+		"FUDA_AGENT_WORKTREE_DIR="+filepath.Join(data, "worktrees"),
 	)
 	cmd.Stdout = logf
 	cmd.Stderr = logf
@@ -180,7 +192,7 @@ func Start(ctx context.Context, o StartOptions) (Entry, error) {
 	}
 
 	if fresh && o.Seed != nil {
-		env := previewEnv(os.Environ(), "XDG_CONFIG_HOME="+reg.ConfigDir(name))
+		env := previewEnv(os.Environ(), "XDG_CONFIG_HOME="+reg.ConfigDir(name), "DEMO_REPO_PATH="+demoRepo)
 		if err := o.Seed(ctx, base, env); err != nil {
 			return Entry{}, fmt.Errorf("seed: %w", err)
 		}
@@ -194,6 +206,28 @@ func Start(ctx context.Context, o StartOptions) (Entry, error) {
 	}
 	started = true
 	return e, nil
+}
+
+// initDemoRepo creates a git repository with one commit.
+func initDemoRepo(ctx context.Context, dir string) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(dir, "README.md"), []byte("# Demo repository\n"), 0o600); err != nil {
+		return err
+	}
+	for _, args := range [][]string{
+		{"init", "-q", "-b", "main"},
+		{"add", "."},
+		{"-c", "user.name=fuda", "-c", "user.email=fuda@example.invalid", "commit", "-q", "-m", "Initial commit"},
+	} {
+		c := exec.CommandContext(ctx, "git", args...)
+		c.Dir = dir
+		if out, err := c.CombinedOutput(); err != nil {
+			return fmt.Errorf("demo repo: git %s: %w\n%s", args[0], err, out)
+		}
+	}
+	return nil
 }
 
 func waitHealthy(ctx context.Context, url string, exited <-chan struct{}) error {

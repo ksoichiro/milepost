@@ -1,0 +1,83 @@
+import type { APIRequestContext, Page } from "@playwright/test";
+import { appendFileSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { expect, test } from "./fixtures";
+import { agentTasksFile } from "./global-setup";
+
+function serverUrl(): string {
+  return (
+    process.env.FUDA_E2E_URL ??
+    readFileSync(resolve(import.meta.dirname, "../test-results/e2e-url.txt"), "utf8")
+  );
+}
+
+// Created through the API so each flow owns its task and a retry never
+// meets the state an earlier attempt left behind.
+async function createTask(request: APIRequestContext, title: string): Promise<string> {
+  const response = await request.post(`${serverUrl()}/api/v1/projects/MOD/tasks`, {
+    headers: { "X-Fuda-Actor": "e2e" },
+    data: { title },
+  });
+  expect(response.ok()).toBeTruthy();
+  const id = (await response.json()).display_id as string;
+  // The teardown finishes these sessions: hosts outlive the server.
+  appendFileSync(agentTasksFile, `${id}\n`);
+  return id;
+}
+
+async function startAgent(page: Page, id: string, prompt: string): Promise<void> {
+  await page.goto(`/p/MOD/tasks/${id}`);
+  // The shortcut acts only once the task has loaded.
+  await expect(page.getByRole("button", { name: "Start agent" })).toBeVisible();
+  await page.keyboard.press("Shift+A");
+  await page.getByRole("textbox", { name: "Prompt" }).fill(prompt);
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+}
+
+const timeout = { timeout: 20_000 };
+
+test("agent: approve, answer a question, merge and finish", async ({ page, request }, testInfo) => {
+  const id = await createTask(request, `agent flow ${Date.now()}-${testInfo.retry}`);
+  await startAgent(page, id, "STUB-APPROVE");
+
+  await expect(page.getByText("Needs you").first()).toBeVisible(timeout);
+  await page.getByRole("button", { name: "Allow", exact: true }).click();
+  await expect(page.getByText("Your turn").first()).toBeVisible(timeout);
+
+  await page.getByRole("textbox", { name: "Message to the agent" }).fill("STUB-ASK");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.getByText("Which color?")).toBeVisible(timeout);
+  await page.getByRole("button", { name: "Blue", exact: true }).click();
+  await page.getByRole("button", { name: "Submit", exact: true }).click();
+  await expect(page.getByText("Chosen: Blue")).toBeVisible(timeout);
+
+  // The turn dividers come from the stored result events.
+  await expect(page.getByText("Turn done").first()).toBeVisible(timeout);
+
+  await page.getByRole("button", { name: "Merge and finish" }).first().click();
+  await page.getByRole("button", { name: "Finish without merging" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Finished" })).toBeVisible(timeout);
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+
+  const response = await request.get(`${serverUrl()}/api/v1/tasks/${id}`);
+  expect(response.ok()).toBeTruthy();
+  expect((await response.json()).status_category).toBe("done");
+  await expect(page.getByText("Your turn")).toHaveCount(0);
+  await expect(page.getByText("Needs you")).toHaveCount(0);
+});
+
+test("agent: a reload mid-session shows the same timeline", async ({ page, request }, testInfo) => {
+  const id = await createTask(request, `agent reload ${Date.now()}-${testInfo.retry}`);
+  await startAgent(page, id, "hello stub");
+  await expect(page.getByText("Stub reply to: hello stub")).toBeVisible(timeout);
+  await expect(page.getByText("Your turn").first()).toBeVisible(timeout);
+
+  await page.reload();
+  await expect(page.getByText("Stub reply to: hello stub")).toBeVisible(timeout);
+  await expect(page.getByText("Your turn").first()).toBeVisible(timeout);
+
+  // Hosts outlive the server, so end the session instead of leaving it.
+  await page.getByRole("button", { name: "Merge and finish" }).first().click();
+  await page.getByRole("button", { name: "Finish without merging" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Finished" })).toBeVisible(timeout);
+});

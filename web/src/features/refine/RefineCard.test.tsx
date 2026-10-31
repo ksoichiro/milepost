@@ -28,6 +28,7 @@ function detail(overrides: Partial<Schemas["TaskDetail"]> = {}): Schemas["TaskDe
     activity: [],
     refinements: [],
     pull_requests: [],
+    agent_sessions: [],
     ...overrides,
   };
 }

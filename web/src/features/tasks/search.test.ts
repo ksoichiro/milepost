@@ -23,5 +23,6 @@ test("fallsBackToDefaultsForMalformedValues", () => {
     group: "priority",
     q: "",
     done: false,
+    tab: "detail",
   });
 });

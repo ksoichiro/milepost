@@ -16,6 +16,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/ksoichiro/fuda/internal/agent"
 	"github.com/ksoichiro/fuda/internal/client"
 	fudamcp "github.com/ksoichiro/fuda/internal/mcp"
 	"github.com/ksoichiro/fuda/internal/paseo"
@@ -56,6 +57,14 @@ type Options struct {
 	// 503 with PaseoReason, which says why no paseo binary was resolved.
 	Paseo       paseo.Runner
 	PaseoReason string
+	// Agent runs agent sessions. When nil the agent endpoints answer 503.
+	Agent *agent.Manager
+	// AgentReason, when set, says why agent sessions cannot be started (claude
+	// or git not found). Sessions already running keep working.
+	AgentReason string
+	// AgentStub means agent sessions run the stub claude, so the agent
+	// endpoints work without a server token (previews, e2e).
+	AgentStub bool
 	// BasePath is the normalized URL prefix (leading and trailing "/") the server
 	// is mounted under, for a proxy that forwards /<name>/ unchanged. Empty or "/"
 	// means the root.
@@ -69,6 +78,11 @@ type server struct {
 	backupDir string
 	refine    *refine.Manager
 	paseo     *paseoState
+	agent     *agent.Manager
+	agentStub bool
+	// agentReason is Options.AgentReason.
+	agentReason string
+	hasToken    bool
 }
 
 // New builds the HTTP handler: logging, optional token auth, then the API.
@@ -154,7 +168,8 @@ func registerAPI(r chi.Router, st *store.Store, opts Options) huma.API {
 	api := humachi.New(r, cfg)
 
 	s := &server{st: st, backupDir: opts.BackupDir, refine: opts.Refine,
-		paseo: newPaseoState(opts.Paseo, opts.PaseoReason, opts.Token != "")}
+		paseo: newPaseoState(opts.Paseo, opts.PaseoReason, opts.Token != ""),
+		agent: opts.Agent, agentStub: opts.AgentStub, agentReason: opts.AgentReason, hasToken: opts.Token != ""}
 	s.registerData(api, opts.Version)
 	s.registerProjects(api)
 	s.registerTasks(api)
@@ -163,6 +178,9 @@ func registerAPI(r chi.Router, st *store.Store, opts Options) huma.API {
 	s.registerRefine(api)
 	s.registerSettings(api)
 	s.registerPaseo(api)
+	s.registerAgentHost(api)
+	s.registerAgent(api)
+	s.registerAgentStream(r)
 	return api
 }
 

@@ -11,11 +11,22 @@ type Props = {
   // Why the task cannot be started in Paseo (the button is hidden), or null.
   startReason: string | null;
   onStart(): void;
+  // Why an agent session cannot be started (the button is hidden), or null.
+  agentReason: string | null;
+  onStartAgent(): void;
   onSaveTitle(title: string): Promise<void>;
   onClose(): void;
 };
 
-export function TaskHeader({ task, startReason, onStart, onSaveTitle, onClose }: Props) {
+export function TaskHeader({
+  task,
+  startReason,
+  onStart,
+  agentReason,
+  onStartAgent,
+  onSaveTitle,
+  onClose,
+}: Props) {
   const [title, setTitle] = useState(task.title);
   // An empty title is not a valid value, so it is never sent.
   const { status, flush } = useAutosave(title, (value) => onSaveTitle(value.trim()), {
@@ -40,6 +51,16 @@ export function TaskHeader({ task, startReason, onStart, onSaveTitle, onClose }:
         </button>
         <span className={styles.id}>{task.display_id}</span>
         <span className={styles.spacer} />
+        {agentReason === null && (
+          <button
+            type="button"
+            className={styles.action}
+            onClick={onStartAgent}
+            title={`Start an agent on ${task.display_id} (shift+a)`}
+          >
+            Start agent
+          </button>
+        )}
         {startReason === null && (
           <button
             type="button"

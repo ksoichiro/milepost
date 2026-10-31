@@ -1,0 +1,490 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/oklog/ulid/v2"
+
+	"github.com/ksoichiro/fuda/internal/agent/stream"
+	"github.com/ksoichiro/fuda/internal/model"
+)
+
+const (
+	agentSessionCols = `id, task_id, claude_session_id, worktree_path, branch, base_commit, model, effort,
+		permission_mode, state, state_detail, host_pid, host_seen_at, actor, created_at, updated_at, finished_at`
+	// liveStates are the states in which a task may not get another session.
+	liveStates = `('starting', 'running', 'requires_action', 'idle')`
+
+	hostExitDefaultDetail = "The agent process ended unexpectedly"
+)
+
+func scanAgentSession(r rowScanner) (*model.AgentSession, error) {
+	var a model.AgentSession
+	var state string
+	var seen, finished sql.NullString
+	var created, updated string
+	if err := r.Scan(&a.ID, &a.TaskID, &a.ClaudeSessionID, &a.WorktreePath, &a.Branch, &a.BaseCommit,
+		&a.Model, &a.Effort, &a.PermissionMode, &state, &a.StateDetail, &a.HostPID, &seen, &a.Actor,
+		&created, &updated, &finished); err != nil {
+		return nil, err
+	}
+	a.State = model.AgentState(state)
+	var err error
+	if a.CreatedAt, a.UpdatedAt, err = parseTimes(created, updated); err != nil {
+		return nil, err
+	}
+	if seen.Valid {
+		t, err := parseTime(seen.String)
+		if err != nil {
+			return nil, err
+		}
+		a.HostSeenAt = &t
+	}
+	if finished.Valid {
+		t, err := parseTime(finished.String)
+		if err != nil {
+			return nil, err
+		}
+		a.FinishedAt = &t
+	}
+	return &a, nil
+}
+
+func queryAgentSessions(tx *sql.Tx, where string, args ...any) ([]model.AgentSession, error) {
+	rows, err := tx.Query(`SELECT `+agentSessionCols+` FROM agent_sessions `+where, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := []model.AgentSession{}
+	for rows.Next() {
+		a, err := scanAgentSession(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *a)
+	}
+	return out, rows.Err()
+}
+
+// loadAgentSessions returns a task's sessions, newest first, without events.
+func loadAgentSessions(tx *sql.Tx, taskID string) ([]model.AgentSession, error) {
+	return queryAgentSessions(tx, `WHERE task_id = ? ORDER BY created_at DESC, id DESC`, taskID)
+}
+
+func agentSessionByID(tx *sql.Tx, id string) (*model.AgentSession, error) {
+	a, err := scanAgentSession(tx.QueryRow(`SELECT `+agentSessionCols+` FROM agent_sessions WHERE id = ?`, id))
+	if err != nil {
+		return nil, notFoundIfNoRows(err, "agent session "+id)
+	}
+	return a, nil
+}
+
+// CreateAgentSession adds a session in the starting state. A task has at most
+// one session that is starting, running, waiting for the owner or idle.
+func (s *Store) CreateAgentSession(ctx context.Context, actor string, id model.DisplayID, in model.NewAgentSession) (*model.AgentSession, error) {
+	var out *model.AgentSession
+	err := s.withTx(ctx, func(tx *sql.Tx) error {
+		t, err := taskByDisplayID(tx, id)
+		if err != nil {
+			return err
+		}
+		var live int
+		if err := tx.QueryRow(`SELECT COUNT(*) FROM agent_sessions WHERE task_id = ? AND state IN `+liveStates, t.ID).Scan(&live); err != nil {
+			return err
+		}
+		if live > 0 {
+			return fmt.Errorf("%w: task %s already has a live agent session", ErrConflict, id)
+		}
+		sid := ulid.Make().String()
+		now := nowString()
+		if _, err := tx.Exec(
+			`INSERT INTO agent_sessions (id, task_id, claude_session_id, worktree_path, branch, base_commit, model, effort,
+			   permission_mode, state, actor, prompt, created_at, updated_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			sid, t.ID, in.ClaudeSessionID, in.WorktreePath, in.Branch, in.BaseCommit, in.Model, in.Effort,
+			in.PermissionMode, string(model.AgentStarting), actor, in.Prompt, now, now); err != nil {
+			return fmt.Errorf("insert agent session: %w", err)
+		}
+		if err := appendActivity(tx, t.ID, actor, "agent_session", nil, &sid); err != nil {
+			return err
+		}
+		if err := appendEvent(tx, actor, "agent_session.started", t.ProjectID, &t.ID,
+			map[string]any{"display_id": t.DisplayID, "session_id": sid}); err != nil {
+			return err
+		}
+		out, err = agentSessionByID(tx, sid)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// GetAgentSession returns one session.
+func (s *Store) GetAgentSession(ctx context.Context, sessionID string) (*model.AgentSession, error) {
+	var out *model.AgentSession
+	err := s.readTx(ctx, func(tx *sql.Tx) (err error) {
+		out, err = agentSessionByID(tx, sessionID)
+		return err
+	})
+	return out, err
+}
+
+// AgentHostInfo returns what a host needs to start claude. A session with
+// stored claude events has a conversation to resume, so it gets no prompt;
+// host events alone (a host that failed before claude printed anything) do
+// not count.
+func (s *Store) AgentHostInfo(ctx context.Context, sessionID string) (*model.AgentHostInfo, error) {
+	var out model.AgentHostInfo
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		a, err := agentSessionByID(tx, sessionID)
+		if err != nil {
+			return err
+		}
+		var prompt string
+		var hasClaude bool
+		if err := tx.QueryRow(
+			`SELECT prompt, EXISTS (SELECT 1 FROM agent_events WHERE session_id = s.id AND source = 'claude'),
+			   (SELECT COALESCE(MAX(seq), 0) FROM agent_events WHERE session_id = s.id)
+			 FROM agent_sessions s WHERE id = ?`, sessionID).Scan(&prompt, &hasClaude, &out.LastSeq); err != nil {
+			return err
+		}
+		out.Worktree, out.ClaudeSessionID = a.WorktreePath, a.ClaudeSessionID
+		out.Model, out.Effort, out.PermissionMode = a.Model, a.Effort, a.PermissionMode
+		out.Resume = hasClaude
+		if !out.Resume {
+			out.Prompt = prompt
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ListAgentSessions returns a task's sessions, newest first.
+func (s *Store) ListAgentSessions(ctx context.Context, taskID string) ([]model.AgentSession, error) {
+	var out []model.AgentSession
+	err := s.readTx(ctx, func(tx *sql.Tx) (err error) {
+		out, err = loadAgentSessions(tx, taskID)
+		return err
+	})
+	return out, err
+}
+
+// LiveAgentSessions returns the sessions in starting, running,
+// requires_action or idle, oldest first.
+func (s *Store) LiveAgentSessions(ctx context.Context) ([]model.AgentSession, error) {
+	var out []model.AgentSession
+	err := s.readTx(ctx, func(tx *sql.Tx) (err error) {
+		out, err = queryAgentSessions(tx, `WHERE state IN `+liveStates+` ORDER BY created_at, id`)
+		return err
+	})
+	return out, err
+}
+
+// UpdateAgentSession changes the fields that are set in u.
+func (s *Store) UpdateAgentSession(ctx context.Context, sessionID string, u model.AgentSessionUpdate) error {
+	var sets []string
+	var args []any
+	add := func(col string, v any) {
+		sets = append(sets, col+" = ?")
+		args = append(args, v)
+	}
+	if u.State != nil {
+		add("state", string(*u.State))
+	}
+	if u.StateDetail != nil {
+		add("state_detail", *u.StateDetail)
+	}
+	if u.HostPID != nil {
+		add("host_pid", *u.HostPID)
+	}
+	if u.HostSeenAt != nil {
+		add("host_seen_at", formatTime(*u.HostSeenAt))
+	}
+	if u.WorktreePath != nil {
+		add("worktree_path", *u.WorktreePath)
+	}
+	if u.Branch != nil {
+		add("branch", *u.Branch)
+	}
+	if u.BaseCommit != nil {
+		add("base_commit", *u.BaseCommit)
+	}
+	if u.FinishedAt != nil {
+		add("finished_at", formatTime(*u.FinishedAt))
+	}
+	if u.ClearFinishedAt {
+		sets = append(sets, "finished_at = NULL")
+	}
+	add("updated_at", nowString())
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.Exec(`UPDATE agent_sessions SET `+strings.Join(sets, ", ")+` WHERE id = ?`, append(args, sessionID)...)
+		if err != nil {
+			return fmt.Errorf("update agent session: %w", err)
+		}
+		if n, err := res.RowsAffected(); err != nil {
+			return err
+		} else if n == 0 {
+			return fmt.Errorf("%w: agent session %s", ErrNotFound, sessionID)
+		}
+		return nil
+	})
+}
+
+// AgentSessionRepo returns the repository path of the session's project, or ""
+// when the project has none.
+func (s *Store) AgentSessionRepo(ctx context.Context, sessionID string) (string, error) {
+	var repo sql.NullString
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		err := tx.QueryRow(
+			`SELECT p.repo_path FROM agent_sessions s JOIN tasks t ON t.id = s.task_id
+			 JOIN projects p ON p.id = t.project_id WHERE s.id = ?`, sessionID).Scan(&repo)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("%w: agent session %s", ErrNotFound, sessionID)
+		}
+		return err
+	})
+	return repo.String, err
+}
+
+// AppendHostEvent stores an event the server itself observed (for example a
+// recreated worktree) with the next seq. It is only safe while no host runs
+// for the session, since the host numbers its own events after last_seq.
+func (s *Store) AppendHostEvent(ctx context.Context, sessionID, typ string, payload json.RawMessage) error {
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		if _, err := agentSessionByID(tx, sessionID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(
+			`INSERT INTO agent_events (id, session_id, seq, source, type, payload, created_at)
+			 VALUES (?, ?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM agent_events WHERE session_id = ?), 'host', ?, ?, ?)`,
+			ulid.Make().String(), sessionID, sessionID, typ, string(payload), nowString())
+		return err
+	})
+}
+
+// derivedState is the state an event moves a session to. ok is false when the
+// event leaves the state alone.
+func derivedState(cur model.AgentState, ev model.AgentEvent) (st model.AgentState, detail string, ok bool) {
+	if ev.Source == "host" {
+		switch ev.Type {
+		case "host/start":
+			return model.AgentStarting, "", true
+		case "host/exit":
+			// A session that already stopped or failed keeps that outcome.
+			if cur == model.AgentStopped || cur == model.AgentFailed {
+				return "", "", false
+			}
+			if cur == model.AgentIdle {
+				return model.AgentStopped, "", true
+			}
+			var p struct {
+				Message string `json:"message"`
+			}
+			_ = json.Unmarshal(ev.Payload, &p)
+			if p.Message == "" {
+				p.Message = hostExitDefaultDetail
+			}
+			return model.AgentFailed, p.Message, true
+		}
+		return "", "", false
+	}
+	if ev.Source != "claude" {
+		return "", "", false
+	}
+	e, err := stream.Parse(ev.Payload)
+	if err != nil || stream.Kind(e) != "system/session_state_changed" {
+		return "", "", false
+	}
+	switch st := model.AgentState(e.State); st {
+	case model.AgentRunning, model.AgentRequiresAction, model.AgentIdle:
+		return st, "", true
+	}
+	return "", "", false
+}
+
+// AppendAgentEvents stores events the server has not seen yet (the host
+// resends after a failure), records that the host is alive and applies the
+// state changes the new events imply, in seq order, in one transaction.
+func (s *Store) AppendAgentEvents(ctx context.Context, sessionID string, evs []model.AgentEvent) (int, error) {
+	sorted := append([]model.AgentEvent(nil), evs...)
+	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].Seq < sorted[j].Seq })
+	inserted := 0
+	err := s.withTx(ctx, func(tx *sql.Tx) error {
+		a, err := agentSessionByID(tx, sessionID)
+		if err != nil {
+			return err
+		}
+		state, detail := a.State, a.StateDetail
+		now := nowString()
+		for _, ev := range sorted {
+			at := now
+			if !ev.CreatedAt.IsZero() {
+				at = formatTime(ev.CreatedAt)
+			}
+			res, err := tx.Exec(
+				`INSERT INTO agent_events (id, session_id, seq, source, type, payload, created_at)
+				 VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (session_id, seq) DO NOTHING`,
+				ulid.Make().String(), sessionID, ev.Seq, ev.Source, ev.Type, string(ev.Payload), at)
+			if err != nil {
+				return fmt.Errorf("insert agent event: %w", err)
+			}
+			if n, err := res.RowsAffected(); err != nil {
+				return err
+			} else if n == 0 {
+				continue
+			}
+			inserted++
+			if state == model.AgentFinished {
+				continue
+			}
+			if st, d, ok := derivedState(state, ev); ok {
+				state, detail = st, d
+			}
+		}
+		_, err = tx.Exec(`UPDATE agent_sessions SET state = ?, state_detail = ?, host_seen_at = ?, updated_at = ? WHERE id = ?`,
+			string(state), detail, now, now, sessionID)
+		return err
+	})
+	if err != nil {
+		return 0, err
+	}
+	return inserted, nil
+}
+
+// AgentEvents returns events with seq greater than afterSeq, ascending. A
+// limit of zero or less returns all of them.
+func (s *Store) AgentEvents(ctx context.Context, sessionID string, afterSeq int64, limit int) ([]model.AgentEvent, error) {
+	if limit <= 0 {
+		limit = -1
+	}
+	out := []model.AgentEvent{}
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.Query(
+			`SELECT session_id, seq, source, type, payload, created_at FROM agent_events
+			 WHERE session_id = ? AND seq > ? ORDER BY seq LIMIT ?`, sessionID, afterSeq, limit)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var e model.AgentEvent
+			var payload, created string
+			if err := rows.Scan(&e.SessionID, &e.Seq, &e.Source, &e.Type, &payload, &created); err != nil {
+				return err
+			}
+			e.Payload = json.RawMessage(payload)
+			if e.CreatedAt, err = parseTime(created); err != nil {
+				return err
+			}
+			out = append(out, e)
+		}
+		return rows.Err()
+	})
+	return out, err
+}
+
+// AgentRequestSeq returns the seq of the newest control request event with
+// the given request ID, or 0 when there is none. Claude numbers its requests
+// per process, so a resumed session can re-use an ID.
+func (s *Store) AgentRequestSeq(ctx context.Context, sessionID, requestID string) (int64, error) {
+	var seq int64
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRow(
+			`SELECT COALESCE(MAX(seq), 0) FROM agent_events WHERE session_id = ? AND source = 'claude'
+			   AND type LIKE 'control_request/%' AND json_extract(payload, '$.request_id') = ?`,
+			sessionID, requestID).Scan(&seq)
+	})
+	return seq, err
+}
+
+// PendingAnswerExists reports whether the owner already answered the newest
+// request with this ID: an owner response with a greater seq exists.
+func (s *Store) PendingAnswerExists(ctx context.Context, sessionID, requestID string) (bool, error) {
+	reqSeq, err := s.AgentRequestSeq(ctx, sessionID, requestID)
+	if err != nil {
+		return false, err
+	}
+	var n int
+	err = s.readTx(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRow(
+			`SELECT COUNT(*) FROM agent_events WHERE session_id = ? AND source = 'owner' AND type = 'control_response'
+			   AND seq > ? AND json_extract(payload, '$.response.request_id') = ?`, sessionID, reqSeq, requestID).Scan(&n)
+	})
+	return n > 0, err
+}
+
+// RecordAgentFinish moves the task to the status called status, adds the
+// comment and marks every session that is not finished as finished, in one
+// transaction. An empty status means the project's first done status, which a
+// task already in a done status keeps, and a project without one keeps the
+// task where it is. Choosing the task's current status leaves it as is. An
+// unknown name is ErrInvalid and changes nothing.
+func (s *Store) RecordAgentFinish(ctx context.Context, actor string, id model.DisplayID, comment, status string) (*model.TaskDetail, error) {
+	err := s.withTx(ctx, func(tx *sql.Tx) error {
+		t, err := taskByDisplayID(tx, id)
+		if err != nil {
+			return err
+		}
+		target := status
+		if target == "" && t.StatusCategory != model.CategoryDone {
+			err := tx.QueryRow(
+				`SELECT name FROM statuses WHERE project_id = ? AND category = ? ORDER BY rank LIMIT 1`,
+				t.ProjectID, string(model.CategoryDone)).Scan(&target)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return fmt.Errorf("find done status: %w", err)
+			}
+		} else if target != "" {
+			var n int
+			if err := tx.QueryRow(`SELECT COUNT(*) FROM statuses WHERE project_id = ? AND name = ?`,
+				t.ProjectID, target).Scan(&n); err != nil {
+				return fmt.Errorf("find status: %w", err)
+			}
+			if n == 0 {
+				return fmt.Errorf("%w: unknown status %q", ErrInvalid, target)
+			}
+		}
+		if target != "" && target != t.StatusName {
+			if _, err := updateTaskTx(tx, actor, id, model.UpdateTaskInput{Status: &target}, "", false, moveTarget{}); err != nil {
+				return err
+			}
+		}
+		if _, err := insertComment(tx, t, actor, comment); err != nil {
+			return err
+		}
+		sessions, err := queryAgentSessions(tx, `WHERE task_id = ? AND state <> ? ORDER BY created_at, id`,
+			t.ID, string(model.AgentFinished))
+		if err != nil {
+			return err
+		}
+		now := nowString()
+		finished := string(model.AgentFinished)
+		for _, a := range sessions {
+			if _, err := tx.Exec(`UPDATE agent_sessions SET state = ?, finished_at = ?, updated_at = ? WHERE id = ?`,
+				finished, now, now, a.ID); err != nil {
+				return fmt.Errorf("finish agent session: %w", err)
+			}
+			sid := a.ID
+			if err := appendActivity(tx, t.ID, actor, "agent_session", &sid, &finished); err != nil {
+				return err
+			}
+		}
+		return appendEvent(tx, actor, "agent_session.finished", t.ProjectID, &t.ID,
+			map[string]any{"display_id": t.DisplayID, "sessions": len(sessions)})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return s.GetTask(ctx, id)
+}

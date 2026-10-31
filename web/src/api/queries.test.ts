@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { tasks } from "../test/handlers";
 import { createWrapper } from "../test/render";
 import { server } from "../test/server";
-import { queryTouchesFinished, usePaseoStatus, useTasks } from "./queries";
+import { queryTouchesFinished, taskRefetchInterval, usePaseoStatus, useTasks } from "./queries";
 
 function captureTaskQueries() {
   const seen: URLSearchParams[] = [];
@@ -117,5 +117,16 @@ describe("usePaseoStatus", () => {
       available: false,
       reason: "Starting agents requires a server token",
     });
+  });
+});
+
+describe("tasksPollWhileAgentStateSet", () => {
+  it("tasksPollWhileAgentStateSet", () => {
+    const [task] = tasks;
+    if (task === undefined) throw new Error("no fixture task");
+    expect(taskRefetchInterval([task])).toBe(30_000);
+    expect(taskRefetchInterval([{ ...task, agent_state: null }])).toBe(30_000);
+    expect(taskRefetchInterval([task, { ...task, agent_state: "running" }])).toBe(10_000);
+    expect(taskRefetchInterval(undefined)).toBe(30_000);
   });
 });

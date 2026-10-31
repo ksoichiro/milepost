@@ -1,0 +1,362 @@
+package stubclaude
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"io"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ksoichiro/fuda/internal/agent/stream"
+)
+
+type session struct {
+	t     *testing.T
+	in    io.WriteCloser
+	out   *bufio.Reader
+	codeC chan int
+	last  stream.Event
+}
+
+func start(t *testing.T, args ...string) *session {
+	t.Helper()
+	inR, inW := io.Pipe()
+	outR, outW := io.Pipe()
+	s := &session{t: t, in: inW, out: bufio.NewReaderSize(outR, stream.MaxLine>>10), codeC: make(chan int, 1)}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(func() { cancel(); _ = inW.Close() })
+	go func() {
+		s.codeC <- Run(ctx, args, inR, outW)
+		_ = outW.Close()
+	}()
+	return s
+}
+
+func (s *session) send(b []byte) {
+	s.t.Helper()
+	if _, err := s.in.Write(append(b, '\n')); err != nil {
+		s.t.Fatal(err)
+	}
+}
+
+func (s *session) next() stream.Event {
+	s.t.Helper()
+	type res struct {
+		e   stream.Event
+		err error
+	}
+	c := make(chan res, 1)
+	go func() {
+		raw, err := s.out.ReadBytes('\n')
+		if err != nil {
+			c <- res{err: err}
+			return
+		}
+		e, err := stream.Parse(raw)
+		c <- res{e, err}
+	}()
+	select {
+	case r := <-c:
+		if r.err != nil {
+			s.t.Fatalf("read: %v", r.err)
+		}
+		return r.e
+	case <-time.After(5 * time.Second):
+		s.t.Fatal("timeout waiting for output")
+	}
+	return stream.Event{}
+}
+
+// until reads events until one has the given kind (kind with state for
+// session_state_changed) and returns the kinds seen, the match included.
+func (s *session) until(kind string) []string {
+	s.t.Helper()
+	var got []string
+	for {
+		e := s.next()
+		k := stream.Kind(e)
+		if e.State != "" {
+			k += ":" + e.State
+		}
+		got = append(got, k)
+		if k == kind {
+			s.last = e
+			return got
+		}
+	}
+}
+
+func TestStubDefaultTurn(t *testing.T) {
+	s := start(t)
+	s.until("system/init")
+	s.send(stream.UserMessage("hello"))
+	got := s.until("system/session_state_changed:idle")
+	want := []string{
+		"system/session_state_changed:running", "assistant", "assistant", "user",
+		"result/success", "system/session_state_changed:idle",
+	}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
+func TestStubReplaysUserMessage(t *testing.T) {
+	s := start(t, "--replay-user-messages")
+	s.until("system/init")
+	s.send(stream.UserMessage("hello"))
+	e := s.next()
+	if e.Type != "user" || !strings.Contains(string(e.Raw), `"isReplay":true`) || !strings.Contains(string(e.Raw), `"content":"hello"`) {
+		t.Fatalf("replay = %s", e.Raw)
+	}
+}
+
+func TestStubApproveWaitsForAnswer(t *testing.T) {
+	s := start(t)
+	s.until("system/init")
+	s.send(stream.UserMessage("STUB-APPROVE"))
+	got := s.until("control_request/can_use_tool")
+	if strings.Join(got, ",") != "system/session_state_changed:running,assistant,system/session_state_changed:requires_action,control_request/can_use_tool" {
+		t.Fatalf("got %v", got)
+	}
+	if s.last.ToolName != "Write" {
+		t.Fatalf("tool = %q", s.last.ToolName)
+	}
+	s.send(stream.ControlResponse(s.last.RequestID, stream.Answer{Behavior: "deny", Message: "no"}))
+	e := s.next()
+	if e.Type != "user" || !strings.Contains(string(e.Raw), "denied: no") {
+		t.Fatalf("tool_result = %s", e.Raw)
+	}
+	s.until("system/session_state_changed:idle")
+}
+
+func TestStubApproveAllow(t *testing.T) {
+	s := start(t)
+	s.until("system/init")
+	s.send(stream.UserMessage("STUB-APPROVE"))
+	s.until("control_request/can_use_tool")
+	s.send(stream.ControlResponse(s.last.RequestID, stream.Answer{Behavior: "allow"}))
+	if e := s.next(); !strings.Contains(string(e.Raw), "File created") {
+		t.Fatalf("tool_result = %s", e.Raw)
+	}
+}
+
+func TestStubAskUsesAnswer(t *testing.T) {
+	s := start(t)
+	s.until("system/init")
+	s.send(stream.UserMessage("STUB-ASK"))
+	s.until("control_request/can_use_tool")
+	if s.last.ToolName != "AskUserQuestion" || !strings.Contains(string(s.last.Raw), "Which color?") {
+		t.Fatalf("request = %s", s.last.Raw)
+	}
+	s.send(stream.ControlResponse(s.last.RequestID, stream.Answer{
+		Behavior:     "allow",
+		UpdatedInput: json.RawMessage(`{"answers":{"Which color?":"Blue"}}`),
+	}))
+	s.until("assistant")
+	if !strings.Contains(string(s.last.Raw), "Chosen: Blue") {
+		t.Fatalf("assistant = %s", s.last.Raw)
+	}
+	s.until("system/session_state_changed:idle")
+}
+
+func TestStubInterrupt(t *testing.T) {
+	s := start(t)
+	s.until("system/init")
+	s.send(stream.UserMessage("STUB-SLOW"))
+	s.until("assistant")
+	s.send(stream.Interrupt("int-1"))
+	got := s.until("system/session_state_changed:idle")
+	want := "control_response,result/error_during_execution,system/session_state_changed:idle"
+	if strings.Join(got, ",") != want {
+		t.Fatalf("got %v, want %s", got, want)
+	}
+}
+
+func TestStubResumeSaysResumed(t *testing.T) {
+	s := start(t, "--resume", "abc-123", "--model", "x")
+	s.until("system/init")
+	if !strings.Contains(string(s.last.Raw), `"session_id":"abc-123"`) {
+		t.Fatalf("init = %s", s.last.Raw)
+	}
+	s.send(stream.UserMessage("hi"))
+	s.until("assistant")
+	if !strings.Contains(string(s.last.Raw), "Resumed abc-123") {
+		t.Fatalf("assistant = %s", s.last.Raw)
+	}
+}
+
+func TestStubSessionID(t *testing.T) {
+	s := start(t, "--session-id", "sid-1")
+	s.until("system/init")
+	if !strings.Contains(string(s.last.Raw), `"session_id":"sid-1"`) {
+		t.Fatalf("init = %s", s.last.Raw)
+	}
+}
+
+func TestStubFailExitsOne(t *testing.T) {
+	s := start(t)
+	s.until("system/init")
+	s.send(stream.UserMessage("STUB-FAIL"))
+	s.until("system/session_state_changed:running")
+	select {
+	case code := <-s.codeC:
+		if code != 1 {
+			t.Fatalf("exit = %d", code)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("did not exit")
+	}
+}
+
+func TestStubEOFExits(t *testing.T) {
+	s := start(t)
+	s.until("system/init")
+	_ = s.in.Close()
+	select {
+	case code := <-s.codeC:
+		if code != 0 {
+			t.Fatalf("exit = %d", code)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("did not exit")
+	}
+}
+
+func TestStubQueuesMessageDuringApproval(t *testing.T) {
+	s := start(t)
+	s.until("system/init")
+	s.send(stream.UserMessage("STUB-APPROVE"))
+	s.until("control_request/can_use_tool")
+	req := s.last.RequestID
+	s.send(stream.UserMessage("second"))
+	s.send(stream.ControlResponse(req, stream.Answer{Behavior: "allow"}))
+	s.until("system/session_state_changed:idle")
+	got := s.until("assistant")
+	if !strings.Contains(string(s.last.Raw), "Stub reply to: second") {
+		t.Fatalf("got %v, assistant = %s", got, s.last.Raw)
+	}
+	s.until("system/session_state_changed:idle")
+}
+
+func TestStubSlowTimeoutRunsQueuedMessage(t *testing.T) {
+	old := slowWait
+	slowWait = 100 * time.Millisecond
+	t.Cleanup(func() { slowWait = old })
+	s := start(t)
+	s.until("system/init")
+	s.send(stream.UserMessage("STUB-SLOW"))
+	s.until("assistant")
+	s.send(stream.UserMessage("second"))
+	got := s.until("system/session_state_changed:idle")
+	if want := "user,result/success,system/session_state_changed:idle"; strings.Join(got, ",") != want {
+		t.Fatalf("slow turn = %v, want %s", got, want)
+	}
+	s.until("assistant")
+	if !strings.Contains(string(s.last.Raw), "Stub reply to: second") {
+		t.Fatalf("assistant = %s", s.last.Raw)
+	}
+}
+
+func TestStubHugePrintsLongToolResult(t *testing.T) {
+	s := start(t)
+	s.until("system/init")
+	s.send(stream.UserMessage("STUB-HUGE"))
+	got := s.until("user")
+	if strings.Join(got, ",") != "system/session_state_changed:running,assistant,user" {
+		t.Fatalf("got %v", got)
+	}
+	if n := len(s.last.Raw); n < 5<<20 {
+		t.Fatalf("tool result line is %d bytes", n)
+	}
+	s.until("system/session_state_changed:idle")
+}
+
+func TestStubDeafIgnoresStdin(t *testing.T) {
+	inR, inW := io.Pipe()
+	outR, outW := io.Pipe()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	code := make(chan int, 1)
+	go func() { code <- Run(ctx, nil, inR, outW); _ = outW.Close() }()
+	go func() { _, _ = io.Copy(io.Discard, outR) }()
+	if _, err := inW.Write(append(stream.UserMessage("STUB-DEAF"), '\n')); err != nil {
+		t.Fatal(err)
+	}
+	// The stub reads one more line into its own channel at most; a second
+	// write must block.
+	_, _ = inW.Write(append(stream.UserMessage("one"), '\n'))
+	wrote := make(chan struct{})
+	go func() { _, _ = inW.Write(append(stream.UserMessage("two"), '\n')); close(wrote) }()
+	select {
+	case <-wrote:
+		t.Fatal("the stub read stdin after STUB-DEAF")
+	case <-time.After(200 * time.Millisecond):
+	}
+	cancel()
+	_ = inW.Close()
+	select {
+	case c := <-code:
+		if c != 0 {
+			t.Errorf("exit code = %d", c)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("stub did not end with ctx")
+	}
+}
+
+func TestStubLazyInitWaitsForFirstMessage(t *testing.T) {
+	s := start(t, "--init-after-first-message")
+	s.send(stream.UserMessage("hello"))
+	got := s.until("system/init")
+	if len(got) != 1 {
+		t.Fatalf("events before init: %v", got)
+	}
+	s.until("system/session_state_changed:idle")
+}
+
+func TestStubLazyInitSkippedByFailure(t *testing.T) {
+	s := start(t, "--init-after-first-message")
+	s.send(stream.UserMessage("STUB-FAIL"))
+	got := s.until("system/session_state_changed:running")
+	if len(got) != 1 {
+		t.Fatalf("events before running: %v", got)
+	}
+	if code := <-s.codeC; code != 1 {
+		t.Errorf("exit code = %d", code)
+	}
+}
+
+// A resumed claude process must not reuse the IDs
+// of an earlier process, or the owner's old answers would match new requests.
+func TestStubIDsDifferBetweenRuns(t *testing.T) {
+	ids := func() (string, string) {
+		s := start(t)
+		s.until("system/init")
+		s.send(stream.UserMessage("STUB-APPROVE"))
+		s.until("control_request/can_use_tool")
+		return s.last.RequestID, string(s.last.Raw)
+	}
+	a, rawA := ids()
+	b, rawB := ids()
+	if a == b {
+		t.Errorf("request IDs are equal: %s", a)
+	}
+	if rawA == rawB {
+		t.Errorf("requests are equal: %s", rawA)
+	}
+}
+
+func TestStubInterruptEndsPendingRequest(t *testing.T) {
+	s := start(t)
+	s.until("system/init")
+	s.send(stream.UserMessage("STUB-ASK"))
+	s.until("control_request/can_use_tool")
+	s.send(stream.Interrupt("int-2"))
+	got := s.until("system/session_state_changed:idle")
+	want := "control_response,result/error_during_execution,system/session_state_changed:idle"
+	if strings.Join(got, ",") != want {
+		t.Fatalf("got %v, want %s", got, want)
+	}
+}

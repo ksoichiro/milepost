@@ -1,0 +1,62 @@
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw";
+import { expect, test } from "vitest";
+import type { components } from "../../api/schema";
+import { renderWithProviders } from "../../test/render";
+import { server } from "../../test/server";
+import { useAgentStart } from "./useAgentStart";
+
+type Schemas = components["schemas"];
+
+function Harness({ category }: { category: Schemas["Task"]["status_category"] }) {
+  const start = useAgentStart("MOD", {
+    display_id: "MOD-1",
+    title: "T",
+    body: null,
+    status_category: category,
+  });
+  return (
+    <>
+      <p>reason: {start.reason ?? "none"}</p>
+      <button onClick={start.request}>go</button>
+      {start.dialog}
+    </>
+  );
+}
+
+function setup(repoPath: string | null, available = true) {
+  server.use(
+    http.get("*/api/v1/agent-sessions/status", () =>
+      HttpResponse.json({ available, reason: available ? "" : "no token" }),
+    ),
+    http.get("*/api/v1/projects", () =>
+      HttpResponse.json([
+        { id: "p", prefix: "MOD", name: "Mod", repo_path: repoPath, archived_at: null },
+      ]),
+    ),
+  );
+}
+
+test("shiftARequiresRepoPath", async () => {
+  setup(null);
+  renderWithProviders(<Harness category="todo" />, { route: "/" });
+  expect(
+    await screen.findByText("reason: Set the repository path in project settings"),
+  ).toBeInTheDocument();
+});
+
+test("startRefusedWhenUnavailable", async () => {
+  setup("/repo", false);
+  renderWithProviders(<Harness category="todo" />, { route: "/" });
+  expect(await screen.findByText("reason: no token")).toBeInTheDocument();
+});
+
+test("startAllowedOnFinishedTask", async () => {
+  const user = userEvent.setup();
+  setup("/repo");
+  renderWithProviders(<Harness category="done" />, { route: "/" });
+  await waitFor(() => expect(screen.getByText("reason: none")).toBeInTheDocument());
+  await user.click(screen.getByRole("button", { name: "go" }));
+  expect(await screen.findByText("Start MOD-1 agent")).toBeInTheDocument();
+});

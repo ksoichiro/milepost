@@ -13,13 +13,16 @@ export class ApiError extends Error {
   // Set when Paseo started an agent but the request failed afterwards, so the
   // caller can still point at the running agent.
   readonly agentId?: string;
+  // Set when a finish merged some pull requests before it failed.
+  readonly merged?: string[];
 
-  constructor(status: number, detail: string, agentId?: string) {
+  constructor(status: number, detail: string, agentId?: string, merged?: string[]) {
     super(detail);
     this.name = "ApiError";
     this.status = status;
     this.detail = detail;
     if (agentId !== undefined) this.agentId = agentId;
+    if (merged !== undefined) this.merged = merged;
   }
 }
 
@@ -30,6 +33,7 @@ export const authEvents = new EventTarget();
 async function toApiError(response: Response): Promise<ApiError> {
   let detail = "";
   let agentId: string | undefined;
+  let merged: string[] | undefined;
   try {
     const problem: unknown = JSON.parse(await response.clone().text());
     if (typeof problem === "object" && problem !== null) {
@@ -37,7 +41,11 @@ async function toApiError(response: Response): Promise<ApiError> {
         detail: problemDetail,
         title,
         agent_id: problemAgentId,
-      } = problem as { detail?: unknown; title?: unknown; agent_id?: unknown };
+        merged: problemMerged,
+      } = problem as { detail?: unknown; title?: unknown; agent_id?: unknown; merged?: unknown };
+      if (Array.isArray(problemMerged) && problemMerged.length > 0) {
+        merged = problemMerged.filter((url): url is string => typeof url === "string");
+      }
       if (typeof problemAgentId === "string" && problemAgentId !== "") agentId = problemAgentId;
       if (typeof problemDetail === "string" && problemDetail !== "") detail = problemDetail;
       else if (typeof title === "string") detail = title;
@@ -49,6 +57,7 @@ async function toApiError(response: Response): Promise<ApiError> {
     response.status,
     detail || response.statusText || `HTTP ${response.status}`,
     agentId,
+    merged,
   );
 }
 

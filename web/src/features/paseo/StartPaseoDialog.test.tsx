@@ -51,6 +51,7 @@ const detail: Schemas["TaskDetail"] = {
   activity: [],
   refinements: [],
   pull_requests: [],
+  agent_sessions: [],
 };
 
 function renderDialog(onClose = vi.fn()) {

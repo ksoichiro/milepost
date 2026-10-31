@@ -178,6 +178,9 @@ type Task struct {
 	UpdatedAt       time.Time  `json:"updated_at"`
 	// RefinePending is computed: a refine proposal waits for Apply or Dismiss.
 	RefinePending bool `json:"refine_pending"`
+	// AgentState is computed from the newest session that is not finished:
+	// working, needs_you, your_turn or failed. Null when there is none.
+	AgentState *string `json:"agent_state" required:"false"`
 }
 
 // Comment is a note attached to a task.
@@ -260,6 +263,8 @@ type TaskDetail struct {
 	Refinements []Refinement `json:"refinements"`
 	// PullRequests are the pull requests recorded on the task, oldest first.
 	PullRequests []PullRequest `json:"pull_requests"`
+	// AgentSessions are the task's agent sessions without events, newest first.
+	AgentSessions []AgentSession `json:"agent_sessions"`
 }
 
 // Snippet markers wrap matched terms in SearchHit.Snippet. Control characters

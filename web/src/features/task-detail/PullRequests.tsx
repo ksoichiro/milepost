@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { X } from "lucide-react";
 import { useOpenPaseoAgent, useUnlinkPullRequest } from "../../api/mutations";
 import { usePaseoStatus } from "../../api/queries";
@@ -25,6 +26,8 @@ export function PullRequests({ task }: { task: TaskDetail }) {
   const phone = useViewport() === "phone";
   const pullRequests = task.pull_requests ?? [];
   if (pullRequests.length === 0) return null;
+  // A fuda agent records its session ID as the agent; those open the Agent tab.
+  const sessionIds = new Set((task.agent_sessions ?? []).map((session) => session.id));
   const canOpen = paseo.data?.available === true && !phone;
 
   return (
@@ -46,7 +49,20 @@ export function PullRequests({ task }: { task: TaskDetail }) {
               </span>
             )}
             <span className={prStyles.spacer} />
-            {pr.agent_id && canOpen && (
+            {pr.agent_id && sessionIds.has(pr.agent_id) && (
+              <Link
+                to="."
+                className={styles.link}
+                search={(previous: Record<string, unknown>) => ({
+                  ...previous,
+                  tab: "agent",
+                  session: pr.agent_id,
+                })}
+              >
+                Open agent session
+              </Link>
+            )}
+            {pr.agent_id && !sessionIds.has(pr.agent_id) && canOpen && (
               <button
                 type="button"
                 className={styles.link}

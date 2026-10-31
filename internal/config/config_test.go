@@ -14,7 +14,7 @@ func isolate(t *testing.T) string {
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "cfg"))
 	t.Setenv("XDG_DATA_HOME", "")
-	for _, k := range []string{"FUDA_LISTEN", "FUDA_DATA_DIR", "FUDA_URL", "FUDA_ACTOR", "FUDA_TOKEN", "FUDA_MCP_REMOTE", "FUDA_BASE_PATH", "FUDA_INSTANCE_LABEL", "FUDA_REFINE_CLAUDE_PATH", "FUDA_REFINE_TIMEOUT", "FUDA_REFINE_MAX_CONCURRENT", "FUDA_REFINE_LANGUAGE", "FUDA_REFINE_MODEL", "FUDA_PASEO_PATH"} {
+	for _, k := range []string{"FUDA_LISTEN", "FUDA_DATA_DIR", "FUDA_URL", "FUDA_ACTOR", "FUDA_TOKEN", "FUDA_MCP_REMOTE", "FUDA_BASE_PATH", "FUDA_INSTANCE_LABEL", "FUDA_REFINE_CLAUDE_PATH", "FUDA_REFINE_TIMEOUT", "FUDA_REFINE_MAX_CONCURRENT", "FUDA_REFINE_LANGUAGE", "FUDA_REFINE_MODEL", "FUDA_PASEO_PATH", "FUDA_AGENT_IDLE_TIMEOUT", "FUDA_AGENT_WORKTREE_DIR", "FUDA_AGENT_STUB", "FUDA_GH_PATH"} {
 		t.Setenv(k, "")
 	}
 	return home
@@ -48,7 +48,7 @@ func TestConfigEnvOverrides(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Config{Listen: "0.0.0.0:9000", DataDir: "/data/x", URL: "http://example:9000", Actor: "me", Token: "tok", BasePath: "/", Refine: Default().Refine}
+	want := Config{Listen: "0.0.0.0:9000", DataDir: "/data/x", URL: "http://example:9000", Actor: "me", Token: "tok", BasePath: "/", Refine: Default().Refine, Agent: Default().Agent}
 	if c != want {
 		t.Errorf("got %+v, want %+v", c, want)
 	}
@@ -289,5 +289,72 @@ func TestLoadRefineModelInvalidIsError(t *testing.T) {
 	_, err := Load()
 	if err == nil || !strings.Contains(err.Error(), "refine.model") || !strings.Contains(err.Error(), "FUDA_REFINE_MODEL") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestAgentDefaults(t *testing.T) {
+	home := isolate(t)
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if time.Duration(c.Agent.IdleTimeout) != 12*time.Hour {
+		t.Errorf("IdleTimeout = %v", time.Duration(c.Agent.IdleTimeout))
+	}
+	if want := filepath.Join(home, ".fuda", "worktrees"); c.Agent.WorktreeDir != want {
+		t.Errorf("WorktreeDir = %q, want %q", c.Agent.WorktreeDir, want)
+	}
+	if c.Agent.Stub || c.GitHub.GhPath != "" {
+		t.Errorf("stub = %v, gh = %q", c.Agent.Stub, c.GitHub.GhPath)
+	}
+}
+
+func TestAgentEnv(t *testing.T) {
+	home := isolate(t)
+	t.Setenv("FUDA_AGENT_IDLE_TIMEOUT", "90m")
+	t.Setenv("FUDA_AGENT_WORKTREE_DIR", "/srv/wt")
+	t.Setenv("FUDA_AGENT_STUB", "true")
+	t.Setenv("FUDA_GH_PATH", "/opt/gh")
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if time.Duration(c.Agent.IdleTimeout) != 90*time.Minute || c.Agent.WorktreeDir != "/srv/wt" || !c.Agent.Stub || c.GitHub.GhPath != "/opt/gh" {
+		t.Errorf("agent = %+v, github = %+v", c.Agent, c.GitHub)
+	}
+
+	// A file value with ~/ is expanded; a bad duration is refused.
+	t.Setenv("FUDA_AGENT_WORKTREE_DIR", "")
+	t.Setenv("FUDA_AGENT_IDLE_TIMEOUT", "")
+	cfgDir := filepath.Join(home, "cfg", "fuda")
+	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cfgDir, "config.toml"), []byte("[agent]\nworktree_dir = \"~/wt\"\nidle_timeout = \"1h\"\n[github]\ngh_path = \"/x/gh\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FUDA_GH_PATH", "")
+	c, err = Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Agent.WorktreeDir != filepath.Join(home, "wt") || time.Duration(c.Agent.IdleTimeout) != time.Hour || c.GitHub.GhPath != "/x/gh" {
+		t.Errorf("agent = %+v, github = %+v", c.Agent, c.GitHub)
+	}
+	t.Setenv("FUDA_AGENT_IDLE_TIMEOUT", "soon")
+	if _, err := Load(); err == nil {
+		t.Error("bad idle timeout accepted")
+	}
+}
+
+func TestAgentWorktreeDirIsAbsolute(t *testing.T) {
+	isolate(t)
+	t.Setenv("FUDA_AGENT_WORKTREE_DIR", "rel/wt")
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !filepath.IsAbs(c.Agent.WorktreeDir) || !strings.HasSuffix(c.Agent.WorktreeDir, filepath.Join("rel", "wt")) {
+		t.Errorf("WorktreeDir = %q", c.Agent.WorktreeDir)
 	}
 }

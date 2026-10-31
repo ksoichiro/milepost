@@ -4,16 +4,24 @@ export const taskListGroups = ["priority", "status", "milestone"] as const;
 
 export type TaskListGroup = (typeof taskListGroups)[number];
 
+export const detailTabs = ["detail", "agent"] as const;
+
+export type DetailTab = (typeof detailTabs)[number];
+
 export type TaskListSearch = {
   group: TaskListGroup;
   q: string;
   done: boolean;
+  tab: DetailTab;
+  // The agent session the Agent tab shows; omitted means the newest.
+  session?: string;
 };
 
 export const taskListSearchDefaults: TaskListSearch = {
   group: "priority",
   q: "",
   done: false,
+  tab: "detail",
 };
 
 export function isTaskListGroup(value: unknown): value is TaskListGroup {
@@ -39,11 +47,19 @@ function parseQuery(value: unknown): string {
 // rather than by the output. Anything malformed (a hand-edited URL) falls back
 // to the default instead of failing the route.
 export function validateTaskListSearch(
-  search: { group?: unknown; q?: unknown; done?: unknown } & SearchSchemaInput,
+  search: {
+    group?: unknown;
+    q?: unknown;
+    done?: unknown;
+    tab?: unknown;
+    session?: unknown;
+  } & SearchSchemaInput,
 ): TaskListSearch {
   return {
     group: isTaskListGroup(search.group) ? search.group : taskListSearchDefaults.group,
     q: parseQuery(search.q),
     done: parseDone(search.done),
+    tab: search.tab === "agent" ? "agent" : taskListSearchDefaults.tab,
+    ...(typeof search.session === "string" && search.session !== "" && { session: search.session }),
   };
 }

@@ -1,0 +1,1 @@
+{"type":"control_request","request_id":"50802efb-4a9d-4602-82ed-d124c748fd29","request":{"subtype":"can_use_tool","tool_name":"Write","display_name":"Write","input":{"file_path":"/tmp/x/hello.txt","content":"hi"},"description":"hello.txt","permission_suggestions":[{"type":"setMode","mode":"acceptEdits","destination":"session"}],"tool_use_id":"toolu_01T9LG3NgNB3PCL3k2SgA2Ez"}}

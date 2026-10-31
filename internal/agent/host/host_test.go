@@ -1,0 +1,686 @@
+package host
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"slices"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/ksoichiro/fuda/internal/agent/stream"
+	"github.com/ksoichiro/fuda/internal/agent/stubclaude"
+	"github.com/ksoichiro/fuda/internal/client"
+	"github.com/ksoichiro/fuda/internal/model"
+)
+
+// stubEnv switches the test binary into stub claude, so the host tests run a
+// real child process without building fuda first.
+const stubEnv = "FUDA_HOST_TEST_STUB_CLAUDE"
+
+func TestMain(m *testing.M) {
+	if os.Getenv(stubEnv) == "1" {
+		os.Exit(stubclaude.Run(context.Background(), os.Args[1:], os.Stdin, os.Stdout))
+	}
+	// Keep the tests fast: the real backoff starts at 1s.
+	backoffStart = 20 * time.Millisecond
+	os.Exit(m.Run())
+}
+
+// fakeServer implements the four host endpoints in memory.
+type fakeServer struct {
+	t    *testing.T
+	info model.AgentHostInfo
+
+	mu          sync.Mutex
+	events      map[int64]model.AgentEvent
+	uploads     int
+	failUploads int
+	gone        bool
+	finished    bool
+	pending     []model.AgentCommand
+	acked       []string
+	nextCmd     int
+	wake        chan struct{}
+}
+
+func newFakeServer(t *testing.T, info model.AgentHostInfo) (*fakeServer, *client.Client) {
+	f := &fakeServer{t: t, info: info, events: map[int64]model.AgentEvent{}, wake: make(chan struct{})}
+	mux := http.NewServeMux()
+	const base = "/api/v1/agent-sessions/{sid}"
+	mux.HandleFunc("GET "+base+"/host", f.hostInfo)
+	mux.HandleFunc("POST "+base+"/events", f.postEvents)
+	mux.HandleFunc("GET "+base+"/commands", f.poll)
+	mux.HandleFunc("POST "+base+"/commands/{cid}/ack", f.ack)
+	ts := httptest.NewServer(mux)
+	t.Cleanup(ts.Close)
+	return f, client.New(ts.URL, "agent-host", "tok")
+}
+
+func (f *fakeServer) isGone() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.gone
+}
+
+func (f *fakeServer) hostInfo(w http.ResponseWriter, _ *http.Request) {
+	if f.isGone() {
+		http.Error(w, "gone", http.StatusNotFound)
+		return
+	}
+	_ = json.NewEncoder(w).Encode(f.info)
+}
+
+func (f *fakeServer) postEvents(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Events []model.AgentEvent `json:"events"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.gone {
+		http.Error(w, "gone", http.StatusNotFound)
+		return
+	}
+	f.uploads++
+	if f.uploads <= f.failUploads {
+		http.Error(w, "down", http.StatusServiceUnavailable)
+		return
+	}
+	n := 0
+	for _, e := range body.Events {
+		if _, ok := f.events[e.Seq]; !ok {
+			f.events[e.Seq] = e
+			n++
+		}
+	}
+	_ = json.NewEncoder(w).Encode(map[string]int{"inserted": n})
+}
+
+func (f *fakeServer) poll(w http.ResponseWriter, r *http.Request) {
+	wait, err := time.ParseDuration(r.URL.Query().Get("wait"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+		return
+	}
+	deadline := time.After(wait)
+	for {
+		f.mu.Lock()
+		switch {
+		case f.gone:
+			f.mu.Unlock()
+			http.Error(w, "gone", http.StatusNotFound)
+			return
+		case f.finished:
+			f.mu.Unlock()
+			http.Error(w, "finished", http.StatusGone)
+			return
+		}
+		if len(f.pending) > 0 {
+			cmds := f.pending
+			f.pending = nil
+			f.mu.Unlock()
+			_ = json.NewEncoder(w).Encode(map[string]any{"commands": cmds})
+			return
+		}
+		wake := f.wake
+		f.mu.Unlock()
+		select {
+		case <-wake:
+		case <-deadline:
+			_ = json.NewEncoder(w).Encode(map[string]any{"commands": []any{}})
+			return
+		case <-r.Context().Done():
+			return
+		}
+	}
+}
+
+func (f *fakeServer) ack(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	f.acked = append(f.acked, r.PathValue("cid"))
+	f.mu.Unlock()
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (f *fakeServer) kick() {
+	close(f.wake)
+	f.wake = make(chan struct{})
+}
+
+func (f *fakeServer) push(kind string, line []byte) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.nextCmd++
+	id := fmt.Sprintf("c%d", f.nextCmd)
+	f.pending = append(f.pending, model.AgentCommand{ID: id, Kind: kind, Line: line})
+	f.kick()
+	return id
+}
+
+func (f *fakeServer) setGone() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.gone = true
+	f.kick()
+}
+
+// sorted returns the stored events in seq order.
+func (f *fakeServer) sorted() []model.AgentEvent {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make([]model.AgentEvent, 0, len(f.events))
+	for _, e := range f.events {
+		out = append(out, e)
+	}
+	slices.SortFunc(out, func(a, b model.AgentEvent) int { return int(a.Seq - b.Seq) })
+	return out
+}
+
+func (f *fakeServer) ackedIDs() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.acked...)
+}
+
+// waitEvent waits until an event matches and returns its index in sorted().
+func (f *fakeServer) waitEvent(match func(model.AgentEvent) bool) (int, []model.AgentEvent) {
+	f.t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		evs := f.sorted()
+		if i := slices.IndexFunc(evs, match); i >= 0 {
+			return i, evs
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	f.t.Fatalf("no matching event in %s", kinds(f.sorted()))
+	return -1, nil
+}
+
+func isType(source, typ string) func(model.AgentEvent) bool {
+	return func(e model.AgentEvent) bool { return e.Source == source && e.Type == typ }
+}
+
+func isState(state string) func(model.AgentEvent) bool {
+	return func(e model.AgentEvent) bool {
+		if e.Type != "system/session_state_changed" {
+			return false
+		}
+		p, err := stream.Parse(e.Payload)
+		return err == nil && p.State == state
+	}
+}
+
+func kinds(evs []model.AgentEvent) string {
+	var b strings.Builder
+	for _, e := range evs {
+		fmt.Fprintf(&b, "%d:%s/%s ", e.Seq, e.Source, e.Type)
+	}
+	return b.String()
+}
+
+func newInfo(prompt string) model.AgentHostInfo {
+	return model.AgentHostInfo{
+		ClaudeSessionID: "22222222-2222-4222-8222-222222222222",
+		PermissionMode:  "auto",
+		Prompt:          prompt,
+	}
+}
+
+type running struct {
+	done chan struct{}
+	err  error
+}
+
+func startHost(t *testing.T, c *client.Client, mod func(*Config)) *running {
+	t.Helper()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := Config{
+		SessionID:   "S1",
+		Client:      c,
+		ClaudeArgv:  []string{exe},
+		Env:         append(os.Environ(), stubEnv+"=1"),
+		SpoolDir:    t.TempDir(),
+		IdleTimeout: time.Hour,
+		Logf:        t.Logf,
+	}
+	if mod != nil {
+		mod(&cfg)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	r := &running{done: make(chan struct{})}
+	go func() { r.err = Run(ctx, cfg); close(r.done) }()
+	t.Cleanup(func() {
+		cancel()
+		select {
+		case <-r.done:
+		case <-time.After(15 * time.Second):
+		}
+	})
+	return r
+}
+
+func (r *running) wait(t *testing.T, within time.Duration) error {
+	t.Helper()
+	select {
+	case <-r.done:
+		return r.err
+	case <-time.After(within):
+		t.Fatalf("host still running after %v", within)
+	}
+	return nil
+}
+
+func checkContiguous(t *testing.T, evs []model.AgentEvent) {
+	t.Helper()
+	for i, e := range evs {
+		if e.Seq != int64(i+1) {
+			t.Fatalf("seq %d at index %d: %s", e.Seq, i, kinds(evs))
+		}
+	}
+}
+
+func TestClaudeArgs(t *testing.T) {
+	base := []string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+		"--replay-user-messages", "--permission-prompts", "host", "--permission-prompt-tool", "stdio"}
+	got := ClaudeArgs(client.AgentHostInfo{ClaudeSessionID: "u1", PermissionMode: "auto"})
+	want := append(slices.Clone(base), "--permission-mode", "auto", "--session-id", "u1")
+	if !slices.Equal(got, want) {
+		t.Errorf("new session args = %q", got)
+	}
+	got = ClaudeArgs(client.AgentHostInfo{ClaudeSessionID: "u1", Resume: true, Model: "opus", Effort: "high"})
+	want = append(slices.Clone(base), "--resume", "u1", "--model", "opus", "--effort", "high")
+	if !slices.Equal(got, want) {
+		t.Errorf("resume args = %q", got)
+	}
+}
+
+func TestHostUploadsEventsInOrder(t *testing.T) {
+	f, c := newFakeServer(t, newInfo("hello"))
+	r := startHost(t, c, nil)
+	f.waitEvent(isState("idle"))
+	f.push("stop", nil)
+	if err := r.wait(t, 15*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	evs := f.sorted()
+	checkContiguous(t, evs)
+	if evs[0].Source != "host" || evs[0].Type != "host/start" {
+		t.Errorf("first event = %s", kinds(evs[:1]))
+	}
+	if evs[1].Source != "owner" || evs[1].Type != "user" {
+		t.Errorf("second event (the prompt) = %s", kinds(evs[:2]))
+	}
+	for _, e := range evs {
+		if e.Source != "claude" {
+			continue
+		}
+		p, err := stream.Parse(e.Payload)
+		if err != nil {
+			t.Fatalf("seq %d payload: %v", e.Seq, err)
+		}
+		if !stream.Keep(p) || stream.Kind(p) != e.Type {
+			t.Errorf("seq %d: kept %v, type %q vs %q", e.Seq, stream.Keep(p), e.Type, stream.Kind(p))
+		}
+	}
+	if !slices.ContainsFunc(evs, isType("claude", "system/init")) || !slices.ContainsFunc(evs, isType("claude", "result/success")) {
+		t.Errorf("events = %s", kinds(evs))
+	}
+}
+
+func TestHostRecordsOwnerEvents(t *testing.T) {
+	f, c := newFakeServer(t, newInfo("hello"))
+	r := startHost(t, c, nil)
+	f.waitEvent(isState("idle"))
+
+	msgID := f.push("message", stream.UserMessage("STUB-APPROVE now"))
+	i, _ := f.waitEvent(func(e model.AgentEvent) bool {
+		return e.Source == "owner" && e.Type == "user" && strings.Contains(string(e.Payload), "STUB-APPROVE")
+	})
+	j, evs := f.waitEvent(isType("claude", "control_request/can_use_tool"))
+	if i > j {
+		t.Fatalf("owner message after the reply: %s", kinds(evs))
+	}
+	// The reply to the message (its replay first) comes after the owner event.
+	if k := slices.IndexFunc(evs, func(e model.AgentEvent) bool {
+		return e.Source == "claude" && e.Type == "user" && strings.Contains(string(e.Payload), "STUB-APPROVE")
+	}); k < i {
+		t.Fatalf("replay at %d before owner event at %d: %s", k, i, kinds(evs))
+	}
+	p, _ := stream.Parse(evs[j].Payload)
+
+	ansID := f.push("answer", stream.ControlResponse(p.RequestID, stream.Answer{Behavior: "allow"}))
+	f.waitEvent(isType("owner", "control_response"))
+	_, evs = f.waitEvent(isType("claude", "result/success"))
+	if n := len(slices.DeleteFunc(slices.Clone(evs), func(e model.AgentEvent) bool { return !isType("owner", "control_response")(e) })); n != 1 {
+		t.Errorf("owner control_response events = %d", n)
+	}
+	f.push("stop", nil)
+	if err := r.wait(t, 15*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	acked := f.ackedIDs()
+	if !slices.Contains(acked, msgID) || !slices.Contains(acked, ansID) {
+		t.Errorf("acked = %v", acked)
+	}
+	checkContiguous(t, f.sorted())
+}
+
+func TestHostResendsAfterServerFailure(t *testing.T) {
+	f, c := newFakeServer(t, newInfo("hello"))
+	f.failUploads = 3
+	r := startHost(t, c, nil)
+	f.waitEvent(isState("idle"))
+	f.push("stop", nil)
+	if err := r.wait(t, 15*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	evs := f.sorted()
+	checkContiguous(t, evs)
+	if evs[len(evs)-1].Type != "host/exit" {
+		t.Errorf("last event = %s", kinds(evs[len(evs)-1:]))
+	}
+}
+
+func TestHostExitsWhenSessionGone(t *testing.T) {
+	f, c := newFakeServer(t, newInfo("hello"))
+	r := startHost(t, c, nil)
+	f.waitEvent(isState("idle"))
+	f.setGone()
+	if err := r.wait(t, 15*time.Second); err != nil {
+		t.Fatalf("Run = %v, want nil", err)
+	}
+}
+
+func TestHostStopCommand(t *testing.T) {
+	f, c := newFakeServer(t, newInfo("hello"))
+	r := startHost(t, c, nil)
+	f.waitEvent(isState("idle"))
+	id := f.push("stop", nil)
+	if err := r.wait(t, 15*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	evs := f.sorted()
+	last := evs[len(evs)-1]
+	var exit struct {
+		Code *int `json:"code"`
+	}
+	if err := json.Unmarshal(last.Payload, &exit); err != nil || last.Type != "host/exit" || exit.Code == nil || *exit.Code != 0 {
+		t.Fatalf("last event = %s %s", kinds(evs[len(evs)-1:]), last.Payload)
+	}
+	if !slices.Contains(f.ackedIDs(), id) {
+		t.Error("stop not acked")
+	}
+}
+
+func TestHostIdleTimeout(t *testing.T) {
+	f, c := newFakeServer(t, newInfo("hello"))
+	r := startHost(t, c, func(cfg *Config) { cfg.IdleTimeout = 200 * time.Millisecond })
+	if err := r.wait(t, 15*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	i, evs := f.waitEvent(isType("host", "host/exit"))
+	if idle := slices.IndexFunc(evs, isState("idle")); idle < 0 || idle > i {
+		t.Errorf("events = %s", kinds(evs))
+	}
+}
+
+func TestHostHandlesHugeLine(t *testing.T) {
+	f, c := newFakeServer(t, newInfo("STUB-HUGE"))
+	r := startHost(t, c, nil)
+	_, evs := f.waitEvent(isState("idle"))
+	huge := slices.IndexFunc(evs, func(e model.AgentEvent) bool {
+		return e.Type == "user" && e.Source == "claude" && strings.Contains(string(e.Payload), "bytes omitted")
+	})
+	if huge < 0 {
+		t.Fatalf("no truncated tool result in %s", kinds(evs))
+	}
+	if n := len(evs[huge].Payload); n > 256<<10 {
+		t.Errorf("uploaded payload is %d bytes", n)
+	}
+	// The host is still working after the huge line.
+	f.push("message", stream.UserMessage("after"))
+	f.waitEvent(func(e model.AgentEvent) bool {
+		return e.Type == "assistant" && strings.Contains(string(e.Payload), "Stub reply to: after")
+	})
+	f.push("stop", nil)
+	if err := r.wait(t, 15*time.Second); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestHostStartFailure(t *testing.T) {
+	f, c := newFakeServer(t, newInfo("hello"))
+	r := startHost(t, c, func(cfg *Config) { cfg.ClaudeArgv = []string{"/nonexistent/claude"} })
+	if err := r.wait(t, 15*time.Second); err == nil {
+		t.Fatal("Run = nil, want an error")
+	}
+	_, evs := f.waitEvent(isType("host", "host/exit"))
+	exit := evs[len(evs)-1]
+	var p struct {
+		Message string `json:"message"`
+	}
+	if err := json.Unmarshal(exit.Payload, &p); err != nil || p.Message == "" {
+		t.Errorf("host/exit payload = %s", exit.Payload)
+	}
+}
+
+func TestHostResumeContinuesSeq(t *testing.T) {
+	info := newInfo("must not be sent")
+	info.Resume = true
+	info.LastSeq = 7
+	f, c := newFakeServer(t, info)
+	r := startHost(t, c, nil)
+	_, evs := f.waitEvent(isType("claude", "system/init"))
+	if evs[0].Seq != 8 || evs[0].Type != "host/start" {
+		t.Fatalf("events = %s", kinds(evs))
+	}
+	f.push("message", stream.UserMessage("go on"))
+	f.waitEvent(func(e model.AgentEvent) bool {
+		return e.Type == "assistant" && strings.Contains(string(e.Payload), "Resumed "+info.ClaudeSessionID)
+	})
+	f.push("stop", nil)
+	if err := r.wait(t, 15*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range f.sorted() {
+		if strings.Contains(string(e.Payload), "must not be sent") {
+			t.Errorf("prompt sent on resume: seq %d", e.Seq)
+		}
+	}
+}
+
+func TestHostUploadsSpoolLeftovers(t *testing.T) {
+	// An earlier host recorded seq 1 to 3 but the server only got 1.
+	info := newInfo("")
+	info.Resume = true
+	info.LastSeq = 1
+	f, c := newFakeServer(t, info)
+	dir := t.TempDir()
+	var spool []byte
+	for seq := int64(1); seq <= 3; seq++ {
+		b, _ := json.Marshal(model.AgentEvent{SessionID: "S1", Seq: seq, Source: "host", Type: "host/warning",
+			Payload: json.RawMessage(fmt.Sprintf(`{"message":"old %d"}`, seq))})
+		spool = append(append(spool, b...), '\n')
+	}
+	if err := os.WriteFile(dir+"/S1.jsonl", spool, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := startHost(t, c, func(cfg *Config) { cfg.SpoolDir = dir })
+	f.waitEvent(isType("claude", "system/init"))
+	f.push("stop", nil)
+	if err := r.wait(t, 15*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	evs := f.sorted()
+	if len(evs) < 3 || evs[0].Seq != 2 || evs[1].Seq != 3 || evs[2].Seq != 4 || evs[2].Type != "host/start" {
+		t.Fatalf("events = %s", kinds(evs))
+	}
+}
+
+func TestHostStopWhileStdinBlocked(t *testing.T) {
+	old := stopGrace
+	stopGrace = 300 * time.Millisecond
+	t.Cleanup(func() { stopGrace = old })
+
+	f, c := newFakeServer(t, newInfo("STUB-DEAF"))
+	r := startHost(t, c, nil)
+	f.waitEvent(isState("running"))
+	// The stub takes one more line, then its stdin fills up and the host's
+	// write of the big message blocks.
+	one := f.push("message", stream.UserMessage("one"))
+	for !slices.Contains(f.ackedIDs(), one) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	big := f.push("message", stream.UserMessage(strings.Repeat("y", 4<<20)))
+	// Give the writer time to reach the blocked write (the race detector
+	// makes compacting 4 MiB slow).
+	time.Sleep(time.Second)
+	stop := f.push("stop", nil)
+	if err := r.wait(t, 5*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	acked := f.ackedIDs()
+	if !slices.Contains(acked, stop) || slices.Contains(acked, big) {
+		t.Errorf("acked = %v (stop %s, big %s)", acked, stop, big)
+	}
+	_, evs := f.waitEvent(isType("host", "host/exit"))
+	if strings.Contains(kinds(evs), "owner/user") && slices.ContainsFunc(evs, func(e model.AgentEvent) bool {
+		return e.Source == "owner" && len(e.Payload) > 1<<20
+	}) {
+		t.Error("the unwritten message was recorded as an owner event")
+	}
+}
+
+func TestHostResumesFromSpooledClaudeEvent(t *testing.T) {
+	// The last host saw claude's system/init but died before uploading it:
+	// claude knows the session ID, so the new host must resume.
+	info := newInfo("send me once")
+	info.LastSeq = 2
+	f, c := newFakeServer(t, info)
+	dir := t.TempDir()
+	init, _ := json.Marshal(model.AgentEvent{SessionID: "S1", Seq: 3, Source: "claude", Type: "system/init",
+		Payload: json.RawMessage(`{"type":"system","subtype":"init"}`)})
+	if err := os.WriteFile(dir+"/S1.jsonl", append(init, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := startHost(t, c, func(cfg *Config) { cfg.SpoolDir = dir })
+	f.waitEvent(func(e model.AgentEvent) bool { return e.Type == "host/start" })
+	f.push("message", stream.UserMessage("go on"))
+	f.waitEvent(func(e model.AgentEvent) bool {
+		return e.Type == "assistant" && strings.Contains(string(e.Payload), "Resumed "+info.ClaudeSessionID)
+	})
+	f.push("stop", nil)
+	if err := r.wait(t, 15*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range f.sorted() {
+		if strings.Contains(string(e.Payload), "send me once") {
+			t.Errorf("prompt sent again: seq %d %s", e.Seq, e.Type)
+		}
+		if e.Type == "host/start" && !strings.Contains(string(e.Payload), `"--resume"`) {
+			t.Errorf("host/start without --resume: %s", e.Payload)
+		}
+	}
+}
+
+func TestHostRepairsTornSpool(t *testing.T) {
+	info := newInfo("")
+	info.Resume = true
+	f, c := newFakeServer(t, info)
+	dir := t.TempDir()
+	whole, _ := json.Marshal(model.AgentEvent{SessionID: "S1", Seq: 1, Source: "host", Type: "host/warning",
+		Payload: json.RawMessage(`{"message":"whole"}`)})
+	torn, _ := json.Marshal(model.AgentEvent{SessionID: "S1", Seq: 2, Source: "host", Type: "host/warning",
+		Payload: json.RawMessage(`{"message":"torn"}`)})
+	spool := append(append(whole, '\n'), torn[:len(torn)/2]...)
+	if err := os.WriteFile(dir+"/S1.jsonl", spool, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := startHost(t, c, func(cfg *Config) { cfg.SpoolDir = dir })
+	f.waitEvent(isType("claude", "system/init"))
+	f.push("stop", nil)
+	if err := r.wait(t, 15*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	evs := f.sorted()
+	if len(evs) < 2 || evs[0].Seq != 1 || evs[1].Seq != 2 || evs[1].Type != "host/start" {
+		t.Fatalf("events = %s", kinds(evs))
+	}
+	// Every line after the torn one is whole again.
+	b, err := os.ReadFile(dir + "/S1.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")
+	if len(lines) < 4 || lines[1] != string(torn[:len(torn)/2]) {
+		t.Fatalf("spool lines = %d, second %q", len(lines), lines[1])
+	}
+	for i, l := range lines[2:] {
+		var e model.AgentEvent
+		if err := json.Unmarshal([]byte(l), &e); err != nil {
+			t.Errorf("line %d after the torn one: %v", i+3, err)
+		}
+	}
+}
+
+func TestHostSessionGoneWhileStdinBlocked(t *testing.T) {
+	old := stopGrace
+	stopGrace = 300 * time.Millisecond
+	t.Cleanup(func() { stopGrace = old })
+
+	f, c := newFakeServer(t, newInfo("STUB-DEAF"))
+	r := startHost(t, c, nil)
+	f.waitEvent(isState("running"))
+	one := f.push("message", stream.UserMessage("one"))
+	for !slices.Contains(f.ackedIDs(), one) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	f.push("message", stream.UserMessage(strings.Repeat("y", 4<<20)))
+	// Give the writer time to reach the blocked write (the race detector
+	// makes compacting 4 MiB slow).
+	time.Sleep(time.Second)
+	f.setGone()
+	if err := r.wait(t, 5*time.Second); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestHostKillsLeftoverProcessGroup(t *testing.T) {
+	f, c := newFakeServer(t, newInfo("STUB-BG start a server"))
+	r := startHost(t, c, nil)
+	i, evs := f.waitEvent(func(e model.AgentEvent) bool {
+		return e.Source == "claude" && strings.Contains(string(e.Payload), "Background pid ")
+	})
+	var pid int
+	if _, err := fmt.Sscanf(string(evs[i].Payload)[strings.Index(string(evs[i].Payload), "Background pid "):], "Background pid %d", &pid); err != nil || pid <= 0 {
+		t.Fatalf("no pid in %s: %v", evs[i].Payload, err)
+	}
+	t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
+	f.waitEvent(isState("idle"))
+	f.push("stop", nil)
+	if err := r.wait(t, 15*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	// The orphan is reaped by launchd once killed, which may take a moment.
+	deadline := time.Now().Add(5 * time.Second)
+	for syscall.Kill(pid, 0) == nil {
+		if time.Now().After(deadline) {
+			t.Fatalf("background process %d outlived claude", pid)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}

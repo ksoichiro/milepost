@@ -30,7 +30,7 @@ func DefaultLocalPRContext() LocalPRContext {
 }
 
 // Fill sets the branch from git when in has none, and the agent ID from
-// PASEO_AGENT_ID. A zero LocalPRContext leaves in unchanged.
+// PASEO_AGENT_ID, else FUDA_AGENT_ID. A zero LocalPRContext leaves in unchanged.
 func (l LocalPRContext) Fill(in model.LinkPullRequestInput) model.LinkPullRequestInput {
 	if in.Branch == "" && l.GitBranch != nil {
 		// A detached HEAD or a default branch names no feature branch, so it
@@ -44,8 +44,12 @@ func (l LocalPRContext) Fill(in model.LinkPullRequestInput) model.LinkPullReques
 		}
 	}
 	if l.Getenv != nil {
-		if id := l.Getenv("PASEO_AGENT_ID"); id != "" {
-			in.AgentID = id
+		// A fuda agent session sets FUDA_AGENT_ID; Paseo wins when both are set.
+		for _, k := range []string{"PASEO_AGENT_ID", "FUDA_AGENT_ID"} {
+			if id := l.Getenv(k); id != "" {
+				in.AgentID = id
+				break
+			}
 		}
 	}
 	return in

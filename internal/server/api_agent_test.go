@@ -1,0 +1,378 @@
+package server_test
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ksoichiro/fuda/internal/agent"
+	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/fuda/internal/server"
+	"github.com/ksoichiro/fuda/internal/store"
+)
+
+type agentAPIEnv struct {
+	st      *store.Store
+	url     string
+	handler http.Handler
+}
+
+// newAgentAPI starts a server over a store with project MOD (repo path set)
+// and task MOD-1.
+func newAgentAPI(t *testing.T, mod func(*server.Options)) *agentAPIEnv {
+	t.Helper()
+	return newAgentAPIQueue(t, mod, nil)
+}
+
+// newAgentAPIQueue is newAgentAPI with a command queue the test can read, to
+// play the host.
+func newAgentAPIQueue(t *testing.T, mod func(*server.Options), q *agent.Queue) *agentAPIEnv {
+	t.Helper()
+	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "fuda.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	// No host answers a stop here, so finishing a live session gives up on it
+	// after StopGrace; keep that short.
+	o := server.Options{Version: "test", Token: agentToken,
+		Agent: agent.NewManager(st, agent.ManagerConfig{Queue: q, StopGrace: 200 * time.Millisecond,
+			Spawn: func(string) (agent.HostProcess, error) { return agent.HostProcess{}, nil }})}
+	if mod != nil {
+		mod(&o)
+	}
+	h := server.New(st, o)
+	ts := httptest.NewServer(h)
+	t.Cleanup(ts.Close)
+	ctx := t.Context()
+	repo := t.TempDir()
+	if _, err := st.CreateProject(ctx, "tester", model.CreateProjectInput{Prefix: "MOD", Name: "Module", RepoPath: &repo}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateTask(ctx, "tester", "MOD", model.CreateTaskInput{Title: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	return &agentAPIEnv{st: st, url: ts.URL, handler: h}
+}
+
+func (e *agentAPIEnv) do(t *testing.T, method, path, token string, body any) (int, map[string]any) {
+	t.Helper()
+	var r bytes.Buffer
+	if body != nil {
+		if err := json.NewEncoder(&r).Encode(body); err != nil {
+			t.Fatal(err)
+		}
+	}
+	req, err := http.NewRequest(method, e.url+path, &r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var out map[string]any
+	_ = json.NewDecoder(resp.Body).Decode(&out)
+	return resp.StatusCode, out
+}
+
+func TestAgentStatusNeedsToken(t *testing.T) {
+	e := newAgentAPI(t, func(o *server.Options) { o.Token = "" })
+	status, out := e.do(t, http.MethodGet, "/api/v1/agent-sessions/status", "", nil)
+	if status != http.StatusOK || out["available"] != false || out["reason"] != "Agent sessions require a server token" ||
+		out["finish_available"] != false {
+		t.Errorf("status = %d %v", status, out)
+	}
+
+	e = newAgentAPI(t, nil)
+	status, out = e.do(t, http.MethodGet, "/api/v1/agent-sessions/status", agentToken, nil)
+	if status != http.StatusOK || out["available"] != true || out["reason"] != "" || out["finish_available"] != true {
+		t.Errorf("with token: status = %d %v", status, out)
+	}
+
+	// Finishing does not run claude, so it stays available without it.
+	e = newAgentAPI(t, func(o *server.Options) { o.AgentReason = "git not found" })
+	_, out = e.do(t, http.MethodGet, "/api/v1/agent-sessions/status", agentToken, nil)
+	if out["available"] != false || out["reason"] != "git not found" || out["finish_available"] != true {
+		t.Errorf("git missing: %v", out)
+	}
+	status, _ = e.do(t, http.MethodPost, "/api/v1/tasks/MOD-1/agent-sessions", agentToken, map[string]any{"prompt": "x"})
+	if status != http.StatusServiceUnavailable {
+		t.Errorf("start with git missing = %d", status)
+	}
+}
+
+func TestAgentStatusStubWithoutToken(t *testing.T) {
+	e := newAgentAPI(t, func(o *server.Options) { o.Token = ""; o.AgentStub = true })
+	status, out := e.do(t, http.MethodGet, "/api/v1/agent-sessions/status", "", nil)
+	if status != http.StatusOK || out["available"] != true || out["reason"] != "" {
+		t.Errorf("status = %d %v", status, out)
+	}
+}
+
+func TestStartRejectsBadMode(t *testing.T) {
+	e := newAgentAPI(t, nil)
+	status, _ := e.do(t, http.MethodPost, "/api/v1/tasks/MOD-1/agent-sessions", agentToken,
+		map[string]any{"prompt": "x", "permission_mode": "yolo"})
+	if status != http.StatusUnprocessableEntity {
+		t.Errorf("bad mode = %d", status)
+	}
+	status, _ = e.do(t, http.MethodPost, "/api/v1/tasks/MOD-1/agent-sessions", agentToken, map[string]any{"prompt": "  "})
+	if status != http.StatusUnprocessableEntity {
+		t.Errorf("blank prompt = %d", status)
+	}
+	// Without a token (and not in stub mode) the endpoint is off.
+	e = newAgentAPI(t, func(o *server.Options) { o.Token = "" })
+	status, _ = e.do(t, http.MethodPost, "/api/v1/tasks/MOD-1/agent-sessions", "", map[string]any{"prompt": "x"})
+	if status != http.StatusForbidden {
+		t.Errorf("no token = %d", status)
+	}
+}
+
+func TestStartConflictWhileLive(t *testing.T) {
+	e := newAgentAPI(t, nil)
+	id, _ := model.ParseDisplayID("MOD-1")
+	a, err := e.st.CreateAgentSession(t.Context(), "owner", id, model.NewAgentSession{
+		ClaudeSessionID: "33333333-3333-4333-8333-333333333333", WorktreePath: "/tmp/wt", Branch: "b", Prompt: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	status, _ := e.do(t, http.MethodPost, "/api/v1/tasks/MOD-1/agent-sessions", agentToken, map[string]any{"prompt": "again"})
+	if status != http.StatusConflict {
+		t.Errorf("start while live = %d", status)
+	}
+	status, out := e.do(t, http.MethodGet, "/api/v1/agent-sessions/"+a.ID, agentToken, nil)
+	if status != http.StatusOK || out["id"] != a.ID {
+		t.Errorf("get session = %d %v", status, out)
+	}
+	status, _ = e.do(t, http.MethodGet, "/api/v1/agent-sessions/nope", agentToken, nil)
+	if status != http.StatusNotFound {
+		t.Errorf("get unknown session = %d", status)
+	}
+}
+
+// liveSession creates a running session on MOD-1 whose host was just heard of.
+func (e *agentAPIEnv) liveSession(t *testing.T) *model.AgentSession {
+	t.Helper()
+	id, _ := model.ParseDisplayID("MOD-1")
+	a, err := e.st.CreateAgentSession(t.Context(), "owner", id, model.NewAgentSession{
+		ClaudeSessionID: "44444444-4444-4444-8444-444444444444", WorktreePath: "/tmp/wt", Branch: "b", Prompt: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, now := model.AgentRunning, time.Now()
+	if err := e.st.UpdateAgentSession(t.Context(), a.ID, model.AgentSessionUpdate{State: &state, HostSeenAt: &now}); err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
+func TestAgentEventsList(t *testing.T) {
+	e := newAgentAPI(t, nil)
+	a := e.liveSession(t)
+	evs := []model.AgentEvent{
+		{Seq: 1, Source: "claude", Type: "system/init", Payload: json.RawMessage(`{"type":"system"}`)},
+		{Seq: 2, Source: "claude", Type: "assistant", Payload: json.RawMessage(`{"type":"assistant"}`)},
+	}
+	if _, err := e.st.AppendAgentEvents(t.Context(), a.ID, evs); err != nil {
+		t.Fatal(err)
+	}
+	status, out := e.do(t, http.MethodGet, "/api/v1/agent-sessions/"+a.ID+"/events?after=1&limit=10", agentToken, nil)
+	list, _ := out["events"].([]any)
+	if status != http.StatusOK || len(list) != 1 || list[0].(map[string]any)["seq"] != float64(2) {
+		t.Errorf("events = %d %v", status, out)
+	}
+	if status, _ = e.do(t, http.MethodGet, "/api/v1/agent-sessions/nope/events", agentToken, nil); status != http.StatusNotFound {
+		t.Errorf("unknown session = %d", status)
+	}
+}
+
+func TestAgentCommandsOnSessionWithoutHost(t *testing.T) {
+	e := newAgentAPI(t, nil)
+	a := e.liveSession(t)
+	stopped, old := model.AgentStopped, time.Now().Add(-5*time.Minute)
+	if err := e.st.UpdateAgentSession(t.Context(), a.ID, model.AgentSessionUpdate{State: &stopped, HostSeenAt: &old}); err != nil {
+		t.Fatal(err)
+	}
+	base := "/api/v1/agent-sessions/" + a.ID
+	if status, _ := e.do(t, http.MethodPost, base+"/interrupt", agentToken, nil); status != http.StatusServiceUnavailable {
+		t.Errorf("interrupt = %d, want 503", status)
+	}
+	status, _ := e.do(t, http.MethodPost, base+"/answers", agentToken, map[string]any{"request_id": "r", "behavior": "allow"})
+	if status != http.StatusConflict {
+		t.Errorf("answer = %d, want 409", status)
+	}
+	if status, _ := e.do(t, http.MethodPost, base+"/messages", agentToken, map[string]any{"text": "  "}); status != http.StatusUnprocessableEntity {
+		t.Errorf("blank message = %d", status)
+	}
+}
+
+func TestStreamSendsNewEvents(t *testing.T) {
+	e := newAgentAPI(t, nil)
+	a := e.liveSession(t)
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, e.url+"/api/v1/agent-sessions/"+a.ID+"/stream?after=0", nil)
+	req.Header.Set("Authorization", "Bearer "+agentToken)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if ct := resp.Header.Get("Content-Type"); resp.StatusCode != http.StatusOK || ct != "text/event-stream" {
+		t.Fatalf("status = %d, content type %q", resp.StatusCode, ct)
+	}
+	frames := make(chan [2]string, 16)
+	go func() {
+		sc := bufio.NewScanner(resp.Body)
+		sc.Buffer(nil, 1<<20)
+		var event string
+		for sc.Scan() {
+			line := sc.Text()
+			switch {
+			case strings.HasPrefix(line, "event: "):
+				event = strings.TrimPrefix(line, "event: ")
+			case strings.HasPrefix(line, "data: "):
+				frames <- [2]string{event, strings.TrimPrefix(line, "data: ")}
+			}
+		}
+		close(frames)
+	}()
+	// The catch-up frame carries the session even with no events yet.
+	if f := <-frames; f[0] != "session" {
+		t.Fatalf("first frame = %v", f)
+	}
+	status, _ := e.do(t, http.MethodPost, "/api/v1/agent-sessions/"+a.ID+"/events", agentToken, map[string]any{
+		"events": []map[string]any{{"seq": 1, "source": "claude", "type": "assistant", "payload": map[string]any{"type": "assistant"}}}})
+	if status != http.StatusOK {
+		t.Fatalf("post events = %d", status)
+	}
+	timeout := time.After(5 * time.Second)
+	for {
+		select {
+		case f, ok := <-frames:
+			if !ok {
+				t.Fatal("stream ended")
+			}
+			if f[0] != "events" {
+				continue
+			}
+			var evs []model.AgentEvent
+			if err := json.Unmarshal([]byte(f[1]), &evs); err != nil {
+				t.Fatal(err)
+			}
+			if len(evs) == 1 && evs[0].Seq == 1 {
+				return
+			}
+		case <-timeout:
+			t.Fatal("no events frame with seq 1")
+		}
+	}
+}
+
+func TestDeleteTaskStopsHost(t *testing.T) {
+	q := agent.NewQueue()
+	e := newAgentAPIQueue(t, nil, q)
+	a := e.liveSession(t)
+	if status, _ := e.do(t, http.MethodDelete, "/api/v1/tasks/MOD-1", agentToken, nil); status != http.StatusNoContent {
+		t.Fatalf("delete = %d", status)
+	}
+	cmds := q.Poll(t.Context(), a.ID, time.Second)
+	if len(cmds) != 1 || cmds[0].Kind != "stop" {
+		t.Errorf("commands = %+v, want one stop", cmds)
+	}
+}
+
+func TestStreamEndsWithBaseContext(t *testing.T) {
+	e := newAgentAPI(t, nil)
+	a := e.liveSession(t)
+	base, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	// The real server sets BaseContext to the signal context.
+	ts := httptest.NewUnstartedServer(e.handler)
+	ts.Config.BaseContext = func(net.Listener) context.Context { return base }
+	ts.Start()
+	defer ts.Close()
+	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/api/v1/agent-sessions/"+a.ID+"/stream", nil)
+	req.Header.Set("Authorization", "Bearer "+agentToken)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	done := make(chan struct{})
+	go func() { _, _ = io.Copy(io.Discard, resp.Body); close(done) }()
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("the stream outlived the base context")
+	}
+}
+
+func TestFinishEndpoints(t *testing.T) {
+	e := newAgentAPI(t, nil)
+	a := e.liveSession(t)
+
+	if status, _ := e.do(t, http.MethodGet, "/api/v1/tasks/MOD-1/finish-candidates", "", nil); status != http.StatusUnauthorized {
+		t.Errorf("candidates without token = %d", status)
+	}
+	status, out := e.do(t, http.MethodGet, "/api/v1/tasks/MOD-1/finish-candidates", agentToken, nil)
+	if c, ok := out["candidates"].([]any); status != http.StatusOK || !ok || len(c) != 0 {
+		t.Errorf("candidates = %d %v", status, out)
+	}
+
+	status, _ = e.do(t, http.MethodPost, "/api/v1/tasks/MOD-1/finish", agentToken, map[string]any{"merge": []string{"https://github.com/o/r/pull/9"}})
+	if status != http.StatusUnprocessableEntity {
+		t.Errorf("finish with an unlisted PR = %d", status)
+	}
+	if got, _ := e.st.GetAgentSession(t.Context(), a.ID); got.State == model.AgentFinished {
+		t.Error("a rejected finish finished the session")
+	}
+
+	status, _ = e.do(t, http.MethodPost, "/api/v1/tasks/MOD-1/finish", agentToken, map[string]any{"merge": []string{}, "status": "Nope"})
+	if status != http.StatusUnprocessableEntity {
+		t.Errorf("finish with an unknown status = %d", status)
+	}
+	if got, _ := e.st.GetAgentSession(t.Context(), a.ID); got.State == model.AgentFinished {
+		t.Error("a rejected status finished the session")
+	}
+
+	status, out = e.do(t, http.MethodPost, "/api/v1/tasks/MOD-1/finish", agentToken, map[string]any{"merge": []string{}})
+	if status != http.StatusOK {
+		t.Fatalf("finish = %d %v", status, out)
+	}
+	if _, ok := out["merged"].([]any); !ok {
+		t.Errorf("merged = %v", out["merged"])
+	}
+	if _, ok := out["kept_worktrees"].([]any); !ok {
+		t.Errorf("kept_worktrees = %v", out["kept_worktrees"])
+	}
+	if task, _ := out["task"].(map[string]any); task == nil || task["status_category"] != "done" {
+		t.Errorf("task = %v", out["task"])
+	}
+	if got, _ := e.st.GetAgentSession(t.Context(), a.ID); got.State != model.AgentFinished {
+		t.Errorf("state = %s", got.State)
+	}
+
+	status, out = e.do(t, http.MethodGet, "/api/v1/agent-sessions/"+a.ID+"/changes", agentToken, nil)
+	if c, ok := out["changes"].([]any); status != http.StatusOK || !ok || len(c) != 0 {
+		t.Errorf("changes = %d %v", status, out)
+	}
+	status, out = e.do(t, http.MethodGet, "/api/v1/agent-sessions/"+a.ID, agentToken, nil)
+	if _, ok := out["preview_url"]; status != http.StatusOK || !ok {
+		t.Errorf("session = %d %v", status, out)
+	}
+}

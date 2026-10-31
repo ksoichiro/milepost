@@ -1,0 +1,118 @@
+.timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 60vh;
+  overflow-y: auto;
+  min-width: 0;
+}
+
+.owner {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--bg-raised);
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.text {
+  min-width: 0;
+}
+
+.tool,
+.card {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 12px;
+  min-width: 0;
+}
+
+.tool[data-error] {
+  border-color: var(--danger);
+}
+
+.toolHead {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  width: 100%;
+  padding: 4px 8px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.toolName {
+  font-weight: 600;
+}
+
+.toolSummary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg-muted);
+}
+
+.toolRunning,
+.cardState {
+  color: var(--fg-muted);
+}
+
+.toolBody {
+  padding: 0 8px 8px;
+}
+
+.pre {
+  margin: 4px 0 0;
+  padding: 6px;
+  max-height: 240px;
+  overflow: auto;
+  border-radius: 4px;
+  background: var(--bg-raised);
+  font-size: 11px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.children {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+  padding-left: 8px;
+  border-left: 2px solid var(--border);
+}
+
+.card {
+  display: flex;
+  gap: 8px;
+  padding: 4px 8px;
+}
+
+.turn {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+  color: var(--fg-muted);
+  font-size: 11px;
+}
+
+.turnError {
+  overflow-wrap: anywhere;
+}
+
+.system {
+  align-self: center;
+  color: var(--fg-muted);
+  font-size: 11px;
+}

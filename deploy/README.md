@@ -185,6 +185,45 @@ Restart the server with `make restart` after changing the file. If Paseo
 cannot be found, the server logs `paseo is unavailable` at startup and the
 web UI shows the reason.
 
+## Agent sessions
+
+Agent sessions (see the README) run `claude` on the Mac, so they need the
+token from the section above. Without it the Start agent button stays hidden.
+Three things must be in place on the Mac that runs the server:
+
+- `claude` signed in, found as described in
+  [Refine and `claude`](#refine-and-claude).
+- `gh` signed in for the user that runs the server (`gh auth status`). It is
+  needed only for Merge and finish. The server looks for it on `PATH`, then at
+  `/opt/homebrew/bin/gh`. To use another binary set `gh_path` under
+  `[github]` (or `FUDA_GH_PATH`).
+- The worktree root readable in the Claude Code sandbox. Agents work in
+  `~/.fuda/worktrees/<prefix>/<name>`, outside the repository. If your Claude
+  Code settings restrict reads (a sandbox read allowlist), add
+  `~/.fuda/worktrees`, or the directory you set as `worktree_dir`.
+
+The server starts each session as a separate `fuda agent host` process in its
+own process group, so sessions survive `make restart`. The host and `gh` run
+with the environment of your login shell (`$SHELL -l`), because launchd's
+`PATH` lacks `go`, `pnpm`, `mise` and the `gh` keychain token. Keep the tools
+agents need available in that shell's startup files. The host removes
+`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and `ANTHROPIC_BASE_URL` from that
+environment, so agents always use the claude.ai sign-in and never bill the API
+beyond the subscription.
+
+```toml
+[agent]
+idle_timeout = "12h"
+worktree_dir = "~/.fuda/worktrees"
+
+[github]
+gh_path = "/opt/homebrew/bin/gh"
+```
+
+If `claude` or `git` cannot be found, the server logs `agent sessions are
+unavailable` at startup and the web UI shows the reason. A missing `gh` only
+disables merging.
+
 ## Data, backup and restore
 
 Data lives in `$XDG_DATA_HOME/fuda`, or `~/.local/share/fuda` when that is

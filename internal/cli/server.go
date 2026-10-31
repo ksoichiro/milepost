@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -97,6 +98,16 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	}
 
 	runner, paseoReason := newPaseoRunner(cfg.Paseo)
+	agentMgr, agentReason, err := newAgentManager(st, cfg)
+	if err != nil {
+		return err
+	}
+	// Hosts that vanished while the server was down are marked once now, then
+	// every 30 seconds.
+	if err := agentMgr.Sweep(sigCtx); err != nil {
+		slog.Error("sweep agent sessions", "err", err)
+	}
+	go agentMgr.RunSweeper(sigCtx, 30*time.Second)
 	opts := server.Options{
 		Version:        Version,
 		Token:          cfg.Token,
@@ -105,6 +116,9 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 		Refine:         manager,
 		Paseo:          runner,
 		PaseoReason:    paseoReason,
+		Agent:          agentMgr,
+		AgentReason:    agentReason,
+		AgentStub:      cfg.Agent.Stub,
 		BasePath:       cfg.BasePath,
 		InstanceLabel:  cfg.InstanceLabel,
 	}
@@ -112,7 +126,10 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 		opts.Static = f
 	}
 	handler := server.New(st, opts)
-	srv := &http.Server{Addr: cfg.Listen, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
+	// BaseContext ends open streams (SSE) when a signal arrives, so Shutdown
+	// does not wait for them until its deadline.
+	srv := &http.Server{Addr: cfg.Listen, Handler: handler, ReadHeaderTimeout: 10 * time.Second,
+		BaseContext: func(net.Listener) context.Context { return sigCtx }}
 
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.ListenAndServe() }()

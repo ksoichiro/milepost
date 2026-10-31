@@ -1,0 +1,455 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"reflect"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/go-chi/chi/v5"
+
+	"github.com/ksoichiro/fuda/internal/agent"
+	"github.com/ksoichiro/fuda/internal/agent/stream"
+	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/fuda/internal/store"
+)
+
+type agentStatus struct {
+	Available bool   `json:"available"`
+	Reason    string `json:"reason" doc:"Why agent sessions cannot be started; empty when available"`
+	// Finishing runs gh and git but not claude, so it only needs the token.
+	FinishAvailable bool `json:"finish_available" doc:"Whether Merge and finish can run; it needs the server token but not claude"`
+}
+
+type agentStatusOutput struct{ Body *agentStatus }
+
+type agentStartRequest struct {
+	Prompt         string `json:"prompt" doc:"First message to the agent; must not be blank"`
+	Model          string `json:"model,omitempty" doc:"Claude model; empty means the Claude Code default"`
+	Effort         string `json:"effort,omitempty" doc:"Effort level; empty means the model's default"`
+	PermissionMode string `json:"permission_mode,omitempty" doc:"auto, acceptEdits, manual or plan; empty means the Claude Code default"`
+}
+
+type agentStartInput struct {
+	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
+	Body  agentStartRequest
+}
+
+type agentSessionOutput struct{ Body *model.AgentSession }
+
+type agentMessageInput struct {
+	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	SID   string `path:"sid" doc:"Agent session ID"`
+	Body  struct {
+		Text string `json:"text" minLength:"1" doc:"The message to the agent"`
+	}
+}
+
+type agentAnswerInput struct {
+	SID  string `path:"sid" doc:"Agent session ID"`
+	Body struct {
+		RequestID    string          `json:"request_id" minLength:"1" doc:"request_id of the permission or question event"`
+		Behavior     string          `json:"behavior" enum:"allow,deny"`
+		UpdatedInput json.RawMessage `json:"updated_input,omitempty" doc:"For allow: the tool input to use, with the answers of a question"`
+		Message      string          `json:"message,omitempty" doc:"For deny: why"`
+	}
+}
+
+type agentListEventsInput struct {
+	SID   string `path:"sid" doc:"Agent session ID"`
+	After int64  `query:"after" minimum:"0" doc:"Only events with a greater seq"`
+	Limit int    `query:"limit" minimum:"0" maximum:"5000" doc:"At most this many events (default 500)"`
+}
+
+type agentListEventsOutput struct {
+	Body struct {
+		Events []model.AgentEvent `json:"events"`
+	}
+}
+
+type finishCandidatesInput struct {
+	ID string `path:"id" doc:"Task display ID (case-insensitive)"`
+}
+
+type finishCandidatesOutput struct {
+	Body struct {
+		Candidates []agent.PRStatus `json:"candidates"`
+	}
+}
+
+type finishInput struct {
+	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
+	Body  struct {
+		Merge  []string `json:"merge" nullable:"false" doc:"URLs of the pull requests to merge; each must be one of the finish candidates. Empty finishes without merging"`
+		Status string   `json:"status,omitempty" doc:"Name of a status of the task's project to move the task to. Defaults to the project's first done status. The task's current status leaves it as is"`
+	}
+}
+
+type finishOutput struct{ Body *agent.FinishResult }
+
+// finishFailure is the error body of a finish that failed after merging some
+// pull requests, so the UI can say which are merged already.
+type finishFailure struct {
+	huma.ErrorModel
+	Merged []string `json:"merged" doc:"Pull requests merged before the failure"`
+}
+
+type agentChangesOutput struct {
+	Body struct {
+		Changes []agent.Change `json:"changes"`
+	}
+}
+
+const defaultEventsLimit = 500
+
+// agentNotReachable is what the owner sees when no host took a command.
+const agentNotReachable = "The agent is not reachable"
+
+// mapAgentErr is mapErr that also maps a host that did not take a command.
+func mapAgentErr(err error) error {
+	if errors.Is(err, agent.ErrNotReachable) {
+		return huma.Error503ServiceUnavailable(agentNotReachable)
+	}
+	return mapErr(err)
+}
+
+// agentUnavailable returns the reason agent sessions cannot be started, or "".
+// The token check comes first: these endpoints run commands on the machine.
+func (s *server) agentUnavailable() string {
+	switch {
+	case !s.agentStub && !s.hasToken:
+		return agentTokenReason
+	case s.agent == nil:
+		return agentUnconfigured
+	}
+	return s.agentReason
+}
+
+func (s *server) registerAgent(api huma.API) {
+	tags := []string{"agent-sessions"}
+	schemas := api.OpenAPI().Components.Schemas
+	errSchema := schemas.Schema(reflect.TypeFor[huma.ErrorModel](), true, "")
+	failureSchema := schemas.Schema(reflect.TypeFor[finishFailure](), true, "")
+	const problemJSON = "application/problem+json"
+
+	huma.Register(api, huma.Operation{OperationID: "get-agent-status", Method: http.MethodGet,
+		Path: "/api/v1/agent-sessions/status", Summary: "Report whether agent sessions can be started", Tags: tags},
+		func(_ context.Context, _ *struct{}) (*agentStatusOutput, error) {
+			reason := s.agentUnavailable()
+			_, gateErr := s.agentGate()
+			return &agentStatusOutput{Body: &agentStatus{Available: reason == "", Reason: reason, FinishAvailable: gateErr == nil}}, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "start-agent-session", Method: http.MethodPost,
+		Path: "/api/v1/tasks/{id}/agent-sessions", Summary: "Start an agent session on a task", Tags: tags,
+		Description: "Creates a worktree, starts the session's host and waits for claude to come up. " +
+			"Answers 502 with the reason when it does not.",
+		Errors: []int{http.StatusBadGateway}},
+		func(ctx context.Context, in *agentStartInput) (*agentSessionOutput, error) {
+			m, err := s.agentGate()
+			if err != nil {
+				return nil, err
+			}
+			if s.agentReason != "" {
+				return nil, huma.Error503ServiceUnavailable(s.agentReason)
+			}
+			id, err := parseID(in.ID)
+			if err != nil {
+				return nil, err
+			}
+			a, err := m.Start(ctx, actorFrom(in.Actor), id, agent.StartInput{
+				Prompt: in.Body.Prompt, Model: in.Body.Model, Effort: in.Body.Effort, PermissionMode: in.Body.PermissionMode})
+			if errors.Is(err, agent.ErrStartFailed) {
+				return nil, huma.Error502BadGateway(strings.TrimPrefix(err.Error(), agent.ErrStartFailed.Error()+": "))
+			}
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &agentSessionOutput{Body: a}, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "get-agent-session", Method: http.MethodGet,
+		Path: agentSessionsBasePath, Summary: "Get an agent session", Tags: tags},
+		func(ctx context.Context, in *agentSessionInput) (*agentSessionOutput, error) {
+			if s.agent == nil {
+				return nil, huma.Error503ServiceUnavailable(agentUnconfigured)
+			}
+			a, err := s.agent.Session(ctx, in.SID)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &agentSessionOutput{Body: a}, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "send-agent-message", Method: http.MethodPost,
+		Path: agentSessionsBasePath + "/messages", Summary: "Send a message to the agent", Tags: tags,
+		Description: "Starts a host that resumes the conversation when the session has none. " +
+			"Answers 503 when the agent does not take the message in time.",
+		DefaultStatus: http.StatusNoContent, Errors: []int{http.StatusServiceUnavailable}},
+		func(ctx context.Context, in *agentMessageInput) (*noContent, error) {
+			m, err := s.agentGate()
+			if err != nil {
+				return nil, err
+			}
+			if err := m.Send(ctx, in.SID, in.Body.Text); err != nil {
+				return nil, mapAgentErr(err)
+			}
+			return &noContent{}, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "answer-agent-request", Method: http.MethodPost,
+		Path: agentSessionsBasePath + "/answers", Summary: "Answer a permission or question request", Tags: tags,
+		Description:   "Answers 409 when the request was answered already.",
+		DefaultStatus: http.StatusNoContent, Errors: []int{http.StatusConflict, http.StatusServiceUnavailable}},
+		func(ctx context.Context, in *agentAnswerInput) (*noContent, error) {
+			m, err := s.agentGate()
+			if err != nil {
+				return nil, err
+			}
+			err = m.Answer(ctx, in.SID, in.Body.RequestID, stream.Answer{
+				Behavior: in.Body.Behavior, UpdatedInput: in.Body.UpdatedInput, Message: in.Body.Message})
+			if err != nil {
+				return nil, mapAgentErr(err)
+			}
+			return &noContent{}, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "interrupt-agent-session", Method: http.MethodPost,
+		Path: agentSessionsBasePath + "/interrupt", Summary: "Interrupt the agent's current turn", Tags: tags,
+		DefaultStatus: http.StatusNoContent, Errors: []int{http.StatusServiceUnavailable}},
+		func(ctx context.Context, in *agentSessionInput) (*noContent, error) {
+			m, err := s.agentGate()
+			if err != nil {
+				return nil, err
+			}
+			if err := m.Interrupt(ctx, in.SID); err != nil {
+				return nil, mapAgentErr(err)
+			}
+			return &noContent{}, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "list-finish-candidates", Method: http.MethodGet,
+		Path: "/api/v1/tasks/{id}/finish-candidates", Summary: "List the open pull requests of a task's agent sessions", Tags: tags,
+		Description: "Each has its check state from GitHub; one that cannot be merged says why."},
+		func(ctx context.Context, in *finishCandidatesInput) (*finishCandidatesOutput, error) {
+			m, err := s.agentGate()
+			if err != nil {
+				return nil, err
+			}
+			id, err := parseID(in.ID)
+			if err != nil {
+				return nil, err
+			}
+			c, err := m.FinishCandidates(ctx, id)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			out := &finishCandidatesOutput{}
+			out.Body.Candidates = c
+			return out, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "finish-task-agent-sessions", Method: http.MethodPost,
+		Path: "/api/v1/tasks/{id}/finish", Summary: "Merge pull requests and finish a task's agent sessions", Tags: tags,
+		Description: "Merges the selected pull requests, moves the task to done, stops the hosts, removes the worktrees " +
+			"and finishes the sessions. Answers 502 with the reason, changing nothing else, when a merge fails.",
+		// Declared by hand so the 500 and 502 schemas show merged.
+		Responses: map[string]*huma.Response{
+			"500": {Description: "Pull requests were merged, but the task was not updated",
+				Content: map[string]*huma.MediaType{problemJSON: {Schema: failureSchema}}},
+			"502": {Description: "A merge failed",
+				Content: map[string]*huma.MediaType{problemJSON: {Schema: failureSchema}}},
+			"default": {Description: "Error",
+				Content: map[string]*huma.MediaType{problemJSON: {Schema: errSchema}}},
+		}},
+		func(ctx context.Context, in *finishInput) (*finishOutput, error) {
+			m, err := s.agentGate()
+			if err != nil {
+				return nil, err
+			}
+			id, err := parseID(in.ID)
+			if err != nil {
+				return nil, err
+			}
+			res, err := m.Finish(ctx, actorFrom(in.Actor), id, in.Body.Merge, in.Body.Status)
+			var fe *agent.FinishError
+			if errors.As(err, &fe) {
+				status := http.StatusInternalServerError
+				if errors.Is(err, agent.ErrMergeFailed) {
+					status = http.StatusBadGateway
+				}
+				return nil, &finishFailure{
+					ErrorModel: huma.ErrorModel{Status: status, Title: http.StatusText(status), Detail: err.Error()},
+					Merged:     fe.Merged,
+				}
+			}
+			if errors.Is(err, agent.ErrMergeFailed) {
+				return nil, huma.Error502BadGateway(err.Error())
+			}
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &finishOutput{Body: res}, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "list-agent-changes", Method: http.MethodGet,
+		Path: agentSessionsBasePath + "/changes", Summary: "List the files a session changed", Tags: tags,
+		Description: "Files that differ from the session's base commit, committed or not, plus untracked files."},
+		func(ctx context.Context, in *agentSessionInput) (*agentChangesOutput, error) {
+			m, err := s.agentGate()
+			if err != nil {
+				return nil, err
+			}
+			c, err := m.Changes(ctx, in.SID)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			out := &agentChangesOutput{}
+			out.Body.Changes = c
+			return out, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "list-agent-events", Method: http.MethodGet,
+		Path: agentSessionsBasePath + "/events", Summary: "List a session's events", Tags: tags},
+		func(ctx context.Context, in *agentListEventsInput) (*agentListEventsOutput, error) {
+			if s.agent == nil {
+				return nil, huma.Error503ServiceUnavailable(agentUnconfigured)
+			}
+			limit := in.Limit
+			if limit <= 0 {
+				limit = defaultEventsLimit
+			}
+			evs, err := s.agent.Events(ctx, in.SID, in.After, limit)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			out := &agentListEventsOutput{}
+			out.Body.Events = evs
+			return out, nil
+		})
+}
+
+// ssePing keeps proxies from closing a quiet stream.
+const ssePing = 20 * time.Second
+
+// registerAgentStream serves GET /api/v1/agent-sessions/{sid}/stream as
+// Server-Sent Events. It is on the router, not in Huma, since Huma cannot
+// stream, so it is not in the OpenAPI document.
+func (s *server) registerAgentStream(r chi.Router) {
+	r.Get(agentSessionsBasePath+"/stream", s.streamAgent)
+}
+
+func (s *server) streamAgent(w http.ResponseWriter, r *http.Request) {
+	if s.agent == nil {
+		writeProblem(w, http.StatusServiceUnavailable, "Service Unavailable", agentUnconfigured)
+		return
+	}
+	sid := chi.URLParam(r, "sid")
+	var after int64
+	if v := r.URL.Query().Get("after"); v != "" {
+		n, err := strconv.ParseInt(v, 10, 64)
+		if err != nil || n < 0 {
+			writeProblem(w, http.StatusUnprocessableEntity, "Unprocessable Entity", "after must be a non-negative integer")
+			return
+		}
+		after = n
+	}
+	if _, err := s.agent.Session(r.Context(), sid); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeProblem(w, http.StatusNotFound, "Not Found", err.Error())
+			return
+		}
+		writeProblem(w, http.StatusInternalServerError, "Internal Server Error", "internal server error")
+		return
+	}
+	// Subscribe before the first read so no event falls between the two.
+	wake, unsub := s.agent.Subscribe(sid)
+	defer unsub()
+
+	h := w.Header()
+	h.Set("Content-Type", "text/event-stream")
+	h.Set("Cache-Control", "no-cache")
+	// nginx-style proxies buffer unless told otherwise.
+	h.Set("X-Accel-Buffering", "no")
+	rc := http.NewResponseController(w)
+	frame := func(event string, v any) error {
+		b, err := json.Marshal(v)
+		if err != nil {
+			return err
+		}
+		if _, err := w.Write([]byte("event: " + event + "\ndata: " + string(b) + "\n\n")); err != nil {
+			return err
+		}
+		return rc.Flush()
+	}
+	// push sends the events after the cursor, then the session.
+	push := func() error {
+		for {
+			evs, err := s.agent.Events(r.Context(), sid, after, defaultEventsLimit)
+			if err != nil {
+				return err
+			}
+			if len(evs) == 0 {
+				break
+			}
+			after = evs[len(evs)-1].Seq
+			if err := frame("events", evs); err != nil {
+				return err
+			}
+			if len(evs) < defaultEventsLimit {
+				break
+			}
+		}
+		a, err := s.agent.Session(r.Context(), sid)
+		if err != nil {
+			return err
+		}
+		return frame("session", a)
+	}
+	w.WriteHeader(http.StatusOK)
+	if err := rc.Flush(); err != nil || push() != nil {
+		return
+	}
+	tick := time.NewTicker(ssePing)
+	defer tick.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-wake:
+			if push() != nil {
+				return
+			}
+		case <-tick.C:
+			if _, err := w.Write([]byte(": ping\n\n")); err != nil || rc.Flush() != nil {
+				return
+			}
+		}
+	}
+}
+
+// stopAgentHosts tells the live hosts of the task's sessions to end, before
+// the rows they poll for are deleted. Failures are not the delete's concern:
+// a host whose session vanished ends on the 404 anyway.
+func (s *server) stopAgentHosts(ctx context.Context, id model.DisplayID) {
+	if s.agent == nil {
+		return
+	}
+	d, err := s.st.GetTask(ctx, id)
+	if err != nil {
+		return
+	}
+	for _, a := range d.AgentSessions {
+		switch a.State {
+		case model.AgentStarting, model.AgentRunning, model.AgentRequiresAction, model.AgentIdle:
+			s.agent.Stop(a.ID)
+		}
+	}
+}

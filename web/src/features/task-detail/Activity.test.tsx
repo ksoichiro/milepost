@@ -14,6 +14,7 @@ const detail: components["schemas"]["TaskDetail"] = {
   activity: [],
   refinements: [],
   pull_requests: [],
+  agent_sessions: [],
 };
 
 test("interleavesCommentsAndChangesByTime", () => {

@@ -6,7 +6,8 @@ person triages tasks and AI agents do most of the writing. It is meant to run
 on an always-on Mac behind Tailscale.
 
 Status: slices 1 to 3 are done (API, CLI, MCP, the web UI, drag and drop,
-Markdown export), plus Refine, per-worktree previews and "Start in Paseo".
+Markdown export), plus Refine, per-worktree previews, "Start in Paseo" and
+agent sessions.
 The remaining roadmap items are tracked as backlog tasks in fuda itself.
 
 ## Quickstart
@@ -59,6 +60,36 @@ with the environment variables:
 | `language` | `FUDA_REFINE_LANGUAGE` | `Japanese` |
 | `model` | `FUDA_REFINE_MODEL` | none (Claude Code default). An alias such as `sonnet` or a model ID. The value set in Preferences wins. |
 
+## Agent sessions
+
+fuda can run Claude Code agents itself. "Start agent" in the task detail (or
+`Shift+A`) opens a dialog with the prompt, model and permission mode, then the
+server creates a git worktree of the project's repository and starts `claude`
+there. The server needs a token for this (see
+[deploy/README.md](deploy/README.md)). The Agent tab (`a` switches to it)
+shows the conversation. You can send messages while the agent works, interrupt
+it, and answer its approval requests and questions from the tab. The list and
+the detail show a badge: Working, Needs you, Your turn or Failed. A session
+survives a server restart and resumes on your next message. The tab also
+offers a link to the worktree's preview, the worktree path and the list of
+changed files.
+
+When the agent has opened a pull request, "Merge and finish" lists the open
+PRs of the task with their checks, runs `gh pr merge --merge`, moves the task
+to its first done status, removes the worktrees and comments the PR URLs.
+"Start in Paseo" stays available next to it.
+
+Requirements are `claude` (found like the Refine one), `git` and, for merging,
+a signed-in `gh`. Configure it in the `[agent]` and `[github]` sections of
+`~/.config/fuda/config.toml`, or with the environment variables:
+
+| Key | Environment | Default |
+| --- | --- | --- |
+| `[agent] idle_timeout` | `FUDA_AGENT_IDLE_TIMEOUT` | `12h`. A session waiting for you this long stops its `claude` and resumes on your next message. |
+| `[agent] worktree_dir` | `FUDA_AGENT_WORKTREE_DIR` | `~/.fuda/worktrees` |
+| `[agent] stub` | `FUDA_AGENT_STUB` | off. Runs a scripted stand-in for `claude` (previews and end-to-end tests use it). |
+| `[github] gh_path` | `FUDA_GH_PATH` | `gh` from `PATH`, then `/opt/homebrew/bin/gh` |
+
 ## Export
 
 ```sh
@@ -90,6 +121,8 @@ the browser or "Add to Home Screen" on a phone.
 | `/` | Focus the filter |
 | `y` / `Shift+Y` | Copy the task ID / launch text |
 | `Shift+S` | Start the task in Paseo |
+| `Shift+A` | Start an agent on the task |
+| `a` | Switch between the Detail and Agent tabs of the open task |
 | Drag a row | Reorder, or drop into another group to change its priority, status, or milestone |
 
 ## Previews
@@ -127,6 +160,8 @@ are working on fuda itself.
 - [Preview plan](docs/superpowers/plans/2026-10-25-fuda-preview.md)
 - [Paseo launch design](docs/superpowers/specs/2026-10-25-fuda-paseo-launch-design.md)
 - [Paseo launch plan](docs/superpowers/plans/2026-10-25-fuda-paseo-launch.md)
+- [Agent sessions design](docs/superpowers/specs/2026-10-31-fuda-agent-sessions-design.md)
+- [Agent sessions plan](docs/superpowers/plans/2026-10-31-fuda-agent-sessions.md)
 
 ## License
 

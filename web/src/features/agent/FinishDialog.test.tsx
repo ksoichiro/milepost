@@ -1,0 +1,154 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw";
+import { expect, test, vi } from "vitest";
+import type { components } from "../../api/schema";
+import { renderWithProviders } from "../../test/render";
+import { server } from "../../test/server";
+import { FinishDialog } from "./FinishDialog";
+
+type Schemas = components["schemas"];
+
+function pr(n: number, over: Partial<Schemas["PRStatus"]> = {}): Schemas["PRStatus"] {
+  return {
+    url: `https://github.com/o/r/pull/${n}`,
+    number: n,
+    title: `Change ${n}`,
+    state: "OPEN",
+    mergeable: true,
+    reason: "",
+    ...over,
+  };
+}
+
+function candidates(list: Schemas["PRStatus"][]) {
+  server.use(
+    http.get("*/api/v1/tasks/MOD-1/finish-candidates", () =>
+      HttpResponse.json({ candidates: list }),
+    ),
+  );
+}
+
+function finishWith(result: { merged: string[]; kept_worktrees: string[] | null }) {
+  const bodies: unknown[] = [];
+  server.use(
+    http.post("*/api/v1/tasks/MOD-1/finish", async ({ request }) => {
+      bodies.push(await request.json());
+      return HttpResponse.json({ task: {}, ...result });
+    }),
+  );
+  return bodies;
+}
+
+function renderDialog() {
+  renderWithProviders(<FinishDialog taskId="MOD-1" onClose={vi.fn()} />);
+}
+
+test("finishPreselectsSinglePR", async () => {
+  const user = userEvent.setup();
+  candidates([pr(1)]);
+  const bodies = finishWith({ merged: ["https://github.com/o/r/pull/1"], kept_worktrees: null });
+  renderDialog();
+  const box = await screen.findByRole("checkbox", { name: /#1/ });
+  expect(box).toBeChecked();
+  await user.click(screen.getByRole("button", { name: "Merge and finish" }));
+  await waitFor(() =>
+    expect(bodies).toEqual([{ merge: ["https://github.com/o/r/pull/1"], status: "Done" }]),
+  );
+});
+
+test("finishSelectsAllMergeableAndDisablesFailingChecks", async () => {
+  candidates([pr(1), pr(2), pr(3, { mergeable: false, reason: "Checks failed" })]);
+  renderDialog();
+  expect(await screen.findByRole("checkbox", { name: /#1/ })).toBeChecked();
+  expect(screen.getByRole("checkbox", { name: /#2/ })).toBeChecked();
+  const failing = screen.getByRole("checkbox", { name: /#3/ });
+  expect(failing).toBeDisabled();
+  expect(failing).not.toBeChecked();
+  expect(screen.getByText("Checks failed")).toBeInTheDocument();
+});
+
+test("finishWithoutMergingWhenNone", async () => {
+  const user = userEvent.setup();
+  candidates([]);
+  const bodies = finishWith({ merged: [], kept_worktrees: null });
+  renderDialog();
+  expect(await screen.findByText(/No open pull request/)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Merge and finish" })).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Finish without merging" }));
+  await waitFor(() => expect(bodies).toEqual([{ merge: [], status: "Done" }]));
+});
+
+test("finishShowsKeptWorktree", async () => {
+  const user = userEvent.setup();
+  candidates([]);
+  finishWith({ merged: [], kept_worktrees: ["/w/one"] });
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  renderDialog();
+  await user.click(await screen.findByRole("button", { name: "Finish without merging" }));
+  expect(await screen.findByText("/w/one")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Copy /w/one" }));
+  expect(writeText).toHaveBeenCalledWith("/w/one");
+});
+
+test("finishFailureListsMergedPullRequests", async () => {
+  const user = userEvent.setup();
+  candidates([pr(1)]);
+  server.use(
+    http.post("*/api/v1/tasks/MOD-1/finish", () =>
+      HttpResponse.json(
+        {
+          title: "Bad Gateway",
+          status: 502,
+          detail: "merge #2 failed",
+          merged: ["https://github.com/o/r/pull/1"],
+        },
+        { status: 502, headers: { "Content-Type": "application/problem+json" } },
+      ),
+    ),
+  );
+  renderDialog();
+  await user.click(await screen.findByRole("button", { name: "Merge and finish" }));
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("merge #2 failed");
+  expect(alert).toHaveTextContent("https://github.com/o/r/pull/1");
+});
+
+test("finishStillOffersActionsWhenAPRCouldNotBeChecked", async () => {
+  const user = userEvent.setup();
+  candidates([
+    pr(1, { title: "", state: "", mergeable: false, reason: "Could not check: gh: HTTP 502" }),
+  ]);
+  const bodies = finishWith({ merged: [], kept_worktrees: null });
+  renderDialog();
+  expect(await screen.findByText("Could not check: gh: HTTP 502")).toBeInTheDocument();
+  expect(screen.getByRole("checkbox", { name: /#1/ })).toBeDisabled();
+  await user.click(screen.getByRole("button", { name: "Finish without merging" }));
+  await waitFor(() => expect(bodies).toEqual([{ merge: [], status: "Done" }]));
+});
+
+test("finishMoveToSelectDefaultsToFirstDoneStatus", async () => {
+  candidates([]);
+  finishWith({ merged: [], kept_worktrees: null });
+  renderDialog();
+  const select = await screen.findByRole("combobox", { name: "Move task to" });
+  await waitFor(() => expect(select).toHaveValue("Done"));
+  expect(
+    within(select)
+      .getAllByRole("option")
+      .map((o) => o.textContent),
+  ).toEqual(["Backlog", "Todo", "In Progress", "Done", "Canceled"]);
+});
+
+test("finishSendsTheChosenStatus", async () => {
+  const user = userEvent.setup();
+  candidates([]);
+  const bodies = finishWith({ merged: [], kept_worktrees: null });
+  renderDialog();
+  const select = await screen.findByRole("combobox", { name: "Move task to" });
+  await waitFor(() => expect(select).toHaveValue("Done"));
+  await user.selectOptions(select, "In Progress");
+  await user.click(screen.getByRole("button", { name: "Finish without merging" }));
+  await waitFor(() => expect(bodies).toEqual([{ merge: [], status: "In Progress" }]));
+});

@@ -247,6 +247,17 @@ test("questionMarkOpensTheShortcutOverlay", async () => {
   expect(selectedRow()).toEqual([]);
 });
 
+test("overlayListsAgentKeys", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD");
+  await waitForRows();
+
+  await user.keyboard("?");
+  const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
+  expect(within(dialog).getByText(/switch between the Detail and Agent tabs/)).toBeInTheDocument();
+  expect(within(dialog).getByText(/Start an agent session/)).toBeInTheDocument();
+});
+
 test("shiftSOpensDialogForSelectedRow", async () => {
   const user = userEvent.setup();
   (projects[0] as { repo_path: string | null }).repo_path = "/src/mod";

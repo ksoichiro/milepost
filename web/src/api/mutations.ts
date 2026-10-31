@@ -3,6 +3,7 @@ import { api, ApiError, expectData } from "./client";
 import { useReportedMutation, type WriteOptions } from "./mutations.tasks";
 import { queryKeys } from "./queries";
 import type { components } from "./schema";
+import type { AgentAnswerInput, AgentStartInput } from "./types";
 
 export * from "./mutations.tasks";
 
@@ -223,4 +224,92 @@ export function useUpdateSettings() {
       void qc.invalidateQueries({ queryKey: queryKeys.refineStatus });
     },
   });
+}
+
+// Agent sessions
+
+// Starting, messaging and finishing all change what the task rows and the
+// detail show (agent_state, status), so the task and the session are
+// refreshed together. The list key is the bare "tasks" prefix because the
+// session mutations know no project.
+function settleAgent(qc: QueryClient, taskId: string | undefined, sessionId: string | undefined) {
+  if (taskId !== undefined) void qc.invalidateQueries({ queryKey: queryKeys.task(taskId) });
+  else void qc.invalidateQueries({ queryKey: ["task"] });
+  if (sessionId !== undefined) {
+    void qc.invalidateQueries({ queryKey: queryKeys.agentSession(sessionId) });
+  }
+  void qc.invalidateQueries({ queryKey: ["tasks"] });
+}
+
+export function useStartAgent() {
+  return useReportedMutation(
+    async ({ taskId, input }: { taskId: string; input: AgentStartInput }) =>
+      expectData(
+        await api.POST("/api/v1/tasks/{id}/agent-sessions", {
+          params: { path: { id: taskId } },
+          body: input,
+        }),
+      ),
+    (qc, { taskId }) => settleAgent(qc, taskId, undefined),
+    // The dialog shows the failure and must not offer a second start.
+    () => true,
+  );
+}
+
+export function useSendAgentMessage(sessionId: string) {
+  return useReportedMutation(
+    async (text: string) => {
+      await api.POST("/api/v1/agent-sessions/{sid}/messages", {
+        params: { path: { sid: sessionId } },
+        body: { text },
+      });
+    },
+    (qc) => settleAgent(qc, undefined, sessionId),
+    // The message box shows the failure next to the text it keeps.
+    () => true,
+  );
+}
+
+export function useAnswerAgent(sessionId: string) {
+  return useReportedMutation(
+    async (answer: AgentAnswerInput) => {
+      await api.POST("/api/v1/agent-sessions/{sid}/answers", {
+        params: { path: { sid: sessionId } },
+        body: answer,
+      });
+    },
+    (qc) => settleAgent(qc, undefined, sessionId),
+    // Someone else answered first; the card says so and the stream collapses it.
+    (error) => error instanceof ApiError && error.status === 409,
+  );
+}
+
+export function useInterruptAgent(sessionId: string) {
+  return useReportedMutation(
+    async () => {
+      await api.POST("/api/v1/agent-sessions/{sid}/interrupt", {
+        params: { path: { sid: sessionId } },
+      });
+    },
+    (qc) => settleAgent(qc, undefined, sessionId),
+  );
+}
+
+export function useFinishTask(taskId: string) {
+  return useReportedMutation(
+    async (input: { merge: string[]; status?: string }) =>
+      expectData(
+        await api.POST("/api/v1/tasks/{id}/finish", {
+          params: { path: { id: taskId } },
+          body: input,
+        }),
+      ),
+    (qc) => {
+      settleAgent(qc, taskId, undefined);
+      void qc.invalidateQueries({ queryKey: queryKeys.finishCandidates(taskId) });
+      void qc.invalidateQueries({ queryKey: queryKeys.projects });
+    },
+    // The dialog shows the failure with the pull requests merged so far.
+    () => true,
+  );
 }
