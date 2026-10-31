@@ -32,6 +32,33 @@ test("phone: stacked rows, detail page, back, floating button", async ({ page },
   await expect(rows(page).filter({ hasText: created })).toHaveCount(1);
 });
 
+test("phone: a toast that stays leaves the floating button reachable", async ({ page }) => {
+  await openProject(page);
+  // A failed create raises an error toast, which stays until dismissed.
+  await page.route("**/api/v1/projects/*/tasks", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({ status: 500, contentType: "application/json", body: "{}" })
+      : route.fallback(),
+  );
+  const fab = page.getByRole("button", { name: "New task" });
+  await fab.click();
+  const title = page.getByRole("textbox", { name: "Title" });
+  await title.fill("Never created");
+  await title.press("Enter");
+  const toasts = page.getByRole("list", { name: "Notifications" });
+  await expect(toasts).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(title).toBeHidden();
+
+  const toastBox = await toasts.boundingBox();
+  const fabBox = await fab.boundingBox();
+  expect(toastBox).not.toBeNull();
+  expect(fabBox).not.toBeNull();
+  expect(toastBox!.y + toastBox!.height).toBeLessThanOrEqual(fabBox!.y);
+  // Throws when another element would receive the tap.
+  await fab.click({ trial: true, timeout: 2000 });
+});
+
 test("phone: the detail header stays below the top bar while scrolling", async ({ page }) => {
   await openProject(page);
   await rows(page).first().click();

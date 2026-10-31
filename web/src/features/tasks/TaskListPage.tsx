@@ -439,6 +439,8 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
             <button
               type="button"
               className={styles.fab}
+              // Toast.module.css moves toasts above it.
+              data-fab=""
               aria-label="New task"
               disabled={!online}
               title={online ? undefined : "offline"}
