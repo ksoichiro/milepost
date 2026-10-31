@@ -206,7 +206,10 @@ The server starts each session as a separate `fuda agent host` process in its
 own process group, so sessions survive `make restart`. The host and `gh` run
 with the environment of your login shell (`$SHELL -l`), because launchd's
 `PATH` lacks `go`, `pnpm`, `mise` and the `gh` keychain token. Keep the tools
-agents need available in that shell's startup files.
+agents need available in that shell's startup files. The host removes
+`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and `ANTHROPIC_BASE_URL` from that
+environment, so agents always use the claude.ai sign-in and never bill the API
+beyond the subscription.
 
 ```toml
 [agent]

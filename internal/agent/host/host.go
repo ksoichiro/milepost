@@ -228,6 +228,12 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 	tail := <-stderrTail
 	waitErr := cmd.Wait()
+	// Tools claude ran in the background (a dev server, a watcher) are still
+	// in its process group and would outlive it. A preview started by
+	// `make preview` runs in its own session and is spared, as intended.
+	if err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
+		h.logf("kill claude's process group: %v", err)
+	}
 	stopPoll()
 	<-pollDone
 	<-writeDone

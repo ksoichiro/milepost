@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -270,6 +271,16 @@ func (s *stub) turn(ctx context.Context, text string) (code int, done bool) {
 		case <-t.C:
 		}
 		return 0, true
+	case strings.Contains(text, "STUB-BG"):
+		// A tool that leaves a process behind in claude's process group, as a
+		// backgrounded dev server does. Its output goes to /dev/null so it does
+		// not hold the stub's stdout open.
+		bg := exec.Command("sleep", "60")
+		if err := bg.Start(); err != nil {
+			s.text("Background failed: " + err.Error())
+		} else {
+			s.text(fmt.Sprintf("Background pid %d", bg.Process.Pid))
+		}
 	case strings.Contains(text, "STUB-SLOW"):
 		id := s.toolUse("Bash", map[string]any{"command": "sleep 60"})
 		switch s.waitInterrupt(ctx) {

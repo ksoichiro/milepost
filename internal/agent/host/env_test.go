@@ -18,10 +18,13 @@ func TestAgentEnvSetsIDAndDrops(t *testing.T) {
 		"FUDA_TOKEN=secret",
 		"FUDA_AGENT_ID=old",
 		"CLAUDE_CONFIG_DIR=/keep",
+		"ANTHROPIC_API_KEY=sk-x",
+		"ANTHROPIC_AUTH_TOKEN=tok",
+		"ANTHROPIC_BASE_URL=https://proxy.example",
 	}
 	got := AgentEnv(base, "S1")
 	for _, gone := range []string{"PASEO_AGENT_ID", "PASEO_AGENT_CWD", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT",
-		"CLAUDE_CODE_SSE_PORT", "FUDA_TOKEN"} {
+		"CLAUDE_CODE_SSE_PORT", "FUDA_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"} {
 		for _, kv := range got {
 			if strings.HasPrefix(kv, gone+"=") {
 				t.Errorf("%s still set: %q", gone, kv)

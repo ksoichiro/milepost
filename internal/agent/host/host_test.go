@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -655,5 +656,31 @@ func TestHostSessionGoneWhileStdinBlocked(t *testing.T) {
 	f.setGone()
 	if err := r.wait(t, 5*time.Second); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestHostKillsLeftoverProcessGroup(t *testing.T) {
+	f, c := newFakeServer(t, newInfo("STUB-BG start a server"))
+	r := startHost(t, c, nil)
+	i, evs := f.waitEvent(func(e model.AgentEvent) bool {
+		return e.Source == "claude" && strings.Contains(string(e.Payload), "Background pid ")
+	})
+	var pid int
+	if _, err := fmt.Sscanf(string(evs[i].Payload)[strings.Index(string(evs[i].Payload), "Background pid "):], "Background pid %d", &pid); err != nil || pid <= 0 {
+		t.Fatalf("no pid in %s: %v", evs[i].Payload, err)
+	}
+	t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
+	f.waitEvent(isState("idle"))
+	f.push("stop", nil)
+	if err := r.wait(t, 15*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	// The orphan is reaped by launchd once killed, which may take a moment.
+	deadline := time.Now().Add(5 * time.Second)
+	for syscall.Kill(pid, 0) == nil {
+		if time.Now().After(deadline) {
+			t.Fatalf("background process %d outlived claude", pid)
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }
