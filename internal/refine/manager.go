@@ -307,6 +307,10 @@ func (m *Manager) Settings(ctx context.Context) (*model.Settings, error) {
 	if err != nil {
 		return nil, err
 	}
+	storedCheck, err := m.st.RefineCheckModel(ctx)
+	if err != nil {
+		return nil, err
+	}
 	watch, err := m.st.PRWatchMinutes(ctx)
 	if err != nil {
 		return nil, err
@@ -318,6 +322,7 @@ func (m *Manager) Settings(ctx context.Context) (*model.Settings, error) {
 	cfg := m.cfg.AgentDefaults
 	return &model.Settings{
 		RefineModel: nonEmpty(stored), RefineModelDefault: nonEmpty(m.cfg.Model), PRWatchMinutes: watch,
+		RefineCheckModel: nonEmpty(storedCheck), RefineCheckModelDefault: cmp.Or(m.cfg.CheckModel, model.DefaultCheckModel),
 		AgentModel: nonEmpty(agent.Model), AgentModelDefault: nonEmpty(cfg.Model),
 		AgentEffort: nonEmpty(agent.Effort), AgentEffortDefault: nonEmpty(cfg.Effort),
 		AgentMode: nonEmpty(agent.Mode), AgentModeDefault: nonEmpty(cfg.Mode),
@@ -342,12 +347,25 @@ func (m *Manager) UpdateSettings(ctx context.Context, actor string, in model.Upd
 			return nil, fmt.Errorf("%w: %v", store.ErrInvalid, err)
 		}
 	}
+	var checkModel string
+	if in.RefineCheckModel != nil {
+		var err error
+		checkModel, err = model.NormalizeRefineModel(*in.RefineCheckModel)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %v", store.ErrInvalid, err)
+		}
+	}
 	agent, err := model.AgentDefaultsPatch{Model: in.AgentModel, Effort: in.AgentEffort, Mode: in.AgentMode}.Normalize()
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", store.ErrInvalid, err)
 	}
 	if refineModel != "" {
 		if err := m.probe(ctx, refineModel); err != nil {
+			return nil, err
+		}
+	}
+	if checkModel != "" {
+		if err := m.probe(ctx, checkModel); err != nil {
 			return nil, err
 		}
 	}
@@ -364,6 +382,11 @@ func (m *Manager) UpdateSettings(ctx context.Context, actor string, in model.Upd
 	}
 	if in.RefineModel != nil {
 		if err := m.st.SetRefineModel(ctx, actor, refineModel); err != nil {
+			return nil, err
+		}
+	}
+	if in.RefineCheckModel != nil {
+		if err := m.st.SetRefineCheckModel(ctx, actor, checkModel); err != nil {
 			return nil, err
 		}
 	}
