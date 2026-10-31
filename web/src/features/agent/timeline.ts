@@ -1,0 +1,181 @@
+import type { AgentEvent } from "../../api/types";
+import { toolSummary } from "./toolSummary";
+
+export type TimelineItem =
+  | { kind: "owner"; seq: number; text: string }
+  | { kind: "text"; seq: number; text: string }
+  | {
+      kind: "tool";
+      seq: number;
+      id: string;
+      name: string;
+      summary: string;
+      input: unknown;
+      result?: string;
+      isError: boolean;
+      children: TimelineItem[];
+    }
+  | {
+      kind: "card";
+      seq: number;
+      requestId: string;
+      toolName: string;
+      input: unknown;
+      answer?: { behavior: string; text: string };
+      pending: boolean;
+    }
+  | { kind: "turn"; seq: number; durationMs: number; error?: string }
+  | { kind: "system"; seq: number; text: string };
+
+type Rec = Record<string, unknown>;
+type ToolItem = Extract<TimelineItem, { kind: "tool" }>;
+
+function rec(value: unknown): Rec | undefined {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Rec)
+    : undefined;
+}
+
+function blocks(payload: Rec): Rec[] {
+  const content = rec(payload.message)?.content;
+  return Array.isArray(content) ? content.map(rec).filter((b): b is Rec => b !== undefined) : [];
+}
+
+function textOf(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content
+    .map((b) => (typeof b === "string" ? b : ((rec(b)?.text as string | undefined) ?? "")))
+    .filter((t) => t !== "")
+    .join("\n");
+}
+
+function ownerText(payload: Rec): string {
+  return textOf(rec(payload.message)?.content);
+}
+
+// The answers the owner gave to control requests, by request ID. The host
+// stores the line it wrote to claude's stdin.
+function collectAnswers(events: AgentEvent[]): Map<string, { behavior: string; text: string }> {
+  const answers = new Map<string, { behavior: string; text: string }>();
+  for (const event of events) {
+    if (event.source !== "owner" || event.type !== "control_response") continue;
+    const inner = rec(rec(event.payload)?.response);
+    const requestId = inner?.request_id;
+    const body = rec(inner?.response);
+    if (typeof requestId !== "string" || body === undefined) continue;
+    const behavior = typeof body.behavior === "string" ? body.behavior : "";
+    let text = "";
+    if (behavior === "deny") text = typeof body.message === "string" ? body.message : "";
+    else {
+      const given = rec(rec(body.updatedInput)?.answers);
+      if (given !== undefined) text = Object.values(given).map(String).join(", ");
+    }
+    answers.set(requestId, { behavior, text });
+  }
+  return answers;
+}
+
+function hostText(event: AgentEvent): string | undefined {
+  const payload = rec(event.payload) ?? {};
+  switch (event.type) {
+    case "host/start": {
+      const argv = payload.argv;
+      return Array.isArray(argv) && argv.includes("--resume") ? "Agent resumed" : "Agent started";
+    }
+    case "host/exit":
+      return `Agent exited (code ${String(payload.code ?? "?")})`;
+    case "host/worktree":
+      return `Worktree recreated: ${String(payload.worktree ?? payload.path ?? "")}`;
+    case "host/warning":
+      return typeof payload.message === "string" && payload.message !== ""
+        ? payload.message
+        : undefined;
+    default:
+      return undefined;
+  }
+}
+
+// Turns the stored stream-json events into what the conversation shows. Pure,
+// so the whole conversation is rebuilt on each change; sessions are small.
+export function buildTimeline(
+  events: AgentEvent[],
+  sessionState: string,
+  worktree: string,
+): TimelineItem[] {
+  const answers = collectAnswers(events);
+  const items: TimelineItem[] = [];
+  const tools = new Map<string, ToolItem>();
+
+  const listFor = (parentId: unknown): TimelineItem[] => {
+    const parent = typeof parentId === "string" ? tools.get(parentId) : undefined;
+    return parent === undefined ? items : parent.children;
+  };
+
+  for (const event of events) {
+    const payload = rec(event.payload) ?? {};
+    if (event.source === "host") {
+      const text = hostText(event);
+      if (text !== undefined) items.push({ kind: "system", seq: event.seq, text });
+    } else if (event.source === "owner") {
+      if (event.type !== "user") continue;
+      const text = ownerText(payload);
+      if (text !== "") items.push({ kind: "owner", seq: event.seq, text });
+    } else if (event.type === "assistant") {
+      const target = listFor(payload.parent_tool_use_id);
+      for (const block of blocks(payload)) {
+        if (block.type === "text" && typeof block.text === "string" && block.text !== "") {
+          target.push({ kind: "text", seq: event.seq, text: block.text });
+        } else if (block.type === "tool_use" && typeof block.id === "string") {
+          const name = typeof block.name === "string" ? block.name : "";
+          const tool: ToolItem = {
+            kind: "tool",
+            seq: event.seq,
+            id: block.id,
+            name,
+            summary: toolSummary(name, block.input, worktree),
+            input: block.input,
+            isError: false,
+            children: [],
+          };
+          tools.set(block.id, tool);
+          target.push(tool);
+        }
+      }
+    } else if (event.type === "user") {
+      // Claude replays the owner's own messages (string content); the owner
+      // events already show them. Block content carries tool results.
+      for (const block of blocks(payload)) {
+        if (block.type !== "tool_result" || typeof block.tool_use_id !== "string") continue;
+        const tool = tools.get(block.tool_use_id);
+        if (tool === undefined) continue;
+        tool.result = textOf(block.content);
+        tool.isError = block.is_error === true;
+      }
+    } else if (event.type === "control_request") {
+      const request = rec(payload.request);
+      const requestId = payload.request_id;
+      if (request?.subtype !== "can_use_tool" || typeof requestId !== "string") continue;
+      const answer = answers.get(requestId);
+      items.push({
+        kind: "card",
+        seq: event.seq,
+        requestId,
+        toolName: typeof request.tool_name === "string" ? request.tool_name : "",
+        input: request.input,
+        answer,
+        pending: answer === undefined && sessionState === "requires_action",
+      });
+    } else if (event.type === "result") {
+      const failed = payload.is_error === true;
+      const errors = Array.isArray(payload.errors) ? payload.errors.map(String).join("\n") : "";
+      items.push({
+        kind: "turn",
+        seq: event.seq,
+        durationMs: typeof payload.duration_ms === "number" ? payload.duration_ms : 0,
+        error: failed ? errors || String(payload.result ?? payload.subtype ?? "error") : undefined,
+      });
+    }
+  }
+  return items;
+}

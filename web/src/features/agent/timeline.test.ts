@@ -1,0 +1,175 @@
+import { describe, expect, it } from "vitest";
+import { buildTimeline } from "./timeline";
+import { askRequestId, ev, lines, ownerAnswer, ownerUser, toolUseId } from "./timeline.fixtures";
+
+const wt = "/tmp/x";
+
+describe("buildTimeline", () => {
+  it("ownerMessagesOnce", () => {
+    const replay = {
+      type: "user",
+      isReplay: true,
+      message: { role: "user", content: "hello" },
+    };
+    const items = buildTimeline(
+      [ev(1, "owner", "user", ownerUser("hello")), ev(2, "claude", "user", replay)],
+      "running",
+      wt,
+    );
+    expect(items).toEqual([{ kind: "owner", seq: 1, text: "hello" }]);
+  });
+
+  it("toolResultAttaches", () => {
+    const items = buildTimeline(
+      [
+        ev(1, "claude", "assistant", lines.assistant_tool_use),
+        ev(2, "claude", "user", lines.tool_result),
+      ],
+      "running",
+      wt,
+    );
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      kind: "tool",
+      id: toolUseId,
+      name: "Write",
+      summary: "hello.txt",
+      isError: false,
+    });
+    expect((items[0] as { result: string }).result).toContain("File created successfully");
+  });
+
+  it("subagentFoldsUnderTool", () => {
+    const parent = {
+      type: "assistant",
+      parent_tool_use_id: null,
+      message: {
+        content: [{ type: "tool_use", id: "t1", name: "Task", input: { description: "dig" } }],
+      },
+    };
+    const child = {
+      type: "assistant",
+      parent_tool_use_id: "t1",
+      message: { content: [{ type: "text", text: "inner" }] },
+    };
+    const items = buildTimeline(
+      [ev(1, "claude", "assistant", parent), ev(2, "claude", "assistant", child)],
+      "running",
+      wt,
+    );
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      kind: "tool",
+      summary: "dig",
+      children: [{ kind: "text", text: "inner" }],
+    });
+  });
+
+  it("thinkingHidden", () => {
+    const thinking = {
+      type: "assistant",
+      parent_tool_use_id: null,
+      message: {
+        content: [
+          { type: "thinking", thinking: "secret", signature: "x" },
+          { type: "text", text: "visible" },
+        ],
+      },
+    };
+    const items = buildTimeline(
+      [ev(1, "claude", "system/init", lines.init), ev(2, "claude", "assistant", thinking)],
+      "running",
+      wt,
+    );
+    expect(items).toEqual([{ kind: "text", seq: 2, text: "visible" }]);
+  });
+
+  it("pendingCard", () => {
+    const items = buildTimeline(
+      [ev(1, "claude", "control_request", lines.can_use_tool_ask)],
+      "requires_action",
+      wt,
+    );
+    expect(items[0]).toMatchObject({
+      kind: "card",
+      requestId: askRequestId,
+      toolName: "AskUserQuestion",
+      pending: true,
+    });
+    expect((items[0] as { answer?: unknown }).answer).toBeUndefined();
+  });
+
+  it("answeredCard", () => {
+    const items = buildTimeline(
+      [
+        ev(1, "claude", "control_request", lines.can_use_tool_ask),
+        ev(2, "owner", "control_response", ownerAnswer(askRequestId, "allow")),
+      ],
+      "running",
+      wt,
+    );
+    expect(items[0]).toMatchObject({
+      kind: "card",
+      pending: false,
+      answer: { behavior: "allow", text: "Blue" },
+    });
+  });
+
+  it("deniedCardKeepsMessage", () => {
+    const items = buildTimeline(
+      [
+        ev(1, "claude", "control_request", lines.can_use_tool_ask),
+        ev(2, "owner", "control_response", ownerAnswer(askRequestId, "deny", "no thanks")),
+      ],
+      "requires_action",
+      wt,
+    );
+    expect(items[0]).toMatchObject({
+      pending: false,
+      answer: { behavior: "deny", text: "no thanks" },
+    });
+  });
+
+  it("voidCardAfterFailure", () => {
+    const items = buildTimeline(
+      [ev(1, "claude", "control_request", lines.can_use_tool_ask)],
+      "failed",
+      wt,
+    );
+    expect(items[0]).toMatchObject({ kind: "card", pending: false });
+    expect((items[0] as { answer?: unknown }).answer).toBeUndefined();
+  });
+
+  it("turnDivider", () => {
+    const items = buildTimeline(
+      [
+        ev(1, "claude", "result", lines.result_success),
+        ev(2, "claude", "result", lines.result_error),
+      ],
+      "idle",
+      wt,
+    );
+    expect(items[0]).toEqual({ kind: "turn", seq: 1, durationMs: 3284, error: undefined });
+    expect(items[1]).toMatchObject({ kind: "turn", durationMs: 1662 });
+    expect((items[1] as { error?: string }).error).toContain("ede_diagnostic");
+  });
+
+  it("hostLines", () => {
+    const items = buildTimeline(
+      [
+        ev(1, "host", "host/start", { argv: ["claude"] }),
+        ev(2, "host", "host/start", { argv: ["claude", "--resume", "abc"] }),
+        ev(3, "host", "host/worktree", { worktree: "/w/new", branch: "b" }),
+        ev(4, "host", "host/exit", { code: 2 }),
+      ],
+      "stopped",
+      wt,
+    );
+    expect(items.map((i) => (i as { text: string }).text)).toEqual([
+      "Agent started",
+      "Agent resumed",
+      "Worktree recreated: /w/new",
+      "Agent exited (code 2)",
+    ]);
+  });
+});
