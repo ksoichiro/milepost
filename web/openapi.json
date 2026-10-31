@@ -508,6 +508,14 @@
           "task_id": {
             "type": "string"
           },
+          "trigger": {
+            "description": "Who started the session: the owner or the auto-start scheduler",
+            "enum": [
+              "manual",
+              "schedule"
+            ],
+            "type": "string"
+          },
           "updated_at": {
             "format": "date-time",
             "type": "string"
@@ -531,6 +539,7 @@
           "host_pid",
           "host_seen_at",
           "actor",
+          "trigger",
           "created_at",
           "updated_at",
           "finished_at",

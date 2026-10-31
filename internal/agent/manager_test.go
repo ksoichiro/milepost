@@ -234,6 +234,25 @@ func TestStartMovesTaskAndComments(t *testing.T) {
 	}
 }
 
+func TestStartScheduleTriggerComment(t *testing.T) {
+	e := newStartEnvWithHosts(t, 10*time.Second)
+	id, _ := model.ParseDisplayID("MOD-1")
+	a, err := e.m.Start(t.Context(), "fuda-auto-start", id, agent.StartInput{Prompt: "x", Trigger: model.AgentTriggerSchedule})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Trigger != model.AgentTriggerSchedule {
+		t.Errorf("trigger = %q", a.Trigger)
+	}
+	d, err := e.st.GetTask(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Comments) != 1 || !strings.HasPrefix(d.Comments[0].Body, "Auto-started agent session `") {
+		t.Errorf("comments = %+v", d.Comments)
+	}
+}
+
 func taskID(t *testing.T, e *startEnv) string {
 	t.Helper()
 	id, _ := model.ParseDisplayID("MOD-1")

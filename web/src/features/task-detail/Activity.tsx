@@ -40,6 +40,9 @@ function describe(change: Schemas["Activity"]): string {
   if (change.field === "body") {
     return `${change.actor} changed description`;
   }
+  if (change.field === "agent_auto_start") {
+    return `${change.actor} auto-started an agent session`;
+  }
   if (change.field === "pull_request") {
     const url = change.new_value ?? change.old_value ?? "";
     const n = /\/pull\/(\d+)/.exec(url)?.[1] ?? url;

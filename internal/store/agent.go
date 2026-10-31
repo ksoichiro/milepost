@@ -17,7 +17,7 @@ import (
 
 const (
 	agentSessionCols = `id, task_id, claude_session_id, worktree_path, branch, base_commit, model, effort,
-		permission_mode, state, state_detail, host_pid, host_seen_at, actor, created_at, updated_at, finished_at`
+		permission_mode, state, state_detail, host_pid, host_seen_at, actor, start_trigger, created_at, updated_at, finished_at`
 	// liveStates are the states in which a task may not get another session.
 	liveStates = `('starting', 'running', 'requires_action', 'idle')`
 
@@ -31,7 +31,7 @@ func scanAgentSession(r rowScanner) (*model.AgentSession, error) {
 	var created, updated string
 	if err := r.Scan(&a.ID, &a.TaskID, &a.ClaudeSessionID, &a.WorktreePath, &a.Branch, &a.BaseCommit,
 		&a.Model, &a.Effort, &a.PermissionMode, &state, &a.StateDetail, &a.HostPID, &seen, &a.Actor,
-		&created, &updated, &finished); err != nil {
+		&a.Trigger, &created, &updated, &finished); err != nil {
 		return nil, err
 	}
 	a.State = model.AgentState(state)
@@ -102,21 +102,30 @@ func (s *Store) CreateAgentSession(ctx context.Context, actor string, id model.D
 		if live > 0 {
 			return fmt.Errorf("%w: task %s already has a live agent session", ErrConflict, id)
 		}
+		trigger := in.Trigger
+		if trigger == "" {
+			trigger = model.AgentTriggerManual
+		}
 		sid := ulid.Make().String()
 		now := nowString()
 		if _, err := tx.Exec(
 			`INSERT INTO agent_sessions (id, task_id, claude_session_id, worktree_path, branch, base_commit, model, effort,
-			   permission_mode, state, actor, prompt, created_at, updated_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			   permission_mode, state, actor, prompt, start_trigger, created_at, updated_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			sid, t.ID, in.ClaudeSessionID, in.WorktreePath, in.Branch, in.BaseCommit, in.Model, in.Effort,
-			in.PermissionMode, string(model.AgentStarting), actor, in.Prompt, now, now); err != nil {
+			in.PermissionMode, string(model.AgentStarting), actor, in.Prompt, trigger, now, now); err != nil {
 			return fmt.Errorf("insert agent session: %w", err)
 		}
-		if err := appendActivity(tx, t.ID, actor, "agent_session", nil, &sid); err != nil {
+		// The scheduler's start gets its own field so the activity can say so.
+		field := "agent_session"
+		if trigger == model.AgentTriggerSchedule {
+			field = "agent_auto_start"
+		}
+		if err := appendActivity(tx, t.ID, actor, field, nil, &sid); err != nil {
 			return err
 		}
 		if err := appendEvent(tx, actor, "agent_session.started", t.ProjectID, &t.ID,
-			map[string]any{"display_id": t.DisplayID, "session_id": sid}); err != nil {
+			map[string]any{"display_id": t.DisplayID, "session_id": sid, "trigger": trigger}); err != nil {
 			return err
 		}
 		out, err = agentSessionByID(tx, sid)

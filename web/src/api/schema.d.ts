@@ -1070,6 +1070,11 @@ export interface components {
             state: string;
             state_detail: string;
             task_id: string;
+            /**
+             * @description Who started the session: the owner or the auto-start scheduler
+             * @enum {string}
+             */
+            trigger: "manual" | "schedule";
             /** Format: date-time */
             updated_at: string;
             worktree_path: string;

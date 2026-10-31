@@ -86,6 +86,45 @@ func TestCreateAgentSessionConflictsWhileLive(t *testing.T) {
 	}
 }
 
+func TestCreateAgentSessionScheduleTrigger(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a, err := s.CreateAgentSession(t.Context(), "fuda-auto-start", mustDisplayID(t, "MOD-1"), model.NewAgentSession{
+		ClaudeSessionID: "c1", Trigger: model.AgentTriggerSchedule})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Trigger != "schedule" {
+		t.Errorf("trigger = %q", a.Trigger)
+	}
+	if n := countRows(t, s, `SELECT COUNT(*) FROM activity WHERE field = 'agent_auto_start' AND new_value = ?`, a.ID); n != 1 {
+		t.Errorf("agent_auto_start rows = %d", n)
+	}
+	if n := countRows(t, s, `SELECT COUNT(*) FROM activity WHERE field = 'agent_session'`); n != 0 {
+		t.Errorf("agent_session rows = %d", n)
+	}
+	if n := countRows(t, s, `SELECT COUNT(*) FROM events WHERE type = 'agent_session.started' AND json_extract(payload, '$.trigger') = 'schedule'`); n != 1 {
+		t.Errorf("started events with trigger = %d", n)
+	}
+}
+
+func TestCreateAgentSessionManualTriggerByDefault(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a := newSession(t, s, "MOD-1")
+	if a.Trigger != "manual" {
+		t.Errorf("trigger = %q, want manual", a.Trigger)
+	}
+	if n := countRows(t, s, `SELECT COUNT(*) FROM activity WHERE field = 'agent_session' AND new_value = ?`, a.ID); n != 1 {
+		t.Errorf("agent_session rows = %d", n)
+	}
+	if n := countRows(t, s, `SELECT COUNT(*) FROM activity WHERE field = 'agent_auto_start'`); n != 0 {
+		t.Errorf("agent_auto_start rows = %d", n)
+	}
+}
+
 func TestCreateAgentSessionOnFinishedTask(t *testing.T) {
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
