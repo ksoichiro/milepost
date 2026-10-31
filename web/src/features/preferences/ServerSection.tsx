@@ -1,6 +1,7 @@
 import { useState, type SubmitEvent } from "react";
 import { useUpdateSettings } from "../../api/mutations";
 import { useRefineStatus, useSettings } from "../../api/queries";
+import { EFFORTS, MODELS, MODES } from "../agent/choices";
 import styles from "./PreferencesScreen.module.css";
 
 const modelHint = "An alias such as sonnet or opus, or a model ID such as claude-sonnet-5-5.";
@@ -65,6 +66,99 @@ function WatchField() {
   );
 }
 
+type AgentDraft = { model: string; effort: string; mode: string };
+
+// The unset option falls back to the config value, else to what the dialog
+// does without one.
+function unsetLabel(configValue: string | null | undefined, fallback: string): string {
+  return configValue ? `${configValue} (config)` : fallback;
+}
+
+// Its own mutation and form, like WatchField. The settings are sent together
+// because the server probes the model only when it changes.
+function AgentDefaultsField() {
+  const settings = useSettings();
+  const update = useUpdateSettings();
+  const data = settings.data;
+  const stored: AgentDraft = {
+    model: data?.agent_model ?? "",
+    effort: data?.agent_effort ?? "",
+    mode: data?.agent_mode ?? "",
+  };
+  const storedKey = `${stored.model}/${stored.effort}/${stored.mode}`;
+  const [draft, setDraft] = useState(stored);
+  const [synced, setSynced] = useState(storedKey);
+  if (storedKey !== synced && !update.isPending) {
+    setSynced(storedKey);
+    setDraft(stored);
+  }
+
+  function submit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    update.mutate({ agent_model: draft.model, agent_effort: draft.effort, agent_mode: draft.mode });
+  }
+
+  const fields = [
+    {
+      key: "model",
+      label: "Agent model",
+      options: MODELS.slice(1),
+      unset: unsetLabel(data?.agent_model_default, "Default"),
+    },
+    {
+      key: "effort",
+      label: "Agent effort",
+      options: EFFORTS.slice(1),
+      unset: unsetLabel(data?.agent_effort_default, "Default"),
+    },
+    {
+      key: "mode",
+      label: "Agent mode",
+      options: MODES,
+      unset: unsetLabel(data?.agent_mode_default, `${MODES[0]} (default)`),
+    },
+  ] as const;
+
+  return (
+    <form className={styles.section} onSubmit={submit}>
+      <span className={styles.hint}>Agent defaults. Used to prefill the Start agent dialog.</span>
+      {fields.map((field) => (
+        <div key={field.key} className={styles.field}>
+          <label htmlFor={`pref-agent-${field.key}`}>{field.label}</label>
+          <select
+            id={`pref-agent-${field.key}`}
+            className={styles.input}
+            value={draft[field.key]}
+            onChange={(changed) => setDraft({ ...draft, [field.key]: changed.target.value })}
+          >
+            <option value="">{field.unset}</option>
+            {field.options.map((value) => (
+              <option key={value} value={value}>
+                {value}
+              </option>
+            ))}
+          </select>
+        </div>
+      ))}
+      {update.error && (
+        <span className={styles.error} role="alert">
+          {update.error.message}
+        </span>
+      )}
+      <div>
+        <button
+          type="submit"
+          className={styles.saveButton}
+          aria-label="Save agent defaults"
+          disabled={update.isPending}
+        >
+          {update.isPending ? "Checking…" : "Save"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
 export function ServerSection() {
   const settings = useSettings();
   const refine = useRefineStatus();
@@ -119,6 +213,7 @@ export function ServerSection() {
           </button>
         </div>
       </form>
+      <AgentDefaultsField />
       <WatchField />
     </>
   );

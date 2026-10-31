@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/ksoichiro/fuda/internal/model"
 )
 
 func TestRefineModelUnsetIsEmpty(t *testing.T) {
@@ -115,5 +117,46 @@ func TestPRWatchMinutes(t *testing.T) {
 		if err := s.SetPRWatchMinutes(ctx, "me", n); !errors.Is(err, ErrInvalid) {
 			t.Errorf("set %d: err = %v, want ErrInvalid", n, err)
 		}
+	}
+}
+
+func TestAgentDefaultsRoundTrip(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	got, err := s.AgentDefaults(ctx)
+	if err != nil || got != (model.AgentDefaults{}) {
+		t.Fatalf("unset = %+v, %v", got, err)
+	}
+	opus, high, plan := " opus ", "high", "plan"
+	if err := s.SetAgentDefaults(ctx, "alice", model.AgentDefaultsPatch{Model: &opus, Effort: &high, Mode: &plan}); err != nil {
+		t.Fatalf("SetAgentDefaults: %v", err)
+	}
+	if got, _ = s.AgentDefaults(ctx); got != (model.AgentDefaults{Model: "opus", Effort: "high", Mode: "plan"}) {
+		t.Fatalf("stored = %+v", got)
+	}
+	// Absent fields stay, "" clears.
+	empty := ""
+	if err := s.SetAgentDefaults(ctx, "bob", model.AgentDefaultsPatch{Effort: &empty}); err != nil {
+		t.Fatalf("SetAgentDefaults clear: %v", err)
+	}
+	if got, _ = s.AgentDefaults(ctx); got != (model.AgentDefaults{Model: "opus", Mode: "plan"}) {
+		t.Fatalf("after clear = %+v", got)
+	}
+	var n int
+	if err := s.DB().QueryRow(`SELECT COUNT(*) FROM settings WHERE key = 'agent_effort'`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("agent_effort rows = %d, %v", n, err)
+	}
+}
+
+func TestSetAgentDefaultsInvalidWritesNothing(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	sonnet, bad := "sonnet", "huge"
+	err := s.SetAgentDefaults(ctx, "alice", model.AgentDefaultsPatch{Model: &sonnet, Effort: &bad})
+	if !errors.Is(err, ErrInvalid) {
+		t.Fatalf("err = %v, want ErrInvalid", err)
+	}
+	if got, _ := s.AgentDefaults(ctx); got != (model.AgentDefaults{}) {
+		t.Fatalf("stored = %+v, want nothing", got)
 	}
 }

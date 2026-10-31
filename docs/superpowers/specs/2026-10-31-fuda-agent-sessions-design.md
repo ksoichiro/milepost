@@ -529,7 +529,9 @@ selects, Start (`Cmd+Enter`) and Cancel. Model choices: default, and
 the aliases `fable`, `opus`, `sonnet`, `haiku` (the server-side setting
 of refine's model is not reused, since agents and refine have different
 needs). Effort: default, `low`, `medium`, `high`, `xhigh`, `max`. Mode:
-4.4. The last choices are remembered per device.
+4.4. The last choices are remembered per device. Server-wide defaults
+that prefill these selects, and how they combine with the remembered
+choices, are in `2026-11-01-fuda-agent-defaults-design.md`.
 
 The task header gets "Start agent" next to "Start in Paseo", with the
 same visibility rules except that finished tasks may be started. While

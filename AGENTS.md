@@ -85,6 +85,11 @@ Browser notifications when an agent needs the owner (`GET
 preference) are built from
 `docs/superpowers/specs/2026-10-31-fuda-agent-notifications-design.md` and
 `docs/superpowers/plans/2026-10-31-fuda-agent-notifications.md`.
+Server-wide defaults for the agent Model, Effort and Mode (Preferences,
+`[agent] model/effort/mode`, `FUDA_AGENT_*`), which prefill the Start agent
+dialog, are built from
+`docs/superpowers/specs/2026-11-01-fuda-agent-defaults-design.md` and
+`docs/superpowers/plans/2026-11-01-fuda-agent-defaults.md`.
 Context and plan usage in the Agent tab (the activity bar, now always shown,
 with Ctx, 5h and 7d meters, and plan usage kept as the newest value on the
 session row and served by `GET /api/v1/agent-sessions/rate-limit`) are built

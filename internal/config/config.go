@@ -55,6 +55,11 @@ type Agent struct {
 	// Stub runs the stub claude instead of a real one (previews, e2e) and
 	// lets the agent endpoints work without a server token.
 	Stub bool `toml:"stub"`
+	// Model, Effort and Mode prefill the Start agent dialog when Preferences
+	// sets none (the web UI value wins). Empty means unset.
+	Model  string `toml:"model"`
+	Effort string `toml:"effort"`
+	Mode   string `toml:"mode"`
 }
 
 // GitHub configures the gh CLI used for pull request status.
@@ -137,6 +142,9 @@ func Load() (Config, error) {
 		"FUDA_PASEO_PATH": &c.Paseo.Path,
 
 		"FUDA_AGENT_WORKTREE_DIR": &c.Agent.WorktreeDir,
+		"FUDA_AGENT_MODEL":        &c.Agent.Model,
+		"FUDA_AGENT_EFFORT":       &c.Agent.Effort,
+		"FUDA_AGENT_MODE":         &c.Agent.Mode,
 		"FUDA_GH_PATH":            &c.GitHub.GhPath,
 	} {
 		if v := os.Getenv(env); v != "" {
@@ -207,6 +215,21 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("refine model (config key refine.model or FUDA_REFINE_MODEL): %w", err)
 	}
 	c.Refine.Model = m
+	for _, f := range []struct {
+		name, env string
+		dst       *string
+		norm      func(string) (string, error)
+	}{
+		{"model", "FUDA_AGENT_MODEL", &c.Agent.Model, model.NormalizeAgentModel},
+		{"effort", "FUDA_AGENT_EFFORT", &c.Agent.Effort, model.NormalizeAgentEffort},
+		{"mode", "FUDA_AGENT_MODE", &c.Agent.Mode, model.NormalizeAgentMode},
+	} {
+		v, err := f.norm(*f.dst)
+		if err != nil {
+			return Config{}, fmt.Errorf("agent %s (config key agent.%s or %s): %w", f.name, f.name, f.env, err)
+		}
+		*f.dst = v
+	}
 	// Normalize after env is applied so every source gets the same checks.
 	bp, err := NormalizeBasePath(c.BasePath)
 	if err != nil {

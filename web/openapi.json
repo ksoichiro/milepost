@@ -2455,6 +2455,42 @@
             "readOnly": true,
             "type": "string"
           },
+          "agent_effort": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "agent_effort_default": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "agent_mode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "agent_mode_default": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "agent_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "agent_model_default": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "pr_watch_minutes": {
             "format": "int64",
             "type": "integer"
@@ -2475,7 +2511,13 @@
         "required": [
           "refine_model",
           "refine_model_default",
-          "pr_watch_minutes"
+          "pr_watch_minutes",
+          "agent_model",
+          "agent_model_default",
+          "agent_effort",
+          "agent_effort_default",
+          "agent_mode",
+          "agent_mode_default"
         ],
         "type": "object"
       },
@@ -3248,6 +3290,18 @@
             ],
             "format": "uri",
             "readOnly": true,
+            "type": "string"
+          },
+          "agent_effort": {
+            "description": "low, medium, high, xhigh or max; empty clears",
+            "type": "string"
+          },
+          "agent_mode": {
+            "description": "auto, acceptEdits, manual or plan; empty clears",
+            "type": "string"
+          },
+          "agent_model": {
+            "description": "fable, opus, sonnet or haiku; empty clears",
             "type": "string"
           },
           "pr_watch_minutes": {
