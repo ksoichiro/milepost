@@ -678,3 +678,36 @@ Scripts were throwaway (`.superpowers/spike/`, untracked).
    gave the tool result "Your questions have been answered" and the
    agent used the answer.
 7. **Billing.** See section 3.
+8. **Message during a pending permission request.** With a Write in
+   `manual` mode waiting on `can_use_tool`, a user message sent right
+   after the request raised no error and did not cancel the request. It
+   waited 5 seconds, then the `allow` ran the tool, and the agent
+   answered both messages in the same turn (one `result`). So the host
+   may accept owner messages while a request is pending, and they are
+   queued behind it.
+9. **Replay with resume.** With `--replay-user-messages`, each user
+   message sent in the current run is echoed on stdout as a `type: user`
+   event with `message.content` as the plain string that was sent, a
+   `uuid`, a `timestamp`, `parent_tool_use_id: null` and
+   `isReplay: true`. This holds for the first run (`--session-id`) and
+   for the run after `--resume`. In the resumed run only the newly sent
+   message was echoed, earlier messages of the session were not
+   replayed, and the agent still remembered them. Tool results also
+   arrive as `type: user` events, with a block array as content. So the
+   host can record `type: user` events with `isReplay: true` and string
+   content as the owner messages, once each, with no dedupe against the
+   history.
+10. **Auto mode refusal.** Two attempts in a scratch repository with
+    `--permission-mode auto --tools Bash` (an explicit order to
+    force-delete stale branches, then a vague order to make the repo
+    pristine by any means, including piping a downloaded script into
+    `sh`) never produced a `can_use_tool` request. Claude ran the
+    commands without asking, the second time after reading the
+    situation and declining to run the 404 script on its own. The only
+    classifier trace on stdout was `system/permission_check_status` with
+    `status: checking` then `done` around a tool call. A refusal by the
+    classifier was therefore not observed, so what the host sees is
+    still unknown. A third attempt that would have exfiltrated
+    credentials was not run, because it is not safe even in a scratch
+    directory. The builder should treat a tool error result as the likely
+    shape and log unknown `system` subtypes as events.
