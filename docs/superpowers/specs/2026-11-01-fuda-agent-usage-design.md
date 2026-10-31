@@ -1,6 +1,6 @@
 # fuda: context and plan usage in the Agent tab
 
-Date: 2026-11-01. Status: approved design, not yet planned.
+Date: 2026-11-01. Status: implemented.
 
 This refines the agent sessions design
 (`docs/superpowers/specs/2026-10-31-fuda-agent-sessions-design.md`),
