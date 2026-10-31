@@ -1,5 +1,5 @@
 /*
- * >= 1024px: the detail pane (480px, wider for a task with sessions) sits beside the list.
+ * >= 1024px: the detail pane sits beside the list.
  * < 1024px: the detail is a page of its own, so the list steps aside (the
  * page also unmounts it, see detailReplacesList).
  */
@@ -52,14 +52,10 @@
     scrollbar-width: thin;
   }
 
+  /* Half of the window, at least 560px, for every task: the Agent tab needs
+     room for the conversation, and one width for all tasks keeps the layout
+     still while moving through the list or switching tabs. */
   .page[data-detail] {
-    grid-template-columns: minmax(0, 1fr) 480px;
-  }
-
-  /* A task with sessions gets room for the conversation on both tabs, so
-     switching tabs does not move the layout: half of the window, at least
-     560px. */
-  .page[data-detail][data-agent] {
     grid-template-columns: minmax(0, 1fr) minmax(560px, 1fr);
   }
 }
