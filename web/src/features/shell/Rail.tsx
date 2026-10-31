@@ -1,6 +1,6 @@
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { Link, useLocation } from "@tanstack/react-router";
-import { Flag, ListTodo, Search, Settings, SlidersHorizontal } from "lucide-react";
+import { Flag, ListTodo, PanelLeftClose, Search, Settings, SlidersHorizontal } from "lucide-react";
 import type { ReactElement } from "react";
 import { useProjects } from "../../api/queries";
 import { openPalette } from "../palette/paletteState";
@@ -35,9 +35,12 @@ function RailTip({ label, children }: { label: string; children: ReactElement })
 export function Rail({
   currentPrefix,
   version = null,
+  onHide,
 }: {
   currentPrefix?: string;
   version?: string | null;
+  // Given on wide screens only; the icon rail cannot be hidden.
+  onHide?: () => void;
 }) {
   const { data } = useProjects();
   const projects = (data ?? []).filter((project) => project.archived_at === null);
@@ -48,7 +51,20 @@ export function Rail({
   return (
     <Tooltip.Provider delayDuration={300}>
       <aside className={styles.rail}>
-        <div className={styles.brand}>fuda</div>
+        <div className={styles.brand}>
+          fuda
+          {onHide && (
+            <button
+              type="button"
+              className={styles.hide}
+              aria-label="Hide sidebar"
+              title="Hide sidebar (⌘B)"
+              onClick={onHide}
+            >
+              <PanelLeftClose size={16} aria-hidden />
+            </button>
+          )}
+        </div>
 
         <nav aria-label="Projects" className={styles.group}>
           <ul className={styles.list}>

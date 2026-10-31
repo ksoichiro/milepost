@@ -1,5 +1,5 @@
 import { Outlet, useParams } from "@tanstack/react-router";
-import { Search } from "lucide-react";
+import { PanelLeftOpen, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { InstanceBadge } from "../../components/InstanceBadge";
 import { OfflineBadge } from "../../components/OfflineBadge";
@@ -7,9 +7,10 @@ import { instanceLabel, serverVersion } from "../../lib/base";
 import { ShortcutOverlay } from "../../components/ShortcutOverlay";
 import { ToastHost } from "../../components/Toast";
 import { TokenPrompt } from "../../components/TokenPrompt";
-import { usePreferences } from "../../lib/preferences";
+import { getPreferences, setPreferences, usePreferences } from "../../lib/preferences";
 import { applyTheme } from "../../lib/theme";
 import { ShortcutProvider, useShortcuts } from "../../lib/useShortcuts";
+import { useViewport } from "../../lib/useViewport";
 import { useAgentAlerts } from "../agent/agentAlerts";
 import { CommandPalette } from "../palette/CommandPalette";
 import { RefineIndicator } from "../refine/RefineIndicator";
@@ -19,12 +20,19 @@ import styles from "./AppLayout.module.css";
 import { ProjectMenu } from "./ProjectMenu";
 import { Rail } from "./Rail";
 
+function toggleRail() {
+  setPreferences({ railCollapsed: !getPreferences().railCollapsed });
+}
+
 // Rendered ahead of the routes so that its scope sits at the bottom of the
 // stack: "?" works from every screen unless something above takes the key.
-function GlobalShortcuts() {
+function GlobalShortcuts({ railToggles }: { railToggles: boolean }) {
   const [overlayOpen, setOverlayOpen] = useState(false);
   const paletteOpen = usePaletteOpen();
   useShortcuts([
+    // Narrower screens ignore the preference, so flipping it there would
+    // only surprise the owner the next time the window is wide.
+    ...(railToggles ? [{ keys: "mod+b", when: "global" as const, handler: toggleRail }] : []),
     { keys: "?", when: "global", handler: () => setOverlayOpen(true) },
     {
       keys: "mod+k",
@@ -36,8 +44,10 @@ function GlobalShortcuts() {
 }
 
 export function AppLayout() {
-  const { theme } = usePreferences();
+  const { theme, railCollapsed } = usePreferences();
   const { prefix } = useParams({ strict: false });
+  const wide = useViewport() === "desktop";
+  const railHidden = wide && railCollapsed;
   useRefineCompletionAlerts();
   useAgentAlerts();
 
@@ -47,12 +57,28 @@ export function AppLayout() {
 
   return (
     <ShortcutProvider>
-      <GlobalShortcuts />
+      <GlobalShortcuts railToggles={wide} />
       <CommandPalette />
-      <div className={styles.shell}>
-        <div className={styles.railSlot}>
-          <Rail currentPrefix={prefix} version={serverVersion} />
-        </div>
+      <div className={styles.shell} data-rail-hidden={railHidden || undefined}>
+        {railHidden ? (
+          <button
+            type="button"
+            className={styles.showRail}
+            aria-label="Show sidebar"
+            title="Show sidebar (⌘B)"
+            onClick={toggleRail}
+          >
+            <PanelLeftOpen size={16} aria-hidden />
+          </button>
+        ) : (
+          <div className={styles.railSlot}>
+            <Rail
+              currentPrefix={prefix}
+              version={serverVersion}
+              onHide={wide ? toggleRail : undefined}
+            />
+          </div>
+        )}
         <header className={styles.topbar}>
           <ProjectMenu currentPrefix={prefix} />
           <InstanceBadge label={instanceLabel} />

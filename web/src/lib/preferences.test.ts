@@ -20,6 +20,7 @@ describe("preferences", () => {
       agentModel: null,
       agentEffort: null,
       agentMode: null,
+      railCollapsed: false,
     });
   });
 
@@ -40,6 +41,7 @@ describe("preferences", () => {
       agentModel: null,
       agentEffort: null,
       agentMode: null,
+      railCollapsed: false,
     });
     expect(JSON.parse(localStorage.getItem(storageKey) ?? "null")).toMatchObject({
       actor: "soichiro",
@@ -64,6 +66,7 @@ describe("preferences", () => {
       agentModel: null,
       agentEffort: null,
       agentMode: null,
+      railCollapsed: false,
     });
   });
 
@@ -106,6 +109,14 @@ describe("preferences", () => {
       agentEffort: null,
       agentMode: null,
     });
+  });
+
+  it("railCollapsedRoundTripsAndBadValuesFallBack", () => {
+    setPreferences({ railCollapsed: true });
+    expect(getPreferences().railCollapsed).toBe(true);
+
+    localStorage.setItem(storageKey, JSON.stringify({ railCollapsed: "yes" }));
+    expect(getPreferences().railCollapsed).toBe(false);
   });
 
   it("re-renders subscribers when preferences change", () => {

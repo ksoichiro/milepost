@@ -12,8 +12,31 @@
 }
 
 .brand {
-  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 24px;
+  padding: 0 0 0 8px;
   font-weight: 600;
+}
+
+.hide {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+
+.hide:hover {
+  background: var(--bg);
+  color: var(--fg);
 }
 
 .group {

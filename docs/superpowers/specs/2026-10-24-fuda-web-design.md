@@ -118,6 +118,15 @@ their own, filling the window height, so opening, switching or closing a
 task never moves the list. Switching tasks starts the detail pane at its
 top.
 
+On wide screens the left rail can be hidden to give the main and detail
+panes its width: a button at the top of the rail, to the right of the
+brand, hides it, and `Cmd+B` (`Ctrl+B`) toggles it. Hidden, the rail
+leaves the layout entirely and only a button to show it again stays,
+floating at the top left of the window; the main pane's left padding
+grows so the button covers nothing. The choice is kept per browser
+(4.13). Narrower screens ignore it: the icon rail and the phone layout
+always look as described below.
+
 Between 768px and 1024px the left rail collapses to icons with a
 tooltip. Below 768px (phones) the app is a single column: a top bar with
 a project menu and search icon, the list, and a floating "+" button. The
@@ -333,6 +342,7 @@ or popover has focus, except Escape.
 | `Alt+↑` / `Alt+↓` | Move the selected task before / after its neighbor in the current group (rank move). `Alt+Shift+↑` / `Alt+Shift+↓` move to top / bottom. |
 | `/` | Focus the filter field. |
 | `Cmd+K` (`Ctrl+K`) | Command palette (4.8). |
+| `Cmd+B` (`Ctrl+B`) | Hide or show the left rail (wide screens, 4.1). |
 | `g` then `p` / `s` / `m` | Group by priority / status / milestone. |
 | `h` | Toggle "show finished". |
 | `?` | Show the shortcut overlay. |
@@ -449,6 +459,8 @@ Stored in `localStorage`, edited at `/preferences`:
   design 4.1).
 - Agent notifications: on / off (default off, agent notifications
   design 3.4).
+- Left rail hidden: yes / no (default no, 4.1). Toggled from the rail
+  and `Cmd+B`, not from `/preferences`.
 
 These are per browser on purpose; there is no server-side user record.
 

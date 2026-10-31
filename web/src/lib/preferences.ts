@@ -22,6 +22,8 @@ export type Preferences = {
   agentModel: string | null;
   agentEffort: string | null;
   agentMode: string | null;
+  // The left rail is hidden on wide screens (Cmd+B or the rail's button).
+  railCollapsed: boolean;
 };
 
 const storageKey = namespaced("fuda.preferences.v1");
@@ -40,6 +42,7 @@ const defaults: Preferences = {
   agentModel: null,
   agentEffort: null,
   agentMode: null,
+  railCollapsed: false,
 };
 
 function optionalString(value: unknown): string | null {
@@ -84,6 +87,8 @@ function parse(raw: string | null): Preferences {
     agentModel: optionalString(fields.agentModel),
     agentEffort: optionalString(fields.agentEffort),
     agentMode: optionalString(fields.agentMode),
+    railCollapsed:
+      typeof fields.railCollapsed === "boolean" ? fields.railCollapsed : defaults.railCollapsed,
   };
 }
 
