@@ -176,3 +176,27 @@ test("refineAutoApplyCheckboxReflectsAndSavesTheProject", async () => {
     }),
   );
 });
+
+test("refineAutoApplyFailureIsReportedAndBoxKeepsServerValue", async () => {
+  const toastError = vi.spyOn(toast, "error");
+  try {
+    server.use(
+      http.patch("*/api/v1/projects/:prefix", () =>
+        HttpResponse.json(
+          { title: "Internal Server Error", status: 500, detail: "boom" },
+          { status: 500 },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    renderApp("/p/MOD/settings");
+
+    const box = await screen.findByLabelText("Apply refine proposals automatically");
+    await user.click(box);
+
+    await waitFor(() => expect(toastError).toHaveBeenCalled());
+    await waitFor(() => expect(box).toBeChecked());
+  } finally {
+    toastError.mockRestore();
+  }
+});

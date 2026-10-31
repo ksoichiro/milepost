@@ -103,11 +103,10 @@ export function ProjectSection({ project }: { project: Project }) {
             type="checkbox"
             // Servers that predate the setting omit it, and the default is on.
             checked={project.refine_auto_apply ?? true}
-            onChange={(changed) =>
-              void autosave
-                .mutateAsync({ refine_auto_apply: changed.target.checked })
-                .catch(() => {})
-            }
+            // Not the quiet autosave: only useAutosave reports its failures,
+            // and a one-shot toggle would otherwise snap back silently.
+            disabled={update.isPending}
+            onChange={(changed) => update.mutate({ refine_auto_apply: changed.target.checked })}
           />
           Apply refine proposals automatically
         </label>
