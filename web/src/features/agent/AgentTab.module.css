@@ -5,6 +5,16 @@
   min-width: 0;
 }
 
+/* On a wide screen the pane has a fixed height (see TaskDetail), so the tab
+   fills what the header and the tabs leave and the conversation scrolls inside
+   it. Below 1024px the page scrolls and the timeline keeps its own cap. */
+@media (min-width: 1024px) {
+  .tab {
+    flex: 1;
+    min-height: 0;
+  }
+}
+
 .message {
   margin: 0;
   color: var(--fg-muted);

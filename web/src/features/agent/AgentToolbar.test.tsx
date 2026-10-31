@@ -128,10 +128,11 @@ test("selectListsSessionsAndSwitches", async () => {
   expect(onSelect).toHaveBeenCalledWith("s2");
 });
 
-test("interruptOnlyWhileWorking", async () => {
+test("toolbarHasNoInterruptButton", async () => {
   serve();
   renderToolbar(session({ state: "running" }));
-  expect(await screen.findByRole("button", { name: "Interrupt" })).toBeInTheDocument();
+  await screen.findByText("Working");
+  expect(screen.queryByRole("button", { name: "Interrupt" })).not.toBeInTheDocument();
 });
 
 test.each([

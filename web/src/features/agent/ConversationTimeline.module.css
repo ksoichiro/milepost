@@ -4,7 +4,16 @@
   gap: 8px;
   max-height: 60vh;
   overflow-y: auto;
+  scrollbar-width: thin;
   min-width: 0;
+}
+
+@media (min-width: 1024px) {
+  .timeline {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+  }
 }
 
 .owner {

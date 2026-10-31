@@ -431,13 +431,23 @@ only). In words:
   key is free today) and the shortcut overlay lists it. The chosen tab
   is kept per task while the page is open, and the URL carries it
   (`?tab=agent`) so a reload and a shared link keep it.
-- Width on desktop: the detail pane grows from 420px to 480px for the
-  Detail tab and to half of the window (at least 560px) for the Agent
-  tab. On the phone layout the detail is full screen as today.
+- Width on desktop: when the task has sessions, the detail pane takes
+  half of the window (at least 560px) on both tabs, so switching tabs
+  does not move the layout (owner's feedback after the first real use,
+  2026-10-31). A task without sessions keeps the 480px pane. On the
+  phone layout the detail is full screen as today.
+- The Agent tab fills the pane's height: the conversation scrolls on its
+  own and the input box stays at the bottom without a gap below it. The
+  list pane, the detail pane and the conversation use thin scrollbars.
 - Toolbar under the tabs: session select (when there are several),
-  state label, "Preview" (4.12), "Copy path", "Changes (n)" (4.13),
-  "Interrupt" (only while `running` or `requires_action`), and
-  "Merge and finish" (4.10). Actions that run commands are hidden
+  state label, "Preview" (4.12), "Copy path", "Changes (n)" (4.13), and
+  "Merge and finish" (4.10).
+- Activity bar directly above the input box, shown while the session is
+  `starting`, `running` or `requires_action`: a spinner with "Working…"
+  (or "Starting…", "Waiting for your approval", "Waiting for your
+  answer"), and the "Interrupt" button while `running` or
+  `requires_action`. The owner looks at the bottom of the conversation,
+  so the state and the stop action sit there rather than in the toolbar. Actions that run commands are hidden
   offline and when the server reports agent sessions unavailable (4.14).
 - Conversation, oldest at top, scrolled to the bottom on open and kept
   there while new events arrive unless the owner scrolled up:
@@ -500,7 +510,13 @@ needs). Effort: default, `low`, `medium`, `high`, `xhigh`, `max`. Mode:
 4.4. The last choices are remembered per device.
 
 The task header gets "Start agent" next to "Start in Paseo", with the
-same visibility rules except that finished tasks may be started.
+same visibility rules except that finished tasks may be started. While
+the task has a session in `starting`, `running`, `requires_action` or
+`idle` (the states the server rejects a second start for with 409), the
+button is disabled with the title "An agent is already working on this
+task", and `Shift+A` shows that as a toast. Running two agents on one
+task is rare, and an accidental second start is costly (owner's
+feedback, 2026-10-31).
 `Shift+A` opens the dialog (free today).
 
 ### 4.10 Merge and finish

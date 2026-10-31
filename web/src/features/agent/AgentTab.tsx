@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { queryKeys, useAgentStatus, useTask } from "../../api/queries";
 import type { AgentEvent, AgentSession } from "../../api/types";
 import styles from "./AgentTab.module.css";
+import { ActivityBar } from "./ActivityBar";
 import { AgentToolbar } from "./AgentToolbar";
 import { Timeline } from "./ConversationTimeline";
 import { MessageBox } from "./MessageBox";
@@ -70,16 +71,18 @@ function Conversation({
   useRefreshTasksOnStateChange(taskId, state);
   const status = useAgentStatus().data;
   const unavailable = status?.available === false ? status.reason : undefined;
+  const question = questionPending(items);
   return (
     <>
       <AgentToolbar
         taskId={taskId}
         sessions={sessions}
         session={live}
-        question={questionPending(items)}
+        question={question}
         onSelect={onSelect}
       />
       <Timeline items={items} sessionState={state} sessionId={initial.id} />
+      <ActivityBar session={live} question={question} />
       <MessageBox
         sessionId={initial.id}
         finished={state === "finished"}

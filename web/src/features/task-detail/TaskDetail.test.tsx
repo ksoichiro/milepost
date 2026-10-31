@@ -650,7 +650,6 @@ test("tabIsInUrl", async () => {
     "aria-selected",
     "true",
   );
-  expect(document.querySelector('[data-tab="agent"]')).not.toBeNull();
 });
 
 test("aIgnoredInInputs", async () => {
@@ -673,4 +672,38 @@ test("agentTabWithoutSessionsFallsBackToDetail", async () => {
 
   await waitFor(() => expect(router.state.location.search).not.toHaveProperty("tab"));
   expect(within(detail).queryByRole("region", { name: "Agent" })).not.toBeInTheDocument();
+});
+
+test("startAgentButtonIsDisabledWhileAnAgentWorks", async () => {
+  const user = userEvent.setup();
+  const info = vi.spyOn(toast, "info");
+  startable();
+  withSessions(1);
+  const { detail } = await openDetail();
+
+  const button = await within(detail).findByRole("button", { name: "Start agent" });
+  await waitFor(() => expect(button).toBeDisabled());
+  expect(button).toHaveAttribute("title", "An agent is already working on this task");
+
+  await user.keyboard("{Shift>}A{/Shift}");
+  expect(info).toHaveBeenCalledWith("An agent is already working on this task");
+});
+
+// The page widens for any open task with sessions, so switching tabs does not
+// move the layout.
+test.each(["/p/MOD/tasks/MOD-1", "/p/MOD/tasks/MOD-1?tab=agent"])(
+  "pageIsWideForATaskWithSessions %s",
+  async (url) => {
+    withSessions(1);
+    const { detail } = await openDetail(url);
+    await within(detail).findByRole("tab", { name: "Detail" });
+    expect(document.querySelector("[data-detail][data-agent]")).not.toBeNull();
+  },
+);
+
+test("pageStaysNarrowForATaskWithoutSessions", async () => {
+  const { detail } = await openDetail();
+  await within(detail).findByRole("textbox", { name: "Task title" });
+  expect(document.querySelector("[data-detail]")).not.toBeNull();
+  expect(document.querySelector("[data-agent]")).toBeNull();
 });

@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
-import { queryKeys, useAgentStatus, useProjects } from "../../api/queries";
+import { queryKeys, taskQueryOptions, useAgentStatus, useProjects } from "../../api/queries";
 import type { AgentSession, AgentStatus, Project, StatusCategory } from "../../api/types";
 import { toast } from "../../components/Toast";
 import { useOnline } from "../../lib/online";
@@ -14,6 +14,17 @@ type StartableTask = {
   status_category: StatusCategory;
 };
 
+// The reason the header shows disabled rather than hiding the button.
+export const AGENT_BUSY = "An agent is already working on this task";
+
+// The states the server rejects a second start for with 409.
+const busyStates: ReadonlyArray<AgentSession["state"]> = [
+  "starting",
+  "running",
+  "requires_action",
+  "idle",
+];
+
 // Why an agent cannot be started right now, or null. Like the Paseo start
 // except that finished tasks are allowed: a follow-up (docs PR, related tasks)
 // can start fresh after a finish. While the status loads nothing blocks; the
@@ -22,10 +33,12 @@ export function agentStartBlockReason(
   status: AgentStatus | undefined,
   project: Project,
   online: boolean,
+  sessions: ReadonlyArray<Pick<AgentSession, "state">> = [],
 ): string | null {
   if (!online) return "You are offline";
   if (status?.available === false) return status.reason;
   if (!project.repo_path) return "Set the repository path in project settings";
+  if (sessions.some((session) => busyStates.includes(session.state))) return AGENT_BUSY;
   return null;
 }
 
@@ -41,8 +54,17 @@ export function useAgentStart(prefix: string, task: StartableTask | undefined) {
   // while it is open does not retarget it.
   const [target, setTarget] = useState<Omit<StartableTask, "status_category"> | null>(null);
 
+  // The list rows carry only a badge state that cannot tell stopped from idle,
+  // so the task's sessions come from its detail (shared with the detail pane).
+  const sessions =
+    useQuery({
+      ...taskQueryOptions(task?.display_id ?? ""),
+      enabled: task !== undefined,
+    }).data?.agent_sessions ?? [];
+
   const project = projects.data?.find((candidate) => candidate.prefix === prefix);
-  const reason = task && project ? agentStartBlockReason(status.data, project, online) : null;
+  const reason =
+    task && project ? agentStartBlockReason(status.data, project, online, sessions) : null;
 
   function request() {
     if (!task || !project) return;
