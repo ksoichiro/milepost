@@ -18,7 +18,7 @@ import (
 )
 
 // slowWait is how long STUB-SLOW waits for an interrupt.
-const slowWait = 60 * time.Second
+var slowWait = 60 * time.Second
 
 type inLine struct {
 	Type    string `json:"type"`
@@ -104,6 +104,9 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 	for {
 		var text string
 		if len(s.queue) > 0 {
+			if ctx.Err() != nil {
+				return 0
+			}
 			text, s.queue = s.queue[0], s.queue[1:]
 		} else {
 			select {
@@ -237,13 +240,17 @@ func (s *stub) turn(ctx context.Context, text string) (code int, done bool) {
 			s.text("Chosen: " + chosen(resp.UpdatedInput, "Which color?"))
 		}
 	case strings.Contains(text, "STUB-SLOW"):
-		s.toolUse("Bash", map[string]any{"command": "sleep 60"})
-		if !s.waitInterrupt(ctx) {
+		id := s.toolUse("Bash", map[string]any{"command": "sleep 60"})
+		switch s.waitInterrupt(ctx) {
+		case waitAborted:
 			return 0, true
+		case waitInterrupted:
+			s.result("error_during_execution", true, "")
+			s.state("idle")
+			return 0, false
 		}
-		s.result("error_during_execution", true, "")
-		s.state("idle")
-		return 0, false
+		// Nothing interrupted the tool, so it finishes like in real claude.
+		s.toolResult(id, "")
 	default:
 		s.text("Stub reply to: " + text)
 		id := s.toolUse("Bash", map[string]any{"command": "echo stub"})
@@ -290,20 +297,28 @@ func (s *stub) askPermission(ctx context.Context, tool, toolUseID string, input 
 	}
 }
 
-// waitInterrupt answers an interrupt control_request. It returns false when
-// stdin closed, ctx ended or nothing came in slowWait.
-func (s *stub) waitInterrupt(ctx context.Context) bool {
+type waitOutcome int
+
+const (
+	waitInterrupted waitOutcome = iota
+	waitTimedOut
+	waitAborted
+)
+
+// waitInterrupt answers an interrupt control_request. It reports a timeout
+// when nothing came in slowWait, and an abort when stdin closed or ctx ended.
+func (s *stub) waitInterrupt(ctx context.Context) waitOutcome {
 	timer := time.NewTimer(slowWait)
 	defer timer.Stop()
 	for {
 		select {
 		case <-ctx.Done():
-			return false
+			return waitAborted
 		case <-timer.C:
-			return false
+			return waitTimedOut
 		case l, ok := <-s.in:
 			if !ok {
-				return false
+				return waitAborted
 			}
 			if t, ok := userText(l); ok {
 				s.queue = append(s.queue, t)
@@ -312,7 +327,7 @@ func (s *stub) waitInterrupt(ctx context.Context) bool {
 				s.emit(map[string]any{"type": "control_response", "response": map[string]any{
 					"subtype": "success", "request_id": l.RequestID,
 				}})
-				return true
+				return waitInterrupted
 			}
 		}
 	}

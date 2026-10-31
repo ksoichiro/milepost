@@ -239,3 +239,22 @@ func TestStubQueuesMessageDuringApproval(t *testing.T) {
 	}
 	s.until("system/session_state_changed:idle")
 }
+
+func TestStubSlowTimeoutRunsQueuedMessage(t *testing.T) {
+	old := slowWait
+	slowWait = 100 * time.Millisecond
+	t.Cleanup(func() { slowWait = old })
+	s := start(t)
+	s.until("system/init")
+	s.send(stream.UserMessage("STUB-SLOW"))
+	s.until("assistant")
+	s.send(stream.UserMessage("second"))
+	got := s.until("system/session_state_changed:idle")
+	if want := "user,result/success,system/session_state_changed:idle"; strings.Join(got, ",") != want {
+		t.Fatalf("slow turn = %v, want %s", got, want)
+	}
+	s.until("assistant")
+	if !strings.Contains(string(s.last.Raw), "Stub reply to: second") {
+		t.Fatalf("assistant = %s", s.last.Raw)
+	}
+}
