@@ -1796,8 +1796,7 @@
           "completed_at",
           "created_at",
           "updated_at",
-          "refine_pending",
-          "agent_state"
+          "refine_pending"
         ],
         "type": "object"
       },
@@ -2007,8 +2006,7 @@
           "completed_at",
           "created_at",
           "updated_at",
-          "refine_pending",
-          "agent_state"
+          "refine_pending"
         ],
         "type": "object"
       },
@@ -2165,8 +2163,7 @@
           "completed_at",
           "created_at",
           "updated_at",
-          "refine_pending",
-          "agent_state"
+          "refine_pending"
         ],
         "type": "object"
       },

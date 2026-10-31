@@ -111,12 +111,14 @@ func TestImportLargeSnapshotAccepted(t *testing.T) {
 	}
 }
 
-// A version 1 file has no repo_path or refine_language keys on its projects.
+// A version 1 file has no repo_path or refine_language keys on its projects and no
+// agent_state on its tasks.
 // The request schema must not require them.
 func TestImportVersion1SnapshotWithoutRefineFields(t *testing.T) {
 	ctx := context.Background()
 	_, src := newTestServer(t)
 	setupProject(t, src)
+	mkTask(t, src, "x")
 	snap, err := src.Export(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -130,9 +132,18 @@ func TestImportVersion1SnapshotWithoutRefineFields(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw["version"] = 1
+	nTasks := 0
 	for _, p := range raw["projects"].([]any) {
 		delete(p.(map[string]any), "repo_path")
 		delete(p.(map[string]any), "refine_language")
+		tasks, _ := p.(map[string]any)["tasks"].([]any)
+		nTasks += len(tasks)
+		for _, tk := range tasks {
+			delete(tk.(map[string]any), "agent_state")
+		}
+	}
+	if nTasks == 0 {
+		t.Fatal("snapshot has no tasks to strip agent_state from")
 	}
 	if b, err = json.Marshal(raw); err != nil {
 		t.Fatal(err)

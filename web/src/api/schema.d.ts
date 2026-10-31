@@ -1181,7 +1181,7 @@ export interface components {
              * @example https://example.com/schemas/Task.json
              */
             readonly $schema?: string;
-            agent_state: string | null;
+            agent_state?: string | null;
             body: string | null;
             /** Format: date-time */
             completed_at: string | null;
@@ -1218,7 +1218,7 @@ export interface components {
             readonly $schema?: string;
             activity: components["schemas"]["Activity"][] | null;
             agent_sessions: components["schemas"]["AgentSession"][] | null;
-            agent_state: string | null;
+            agent_state?: string | null;
             body: string | null;
             children: components["schemas"]["Task"][] | null;
             comments: components["schemas"]["Comment"][] | null;
@@ -1254,7 +1254,7 @@ export interface components {
         };
         TaskSnapshot: {
             activity: components["schemas"]["Activity"][] | null;
-            agent_state: string | null;
+            agent_state?: string | null;
             body: string | null;
             comments: components["schemas"]["Comment"][] | null;
             /** Format: date-time */

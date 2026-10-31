@@ -180,7 +180,7 @@ type Task struct {
 	RefinePending bool `json:"refine_pending"`
 	// AgentState is computed from the newest session that is not finished:
 	// working, needs_you, your_turn or failed. Null when there is none.
-	AgentState *string `json:"agent_state"`
+	AgentState *string `json:"agent_state" required:"false"`
 }
 
 // Comment is a note attached to a task.
