@@ -1,0 +1,104 @@
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"testing"
+	"time"
+)
+
+func TestPushWaitsForAck(t *testing.T) {
+	q := NewQueue()
+	wait := q.Push("s1", Command{Kind: "message", Line: json.RawMessage(`{"type":"user"}`)})
+	done := make(chan error, 1)
+	go func() { done <- wait(t.Context()) }()
+
+	got := q.Poll(t.Context(), "s1", time.Second)
+	if len(got) != 1 || got[0].Kind != "message" || got[0].ID == "" {
+		t.Fatalf("poll = %+v", got)
+	}
+	select {
+	case err := <-done:
+		t.Fatalf("wait returned before ack: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	if !q.Ack("s1", got[0].ID) {
+		t.Fatal("ack of a known command = false")
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("wait = %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("wait did not return after ack")
+	}
+	if q.Ack("s1", got[0].ID) {
+		t.Error("second ack = true")
+	}
+}
+
+func TestPushTimesOut(t *testing.T) {
+	q := NewQueue()
+	q.ackTimeout = 50 * time.Millisecond
+	wait := q.Push("s1", Command{Kind: "message"})
+	if err := wait(t.Context()); !errors.Is(err, ErrNotReachable) {
+		t.Fatalf("wait = %v, want ErrNotReachable", err)
+	}
+	// The command is gone, so a later host never delivers it.
+	if got := q.Poll(t.Context(), "s1", 0); len(got) != 0 {
+		t.Fatalf("poll after timeout = %+v", got)
+	}
+}
+
+func TestPollReturnsQueued(t *testing.T) {
+	q := NewQueue()
+	q.Push("s1", Command{Kind: "message", Line: json.RawMessage(`1`)})
+	q.Push("s1", Command{Kind: "interrupt", Line: json.RawMessage(`2`)})
+	q.Push("s2", Command{Kind: "stop"})
+
+	got := q.Poll(t.Context(), "s1", 0)
+	if len(got) != 2 || got[0].Kind != "message" || got[1].Kind != "interrupt" {
+		t.Fatalf("poll = %+v", got)
+	}
+	// Delivered commands are not handed out twice.
+	if again := q.Poll(t.Context(), "s1", 0); len(again) != 0 {
+		t.Fatalf("second poll = %+v", again)
+	}
+	if other := q.Poll(t.Context(), "s2", 0); len(other) != 1 || other[0].Kind != "stop" {
+		t.Fatalf("s2 poll = %+v", other)
+	}
+}
+
+func TestPollWaits(t *testing.T) {
+	q := NewQueue()
+	go func() {
+		time.Sleep(50 * time.Millisecond)
+		q.Push("s1", Command{Kind: "message"})
+	}()
+	start := time.Now()
+	got := q.Poll(t.Context(), "s1", 5*time.Second)
+	if len(got) != 1 {
+		t.Fatalf("poll = %+v", got)
+	}
+	if d := time.Since(start); d > 2*time.Second {
+		t.Errorf("poll took %v, the push did not wake it", d)
+	}
+
+	// Without a push the poll ends at its wait, and early when ctx ends.
+	start = time.Now()
+	if got := q.Poll(t.Context(), "s1", 50*time.Millisecond); len(got) != 0 {
+		t.Fatalf("empty poll = %+v", got)
+	}
+	if d := time.Since(start); d < 40*time.Millisecond {
+		t.Errorf("empty poll returned after %v", d)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer cancel()
+	start = time.Now()
+	q.Poll(ctx, "s1", 5*time.Second)
+	if d := time.Since(start); d > time.Second {
+		t.Errorf("cancelled poll took %v", d)
+	}
+}

@@ -44,6 +44,189 @@
         ],
         "type": "object"
       },
+      "AgentCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "message",
+              "answer",
+              "interrupt",
+              "stop"
+            ],
+            "type": "string"
+          },
+          "line": {}
+        },
+        "required": [
+          "id",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "AgentEventUpload": {
+        "additionalProperties": false,
+        "properties": {
+          "payload": {},
+          "seq": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "source": {
+            "enum": [
+              "claude",
+              "owner",
+              "host"
+            ],
+            "type": "string"
+          },
+          "type": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "seq",
+          "source",
+          "type",
+          "payload"
+        ],
+        "type": "object"
+      },
+      "AgentEventsInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AgentEventsInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/AgentEventUpload"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "events"
+        ],
+        "type": "object"
+      },
+      "AgentEventsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AgentEventsOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "inserted": {
+            "description": "Events the server had not stored yet",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "inserted"
+        ],
+        "type": "object"
+      },
+      "AgentHostInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AgentHostInfo.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "claude_session_id": {
+            "type": "string"
+          },
+          "effort": {
+            "type": "string"
+          },
+          "last_seq": {
+            "description": "Highest stored event seq; the host numbers new events after it",
+            "format": "int64",
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "permission_mode": {
+            "type": "string"
+          },
+          "prompt": {
+            "description": "First message of a new conversation; empty on resume",
+            "type": "string"
+          },
+          "resume": {
+            "description": "Resume the conversation instead of starting it",
+            "type": "boolean"
+          },
+          "worktree": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "worktree",
+          "claude_session_id",
+          "model",
+          "effort",
+          "permission_mode",
+          "resume",
+          "prompt",
+          "last_seq"
+        ],
+        "type": "object"
+      },
+      "AgentPollOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AgentPollOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "commands": {
+            "items": {
+              "$ref": "#/components/schemas/AgentCommand"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "commands"
+        ],
+        "type": "object"
+      },
       "AgentSession": {
         "additionalProperties": false,
         "properties": {
@@ -2433,6 +2616,202 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/agent-sessions/{sid}/commands": {
+      "get": {
+        "description": "Answers 410 when the session is finished; the host then stops claude.",
+        "operationId": "poll-agent-commands",
+        "parameters": [
+          {
+            "description": "Agent session ID",
+            "in": "path",
+            "name": "sid",
+            "required": true,
+            "schema": {
+              "description": "Agent session ID",
+              "type": "string"
+            }
+          },
+          {
+            "description": "How long to wait for a command, as a Go duration (at most 60s; default 25s)",
+            "explode": false,
+            "in": "query",
+            "name": "wait",
+            "schema": {
+              "description": "How long to wait for a command, as a Go duration (at most 60s; default 25s)",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentPollOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Wait for commands for a session's host",
+        "tags": [
+          "agent-host"
+        ]
+      }
+    },
+    "/api/v1/agent-sessions/{sid}/commands/{cid}/ack": {
+      "post": {
+        "operationId": "ack-agent-command",
+        "parameters": [
+          {
+            "description": "Agent session ID",
+            "in": "path",
+            "name": "sid",
+            "required": true,
+            "schema": {
+              "description": "Agent session ID",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Command ID",
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "description": "Command ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Confirm that the host wrote a command to claude",
+        "tags": [
+          "agent-host"
+        ]
+      }
+    },
+    "/api/v1/agent-sessions/{sid}/events": {
+      "post": {
+        "operationId": "post-agent-events",
+        "parameters": [
+          {
+            "description": "Agent session ID",
+            "in": "path",
+            "name": "sid",
+            "required": true,
+            "schema": {
+              "description": "Agent session ID",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentEventsInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentEventsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Upload events from a session's host",
+        "tags": [
+          "agent-host"
+        ]
+      }
+    },
+    "/api/v1/agent-sessions/{sid}/host": {
+      "get": {
+        "operationId": "get-agent-host-info",
+        "parameters": [
+          {
+            "description": "Agent session ID",
+            "in": "path",
+            "name": "sid",
+            "required": true,
+            "schema": {
+              "description": "Agent session ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentHostInfo"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Start parameters for a session's host process",
+        "tags": [
+          "agent-host"
+        ]
+      }
+    },
     "/api/v1/comments/{id}": {
       "delete": {
         "operationId": "delete-comment",

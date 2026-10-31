@@ -1,0 +1,92 @@
+package cli
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/ksoichiro/fuda/internal/agent/host"
+	"github.com/ksoichiro/fuda/internal/client"
+)
+
+// hostActor is the actor recorded for writes by agent hosts.
+const hostActor = "fuda-agent-host"
+
+// newAgentHostCmd runs one agent session's claude (design 4.3). The server
+// starts it detached and passes everything through the environment:
+// FUDA_URL, FUDA_TOKEN, FUDA_AGENT_CLAUDE (the claude argv as a JSON array),
+// FUDA_AGENT_SPOOL and FUDA_AGENT_IDLE_TIMEOUT.
+func newAgentHostCmd() *cobra.Command {
+	var sessionID string
+	cmd := &cobra.Command{
+		Use:         "host --session <id>",
+		Short:       "Run claude for an agent session (started by the server)",
+		Hidden:      true,
+		Args:        cobra.NoArgs,
+		Annotations: map[string]string{noClientAnnotation: "true"},
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if sessionID == "" {
+				return errors.New("--session is required")
+			}
+			cfg, err := hostConfig(sessionID)
+			if err != nil {
+				return err
+			}
+			logger := log.New(cmd.ErrOrStderr(), "", log.LstdFlags)
+			cfg.Logf = logger.Printf
+			c, stop := signal.NotifyContext(ctx(cmd), syscall.SIGINT, syscall.SIGTERM)
+			defer stop()
+			if err := host.Run(c, cfg); err != nil {
+				logger.Printf("host: %v", err)
+				return err
+			}
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&sessionID, "session", "", "agent session ID")
+	return cmd
+}
+
+func hostConfig(sessionID string) (host.Config, error) {
+	url := envOr("FUDA_URL", defaultURL)
+	var argv []string
+	if raw := os.Getenv("FUDA_AGENT_CLAUDE"); raw != "" {
+		if err := json.Unmarshal([]byte(raw), &argv); err != nil {
+			return host.Config{}, fmt.Errorf("FUDA_AGENT_CLAUDE: %w", err)
+		}
+	}
+	if len(argv) == 0 {
+		argv = []string{"claude"}
+	}
+	var idle time.Duration
+	if raw := os.Getenv("FUDA_AGENT_IDLE_TIMEOUT"); raw != "" {
+		d, err := time.ParseDuration(raw)
+		if err != nil {
+			return host.Config{}, fmt.Errorf("FUDA_AGENT_IDLE_TIMEOUT: %w", err)
+		}
+		idle = d
+	}
+	shell := envOr("SHELL", "/bin/zsh")
+	base, err := host.LoginEnv(shell)
+	warning := ""
+	if err != nil {
+		base = os.Environ()
+		warning = fmt.Sprintf("Using the host's own environment: %v", err)
+	}
+	return host.Config{
+		SessionID:   sessionID,
+		Client:      client.New(url, hostActor, os.Getenv("FUDA_TOKEN")),
+		ClaudeArgv:  argv,
+		Env:         host.AgentEnv(base, sessionID),
+		SpoolDir:    os.Getenv("FUDA_AGENT_SPOOL"),
+		IdleTimeout: idle,
+		EnvWarning:  warning,
+	}, nil
+}

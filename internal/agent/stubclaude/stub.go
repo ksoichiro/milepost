@@ -239,6 +239,10 @@ func (s *stub) turn(ctx context.Context, text string) (code int, done bool) {
 			s.toolResult(id, "Answered")
 			s.text("Chosen: " + chosen(resp.UpdatedInput, "Which color?"))
 		}
+	case strings.Contains(text, "STUB-HUGE"):
+		// One 5 MiB tool result line, for the host's long line handling.
+		id := s.toolUse("Bash", map[string]any{"command": "cat huge.log"})
+		s.toolResult(id, strings.Repeat("x", 5<<20))
 	case strings.Contains(text, "STUB-SLOW"):
 		id := s.toolUse("Bash", map[string]any{"command": "sleep 60"})
 		switch s.waitInterrupt(ctx) {

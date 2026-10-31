@@ -1,0 +1,625 @@
+// Package host is `fuda agent host`: the process that owns one claude
+// conversation. It runs claude with stream-json on stdio, uploads what claude
+// prints to the server as numbered events, and writes the commands it polls
+// from the server to claude's stdin (design 4.3). It talks to the server only
+// over HTTP and must not import package agent, which imports this package.
+package host
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/ksoichiro/fuda/internal/agent/stream"
+	"github.com/ksoichiro/fuda/internal/client"
+	"github.com/ksoichiro/fuda/internal/model"
+)
+
+// backoffStart is the first retry delay after a failed request. A variable so
+// tests can shorten it.
+var backoffStart = time.Second
+
+const (
+	backoffMax = 30 * time.Second
+	pollWait   = 25 * time.Second
+	// stopGrace is how long claude gets to exit after its stdin closed before
+	// its process group is killed.
+	stopGrace = 10 * time.Second
+	// flushTimeout bounds the final upload when the server is down. What is
+	// left stays in the spool for the next host of the session.
+	flushTimeout = 30 * time.Second
+	batchEvents  = 100
+	batchBytes   = 8 << 20
+	stderrKeep   = 20
+	stderrLine   = 64 << 10
+
+	defaultIdleTimeout = 12 * time.Hour
+)
+
+// Config configures Run.
+type Config struct {
+	SessionID string
+	Client    *client.Client
+	// ClaudeArgv is the claude command; Run appends ClaudeArgs to it.
+	ClaudeArgv []string
+	// Env is claude's environment; nil means the host's own.
+	Env []string
+	// SpoolDir holds <session>.jsonl, every event until the server has it.
+	// Empty keeps events in memory only.
+	SpoolDir string
+	// IdleTimeout ends claude after this long in the idle state (default 12h).
+	IdleTimeout time.Duration
+	// Logf writes the host's log; nil discards it.
+	Logf func(string, ...any)
+	// EnvWarning, when set, is recorded as a host/warning event. The CLI sets
+	// it when it fell back to its own environment.
+	EnvWarning string
+}
+
+// ClaudeArgs returns claude's flags for the session (design 4.4).
+func ClaudeArgs(info client.AgentHostInfo) []string {
+	args := []string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+		"--replay-user-messages", "--permission-prompts", "host", "--permission-prompt-tool", "stdio"}
+	if info.PermissionMode != "" {
+		args = append(args, "--permission-mode", info.PermissionMode)
+	}
+	if info.Resume {
+		args = append(args, "--resume", info.ClaudeSessionID)
+	} else {
+		args = append(args, "--session-id", info.ClaudeSessionID)
+	}
+	if info.Model != "" {
+		args = append(args, "--model", info.Model)
+	}
+	if info.Effort != "" {
+		args = append(args, "--effort", info.Effort)
+	}
+	return args
+}
+
+type exitPayload struct {
+	Code    int      `json:"code"`
+	Reason  string   `json:"reason,omitempty"`
+	Message string   `json:"message,omitempty"`
+	Stderr  []string `json:"stderr,omitempty"`
+}
+
+type host struct {
+	cfg  Config
+	logf func(string, ...any)
+
+	// mu orders events: a command is written to stdin and recorded under
+	// it, so claude's reply, read after the write, always gets a later seq.
+	mu        sync.Mutex
+	nextSeq   int64
+	spool     *os.File
+	pending   []model.AgentEvent // recorded, not yet acknowledged by the server
+	stdin     io.WriteCloser
+	endReason string
+	killTimer *time.Timer
+	idleTimer *time.Timer
+	gone      bool // the server no longer knows the session
+
+	kick    chan struct{}
+	endOnce sync.Once
+	pid     int
+}
+
+// Run starts claude for the session and returns when claude has exited and
+// the events are uploaded (or kept in the spool). It returns an error only
+// when claude could not be started; claude's own exit is reported in the
+// host/exit event.
+func Run(ctx context.Context, cfg Config) error {
+	h := &host{cfg: cfg, logf: cfg.Logf, kick: make(chan struct{}, 1)}
+	if h.logf == nil {
+		h.logf = func(string, ...any) {}
+	}
+	if h.cfg.IdleTimeout <= 0 {
+		h.cfg.IdleTimeout = defaultIdleTimeout
+	}
+	if len(cfg.ClaudeArgv) == 0 {
+		return errors.New("no claude command")
+	}
+	info, err := cfg.Client.AgentHostInfo(ctx, cfg.SessionID)
+	if err != nil {
+		return fmt.Errorf("fetch session %s: %w", cfg.SessionID, err)
+	}
+	if err := h.openSpool(info.LastSeq); err != nil {
+		// Without a spool the events still go up from memory.
+		h.logf("spool: %v", err)
+	}
+	defer h.closeSpool()
+
+	upCtx, stopUploads := context.WithCancel(context.Background())
+	upDone := make(chan struct{})
+	go func() { defer close(upDone); h.uploader(upCtx) }()
+	flush := func() {
+		h.flush()
+		stopUploads()
+		<-upDone
+	}
+
+	argv := append(slices.Clone(cfg.ClaudeArgv), ClaudeArgs(*info)...)
+	h.record("host", "host/start", mustJSON(map[string]any{"argv": argv}))
+	if cfg.EnvWarning != "" {
+		h.record("host", "host/warning", mustJSON(map[string]string{"message": cfg.EnvWarning}))
+	}
+
+	cmd, stdout, stderr, err := startClaude(argv, info.Worktree, cfg.Env)
+	if err != nil {
+		msg := fmt.Sprintf("Could not start claude: %v", err)
+		h.logf("%s", msg)
+		h.record("host", "host/exit", mustJSON(exitPayload{Code: -1, Reason: "start_failed", Message: msg}))
+		flush()
+		return errors.New(msg)
+	}
+	h.mu.Lock()
+	h.stdin, h.pid = cmd.stdin, cmd.Process.Pid
+	h.mu.Unlock()
+	h.logf("claude started (pid %d): %q", h.pid, argv)
+
+	readDone := make(chan struct{})
+	go func() { defer close(readDone); h.readStdout(stdout) }()
+	stderrTail := make(chan []string, 1)
+	go func() { stderrTail <- h.readStderr(stderr) }()
+
+	if !info.Resume && info.Prompt != "" {
+		if err := h.write(model.AgentCommand{Kind: "message", Line: stream.UserMessage(info.Prompt)}); err != nil {
+			h.logf("send prompt: %v", err)
+		}
+	}
+
+	pollCtx, stopPoll := context.WithCancel(ctx)
+	pollDone := make(chan struct{})
+	go func() { defer close(pollDone); h.pollLoop(pollCtx) }()
+
+	select {
+	case <-readDone:
+	case <-ctx.Done():
+		h.end("host_stopped")
+		<-readDone
+	}
+	tail := <-stderrTail
+	waitErr := cmd.Wait()
+	stopPoll()
+	<-pollDone
+
+	h.mu.Lock()
+	if h.killTimer != nil {
+		h.killTimer.Stop()
+	}
+	if h.idleTimer != nil {
+		h.idleTimer.Stop()
+	}
+	reason := h.endReason
+	h.mu.Unlock()
+
+	exit := exitPayload{Code: cmd.ProcessState.ExitCode(), Reason: reason, Stderr: tail}
+	if reason == "" {
+		exit.Reason = "claude_exited"
+		if exit.Code != 0 {
+			exit.Message = fmt.Sprintf("claude exited with code %d", exit.Code)
+			if len(tail) > 0 {
+				exit.Message += ": " + tail[len(tail)-1]
+			}
+		}
+	}
+	h.logf("claude ended: %v (reason %s)", waitErr, exit.Reason)
+	h.record("host", "host/exit", mustJSON(exit))
+	flush()
+	return nil
+}
+
+type claudeCmd struct {
+	*exec.Cmd
+	stdin io.WriteCloser
+}
+
+func startClaude(argv []string, dir string, env []string) (*claudeCmd, io.Reader, io.Reader, error) {
+	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.Dir = dir
+	cmd.Env = env
+	// Its own process group, so ending claude also ends the tools it runs.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	stderr, err := cmd.StderrPipe()
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, nil, nil, err
+	}
+	return &claudeCmd{Cmd: cmd, stdin: stdin}, stdout, stderr, nil
+}
+
+// end closes claude's stdin, which makes claude exit, and kills its process
+// group if it is still there after stopGrace.
+func (h *host) end(reason string) {
+	h.endOnce.Do(func() {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		h.logf("ending claude: %s", reason)
+		h.endReason = reason
+		_ = h.stdin.Close()
+		pid := h.pid
+		h.killTimer = time.AfterFunc(stopGrace, func() { _ = syscall.Kill(-pid, syscall.SIGKILL) })
+	})
+}
+
+func mustJSON(v any) []byte {
+	b, err := json.Marshal(v)
+	if err != nil {
+		panic(err)
+	}
+	return b
+}
+
+// --- events and spool ---
+
+func (h *host) spoolPath() string {
+	return filepath.Join(h.cfg.SpoolDir, h.cfg.SessionID+".jsonl")
+}
+
+// openSpool loads events an earlier host of the session recorded but the
+// server does not have yet, and numbers new events after both.
+func (h *host) openSpool(serverSeq int64) error {
+	h.nextSeq = serverSeq + 1
+	if h.cfg.SpoolDir == "" {
+		return nil
+	}
+	if h.cfg.SessionID != filepath.Base(h.cfg.SessionID) {
+		return fmt.Errorf("session ID %q cannot name a spool file", h.cfg.SessionID)
+	}
+	if err := os.MkdirAll(h.cfg.SpoolDir, 0o700); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(h.spoolPath(), os.O_RDWR|os.O_CREATE|os.O_APPEND, 0o600)
+	if err != nil {
+		return err
+	}
+	r := bufio.NewReaderSize(f, 64<<10)
+	for {
+		line, tooLong, err := readLine(r, 2*stream.MaxLine)
+		var ev model.AgentEvent
+		if len(line) > 0 && !tooLong && json.Unmarshal(line, &ev) == nil {
+			if ev.Seq > serverSeq {
+				h.pending = append(h.pending, ev)
+			}
+			if ev.Seq >= h.nextSeq {
+				h.nextSeq = ev.Seq + 1
+			}
+		}
+		if err != nil {
+			break
+		}
+	}
+	h.spool = f
+	return nil
+}
+
+func (h *host) closeSpool() {
+	if h.spool != nil {
+		_ = h.spool.Close()
+	}
+}
+
+func (h *host) record(source, typ string, payload []byte) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.recordLocked(source, typ, payload)
+}
+
+func (h *host) recordLocked(source, typ string, payload []byte) {
+	ev := model.AgentEvent{SessionID: h.cfg.SessionID, Seq: h.nextSeq, Source: source, Type: typ,
+		Payload: payload, CreatedAt: time.Now().UTC()}
+	h.nextSeq++
+	if h.spool != nil {
+		if _, err := h.spool.Write(append(mustJSON(ev), '\n')); err != nil {
+			h.logf("spool: %v", err)
+		}
+	}
+	h.pending = append(h.pending, ev)
+	select {
+	case h.kick <- struct{}{}:
+	default:
+	}
+}
+
+// --- claude output ---
+
+// readLine reads one line of at most max bytes, without the newline. A
+// longer line is consumed and reported with tooLong.
+func readLine(r *bufio.Reader, max int) (line []byte, tooLong bool, err error) {
+	for {
+		frag, err := r.ReadSlice('\n')
+		if !tooLong {
+			if len(line)+len(frag) > max {
+				tooLong, line = true, nil
+			} else {
+				line = append(line, frag...)
+			}
+		}
+		if errors.Is(err, bufio.ErrBufferFull) {
+			continue
+		}
+		return bytes.TrimSpace(line), tooLong, err
+	}
+}
+
+func (h *host) readStdout(stdout io.Reader) {
+	r := bufio.NewReaderSize(stdout, 64<<10)
+	for {
+		line, tooLong, err := readLine(r, stream.MaxLine)
+		switch {
+		case tooLong:
+			h.logf("dropped a claude output line over %d bytes", stream.MaxLine)
+		case len(line) > 0:
+			h.handleLine(line)
+		}
+		if err != nil {
+			if !errors.Is(err, io.EOF) {
+				h.logf("read claude output: %v", err)
+			}
+			return
+		}
+	}
+}
+
+func (h *host) handleLine(line []byte) {
+	e, err := stream.Parse(line)
+	if err != nil {
+		h.logf("skipped claude output: %v", err)
+		return
+	}
+	if !stream.Keep(e) {
+		return
+	}
+	kind := stream.Kind(e)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.recordLocked("claude", kind, stream.Truncate(line))
+	if kind == "system/session_state_changed" {
+		h.idleLocked(e.State == "idle")
+	}
+}
+
+// idleLocked starts the idle timeout when claude went idle and cancels it
+// when it is busy again.
+func (h *host) idleLocked(idle bool) {
+	if h.idleTimer != nil {
+		h.idleTimer.Stop()
+		h.idleTimer = nil
+	}
+	if idle {
+		h.idleTimer = time.AfterFunc(h.cfg.IdleTimeout, func() { h.end("idle_timeout") })
+	}
+}
+
+// readStderr logs claude's stderr and returns its last lines.
+func (h *host) readStderr(stderr io.Reader) []string {
+	r := bufio.NewReaderSize(stderr, 4<<10)
+	var tail []string
+	for {
+		line, tooLong, err := readLine(r, stderrLine)
+		if tooLong {
+			line = []byte("[a line too long to keep]")
+		}
+		if len(line) > 0 {
+			h.logf("claude: %s", line)
+			tail = append(tail, string(line))
+			if len(tail) > stderrKeep {
+				tail = tail[1:]
+			}
+		}
+		if err != nil {
+			return tail
+		}
+	}
+}
+
+// --- commands ---
+
+// write sends a message, answer or interrupt to claude and records it as an
+// owner event. The write and the record share the lock that numbers claude's
+// output, so the owner event comes before claude's reply.
+func (h *host) write(c model.AgentCommand) error {
+	var line bytes.Buffer
+	if err := json.Compact(&line, c.Line); err != nil {
+		return fmt.Errorf("command %s: %w", c.ID, err)
+	}
+	e, err := stream.Parse(line.Bytes())
+	if err != nil {
+		return fmt.Errorf("command %s: %w", c.ID, err)
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.endReason != "" {
+		return fmt.Errorf("command %s: claude is ending", c.ID)
+	}
+	if _, err := h.stdin.Write(append(bytes.Clone(line.Bytes()), '\n')); err != nil {
+		return fmt.Errorf("command %s: write to claude: %w", c.ID, err)
+	}
+	h.recordLocked("owner", stream.Kind(e), line.Bytes())
+	return nil
+}
+
+func apiStatus(err error) int {
+	var ae *client.APIError
+	if errors.As(err, &ae) {
+		return ae.Status
+	}
+	return 0
+}
+
+func sleepCtx(ctx context.Context, d time.Duration) {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+	case <-ctx.Done():
+	}
+}
+
+func nextBackoff(d time.Duration) time.Duration {
+	return min(2*d, backoffMax)
+}
+
+func (h *host) pollLoop(ctx context.Context) {
+	sid := h.cfg.SessionID
+	backoff := backoffStart
+	for ctx.Err() == nil {
+		cmds, err := h.cfg.Client.PollAgentCommands(ctx, sid, pollWait)
+		if err != nil {
+			if ctx.Err() != nil {
+				return
+			}
+			switch apiStatus(err) {
+			case http.StatusNotFound:
+				h.setGone()
+				h.end("session_gone")
+				return
+			case http.StatusGone:
+				h.end("session_finished")
+				return
+			}
+			h.logf("poll commands: %v", err)
+			sleepCtx(ctx, backoff)
+			backoff = nextBackoff(backoff)
+			continue
+		}
+		backoff = backoffStart
+		for _, c := range cmds {
+			switch c.Kind {
+			case "stop":
+				// Acked first: once stdin closes, the poll context ends with
+				// claude and an ack sent afterwards would be cut off.
+				h.ack(ctx, c.ID)
+				h.end("stop")
+			case "message", "answer", "interrupt":
+				if err := h.write(c); err != nil {
+					// Not acked, so the server tells the owner it did not arrive.
+					h.logf("%v", err)
+					continue
+				}
+				h.ack(ctx, c.ID)
+			default:
+				h.logf("unknown command kind %q", c.Kind)
+			}
+		}
+	}
+}
+
+func (h *host) ack(ctx context.Context, id string) {
+	if err := h.cfg.Client.AckAgentCommand(ctx, h.cfg.SessionID, id); err != nil {
+		h.logf("ack command %s: %v", id, err)
+	}
+}
+
+// --- uploads ---
+
+func (h *host) setGone() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.gone = true
+}
+
+// nextBatch returns the oldest unacknowledged events, at most batchEvents and
+// about batchBytes, and at least one when any is pending. ok is false when
+// there is nothing to send or the session is gone.
+func (h *host) nextBatch() (batch []model.AgentEvent, ok bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.gone {
+		return nil, false
+	}
+	size := 0
+	for _, e := range h.pending {
+		if len(batch) == batchEvents || (len(batch) > 0 && size+len(e.Payload) > batchBytes) {
+			break
+		}
+		batch = append(batch, e)
+		size += len(e.Payload)
+	}
+	return batch, len(batch) > 0
+}
+
+func (h *host) acked(upTo int64) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	i := 0
+	for i < len(h.pending) && h.pending[i].Seq <= upTo {
+		i++
+	}
+	h.pending = slices.Delete(h.pending, 0, i)
+}
+
+// drained reports whether nothing is left to upload.
+func (h *host) drained() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.gone || len(h.pending) == 0
+}
+
+func (h *host) uploader(ctx context.Context) {
+	backoff := backoffStart
+	for {
+		batch, ok := h.nextBatch()
+		if !ok {
+			select {
+			case <-h.kick:
+				continue
+			case <-ctx.Done():
+				return
+			}
+		}
+		_, err := h.cfg.Client.PostAgentEvents(ctx, h.cfg.SessionID, batch)
+		if err == nil {
+			h.acked(batch[len(batch)-1].Seq)
+			backoff = backoffStart
+			continue
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		if apiStatus(err) == http.StatusNotFound {
+			// The poll loop sees the same 404 and ends claude.
+			h.logf("upload events: the session is gone: %v", err)
+			h.setGone()
+			continue
+		}
+		h.logf("upload events: %v (retrying in %v)", err, backoff)
+		sleepCtx(ctx, backoff)
+		backoff = nextBackoff(backoff)
+	}
+}
+
+// flush waits until every event is uploaded, up to flushTimeout.
+func (h *host) flush() {
+	deadline := time.Now().Add(flushTimeout)
+	for !h.drained() {
+		if time.Now().After(deadline) {
+			h.logf("events not uploaded in %v; they stay in %s", flushTimeout, h.spoolPath())
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}

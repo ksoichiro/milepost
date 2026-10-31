@@ -106,10 +106,10 @@ func (s *Store) CreateAgentSession(ctx context.Context, actor string, id model.D
 		now := nowString()
 		if _, err := tx.Exec(
 			`INSERT INTO agent_sessions (id, task_id, claude_session_id, worktree_path, branch, base_commit, model, effort,
-			   permission_mode, state, actor, created_at, updated_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			   permission_mode, state, actor, prompt, created_at, updated_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			sid, t.ID, in.ClaudeSessionID, in.WorktreePath, in.Branch, in.BaseCommit, in.Model, in.Effort,
-			in.PermissionMode, string(model.AgentStarting), actor, now, now); err != nil {
+			in.PermissionMode, string(model.AgentStarting), actor, in.Prompt, now, now); err != nil {
 			return fmt.Errorf("insert agent session: %w", err)
 		}
 		if err := appendActivity(tx, t.ID, actor, "agent_session", nil, &sid); err != nil {
@@ -136,6 +136,39 @@ func (s *Store) GetAgentSession(ctx context.Context, sessionID string) (*model.A
 		return err
 	})
 	return out, err
+}
+
+// AgentHostInfo returns what a host needs to start claude. A session with
+// stored claude events has a conversation to resume, so it gets no prompt;
+// host events alone (a host that failed before claude printed anything) do
+// not count.
+func (s *Store) AgentHostInfo(ctx context.Context, sessionID string) (*model.AgentHostInfo, error) {
+	var out model.AgentHostInfo
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		a, err := agentSessionByID(tx, sessionID)
+		if err != nil {
+			return err
+		}
+		var prompt string
+		var hasClaude bool
+		if err := tx.QueryRow(
+			`SELECT prompt, EXISTS (SELECT 1 FROM agent_events WHERE session_id = s.id AND source = 'claude'),
+			   (SELECT COALESCE(MAX(seq), 0) FROM agent_events WHERE session_id = s.id)
+			 FROM agent_sessions s WHERE id = ?`, sessionID).Scan(&prompt, &hasClaude, &out.LastSeq); err != nil {
+			return err
+		}
+		out.Worktree, out.ClaudeSessionID = a.WorktreePath, a.ClaudeSessionID
+		out.Model, out.Effort, out.PermissionMode = a.Model, a.Effort, a.PermissionMode
+		out.Resume = hasClaude
+		if !out.Resume {
+			out.Prompt = prompt
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
 
 // ListAgentSessions returns a task's sessions, newest first.

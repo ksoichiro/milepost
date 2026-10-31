@@ -1,0 +1,68 @@
+package host
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"os/exec"
+	"strings"
+	"time"
+)
+
+// loginEnvTimeout bounds the login shell run, so a profile that waits for
+// input cannot hang the host.
+const loginEnvTimeout = 10 * time.Second
+
+// LoginEnv returns the environment of the owner's login shell, read with
+// `<shell> -l -c 'env -0'`, so claude sees the PATH and variables it would
+// see in a terminal even though the server runs under launchd.
+func LoginEnv(shell string) ([]string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), loginEnvTimeout)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, shell, "-l", "-c", "env -0").Output()
+	if err != nil {
+		return nil, fmt.Errorf("read login shell environment from %s: %w", shell, err)
+	}
+	var env []string
+	for i, kv := range bytes.Split(out, []byte{0}) {
+		s := string(kv)
+		if i == 0 {
+			// A profile that prints a banner puts it in front of the first
+			// variable; the banner ends with a newline.
+			if j := strings.LastIndexByte(s, '\n'); j >= 0 && validEntry(s[j+1:]) {
+				s = s[j+1:]
+			}
+		}
+		if validEntry(s) {
+			env = append(env, s)
+		}
+	}
+	if len(env) == 0 {
+		return nil, fmt.Errorf("read login shell environment from %s: no variables", shell)
+	}
+	return env, nil
+}
+
+func validEntry(kv string) bool {
+	k, _, ok := strings.Cut(kv, "=")
+	return ok && k != "" && !strings.ContainsAny(k, " \t\n")
+}
+
+// AgentEnv returns base with FUDA_AGENT_ID set to the session and without the
+// variables that belong to whoever started the server: Paseo's agent
+// identity, Claude Code's markers for its own children (a server started
+// from inside an agent, as previews are, would pass them on), and the server
+// token.
+func AgentEnv(base []string, sessionID string) []string {
+	out := make([]string, 0, len(base)+1)
+	for _, kv := range base {
+		k, _, _ := strings.Cut(kv, "=")
+		switch {
+		case k == "PASEO_AGENT_ID", k == "PASEO_AGENT_CWD", k == "CLAUDECODE", k == "FUDA_TOKEN", k == "FUDA_AGENT_ID",
+			strings.HasPrefix(k, "CLAUDE_CODE_"):
+			continue
+		}
+		out = append(out, kv)
+	}
+	return append(out, "FUDA_AGENT_ID="+sessionID)
+}

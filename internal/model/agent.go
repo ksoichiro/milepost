@@ -62,6 +62,30 @@ type NewAgentSession struct {
 	Model           string
 	Effort          string
 	PermissionMode  string
+	// Prompt is the first message. The host sends it when it starts a new
+	// conversation.
+	Prompt string
+}
+
+// AgentHostInfo is what a host needs to start claude for a session.
+type AgentHostInfo struct {
+	Worktree        string `json:"worktree"`
+	ClaudeSessionID string `json:"claude_session_id"`
+	Model           string `json:"model"`
+	Effort          string `json:"effort"`
+	PermissionMode  string `json:"permission_mode"`
+	Resume          bool   `json:"resume" doc:"Resume the conversation instead of starting it"`
+	Prompt          string `json:"prompt" doc:"First message of a new conversation; empty on resume"`
+	LastSeq         int64  `json:"last_seq" doc:"Highest stored event seq; the host numbers new events after it"`
+}
+
+// AgentCommand is an instruction for a session's host. Kind is "message",
+// "answer", "interrupt" or "stop". Line is written to claude's stdin as is
+// and is empty for "stop".
+type AgentCommand struct {
+	ID   string          `json:"id"`
+	Kind string          `json:"kind" enum:"message,answer,interrupt,stop"`
+	Line json.RawMessage `json:"line,omitempty"`
 }
 
 // AgentSessionUpdate changes the fields that are set. HostSeenAt and

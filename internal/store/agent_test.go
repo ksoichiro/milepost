@@ -343,3 +343,33 @@ func TestAppendForDeletedTask(t *testing.T) {
 		t.Errorf("events left = %d", n)
 	}
 }
+
+func TestAgentHostInfo(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a, err := s.CreateAgentSession(t.Context(), "owner", mustDisplayID(t, "MOD-1"), model.NewAgentSession{
+		ClaudeSessionID: "c1", WorktreePath: "/tmp/wt", Model: "opus", PermissionMode: "auto", Prompt: "Go"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := s.AgentHostInfo(t.Context(), a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := model.AgentHostInfo{Worktree: "/tmp/wt", ClaudeSessionID: "c1", Model: "opus", PermissionMode: "auto", Prompt: "Go"}
+	if *info != want {
+		t.Errorf("info = %+v", info)
+	}
+	mustAppend(t, s, a.ID, hostExit(1, `{}`))
+	if info, _ = s.AgentHostInfo(t.Context(), a.ID); info.Resume || info.Prompt != "Go" || info.LastSeq != 1 {
+		t.Errorf("after a host event = %+v", info)
+	}
+	mustAppend(t, s, a.ID, claudeEvent(2, "system/init", `{"type":"system","subtype":"init"}`))
+	if info, _ = s.AgentHostInfo(t.Context(), a.ID); !info.Resume || info.Prompt != "" || info.LastSeq != 2 {
+		t.Errorf("after a claude event = %+v", info)
+	}
+	if _, err := s.AgentHostInfo(t.Context(), "NOPE"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("unknown session = %v", err)
+	}
+}

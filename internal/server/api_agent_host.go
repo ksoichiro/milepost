@@ -1,0 +1,160 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/ksoichiro/fuda/internal/agent"
+	"github.com/ksoichiro/fuda/internal/agent/stream"
+	"github.com/ksoichiro/fuda/internal/model"
+)
+
+const (
+	agentTokenReason      = "Agent sessions require a server token"
+	agentUnconfigured     = "Agent sessions are not configured"
+	defaultPollWait       = 25 * time.Second
+	maxPollWait           = 60 * time.Second
+	agentEventsBodyLimit  = 2 * stream.MaxLine
+	agentSessionsBasePath = "/api/v1/agent-sessions/{sid}"
+)
+
+// agentGate returns the manager, or the error that keeps agent endpoints
+// off. As for Paseo, the token check comes first: these endpoints run
+// commands on the machine. Stub mode never runs a real agent, so previews
+// without a token may use it.
+func (s *server) agentGate() (*agent.Manager, error) {
+	if !s.agentStub && !s.hasToken {
+		return nil, huma.NewError(http.StatusForbidden, agentTokenReason)
+	}
+	if s.agent == nil {
+		return nil, huma.Error503ServiceUnavailable(agentUnconfigured)
+	}
+	return s.agent, nil
+}
+
+type agentSessionInput struct {
+	SID string `path:"sid" doc:"Agent session ID"`
+}
+
+type agentHostInfoOutput struct{ Body *model.AgentHostInfo }
+
+type agentEventUpload struct {
+	Seq     int64           `json:"seq" minimum:"1"`
+	Source  string          `json:"source" enum:"claude,owner,host"`
+	Type    string          `json:"type" minLength:"1"`
+	Payload json.RawMessage `json:"payload"`
+}
+
+type agentEventsInput struct {
+	SID  string `path:"sid" doc:"Agent session ID"`
+	Body struct {
+		Events []agentEventUpload `json:"events"`
+	}
+}
+
+type agentEventsOutput struct {
+	Body struct {
+		Inserted int `json:"inserted" doc:"Events the server had not stored yet"`
+	}
+}
+
+type agentPollInput struct {
+	SID  string `path:"sid" doc:"Agent session ID"`
+	Wait string `query:"wait" doc:"How long to wait for a command, as a Go duration (at most 60s; default 25s)"`
+}
+
+type agentPollOutput struct {
+	Body struct {
+		Commands []model.AgentCommand `json:"commands"`
+	}
+}
+
+type agentAckInput struct {
+	SID string `path:"sid" doc:"Agent session ID"`
+	CID string `path:"cid" doc:"Command ID"`
+}
+
+func (s *server) registerAgentHost(api huma.API) {
+	tags := []string{"agent-host"}
+
+	huma.Register(api, huma.Operation{OperationID: "get-agent-host-info", Method: http.MethodGet,
+		Path: agentSessionsBasePath + "/host", Summary: "Start parameters for a session's host process", Tags: tags},
+		func(ctx context.Context, in *agentSessionInput) (*agentHostInfoOutput, error) {
+			m, err := s.agentGate()
+			if err != nil {
+				return nil, err
+			}
+			info, err := m.HostInfo(ctx, in.SID)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &agentHostInfoOutput{Body: info}, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "post-agent-events", Method: http.MethodPost,
+		Path: agentSessionsBasePath + "/events", Summary: "Upload events from a session's host", Tags: tags,
+		// A batch may hold one claude line of up to stream.MaxLine bytes.
+		MaxBodyBytes: agentEventsBodyLimit},
+		func(ctx context.Context, in *agentEventsInput) (*agentEventsOutput, error) {
+			m, err := s.agentGate()
+			if err != nil {
+				return nil, err
+			}
+			evs := make([]model.AgentEvent, len(in.Body.Events))
+			for i, e := range in.Body.Events {
+				evs[i] = model.AgentEvent{Seq: e.Seq, Source: e.Source, Type: e.Type, Payload: e.Payload}
+			}
+			n, err := m.AppendEvents(ctx, in.SID, evs)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			out := &agentEventsOutput{}
+			out.Body.Inserted = n
+			return out, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "poll-agent-commands", Method: http.MethodGet,
+		Path: agentSessionsBasePath + "/commands", Summary: "Wait for commands for a session's host", Tags: tags,
+		Description: "Answers 410 when the session is finished; the host then stops claude."},
+		func(ctx context.Context, in *agentPollInput) (*agentPollOutput, error) {
+			m, err := s.agentGate()
+			if err != nil {
+				return nil, err
+			}
+			wait := defaultPollWait
+			if in.Wait != "" {
+				if wait, err = time.ParseDuration(in.Wait); err != nil || wait < 0 || wait > maxPollWait {
+					return nil, huma.Error422UnprocessableEntity("wait must be a duration between 0s and 60s")
+				}
+			}
+			cmds, err := m.PollCommands(ctx, in.SID, wait)
+			if errors.Is(err, agent.ErrSessionFinished) {
+				return nil, huma.NewError(http.StatusGone, err.Error())
+			}
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			out := &agentPollOutput{}
+			out.Body.Commands = append([]model.AgentCommand{}, cmds...)
+			return out, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "ack-agent-command", Method: http.MethodPost,
+		Path: agentSessionsBasePath + "/commands/{cid}/ack", Summary: "Confirm that the host wrote a command to claude",
+		Tags: tags, DefaultStatus: http.StatusNoContent},
+		func(_ context.Context, in *agentAckInput) (*noContent, error) {
+			m, err := s.agentGate()
+			if err != nil {
+				return nil, err
+			}
+			if err := m.AckCommand(in.SID, in.CID); err != nil {
+				return nil, mapErr(err)
+			}
+			return &noContent{}, nil
+		})
+}

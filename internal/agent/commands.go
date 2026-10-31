@@ -1,0 +1,171 @@
+// Package agent runs claude conversations on tasks: the server-side manager
+// and the command queue its hosts poll.
+package agent
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"time"
+
+	"github.com/oklog/ulid/v2"
+
+	"github.com/ksoichiro/fuda/internal/model"
+)
+
+// Command is an instruction for a session's host (design 4.3).
+type Command = model.AgentCommand
+
+// ErrNotReachable is returned when no host acknowledged a command in time.
+var ErrNotReachable = errors.New("the agent is not reachable")
+
+// defaultAckTimeout is how long a command waits for its host (design 4.3).
+const defaultAckTimeout = 15 * time.Second
+
+type queued struct {
+	cmd       Command
+	deadline  time.Time
+	delivered bool
+	acked     chan struct{}
+}
+
+// Queue holds the commands waiting for each session's host, in memory. A
+// command is handed to a host once; it leaves the queue when the host
+// acknowledges it or when its wait runs out, so it is never delivered twice.
+type Queue struct {
+	ackTimeout time.Duration
+
+	mu       sync.Mutex
+	sessions map[string][]*queued
+	// wake is closed and replaced when a command arrives for the session.
+	wake map[string]chan struct{}
+}
+
+// NewQueue returns an empty queue.
+func NewQueue() *Queue {
+	return &Queue{ackTimeout: defaultAckTimeout, sessions: map[string][]*queued{}, wake: map[string]chan struct{}{}}
+}
+
+// Push queues c for the session's host, giving it an ID when it has none.
+// wait returns nil once the host acknowledged it, ErrNotReachable when that
+// did not happen in time, or ctx's error. In the last two cases the command
+// is removed.
+func (q *Queue) Push(sessionID string, c Command) (wait func(ctx context.Context) error) {
+	if c.ID == "" {
+		c.ID = ulid.Make().String()
+	}
+	e := &queued{cmd: c, deadline: time.Now().Add(q.ackTimeout), acked: make(chan struct{})}
+	q.mu.Lock()
+	q.dropExpiredLocked(sessionID, time.Now())
+	q.sessions[sessionID] = append(q.sessions[sessionID], e)
+	if w, ok := q.wake[sessionID]; ok {
+		close(w)
+		delete(q.wake, sessionID)
+	}
+	q.mu.Unlock()
+
+	return func(ctx context.Context) error {
+		timer := time.NewTimer(time.Until(e.deadline))
+		defer timer.Stop()
+		select {
+		case <-e.acked:
+			return nil
+		case <-timer.C:
+			if q.remove(sessionID, e) {
+				return ErrNotReachable
+			}
+			return nil // acked at the last moment
+		case <-ctx.Done():
+			if q.remove(sessionID, e) {
+				return ctx.Err()
+			}
+			return nil
+		}
+	}
+}
+
+// remove takes e out of the queue. It reports false when e was already acked.
+func (q *Queue) remove(sessionID string, e *queued) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	list := q.sessions[sessionID]
+	for i, x := range list {
+		if x == e {
+			q.setLocked(sessionID, append(list[:i:i], list[i+1:]...))
+			return true
+		}
+	}
+	return false
+}
+
+func (q *Queue) setLocked(sessionID string, list []*queued) {
+	if len(list) == 0 {
+		delete(q.sessions, sessionID)
+		return
+	}
+	q.sessions[sessionID] = list
+}
+
+// dropExpiredLocked removes commands whose wait ran out, including those
+// nobody waits for (a stop).
+func (q *Queue) dropExpiredLocked(sessionID string, now time.Time) {
+	list := q.sessions[sessionID]
+	kept := list[:0:0]
+	for _, e := range list {
+		if now.Before(e.deadline) {
+			kept = append(kept, e)
+		}
+	}
+	q.setLocked(sessionID, kept)
+}
+
+// Poll returns the session's commands that were not handed out yet, in
+// order. With none queued it waits up to wait for one, or until ctx ends.
+func (q *Queue) Poll(ctx context.Context, sessionID string, wait time.Duration) []Command {
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	for {
+		q.mu.Lock()
+		q.dropExpiredLocked(sessionID, time.Now())
+		var out []Command
+		for _, e := range q.sessions[sessionID] {
+			if !e.delivered {
+				e.delivered = true
+				out = append(out, e.cmd)
+			}
+		}
+		if len(out) > 0 {
+			q.mu.Unlock()
+			return out
+		}
+		w, ok := q.wake[sessionID]
+		if !ok {
+			w = make(chan struct{})
+			q.wake[sessionID] = w
+		}
+		q.mu.Unlock()
+		select {
+		case <-w:
+		case <-timer.C:
+			return nil
+		case <-ctx.Done():
+			return nil
+		}
+	}
+}
+
+// Ack confirms that the host wrote the command. It reports false for a
+// command that is not queued (unknown, already acked, or timed out).
+func (q *Queue) Ack(sessionID, commandID string) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	list := q.sessions[sessionID]
+	for i, e := range list {
+		if e.cmd.ID == commandID {
+			q.setLocked(sessionID, append(list[:i:i], list[i+1:]...))
+			close(e.acked)
+			return true
+		}
+	}
+	return false
+}

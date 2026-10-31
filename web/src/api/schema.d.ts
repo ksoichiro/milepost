@@ -4,6 +4,77 @@
  */
 
 export interface paths {
+    "/api/v1/agent-sessions/{sid}/commands": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Wait for commands for a session's host
+         * @description Answers 410 when the session is finished; the host then stops claude.
+         */
+        get: operations["poll-agent-commands"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent-sessions/{sid}/commands/{cid}/ack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm that the host wrote a command to claude */
+        post: operations["ack-agent-command"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent-sessions/{sid}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload events from a session's host */
+        post: operations["post-agent-events"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent-sessions/{sid}/host": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Start parameters for a session's host process */
+        get: operations["get-agent-host-info"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/comments/{id}": {
         parameters: {
             query?: never;
@@ -625,6 +696,73 @@ export interface components {
             new_value: string | null;
             old_value: string | null;
             task_id: string;
+        };
+        AgentCommand: {
+            id: string;
+            /** @enum {string} */
+            kind: "message" | "answer" | "interrupt" | "stop";
+            line?: unknown;
+        };
+        AgentEventUpload: {
+            payload: unknown;
+            /** Format: int64 */
+            seq: number;
+            /** @enum {string} */
+            source: "claude" | "owner" | "host";
+            type: string;
+        };
+        AgentEventsInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AgentEventsInputBody.json
+             */
+            readonly $schema?: string;
+            events: components["schemas"]["AgentEventUpload"][] | null;
+        };
+        AgentEventsOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AgentEventsOutputBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description Events the server had not stored yet
+             */
+            inserted: number;
+        };
+        AgentHostInfo: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AgentHostInfo.json
+             */
+            readonly $schema?: string;
+            claude_session_id: string;
+            effort: string;
+            /**
+             * Format: int64
+             * @description Highest stored event seq; the host numbers new events after it
+             */
+            last_seq: number;
+            model: string;
+            permission_mode: string;
+            /** @description First message of a new conversation; empty on resume */
+            prompt: string;
+            /** @description Resume the conversation instead of starting it */
+            resume: boolean;
+            worktree: string;
+        };
+        AgentPollOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AgentPollOutputBody.json
+             */
+            readonly $schema?: string;
+            commands: components["schemas"]["AgentCommand"][] | null;
         };
         AgentSession: {
             actor: string;
@@ -1400,6 +1538,141 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    "poll-agent-commands": {
+        parameters: {
+            query?: {
+                /** @description How long to wait for a command, as a Go duration (at most 60s; default 25s) */
+                wait?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Agent session ID */
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentPollOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "ack-agent-command": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Agent session ID */
+                sid: string;
+                /** @description Command ID */
+                cid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "post-agent-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Agent session ID */
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentEventsInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentEventsOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-agent-host-info": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Agent session ID */
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentHostInfo"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "delete-comment": {
         parameters: {
             query?: never;

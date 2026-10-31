@@ -258,3 +258,17 @@ func TestStubSlowTimeoutRunsQueuedMessage(t *testing.T) {
 		t.Fatalf("assistant = %s", s.last.Raw)
 	}
 }
+
+func TestStubHugePrintsLongToolResult(t *testing.T) {
+	s := start(t)
+	s.until("system/init")
+	s.send(stream.UserMessage("STUB-HUGE"))
+	got := s.until("user")
+	if strings.Join(got, ",") != "system/session_state_changed:running,assistant,user" {
+		t.Fatalf("got %v", got)
+	}
+	if n := len(s.last.Raw); n < 5<<20 {
+		t.Fatalf("tool result line is %d bytes", n)
+	}
+	s.until("system/session_state_changed:idle")
+}

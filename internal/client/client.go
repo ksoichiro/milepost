@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ksoichiro/fuda/internal/model"
 )
@@ -514,4 +515,69 @@ func (c *Client) Backup(ctx context.Context) (string, error) {
 		return "", err
 	}
 	return out.Path, nil
+}
+
+// --- agent hosts ---
+
+// AgentHostInfo is what an agent host needs to start claude.
+type AgentHostInfo = model.AgentHostInfo
+
+// pollGrace is added to a long poll's wait for its request deadline, so the
+// server's own wait never looks like a dead connection.
+const pollGrace = 10 * time.Second
+
+func agentSessionPath(sessionID string) string {
+	return "/api/v1/agent-sessions/" + url.PathEscape(sessionID)
+}
+
+// AgentHostInfo returns the session's start parameters.
+func (c *Client) AgentHostInfo(ctx context.Context, sessionID string) (*AgentHostInfo, error) {
+	var out AgentHostInfo
+	if err := c.do(ctx, http.MethodGet, agentSessionPath(sessionID)+"/host", nil, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+type agentEventIn struct {
+	Seq     int64           `json:"seq"`
+	Source  string          `json:"source"`
+	Type    string          `json:"type"`
+	Payload json.RawMessage `json:"payload"`
+}
+
+// PostAgentEvents uploads events and returns how many the server had not seen.
+func (c *Client) PostAgentEvents(ctx context.Context, sessionID string, evs []model.AgentEvent) (int, error) {
+	in := struct {
+		Events []agentEventIn `json:"events"`
+	}{Events: make([]agentEventIn, len(evs))}
+	for i, e := range evs {
+		in.Events[i] = agentEventIn{Seq: e.Seq, Source: e.Source, Type: e.Type, Payload: e.Payload}
+	}
+	var out struct {
+		Inserted int `json:"inserted"`
+	}
+	if err := c.do(ctx, http.MethodPost, agentSessionPath(sessionID)+"/events", nil, in, &out); err != nil {
+		return 0, err
+	}
+	return out.Inserted, nil
+}
+
+// PollAgentCommands waits up to wait for the session's commands.
+func (c *Client) PollAgentCommands(ctx context.Context, sessionID string, wait time.Duration) ([]model.AgentCommand, error) {
+	ctx, cancel := context.WithTimeout(ctx, wait+pollGrace)
+	defer cancel()
+	var out struct {
+		Commands []model.AgentCommand `json:"commands"`
+	}
+	q := url.Values{"wait": {wait.String()}}
+	if err := c.do(ctx, http.MethodGet, agentSessionPath(sessionID)+"/commands", q, nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Commands, nil
+}
+
+// AckAgentCommand confirms that a command was written to claude.
+func (c *Client) AckAgentCommand(ctx context.Context, sessionID, commandID string) error {
+	return c.do(ctx, http.MethodPost, agentSessionPath(sessionID)+"/commands/"+url.PathEscape(commandID)+"/ack", nil, nil, nil)
 }
