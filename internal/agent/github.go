@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"strings"
 
+	"github.com/ksoichiro/fuda/internal/model"
 	"github.com/ksoichiro/fuda/internal/store"
 )
 
@@ -40,6 +42,19 @@ type GitHub interface {
 	Merge(ctx context.Context, url string) error
 }
 
+// PRChecker reads the status the watcher records.
+type PRChecker interface {
+	// Check returns the pull request's status; store.ErrNotFound when GitHub
+	// does not know it.
+	Check(ctx context.Context, url string) (model.PRCheck, error)
+}
+
+// GitHubClient is the whole gh client: finishing tasks and watching.
+type GitHubClient interface {
+	GitHub
+	PRChecker
+}
+
 // NotFoundGitHub knows no pull request and merges nothing (stub mode).
 type NotFoundGitHub struct{}
 
@@ -51,11 +66,48 @@ func (NotFoundGitHub) Merge(_ context.Context, url string) error {
 	return fmt.Errorf("%w: pull request %s", store.ErrNotFound, url)
 }
 
+// StubGitHub is NotFoundGitHub that fakes statuses for Check so previews can
+// show every state. The last digit of the pull request number picks one.
+type StubGitHub struct{ NotFoundGitHub }
+
+func (StubGitHub) Check(_ context.Context, url string) (model.PRCheck, error) {
+	_, n, err := store.NormalizePRURL(url)
+	if err != nil {
+		return model.PRCheck{}, err
+	}
+	open := func(draft bool, checks, mergeable string) (model.PRCheck, error) {
+		return model.PRCheck{State: model.PRStateOpen, IsDraft: draft, Checks: checks, Mergeable: mergeable}, nil
+	}
+	switch n % 10 {
+	case 2:
+		return open(false, model.PRChecksFailing, model.PRMergeable)
+	case 3:
+		return open(false, model.PRChecksPending, model.PRMergeUnknown)
+	case 4:
+		return open(true, model.PRChecksPending, model.PRConflicting)
+	case 5:
+		return open(false, model.PRChecksNone, model.PRConflicting)
+	case 6:
+		return model.PRCheck{State: model.PRStateMerged, Checks: model.PRChecksPassing, Mergeable: model.PRMergeable}, nil
+	case 7:
+		return model.PRCheck{State: model.PRStateClosed, Checks: model.PRChecksPassing, Mergeable: model.PRMergeable}, nil
+	case 8:
+		return model.PRCheck{}, errors.New("stub: gh failed")
+	case 9:
+		return model.PRCheck{}, fmt.Errorf("%w: pull request %s", store.ErrNotFound, url)
+	default:
+		return open(false, model.PRChecksPassing, model.PRMergeable)
+	}
+}
+
 // UnavailableGitHub fails every call with Err (gh was not found).
 type UnavailableGitHub struct{ Err error }
 
 func (u UnavailableGitHub) View(context.Context, string) (PRStatus, error) { return PRStatus{}, u.Err }
 func (u UnavailableGitHub) Merge(context.Context, string) error            { return u.Err }
+func (u UnavailableGitHub) Check(context.Context, string) (model.PRCheck, error) {
+	return model.PRCheck{}, u.Err
+}
 
 // homebrewGH is where Homebrew puts gh, which launchd's minimal PATH misses.
 const homebrewGH = "/opt/homebrew/bin/gh"
@@ -89,7 +141,7 @@ type ghCLI struct {
 
 // NewGH runs the gh binary at path with the environment env; nil means the
 // server's own.
-func NewGH(path string, env []string) GitHub { return ghCLI{path: path, env: env} }
+func NewGH(path string, env []string) GitHubClient { return ghCLI{path: path, env: env} }
 
 func (g ghCLI) run(ctx context.Context, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, g.path, args...)
@@ -110,6 +162,7 @@ type ghView struct {
 	Number           int64  `json:"number"`
 	Title            string `json:"title"`
 	State            string `json:"state"`
+	IsDraft          bool   `json:"isDraft"`
 	Mergeable        string `json:"mergeable"`
 	MergeStateStatus string `json:"mergeStateStatus"`
 	Rollup           []struct {
@@ -120,21 +173,38 @@ type ghView struct {
 	} `json:"statusCheckRollup"`
 }
 
-func (g ghCLI) View(ctx context.Context, url string) (PRStatus, error) {
-	out, err := g.run(ctx, "pr", "view", url, "--json", "number,title,state,mergeable,mergeStateStatus,statusCheckRollup")
+const ghViewFields = "number,title,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup"
+
+func (g ghCLI) view(ctx context.Context, url string) (ghView, error) {
+	out, err := g.run(ctx, "pr", "view", url, "--json", ghViewFields)
 	if err != nil {
-		return PRStatus{}, err
+		return ghView{}, err
 	}
 	var v ghView
 	if err := json.Unmarshal(out, &v); err != nil {
-		return PRStatus{}, fmt.Errorf("parse gh pr view output: %w", err)
+		return ghView{}, fmt.Errorf("parse gh pr view output: %w", err)
+	}
+	return v, nil
+}
+
+func (g ghCLI) View(ctx context.Context, url string) (PRStatus, error) {
+	v, err := g.view(ctx, url)
+	if err != nil {
+		return PRStatus{}, err
 	}
 	return v.status(url), nil
 }
 
-func (v ghView) status(url string) PRStatus {
-	s := PRStatus{URL: url, Number: v.Number, Title: v.Title, State: v.State}
-	failing, pending := false, false
+func (g ghCLI) Check(ctx context.Context, url string) (model.PRCheck, error) {
+	v, err := g.view(ctx, url)
+	if err != nil {
+		return model.PRCheck{}, err
+	}
+	return v.check(), nil
+}
+
+// rollup folds the check runs and status contexts into failing/pending.
+func (v ghView) rollup() (failing, pending bool) {
 	for _, c := range v.Rollup {
 		switch {
 		case c.State != "":
@@ -154,6 +224,33 @@ func (v ghView) status(url string) PRStatus {
 			}
 		}
 	}
+	return failing, pending
+}
+
+func (v ghView) check() model.PRCheck {
+	failing, pending := v.rollup()
+	c := model.PRCheck{State: v.State, IsDraft: v.IsDraft, Mergeable: v.Mergeable}
+	switch {
+	case failing:
+		c.Checks = model.PRChecksFailing
+	case pending:
+		c.Checks = model.PRChecksPending
+	case len(v.Rollup) == 0:
+		c.Checks = model.PRChecksNone
+	default:
+		c.Checks = model.PRChecksPassing
+	}
+	switch c.Mergeable {
+	case model.PRMergeable, model.PRConflicting:
+	default:
+		c.Mergeable = model.PRMergeUnknown
+	}
+	return c
+}
+
+func (v ghView) status(url string) PRStatus {
+	s := PRStatus{URL: url, Number: v.Number, Title: v.Title, State: v.State}
+	failing, pending := v.rollup()
 	switch {
 	case v.State == "MERGED":
 		s.Reason = ReasonMerged

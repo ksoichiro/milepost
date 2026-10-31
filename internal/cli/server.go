@@ -97,8 +97,10 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 		return fmt.Errorf("recover refinements: %w", err)
 	}
 
+	// One client for finishing tasks and, from the watcher, checking PRs.
+	gh := newGitHub(cfg)
 	runner, paseoReason := newPaseoRunner(cfg.Paseo)
-	agentMgr, agentReason, err := newAgentManager(st, cfg)
+	agentMgr, agentReason, err := newAgentManager(st, cfg, gh)
 	if err != nil {
 		return err
 	}
