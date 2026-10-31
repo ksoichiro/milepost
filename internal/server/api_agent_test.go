@@ -30,7 +30,7 @@ func newAgentAPI(t *testing.T, mod func(*server.Options)) *agentAPIEnv {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	o := server.Options{Version: "test", Token: agentToken,
-		Agent: agent.NewManager(st, agent.ManagerConfig{Spawn: func(string) (int, error) { return 0, nil }})}
+		Agent: agent.NewManager(st, agent.ManagerConfig{Spawn: func(string) (agent.HostProcess, error) { return agent.HostProcess{}, nil }})}
 	if mod != nil {
 		mod(&o)
 	}

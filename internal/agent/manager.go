@@ -29,8 +29,19 @@ const logTailBytes = 2048
 // the reason; the session is already marked failed and the worktree removed.
 var ErrStartFailed = errors.New("the agent session did not start")
 
-// Spawner starts the detached host process of a session and returns its pid.
-type Spawner func(sessionID string) (pid int, err error)
+// HostProcess is a started host. Done is closed once the process has exited
+// and been reaped; a nil Done means the spawner cannot tell.
+type HostProcess struct {
+	PID  int
+	Done <-chan struct{}
+}
+
+// Spawner starts the detached host process of a session.
+type Spawner func(sessionID string) (HostProcess, error)
+
+// defaultStopGrace is how long a host gets to exit after SIGTERM before
+// SIGKILL, and (briefly) after SIGKILL.
+const defaultStopGrace = 5 * time.Second
 
 // PermissionModes are the values Start accepts for StartInput.PermissionMode,
 // besides the empty string (claude's default).
@@ -52,6 +63,10 @@ type ManagerConfig struct {
 	Queue     *Queue
 	Worktrees Worktrees
 	Spawn     Spawner
+	// Kill sends a signal to a host pid; nil means syscall.Kill. StopGrace
+	// zero means defaultStopGrace.
+	Kill      func(pid int, sig syscall.Signal)
+	StopGrace time.Duration
 	StartWait time.Duration
 	// LogDir holds the hosts' logs, <session>.log; a start failure quotes the
 	// tail of the log.
@@ -74,6 +89,12 @@ func NewManager(st *store.Store, cfg ManagerConfig) *Manager {
 	q := cfg.Queue
 	if q == nil {
 		q = NewQueue()
+	}
+	if cfg.Kill == nil {
+		cfg.Kill = func(pid int, sig syscall.Signal) { _ = syscall.Kill(pid, sig) }
+	}
+	if cfg.StopGrace <= 0 {
+		cfg.StopGrace = defaultStopGrace
 	}
 	if cfg.StartWait <= 0 {
 		cfg.StartWait = DefaultStartWait
@@ -239,19 +260,15 @@ func (m *Manager) Start(ctx context.Context, actor string, id model.DisplayID, i
 	// Subscribe before the host exists so its first events cannot be missed.
 	wake, unsub := m.Subscribe(a.ID)
 	defer unsub()
-	pid, err := m.cfg.Spawn(a.ID)
+	proc, err := m.cfg.Spawn(a.ID)
 	if err != nil {
-		return nil, m.failStart(bg, repo, wt, a.ID, 0, fmt.Sprintf("start host: %v", err))
+		return nil, m.failStart(bg, repo, wt, a.ID, HostProcess{}, fmt.Sprintf("start host: %v", err))
 	}
-	if err := m.st.UpdateAgentSession(bg, a.ID, model.AgentSessionUpdate{HostPID: &pid}); err != nil {
-		return nil, m.failStart(bg, repo, wt, a.ID, pid, err.Error())
+	if err := m.st.UpdateAgentSession(bg, a.ID, model.AgentSessionUpdate{HostPID: &proc.PID}); err != nil {
+		return nil, m.failStart(bg, repo, wt, a.ID, proc, err.Error())
 	}
-	if reason, hostExited := m.waitForInit(ctx, a.ID, wake); reason != "" {
-		if hostExited {
-			// The spawner's Wait may have reaped it, and the pid may be reused.
-			pid = 0
-		}
-		return nil, m.failStart(bg, repo, wt, a.ID, pid, reason)
+	if reason := m.waitForInit(ctx, a.ID, wake); reason != "" {
+		return nil, m.failStart(bg, repo, wt, a.ID, proc, reason)
 	}
 
 	comment := fmt.Sprintf("Started agent session `%s` (%s / %s / %s), worktree `%s`, branch `%s`.",
@@ -266,20 +283,20 @@ func (m *Manager) Start(ctx context.Context, actor string, id model.DisplayID, i
 
 // waitForInit returns "" once claude's system/init event is stored, or the
 // reason why it will not come: the host exited, the wait ran out, or ctx ended.
-func (m *Manager) waitForInit(ctx context.Context, sessionID string, wake <-chan struct{}) (reason string, hostExited bool) {
+func (m *Manager) waitForInit(ctx context.Context, sessionID string, wake <-chan struct{}) string {
 	timer := time.NewTimer(m.cfg.StartWait)
 	defer timer.Stop()
 	var after int64
 	for {
 		evs, err := m.st.AgentEvents(ctx, sessionID, after, 0)
 		if err != nil {
-			return err.Error(), false
+			return err.Error()
 		}
 		for _, ev := range evs {
 			after = ev.Seq
 			switch {
 			case ev.Source == "claude" && ev.Type == "system/init":
-				return "", false
+				return ""
 			case ev.Source == "host" && ev.Type == "host/exit":
 				var x struct {
 					Message string `json:"message"`
@@ -288,22 +305,22 @@ func (m *Manager) waitForInit(ctx context.Context, sessionID string, wake <-chan
 				if x.Message == "" {
 					x.Message = "the host exited before claude started"
 				}
-				return x.Message, true
+				return x.Message
 			}
 		}
 		select {
 		case <-wake:
 		case <-timer.C:
-			return fmt.Sprintf("claude did not start within %s", m.cfg.StartWait), false
+			return fmt.Sprintf("claude did not start within %s", m.cfg.StartWait)
 		case <-ctx.Done():
-			return "start was canceled", false
+			return "start was canceled"
 		}
 	}
 }
 
 // failStart marks the session failed with the reason (the host log's tail
 // when there is one), stops the host and removes the worktree.
-func (m *Manager) failStart(ctx context.Context, repo string, wt Worktree, sessionID string, pid int, reason string) error {
+func (m *Manager) failStart(ctx context.Context, repo string, wt Worktree, sessionID string, proc HostProcess, reason string) error {
 	if tail := m.logTail(sessionID); tail != "" {
 		reason = reason + "\n" + tail
 	}
@@ -311,10 +328,9 @@ func (m *Manager) failStart(ctx context.Context, repo string, wt Worktree, sessi
 	if err := m.st.UpdateAgentSession(ctx, sessionID, model.AgentSessionUpdate{State: &failed, StateDetail: &reason}); err != nil {
 		slog.Error("mark agent session failed", "session", sessionID, "err", err)
 	}
-	if pid > 0 {
-		// The host stops claude on SIGTERM. It is its own process group.
-		_ = syscall.Kill(pid, syscall.SIGTERM)
-	}
+	// The host (and a claude it has not yet stopped) may still write into the
+	// tree, so it has to be gone before the tree is removed.
+	m.stopHost(proc)
 	m.removeWorktree(ctx, repo, wt)
 	return fmt.Errorf("%w: %s", ErrStartFailed, reason)
 }
@@ -352,4 +368,37 @@ func (m *Manager) logTail(sessionID string) string {
 // Session returns one session.
 func (m *Manager) Session(ctx context.Context, sessionID string) (*model.AgentSession, error) {
 	return m.st.GetAgentSession(ctx, sessionID)
+}
+
+// stopHost ends a host that failed to start and waits until it has exited:
+// SIGTERM, then SIGKILL after StopGrace. A host that already exited is left
+// alone, since its pid may be reused.
+func (m *Manager) stopHost(proc HostProcess) {
+	if proc.PID <= 0 {
+		return
+	}
+	exited := func(wait time.Duration) bool {
+		if proc.Done == nil {
+			return false
+		}
+		t := time.NewTimer(wait)
+		defer t.Stop()
+		select {
+		case <-proc.Done:
+			return true
+		case <-t.C:
+			return false
+		}
+	}
+	if exited(0) {
+		return
+	}
+	m.cfg.Kill(proc.PID, syscall.SIGTERM)
+	if exited(m.cfg.StopGrace) {
+		return
+	}
+	m.cfg.Kill(proc.PID, syscall.SIGKILL)
+	if !exited(m.cfg.StopGrace) {
+		slog.Warn("agent host did not exit", "pid", proc.PID)
+	}
 }

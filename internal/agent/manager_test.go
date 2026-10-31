@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -45,7 +47,7 @@ type startEnv struct {
 // newStartEnv builds a manager over a real git repository and a project MOD
 // with task MOD-1. The spawner runs host.Run in a goroutine against a server
 // built from server.New, with the stub claude.
-func newStartEnv(t *testing.T, startWait time.Duration, spawn func(serverURL func() string) agent.Spawner) *startEnv {
+func newStartEnv(t *testing.T, startWait time.Duration, tune func(*agent.ManagerConfig), spawn func(serverURL func() string) agent.Spawner) *startEnv {
 	t.Helper()
 	ctx := t.Context()
 	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "fuda.db"))
@@ -77,6 +79,9 @@ func newStartEnv(t *testing.T, startWait time.Duration, spawn func(serverURL fun
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { handler.ServeHTTP(w, r) }))
 	t.Cleanup(ts.Close)
 	cfg := agent.ManagerConfig{Worktrees: agent.Worktrees{Root: e.root}, StartWait: startWait}
+	if tune != nil {
+		tune(&cfg)
+	}
 	if spawn != nil {
 		cfg.Spawn = spawn(func() string { return ts.URL })
 	}
@@ -103,7 +108,7 @@ func hostSpawner(t *testing.T) func(serverURL func() string) agent.Spawner {
 		var wg sync.WaitGroup
 		ctx, cancel := context.WithCancel(context.Background())
 		t.Cleanup(func() { cancel(); wg.Wait() })
-		return func(sessionID string) (int, error) {
+		return func(sessionID string) (agent.HostProcess, error) {
 			c := client.New(serverURL(), "fuda-agent-host", testToken)
 			wg.Add(1)
 			go func() {
@@ -116,7 +121,7 @@ func hostSpawner(t *testing.T) func(serverURL func() string) agent.Spawner {
 					IdleTimeout: time.Minute,
 				})
 			}()
-			return 0, nil
+			return agent.HostProcess{}, nil
 		}
 	}
 }
@@ -182,8 +187,8 @@ func TestStartFailureRemovesWorktree(t *testing.T) {
 }
 
 func TestStartTimesOutWithoutHost(t *testing.T) {
-	e := newStartEnv(t, 100*time.Millisecond, func(func() string) agent.Spawner {
-		return func(string) (int, error) { return 0, nil }
+	e := newStartEnv(t, 100*time.Millisecond, nil, func(func() string) agent.Spawner {
+		return func(string) (agent.HostProcess, error) { return agent.HostProcess{}, nil }
 	})
 	_, err := startTask(t, e, agent.StartInput{Prompt: "hello"})
 	if !errors.Is(err, agent.ErrStartFailed) || !strings.Contains(err.Error(), "did not start within") {
@@ -236,19 +241,19 @@ func taskID(t *testing.T, e *startEnv) string {
 // newStartEnvWithHosts is newStartEnv with the host-running spawner.
 func newStartEnvWithHosts(t *testing.T, startWait time.Duration) *startEnv {
 	t.Helper()
-	return newStartEnv(t, startWait, hostSpawner(t))
+	return newStartEnv(t, startWait, nil, hostSpawner(t))
 }
 
 func TestStartFailureForceRemovesDirtyWorktree(t *testing.T) {
 	var e *startEnv
-	e = newStartEnv(t, 100*time.Millisecond, func(func() string) agent.Spawner {
+	e = newStartEnv(t, 100*time.Millisecond, nil, func(func() string) agent.Spawner {
 		// A claude that wrote a file before dying leaves the tree dirty.
-		return func(sessionID string) (int, error) {
+		return func(sessionID string) (agent.HostProcess, error) {
 			a, err := e.st.GetAgentSession(context.Background(), sessionID)
 			if err != nil {
-				return 0, err
+				return agent.HostProcess{}, err
 			}
-			return 0, os.WriteFile(filepath.Join(a.WorktreePath, "scratch.txt"), []byte("x"), 0o644)
+			return agent.HostProcess{}, os.WriteFile(filepath.Join(a.WorktreePath, "scratch.txt"), []byte("x"), 0o644)
 		}
 	})
 	_, err := startTask(t, e, agent.StartInput{Prompt: "hello"})
@@ -266,5 +271,81 @@ func TestStartFailureForceRemovesDirtyWorktree(t *testing.T) {
 	out, _ := exec.Command("git", "-C", e.repo, "branch", "--list", s.Branch).Output()
 	if strings.TrimSpace(string(out)) != "" {
 		t.Errorf("branch %s remains", s.Branch)
+	}
+}
+
+// fakeHost is a spawner whose host has a pid and a Done channel the test
+// controls, and a kill function that records signals.
+type fakeHost struct {
+	mu      sync.Mutex
+	signals []syscall.Signal
+	done    chan struct{}
+}
+
+func (f *fakeHost) kill(_ int, sig syscall.Signal) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.signals = append(f.signals, sig)
+}
+
+func (f *fakeHost) got() []syscall.Signal {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]syscall.Signal(nil), f.signals...)
+}
+
+func TestStartFailureWaitsForHostExit(t *testing.T) {
+	f := &fakeHost{done: make(chan struct{})}
+	var e *startEnv
+	var path string
+	var existedAtExit atomic.Bool
+	e = newStartEnv(t, 100*time.Millisecond, func(c *agent.ManagerConfig) { c.Kill = f.kill },
+		func(func() string) agent.Spawner {
+			return func(sessionID string) (agent.HostProcess, error) {
+				a, err := e.st.GetAgentSession(context.Background(), sessionID)
+				if err != nil {
+					return agent.HostProcess{}, err
+				}
+				path = a.WorktreePath
+				// The host dies a while after SIGTERM, writing into the tree
+				// until then.
+				go func() {
+					for len(f.got()) == 0 {
+						time.Sleep(5 * time.Millisecond)
+					}
+					time.Sleep(200 * time.Millisecond)
+					_, err := os.Stat(path)
+					existedAtExit.Store(err == nil)
+					close(f.done)
+				}()
+				return agent.HostProcess{PID: 4242, Done: f.done}, nil
+			}
+		})
+	if _, err := startTask(t, e, agent.StartInput{Prompt: "hello"}); !errors.Is(err, agent.ErrStartFailed) {
+		t.Fatalf("Start = %v", err)
+	}
+	if sig := f.got(); len(sig) != 1 || sig[0] != syscall.SIGTERM {
+		t.Errorf("signals = %v, want one SIGTERM", sig)
+	}
+	if !existedAtExit.Load() {
+		t.Error("the worktree was removed before the host exited")
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("worktree remains: %v", err)
+	}
+}
+
+func TestStartFailureSkipsKillForExitedHost(t *testing.T) {
+	f := &fakeHost{done: make(chan struct{})}
+	close(f.done)
+	e := newStartEnv(t, 100*time.Millisecond, func(c *agent.ManagerConfig) { c.Kill = f.kill },
+		func(func() string) agent.Spawner {
+			return func(string) (agent.HostProcess, error) { return agent.HostProcess{PID: 4242, Done: f.done}, nil }
+		})
+	if _, err := startTask(t, e, agent.StartInput{Prompt: "hello"}); !errors.Is(err, agent.ErrStartFailed) {
+		t.Fatalf("Start = %v", err)
+	}
+	if sig := f.got(); len(sig) != 0 {
+		t.Errorf("signals sent to an exited host: %v", sig)
 	}
 }

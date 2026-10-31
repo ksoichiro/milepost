@@ -75,10 +75,10 @@ func lookGit() (string, error) {
 // The host reads everything it needs from the variables set here.
 func agentSpawner(exe, spoolDir string, claudeArgv []string, cfg config.Config) agent.Spawner {
 	argv, _ := json.Marshal(claudeArgv)
-	return func(sessionID string) (int, error) {
+	return func(sessionID string) (agent.HostProcess, error) {
 		logFile, err := os.OpenFile(filepath.Join(spoolDir, sessionID+".log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
 		if err != nil {
-			return 0, err
+			return agent.HostProcess{}, err
 		}
 		cmd := exec.Command(exe, "agent", "host", "--session", sessionID)
 		cmd.Stdout, cmd.Stderr = logFile, logFile
@@ -92,14 +92,17 @@ func agentSpawner(exe, spoolDir string, claudeArgv []string, cfg config.Config) 
 		)
 		if err := cmd.Start(); err != nil {
 			_ = logFile.Close()
-			return 0, err
+			return agent.HostProcess{}, err
 		}
-		// Reap the child so it does not stay a zombie while the server runs.
+		// Reap the child so it does not stay a zombie while the server runs,
+		// and tell the manager once it is gone.
+		done := make(chan struct{})
 		go func() {
 			_ = cmd.Wait()
 			_ = logFile.Close()
+			close(done)
 		}()
-		return cmd.Process.Pid, nil
+		return agent.HostProcess{PID: cmd.Process.Pid, Done: done}, nil
 	}
 }
 
