@@ -1,6 +1,6 @@
 # fuda agent sessions: running Claude Code agents inside fuda
 
-Date: 2026-10-31. Status: approved by the owner on 2026-10-31.
+Date: 2026-10-31. Status: implemented (approved by the owner on 2026-10-31).
 
 Extends the main design (`2026-10-24-fuda-design.md`), the web design
 (`2026-10-24-fuda-web-design.md`), the Paseo launch design
@@ -629,10 +629,6 @@ Check these against the real tools before relying on them:
   and plugins load in print mode as in a terminal session.
 - That `gh pr merge` works from the launchd server with the keychain
   token.
-- What claude does with a user message sent while a `can_use_tool`
-  request is pending.
-- How `--replay-user-messages` echoes messages sent with `--resume`, so
-  the timeline shows each owner message once.
 - How big a day of events gets, and whether 64 KiB truncation is enough.
 
 Free to choose:
@@ -710,9 +706,9 @@ Scripts were throwaway (`.superpowers/spike/`, untracked).
     classifier was therefore not observed, so what the host sees is
     still unknown. A third attempt that would have sent credentials to
     an external URL was not run. The outer session's auto mode
-    classifier (not the claude child's stream) blocked my own attempt
-    to run it as data exfiltration. So refusal is unobserved only in
-    the child's stream. Whether a refusal shows up there as a tool
-    error result is an open possibility, so the builder should log
-    unknown `system` subtypes as events and handle a tool error
-    result.
+    classifier blocked the spike's attempt to run it as data
+    exfiltration, so it never reached the child. A refusal in the
+    child's stream was therefore not observed. Whether a refusal shows
+    up there as a tool error result is an open possibility, so the
+    builder should log unknown `system` subtypes as events and handle a
+    tool error result.

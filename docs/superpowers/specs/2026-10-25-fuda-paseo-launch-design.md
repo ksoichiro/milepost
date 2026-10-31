@@ -2,6 +2,10 @@
 
 Date: 2026-10-25. Status: implemented.
 
+Agent sessions that run inside fuda (see
+[the agent sessions design](2026-10-31-fuda-agent-sessions-design.md)) run
+next to "Start in Paseo", which stays as the fallback.
+
 Refines the "agent launching" item of section 5 (slice 4) of
 [the fuda design](2026-10-24-fuda-design.md) and adds to the task detail
 and project settings screens of

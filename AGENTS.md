@@ -67,6 +67,10 @@ Refine objections (a warning on the proposal when the task no longer fits
 the repository: already resolved, target gone, or conflicting) are built
 from `docs/superpowers/specs/2026-10-30-fuda-refine-objection-design.md` and
 `docs/superpowers/plans/2026-10-30-fuda-refine-objection.md`.
+Agent sessions (starting a Claude Code agent on a task from fuda, an Agent tab
+with the conversation, approvals and questions, and Merge and finish) are
+built from `docs/superpowers/specs/2026-10-31-fuda-agent-sessions-design.md`
+and `docs/superpowers/plans/2026-10-31-fuda-agent-sessions.md`.
 Pull requests recorded on a task (`link_pull_request`, `fuda pr add`, the
 `pr:` and `branch:` filters, the task detail's "Pull requests" section) are
 built from `docs/superpowers/specs/2026-10-30-fuda-pull-requests-design.md`
@@ -95,6 +99,7 @@ internal/query/  filter language parser
 internal/rank/   fractional-index ordering keys
 internal/mcp/    MCP tools and resources (built over internal/client)
 internal/preview/ preview state, ports, proxy and sweep
+internal/agent/ agent sessions: manager, host process, stream parser, worktrees, gh
 plugins/         Claude Code plugin (MCP server, hook, skill)
 .claude-plugin/  plugin marketplace manifest
 deploy/          launchd plist, tailscale serve notes
