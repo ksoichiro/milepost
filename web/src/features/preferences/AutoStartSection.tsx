@@ -1,0 +1,255 @@
+import { useState, type SubmitEvent } from "react";
+import { useUpdateSettings } from "../../api/mutations";
+import { useProjects, useSettings } from "../../api/queries";
+import type { components } from "../../api/schema";
+import { appUrl } from "../../lib/base";
+import { EFFORTS, MODELS, MODES, choiceLabel } from "../agent/choices";
+import styles from "./PreferencesScreen.module.css";
+
+type Schemas = components["schemas"];
+type Draft = Schemas["AutoStartSettings"];
+type Window = Schemas["AutoStartWindow"];
+
+const DAYS = [
+  ["mon", "Mon"],
+  ["tue", "Tue"],
+  ["wed", "Wed"],
+  ["thu", "Thu"],
+  ["fri", "Fri"],
+  ["sat", "Sat"],
+  ["sun", "Sun"],
+] as const;
+
+// "" is the Claude Code default, which the server accepts for the mode too.
+const MODE_CHOICES = ["", ...MODES];
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+function clock(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function statusText(status: Schemas["AutoStartStatus"] | undefined): string {
+  if (status === undefined) return "";
+  const until = status.until === null ? "" : clock(new Date(status.until));
+  switch (status.state) {
+    case "active":
+      return `Active until ${until}, ${status.working} of ${status.max_working} working`;
+    case "stopped":
+      return `Stopped until ${until}: ${status.reason}`;
+    case "waiting": {
+      if (status.next === null) return "No window set";
+      const next = new Date(status.next);
+      return `Next window: ${WEEKDAYS[next.getDay()]} ${clock(next)}`;
+    }
+    case "unavailable":
+      return `Agent sessions are not available: ${status.reason}`;
+    default:
+      return "Off";
+  }
+}
+
+const promptHint = `Placeholders: {id}, {title}, {url}.`;
+
+// Its own form and mutation like the watch time: saving it never runs the
+// refine model probe.
+export function AutoStartSection() {
+  const settings = useSettings();
+  const projects = useProjects();
+  const update = useUpdateSettings();
+  const stored = settings.data?.agent_auto_start;
+  const [draft, setDraft] = useState<Draft | undefined>(stored);
+  const [synced, setSynced] = useState(JSON.stringify(stored));
+
+  // Follows the server unless a save is in flight, as the other fields do.
+  if (JSON.stringify(stored) !== synced && !update.isPending) {
+    setSynced(JSON.stringify(stored));
+    setDraft(stored);
+  }
+
+  if (draft === undefined) return null;
+  const windows = draft.windows ?? [];
+  const chosen = draft.project_ids ?? [];
+
+  function change(patch: Partial<Draft>) {
+    setDraft((current) => (current === undefined ? current : { ...current, ...patch }));
+  }
+
+  function changeWindow(index: number, patch: Partial<Window>) {
+    change({
+      windows: windows.map((window, at) => (at === index ? { ...window, ...patch } : window)),
+    });
+  }
+
+  function toggleDay(index: number, day: string, on: boolean) {
+    const days = windows[index]?.days ?? [];
+    changeWindow(index, {
+      days: on ? [...days, day] : days.filter((existing) => existing !== day),
+    });
+  }
+
+  function toggleProject(id: string, on: boolean) {
+    change({ project_ids: on ? [...chosen, id] : chosen.filter((existing) => existing !== id) });
+  }
+
+  function submit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (draft === undefined) return;
+    // The server builds {url} for the prompt from this, so every save sends it.
+    update.mutate({ agent_auto_start: { ...draft, app_url: appUrl("/") } });
+  }
+
+  return (
+    // noValidate: the server owns the rules and its message is what is shown.
+    <form className={styles.section} onSubmit={submit} noValidate>
+      <h3 className={styles.subheading}>Agent auto start</h3>
+      <div className={styles.field}>
+        <label>
+          <input
+            type="checkbox"
+            checked={draft.enabled}
+            onChange={(changed) => change({ enabled: changed.target.checked })}
+          />{" "}
+          Start agents on Todo tasks automatically
+        </label>
+        <span className={styles.hint}>{statusText(settings.data?.agent_auto_start_status)}</span>
+      </div>
+      <div className={styles.field}>
+        {windows.map((window, index) => (
+          <fieldset
+            // Rows have no identity of their own, so the index is the key.
+            key={index}
+            className={styles.fieldset}
+            aria-label={`Window ${index + 1}`}
+          >
+            {DAYS.map(([key, label]) => (
+              <label key={key} className={styles.radio}>
+                <input
+                  type="checkbox"
+                  checked={(window.days ?? []).includes(key)}
+                  onChange={(changed) => toggleDay(index, key, changed.target.checked)}
+                />
+                {label}
+              </label>
+            ))}
+            <label>
+              Start{" "}
+              <input
+                type="time"
+                className={styles.input}
+                value={window.start}
+                onChange={(changed) => changeWindow(index, { start: changed.target.value })}
+              />
+            </label>
+            <label>
+              End{" "}
+              <input
+                type="time"
+                className={styles.input}
+                value={window.end}
+                onChange={(changed) => changeWindow(index, { end: changed.target.value })}
+              />
+            </label>
+            <button
+              type="button"
+              className={styles.button}
+              onClick={() => change({ windows: windows.filter((_, at) => at !== index) })}
+            >
+              Remove window
+            </button>
+          </fieldset>
+        ))}
+        <div>
+          <button
+            type="button"
+            className={styles.button}
+            onClick={() => change({ windows: [...windows, { days: [], start: "", end: "" }] })}
+          >
+            Add window
+          </button>
+        </div>
+      </div>
+      <div className={styles.field}>
+        <label htmlFor="pref-auto-max">Most agents working at once</label>
+        <input
+          id="pref-auto-max"
+          className={styles.input}
+          type="number"
+          min={1}
+          max={10}
+          step={1}
+          value={draft.max_working}
+          onChange={(changed) => change({ max_working: Number(changed.target.value) })}
+        />
+      </div>
+      <fieldset className={styles.fieldset}>
+        <legend>Projects</legend>
+        {(projects.data ?? []).map((project) => {
+          const noRepo = !project.repo_path;
+          return (
+            <label key={project.id} className={styles.radio}>
+              <input
+                type="checkbox"
+                disabled={noRepo}
+                checked={chosen.includes(project.id)}
+                onChange={(changed) => toggleProject(project.id, changed.target.checked)}
+              />
+              {project.prefix} {project.name}
+              {noRepo && " (No repository path)"}
+            </label>
+          );
+        })}
+      </fieldset>
+      <div className={styles.field}>
+        <label htmlFor="pref-auto-prompt">Prompt</label>
+        <textarea
+          id="pref-auto-prompt"
+          className={styles.input}
+          rows={3}
+          value={draft.prompt}
+          onChange={(changed) => change({ prompt: changed.target.value })}
+        />
+        <span className={styles.hint}>{promptHint}</span>
+      </div>
+      {(
+        [
+          ["Model", "model", MODELS],
+          ["Effort", "effort", EFFORTS],
+          ["Mode", "permission_mode", MODE_CHOICES],
+        ] as const
+      ).map(([label, key, choices]) => (
+        <div key={key} className={styles.field}>
+          <label htmlFor={`pref-auto-${key}`}>{label}</label>
+          <select
+            id={`pref-auto-${key}`}
+            className={styles.input}
+            value={draft[key]}
+            onChange={(changed) => change({ [key]: changed.target.value })}
+          >
+            {choices.map((choice) => (
+              <option key={choice} value={choice}>
+                {choiceLabel(choice)}
+              </option>
+            ))}
+          </select>
+        </div>
+      ))}
+      {update.error && (
+        <span className={styles.error} role="alert">
+          {update.error.message}
+        </span>
+      )}
+      <div>
+        <button
+          type="submit"
+          className={styles.saveButton}
+          aria-label="Save auto start"
+          disabled={update.isPending}
+        >
+          Save
+        </button>
+      </div>
+    </form>
+  );
+}

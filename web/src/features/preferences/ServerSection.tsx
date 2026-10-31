@@ -1,6 +1,7 @@
 import { useState, type SubmitEvent } from "react";
 import { useUpdateSettings } from "../../api/mutations";
 import { useRefineStatus, useSettings } from "../../api/queries";
+import { AutoStartSection } from "./AutoStartSection";
 import styles from "./PreferencesScreen.module.css";
 
 const modelHint = "An alias such as sonnet or opus, or a model ID such as claude-sonnet-5-5.";
@@ -120,6 +121,7 @@ export function ServerSection() {
         </div>
       </form>
       <WatchField />
+      <AutoStartSection />
     </>
   );
 }
