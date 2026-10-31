@@ -206,7 +206,7 @@ export function TaskRow({
         const words = prWords(pr, { glyphs: false });
         return (
           <a
-            key={pr.number}
+            key={pr.url}
             className={styles.prBadge}
             href={pr.url}
             target="_blank"

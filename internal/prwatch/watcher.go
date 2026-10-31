@@ -49,7 +49,7 @@ func (w *Watcher) Run(every time.Duration) {
 }
 
 // Tick checks every watched pull request once, one after another so gh is
-// never called in parallel.
+// not called in parallel within a tick.
 func (w *Watcher) Tick(ctx context.Context) {
 	prs, err := w.st.ListWatchedPullRequests(ctx, w.now())
 	if err != nil {

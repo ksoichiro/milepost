@@ -8,6 +8,7 @@ import { server } from "../test/server";
 import { createTestQueryClient, createWrapper } from "../test/render";
 import { useCreateTask, useMoveTask, useStartPaseo, useUpdateTask } from "./mutations";
 import { ApiError } from "./client";
+import type { Task } from "./types";
 import { queryKeys, useLookups, useTask, useTasks } from "./queries";
 
 // The list and the lookups stay observed, as they are on screen: an
@@ -81,6 +82,32 @@ test("updateTaskAppliesOptimisticallyThenServerValue", async () => {
   expect(stored?.title).toBe("Retitled");
   await waitFor(() => expect(view.result.current.list.isFetching).toBe(false));
   expect(titleOf(view, "MOD-2")).toBe("Retitled");
+});
+
+test("updateTaskKeepsCachedPrBadgesUntilTheRefetch", async () => {
+  const view = setup();
+  await loaded(view);
+  const badge = {
+    number: 5,
+    url: "https://github.com/o/r/pull/5",
+    state: "OPEN",
+    is_draft: false,
+    checks: "passing",
+    mergeable: "MERGEABLE",
+    watching: false,
+  };
+  view.queryClient.setQueriesData<Task[]>({ queryKey: queryKeys.tasksPrefix("MOD") }, (list) =>
+    list?.map((task) => (task.display_id === "MOD-2" ? { ...task, pr_badges: [badge] } : task)),
+  );
+  // The refetch after the write is held, so only the write response is seen.
+  server.use(http.get("*/api/v1/tasks", () => new Promise(() => {})));
+
+  view.result.current.update.mutate({ id: "MOD-2", patch: { title: "Retitled" } });
+  await waitFor(() => expect(view.result.current.update.isSuccess).toBe(true));
+
+  const row = view.result.current.list.data?.find((task) => task.display_id === "MOD-2");
+  expect(row?.title).toBe("Retitled");
+  expect(row?.pr_badges).toEqual([badge]);
 });
 
 test("updateTaskRevertsAndToastsOn500", async () => {

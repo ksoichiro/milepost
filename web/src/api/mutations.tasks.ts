@@ -129,7 +129,11 @@ function useTaskWrite<V extends { id: string }>(
       toast.error(errorMessage(error), { retry: () => mutateRef.current(variables) });
     },
     onSuccess: (task, variables) => {
-      mapLists(qc, prefix, (tasks) => tasks.map((t) => (sameTask(t, variables.id) ? task : t)));
+      mapLists(qc, prefix, (tasks) =>
+        tasks.map((t) =>
+          sameTask(t, variables.id) ? { ...task, pr_badges: task.pr_badges ?? t.pr_badges } : t,
+        ),
+      );
       qc.setQueryData<TaskDetail>(queryKeys.task(variables.id), (detail) =>
         detail === undefined ? detail : { ...detail, ...task },
       );
