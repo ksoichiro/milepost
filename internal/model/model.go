@@ -104,7 +104,7 @@ type Project struct {
 	// RefineLanguage overrides the global refine language when set.
 	RefineLanguage *string `json:"refine_language" required:"false"`
 	// RefineAutoApply applies a finished refinement without waiting for the owner.
-	RefineAutoApply bool `json:"refine_auto_apply"`
+	RefineAutoApply bool `json:"refine_auto_apply" required:"false"`
 }
 
 // ProjectSummary is a Project with its open task count, for list responses.

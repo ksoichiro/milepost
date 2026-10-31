@@ -1713,8 +1713,7 @@
           "next_task_number",
           "archived_at",
           "created_at",
-          "updated_at",
-          "refine_auto_apply"
+          "updated_at"
         ],
         "type": "object"
       },
@@ -1816,8 +1815,7 @@
           "next_task_number",
           "archived_at",
           "created_at",
-          "updated_at",
-          "refine_auto_apply"
+          "updated_at"
         ],
         "type": "object"
       },
@@ -1884,8 +1882,7 @@
           "next_task_number",
           "archived_at",
           "created_at",
-          "updated_at",
-          "refine_auto_apply"
+          "updated_at"
         ],
         "type": "object"
       },
