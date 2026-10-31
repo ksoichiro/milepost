@@ -71,7 +71,9 @@ one active period (Mon 01:00 to 06:00 and Mon 03:00 to 08:00 make one
 period from 01:00 to 08:00). Everything below that says "occurrence"
 means such a merged period: the scheduler is active inside it, "tried"
 (3.5) and the stops (3.6) last until it ends, and the status line shows
-its end.
+its end. Windows that cover every hour of every day make one period over
+the days the scheduler looks at (yesterday to a week ahead), so its start
+moves at each midnight and "tried" lasts a day there.
 
 Outside every window the scheduler starts nothing. Sessions already
 running keep running; nothing is stopped when a window ends.
@@ -87,6 +89,10 @@ agents would end the night).
 N counts every working session on the server, the ones the owner
 started by hand too, because the limit is there to protect the machine
 and the account's usage.
+
+An idle session keeps its claude process until the idle timeout of the
+sessions design, so N bounds the agents doing work at once, not the
+processes or the memory they hold.
 
 ### 3.3 Which task is next
 
@@ -107,15 +113,22 @@ across projects. The display ID breaks any tie.
 
 ### 3.4 The loop
 
-The scheduler wakes once a minute, and right away when the settings
-change. A freed slot is therefore filled within a minute, which is fine
-at night; the manager's `Notify` only wakes subscribers of one session,
-so a server-wide wake on state changes is not added. On each wake, while a window is active, auto start
-is on, agent sessions are available (sessions design 4.14), no rate
-limit stop applies (3.6), and fewer than N sessions are working, it
-starts the next candidate. It starts one task at a time and waits for
-that start to return (up to the 30 seconds of sessions design 4.7)
-before counting again.
+The scheduler wakes once when the server starts, then once a minute, and
+right away when the settings change. On each wake, while a window is
+active, auto start is on, agent sessions are available (sessions design
+4.14), no rate limit stop applies (3.6), and fewer than N sessions are
+working, it starts the next candidate and waits for that start to return
+(up to the 30 seconds of sessions design 4.7).
+
+A wake starts at most one session. A start that fails does not count, so
+the wake goes on to the next candidate, checking the setting, the
+window and the availability again first. One start per wake means
+filling N slots takes N minutes, which is fine at night. It also means a
+first turn that ends at once (a usage limit reported only as a failed
+turn frees its slot right away) is seen on the next wake before more
+tasks are started, instead of the whole Todo list being drained in one
+go. The manager's `Notify` only wakes subscribers of one session, so a
+server-wide wake on state changes is not added.
 
 A start goes through the same manager `Start` as `POST
 /api/v1/tasks/{id}/agent-sessions`, with the prompt template filled in
@@ -149,11 +162,19 @@ account's. Such events are already stored (stream `Keep`).
 The shape of a real rejected event has not been captured yet (the test
 fixture is written by hand), and claude may report the limit only as a
 failed turn or an exit before `system/init`. As a backstop, three auto
-starts in a row that fail in one occurrence (a 502, a failure before
-the session exists, or a session that becomes `failed` without a
-`system/init`) also stop starts until the occurrence ends. A start that
-reaches `system/init` resets the count. Both stops show in the status
-line with their reason.
+starts in a row that fail in one occurrence also stop starts until the
+occurrence ends. A start fails when the manager's `Start` returns an
+error (a 502, a failure before the session exists, or a session that
+becomes `failed` without a `system/init`), or when the first turn of the
+session it started ends in an error (the first `result` event has
+`is_error` set or a subtype other than `success`). The scheduler checks
+the session it started last on the next wake, before starting another:
+a first turn that ended in an error counts and gets the comment of 3.8,
+one that succeeded or is still going resets the count. A start rejected
+because the task already has a session (the owner started it by hand
+meanwhile) is skipped and does not count. The count is kept in memory,
+so a server restart allows three more failures. Both stops show in the
+status line with their reason.
 
 ### 3.7 Prompt template
 
@@ -218,10 +239,10 @@ the `settings` table and returned and changed through `GET`/`PATCH
   non-blank prompt when `enabled`. Unknown project IDs are dropped when
   read, so deleting a project needs no cleanup.
 - The PATCH replaces the whole `agent_auto_start` object.
-- `GET`/`PATCH /api/v1/settings` are served by the refine manager today
-  and answer 503 without it, and a refine model change runs a claude
-  probe. The auto start object must be readable and savable without
-  either, so the handler is reworked to reach both owners.
+- `GET`/`PATCH /api/v1/settings` are served next to the refine
+  manager, which the server always builds, and a refine model change
+  runs a claude probe. A PATCH that changes only the auto start object
+  runs no probe.
 
 ### 3.10 Preferences
 
