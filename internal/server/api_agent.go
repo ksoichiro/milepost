@@ -280,6 +280,14 @@ func (s *server) registerAgent(api huma.API) {
 			}
 			res, err := m.Finish(ctx, actorFrom(in.Actor), id, in.Body.Merge, in.Body.Status)
 			var fe *agent.FinishError
+			// Merged pull requests are usually no longer watched, so record
+			// their new state now, also when a later step failed.
+			switch {
+			case errors.As(err, &fe):
+				s.checkMergedSoon(ctx, id, fe.Merged)
+			case err == nil:
+				s.checkMergedSoon(ctx, id, res.Merged)
+			}
 			if errors.As(err, &fe) {
 				status := http.StatusInternalServerError
 				if errors.Is(err, agent.ErrMergeFailed) {
@@ -452,4 +460,16 @@ func (s *server) stopAgentHosts(ctx context.Context, id model.DisplayID) {
 			s.agent.Stop(a.ID)
 		}
 	}
+}
+
+// checkMergedSoon checks the task's pull requests that were just merged.
+func (s *server) checkMergedSoon(ctx context.Context, id model.DisplayID, merged []string) {
+	if s.prwatch == nil || len(merged) == 0 {
+		return
+	}
+	d, err := s.st.GetTask(context.WithoutCancel(ctx), id)
+	if err != nil {
+		return
+	}
+	s.checkPullRequestsSoon(d, merged...)
 }

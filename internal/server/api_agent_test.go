@@ -16,6 +16,7 @@ import (
 
 	"github.com/ksoichiro/fuda/internal/agent"
 	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/fuda/internal/prwatch"
 	"github.com/ksoichiro/fuda/internal/server"
 	"github.com/ksoichiro/fuda/internal/store"
 )
@@ -374,5 +375,60 @@ func TestFinishEndpoints(t *testing.T) {
 	status, out = e.do(t, http.MethodGet, "/api/v1/agent-sessions/"+a.ID, agentToken, nil)
 	if _, ok := out["preview_url"]; status != http.StatusOK || !ok {
 		t.Errorf("session = %d %v", status, out)
+	}
+}
+
+// fakeMergeGitHub reports every pull request as open and mergeable.
+type fakeMergeGitHub struct{}
+
+func (fakeMergeGitHub) View(_ context.Context, u string) (agent.PRStatus, error) {
+	return agent.PRStatus{URL: u, Number: 7, State: "OPEN", Mergeable: true}, nil
+}
+
+func (fakeMergeGitHub) Merge(context.Context, string) error { return nil }
+
+// A merge through Merge and finish leaves the pull request unwatched, so the
+// server must check it once to record that it is merged.
+func TestFinishChecksMergedPullRequests(t *testing.T) {
+	ctx := t.Context()
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "fuda.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	repo := t.TempDir()
+	if _, err := st.CreateProject(ctx, "tester", model.CreateProjectInput{Prefix: "MOD", Name: "Module", RepoPath: &repo}); err != nil {
+		t.Fatal(err)
+	}
+	id := model.DisplayID{Prefix: "MOD", Number: 1}
+	if _, err := st.CreateTask(ctx, "tester", "MOD", model.CreateTaskInput{Title: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	e := &agentAPIEnv{st: st}
+	e.liveSession(t)
+	const pr = "https://github.com/o/r/pull/7"
+	if _, err := st.LinkPullRequest(ctx, "tester", id, model.LinkPullRequestInput{URL: pr, Branch: "b"}); err != nil {
+		t.Fatal(err)
+	}
+
+	chk := &fakePRChecker{c: model.PRCheck{State: "MERGED", Checks: "passing", Mergeable: "UNKNOWN"}}
+	w := prwatch.New(ctx, st, chk, time.Now)
+	h := server.New(st, server.Options{Version: "test", Token: agentToken, PRWatch: w,
+		Agent: agent.NewManager(st, agent.ManagerConfig{StopGrace: 200 * time.Millisecond, GitHub: fakeMergeGitHub{},
+			Spawn: func(string) (agent.HostProcess, error) { return agent.HostProcess{}, nil }})})
+	ts := httptest.NewServer(h)
+	t.Cleanup(ts.Close)
+	e.url = ts.URL
+
+	status, out := e.do(t, http.MethodPost, "/api/v1/tasks/MOD-1/finish", agentToken, map[string]any{"merge": []string{pr}})
+	if status != http.StatusOK {
+		t.Fatalf("finish = %d %v", status, out)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for len(chk.seen()) == 0 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if got := chk.seen(); len(got) != 1 || got[0] != pr {
+		t.Errorf("checked = %v, want [%s]", got, pr)
 	}
 }

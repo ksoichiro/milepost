@@ -272,6 +272,25 @@ func kindOrDefault(k string) string {
 	return k
 }
 
+// checkPullRequestsSoon starts a background check of the task's pull requests
+// with the given URLs. It does nothing without a watcher.
+func (s *server) checkPullRequestsSoon(d *model.TaskDetail, urls ...string) {
+	if s.prwatch == nil {
+		return
+	}
+	for _, u := range urls {
+		norm, _, err := store.NormalizePRURL(u)
+		if err != nil {
+			continue
+		}
+		for _, pr := range d.PullRequests {
+			if pr.URL == norm {
+				s.prwatch.CheckSoon(pr.ID)
+			}
+		}
+	}
+}
+
 func (s *server) registerPullRequests(api huma.API) {
 	tags := []string{"pull-requests"}
 	huma.Register(api, huma.Operation{OperationID: "link-pull-request", Method: http.MethodPost,
@@ -290,15 +309,7 @@ func (s *server) registerPullRequests(api huma.API) {
 			if err != nil {
 				return nil, mapErr(err)
 			}
-			if s.prwatch != nil {
-				if norm, _, err := store.NormalizePRURL(in.Body.URL); err == nil {
-					for _, pr := range d.PullRequests {
-						if pr.URL == norm {
-							s.prwatch.CheckSoon(pr.ID)
-						}
-					}
-				}
-			}
+			s.checkPullRequestsSoon(d, in.Body.URL)
 			status := http.StatusOK
 			if created {
 				status = http.StatusCreated
