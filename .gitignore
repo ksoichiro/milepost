@@ -25,6 +25,7 @@
 .worktrees/
 .superpowers/
 .remember/
+.playwright-mcp/
 .env
 .env.*
 
