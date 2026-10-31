@@ -180,6 +180,7 @@ func registerAPI(r chi.Router, st *store.Store, opts Options) huma.API {
 	s.registerPaseo(api)
 	s.registerAgentHost(api)
 	s.registerAgent(api)
+	s.registerAgentStream(r)
 	return api
 }
 

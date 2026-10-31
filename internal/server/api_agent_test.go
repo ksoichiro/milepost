@@ -1,13 +1,16 @@
 package server_test
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/ksoichiro/fuda/internal/agent"
 	"github.com/ksoichiro/fuda/internal/model"
@@ -24,13 +27,20 @@ type agentAPIEnv struct {
 // and task MOD-1.
 func newAgentAPI(t *testing.T, mod func(*server.Options)) *agentAPIEnv {
 	t.Helper()
+	return newAgentAPIQueue(t, mod, nil)
+}
+
+// newAgentAPIQueue is newAgentAPI with a command queue the test can read, to
+// play the host.
+func newAgentAPIQueue(t *testing.T, mod func(*server.Options), q *agent.Queue) *agentAPIEnv {
+	t.Helper()
 	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "fuda.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	o := server.Options{Version: "test", Token: agentToken,
-		Agent: agent.NewManager(st, agent.ManagerConfig{Spawn: func(string) (agent.HostProcess, error) { return agent.HostProcess{}, nil }})}
+		Agent: agent.NewManager(st, agent.ManagerConfig{Queue: q, Spawn: func(string) (agent.HostProcess, error) { return agent.HostProcess{}, nil }})}
 	if mod != nil {
 		mod(&o)
 	}
@@ -143,5 +153,135 @@ func TestStartConflictWhileLive(t *testing.T) {
 	status, _ = e.do(t, http.MethodGet, "/api/v1/agent-sessions/nope", agentToken, nil)
 	if status != http.StatusNotFound {
 		t.Errorf("get unknown session = %d", status)
+	}
+}
+
+// liveSession creates a running session on MOD-1 whose host was just heard of.
+func (e *agentAPIEnv) liveSession(t *testing.T) *model.AgentSession {
+	t.Helper()
+	id, _ := model.ParseDisplayID("MOD-1")
+	a, err := e.st.CreateAgentSession(t.Context(), "owner", id, model.NewAgentSession{
+		ClaudeSessionID: "44444444-4444-4444-8444-444444444444", WorktreePath: "/tmp/wt", Branch: "b", Prompt: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, now := model.AgentRunning, time.Now()
+	if err := e.st.UpdateAgentSession(t.Context(), a.ID, model.AgentSessionUpdate{State: &state, HostSeenAt: &now}); err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
+func TestAgentEventsList(t *testing.T) {
+	e := newAgentAPI(t, nil)
+	a := e.liveSession(t)
+	evs := []model.AgentEvent{
+		{Seq: 1, Source: "claude", Type: "system/init", Payload: json.RawMessage(`{"type":"system"}`)},
+		{Seq: 2, Source: "claude", Type: "assistant", Payload: json.RawMessage(`{"type":"assistant"}`)},
+	}
+	if _, err := e.st.AppendAgentEvents(t.Context(), a.ID, evs); err != nil {
+		t.Fatal(err)
+	}
+	status, out := e.do(t, http.MethodGet, "/api/v1/agent-sessions/"+a.ID+"/events?after=1&limit=10", agentToken, nil)
+	list, _ := out["events"].([]any)
+	if status != http.StatusOK || len(list) != 1 || list[0].(map[string]any)["seq"] != float64(2) {
+		t.Errorf("events = %d %v", status, out)
+	}
+	if status, _ = e.do(t, http.MethodGet, "/api/v1/agent-sessions/nope/events", agentToken, nil); status != http.StatusNotFound {
+		t.Errorf("unknown session = %d", status)
+	}
+}
+
+func TestAgentCommandsOnSessionWithoutHost(t *testing.T) {
+	e := newAgentAPI(t, nil)
+	a := e.liveSession(t)
+	stopped, old := model.AgentStopped, time.Now().Add(-5*time.Minute)
+	if err := e.st.UpdateAgentSession(t.Context(), a.ID, model.AgentSessionUpdate{State: &stopped, HostSeenAt: &old}); err != nil {
+		t.Fatal(err)
+	}
+	base := "/api/v1/agent-sessions/" + a.ID
+	if status, _ := e.do(t, http.MethodPost, base+"/interrupt", agentToken, nil); status != http.StatusServiceUnavailable {
+		t.Errorf("interrupt = %d, want 503", status)
+	}
+	status, _ := e.do(t, http.MethodPost, base+"/answers", agentToken, map[string]any{"request_id": "r", "behavior": "allow"})
+	if status != http.StatusConflict {
+		t.Errorf("answer = %d, want 409", status)
+	}
+	if status, _ := e.do(t, http.MethodPost, base+"/messages", agentToken, map[string]any{"text": "  "}); status != http.StatusUnprocessableEntity {
+		t.Errorf("blank message = %d", status)
+	}
+}
+
+func TestStreamSendsNewEvents(t *testing.T) {
+	e := newAgentAPI(t, nil)
+	a := e.liveSession(t)
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, e.url+"/api/v1/agent-sessions/"+a.ID+"/stream?after=0", nil)
+	req.Header.Set("Authorization", "Bearer "+agentToken)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if ct := resp.Header.Get("Content-Type"); resp.StatusCode != http.StatusOK || ct != "text/event-stream" {
+		t.Fatalf("status = %d, content type %q", resp.StatusCode, ct)
+	}
+	frames := make(chan [2]string, 16)
+	go func() {
+		sc := bufio.NewScanner(resp.Body)
+		sc.Buffer(nil, 1<<20)
+		var event string
+		for sc.Scan() {
+			line := sc.Text()
+			switch {
+			case strings.HasPrefix(line, "event: "):
+				event = strings.TrimPrefix(line, "event: ")
+			case strings.HasPrefix(line, "data: "):
+				frames <- [2]string{event, strings.TrimPrefix(line, "data: ")}
+			}
+		}
+		close(frames)
+	}()
+	// The catch-up frame carries the session even with no events yet.
+	if f := <-frames; f[0] != "session" {
+		t.Fatalf("first frame = %v", f)
+	}
+	status, _ := e.do(t, http.MethodPost, "/api/v1/agent-sessions/"+a.ID+"/events", agentToken, map[string]any{
+		"events": []map[string]any{{"seq": 1, "source": "claude", "type": "assistant", "payload": map[string]any{"type": "assistant"}}}})
+	if status != http.StatusOK {
+		t.Fatalf("post events = %d", status)
+	}
+	timeout := time.After(5 * time.Second)
+	for {
+		select {
+		case f, ok := <-frames:
+			if !ok {
+				t.Fatal("stream ended")
+			}
+			if f[0] != "events" {
+				continue
+			}
+			var evs []model.AgentEvent
+			if err := json.Unmarshal([]byte(f[1]), &evs); err != nil {
+				t.Fatal(err)
+			}
+			if len(evs) == 1 && evs[0].Seq == 1 {
+				return
+			}
+		case <-timeout:
+			t.Fatal("no events frame with seq 1")
+		}
+	}
+}
+
+func TestDeleteTaskStopsHost(t *testing.T) {
+	q := agent.NewQueue()
+	e := newAgentAPIQueue(t, nil, q)
+	a := e.liveSession(t)
+	if status, _ := e.do(t, http.MethodDelete, "/api/v1/tasks/MOD-1", agentToken, nil); status != http.StatusNoContent {
+		t.Fatalf("delete = %d", status)
+	}
+	cmds := q.Poll(t.Context(), a.ID, time.Second)
+	if len(cmds) != 1 || cmds[0].Kind != "stop" {
+		t.Errorf("commands = %+v, want one stop", cmds)
 	}
 }

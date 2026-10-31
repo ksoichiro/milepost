@@ -2,14 +2,20 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/go-chi/chi/v5"
 
 	"github.com/ksoichiro/fuda/internal/agent"
+	"github.com/ksoichiro/fuda/internal/agent/stream"
 	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/fuda/internal/store"
 )
 
 type agentStatus struct {
@@ -33,6 +39,49 @@ type agentStartInput struct {
 }
 
 type agentSessionOutput struct{ Body *model.AgentSession }
+
+type agentMessageInput struct {
+	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	SID   string `path:"sid" doc:"Agent session ID"`
+	Body  struct {
+		Text string `json:"text" minLength:"1" doc:"The message to the agent"`
+	}
+}
+
+type agentAnswerInput struct {
+	SID  string `path:"sid" doc:"Agent session ID"`
+	Body struct {
+		RequestID    string          `json:"request_id" minLength:"1" doc:"request_id of the permission or question event"`
+		Behavior     string          `json:"behavior" enum:"allow,deny"`
+		UpdatedInput json.RawMessage `json:"updated_input,omitempty" doc:"For allow: the tool input to use, with the answers of a question"`
+		Message      string          `json:"message,omitempty" doc:"For deny: why"`
+	}
+}
+
+type agentListEventsInput struct {
+	SID   string `path:"sid" doc:"Agent session ID"`
+	After int64  `query:"after" minimum:"0" doc:"Only events with a greater seq"`
+	Limit int    `query:"limit" minimum:"0" maximum:"5000" doc:"At most this many events (default 500)"`
+}
+
+type agentListEventsOutput struct {
+	Body struct {
+		Events []model.AgentEvent `json:"events"`
+	}
+}
+
+const defaultEventsLimit = 500
+
+// agentNotReachable is what the owner sees when no host took a command.
+const agentNotReachable = "The agent is not reachable"
+
+// mapAgentErr is mapErr that also maps a host that did not take a command.
+func mapAgentErr(err error) error {
+	if errors.Is(err, agent.ErrNotReachable) {
+		return huma.Error503ServiceUnavailable(agentNotReachable)
+	}
+	return mapErr(err)
+}
 
 // agentUnavailable returns the reason agent sessions cannot be started, or "".
 // The token check comes first: these endpoints run commands on the machine.
@@ -96,4 +145,188 @@ func (s *server) registerAgent(api huma.API) {
 			}
 			return &agentSessionOutput{Body: a}, nil
 		})
+
+	huma.Register(api, huma.Operation{OperationID: "send-agent-message", Method: http.MethodPost,
+		Path: agentSessionsBasePath + "/messages", Summary: "Send a message to the agent", Tags: tags,
+		Description: "Starts a host that resumes the conversation when the session has none. " +
+			"Answers 503 when the agent does not take the message in time.",
+		DefaultStatus: http.StatusNoContent, Errors: []int{http.StatusServiceUnavailable}},
+		func(ctx context.Context, in *agentMessageInput) (*noContent, error) {
+			m, err := s.agentGate()
+			if err != nil {
+				return nil, err
+			}
+			if err := m.Send(ctx, in.SID, in.Body.Text); err != nil {
+				return nil, mapAgentErr(err)
+			}
+			return &noContent{}, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "answer-agent-request", Method: http.MethodPost,
+		Path: agentSessionsBasePath + "/answers", Summary: "Answer a permission or question request", Tags: tags,
+		Description:   "Answers 409 when the request was answered already.",
+		DefaultStatus: http.StatusNoContent, Errors: []int{http.StatusConflict, http.StatusServiceUnavailable}},
+		func(ctx context.Context, in *agentAnswerInput) (*noContent, error) {
+			m, err := s.agentGate()
+			if err != nil {
+				return nil, err
+			}
+			err = m.Answer(ctx, in.SID, in.Body.RequestID, stream.Answer{
+				Behavior: in.Body.Behavior, UpdatedInput: in.Body.UpdatedInput, Message: in.Body.Message})
+			if err != nil {
+				return nil, mapAgentErr(err)
+			}
+			return &noContent{}, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "interrupt-agent-session", Method: http.MethodPost,
+		Path: agentSessionsBasePath + "/interrupt", Summary: "Interrupt the agent's current turn", Tags: tags,
+		DefaultStatus: http.StatusNoContent, Errors: []int{http.StatusServiceUnavailable}},
+		func(ctx context.Context, in *agentSessionInput) (*noContent, error) {
+			m, err := s.agentGate()
+			if err != nil {
+				return nil, err
+			}
+			if err := m.Interrupt(ctx, in.SID); err != nil {
+				return nil, mapAgentErr(err)
+			}
+			return &noContent{}, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "list-agent-events", Method: http.MethodGet,
+		Path: agentSessionsBasePath + "/events", Summary: "List a session's events", Tags: tags},
+		func(ctx context.Context, in *agentListEventsInput) (*agentListEventsOutput, error) {
+			if s.agent == nil {
+				return nil, huma.Error503ServiceUnavailable(agentUnconfigured)
+			}
+			limit := in.Limit
+			if limit <= 0 {
+				limit = defaultEventsLimit
+			}
+			evs, err := s.agent.Events(ctx, in.SID, in.After, limit)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			out := &agentListEventsOutput{}
+			out.Body.Events = evs
+			return out, nil
+		})
+}
+
+// ssePing keeps proxies from closing a quiet stream.
+const ssePing = 20 * time.Second
+
+// registerAgentStream serves GET /api/v1/agent-sessions/{sid}/stream as
+// Server-Sent Events. It is on the router, not in Huma, since Huma cannot
+// stream, so it is not in the OpenAPI document.
+func (s *server) registerAgentStream(r chi.Router) {
+	r.Get(agentSessionsBasePath+"/stream", s.streamAgent)
+}
+
+func (s *server) streamAgent(w http.ResponseWriter, r *http.Request) {
+	if s.agent == nil {
+		writeProblem(w, http.StatusServiceUnavailable, "Service Unavailable", agentUnconfigured)
+		return
+	}
+	sid := chi.URLParam(r, "sid")
+	var after int64
+	if v := r.URL.Query().Get("after"); v != "" {
+		n, err := strconv.ParseInt(v, 10, 64)
+		if err != nil || n < 0 {
+			writeProblem(w, http.StatusUnprocessableEntity, "Unprocessable Entity", "after must be a non-negative integer")
+			return
+		}
+		after = n
+	}
+	if _, err := s.agent.Session(r.Context(), sid); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeProblem(w, http.StatusNotFound, "Not Found", err.Error())
+			return
+		}
+		writeProblem(w, http.StatusInternalServerError, "Internal Server Error", "internal server error")
+		return
+	}
+	// Subscribe before the first read so no event falls between the two.
+	wake, unsub := s.agent.Subscribe(sid)
+	defer unsub()
+
+	h := w.Header()
+	h.Set("Content-Type", "text/event-stream")
+	h.Set("Cache-Control", "no-cache")
+	// nginx-style proxies buffer unless told otherwise.
+	h.Set("X-Accel-Buffering", "no")
+	rc := http.NewResponseController(w)
+	frame := func(event string, v any) error {
+		b, err := json.Marshal(v)
+		if err != nil {
+			return err
+		}
+		if _, err := w.Write([]byte("event: " + event + "\ndata: " + string(b) + "\n\n")); err != nil {
+			return err
+		}
+		return rc.Flush()
+	}
+	// push sends the events after the cursor, then the session.
+	push := func() error {
+		for {
+			evs, err := s.agent.Events(r.Context(), sid, after, defaultEventsLimit)
+			if err != nil {
+				return err
+			}
+			if len(evs) == 0 {
+				break
+			}
+			after = evs[len(evs)-1].Seq
+			if err := frame("events", evs); err != nil {
+				return err
+			}
+			if len(evs) < defaultEventsLimit {
+				break
+			}
+		}
+		a, err := s.agent.Session(r.Context(), sid)
+		if err != nil {
+			return err
+		}
+		return frame("session", a)
+	}
+	w.WriteHeader(http.StatusOK)
+	if err := rc.Flush(); err != nil || push() != nil {
+		return
+	}
+	tick := time.NewTicker(ssePing)
+	defer tick.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-wake:
+			if push() != nil {
+				return
+			}
+		case <-tick.C:
+			if _, err := w.Write([]byte(": ping\n\n")); err != nil || rc.Flush() != nil {
+				return
+			}
+		}
+	}
+}
+
+// stopAgentHosts tells the live hosts of the task's sessions to end, before
+// the rows they poll for are deleted. Failures are not the delete's concern:
+// a host whose session vanished ends on the 404 anyway.
+func (s *server) stopAgentHosts(ctx context.Context, id model.DisplayID) {
+	if s.agent == nil {
+		return
+	}
+	d, err := s.st.GetTask(ctx, id)
+	if err != nil {
+		return
+	}
+	for _, a := range d.AgentSessions {
+		switch a.State {
+		case model.AgentStarting, model.AgentRunning, model.AgentRequiresAction, model.AgentIdle:
+			s.agent.Stop(a.ID)
+		}
+	}
 }

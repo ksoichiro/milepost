@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/ksoichiro/fuda/internal/agent/host"
+	"github.com/ksoichiro/fuda/internal/agent/stream"
 	"github.com/ksoichiro/fuda/internal/model"
 	"github.com/ksoichiro/fuda/internal/store"
 )
@@ -84,6 +85,13 @@ type Manager struct {
 	mu       sync.Mutex
 	starting map[string]struct{}
 	subs     map[string]map[chan struct{}]struct{}
+	// procs are the hosts this server started, by session. A host started
+	// before a restart is not here; the sweep then relies on host_seen_at.
+	procs map[string]HostProcess
+	// answering holds "<session>/<request>" of answers that are in flight or
+	// were delivered, so two quick answers cannot both reach claude before the
+	// host's owner event is stored.
+	answering map[string]struct{}
 }
 
 // NewManager returns a manager over st.
@@ -101,7 +109,8 @@ func NewManager(st *store.Store, cfg ManagerConfig) *Manager {
 	if cfg.StartWait <= 0 {
 		cfg.StartWait = DefaultStartWait
 	}
-	return &Manager{st: st, queue: q, cfg: cfg, starting: map[string]struct{}{}, subs: map[string]map[chan struct{}]struct{}{}}
+	return &Manager{st: st, queue: q, cfg: cfg, starting: map[string]struct{}{}, subs: map[string]map[chan struct{}]struct{}{},
+		procs: map[string]HostProcess{}, answering: map[string]struct{}{}}
 }
 
 // Subscribe returns a channel that gets a signal after events were stored for
@@ -266,6 +275,7 @@ func (m *Manager) Start(ctx context.Context, actor string, id model.DisplayID, i
 	if err != nil {
 		return nil, m.failStart(bg, repo, wt, a.ID, HostProcess{}, fmt.Sprintf("start host: %v", err))
 	}
+	m.setProc(a.ID, proc)
 	if err := m.st.UpdateAgentSession(bg, a.ID, model.AgentSessionUpdate{HostPID: &proc.PID}); err != nil {
 		return nil, m.failStart(bg, repo, wt, a.ID, proc, err.Error())
 	}
@@ -374,6 +384,14 @@ func (m *Manager) logTail(sessionID string) string {
 	return strings.TrimSpace(string(buf))
 }
 
+// Events returns a session's events with seq greater than after.
+func (m *Manager) Events(ctx context.Context, sessionID string, after int64, limit int) ([]model.AgentEvent, error) {
+	if _, err := m.st.GetAgentSession(ctx, sessionID); err != nil {
+		return nil, err
+	}
+	return m.st.AgentEvents(ctx, sessionID, after, limit)
+}
+
 // Session returns one session.
 func (m *Manager) Session(ctx context.Context, sessionID string) (*model.AgentSession, error) {
 	return m.st.GetAgentSession(ctx, sessionID)
@@ -420,4 +438,246 @@ func (m *Manager) stopHost(proc HostProcess) bool {
 	slog.Warn("agent host did not exit", "pid", proc.PID)
 	// Without a Done channel the exit cannot be observed; carry on.
 	return proc.Done == nil
+}
+
+func (m *Manager) setProc(sessionID string, p HostProcess) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.procs[sessionID] = p
+}
+
+// hostAlive reports whether this server started the session's host and it has
+// not exited.
+func (m *Manager) hostAlive(sessionID string) bool {
+	m.mu.Lock()
+	p, ok := m.procs[sessionID]
+	m.mu.Unlock()
+	if !ok || p.Done == nil {
+		return false
+	}
+	select {
+	case <-p.Done:
+		return false
+	default:
+		return true
+	}
+}
+
+// hostStaleAfter is how long a host may stay silent before it counts as gone
+// (design 4.3). Hosts poll every 25 seconds.
+const hostStaleAfter = 60 * time.Second
+
+// hostGone reports whether the session has no host: it ended, or nothing was
+// heard from it for hostStaleAfter. A session that never heard from its host
+// is measured from its creation (or the last resume, which sets host_seen_at).
+func hostGone(a *model.AgentSession, now time.Time) bool {
+	switch a.State {
+	case model.AgentStopped, model.AgentFailed, model.AgentFinished:
+		return true
+	}
+	seen := a.CreatedAt
+	if a.HostSeenAt != nil {
+		seen = *a.HostSeenAt
+	}
+	return now.Sub(seen) > hostStaleAfter
+}
+
+// Send delivers an owner message. A session without a host first gets one
+// that resumes the conversation (design 4.7); the message then waits for the
+// new host to take it.
+func (m *Manager) Send(ctx context.Context, sessionID, text string) error {
+	if strings.TrimSpace(text) == "" {
+		return fmt.Errorf("%w: text must not be blank", store.ErrInvalid)
+	}
+	a, err := m.st.GetAgentSession(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+	if hostGone(a, time.Now()) && !m.hostAlive(sessionID) {
+		if err := m.resume(ctx, a); err != nil {
+			return err
+		}
+	}
+	return m.queue.Push(sessionID, Command{Kind: "message", Line: stream.UserMessage(text)})(ctx)
+}
+
+// resume starts a host that resumes the session's conversation, recreating the
+// worktree of a finished session first.
+func (m *Manager) resume(ctx context.Context, a *model.AgentSession) error {
+	if m.cfg.Spawn == nil {
+		return errors.New("agent sessions have no host spawner")
+	}
+	unlock, ok := m.lockStart("resume:" + a.ID)
+	if !ok {
+		return fmt.Errorf("%w: the agent session is already being resumed", store.ErrConflict)
+	}
+	defer unlock()
+	// Whatever happens next must not be cut off by the client leaving.
+	bg := context.WithoutCancel(ctx)
+	// Another request may have resumed it while this one waited for the lock.
+	if cur, err := m.st.GetAgentSession(bg, a.ID); err != nil {
+		return err
+	} else if !hostGone(cur, time.Now()) || m.hostAlive(a.ID) {
+		return nil
+	} else {
+		a = cur
+	}
+
+	upd := model.AgentSessionUpdate{}
+	var recreated *Worktree
+	if a.State == model.AgentFinished {
+		repo, err := m.st.AgentSessionRepo(bg, a.ID)
+		if err != nil {
+			return err
+		}
+		if repo == "" {
+			return fmt.Errorf("%w: the project has no repository path", store.ErrInvalid)
+		}
+		wt, err := m.cfg.Worktrees.Recreate(bg, repo, a.WorktreePath, a.Branch)
+		if err != nil {
+			return fmt.Errorf("%w: recreate worktree: %v", store.ErrInvalid, err)
+		}
+		recreated = &wt
+		upd.WorktreePath, upd.Branch, upd.BaseCommit, upd.ClearFinishedAt = &wt.Path, &wt.Branch, &wt.BaseCommit, true
+	} else if fi, err := os.Stat(a.WorktreePath); err != nil || !fi.IsDir() {
+		return fmt.Errorf("%w: the worktree %s is gone", store.ErrInvalid, a.WorktreePath)
+	}
+	starting, empty, now := model.AgentStarting, "", time.Now()
+	upd.State, upd.StateDetail, upd.HostSeenAt = &starting, &empty, &now
+	if err := m.st.UpdateAgentSession(bg, a.ID, upd); err != nil {
+		return err
+	}
+	if recreated != nil {
+		payload, _ := json.Marshal(map[string]string{"worktree": recreated.Path, "branch": recreated.Branch, "base_commit": recreated.BaseCommit})
+		if err := m.st.AppendHostEvent(bg, a.ID, "host/worktree", payload); err != nil {
+			slog.Error("record recreated worktree", "session", a.ID, "err", err)
+		}
+	}
+	proc, err := m.cfg.Spawn(a.ID)
+	if err != nil {
+		reason := fmt.Sprintf("start host: %v", err)
+		failed := model.AgentFailed
+		if uerr := m.st.UpdateAgentSession(bg, a.ID, model.AgentSessionUpdate{State: &failed, StateDetail: &reason}); uerr != nil {
+			slog.Error("mark agent session failed", "session", a.ID, "err", uerr)
+		}
+		m.Notify(a.ID)
+		return fmt.Errorf("%w: %s", ErrNotReachable, reason)
+	}
+	m.setProc(a.ID, proc)
+	if err := m.st.UpdateAgentSession(bg, a.ID, model.AgentSessionUpdate{HostPID: &proc.PID}); err != nil {
+		return err
+	}
+	m.Notify(a.ID)
+	return nil
+}
+
+// Answer delivers the owner's reply to a permission or question request. A
+// request that was answered already, or whose host is gone, is
+// store.ErrConflict.
+func (m *Manager) Answer(ctx context.Context, sessionID, requestID string, a stream.Answer) error {
+	if requestID == "" {
+		return fmt.Errorf("%w: request_id must not be empty", store.ErrInvalid)
+	}
+	if a.Behavior != "allow" && a.Behavior != "deny" {
+		return fmt.Errorf("%w: behavior must be allow or deny", store.ErrInvalid)
+	}
+	sess, err := m.st.GetAgentSession(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+	if hostGone(sess, time.Now()) && !m.hostAlive(sessionID) {
+		return fmt.Errorf("%w: the request can no longer be answered", store.ErrConflict)
+	}
+	key := sessionID + "/" + requestID
+	m.mu.Lock()
+	_, busy := m.answering[key]
+	if !busy {
+		m.answering[key] = struct{}{}
+	}
+	m.mu.Unlock()
+	if busy {
+		return fmt.Errorf("%w: Already answered", store.ErrConflict)
+	}
+	release := func() {
+		m.mu.Lock()
+		delete(m.answering, key)
+		m.mu.Unlock()
+	}
+	done, err := m.st.PendingAnswerExists(ctx, sessionID, requestID)
+	if err != nil {
+		release()
+		return err
+	}
+	if done {
+		return fmt.Errorf("%w: Already answered", store.ErrConflict)
+	}
+	if err := m.queue.Push(sessionID, Command{Kind: "answer", Line: stream.ControlResponse(requestID, a)})(ctx); err != nil {
+		release()
+		return err
+	}
+	return nil
+}
+
+// Interrupt stops the current turn of a session whose host is up.
+func (m *Manager) Interrupt(ctx context.Context, sessionID string) error {
+	sess, err := m.st.GetAgentSession(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+	if hostGone(sess, time.Now()) && !m.hostAlive(sessionID) {
+		return ErrNotReachable
+	}
+	return m.queue.Push(sessionID, Command{Kind: "interrupt", Line: stream.Interrupt(newClaudeSessionID())})(ctx)
+}
+
+// Stop tells the session's host to end. It does not wait: the host may be
+// gone already, and the command then expires in the queue.
+func (m *Manager) Stop(sessionID string) {
+	m.queue.Push(sessionID, Command{Kind: "stop"})
+}
+
+// Sweep marks the sessions whose host vanished without a host/exit event
+// (design 4.3): starting, running and requires_action become failed, idle
+// becomes stopped.
+func (m *Manager) Sweep(ctx context.Context) error {
+	live, err := m.st.LiveAgentSessions(ctx)
+	if err != nil {
+		return err
+	}
+	now := time.Now()
+	for i := range live {
+		a := &live[i]
+		if !hostGone(a, now) || m.hostAlive(a.ID) {
+			continue
+		}
+		upd := model.AgentSessionUpdate{}
+		if a.State == model.AgentIdle {
+			stopped := model.AgentStopped
+			upd.State = &stopped
+		} else {
+			failed, detail := model.AgentFailed, "The agent process ended unexpectedly"
+			upd.State, upd.StateDetail = &failed, &detail
+		}
+		if err := m.st.UpdateAgentSession(ctx, a.ID, upd); err != nil {
+			return err
+		}
+		m.Notify(a.ID)
+	}
+	return nil
+}
+
+// RunSweeper sweeps every interval until ctx ends.
+func (m *Manager) RunSweeper(ctx context.Context, every time.Duration) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			if err := m.Sweep(ctx); err != nil && ctx.Err() == nil {
+				slog.Error("sweep agent sessions", "err", err)
+			}
+		}
+	}
 }

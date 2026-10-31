@@ -2,7 +2,9 @@ package agent_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -17,6 +19,7 @@ import (
 
 	"github.com/ksoichiro/fuda/internal/agent"
 	"github.com/ksoichiro/fuda/internal/agent/host"
+	"github.com/ksoichiro/fuda/internal/agent/stream"
 	"github.com/ksoichiro/fuda/internal/agent/stubclaude"
 	"github.com/ksoichiro/fuda/internal/client"
 	"github.com/ksoichiro/fuda/internal/model"
@@ -381,4 +384,206 @@ func TestStartFailureKeepsWorktreeWhenHostWillNotDie(t *testing.T) {
 	if s.State != model.AgentFailed || !strings.Contains(s.StateDetail, "worktree was kept") {
 		t.Errorf("state = %s, detail = %q", s.State, s.StateDetail)
 	}
+}
+
+// waitFor polls cond until it holds or the test times out.
+func waitFor(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func (e *startEnv) state(t *testing.T, sid string) model.AgentState {
+	t.Helper()
+	a, err := e.st.GetAgentSession(context.Background(), sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a.State
+}
+
+func (e *startEnv) hasEvent(t *testing.T, sid, contains string) bool {
+	t.Helper()
+	evs, err := e.st.AgentEvents(context.Background(), sid, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ev := range evs {
+		if strings.Contains(string(ev.Payload), contains) {
+			return true
+		}
+	}
+	return false
+}
+
+// startIdle starts a session and waits until its first turn ended and its
+// host stopped, so the next message must resume the conversation.
+func startStopped(t *testing.T, e *startEnv) *model.AgentSession {
+	t.Helper()
+	a, err := startTask(t, e, agent.StartInput{Prompt: "hello"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "idle", func() bool { return e.state(t, a.ID) == model.AgentIdle })
+	e.m.Stop(a.ID)
+	waitFor(t, "stopped", func() bool { return e.state(t, a.ID) == model.AgentStopped })
+	return a
+}
+
+func TestSendResumesStoppedSession(t *testing.T) {
+	e := newStartEnvWithHosts(t, 10*time.Second)
+	a := startStopped(t, e)
+	if err := e.m.Send(t.Context(), a.ID, "again"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "resumed reply", func() bool { return e.hasEvent(t, a.ID, "Resumed "+a.ClaudeSessionID) })
+	waitFor(t, "idle", func() bool { return e.state(t, a.ID) == model.AgentIdle })
+}
+
+func TestSendContinuesFinishedSession(t *testing.T) {
+	e := newStartEnvWithHosts(t, 10*time.Second)
+	a := startStopped(t, e)
+	ctx := t.Context()
+	if err := (agent.Worktrees{Root: e.root}).Remove(ctx, e.repo, a.WorktreePath, a.Branch, false); err != nil {
+		t.Fatal(err)
+	}
+	id, _ := model.ParseDisplayID("MOD-1")
+	if _, err := e.st.RecordAgentFinish(ctx, "tester", id, "done"); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.state(t, a.ID); got != model.AgentFinished {
+		t.Fatalf("state = %s", got)
+	}
+	before, _ := e.st.GetTask(ctx, id)
+
+	if err := e.m.Send(ctx, a.ID, "follow up"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.st.GetAgentSession(ctx, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.WorktreePath != a.WorktreePath || got.Branch != a.Branch+"-2" || got.State == model.AgentFinished || got.FinishedAt != nil {
+		t.Errorf("session = %+v, was %+v", got, a)
+	}
+	if fi, err := os.Stat(got.WorktreePath); err != nil || !fi.IsDir() {
+		t.Errorf("worktree %s: %v", got.WorktreePath, err)
+	}
+	after, _ := e.st.GetTask(ctx, id)
+	if after.StatusName != before.StatusName {
+		t.Errorf("status %s -> %s", before.StatusName, after.StatusName)
+	}
+	waitFor(t, "resumed reply", func() bool { return e.hasEvent(t, a.ID, "Resumed "+a.ClaudeSessionID) })
+}
+
+// requestID waits for the stub's can_use_tool request and returns its id.
+func requestID(t *testing.T, e *startEnv, sid string) string {
+	t.Helper()
+	var id string
+	waitFor(t, "permission request", func() bool {
+		evs, _ := e.st.AgentEvents(context.Background(), sid, 0, 0)
+		for _, ev := range evs {
+			if ev.Source == "claude" && ev.Type == "control_request/can_use_tool" {
+				var p struct {
+					RequestID string `json:"request_id"`
+				}
+				_ = json.Unmarshal(ev.Payload, &p)
+				id = p.RequestID
+			}
+		}
+		return id != ""
+	})
+	return id
+}
+
+func TestAnswerTwiceConflicts(t *testing.T) {
+	e := newStartEnvWithHosts(t, 10*time.Second)
+	a, err := startTask(t, e, agent.StartInput{Prompt: "STUB-APPROVE"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rid := requestID(t, e, a.ID)
+	if err := e.m.Answer(t.Context(), a.ID, rid, stream.Answer{Behavior: "allow"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.m.Answer(t.Context(), a.ID, rid, stream.Answer{Behavior: "deny", Message: "no"}); !errors.Is(err, store.ErrConflict) {
+		t.Fatalf("second Answer = %v, want ErrConflict", err)
+	}
+	waitFor(t, "idle", func() bool { return e.state(t, a.ID) == model.AgentIdle })
+	evs, _ := e.st.AgentEvents(t.Context(), a.ID, 0, 0)
+	n := 0
+	for _, ev := range evs {
+		if ev.Source == "owner" && ev.Type == "control_response" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("control_response events = %d, want 1", n)
+	}
+}
+
+func TestInterruptEndsTurn(t *testing.T) {
+	e := newStartEnvWithHosts(t, 10*time.Second)
+	a, err := startTask(t, e, agent.StartInput{Prompt: "STUB-SLOW"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "running", func() bool { return e.state(t, a.ID) == model.AgentRunning })
+	if err := e.m.Interrupt(t.Context(), a.ID); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "idle", func() bool { return e.state(t, a.ID) == model.AgentIdle })
+	if !e.hasEvent(t, a.ID, "error_during_execution") {
+		t.Error("the turn did not end with error_during_execution")
+	}
+}
+
+func TestSweepMarksVanishedHosts(t *testing.T) {
+	e := newStartEnv(t, time.Second, nil, nil)
+	ctx := t.Context()
+	if _, err := e.st.CreateTask(ctx, "tester", "MOD", model.CreateTaskInput{Title: "y"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.st.CreateTask(ctx, "tester", "MOD", model.CreateTaskInput{Title: "z"}); err != nil {
+		t.Fatal(err)
+	}
+	mk := func(display string, state model.AgentState, seen time.Duration) string {
+		id, _ := model.ParseDisplayID(display)
+		a, err := e.st.CreateAgentSession(ctx, "tester", id, model.NewAgentSession{
+			ClaudeSessionID: newUUID(display), WorktreePath: "/tmp/x", Branch: "b", Prompt: "p"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		at := time.Now().Add(-seen)
+		if err := e.st.UpdateAgentSession(ctx, a.ID, model.AgentSessionUpdate{State: &state, HostSeenAt: &at}); err != nil {
+			t.Fatal(err)
+		}
+		return a.ID
+	}
+	running := mk("MOD-1", model.AgentRunning, 2*time.Minute)
+	idle := mk("MOD-2", model.AgentIdle, 2*time.Minute)
+	fresh := mk("MOD-3", model.AgentRunning, 5*time.Second)
+
+	if err := e.m.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	a, _ := e.st.GetAgentSession(ctx, running)
+	if a.State != model.AgentFailed || a.StateDetail != "The agent process ended unexpectedly" {
+		t.Errorf("running -> %s %q", a.State, a.StateDetail)
+	}
+	if got := e.state(t, idle); got != model.AgentStopped {
+		t.Errorf("idle -> %s", got)
+	}
+	if got := e.state(t, fresh); got != model.AgentRunning {
+		t.Errorf("fresh -> %s", got)
+	}
+}
+
+func newUUID(seed string) string {
+	return "00000000-0000-4000-8000-" + fmt.Sprintf("%012s", strings.ReplaceAll(seed, "MOD-", ""))
 }

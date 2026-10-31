@@ -224,6 +224,9 @@ func (s *Store) UpdateAgentSession(ctx context.Context, sessionID string, u mode
 	if u.FinishedAt != nil {
 		add("finished_at", formatTime(*u.FinishedAt))
 	}
+	if u.ClearFinishedAt {
+		sets = append(sets, "finished_at = NULL")
+	}
 	add("updated_at", nowString())
 	return s.withTx(ctx, func(tx *sql.Tx) error {
 		res, err := tx.Exec(`UPDATE agent_sessions SET `+strings.Join(sets, ", ")+` WHERE id = ?`, append(args, sessionID)...)
@@ -236,6 +239,38 @@ func (s *Store) UpdateAgentSession(ctx context.Context, sessionID string, u mode
 			return fmt.Errorf("%w: agent session %s", ErrNotFound, sessionID)
 		}
 		return nil
+	})
+}
+
+// AgentSessionRepo returns the repository path of the session's project, or ""
+// when the project has none.
+func (s *Store) AgentSessionRepo(ctx context.Context, sessionID string) (string, error) {
+	var repo sql.NullString
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		err := tx.QueryRow(
+			`SELECT p.repo_path FROM agent_sessions s JOIN tasks t ON t.id = s.task_id
+			 JOIN projects p ON p.id = t.project_id WHERE s.id = ?`, sessionID).Scan(&repo)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("%w: agent session %s", ErrNotFound, sessionID)
+		}
+		return err
+	})
+	return repo.String, err
+}
+
+// AppendHostEvent stores an event the server itself observed (for example a
+// recreated worktree) with the next seq. It is only safe while no host runs
+// for the session, since the host numbers its own events after last_seq.
+func (s *Store) AppendHostEvent(ctx context.Context, sessionID, typ string, payload json.RawMessage) error {
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		if _, err := agentSessionByID(tx, sessionID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(
+			`INSERT INTO agent_events (id, session_id, seq, source, type, payload, created_at)
+			 VALUES (?, ?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM agent_events WHERE session_id = ?), 'host', ?, ?, ?)`,
+			ulid.Make().String(), sessionID, sessionID, typ, string(payload), nowString())
+		return err
 	})
 }
 

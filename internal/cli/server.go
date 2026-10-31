@@ -101,6 +101,12 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	if err != nil {
 		return err
 	}
+	// Hosts that vanished while the server was down are marked once now, then
+	// every 30 seconds.
+	if err := agentMgr.Sweep(sigCtx); err != nil {
+		slog.Error("sweep agent sessions", "err", err)
+	}
+	go agentMgr.RunSweeper(sigCtx, 30*time.Second)
 	opts := server.Options{
 		Version:        Version,
 		Token:          cfg.Token,

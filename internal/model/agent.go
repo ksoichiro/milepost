@@ -99,4 +99,6 @@ type AgentSessionUpdate struct {
 	Branch       *string
 	BaseCommit   *string
 	FinishedAt   *time.Time
+	// ClearFinishedAt sets finished_at back to null (a continued session).
+	ClearFinishedAt bool
 }
