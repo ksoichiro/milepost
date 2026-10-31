@@ -2,6 +2,7 @@ package autostart
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"os"
 	"regexp"
@@ -18,7 +19,7 @@ import (
 const Actor = "fuda-auto-start"
 
 // maxFailures is the backstop for a usage limit that claude reports only as
-// a failed start (design 3.6).
+// a failed start or a first turn ending in an error (design 3.6).
 const maxFailures = 3
 
 const (
@@ -33,6 +34,7 @@ type Store interface {
 	AutoStartCandidates(ctx context.Context, projectIDs []string, triedSince time.Time) ([]model.AutoStartCandidate, error)
 	AgentRateLimitRejectedSince(ctx context.Context, since time.Time) (bool, error)
 	AddComment(ctx context.Context, actor string, id model.DisplayID, in model.CreateCommentInput) (*model.Comment, error)
+	AgentFirstResult(ctx context.Context, sessionID string) (found, isError bool, detail string, err error)
 }
 
 // Starter starts an agent session, as agent.Manager does.
@@ -66,6 +68,14 @@ type Scheduler struct {
 	missing  map[model.DisplayID]bool
 	failures int
 	stopped  string
+	// last is the session started most recently in the period, whose first
+	// turn is checked on the next tick before it counts as a success.
+	last *started
+}
+
+type started struct {
+	sessionID string
+	task      model.DisplayID
 }
 
 // New returns a scheduler. unavailable returns "" when agent sessions can be
@@ -86,18 +96,18 @@ func (s *Scheduler) Wake() {
 	}
 }
 
-// Run ticks every interval and on Wake until ctx ends.
+// Run ticks once now, then every interval and on Wake until ctx ends.
 func (s *Scheduler) Run(ctx context.Context, every time.Duration) {
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
+		s.Tick(ctx)
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
 		case <-s.wake:
 		}
-		s.Tick(ctx)
 	}
 }
 
@@ -112,6 +122,7 @@ func (s *Scheduler) enter(start time.Time) string {
 		s.missing = map[model.DisplayID]bool{}
 		s.failures = 0
 		s.stopped = ""
+		s.last = nil
 	}
 	return s.stopped
 }
@@ -123,22 +134,25 @@ func (s *Scheduler) stop(reason string) {
 	slog.Info("auto start stopped until the window ends", "reason", reason)
 }
 
-// Tick starts sessions on the next candidates, one at a time, while a period
-// is active and fewer than MaxWorking sessions are working.
+// Tick starts a session on the next candidate while a period is active and
+// fewer than MaxWorking sessions are working. It starts at most one: a first
+// turn that ends at once (a usage limit reported as a failed turn) frees its
+// slot right away, and starting on in the same tick would drain the Todo
+// list before that failure is seen. Failed starts do not end the tick.
 func (s *Scheduler) Tick(ctx context.Context) {
 	s.tick.Lock()
 	defer s.tick.Unlock()
-	cfg, err := s.st.AutoStartSettings(ctx)
-	if err != nil {
-		slog.Error("auto start: read settings", "err", err)
-		return
-	}
-	if !cfg.Enabled || s.unavailable() != "" {
-		return
-	}
 	for ctx.Err() == nil {
-		// Checked on every round because a start may take half a minute and
-		// the window may end meanwhile.
+		// Read on every round: a failed start may take half a minute, and the
+		// owner may turn auto start off or the window may end meanwhile.
+		cfg, err := s.st.AutoStartSettings(ctx)
+		if err != nil {
+			slog.Error("auto start: read settings", "err", err)
+			return
+		}
+		if !cfg.Enabled || s.unavailable() != "" {
+			return
+		}
 		start, _, ok := ActivePeriod(cfg.Windows, s.now())
 		if !ok || s.enter(start) != "" {
 			return
@@ -160,12 +174,66 @@ func (s *Scheduler) Tick(ctx context.Context) {
 		if working >= cfg.MaxWorking {
 			return
 		}
+		if !s.checkLast(ctx) {
+			return
+		}
 		c, ok := s.next(ctx, cfg, start)
 		if !ok {
 			return
 		}
-		s.startOne(ctx, cfg, c)
+		if s.startOne(ctx, cfg, c) {
+			return
+		}
 	}
+}
+
+// checkLast settles the session started last: a first turn that ended in an
+// error counts as a failed start, one that succeeded or is still going resets
+// the count. It returns false when the tick should end (a store error, or
+// the failure stopped the period).
+func (s *Scheduler) checkLast(ctx context.Context) bool {
+	s.mu.Lock()
+	last := s.last
+	s.mu.Unlock()
+	if last == nil {
+		return true
+	}
+	found, isError, detail, err := s.st.AgentFirstResult(ctx, last.sessionID)
+	if err != nil {
+		slog.Error("auto start: read first result", "session", last.sessionID, "err", err)
+		return false
+	}
+	s.mu.Lock()
+	s.last = nil
+	s.mu.Unlock()
+	if found && isError {
+		slog.Info("auto start: first turn failed", "task", last.task.String(), "session", last.sessionID, "detail", detail)
+		return !s.fail(ctx, last.task, detail)
+	}
+	s.mu.Lock()
+	s.failures = 0
+	s.mu.Unlock()
+	return true
+}
+
+// fail records a failed auto start on the task and counts it. It reports
+// whether the backstop stopped the period.
+func (s *Scheduler) fail(ctx context.Context, id model.DisplayID, reason string) bool {
+	// The comment is the owner's only trace of a failure without a session,
+	// so a shutdown beginning right after the failure must not drop it.
+	if _, err := s.st.AddComment(context.WithoutCancel(ctx), Actor, id, model.CreateCommentInput{
+		Body: "Auto start failed: " + reason}); err != nil {
+		slog.Error("auto start: add failure comment", "task", id.String(), "err", err)
+	}
+	s.mu.Lock()
+	s.failures++
+	n := s.failures
+	s.mu.Unlock()
+	if n >= maxFailures {
+		s.stop(reasonFailures)
+		return true
+	}
+	return false
 }
 
 // next returns the first candidate not tried in this period whose
@@ -198,7 +266,8 @@ func (s *Scheduler) next(ctx context.Context, cfg model.AutoStartSettings, start
 	return model.AutoStartCandidate{}, false
 }
 
-func (s *Scheduler) startOne(ctx context.Context, cfg model.AutoStartSettings, c model.AutoStartCandidate) {
+// startOne starts the candidate and reports whether a session was started.
+func (s *Scheduler) startOne(ctx context.Context, cfg model.AutoStartSettings, c model.AutoStartCandidate) bool {
 	in := agent.StartInput{
 		Prompt:         renderPrompt(cfg.Prompt, c, cfg.AppURL),
 		Model:          cfg.Model,
@@ -207,25 +276,24 @@ func (s *Scheduler) startOne(ctx context.Context, cfg model.AutoStartSettings, c
 		Trigger:        model.AgentTriggerSchedule,
 	}
 	sess, err := s.starter.Start(ctx, Actor, c.DisplayID, in)
-	if err == nil {
+	switch {
+	case err == nil:
 		s.mu.Lock()
-		s.failures = 0
+		s.last = &started{sessionID: sess.ID, task: c.DisplayID}
 		s.mu.Unlock()
 		slog.Info("auto start: started agent session", "task", c.DisplayID.String(), "session", sess.ID)
-		return
+		return true
+	case ctx.Err() != nil:
+		// The server is shutting down; the task did nothing wrong.
+		slog.Info("auto start: start cut short by shutdown", "task", c.DisplayID.String(), "err", err)
+	case errors.Is(err, store.ErrConflict):
+		// The owner started it by hand meanwhile; it stays marked tried.
+		slog.Info("auto start: skip task, a session is already being started", "task", c.DisplayID.String(), "err", err)
+	default:
+		slog.Info("auto start: start failed", "task", c.DisplayID.String(), "err", err)
+		s.fail(ctx, c.DisplayID, err.Error())
 	}
-	slog.Info("auto start: start failed", "task", c.DisplayID.String(), "err", err)
-	if _, cerr := s.st.AddComment(ctx, Actor, c.DisplayID, model.CreateCommentInput{
-		Body: "Auto start failed: " + err.Error()}); cerr != nil {
-		slog.Error("auto start: add failure comment", "task", c.DisplayID.String(), "err", cerr)
-	}
-	s.mu.Lock()
-	s.failures++
-	n := s.failures
-	s.mu.Unlock()
-	if n >= maxFailures {
-		s.stop(reasonFailures)
-	}
+	return false
 }
 
 var placeholder = regexp.MustCompile(`\{(id|title|url)\}`)

@@ -11,6 +11,7 @@ import (
 
 	"github.com/ksoichiro/fuda/internal/agent"
 	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/fuda/internal/store"
 )
 
 // fakeStore keeps the candidates in memory. A successful start removes the
@@ -23,6 +24,28 @@ type fakeStore struct {
 	rejected   bool
 	since      []time.Time
 	comments   []string
+	results    map[string]firstResult
+}
+
+type firstResult struct {
+	isError bool
+	detail  string
+}
+
+func (f *fakeStore) setResult(sessionID string, isError bool, detail string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.results == nil {
+		f.results = map[string]firstResult{}
+	}
+	f.results[sessionID] = firstResult{isError, detail}
+}
+
+func (f *fakeStore) AgentFirstResult(_ context.Context, sessionID string) (bool, bool, string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	r, ok := f.results[sessionID]
+	return ok, r.isError, r.detail, nil
 }
 
 func (f *fakeStore) AutoStartSettings(context.Context) (model.AutoStartSettings, error) {
@@ -64,21 +87,27 @@ type startCall struct {
 	in    agent.StartInput
 }
 
-// fakeStarter fails the display IDs in fail and starts the others.
+// fakeStarter returns the error in fail for those display IDs and starts the
+// others. onStart runs inside Start, before it returns.
 type fakeStarter struct {
-	mu    sync.Mutex
-	st    *fakeStore
-	fail  map[string]bool
-	calls []startCall
+	mu      sync.Mutex
+	st      *fakeStore
+	fail    map[string]error
+	calls   []startCall
+	onStart func(id string)
 }
 
 func (f *fakeStarter) Start(_ context.Context, actor string, id model.DisplayID, in agent.StartInput) (*model.AgentSession, error) {
 	f.mu.Lock()
 	f.calls = append(f.calls, startCall{actor, id.String(), in})
 	failing := f.fail[id.String()]
+	onStart := f.onStart
 	f.mu.Unlock()
-	if failing {
-		return nil, errors.New("boom")
+	if onStart != nil {
+		onStart(id.String())
+	}
+	if failing != nil {
+		return nil, failing
 	}
 	f.st.mu.Lock()
 	defer f.st.mu.Unlock()
@@ -128,7 +157,7 @@ func newFixture(t *testing.T) *fixture {
 		PermissionMode: "acceptEdits",
 		AppURL:         "https://h/fuda/",
 	}}
-	f := &fixture{t: t, st: st, starter: &fakeStarter{st: st, fail: map[string]bool{}},
+	f := &fixture{t: t, st: st, starter: &fakeStarter{st: st, fail: map[string]error{}},
 		now: time.Date(2026, 11, 2, 2, 0, 0, 0, loc), repo: t.TempDir()}
 	f.s = New(st, f.starter, func() string { return f.reason }, func() time.Time { return f.now })
 	return f
@@ -138,6 +167,19 @@ func (f *fixture) add(numbers ...int64) {
 	for _, n := range numbers {
 		f.st.candidates = append(f.st.candidates, model.AutoStartCandidate{
 			DisplayID: model.DisplayID{Prefix: "FUDA", Number: n}, Title: "T", Prefix: "FUDA", RepoPath: f.repo})
+	}
+}
+
+// failing makes the starts of these display IDs fail with "boom".
+func (f *fixture) failing(ids ...string) {
+	for _, id := range ids {
+		f.starter.fail[id] = errors.New("boom")
+	}
+}
+
+func (f *fixture) tick(n int) {
+	for range n {
+		f.s.Tick(f.t.Context())
 	}
 }
 
@@ -225,7 +267,7 @@ func TestTickUnavailable(t *testing.T) {
 
 func TestTickTriedOnce(t *testing.T) {
 	f := newFixture(t)
-	f.starter.fail["FUDA-1"] = true
+	f.failing("FUDA-1")
 	f.add(1)
 	f.s.Tick(t.Context())
 	f.s.Tick(t.Context())
@@ -244,11 +286,13 @@ func TestTickBackstop(t *testing.T) {
 	f := newFixture(t)
 	f.st.settings.MaxWorking = 10
 	f.add(1, 2, 3, 4, 5, 6, 7)
-	for _, id := range []string{"FUDA-1", "FUDA-2", "FUDA-4", "FUDA-5", "FUDA-6", "FUDA-7"} {
-		f.starter.fail[id] = true
-	}
+	f.failing("FUDA-1", "FUDA-2", "FUDA-4", "FUDA-5", "FUDA-6", "FUDA-7")
 	f.s.Tick(t.Context())
-	// FUDA-3 resets the count, so the stop comes after FUDA-6.
+	// A successful start ends the tick.
+	f.wantStarts("FUDA-1", "FUDA-2", "FUDA-3")
+	// FUDA-3 is still working on the next tick, which resets the count, so
+	// the stop comes after FUDA-6.
+	f.s.Tick(t.Context())
 	f.wantStarts("FUDA-1", "FUDA-2", "FUDA-3", "FUDA-4", "FUDA-5", "FUDA-6")
 	got := f.status()
 	if got.State != model.AutoStartStopped || got.Reason != "3 auto starts failed in a row" {
@@ -256,6 +300,108 @@ func TestTickBackstop(t *testing.T) {
 	}
 	f.s.Tick(t.Context())
 	f.wantStarts("FUDA-1", "FUDA-2", "FUDA-3", "FUDA-4", "FUDA-5", "FUDA-6")
+}
+
+func TestTickStartsOnePerTick(t *testing.T) {
+	f := newFixture(t)
+	f.st.settings.MaxWorking = 3
+	f.add(1, 2, 3)
+	f.s.Tick(t.Context())
+	f.wantStarts("FUDA-1")
+	f.tick(2)
+	f.wantStarts("FUDA-1", "FUDA-2", "FUDA-3")
+}
+
+func TestTickBackstopCountsErrorFirstResult(t *testing.T) {
+	f := newFixture(t)
+	f.st.settings.MaxWorking = 10
+	f.add(1, 2, 3, 4)
+	for _, id := range []string{"FUDA-1", "FUDA-2", "FUDA-3"} {
+		f.s.Tick(t.Context())
+		// The first turn ends at once in an error, as a usage limit may.
+		f.st.setResult("s-"+id, true, "usage limit "+id)
+	}
+	f.wantStarts("FUDA-1", "FUDA-2", "FUDA-3")
+	f.s.Tick(t.Context())
+	f.wantStarts("FUDA-1", "FUDA-2", "FUDA-3")
+	got := f.status()
+	if got.State != model.AutoStartStopped || got.Reason != "3 auto starts failed in a row" {
+		t.Errorf("status = %+v", got)
+	}
+	want := "[fuda-auto-start FUDA-1: Auto start failed: usage limit FUDA-1 " +
+		"fuda-auto-start FUDA-2: Auto start failed: usage limit FUDA-2 " +
+		"fuda-auto-start FUDA-3: Auto start failed: usage limit FUDA-3]"
+	if got := fmt.Sprint(f.st.comments); got != want {
+		t.Errorf("comments = %s, want %s", got, want)
+	}
+}
+
+func TestTickSuccessFirstResultResets(t *testing.T) {
+	f := newFixture(t)
+	f.st.settings.MaxWorking = 10
+	f.add(1, 2, 3, 4, 5)
+	f.failing("FUDA-1", "FUDA-3", "FUDA-4")
+	f.s.Tick(t.Context())
+	f.wantStarts("FUDA-1", "FUDA-2")
+	f.st.setResult("s-FUDA-2", false, "done")
+	// Without the reset FUDA-4 would be the third failure in a row.
+	f.s.Tick(t.Context())
+	f.wantStarts("FUDA-1", "FUDA-2", "FUDA-3", "FUDA-4", "FUDA-5")
+	if got := f.status(); got.State != model.AutoStartActive {
+		t.Errorf("status = %+v, want active", got)
+	}
+}
+
+func TestTickRereadsSettingsBeforeEachStart(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		change func(f *fixture)
+	}{
+		{"disabled", func(f *fixture) {
+			f.st.mu.Lock()
+			f.st.settings.Enabled = false
+			f.st.mu.Unlock()
+		}},
+		{"unavailable", func(f *fixture) { f.reason = "claude not found" }},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t)
+			f.add(1, 2)
+			f.failing("FUDA-1")
+			f.starter.onStart = func(string) { tt.change(f) }
+			f.s.Tick(t.Context())
+			f.wantStarts("FUDA-1")
+		})
+	}
+}
+
+func TestTickConflictSkipped(t *testing.T) {
+	f := newFixture(t)
+	f.st.settings.MaxWorking = 10
+	f.add(1, 2, 3, 4)
+	f.starter.fail["FUDA-1"] = fmt.Errorf("%w: task FUDA-1 already has a live agent session", store.ErrConflict)
+	f.failing("FUDA-2", "FUDA-3")
+	f.s.Tick(t.Context())
+	// The conflict does not count: two failures, then FUDA-4 starts.
+	f.wantStarts("FUDA-1", "FUDA-2", "FUDA-3", "FUDA-4")
+	if len(f.st.comments) != 2 {
+		t.Errorf("comments = %v, want only the two failures", f.st.comments)
+	}
+	f.s.Tick(t.Context())
+	f.wantStarts("FUDA-1", "FUDA-2", "FUDA-3", "FUDA-4")
+}
+
+func TestTickCanceledStartNotCounted(t *testing.T) {
+	f := newFixture(t)
+	f.add(1, 2)
+	f.failing("FUDA-1")
+	ctx, cancel := context.WithCancel(t.Context())
+	f.starter.onStart = func(string) { cancel() }
+	f.s.Tick(ctx)
+	f.wantStarts("FUDA-1")
+	if len(f.st.comments) != 0 {
+		t.Errorf("comments = %v, want none for a start cut short by shutdown", f.st.comments)
+	}
 }
 
 func TestTickRateLimit(t *testing.T) {
@@ -277,8 +423,7 @@ func TestTickSkipsMissingRepo(t *testing.T) {
 		DisplayID: model.DisplayID{Prefix: "GONE", Number: 1}, Title: "T", Prefix: "GONE",
 		RepoPath: filepath.Join(f.repo, "missing")})
 	f.add(2, 3, 4)
-	f.starter.fail["FUDA-2"] = true
-	f.starter.fail["FUDA-3"] = true
+	f.failing("FUDA-2", "FUDA-3")
 	f.s.Tick(t.Context())
 	f.wantStarts("FUDA-2", "FUDA-3", "FUDA-4")
 	if len(f.st.comments) != 2 {
@@ -321,23 +466,31 @@ func TestStatus(t *testing.T) {
 	}
 }
 
-func TestRunTicksOnWakeAndStops(t *testing.T) {
+func waitStarts(f *fixture, n int) {
+	deadline := time.Now().Add(5 * time.Second)
+	for len(f.starter.ids()) < n && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestRunTicksAtStartOnWakeAndStops(t *testing.T) {
 	f := newFixture(t)
-	f.add(1)
+	f.st.settings.MaxWorking = 2
+	f.add(1, 2)
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() {
 		f.s.Run(ctx, time.Hour)
 		close(done)
 	}()
+	// The first tick runs at once, not after the first interval.
+	waitStarts(f, 1)
+	f.wantStarts("FUDA-1")
 	// Wake never blocks, even when called again before the loop reads it.
 	f.s.Wake()
 	f.s.Wake()
-	deadline := time.Now().Add(5 * time.Second)
-	for len(f.starter.ids()) == 0 && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
-	}
-	f.wantStarts("FUDA-1")
+	waitStarts(f, 2)
+	f.wantStarts("FUDA-1", "FUDA-2")
 	cancel()
 	select {
 	case <-done:

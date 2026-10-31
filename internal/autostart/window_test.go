@@ -62,6 +62,24 @@ func TestActivePeriod(t *testing.T) {
 			at(0, 2, 0), true, at(0, 1, 0), at(0, 5, 0),
 		},
 		{
+			"end at midnight", []model.AutoStartWindow{{Days: []string{"mon"}, Start: "22:00", End: "00:00"}},
+			at(0, 23, 59), true, at(0, 22, 0), at(1, 0, 0),
+		},
+		{
+			"end at midnight exclusive", []model.AutoStartWindow{{Days: []string{"mon"}, Start: "22:00", End: "00:00"}},
+			at(1, 0, 0), false, time.Time{}, time.Time{},
+		},
+		{
+			// Windows covering every hour make one period over all the days
+			// computed (yesterday to a week ahead), so its start moves at
+			// each midnight and the tried marks of such a schedule last a day.
+			"whole day is one period", []model.AutoStartWindow{
+				{Days: allDays, Start: "00:00", End: "12:00"},
+				{Days: allDays, Start: "12:00", End: "00:00"},
+			},
+			at(2, 15, 0), true, at(1, 0, 0), at(10, 0, 0),
+		},
+		{
 			"unparseable skipped", []model.AutoStartWindow{{Days: []string{"mon"}, Start: "xx", End: "05:00"}},
 			at(0, 2, 0), false, time.Time{}, time.Time{},
 		},

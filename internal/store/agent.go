@@ -570,8 +570,8 @@ func (s *Store) WorkingAgentSessions(ctx context.Context) (int, error) {
 }
 
 // AutoStartCandidates returns the todo tasks of the given projects that the
-// scheduler may start, in the order of the Priority view. Projects without a
-// repo_path, tasks with a live session and tasks with a scheduled session
+// scheduler may start, in the order of the Priority view. Archived projects,
+// projects without a repo_path, tasks with a live session and tasks with a scheduled session
 // created at or after triedSince (tried in this period, also before a
 // restart) are left out.
 func (s *Store) AutoStartCandidates(ctx context.Context, projectIDs []string, triedSince time.Time) ([]model.AutoStartCandidate, error) {
@@ -592,6 +592,7 @@ func (s *Store) AutoStartCandidates(ctx context.Context, projectIDs []string, tr
 			JOIN statuses st ON st.id = t.status_id
 			WHERE t.project_id IN (`+marks+`)
 			  AND p.repo_path IS NOT NULL
+			  AND p.archived_at IS NULL
 			  AND st.category = 'todo'
 			  AND NOT EXISTS (SELECT 1 FROM agent_sessions a WHERE a.task_id = t.id AND a.state IN `+liveStates+`)
 			  AND NOT EXISTS (SELECT 1 FROM agent_sessions a WHERE a.task_id = t.id
@@ -625,4 +626,32 @@ func (s *Store) AgentRateLimitRejectedSince(ctx context.Context, since time.Time
 			  AND created_at >= ?)`, formatTime(since)).Scan(&found)
 	})
 	return found, err
+}
+
+// AgentFirstResult returns the first result event of a session. isError is
+// true when it has is_error set or a subtype other than success; detail is
+// its result text, or the subtype when there is no text.
+func (s *Store) AgentFirstResult(ctx context.Context, sessionID string) (found, isError bool, detail string, err error) {
+	err = s.readTx(ctx, func(tx *sql.Tx) error {
+		var flag int
+		var subtype, text string
+		err := tx.QueryRow(`SELECT COALESCE(json_extract(payload, '$.is_error'), 0),
+				COALESCE(json_extract(payload, '$.subtype'), ''), COALESCE(json_extract(payload, '$.result'), '')
+			FROM agent_events WHERE session_id = ? AND source = 'claude' AND (type = 'result' OR type LIKE 'result/%')
+			ORDER BY seq LIMIT 1`, sessionID).Scan(&flag, &subtype, &text)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		found = true
+		isError = flag != 0 || subtype != "success"
+		detail = text
+		if detail == "" {
+			detail = subtype
+		}
+		return nil
+	})
+	return found, isError, detail, err
 }
