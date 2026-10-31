@@ -226,8 +226,45 @@ func (s *Store) SucceedRefinement(ctx context.Context, rid, title, body string, 
 		set["objection_reason"] = obj.Reason
 	}
 	return s.withTx(ctx, func(tx *sql.Tx) error {
-		return finishRefinement(tx, rid, string(model.RefinementSucceeded), "refinement.succeeded", comment, set)
+		if err := finishRefinement(tx, rid, string(model.RefinementSucceeded), "refinement.succeeded", comment, set); err != nil {
+			return err
+		}
+		return autoApplyTx(tx, rid, title, body, obj)
 	})
+}
+
+// autoApplyTx applies a just-recorded proposal when the project allows it, the
+// proposal has no objection and the owner did not edit the title or body while
+// the run was going. It runs in the transaction that recorded the proposal so
+// an owner edit cannot land between the check and the write.
+func autoApplyTx(tx *sql.Tx, rid, title, body string, obj *model.Objection) error {
+	if obj != nil {
+		return nil
+	}
+	var taskID, baseTitle string
+	var baseBody sql.NullString
+	if err := tx.QueryRow(`SELECT task_id, base_title, base_body FROM refinements WHERE id = ?`, rid).
+		Scan(&taskID, &baseTitle, &baseBody); err != nil {
+		return err
+	}
+	t, err := taskByID(tx, taskID)
+	if err != nil {
+		return err
+	}
+	var on int
+	if err := tx.QueryRow(`SELECT refine_auto_apply FROM projects WHERE id = ?`, t.ProjectID).Scan(&on); err != nil {
+		return err
+	}
+	// NULL and empty bodies are the same text, as in the web's edited check.
+	if on == 0 || t.Title != baseTitle || derefStr(t.Body) != baseBody.String {
+		return nil
+	}
+	id, err := model.ParseDisplayID(t.DisplayID)
+	if err != nil {
+		return err
+	}
+	_, err = applyProposalTx(tx, model.RefineActor, t, id, rid, title, body, true)
+	return err
 }
 
 // FailRefinement records why a run failed and writes a failure comment.
@@ -345,21 +382,33 @@ func (s *Store) ApplyRefinement(ctx context.Context, actor string, id model.Disp
 		if state != string(model.RefinementSucceeded) || applied.Valid || dismissed.Valid {
 			return fmt.Errorf("%w: refinement %s cannot be applied (%s)", ErrConflict, rid, state)
 		}
-		body := appliedBody(propBody.String, t.Body)
-		if out, err = updateTaskTx(tx, actor, id, model.UpdateTaskInput{Title: &propTitle.String, Body: &body}, "", false, moveTarget{}); err != nil {
-			return err
-		}
-		now := nowString()
-		if _, err := tx.Exec(`UPDATE refinements SET applied_at = ?, updated_at = ? WHERE id = ?`, now, now, rid); err != nil {
-			return fmt.Errorf("mark refinement applied: %w", err)
-		}
-		appliedValue := "applied"
-		if err := appendActivity(tx, t.ID, actor, "refine", nil, &appliedValue); err != nil {
-			return err
-		}
-		return refinementEvent(tx, actor, "refinement.applied", t, rid)
+		out, err = applyProposalTx(tx, actor, t, id, rid, propTitle.String, propBody.String, false)
+		return err
 	})
 	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// applyProposalTx writes a proposal into the task and marks the refinement
+// applied. Both the owner's Apply and auto-apply go through it so they write
+// the same rows.
+func applyProposalTx(tx *sql.Tx, actor string, t *model.Task, id model.DisplayID, rid, title, body string, auto bool) (*model.Task, error) {
+	newBody := appliedBody(body, t.Body)
+	out, err := updateTaskTx(tx, actor, id, model.UpdateTaskInput{Title: &title, Body: &newBody}, "", false, moveTarget{})
+	if err != nil {
+		return nil, err
+	}
+	now := nowString()
+	if _, err := tx.Exec(`UPDATE refinements SET applied_at = ?, auto_applied = ?, updated_at = ? WHERE id = ?`, now, auto, now, rid); err != nil {
+		return nil, fmt.Errorf("mark refinement applied: %w", err)
+	}
+	appliedValue := "applied"
+	if err := appendActivity(tx, t.ID, actor, "refine", nil, &appliedValue); err != nil {
+		return nil, err
+	}
+	if err := refinementEvent(tx, actor, "refinement.applied", t, rid); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -395,6 +444,51 @@ func (s *Store) DismissRefinement(ctx context.Context, actor string, id model.Di
 			return err
 		}
 		if err := refinementEvent(tx, actor, "refinement.dismissed", t, rid); err != nil {
+			return err
+		}
+		out, err = taskByID(tx, t.ID)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// ReviewRefinement records that the owner read an auto-applied proposal. The
+// task itself is left alone, so its updated_at does not move. A manual Apply is
+// already the owner's review, so only auto-applied ones can be reviewed. The
+// refinement need not be the newest: reviewing an older one is harmless and
+// avoids a race with a run that just finished.
+func (s *Store) ReviewRefinement(ctx context.Context, actor string, id model.DisplayID, rid string) (*model.Task, error) {
+	var out *model.Task
+	err := s.withTx(ctx, func(tx *sql.Tx) error {
+		t, err := taskByDisplayID(tx, id)
+		if err != nil {
+			return err
+		}
+		var taskID string
+		var auto int
+		var reviewed sql.NullString
+		if err := tx.QueryRow(`SELECT task_id, auto_applied, reviewed_at FROM refinements WHERE id = ?`, rid).
+			Scan(&taskID, &auto, &reviewed); err != nil {
+			return notFoundIfNoRows(err, "refinement "+rid)
+		}
+		if taskID != t.ID {
+			return fmt.Errorf("%w: refinement %s on %s", ErrNotFound, rid, id)
+		}
+		if auto == 0 || reviewed.Valid {
+			return fmt.Errorf("%w: refinement %s cannot be reviewed", ErrConflict, rid)
+		}
+		now := nowString()
+		if _, err := tx.Exec(`UPDATE refinements SET reviewed_at = ?, updated_at = ? WHERE id = ?`, now, now, rid); err != nil {
+			return fmt.Errorf("mark refinement reviewed: %w", err)
+		}
+		reviewedValue := "reviewed"
+		if err := appendActivity(tx, t.ID, actor, "refine", nil, &reviewedValue); err != nil {
+			return err
+		}
+		if err := refinementEvent(tx, actor, "refinement.reviewed", t, rid); err != nil {
 			return err
 		}
 		out, err = taskByID(tx, t.ID)

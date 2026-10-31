@@ -104,6 +104,10 @@ func seedTask(t *testing.T, c *client.Client, repoPath string) string {
 	if _, err := c.CreateProject(ctx, in); err != nil {
 		t.Fatal(err)
 	}
+	// These tests exercise the manual Apply and Dismiss flow.
+	if _, err := c.UpdateProject(ctx, "RF", model.UpdateProjectInput{RefineAutoApply: new(false)}); err != nil {
+		t.Fatal(err)
+	}
 	body := "rough body"
 	task, err := c.CreateTask(ctx, "RF", model.CreateTaskInput{Title: "rough idea", Body: &body})
 	if err != nil {
