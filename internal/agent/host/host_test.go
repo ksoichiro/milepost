@@ -24,6 +24,8 @@ import (
 // real child process without building fuda first.
 const stubEnv = "FUDA_HOST_TEST_STUB_CLAUDE"
 
+const stateEventsEnv = "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS"
+
 func TestMain(m *testing.M) {
 	if os.Getenv(stubEnv) == "1" {
 		os.Exit(stubclaude.Run(context.Background(), os.Args[1:], os.Stdin, os.Stdout))
@@ -249,10 +251,12 @@ func startHost(t *testing.T, c *client.Client, mod func(*Config)) *running {
 		t.Fatal(err)
 	}
 	cfg := Config{
-		SessionID:   "S1",
-		Client:      c,
-		ClaudeArgv:  []string{exe},
-		Env:         append(os.Environ(), stubEnv+"=1"),
+		SessionID:  "S1",
+		Client:     c,
+		ClaudeArgv: []string{exe},
+		// Production hosts set the state variable through AgentEnv. Tests of
+		// the fallback without it remove it in mod.
+		Env:         append(os.Environ(), stubEnv+"=1", stateEventsEnv+"=1"),
 		SpoolDir:    t.TempDir(),
 		IdleTimeout: time.Hour,
 		Logf:        t.Logf,
@@ -435,6 +439,25 @@ func TestHostIdleTimeout(t *testing.T) {
 	i, evs := f.waitEvent(isType("host", "host/exit"))
 	if idle := slices.IndexFunc(evs, isState("idle")); idle < 0 || idle > i {
 		t.Errorf("events = %s", kinds(evs))
+	}
+}
+
+// Without session_state_changed events the idle timeout starts on the result
+// that ends a turn.
+func TestHostIdleTimeoutWithoutStateEvents(t *testing.T) {
+	f, c := newFakeServer(t, newInfo("hello"))
+	r := startHost(t, c, func(cfg *Config) {
+		cfg.IdleTimeout = 200 * time.Millisecond
+		cfg.Env = slices.DeleteFunc(slices.Clone(cfg.Env), func(kv string) bool {
+			return strings.HasPrefix(kv, stateEventsEnv+"=")
+		})
+	})
+	if err := r.wait(t, 15*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	_, evs := f.waitEvent(isType("host", "host/exit"))
+	if slices.IndexFunc(evs, isState("idle")) >= 0 {
+		t.Errorf("stub emitted state events without the variable: %s", kinds(evs))
 	}
 }
 

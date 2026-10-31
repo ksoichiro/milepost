@@ -22,6 +22,9 @@ type session struct {
 
 func start(t *testing.T, args ...string) *session {
 	t.Helper()
+	// Real claude emits session_state_changed only with this set, and the
+	// fuda host always sets it.
+	t.Setenv("CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS", "1")
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
 	s := &session{t: t, in: inW, out: bufio.NewReaderSize(outR, stream.MaxLine>>10), codeC: make(chan int, 1)}

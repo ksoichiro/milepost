@@ -146,6 +146,32 @@ func TestAppendDerivesState(t *testing.T) {
 	}
 }
 
+// claude emits session_state_changed only with
+// CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS set, so the other events must move the
+// state on their own.
+func TestAppendDerivesStateWithoutStateEvents(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a := newSession(t, s, "MOD-1")
+	steps := []struct {
+		ev   model.AgentEvent
+		want model.AgentState
+	}{
+		{model.AgentEvent{Seq: 1, Source: "owner", Type: "user", Payload: []byte(`{"type":"user"}`)}, model.AgentRunning},
+		{claudeEvent(2, "assistant", `{"type":"assistant"}`), model.AgentRunning},
+		{claudeEvent(3, "control_request/can_use_tool", `{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool"}}`), model.AgentRequiresAction},
+		{model.AgentEvent{Seq: 4, Source: "owner", Type: "control_response", Payload: []byte(`{"type":"control_response"}`)}, model.AgentRunning},
+		{claudeEvent(5, "result/success", `{"type":"result","subtype":"success"}`), model.AgentIdle},
+	}
+	for _, st := range steps {
+		mustAppend(t, s, a.ID, st.ev)
+		if got := sessionState(t, s, a.ID).State; got != st.want {
+			t.Fatalf("after %s: state = %s, want %s", st.ev.Type, got, st.want)
+		}
+	}
+}
+
 func TestAppendResendDoesNotRewindState(t *testing.T) {
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")

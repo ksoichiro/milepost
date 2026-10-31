@@ -130,6 +130,29 @@ describe("buildTimeline", () => {
     });
   });
 
+  // Without session_state_changed events the state may never read
+  // requires_action, so an unanswered request of a live session is pending.
+  it("pendingCardWhileStateLags", () => {
+    const items = buildTimeline(
+      [ev(1, "claude", "control_request/can_use_tool", lines.can_use_tool_ask)],
+      "starting",
+      wt,
+    );
+    expect(items[0]).toMatchObject({ kind: "card", pending: true });
+  });
+
+  it("voidCardAfterTurnEnded", () => {
+    const items = buildTimeline(
+      [
+        ev(1, "claude", "control_request/can_use_tool", lines.can_use_tool_ask),
+        ev(2, "claude", "result/error_during_execution", lines.result_error),
+      ],
+      "idle",
+      wt,
+    );
+    expect(items[0]).toMatchObject({ kind: "card", pending: false });
+  });
+
   it("voidCardAfterFailure", () => {
     const items = buildTimeline(
       [ev(1, "claude", "control_request/can_use_tool", lines.can_use_tool_ask)],

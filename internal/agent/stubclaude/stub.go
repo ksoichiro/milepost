@@ -48,10 +48,13 @@ type stub struct {
 	// lazyInit holds system/init back until the first message, as real claude
 	// does with stream-json input, and not at all when that message fails.
 	lazyInit bool
-	out      io.Writer
-	in       <-chan inLine
-	seq      atomic.Int64
-	first    bool
+	// states mirrors real claude, which emits session_state_changed only
+	// when CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS is set.
+	states bool
+	out    io.Writer
+	in     <-chan inLine
+	seq    atomic.Int64
+	first  bool
 	// run keeps tool_use and request IDs apart between processes. A resumed
 	// claude must not reuse an ID the owner answered before the resume.
 	run string
@@ -65,7 +68,7 @@ type stub struct {
 // --replay-user-messages and --init-after-first-message are ignored.
 func Run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) int {
 	s := &stub{sessionID: "00000000-0000-4000-8000-000000000000", out: stdout, first: true,
-		run: fmt.Sprintf("%08x", rand.Uint32())}
+		run: fmt.Sprintf("%08x", rand.Uint32()), states: os.Getenv("CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS") == "1"}
 	for i := 0; i < len(args); i++ {
 		switch a := args[i]; {
 		case a == "--session-id" && i+1 < len(args):
@@ -170,6 +173,9 @@ func (s *stub) emit(v any) {
 }
 
 func (s *stub) state(st string) {
+	if !s.states {
+		return
+	}
 	s.emit(map[string]any{"type": "system", "subtype": "session_state_changed", "state": st, "uuid": s.uuid(), "session_id": s.sessionID})
 }
 
