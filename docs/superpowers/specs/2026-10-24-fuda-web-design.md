@@ -109,7 +109,8 @@ On wide screens (at and above 1024px) the app is a three-pane layout:
    label, so it needs no request and matches the server that served the
    page. It is hidden on the icon rail and absent under `pnpm dev`.
 2. **Main pane**: the current screen (task list, milestones, settings).
-3. **Detail pane** (about 420px, only on the task list screen): the
+3. **Detail pane** (half of the window, at least 560px, only on the task
+   list screen, see section 4.8 of the agent sessions design): the
    selected task. Hidden when no task is selected; the list takes the
    width.
 

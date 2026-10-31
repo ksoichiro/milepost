@@ -444,11 +444,12 @@ only). In words:
   key is free today) and the shortcut overlay lists it. The chosen tab
   is kept per task while the page is open, and the URL carries it
   (`?tab=agent`) so a reload and a shared link keep it.
-- Width on desktop: when the task has sessions, the detail pane takes
-  half of the window (at least 560px) on both tabs, so switching tabs
-  does not move the layout (owner's feedback after the first real use,
-  2026-10-31). A task without sessions keeps the 480px pane. On the
-  phone layout the detail is full screen as today.
+- Width on desktop: the detail pane takes half of the window (at least
+  560px) for every task, with or without sessions and on both tabs, so
+  neither switching tabs nor moving through the list moves the layout
+  (owner's feedback after the first real use, 2026-10-31, and again when
+  the 480px pane for tasks without sessions made the width jump between
+  rows). On the phone layout the detail is full screen as today.
 - The Agent tab fills the pane's height: the conversation scrolls on its
   own and the input box stays at the bottom without a gap below it. The
   list pane, the detail pane and the conversation use thin scrollbars.

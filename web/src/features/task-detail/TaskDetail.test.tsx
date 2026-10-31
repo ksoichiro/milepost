@@ -693,21 +693,18 @@ test("startAgentButtonIsDisabledWhileAnAgentWorks", async () => {
   expect(info).toHaveBeenCalledWith("An agent is already working on this task");
 });
 
-// The page widens for any open task with sessions, so switching tabs does not
-// move the layout.
+// The pane keeps one width whatever the task, so moving through the list or
+// switching tabs does not move the layout: sessions add no page attribute.
 test.each(["/p/MOD/tasks/MOD-1", "/p/MOD/tasks/MOD-1?tab=agent"])(
-  "pageIsWideForATaskWithSessions %s",
+  "pageLayoutIgnoresSessions %s",
   async (url) => {
     withSessions(1);
     const { detail } = await openDetail(url);
     await within(detail).findByRole("tab", { name: "Detail" });
-    expect(document.querySelector("[data-detail][data-agent]")).not.toBeNull();
+    const page = document.querySelector("[data-detail]");
+    expect(page).not.toBeNull();
+    expect(page?.getAttributeNames().filter((name) => name.startsWith("data-"))).toEqual([
+      "data-detail",
+    ]);
   },
 );
-
-test("pageStaysNarrowForATaskWithoutSessions", async () => {
-  const { detail } = await openDetail();
-  await within(detail).findByRole("textbox", { name: "Task title" });
-  expect(document.querySelector("[data-detail]")).not.toBeNull();
-  expect(document.querySelector("[data-agent]")).toBeNull();
-});
