@@ -18,6 +18,13 @@ describe("parseSSE", () => {
     expect(frames).toEqual([{ event: "x", data: "a\nb" }]);
   });
 
+  it("crlfSplitAcrossChunks", () => {
+    const first = parseSSE("data: a\r", initialSSEState);
+    expect(first.frames).toEqual([]);
+    const second = parseSSE("\ndata: b\r\n\r\n", first.state);
+    expect(second.frames).toEqual([{ event: "message", data: "a\nb" }]);
+  });
+
   it("ignoresPingComments", () => {
     const { frames, state } = parseSSE(": ping\n\nevent: events\ndata: []\n\n", initialSSEState);
     expect(frames).toEqual([{ event: "events", data: "[]" }]);

@@ -2,6 +2,7 @@ import { renderHook, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import type { AgentEvent, AgentSession } from "../../api/types";
+import { authEvents } from "../../api/client";
 import { createWrapper } from "../../test/render";
 import { server } from "../../test/server";
 import { useAgentStream } from "./useAgentStream";
@@ -97,5 +98,63 @@ describe("useAgentStream", () => {
       timeout: 4000,
     });
     expect(afters.slice(0, 2)).toEqual(["1", "2"]);
+  });
+
+  it("resetsWhenSessionChanges", async () => {
+    server.use(
+      http.get("*/api/v1/agent-sessions/:sid/events", ({ params }) =>
+        HttpResponse.json({ events: params.sid === "s1" ? [event(1), event(2)] : [event(1)] }),
+      ),
+      http.get("*/api/v1/agent-sessions/:sid/stream", () => new Promise<Response>(() => {})),
+    );
+
+    const { result, rerender } = renderHook(({ id }) => useAgentStream(id), {
+      wrapper: createWrapper(),
+      initialProps: { id: "s1" },
+    });
+    await waitFor(() => expect(result.current.events.map((e) => e.seq)).toEqual([1, 2]));
+
+    rerender({ id: "s2" });
+
+    await waitFor(() => expect(result.current.events.map((e) => e.seq)).toEqual([1]));
+  });
+
+  it("stopsOn404", async () => {
+    let streams = 0;
+    server.use(
+      http.get("*/api/v1/agent-sessions/s1/events", () => HttpResponse.json({ events: [] })),
+      http.get("*/api/v1/agent-sessions/s1/stream", () => {
+        streams += 1;
+        return new HttpResponse(null, { status: 404 });
+      }),
+    );
+
+    renderHook(() => useAgentStream("s1"), { wrapper: createWrapper() });
+
+    await waitFor(() => expect(streams).toBe(1));
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(streams).toBe(1);
+  });
+
+  it("firesAuthRequiredOnceOn401", async () => {
+    let streams = 0;
+    let fired = 0;
+    const onAuth = () => (fired += 1);
+    authEvents.addEventListener("authRequired", onAuth);
+    server.use(
+      http.get("*/api/v1/agent-sessions/s1/events", () => HttpResponse.json({ events: [] })),
+      http.get("*/api/v1/agent-sessions/s1/stream", () => {
+        streams += 1;
+        return new HttpResponse(null, { status: 401 });
+      }),
+    );
+
+    renderHook(() => useAgentStream("s1"), { wrapper: createWrapper() });
+
+    await waitFor(() => expect(streams).toBe(1));
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    authEvents.removeEventListener("authRequired", onAuth);
+    expect(streams).toBe(1);
+    expect(fired).toBe(1);
   });
 });

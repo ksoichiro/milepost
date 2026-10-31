@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { api, authEvents, expectData } from "../../api/client";
+import { api, ApiError, authEvents, expectData } from "../../api/client";
 import type { AgentEvent, AgentSession } from "../../api/types";
 import { basePath } from "../../lib/base";
-import { getPreferences } from "../../lib/preferences";
+import { getPreferences, usePreferences } from "../../lib/preferences";
 import { initialSSEState, parseSSE } from "./sse";
 
 const pageSize = 500;
@@ -32,8 +32,6 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 
 // Loads the stored events, then follows the live stream. Reconnects with a
 // backoff from the last seq seen, so a dropped connection loses nothing.
-// State is not reset when sessionId changes: render the caller with
-// key={sessionId} to start another session clean.
 export function useAgentStream(sessionId: string): {
   events: AgentEvent[];
   session: AgentSession | undefined;
@@ -42,6 +40,17 @@ export function useAgentStream(sessionId: string): {
   const [events, setEvents] = useState<AgentEvent[]>([]);
   const [session, setSession] = useState<AgentSession | undefined>(undefined);
   const [connected, setConnected] = useState(false);
+  const [prevSessionId, setPrevSessionId] = useState(sessionId);
+  // Reset during render, not in the effect, so no frame ever shows another
+  // session's events (their seqs would collide in the merge).
+  if (prevSessionId !== sessionId) {
+    setPrevSessionId(sessionId);
+    setEvents([]);
+    setSession(undefined);
+    setConnected(false);
+  }
+  // A new token restarts the stream after a 401 stopped it.
+  const { token: currentToken } = usePreferences();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -67,7 +76,7 @@ export function useAgentStream(sessionId: string): {
       }
     }
 
-    async function readStream() {
+    async function readStream(onOpen: () => void) {
       const { actor, token } = getPreferences();
       const url = new URL(
         `${basePath}api/v1/agent-sessions/${encodeURIComponent(sessionId)}/stream`,
@@ -78,8 +87,11 @@ export function useAgentStream(sessionId: string): {
       if (token) headers.Authorization = `Bearer ${token}`;
       const response = await fetch(url, { headers, signal });
       if (response.status === 401) authEvents.dispatchEvent(new Event("authRequired"));
-      if (!response.ok || response.body === null) throw new Error(`HTTP ${response.status}`);
+      if (!response.ok || response.body === null) {
+        throw new ApiError(response.status, `HTTP ${response.status}`);
+      }
       setConnected(true);
+      onOpen();
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let state = initialSSEState;
@@ -108,12 +120,18 @@ export function useAgentStream(sessionId: string): {
             await loadStored();
             loaded = true;
           }
-          const seqBefore = lastSeq;
-          await readStream();
-          // Progress or a clean open means the server is back; start over small.
-          if (lastSeq > seqBefore) backoff = minBackoffMs;
-        } catch {
-          // Aborted, or the server is unreachable; either way fall through.
+          // An open stream means the server is back; start over small.
+          await readStream(() => {
+            backoff = minBackoffMs;
+          });
+        } catch (error) {
+          // The session is gone, or the token is wrong (the prompt was already
+          // asked via authRequired; a new token re-runs this effect).
+          if (error instanceof ApiError && (error.status === 404 || error.status === 401)) {
+            setConnected(false);
+            return;
+          }
+          // Otherwise aborted or unreachable; fall through to the retry.
         }
         if (signal.aborted) return;
         setConnected(false);
@@ -124,7 +142,7 @@ export function useAgentStream(sessionId: string): {
 
     void run();
     return () => controller.abort();
-  }, [sessionId]);
+  }, [sessionId, currentToken]);
 
   return { events, session, connected };
 }

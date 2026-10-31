@@ -14,9 +14,16 @@ export const initialSSEState: SSEState = { buffer: "", event: "", data: [] };
 
 export function parseSSE(chunk: string, state: SSEState): { frames: SSEFrame[]; state: SSEState } {
   const frames: SSEFrame[] = [];
-  const lines = (state.buffer + chunk).split(/\r\n|\n|\r/);
-  // A chunk may end inside a line (or between the \r and \n of a CRLF), so the
-  // last piece waits for the next chunk.
+  let text = state.buffer + chunk;
+  // A trailing \r may be the first half of a CRLF split across chunks; it
+  // waits for the next chunk so the \n is not read as a second line end.
+  let held = "";
+  if (text.endsWith("\r")) {
+    held = "\r";
+    text = text.slice(0, -1);
+  }
+  const lines = text.split(/\r\n|\n|\r/);
+  // A chunk may end inside a line, so the last piece waits as well.
   const buffer = lines.pop() ?? "";
   let event = state.event;
   let data = state.data;
@@ -36,5 +43,5 @@ export function parseSSE(chunk: string, state: SSEState): { frames: SSEFrame[]; 
       else if (field === "data") data = [...data, value];
     }
   }
-  return { frames, state: { buffer, event, data } };
+  return { frames, state: { buffer: buffer + held, event, data } };
 }
