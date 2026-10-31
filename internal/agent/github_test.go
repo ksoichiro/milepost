@@ -37,6 +37,8 @@ func TestViewParsesChecks(t *testing.T) {
 		{"pr_success", "OPEN", "", true},
 		{"pr_conflict", "OPEN", agent.ReasonNotMergeable, false},
 		{"pr_merged", "MERGED", agent.ReasonMerged, false},
+		{"pr_empty_rollup", "OPEN", "", true},
+		{"pr_skipped", "OPEN", "", true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.fixture, func(t *testing.T) {

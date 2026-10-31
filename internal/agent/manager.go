@@ -726,9 +726,26 @@ func (m *Manager) RunSweeper(ctx context.Context, every time.Duration) {
 	}
 }
 
-// ErrMergeFailed means gh could not merge a pull request; nothing else was
-// changed.
+// ErrMergeFailed means gh could not merge a pull request. Pull requests
+// merged before it stay merged; FinishError lists them.
 var ErrMergeFailed = errors.New("merging the pull request failed")
+
+// FinishError is a Finish that failed after merging some pull requests, so
+// the caller can tell the owner which ones are already merged.
+type FinishError struct {
+	Err    error
+	Merged []string
+}
+
+func (e *FinishError) Error() string { return e.Err.Error() }
+func (e *FinishError) Unwrap() error { return e.Err }
+
+func mergedNote(merged []string) string {
+	if len(merged) == 0 {
+		return ""
+	}
+	return " (already merged: " + strings.Join(merged, ", ") + ")"
+}
 
 // PreviewURL returns the URL of the running preview of the worktree, or nil.
 func (m *Manager) PreviewURL(worktree string) *string {
@@ -827,8 +844,11 @@ type FinishResult struct {
 // Finish merges the selected pull requests, then moves the task to done,
 // stops the hosts of its unfinished sessions, removes their worktrees and
 // finishes them (design 4.10). A pull request that is not one of the
-// FinishCandidates, or cannot be merged, is store.ErrInvalid. A failed merge
-// is ErrMergeFailed and changes nothing else.
+// FinishCandidates, or cannot be merged, is store.ErrInvalid, except one that
+// is already merged: a retry after a partial failure counts it as merged and
+// skips it. A failed merge is ErrMergeFailed and changes nothing else on the
+// task except a comment naming the pull requests merged before it. Any
+// failure after a merge is a *FinishError carrying the merged URLs.
 func (m *Manager) Finish(ctx context.Context, actor string, id model.DisplayID, merge []string) (*FinishResult, error) {
 	d, err := m.st.GetTask(ctx, id)
 	if err != nil {
@@ -840,18 +860,23 @@ func (m *Manager) Finish(ctx context.Context, actor string, id model.DisplayID, 
 	}
 	defer unlock()
 
-	var toMerge []string
+	var toMerge, merged []string
 	if len(merge) > 0 {
 		cands, err := m.candidates(ctx, d)
 		if err != nil {
 			return nil, err
 		}
 		for _, u := range merge {
-			if slices.Contains(toMerge, u) {
+			if slices.Contains(toMerge, u) || slices.Contains(merged, u) {
 				continue
 			}
 			i := slices.IndexFunc(cands, func(c PRStatus) bool { return c.URL == u })
 			if i < 0 {
+				// A retry after a partial merge lists PRs that are merged now.
+				if m.isMergedSessionPR(ctx, d, u) {
+					merged = append(merged, u)
+					continue
+				}
 				return nil, fmt.Errorf("%w: %s is not an open pull request of this task's agent sessions", store.ErrInvalid, u)
 			}
 			if !cands[i].Mergeable {
@@ -862,12 +887,22 @@ func (m *Manager) Finish(ctx context.Context, actor string, id model.DisplayID, 
 	}
 	// From the first merge on, a client leaving must not stop the cleanup.
 	bg := context.WithoutCancel(ctx)
-	merged := []string{}
+	mergedNow := 0
 	for _, u := range toMerge {
 		if err := m.github().Merge(bg, u); err != nil {
-			return nil, fmt.Errorf("%w: %s: %v", ErrMergeFailed, u, err)
+			if mergedNow > 0 {
+				note := fmt.Sprintf("Finishing with agent sessions stopped: merged %s, then merging %s failed.", strings.Join(merged, ", "), u)
+				if _, cerr := m.st.AddComment(bg, actor, id, model.CreateCommentInput{Body: note}); cerr != nil {
+					slog.Error("record partial merge", "task", d.DisplayID, "merged", merged, "err", cerr)
+				}
+			}
+			return nil, &FinishError{Err: fmt.Errorf("%w: %s: %v%s", ErrMergeFailed, u, err, mergedNote(merged)), Merged: merged}
 		}
 		merged = append(merged, u)
+		mergedNow++
+	}
+	if merged == nil {
+		merged = []string{}
 	}
 
 	kept := []string{}
@@ -889,12 +924,29 @@ func (m *Manager) Finish(ctx context.Context, actor string, id model.DisplayID, 
 	}
 	t, err := m.st.RecordAgentFinish(bg, actor, id, comment)
 	if err != nil {
+		slog.Error("record agent finish", "task", d.DisplayID, "merged", merged, "err", err)
+		if len(merged) > 0 {
+			return nil, &FinishError{Err: fmt.Errorf("%w%s", err, mergedNote(merged)), Merged: merged}
+		}
 		return nil, err
 	}
 	for _, a := range d.AgentSessions {
 		m.Notify(a.ID)
 	}
 	return &FinishResult{Task: t, Merged: merged, KeptWorktrees: kept}, nil
+}
+
+// isMergedSessionPR reports whether u is a PR of one of the task's sessions
+// that GitHub says is merged.
+func (m *Manager) isMergedSessionPR(ctx context.Context, d *model.TaskDetail, u string) bool {
+	for _, pr := range d.PullRequests {
+		if pr.URL != u || !slices.ContainsFunc(d.AgentSessions, func(a model.AgentSession) bool { return belongsTo(pr, a) }) {
+			continue
+		}
+		s, err := m.github().View(ctx, u)
+		return err == nil && s.State == "MERGED"
+	}
+	return false
 }
 
 // finishSession stops the session's host and removes its worktree. It reports

@@ -45,6 +45,8 @@ type startEnv struct {
 	m    *agent.Manager
 	repo string
 	root string
+	// handler is the API over m, for tests that look at HTTP bodies.
+	handler http.Handler
 }
 
 // newStartEnv builds a manager over a real git repository and a project MOD
@@ -90,6 +92,7 @@ func newStartEnv(t *testing.T, startWait time.Duration, tune func(*agent.Manager
 	}
 	e.m = agent.NewManager(st, cfg)
 	handler = server.New(st, server.Options{Version: "test", Token: testToken, Agent: e.m})
+	e.handler = handler
 
 	if _, err := st.CreateProject(ctx, "tester", model.CreateProjectInput{Prefix: "MOD", Name: "Module", RepoPath: &e.repo}); err != nil {
 		t.Fatal(err)

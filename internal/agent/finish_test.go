@@ -2,6 +2,7 @@ package agent_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -314,5 +315,80 @@ func TestPreviewURLFromRegistry(t *testing.T) {
 	}
 	if got := e.m.PreviewURL("/w/none"); got != nil {
 		t.Errorf("unknown worktree = %s", *got)
+	}
+}
+
+// partialEnv has two mergeable PRs where the second merge fails.
+func partialEnv(t *testing.T) *finishEnv {
+	e := newFinishEnv(t)
+	e.link(t, 1, "", e.a.ID)
+	e.link(t, 2, "", e.b.ID)
+	e.gh.set(1, open(1, true))
+	e.gh.set(2, open(2, true))
+	e.gh.mergeErr[prURLOf(2)] = errors.New("boom")
+	return e
+}
+
+func TestFinishPartialMergeReportsMerged(t *testing.T) {
+	e := partialEnv(t)
+	before, _ := e.st.GetTask(t.Context(), e.id)
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/tasks/MOD-1/finish",
+		strings.NewReader(fmt.Sprintf(`{"merge":[%q,%q]}`, prURLOf(1), prURLOf(2))))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+testToken)
+	e.handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("status = %d: %s", rec.Code, rec.Body)
+	}
+	var body struct {
+		Detail string   `json:"detail"`
+		Merged []string `json:"merged"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(body.Merged, []string{prURLOf(1)}) || !strings.Contains(body.Detail, prURLOf(2)) {
+		t.Errorf("body = %+v", body)
+	}
+	after, _ := e.st.GetTask(t.Context(), e.id)
+	if len(after.Comments) != len(before.Comments)+1 || after.StatusName != before.StatusName {
+		t.Fatalf("comments %d -> %d, status %s -> %s", len(before.Comments), len(after.Comments), before.StatusName, after.StatusName)
+	}
+	c := after.Comments[len(after.Comments)-1].Body
+	if !strings.Contains(c, prURLOf(1)) || !strings.Contains(c, prURLOf(2)) {
+		t.Errorf("comment = %q", c)
+	}
+	for _, s := range []*model.AgentSession{e.a, e.b} {
+		if got := e.state(t, s.ID); got != model.AgentStopped {
+			t.Errorf("state = %s", got)
+		}
+		if _, err := os.Stat(s.WorktreePath); err != nil {
+			t.Errorf("worktree gone: %v", err)
+		}
+	}
+}
+
+func TestFinishRetryAfterPartialMerge(t *testing.T) {
+	e := partialEnv(t)
+	list := []string{prURLOf(1), prURLOf(2)}
+	if _, err := e.m.Finish(t.Context(), "tester", e.id, list); !errors.Is(err, agent.ErrMergeFailed) {
+		t.Fatalf("first try: %v", err)
+	}
+	delete(e.gh.mergeErr, prURLOf(2))
+	res, err := e.m.Finish(t.Context(), "tester", e.id, list)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(res.Merged, list) || !slices.Equal(e.gh.merged, list) {
+		t.Errorf("merged = %v, gh merged %v", res.Merged, e.gh.merged)
+	}
+	if got := e.state(t, e.a.ID); got != model.AgentFinished {
+		t.Errorf("state = %s", got)
+	}
+	// The branch of the already merged PR goes too.
+	if strings.Contains(e.branches(t), e.a.Branch+"\n") {
+		t.Error("branch of the PR merged earlier was kept")
 	}
 }

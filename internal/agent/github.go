@@ -163,6 +163,10 @@ func (v ghView) status(url string) PRStatus {
 		s.Reason = ReasonChecksFailing
 	case pending:
 		s.Reason = ReasonChecksPending
+	// Only a clear MERGEABLE passes: UNKNOWN (GitHub still computing), drafts
+	// and conflicts are all shown as not mergeable so the owner looks first.
+	// BEHIND and BLOCKED are left to gh pr merge, which reports them if
+	// branch protection really refuses.
 	case v.Mergeable != "MERGEABLE" || v.MergeStateStatus == "DIRTY":
 		s.Reason = ReasonNotMergeable
 	}

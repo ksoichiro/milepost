@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -90,6 +91,13 @@ type finishInput struct {
 
 type finishOutput struct{ Body *agent.FinishResult }
 
+// finishFailure is the error body of a finish that failed after merging some
+// pull requests, so the UI can say which are merged already.
+type finishFailure struct {
+	huma.ErrorModel
+	Merged []string `json:"merged" doc:"Pull requests merged before the failure"`
+}
+
 type agentChangesOutput struct {
 	Body struct {
 		Changes []agent.Change `json:"changes"`
@@ -123,6 +131,10 @@ func (s *server) agentUnavailable() string {
 
 func (s *server) registerAgent(api huma.API) {
 	tags := []string{"agent-sessions"}
+	schemas := api.OpenAPI().Components.Schemas
+	errSchema := schemas.Schema(reflect.TypeFor[huma.ErrorModel](), true, "")
+	failureSchema := schemas.Schema(reflect.TypeFor[finishFailure](), true, "")
+	const problemJSON = "application/problem+json"
 
 	huma.Register(api, huma.Operation{OperationID: "get-agent-status", Method: http.MethodGet,
 		Path: "/api/v1/agent-sessions/status", Summary: "Report whether agent sessions can be started", Tags: tags},
@@ -244,7 +256,15 @@ func (s *server) registerAgent(api huma.API) {
 		Path: "/api/v1/tasks/{id}/finish", Summary: "Merge pull requests and finish a task's agent sessions", Tags: tags,
 		Description: "Merges the selected pull requests, moves the task to done, stops the hosts, removes the worktrees " +
 			"and finishes the sessions. Answers 502 with the reason, changing nothing else, when a merge fails.",
-		Errors: []int{http.StatusBadGateway}},
+		// Declared by hand so the 500 and 502 schemas show merged.
+		Responses: map[string]*huma.Response{
+			"500": {Description: "Pull requests were merged, but the task was not updated",
+				Content: map[string]*huma.MediaType{problemJSON: {Schema: failureSchema}}},
+			"502": {Description: "A merge failed",
+				Content: map[string]*huma.MediaType{problemJSON: {Schema: failureSchema}}},
+			"default": {Description: "Error",
+				Content: map[string]*huma.MediaType{problemJSON: {Schema: errSchema}}},
+		}},
 		func(ctx context.Context, in *finishInput) (*finishOutput, error) {
 			m, err := s.agentGate()
 			if err != nil {
@@ -255,6 +275,17 @@ func (s *server) registerAgent(api huma.API) {
 				return nil, err
 			}
 			res, err := m.Finish(ctx, actorFrom(in.Actor), id, in.Body.Merge)
+			var fe *agent.FinishError
+			if errors.As(err, &fe) {
+				status := http.StatusInternalServerError
+				if errors.Is(err, agent.ErrMergeFailed) {
+					status = http.StatusBadGateway
+				}
+				return nil, &finishFailure{
+					ErrorModel: huma.ErrorModel{Status: status, Title: http.StatusText(status), Detail: err.Error()},
+					Merged:     fe.Merged,
+				}
+			}
 			if errors.Is(err, agent.ErrMergeFailed) {
 				return nil, huma.Error502BadGateway(err.Error())
 			}
