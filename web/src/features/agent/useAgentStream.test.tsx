@@ -117,6 +117,37 @@ describe("useAgentStream", () => {
     rerender({ id: "s2" });
 
     await waitFor(() => expect(result.current.events.map((e) => e.seq)).toEqual([1]));
+    expect(result.current.session).toBeUndefined();
+    expect(result.current.connected).toBe(false);
+  });
+
+  it("ignoresLateEventsFromPreviousSession", async () => {
+    let releaseFirst: () => void = () => {};
+    const firstHeld = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    server.use(
+      http.get("*/api/v1/agent-sessions/:sid/events", async ({ params }) => {
+        if (params.sid === "s1") {
+          await firstHeld;
+          return HttpResponse.json({ events: [event(7), event(8)] });
+        }
+        return HttpResponse.json({ events: [event(1)] });
+      }),
+      http.get("*/api/v1/agent-sessions/:sid/stream", () => new Promise<Response>(() => {})),
+    );
+
+    const { result, rerender } = renderHook(({ id }) => useAgentStream(id), {
+      wrapper: createWrapper(),
+      initialProps: { id: "s1" },
+    });
+    rerender({ id: "s2" });
+    await waitFor(() => expect(result.current.events.map((e) => e.seq)).toEqual([1]));
+
+    releaseFirst();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    expect(result.current.events.map((e) => e.seq)).toEqual([1]);
   });
 
   it("stopsOn404", async () => {

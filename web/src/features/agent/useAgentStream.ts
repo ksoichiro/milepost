@@ -57,7 +57,11 @@ export function useAgentStream(sessionId: string): {
     const { signal } = controller;
     let lastSeq = 0;
 
+    // Every write goes through these guards: a response of the previous
+    // session can resolve after the render-time reset and before the cleanup
+    // aborts it, and must not land in the new session's state.
     const add = (incoming: AgentEvent[]) => {
+      if (signal.aborted) return;
       for (const event of incoming) lastSeq = Math.max(lastSeq, event.seq);
       setEvents((current) => mergeEvents(current, incoming));
     };
@@ -90,6 +94,7 @@ export function useAgentStream(sessionId: string): {
       if (!response.ok || response.body === null) {
         throw new ApiError(response.status, `HTTP ${response.status}`);
       }
+      if (signal.aborted) return;
       setConnected(true);
       onOpen();
       const reader = response.body.getReader();
@@ -103,7 +108,9 @@ export function useAgentStream(sessionId: string): {
         for (const frame of parsed.frames) {
           try {
             if (frame.event === "events") add(JSON.parse(frame.data) as AgentEvent[]);
-            else if (frame.event === "session") setSession(JSON.parse(frame.data) as AgentSession);
+            else if (frame.event === "session" && !signal.aborted) {
+              setSession(JSON.parse(frame.data) as AgentSession);
+            }
           } catch {
             // A malformed frame is skipped; the next reconnect refills from lastSeq.
           }
