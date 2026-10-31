@@ -526,6 +526,10 @@
           "available": {
             "type": "boolean"
           },
+          "finish_available": {
+            "description": "Whether Merge and finish can run; it needs the server token but not claude",
+            "type": "boolean"
+          },
           "reason": {
             "description": "Why agent sessions cannot be started; empty when available",
             "type": "string"
@@ -533,7 +537,8 @@
         },
         "required": [
           "available",
-          "reason"
+          "reason",
+          "finish_available"
         ],
         "type": "object"
       },
@@ -1308,7 +1313,7 @@
             "type": "string"
           },
           "state": {
-            "description": "OPEN, CLOSED or MERGED",
+            "description": "OPEN, CLOSED or MERGED; empty when gh could not check the pull request",
             "type": "string"
           },
           "title": {

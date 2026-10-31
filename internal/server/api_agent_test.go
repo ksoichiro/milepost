@@ -42,8 +42,11 @@ func newAgentAPIQueue(t *testing.T, mod func(*server.Options), q *agent.Queue) *
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
+	// No host answers a stop here, so finishing a live session gives up on it
+	// after StopGrace; keep that short.
 	o := server.Options{Version: "test", Token: agentToken,
-		Agent: agent.NewManager(st, agent.ManagerConfig{Queue: q, Spawn: func(string) (agent.HostProcess, error) { return agent.HostProcess{}, nil }})}
+		Agent: agent.NewManager(st, agent.ManagerConfig{Queue: q, StopGrace: 200 * time.Millisecond,
+			Spawn: func(string) (agent.HostProcess, error) { return agent.HostProcess{}, nil }})}
 	if mod != nil {
 		mod(&o)
 	}
@@ -90,19 +93,21 @@ func (e *agentAPIEnv) do(t *testing.T, method, path, token string, body any) (in
 func TestAgentStatusNeedsToken(t *testing.T) {
 	e := newAgentAPI(t, func(o *server.Options) { o.Token = "" })
 	status, out := e.do(t, http.MethodGet, "/api/v1/agent-sessions/status", "", nil)
-	if status != http.StatusOK || out["available"] != false || out["reason"] != "Agent sessions require a server token" {
+	if status != http.StatusOK || out["available"] != false || out["reason"] != "Agent sessions require a server token" ||
+		out["finish_available"] != false {
 		t.Errorf("status = %d %v", status, out)
 	}
 
 	e = newAgentAPI(t, nil)
 	status, out = e.do(t, http.MethodGet, "/api/v1/agent-sessions/status", agentToken, nil)
-	if status != http.StatusOK || out["available"] != true || out["reason"] != "" {
+	if status != http.StatusOK || out["available"] != true || out["reason"] != "" || out["finish_available"] != true {
 		t.Errorf("with token: status = %d %v", status, out)
 	}
 
+	// Finishing does not run claude, so it stays available without it.
 	e = newAgentAPI(t, func(o *server.Options) { o.AgentReason = "git not found" })
 	_, out = e.do(t, http.MethodGet, "/api/v1/agent-sessions/status", agentToken, nil)
-	if out["available"] != false || out["reason"] != "git not found" {
+	if out["available"] != false || out["reason"] != "git not found" || out["finish_available"] != true {
 		t.Errorf("git missing: %v", out)
 	}
 	status, _ = e.do(t, http.MethodPost, "/api/v1/tasks/MOD-1/agent-sessions", agentToken, map[string]any{"prompt": "x"})

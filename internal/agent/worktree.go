@@ -112,6 +112,34 @@ func (w Worktrees) Create(ctx context.Context, repo, prefix string) (Worktree, e
 	return Worktree{}, errors.New("no free worktree name found")
 }
 
+// Registered reports whether path is a worktree of repo that still exists on
+// disk, as a worktree kept by finish is.
+func (w Worktrees) Registered(ctx context.Context, repo, path string) bool {
+	if fi, err := os.Stat(path); err != nil || !fi.IsDir() {
+		return false
+	}
+	out, err := w.git(ctx, repo, "worktree", "list", "--porcelain")
+	if err != nil {
+		return false
+	}
+	want := canonical(path)
+	for _, line := range strings.Split(out, "\n") {
+		if p, ok := strings.CutPrefix(line, "worktree "); ok && canonical(p) == want {
+			return true
+		}
+	}
+	return false
+}
+
+// canonical resolves symlinks (on macOS /tmp is /private/tmp), so paths that
+// git and the store write differently still compare equal.
+func canonical(path string) string {
+	if p, err := filepath.EvalSymlinks(path); err == nil {
+		return p
+	}
+	return filepath.Clean(path)
+}
+
 var suffixRE = regexp.MustCompile(`-\d+$`)
 
 // Recreate makes the worktree at path again on a new branch, <branch>-2,

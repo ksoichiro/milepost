@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -528,7 +529,7 @@ func (m *Manager) Send(ctx context.Context, sessionID, text string) error {
 }
 
 // resume starts a host that resumes the session's conversation, recreating the
-// worktree of a finished session first.
+// worktree of a finished session first unless finish kept it.
 func (m *Manager) resume(ctx context.Context, a *model.AgentSession) error {
 	if m.cfg.Spawn == nil {
 		return errors.New("agent sessions have no host spawner")
@@ -577,12 +578,17 @@ func (m *Manager) resume(ctx context.Context, a *model.AgentSession) error {
 		if repo == "" {
 			return fmt.Errorf("%w: the project has no repository path", store.ErrInvalid)
 		}
-		wt, err := m.cfg.Worktrees.Recreate(bg, repo, a.WorktreePath, a.Branch)
-		if err != nil {
-			return fmt.Errorf("%w: recreate worktree: %v", store.ErrInvalid, err)
+		upd.ClearFinishedAt = true
+		// A worktree finish kept (it had uncommitted changes) is continued as
+		// is, on its branch; only a removed one is made again.
+		if !m.cfg.Worktrees.Registered(bg, repo, a.WorktreePath) {
+			wt, err := m.cfg.Worktrees.Recreate(bg, repo, a.WorktreePath, a.Branch)
+			if err != nil {
+				return fmt.Errorf("%w: recreate worktree: %v", store.ErrInvalid, err)
+			}
+			recreated = &wt
+			upd.WorktreePath, upd.Branch, upd.BaseCommit = &wt.Path, &wt.Branch, &wt.BaseCommit
 		}
-		recreated = &wt
-		upd.WorktreePath, upd.Branch, upd.BaseCommit, upd.ClearFinishedAt = &wt.Path, &wt.Branch, &wt.BaseCommit, true
 	} else if fi, err := os.Stat(a.WorktreePath); err != nil || !fi.IsDir() {
 		return fmt.Errorf("%w: the worktree %s is gone", store.ErrInvalid, a.WorktreePath)
 	}
@@ -804,7 +810,8 @@ func belongsTo(pr model.PullRequest, a model.AgentSession) bool {
 
 // FinishCandidates returns the task's pull requests that are open on GitHub
 // and belong to any of its sessions, with their check state (design 4.10).
-// A pull request GitHub does not know is left out.
+// A pull request GitHub does not know is left out; one gh could not check is
+// listed as not mergeable with the error as its reason.
 func (m *Manager) FinishCandidates(ctx context.Context, id model.DisplayID) ([]PRStatus, error) {
 	d, err := m.st.GetTask(ctx, id)
 	if err != nil {
@@ -825,13 +832,32 @@ func (m *Manager) candidates(ctx context.Context, d *model.TaskDetail) ([]PRStat
 			continue
 		}
 		if err != nil {
-			return nil, err
+			// One pull request gh cannot check must not block finishing:
+			// it is listed as not mergeable and the rest stay usable.
+			out = append(out, uncheckedPR(pr.URL, err))
+			continue
 		}
 		if s.State == "OPEN" {
 			out = append(out, s)
 		}
 	}
 	return out, nil
+}
+
+// maxCheckErr bounds the gh error quoted in a PRStatus reason.
+const maxCheckErr = 200
+
+// uncheckedPR is a pull request whose status gh could not report.
+func uncheckedPR(url string, err error) PRStatus {
+	msg, _, _ := strings.Cut(strings.TrimSpace(err.Error()), "\n")
+	if r := []rune(msg); len(r) > maxCheckErr {
+		msg = string(r[:maxCheckErr]) + "..."
+	}
+	s := PRStatus{URL: url, Reason: "Could not check: " + msg}
+	if i := strings.LastIndex(url, "/pull/"); i >= 0 {
+		s.Number, _ = strconv.ParseInt(strings.TrimSuffix(url[i+len("/pull/"):], "/"), 10, 64)
+	}
+	return s
 }
 
 // FinishResult is what Finish did.
@@ -952,20 +978,37 @@ func (m *Manager) isMergedSessionPR(ctx context.Context, d *model.TaskDetail, u 
 // finishSession stops the session's host and removes its worktree. It reports
 // false when the worktree stays.
 func (m *Manager) finishSession(ctx context.Context, d *model.TaskDetail, a model.AgentSession, mergedNow []string) bool {
+	live := false
 	switch a.State {
 	case model.AgentStarting, model.AgentRunning, model.AgentRequiresAction, model.AgentIdle:
+		live = true
+	}
+	var wake <-chan struct{}
+	if live {
+		// Subscribed before the stop, so the host's exit cannot slip by.
+		ch, unsub := m.Subscribe(a.ID)
+		defer unsub()
+		wake = ch
 		m.Stop(a.ID)
 	}
 	m.mu.Lock()
 	p, ok := m.procs[a.ID]
 	m.mu.Unlock()
-	if ok && p.Done != nil {
+	switch {
+	case ok && p.Done != nil:
 		t := time.NewTimer(m.cfg.StopGrace)
 		defer t.Stop()
 		select {
 		case <-p.Done:
 		case <-t.C:
 			// A live writer may still be in the tree.
+			slog.Warn("agent host did not exit at finish", "session", a.ID)
+			return false
+		}
+	case live:
+		// A host this server did not start (it ran before a restart) can only
+		// be seen through the store: its host/exit event, or its silence.
+		if !m.waitHostGone(ctx, a.ID, wake) {
 			slog.Warn("agent host did not exit at finish", "session", a.ID)
 			return false
 		}
@@ -984,6 +1027,38 @@ func (m *Manager) finishSession(ctx context.Context, d *model.TaskDetail, a mode
 		slog.Warn("remove worktree of agent session", "session", a.ID, "path", a.WorktreePath, "err", err)
 	}
 	return false
+}
+
+// hostPollEvery is how often waitHostGone looks at the session besides the
+// wake-ups from stored events; staleness has no event of its own.
+const hostPollEvery = 250 * time.Millisecond
+
+// waitHostGone waits up to StopGrace for the session's host to count as gone
+// (hostGone): its host/exit event was stored, or it fell silent past
+// hostStaleAfter. It reports whether that happened.
+func (m *Manager) waitHostGone(ctx context.Context, sessionID string, wake <-chan struct{}) bool {
+	deadline := time.NewTimer(m.cfg.StopGrace)
+	defer deadline.Stop()
+	tick := time.NewTicker(hostPollEvery)
+	defer tick.Stop()
+	for {
+		cur, err := m.st.GetAgentSession(ctx, sessionID)
+		if err != nil {
+			slog.Warn("read agent session at finish", "session", sessionID, "err", err)
+			return false
+		}
+		if m.hostGone(cur, time.Now()) {
+			return true
+		}
+		select {
+		case <-wake:
+		case <-tick.C:
+		case <-deadline.C:
+			return false
+		case <-ctx.Done():
+			return false
+		}
+	}
 }
 
 // prMerged reports whether one of the session's pull requests was merged now

@@ -1045,6 +1045,8 @@ export interface components {
              */
             readonly $schema?: string;
             available: boolean;
+            /** @description Whether Merge and finish can run; it needs the server token but not claude */
+            finish_available: boolean;
             /** @description Why agent sessions cannot be started; empty when available */
             reason: string;
         };
@@ -1353,7 +1355,7 @@ export interface components {
             number: number;
             /** @description Why the pull request cannot be merged; empty when it can */
             reason: string;
-            /** @description OPEN, CLOSED or MERGED */
+            /** @description OPEN, CLOSED or MERGED; empty when gh could not check the pull request */
             state: string;
             title: string;
             url: string;

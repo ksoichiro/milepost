@@ -22,6 +22,8 @@ import (
 type agentStatus struct {
 	Available bool   `json:"available"`
 	Reason    string `json:"reason" doc:"Why agent sessions cannot be started; empty when available"`
+	// Finishing runs gh and git but not claude, so it only needs the token.
+	FinishAvailable bool `json:"finish_available" doc:"Whether Merge and finish can run; it needs the server token but not claude"`
 }
 
 type agentStatusOutput struct{ Body *agentStatus }
@@ -140,7 +142,8 @@ func (s *server) registerAgent(api huma.API) {
 		Path: "/api/v1/agent-sessions/status", Summary: "Report whether agent sessions can be started", Tags: tags},
 		func(_ context.Context, _ *struct{}) (*agentStatusOutput, error) {
 			reason := s.agentUnavailable()
-			return &agentStatusOutput{Body: &agentStatus{Available: reason == "", Reason: reason}}, nil
+			_, gateErr := s.agentGate()
+			return &agentStatusOutput{Body: &agentStatus{Available: reason == "", Reason: reason, FinishAvailable: gateErr == nil}}, nil
 		})
 
 	huma.Register(api, huma.Operation{OperationID: "start-agent-session", Method: http.MethodPost,

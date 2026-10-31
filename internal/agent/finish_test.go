@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -28,6 +29,7 @@ import (
 type fakeGitHub struct {
 	mu       sync.Mutex
 	status   map[string]agent.PRStatus
+	viewErr  map[string]error
 	mergeErr map[string]error
 	merged   []string
 }
@@ -35,6 +37,9 @@ type fakeGitHub struct {
 func (f *fakeGitHub) View(_ context.Context, u string) (agent.PRStatus, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if err := f.viewErr[u]; err != nil {
+		return agent.PRStatus{}, err
+	}
 	s, ok := f.status[u]
 	if !ok {
 		return agent.PRStatus{}, fmt.Errorf("%w: %s", store.ErrNotFound, u)
@@ -81,7 +86,7 @@ type finishEnv struct {
 // newFinishEnv has two stopped sessions on MOD-1.
 func newFinishEnv(t *testing.T) *finishEnv {
 	t.Helper()
-	gh := &fakeGitHub{status: map[string]agent.PRStatus{}, mergeErr: map[string]error{}}
+	gh := &fakeGitHub{status: map[string]agent.PRStatus{}, viewErr: map[string]error{}, mergeErr: map[string]error{}}
 	e := newStartEnv(t, 10*time.Second, func(c *agent.ManagerConfig) { c.GitHub = gh }, hostSpawner(t))
 	a := startStopped(t, e)
 	b, err := startTask(t, e, agent.StartInput{Prompt: "second"})
@@ -390,5 +395,166 @@ func TestFinishRetryAfterPartialMerge(t *testing.T) {
 	// The branch of the already merged PR goes too.
 	if strings.Contains(e.branches(t), e.a.Branch+"\n") {
 		t.Error("branch of the PR merged earlier was kept")
+	}
+}
+
+func TestContinueReusesKeptWorktree(t *testing.T) {
+	e := newFinishEnv(t)
+	wip := e.a.WorktreePath + "/wip.txt"
+	if err := os.WriteFile(wip, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res, err := e.m.Finish(t.Context(), "tester", e.id, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(res.KeptWorktrees, []string{e.a.WorktreePath}) || e.state(t, e.a.ID) != model.AgentFinished {
+		t.Fatalf("kept = %v, state %s", res.KeptWorktrees, e.state(t, e.a.ID))
+	}
+
+	if err := e.m.Send(t.Context(), e.a.ID, "follow up"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.st.GetAgentSession(t.Context(), e.a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.WorktreePath != e.a.WorktreePath || got.Branch != e.a.Branch || got.BaseCommit != e.a.BaseCommit ||
+		got.State == model.AgentFinished || got.FinishedAt != nil {
+		t.Errorf("session = %+v, was %+v", got, e.a)
+	}
+	if _, err := os.Stat(wip); err != nil {
+		t.Errorf("the kept work is gone: %v", err)
+	}
+	waitFor(t, "resumed reply", func() bool { return e.hasEvent(t, e.a.ID, "Resumed "+e.a.ClaudeSessionID) })
+}
+
+func TestFinishCandidatesListUncheckablePR(t *testing.T) {
+	e := newFinishEnv(t)
+	e.link(t, 1, "", e.a.ID)
+	e.link(t, 2, "", e.b.ID)
+	e.gh.viewErr[prURLOf(1)] = errors.New("gh pr view: HTTP 502: Bad Gateway\n(more detail)")
+	e.gh.set(2, open(2, true))
+
+	got, err := e.m.FinishCandidates(t.Context(), e.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{prURLOf(1), prURLOf(2)}; !slices.Equal(urls(got), want) {
+		t.Fatalf("candidates = %v, want %v", urls(got), want)
+	}
+	if got[0].Mergeable || got[0].Reason != "Could not check: gh pr view: HTTP 502: Bad Gateway" {
+		t.Errorf("uncheckable = %+v", got[0])
+	}
+	if !got[1].Mergeable {
+		t.Errorf("checkable = %+v", got[1])
+	}
+	// The other pull request still merges, and the unchecked one is refused.
+	if _, err := e.m.Finish(t.Context(), "tester", e.id, []string{prURLOf(1)}); !errors.Is(err, store.ErrInvalid) {
+		t.Errorf("Finish with the unchecked PR: %v", err)
+	}
+	if _, err := e.m.Finish(t.Context(), "tester", e.id, []string{prURLOf(2)}); err != nil {
+		t.Errorf("Finish with the checked PR: %v", err)
+	}
+}
+
+// orphanEnv has one running session whose host this manager did not start,
+// as after a server restart. The test plays the host: it polls for commands
+// and, on stop, runs exit (if set) after a delay.
+type orphanEnv struct {
+	*startEnv
+	sid, path string
+	id        model.DisplayID
+	gotStop   atomic.Bool
+}
+
+func newOrphanEnv(t *testing.T, stopGrace time.Duration, exit func(e *orphanEnv)) *orphanEnv {
+	t.Helper()
+	e := &orphanEnv{startEnv: newStartEnv(t, time.Second, func(c *agent.ManagerConfig) {
+		c.StartedAt = time.Now().Add(-time.Hour)
+		c.StopGrace = stopGrace
+	}, nil)}
+	ctx := t.Context()
+	wt, err := (agent.Worktrees{Root: e.root}).Create(ctx, e.repo, "MOD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.id, _ = model.ParseDisplayID("MOD-1")
+	a, err := e.st.CreateAgentSession(ctx, "tester", e.id, model.NewAgentSession{
+		ClaudeSessionID: newUUID("MOD-1"), WorktreePath: wt.Path, Branch: wt.Branch, BaseCommit: wt.BaseCommit, Prompt: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.sid, e.path = a.ID, wt.Path
+	running, now := model.AgentRunning, time.Now()
+	if err := e.st.UpdateAgentSession(ctx, a.ID, model.AgentSessionUpdate{State: &running, HostSeenAt: &now}); err != nil {
+		t.Fatal(err)
+	}
+	hostCtx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	t.Cleanup(func() { cancel(); <-done })
+	go func() {
+		defer close(done)
+		for hostCtx.Err() == nil {
+			cmds, err := e.m.PollCommands(hostCtx, e.sid, 50*time.Millisecond)
+			if err != nil {
+				return
+			}
+			for _, c := range cmds {
+				_ = e.m.AckCommand(e.sid, c.ID)
+				if c.Kind == "stop" && !e.gotStop.Swap(true) && exit != nil {
+					time.Sleep(200 * time.Millisecond)
+					exit(e)
+					return
+				}
+			}
+		}
+	}()
+	return e
+}
+
+func TestFinishWaitsForUnknownHostExit(t *testing.T) {
+	var existedAtExit atomic.Bool
+	e := newOrphanEnv(t, 5*time.Second, func(e *orphanEnv) {
+		_, err := os.Stat(e.path)
+		existedAtExit.Store(err == nil)
+		_, _ = e.m.AppendEvents(context.Background(), e.sid, []model.AgentEvent{
+			{Seq: 1, Source: "host", Type: "host/exit", Payload: json.RawMessage(`{"code":0,"reason":"stop"}`)}})
+	})
+	res, err := e.m.Finish(t.Context(), "tester", e.id, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !e.gotStop.Load() {
+		t.Error("the host got no stop")
+	}
+	if !existedAtExit.Load() {
+		t.Error("the worktree was removed before the host exited")
+	}
+	if len(res.KeptWorktrees) != 0 {
+		t.Errorf("kept = %v", res.KeptWorktrees)
+	}
+	if _, err := os.Stat(e.path); !os.IsNotExist(err) {
+		t.Errorf("worktree remains: %v", err)
+	}
+}
+
+func TestFinishKeepsWorktreeWhenUnknownHostStaysAlive(t *testing.T) {
+	e := newOrphanEnv(t, 300*time.Millisecond, nil)
+	res, err := e.m.Finish(t.Context(), "tester", e.id, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !e.gotStop.Load() {
+		t.Error("the host got no stop")
+	}
+	if !slices.Equal(res.KeptWorktrees, []string{e.path}) {
+		t.Errorf("kept = %v, want %v", res.KeptWorktrees, []string{e.path})
+	}
+	if _, err := os.Stat(e.path); err != nil {
+		t.Errorf("worktree was removed under a live host: %v", err)
+	}
+	if got := e.state(t, e.sid); got != model.AgentFinished {
+		t.Errorf("state = %s", got)
 	}
 }
