@@ -292,6 +292,31 @@ func TestLoadRefineModelInvalidIsError(t *testing.T) {
 	}
 }
 
+func TestLoadRefineCheckModel(t *testing.T) {
+	home := isolate(t)
+	c, err := Load()
+	if err != nil || c.Refine.CheckModel != "" {
+		t.Fatalf("default = %q, %v", c.Refine.CheckModel, err)
+	}
+	writeConfig(t, home, "[refine]\ncheck_model = \"sonnet\"\n")
+	if c, err = Load(); err != nil || c.Refine.CheckModel != "sonnet" {
+		t.Fatalf("file = %q, %v", c.Refine.CheckModel, err)
+	}
+	t.Setenv("FUDA_REFINE_CHECK_MODEL", "opus")
+	if c, err = Load(); err != nil || c.Refine.CheckModel != "opus" {
+		t.Fatalf("env = %q, %v", c.Refine.CheckModel, err)
+	}
+}
+
+func TestLoadRefineCheckModelInvalidIsError(t *testing.T) {
+	home := isolate(t)
+	writeConfig(t, home, "[refine]\ncheck_model = \"-x\"\n")
+	_, err := Load()
+	if err == nil || !strings.Contains(err.Error(), "refine.check_model or FUDA_REFINE_CHECK_MODEL") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
 func TestLoadAgentChoiceDefaults(t *testing.T) {
 	home := isolate(t)
 	c, err := Load()

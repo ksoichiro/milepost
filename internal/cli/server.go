@@ -173,7 +173,7 @@ func newRefineManager(st *store.Store, rc config.Refine, ac config.Agent) *refin
 	}
 	return refine.NewManager(st,
 		&refine.ClaudeRunner{Path: path, Timeout: time.Duration(rc.Timeout)},
-		refine.Config{ClaudePath: path, Timeout: time.Duration(rc.Timeout), MaxConcurrent: rc.MaxConcurrent, Language: rc.Language, Model: rc.Model,
+		refine.Config{ClaudePath: path, Timeout: time.Duration(rc.Timeout), MaxConcurrent: rc.MaxConcurrent, Language: rc.Language, Model: rc.Model, CheckModel: rc.CheckModel,
 			AgentDefaults: model.AgentDefaults{Model: ac.Model, Effort: ac.Effort, Mode: ac.Mode}},
 		reason)
 }

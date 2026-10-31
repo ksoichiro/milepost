@@ -96,11 +96,19 @@ func parseCheckResult(stdout []byte) (map[int]string, error) {
 		return nil, invalid
 	}
 	m := make(map[int]string, len(out.Rewrites))
+	repeated := map[int]bool{}
 	for _, rw := range out.Rewrites {
 		if rw.Index == nil {
 			return nil, invalid
 		}
+		if _, dup := m[*rw.Index]; dup {
+			repeated[*rw.Index] = true
+		}
 		m[*rw.Index] = rw.Label
+	}
+	// Which of two answers for one label is meant is unknowable, so none is used.
+	for i := range repeated {
+		delete(m, i)
 	}
 	return m, nil
 }

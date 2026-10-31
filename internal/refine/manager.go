@@ -28,6 +28,9 @@ type Config struct {
 	Language string
 	// Model is the config or environment value, used when no model is stored.
 	Model string
+	// CheckModel is the config or environment model of the blank-label check,
+	// used when none is stored. Empty falls back to model.DefaultCheckModel.
+	CheckModel string
 	// AgentDefaults are the config or environment agent defaults, reported
 	// next to the stored ones. Settings lives here, so they do too.
 	AgentDefaults model.AgentDefaults
@@ -189,9 +192,47 @@ func (m *Manager) run(rc model.RefineContext) {
 		// not ask), so an objection here is unfounded.
 		out.Objection = nil
 	}
+	out.Body = m.checkBlanks(rc, out)
 	if err := m.succeed(m.writeCtx, rc.RefinementID, out.Title, out.Body, out.Objection, ProposalComment(out)); err != nil {
 		m.finishFailed(rc.RefinementID, err)
 	}
+}
+
+// checkModel resolves the model of the blank-label check at call time, like
+// the refine model, so a change applies to the next run.
+func (m *Manager) checkModel(ctx context.Context) (string, error) {
+	stored, err := m.st.RefineCheckModel(ctx)
+	if err != nil {
+		return "", err
+	}
+	return cmp.Or(stored, m.cfg.CheckModel, model.DefaultCheckModel), nil
+}
+
+// checkBlanks returns out.Body with the blank labels that cannot stand alone
+// rewritten. Any failure, including Close cancelling the call, returns the body
+// unchanged: the proposal is already good and must not be lost over a polish step.
+func (m *Manager) checkBlanks(rc model.RefineContext, out Output) string {
+	blanks := FindBlanks(out.Body)
+	if len(blanks) == 0 || m.ctx.Err() != nil {
+		return out.Body
+	}
+	mdl, err := m.checkModel(m.writeCtx)
+	if err != nil {
+		slog.Warn("refine blank check failed", "refinement", rc.RefinementID, "err", err)
+		return out.Body
+	}
+	labels := make([]string, len(blanks))
+	for i, b := range blanks {
+		labels[i] = b.Label
+	}
+	rewrites, err := m.runner.CheckBlanks(m.ctx, CheckInput{
+		Language: rc.Language, Title: out.Title, Body: out.Body, Model: mdl, Labels: labels,
+	})
+	if err != nil {
+		slog.Warn("refine blank check failed", "refinement", rc.RefinementID, "model", mdl, "err", err)
+		return out.Body
+	}
+	return ReplaceLabels(out.Body, blanks, rewrites)
 }
 
 // finishFailed handles a store write that did not go through. A vanished task

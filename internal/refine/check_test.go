@@ -48,6 +48,11 @@ func TestParseCheckResult(t *testing.T) {
 	if !reflect.DeepEqual(got, map[int]string{1: "x"}) {
 		t.Errorf("got %v", got)
 	}
+	// A repeated index is ambiguous, so every entry for it is dropped.
+	got, err = parseCheckResult([]byte(`{"structured_output":{"rewrites":[{"index":1,"label":"x"},{"index":2,"label":"y"},{"index":1,"label":"z"}]}}`))
+	if err != nil || !reflect.DeepEqual(got, map[int]string{2: "y"}) {
+		t.Errorf("repeated index: got %v, %v", got, err)
+	}
 	got, err = parseCheckResult([]byte(`{"structured_output":{"rewrites":[]}}`))
 	if err != nil || len(got) != 0 {
 		t.Errorf("got %v, %v", got, err)

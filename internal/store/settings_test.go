@@ -160,3 +160,31 @@ func TestSetAgentDefaultsInvalidWritesNothing(t *testing.T) {
 		t.Fatalf("stored = %+v, want nothing", got)
 	}
 }
+
+func TestRefineCheckModel(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	if got, err := s.RefineCheckModel(ctx); err != nil || got != "" {
+		t.Fatalf("unset = %q, %v", got, err)
+	}
+	if err := s.SetRefineCheckModel(ctx, "alice", " haiku "); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.RefineCheckModel(ctx); got != "haiku" {
+		t.Fatalf("got %q, want haiku", got)
+	}
+	// The refine model is a separate key.
+	if got, _ := s.RefineModel(ctx); got != "" {
+		t.Fatalf("RefineModel = %q, want empty", got)
+	}
+	if err := s.SetRefineCheckModel(ctx, "alice", "  "); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := s.DB().QueryRow(`SELECT COUNT(*) FROM settings`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("settings rows = %d, %v", n, err)
+	}
+	if err := s.SetRefineCheckModel(ctx, "alice", "-x"); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("err = %v, want ErrInvalid", err)
+	}
+}
