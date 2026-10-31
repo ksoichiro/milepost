@@ -197,4 +197,24 @@ describe("buildTimeline", () => {
     expect(items).toHaveLength(4);
     expect(new Set(ids).size).toBe(4);
   });
+
+  it("reusedRequestIdIsPendingAgain", () => {
+    // After a resume claude numbers its requests from the start, so the second
+    // request carries the ID the owner answered before.
+    const items = buildTimeline(
+      [
+        ev(1, "claude", "control_request/can_use_tool", lines.can_use_tool_ask),
+        ev(2, "owner", "control_response", ownerAnswer(askRequestId, "allow")),
+        ev(3, "claude", "control_request/can_use_tool", lines.can_use_tool_ask),
+      ],
+      "requires_action",
+      wt,
+    );
+    expect(items).toHaveLength(2);
+    expect(items[0]).toMatchObject({ kind: "card", seq: 1, pending: false });
+    expect((items[0] as { answer?: unknown }).answer).toBeDefined();
+    expect(items[1]).toMatchObject({ kind: "card", seq: 3, pending: true });
+    expect((items[1] as { answer?: unknown }).answer).toBeUndefined();
+    expect(new Set(items.map(({ key }) => key)).size).toBe(2);
+  });
 });

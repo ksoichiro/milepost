@@ -103,9 +103,10 @@ type Manager struct {
 	// closed when that is done.
 	resuming map[string]chan struct{}
 	// answering holds "<session>/<request>" of answers that are in flight or
-	// were delivered, so two quick answers cannot both reach claude before the
-	// host's owner event is stored.
-	answering map[string]struct{}
+	// were delivered, with the seq of the request event they answer, so two
+	// quick answers cannot both reach claude before the host's owner event is
+	// stored. A newer request with the same ID (after a resume) supersedes it.
+	answering map[string]int64
 }
 
 // NewManager returns a manager over st.
@@ -127,7 +128,7 @@ func NewManager(st *store.Store, cfg ManagerConfig) *Manager {
 		cfg.StartWait = DefaultStartWait
 	}
 	return &Manager{st: st, queue: q, cfg: cfg, starting: map[string]struct{}{}, subs: map[string]map[chan struct{}]struct{}{},
-		started: cfg.StartedAt, resuming: map[string]chan struct{}{}, procs: map[string]HostProcess{}, answering: map[string]struct{}{}}
+		started: cfg.StartedAt, resuming: map[string]chan struct{}{}, procs: map[string]HostProcess{}, answering: map[string]int64{}}
 }
 
 // Subscribe returns a channel that gets a signal after events were stored for
@@ -638,11 +639,16 @@ func (m *Manager) Answer(ctx context.Context, sessionID, requestID string, a str
 	if m.hostGone(sess, time.Now()) && !m.hostAlive(sessionID) {
 		return fmt.Errorf("%w: the request can no longer be answered", store.ErrConflict)
 	}
+	reqSeq, err := m.st.AgentRequestSeq(ctx, sessionID, requestID)
+	if err != nil {
+		return err
+	}
 	key := sessionID + "/" + requestID
 	m.mu.Lock()
-	_, busy := m.answering[key]
+	seq, held := m.answering[key]
+	busy := held && seq >= reqSeq
 	if !busy {
-		m.answering[key] = struct{}{}
+		m.answering[key] = reqSeq
 	}
 	m.mu.Unlock()
 	if busy {
@@ -650,7 +656,9 @@ func (m *Manager) Answer(ctx context.Context, sessionID, requestID string, a str
 	}
 	release := func() {
 		m.mu.Lock()
-		delete(m.answering, key)
+		if m.answering[key] == reqSeq {
+			delete(m.answering, key)
+		}
 		m.mu.Unlock()
 	}
 	done, err := m.st.PendingAnswerExists(ctx, sessionID, requestID)

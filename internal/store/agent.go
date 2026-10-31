@@ -395,13 +395,32 @@ func (s *Store) AgentEvents(ctx context.Context, sessionID string, afterSeq int6
 	return out, err
 }
 
-// PendingAnswerExists reports whether the owner already answered the request.
-func (s *Store) PendingAnswerExists(ctx context.Context, sessionID, requestID string) (bool, error) {
-	var n int
+// AgentRequestSeq returns the seq of the newest control request event with
+// the given request ID, or 0 when there is none. Claude numbers its requests
+// per process, so a resumed session can re-use an ID.
+func (s *Store) AgentRequestSeq(ctx context.Context, sessionID, requestID string) (int64, error) {
+	var seq int64
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRow(
+			`SELECT COALESCE(MAX(seq), 0) FROM agent_events WHERE session_id = ? AND source = 'claude'
+			   AND type LIKE 'control_request/%' AND json_extract(payload, '$.request_id') = ?`,
+			sessionID, requestID).Scan(&seq)
+	})
+	return seq, err
+}
+
+// PendingAnswerExists reports whether the owner already answered the newest
+// request with this ID: an owner response with a greater seq exists.
+func (s *Store) PendingAnswerExists(ctx context.Context, sessionID, requestID string) (bool, error) {
+	reqSeq, err := s.AgentRequestSeq(ctx, sessionID, requestID)
+	if err != nil {
+		return false, err
+	}
+	var n int
+	err = s.readTx(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRow(
 			`SELECT COUNT(*) FROM agent_events WHERE session_id = ? AND source = 'owner' AND type = 'control_response'
-			   AND json_extract(payload, '$.response.request_id') = ?`, sessionID, requestID).Scan(&n)
+			   AND seq > ? AND json_extract(payload, '$.response.request_id') = ?`, sessionID, reqSeq, requestID).Scan(&n)
 	})
 	return n > 0, err
 }

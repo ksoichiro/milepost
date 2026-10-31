@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"os"
 	"os/exec"
 	"strings"
@@ -51,6 +52,9 @@ type stub struct {
 	in       <-chan inLine
 	seq      atomic.Int64
 	first    bool
+	// run keeps tool_use and request IDs apart between processes. A resumed
+	// claude must not reuse an ID the owner answered before the resume.
+	run string
 	// queue holds user messages that arrived while a turn was waiting, as
 	// real claude handles them after the current turn.
 	queue []string
@@ -60,7 +64,8 @@ type stub struct {
 // (1) or ctx is done (0). Flags other than --session-id, --resume,
 // --replay-user-messages and --init-after-first-message are ignored.
 func Run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) int {
-	s := &stub{sessionID: "00000000-0000-4000-8000-000000000000", out: stdout, first: true}
+	s := &stub{sessionID: "00000000-0000-4000-8000-000000000000", out: stdout, first: true,
+		run: fmt.Sprintf("%08x", rand.Uint32())}
 	for i := 0; i < len(args); i++ {
 		switch a := args[i]; {
 		case a == "--session-id" && i+1 < len(args):
@@ -129,6 +134,7 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 				}
 				var isUser bool
 				if text, isUser = userText(l); !isUser {
+					s.ackInterrupt(l)
 					continue
 				}
 			}
@@ -187,7 +193,7 @@ func (s *stub) text(t string) {
 }
 
 func (s *stub) toolUse(name string, input map[string]any) string {
-	id := "toolu_" + s.uuid()
+	id := "toolu_" + s.run + "_" + s.uuid()
 	s.assistant(map[string]any{"type": "tool_use", "id": id, "name": name, "input": input})
 	return id
 }
@@ -232,6 +238,9 @@ func (s *stub) turn(ctx context.Context, text string) (code int, done bool) {
 		if !ok {
 			return 0, true
 		}
+		if resp.Interrupted {
+			return 0, false
+		}
 		if resp.Behavior == "deny" {
 			s.toolResult(id, "denied: "+resp.Message)
 		} else {
@@ -249,6 +258,9 @@ func (s *stub) turn(ctx context.Context, text string) (code int, done bool) {
 		resp, ok := s.askPermission(ctx, "AskUserQuestion", id, input)
 		if !ok {
 			return 0, true
+		}
+		if resp.Interrupted {
+			return 0, false
 		}
 		if resp.Behavior == "deny" {
 			s.toolResult(id, "denied: "+resp.Message)
@@ -306,13 +318,16 @@ func (s *stub) turn(ctx context.Context, text string) (code int, done bool) {
 type answer struct {
 	Behavior, Message string
 	UpdatedInput      json.RawMessage
+	// Interrupted reports that an interrupt ended the turn instead of an
+	// answer; the stub has sent the result and the idle state already.
+	Interrupted bool
 }
 
 // askPermission sends a can_use_tool request and waits for its response. ok is
 // false when stdin closed or ctx ended first.
 func (s *stub) askPermission(ctx context.Context, tool, toolUseID string, input map[string]any) (answer, bool) {
 	s.state("requires_action")
-	reqID := "req-" + s.uuid()
+	reqID := "req-" + s.run + "_" + s.uuid()
 	s.emit(map[string]any{
 		"type": "control_request", "request_id": reqID,
 		"request": map[string]any{
@@ -331,9 +346,14 @@ func (s *stub) askPermission(ctx context.Context, tool, toolUseID string, input 
 			if t, ok := userText(l); ok {
 				s.queue = append(s.queue, t)
 			}
+			if s.ackInterrupt(l) {
+				s.result("error_during_execution", true, "")
+				s.state("idle")
+				return answer{Interrupted: true}, true
+			}
 			if l.Type == "control_response" && l.Response.RequestID == reqID {
 				r := l.Response.Response
-				return answer{r.Behavior, r.Message, r.UpdatedInput}, true
+				return answer{Behavior: r.Behavior, Message: r.Message, UpdatedInput: r.UpdatedInput}, true
 			}
 		}
 	}
@@ -365,14 +385,23 @@ func (s *stub) waitInterrupt(ctx context.Context) waitOutcome {
 			if t, ok := userText(l); ok {
 				s.queue = append(s.queue, t)
 			}
-			if l.Type == "control_request" && l.Request.Subtype == "interrupt" {
-				s.emit(map[string]any{"type": "control_response", "response": map[string]any{
-					"subtype": "success", "request_id": l.RequestID,
-				}})
+			if s.ackInterrupt(l) {
 				return waitInterrupted
 			}
 		}
 	}
+}
+
+// ackInterrupt answers an interrupt control_request and reports whether l was
+// one. Real claude acknowledges it whatever it is doing.
+func (s *stub) ackInterrupt(l inLine) bool {
+	if l.Type != "control_request" || l.Request.Subtype != "interrupt" {
+		return false
+	}
+	s.emit(map[string]any{"type": "control_response", "response": map[string]any{
+		"subtype": "success", "request_id": l.RequestID,
+	}})
+	return true
 }
 
 // chosen reads the label for question from updatedInput.answers. A list of

@@ -313,6 +313,30 @@ func TestPendingAnswerExists(t *testing.T) {
 	}
 }
 
+func TestPendingAnswerExistsReusedRequestID(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a := newSession(t, s, "MOD-1")
+	req := func(seq int64) model.AgentEvent {
+		return claudeEvent(seq, "control_request/can_use_tool", `{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool"}}`)
+	}
+	mustAppend(t, s, a.ID, req(1), model.AgentEvent{Seq: 2, Source: "owner", Type: "control_response",
+		Payload: []byte(`{"type":"control_response","response":{"subtype":"success","request_id":"r1"}}`)})
+	if got, err := s.PendingAnswerExists(t.Context(), a.ID, "r1"); err != nil || !got {
+		t.Fatalf("before reuse = %v, %v; want true", got, err)
+	}
+	// After a resume claude numbers its requests from the start again.
+	mustAppend(t, s, a.ID, req(3))
+	if got, err := s.PendingAnswerExists(t.Context(), a.ID, "r1"); err != nil || got {
+		t.Fatalf("after reuse = %v, %v; want false", got, err)
+	}
+	seq, err := s.AgentRequestSeq(t.Context(), a.ID, "r1")
+	if err != nil || seq != 3 {
+		t.Fatalf("request seq = %d, %v; want 3", seq, err)
+	}
+}
+
 func TestLiveAgentSessions(t *testing.T) {
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")

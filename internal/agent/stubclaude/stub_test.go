@@ -327,3 +327,36 @@ func TestStubLazyInitSkippedByFailure(t *testing.T) {
 		t.Errorf("exit code = %d", code)
 	}
 }
+
+// A resumed claude process must not reuse the IDs
+// of an earlier process, or the owner's old answers would match new requests.
+func TestStubIDsDifferBetweenRuns(t *testing.T) {
+	ids := func() (string, string) {
+		s := start(t)
+		s.until("system/init")
+		s.send(stream.UserMessage("STUB-APPROVE"))
+		s.until("control_request/can_use_tool")
+		return s.last.RequestID, string(s.last.Raw)
+	}
+	a, rawA := ids()
+	b, rawB := ids()
+	if a == b {
+		t.Errorf("request IDs are equal: %s", a)
+	}
+	if rawA == rawB {
+		t.Errorf("requests are equal: %s", rawA)
+	}
+}
+
+func TestStubInterruptEndsPendingRequest(t *testing.T) {
+	s := start(t)
+	s.until("system/init")
+	s.send(stream.UserMessage("STUB-ASK"))
+	s.until("control_request/can_use_tool")
+	s.send(stream.Interrupt("int-2"))
+	got := s.until("system/session_state_changed:idle")
+	want := "control_response,result/error_during_execution,system/session_state_changed:idle"
+	if strings.Join(got, ",") != want {
+		t.Fatalf("got %v, want %s", got, want)
+	}
+}

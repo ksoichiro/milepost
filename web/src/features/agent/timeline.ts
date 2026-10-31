@@ -56,10 +56,12 @@ function ownerText(payload: Rec): string {
   return textOf(rec(payload.message)?.content);
 }
 
-// The answers the owner gave to control requests, by request ID. The host
-// stores the line it wrote to claude's stdin.
-function collectAnswers(events: AgentEvent[]): Map<string, { behavior: string; text: string }> {
-  const answers = new Map<string, { behavior: string; text: string }>();
+type Answer = { behavior: string; text: string };
+
+// The answers the owner gave to control requests, by request ID, each with its
+// seq in event order. The host stores the line it wrote to claude's stdin.
+function collectAnswers(events: AgentEvent[]): Map<string, { seq: number; answer: Answer }[]> {
+  const answers = new Map<string, { seq: number; answer: Answer }[]>();
   for (const event of events) {
     if (event.source !== "owner" || event.type !== "control_response") continue;
     const inner = rec(rec(event.payload)?.response);
@@ -73,7 +75,9 @@ function collectAnswers(events: AgentEvent[]): Map<string, { behavior: string; t
       const given = rec(rec(body.updatedInput)?.answers);
       if (given !== undefined) text = Object.values(given).map(String).join(", ");
     }
-    answers.set(requestId, { behavior, text });
+    const list = answers.get(requestId) ?? [];
+    list.push({ seq: event.seq, answer: { behavior, text } });
+    answers.set(requestId, list);
   }
   return answers;
 }
@@ -168,10 +172,12 @@ export function buildTimeline(
       const request = rec(payload.request);
       const requestId = payload.request_id;
       if (request?.subtype !== "can_use_tool" || typeof requestId !== "string") continue;
-      const answer = answers.get(requestId);
+      // Claude numbers its requests per process, so a resumed session can
+      // re-use an ID. Only a response after this request answers it.
+      const answer = answers.get(requestId)?.find((a) => a.seq > event.seq)?.answer;
       items.push({
         kind: "card",
-        key: `card-${requestId}`,
+        key: `card-${event.seq}`,
         seq: event.seq,
         requestId,
         toolName: typeof request.tool_name === "string" ? request.tool_name : "",

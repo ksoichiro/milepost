@@ -530,6 +530,33 @@ func TestAnswerTwiceConflicts(t *testing.T) {
 	}
 }
 
+func TestAnswerReusedRequestIDAfterResume(t *testing.T) {
+	e := newStartEnvWithHosts(t, 10*time.Second)
+	a, err := startTask(t, e, agent.StartInput{Prompt: "STUB-APPROVE"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rid := requestID(t, e, a.ID)
+	if err := e.m.Answer(t.Context(), a.ID, rid, stream.Answer{Behavior: "allow"}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "idle", func() bool { return e.state(t, a.ID) == model.AgentIdle })
+	// A request event that re-uses the ID, as a resumed claude would send.
+	reuse := fmt.Sprintf(`{"type":"control_request","request_id":%q,"request":{"subtype":"can_use_tool","tool_name":"Write","input":{}}}`, rid)
+	evs, _ := e.st.AgentEvents(t.Context(), a.ID, 0, 0)
+	if _, err := e.st.AppendAgentEvents(t.Context(), a.ID, []model.AgentEvent{
+		{Seq: evs[len(evs)-1].Seq + 1, Source: "claude", Type: "control_request/can_use_tool", Payload: json.RawMessage(reuse)},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.m.Answer(t.Context(), a.ID, rid, stream.Answer{Behavior: "allow"}); err != nil {
+		t.Fatalf("answer to the re-used ID = %v, want nil", err)
+	}
+	if err := e.m.Answer(t.Context(), a.ID, rid, stream.Answer{Behavior: "allow"}); !errors.Is(err, store.ErrConflict) {
+		t.Fatalf("second answer = %v, want ErrConflict", err)
+	}
+}
+
 func TestInterruptEndsTurn(t *testing.T) {
 	e := newStartEnvWithHosts(t, 10*time.Second)
 	a, err := startTask(t, e, agent.StartInput{Prompt: "STUB-SLOW"})
