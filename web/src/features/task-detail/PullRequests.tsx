@@ -55,9 +55,8 @@ export function PullRequests({ task }: { task: TaskDetail }) {
         {pullRequests.map((pr) => (
           <li key={pr.id} className={styles.row}>
             <a className={prStyles.number} href={pr.url} target="_blank" rel="noopener noreferrer">
-              #{pr.number}
+              <PRStatusIcon pr={pr} />#{pr.number}
             </a>
-            <PRStatusIcon pr={pr} />
             <span className={styles.id}>{repoOf(pr.url)}</span>
             {pr.branch && <span className={prStyles.branch}>{pr.branch}</span>}
             {pr.agent_id && (

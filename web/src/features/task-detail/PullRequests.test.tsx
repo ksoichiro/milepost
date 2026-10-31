@@ -229,3 +229,18 @@ test("pollsTheDetailWhileAPullRequestIsWatched", () => {
   expect(taskRefetchIntervalFor(refining)).not.toBe(false);
   expect(taskRefetchIntervalFor(undefined)).toBe(false);
 });
+
+test("putsTheStateIconBeforeTheNumberInTheLink", () => {
+  const { container } = renderWithProviders(
+    <PullRequests task={detail([pullRequest({ state: "OPEN", checked_at: ago(1000) })])} />,
+  );
+  const link = screen.getByRole("link", { name: "#33" });
+  expect(link.firstElementChild?.tagName.toLowerCase()).toBe("svg");
+  expect(link.textContent).toBe("#33");
+  expect(container.querySelectorAll("svg[data-state]")).toHaveLength(1);
+});
+
+test("showsNoIconForAPullRequestNeverChecked", () => {
+  renderWithProviders(<PullRequests task={detail([pullRequest()])} />);
+  expect(screen.getByRole("link", { name: "#33" }).querySelector("svg")).toBeNull();
+});

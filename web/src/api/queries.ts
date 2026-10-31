@@ -44,6 +44,8 @@ const taskPageSize = 200;
 const taskListRefreshMs = 30_000;
 // An agent's state changes on its own, so rows that show one refresh faster.
 const taskListAgentRefreshMs = 10_000;
+// A watched pull request is checked every 30 s on the server.
+const prWatchRefreshMs = 10_000;
 const refinePollMs = 3000;
 const refineIdlePollMs = 30_000;
 
@@ -106,11 +108,11 @@ export function useLookups(prefix: string): Lookups {
 export function taskRefetchInterval(tasks: Schemas["Task"][] | undefined): number {
   // A watched pull request changes status on the server without any request
   // from here, so it speeds the poll up like a running agent does.
-  return tasks?.some(
-    (task) => task.agent_state != null || (task.pr_badges ?? []).some((pr) => pr.watching),
-  )
-    ? taskListAgentRefreshMs
-    : taskListRefreshMs;
+  if (tasks?.some((task) => task.agent_state != null)) return taskListAgentRefreshMs;
+  if (tasks?.some((task) => (task.pr_badges ?? []).some((pr) => pr.watching))) {
+    return prWatchRefreshMs;
+  }
+  return taskListRefreshMs;
 }
 
 export function useTasks(prefix: string, q: string, done: boolean) {
@@ -157,7 +159,7 @@ export function taskRefetchIntervalFor(task: Schemas["TaskDetail"] | undefined):
   // the detail follows it until it is done. A watched pull request changes
   // status there too.
   if (task?.refinements?.some((run) => run.state === "running")) return refinePollMs;
-  if (task?.pull_requests?.some((pr) => pr.watching)) return taskListAgentRefreshMs;
+  if (task?.pull_requests?.some((pr) => pr.watching)) return prWatchRefreshMs;
   return false;
 }
 
