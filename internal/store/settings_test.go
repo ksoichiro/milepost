@@ -3,8 +3,11 @@ package store
 import (
 	"encoding/json"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/ksoichiro/fuda/internal/model"
 )
 
 func TestRefineModelUnsetIsEmpty(t *testing.T) {
@@ -115,5 +118,67 @@ func TestPRWatchMinutes(t *testing.T) {
 		if err := s.SetPRWatchMinutes(ctx, "me", n); !errors.Is(err, ErrInvalid) {
 			t.Errorf("set %d: err = %v, want ErrInvalid", n, err)
 		}
+	}
+}
+
+func TestAutoStartSettingsRoundTrip(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+
+	got, err := s.AutoStartSettings(ctx)
+	if err != nil {
+		t.Fatalf("AutoStartSettings: %v", err)
+	}
+	if !reflect.DeepEqual(got, model.DefaultAutoStartSettings()) {
+		t.Fatalf("no row: got %+v, want defaults", got)
+	}
+
+	p := mustProject(t, s, "MOD")
+	in := model.DefaultAutoStartSettings()
+	in.Enabled = true
+	in.Windows = []model.AutoStartWindow{{Days: []string{"mon", "tue"}, Start: "01:00", End: "06:00"}}
+	in.MaxWorking = 3
+	in.ProjectIDs = []string{p.ID}
+	in.Model = "opus"
+	in.AppURL = "https://fuda.example.ts.net/"
+	if err := s.SetAutoStartSettings(ctx, "alice", in); err != nil {
+		t.Fatalf("SetAutoStartSettings: %v", err)
+	}
+	got, err = s.AutoStartSettings(ctx)
+	if err != nil {
+		t.Fatalf("AutoStartSettings: %v", err)
+	}
+	if !reflect.DeepEqual(got, in) {
+		t.Fatalf("read back %+v, want %+v", got, in)
+	}
+
+	// Invalid input is rejected and the stored value stays.
+	bad := in
+	bad.MaxWorking = 0
+	if err := s.SetAutoStartSettings(ctx, "alice", bad); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("invalid set err = %v, want ErrInvalid", err)
+	}
+	got, _ = s.AutoStartSettings(ctx)
+	if !reflect.DeepEqual(got, in) {
+		t.Fatalf("after invalid set: %+v, want %+v", got, in)
+	}
+
+	// A deleted project is dropped on read.
+	// No delete-project API exists, so remove the rows directly.
+	for _, q := range []string{
+		`DELETE FROM statuses WHERE project_id = ?`,
+		`DELETE FROM task_types WHERE project_id = ?`,
+		`DELETE FROM projects WHERE id = ?`,
+	} {
+		if _, err := s.DB().Exec(q, p.ID); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	got, err = s.AutoStartSettings(ctx)
+	if err != nil {
+		t.Fatalf("AutoStartSettings: %v", err)
+	}
+	if got.ProjectIDs == nil || len(got.ProjectIDs) != 0 {
+		t.Fatalf("ProjectIDs = %#v, want empty non-nil", got.ProjectIDs)
 	}
 }

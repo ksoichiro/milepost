@@ -50,7 +50,7 @@ const DefaultStopGrace = host.StopGrace + 5*time.Second
 
 // PermissionModes are the values Start accepts for StartInput.PermissionMode,
 // besides the empty string (claude's default).
-var PermissionModes = []string{"auto", "acceptEdits", "manual", "plan"}
+var PermissionModes = model.AgentPermissionModes
 
 // StartInput is what the owner chooses when starting a session. Empty Model,
 // Effort and PermissionMode mean claude's defaults.

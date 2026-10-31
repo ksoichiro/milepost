@@ -3,9 +3,11 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/ksoichiro/fuda/internal/model"
 )
@@ -13,6 +15,7 @@ import (
 const (
 	settingRefineModel   = "refine_model"
 	settingPRWatchMinute = "pr_watch_minutes"
+	settingAutoStart     = "agent_auto_start"
 )
 
 // RefineModel returns the server-wide refine model, or "" when none is set
@@ -90,6 +93,85 @@ func (s *Store) SetPRWatchMinutes(ctx context.Context, actor string, minutes int
 		_, err := tx.Exec(`INSERT INTO settings (key, value, updated_by, updated_at) VALUES (?, ?, ?, ?)
 			ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
 			settingPRWatchMinute, strconv.Itoa(minutes), actor, nowString())
+		return err
+	})
+}
+
+// AutoStartSettings returns the agent auto start setting, or the defaults
+// when none is saved. Project IDs that no longer exist are dropped so that
+// deleting a project needs no cleanup here.
+func (s *Store) AutoStartSettings(ctx context.Context) (model.AutoStartSettings, error) {
+	out := model.DefaultAutoStartSettings()
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		var value string
+		err := tx.QueryRow(`SELECT value FROM settings WHERE key = ?`, settingAutoStart).Scan(&value)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		// Unmarshal over the defaults so fields missing from older values
+		// keep their default.
+		if err := json.Unmarshal([]byte(value), &out); err != nil {
+			return fmt.Errorf("parse %s: %w", settingAutoStart, err)
+		}
+		if out.Windows == nil {
+			out.Windows = []model.AutoStartWindow{}
+		}
+		if len(out.ProjectIDs) == 0 {
+			out.ProjectIDs = []string{}
+			return nil
+		}
+		marks := strings.TrimSuffix(strings.Repeat("?,", len(out.ProjectIDs)), ",")
+		args := make([]any, len(out.ProjectIDs))
+		for i, id := range out.ProjectIDs {
+			args[i] = id
+		}
+		rows, err := tx.Query(`SELECT id FROM projects WHERE id IN (`+marks+`)`, args...)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = rows.Close() }()
+		live := map[string]bool{}
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				return err
+			}
+			live[id] = true
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		kept := []string{}
+		for _, id := range out.ProjectIDs {
+			if live[id] {
+				kept = append(kept, id)
+			}
+		}
+		out.ProjectIDs = kept
+		return nil
+	})
+	if err != nil {
+		return model.AutoStartSettings{}, fmt.Errorf("read agent auto start: %w", err)
+	}
+	return out, nil
+}
+
+// SetAutoStartSettings validates and stores the agent auto start setting.
+func (s *Store) SetAutoStartSettings(ctx context.Context, actor string, in model.AutoStartSettings) error {
+	if err := in.Validate(); err != nil {
+		return fmt.Errorf("%w: %s", ErrInvalid, err.Error())
+	}
+	raw, err := json.Marshal(in)
+	if err != nil {
+		return fmt.Errorf("encode agent auto start: %w", err)
+	}
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO settings (key, value, updated_by, updated_at) VALUES (?, ?, ?, ?)
+			ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
+			settingAutoStart, string(raw), actor, nowString())
 		return err
 	})
 }
