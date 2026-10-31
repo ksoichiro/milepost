@@ -37,7 +37,9 @@ function statusText(status: Schemas["AutoStartStatus"] | undefined): string {
     case "active":
       return `Active until ${until}, ${status.working} of ${status.max_working} working`;
     case "stopped":
-      return `Stopped until ${until}: ${status.reason}`;
+      return until === ""
+        ? `Stopped: ${status.reason}`
+        : `Stopped until ${until}: ${status.reason}`;
     case "waiting": {
       if (status.next === null) return "No window set";
       const next = new Date(status.next);
@@ -164,24 +166,33 @@ export function AutoStartSection() {
           <button
             type="button"
             className={styles.button}
-            onClick={() => change({ windows: [...windows, { days: [], start: "", end: "" }] })}
+            onClick={() =>
+              change({
+                windows: [
+                  ...windows,
+                  { days: DAYS.map(([key]) => key), start: "01:00", end: "06:00" },
+                ],
+              })
+            }
           >
             Add window
           </button>
         </div>
       </div>
       <div className={styles.field}>
-        <label htmlFor="pref-auto-max">Most agents working at once</label>
-        <input
-          id="pref-auto-max"
-          className={styles.input}
-          type="number"
-          min={1}
-          max={10}
-          step={1}
-          value={draft.max_working}
-          onChange={(changed) => change({ max_working: Number(changed.target.value) })}
-        />
+        <label>
+          At most{" "}
+          <input
+            className={styles.input}
+            type="number"
+            min={1}
+            max={10}
+            step={1}
+            value={draft.max_working}
+            onChange={(changed) => change({ max_working: Number(changed.target.value) })}
+          />{" "}
+          agents working at once
+        </label>
       </div>
       <fieldset className={styles.fieldset}>
         <legend>Projects</legend>

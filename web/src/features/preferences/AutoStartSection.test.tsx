@@ -87,10 +87,6 @@ test("saveSendsTheWholeObject", async () => {
     await screen.findByRole("checkbox", { name: "Start agents on Todo tasks automatically" }),
   );
   await user.click(screen.getByRole("button", { name: "Add window" }));
-  const row = screen.getByRole("group", { name: "Window 1" });
-  await user.click(within(row).getByRole("checkbox", { name: "Mon" }));
-  await user.type(within(row).getByLabelText("Start"), "01:00");
-  await user.type(within(row).getByLabelText("End"), "06:00");
   await user.click(await screen.findByRole("checkbox", { name: /MOD/ }));
   await user.click(screen.getByRole("button", { name: "Save auto start" }));
 
@@ -98,7 +94,9 @@ test("saveSendsTheWholeObject", async () => {
   expect(body.agent_auto_start).toEqual({
     ...autoStartFixture.agent_auto_start,
     enabled: true,
-    windows: [{ days: ["mon"], start: "01:00", end: "06:00" }],
+    windows: [
+      { days: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], start: "01:00", end: "06:00" },
+    ],
     project_ids: ["01PROJMOD"],
     app_url: appUrl("/"),
   });
@@ -144,4 +142,33 @@ test.each([
   renderWithProviders(<AutoStartSection />);
 
   expect(await screen.findByText(text)).toBeInTheDocument();
+});
+
+test("newWindowStartsWithEveryDayAndTheOvernightHours", async () => {
+  const user = userEvent.setup();
+  renderWithProviders(<AutoStartSection />);
+
+  await user.click(await screen.findByRole("button", { name: "Add window" }));
+
+  const row = screen.getByRole("group", { name: "Window 1" });
+  for (const day of ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]) {
+    expect(within(row).getByRole("checkbox", { name: day })).toBeChecked();
+  }
+  expect(within(row).getByLabelText("Start")).toHaveValue("01:00");
+  expect(within(row).getByLabelText("End")).toHaveValue("06:00");
+});
+
+test("maxWorkingReadsAsASentence", async () => {
+  renderWithProviders(<AutoStartSection />);
+
+  expect(
+    await screen.findByRole("spinbutton", { name: /^At most .*agents working at once$/ }),
+  ).toHaveValue(1);
+});
+
+test("stoppedWithoutAnEndOmitsUntil", async () => {
+  stored({}, { state: "stopped", until: null, reason: "usage limit reached" });
+  renderWithProviders(<AutoStartSection />);
+
+  expect(await screen.findByText("Stopped: usage limit reached")).toBeInTheDocument();
 });
