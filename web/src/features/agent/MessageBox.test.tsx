@@ -59,3 +59,12 @@ test("continueWhenFinished", () => {
   expect(screen.getByRole("button", { name: "Continue" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Send" })).not.toBeInTheDocument();
 });
+
+test("hiddenWithReasonWhenUnavailable", () => {
+  renderWithProviders(
+    <MessageBox sessionId="s1" finished={false} unavailable="claude not found" />,
+  );
+  expect(screen.queryByRole("textbox", { name: "Message to the agent" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Send" })).not.toBeInTheDocument();
+  expect(screen.getByText("claude not found")).toBeInTheDocument();
+});

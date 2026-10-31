@@ -112,3 +112,16 @@ test("finishFailureListsMergedPullRequests", async () => {
   expect(alert).toHaveTextContent("merge #2 failed");
   expect(alert).toHaveTextContent("https://github.com/o/r/pull/1");
 });
+
+test("finishStillOffersActionsWhenAPRCouldNotBeChecked", async () => {
+  const user = userEvent.setup();
+  candidates([
+    pr(1, { title: "", state: "", mergeable: false, reason: "Could not check: gh: HTTP 502" }),
+  ]);
+  const bodies = finishWith({ merged: [], kept_worktrees: null });
+  renderDialog();
+  expect(await screen.findByText("Could not check: gh: HTTP 502")).toBeInTheDocument();
+  expect(screen.getByRole("checkbox", { name: /#1/ })).toBeDisabled();
+  await user.click(screen.getByRole("button", { name: "Finish without merging" }));
+  await waitFor(() => expect(bodies).toEqual([{ merge: [] }]));
+});

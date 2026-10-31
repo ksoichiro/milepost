@@ -1,0 +1,23 @@
+import { expect, test } from "vitest";
+import { cachedApiRequest } from "./apiCacheRoute";
+
+function matches(path: string, method = "GET"): boolean {
+  const url = new URL(path, self.location.href);
+  return cachedApiRequest({ url, request: new Request(url, { method }) });
+}
+
+test("apiReadsAreCached", () => {
+  expect(matches("api/v1/projects")).toBe(true);
+  expect(matches("api/v1/agent-sessions/s1")).toBe(true);
+  expect(matches("api/v1/agent-sessions/s1/events?after=3")).toBe(true);
+});
+
+test("writesAndOtherPathsAreNotCached", () => {
+  expect(matches("api/v1/projects", "POST")).toBe(false);
+  expect(matches("index.html")).toBe(false);
+});
+
+test("theAgentEventStreamIsNotCached", () => {
+  expect(matches("api/v1/agent-sessions/s1/stream?after=12")).toBe(false);
+  expect(matches("api/v1/agent-sessions/01JABCDEF/stream")).toBe(false);
+});

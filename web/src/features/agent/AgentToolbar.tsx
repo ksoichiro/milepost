@@ -6,6 +6,7 @@ import { copyText } from "../../lib/clipboard";
 import { useOnline } from "../../lib/online";
 import { ChangesPopover } from "./ChangesPopover";
 import { FinishDialog } from "./FinishDialog";
+import { stateLabel } from "./stateLabel";
 import styles from "./AgentToolbar.module.css";
 
 type Props = {
@@ -15,6 +16,9 @@ type Props = {
   sessions: AgentSession[];
   // The shown session, as fresh as the stream has it.
   session: AgentSession;
+  // The pending request is an AskUserQuestion, so requires_action reads
+  // "Question" rather than "Approval needed".
+  question?: boolean;
   onSelect(id: string): void;
 };
 
@@ -27,7 +31,7 @@ function startedAt(session: AgentSession): string {
   });
 }
 
-export function AgentToolbar({ taskId, sessions, session, onSelect }: Props) {
+export function AgentToolbar({ taskId, sessions, session, question = false, onSelect }: Props) {
   const online = useOnline();
   const status = useAgentStatus();
   const interrupt = useInterruptAgent(session.id);
@@ -41,6 +45,8 @@ export function AgentToolbar({ taskId, sessions, session, onSelect }: Props) {
   // Actions that run commands are hidden offline and while the server
   // reports agent sessions unavailable.
   const canRun = online && status.data?.available !== false;
+  // Finishing runs gh and git, not claude: it needs only the token.
+  const canMerge = online && status.data?.finish_available !== false;
   const working = session.state === "running" || session.state === "requires_action";
   const canFinish = sessions.some((candidate) => candidate.state !== "finished");
   const newestFirst = [...sessions].sort((a, b) => b.created_at.localeCompare(a.created_at));
@@ -61,7 +67,7 @@ export function AgentToolbar({ taskId, sessions, session, onSelect }: Props) {
           ))}
         </select>
       )}
-      <span className={styles.state}>{session.state.replace(/_/g, " ")}</span>
+      <span className={styles.state}>{stateLabel(session.state, question)}</span>
       {previewUrl !== null && previewUrl !== undefined && (
         <a className={styles.button} href={previewUrl} target="_blank" rel="noopener">
           Preview
@@ -88,7 +94,7 @@ export function AgentToolbar({ taskId, sessions, session, onSelect }: Props) {
           Interrupt
         </button>
       )}
-      {canFinish && canRun && (
+      {canFinish && canMerge && (
         <button
           type="button"
           className={`${styles.button} ${styles.primary}`}

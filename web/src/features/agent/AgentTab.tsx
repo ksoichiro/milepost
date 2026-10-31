@@ -1,12 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { queryKeys, useTask } from "../../api/queries";
+import { queryKeys, useAgentStatus, useTask } from "../../api/queries";
 import type { AgentEvent, AgentSession } from "../../api/types";
 import styles from "./AgentTab.module.css";
 import { AgentToolbar } from "./AgentToolbar";
 import { Timeline } from "./ConversationTimeline";
 import { MessageBox } from "./MessageBox";
-import { buildTimeline } from "./timeline";
+import { buildTimeline, type TimelineItem } from "./timeline";
 import { useAgentStream } from "./useAgentStream";
 
 // A turn ends with a result event. The files changed and the preview URL may
@@ -26,6 +26,16 @@ function useRefetchOnTurnEnd(sessionId: string, events: AgentEvent[]) {
   }, [qc, sessionId, lastResult]);
 }
 
+// Whether a pending card is an AskUserQuestion; cards of subagents sit under
+// their tool call.
+function questionPending(items: TimelineItem[]): boolean {
+  return items.some(
+    (item) =>
+      (item.kind === "card" && item.pending && item.toolName === "AskUserQuestion") ||
+      (item.kind === "tool" && questionPending(item.children)),
+  );
+}
+
 function Conversation({
   taskId,
   initial,
@@ -43,11 +53,23 @@ function Conversation({
   const worktree = live.worktree_path;
   const items = useMemo(() => buildTimeline(events, state, worktree), [events, state, worktree]);
   useRefetchOnTurnEnd(initial.id, events);
+  const status = useAgentStatus().data;
+  const unavailable = status?.available === false ? status.reason : undefined;
   return (
     <>
-      <AgentToolbar taskId={taskId} sessions={sessions} session={live} onSelect={onSelect} />
+      <AgentToolbar
+        taskId={taskId}
+        sessions={sessions}
+        session={live}
+        question={questionPending(items)}
+        onSelect={onSelect}
+      />
       <Timeline items={items} sessionState={state} sessionId={initial.id} />
-      <MessageBox sessionId={initial.id} finished={state === "finished"} />
+      <MessageBox
+        sessionId={initial.id}
+        finished={state === "finished"}
+        unavailable={unavailable}
+      />
     </>
   );
 }

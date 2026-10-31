@@ -73,3 +73,37 @@ test("refetchesChangesOnTurnEnd", async () => {
   view.rerender(<AgentTab taskId="T-1" />);
   await waitFor(() => expect(changesCalls).toBe(2));
 });
+
+test("labelsAPendingQuestion", async () => {
+  state.value = "requires_action";
+  state.events = [
+    {
+      seq: 1,
+      source: "claude",
+      type: "control_request/can_use_tool",
+      payload: {
+        type: "control_request",
+        request_id: "r1",
+        request: {
+          subtype: "can_use_tool",
+          tool_name: "AskUserQuestion",
+          input: { questions: [] },
+        },
+      },
+    } as AgentEvent,
+  ];
+  renderWithProviders(<AgentTab taskId="T-1" />);
+  expect(await screen.findByText("Question", { selector: "span" })).toBeInTheDocument();
+});
+
+test("messageBoxHiddenWhenUnavailable", async () => {
+  state.value = "idle";
+  server.use(
+    http.get("*/api/v1/agent-sessions/status", () =>
+      HttpResponse.json({ available: false, reason: "claude not found", finish_available: true }),
+    ),
+  );
+  renderWithProviders(<AgentTab taskId="T-1" />);
+  expect(await screen.findByText("claude not found")).toBeInTheDocument();
+  expect(screen.queryByRole("textbox", { name: "Message to the agent" })).not.toBeInTheDocument();
+});

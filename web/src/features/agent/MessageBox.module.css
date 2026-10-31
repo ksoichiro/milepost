@@ -49,3 +49,10 @@
   opacity: 0.5;
   cursor: default;
 }
+
+.unavailable {
+  align-self: stretch;
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: 12px;
+}

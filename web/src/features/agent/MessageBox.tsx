@@ -3,7 +3,15 @@ import { useSendAgentMessage } from "../../api/mutations";
 import { isOnline, useOnline } from "../../lib/online";
 import styles from "./MessageBox.module.css";
 
-export function MessageBox({ sessionId, finished }: { sessionId: string; finished: boolean }) {
+type Props = {
+  sessionId: string;
+  finished: boolean;
+  // Why agent sessions are unavailable on the server; the box is replaced by
+  // it, since a message may need to start claude (spec 4.8).
+  unavailable?: string;
+};
+
+export function MessageBox({ sessionId, finished, unavailable }: Props) {
   const [text, setText] = useState("");
   const send = useSendAgentMessage(sessionId);
   const online = useOnline();
@@ -41,6 +49,16 @@ export function MessageBox({ sessionId, finished }: { sessionId: string; finishe
       event.stopPropagation();
       event.currentTarget.blur();
     }
+  }
+
+  if (unavailable !== undefined) {
+    return (
+      <div className={styles.box}>
+        <p className={styles.unavailable} role="note">
+          {unavailable}
+        </p>
+      </div>
+    );
   }
 
   return (

@@ -2,6 +2,7 @@ import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
+import { cachedApiRequest } from "./src/sw/apiCacheRoute";
 import { apiFallbackPlugin } from "./src/sw/apiFallback";
 
 export default defineConfig({
@@ -62,12 +63,10 @@ export default defineConfig({
         // data, and React Query never sees an SWR background update.
         runtimeCaching: [
           {
-            // The worker's own URL carries the base, so the API prefix is
-            // derived from it. Serialized into the worker as source, so it
-            // must not refer to anything outside itself.
-            urlPattern: ({ url, request }) =>
-              url.pathname.startsWith(new URL("api/v1/", self.location.href).pathname) &&
-              request.method === "GET",
+            // API reads, but not the agent event stream (Server-Sent Events):
+            // a response that never ends cannot be cached. See
+            // src/sw/apiCacheRoute.ts.
+            urlPattern: cachedApiRequest,
             handler: "NetworkFirst",
             options: {
               cacheName: "fuda-api",

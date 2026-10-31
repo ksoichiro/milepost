@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { expect, test, vi } from "vitest";
@@ -22,10 +22,16 @@ function session(over: Partial<Schemas["AgentSession"]> = {}): Schemas["AgentSes
   } as Schemas["AgentSession"];
 }
 
-function serve(opts: { preview?: string | null; changes?: Schemas["Change"][] } = {}) {
+function serve(
+  opts: {
+    preview?: string | null;
+    changes?: Schemas["Change"][];
+    status?: Partial<Schemas["AgentStatus"]>;
+  } = {},
+) {
   server.use(
     http.get("*/api/v1/agent-sessions/status", () =>
-      HttpResponse.json({ available: true, reason: "" }),
+      HttpResponse.json({ available: true, reason: "", finish_available: true, ...opts.status }),
     ),
     http.get("*/api/v1/agent-sessions/s1", () =>
       HttpResponse.json(session({ preview_url: opts.preview ?? null })),
@@ -36,9 +42,15 @@ function serve(opts: { preview?: string | null; changes?: Schemas["Change"][] } 
   );
 }
 
-function renderToolbar(s = session(), sessions = [s]) {
+function renderToolbar(s = session(), sessions = [s], question = false) {
   renderWithProviders(
-    <AgentToolbar taskId="MOD-1" sessions={sessions} session={s} onSelect={vi.fn()} />,
+    <AgentToolbar
+      taskId="MOD-1"
+      sessions={sessions}
+      session={s}
+      question={question}
+      onSelect={vi.fn()}
+    />,
   );
 }
 
@@ -86,7 +98,7 @@ test("changesCountAndList", async () => {
 test("changesHiddenWhenFinished", async () => {
   serve();
   renderToolbar(session({ state: "finished" }));
-  await screen.findByText("finished");
+  await screen.findByText("Finished");
   expect(screen.queryByRole("button", { name: /Changes/ })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Copy path" })).not.toBeInTheDocument();
 });
@@ -97,7 +109,7 @@ test("mergeAndFinishNeedsASessionThatIsNotFinished", async () => {
   renderWithProviders(
     <AgentToolbar taskId="MOD-1" sessions={[done]} session={done} onSelect={vi.fn()} />,
   );
-  await screen.findByText("finished");
+  await screen.findByText("Finished");
   expect(screen.queryByRole("button", { name: "Merge and finish" })).not.toBeInTheDocument();
 });
 
@@ -120,4 +132,46 @@ test("interruptOnlyWhileWorking", async () => {
   serve();
   renderToolbar(session({ state: "running" }));
   expect(await screen.findByRole("button", { name: "Interrupt" })).toBeInTheDocument();
+});
+
+test.each([
+  ["starting", false, "Starting"],
+  ["running", false, "Working"],
+  ["requires_action", false, "Approval needed"],
+  ["requires_action", true, "Question"],
+  ["idle", false, "Your turn"],
+  ["stopped", false, "Stopped"],
+  ["failed", false, "Failed"],
+  ["finished", false, "Finished"],
+] as const)("stateLabel %s question=%s is %s", async (state, question, label) => {
+  serve();
+  renderToolbar(session({ state }), undefined, question);
+  expect(await screen.findByText(label)).toBeInTheDocument();
+});
+
+test("mergeAndFinishWithoutClaude", async () => {
+  // claude missing makes sessions unavailable, but finishing does not run it.
+  serve({ status: { available: false, reason: "claude not found", finish_available: true } });
+  renderToolbar();
+  // Changes runs git through the session endpoints, so it goes once the
+  // status is in; Merge and finish stays.
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: /Changes/ })).not.toBeInTheDocument(),
+  );
+  expect(screen.getByRole("button", { name: "Merge and finish" })).toBeInTheDocument();
+});
+
+test("mergeAndFinishHiddenWithoutToken", async () => {
+  serve({
+    status: {
+      available: false,
+      reason: "Agent sessions require a server token",
+      finish_available: false,
+    },
+  });
+  renderToolbar();
+  await screen.findByText("Your turn");
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: "Merge and finish" })).not.toBeInTheDocument(),
+  );
 });
