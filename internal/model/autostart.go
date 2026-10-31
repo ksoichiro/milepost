@@ -110,3 +110,32 @@ func validClock(s string) bool {
 	_, err := time.Parse("15:04", s)
 	return err == nil
 }
+
+// AutoStartCandidate is a task the scheduler may start an agent session on.
+type AutoStartCandidate struct {
+	DisplayID DisplayID
+	Title     string
+	Prefix    string
+	RepoPath  string
+}
+
+// Auto start states for the status line.
+const (
+	AutoStartOff         = "off"
+	AutoStartActive      = "active"
+	AutoStartStopped     = "stopped"
+	AutoStartWaiting     = "waiting"
+	AutoStartUnavailable = "unavailable"
+)
+
+// AutoStartStatus is the scheduler's state shown under the setting. waiting
+// is outside any period, stopped is a period stopped by the usage limit or
+// the backstop of failed starts.
+type AutoStartStatus struct {
+	State      string     `json:"state" enum:"off,active,stopped,waiting,unavailable"`
+	Until      *time.Time `json:"until"`
+	Next       *time.Time `json:"next"`
+	Working    int        `json:"working"`
+	MaxWorking int        `json:"max_working"`
+	Reason     string     `json:"reason"`
+}

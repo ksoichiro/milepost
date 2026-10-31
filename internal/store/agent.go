@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/oklog/ulid/v2"
 
@@ -555,4 +556,73 @@ func (s *Store) RecordAgentFinish(ctx context.Context, actor string, id model.Di
 		return nil, err
 	}
 	return s.GetTask(ctx, id)
+}
+
+// WorkingAgentSessions counts the sessions in starting or running, the ones
+// the auto start limit counts (a session waiting for the owner frees its
+// slot).
+func (s *Store) WorkingAgentSessions(ctx context.Context) (int, error) {
+	var n int
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRow(`SELECT COUNT(*) FROM agent_sessions WHERE state IN ('starting', 'running')`).Scan(&n)
+	})
+	return n, err
+}
+
+// AutoStartCandidates returns the todo tasks of the given projects that the
+// scheduler may start, in the order of the Priority view. Projects without a
+// repo_path, tasks with a live session and tasks with a scheduled session
+// created at or after triedSince (tried in this period, also before a
+// restart) are left out.
+func (s *Store) AutoStartCandidates(ctx context.Context, projectIDs []string, triedSince time.Time) ([]model.AutoStartCandidate, error) {
+	out := []model.AutoStartCandidate{}
+	if len(projectIDs) == 0 {
+		return out, nil
+	}
+	marks := strings.TrimSuffix(strings.Repeat("?,", len(projectIDs)), ",")
+	args := make([]any, 0, len(projectIDs)+1)
+	for _, id := range projectIDs {
+		args = append(args, id)
+	}
+	args = append(args, model.AgentTriggerSchedule, formatTime(triedSince))
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.Query(`SELECT p.prefix, t.number, t.title, p.repo_path
+			FROM tasks t
+			JOIN projects p ON p.id = t.project_id
+			JOIN statuses st ON st.id = t.status_id
+			WHERE t.project_id IN (`+marks+`)
+			  AND p.repo_path IS NOT NULL
+			  AND st.category = 'todo'
+			  AND NOT EXISTS (SELECT 1 FROM agent_sessions a WHERE a.task_id = t.id AND a.state IN `+liveStates+`)
+			  AND NOT EXISTS (SELECT 1 FROM agent_sessions a WHERE a.task_id = t.id
+			    AND a.start_trigger = ? AND a.created_at >= ?)
+			ORDER BY CASE WHEN t.priority = '' THEN 1 ELSE 0 END, t.priority, t.rank, p.prefix, t.number`, args...)
+		if err != nil {
+			return fmt.Errorf("auto start candidates: %w", err)
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var c model.AutoStartCandidate
+			if err := rows.Scan(&c.Prefix, &c.DisplayID.Number, &c.Title, &c.RepoPath); err != nil {
+				return err
+			}
+			c.DisplayID.Prefix = c.Prefix
+			out = append(out, c)
+		}
+		return rows.Err()
+	})
+	return out, err
+}
+
+// AgentRateLimitRejectedSince reports whether any session stored a rejected
+// rate_limit_event at or after since.
+func (s *Store) AgentRateLimitRejectedSince(ctx context.Context, since time.Time) (bool, error) {
+	var found bool
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM agent_events
+			WHERE type = 'rate_limit_event'
+			  AND json_extract(payload, '$.rate_limit_info.status') = 'rejected'
+			  AND created_at >= ?)`, formatTime(since)).Scan(&found)
+	})
+	return found, err
 }

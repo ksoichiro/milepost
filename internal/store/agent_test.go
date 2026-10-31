@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/ksoichiro/fuda/internal/model"
 )
@@ -539,4 +540,142 @@ func TestAgentAttention(t *testing.T) {
 	if len(got) != 4 || fmt.Sprint(rows) != fmt.Sprint(want) {
 		t.Errorf("attention = %+v, want working MOD-1 and %+v", got, want)
 	}
+}
+
+func mustRepoProject(t *testing.T, s *Store, prefix string) *model.Project {
+	t.Helper()
+	p, err := s.CreateProject(t.Context(), "tester", model.CreateProjectInput{
+		Prefix: prefix, Name: prefix + " project", RepoPath: ptr(t.TempDir())})
+	if err != nil {
+		t.Fatalf("CreateProject(%s): %v", prefix, err)
+	}
+	return p
+}
+
+func candidateIDs(t *testing.T, s *Store, projectIDs []string, triedSince time.Time) []string {
+	t.Helper()
+	got, err := s.AutoStartCandidates(t.Context(), projectIDs, triedSince)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := []string{}
+	for _, c := range got {
+		ids = append(ids, c.DisplayID.String())
+	}
+	return ids
+}
+
+func TestAutoStartCandidates(t *testing.T) {
+	s := newTestStore(t)
+	a := mustRepoProject(t, s, "AAA")
+	b := mustRepoProject(t, s, "BBB")
+	norepo := mustProject(t, s, "NOR")
+	mustRepoProject(t, s, "OTH")
+	todo := func(prefix, title, prio string) {
+		t.Helper()
+		in := model.CreateTaskInput{Title: title, Status: ptr("Todo")}
+		if prio != "" {
+			in.Priority = ptr(prio)
+		}
+		mustTask(t, s, prefix, in)
+	}
+	todo("AAA", "none", "")                                                             // AAA-1
+	todo("AAA", "p2 first", "P2")                                                       // AAA-2
+	todo("AAA", "p2 second", "P2")                                                      // AAA-3
+	todo("BBB", "p1", "P1")                                                             // BBB-1
+	mustTask(t, s, "AAA", model.CreateTaskInput{Title: "backlog", Priority: ptr("P0")}) // AAA-4
+	for _, st := range []string{"Waiting", "In Progress"} {
+		mustTask(t, s, "AAA", model.CreateTaskInput{Title: st, Status: ptr(st), Priority: ptr("P0")}) // AAA-5, AAA-6
+	}
+	todo("NOR", "no repo", "P0") // NOR-1
+	todo("OTH", "other", "P0")   // OTH-1
+	todo("BBB", "idle", "P0")    // BBB-2
+	setState(t, s, newSession(t, s, "BBB-2").ID, model.AgentIdle)
+	todo("BBB", "failed manual", "P3") // BBB-3
+	setState(t, s, newSession(t, s, "BBB-3").ID, model.AgentFailed)
+	todo("BBB", "failed schedule", "P3") // BBB-4
+	sched, err := s.CreateAgentSession(t.Context(), "fuda-auto-start", mustDisplayID(t, "BBB-4"), model.NewAgentSession{
+		ClaudeSessionID: "22222222-2222-2222-2222-222222222222", Trigger: model.AgentTriggerSchedule})
+	if err != nil {
+		t.Fatal(err)
+	}
+	setState(t, s, sched.ID, model.AgentFailed)
+	// Reverse the P2 ranks so rank, not number, decides inside a priority.
+	if _, err := s.MoveTask(t.Context(), "tester", mustDisplayID(t, "AAA-3"), model.MoveInput{Before: ptr("AAA-2")}); err != nil {
+		t.Fatal(err)
+	}
+
+	ids := []string{a.ID, b.ID, norepo.ID}
+	got := candidateIDs(t, s, ids, time.Now().Add(-time.Hour))
+	want := []string{"BBB-1", "AAA-3", "AAA-2", "BBB-3", "AAA-1"}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("candidates since an hour ago = %v, want %v", got, want)
+	}
+	got = candidateIDs(t, s, ids, time.Now().Add(time.Hour))
+	want = []string{"BBB-1", "AAA-3", "AAA-2", "BBB-3", "BBB-4", "AAA-1"}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("candidates since an hour ahead = %v, want %v", got, want)
+	}
+
+	all, err := s.AutoStartCandidates(t.Context(), []string{a.ID}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(all) == 0 || all[0].Title != "p2 second" || all[0].Prefix != "AAA" || all[0].RepoPath != *a.RepoPath {
+		t.Errorf("first candidate = %+v", all)
+	}
+	if got := candidateIDs(t, s, nil, time.Now()); len(got) != 0 {
+		t.Errorf("no projects: %v", got)
+	}
+}
+
+func TestWorkingAgentSessions(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	states := []model.AgentState{model.AgentStarting, model.AgentRunning, model.AgentRequiresAction,
+		model.AgentIdle, model.AgentStopped, model.AgentFailed}
+	for i, st := range states {
+		mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+		a := newSession(t, s, fmt.Sprintf("MOD-%d", i+1))
+		if st != model.AgentStarting {
+			setState(t, s, a.ID, st)
+		}
+	}
+	n, err := s.WorkingAgentSessions(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 2 {
+		t.Errorf("working = %d, want 2 (starting and running)", n)
+	}
+}
+
+func TestAgentRateLimitRejectedSince(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a := newSession(t, s, "MOD-1")
+	at := time.Date(2026, 11, 2, 2, 0, 0, 0, time.UTC)
+	ev := func(seq int64, status string) model.AgentEvent {
+		e := claudeEvent(seq, "rate_limit_event",
+			fmt.Sprintf(`{"type":"rate_limit_event","rate_limit_info":{"status":%q}}`, status))
+		e.CreatedAt = at
+		return e
+	}
+	mustAppend(t, s, a.ID, ev(1, "allowed"))
+	check := func(since time.Time, want bool) {
+		t.Helper()
+		got, err := s.AgentRateLimitRejectedSince(t.Context(), since)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("rejected since %v = %v, want %v", since, got, want)
+		}
+	}
+	check(at.Add(-time.Hour), false)
+	mustAppend(t, s, a.ID, ev(2, "rejected"))
+	check(at.Add(-time.Hour), true)
+	check(at, true)
+	check(at.Add(time.Minute), false)
 }
