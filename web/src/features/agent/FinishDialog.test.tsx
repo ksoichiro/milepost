@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { expect, test, vi } from "vitest";
@@ -52,7 +52,7 @@ test("finishPreselectsSinglePR", async () => {
   const box = await screen.findByRole("checkbox", { name: /#1/ });
   expect(box).toBeChecked();
   await user.click(screen.getByRole("button", { name: "Merge and finish" }));
-  await waitFor(() => expect(bodies).toEqual([{ merge: ["https://github.com/o/r/pull/1"] }]));
+  await waitFor(() => expect(bodies).toEqual([{ merge: ["https://github.com/o/r/pull/1"], status: "Done" }]));
 });
 
 test("finishSelectsAllMergeableAndDisablesFailingChecks", async () => {
@@ -74,7 +74,7 @@ test("finishWithoutMergingWhenNone", async () => {
   expect(await screen.findByText(/No open pull request/)).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Merge and finish" })).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Finish without merging" }));
-  await waitFor(() => expect(bodies).toEqual([{ merge: [] }]));
+  await waitFor(() => expect(bodies).toEqual([{ merge: [], status: "Done" }]));
 });
 
 test("finishShowsKeptWorktree", async () => {
@@ -123,5 +123,32 @@ test("finishStillOffersActionsWhenAPRCouldNotBeChecked", async () => {
   expect(await screen.findByText("Could not check: gh: HTTP 502")).toBeInTheDocument();
   expect(screen.getByRole("checkbox", { name: /#1/ })).toBeDisabled();
   await user.click(screen.getByRole("button", { name: "Finish without merging" }));
-  await waitFor(() => expect(bodies).toEqual([{ merge: [] }]));
+  await waitFor(() => expect(bodies).toEqual([{ merge: [], status: "Done" }]));
+});
+
+test("finishMoveToSelectDefaultsToFirstDoneStatus", async () => {
+  candidates([]);
+  finishWith({ merged: [], kept_worktrees: null });
+  renderDialog();
+  const select = await screen.findByRole("combobox", { name: "Move task to" });
+  await waitFor(() => expect(select).toHaveValue("Done"));
+  expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual([
+    "Backlog",
+    "Todo",
+    "In Progress",
+    "Done",
+    "Canceled",
+  ]);
+});
+
+test("finishSendsTheChosenStatus", async () => {
+  const user = userEvent.setup();
+  candidates([]);
+  const bodies = finishWith({ merged: [], kept_worktrees: null });
+  renderDialog();
+  const select = await screen.findByRole("combobox", { name: "Move task to" });
+  await waitFor(() => expect(select).toHaveValue("Done"));
+  await user.selectOptions(select, "In Progress");
+  await user.click(screen.getByRole("button", { name: "Finish without merging" }));
+  await waitFor(() => expect(bodies).toEqual([{ merge: [], status: "In Progress" }]));
 });

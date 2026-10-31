@@ -266,7 +266,7 @@ func TestRecordAgentFinish(t *testing.T) {
 	setState(t, s, done.ID, model.AgentFinished)
 	cur := newSession(t, s, "MOD-1")
 	setState(t, s, cur.ID, model.AgentIdle)
-	d, err := s.RecordAgentFinish(t.Context(), "owner", id, "Merged https://example.com/pull/1")
+	d, err := s.RecordAgentFinish(t.Context(), "owner", id, "Merged https://example.com/pull/1", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -291,9 +291,35 @@ func TestRecordAgentFinish(t *testing.T) {
 		t.Errorf("finished events = %d", n)
 	}
 	// Finishing a done task again keeps its status.
-	d, err = s.RecordAgentFinish(t.Context(), "owner", id, "again")
+	d, err = s.RecordAgentFinish(t.Context(), "owner", id, "again", "")
 	if err != nil || d.StatusCategory != model.CategoryDone {
 		t.Fatalf("second finish: %v, %+v", err, d)
+	}
+}
+
+func TestRecordAgentFinishStatusChoice(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	for i := 0; i < 3; i++ {
+		mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x", Status: ptr("In Progress")})
+	}
+	// A chosen status wins over the first done one.
+	d, err := s.RecordAgentFinish(t.Context(), "owner", mustDisplayID(t, "MOD-1"), "c", "Canceled")
+	if err != nil || d.StatusName != "Canceled" {
+		t.Fatalf("explicit status = %+v, %v", d, err)
+	}
+	// Choosing the current status leaves the task as is.
+	d, err = s.RecordAgentFinish(t.Context(), "owner", mustDisplayID(t, "MOD-2"), "c", "In Progress")
+	if err != nil || d.StatusName != "In Progress" {
+		t.Fatalf("current status = %+v, %v", d, err)
+	}
+	// An unknown name changes nothing.
+	_, err = s.RecordAgentFinish(t.Context(), "owner", mustDisplayID(t, "MOD-3"), "c", "Nope")
+	if !errors.Is(err, ErrInvalid) {
+		t.Fatalf("unknown status = %v, want ErrInvalid", err)
+	}
+	if d, _ := s.GetTask(t.Context(), mustDisplayID(t, "MOD-3")); d.StatusName != "In Progress" || len(d.Comments) != 0 {
+		t.Errorf("task changed: %s, %d comments", d.StatusName, len(d.Comments))
 	}
 }
 

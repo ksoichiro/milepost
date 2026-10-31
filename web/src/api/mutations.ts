@@ -297,11 +297,11 @@ export function useInterruptAgent(sessionId: string) {
 
 export function useFinishTask(taskId: string) {
   return useReportedMutation(
-    async (merge: string[]) =>
+    async (input: { merge: string[]; status?: string }) =>
       expectData(
         await api.POST("/api/v1/tasks/{id}/finish", {
           params: { path: { id: taskId } },
-          body: { merge },
+          body: input,
         }),
       ),
     (qc) => {

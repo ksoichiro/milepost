@@ -342,6 +342,14 @@ func TestFinishEndpoints(t *testing.T) {
 		t.Error("a rejected finish finished the session")
 	}
 
+	status, _ = e.do(t, http.MethodPost, "/api/v1/tasks/MOD-1/finish", agentToken, map[string]any{"merge": []string{}, "status": "Nope"})
+	if status != http.StatusUnprocessableEntity {
+		t.Errorf("finish with an unknown status = %d", status)
+	}
+	if got, _ := e.st.GetAgentSession(t.Context(), a.ID); got.State == model.AgentFinished {
+		t.Error("a rejected status finished the session")
+	}
+
 	status, out = e.do(t, http.MethodPost, "/api/v1/tasks/MOD-1/finish", agentToken, map[string]any{"merge": []string{}})
 	if status != http.StatusOK {
 		t.Fatalf("finish = %d %v", status, out)

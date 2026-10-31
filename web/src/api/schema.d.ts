@@ -1256,6 +1256,8 @@ export interface components {
             readonly $schema?: string;
             /** @description URLs of the pull requests to merge; each must be one of the finish candidates. Empty finishes without merging */
             merge: string[];
+            /** @description Name of a status of the task's project to move the task to. Defaults to the project's first done status. The task's current status leaves it as is */
+            status?: string;
         };
         FinishResult: {
             /**

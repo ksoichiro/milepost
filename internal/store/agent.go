@@ -425,28 +425,39 @@ func (s *Store) PendingAnswerExists(ctx context.Context, sessionID, requestID st
 	return n > 0, err
 }
 
-// RecordAgentFinish moves the task to the project's first done status (a task
-// already in a done status stays), adds the comment and marks every session
-// that is not finished as finished, in one transaction. A project without a
-// done status keeps the task where it is.
-func (s *Store) RecordAgentFinish(ctx context.Context, actor string, id model.DisplayID, comment string) (*model.TaskDetail, error) {
+// RecordAgentFinish moves the task to the status called status, adds the
+// comment and marks every session that is not finished as finished, in one
+// transaction. An empty status means the project's first done status, which a
+// task already in a done status keeps, and a project without one keeps the
+// task where it is. Choosing the task's current status leaves it as is. An
+// unknown name is ErrInvalid and changes nothing.
+func (s *Store) RecordAgentFinish(ctx context.Context, actor string, id model.DisplayID, comment, status string) (*model.TaskDetail, error) {
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
 		t, err := taskByDisplayID(tx, id)
 		if err != nil {
 			return err
 		}
-		if t.StatusCategory != model.CategoryDone {
-			var name string
+		target := status
+		if target == "" && t.StatusCategory != model.CategoryDone {
 			err := tx.QueryRow(
 				`SELECT name FROM statuses WHERE project_id = ? AND category = ? ORDER BY rank LIMIT 1`,
-				t.ProjectID, string(model.CategoryDone)).Scan(&name)
-			switch {
-			case err == nil:
-				if _, err := updateTaskTx(tx, actor, id, model.UpdateTaskInput{Status: &name}, "", false, moveTarget{}); err != nil {
-					return err
-				}
-			case !errors.Is(err, sql.ErrNoRows):
+				t.ProjectID, string(model.CategoryDone)).Scan(&target)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return fmt.Errorf("find done status: %w", err)
+			}
+		} else if target != "" {
+			var n int
+			if err := tx.QueryRow(`SELECT COUNT(*) FROM statuses WHERE project_id = ? AND name = ?`,
+				t.ProjectID, target).Scan(&n); err != nil {
+				return fmt.Errorf("find status: %w", err)
+			}
+			if n == 0 {
+				return fmt.Errorf("%w: unknown status %q", ErrInvalid, target)
+			}
+		}
+		if target != "" && target != t.StatusName {
+			if _, err := updateTaskTx(tx, actor, id, model.UpdateTaskInput{Status: &target}, "", false, moveTarget{}); err != nil {
+				return err
 			}
 		}
 		if _, err := insertComment(tx, t, actor, comment); err != nil {

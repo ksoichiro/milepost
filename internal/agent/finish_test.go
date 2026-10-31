@@ -154,7 +154,7 @@ func TestFinishMergesThenCleansUp(t *testing.T) {
 	e.gh.set(1, open(1, true))
 	e.gh.set(2, open(2, true))
 
-	res, err := e.m.Finish(t.Context(), "tester", e.id, []string{prURLOf(1), prURLOf(2)})
+	res, err := e.m.Finish(t.Context(), "tester", e.id, []string{prURLOf(1), prURLOf(2)}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +191,7 @@ func TestFinishMergeFailureChangesNothing(t *testing.T) {
 	e.gh.mergeErr[prURLOf(1)] = errors.New("boom")
 	before, _ := e.st.GetTask(t.Context(), e.id)
 
-	_, err := e.m.Finish(t.Context(), "tester", e.id, []string{prURLOf(1)})
+	_, err := e.m.Finish(t.Context(), "tester", e.id, []string{prURLOf(1)}, "")
 	if !errors.Is(err, agent.ErrMergeFailed) {
 		t.Fatalf("err = %v", err)
 	}
@@ -217,7 +217,7 @@ func TestFinishKeepsDirtyWorktree(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	res, err := e.m.Finish(t.Context(), "tester", e.id, []string{prURLOf(1)})
+	res, err := e.m.Finish(t.Context(), "tester", e.id, []string{prURLOf(1)}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -238,9 +238,30 @@ func TestFinishKeepsDirtyWorktree(t *testing.T) {
 	}
 }
 
+func TestFinishUnknownStatusChangesNothing(t *testing.T) {
+	e := newFinishEnv(t)
+	if _, err := e.m.Finish(t.Context(), "tester", e.id, nil, "Nope"); !errors.Is(err, store.ErrInvalid) {
+		t.Fatalf("Finish = %v, want ErrInvalid", err)
+	}
+	if got := e.state(t, e.a.ID); got == model.AgentFinished {
+		t.Error("a rejected finish finished the session")
+	}
+}
+
+func TestFinishMovesToChosenStatus(t *testing.T) {
+	e := newFinishEnv(t)
+	res, err := e.m.Finish(t.Context(), "tester", e.id, nil, "Canceled")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Task.StatusName != "Canceled" {
+		t.Errorf("status = %s", res.Task.StatusName)
+	}
+}
+
 func TestFinishWithoutMerging(t *testing.T) {
 	e := newFinishEnv(t)
-	res, err := e.m.Finish(t.Context(), "tester", e.id, nil)
+	res, err := e.m.Finish(t.Context(), "tester", e.id, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -264,7 +285,7 @@ func TestFinishDeletesBranchOfAlreadyMergedPR(t *testing.T) {
 	e := newFinishEnv(t)
 	e.link(t, 1, "", e.a.ID)
 	e.gh.set(1, agent.PRStatus{Number: 1, State: "MERGED", Reason: agent.ReasonMerged})
-	if _, err := e.m.Finish(t.Context(), "tester", e.id, nil); err != nil {
+	if _, err := e.m.Finish(t.Context(), "tester", e.id, nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(e.branches(t), e.a.Branch+"\n") {
@@ -282,7 +303,7 @@ func TestFinishRejectsUnlistedAndUnmergeable(t *testing.T) {
 	e.gh.set(1, open(1, true))
 	e.gh.set(2, open(2, false))
 	for _, u := range []string{prURLOf(9), prURLOf(2)} {
-		if _, err := e.m.Finish(t.Context(), "tester", e.id, []string{prURLOf(1), u}); !errors.Is(err, store.ErrInvalid) {
+		if _, err := e.m.Finish(t.Context(), "tester", e.id, []string{prURLOf(1), u}, ""); !errors.Is(err, store.ErrInvalid) {
 			t.Errorf("Finish with %s: err = %v", u, err)
 		}
 	}
@@ -378,11 +399,11 @@ func TestFinishPartialMergeReportsMerged(t *testing.T) {
 func TestFinishRetryAfterPartialMerge(t *testing.T) {
 	e := partialEnv(t)
 	list := []string{prURLOf(1), prURLOf(2)}
-	if _, err := e.m.Finish(t.Context(), "tester", e.id, list); !errors.Is(err, agent.ErrMergeFailed) {
+	if _, err := e.m.Finish(t.Context(), "tester", e.id, list, ""); !errors.Is(err, agent.ErrMergeFailed) {
 		t.Fatalf("first try: %v", err)
 	}
 	delete(e.gh.mergeErr, prURLOf(2))
-	res, err := e.m.Finish(t.Context(), "tester", e.id, list)
+	res, err := e.m.Finish(t.Context(), "tester", e.id, list, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -404,7 +425,7 @@ func TestContinueReusesKeptWorktree(t *testing.T) {
 	if err := os.WriteFile(wip, []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	res, err := e.m.Finish(t.Context(), "tester", e.id, nil)
+	res, err := e.m.Finish(t.Context(), "tester", e.id, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -450,10 +471,10 @@ func TestFinishCandidatesListUncheckablePR(t *testing.T) {
 		t.Errorf("checkable = %+v", got[1])
 	}
 	// The other pull request still merges, and the unchecked one is refused.
-	if _, err := e.m.Finish(t.Context(), "tester", e.id, []string{prURLOf(1)}); !errors.Is(err, store.ErrInvalid) {
+	if _, err := e.m.Finish(t.Context(), "tester", e.id, []string{prURLOf(1)}, ""); !errors.Is(err, store.ErrInvalid) {
 		t.Errorf("Finish with the unchecked PR: %v", err)
 	}
-	if _, err := e.m.Finish(t.Context(), "tester", e.id, []string{prURLOf(2)}); err != nil {
+	if _, err := e.m.Finish(t.Context(), "tester", e.id, []string{prURLOf(2)}, ""); err != nil {
 		t.Errorf("Finish with the checked PR: %v", err)
 	}
 }
@@ -521,7 +542,7 @@ func TestFinishWaitsForUnknownHostExit(t *testing.T) {
 		_, _ = e.m.AppendEvents(context.Background(), e.sid, []model.AgentEvent{
 			{Seq: 1, Source: "host", Type: "host/exit", Payload: json.RawMessage(`{"code":0,"reason":"stop"}`)}})
 	})
-	res, err := e.m.Finish(t.Context(), "tester", e.id, nil)
+	res, err := e.m.Finish(t.Context(), "tester", e.id, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -541,7 +562,7 @@ func TestFinishWaitsForUnknownHostExit(t *testing.T) {
 
 func TestFinishKeepsWorktreeWhenUnknownHostStaysAlive(t *testing.T) {
 	e := newOrphanEnv(t, 300*time.Millisecond, nil)
-	res, err := e.m.Finish(t.Context(), "tester", e.id, nil)
+	res, err := e.m.Finish(t.Context(), "tester", e.id, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}

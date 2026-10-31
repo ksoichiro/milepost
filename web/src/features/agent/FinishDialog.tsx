@@ -3,7 +3,7 @@ import { Copy } from "lucide-react";
 import { useState } from "react";
 import { ApiError } from "../../api/client";
 import { errorMessage, useFinishTask } from "../../api/mutations";
-import { useFinishCandidates } from "../../api/queries";
+import { useFinishCandidates, useLookups } from "../../api/queries";
 import type { FinishResult } from "../../api/types";
 import { copyText } from "../../lib/clipboard";
 import { useViewport } from "../../lib/useViewport";
@@ -16,6 +16,12 @@ export function FinishDialog({ taskId, onClose }: Props) {
   const phone = useViewport() === "phone";
   const candidatesQuery = useFinishCandidates(taskId, true);
   const finish = useFinishTask(taskId);
+  const lookups = useLookups(taskId.split("-")[0] ?? "");
+  const statuses = lookups.statuses ?? [];
+  // Not remembered between dialogs: null keeps the default, the first done
+  // status by rank (the list comes in rank order).
+  const [chosen, setChosen] = useState<string | null>(null);
+  const status = chosen ?? statuses.find((s) => s.category === "done")?.name ?? "";
   // Every mergeable pull request starts selected (which also preselects a
   // single one); only the boxes the user cleared are remembered.
   const [cleared, setCleared] = useState<Set<string>>(new Set());
@@ -25,7 +31,10 @@ export function FinishDialog({ taskId, onClose }: Props) {
   const candidates = candidatesQuery.data;
   const mergeable = (candidates ?? []).filter((c) => c.mergeable);
   const selected = mergeable.filter((c) => !cleared.has(c.url)).map((c) => c.url);
+  // Waits for the statuses so the request carries the one on display. A
+  // failed lookup must not block finishing.
   const pending = finish.isPending;
+  const statusesLoading = lookups.isPending && lookups.error === null;
 
   function toggle(url: string) {
     setCleared((current) => {
@@ -37,7 +46,7 @@ export function FinishDialog({ taskId, onClose }: Props) {
 
   function run(merge: string[]) {
     setFailure(null);
-    finish.mutate(merge, {
+    finish.mutate(status === "" ? { merge } : { merge, status }, {
       onSuccess: (done) => setResult(done),
       onError: (error) => {
         const merged = error instanceof ApiError ? (error.merged ?? []) : [];
@@ -134,6 +143,21 @@ export function FinishDialog({ taskId, onClose }: Props) {
                   ))}
                 </ul>
               )}
+              <label className={styles.field}>
+                Move task to
+                <select
+                  className={styles.control}
+                  value={status}
+                  disabled={pending || statuses.length === 0}
+                  onChange={(changeEvent) => setChosen(changeEvent.target.value)}
+                >
+                  {statuses.map((s) => (
+                    <option key={s.id} value={s.name}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
               {failure !== null && (
                 <p role="alert" className={styles.error}>
                   {failure}
@@ -147,7 +171,7 @@ export function FinishDialog({ taskId, onClose }: Props) {
                   <button
                     type="button"
                     className={styles.primary}
-                    disabled={pending}
+                    disabled={pending || statusesLoading}
                     onClick={() => run([])}
                   >
                     {pending && <span className={styles.spinner} aria-hidden="true" />}
@@ -157,7 +181,12 @@ export function FinishDialog({ taskId, onClose }: Props) {
                   <button
                     type="button"
                     className={styles.primary}
-                    disabled={pending || candidates === undefined || selected.length === 0}
+                    disabled={
+                      pending ||
+                      statusesLoading ||
+                      candidates === undefined ||
+                      selected.length === 0
+                    }
                     onClick={() => run(selected)}
                   >
                     {pending && <span className={styles.spinner} aria-hidden="true" />}

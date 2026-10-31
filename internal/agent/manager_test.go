@@ -456,7 +456,7 @@ func TestSendContinuesFinishedSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	id, _ := model.ParseDisplayID("MOD-1")
-	if _, err := e.st.RecordAgentFinish(ctx, "tester", id, "done"); err != nil {
+	if _, err := e.st.RecordAgentFinish(ctx, "tester", id, "done", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := e.state(t, a.ID); got != model.AgentFinished {

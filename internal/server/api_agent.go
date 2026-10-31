@@ -87,7 +87,8 @@ type finishInput struct {
 	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
 	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
 	Body  struct {
-		Merge []string `json:"merge" nullable:"false" doc:"URLs of the pull requests to merge; each must be one of the finish candidates. Empty finishes without merging"`
+		Merge  []string `json:"merge" nullable:"false" doc:"URLs of the pull requests to merge; each must be one of the finish candidates. Empty finishes without merging"`
+		Status string   `json:"status,omitempty" doc:"Name of a status of the task's project to move the task to. Defaults to the project's first done status. The task's current status leaves it as is"`
 	}
 }
 
@@ -277,7 +278,7 @@ func (s *server) registerAgent(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			res, err := m.Finish(ctx, actorFrom(in.Actor), id, in.Body.Merge)
+			res, err := m.Finish(ctx, actorFrom(in.Actor), id, in.Body.Merge, in.Body.Status)
 			var fe *agent.FinishError
 			if errors.As(err, &fe) {
 				status := http.StatusInternalServerError

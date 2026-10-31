@@ -883,10 +883,20 @@ type FinishResult struct {
 // skips it. A failed merge is ErrMergeFailed and changes nothing else on the
 // task except a comment naming the pull requests merged before it. Any
 // failure after a merge is a *FinishError carrying the merged URLs.
-func (m *Manager) Finish(ctx context.Context, actor string, id model.DisplayID, merge []string) (*FinishResult, error) {
+func (m *Manager) Finish(ctx context.Context, actor string, id model.DisplayID, merge []string, status string) (*FinishResult, error) {
 	d, err := m.st.GetTask(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	// Checked before any merge, which cannot be undone.
+	if status != "" {
+		statuses, err := m.st.ListStatuses(ctx, id.Prefix)
+		if err != nil {
+			return nil, err
+		}
+		if !slices.ContainsFunc(statuses, func(s model.Status) bool { return s.Name == status }) {
+			return nil, fmt.Errorf("%w: unknown status %q", store.ErrInvalid, status)
+		}
 	}
 	unlock, ok := m.lockStart(d.ID)
 	if !ok {
@@ -956,7 +966,7 @@ func (m *Manager) Finish(ctx context.Context, actor string, id model.DisplayID, 
 	if len(merged) > 0 {
 		comment = "Finished with agent sessions: merged " + strings.Join(merged, ", ") + "."
 	}
-	t, err := m.st.RecordAgentFinish(bg, actor, id, comment)
+	t, err := m.st.RecordAgentFinish(bg, actor, id, comment, status)
 	if err != nil {
 		slog.Error("record agent finish", "task", d.DisplayID, "merged", merged, "err", err)
 		if len(merged) > 0 {

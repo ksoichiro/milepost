@@ -1002,6 +1002,10 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "status": {
+            "description": "Name of a status of the task's project to move the task to. Defaults to the project's first done status. The task's current status leaves it as is",
+            "type": "string"
           }
         },
         "required": [
