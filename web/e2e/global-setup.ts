@@ -65,6 +65,18 @@ async function startServer(
   const dir = mkdtempSync(join(tmpdir(), "fuda-e2e-"));
   const configDir = join(dir, "config");
   mkdirSync(configDir);
+  // Agent sessions branch from a scratch repository with one commit.
+  const demoRepo = join(dir, "demo-repo");
+  mkdirSync(demoRepo);
+  writeFileSync(join(demoRepo, "README.md"), "# Demo repository\n");
+  const identity = ["-c", "user.name=fuda", "-c", "user.email=fuda@example.invalid"];
+  for (const args of [
+    ["init", "-q", "-b", "main"],
+    ["add", "."],
+    [...identity, "commit", "-q", "-m", "Initial commit"],
+  ]) {
+    execFileSync("git", args, { cwd: demoRepo, stdio: "inherit" });
+  }
 
   const log = openSync(join(stateDir, `${name}.log`), "w");
   const server = spawn(join(root, "bin/fuda"), ["server", "run"], {
@@ -76,6 +88,9 @@ async function startServer(
       XDG_CONFIG_HOME: configDir,
       // A stub instead of the real claude: no network, no subscription use.
       FUDA_REFINE_CLAUDE_PATH: resolve(import.meta.dirname, "stub-claude.sh"),
+      // Agent sessions run against the stub claude too.
+      FUDA_AGENT_STUB: "1",
+      FUDA_AGENT_WORKTREE_DIR: join(dir, "worktrees"),
       ...extraEnv,
     },
     stdio: ["ignore", log, log],
@@ -96,7 +111,7 @@ async function startServer(
     execFileSync(join(root, "scripts/seed.sh"), [started.url], {
       cwd: root,
       stdio: "inherit",
-      env: { ...process.env, XDG_CONFIG_HOME: configDir },
+      env: { ...process.env, XDG_CONFIG_HOME: configDir, DEMO_REPO_PATH: demoRepo },
     });
   } catch (error) {
     stop(started, pidPath);

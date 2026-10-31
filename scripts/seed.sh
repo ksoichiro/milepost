@@ -38,6 +38,10 @@ mk() {
 
 "$FUDA" project create MOD --name ChronoDawn --description "A Minecraft dimension mod" >/dev/null
 "$FUDA" project create TOYS --name ToyBox >/dev/null
+# Agent sessions need a repository to branch from (previews and e2e set this).
+if [ -n "${DEMO_REPO_PATH:-}" ]; then
+  "$FUDA" project update MOD --repo-path "$DEMO_REPO_PATH" >/dev/null
+fi
 
 auth=()
 if [ -n "${FUDA_TOKEN:-}" ]; then auth=(-H "Authorization: Bearer $FUDA_TOKEN"); fi

@@ -163,7 +163,8 @@ export function buildTimeline(
         tool.result = textOf(block.content);
         tool.isError = block.is_error === true;
       }
-    } else if (event.type === "control_request") {
+    } else if (event.type === "control_request/can_use_tool") {
+      // The server stores the type with the request subtype appended.
       const request = rec(payload.request);
       const requestId = payload.request_id;
       if (request?.subtype !== "can_use_tool" || typeof requestId !== "string") continue;

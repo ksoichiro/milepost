@@ -86,7 +86,7 @@ describe("buildTimeline", () => {
 
   it("pendingCard", () => {
     const items = buildTimeline(
-      [ev(1, "claude", "control_request", lines.can_use_tool_ask)],
+      [ev(1, "claude", "control_request/can_use_tool", lines.can_use_tool_ask)],
       "requires_action",
       wt,
     );
@@ -102,7 +102,7 @@ describe("buildTimeline", () => {
   it("answeredCard", () => {
     const items = buildTimeline(
       [
-        ev(1, "claude", "control_request", lines.can_use_tool_ask),
+        ev(1, "claude", "control_request/can_use_tool", lines.can_use_tool_ask),
         ev(2, "owner", "control_response", ownerAnswer(askRequestId, "allow")),
       ],
       "running",
@@ -118,7 +118,7 @@ describe("buildTimeline", () => {
   it("deniedCardKeepsMessage", () => {
     const items = buildTimeline(
       [
-        ev(1, "claude", "control_request", lines.can_use_tool_ask),
+        ev(1, "claude", "control_request/can_use_tool", lines.can_use_tool_ask),
         ev(2, "owner", "control_response", ownerAnswer(askRequestId, "deny", "no thanks")),
       ],
       "requires_action",
@@ -132,7 +132,7 @@ describe("buildTimeline", () => {
 
   it("voidCardAfterFailure", () => {
     const items = buildTimeline(
-      [ev(1, "claude", "control_request", lines.can_use_tool_ask)],
+      [ev(1, "claude", "control_request/can_use_tool", lines.can_use_tool_ask)],
       "failed",
       wt,
     );

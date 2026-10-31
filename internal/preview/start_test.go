@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -434,5 +435,52 @@ func TestEntryLabel(t *testing.T) {
 	}
 	if got := (Entry{Name: "a", Task: "FUDA-1"}).Label(); got != "FUDA-1 · a" {
 		t.Errorf("label = %q", got)
+	}
+}
+
+func TestPreviewEnvSetsAgentStub(t *testing.T) {
+	t.Setenv("FUDA_PREVIEW_FAKE", "1")
+	t.Setenv("FUDA_AGENT_STUB", "0")
+	t.Setenv("FUDA_AGENT_WORKTREE_DIR", "/prod/worktrees")
+	t.Setenv("FUDA_AGENT_IDLE_TIMEOUT", "1h")
+	reg, name, _, o := startFixture(t)
+	e, err := Start(context.Background(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stopAfter(t, e)
+	b, err := os.ReadFile(filepath.Join(reg.DataDir(name), "env.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	childEnv := strings.Split(strings.TrimSpace(string(b)), "\n")
+	wantDir := "FUDA_AGENT_WORKTREE_DIR=" + filepath.Join(reg.DataDir(name), "worktrees")
+	for _, want := range []string{"FUDA_AGENT_STUB=1", wantDir} {
+		if !contains(childEnv, want) {
+			t.Errorf("child env lacks %q", want)
+		}
+	}
+	for _, kv := range childEnv {
+		if strings.HasPrefix(kv, "FUDA_AGENT_") && kv != "FUDA_AGENT_STUB=1" && kv != wantDir {
+			t.Errorf("child env leaks %q", kv)
+		}
+	}
+}
+
+func TestFreshPreviewCreatesDemoRepo(t *testing.T) {
+	reg, name, calls, o := startFixture(t)
+	e, err := Start(context.Background(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stopAfter(t, e)
+	repo := filepath.Join(reg.DataDir(name), "demo-repo")
+	call := (*calls)[0]
+	if !contains(call.env, "DEMO_REPO_PATH="+repo) {
+		t.Fatalf("seed env lacks DEMO_REPO_PATH: %v", call.env)
+	}
+	out, err := exec.Command("git", "-C", repo, "rev-list", "--count", "HEAD").Output()
+	if err != nil || strings.TrimSpace(string(out)) != "1" {
+		t.Fatalf("demo repo commits = %q, %v", out, err)
 	}
 }

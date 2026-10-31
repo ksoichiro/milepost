@@ -31,7 +31,9 @@ func newAgentManager(st *store.Store, cfg config.Config) (*agent.Manager, string
 	var reasons []string
 	claudeArgv := []string{"claude"}
 	if cfg.Agent.Stub {
-		claudeArgv = []string{exe, "agent", "stub-claude"}
+		// Real claude emits system/init only after the first stdin message;
+		// the flag makes the stub do the same, so previews behave alike.
+		claudeArgv = []string{exe, "agent", "stub-claude", "--init-after-first-message"}
 	} else {
 		home, _ := os.UserHomeDir()
 		path, err := refine.Resolve(cfg.Refine.ClaudePath, exec.LookPath, home)
