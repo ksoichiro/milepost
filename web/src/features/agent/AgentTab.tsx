@@ -26,6 +26,20 @@ function useRefetchOnTurnEnd(sessionId: string, events: AgentEvent[]) {
   }, [qc, sessionId, lastResult]);
 }
 
+// The list badge comes from the task list, which polls every 10 seconds. A
+// resumed session can go from starting to idle within milliseconds, so the
+// open session's state changes refresh the list instead of waiting a poll.
+function useRefreshTasksOnStateChange(taskId: string, state: string) {
+  const qc = useQueryClient();
+  const seen = useRef(state);
+  useEffect(() => {
+    if (seen.current === state) return;
+    seen.current = state;
+    void qc.invalidateQueries({ queryKey: ["tasks"] });
+    void qc.invalidateQueries({ queryKey: queryKeys.task(taskId) });
+  }, [qc, taskId, state]);
+}
+
 // Whether a pending card is an AskUserQuestion; cards of subagents sit under
 // their tool call.
 function questionPending(items: TimelineItem[]): boolean {
@@ -53,6 +67,7 @@ function Conversation({
   const worktree = live.worktree_path;
   const items = useMemo(() => buildTimeline(events, state, worktree), [events, state, worktree]);
   useRefetchOnTurnEnd(initial.id, events);
+  useRefreshTasksOnStateChange(taskId, state);
   const status = useAgentStatus().data;
   const unavailable = status?.available === false ? status.reason : undefined;
   return (

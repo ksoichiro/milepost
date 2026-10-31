@@ -1,3 +1,4 @@
+import { QueryClient } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { beforeEach, expect, test, vi } from "vitest";
@@ -72,6 +73,21 @@ test("refetchesChangesOnTurnEnd", async () => {
   ];
   view.rerender(<AgentTab taskId="T-1" />);
   await waitFor(() => expect(changesCalls).toBe(2));
+});
+
+test("refreshesTaskListOnStateChange", async () => {
+  state.value = "starting";
+  const invalidate = vi.spyOn(QueryClient.prototype, "invalidateQueries");
+  const view = renderWithProviders(<AgentTab taskId="T-1" />);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  const listCalls = () =>
+    invalidate.mock.calls.filter(([filters]) => filters?.queryKey?.[0] === "tasks").length;
+  expect(listCalls()).toBe(0);
+
+  state.value = "idle";
+  view.rerender(<AgentTab taskId="T-1" />);
+  await waitFor(() => expect(listCalls()).toBe(1));
+  invalidate.mockRestore();
 });
 
 test("labelsAPendingQuestion", async () => {
