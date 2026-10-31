@@ -34,4 +34,8 @@ type Runner interface {
 	// CheckModel asks claude for a one-word reply with the given model, to
 	// tell the owner early that the model cannot be used.
 	CheckModel(ctx context.Context, model string) error
+	// CheckBlanks asks claude to rewrite the blank labels that cannot stand
+	// alone. The result maps a 1-based label number to its rewrite; labels that
+	// pass are left out.
+	CheckBlanks(ctx context.Context, in CheckInput) (map[int]string, error)
 }

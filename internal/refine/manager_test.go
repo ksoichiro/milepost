@@ -35,9 +35,31 @@ type fakeRunner struct {
 	checkErr error
 	mu       sync.Mutex
 	checked  []string
+	// checks receives the input of every CheckBlanks call.
+	checks chan CheckInput
+	// checkOut and checkBlanksErr are what CheckBlanks returns. With
+	// checkBlock set it waits for ctx instead and fails. Guard with mu when
+	// setting them after the manager started.
+	checkOut       map[int]string
+	checkBlanksErr error
+	checkBlock     bool
 }
 
-func newFakeRunner() *fakeRunner { return &fakeRunner{calls: make(chan *call, 16)} }
+func newFakeRunner() *fakeRunner {
+	return &fakeRunner{calls: make(chan *call, 16), checks: make(chan CheckInput, 16)}
+}
+
+func (f *fakeRunner) CheckBlanks(ctx context.Context, in CheckInput) (map[int]string, error) {
+	f.mu.Lock()
+	block, out, err := f.checkBlock, f.checkOut, f.checkBlanksErr
+	f.mu.Unlock()
+	if block {
+		<-ctx.Done()
+		return nil, &Error{Kind: model.RefineErrorOther, Reason: "cancelled"}
+	}
+	f.checks <- in
+	return out, err
+}
 
 func (f *fakeRunner) Run(ctx context.Context, in Input, workDir string) (Output, error) {
 	c := &call{in: in, workDir: workDir, ctx: ctx, reply: make(chan result, 1)}

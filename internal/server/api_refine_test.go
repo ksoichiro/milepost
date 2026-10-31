@@ -48,6 +48,10 @@ func (g *gateRunner) Run(ctx context.Context, _ refine.Input, _ string) (refine.
 
 func (g *gateRunner) CheckModel(context.Context, string) error { return g.checkErr }
 
+func (g *gateRunner) CheckBlanks(context.Context, refine.CheckInput) (map[int]string, error) {
+	return nil, nil
+}
+
 // captureLogs routes slog to a buffer for the test, so expected warnings do not
 // clutter test output, and restores the default afterwards.
 func captureLogs(t *testing.T) *syncBuffer {
