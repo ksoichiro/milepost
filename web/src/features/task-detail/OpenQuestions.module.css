@@ -16,6 +16,16 @@
   font-weight: 600;
 }
 
+/* With every blank answered nothing is left to act on, so the warning
+   gives way to the success color. */
+.answered {
+  border-color: var(--ok);
+}
+
+.answered .title {
+  color: var(--ok);
+}
+
 .hint {
   margin: 0;
   color: var(--fg-muted);
