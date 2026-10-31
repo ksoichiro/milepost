@@ -7,6 +7,7 @@ import { Skeleton } from "../../components/Skeleton";
 import { AgentTab } from "../agent/AgentTab";
 import type { DetailTab } from "../tasks/search";
 import { copyLaunchText, copyTaskId } from "../../lib/launchText";
+import { useAgentStart } from "../agent/useAgentStart";
 import { usePaseoStart } from "../paseo/usePaseoStart";
 import { useShortcuts } from "../../lib/useShortcuts";
 import { Activity } from "./Activity";
@@ -31,7 +32,8 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
   const autosaveTask = useUpdateTask(prefix, { quiet: true });
   const task = taskQuery.data;
   const paseo = usePaseoStart(prefix, task);
-  const { tab } = tasksRoute.useSearch();
+  const agent = useAgentStart(prefix, task);
+  const { tab, session } = tasksRoute.useSearch();
   const hasSessions = (task?.agent_sessions ?? []).length > 0;
 
   function selectTab(next: DetailTab) {
@@ -64,6 +66,7 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
       handler: () => hasSessions && selectTab(tab === "agent" ? "detail" : "agent"),
     },
     { keys: "shift+s", when: "global", handler: paseo.request },
+    { keys: "shift+a", when: "global", handler: agent.request },
   ]);
 
   if (task === undefined) {
@@ -87,6 +90,8 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
         task={task}
         startReason={paseo.reason}
         onStart={paseo.request}
+        agentReason={agent.reason}
+        onStartAgent={agent.request}
         onSaveTitle={(title) => save({ title })}
         onClose={() =>
           // The list puts its own scroll back (see TaskListPage).
@@ -110,7 +115,7 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
         </div>
       )}
       {hasSessions && tab === "agent" ? (
-        <AgentTab taskId={task.display_id} />
+        <AgentTab taskId={task.display_id} requested={session} />
       ) : (
         <>
           {!lookups.isPending && (
@@ -144,6 +149,7 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
         </>
       )}
       {paseo.dialog}
+      {agent.dialog}
     </section>
   );
 }

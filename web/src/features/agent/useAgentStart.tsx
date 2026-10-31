@@ -1,0 +1,85 @@
+import { useNavigate } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { useState, type ReactNode } from "react";
+import { queryKeys, useAgentStatus, useProjects } from "../../api/queries";
+import type { AgentSession, AgentStatus, Project, StatusCategory } from "../../api/types";
+import { toast } from "../../components/Toast";
+import { useOnline } from "../../lib/online";
+import { StartAgentDialog } from "./StartAgentDialog";
+
+type StartableTask = {
+  display_id: string;
+  title: string;
+  body: string | null;
+  status_category: StatusCategory;
+};
+
+// Why an agent cannot be started right now, or null. Like the Paseo start
+// except that finished tasks are allowed: a follow-up (docs PR, related tasks)
+// can start fresh after a finish. While the status loads nothing blocks; the
+// server refuses an unavailable start anyway.
+export function agentStartBlockReason(
+  status: AgentStatus | undefined,
+  project: Project,
+  online: boolean,
+): string | null {
+  if (!online) return "You are offline";
+  if (status?.available === false) return status.reason;
+  if (!project.repo_path) return "Set the repository path in project settings";
+  return null;
+}
+
+// Shared by the detail (button and Shift+A) and the list (Shift+A): one place
+// decides whether an agent can be started and owns the dialog.
+export function useAgentStart(prefix: string, task: StartableTask | undefined) {
+  const status = useAgentStatus();
+  const projects = useProjects();
+  const online = useOnline();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  // The dialog keeps the task it was opened for, so moving the list selection
+  // while it is open does not retarget it.
+  const [target, setTarget] = useState<Omit<StartableTask, "status_category"> | null>(null);
+
+  const project = projects.data?.find((candidate) => candidate.prefix === prefix);
+  const reason = task && project ? agentStartBlockReason(status.data, project, online) : null;
+
+  function request() {
+    if (!task || !project) return;
+    if (reason !== null) {
+      toast.info(reason);
+      return;
+    }
+    setTarget({ display_id: task.display_id, title: task.title, body: task.body });
+  }
+
+  async function started(session: AgentSession) {
+    const id = target?.display_id;
+    setTarget(null);
+    if (id === undefined) return;
+    // A task without sessions has no tabs, and the detail drops ?tab=agent
+    // for it. Load the task with its new session before asking for the tab.
+    await qc.refetchQueries({ queryKey: queryKeys.task(id) });
+    await navigate({
+      to: "/p/$prefix/tasks/$id",
+      params: { prefix, id },
+      search: (previous: Record<string, unknown>) => ({
+        ...previous,
+        tab: "agent",
+        session: session.id,
+      }),
+    });
+  }
+
+  const dialog: ReactNode =
+    target && project?.repo_path ? (
+      <StartAgentDialog
+        task={{ ...target, prefix }}
+        repoPath={project.repo_path}
+        onClose={() => setTarget(null)}
+        onStarted={(session) => void started(session)}
+      />
+    ) : null;
+
+  return { reason, request, dialog };
+}

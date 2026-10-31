@@ -9,6 +9,7 @@ import { Skeleton } from "../../components/Skeleton";
 import { copyText } from "../../lib/clipboard";
 import { rememberListState } from "../../lib/lastVisited";
 import { isOnline, useOnline } from "../../lib/online";
+import { useAgentStart } from "../agent/useAgentStart";
 import { usePaseoStart } from "../paseo/usePaseoStart";
 import { useViewport } from "../../lib/useViewport";
 import { useShortcuts } from "../../lib/useShortcuts";
@@ -234,6 +235,7 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
 
   const selectedTask = flat.find((task) => task.id === selectedId);
   const paseo = usePaseoStart(prefix, selectedTask);
+  const agent = useAgentStart(prefix, selectedTask);
 
   function startEdit(field: RowEdit) {
     if (selectedTask && isOnline()) setEditing({ id: selectedTask.id, field });
@@ -373,6 +375,7 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
             },
           },
           { keys: "shift+s", when: "global" as const, handler: paseo.request },
+          { keys: "shift+a", when: "global" as const, handler: agent.request },
         ]),
   ]);
 
@@ -455,6 +458,7 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
         </div>
       )}
       {paseo.dialog}
+      {agent.dialog}
     </div>
   );
 }

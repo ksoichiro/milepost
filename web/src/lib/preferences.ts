@@ -16,6 +16,10 @@ export type Preferences = {
   paseoModel: string | null;
   paseoThinking: string | null;
   paseoMode: string | null;
+  // Last choices in the Start agent dialog; null means the default.
+  agentModel: string | null;
+  agentEffort: string | null;
+  agentMode: string | null;
 };
 
 const storageKey = namespaced("fuda.preferences.v1");
@@ -30,6 +34,9 @@ const defaults: Preferences = {
   paseoModel: null,
   paseoThinking: null,
   paseoMode: null,
+  agentModel: null,
+  agentEffort: null,
+  agentMode: null,
 };
 
 function optionalString(value: unknown): string | null {
@@ -67,6 +74,9 @@ function parse(raw: string | null): Preferences {
     paseoModel: optionalString(fields.paseoModel),
     paseoThinking: optionalString(fields.paseoThinking),
     paseoMode: optionalString(fields.paseoMode),
+    agentModel: optionalString(fields.agentModel),
+    agentEffort: optionalString(fields.agentEffort),
+    agentMode: optionalString(fields.agentMode),
   };
 }
 

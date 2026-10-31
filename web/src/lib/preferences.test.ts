@@ -16,6 +16,9 @@ describe("preferences", () => {
       paseoModel: null,
       paseoThinking: null,
       paseoMode: null,
+      agentModel: null,
+      agentEffort: null,
+      agentMode: null,
     });
   });
 
@@ -32,6 +35,9 @@ describe("preferences", () => {
       paseoModel: null,
       paseoThinking: null,
       paseoMode: null,
+      agentModel: null,
+      agentEffort: null,
+      agentMode: null,
     });
     expect(JSON.parse(localStorage.getItem(storageKey) ?? "null")).toMatchObject({
       actor: "soichiro",
@@ -52,6 +58,9 @@ describe("preferences", () => {
       paseoModel: null,
       paseoThinking: null,
       paseoMode: null,
+      agentModel: null,
+      agentEffort: null,
+      agentMode: null,
     });
   });
 
@@ -67,12 +76,18 @@ describe("preferences", () => {
       paseoModel: "opus",
       paseoThinking: "high",
       paseoMode: "plan",
+      agentModel: null,
+      agentEffort: null,
+      agentMode: null,
     });
     expect(getPreferences()).toMatchObject({
       paseoProvider: "claude",
       paseoModel: "opus",
       paseoThinking: "high",
       paseoMode: "plan",
+      agentModel: null,
+      agentEffort: null,
+      agentMode: null,
     });
 
     localStorage.setItem(
@@ -84,6 +99,9 @@ describe("preferences", () => {
       paseoModel: null,
       paseoThinking: null,
       paseoMode: null,
+      agentModel: null,
+      agentEffort: null,
+      agentMode: null,
     });
   });
 

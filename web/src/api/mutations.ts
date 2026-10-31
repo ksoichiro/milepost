@@ -251,6 +251,8 @@ export function useStartAgent() {
         }),
       ),
     (qc, { taskId }) => settleAgent(qc, taskId, undefined),
+    // The dialog shows the failure and must not offer a second start.
+    () => true,
   );
 }
 
@@ -307,5 +309,7 @@ export function useFinishTask(taskId: string) {
       void qc.invalidateQueries({ queryKey: queryKeys.finishCandidates(taskId) });
       void qc.invalidateQueries({ queryKey: queryKeys.projects });
     },
+    // The dialog shows the failure with the pull requests merged so far.
+    () => true,
   );
 }

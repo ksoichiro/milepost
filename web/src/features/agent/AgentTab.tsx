@@ -1,50 +1,82 @@
-import { useMemo } from "react";
-import { useInterruptAgent } from "../../api/mutations";
-import { useTask } from "../../api/queries";
-import type { AgentSession } from "../../api/types";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { queryKeys, useTask } from "../../api/queries";
+import type { AgentEvent, AgentSession } from "../../api/types";
 import styles from "./AgentTab.module.css";
+import { AgentToolbar } from "./AgentToolbar";
 import { Timeline } from "./ConversationTimeline";
 import { MessageBox } from "./MessageBox";
 import { buildTimeline } from "./timeline";
 import { useAgentStream } from "./useAgentStream";
 
-function Conversation({ initial }: { initial: AgentSession }) {
+// A turn ends with a result event. The files changed and the preview URL may
+// have moved by then, so both are fetched again (spec 4.12 and 4.13).
+function useRefetchOnTurnEnd(sessionId: string, events: AgentEvent[]) {
+  const qc = useQueryClient();
+  const lastResult = events.findLast((event) => event.type === "result")?.seq;
+  const seen = useRef(lastResult);
+  useEffect(() => {
+    // The first value is history; the queries are fetching it already.
+    if (seen.current === lastResult) return;
+    seen.current = lastResult;
+    void qc.invalidateQueries({ queryKey: queryKeys.agentChanges(sessionId) });
+    void qc.invalidateQueries({ queryKey: queryKeys.agentSession(sessionId) });
+  }, [qc, sessionId, lastResult]);
+}
+
+function Conversation({
+  taskId,
+  initial,
+  sessions,
+  onSelect,
+}: {
+  taskId: string;
+  initial: AgentSession;
+  sessions: AgentSession[];
+  onSelect(id: string): void;
+}) {
   const { events, session } = useAgentStream(initial.id);
-  const state = session?.state ?? initial.state;
-  const worktree = session?.worktree_path ?? initial.worktree_path;
+  const live = session ?? initial;
+  const state = live.state;
+  const worktree = live.worktree_path;
   const items = useMemo(() => buildTimeline(events, state, worktree), [events, state, worktree]);
-  const interrupt = useInterruptAgent(initial.id);
+  useRefetchOnTurnEnd(initial.id, events);
   return (
     <>
-      {(state === "running" || state === "requires_action") && (
-        // Task 13 moves this into the toolbar.
-        <button
-          type="button"
-          className={styles.interrupt}
-          disabled={interrupt.isPending}
-          onClick={() => interrupt.mutate()}
-        >
-          Interrupt
-        </button>
-      )}
+      <AgentToolbar taskId={taskId} sessions={sessions} session={live} onSelect={onSelect} />
       <Timeline items={items} sessionState={state} sessionId={initial.id} />
       <MessageBox sessionId={initial.id} finished={state === "finished"} />
     </>
   );
 }
 
-export function AgentTab({ taskId }: { taskId: string }) {
+// `requested` is the session ID from the URL (a link from the pull request
+// list, or a fresh start). The select overrides it until the URL asks again.
+export function AgentTab({ taskId, requested }: { taskId: string; requested?: string }) {
   const task = useTask(taskId).data;
-  // Task 13 adds a select; until then the newest session is shown.
-  const newest = [...(task?.agent_sessions ?? [])].sort((a, b) =>
-    b.created_at.localeCompare(a.created_at),
-  )[0];
+  const sessions = task?.agent_sessions ?? [];
+  const [picked, setPicked] = useState<string | undefined>(undefined);
+  const [seenRequest, setSeenRequest] = useState(requested);
+  if (seenRequest !== requested) {
+    setSeenRequest(requested);
+    setPicked(undefined);
+  }
+  const newest = [...sessions].sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+  // A requested session that is not in the task yet (the task is still being
+  // refetched after a start) falls back to the newest.
+  const shown = sessions.find((candidate) => candidate.id === (picked ?? requested)) ?? newest;
   return (
     <section className={styles.tab} aria-label="Agent" data-task-id={taskId}>
-      {newest === undefined ? (
+      {shown === undefined ? (
         <p className={styles.message}>No agent session yet.</p>
       ) : (
-        <Conversation key={newest.id} initial={newest} />
+        <Conversation
+          key={shown.id}
+          taskId={taskId}
+          initial={shown}
+          sessions={sessions}
+          onSelect={setPicked}
+        />
       )}
     </section>
   );

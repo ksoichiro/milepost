@@ -137,3 +137,16 @@ test("removeDeclinedDoesNotDelete", async () => {
 
   expect(called).toBe(false);
 });
+
+test("prLinksToSession", async () => {
+  const withSession: Schemas["TaskDetail"] = {
+    ...detail([pullRequest({ agent_id: "s1" })]),
+    agent_sessions: [{ id: "s1" } as Schemas["AgentSession"]],
+  };
+  paseo(true);
+  renderWithProviders(<PullRequests task={withSession} />, { route: "/p/MOD/tasks/MOD-1" });
+  const link = await screen.findByRole("link", { name: "Open agent session" });
+  expect(link.getAttribute("href")).toContain("tab=agent");
+  expect(link.getAttribute("href")).toContain("session=s1");
+  expect(screen.queryByRole("button", { name: "Open in Paseo Desktop" })).not.toBeInTheDocument();
+});

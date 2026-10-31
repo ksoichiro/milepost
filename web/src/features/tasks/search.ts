@@ -13,6 +13,8 @@ export type TaskListSearch = {
   q: string;
   done: boolean;
   tab: DetailTab;
+  // The agent session the Agent tab shows; omitted means the newest.
+  session?: string;
 };
 
 export const taskListSearchDefaults: TaskListSearch = {
@@ -45,12 +47,19 @@ function parseQuery(value: unknown): string {
 // rather than by the output. Anything malformed (a hand-edited URL) falls back
 // to the default instead of failing the route.
 export function validateTaskListSearch(
-  search: { group?: unknown; q?: unknown; done?: unknown; tab?: unknown } & SearchSchemaInput,
+  search: {
+    group?: unknown;
+    q?: unknown;
+    done?: unknown;
+    tab?: unknown;
+    session?: unknown;
+  } & SearchSchemaInput,
 ): TaskListSearch {
   return {
     group: isTaskListGroup(search.group) ? search.group : taskListSearchDefaults.group,
     q: parseQuery(search.q),
     done: parseDone(search.done),
     tab: search.tab === "agent" ? "agent" : taskListSearchDefaults.tab,
+    ...(typeof search.session === "string" && search.session !== "" && { session: search.session }),
   };
 }

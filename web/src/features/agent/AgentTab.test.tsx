@@ -1,10 +1,12 @@
-import { screen } from "@testing-library/react";
-import { expect, test, vi } from "vitest";
-import type { AgentSession } from "../../api/types";
+import { screen, waitFor } from "@testing-library/react";
+import { HttpResponse, http } from "msw";
+import { beforeEach, expect, test, vi } from "vitest";
+import type { AgentEvent, AgentSession } from "../../api/types";
 import { renderWithProviders } from "../../test/render";
+import { server } from "../../test/server";
 import { AgentTab } from "./AgentTab";
 
-const state = vi.hoisted(() => ({ value: "running" }));
+const state = vi.hoisted(() => ({ value: "running", events: [] as unknown[] }));
 
 const session = (value: string) =>
   ({
@@ -19,8 +21,28 @@ vi.mock("../../api/queries", async (importOriginal) => ({
   useTask: () => ({ data: { agent_sessions: [session(state.value)] } }),
 }));
 vi.mock("./useAgentStream", () => ({
-  useAgentStream: () => ({ events: [], session: session(state.value), connected: true }),
+  useAgentStream: () => ({
+    events: state.events,
+    session: session(state.value),
+    connected: true,
+  }),
 }));
+
+let changesCalls = 0;
+beforeEach(() => {
+  state.events = [];
+  changesCalls = 0;
+  server.use(
+    http.get("*/api/v1/agent-sessions/status", () =>
+      HttpResponse.json({ available: true, reason: "" }),
+    ),
+    http.get("*/api/v1/agent-sessions/s1", () => HttpResponse.json(session(state.value))),
+    http.get("*/api/v1/agent-sessions/s1/changes", () => {
+      changesCalls++;
+      return HttpResponse.json({ changes: [] });
+    }),
+  );
+});
 
 test.each([
   ["running", true],
@@ -32,4 +54,22 @@ test.each([
   state.value = value;
   renderWithProviders(<AgentTab taskId="T-1" />);
   expect(screen.queryByRole("button", { name: "Interrupt" }) !== null).toBe(visible);
+});
+
+test("refetchesChangesOnTurnEnd", async () => {
+  state.value = "idle";
+  const view = renderWithProviders(<AgentTab taskId="T-1" />);
+  await waitFor(() => expect(changesCalls).toBe(1));
+
+  state.events = [{ seq: 1, type: "assistant", source: "claude", payload: {} } as AgentEvent];
+  view.rerender(<AgentTab taskId="T-1" />);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(changesCalls).toBe(1);
+
+  state.events = [
+    ...state.events,
+    { seq: 2, type: "result", source: "claude", payload: {} } as AgentEvent,
+  ];
+  view.rerender(<AgentTab taskId="T-1" />);
+  await waitFor(() => expect(changesCalls).toBe(2));
 });
