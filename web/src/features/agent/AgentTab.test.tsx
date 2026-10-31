@@ -34,6 +34,9 @@ beforeEach(() => {
   state.events = [];
   changesCalls = 0;
   server.use(
+    http.get("*/api/v1/agent-sessions/rate-limit", () =>
+      HttpResponse.json({ five_hour: null, seven_day: null, received_at: null }),
+    ),
     http.get("*/api/v1/agent-sessions/status", () =>
       HttpResponse.json({ available: true, reason: "" }),
     ),
@@ -156,10 +159,13 @@ test("activityBarNamesAPendingQuestion", () => {
   expect(screen.getByText("Waiting for your answer")).toBeInTheDocument();
 });
 
-test.each(["idle", "stopped", "failed", "finished"])("activityBarHiddenWhen %s", (value) => {
+test.each(["idle", "stopped", "failed", "finished"])("activityBarKeepsMetersWhen %s", (value) => {
   state.value = value;
   renderWithProviders(<AgentTab taskId="T-1" />);
-  expect(screen.queryByRole("status", { name: "Agent activity" })).not.toBeInTheDocument();
+  const bar = screen.getByRole("status", { name: "Agent activity" });
+  expect(within(bar).getByText(/^Ctx/)).toBeInTheDocument();
+  expect(within(bar).queryByText("Working…")).not.toBeInTheDocument();
+  expect(within(bar).queryByRole("button", { name: "Interrupt" })).not.toBeInTheDocument();
 });
 
 test("interruptSitsInTheActivityBar", () => {
