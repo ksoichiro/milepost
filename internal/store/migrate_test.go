@@ -86,3 +86,29 @@ func TestMigrationAddsWaitingStatus(t *testing.T) {
 		t.Errorf("OWN statuses = %+v, want the owner's Waiting kept as in_progress", own)
 	}
 }
+
+// TestMigrationsApplyToFreshDatabase is the check make deploy runs before it
+// touches the running server. Two migrations that share a version only show
+// up once both branches are merged, so no branch's own CI catches them, and
+// goose then refuses to start the server. Keep this test fast and
+// self-contained: it runs on every deploy.
+func TestMigrationsApplyToFreshDatabase(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "fuda.db")
+	s, err := Open(t.Context(), path)
+	if err != nil {
+		t.Fatalf("open a fresh database: %v", err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+
+	provider, err := newMigrationProvider(s.DB())
+	if err != nil {
+		t.Fatal(err)
+	}
+	pending, err := provider.HasPending(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pending {
+		t.Error("migrations are still pending after Open")
+	}
+}

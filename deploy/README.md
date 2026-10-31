@@ -14,9 +14,14 @@ This builds the web UI and the binary and writes it to `$(go env GOPATH)/bin/fud
 `~/go/bin/fuda` with the default GOPATH. The plists below assume that path.
 
 To update a running install, run `make deploy` on `main`. It refuses to run
-on any other branch. It takes a database backup,
+on any other branch. It first checks that the migrations apply to a fresh
+database (two migrations with one version only clash after both branches are
+merged, and the server then fails to start), takes a database backup,
 runs `make install` and restarts the launchd agent. Pending migrations are
 applied when the new server starts.
+
+If the server is already down, the backup step fails because it goes through
+the server. Recover with `make install && make restart`.
 
 ## Run at login with launchd
 
