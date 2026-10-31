@@ -68,7 +68,7 @@ test("refetchesChangesOnTurnEnd", async () => {
 
   state.events = [
     ...state.events,
-    { seq: 2, type: "result", source: "claude", payload: {} } as AgentEvent,
+    { seq: 2, type: "result/success", source: "claude", payload: {} } as AgentEvent,
   ];
   view.rerender(<AgentTab taskId="T-1" />);
   await waitFor(() => expect(changesCalls).toBe(2));

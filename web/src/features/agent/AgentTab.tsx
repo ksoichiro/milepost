@@ -13,7 +13,9 @@ import { useAgentStream } from "./useAgentStream";
 // have moved by then, so both are fetched again (spec 4.12 and 4.13).
 function useRefetchOnTurnEnd(sessionId: string, events: AgentEvent[]) {
   const qc = useQueryClient();
-  const lastResult = events.findLast((event) => event.type === "result")?.seq;
+  const lastResult = events.findLast(
+    (event) => event.type === "result" || event.type.startsWith("result/"),
+  )?.seq;
   const seen = useRef(lastResult);
   useEffect(() => {
     // The first value is history; the queries are fetching it already.

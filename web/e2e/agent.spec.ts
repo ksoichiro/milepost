@@ -47,6 +47,9 @@ test("agent: approve, answer a question, merge and finish", async ({ page, reque
   await page.getByRole("button", { name: "Submit", exact: true }).click();
   await expect(page.getByText("Chosen: Blue")).toBeVisible(timeout);
 
+  // The turn dividers come from the stored result events.
+  await expect(page.getByText("Turn done").first()).toBeVisible(timeout);
+
   await page.getByRole("button", { name: "Merge and finish" }).first().click();
   await page.getByRole("button", { name: "Finish without merging" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Finished" })).toBeVisible(timeout);
@@ -68,4 +71,9 @@ test("agent: a reload mid-session shows the same timeline", async ({ page, reque
   await page.reload();
   await expect(page.getByText("Stub reply to: hello stub")).toBeVisible(timeout);
   await expect(page.getByText("Your turn").first()).toBeVisible(timeout);
+
+  // Hosts outlive the server, so end the session instead of leaving it.
+  await page.getByRole("button", { name: "Merge and finish" }).first().click();
+  await page.getByRole("button", { name: "Finish without merging" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Finished" })).toBeVisible(timeout);
 });

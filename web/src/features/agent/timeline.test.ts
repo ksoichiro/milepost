@@ -143,8 +143,8 @@ describe("buildTimeline", () => {
   it("turnDivider", () => {
     const items = buildTimeline(
       [
-        ev(1, "claude", "result", lines.result_success),
-        ev(2, "claude", "result", lines.result_error),
+        ev(1, "claude", "result/success", lines.result_success),
+        ev(2, "claude", "result/error_during_execution", lines.result_error),
       ],
       "idle",
       wt,

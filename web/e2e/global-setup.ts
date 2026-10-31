@@ -142,4 +142,6 @@ export default async function globalSetup(): Promise<void> {
   // the environment not reach them.
   writeFileSync(join(stateDir, "e2e-url.txt"), main.url);
   writeFileSync(join(stateDir, "e2e-base-url.txt"), `${base.url}/`);
+  // The teardown removes these once the servers are stopped.
+  writeFileSync(join(stateDir, "e2e-dirs.txt"), `${main.dir}\n${base.dir}\n`);
 }

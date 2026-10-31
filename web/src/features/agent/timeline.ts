@@ -179,7 +179,7 @@ export function buildTimeline(
         answer,
         pending: answer === undefined && sessionState === "requires_action",
       });
-    } else if (event.type === "result") {
+    } else if (event.type === "result" || event.type.startsWith("result/")) {
       const failed = payload.is_error === true;
       const errors = Array.isArray(payload.errors) ? payload.errors.map(String).join("\n") : "";
       items.push({
