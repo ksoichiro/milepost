@@ -34,6 +34,8 @@ type agentAttentionOutput struct {
 	}
 }
 
+type agentRateLimitOutput struct{ Body model.AgentRateLimit }
+
 type agentStartRequest struct {
 	Prompt         string `json:"prompt" doc:"First message to the agent; must not be blank"`
 	Model          string `json:"model,omitempty" doc:"Claude model; empty means the Claude Code default"`
@@ -165,6 +167,18 @@ func (s *server) registerAgent(api huma.API) {
 			out := &agentAttentionOutput{}
 			out.Body.Items = items
 			return out, nil
+		})
+
+	// Read-only and without the token check, like /attention: the web client
+	// shows the plan usage the sessions last reported.
+	huma.Register(api, huma.Operation{OperationID: "get-agent-rate-limit", Method: http.MethodGet,
+		Path: "/api/v1/agent-sessions/rate-limit", Summary: "Get the newest Claude plan usage an agent session reported", Tags: tags},
+		func(ctx context.Context, _ *struct{}) (*agentRateLimitOutput, error) {
+			rl, err := s.st.LatestAgentRateLimit(ctx)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &agentRateLimitOutput{Body: rl}, nil
 		})
 
 	huma.Register(api, huma.Operation{OperationID: "start-agent-session", Method: http.MethodPost,

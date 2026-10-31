@@ -84,14 +84,14 @@ func TestKeep(t *testing.T) {
 	kept := []string{
 		"init", "assistant_tool_use", "tool_result", "result_success", "result_error",
 		"state_running", "state_requires_action", "state_idle",
-		"can_use_tool_write", "can_use_tool_ask", "task_started", "rate_limit_rejected",
+		"can_use_tool_write", "can_use_tool_ask", "task_started", "rate_limit_rejected", "rate_limit_allowed",
 	}
 	for _, name := range kept {
 		if !Keep(parse(t, name)) {
 			t.Errorf("Keep(%s) = false, want true", name)
 		}
 	}
-	dropped := []string{"thinking_tokens", "ui_status", "rate_limit_allowed"}
+	dropped := []string{"thinking_tokens", "ui_status"}
 	for _, name := range dropped {
 		if Keep(parse(t, name)) {
 			t.Errorf("Keep(%s) = true, want false", name)
