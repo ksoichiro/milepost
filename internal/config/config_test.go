@@ -14,7 +14,7 @@ func isolate(t *testing.T) string {
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "cfg"))
 	t.Setenv("XDG_DATA_HOME", "")
-	for _, k := range []string{"FUDA_LISTEN", "FUDA_DATA_DIR", "FUDA_URL", "FUDA_ACTOR", "FUDA_TOKEN", "FUDA_MCP_REMOTE", "FUDA_BASE_PATH", "FUDA_INSTANCE_LABEL", "FUDA_REFINE_CLAUDE_PATH", "FUDA_REFINE_TIMEOUT", "FUDA_REFINE_MAX_CONCURRENT", "FUDA_REFINE_LANGUAGE", "FUDA_REFINE_MODEL", "FUDA_PASEO_PATH", "FUDA_AGENT_IDLE_TIMEOUT", "FUDA_AGENT_LOG_RETENTION", "FUDA_AGENT_WORKTREE_DIR", "FUDA_AGENT_STUB", "FUDA_GH_PATH"} {
+	for _, k := range []string{"FUDA_LISTEN", "FUDA_DATA_DIR", "FUDA_URL", "FUDA_ACTOR", "FUDA_TOKEN", "FUDA_MCP_REMOTE", "FUDA_BASE_PATH", "FUDA_INSTANCE_LABEL", "FUDA_REFINE_CLAUDE_PATH", "FUDA_REFINE_TIMEOUT", "FUDA_REFINE_MAX_CONCURRENT", "FUDA_REFINE_LANGUAGE", "FUDA_REFINE_MODEL", "FUDA_PASEO_PATH", "FUDA_AGENT_IDLE_TIMEOUT", "FUDA_AGENT_LOG_RETENTION", "FUDA_AGENT_WORKTREE_DIR", "FUDA_AGENT_STUB", "FUDA_AGENT_MODEL", "FUDA_AGENT_EFFORT", "FUDA_AGENT_MODE", "FUDA_GH_PATH"} {
 		t.Setenv(k, "")
 	}
 	return home
@@ -289,6 +289,39 @@ func TestLoadRefineModelInvalidIsError(t *testing.T) {
 	_, err := Load()
 	if err == nil || !strings.Contains(err.Error(), "refine.model") || !strings.Contains(err.Error(), "FUDA_REFINE_MODEL") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestLoadAgentChoiceDefaults(t *testing.T) {
+	home := isolate(t)
+	c, err := Load()
+	if err != nil || c.Agent.Model != "" || c.Agent.Effort != "" || c.Agent.Mode != "" {
+		t.Fatalf("default = %+v, %v", c.Agent, err)
+	}
+	writeConfig(t, home, "[agent]\nmodel = \"sonnet\"\neffort = \"high\"\nmode = \"plan\"\n")
+	if c, err = Load(); err != nil || c.Agent.Model != "sonnet" || c.Agent.Effort != "high" || c.Agent.Mode != "plan" {
+		t.Fatalf("file = %+v, %v", c.Agent, err)
+	}
+	t.Setenv("FUDA_AGENT_MODEL", "opus")
+	t.Setenv("FUDA_AGENT_EFFORT", "max")
+	t.Setenv("FUDA_AGENT_MODE", "manual")
+	if c, err = Load(); err != nil || c.Agent.Model != "opus" || c.Agent.Effort != "max" || c.Agent.Mode != "manual" {
+		t.Fatalf("env = %+v, %v", c.Agent, err)
+	}
+}
+
+func TestLoadAgentChoiceInvalidIsError(t *testing.T) {
+	for _, tc := range []struct{ name, env string }{
+		{"model", "FUDA_AGENT_MODEL"},
+		{"effort", "FUDA_AGENT_EFFORT"},
+		{"mode", "FUDA_AGENT_MODE"},
+	} {
+		home := isolate(t)
+		writeConfig(t, home, "[agent]\n"+tc.name+" = \"nope\"\n")
+		_, err := Load()
+		if err == nil || !strings.Contains(err.Error(), "agent."+tc.name) || !strings.Contains(err.Error(), tc.env) {
+			t.Errorf("%s: err = %v", tc.name, err)
+		}
 	}
 }
 

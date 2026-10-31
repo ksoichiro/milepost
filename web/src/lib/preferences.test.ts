@@ -20,6 +20,7 @@ describe("preferences", () => {
       agentModel: null,
       agentEffort: null,
       agentMode: null,
+      agentChoiceDefaults: null,
       railCollapsed: false,
     });
   });
@@ -41,6 +42,7 @@ describe("preferences", () => {
       agentModel: null,
       agentEffort: null,
       agentMode: null,
+      agentChoiceDefaults: null,
       railCollapsed: false,
     });
     expect(JSON.parse(localStorage.getItem(storageKey) ?? "null")).toMatchObject({
@@ -66,6 +68,7 @@ describe("preferences", () => {
       agentModel: null,
       agentEffort: null,
       agentMode: null,
+      agentChoiceDefaults: null,
       railCollapsed: false,
     });
   });
@@ -109,6 +112,21 @@ describe("preferences", () => {
       agentEffort: null,
       agentMode: null,
     });
+  });
+
+  it("agentChoiceDefaultsRoundTripsAndBadValuesFallBack", () => {
+    setPreferences({ agentChoiceDefaults: { model: "opus", effort: "", mode: "auto" } });
+    expect(getPreferences().agentChoiceDefaults).toEqual({
+      model: "opus",
+      effort: "",
+      mode: "auto",
+    });
+
+    localStorage.setItem(
+      storageKey,
+      JSON.stringify({ agentChoiceDefaults: { model: "opus", effort: 3, mode: "auto" } }),
+    );
+    expect(getPreferences().agentChoiceDefaults).toBeNull();
   });
 
   it("railCollapsedRoundTripsAndBadValuesFallBack", () => {

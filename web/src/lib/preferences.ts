@@ -22,6 +22,10 @@ export type Preferences = {
   agentModel: string | null;
   agentEffort: string | null;
   agentMode: string | null;
+  // The server's effective agent defaults when those choices were made, so
+  // the dialog can tell whether the default changed since. null means none
+  // recorded (choices from before the defaults existed).
+  agentChoiceDefaults: { model: string; effort: string; mode: string } | null;
   // The left rail is hidden on wide screens (Cmd+B or the rail's button).
   railCollapsed: boolean;
 };
@@ -42,11 +46,21 @@ const defaults: Preferences = {
   agentModel: null,
   agentEffort: null,
   agentMode: null,
+  agentChoiceDefaults: null,
   railCollapsed: false,
 };
 
 function optionalString(value: unknown): string | null {
   return typeof value === "string" && value !== "" ? value : null;
+}
+
+function choiceDefaults(value: unknown): Preferences["agentChoiceDefaults"] {
+  if (typeof value !== "object" || value === null) return null;
+  const { model, effort, mode } = value as Record<string, unknown>;
+  if (typeof model !== "string" || typeof effort !== "string" || typeof mode !== "string") {
+    return null;
+  }
+  return { model, effort, mode };
 }
 
 const themes: readonly string[] = ["system", "light", "dark"] satisfies Theme[];
@@ -87,6 +101,7 @@ function parse(raw: string | null): Preferences {
     agentModel: optionalString(fields.agentModel),
     agentEffort: optionalString(fields.agentEffort),
     agentMode: optionalString(fields.agentMode),
+    agentChoiceDefaults: choiceDefaults(fields.agentChoiceDefaults),
     railCollapsed:
       typeof fields.railCollapsed === "boolean" ? fields.railCollapsed : defaults.railCollapsed,
   };

@@ -217,7 +217,7 @@ export function useMoveType(prefix: string) {
 export function useUpdateSettings() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (body: { refine_model?: string; pr_watch_minutes?: number }) =>
+    mutationFn: async (body: Omit<Schemas["UpdateSettingsInput"], "$schema">) =>
       expectData(await api.PATCH("/api/v1/settings", { body })),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: queryKeys.settings });
