@@ -12,7 +12,7 @@
 }
 
 .icon[data-state="merged"] {
-  color: var(--merged, #8250df);
+  color: var(--merged);
 }
 
 .icon[data-state="closed"] {

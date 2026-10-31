@@ -9,12 +9,10 @@ const icons = {
   closed: GitPullRequestClosed,
 };
 
-// A pull request never checked has no state, so it shows the plain open icon
-// in the muted color rather than a state it may not have.
+// A pull request never checked has no state to show, so it gets no icon.
 export function PRStatusIcon({ pr, size = 13 }: { pr: PRStatusLike; size?: number }) {
   const key = prStateKey(pr);
-  const Icon = key === null ? GitPullRequest : icons[key];
-  return (
-    <Icon className={styles.icon} data-state={key ?? "unknown"} size={size} aria-hidden="true" />
-  );
+  if (key === null) return null;
+  const Icon = icons[key];
+  return <Icon className={styles.icon} data-state={key} size={size} aria-hidden="true" />;
 }

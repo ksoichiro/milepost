@@ -71,6 +71,8 @@ test("rendersPullRequestBadgesWithMarksAndLinks", async () => {
 
   const unchecked = screen.getByRole("link", { name: /#12/ });
   expect(unchecked).toHaveTextContent(/^#12$/);
+  expect(unchecked.querySelector("svg")).toBeNull();
+  expect(open.querySelector("svg")).not.toBeNull();
 
   await user.click(open);
   await user.dblClick(open);
