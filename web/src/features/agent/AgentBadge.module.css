@@ -1,0 +1,28 @@
+.badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border: 1px solid currentColor;
+  border-radius: 9px;
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.badge[data-state="working"] {
+  color: var(--accent);
+}
+
+.badge[data-state="needs_you"] {
+  color: var(--warn);
+}
+
+.badge[data-state="your_turn"] {
+  color: var(--ok);
+}
+
+.badge[data-state="failed"] {
+  color: var(--danger);
+}

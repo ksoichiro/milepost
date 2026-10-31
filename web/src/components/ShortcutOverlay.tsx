@@ -43,6 +43,12 @@ const rows: { keys: string[][]; action: string }[] = [
     action:
       "Move the selected task before / after its neighbor in the current group. Alt+Shift+↑ / Alt+Shift+↓ move to top / bottom.",
   },
+  {
+    keys: [["a"]],
+    action:
+      "With the detail open, switch between the Detail and Agent tabs (tasks with agent sessions).",
+  },
+  { keys: [["Shift", "a"]], action: "Start an agent session on the selected task." },
   { keys: [["/"]], action: "Focus the filter field." },
   {
     keys: [

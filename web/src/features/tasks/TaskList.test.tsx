@@ -15,7 +15,7 @@ const tasks: Task[] = [
   {
     ...ore,
     refine_pending: true,
-    agent_state: null,
+    agent_state: "your_turn",
     parent_id: "01TASKMOD9",
     parent_display_id: "MOD-9",
     milestone_id: "01MS1",
@@ -99,6 +99,12 @@ test("pendingRefineRowsShowMarker", () => {
 
   expect(within(row("MOD-1")).getByLabelText("Refine proposal waiting")).toBeInTheDocument();
   expect(within(row("MOD-2")).queryByLabelText("Refine proposal waiting")).toBeNull();
+});
+
+test("rowShowsAgentBadge", () => {
+  renderList();
+  expect(within(row("MOD-1")).getByText("Your turn")).toBeInTheDocument();
+  expect(within(row("MOD-2")).queryByText("Your turn")).toBeNull();
 });
 
 test("finishedRowsAreMarked", () => {

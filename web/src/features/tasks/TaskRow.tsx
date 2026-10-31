@@ -2,6 +2,7 @@ import { GripVertical, Sparkles } from "lucide-react";
 import type { KeyboardEvent, ReactNode } from "react";
 import type { StatusCategory, Task } from "../../api/types";
 import type { Side } from "../../components/dnd/side";
+import { AgentBadge } from "../agent/AgentBadge";
 import { useOnline } from "../../lib/online";
 import { useViewport } from "../../lib/useViewport";
 import { FieldPopover, type PopoverField, type PopoverLookups } from "./FieldPopover";
@@ -190,6 +191,11 @@ export function TaskRow({
           role="img"
         >
           <Sparkles size={14} aria-hidden="true" />
+        </span>
+      )}
+      {task.agent_state != null && (
+        <span className={styles.agentBadge}>
+          <AgentBadge state={task.agent_state} />
         </span>
       )}
       {task.parent_display_id !== null && (

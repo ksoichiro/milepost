@@ -24,3 +24,37 @@
   color: var(--fg-muted);
   font-size: 13px;
 }
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.tab {
+  margin-bottom: -1px;
+  padding: 4px 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.tab[aria-selected="true"] {
+  border-bottom-color: var(--accent);
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.tab:focus-visible {
+  outline: 1px solid var(--accent);
+}
+
+@media (max-width: 767px) {
+  .tab {
+    min-height: 40px;
+  }
+}

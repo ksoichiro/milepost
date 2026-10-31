@@ -411,7 +411,11 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
   }
 
   return (
-    <div className={styles.page} data-detail={detail !== undefined || undefined}>
+    <div
+      className={styles.page}
+      data-detail={detail !== undefined || undefined}
+      data-tab={search.tab === "agent" ? "agent" : undefined}
+    >
       {!detailReplacesList && (
         <section className={styles.listPane} aria-label="Task list">
           <h1 className={styles.visuallyHidden}>Tasks</h1>

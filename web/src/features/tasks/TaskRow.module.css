@@ -125,6 +125,11 @@
   color: var(--accent);
 }
 
+.agentBadge {
+  display: inline-flex;
+  flex: none;
+}
+
 .titleInput {
   flex: 1;
   min-width: 0;
@@ -217,7 +222,8 @@ button.chip:focus-visible {
 
 .row[data-layout="stacked"] .title,
 .row[data-layout="stacked"] .titleInput,
-.row[data-layout="stacked"] .refinePending {
+.row[data-layout="stacked"] .refinePending,
+.row[data-layout="stacked"] .agentBadge {
   order: 1;
 }
 
