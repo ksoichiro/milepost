@@ -44,6 +44,7 @@ The purpose is tracing, not PR management.
 
 - Showing whether a PR is open, merged or closed. It would need GitHub
   calls. Wanted later if cheap, registered as a follow-up task.
+  Now covered by `2026-10-31-fuda-pr-status-design.md`.
 - Recording PRs automatically (a hook on `gh pr create`). The owner chose
   the explicit MCP call.
 - Guessing a task from a worktree or branch name.

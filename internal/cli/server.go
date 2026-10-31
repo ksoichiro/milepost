@@ -18,6 +18,7 @@ import (
 
 	"github.com/ksoichiro/fuda/internal/config"
 	"github.com/ksoichiro/fuda/internal/paseo"
+	"github.com/ksoichiro/fuda/internal/prwatch"
 	"github.com/ksoichiro/fuda/internal/refine"
 	"github.com/ksoichiro/fuda/internal/server"
 	"github.com/ksoichiro/fuda/internal/store"
@@ -97,8 +98,10 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 		return fmt.Errorf("recover refinements: %w", err)
 	}
 
+	// One client for finishing tasks and, from the watcher, checking PRs.
+	gh := newGitHub(cfg)
 	runner, paseoReason := newPaseoRunner(cfg.Paseo)
-	agentMgr, agentReason, err := newAgentManager(st, cfg)
+	agentMgr, agentReason, err := newAgentManager(st, cfg, gh)
 	if err != nil {
 		return err
 	}
@@ -108,6 +111,8 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 		slog.Error("sweep agent sessions", "err", err)
 	}
 	go agentMgr.RunSweeper(sigCtx, 30*time.Second)
+	watcher := prwatch.New(sigCtx, st, gh, time.Now)
+	go watcher.Run(prwatch.Interval)
 	go agentMgr.RunFileCleaner(sigCtx, time.Hour)
 	opts := server.Options{
 		Version:        Version,
@@ -120,6 +125,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 		Agent:          agentMgr,
 		AgentReason:    agentReason,
 		AgentStub:      cfg.Agent.Stub,
+		PRWatch:        watcher,
 		BasePath:       cfg.BasePath,
 		InstanceLabel:  cfg.InstanceLabel,
 	}

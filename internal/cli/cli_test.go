@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ksoichiro/fuda/internal/model"
 	"github.com/ksoichiro/fuda/internal/server"
@@ -556,7 +557,7 @@ func TestDataExportMarkdownListsPullRequests(t *testing.T) {
 		t.Fatal(err)
 	}
 	task := &snap.Projects[0].Tasks[0]
-	task.PullRequests = []model.PullRequest{{
+	task.PullRequests = []model.PullRequestSnapshot{{
 		ID: "01PR", TaskID: task.ID, URL: "https://github.com/o/r/pull/7", Number: 7, Branch: "feat/x",
 		Actor: "me", CreatedAt: task.CreatedAt, UpdatedAt: task.CreatedAt,
 	}}
@@ -580,5 +581,25 @@ func TestDataExportMarkdownListsPullRequests(t *testing.T) {
 	}
 	if !strings.Contains(string(raw), "## Pull requests\n\n- https://github.com/o/r/pull/7 (feat/x)\n") {
 		t.Errorf("markdown = %q", raw)
+	}
+}
+
+func TestPrintTaskDetailPullRequestStatus(t *testing.T) {
+	at := time.Date(2026, 10, 31, 21, 40, 0, 0, time.UTC)
+	st, ck, mg := "OPEN", "failing", "MERGEABLE"
+	d := &model.TaskDetail{}
+	d.DisplayID = "MOD-1"
+	d.PullRequests = []model.PullRequest{
+		{ID: "pr-1", URL: "https://github.com/o/r/pull/1", Number: 1, State: &st, Checks: &ck, Mergeable: &mg, CheckedAt: &at},
+		{ID: "pr-2", URL: "https://github.com/o/r/pull/2", Number: 2},
+	}
+	var b strings.Builder
+	printTaskDetail(&b, d)
+	out := b.String()
+	if !strings.Contains(out, "      status: open, checks failing, mergeable (checked ") {
+		t.Errorf("checked PR lacks status:\n%s", out)
+	}
+	if strings.Count(out, "status:") != 1 {
+		t.Errorf("unchecked PR shows status:\n%s", out)
 	}
 }

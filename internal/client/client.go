@@ -412,6 +412,16 @@ func (c *Client) LinkPullRequest(ctx context.Context, id string, in model.LinkPu
 	return &out, nil
 }
 
+// RefreshPullRequests asks the server to check the task's pull requests on
+// GitHub now and returns the task with the result.
+func (c *Client) RefreshPullRequests(ctx context.Context, id string) (*model.TaskDetail, error) {
+	var out model.TaskDetail
+	if err := c.do(ctx, http.MethodPost, "/api/v1/tasks/"+url.PathEscape(id)+"/pull-requests/refresh", nil, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // UnlinkPullRequest removes a pull request (by its ID) from a task.
 func (c *Client) UnlinkPullRequest(ctx context.Context, id, prID string) error {
 	return c.do(ctx, http.MethodDelete, "/api/v1/tasks/"+url.PathEscape(id)+"/pull-requests/"+url.PathEscape(prID), nil, nil, nil)

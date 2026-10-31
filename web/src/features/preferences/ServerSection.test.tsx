@@ -20,6 +20,7 @@ function settings(model: string | null, modelDefault: string | null) {
       HttpResponse.json({
         refine_model: model,
         refine_model_default: modelDefault,
+        pr_watch_minutes: 30,
       } satisfies Schemas["Settings"]),
     ),
   );
@@ -134,6 +135,65 @@ test("enterSubmitsLikeSave", async () => {
   await user.type(await screen.findByLabelText("Refine model"), "opus{Enter}");
 
   await waitFor(() => expect(bodies).toEqual([{ refine_model: "opus" }]));
+});
+
+test("watchFieldShowsTheStoredValue", async () => {
+  settings(null, null);
+  renderWithProviders(<ServerSection />);
+
+  await waitFor(() => expect(screen.getByLabelText("Pull request watch")).toHaveValue(30));
+});
+
+test("savingTheWatchTimeSendsOnlyThatFieldAndNeverShowsChecking", async () => {
+  const user = userEvent.setup();
+  settings(null, null);
+  const bodies: unknown[] = [];
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  server.use(
+    http.patch("*/api/v1/settings", async ({ request }) => {
+      bodies.push(await request.json());
+      await gate;
+      return HttpResponse.json({
+        refine_model: null,
+        refine_model_default: null,
+        pr_watch_minutes: 10,
+      });
+    }),
+  );
+  renderWithProviders(<ServerSection />);
+
+  const input = await screen.findByLabelText("Pull request watch");
+  await waitFor(() => expect(input).toHaveValue(30));
+  await user.clear(input);
+  await user.type(input, "10");
+  await user.click(screen.getByRole("button", { name: "Save watch time" }));
+
+  await waitFor(() => expect(bodies).toEqual([{ pr_watch_minutes: 10 }]));
+  expect(screen.queryByText("Checking…")).not.toBeInTheDocument();
+  release();
+});
+
+test("anOutOfRangeWatchTimeShowsTheServersMessage", async () => {
+  const user = userEvent.setup();
+  settings(null, null);
+  const detail = "pull request watch time must be between 0 and 240 minutes";
+  server.use(
+    http.patch("*/api/v1/settings", () =>
+      HttpResponse.json({ title: "Unprocessable Entity", status: 422, detail }, { status: 422 }),
+    ),
+  );
+  renderWithProviders(<ServerSection />);
+
+  const input = await screen.findByLabelText("Pull request watch");
+  await waitFor(() => expect(input).toHaveValue(30));
+  await user.clear(input);
+  await user.type(input, "300");
+  await user.click(screen.getByRole("button", { name: "Save watch time" }));
+
+  expect(await screen.findByText(detail)).toBeInTheDocument();
 });
 
 test("unavailableRefineDisablesTheFormAndShowsTheReason", async () => {

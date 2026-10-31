@@ -13,7 +13,7 @@ import (
 func TestSettingsRoundTrip(t *testing.T) {
 	c := newRefineServer(t, newGateRunner(), "/usr/bin/claude", "")
 	ctx := context.Background()
-	got, err := c.UpdateSettings(ctx, model.UpdateSettingsInput{RefineModel: "opus"})
+	got, err := c.UpdateSettings(ctx, model.UpdateSettingsInput{RefineModel: new("opus")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +40,7 @@ func TestUpdateSettingsProbeFailureIs422(t *testing.T) {
 	g := newGateRunner()
 	g.checkErr = &refine.Error{Kind: model.RefineErrorOther, Reason: "model nope is not available"}
 	c := newRefineServer(t, g, "/usr/bin/claude", "")
-	_, err := c.UpdateSettings(context.Background(), model.UpdateSettingsInput{RefineModel: "nope"})
+	_, err := c.UpdateSettings(context.Background(), model.UpdateSettingsInput{RefineModel: new("nope")})
 	if got := apiStatus(t, err); got != http.StatusUnprocessableEntity {
 		t.Fatalf("status = %d (%v), want 422", got, err)
 	}
@@ -51,7 +51,7 @@ func TestUpdateSettingsProbeFailureIs422(t *testing.T) {
 
 func TestUpdateSettingsLeadingDashIs422(t *testing.T) {
 	c := newRefineServer(t, newGateRunner(), "/usr/bin/claude", "")
-	_, err := c.UpdateSettings(context.Background(), model.UpdateSettingsInput{RefineModel: "--help"})
+	_, err := c.UpdateSettings(context.Background(), model.UpdateSettingsInput{RefineModel: new("--help")})
 	if got := apiStatus(t, err); got != http.StatusUnprocessableEntity {
 		t.Fatalf("status = %d (%v), want 422", got, err)
 	}
@@ -60,16 +60,39 @@ func TestUpdateSettingsLeadingDashIs422(t *testing.T) {
 func TestUpdateSettingsUnavailableIs503(t *testing.T) {
 	c := newRefineServer(t, newGateRunner(), "", "claude is not installed")
 	ctx := context.Background()
-	_, err := c.UpdateSettings(ctx, model.UpdateSettingsInput{RefineModel: "opus"})
+	_, err := c.UpdateSettings(ctx, model.UpdateSettingsInput{RefineModel: new("opus")})
 	if got := apiStatus(t, err); got != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d (%v), want 503", got, err)
 	}
 	// Clearing needs no probe, so it works even when claude is unavailable.
-	got, err := c.UpdateSettings(ctx, model.UpdateSettingsInput{RefineModel: ""})
+	got, err := c.UpdateSettings(ctx, model.UpdateSettingsInput{RefineModel: new("")})
 	if err != nil {
 		t.Fatalf("clear: %v", err)
 	}
 	if got.RefineModel != nil {
 		t.Errorf("refine_model = %v, want nil", *got.RefineModel)
+	}
+}
+
+func TestUpdateSettingsWatchOutOfRangeIs422(t *testing.T) {
+	c := newRefineServer(t, newGateRunner(), "/usr/bin/claude", "")
+	_, err := c.UpdateSettings(context.Background(), model.UpdateSettingsInput{PRWatchMinutes: new(241)})
+	if got := apiStatus(t, err); got != http.StatusUnprocessableEntity {
+		t.Fatalf("status = %d (%v), want 422", got, err)
+	}
+}
+
+func TestUpdateSettingsWatchOnlyKeepsModel(t *testing.T) {
+	c := newRefineServer(t, newGateRunner(), "/usr/bin/claude", "")
+	ctx := context.Background()
+	if _, err := c.UpdateSettings(ctx, model.UpdateSettingsInput{RefineModel: new("opus")}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := c.UpdateSettings(ctx, model.UpdateSettingsInput{PRWatchMinutes: new(0)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.RefineModel == nil || *got.RefineModel != "opus" || got.PRWatchMinutes != 0 {
+		t.Errorf("settings = %+v", got)
 	}
 }

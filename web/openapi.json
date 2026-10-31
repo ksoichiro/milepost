@@ -1363,6 +1363,60 @@
         },
         "type": "object"
       },
+      "PRBadge": {
+        "additionalProperties": false,
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "checks": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "is_draft": {
+            "type": "boolean"
+          },
+          "mergeable": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "number": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": "string"
+          },
+          "watching": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "number",
+          "url",
+          "state",
+          "is_draft",
+          "checks",
+          "mergeable",
+          "checked_at",
+          "watching"
+        ],
+        "type": "object"
+      },
       "PRStatus": {
         "additionalProperties": false,
         "properties": {
@@ -1872,6 +1926,98 @@
           "branch": {
             "type": "string"
           },
+          "checked_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "checks": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "is_draft": {
+            "type": "boolean"
+          },
+          "mergeable": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "number": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "task_id": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "watch_until": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "watching": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "task_id",
+          "url",
+          "number",
+          "branch",
+          "agent_id",
+          "actor",
+          "created_at",
+          "updated_at",
+          "state",
+          "is_draft",
+          "checks",
+          "mergeable",
+          "checked_at",
+          "watch_until",
+          "watching"
+        ],
+        "type": "object"
+      },
+      "PullRequestSnapshot": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "type": "string"
+          },
+          "agent_id": {
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
           "created_at": {
             "format": "date-time",
             "type": "string"
@@ -2239,6 +2385,10 @@
             "readOnly": true,
             "type": "string"
           },
+          "pr_watch_minutes": {
+            "format": "int64",
+            "type": "integer"
+          },
           "refine_model": {
             "type": [
               "string",
@@ -2254,7 +2404,8 @@
         },
         "required": [
           "refine_model",
-          "refine_model_default"
+          "refine_model_default",
+          "pr_watch_minutes"
         ],
         "type": "object"
       },
@@ -2422,6 +2573,15 @@
           "parent_id": {
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "pr_badges": {
+            "items": {
+              "$ref": "#/components/schemas/PRBadge"
+            },
+            "type": [
+              "array",
               "null"
             ]
           },
@@ -2597,6 +2757,15 @@
           "parent_id": {
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "pr_badges": {
+            "items": {
+              "$ref": "#/components/schemas/PRBadge"
+            },
+            "type": [
+              "array",
               "null"
             ]
           },
@@ -2780,6 +2949,15 @@
               "null"
             ]
           },
+          "pr_badges": {
+            "items": {
+              "$ref": "#/components/schemas/PRBadge"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "prefix": {
             "type": "string"
           },
@@ -2794,7 +2972,7 @@
           },
           "pull_requests": {
             "items": {
-              "$ref": "#/components/schemas/PullRequest"
+              "$ref": "#/components/schemas/PullRequestSnapshot"
             },
             "type": [
               "array",
@@ -3002,13 +3180,14 @@
             "readOnly": true,
             "type": "string"
           },
+          "pr_watch_minutes": {
+            "format": "int64",
+            "type": "integer"
+          },
           "refine_model": {
             "type": "string"
           }
         },
-        "required": [
-          "refine_model"
-        ],
         "type": "object"
       },
       "UpdateStatusInput": {
@@ -6069,6 +6248,49 @@
           }
         },
         "summary": "Record a pull request on a task",
+        "tags": [
+          "pull-requests"
+        ]
+      }
+    },
+    "/api/v1/tasks/{id}/pull-requests/refresh": {
+      "post": {
+        "operationId": "refresh-pull-requests",
+        "parameters": [
+          {
+            "description": "Task display ID (case-insensitive)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Task display ID (case-insensitive)",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Check a task's pull requests on GitHub now",
         "tags": [
           "pull-requests"
         ]

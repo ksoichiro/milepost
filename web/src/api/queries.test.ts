@@ -130,3 +130,33 @@ describe("tasksPollWhileAgentStateSet", () => {
     expect(taskRefetchInterval(undefined)).toBe(30_000);
   });
 });
+
+describe("taskRefetchInterval", () => {
+  const [first] = tasks as [(typeof tasks)[number]];
+
+  it("pollsFasterWhileAPullRequestIsWatched", () => {
+    const watched = {
+      ...first,
+      agent_state: null,
+      pr_badges: [
+        {
+          number: 1,
+          url: "u",
+          state: "OPEN",
+          is_draft: false,
+          checks: "pending",
+          mergeable: "UNKNOWN",
+          checked_at: null,
+          watching: true,
+        },
+      ],
+    };
+    expect(taskRefetchInterval([watched])).toBe(10_000);
+    expect(
+      taskRefetchInterval([
+        { ...watched, pr_badges: [{ ...watched.pr_badges[0]!, watching: false }] },
+      ]),
+    ).toBe(30_000);
+    expect(taskRefetchInterval([{ ...first, agent_state: null }])).toBe(30_000);
+  });
+});

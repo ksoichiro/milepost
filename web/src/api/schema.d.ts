@@ -770,6 +770,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{id}/pull-requests/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check a task's pull requests on GitHub now */
+        post: operations["refresh-pull-requests"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{id}/pull-requests/{pr_id}": {
         parameters: {
             query?: never;
@@ -1387,6 +1404,18 @@ export interface components {
             before?: string;
             position?: string;
         };
+        PRBadge: {
+            /** Format: date-time */
+            checked_at: string | null;
+            checks: string | null;
+            is_draft: boolean;
+            mergeable: string | null;
+            /** Format: int64 */
+            number: number;
+            state: string | null;
+            url: string;
+            watching: boolean;
+        };
         PRStatus: {
             mergeable: boolean;
             /** Format: int64 */
@@ -1560,6 +1589,29 @@ export interface components {
             agent_id: string;
             branch: string;
             /** Format: date-time */
+            checked_at: string | null;
+            checks: string | null;
+            /** Format: date-time */
+            created_at: string;
+            id: string;
+            is_draft: boolean;
+            mergeable: string | null;
+            /** Format: int64 */
+            number: number;
+            state: string | null;
+            task_id: string;
+            /** Format: date-time */
+            updated_at: string;
+            url: string;
+            /** Format: date-time */
+            watch_until: string | null;
+            watching: boolean;
+        };
+        PullRequestSnapshot: {
+            actor: string;
+            agent_id: string;
+            branch: string;
+            /** Format: date-time */
             created_at: string;
             id: string;
             /** Format: int64 */
@@ -1664,6 +1716,8 @@ export interface components {
              * @example https://example.com/schemas/Settings.json
              */
             readonly $schema?: string;
+            /** Format: int64 */
+            pr_watch_minutes: number;
             refine_model: string | null;
             refine_model_default: string | null;
         };
@@ -1720,6 +1774,7 @@ export interface components {
             number: number;
             parent_display_id: string | null;
             parent_id: string | null;
+            pr_badges?: components["schemas"]["PRBadge"][] | null;
             prefix: string;
             priority: string | null;
             project_id: string;
@@ -1760,6 +1815,7 @@ export interface components {
             parent: components["schemas"]["Task"];
             parent_display_id: string | null;
             parent_id: string | null;
+            pr_badges?: components["schemas"]["PRBadge"][] | null;
             prefix: string;
             priority: string | null;
             project_id: string;
@@ -1794,10 +1850,11 @@ export interface components {
             number: number;
             parent_display_id: string | null;
             parent_id: string | null;
+            pr_badges?: components["schemas"]["PRBadge"][] | null;
             prefix: string;
             priority: string | null;
             project_id: string;
-            pull_requests: components["schemas"]["PullRequest"][] | null;
+            pull_requests: components["schemas"]["PullRequestSnapshot"][] | null;
             rank: string;
             refine_pending: boolean;
             status_category: string;
@@ -1869,7 +1926,9 @@ export interface components {
              * @example https://example.com/schemas/UpdateSettingsInput.json
              */
             readonly $schema?: string;
-            refine_model: string;
+            /** Format: int64 */
+            pr_watch_minutes?: number;
+            refine_model?: string;
         };
         UpdateStatusInput: {
             /**
@@ -3976,6 +4035,38 @@ export interface operations {
         responses: {
             /** @description Created */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDetail"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "refresh-pull-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Task display ID (case-insensitive) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

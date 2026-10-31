@@ -172,3 +172,76 @@ func TestImportVersion1SnapshotWithoutRefineFields(t *testing.T) {
 		t.Fatalf("repo_path=%v refine_language=%v, want nil", ps[0].RepoPath, ps[0].RefineLanguage)
 	}
 }
+
+var prStatusKeys = []string{"state", "is_draft", "checks", "mergeable", "checked_at", "watch_until", "watching"}
+
+// A snapshot made before pull request status existed has no status keys on
+// its pull requests, and a current export must not write them (status is
+// refetched from GitHub, never exported). The request schema must not require
+// them.
+func TestImportSnapshotWithPullRequestsWithoutStatusKeys(t *testing.T) {
+	ctx := context.Background()
+	_, src := newTestServer(t)
+	setupProject(t, src)
+	mkTask(t, src, "x")
+	if _, err := src.LinkPullRequest(ctx, "MOD-1", model.LinkPullRequestInput{URL: "https://github.com/o/r/pull/7", Branch: "b"}); err != nil {
+		t.Fatal(err)
+	}
+	snap, err := src.Export(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var raw map[string]any
+	if err := json.Unmarshal(b, &raw); err != nil {
+		t.Fatal(err)
+	}
+	nPRs := 0
+	for _, p := range raw["projects"].([]any) {
+		tasks, _ := p.(map[string]any)["tasks"].([]any)
+		for _, tk := range tasks {
+			prs, _ := tk.(map[string]any)["pull_requests"].([]any)
+			for _, pr := range prs {
+				nPRs++
+				for _, k := range prStatusKeys {
+					if _, ok := pr.(map[string]any)[k]; ok {
+						t.Errorf("export has status key %q on a pull request", k)
+					}
+					delete(pr.(map[string]any), k)
+				}
+			}
+		}
+	}
+	if nPRs != 1 {
+		t.Fatalf("snapshot has %d pull requests, want 1", nPRs)
+	}
+	if b, err = json.Marshal(raw); err != nil {
+		t.Fatal(err)
+	}
+
+	ts, dst := newTestServer(t)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, ts.URL+"/api/v1/data/import", strings.NewReader(string(b)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Fuda-Actor", "tester")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode/100 != 2 {
+		t.Fatalf("status = %d, want 2xx", resp.StatusCode)
+	}
+	d, err := dst.GetTask(ctx, "MOD-1")
+	if err != nil || len(d.PullRequests) != 1 {
+		t.Fatalf("pull requests = %+v, %v", d, err)
+	}
+	if pr := d.PullRequests[0]; pr.URL != "https://github.com/o/r/pull/7" || pr.Branch != "b" || pr.State != nil || pr.CheckedAt != nil {
+		t.Fatalf("restored pull request = %+v", pr)
+	}
+}

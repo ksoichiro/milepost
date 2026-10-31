@@ -181,6 +181,21 @@ type Task struct {
 	// AgentState is computed from the newest session that is not finished:
 	// working, needs_you, your_turn or failed. Null when there is none.
 	AgentState *string `json:"agent_state" required:"false"`
+	// PRBadges are the task's pull requests, oldest first, filled on list
+	// responses only. Omitted from JSON when empty.
+	PRBadges []PRBadge `json:"pr_badges,omitempty" required:"false"`
+}
+
+// PRBadge is the part of a pull request's status a list row shows.
+type PRBadge struct {
+	Number    int64      `json:"number"`
+	URL       string     `json:"url"`
+	State     *string    `json:"state"`
+	IsDraft   bool       `json:"is_draft"`
+	Checks    *string    `json:"checks"`
+	Mergeable *string    `json:"mergeable"`
+	CheckedAt *time.Time `json:"checked_at"`
+	Watching  bool       `json:"watching"`
 }
 
 // Comment is a note attached to a task.
@@ -204,7 +219,63 @@ type PullRequest struct {
 	Actor     string    `json:"actor"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+	// The fields below are the last GitHub status seen by the watcher. They
+	// are nil until the first check and are not part of exports.
+	State      *string    `json:"state"`
+	IsDraft    bool       `json:"is_draft"`
+	Checks     *string    `json:"checks"`
+	Mergeable  *string    `json:"mergeable"`
+	CheckedAt  *time.Time `json:"checked_at"`
+	WatchUntil *time.Time `json:"watch_until"`
+	// Watching is computed when the row is loaded: WatchUntil is in the future.
+	Watching bool `json:"watching"`
 }
+
+// PullRequestSnapshot is a pull request as exported and imported. It has no
+// status fields: status is refetched from GitHub, and requiring it would
+// reject snapshots made before it existed.
+type PullRequestSnapshot struct {
+	ID        string    `json:"id"`
+	TaskID    string    `json:"task_id"`
+	URL       string    `json:"url"`
+	Number    int64     `json:"number"`
+	Branch    string    `json:"branch"`
+	AgentID   string    `json:"agent_id"`
+	Actor     string    `json:"actor"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// PRCheck is one GitHub status reading of a pull request.
+type PRCheck struct {
+	State     string
+	IsDraft   bool
+	Checks    string
+	Mergeable string
+}
+
+// Pull request states, check rollups and mergeability as stored.
+const (
+	PRStateOpen   = "OPEN"
+	PRStateClosed = "CLOSED"
+	PRStateMerged = "MERGED"
+
+	PRChecksPassing = "passing"
+	PRChecksFailing = "failing"
+	PRChecksPending = "pending"
+	PRChecksNone    = "none"
+
+	PRMergeable    = "MERGEABLE"
+	PRConflicting  = "CONFLICTING"
+	PRMergeUnknown = "UNKNOWN"
+)
+
+// DefaultPRWatchMinutes is how long a pull request is watched after it is
+// linked when no setting overrides it. MaxPRWatchMinutes caps the setting.
+const (
+	DefaultPRWatchMinutes = 30
+	MaxPRWatchMinutes     = 240
+)
 
 // LinkPullRequestInput records a pull request on a task. Empty Branch and
 // AgentID keep the values already stored when the same URL is recorded again.
@@ -327,7 +398,46 @@ type ProjectSnapshot struct {
 // TaskSnapshot is a task with its comments, activity and pull requests.
 type TaskSnapshot struct {
 	Task
-	Comments     []Comment     `json:"comments"`
-	Activity     []Activity    `json:"activity"`
-	PullRequests []PullRequest `json:"pull_requests"`
+	Comments     []Comment             `json:"comments"`
+	Activity     []Activity            `json:"activity"`
+	PullRequests []PullRequestSnapshot `json:"pull_requests"`
+}
+
+// PRStatusText describes the last GitHub status seen for a pull request, for
+// text output (CLI, MCP). It is empty until the first check.
+func PRStatusText(p PullRequest, loc *time.Location) string {
+	if p.CheckedAt == nil {
+		return ""
+	}
+	var parts []string
+	switch {
+	case p.State != nil && *p.State == PRStateMerged:
+		parts = append(parts, "merged")
+	case p.State != nil && *p.State == PRStateClosed:
+		parts = append(parts, "closed")
+	default:
+		if p.IsDraft {
+			parts = append(parts, "draft")
+		} else if p.State != nil {
+			parts = append(parts, strings.ToLower(*p.State))
+		}
+		if p.Checks != nil && *p.Checks != PRChecksNone {
+			parts = append(parts, "checks "+*p.Checks)
+		}
+		if p.Mergeable != nil {
+			switch *p.Mergeable {
+			case PRMergeable:
+				parts = append(parts, "mergeable")
+			case PRConflicting:
+				parts = append(parts, "conflicts")
+			case PRMergeUnknown:
+				parts = append(parts, "checking mergeability")
+			}
+		}
+	}
+	at := "checked " + p.CheckedAt.In(loc).Format("2006-01-02 15:04")
+	if len(parts) == 0 {
+		return at
+	}
+	return fmt.Sprintf("%s (%s)", strings.Join(parts, ", "), at)
 }

@@ -176,6 +176,9 @@ func printTaskDetail(w io.Writer, d *model.TaskDetail) {
 			if pr.AgentID != "" {
 				p("      agent: %s\n", pr.AgentID)
 			}
+			if t := model.PRStatusText(pr, time.Local); t != "" {
+				p("      status: %s\n", t)
+			}
 		}
 	}
 

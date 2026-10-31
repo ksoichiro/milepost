@@ -1,5 +1,8 @@
 .number {
+  display: inline-flex;
   flex: none;
+  align-items: center;
+  gap: 4px;
   color: var(--accent);
   font-size: 13px;
 }
@@ -25,4 +28,15 @@
   max-width: 8ch;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.status,
+.time {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.status {
+  color: var(--fg);
 }

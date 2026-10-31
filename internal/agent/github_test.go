@@ -1,19 +1,22 @@
 package agent_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/ksoichiro/fuda/internal/agent"
+	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/fuda/internal/store"
 )
 
 const prURL = "https://github.com/o/r/pull/7"
 
 // stubGH returns a GitHub backed by testdata/gh, which prints the fixture and
 // records its arguments in the returned file.
-func stubGH(t *testing.T, fixture string) (agent.GitHub, string) {
+func stubGH(t *testing.T, fixture string) (agent.GitHubClient, string) {
 	t.Helper()
 	gh, err := filepath.Abs("testdata/gh")
 	if err != nil {
@@ -51,7 +54,7 @@ func TestViewParsesChecks(t *testing.T) {
 				t.Errorf("View = %+v", got)
 			}
 			b, _ := os.ReadFile(args)
-			want := "pr view " + prURL + " --json number,title,state,mergeable,mergeStateStatus,statusCheckRollup\n"
+			want := "pr view " + prURL + " --json number,title,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup\n"
 			if string(b) != want {
 				t.Errorf("args = %q, want %q", b, want)
 			}
@@ -77,5 +80,72 @@ func TestResolveGH(t *testing.T) {
 	}
 	if _, err := agent.ResolveGH("/does/not/exist", look); err == nil {
 		t.Error("a missing configured path is an error")
+	}
+}
+
+func TestCheckParses(t *testing.T) {
+	cases := []struct {
+		fixture string
+		want    model.PRCheck
+	}{
+		{"pr_failing", model.PRCheck{State: "OPEN", Checks: "failing", Mergeable: "MERGEABLE"}},
+		{"pr_pending", model.PRCheck{State: "OPEN", Checks: "pending", Mergeable: "MERGEABLE"}},
+		{"pr_success", model.PRCheck{State: "OPEN", Checks: "passing", Mergeable: "MERGEABLE"}},
+		{"pr_empty_rollup", model.PRCheck{State: "OPEN", Checks: "none", Mergeable: "MERGEABLE"}},
+		{"pr_conflict", model.PRCheck{State: "OPEN", Checks: "none", Mergeable: "CONFLICTING"}},
+		{"pr_draft", model.PRCheck{State: "OPEN", IsDraft: true, Checks: "pending", Mergeable: "MERGEABLE"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.fixture, func(t *testing.T) {
+			gh, args := stubGH(t, tc.fixture)
+			got, err := gh.Check(t.Context(), prURL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != tc.want {
+				t.Errorf("Check = %+v, want %+v", got, tc.want)
+			}
+			b, _ := os.ReadFile(args)
+			want := "pr view " + prURL + " --json number,title,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup\n"
+			if string(b) != want {
+				t.Errorf("args = %q, want %q", b, want)
+			}
+		})
+	}
+}
+
+func TestStubCheck(t *testing.T) {
+	var gh agent.StubGitHub
+	url := func(n string) string { return "https://github.com/o/r/pull/" + n }
+	cases := []struct {
+		n    string
+		want model.PRCheck
+	}{
+		{"11", model.PRCheck{State: "OPEN", Checks: "passing", Mergeable: "MERGEABLE"}},
+		{"20", model.PRCheck{State: "OPEN", Checks: "passing", Mergeable: "MERGEABLE"}},
+		{"2", model.PRCheck{State: "OPEN", Checks: "failing", Mergeable: "MERGEABLE"}},
+		{"3", model.PRCheck{State: "OPEN", Checks: "pending", Mergeable: "UNKNOWN"}},
+		{"4", model.PRCheck{State: "OPEN", IsDraft: true, Checks: "pending", Mergeable: "CONFLICTING"}},
+		{"5", model.PRCheck{State: "OPEN", Checks: "none", Mergeable: "CONFLICTING"}},
+		{"6", model.PRCheck{State: "MERGED", Checks: "passing", Mergeable: "MERGEABLE"}},
+		{"7", model.PRCheck{State: "CLOSED", Checks: "passing", Mergeable: "MERGEABLE"}},
+	}
+	for _, tc := range cases {
+		got, err := gh.Check(t.Context(), url(tc.n))
+		if err != nil || got != tc.want {
+			t.Errorf("Check(%s) = %+v, %v; want %+v", tc.n, got, err, tc.want)
+		}
+	}
+	if _, err := gh.Check(t.Context(), url("8")); err == nil || errors.Is(err, store.ErrNotFound) {
+		t.Errorf("Check(8) err = %v, want a non-NotFound error", err)
+	}
+	if _, err := gh.Check(t.Context(), url("9")); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("Check(9) err = %v, want ErrNotFound", err)
+	}
+	if _, err := gh.View(t.Context(), url("1")); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("View err = %v", err)
+	}
+	if err := gh.Merge(t.Context(), url("1")); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("Merge err = %v", err)
 	}
 }

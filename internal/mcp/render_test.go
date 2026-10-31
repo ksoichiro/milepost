@@ -34,3 +34,21 @@ func TestRenderTaskPullRequests(t *testing.T) {
 		}
 	}
 }
+
+func TestRenderTaskPullRequestStatus(t *testing.T) {
+	at := time.Date(2026, 10, 31, 21, 40, 0, 0, time.UTC)
+	st, ck, mg := "OPEN", "failing", "MERGEABLE"
+	d := &model.TaskDetail{}
+	d.DisplayID = "MOD-1"
+	d.PullRequests = []model.PullRequest{
+		{ID: "pr-1", URL: "https://github.com/o/r/pull/1", Number: 1, State: &st, Checks: &ck, Mergeable: &mg, CheckedAt: &at},
+		{ID: "pr-2", URL: "https://github.com/o/r/pull/2", Number: 2},
+	}
+	out := renderTask(d)
+	if !strings.Contains(out, "(id pr-1): open, checks failing, mergeable (checked ") {
+		t.Errorf("checked line lacks status:\n%s", out)
+	}
+	if !strings.Contains(out, "- https://github.com/o/r/pull/2 (id pr-2)\n") {
+		t.Errorf("unchecked line changed:\n%s", out)
+	}
+}

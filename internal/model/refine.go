@@ -124,10 +124,12 @@ type RefineStatus struct {
 type Settings struct {
 	RefineModel        *string `json:"refine_model"`
 	RefineModelDefault *string `json:"refine_model_default"`
+	PRWatchMinutes     int     `json:"pr_watch_minutes"`
 }
 
-// UpdateSettingsInput is the PATCH /settings body. An empty RefineModel
-// clears the stored value.
+// UpdateSettingsInput is the PATCH /settings body. Absent fields stay as they
+// are. An empty RefineModel clears the stored value.
 type UpdateSettingsInput struct {
-	RefineModel string `json:"refine_model" required:"true"`
+	RefineModel    *string `json:"refine_model,omitempty"`
+	PRWatchMinutes *int    `json:"pr_watch_minutes,omitempty"`
 }

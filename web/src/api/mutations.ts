@@ -217,8 +217,8 @@ export function useMoveType(prefix: string) {
 export function useUpdateSettings() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (refineModel: string) =>
-      expectData(await api.PATCH("/api/v1/settings", { body: { refine_model: refineModel } })),
+    mutationFn: async (body: { refine_model?: string; pr_watch_minutes?: number }) =>
+      expectData(await api.PATCH("/api/v1/settings", { body })),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: queryKeys.settings });
       void qc.invalidateQueries({ queryKey: queryKeys.refineStatus });
@@ -312,4 +312,22 @@ export function useFinishTask(taskId: string) {
     // The dialog shows the failure with the pull requests merged so far.
     () => true,
   );
+}
+
+// Fired when a task detail is opened. Failures stay silent: the section keeps
+// showing the last known status, and the server never fails on a gh error.
+export function useRefreshPullRequests() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) =>
+      expectData(
+        await api.POST("/api/v1/tasks/{id}/pull-requests/refresh", {
+          params: { path: { id } },
+        }),
+      ),
+    onSuccess: (detail, id) => {
+      qc.setQueryData(queryKeys.task(id), detail);
+      void qc.invalidateQueries({ queryKey: ["tasks"] });
+    },
+  });
 }

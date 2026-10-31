@@ -74,6 +74,10 @@ type linkPullRequestInput struct {
 	Body  model.LinkPullRequestInput
 }
 
+type refreshPullRequestsInput struct {
+	ID string `path:"id" doc:"Task display ID (case-insensitive)"`
+}
+
 type unlinkPullRequestInput struct {
 	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
 	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
@@ -268,6 +272,25 @@ func kindOrDefault(k string) string {
 	return k
 }
 
+// checkPullRequestsSoon starts a background check of the task's pull requests
+// with the given URLs. It does nothing without a watcher.
+func (s *server) checkPullRequestsSoon(d *model.TaskDetail, urls ...string) {
+	if s.prwatch == nil {
+		return
+	}
+	for _, u := range urls {
+		norm, _, err := store.NormalizePRURL(u)
+		if err != nil {
+			continue
+		}
+		for _, pr := range d.PullRequests {
+			if pr.URL == norm {
+				s.prwatch.CheckSoon(pr.ID)
+			}
+		}
+	}
+}
+
 func (s *server) registerPullRequests(api huma.API) {
 	tags := []string{"pull-requests"}
 	huma.Register(api, huma.Operation{OperationID: "link-pull-request", Method: http.MethodPost,
@@ -286,11 +309,33 @@ func (s *server) registerPullRequests(api huma.API) {
 			if err != nil {
 				return nil, mapErr(err)
 			}
+			s.checkPullRequestsSoon(d, in.Body.URL)
 			status := http.StatusOK
 			if created {
 				status = http.StatusCreated
 			}
 			return &linkPullRequestOutput{Status: status, Body: d}, nil
+		})
+	huma.Register(api, huma.Operation{OperationID: "refresh-pull-requests", Method: http.MethodPost,
+		Path: "/api/v1/tasks/{id}/pull-requests/refresh", Summary: "Check a task's pull requests on GitHub now", Tags: tags},
+		func(ctx context.Context, in *refreshPullRequestsInput) (*taskDetailOutput, error) {
+			id, err := parseID(in.ID)
+			if err != nil {
+				return nil, err
+			}
+			d, err := s.st.GetTask(ctx, id)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			if s.prwatch == nil || len(d.PullRequests) == 0 {
+				return &taskDetailOutput{Body: d}, nil
+			}
+			s.prwatch.Refresh(ctx, d.PullRequests)
+			d, err = s.st.GetTask(ctx, id)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &taskDetailOutput{Body: d}, nil
 		})
 	huma.Register(api, huma.Operation{OperationID: "unlink-pull-request", Method: http.MethodDelete,
 		Path: "/api/v1/tasks/{id}/pull-requests/{pr_id}", Summary: "Remove a pull request from a task", Tags: tags,

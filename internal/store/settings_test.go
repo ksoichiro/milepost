@@ -96,3 +96,24 @@ func TestExportOmitsSettings(t *testing.T) {
 		t.Fatalf("export contains refine_model: %s", b)
 	}
 }
+
+func TestPRWatchMinutes(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	if got, err := s.PRWatchMinutes(ctx); err != nil || got != 30 {
+		t.Fatalf("unset = %d, %v; want 30", got, err)
+	}
+	for _, n := range []int{0, 240} {
+		if err := s.SetPRWatchMinutes(ctx, "me", n); err != nil {
+			t.Fatalf("set %d: %v", n, err)
+		}
+		if got, err := s.PRWatchMinutes(ctx); err != nil || got != n {
+			t.Errorf("got %d, %v; want %d", got, err, n)
+		}
+	}
+	for _, n := range []int{-1, 241} {
+		if err := s.SetPRWatchMinutes(ctx, "me", n); !errors.Is(err, ErrInvalid) {
+			t.Errorf("set %d: err = %v, want ErrInvalid", n, err)
+		}
+	}
+}

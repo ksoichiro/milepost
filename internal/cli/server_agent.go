@@ -23,7 +23,7 @@ import (
 // newAgentManager builds the agent session manager. Missing claude or git
 // is not fatal: the reason is reported through the status endpoint and
 // sessions that already run keep working.
-func newAgentManager(st *store.Store, cfg config.Config) (*agent.Manager, string, error) {
+func newAgentManager(st *store.Store, cfg config.Config, gh agent.GitHub) (*agent.Manager, string, error) {
 	exe, err := os.Executable()
 	if err != nil {
 		return nil, "", fmt.Errorf("find own executable: %w", err)
@@ -56,7 +56,7 @@ func newAgentManager(st *store.Store, cfg config.Config) (*agent.Manager, string
 	}
 	return agent.NewManager(st, agent.ManagerConfig{
 		Worktrees:    agent.Worktrees{Root: cfg.Agent.WorktreeDir},
-		GitHub:       newGitHub(cfg),
+		GitHub:       gh,
 		Spawn:        agentSpawner(exe, spoolDir, claudeArgv, cfg),
 		LogDir:       spoolDir,
 		LogRetention: time.Duration(cfg.Agent.LogRetention),
@@ -125,15 +125,16 @@ func hostServerURL(cfg config.Config) string {
 	return "http://" + net.JoinHostPort(host, port) + base
 }
 
-// newGitHub returns the gh client for finishing tasks. A missing gh is not
-// fatal: finishing then fails with the reason, and starting sessions works.
-func newGitHub(cfg config.Config) agent.GitHub {
+// newGitHub returns the gh client for finishing tasks and watching pull
+// request status. A missing gh is not fatal: finishing and status checks then
+// fail with the reason, and starting sessions works.
+func newGitHub(cfg config.Config) agent.GitHubClient {
 	if cfg.Agent.Stub {
-		return agent.NotFoundGitHub{}
+		return agent.StubGitHub{}
 	}
 	path, err := agent.ResolveGH(cfg.GitHub.GhPath, exec.LookPath)
 	if err != nil {
-		slog.Warn("merging pull requests is unavailable", "reason", err)
+		slog.Warn("GitHub (merging and pull request status) is unavailable", "reason", err)
 		return agent.UnavailableGitHub{Err: err}
 	}
 	// The login shell finds the owner's gh token (keychain) and PATH, which
