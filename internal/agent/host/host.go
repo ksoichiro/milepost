@@ -114,7 +114,6 @@ type host struct {
 	spool       *os.File
 	pending     []model.AgentEvent // recorded, not yet acknowledged by the server
 	idleTimer   *time.Timer
-	gone        bool // the server no longer knows the session
 	spoolClaude bool // the spool holds claude events the server has not seen
 
 	kick chan struct{}
@@ -124,6 +123,10 @@ type host struct {
 	stdin io.WriteCloser
 	pid   int
 
+	// gone means the server no longer knows the session. Lock-free like
+	// ending, because the paths that set it must not wait for a blocked
+	// write.
+	gone      atomic.Bool
 	ending    atomic.Bool
 	endOnce   sync.Once
 	endMu     sync.Mutex
@@ -538,8 +541,8 @@ func (h *host) pollLoop(ctx context.Context) {
 			}
 			switch apiStatus(err) {
 			case http.StatusNotFound:
-				h.setGone()
 				h.end("session_gone")
+				h.gone.Store(true)
 				return
 			case http.StatusGone:
 				h.end("session_finished")
@@ -617,19 +620,13 @@ func (h *host) ack(ctx context.Context, id string) {
 
 // --- uploads ---
 
-func (h *host) setGone() {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.gone = true
-}
-
 // nextBatch returns the oldest unacknowledged events, at most batchEvents and
 // about batchBytes, and at least one when any is pending. ok is false when
 // there is nothing to send or the session is gone.
 func (h *host) nextBatch() (batch []model.AgentEvent, ok bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.gone {
+	if h.gone.Load() {
 		return nil, false
 	}
 	size := 0
@@ -657,7 +654,7 @@ func (h *host) acked(upTo int64) {
 func (h *host) drained() bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return h.gone || len(h.pending) == 0
+	return h.gone.Load() || len(h.pending) == 0
 }
 
 func (h *host) uploader(ctx context.Context) {
@@ -686,7 +683,7 @@ func (h *host) uploader(ctx context.Context) {
 		if apiStatus(err) == http.StatusNotFound {
 			// The poll loop sees the same 404 and ends claude.
 			h.logf("upload events: the session is gone: %v", err)
-			h.setGone()
+			h.gone.Store(true)
 			continue
 		}
 		h.logf("upload events: %v (retrying in %v)", err, backoff)

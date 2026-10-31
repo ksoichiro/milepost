@@ -540,9 +540,14 @@ func TestHostStopWhileStdinBlocked(t *testing.T) {
 	f.waitEvent(isState("running"))
 	// The stub takes one more line, then its stdin fills up and the host's
 	// write of the big message blocks.
-	f.push("message", stream.UserMessage("one"))
+	one := f.push("message", stream.UserMessage("one"))
+	for !slices.Contains(f.ackedIDs(), one) {
+		time.Sleep(10 * time.Millisecond)
+	}
 	big := f.push("message", stream.UserMessage(strings.Repeat("y", 4<<20)))
-	time.Sleep(200 * time.Millisecond)
+	// Give the writer time to reach the blocked write (the race detector
+	// makes compacting 4 MiB slow).
+	time.Sleep(time.Second)
 	stop := f.push("stop", nil)
 	if err := r.wait(t, 5*time.Second); err != nil {
 		t.Fatal(err)
@@ -628,5 +633,27 @@ func TestHostRepairsTornSpool(t *testing.T) {
 		if err := json.Unmarshal([]byte(l), &e); err != nil {
 			t.Errorf("line %d after the torn one: %v", i+3, err)
 		}
+	}
+}
+
+func TestHostSessionGoneWhileStdinBlocked(t *testing.T) {
+	old := stopGrace
+	stopGrace = 300 * time.Millisecond
+	t.Cleanup(func() { stopGrace = old })
+
+	f, c := newFakeServer(t, newInfo("STUB-DEAF"))
+	r := startHost(t, c, nil)
+	f.waitEvent(isState("running"))
+	one := f.push("message", stream.UserMessage("one"))
+	for !slices.Contains(f.ackedIDs(), one) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	f.push("message", stream.UserMessage(strings.Repeat("y", 4<<20)))
+	// Give the writer time to reach the blocked write (the race detector
+	// makes compacting 4 MiB slow).
+	time.Sleep(time.Second)
+	f.setGone()
+	if err := r.wait(t, 5*time.Second); err != nil {
+		t.Fatal(err)
 	}
 }
