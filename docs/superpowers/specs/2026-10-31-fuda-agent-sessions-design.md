@@ -444,8 +444,8 @@ only). In words:
     recreated, exited with code).
 - Permission prompt card (`can_use_tool` for anything but
   AskUserQuestion): tool name, its input (a Bash command as code, an Edit
-  as the path and a diff of `old_string`/`new_string`, other tools as
-  JSON), "Allow" and "Deny". Deny takes an optional message. The answer
+  as the path and a diff of `old_string`/`new_string`, a Write as the path
+  and the content as code, other tools as JSON), "Allow" and "Deny". Deny takes an optional message. The answer
   is `{"behavior":"allow","updatedInput":<input>}` or
   `{"behavior":"deny","message":<text>}`. An `ExitPlanMode` request shows
   its plan as Markdown.
@@ -455,7 +455,14 @@ only). In words:
   the input plus `answers` (question text to the chosen label, or labels
   joined with ", " for multi-select, or the typed text). Verified in
   spike 5.
-- An answered card collapses to one line with the answer.
+- An answered card collapses to one line with the answer. A request
+  counts as answered only by an owner `control_response` with its request
+  ID and a higher seq than the request. The host numbers the request
+  when claude prints it, and the answer only after the owner saw the
+  card, so the order never depends on timing. This keeps a request
+  pending even when a resumed claude reuses an earlier request ID. The
+  server's "already answered" check (409) follows the same rule against
+  the newest request with that ID.
 - Input box fixed at the bottom of the tab. `Cmd+Enter` sends. Enabled in
   every state but `finished` (sending to a finished session continues it,
   4.7, and the button reads "Continue"). While a card is pending, the
@@ -506,6 +513,11 @@ For each it shows title, number, and checks state from
   does not block finishing.
 - No open PR (already merged by hand, or no PR at all): the view offers
   "Finish without merging".
+- A "Move task to" select lists the project's statuses in order. Its
+  initial value is the first `done` status by position. Finishing is not
+  always the end of the task (owner's note, 2026-10-31): the owner may
+  keep it in progress, for example when more work follows in another
+  session. The choice is not remembered.
 
 Confirming runs, in order, stopping at the first failure and reporting
 it:
@@ -514,7 +526,10 @@ it:
    uses merge commits, so `--merge` is fixed in stage 1. Other
    repositories may want squash or rebase, so a per-project merge method
    is a planned follow-up (owner's note).
-2. Move the task to the project's first `done` status by position.
+2. Move the task to the status chosen in the view (`status` in the
+   request, a status name of the task's project, 422 when unknown). When
+   the request has no `status`, the project's first `done` status by
+   position. Choosing the task's current status leaves it where it is.
 3. For every session of the task that is not `finished`: send `stop` to
    its host if live, remove its worktree and delete its local branch
    (4.5), and mark it `finished`. The worktree is removed only once the
