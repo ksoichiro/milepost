@@ -55,10 +55,11 @@ func newAgentManager(st *store.Store, cfg config.Config) (*agent.Manager, string
 		return nil, "", fmt.Errorf("create agents dir: %w", err)
 	}
 	return agent.NewManager(st, agent.ManagerConfig{
-		Worktrees: agent.Worktrees{Root: cfg.Agent.WorktreeDir},
-		GitHub:    newGitHub(cfg),
-		Spawn:     agentSpawner(exe, spoolDir, claudeArgv, cfg),
-		LogDir:    spoolDir,
+		Worktrees:    agent.Worktrees{Root: cfg.Agent.WorktreeDir},
+		GitHub:       newGitHub(cfg),
+		Spawn:        agentSpawner(exe, spoolDir, claudeArgv, cfg),
+		LogDir:       spoolDir,
+		LogRetention: time.Duration(cfg.Agent.LogRetention),
 	}), reason, nil
 }
 

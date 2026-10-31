@@ -3,6 +3,7 @@ package host
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -551,6 +552,52 @@ func TestHostUploadsSpoolLeftovers(t *testing.T) {
 	evs := f.sorted()
 	if len(evs) < 3 || evs[0].Seq != 2 || evs[1].Seq != 3 || evs[2].Seq != 4 || evs[2].Type != "host/start" {
 		t.Fatalf("events = %s", kinds(evs))
+	}
+}
+
+func TestHostDropsAcknowledgedSpoolLines(t *testing.T) {
+	// The server has seq 1 and 2; the spool also holds 3, which it lacks.
+	info := newInfo("")
+	info.Resume = true
+	info.LastSeq = 2
+	f, c := newFakeServer(t, info)
+	dir := t.TempDir()
+	var spool []byte
+	for seq := int64(1); seq <= 3; seq++ {
+		b, _ := json.Marshal(model.AgentEvent{SessionID: "S1", Seq: seq, Source: "host", Type: "host/warning",
+			Payload: json.RawMessage(fmt.Sprintf(`{"message":"old %d"}`, seq))})
+		spool = append(append(spool, b...), '\n')
+	}
+	if err := os.WriteFile(dir+"/S1.jsonl", spool, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := startHost(t, c, func(cfg *Config) { cfg.SpoolDir = dir })
+	f.waitEvent(isType("claude", "system/init"))
+	f.push("stop", nil)
+	if err := r.wait(t, 15*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	evs := f.sorted()
+	if len(evs) < 2 || evs[0].Seq != 3 || evs[1].Seq != 4 || evs[1].Type != "host/start" {
+		t.Fatalf("events = %s", kinds(evs))
+	}
+	b, err := os.ReadFile(dir + "/S1.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var seqs []int64
+	for l := range strings.SplitSeq(strings.TrimSuffix(string(b), "\n"), "\n") {
+		var e model.AgentEvent
+		if err := json.Unmarshal([]byte(l), &e); err != nil {
+			t.Fatalf("spool line %q: %v", l, err)
+		}
+		seqs = append(seqs, e.Seq)
+	}
+	if len(seqs) < 2 || seqs[0] != 3 || seqs[1] != 4 {
+		t.Errorf("spool seqs = %v, want 3, 4, ...", seqs)
+	}
+	if _, err := os.Stat(dir + "/S1.jsonl.tmp"); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("temporary spool left behind: %v", err)
 	}
 }
 

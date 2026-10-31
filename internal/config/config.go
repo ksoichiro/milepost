@@ -46,6 +46,9 @@ type Config struct {
 type Agent struct {
 	// IdleTimeout ends a session's claude after this long waiting for the owner.
 	IdleTimeout Duration `toml:"idle_timeout"`
+	// LogRetention is how long the host spool and log of a finished session
+	// are kept before the server removes them.
+	LogRetention Duration `toml:"log_retention"`
 	// WorktreeDir is the root of session worktrees, outside the repository.
 	// A leading "~/" is expanded at load.
 	WorktreeDir string `toml:"worktree_dir"`
@@ -97,7 +100,7 @@ func Default() Config {
 	return Config{
 		Listen: defaultListen, DataDir: defaultDataDir(), URL: defaultURL, BasePath: "/",
 		Refine: Refine{Timeout: Duration(5 * time.Minute), MaxConcurrent: 2, Language: "Japanese"},
-		Agent:  Agent{IdleTimeout: Duration(12 * time.Hour), WorktreeDir: filepath.Join(homeDir(), ".fuda", "worktrees")},
+		Agent:  Agent{IdleTimeout: Duration(12 * time.Hour), LogRetention: Duration(7 * 24 * time.Hour), WorktreeDir: filepath.Join(homeDir(), ".fuda", "worktrees")},
 	}
 }
 
@@ -164,6 +167,11 @@ func Load() (Config, error) {
 			return Config{}, fmt.Errorf("FUDA_AGENT_IDLE_TIMEOUT=%q: want a duration such as 12h", v)
 		}
 	}
+	if v := os.Getenv("FUDA_AGENT_LOG_RETENTION"); v != "" {
+		if err := c.Agent.LogRetention.UnmarshalText([]byte(v)); err != nil {
+			return Config{}, fmt.Errorf("FUDA_AGENT_LOG_RETENTION=%q: want a duration such as 168h", v)
+		}
+	}
 	if v := os.Getenv("FUDA_AGENT_STUB"); v != "" {
 		b, err := strconv.ParseBool(v)
 		if err != nil {
@@ -173,6 +181,9 @@ func Load() (Config, error) {
 	}
 	if c.Agent.IdleTimeout <= 0 {
 		return Config{}, errors.New("agent idle_timeout (config key agent.idle_timeout or FUDA_AGENT_IDLE_TIMEOUT) must be positive")
+	}
+	if c.Agent.LogRetention <= 0 {
+		return Config{}, errors.New("agent log_retention (config key agent.log_retention or FUDA_AGENT_LOG_RETENTION) must be positive")
 	}
 	if rest, ok := strings.CutPrefix(c.Agent.WorktreeDir, "~/"); ok {
 		c.Agent.WorktreeDir = filepath.Join(homeDir(), rest)

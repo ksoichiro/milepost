@@ -275,6 +275,17 @@ session are marked void and can no longer be answered. The next message
 resumes the conversation as usual. Hosts are not restarted on their own,
 so agents survive a fuda restart but not a reboot.
 
+The spool and the log do not grow without bound. A host that starts
+and finds lines the server already has (seq up to the server's
+`last_seq`) writes the rest to `<session id>.jsonl.tmp` and renames it
+over the spool, so a host killed midway leaves the old spool intact.
+The server removes the spool and the log of a session that has been
+`finished` for longer than `log_retention` (default 7 days), and those
+of a session it no longer knows (its task was deleted) once they are as
+old. It checks once at start and every hour, and skips a session whose
+host it is resuming. A finished session that is resumed later starts a
+new spool and numbers its events from the server's `last_seq`.
+
 ### 4.4 Claude invocation
 
 ```
@@ -618,6 +629,8 @@ out, as for Paseo.
 ### 4.15 Configuration
 
 - `[agent] idle_timeout` (default `12h`, env `FUDA_AGENT_IDLE_TIMEOUT`).
+- `[agent] log_retention` (default `168h`, env
+  `FUDA_AGENT_LOG_RETENTION`, 4.3).
 - `[agent] worktree_dir` (default `~/.fuda/worktrees`, env
   `FUDA_AGENT_WORKTREE_DIR`, 4.5).
 - `[github] gh_path` (env `FUDA_GH_PATH`).
