@@ -38,6 +38,26 @@ type Config struct {
 	InstanceLabel string `toml:"instance_label"`
 	Refine        Refine `toml:"refine"`
 	Paseo         Paseo  `toml:"paseo"`
+	Agent         Agent  `toml:"agent"`
+	GitHub        GitHub `toml:"github"`
+}
+
+// Agent configures agent sessions (design 4.15).
+type Agent struct {
+	// IdleTimeout ends a session's claude after this long waiting for the owner.
+	IdleTimeout Duration `toml:"idle_timeout"`
+	// WorktreeDir is the root of session worktrees, outside the repository.
+	// A leading "~/" is expanded at load.
+	WorktreeDir string `toml:"worktree_dir"`
+	// Stub runs the stub claude instead of a real one (previews, e2e) and
+	// lets the agent endpoints work without a server token.
+	Stub bool `toml:"stub"`
+}
+
+// GitHub configures the gh CLI used for pull request status.
+type GitHub struct {
+	// GhPath is the gh binary. Empty means look it up at startup.
+	GhPath string `toml:"gh_path"`
 }
 
 // Paseo configures starting Paseo agents on tasks.
@@ -77,6 +97,7 @@ func Default() Config {
 	return Config{
 		Listen: defaultListen, DataDir: defaultDataDir(), URL: defaultURL, BasePath: "/",
 		Refine: Refine{Timeout: Duration(5 * time.Minute), MaxConcurrent: 2, Language: "Japanese"},
+		Agent:  Agent{IdleTimeout: Duration(12 * time.Hour), WorktreeDir: filepath.Join(homeDir(), ".fuda", "worktrees")},
 	}
 }
 
@@ -111,6 +132,9 @@ func Load() (Config, error) {
 		"FUDA_REFINE_MODEL":       &c.Refine.Model,
 
 		"FUDA_PASEO_PATH": &c.Paseo.Path,
+
+		"FUDA_AGENT_WORKTREE_DIR": &c.Agent.WorktreeDir,
+		"FUDA_GH_PATH":            &c.GitHub.GhPath,
 	} {
 		if v := os.Getenv(env); v != "" {
 			*dst = v
@@ -134,6 +158,24 @@ func Load() (Config, error) {
 			return Config{}, fmt.Errorf("FUDA_REFINE_MAX_CONCURRENT=%q: want an integer", v)
 		}
 		c.Refine.MaxConcurrent = n
+	}
+	if v := os.Getenv("FUDA_AGENT_IDLE_TIMEOUT"); v != "" {
+		if err := c.Agent.IdleTimeout.UnmarshalText([]byte(v)); err != nil {
+			return Config{}, fmt.Errorf("FUDA_AGENT_IDLE_TIMEOUT=%q: want a duration such as 12h", v)
+		}
+	}
+	if v := os.Getenv("FUDA_AGENT_STUB"); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return Config{}, fmt.Errorf("FUDA_AGENT_STUB=%q: want 1, true, 0 or false", v)
+		}
+		c.Agent.Stub = b
+	}
+	if c.Agent.IdleTimeout <= 0 {
+		return Config{}, errors.New("agent idle_timeout (config key agent.idle_timeout or FUDA_AGENT_IDLE_TIMEOUT) must be positive")
+	}
+	if rest, ok := strings.CutPrefix(c.Agent.WorktreeDir, "~/"); ok {
+		c.Agent.WorktreeDir = filepath.Join(homeDir(), rest)
 	}
 	// Checked after the env pass so the message names whichever source was wrong.
 	if c.Refine.Timeout <= 0 {

@@ -1,0 +1,194 @@
+package agent
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// maxNameTries bounds the search for a free worktree name. The name space
+// holds 2500 names, so running out means something else is wrong.
+const maxNameTries = 50
+
+// fetchTimeout keeps an unreachable remote from holding up a start.
+const fetchTimeout = 30 * time.Second
+
+// ErrWorktreeDirty is returned by Remove when the worktree has uncommitted or
+// untracked changes. The worktree and its branch are left alone.
+var ErrWorktreeDirty = errors.New("worktree has uncommitted changes")
+
+// pickName is a variable so tests can force name collisions.
+var pickName = randomName
+
+// Worktree is a git worktree made for a session.
+type Worktree struct {
+	Path, Branch, BaseCommit string
+}
+
+// Change is one file that differs from a session's base (design 4.13).
+type Change struct {
+	Path   string `json:"path"`
+	Status string `json:"status" doc:"A, M, D, R or ? (untracked)"`
+}
+
+// Worktrees creates and removes the worktrees of agent sessions under Root.
+type Worktrees struct {
+	Root string
+	// Git runs git in dir and returns its stdout. Nil runs the git on PATH.
+	Git func(ctx context.Context, dir string, args ...string) (string, error)
+}
+
+func (w Worktrees) git(ctx context.Context, dir string, args ...string) (string, error) {
+	if w.Git != nil {
+		return w.Git(ctx, dir, args...)
+	}
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
+	// A credential prompt would hang the server; fail instead.
+	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		return stdout.String(), fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
+	}
+	return stdout.String(), nil
+}
+
+// base fetches origin (a failure is ignored: the repository may have no
+// remote or be offline) and returns the commit new branches start from:
+// origin/HEAD when it resolves, else HEAD.
+func (w Worktrees) base(ctx context.Context, repo string) (string, error) {
+	fctx, cancel := context.WithTimeout(ctx, fetchTimeout)
+	_, _ = w.git(fctx, repo, "fetch", "origin")
+	cancel()
+	for _, ref := range []string{"origin/HEAD", "HEAD"} {
+		out, err := w.git(ctx, repo, "rev-parse", "--verify", "-q", ref+"^{commit}")
+		if err == nil {
+			return strings.TrimSpace(out), nil
+		}
+	}
+	return "", errors.New("the repository has no commits")
+}
+
+func (w Worktrees) branchExists(ctx context.Context, repo, branch string) bool {
+	_, err := w.git(ctx, repo, "rev-parse", "--verify", "-q", "refs/heads/"+branch)
+	return err == nil
+}
+
+func exists(path string) bool {
+	_, err := os.Lstat(path)
+	return err == nil
+}
+
+// Create makes a worktree at <Root>/<lower prefix>/<name> on a new branch
+// <name> (design 4.5).
+func (w Worktrees) Create(ctx context.Context, repo, prefix string) (Worktree, error) {
+	base, err := w.base(ctx, repo)
+	if err != nil {
+		return Worktree{}, err
+	}
+	dir := filepath.Join(w.Root, strings.ToLower(prefix))
+	for range maxNameTries {
+		name := pickName()
+		path := filepath.Join(dir, name)
+		if exists(path) || w.branchExists(ctx, repo, name) {
+			continue
+		}
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return Worktree{}, fmt.Errorf("create worktree root: %w", err)
+		}
+		if _, err := w.git(ctx, repo, "worktree", "add", "--no-track", "-b", name, path, base); err != nil {
+			return Worktree{}, err
+		}
+		return Worktree{Path: path, Branch: name, BaseCommit: base}, nil
+	}
+	return Worktree{}, errors.New("no free worktree name found")
+}
+
+var suffixRE = regexp.MustCompile(`-\d+$`)
+
+// Recreate makes the worktree at path again on a new branch, <branch>-2,
+// then -3 and so on, from a fresh base (design 4.5).
+func (w Worktrees) Recreate(ctx context.Context, repo, path, branch string) (Worktree, error) {
+	if exists(path) {
+		return Worktree{}, fmt.Errorf("worktree path %s already exists", path)
+	}
+	// Forget a registration whose directory is gone, or git refuses the path.
+	_, _ = w.git(ctx, repo, "worktree", "prune")
+	base, err := w.base(ctx, repo)
+	if err != nil {
+		return Worktree{}, err
+	}
+	stem := suffixRE.ReplaceAllString(branch, "")
+	for n := 2; n < 2+maxNameTries; n++ {
+		name := stem + "-" + strconv.Itoa(n)
+		if w.branchExists(ctx, repo, name) {
+			continue
+		}
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return Worktree{}, fmt.Errorf("create worktree root: %w", err)
+		}
+		if _, err := w.git(ctx, repo, "worktree", "add", "--no-track", "-b", name, path, base); err != nil {
+			return Worktree{}, err
+		}
+		return Worktree{Path: path, Branch: name, BaseCommit: base}, nil
+	}
+	return Worktree{}, errors.New("no free branch name found")
+}
+
+// Remove deletes the worktree without --force. A worktree with uncommitted or
+// untracked changes stays, with its branch, and gives ErrWorktreeDirty. With
+// deleteBranch the local branch is deleted too (git branch -D).
+func (w Worktrees) Remove(ctx context.Context, repo, path, branch string, deleteBranch bool) error {
+	if exists(path) {
+		out, err := w.git(ctx, path, "status", "--porcelain")
+		if err != nil {
+			return err
+		}
+		if strings.TrimSpace(out) != "" {
+			return ErrWorktreeDirty
+		}
+		if _, err := w.git(ctx, repo, "worktree", "remove", path); err != nil {
+			return err
+		}
+	} else if _, err := w.git(ctx, repo, "worktree", "prune"); err != nil {
+		return err
+	}
+	if deleteBranch && w.branchExists(ctx, repo, branch) {
+		if _, err := w.git(ctx, repo, "branch", "-D", branch); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Changes lists the files that differ from base: committed and uncommitted
+// changes of tracked files, plus untracked files (design 4.13).
+func (w Worktrees) Changes(ctx context.Context, path, base string) ([]Change, error) {
+	out, err := w.git(ctx, path, "diff", "--name-status", "--no-renames", "-z", base)
+	if err != nil {
+		return nil, err
+	}
+	changes := []Change{}
+	f := strings.Split(strings.TrimSuffix(out, "\x00"), "\x00")
+	for i := 0; out != "" && i+1 < len(f); i += 2 {
+		changes = append(changes, Change{Path: f[i+1], Status: f[i][:1]})
+	}
+	out, err = w.git(ctx, path, "ls-files", "--others", "--exclude-standard", "-z")
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range strings.Split(strings.TrimSuffix(out, "\x00"), "\x00") {
+		if p != "" {
+			changes = append(changes, Change{Path: p, Status: "?"})
+		}
+	}
+	return changes, nil
+}

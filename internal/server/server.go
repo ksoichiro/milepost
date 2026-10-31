@@ -59,6 +59,9 @@ type Options struct {
 	PaseoReason string
 	// Agent runs agent sessions. When nil the agent endpoints answer 503.
 	Agent *agent.Manager
+	// AgentReason, when set, says why agent sessions cannot be started (claude
+	// or git not found). Sessions already running keep working.
+	AgentReason string
 	// AgentStub means agent sessions run the stub claude, so the agent
 	// endpoints work without a server token (previews, e2e).
 	AgentStub bool
@@ -77,7 +80,9 @@ type server struct {
 	paseo     *paseoState
 	agent     *agent.Manager
 	agentStub bool
-	hasToken  bool
+	// agentReason is Options.AgentReason.
+	agentReason string
+	hasToken    bool
 }
 
 // New builds the HTTP handler: logging, optional token auth, then the API.
@@ -164,7 +169,7 @@ func registerAPI(r chi.Router, st *store.Store, opts Options) huma.API {
 
 	s := &server{st: st, backupDir: opts.BackupDir, refine: opts.Refine,
 		paseo: newPaseoState(opts.Paseo, opts.PaseoReason, opts.Token != ""),
-		agent: opts.Agent, agentStub: opts.AgentStub, hasToken: opts.Token != ""}
+		agent: opts.Agent, agentStub: opts.AgentStub, agentReason: opts.AgentReason, hasToken: opts.Token != ""}
 	s.registerData(api, opts.Version)
 	s.registerProjects(api)
 	s.registerTasks(api)
@@ -174,6 +179,7 @@ func registerAPI(r chi.Router, st *store.Store, opts Options) huma.API {
 	s.registerSettings(api)
 	s.registerPaseo(api)
 	s.registerAgentHost(api)
+	s.registerAgent(api)
 	return api
 }
 

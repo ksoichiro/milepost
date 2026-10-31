@@ -97,6 +97,10 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	}
 
 	runner, paseoReason := newPaseoRunner(cfg.Paseo)
+	agentMgr, agentReason, err := newAgentManager(st, cfg)
+	if err != nil {
+		return err
+	}
 	opts := server.Options{
 		Version:        Version,
 		Token:          cfg.Token,
@@ -105,6 +109,9 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 		Refine:         manager,
 		Paseo:          runner,
 		PaseoReason:    paseoReason,
+		Agent:          agentMgr,
+		AgentReason:    agentReason,
+		AgentStub:      cfg.Agent.Stub,
 		BasePath:       cfg.BasePath,
 		InstanceLabel:  cfg.InstanceLabel,
 	}

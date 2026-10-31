@@ -230,6 +230,15 @@
       "AgentSession": {
         "additionalProperties": false,
         "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AgentSession.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
           "actor": {
             "type": "string"
           },
@@ -318,6 +327,66 @@
           "updated_at",
           "finished_at",
           "preview_url"
+        ],
+        "type": "object"
+      },
+      "AgentStartRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AgentStartRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "effort": {
+            "description": "Effort level; empty means the model's default",
+            "type": "string"
+          },
+          "model": {
+            "description": "Claude model; empty means the Claude Code default",
+            "type": "string"
+          },
+          "permission_mode": {
+            "description": "auto, acceptEdits, manual or plan; empty means the Claude Code default",
+            "type": "string"
+          },
+          "prompt": {
+            "description": "First message to the agent; must not be blank",
+            "type": "string"
+          }
+        },
+        "required": [
+          "prompt"
+        ],
+        "type": "object"
+      },
+      "AgentStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AgentStatus.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "Why agent sessions cannot be started; empty when available",
+            "type": "string"
+          }
+        },
+        "required": [
+          "available",
+          "reason"
         ],
         "type": "object"
       },
@@ -2616,6 +2685,80 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/agent-sessions/status": {
+      "get": {
+        "operationId": "get-agent-status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Report whether agent sessions can be started",
+        "tags": [
+          "agent-sessions"
+        ]
+      }
+    },
+    "/api/v1/agent-sessions/{sid}": {
+      "get": {
+        "operationId": "get-agent-session",
+        "parameters": [
+          {
+            "description": "Agent session ID",
+            "in": "path",
+            "name": "sid",
+            "required": true,
+            "schema": {
+              "description": "Agent session ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentSession"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get an agent session",
+        "tags": [
+          "agent-sessions"
+        ]
+      }
+    },
     "/api/v1/agent-sessions/{sid}/commands": {
       "get": {
         "description": "Answers 410 when the session is finished; the host then stops claude.",
@@ -4623,6 +4766,89 @@
         "summary": "Update a task",
         "tags": [
           "tasks"
+        ]
+      }
+    },
+    "/api/v1/tasks/{id}/agent-sessions": {
+      "post": {
+        "description": "Creates a worktree, starts the session's host and waits for claude to come up. Answers 502 with the reason when it does not.",
+        "operationId": "start-agent-session",
+        "parameters": [
+          {
+            "description": "Who is making the change; defaults to unknown",
+            "in": "header",
+            "name": "X-Fuda-Actor",
+            "schema": {
+              "description": "Who is making the change; defaults to unknown",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Task display ID (case-insensitive)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Task display ID (case-insensitive)",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentStartRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentSession"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Start an agent session on a task",
+        "tags": [
+          "agent-sessions"
         ]
       }
     },

@@ -305,3 +305,25 @@ func TestStubDeafIgnoresStdin(t *testing.T) {
 		t.Fatal("stub did not end with ctx")
 	}
 }
+
+func TestStubLazyInitWaitsForFirstMessage(t *testing.T) {
+	s := start(t, "--init-after-first-message")
+	s.send(stream.UserMessage("hello"))
+	got := s.until("system/init")
+	if len(got) != 1 {
+		t.Fatalf("events before init: %v", got)
+	}
+	s.until("system/session_state_changed:idle")
+}
+
+func TestStubLazyInitSkippedByFailure(t *testing.T) {
+	s := start(t, "--init-after-first-message")
+	s.send(stream.UserMessage("STUB-FAIL"))
+	got := s.until("system/session_state_changed:running")
+	if len(got) != 1 {
+		t.Fatalf("events before running: %v", got)
+	}
+	if code := <-s.codeC; code != 1 {
+		t.Errorf("exit code = %d", code)
+	}
+}

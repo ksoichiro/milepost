@@ -43,18 +43,21 @@ type stub struct {
 	sessionID string
 	resume    bool
 	replay    bool
-	out       io.Writer
-	in        <-chan inLine
-	seq       atomic.Int64
-	first     bool
+	// lazyInit holds system/init back until the first message, as real claude
+	// does with stream-json input, and not at all when that message fails.
+	lazyInit bool
+	out      io.Writer
+	in       <-chan inLine
+	seq      atomic.Int64
+	first    bool
 	// queue holds user messages that arrived while a turn was waiting, as
 	// real claude handles them after the current turn.
 	queue []string
 }
 
 // Run plays the stub until stdin ends (exit code 0), STUB-FAIL is received
-// (1) or ctx is done (0). Flags other than --session-id, --resume and
-// --replay-user-messages are ignored.
+// (1) or ctx is done (0). Flags other than --session-id, --resume,
+// --replay-user-messages and --init-after-first-message are ignored.
 func Run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) int {
 	s := &stub{sessionID: "00000000-0000-4000-8000-000000000000", out: stdout, first: true}
 	for i := 0; i < len(args); i++ {
@@ -68,6 +71,8 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 			s.resume = true
 		case a == "--replay-user-messages":
 			s.replay = true
+		case a == "--init-after-first-message":
+			s.lazyInit = true
 		}
 	}
 
@@ -96,11 +101,16 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 		}
 	}()
 
-	s.emit(map[string]any{
-		"type": "system", "subtype": "init", "cwd": ".", "session_id": s.sessionID,
-		"tools": []string{"Bash", "Write", "AskUserQuestion"}, "mcp_servers": []any{},
-		"model": "stub-claude", "permissionMode": "default", "uuid": s.uuid(),
-	})
+	emitInit := func() {
+		s.emit(map[string]any{
+			"type": "system", "subtype": "init", "cwd": ".", "session_id": s.sessionID,
+			"tools": []string{"Bash", "Write", "AskUserQuestion"}, "mcp_servers": []any{},
+			"model": "stub-claude", "permissionMode": "default", "uuid": s.uuid(),
+		})
+	}
+	if !s.lazyInit {
+		emitInit()
+	}
 	for {
 		var text string
 		if len(s.queue) > 0 {
@@ -121,6 +131,12 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 					continue
 				}
 			}
+		}
+		if s.lazyInit {
+			if !strings.Contains(text, "STUB-FAIL") {
+				emitInit()
+			}
+			s.lazyInit = false
 		}
 		if code, done := s.turn(ctx, text); done {
 			return code
