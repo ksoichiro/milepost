@@ -42,6 +42,7 @@ function detail(pull_requests: Schemas["PullRequest"][]): Schemas["TaskDetail"] 
     activity: [],
     refinements: [],
     pull_requests,
+    agent_sessions: [],
   };
 }
 

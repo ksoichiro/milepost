@@ -25,6 +25,7 @@ function detail(body: string | null): TaskDetail {
     activity: [],
     refinements: [],
     pull_requests: [],
+    agent_sessions: [],
   };
 }
 

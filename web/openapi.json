@@ -44,6 +44,100 @@
         ],
         "type": "object"
       },
+      "AgentSession": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "type": "string"
+          },
+          "base_commit": {
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "claude_session_id": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "effort": {
+            "type": "string"
+          },
+          "finished_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "host_pid": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "host_seen_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "permission_mode": {
+            "type": "string"
+          },
+          "preview_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "type": "string"
+          },
+          "state_detail": {
+            "type": "string"
+          },
+          "task_id": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "worktree_path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "task_id",
+          "claude_session_id",
+          "worktree_path",
+          "branch",
+          "base_commit",
+          "model",
+          "effort",
+          "permission_mode",
+          "state",
+          "state_detail",
+          "host_pid",
+          "host_seen_at",
+          "actor",
+          "created_at",
+          "updated_at",
+          "finished_at",
+          "preview_url"
+        ],
+        "type": "object"
+      },
       "BackupOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -1582,6 +1676,12 @@
             "readOnly": true,
             "type": "string"
           },
+          "agent_state": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "body": {
             "type": [
               "string",
@@ -1696,7 +1796,8 @@
           "completed_at",
           "created_at",
           "updated_at",
-          "refine_pending"
+          "refine_pending",
+          "agent_state"
         ],
         "type": "object"
       },
@@ -1718,6 +1819,21 @@
             },
             "type": [
               "array",
+              "null"
+            ]
+          },
+          "agent_sessions": {
+            "items": {
+              "$ref": "#/components/schemas/AgentSession"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "agent_state": {
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -1869,6 +1985,7 @@
           "activity",
           "refinements",
           "pull_requests",
+          "agent_sessions",
           "id",
           "project_id",
           "prefix",
@@ -1890,7 +2007,8 @@
           "completed_at",
           "created_at",
           "updated_at",
-          "refine_pending"
+          "refine_pending",
+          "agent_state"
         ],
         "type": "object"
       },
@@ -1903,6 +2021,12 @@
             },
             "type": [
               "array",
+              "null"
+            ]
+          },
+          "agent_state": {
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -2041,7 +2165,8 @@
           "completed_at",
           "created_at",
           "updated_at",
-          "refine_pending"
+          "refine_pending",
+          "agent_state"
         ],
         "type": "object"
       },

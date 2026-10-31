@@ -1,0 +1,345 @@
+package store
+
+import (
+	"errors"
+	"fmt"
+	"testing"
+
+	"github.com/ksoichiro/fuda/internal/model"
+)
+
+func newSession(t *testing.T, s *Store, display string) *model.AgentSession {
+	t.Helper()
+	a, err := s.CreateAgentSession(t.Context(), "owner", mustDisplayID(t, display), model.NewAgentSession{
+		ClaudeSessionID: "11111111-1111-1111-1111-111111111111", WorktreePath: "/tmp/wt", Branch: "b", BaseCommit: "abc"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
+func setState(t *testing.T, s *Store, id string, st model.AgentState) {
+	t.Helper()
+	if err := s.UpdateAgentSession(t.Context(), id, model.AgentSessionUpdate{State: &st}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func claudeEvent(seq int64, typ, payload string) model.AgentEvent {
+	return model.AgentEvent{Seq: seq, Source: "claude", Type: typ, Payload: []byte(payload)}
+}
+
+func stateEvent(seq int64, state string) model.AgentEvent {
+	return claudeEvent(seq, "system/session_state_changed",
+		fmt.Sprintf(`{"type":"system","subtype":"session_state_changed","state":%q}`, state))
+}
+
+func hostExit(seq int64, payload string) model.AgentEvent {
+	return model.AgentEvent{Seq: seq, Source: "host", Type: "host/exit", Payload: []byte(payload)}
+}
+
+func mustAppend(t *testing.T, s *Store, id string, evs ...model.AgentEvent) int {
+	t.Helper()
+	n, err := s.AppendAgentEvents(t.Context(), id, evs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func sessionState(t *testing.T, s *Store, id string) *model.AgentSession {
+	t.Helper()
+	a, err := s.GetAgentSession(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
+func TestCreateAgentSessionConflictsWhileLive(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	first := newSession(t, s, "MOD-1")
+	setState(t, s, first.ID, model.AgentIdle)
+	_, err := s.CreateAgentSession(t.Context(), "owner", mustDisplayID(t, "MOD-1"), model.NewAgentSession{ClaudeSessionID: "c2"})
+	if !errors.Is(err, ErrConflict) {
+		t.Fatalf("err = %v, want ErrConflict", err)
+	}
+	setState(t, s, first.ID, model.AgentStopped)
+	second := newSession(t, s, "MOD-1")
+	if second.State != model.AgentStarting || second.ID == first.ID {
+		t.Errorf("second = %+v", second)
+	}
+	d, err := s.GetTask(t.Context(), mustDisplayID(t, "MOD-1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.AgentSessions) != 2 || d.AgentSessions[0].ID != second.ID {
+		t.Errorf("sessions = %+v, want newest first", d.AgentSessions)
+	}
+	if n := countRows(t, s, `SELECT COUNT(*) FROM events WHERE type = 'agent_session.started'`); n != 2 {
+		t.Errorf("started events = %d", n)
+	}
+	if n := countRows(t, s, `SELECT COUNT(*) FROM activity WHERE field = 'agent_session'`); n != 2 {
+		t.Errorf("activity rows = %d", n)
+	}
+}
+
+func TestCreateAgentSessionOnFinishedTask(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x", Status: ptr("Done")})
+	if _, _, err := s.StartableTask(t.Context(), mustDisplayID(t, "MOD-1")); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("StartableTask err = %v, want ErrInvalid", err)
+	}
+	a := newSession(t, s, "MOD-1")
+	if a.State != model.AgentStarting {
+		t.Errorf("state = %s", a.State)
+	}
+}
+
+func TestAppendAgentEventsDedupes(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a := newSession(t, s, "MOD-1")
+	evs := []model.AgentEvent{claudeEvent(1, "assistant", `{"type":"assistant"}`),
+		claudeEvent(2, "assistant", `{"type":"assistant"}`), claudeEvent(3, "assistant", `{"type":"assistant"}`)}
+	if n := mustAppend(t, s, a.ID, evs...); n != 3 {
+		t.Fatalf("first inserted = %d", n)
+	}
+	if n := mustAppend(t, s, a.ID, evs...); n != 0 {
+		t.Fatalf("second inserted = %d", n)
+	}
+	got, err := s.AgentEvents(t.Context(), a.ID, 1, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Seq != 2 || got[1].Seq != 3 || string(got[0].Payload) != `{"type":"assistant"}` {
+		t.Errorf("events = %+v", got)
+	}
+	if sessionState(t, s, a.ID).HostSeenAt == nil {
+		t.Error("host_seen_at not set")
+	}
+}
+
+func TestAppendDerivesState(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a := newSession(t, s, "MOD-1")
+	for i, st := range []model.AgentState{model.AgentRunning, model.AgentRequiresAction, model.AgentIdle} {
+		mustAppend(t, s, a.ID, stateEvent(int64(i+1), string(st)))
+		if got := sessionState(t, s, a.ID).State; got != st {
+			t.Fatalf("after %s: state = %s", st, got)
+		}
+	}
+	// Several events in one batch apply in seq order, whatever the slice order.
+	mustAppend(t, s, a.ID, stateEvent(5, "idle"), stateEvent(4, "running"))
+	if got := sessionState(t, s, a.ID).State; got != model.AgentIdle {
+		t.Errorf("batch state = %s, want idle", got)
+	}
+	mustAppend(t, s, a.ID, model.AgentEvent{Seq: 6, Source: "host", Type: "host/start", Payload: []byte(`{}`)})
+	if got := sessionState(t, s, a.ID).State; got != model.AgentStarting {
+		t.Errorf("after host/start: state = %s", got)
+	}
+}
+
+func TestAppendResendDoesNotRewindState(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a := newSession(t, s, "MOD-1")
+	mustAppend(t, s, a.ID, stateEvent(1, "running"))
+	mustAppend(t, s, a.ID, stateEvent(2, "idle"))
+	mustAppend(t, s, a.ID, stateEvent(1, "running"))
+	if got := sessionState(t, s, a.ID).State; got != model.AgentIdle {
+		t.Errorf("state = %s, want idle", got)
+	}
+}
+
+func TestHostExitAfterIdleStops(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a := newSession(t, s, "MOD-1")
+	mustAppend(t, s, a.ID, stateEvent(1, "idle"), hostExit(2, `{"code":0}`))
+	if got := sessionState(t, s, a.ID); got.State != model.AgentStopped {
+		t.Errorf("state = %s, want stopped", got.State)
+	}
+}
+
+func TestHostExitMidTurnFails(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a := newSession(t, s, "MOD-1")
+	mustAppend(t, s, a.ID, stateEvent(1, "running"), hostExit(2, `{"code":1,"message":"boom"}`))
+	if got := sessionState(t, s, a.ID); got.State != model.AgentFailed || got.StateDetail != "boom" {
+		t.Errorf("session = %s %q", got.State, got.StateDetail)
+	}
+	b := newSession(t, s, "MOD-1")
+	mustAppend(t, s, b.ID, stateEvent(1, "running"), hostExit(2, `{"code":1}`))
+	if got := sessionState(t, s, b.ID); got.State != model.AgentFailed || got.StateDetail != "The agent process ended unexpectedly" {
+		t.Errorf("session = %s %q", got.State, got.StateDetail)
+	}
+}
+
+func TestFinishedSessionKeepsState(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a := newSession(t, s, "MOD-1")
+	setState(t, s, a.ID, model.AgentFinished)
+	if n := mustAppend(t, s, a.ID, stateEvent(1, "running"), hostExit(2, `{"code":0}`)); n != 2 {
+		t.Errorf("inserted = %d, want 2", n)
+	}
+	if got := sessionState(t, s, a.ID).State; got != model.AgentFinished {
+		t.Errorf("state = %s, want finished", got)
+	}
+}
+
+func TestAgentStateOnTaskRow(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	want := map[model.AgentState]string{
+		model.AgentStarting: "working", model.AgentRunning: "working", model.AgentRequiresAction: "needs_you",
+		model.AgentIdle: "your_turn", model.AgentStopped: "your_turn", model.AgentFailed: "failed",
+	}
+	n := 0
+	for st, badge := range want {
+		n++
+		mustTask(t, s, "MOD", model.CreateTaskInput{Title: string(st)})
+		a := newSession(t, s, fmt.Sprintf("MOD-%d", n))
+		setState(t, s, a.ID, st)
+		d, err := s.GetTask(t.Context(), mustDisplayID(t, fmt.Sprintf("MOD-%d", n)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d.AgentState == nil || *d.AgentState != badge {
+			t.Errorf("%s: agent_state = %v, want %s", st, d.AgentState, badge)
+		}
+	}
+	// Finished and absent sessions give null. The newest non-finished one wins.
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "none"})
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "fin"})
+	fin := newSession(t, s, fmt.Sprintf("MOD-%d", n+2))
+	setState(t, s, fin.ID, model.AgentFinished)
+	for _, id := range []string{fmt.Sprintf("MOD-%d", n+1), fmt.Sprintf("MOD-%d", n+2)} {
+		d, err := s.GetTask(t.Context(), mustDisplayID(t, id))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d.AgentState != nil {
+			t.Errorf("%s: agent_state = %v, want nil", id, *d.AgentState)
+		}
+	}
+	newer := newSession(t, s, fmt.Sprintf("MOD-%d", n+2))
+	setState(t, s, newer.ID, model.AgentFailed)
+	rows, err := s.ListTasks(t.Context(), model.ListOptions{Limit: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, r := range rows.Items {
+		if r.Title == "fin" {
+			found = true
+			if r.AgentState == nil || *r.AgentState != "failed" {
+				t.Errorf("list row agent_state = %v", r.AgentState)
+			}
+		}
+	}
+	if !found {
+		t.Error("fin row missing from list")
+	}
+}
+
+func TestRecordAgentFinish(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	task := mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x", Status: ptr("In Progress")})
+	id := mustDisplayID(t, "MOD-1")
+	old := newSession(t, s, "MOD-1")
+	setState(t, s, old.ID, model.AgentStopped)
+	done := newSession(t, s, "MOD-1")
+	setState(t, s, done.ID, model.AgentFinished)
+	cur := newSession(t, s, "MOD-1")
+	setState(t, s, cur.ID, model.AgentIdle)
+	d, err := s.RecordAgentFinish(t.Context(), "owner", id, "Merged https://example.com/pull/1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.StatusCategory != model.CategoryDone {
+		t.Errorf("status = %s (%s)", d.StatusName, d.StatusCategory)
+	}
+	if len(d.Comments) != 1 || d.Comments[0].Body != "Merged https://example.com/pull/1" {
+		t.Errorf("comments = %+v", d.Comments)
+	}
+	for _, a := range d.AgentSessions {
+		if a.State != model.AgentFinished || (a.ID != done.ID && a.FinishedAt == nil) {
+			t.Errorf("session %s = %s, finished_at %v", a.ID, a.State, a.FinishedAt)
+		}
+	}
+	if d.AgentState != nil {
+		t.Errorf("agent_state = %v", *d.AgentState)
+	}
+	if n := countRows(t, s, `SELECT COUNT(*) FROM activity WHERE task_id = ? AND field = 'agent_session' AND new_value = 'finished'`, task.ID); n != 2 {
+		t.Errorf("finish activity rows = %d, want 2", n)
+	}
+	if n := countRows(t, s, `SELECT COUNT(*) FROM events WHERE type = 'agent_session.finished'`); n != 1 {
+		t.Errorf("finished events = %d", n)
+	}
+	// Finishing a done task again keeps its status.
+	d, err = s.RecordAgentFinish(t.Context(), "owner", id, "again")
+	if err != nil || d.StatusCategory != model.CategoryDone {
+		t.Fatalf("second finish: %v, %+v", err, d)
+	}
+}
+
+func TestPendingAnswerExists(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a := newSession(t, s, "MOD-1")
+	mustAppend(t, s, a.ID, model.AgentEvent{Seq: 1, Source: "owner", Type: "control_response",
+		Payload: []byte(`{"type":"control_response","response":{"subtype":"success","request_id":"r1"}}`)},
+		claudeEvent(2, "control_response", `{"type":"control_response","response":{"request_id":"r2"}}`))
+	for id, want := range map[string]bool{"r1": true, "r2": false, "r3": false} {
+		got, err := s.PendingAnswerExists(t.Context(), a.ID, id)
+		if err != nil || got != want {
+			t.Errorf("%s = %v, %v; want %v", id, got, err, want)
+		}
+	}
+}
+
+func TestLiveAgentSessions(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "y"})
+	a := newSession(t, s, "MOD-1")
+	b := newSession(t, s, "MOD-2")
+	setState(t, s, b.ID, model.AgentStopped)
+	live, err := s.LiveAgentSessions(t.Context())
+	if err != nil || len(live) != 1 || live[0].ID != a.ID {
+		t.Errorf("live = %+v, %v", live, err)
+	}
+}
+
+func TestAppendForDeletedTask(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a := newSession(t, s, "MOD-1")
+	mustAppend(t, s, a.ID, stateEvent(1, "running"))
+	if err := s.DeleteTask(t.Context(), "owner", mustDisplayID(t, "MOD-1")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AppendAgentEvents(t.Context(), a.ID, []model.AgentEvent{stateEvent(2, "idle")}); !errors.Is(err, ErrNotFound) {
+		t.Errorf("err = %v, want ErrNotFound", err)
+	}
+	if n := countRows(t, s, `SELECT COUNT(*) FROM agent_events`); n != 0 {
+		t.Errorf("events left = %d", n)
+	}
+}

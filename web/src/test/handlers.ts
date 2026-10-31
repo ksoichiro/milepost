@@ -134,6 +134,7 @@ function task(
     created_at: createdAt,
     updated_at: createdAt,
     refine_pending: false,
+    agent_state: null,
   };
 }
 
@@ -411,6 +412,7 @@ function createTask(prefix: string, input: CreateInput): Schemas["Task"] | strin
     created_at: createdAt,
     updated_at: createdAt,
     refine_pending: false,
+    agent_state: null,
   };
   tasks.push(created);
   return created;
@@ -433,6 +435,7 @@ function detailOf(target: Schemas["Task"]): Schemas["TaskDetail"] {
     activity: activity.filter((entry) => entry.task_id === target.id),
     refinements: [],
     pull_requests: [],
+    agent_sessions: [],
   };
 }
 

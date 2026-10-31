@@ -626,6 +626,31 @@ export interface components {
             old_value: string | null;
             task_id: string;
         };
+        AgentSession: {
+            actor: string;
+            base_commit: string;
+            branch: string;
+            claude_session_id: string;
+            /** Format: date-time */
+            created_at: string;
+            effort: string;
+            /** Format: date-time */
+            finished_at: string | null;
+            /** Format: int64 */
+            host_pid: number;
+            /** Format: date-time */
+            host_seen_at: string | null;
+            id: string;
+            model: string;
+            permission_mode: string;
+            preview_url: string | null;
+            state: string;
+            state_detail: string;
+            task_id: string;
+            /** Format: date-time */
+            updated_at: string;
+            worktree_path: string;
+        };
         BackupOutputBody: {
             /**
              * Format: uri
@@ -1156,6 +1181,7 @@ export interface components {
              * @example https://example.com/schemas/Task.json
              */
             readonly $schema?: string;
+            agent_state: string | null;
             body: string | null;
             /** Format: date-time */
             completed_at: string | null;
@@ -1191,6 +1217,8 @@ export interface components {
              */
             readonly $schema?: string;
             activity: components["schemas"]["Activity"][] | null;
+            agent_sessions: components["schemas"]["AgentSession"][] | null;
+            agent_state: string | null;
             body: string | null;
             children: components["schemas"]["Task"][] | null;
             comments: components["schemas"]["Comment"][] | null;
@@ -1226,6 +1254,7 @@ export interface components {
         };
         TaskSnapshot: {
             activity: components["schemas"]["Activity"][] | null;
+            agent_state: string | null;
             body: string | null;
             comments: components["schemas"]["Comment"][] | null;
             /** Format: date-time */

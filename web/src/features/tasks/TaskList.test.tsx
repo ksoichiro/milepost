@@ -15,6 +15,7 @@ const tasks: Task[] = [
   {
     ...ore,
     refine_pending: true,
+    agent_state: null,
     parent_id: "01TASKMOD9",
     parent_display_id: "MOD-9",
     milestone_id: "01MS1",
