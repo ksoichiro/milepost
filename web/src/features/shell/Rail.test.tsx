@@ -28,3 +28,16 @@ test("marksCurrentProject", async () => {
     "/p/MOD/milestones",
   );
 });
+
+test("showsServerVersionAtTheBottom", async () => {
+  renderWithProviders(<Rail version="5d3ae9e" />, { route: "/" });
+
+  expect(await screen.findByTestId("server-version")).toHaveTextContent("5d3ae9e");
+});
+
+test("omitsVersionWhenUnknown", async () => {
+  renderWithProviders(<Rail version={null} />, { route: "/" });
+
+  await screen.findByRole("navigation", { name: "Projects" });
+  expect(screen.queryByTestId("server-version")).toBeNull();
+});

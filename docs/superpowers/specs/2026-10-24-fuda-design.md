@@ -114,6 +114,14 @@ resource name ever competes with a command name:
   as well, so they are safe while agents are writing.
 - `fuda config`, `fuda version`: utilities.
 
+The version is `git describe --tags --always --dirty`, embedded by
+`make build` and `make install` (so also `make deploy`). A build without
+it (`go build` directly) falls back to the commit hash Go records in the
+binary (`vcs.revision`, plus `-dirty` when `vcs.modified`), and to `dev`
+when there is none. Go records no VCS information when building in a git
+worktree, so such builds show `dev` unless built with `make`.
+`fuda server run` logs the version at startup.
+
 Rationale: concentrating database access in one process removes SQLite
 write-contention problems between parallel agents and makes WAL mode,
 migrations, and FTS indexing straightforward.

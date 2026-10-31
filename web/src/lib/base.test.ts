@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { appUrl, readBase, readInstanceLabel, routerBasepath, storageKey } from "./base";
+import {
+  appUrl,
+  readBase,
+  readInstanceLabel,
+  readServerVersion,
+  routerBasepath,
+  storageKey,
+} from "./base";
 
 function docWith(head: string): Document {
   const doc = document.implementation.createHTMLDocument("t");
@@ -33,6 +40,18 @@ describe("readInstanceLabel", () => {
   it("reads the label", () => {
     expect(readInstanceLabel(docWith('<meta name="fuda-instance" content="wrathful-seal">'))).toBe(
       "wrathful-seal",
+    );
+  });
+});
+
+describe("readServerVersion", () => {
+  it("is null without a tag", () => {
+    expect(readServerVersion(docWith(""))).toBeNull();
+  });
+
+  it("reads the version", () => {
+    expect(readServerVersion(docWith('<meta name="fuda-version" content="5d3ae9e">'))).toBe(
+      "5d3ae9e",
     );
   });
 });

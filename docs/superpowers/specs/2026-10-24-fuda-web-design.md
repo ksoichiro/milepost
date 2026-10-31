@@ -103,6 +103,11 @@ On wide screens (at and above 1024px) the app is a three-pane layout:
 1. **Left rail** (about 180px): project list with each project's open
    task count, then the current project's sections (Tasks, Milestones,
    Settings), then a search affordance that opens the command palette.
+   The bottom of the rail shows the running server's version (the commit
+   hash for untagged builds) in small muted text. The server injects it
+   into `index.html` as a `fuda-version` meta tag, like the instance
+   label, so it needs no request and matches the server that served the
+   page. It is hidden on the icon rail and absent under `pnpm dev`.
 2. **Main pane**: the current screen (task list, milestones, settings).
 3. **Detail pane** (about 420px, only on the task list screen): the
    selected task. Hidden when no task is selected; the list takes the

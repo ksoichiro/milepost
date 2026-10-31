@@ -30,14 +30,17 @@ func staticHeaders(next http.Handler) http.Handler {
 	})
 }
 
-// injectIndex adds the base URL and instance label right after the first
+// injectIndex adds the base URL, instance label and version right after the first
 // <head> (or at the start when there is none). The page cannot learn them from
 // its own URL because app routes are arbitrarily deep, and a <base> tag lets
 // the relative asset URLs keep working under a prefix.
-func injectIndex(index []byte, base, label string) []byte {
+func injectIndex(index []byte, base, label, version string) []byte {
 	tags := `<base href="` + html.EscapeString(base) + `"><meta name="fuda-base" content="` + html.EscapeString(base) + `">`
 	if label != "" {
 		tags += `<meta name="fuda-instance" content="` + html.EscapeString(label) + `">`
+	}
+	if version != "" {
+		tags += `<meta name="fuda-version" content="` + html.EscapeString(version) + `">`
 	}
 	const head = "<head>"
 	i := bytes.Index(index, []byte(head))
@@ -72,7 +75,7 @@ func notFoundHandler(static fs.FS, opts Options) http.HandlerFunc {
 			if base == "" {
 				base = "/"
 			}
-			index = indexHandler(injectIndex(raw, base, opts.InstanceLabel))
+			index = indexHandler(injectIndex(raw, base, opts.InstanceLabel, opts.Version))
 		}
 	}
 	return func(w http.ResponseWriter, r *http.Request) {

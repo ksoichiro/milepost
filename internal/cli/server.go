@@ -133,7 +133,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.ListenAndServe() }()
-	slog.Info("fuda server started", "listen", cfg.Listen, "data_dir", cfg.DataDir, "base_path", cfg.BasePath)
+	slog.Info("fuda server started", "version", Version, "listen", cfg.Listen, "data_dir", cfg.DataDir, "base_path", cfg.BasePath)
 
 	select {
 	case err := <-errCh:
