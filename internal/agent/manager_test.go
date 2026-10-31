@@ -349,3 +349,36 @@ func TestStartFailureSkipsKillForExitedHost(t *testing.T) {
 		t.Errorf("signals sent to an exited host: %v", sig)
 	}
 }
+
+func TestStopGraceExceedsHostGrace(t *testing.T) {
+	// A host gets host.StopGrace to stop claude; killing it earlier orphans
+	// claude's process group.
+	if agent.DefaultStopGrace <= host.StopGrace {
+		t.Errorf("DefaultStopGrace %v must exceed host.StopGrace %v", agent.DefaultStopGrace, host.StopGrace)
+	}
+}
+
+func TestStartFailureKeepsWorktreeWhenHostWillNotDie(t *testing.T) {
+	f := &fakeHost{done: make(chan struct{})} // never closed
+	e := newStartEnv(t, 100*time.Millisecond, func(c *agent.ManagerConfig) { c.Kill = f.kill; c.StopGrace = 20 * time.Millisecond },
+		func(func() string) agent.Spawner {
+			return func(string) (agent.HostProcess, error) { return agent.HostProcess{PID: 4242, Done: f.done}, nil }
+		})
+	if _, err := startTask(t, e, agent.StartInput{Prompt: "hello"}); !errors.Is(err, agent.ErrStartFailed) {
+		t.Fatalf("Start = %v", err)
+	}
+	if sig := f.got(); len(sig) != 2 || sig[0] != syscall.SIGTERM || sig[1] != syscall.SIGKILL {
+		t.Errorf("signals = %v", sig)
+	}
+	sessions, err := e.st.ListAgentSessions(t.Context(), taskID(t, e))
+	if err != nil || len(sessions) != 1 {
+		t.Fatalf("sessions = %+v, %v", sessions, err)
+	}
+	s := sessions[0]
+	if _, err := os.Stat(s.WorktreePath); err != nil {
+		t.Errorf("worktree was removed under a live host: %v", err)
+	}
+	if s.State != model.AgentFailed || !strings.Contains(s.StateDetail, "worktree was kept") {
+		t.Errorf("state = %s, detail = %q", s.State, s.StateDetail)
+	}
+}

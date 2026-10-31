@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ksoichiro/fuda/internal/agent/host"
 	"github.com/ksoichiro/fuda/internal/model"
 	"github.com/ksoichiro/fuda/internal/store"
 )
@@ -39,9 +40,10 @@ type HostProcess struct {
 // Spawner starts the detached host process of a session.
 type Spawner func(sessionID string) (HostProcess, error)
 
-// defaultStopGrace is how long a host gets to exit after SIGTERM before
-// SIGKILL, and (briefly) after SIGKILL.
-const defaultStopGrace = 5 * time.Second
+// DefaultStopGrace is how long a host gets to exit after SIGTERM before
+// SIGKILL, and again after SIGKILL. It exceeds the host's own grace for
+// claude, so the host can kill claude's process group before it is killed.
+const DefaultStopGrace = host.StopGrace + 5*time.Second
 
 // PermissionModes are the values Start accepts for StartInput.PermissionMode,
 // besides the empty string (claude's default).
@@ -64,7 +66,7 @@ type ManagerConfig struct {
 	Worktrees Worktrees
 	Spawn     Spawner
 	// Kill sends a signal to a host pid; nil means syscall.Kill. StopGrace
-	// zero means defaultStopGrace.
+	// zero means DefaultStopGrace.
 	Kill      func(pid int, sig syscall.Signal)
 	StopGrace time.Duration
 	StartWait time.Duration
@@ -94,7 +96,7 @@ func NewManager(st *store.Store, cfg ManagerConfig) *Manager {
 		cfg.Kill = func(pid int, sig syscall.Signal) { _ = syscall.Kill(pid, sig) }
 	}
 	if cfg.StopGrace <= 0 {
-		cfg.StopGrace = defaultStopGrace
+		cfg.StopGrace = DefaultStopGrace
 	}
 	if cfg.StartWait <= 0 {
 		cfg.StartWait = DefaultStartWait
@@ -330,7 +332,14 @@ func (m *Manager) failStart(ctx context.Context, repo string, wt Worktree, sessi
 	}
 	// The host (and a claude it has not yet stopped) may still write into the
 	// tree, so it has to be gone before the tree is removed.
-	m.stopHost(proc)
+	if !m.stopHost(proc) {
+		// A live writer may still be in the tree: keep it for the owner.
+		reason += "\nThe host did not exit, so the worktree was kept: " + wt.Path
+		if err := m.st.UpdateAgentSession(ctx, sessionID, model.AgentSessionUpdate{StateDetail: &reason}); err != nil {
+			slog.Error("update agent session detail", "session", sessionID, "err", err)
+		}
+		return fmt.Errorf("%w: %s", ErrStartFailed, reason)
+	}
 	m.removeWorktree(ctx, repo, wt)
 	return fmt.Errorf("%w: %s", ErrStartFailed, reason)
 }
@@ -372,14 +381,21 @@ func (m *Manager) Session(ctx context.Context, sessionID string) (*model.AgentSe
 
 // stopHost ends a host that failed to start and waits until it has exited:
 // SIGTERM, then SIGKILL after StopGrace. A host that already exited is left
-// alone, since its pid may be reused.
-func (m *Manager) stopHost(proc HostProcess) {
+// alone, since its pid may be reused. It reports false when the host is
+// known to still be running afterwards.
+func (m *Manager) stopHost(proc HostProcess) bool {
 	if proc.PID <= 0 {
-		return
+		return true
 	}
 	exited := func(wait time.Duration) bool {
 		if proc.Done == nil {
 			return false
+		}
+		// Check first: with wait 0 the timer and Done would race in select.
+		select {
+		case <-proc.Done:
+			return true
+		default:
 		}
 		t := time.NewTimer(wait)
 		defer t.Stop()
@@ -391,14 +407,17 @@ func (m *Manager) stopHost(proc HostProcess) {
 		}
 	}
 	if exited(0) {
-		return
+		return true
 	}
 	m.cfg.Kill(proc.PID, syscall.SIGTERM)
 	if exited(m.cfg.StopGrace) {
-		return
+		return true
 	}
 	m.cfg.Kill(proc.PID, syscall.SIGKILL)
-	if !exited(m.cfg.StopGrace) {
-		slog.Warn("agent host did not exit", "pid", proc.PID)
+	if exited(m.cfg.StopGrace) {
+		return true
 	}
+	slog.Warn("agent host did not exit", "pid", proc.PID)
+	// Without a Done channel the exit cannot be observed; carry on.
+	return proc.Done == nil
 }

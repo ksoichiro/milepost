@@ -33,8 +33,13 @@ import (
 // process group is killed. Variables so tests can shorten them.
 var (
 	backoffStart = time.Second
-	stopGrace    = 10 * time.Second
+	stopGrace    = StopGrace
 )
+
+// StopGrace is how long the host gives claude to exit after its stdin closed,
+// before it kills claude's process group. Whoever stops a host must wait
+// longer than this before killing it, or claude is orphaned.
+const StopGrace = 10 * time.Second
 
 const (
 	backoffMax = 30 * time.Second
