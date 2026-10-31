@@ -557,7 +557,7 @@ func TestDataExportMarkdownListsPullRequests(t *testing.T) {
 		t.Fatal(err)
 	}
 	task := &snap.Projects[0].Tasks[0]
-	task.PullRequests = []model.PullRequest{{
+	task.PullRequests = []model.PullRequestSnapshot{{
 		ID: "01PR", TaskID: task.ID, URL: "https://github.com/o/r/pull/7", Number: 7, Branch: "feat/x",
 		Actor: "me", CreatedAt: task.CreatedAt, UpdatedAt: task.CreatedAt,
 	}}

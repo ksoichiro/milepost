@@ -230,6 +230,21 @@ type PullRequest struct {
 	Watching bool `json:"watching"`
 }
 
+// PullRequestSnapshot is a pull request as exported and imported. It has no
+// status fields: status is refetched from GitHub, and requiring it would
+// reject snapshots made before it existed.
+type PullRequestSnapshot struct {
+	ID        string    `json:"id"`
+	TaskID    string    `json:"task_id"`
+	URL       string    `json:"url"`
+	Number    int64     `json:"number"`
+	Branch    string    `json:"branch"`
+	AgentID   string    `json:"agent_id"`
+	Actor     string    `json:"actor"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
 // PRCheck is one GitHub status reading of a pull request.
 type PRCheck struct {
 	State     string
@@ -382,9 +397,9 @@ type ProjectSnapshot struct {
 // TaskSnapshot is a task with its comments, activity and pull requests.
 type TaskSnapshot struct {
 	Task
-	Comments     []Comment     `json:"comments"`
-	Activity     []Activity    `json:"activity"`
-	PullRequests []PullRequest `json:"pull_requests"`
+	Comments     []Comment             `json:"comments"`
+	Activity     []Activity            `json:"activity"`
+	PullRequests []PullRequestSnapshot `json:"pull_requests"`
 }
 
 // PRStatusText describes the last GitHub status seen for a pull request, for

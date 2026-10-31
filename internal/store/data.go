@@ -100,7 +100,7 @@ func exportAll(tx *sql.Tx, snap *model.Snapshot) error {
 	for _, t := range tasks {
 		p := byProject[t.ProjectID]
 		p.Tasks = append(p.Tasks, model.TaskSnapshot{Task: t, Comments: []model.Comment{}, Activity: []model.Activity{},
-			PullRequests: []model.PullRequest{}})
+			PullRequests: []model.PullRequestSnapshot{}})
 	}
 	for _, p := range byProject {
 		for i := range p.Tasks {
@@ -160,8 +160,8 @@ func scanActivity(r rowScanner) (*model.Activity, error) {
 
 const prCols = `id, task_id, url, number, branch, agent_id, actor, created_at, updated_at`
 
-func scanPullRequest(r rowScanner) (*model.PullRequest, error) {
-	var p model.PullRequest
+func scanPullRequest(r rowScanner) (*model.PullRequestSnapshot, error) {
+	var p model.PullRequestSnapshot
 	var created, updated string
 	if err := r.Scan(&p.ID, &p.TaskID, &p.URL, &p.Number, &p.Branch, &p.AgentID, &p.Actor, &created, &updated); err != nil {
 		return nil, err

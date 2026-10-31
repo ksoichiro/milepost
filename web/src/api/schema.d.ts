@@ -1569,6 +1569,20 @@ export interface components {
             watch_until: string | null;
             watching: boolean;
         };
+        PullRequestSnapshot: {
+            actor: string;
+            agent_id: string;
+            branch: string;
+            /** Format: date-time */
+            created_at: string;
+            id: string;
+            /** Format: int64 */
+            number: number;
+            task_id: string;
+            /** Format: date-time */
+            updated_at: string;
+            url: string;
+        };
         RefineStatus: {
             /**
              * Format: uri
@@ -1802,7 +1816,7 @@ export interface components {
             prefix: string;
             priority: string | null;
             project_id: string;
-            pull_requests: components["schemas"]["PullRequest"][] | null;
+            pull_requests: components["schemas"]["PullRequestSnapshot"][] | null;
             rank: string;
             refine_pending: boolean;
             status_category: string;
