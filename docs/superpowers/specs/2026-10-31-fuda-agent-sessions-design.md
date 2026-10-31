@@ -305,7 +305,11 @@ claude -p
   `PASEO_AGENT_ID`, `PASEO_AGENT_CWD`, and variables Claude Code sets for
   its own children (`CLAUDECODE` and those starting with `CLAUDE_CODE_`)
   so a server started from inside an agent (previews) does not leak them.
-  If the login shell call fails, the host falls back to its own
+  It then sets `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1` again on purpose:
+  claude emits `system/session_state_changed` only with it. The spikes
+  saw those events because they ran inside a Claude Code session that
+  had the variable, and the first real run after deploy had none (found
+  2026-10-31). If the login shell call fails, the host falls back to its own
   environment and records a `host/warning` event.
 - Permission modes offered: `auto` (default), `acceptEdits`, `manual`,
   `plan`. `bypassPermissions` is not offered.
@@ -343,7 +347,13 @@ claude -p
 ### 4.6 States and badges
 
 Session state comes from claude's `system/session_state_changed` events
-and from the host's life:
+and from the host's life. Other events imply the same states, so a
+session never depends on that one event type: an owner message or answer
+and an `assistant` event mean running, `control_request/can_use_tool`
+means requires_action, and `result/*` means idle. The host starts its
+idle timeout on `result/*` too. A permission or question card stays
+answerable while the session is live (starting, running or
+requires_action) and no `result/*` came after the request.
 
 | state | set when | list badge | tab label |
 |---|---|---|---|
