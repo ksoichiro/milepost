@@ -6608,6 +6608,68 @@
         ]
       }
     },
+    "/api/v1/tasks/{id}/refinements/{rid}/review": {
+      "post": {
+        "operationId": "review-refinement",
+        "parameters": [
+          {
+            "description": "Who is making the change; defaults to unknown",
+            "in": "header",
+            "name": "X-Fuda-Actor",
+            "schema": {
+              "description": "Who is making the change; defaults to unknown",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Task display ID (case-insensitive)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Task display ID (case-insensitive)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Refinement ID",
+            "in": "path",
+            "name": "rid",
+            "required": true,
+            "schema": {
+              "description": "Refinement ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Mark an auto-applied refine proposal reviewed",
+        "tags": [
+          "refine"
+        ]
+      }
+    },
     "/api/v1/tasks/{id}/relations": {
       "post": {
         "operationId": "link-tasks",
