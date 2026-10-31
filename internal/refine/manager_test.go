@@ -927,3 +927,91 @@ func TestSettingsDefaultWatch(t *testing.T) {
 		t.Errorf("settings = %+v, %v; want watch 30", got, err)
 	}
 }
+
+func TestSettingsAgentDefaults(t *testing.T) {
+	s := newStore(t)
+	m := newTestManager(t, s, newFakeRunner(), Config{AgentDefaults: model.AgentDefaults{Model: "sonnet", Mode: "plan"}})
+	if err := s.SetAgentDefaults(t.Context(), "owner", model.AgentDefaultsPatch{Effort: new("high")}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := m.Settings(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.AgentModel != nil || got.AgentModelDefault == nil || *got.AgentModelDefault != "sonnet" ||
+		got.AgentEffort == nil || *got.AgentEffort != "high" || got.AgentEffortDefault != nil ||
+		got.AgentMode != nil || got.AgentModeDefault == nil || *got.AgentModeDefault != "plan" {
+		t.Errorf("settings = %+v", got)
+	}
+}
+
+func TestUpdateSettingsAgentModelProbedOnlyWhenChanged(t *testing.T) {
+	s := newStore(t)
+	f := newFakeRunner()
+	m := newTestManager(t, s, f, Config{})
+
+	got, err := m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{AgentModel: new("opus"), AgentEffort: new("max"), AgentMode: new("manual")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := f.checkedModels(); len(c) != 1 || c[0] != "opus" {
+		t.Errorf("probed = %q, want [opus]", c)
+	}
+	if got.AgentModel == nil || *got.AgentModel != "opus" || got.AgentEffort == nil || *got.AgentEffort != "max" ||
+		got.AgentMode == nil || *got.AgentMode != "manual" {
+		t.Errorf("settings = %+v", got)
+	}
+	// The dialog's form sends all three; the unchanged model costs no probe.
+	if _, err := m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{AgentModel: new("opus"), AgentEffort: new("")}); err != nil {
+		t.Fatal(err)
+	}
+	if c := f.checkedModels(); len(c) != 1 {
+		t.Errorf("probed = %q, want one probe", c)
+	}
+	if d, _ := s.AgentDefaults(t.Context()); d != (model.AgentDefaults{Model: "opus", Mode: "manual"}) {
+		t.Errorf("stored = %+v", d)
+	}
+}
+
+func TestUpdateSettingsAgentInvalidWritesNothing(t *testing.T) {
+	s := newStore(t)
+	f := newFakeRunner()
+	m := newTestManager(t, s, f, Config{})
+	_, err := m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{RefineModel: new("opus"), AgentEffort: new("huge")})
+	if !errors.Is(err, store.ErrInvalid) {
+		t.Fatalf("err = %v, want ErrInvalid", err)
+	}
+	if c := f.checkedModels(); len(c) != 0 {
+		t.Errorf("probed %q", c)
+	}
+	if got, _ := s.RefineModel(t.Context()); got != "" {
+		t.Errorf("refine model = %q, want nothing stored", got)
+	}
+}
+
+func TestUpdateSettingsAgentModelProbeFailsWritesNothing(t *testing.T) {
+	s := newStore(t)
+	f := newFakeRunner()
+	m := newTestManager(t, s, f, Config{})
+	f.checkErr = &Error{Kind: model.RefineErrorAPI, Reason: "R"}
+	_, err := m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{AgentModel: new("fable"), AgentMode: new("plan")})
+	if !errors.Is(err, store.ErrInvalid) || !strings.Contains(err.Error(), "R") {
+		t.Fatalf("err = %v", err)
+	}
+	if d, _ := s.AgentDefaults(t.Context()); d != (model.AgentDefaults{}) {
+		t.Errorf("stored = %+v, want nothing", d)
+	}
+}
+
+func TestUpdateSettingsAgentModelUnavailable(t *testing.T) {
+	s := newStore(t)
+	m := NewManager(s, newFakeRunner(), Config{}, "claude was not found")
+	t.Cleanup(m.Close)
+	if _, err := m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{AgentModel: new("opus")}); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("err = %v, want ErrUnavailable", err)
+	}
+	// Effort and mode need no claude.
+	if _, err := m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{AgentEffort: new("low")}); err != nil {
+		t.Fatal(err)
+	}
+}

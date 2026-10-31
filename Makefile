@@ -14,11 +14,15 @@ build: web
 install: web
 	go build -ldflags "$(LDFLAGS)" -o $(shell go env GOPATH)/bin/fuda ./cmd/fuda
 
-# Back up through the running server first, because the new binary applies
-# pending migrations on start. A failed backup aborts the deploy. Only main
-# is deployed, so the running server never gets a change that is not merged.
+# Check the migrations first, then back up through the running server, because
+# the new binary applies pending migrations on start. A failed check or backup
+# aborts the deploy. The check exists because branches merged into main can
+# clash (two migrations with one version) without any branch's CI failing, and
+# the server then dies on start. Only main is deployed, so the running server
+# never gets a change that is not merged.
 deploy:
 	@test "$$(git branch --show-current)" = main || { echo "deploy runs only on main (on $$(git branch --show-current))" >&2; exit 1; }
+	go test -count=1 -run TestMigrationsApplyToFreshDatabase ./internal/store/
 	$(shell go env GOPATH)/bin/fuda data backup
 	$(MAKE) install
 	$(MAKE) restart

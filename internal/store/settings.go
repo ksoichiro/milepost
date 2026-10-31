@@ -97,6 +97,75 @@ func (s *Store) SetPRWatchMinutes(ctx context.Context, actor string, minutes int
 	})
 }
 
+const (
+	settingAgentModel  = "agent_model"
+	settingAgentEffort = "agent_effort"
+	settingAgentMode   = "agent_mode"
+)
+
+// AgentDefaults returns the agent defaults stored from Preferences.
+func (s *Store) AgentDefaults(ctx context.Context) (model.AgentDefaults, error) {
+	var out model.AgentDefaults
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.Query(`SELECT key, value FROM settings WHERE key IN (?, ?, ?)`,
+			settingAgentModel, settingAgentEffort, settingAgentMode)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var key, value string
+			if err := rows.Scan(&key, &value); err != nil {
+				return err
+			}
+			switch key {
+			case settingAgentModel:
+				out.Model = value
+			case settingAgentEffort:
+				out.Effort = value
+			case settingAgentMode:
+				out.Mode = value
+			}
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return model.AgentDefaults{}, fmt.Errorf("read agent defaults: %w", err)
+	}
+	return out, nil
+}
+
+// SetAgentDefaults stores the fields of p that are present. Every field is
+// checked before any is written, and an empty value deletes the row.
+func (s *Store) SetAgentDefaults(ctx context.Context, actor string, p model.AgentDefaultsPatch) error {
+	p, err := p.Normalize()
+	if err != nil {
+		return fmt.Errorf("%w: %s", ErrInvalid, err.Error())
+	}
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		for key, v := range map[string]*string{settingAgentModel: p.Model, settingAgentEffort: p.Effort, settingAgentMode: p.Mode} {
+			if v == nil {
+				continue
+			}
+			if err := setStringTx(tx, actor, key, *v); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func setStringTx(tx *sql.Tx, actor, key, value string) error {
+	if value == "" {
+		_, err := tx.Exec(`DELETE FROM settings WHERE key = ?`, key)
+		return err
+	}
+	_, err := tx.Exec(`INSERT INTO settings (key, value, updated_by, updated_at) VALUES (?, ?, ?, ?)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
+		key, value, actor, nowString())
+	return err
+}
+
 // AutoStartSettings returns the agent auto start setting, or the defaults
 // when none is saved. Project IDs that no longer exist are dropped so that
 // deleting a project needs no cleanup here.

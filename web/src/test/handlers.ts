@@ -111,6 +111,16 @@ function milestone(
 // tests call seedMilestones().
 export const milestones: Schemas["MilestoneSummary"][] = [];
 
+// The agent fields of Settings, all unset.
+export const noAgentDefaults = {
+  agent_model: null,
+  agent_model_default: null,
+  agent_effort: null,
+  agent_effort_default: null,
+  agent_mode: null,
+  agent_mode_default: null,
+} satisfies Partial<Schemas["Settings"]>;
+
 // Sorted by rank, the way the server returns them. No task points at these.
 const seeded: Schemas["MilestoneSummary"][] = [
   milestone(0, { name: "0.1.0", target_date: null, completed_at: createdAt, open: 0, done: 5 }),
@@ -632,15 +642,20 @@ export const handlers = [
       refine_model_default: null,
       pr_watch_minutes: 30,
       ...autoStartFixture,
+      ...noAgentDefaults,
     } satisfies Schemas["Settings"]),
   ),
   http.patch("*/api/v1/settings", async ({ request }) => {
-    const body = (await request.json()) as { refine_model?: string; pr_watch_minutes?: number };
+    const body = (await request.json()) as Schemas["UpdateSettingsInput"];
     return HttpResponse.json({
       refine_model: body.refine_model || null,
       refine_model_default: null,
       pr_watch_minutes: body.pr_watch_minutes ?? 30,
       ...autoStartFixture,
+      ...noAgentDefaults,
+      agent_model: body.agent_model || null,
+      agent_effort: body.agent_effort || null,
+      agent_mode: body.agent_mode || null,
     } satisfies Schemas["Settings"]);
   }),
   http.get("*/api/v1/paseo/status", () =>

@@ -104,6 +104,31 @@ func TestUpdateSettingsWatchOnlyKeepsModel(t *testing.T) {
 	}
 }
 
+func TestSettingsAgentDefaultsRoundTrip(t *testing.T) {
+	c := newRefineServer(t, newGateRunner(), "/usr/bin/claude", "")
+	ctx := context.Background()
+	got, err := c.UpdateSettings(ctx, model.UpdateSettingsInput{AgentModel: new("sonnet"), AgentEffort: new("high"), AgentMode: new("plan")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.AgentModel == nil || *got.AgentModel != "sonnet" || got.AgentEffort == nil || *got.AgentEffort != "high" ||
+		got.AgentMode == nil || *got.AgentMode != "plan" {
+		t.Fatalf("patch = %+v", got)
+	}
+	got, err = c.Settings(ctx)
+	if err != nil || got.AgentModel == nil || *got.AgentModel != "sonnet" || got.RefineModel != nil {
+		t.Errorf("get = %+v, %v", got, err)
+	}
+}
+
+func TestUpdateSettingsAgentEffortInvalidIs422(t *testing.T) {
+	c := newRefineServer(t, newGateRunner(), "/usr/bin/claude", "")
+	_, err := c.UpdateSettings(context.Background(), model.UpdateSettingsInput{AgentEffort: new("huge")})
+	if got := apiStatus(t, err); got != http.StatusUnprocessableEntity {
+		t.Fatalf("status = %d (%v), want 422", got, err)
+	}
+}
+
 type fakeAutoStart struct {
 	wakes atomic.Int32
 }

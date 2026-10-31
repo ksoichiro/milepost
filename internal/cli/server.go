@@ -18,6 +18,7 @@ import (
 
 	"github.com/ksoichiro/fuda/internal/autostart"
 	"github.com/ksoichiro/fuda/internal/config"
+	"github.com/ksoichiro/fuda/internal/model"
 	"github.com/ksoichiro/fuda/internal/paseo"
 	"github.com/ksoichiro/fuda/internal/prwatch"
 	"github.com/ksoichiro/fuda/internal/refine"
@@ -93,7 +94,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	}
 	defer func() { _ = st.Close() }()
 
-	manager := newRefineManager(st, cfg.Refine)
+	manager := newRefineManager(st, cfg.Refine, cfg.Agent)
 	defer manager.Close()
 	if err := manager.Recover(sigCtx); err != nil {
 		return fmt.Errorf("recover refinements: %w", err)
@@ -168,7 +169,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 
 // newRefineManager builds the refine manager. A missing claude binary is not
 // fatal: the manager reports the reason through the status endpoint instead.
-func newRefineManager(st *store.Store, rc config.Refine) *refine.Manager {
+func newRefineManager(st *store.Store, rc config.Refine, ac config.Agent) *refine.Manager {
 	home, _ := os.UserHomeDir()
 	path, err := refine.Resolve(rc.ClaudePath, exec.LookPath, home)
 	reason := ""
@@ -179,7 +180,8 @@ func newRefineManager(st *store.Store, rc config.Refine) *refine.Manager {
 	}
 	return refine.NewManager(st,
 		&refine.ClaudeRunner{Path: path, Timeout: time.Duration(rc.Timeout)},
-		refine.Config{ClaudePath: path, Timeout: time.Duration(rc.Timeout), MaxConcurrent: rc.MaxConcurrent, Language: rc.Language, Model: rc.Model},
+		refine.Config{ClaudePath: path, Timeout: time.Duration(rc.Timeout), MaxConcurrent: rc.MaxConcurrent, Language: rc.Language, Model: rc.Model,
+			AgentDefaults: model.AgentDefaults{Model: ac.Model, Effort: ac.Effort, Mode: ac.Mode}},
 		reason)
 }
 

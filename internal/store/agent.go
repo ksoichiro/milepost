@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -151,7 +152,8 @@ func (s *Store) GetAgentSession(ctx context.Context, sessionID string) (*model.A
 // AgentHostInfo returns what a host needs to start claude. A session with
 // stored claude events has a conversation to resume, so it gets no prompt;
 // host events alone (a host that failed before claude printed anything) do
-// not count.
+// not count. LastSeq includes rate limit events that are stored on the session
+// only, so the host does not reuse their seq.
 func (s *Store) AgentHostInfo(ctx context.Context, sessionID string) (*model.AgentHostInfo, error) {
 	var out model.AgentHostInfo
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
@@ -163,7 +165,7 @@ func (s *Store) AgentHostInfo(ctx context.Context, sessionID string) (*model.Age
 		var hasClaude bool
 		if err := tx.QueryRow(
 			`SELECT prompt, EXISTS (SELECT 1 FROM agent_events WHERE session_id = s.id AND source = 'claude'),
-			   (SELECT COALESCE(MAX(seq), 0) FROM agent_events WHERE session_id = s.id)
+			   MAX((SELECT COALESCE(MAX(seq), 0) FROM agent_events WHERE session_id = s.id), s.rate_limit_seq)
 			 FROM agent_sessions s WHERE id = ?`, sessionID).Scan(&prompt, &hasClaude, &out.LastSeq); err != nil {
 			return err
 		}
@@ -397,7 +399,35 @@ func (s *Store) AppendAgentEvents(ctx context.Context, sessionID string, evs []m
 		}
 		state, detail := a.State, a.StateDetail
 		now := nowString()
+		var rateSeq int64
+		if err := tx.QueryRow(`SELECT rate_limit_seq FROM agent_sessions WHERE id = ?`, sessionID).Scan(&rateSeq); err != nil {
+			return err
+		}
 		for _, ev := range sorted {
+			if ev.Source == "claude" && ev.Type == "rate_limit_event" {
+				var p struct {
+					Info json.RawMessage `json:"rate_limit_info"`
+				}
+				var info struct {
+					Status  string          `json:"status"`
+					Windows json.RawMessage `json:"unifiedWindows"`
+				}
+				if json.Unmarshal(ev.Payload, &p) == nil && json.Unmarshal(p.Info, &info) == nil {
+					// The seq guard keeps a resent older event from
+					// replacing a newer value.
+					if w := bytes.TrimSpace(info.Windows); ev.Seq > rateSeq && len(w) > 0 && w[0] == '{' {
+						if _, err := tx.Exec(`UPDATE agent_sessions SET rate_limit = ?, rate_limit_at = ?, rate_limit_seq = ? WHERE id = ?`,
+							string(p.Info), now, ev.Seq, sessionID); err != nil {
+							return fmt.Errorf("store rate limit: %w", err)
+						}
+						rateSeq = ev.Seq
+					}
+					// Allowed events are too frequent to keep as history.
+					if info.Status == "allowed" {
+						continue
+					}
+				}
+			}
 			at := now
 			if !ev.CreatedAt.IsZero() {
 				at = formatTime(ev.CreatedAt)
@@ -430,6 +460,55 @@ func (s *Store) AppendAgentEvents(ctx context.Context, sessionID string, evs []m
 		return 0, err
 	}
 	return inserted, nil
+}
+
+// LatestAgentRateLimit returns the plan usage most recently stored on any
+// session. Plan usage is per account, so which session reported it does not
+// matter. A missing window stays nil.
+func (s *Store) LatestAgentRateLimit(ctx context.Context) (model.AgentRateLimit, error) {
+	var out model.AgentRateLimit
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		var raw, at string
+		err := tx.QueryRow(`SELECT rate_limit, rate_limit_at FROM agent_sessions WHERE rate_limit <> ''
+			ORDER BY rate_limit_at DESC, id DESC LIMIT 1`).Scan(&raw, &at)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		// Windows are kept raw so that an unknown or malformed one (claude
+		// may add keys whose value is not an object) cannot fail the whole
+		// read. Such a window is treated as missing.
+		var info struct {
+			Windows struct {
+				FiveHour json.RawMessage `json:"five_hour"`
+				SevenDay json.RawMessage `json:"seven_day"`
+			} `json:"unifiedWindows"`
+		}
+		if err := json.Unmarshal([]byte(raw), &info); err != nil {
+			return fmt.Errorf("decode rate limit: %w", err)
+		}
+		t, err := parseTime(at)
+		if err != nil {
+			return err
+		}
+		out.ReceivedAt = &t
+		window := func(raw json.RawMessage) *model.RateLimitWindow {
+			var w struct {
+				Utilization float64 `json:"utilization"`
+				ResetsAt    float64 `json:"resetsAt"` // may be fractional
+				Status      string  `json:"status"`
+			}
+			if len(raw) == 0 || json.Unmarshal(raw, &w) != nil {
+				return nil
+			}
+			return &model.RateLimitWindow{Utilization: w.Utilization, ResetsAt: time.Unix(int64(w.ResetsAt), 0).UTC(), Status: w.Status}
+		}
+		out.FiveHour, out.SevenDay = window(info.Windows.FiveHour), window(info.Windows.SevenDay)
+		return nil
+	})
+	return out, err
 }
 
 // AgentEvents returns events with seq greater than afterSeq, ascending. A

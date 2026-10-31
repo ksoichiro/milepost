@@ -4,7 +4,7 @@ import { HttpResponse, http } from "msw";
 import { expect, test } from "vitest";
 import type { components } from "../../api/schema";
 import { appUrl } from "../../lib/base";
-import { autoStartFixture, projects } from "../../test/handlers";
+import { autoStartFixture, noAgentDefaults, projects } from "../../test/handlers";
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
 import { AutoStartSection } from "./AutoStartSection";
@@ -27,6 +27,7 @@ function stored(
         refine_model: null,
         refine_model_default: null,
         pr_watch_minutes: 30,
+        ...noAgentDefaults,
         agent_auto_start: { ...autoStartFixture.agent_auto_start, ...settings },
         agent_auto_start_status: { ...autoStartFixture.agent_auto_start_status, ...status },
       } satisfies Schemas["Settings"]),
@@ -78,6 +79,7 @@ test("saveSendsTheWholeObject", async () => {
         refine_model: null,
         refine_model_default: null,
         pr_watch_minutes: 30,
+        ...noAgentDefaults,
         ...autoStartFixture,
       } satisfies Schemas["Settings"]);
     }),

@@ -17,15 +17,6 @@ type AutoStartWindow struct {
 	End   string   `json:"end"`
 }
 
-// Option lists shared by the start dialog, agent.Start and the auto start
-// setting, so there is one place to add a value. The empty string (Claude
-// Code default) is accepted separately.
-var (
-	AgentModels          = []string{"", "fable", "opus", "sonnet", "haiku"}
-	AgentEfforts         = []string{"", "low", "medium", "high", "xhigh", "max"}
-	AgentPermissionModes = []string{"auto", "acceptEdits", "manual", "plan"}
-)
-
 const (
 	MinAutoStartMaxWorking = 1
 	MaxAutoStartMaxWorking = 10
@@ -86,11 +77,12 @@ func (s AutoStartSettings) Validate() error {
 	if s.MaxWorking < MinAutoStartMaxWorking || s.MaxWorking > MaxAutoStartMaxWorking {
 		return fmt.Errorf("max_working must be between %d and %d", MinAutoStartMaxWorking, MaxAutoStartMaxWorking)
 	}
-	if !slices.Contains(AgentModels, s.Model) {
-		return fmt.Errorf("model must be one of %s", strings.Join(AgentModels[1:], ", "))
+	// The option lists live in agentdefaults.go; "" is the Claude Code default.
+	if s.Model != "" && !slices.Contains(AgentModels, s.Model) {
+		return fmt.Errorf("model must be one of %s", strings.Join(AgentModels, ", "))
 	}
-	if !slices.Contains(AgentEfforts, s.Effort) {
-		return fmt.Errorf("effort must be one of %s", strings.Join(AgentEfforts[1:], ", "))
+	if s.Effort != "" && !slices.Contains(AgentEfforts, s.Effort) {
+		return fmt.Errorf("effort must be one of %s", strings.Join(AgentEfforts, ", "))
 	}
 	// "" is accepted like agent.Start does (Claude Code default).
 	if s.PermissionMode != "" && !slices.Contains(AgentPermissionModes, s.PermissionMode) {

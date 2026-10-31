@@ -4,7 +4,7 @@ import { HttpResponse, http } from "msw";
 import { afterEach, expect, test, vi } from "vitest";
 import type { components } from "../../api/schema";
 import { toast } from "../../components/Toast";
-import { autoStartFixture } from "../../test/handlers";
+import { autoStartFixture, noAgentDefaults } from "../../test/handlers";
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
 import { ServerSection } from "./ServerSection";
@@ -23,6 +23,7 @@ function settings(model: string | null, modelDefault: string | null) {
         refine_model_default: modelDefault,
         pr_watch_minutes: 30,
         ...autoStartFixture,
+        ...noAgentDefaults,
       } satisfies Schemas["Settings"]),
     ),
   );
@@ -215,4 +216,99 @@ test("unavailableRefineDisablesTheFormAndShowsTheReason", async () => {
   expect(await screen.findByText("claude not found at /x.")).toBeInTheDocument();
   expect(screen.getByLabelText("Refine model")).toBeDisabled();
   expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+});
+
+function agentSettings(fields: Partial<Schemas["Settings"]>) {
+  server.use(
+    http.get("*/api/v1/settings", () =>
+      HttpResponse.json({
+        refine_model: null,
+        refine_model_default: null,
+        pr_watch_minutes: 30,
+        ...noAgentDefaults,
+        ...autoStartFixture,
+        ...fields,
+      } satisfies Schemas["Settings"]),
+    ),
+  );
+}
+
+test("agentDefaultsShowTheStoredValues", async () => {
+  agentSettings({ agent_model: "opus", agent_effort: "high", agent_mode: "plan" });
+  renderWithProviders(<ServerSection />);
+
+  await waitFor(() => expect(screen.getByLabelText("Agent model")).toHaveValue("opus"));
+  expect(screen.getByLabelText("Agent effort")).toHaveValue("high");
+  expect(screen.getByLabelText("Agent mode")).toHaveValue("plan");
+});
+
+test("agentDefaultsUnsetOptionNamesTheConfigValue", async () => {
+  agentSettings({ agent_model_default: "sonnet", agent_mode_default: "manual" });
+  renderWithProviders(<ServerSection />);
+
+  expect(await screen.findByRole("option", { name: "sonnet (config)" })).toHaveValue("");
+  expect(screen.getByRole("option", { name: "manual (config)" })).toHaveValue("");
+  // No config value for effort: the unset option is the Claude Code default.
+  const effort = screen.getByLabelText("Agent effort");
+  expect(effort.querySelector('option[value=""]')).toHaveTextContent("Default");
+});
+
+test("savingAgentDefaultsSendsAllThreeAndShowsChecking", async () => {
+  const user = userEvent.setup();
+  let bodies: unknown[] = [];
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  agentSettings({ agent_effort: "low" });
+  server.use(
+    http.patch("*/api/v1/settings", async ({ request }) => {
+      bodies = [...bodies, await request.json()];
+      await gate;
+      return HttpResponse.json({
+        refine_model: null,
+        refine_model_default: null,
+        pr_watch_minutes: 30,
+        ...noAgentDefaults,
+        ...autoStartFixture,
+        agent_model: "opus",
+        agent_effort: "low",
+      } satisfies Schemas["Settings"]);
+    }),
+  );
+  renderWithProviders(<ServerSection />);
+
+  await waitFor(() => expect(screen.getByLabelText("Agent effort")).toHaveValue("low"));
+  await user.selectOptions(screen.getByLabelText("Agent model"), "opus");
+  await user.click(screen.getByRole("button", { name: "Save agent defaults" }));
+
+  expect(await screen.findByRole("button", { name: "Save agent defaults" })).toHaveTextContent(
+    "Checking…",
+  );
+  expect(bodies).toEqual([{ agent_model: "opus", agent_effort: "low", agent_mode: "" }]);
+  release();
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Save agent defaults" })).toHaveTextContent("Save"),
+  );
+});
+
+test("aRejectedAgentModelShowsTheMessageAndKeepsTheChoice", async () => {
+  const user = userEvent.setup();
+  vi.spyOn(toast, "error");
+  agentSettings({});
+  server.use(
+    http.patch("*/api/v1/settings", () =>
+      HttpResponse.json(
+        { status: 422, title: "Unprocessable Entity", detail: 'Claude cannot use model "fable".' },
+        { status: 422 },
+      ),
+    ),
+  );
+  renderWithProviders(<ServerSection />);
+
+  await user.selectOptions(await screen.findByLabelText("Agent model"), "fable");
+  await user.click(screen.getByRole("button", { name: "Save agent defaults" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent('Claude cannot use model "fable".');
+  expect(screen.getByLabelText("Agent model")).toHaveValue("fable");
 });

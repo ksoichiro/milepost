@@ -435,6 +435,53 @@
         ],
         "type": "object"
       },
+      "AgentRateLimit": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AgentRateLimit.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "five_hour": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RateLimitWindow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "received_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "seven_day": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RateLimitWindow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "received_at",
+          "five_hour",
+          "seven_day"
+        ],
+        "type": "object"
+      },
       "AgentSession": {
         "additionalProperties": false,
         "properties": {
@@ -2203,6 +2250,29 @@
         ],
         "type": "object"
       },
+      "RateLimitWindow": {
+        "additionalProperties": false,
+        "properties": {
+          "resets_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "utilization": {
+            "description": "Fraction of the window used, 0.08 = 8%",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "utilization",
+          "resets_at",
+          "status"
+        ],
+        "type": "object"
+      },
       "RefineStatus": {
         "additionalProperties": false,
         "properties": {
@@ -2541,6 +2611,42 @@
           "agent_auto_start_status": {
             "$ref": "#/components/schemas/AutoStartStatus"
           },
+          "agent_effort": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "agent_effort_default": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "agent_mode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "agent_mode_default": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "agent_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "agent_model_default": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "pr_watch_minutes": {
             "format": "int64",
             "type": "integer"
@@ -2562,6 +2668,12 @@
           "refine_model",
           "refine_model_default",
           "pr_watch_minutes",
+          "agent_model",
+          "agent_model_default",
+          "agent_effort",
+          "agent_effort_default",
+          "agent_mode",
+          "agent_mode_default",
           "agent_auto_start",
           "agent_auto_start_status"
         ],
@@ -3341,6 +3453,18 @@
           "agent_auto_start": {
             "$ref": "#/components/schemas/AutoStartSettings"
           },
+          "agent_effort": {
+            "description": "low, medium, high, xhigh or max; empty clears",
+            "type": "string"
+          },
+          "agent_mode": {
+            "description": "auto, acceptEdits, manual or plan; empty clears",
+            "type": "string"
+          },
+          "agent_model": {
+            "description": "fable, opus, sonnet or haiku; empty clears",
+            "type": "string"
+          },
           "pr_watch_minutes": {
             "format": "int64",
             "type": "integer"
@@ -3491,6 +3615,37 @@
           }
         },
         "summary": "List each task's newest session that is not finished",
+        "tags": [
+          "agent-sessions"
+        ]
+      }
+    },
+    "/api/v1/agent-sessions/rate-limit": {
+      "get": {
+        "operationId": "get-agent-rate-limit",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentRateLimit"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get the newest Claude plan usage an agent session reported",
         "tags": [
           "agent-sessions"
         ]

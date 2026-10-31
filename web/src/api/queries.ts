@@ -22,6 +22,7 @@ export const queryKeys = {
   paseoProviders: ["paseo-providers"] as const,
   agentStatus: ["agent-status"] as const,
   agentAttention: ["agent-attention"] as const,
+  agentRateLimit: ["agent-rate-limit"] as const,
   agentSession: (id: string) => ["agent-session", id] as const,
   agentChanges: (id: string) => ["agent-session", id, "changes"] as const,
   finishCandidates: (taskId: string) => ["task", taskId, "finish-candidates"] as const,
@@ -211,6 +212,17 @@ export function useAgentAttention(enabled: boolean) {
         : agentAttentionIdlePollMs,
     // The notification is for the owner who is in another tab or app.
     refetchIntervalInBackground: true,
+  });
+}
+
+// The server keeps only the newest value, so a minute is fresh enough; turn
+// ends invalidate it sooner.
+export function useAgentRateLimit() {
+  return useQuery({
+    queryKey: queryKeys.agentRateLimit,
+    queryFn: async ({ signal }) =>
+      expectData(await api.GET("/api/v1/agent-sessions/rate-limit", { signal })),
+    refetchInterval: 60_000,
   });
 }
 

@@ -28,6 +28,9 @@ type Config struct {
 	Language string
 	// Model is the config or environment value, used when no model is stored.
 	Model string
+	// AgentDefaults are the config or environment agent defaults, reported
+	// next to the stored ones. Settings lives here, so they do too.
+	AgentDefaults model.AgentDefaults
 }
 
 // Manager queues refine runs and records their outcome through the store.
@@ -256,7 +259,7 @@ func nonEmpty(s string) *string {
 	return &s
 }
 
-// Settings reports the stored model and the config default. It works when
+// Settings reports the stored values and the config defaults. It works when
 // refine is unavailable because it only reads the store and config.
 func (m *Manager) Settings(ctx context.Context) (*model.Settings, error) {
 	stored, err := m.st.RefineModel(ctx)
@@ -267,38 +270,59 @@ func (m *Manager) Settings(ctx context.Context) (*model.Settings, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &model.Settings{RefineModel: nonEmpty(stored), RefineModelDefault: nonEmpty(m.cfg.Model), PRWatchMinutes: watch}, nil
+	agent, err := m.st.AgentDefaults(ctx)
+	if err != nil {
+		return nil, err
+	}
+	cfg := m.cfg.AgentDefaults
+	return &model.Settings{
+		RefineModel: nonEmpty(stored), RefineModelDefault: nonEmpty(m.cfg.Model), PRWatchMinutes: watch,
+		AgentModel: nonEmpty(agent.Model), AgentModelDefault: nonEmpty(cfg.Model),
+		AgentEffort: nonEmpty(agent.Effort), AgentEffortDefault: nonEmpty(cfg.Effort),
+		AgentMode: nonEmpty(agent.Mode), AgentModeDefault: nonEmpty(cfg.Mode),
+	}, nil
 }
 
-// UpdateSettings saves the fields that are present. A non-empty refine model
-// is probed first so a typo is refused here instead of failing every later
-// run. The probe skips the concurrency limit: it is a short call the owner is
-// waiting on. Every field is validated before any is written so a refused
+// UpdateSettings saves the fields that are present. A non-empty refine model,
+// and an agent model that differs from the stored one, are probed first so a
+// typo or a model the account lacks is refused here. The probe skips the
+// concurrency limit: it is a short call the owner is waiting on. Every field
+// is validated, and every probe run, before any is written so a refused
 // request changes nothing.
 func (m *Manager) UpdateSettings(ctx context.Context, actor string, in model.UpdateSettingsInput) (*model.Settings, error) {
 	if w := in.PRWatchMinutes; w != nil && (*w < 0 || *w > model.MaxPRWatchMinutes) {
 		return nil, fmt.Errorf("%w: pr_watch_minutes must be between 0 and %d", store.ErrInvalid, model.MaxPRWatchMinutes)
 	}
-	var value string
+	var refineModel string
 	if in.RefineModel != nil {
 		var err error
-		value, err = model.NormalizeRefineModel(*in.RefineModel)
+		refineModel, err = model.NormalizeRefineModel(*in.RefineModel)
 		if err != nil {
 			return nil, fmt.Errorf("%w: %v", store.ErrInvalid, err)
 		}
-		if value != "" {
-			if m.cfg.ClaudePath == "" {
-				return nil, m.unavailableError()
-			}
-			if err := m.runner.CheckModel(ctx, value); err != nil {
-				var re *Error
-				if errors.As(err, &re) {
-					return nil, fmt.Errorf("%w: %s", store.ErrInvalid, re.Reason)
-				}
+	}
+	agent, err := model.AgentDefaultsPatch{Model: in.AgentModel, Effort: in.AgentEffort, Mode: in.AgentMode}.Normalize()
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", store.ErrInvalid, err)
+	}
+	if refineModel != "" {
+		if err := m.probe(ctx, refineModel); err != nil {
+			return nil, err
+		}
+	}
+	if agent.Model != nil && *agent.Model != "" {
+		stored, err := m.st.AgentDefaults(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if *agent.Model != stored.Model {
+			if err := m.probe(ctx, *agent.Model); err != nil {
 				return nil, err
 			}
 		}
-		if err := m.st.SetRefineModel(ctx, actor, value); err != nil {
+	}
+	if in.RefineModel != nil {
+		if err := m.st.SetRefineModel(ctx, actor, refineModel); err != nil {
 			return nil, err
 		}
 	}
@@ -307,7 +331,26 @@ func (m *Manager) UpdateSettings(ctx context.Context, actor string, in model.Upd
 			return nil, err
 		}
 	}
+	if err := m.st.SetAgentDefaults(ctx, actor, agent); err != nil {
+		return nil, err
+	}
 	return m.Settings(ctx)
+}
+
+// probe checks that claude can use value, reporting a refusal as ErrInvalid
+// with refine's reason.
+func (m *Manager) probe(ctx context.Context, value string) error {
+	if m.cfg.ClaudePath == "" {
+		return m.unavailableError()
+	}
+	if err := m.runner.CheckModel(ctx, value); err != nil {
+		var re *Error
+		if errors.As(err, &re) {
+			return fmt.Errorf("%w: %s", store.ErrInvalid, re.Reason)
+		}
+		return err
+	}
+	return nil
 }
 
 // Recover fails refinements left running by a previous server process.
