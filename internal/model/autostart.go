@@ -138,4 +138,14 @@ type AutoStartStatus struct {
 	Working    int        `json:"working"`
 	MaxWorking int        `json:"max_working"`
 	Reason     string     `json:"reason"`
+	// The zone the windows are evaluated in, so the form can name it and show
+	// the times in it instead of the browser's zone.
+	TimeZone         string `json:"time_zone"`
+	UTCOffsetMinutes int    `json:"utc_offset_minutes"`
+}
+
+// ZoneOf returns the zone abbreviation and UTC offset in minutes at t.
+func ZoneOf(t time.Time) (string, int) {
+	name, offset := t.Zone()
+	return name, offset / 60
 }

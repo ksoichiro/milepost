@@ -24,7 +24,9 @@ export const autoStartFixture = {
     next: null,
     reason: "",
     state: "off",
+    time_zone: "UTC",
     until: null,
+    utc_offset_minutes: 0,
     working: 0,
   },
 } satisfies Pick<Schemas["Settings"], "agent_auto_start" | "agent_auto_start_status">;

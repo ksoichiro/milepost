@@ -466,6 +466,22 @@ func TestStatus(t *testing.T) {
 	}
 }
 
+func TestStatusReportsTheServerTimeZone(t *testing.T) {
+	f := newFixture(t)
+	tokyo, err := time.LoadLocation("Asia/Tokyo")
+	if err != nil {
+		t.Skip("no tzdata:", err)
+	}
+	f.now = time.Date(2026, 11, 2, 2, 0, 0, 0, tokyo)
+	for _, enabled := range []bool{true, false} {
+		f.st.settings.Enabled = enabled
+		got := f.status()
+		if got.TimeZone != "JST" || got.UTCOffsetMinutes != 540 {
+			t.Errorf("enabled=%v zone = %q, %d; want JST, 540", enabled, got.TimeZone, got.UTCOffsetMinutes)
+		}
+	}
+}
+
 func waitStarts(f *fixture, n int) {
 	deadline := time.Now().Add(5 * time.Second)
 	for len(f.starter.ids()) < n && time.Now().Before(deadline) {

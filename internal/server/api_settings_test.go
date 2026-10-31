@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/ksoichiro/fuda/internal/client"
 	"github.com/ksoichiro/fuda/internal/model"
@@ -154,6 +155,9 @@ func TestSettingsAutoStartWithoutSchedulerIsOff(t *testing.T) {
 	}
 	if got.AgentAutoStartStatus.State != model.AutoStartOff {
 		t.Errorf("state = %q, want off", got.AgentAutoStartStatus.State)
+	}
+	if _, offset := time.Now().Zone(); got.AgentAutoStartStatus.UTCOffsetMinutes != offset/60 {
+		t.Errorf("offset = %d, want %d", got.AgentAutoStartStatus.UTCOffsetMinutes, offset/60)
 	}
 }
 

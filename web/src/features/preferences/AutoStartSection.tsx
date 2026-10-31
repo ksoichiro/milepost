@@ -25,14 +25,35 @@ const MODE_CHOICES = ["", ...MODES];
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
+const pad = (value: number) => String(value).padStart(2, "0");
+
+// The instant shifted by the server's offset, so its UTC getters read as the
+// server's wall clock whatever zone the browser is in.
+function serverTime(iso: string, offsetMinutes: number): Date {
+  return new Date(new Date(iso).getTime() + offsetMinutes * 60000);
+}
+
 function clock(date: Date): string {
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return `${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}`;
+}
+
+function offsetLabel(offsetMinutes: number): string {
+  const abs = Math.abs(offsetMinutes);
+  const sign = offsetMinutes < 0 ? "-" : "+";
+  return `UTC${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`;
+}
+
+function zoneNote(status: Schemas["AutoStartStatus"] | undefined): string {
+  if (status === undefined) return "";
+  const offset = offsetLabel(status.utc_offset_minutes);
+  const zone = status.time_zone === "" ? offset : `${status.time_zone} (${offset})`;
+  return `Times are in the server's time zone: ${zone}.`;
 }
 
 function statusText(status: Schemas["AutoStartStatus"] | undefined): string {
   if (status === undefined) return "";
-  const until = status.until === null ? "" : clock(new Date(status.until));
+  const offset = status.utc_offset_minutes;
+  const until = status.until === null ? "" : clock(serverTime(status.until, offset));
   switch (status.state) {
     case "active":
       return `Active until ${until}, ${status.working} of ${status.max_working} working`;
@@ -42,8 +63,8 @@ function statusText(status: Schemas["AutoStartStatus"] | undefined): string {
         : `Stopped until ${until}: ${status.reason}`;
     case "waiting": {
       if (status.next === null) return "No window set";
-      const next = new Date(status.next);
-      return `Next window: ${WEEKDAYS[next.getDay()]} ${clock(next)}`;
+      const next = serverTime(status.next, offset);
+      return `Next window: ${WEEKDAYS[next.getUTCDay()]} ${clock(next)}`;
     }
     case "unavailable":
       return `Agent sessions are not available: ${status.reason}`;
@@ -178,6 +199,7 @@ export function AutoStartSection() {
             Add window
           </button>
         </div>
+        <span className={styles.hint}>{zoneNote(settings.data?.agent_auto_start_status)}</span>
       </div>
       <div className={styles.field}>
         <label>

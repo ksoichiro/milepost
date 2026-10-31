@@ -323,6 +323,7 @@ func (s *Scheduler) Status(ctx context.Context) (model.AutoStartStatus, error) {
 		return model.AutoStartStatus{}, err
 	}
 	out := model.AutoStartStatus{State: model.AutoStartOff, Working: working, MaxWorking: cfg.MaxWorking}
+	out.TimeZone, out.UTCOffsetMinutes = model.ZoneOf(s.now())
 	if !cfg.Enabled {
 		return out, nil
 	}

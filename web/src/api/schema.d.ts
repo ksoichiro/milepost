@@ -1128,8 +1128,11 @@ export interface components {
             reason: string;
             /** @enum {string} */
             state: "off" | "active" | "stopped" | "waiting" | "unavailable";
+            time_zone: string;
             /** Format: date-time */
             until: string | null;
+            /** Format: int64 */
+            utc_offset_minutes: number;
             /** Format: int64 */
             working: number;
         };

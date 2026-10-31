@@ -260,7 +260,10 @@ The "Server" section of Preferences gets an "Agent auto start" group:
   06:00, 1 of 2 working", "Stopped until 06:00: usage limit reached",
   "Next window: Mon 01:00", or "Agent sessions are not available:
   <reason>". It comes from a read-only `status` object next to the
-  settings in the `GET` response.
+  settings in the `GET` response. The group names the server's time
+  zone under the windows (for example "JST (UTC+09:00)", from the
+  status's `time_zone` and `utc_offset_minutes`), and the status times
+  are shown in it, not in the browser's zone.
 
 Saving works as the other server settings in that section.
 

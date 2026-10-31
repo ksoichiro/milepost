@@ -11,9 +11,10 @@ import { AutoStartSection } from "./AutoStartSection";
 
 type Schemas = components["schemas"];
 
-// Local-zone timestamps, so the expected HH:MM does not depend on the runner.
+// Instants in the fixture's server zone (UTC), so the expected HH:MM does not
+// depend on the runner's zone.
 function at(hour: number, minute: number, day = 2): string {
-  return new Date(2026, 10, day, hour, minute).toISOString();
+  return new Date(Date.UTC(2026, 10, day, hour, minute)).toISOString();
 }
 
 function stored(
@@ -138,6 +139,47 @@ test.each([
   ],
   [{ state: "off" }, "Off"],
 ] as const)("statusLine %#", async (status, text) => {
+  stored({}, status);
+  renderWithProviders(<AutoStartSection />);
+
+  expect(await screen.findByText(text)).toBeInTheDocument();
+});
+
+test("statusTimesUseTheServerOffsetNotTheBrowserZone", async () => {
+  stored(
+    {},
+    {
+      state: "active",
+      until: "2026-11-02T21:00:00Z",
+      working: 0,
+      max_working: 1,
+      time_zone: "JST",
+      utc_offset_minutes: 540,
+    },
+  );
+  renderWithProviders(<AutoStartSection />);
+
+  expect(await screen.findByText("Active until 06:00, 0 of 1 working")).toBeInTheDocument();
+});
+
+test("waitingTimeUsesTheServerOffsetWeekday", async () => {
+  stored({}, { state: "waiting", next: "2026-11-02T16:00:00Z", utc_offset_minutes: 540 });
+  renderWithProviders(<AutoStartSection />);
+
+  expect(await screen.findByText("Next window: Tue 01:00")).toBeInTheDocument();
+});
+
+test.each([
+  [
+    { time_zone: "JST", utc_offset_minutes: 540 },
+    "Times are in the server's time zone: JST (UTC+09:00).",
+  ],
+  [{ time_zone: "", utc_offset_minutes: -330 }, "Times are in the server's time zone: UTC-05:30."],
+  [
+    { time_zone: "UTC", utc_offset_minutes: 0 },
+    "Times are in the server's time zone: UTC (UTC+00:00).",
+  ],
+] as const)("timeZoneNote %#", async (status, text) => {
   stored({}, status);
   renderWithProviders(<AutoStartSection />);
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -77,6 +78,7 @@ func (s *server) fillAutoStart(ctx context.Context, out *model.Settings) error {
 	}
 	out.AgentAutoStart = as
 	out.AgentAutoStartStatus = model.AutoStartStatus{State: model.AutoStartOff, MaxWorking: as.MaxWorking}
+	out.AgentAutoStartStatus.TimeZone, out.AgentAutoStartStatus.UTCOffsetMinutes = model.ZoneOf(time.Now())
 	if s.autoStart != nil {
 		if out.AgentAutoStartStatus, err = s.autoStart.Status(ctx); err != nil {
 			return err

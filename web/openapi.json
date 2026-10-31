@@ -696,12 +696,19 @@
             ],
             "type": "string"
           },
+          "time_zone": {
+            "type": "string"
+          },
           "until": {
             "format": "date-time",
             "type": [
               "string",
               "null"
             ]
+          },
+          "utc_offset_minutes": {
+            "format": "int64",
+            "type": "integer"
           },
           "working": {
             "format": "int64",
@@ -714,7 +721,9 @@
           "next",
           "working",
           "max_working",
-          "reason"
+          "reason",
+          "time_zone",
+          "utc_offset_minutes"
         ],
         "type": "object"
       },
