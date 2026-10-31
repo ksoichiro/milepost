@@ -1,26 +1,24 @@
 import { readFileSync, rmSync } from "node:fs";
-import { basePidFile, pidFile, stateDir } from "./global-setup";
+import { agentTasksFile, basePidFile, pidFile, stateDir } from "./global-setup";
 import { join } from "node:path";
 
-// Agent hosts outlive the server by design, so finish every task's sessions
-// (without merging) before killing the servers, or each run would leave a
-// host and a stub claude behind.
-async function finishAgents(url: string): Promise<void> {
-  try {
-    const headers = { "X-Fuda-Actor": "e2e-teardown", "Content-Type": "application/json" };
-    const list = await fetch(`${url}/api/v1/projects/MOD/tasks?all=true`);
-    const tasks = (await list.json()) as
-      { tasks?: { display_id: string }[] } | { display_id: string }[];
-    const items = Array.isArray(tasks) ? tasks : (tasks.tasks ?? []);
-    for (const task of items) {
-      await fetch(`${url}/api/v1/tasks/${task.display_id}/finish`, {
+// Agent hosts outlive the server by design, so finish (without merging) the
+// sessions of the tasks the specs recorded before the servers are killed, or
+// each run would leave a host and a stub claude behind.
+async function finishAgents(url: string, ids: string[]): Promise<void> {
+  for (const id of ids) {
+    try {
+      const response = await fetch(`${url}/api/v1/tasks/${id}/finish`, {
         method: "POST",
-        headers,
+        headers: { "X-Fuda-Actor": "e2e-teardown", "Content-Type": "application/json" },
         body: JSON.stringify({ merge: [] }),
       });
+      if (!response.ok) {
+        console.warn(`e2e teardown: finishing ${id} answered ${response.status}`);
+      }
+    } catch (error) {
+      console.warn(`e2e teardown: finishing ${id} failed: ${String(error)}`);
     }
-  } catch {
-    // Server already gone.
   }
 }
 
@@ -35,9 +33,9 @@ function read(file: string): string | undefined {
 export default async function globalTeardown(): Promise<void> {
   const urls = [read(join(stateDir, "e2e-url.txt")), read(join(stateDir, "e2e-base-url.txt"))];
   const dirs = read(join(stateDir, "e2e-dirs.txt"))?.split("\n").filter(Boolean) ?? [];
-  for (const url of urls) {
-    if (url) await finishAgents(url.replace(/\/$/, ""));
-  }
+  const ids = (read(agentTasksFile) ?? "").split("\n").filter(Boolean);
+  // Agent specs run against the main server only.
+  if (urls[0]) await finishAgents(urls[0].replace(/\/$/, ""), ids);
   for (const file of [pidFile, basePidFile]) {
     try {
       process.kill(Number(readFileSync(file, "utf8")));

@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 
 export const stateDir = resolve(import.meta.dirname, "../test-results");
 export const pidFile = join(stateDir, "e2e-server.pid");
+export const agentTasksFile = join(stateDir, "e2e-agent-tasks.txt");
 export const basePidFile = join(stateDir, "e2e-server-base.pid");
 
 function freePort(): Promise<number> {
@@ -123,6 +124,7 @@ async function startServer(
 export default async function globalSetup(): Promise<void> {
   const root = resolve(import.meta.dirname, "../..");
   mkdirSync(stateDir, { recursive: true });
+  rmSync(agentTasksFile, { force: true });
 
   const main = await startServer(root, "e2e-server", pidFile, "", {});
   let base: Started;

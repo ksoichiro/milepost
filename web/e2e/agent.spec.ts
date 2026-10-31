@@ -1,7 +1,8 @@
 import type { APIRequestContext, Page } from "@playwright/test";
-import { readFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "./fixtures";
+import { agentTasksFile } from "./global-setup";
 
 function serverUrl(): string {
   return (
@@ -18,7 +19,10 @@ async function createTask(request: APIRequestContext, title: string): Promise<st
     data: { title },
   });
   expect(response.ok()).toBeTruthy();
-  return (await response.json()).display_id as string;
+  const id = (await response.json()).display_id as string;
+  // The teardown finishes these sessions: hosts outlive the server.
+  appendFileSync(agentTasksFile, `${id}\n`);
+  return id;
 }
 
 async function startAgent(page: Page, id: string, prompt: string): Promise<void> {
