@@ -85,7 +85,9 @@ the body and works on the text being edited:
   to typing and an answer goes through the normal autosave. An answer
   replaces the marker in the current text, so an unsaved edit is kept.
 - After the last blank is answered in this view, the box stays with
-  "All open questions are answered." until the detail is left.
+  "All open questions are answered." until the detail is left. Its
+  border and title then switch from the warning color to the success
+  color, since nothing is left to act on.
 
 ### 3.4 Start in Paseo
 
@@ -96,5 +98,6 @@ above the actions. `startBlockReason` is unchanged.
 
 ## 4. Left to the builder
 
-- Visual styling, reusing the warning color token.
+- Visual styling, reusing the warning color token (the success color
+  token once every blank is answered).
 - Module layout within `web/src/features`.
