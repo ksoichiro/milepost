@@ -125,6 +125,30 @@
   color: var(--accent);
 }
 
+/* Same box as the pending marker, so a row never changes size. The pulse
+   fades and shrinks the sparkle without moving its neighbours. */
+.refinePending[data-refine="running"] svg {
+  animation: refine-pulse 1.4s ease-in-out infinite;
+}
+
+.refinePending[data-refine="waiting"] {
+  color: var(--fg-muted);
+}
+
+/* A still sparkle still reads as "refining" next to the title. */
+@media (prefers-reduced-motion: reduce) {
+  .refinePending[data-refine="running"] svg {
+    animation: none;
+  }
+}
+
+@keyframes refine-pulse {
+  50% {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
+}
+
 .agentBadge {
   display: inline-flex;
   flex: none;
