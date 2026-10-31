@@ -47,6 +47,9 @@ type stub struct {
 	in        <-chan inLine
 	seq       atomic.Int64
 	first     bool
+	// queue holds user messages that arrived while a turn was waiting, as
+	// real claude handles them after the current turn.
+	queue []string
 }
 
 // Run plays the stub until stdin ends (exit code 0), STUB-FAIL is received
@@ -99,25 +102,36 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 		"model": "stub-claude", "permissionMode": "default", "uuid": s.uuid(),
 	})
 	for {
-		select {
-		case <-ctx.Done():
-			return 0
-		case l, ok := <-lines:
-			if !ok {
+		var text string
+		if len(s.queue) > 0 {
+			text, s.queue = s.queue[0], s.queue[1:]
+		} else {
+			select {
+			case <-ctx.Done():
 				return 0
-			}
-			if l.Type != "user" {
-				continue
-			}
-			var text string
-			if json.Unmarshal(l.Message.Content, &text) != nil {
-				continue
-			}
-			if code, done := s.turn(ctx, text); done {
-				return code
+			case l, ok := <-lines:
+				if !ok {
+					return 0
+				}
+				var isUser bool
+				if text, isUser = userText(l); !isUser {
+					continue
+				}
 			}
 		}
+		if code, done := s.turn(ctx, text); done {
+			return code
+		}
 	}
+}
+
+// userText returns the text of a user message line.
+func userText(l inLine) (string, bool) {
+	var text string
+	if l.Type != "user" || json.Unmarshal(l.Message.Content, &text) != nil {
+		return "", false
+	}
+	return text, true
 }
 
 func (s *stub) uuid() string {
@@ -265,6 +279,9 @@ func (s *stub) askPermission(ctx context.Context, tool, toolUseID string, input 
 			if !ok {
 				return answer{}, false
 			}
+			if t, ok := userText(l); ok {
+				s.queue = append(s.queue, t)
+			}
 			if l.Type == "control_response" && l.Response.RequestID == reqID {
 				r := l.Response.Response
 				return answer{r.Behavior, r.Message, r.UpdatedInput}, true
@@ -287,6 +304,9 @@ func (s *stub) waitInterrupt(ctx context.Context) bool {
 		case l, ok := <-s.in:
 			if !ok {
 				return false
+			}
+			if t, ok := userText(l); ok {
+				s.queue = append(s.queue, t)
 			}
 			if l.Type == "control_request" && l.Request.Subtype == "interrupt" {
 				s.emit(map[string]any{"type": "control_response", "response": map[string]any{

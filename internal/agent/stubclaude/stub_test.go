@@ -223,3 +223,19 @@ func TestStubEOFExits(t *testing.T) {
 		t.Fatal("did not exit")
 	}
 }
+
+func TestStubQueuesMessageDuringApproval(t *testing.T) {
+	s := start(t)
+	s.until("system/init")
+	s.send(stream.UserMessage("STUB-APPROVE"))
+	s.until("control_request/can_use_tool")
+	req := s.last.RequestID
+	s.send(stream.UserMessage("second"))
+	s.send(stream.ControlResponse(req, stream.Answer{Behavior: "allow"}))
+	s.until("system/session_state_changed:idle")
+	got := s.until("assistant")
+	if !strings.Contains(string(s.last.Raw), "Stub reply to: second") {
+		t.Fatalf("got %v, assistant = %s", got, s.last.Raw)
+	}
+	s.until("system/session_state_changed:idle")
+}
