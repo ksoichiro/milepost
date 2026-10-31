@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/ksoichiro/fuda/internal/model"
 )
@@ -445,8 +446,126 @@ func TestAgentHostInfo(t *testing.T) {
 	if info, _ = s.AgentHostInfo(t.Context(), a.ID); !info.Resume || info.Prompt != "" || info.LastSeq != 2 {
 		t.Errorf("after a claude event = %+v", info)
 	}
+	mustAppend(t, s, a.ID, claudeEvent(3, "rate_limit_event", rateLimit("allowed", 0.08, 0.5, 1793422800)))
+	if info, _ = s.AgentHostInfo(t.Context(), a.ID); info.LastSeq != 3 {
+		t.Errorf("after a stored-only rate limit LastSeq = %d", info.LastSeq)
+	}
 	if _, err := s.AgentHostInfo(t.Context(), "NOPE"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("unknown session = %v", err)
+	}
+}
+
+func rateLimit(status string, five, seven float64, resets int64) string {
+	return fmt.Sprintf(`{"type":"rate_limit_event","rate_limit_info":{"status":%q,"resetsAt":%d,"rateLimitType":"five_hour","unifiedWindows":{`+
+		`"five_hour":{"utilization":%v,"resetsAt":%d,"status":%q},"seven_day":{"utilization":%v,"resetsAt":%d,"status":%q}}}}`,
+		status, resets, five, resets, status, seven, resets+3600, status)
+}
+
+func latestRateLimit(t *testing.T, s *Store) model.AgentRateLimit {
+	t.Helper()
+	rl, err := s.LatestAgentRateLimit(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rl
+}
+
+func TestAppendRateLimitAllowed(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a := newSession(t, s, "MOD-1")
+	if n := mustAppend(t, s, a.ID, claudeEvent(1, "rate_limit_event", rateLimit("allowed", 0.08, 0.5, 1793422800))); n != 0 {
+		t.Errorf("inserted = %d", n)
+	}
+	if evs, _ := s.AgentEvents(t.Context(), a.ID, 0, 0); len(evs) != 0 {
+		t.Errorf("events = %v", evs)
+	}
+	rl := latestRateLimit(t, s)
+	if rl.ReceivedAt == nil || rl.FiveHour == nil || rl.SevenDay == nil {
+		t.Fatalf("rate limit = %+v", rl)
+	}
+	if rl.FiveHour.Utilization != 0.08 || rl.SevenDay.Utilization != 0.5 {
+		t.Errorf("utilization = %v / %v", rl.FiveHour.Utilization, rl.SevenDay.Utilization)
+	}
+	if want := time.Unix(1793422800, 0).UTC(); !rl.FiveHour.ResetsAt.Equal(want) {
+		t.Errorf("resets_at = %v, want %v", rl.FiveHour.ResetsAt, want)
+	}
+	if rl.FiveHour.Status != "allowed" {
+		t.Errorf("status = %q", rl.FiveHour.Status)
+	}
+}
+
+func TestAppendRateLimitRejectedIsAlsoStored(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a := newSession(t, s, "MOD-1")
+	if n := mustAppend(t, s, a.ID, claudeEvent(1, "rate_limit_event", rateLimit("rejected", 1, 0.5, 1793422800))); n != 1 {
+		t.Errorf("inserted = %d", n)
+	}
+	evs, _ := s.AgentEvents(t.Context(), a.ID, 0, 0)
+	if len(evs) != 1 || evs[0].Type != "rate_limit_event" {
+		t.Errorf("events = %v", evs)
+	}
+	if rl := latestRateLimit(t, s); rl.FiveHour == nil || rl.FiveHour.Utilization != 1 {
+		t.Errorf("rate limit = %+v", rl)
+	}
+}
+
+func TestAppendRateLimitWithoutWindowsKeepsValue(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a := newSession(t, s, "MOD-1")
+	mustAppend(t, s, a.ID, claudeEvent(1, "rate_limit_event", rateLimit("allowed", 0.08, 0.5, 1793422800)))
+	n := mustAppend(t, s, a.ID, claudeEvent(2, "rate_limit_event", `{"type":"rate_limit_event","rate_limit_info":{"status":"rejected"}}`))
+	if n != 1 {
+		t.Errorf("inserted = %d", n)
+	}
+	if rl := latestRateLimit(t, s); rl.FiveHour == nil || rl.FiveHour.Utilization != 0.08 {
+		t.Errorf("rate limit = %+v", rl)
+	}
+}
+
+func TestAppendRateLimitResendKeepsReceivedAt(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a := newSession(t, s, "MOD-1")
+	mustAppend(t, s, a.ID, claudeEvent(1, "rate_limit_event", rateLimit("allowed", 0.08, 0.5, 1793422800)))
+	first := latestRateLimit(t, s).ReceivedAt
+	time.Sleep(2 * time.Millisecond)
+	mustAppend(t, s, a.ID, claudeEvent(1, "rate_limit_event", rateLimit("allowed", 0.08, 0.5, 1793422800)))
+	if got := latestRateLimit(t, s).ReceivedAt; first == nil || got == nil || !got.Equal(*first) {
+		t.Errorf("received_at = %v, want %v", got, first)
+	}
+	mustAppend(t, s, a.ID, claudeEvent(1, "rate_limit_event", rateLimit("allowed", 0.9, 0.5, 1793422800)))
+	if rl := latestRateLimit(t, s); rl.FiveHour.Utilization != 0.08 {
+		t.Errorf("a resent seq changed the value to %v", rl.FiveHour.Utilization)
+	}
+}
+
+func TestLatestAgentRateLimitAcrossSessions(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "a"})
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "b"})
+	if rl := latestRateLimit(t, s); rl.ReceivedAt != nil || rl.FiveHour != nil || rl.SevenDay != nil {
+		t.Errorf("empty store = %+v", rl)
+	}
+	a := newSession(t, s, "MOD-1")
+	b := newSession(t, s, "MOD-2")
+	mustAppend(t, s, a.ID, claudeEvent(1, "rate_limit_event", rateLimit("allowed", 0.1, 0.5, 1793422800)))
+	time.Sleep(2 * time.Millisecond)
+	mustAppend(t, s, b.ID, claudeEvent(1, "rate_limit_event", rateLimit("allowed", 0.3, 0.5, 1793422800)))
+	if rl := latestRateLimit(t, s); rl.FiveHour.Utilization != 0.3 {
+		t.Errorf("newest = %v, want 0.3", rl.FiveHour.Utilization)
+	}
+	time.Sleep(2 * time.Millisecond)
+	mustAppend(t, s, a.ID, claudeEvent(2, "rate_limit_event", rateLimit("allowed", 0.4, 0.5, 1793422800)))
+	if rl := latestRateLimit(t, s); rl.FiveHour.Utilization != 0.4 {
+		t.Errorf("newest = %v, want 0.4", rl.FiveHour.Utilization)
 	}
 }
 
