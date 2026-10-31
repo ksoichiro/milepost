@@ -6106,6 +6106,49 @@
         ]
       }
     },
+    "/api/v1/tasks/{id}/pull-requests/refresh": {
+      "post": {
+        "operationId": "refresh-pull-requests",
+        "parameters": [
+          {
+            "description": "Task display ID (case-insensitive)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Task display ID (case-insensitive)",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Check a task's pull requests on GitHub now",
+        "tags": [
+          "pull-requests"
+        ]
+      }
+    },
     "/api/v1/tasks/{id}/pull-requests/{pr_id}": {
       "delete": {
         "operationId": "unlink-pull-request",

@@ -386,3 +386,38 @@ type TaskSnapshot struct {
 	Activity     []Activity    `json:"activity"`
 	PullRequests []PullRequest `json:"pull_requests"`
 }
+
+// PRStatusText describes the last GitHub status seen for a pull request, for
+// text output (CLI, MCP). It is empty until the first check.
+func PRStatusText(p PullRequest, loc *time.Location) string {
+	if p.CheckedAt == nil {
+		return ""
+	}
+	var parts []string
+	switch {
+	case p.State != nil && *p.State == PRStateMerged:
+		parts = append(parts, "merged")
+	case p.State != nil && *p.State == PRStateClosed:
+		parts = append(parts, "closed")
+	default:
+		if p.IsDraft {
+			parts = append(parts, "draft")
+		} else if p.State != nil {
+			parts = append(parts, strings.ToLower(*p.State))
+		}
+		if p.Checks != nil && *p.Checks != PRChecksNone {
+			parts = append(parts, "checks "+*p.Checks)
+		}
+		if p.Mergeable != nil {
+			switch *p.Mergeable {
+			case PRMergeable:
+				parts = append(parts, "mergeable")
+			case PRConflicting:
+				parts = append(parts, "conflicts")
+			case PRMergeUnknown:
+				parts = append(parts, "checking mergeability")
+			}
+		}
+	}
+	return fmt.Sprintf("%s (checked %s)", strings.Join(parts, ", "), p.CheckedAt.In(loc).Format("2006-01-02 15:04"))
+}

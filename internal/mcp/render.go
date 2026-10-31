@@ -117,6 +117,9 @@ func renderPullRequests(prs []model.PullRequest) string {
 		if p.AgentID != "" {
 			fmt.Fprintf(&b, ", agent %s", p.AgentID)
 		}
+		if t := model.PRStatusText(p, time.Local); t != "" {
+			fmt.Fprintf(&b, ": %s", t)
+		}
 		b.WriteString("\n")
 	}
 	return b.String()

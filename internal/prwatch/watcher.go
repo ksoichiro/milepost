@@ -102,13 +102,13 @@ func (w *Watcher) check(ctx context.Context, pr model.PullRequest) {
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		// GitHub does not know it: nothing will change, so stop asking.
-		if err := w.st.StopPullRequestWatch(ctx, pr.ID); err != nil {
+		if err := w.st.StopPullRequestWatch(ctx, pr.ID); err != nil && w.ctx.Err() == nil {
 			slog.Warn("stop pull request watch", "url", pr.URL, "err", err)
 		}
 	case err != nil:
 		slog.Warn("check pull request", "url", pr.URL, "err", err)
 	default:
-		if err := w.st.RecordPullRequestCheck(ctx, pr.ID, c, w.now()); err != nil {
+		if err := w.st.RecordPullRequestCheck(ctx, pr.ID, c, w.now()); err != nil && w.ctx.Err() == nil {
 			slog.Warn("record pull request check", "url", pr.URL, "err", err)
 		}
 	}

@@ -1,6 +1,9 @@
 package model
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestParseDisplayID(t *testing.T) {
 	tests := []struct {
@@ -71,5 +74,36 @@ func TestParseCategoryAndPriority(t *testing.T) {
 	}
 	if _, err := ParsePriority("P4"); err == nil {
 		t.Error("ParsePriority(P4) should fail")
+	}
+}
+
+func TestPRStatusText(t *testing.T) {
+	at := time.Date(2026, 10, 31, 21, 40, 0, 0, time.UTC)
+	s := func(v string) *string { return &v }
+	tests := []struct {
+		name string
+		pr   PullRequest
+		want string
+	}{
+		{"never checked", PullRequest{}, ""},
+		{"open failing mergeable", PullRequest{State: s("OPEN"), Checks: s("failing"), Mergeable: s("MERGEABLE"), CheckedAt: &at},
+			"open, checks failing, mergeable (checked 2026-10-31 21:40)"},
+		{"draft", PullRequest{State: s("OPEN"), IsDraft: true, Checks: s("pending"), Mergeable: s("CONFLICTING"), CheckedAt: &at},
+			"draft, checks pending, conflicts (checked 2026-10-31 21:40)"},
+		{"no checks", PullRequest{State: s("OPEN"), Checks: s("none"), Mergeable: s("MERGEABLE"), CheckedAt: &at},
+			"open, mergeable (checked 2026-10-31 21:40)"},
+		{"unknown mergeability", PullRequest{State: s("OPEN"), Checks: s("passing"), Mergeable: s("UNKNOWN"), CheckedAt: &at},
+			"open, checks passing, checking mergeability (checked 2026-10-31 21:40)"},
+		{"merged", PullRequest{State: s("MERGED"), Checks: s("passing"), Mergeable: s("UNKNOWN"), CheckedAt: &at},
+			"merged (checked 2026-10-31 21:40)"},
+		{"closed", PullRequest{State: s("CLOSED"), Checks: s("failing"), Mergeable: s("CONFLICTING"), CheckedAt: &at},
+			"closed (checked 2026-10-31 21:40)"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := PRStatusText(tt.pr, time.UTC); got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
 	}
 }

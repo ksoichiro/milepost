@@ -124,15 +124,16 @@ func hostServerURL(cfg config.Config) string {
 	return "http://" + net.JoinHostPort(host, port) + base
 }
 
-// newGitHub returns the gh client for finishing tasks. A missing gh is not
-// fatal: finishing then fails with the reason, and starting sessions works.
+// newGitHub returns the gh client for finishing tasks and watching pull
+// request status. A missing gh is not fatal: finishing and status checks then
+// fail with the reason, and starting sessions works.
 func newGitHub(cfg config.Config) agent.GitHubClient {
 	if cfg.Agent.Stub {
 		return agent.StubGitHub{}
 	}
 	path, err := agent.ResolveGH(cfg.GitHub.GhPath, exec.LookPath)
 	if err != nil {
-		slog.Warn("merging pull requests is unavailable", "reason", err)
+		slog.Warn("GitHub (merging and pull request status) is unavailable", "reason", err)
 		return agent.UnavailableGitHub{Err: err}
 	}
 	// The login shell finds the owner's gh token (keychain) and PATH, which

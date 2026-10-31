@@ -20,6 +20,7 @@ import (
 	"github.com/ksoichiro/fuda/internal/client"
 	fudamcp "github.com/ksoichiro/fuda/internal/mcp"
 	"github.com/ksoichiro/fuda/internal/paseo"
+	"github.com/ksoichiro/fuda/internal/prwatch"
 	"github.com/ksoichiro/fuda/internal/refine"
 	"github.com/ksoichiro/fuda/internal/store"
 )
@@ -65,6 +66,9 @@ type Options struct {
 	// AgentStub means agent sessions run the stub claude, so the agent
 	// endpoints work without a server token (previews, e2e).
 	AgentStub bool
+	// PRWatch checks recorded pull requests on GitHub. When nil, recording a
+	// pull request checks nothing and refresh returns the task unchanged.
+	PRWatch *prwatch.Watcher
 	// BasePath is the normalized URL prefix (leading and trailing "/") the server
 	// is mounted under, for a proxy that forwards /<name>/ unchanged. Empty or "/"
 	// means the root.
@@ -80,6 +84,7 @@ type server struct {
 	paseo     *paseoState
 	agent     *agent.Manager
 	agentStub bool
+	prwatch   *prwatch.Watcher
 	// agentReason is Options.AgentReason.
 	agentReason string
 	hasToken    bool
@@ -169,7 +174,7 @@ func registerAPI(r chi.Router, st *store.Store, opts Options) huma.API {
 
 	s := &server{st: st, backupDir: opts.BackupDir, refine: opts.Refine,
 		paseo: newPaseoState(opts.Paseo, opts.PaseoReason, opts.Token != ""),
-		agent: opts.Agent, agentStub: opts.AgentStub, agentReason: opts.AgentReason, hasToken: opts.Token != ""}
+		agent: opts.Agent, agentStub: opts.AgentStub, agentReason: opts.AgentReason, prwatch: opts.PRWatch, hasToken: opts.Token != ""}
 	s.registerData(api, opts.Version)
 	s.registerProjects(api)
 	s.registerTasks(api)

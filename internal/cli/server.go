@@ -18,6 +18,7 @@ import (
 
 	"github.com/ksoichiro/fuda/internal/config"
 	"github.com/ksoichiro/fuda/internal/paseo"
+	"github.com/ksoichiro/fuda/internal/prwatch"
 	"github.com/ksoichiro/fuda/internal/refine"
 	"github.com/ksoichiro/fuda/internal/server"
 	"github.com/ksoichiro/fuda/internal/store"
@@ -110,6 +111,8 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 		slog.Error("sweep agent sessions", "err", err)
 	}
 	go agentMgr.RunSweeper(sigCtx, 30*time.Second)
+	watcher := prwatch.New(sigCtx, st, gh, time.Now)
+	go watcher.Run(prwatch.Interval)
 	opts := server.Options{
 		Version:        Version,
 		Token:          cfg.Token,
@@ -121,6 +124,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 		Agent:          agentMgr,
 		AgentReason:    agentReason,
 		AgentStub:      cfg.Agent.Stub,
+		PRWatch:        watcher,
 		BasePath:       cfg.BasePath,
 		InstanceLabel:  cfg.InstanceLabel,
 	}
