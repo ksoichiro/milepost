@@ -129,13 +129,19 @@ func mapAgentErr(err error) error {
 // agentUnavailable returns the reason agent sessions cannot be started, or "".
 // The token check comes first: these endpoints run commands on the machine.
 func (s *server) agentUnavailable() string {
+	return AgentUnavailableReason(s.hasToken, s.agentStub, s.agent != nil, s.agentReason)
+}
+
+// AgentUnavailableReason is the rule behind agentUnavailable, exported so the
+// auto start scheduler built in the server command applies the same one.
+func AgentUnavailableReason(hasToken, stub, managerConfigured bool, reason string) string {
 	switch {
-	case !s.agentStub && !s.hasToken:
+	case !stub && !hasToken:
 		return agentTokenReason
-	case s.agent == nil:
+	case !managerConfigured:
 		return agentUnconfigured
 	}
-	return s.agentReason
+	return reason
 }
 
 func (s *server) registerAgent(api huma.API) {

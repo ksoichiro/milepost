@@ -4,6 +4,7 @@ import { HttpResponse, http } from "msw";
 import { afterEach, expect, test, vi } from "vitest";
 import type { components } from "../../api/schema";
 import { toast } from "../../components/Toast";
+import { autoStartFixture } from "../../test/handlers";
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
 import { ServerSection } from "./ServerSection";
@@ -21,6 +22,7 @@ function settings(model: string | null, modelDefault: string | null) {
         refine_model: model,
         refine_model_default: modelDefault,
         pr_watch_minutes: 30,
+        ...autoStartFixture,
       } satisfies Schemas["Settings"]),
     ),
   );

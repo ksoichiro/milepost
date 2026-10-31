@@ -125,6 +125,10 @@ type Settings struct {
 	RefineModel        *string `json:"refine_model"`
 	RefineModelDefault *string `json:"refine_model_default"`
 	PRWatchMinutes     int     `json:"pr_watch_minutes"`
+	// AgentAutoStart is the scheduler setting. The status is read-only and
+	// comes from the running scheduler.
+	AgentAutoStart       AutoStartSettings `json:"agent_auto_start"`
+	AgentAutoStartStatus AutoStartStatus   `json:"agent_auto_start_status"`
 }
 
 // UpdateSettingsInput is the PATCH /settings body. Absent fields stay as they
@@ -132,4 +136,6 @@ type Settings struct {
 type UpdateSettingsInput struct {
 	RefineModel    *string `json:"refine_model,omitempty"`
 	PRWatchMinutes *int    `json:"pr_watch_minutes,omitempty"`
+	// AgentAutoStart replaces the whole auto start setting.
+	AgentAutoStart *AutoStartSettings `json:"agent_auto_start,omitempty"`
 }

@@ -1108,6 +1108,36 @@ export interface components {
             /** @description Why agent sessions cannot be started; empty when available */
             reason: string;
         };
+        AutoStartSettings: {
+            app_url: string;
+            effort: string;
+            enabled: boolean;
+            /** Format: int64 */
+            max_working: number;
+            model: string;
+            permission_mode: string;
+            project_ids: string[] | null;
+            prompt: string;
+            windows: components["schemas"]["AutoStartWindow"][] | null;
+        };
+        AutoStartStatus: {
+            /** Format: int64 */
+            max_working: number;
+            /** Format: date-time */
+            next: string | null;
+            reason: string;
+            /** @enum {string} */
+            state: "off" | "active" | "stopped" | "waiting" | "unavailable";
+            /** Format: date-time */
+            until: string | null;
+            /** Format: int64 */
+            working: number;
+        };
+        AutoStartWindow: {
+            days: string[] | null;
+            end: string;
+            start: string;
+        };
         BackupOutputBody: {
             /**
              * Format: uri
@@ -1721,6 +1751,8 @@ export interface components {
              * @example https://example.com/schemas/Settings.json
              */
             readonly $schema?: string;
+            agent_auto_start: components["schemas"]["AutoStartSettings"];
+            agent_auto_start_status: components["schemas"]["AutoStartStatus"];
             /** Format: int64 */
             pr_watch_minutes: number;
             refine_model: string | null;
@@ -1931,6 +1963,7 @@ export interface components {
              * @example https://example.com/schemas/UpdateSettingsInput.json
              */
             readonly $schema?: string;
+            agent_auto_start?: components["schemas"]["AutoStartSettings"];
             /** Format: int64 */
             pr_watch_minutes?: number;
             refine_model?: string;
