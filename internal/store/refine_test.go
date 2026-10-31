@@ -700,6 +700,9 @@ func TestAutoApplyOnSuccess(t *testing.T) {
 	if !d.RefinePending {
 		t.Error("auto-applied task not pending review")
 	}
+	if actor, _ := eventRow(t, s, "task.updated"); actor != model.RefineActor {
+		t.Errorf("task.updated actor = %q, want %q", actor, model.RefineActor)
+	}
 }
 
 func TestAutoApplySkippedWithObjection(t *testing.T) {
@@ -751,6 +754,9 @@ func TestAutoApplySkippedWhenEdited(t *testing.T) {
 			}
 			if d.Title == "Better title" || strings.Contains(strVal(d.Body), "Better body") {
 				t.Errorf("task overwritten: %q %q", d.Title, strVal(d.Body))
+			}
+			if in.Body != nil && strVal(d.Body) != *in.Body {
+				t.Errorf("body = %q, want the edited %q", strVal(d.Body), *in.Body)
 			}
 			if r := d.Refinements[0]; r.AppliedAt != nil || r.AutoApplied || !d.RefinePending {
 				t.Errorf("refinement applied %v auto %v pending %v", r.AppliedAt, r.AutoApplied, d.RefinePending)

@@ -217,8 +217,11 @@ func finishRefinement(tx *sql.Tx, rid, state, eventType, comment string, set map
 	return refinementEvent(tx, model.RefineActor, eventType, t, rid)
 }
 
-// SucceedRefinement stores the proposal and writes it as a comment. The task
-// itself is not changed until the proposal is applied.
+// SucceedRefinement stores the proposal and writes it as a comment. When the
+// project has auto-apply on, the proposal has no objection and the task is
+// unchanged since the run started, it is applied in the same transaction as
+// the refine actor and left awaiting the owner's review. Otherwise the task
+// is not changed until the proposal is applied.
 func (s *Store) SucceedRefinement(ctx context.Context, rid, title, body string, obj *model.Objection, comment string) error {
 	set := map[string]any{"proposed_title": title, "proposed_body": body}
 	if obj != nil {

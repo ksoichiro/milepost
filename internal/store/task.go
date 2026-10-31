@@ -19,7 +19,8 @@ import (
 // one column layout. Later list and search queries append WHERE/ORDER BY.
 // The last column is refine_pending: the newest succeeded refinement is
 // waiting for Apply (neither applied nor dismissed) or was auto-applied and
-// not yet reviewed, the rule the detail's proposal card uses.
+// not yet reviewed, the rule the detail's proposal card and Open questions
+// review box use.
 // After it comes agent_state: the badge of the newest session that is not
 // finished (design 4.6), or NULL.
 const (

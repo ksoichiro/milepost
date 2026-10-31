@@ -71,6 +71,14 @@ export function OpenQuestions({ text, onChange, review }: Props) {
   // Once the last blank is answered here, the box says so instead of
   // vanishing under the cursor.
   const [answered, setAnswered] = useState(false);
+  // Marking reviewed removes `review`; the box must go with it even though
+  // a blank was answered here, so the confirmation is not left without a button.
+  const [hadReview, setHadReview] = useState(false);
+  if (review && !hadReview) setHadReview(true);
+  if (!review && hadReview) {
+    setHadReview(false);
+    setAnswered(false);
+  }
   if (blanks.length === 0 && !answered && !review) return null;
 
   // Rows are keyed by label and occurrence, not offset, so answering one

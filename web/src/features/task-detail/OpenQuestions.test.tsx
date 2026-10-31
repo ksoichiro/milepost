@@ -67,6 +67,40 @@ test("answeringLastBlankWaitsForSave", async () => {
   expect(button()).toBeEnabled();
 });
 
+test("boxGoesAwayAfterMarkReviewedFollowsAnsweredBlank", async () => {
+  const textState = { text: blank };
+  const onChange = vi.fn((next: string) => {
+    textState.text = next;
+  });
+  const ui = (withReview: boolean) => (
+    <OpenQuestions
+      text={textState.text}
+      onChange={onChange}
+      review={withReview ? review() : undefined}
+    />
+  );
+  const { rerender, container } = render(ui(true));
+  await userEvent.type(screen.getByRole("textbox", { name: /Answer/ }), "1.21");
+  await userEvent.click(screen.getByRole("button", { name: "Answer" }));
+  rerender(ui(true));
+  await userEvent.click(button());
+  rerender(ui(false));
+  expect(container).toBeEmptyDOMElement();
+});
+
+test("answeringLastBlankWithoutReviewKeepsConfirmation", async () => {
+  const textState = { text: blank };
+  const onChange = vi.fn((next: string) => {
+    textState.text = next;
+  });
+  const ui = () => <OpenQuestions text={textState.text} onChange={onChange} />;
+  const { rerender } = render(ui());
+  await userEvent.type(screen.getByRole("textbox", { name: /Answer/ }), "1.21");
+  await userEvent.click(screen.getByRole("button", { name: "Answer" }));
+  rerender(ui());
+  expect(screen.getByText("All open questions are answered.")).toBeInTheDocument();
+});
+
 test("unsavedOrBusyDisablesMarkReviewed", () => {
   const { rerender } = render(
     <OpenQuestions text={clean} onChange={() => {}} review={review({ saved: false })} />,
