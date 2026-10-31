@@ -358,10 +358,12 @@ Single column. The list row wraps to two lines (title first, then ID,
 richness bar, chips). Tapping a row opens the detail page; the detail
 offers the same selectors and the comment box, body editing through the
 same textarea, and "Copy ID" in the header. Creating a task uses the
-floating button and a one-field sheet. Milestones and settings are
-reachable from the project menu and reuse their wide layouts in one
-column. Nothing is read-only on the phone, but no effort goes into
-phone-specific editing ergonomics beyond "it works."
+floating button and a one-field sheet. Toasts sit above the floating
+button, as snackbars do in Material, so one that stays until dismissed
+never covers it. Milestones and settings are reachable from the project
+menu and reuse their wide layouts in one column. Nothing is read-only on
+the phone, but no effort goes into phone-specific editing ergonomics
+beyond "it works."
 
 Tablet (768–1023px): the icon rail stays; an open task replaces the list
 area and its close control returns to the list. The side-by-side pane
