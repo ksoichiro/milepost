@@ -336,7 +336,9 @@ claude -p
 - Recreate (continue after finish, 4.7): same path, new branch
   `<name>-2` (then `-3`, ...) from a fresh base as above. A `host/worktree`
   event records it. Continuing the conversation in the recreated
-  directory works (spike 4).
+  directory works (spike 4). A worktree that finish kept (uncommitted
+  changes) is still registered in the repository: continuing uses it as
+  is, on its branch, without recreating it.
 
 ### 4.6 States and badges
 
@@ -458,8 +460,9 @@ only). In words:
   every state but `finished` (sending to a finished session continues it,
   4.7, and the button reads "Continue"). While a card is pending, the
   input stays enabled, and its message goes to claude as a normal user
-  message (whether claude takes it before the card is answered is left
-  to the builder to check, section 6).
+  message. claude does not take it before the card is answered: the
+  request stays pending, and the message is queued behind it and answered
+  in the same turn once the card is (section 7, item 8).
 - Live updates: `GET /api/v1/agent-sessions/{id}/stream?after=<seq>`
   (Server-Sent Events) sends new events and state changes. The client
   reconnects with the last seq it has.
@@ -497,7 +500,10 @@ For each it shows title, number, and checks state from
 
 - One PR: preselected. Several: checkboxes, all selected.
 - A PR whose checks failed or are pending, or that is not mergeable, is
-  shown with the reason and is not selectable.
+  shown with the reason and is not selectable. So is a PR that `gh pr
+  view` could not check (any error but "not found"), with the reason
+  "Could not check: <first line of the error>", so one failing check
+  does not block finishing.
 - No open PR (already merged by hand, or no PR at all): the view offers
   "Finish without merging".
 
@@ -511,7 +517,11 @@ it:
 2. Move the task to the project's first `done` status by position.
 3. For every session of the task that is not `finished`: send `stop` to
    its host if live, remove its worktree and delete its local branch
-   (4.5), and mark it `finished`.
+   (4.5), and mark it `finished`. The worktree is removed only once the
+   host has exited. A host the server did not start (it ran before a
+   restart) is watched through the store: its `host/exit` event, or no
+   poll for 60 seconds (4.3). If neither comes within the stop grace,
+   the worktree is kept and reported.
 4. Add a comment listing the merged PR URLs.
 
 A failure in step 1 changes nothing else. A worktree that cannot be
@@ -553,7 +563,9 @@ is fetched when the tab opens and when a turn ends. Without a worktree
 ### 4.14 Availability and security
 
 `GET /api/v1/agent-sessions/status` returns `{"available", "reason"}`
-like the Paseo and refine status endpoints. Reasons: no server token,
+like the Paseo and refine status endpoints, plus `finish_available`:
+Merge and finish runs `gh` and `git` but not `claude`, so it needs only
+the token. Reasons: no server token,
 claude not found, or `git` not found. All agent session endpoints except
 reading sessions and events require the token, as the Paseo endpoints
 do. The host authenticates with the same token.
