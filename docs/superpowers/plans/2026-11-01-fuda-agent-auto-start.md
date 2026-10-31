@@ -1,6 +1,6 @@
 # fuda agent auto start Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** A scheduler in the fuda server that, inside owner-set weekly time windows, starts agent sessions on `todo` tasks of chosen projects, keeping at most N agents working.
 
@@ -47,13 +47,13 @@
 **Interfaces:**
 - Produces: `model.AgentTriggerManual = "manual"`, `model.AgentTriggerSchedule = "schedule"`; `AgentSession.Trigger string` (json `trigger`); `NewAgentSession.Trigger string` ("" stored as `manual`); `agent.StartInput.Trigger string`.
 
-- [ ] **Step 1: Write failing store test `TestCreateAgentSessionScheduleTrigger`**: creating with `Trigger: model.AgentTriggerSchedule` returns `Trigger == "schedule"`, the task's activity has one row with `field == "agent_auto_start"` and `new_value == session ID` and no `agent_session` row, and the `agent_session.started` event payload has `"trigger": "schedule"`. Extend the existing create test to assert `Trigger == "manual"` and the `agent_session` activity when Trigger is empty.
-- [ ] **Step 2: Write failing manager test `TestStartScheduleTriggerComment`**: with the stub spawner, `Start(ctx, "fuda-auto-start", id, StartInput{Prompt: "x", Trigger: "schedule"})` leaves a comment starting with ``Auto-started agent session ` `` and the session has `Trigger == "schedule"`.
-- [ ] **Step 3: Write failing web test** in `Activity.test.tsx`: an activity `{field: "agent_auto_start", actor: "fuda-auto-start", new_value: "01X"}` renders `fuda-auto-start auto-started an agent session`.
-- [ ] **Step 4: Run them and see them fail**: `go test ./internal/store ./internal/agent -run 'Trigger' -race` and `pnpm --dir web test Activity`.
-- [ ] **Step 5: Implement.** Migration: `ALTER TABLE agent_sessions ADD COLUMN trigger TEXT NOT NULL DEFAULT 'manual';` with a Down that drops it, and a comment saying why (the scheduler finds its own starts after a restart). Store selects and inserts the column. The manager passes `in.Trigger` and uses `"Auto-started"` instead of `"Started"` when it is `schedule`. `describe()` in Activity.tsx gets the new field.
-- [ ] **Step 6: Run the tests and see them pass**, then `make openapi` (the session schema gains `trigger`).
-- [ ] **Step 7: Commit** `feat(agent): record whether a session was started by the scheduler`.
+- [x] **Step 1: Write failing store test `TestCreateAgentSessionScheduleTrigger`**: creating with `Trigger: model.AgentTriggerSchedule` returns `Trigger == "schedule"`, the task's activity has one row with `field == "agent_auto_start"` and `new_value == session ID` and no `agent_session` row, and the `agent_session.started` event payload has `"trigger": "schedule"`. Extend the existing create test to assert `Trigger == "manual"` and the `agent_session` activity when Trigger is empty.
+- [x] **Step 2: Write failing manager test `TestStartScheduleTriggerComment`**: with the stub spawner, `Start(ctx, "fuda-auto-start", id, StartInput{Prompt: "x", Trigger: "schedule"})` leaves a comment starting with ``Auto-started agent session ` `` and the session has `Trigger == "schedule"`.
+- [x] **Step 3: Write failing web test** in `Activity.test.tsx`: an activity `{field: "agent_auto_start", actor: "fuda-auto-start", new_value: "01X"}` renders `fuda-auto-start auto-started an agent session`.
+- [x] **Step 4: Run them and see them fail**: `go test ./internal/store ./internal/agent -run 'Trigger' -race` and `pnpm --dir web test Activity`.
+- [x] **Step 5: Implement.** Migration: `ALTER TABLE agent_sessions ADD COLUMN trigger TEXT NOT NULL DEFAULT 'manual';` with a Down that drops it, and a comment saying why (the scheduler finds its own starts after a restart). Store selects and inserts the column. The manager passes `in.Trigger` and uses `"Auto-started"` instead of `"Started"` when it is `schedule`. `describe()` in Activity.tsx gets the new field.
+- [x] **Step 6: Run the tests and see them pass**, then `make openapi` (the session schema gains `trigger`).
+- [x] **Step 7: Commit** `feat(agent): record whether a session was started by the scheduler`.
 
 ### Task 2: Window math
 
@@ -69,12 +69,12 @@
   - `func NextStart(windows []model.AutoStartWindow, now time.Time) (time.Time, bool)`: start of the next merged period after `now`.
   Windows are assumed valid (Task 3 validates).
 
-- [ ] **Step 1: Write failing table test `TestActivePeriod`** with `time.Local` set to `Asia/Tokyo` in the test, windows `[{all 7 days, 01:00, 06:00}, {mon-fri, 10:00, 18:00}]` and cases: Mon 01:00 active until Mon 06:00; Mon 06:00 not active; Mon 12:00 active until 18:00; Sat 12:00 not active; window `{fri, 23:00, 05:00}` at Sat 02:00 active from Fri 23:00 to Sat 05:00, at Sat 05:00 not active; overlap `{mon,01:00,06:00}+{mon,03:00,08:00}` at 02:00 gives 01:00-08:00; touching `{mon,01:00,03:00}+{mon,03:00,05:00}` at 02:00 gives 01:00-05:00.
-- [ ] **Step 2: Write failing `TestNextStart`**: at Sat 12:00 with the first set, next is Sun 01:00; with no windows, `ok == false`.
-- [ ] **Step 3: Run** `go test ./internal/autostart -race` and see them fail.
-- [ ] **Step 4: Implement**: build occurrences with `time.Date` in `now.Location()` for each day from now-1 day to now+8 days, sort by start, merge when `next.start <= cur.end`, then search. 9 days covers a window that started yesterday and a next start a week away.
-- [ ] **Step 5: Run and see them pass.**
-- [ ] **Step 6: Commit** `feat(autostart): compute auto start periods from weekly windows`.
+- [x] **Step 1: Write failing table test `TestActivePeriod`** with `time.Local` set to `Asia/Tokyo` in the test, windows `[{all 7 days, 01:00, 06:00}, {mon-fri, 10:00, 18:00}]` and cases: Mon 01:00 active until Mon 06:00; Mon 06:00 not active; Mon 12:00 active until 18:00; Sat 12:00 not active; window `{fri, 23:00, 05:00}` at Sat 02:00 active from Fri 23:00 to Sat 05:00, at Sat 05:00 not active; overlap `{mon,01:00,06:00}+{mon,03:00,08:00}` at 02:00 gives 01:00-08:00; touching `{mon,01:00,03:00}+{mon,03:00,05:00}` at 02:00 gives 01:00-05:00.
+- [x] **Step 2: Write failing `TestNextStart`**: at Sat 12:00 with the first set, next is Sun 01:00; with no windows, `ok == false`.
+- [x] **Step 3: Run** `go test ./internal/autostart -race` and see them fail.
+- [x] **Step 4: Implement**: build occurrences with `time.Date` in `now.Location()` for each day from now-1 day to now+8 days, sort by start, merge when `next.start <= cur.end`, then search. 9 days covers a window that started yesterday and a next start a week away.
+- [x] **Step 5: Run and see them pass.**
+- [x] **Step 6: Commit** `feat(autostart): compute auto start periods from weekly windows`.
 
 ### Task 3: The setting in the store
 
@@ -92,12 +92,12 @@
   - `var AgentModels, AgentEfforts, AgentPermissionModes []string` (permission modes without "", as `agent.PermissionModes` was).
 - Produces in store: `func (s *Store) AutoStartSettings(ctx) (model.AutoStartSettings, error)`, `func (s *Store) SetAutoStartSettings(ctx, actor string, in model.AutoStartSettings) error` (wraps Validate errors in `ErrInvalid`; key `agent_auto_start`).
 
-- [ ] **Step 1: Write failing `TestAutoStartSettingsValidate`** cases, each with the message substring: bad time `"25:00"`, a window without days, `start == end`, unknown day `"funday"`, `max_working` 0 and 11, unknown model/effort/mode, blank prompt with `enabled: true`; and blank prompt with `enabled: false` is valid.
-- [ ] **Step 2: Write failing `TestAutoStartSettingsRoundTrip`**: no row gives `DefaultAutoStartSettings()`; a saved value reads back equal; a saved project ID that is then deleted (create a project, save, delete it) is dropped on read; `SetAutoStartSettings` with an invalid value returns `ErrInvalid` and leaves the stored value.
-- [ ] **Step 3: Run** `go test ./internal/model ./internal/store -run AutoStart -race`, see them fail.
-- [ ] **Step 4: Implement**, following `SetRefineModel`'s upsert. Read drops IDs with `SELECT id FROM projects WHERE id IN (...)`.
-- [ ] **Step 5: Run and see them pass**, plus `go test ./internal/agent -race`.
-- [ ] **Step 6: Commit** `feat(store): store the agent auto start setting`.
+- [x] **Step 1: Write failing `TestAutoStartSettingsValidate`** cases, each with the message substring: bad time `"25:00"`, a window without days, `start == end`, unknown day `"funday"`, `max_working` 0 and 11, unknown model/effort/mode, blank prompt with `enabled: true`; and blank prompt with `enabled: false` is valid.
+- [x] **Step 2: Write failing `TestAutoStartSettingsRoundTrip`**: no row gives `DefaultAutoStartSettings()`; a saved value reads back equal; a saved project ID that is then deleted (create a project, save, delete it) is dropped on read; `SetAutoStartSettings` with an invalid value returns `ErrInvalid` and leaves the stored value.
+- [x] **Step 3: Run** `go test ./internal/model ./internal/store -run AutoStart -race`, see them fail.
+- [x] **Step 4: Implement**, following `SetRefineModel`'s upsert. Read drops IDs with `SELECT id FROM projects WHERE id IN (...)`.
+- [x] **Step 5: Run and see them pass**, plus `go test ./internal/agent -race`.
+- [x] **Step 6: Commit** `feat(store): store the agent auto start setting`.
 
 ### Task 4: Store queries and the scheduler
 
@@ -123,8 +123,8 @@
   - `func New(st Store, starter Starter, unavailable func() string, now func() time.Time) *Scheduler`
   - `func (s *Scheduler) Tick(ctx context.Context)`, `func (s *Scheduler) Run(ctx context.Context, every time.Duration)`, `func (s *Scheduler) Wake()`, `func (s *Scheduler) Status(ctx context.Context) (model.AutoStartStatus, error)`.
 
-- [ ] **Step 1: Write failing store tests**: `TestAutoStartCandidates` (P1 before P2 before none, rank inside a priority, backlog/waiting/in_progress excluded, project without repo_path excluded, a task with an idle session excluded, a task with a failed manual session included, a task with a failed `schedule` session created after `triedSince` excluded and before it included, other projects excluded); `TestWorkingAgentSessions` (starting and running count, requires_action and idle do not); `TestAgentRateLimitRejectedSince` (rejected after since true, before since false, allowed-only false; use `AppendAgentEvents`).
-- [ ] **Step 2: Write failing scheduler tests** with a fake store, fake starter and fixed clock (`Asia/Tokyo`, inside Mon 01:00-06:00 unless stated):
+- [x] **Step 1: Write failing store tests**: `TestAutoStartCandidates` (P1 before P2 before none, rank inside a priority, backlog/waiting/in_progress excluded, project without repo_path excluded, a task with an idle session excluded, a task with a failed manual session included, a task with a failed `schedule` session created after `triedSince` excluded and before it included, other projects excluded); `TestWorkingAgentSessions` (starting and running count, requires_action and idle do not); `TestAgentRateLimitRejectedSince` (rejected after since true, before since false, allowed-only false; use `AppendAgentEvents`).
+- [x] **Step 2: Write failing scheduler tests** with a fake store, fake starter and fixed clock (`Asia/Tokyo`, inside Mon 01:00-06:00 unless stated):
   - `TestTickStartsUpToMax`: max 2, 1 manual working, 3 candidates: starts exactly 1, with actor `fuda-auto-start`, `Trigger: "schedule"`, the configured model/effort/mode, and the prompt `{id} をやって` rendered to `FUDA-1 をやって`.
   - `TestTickRendersURL`: template `{title} {url}` with `app_url` `https://h/fuda/` and prefix `FUDA` gives `T https://h/fuda/p/FUDA/tasks/FUDA-1`.
   - `TestTickOutsideWindow`, `TestTickDisabled`, `TestTickUnavailable`: start nothing.
@@ -133,10 +133,10 @@
   - `TestTickRateLimit`: rejected since period start starts nothing, status `stopped` with `usage limit reached`.
   - `TestTickSkipsMissingRepo`: a candidate whose `RepoPath` does not exist is not started and does not count to the backstop.
   - `TestStatus`: `waiting` with `Next` outside windows, `active` with `Until`, `Working`, `MaxWorking` inside, `off` when disabled, `unavailable` with the reason.
-- [ ] **Step 3: Run** `go test ./internal/store ./internal/autostart -race`, see them fail.
-- [ ] **Step 4: Implement.** In-memory state keyed by the period start: tried task IDs, consecutive failures, stopped reason; reset when the period start changes. Tick loops: count working, stop at max, fetch candidates with `triedSince = period start`, skip tried and missing-repo ones, start one, re-count. Prompt rendering mirrors `web/src/lib/launchText.ts` (one-pass replace of `{id}`, `{title}`, `{url}`; URL is `strings.TrimSuffix(app_url, "/") + "/p/<prefix>/tasks/<id>"`). Log each start, skip and stop with `slog.Info`. `Run` ticks on a ticker and on `Wake`'s buffered channel of size 1.
-- [ ] **Step 5: Run and see them pass.**
-- [ ] **Step 6: Commit** `feat(autostart): start agents on todo tasks inside auto start periods`.
+- [x] **Step 3: Run** `go test ./internal/store ./internal/autostart -race`, see them fail.
+- [x] **Step 4: Implement.** In-memory state keyed by the period start: tried task IDs, consecutive failures, stopped reason; reset when the period start changes. Tick loops: count working, stop at max, fetch candidates with `triedSince = period start`, skip tried and missing-repo ones, start one, re-count. Prompt rendering mirrors `web/src/lib/launchText.ts` (one-pass replace of `{id}`, `{title}`, `{url}`; URL is `strings.TrimSuffix(app_url, "/") + "/p/<prefix>/tasks/<id>"`). Log each start, skip and stop with `slog.Info`. `Run` ticks on a ticker and on `Wake`'s buffered channel of size 1.
+- [x] **Step 5: Run and see them pass.**
+- [x] **Step 6: Commit** `feat(autostart): start agents on todo tasks inside auto start periods`.
 
 ### Task 5: Settings API and server wiring
 
@@ -150,11 +150,11 @@
 - Consumes: Task 3 store functions, Task 4 `Scheduler`.
 - Produces: `Settings.AgentAutoStart model.AutoStartSettings` (json `agent_auto_start`), `Settings.AgentAutoStartStatus model.AutoStartStatus` (json `agent_auto_start_status`), `UpdateSettingsInput.AgentAutoStart *model.AutoStartSettings` (json `agent_auto_start,omitempty`); `server.Options.AutoStart` of interface `interface{ Status(ctx) (model.AutoStartStatus, error); Wake() }` (nil allowed: status `off`).
 
-- [ ] **Step 1: Write failing tests**: GET returns the default object and a status; PATCH with only `agent_auto_start` saves it, returns it, calls `Wake`, and does not call the refine runner's `CheckModel` (use the existing gate runner and assert no call); PATCH with an invalid `agent_auto_start` plus `pr_watch_minutes: 5` is 422 and the watch time is unchanged.
-- [ ] **Step 2: Run** `go test ./internal/server -run Settings -race`, see them fail.
-- [ ] **Step 3: Implement.** The handler validates `agent_auto_start` first (422 via `ErrInvalid`), then calls the refine manager for the other fields, then saves the auto start setting and wakes the scheduler. GET adds both new fields to the refine manager's result. In `runServer`, build `autostart.New(st, agentMgr, <the server's agentUnavailable logic>, time.Now)`, `go sched.Run(sigCtx, time.Minute)`, and pass it as `Options.AutoStart`. The unavailable function needs the same token/stub/reason rule as `server.agentUnavailable`; expose it so both use one function rather than copying it.
-- [ ] **Step 4: Run** the tests, then `make openapi` and `go test ./... -race`.
-- [ ] **Step 5: Commit** `feat(server): read and change the agent auto start setting`.
+- [x] **Step 1: Write failing tests**: GET returns the default object and a status; PATCH with only `agent_auto_start` saves it, returns it, calls `Wake`, and does not call the refine runner's `CheckModel` (use the existing gate runner and assert no call); PATCH with an invalid `agent_auto_start` plus `pr_watch_minutes: 5` is 422 and the watch time is unchanged.
+- [x] **Step 2: Run** `go test ./internal/server -run Settings -race`, see them fail.
+- [x] **Step 3: Implement.** The handler validates `agent_auto_start` first (422 via `ErrInvalid`), then calls the refine manager for the other fields, then saves the auto start setting and wakes the scheduler. GET adds both new fields to the refine manager's result. In `runServer`, build `autostart.New(st, agentMgr, <the server's agentUnavailable logic>, time.Now)`, `go sched.Run(sigCtx, time.Minute)`, and pass it as `Options.AutoStart`. The unavailable function needs the same token/stub/reason rule as `server.agentUnavailable`; expose it so both use one function rather than copying it.
+- [x] **Step 4: Run** the tests, then `make openapi` and `go test ./... -race`.
+- [x] **Step 5: Commit** `feat(server): read and change the agent auto start setting`.
 
 ### Task 6: Preferences form
 
@@ -166,11 +166,11 @@
 **Interfaces:**
 - Consumes: `useSettings`, `useUpdateSettings`, `useProjects`, `MODELS`/`EFFORTS`/`MODES` from `features/agent/choices.ts`, `appUrl` from `lib/base.ts`, the generated schema types.
 
-- [ ] **Step 1: Write failing tests**: the toggle "Start agents on Todo tasks automatically"; "Add window" adds a row with weekday toggles Mon to Sun and start/end inputs, and the remove button removes it; a project without a repository path is a disabled checkbox labeled "No repository path"; saving sends the whole `agent_auto_start` object with `app_url === appUrl("/")`; a 422 message from the server is shown with `role="alert"`; the status line reads `Active until 06:00, 1 of 2 working`, `Stopped until 06:00: usage limit reached`, `Next window: Mon 01:00`, `Agent sessions are not available: <reason>`, `Off`.
-- [ ] **Step 2: Run** `pnpm --dir web test AutoStartSection`, see them fail.
-- [ ] **Step 3: Implement** as its own form and mutation, like `WatchField` (draft state synced from the query, `noValidate`, server message shown). Times use `<input type="time">`. Status times are formatted in the browser's zone as `HH:MM`, the next window with a short weekday.
-- [ ] **Step 4: Run and see them pass**, then `make web-lint`.
-- [ ] **Step 5: Commit** `feat(web): edit agent auto start in Preferences`.
+- [x] **Step 1: Write failing tests**: the toggle "Start agents on Todo tasks automatically"; "Add window" adds a row with weekday toggles Mon to Sun and start/end inputs, and the remove button removes it; a project without a repository path is a disabled checkbox labeled "No repository path"; saving sends the whole `agent_auto_start` object with `app_url === appUrl("/")`; a 422 message from the server is shown with `role="alert"`; the status line reads `Active until 06:00, 1 of 2 working`, `Stopped until 06:00: usage limit reached`, `Next window: Mon 01:00`, `Agent sessions are not available: <reason>`, `Off`.
+- [x] **Step 2: Run** `pnpm --dir web test AutoStartSection`, see them fail.
+- [x] **Step 3: Implement** as its own form and mutation, like `WatchField` (draft state synced from the query, `noValidate`, server message shown). Times use `<input type="time">`. Status times are formatted in the browser's zone as `HH:MM`, the next window with a short weekday.
+- [x] **Step 4: Run and see them pass**, then `make web-lint`.
+- [x] **Step 5: Commit** `feat(web): edit agent auto start in Preferences`.
 
 ### Task 7: Documentation and full check
 
@@ -179,7 +179,7 @@
 - Modify: `docs/superpowers/specs/2026-10-31-fuda-agent-sessions-design.md` (4.7: one sentence that starts can also come from the scheduler, pointing at the auto start design)
 - Modify: this plan (tick the boxes)
 
-- [ ] **Step 1: Update the two documents.**
-- [ ] **Step 2: Run** `make ci` outside the sandbox. Expected: Go lint, Go test, web lint, web test and openapi-check all pass.
-- [ ] **Step 3: Run** `make preview TASK=<task ID>` with the stub agent and check by hand: set a window that covers now, choose the project, move a task to Todo, and see it start within a minute with the auto start activity.
-- [ ] **Step 4: Commit** `docs: record agent auto start`.
+- [x] **Step 1: Update the two documents.**
+- [x] **Step 2: Run** `make ci` outside the sandbox. Expected: Go lint, Go test, web lint, web test and openapi-check all pass.
+- [x] **Step 3: Run** `make preview TASK=<task ID>` with the stub agent and check by hand: set a window that covers now, choose the project, move a task to Todo, and see it start within a minute with the auto start activity.
+- [x] **Step 4: Commit** `docs: record agent auto start`.
