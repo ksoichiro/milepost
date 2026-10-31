@@ -71,8 +71,6 @@ type ManagerConfig struct {
 	Kill      func(pid int, sig syscall.Signal)
 	StopGrace time.Duration
 	StartWait time.Duration
-	// Alive reports whether a process exists; nil means signal 0. Tests set it.
-	Alive func(pid int) bool
 	// StartedAt is when the server started; zero means now. Hosts get
 	// hostStaleAfter from it before they count as gone.
 	StartedAt time.Time
@@ -111,12 +109,6 @@ func NewManager(st *store.Store, cfg ManagerConfig) *Manager {
 	}
 	if cfg.Kill == nil {
 		cfg.Kill = func(pid int, sig syscall.Signal) { _ = syscall.Kill(pid, sig) }
-	}
-	if cfg.Alive == nil {
-		cfg.Alive = func(pid int) bool {
-			err := syscall.Kill(pid, 0)
-			return err == nil || errors.Is(err, syscall.EPERM)
-		}
 	}
 	if cfg.StartedAt.IsZero() {
 		cfg.StartedAt = time.Now()
@@ -564,12 +556,6 @@ func (m *Manager) resume(ctx context.Context, a *model.AgentSession) error {
 	} else {
 		a = cur
 	}
-	// A host from before a server restart may be up and merely quiet: it takes
-	// the message when it polls again, and a second host would fight it.
-	if a.State != model.AgentFinished && a.HostPID > 0 && m.oldHostAlive(a) {
-		return nil
-	}
-
 	upd := model.AgentSessionUpdate{}
 	var recreated *Worktree
 	if a.State == model.AgentFinished {
@@ -727,20 +713,4 @@ func (m *Manager) RunSweeper(ctx context.Context, every time.Duration) {
 			}
 		}
 	}
-}
-
-// oldHostAlive reports whether the session's recorded host process still
-// runs. A host this server saw exit is not alive, whatever its pid maps to now.
-func (m *Manager) oldHostAlive(a *model.AgentSession) bool {
-	m.mu.Lock()
-	p, known := m.procs[a.ID]
-	m.mu.Unlock()
-	if known && p.Done != nil {
-		select {
-		case <-p.Done:
-			return false
-		default:
-		}
-	}
-	return m.cfg.Alive(a.HostPID)
 }

@@ -611,15 +611,13 @@ func TestSweepSparesHostsRightAfterRestart(t *testing.T) {
 	}
 }
 
-func TestResumeSkipsSpawnWhileOldHostAlive(t *testing.T) {
+func TestResumeSpawnsDespiteRecycledPid(t *testing.T) {
 	var spawned atomic.Int32
-	q := agent.NewQueue()
-	e := newStartEnv(t, time.Second, func(c *agent.ManagerConfig) {
-		c.Queue = q
-		c.Alive = func(pid int) bool { return pid == 4242 }
-	}, func(func() string) agent.Spawner {
-		return func(string) (agent.HostProcess, error) { spawned.Add(1); return agent.HostProcess{}, nil }
-	})
+	e := newStartEnv(t, 10*time.Second, func(c *agent.ManagerConfig) { c.StartedAt = time.Now().Add(-time.Hour) },
+		func(u func() string) agent.Spawner {
+			inner := hostSpawner(t)(u)
+			return func(sid string) (agent.HostProcess, error) { spawned.Add(1); return inner(sid) }
+		})
 	ctx := t.Context()
 	id, _ := model.ParseDisplayID("MOD-1")
 	a, err := e.st.CreateAgentSession(ctx, "tester", id, model.NewAgentSession{
@@ -627,22 +625,16 @@ func TestResumeSkipsSpawnWhileOldHostAlive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	state, old, pid := model.AgentFailed, time.Now().Add(-10*time.Minute), 4242
+	// The recorded pid now belongs to an unrelated live process (this one).
+	state, old, pid := model.AgentFailed, time.Now().Add(-10*time.Minute), os.Getpid()
 	if err := e.st.UpdateAgentSession(ctx, a.ID, model.AgentSessionUpdate{State: &state, HostSeenAt: &old, HostPID: &pid}); err != nil {
 		t.Fatal(err)
 	}
-	errc := make(chan error, 1)
-	go func() { errc <- e.m.Send(ctx, a.ID, "hi") }()
-	cmds := q.Poll(ctx, a.ID, 5*time.Second)
-	if len(cmds) != 1 || cmds[0].Kind != "message" {
-		t.Fatalf("commands = %+v", cmds)
-	}
-	q.Ack(a.ID, cmds[0].ID)
-	if err := <-errc; err != nil {
+	if err := e.m.Send(ctx, a.ID, "hi"); err != nil {
 		t.Fatal(err)
 	}
-	if n := spawned.Load(); n != 0 {
-		t.Errorf("spawned %d hosts while the old one is alive", n)
+	if n := spawned.Load(); n != 1 {
+		t.Errorf("spawned %d hosts, want 1", n)
 	}
 }
 
