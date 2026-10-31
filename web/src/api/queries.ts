@@ -20,6 +20,10 @@ export const queryKeys = {
   settings: ["settings"] as const,
   paseoStatus: ["paseo-status"] as const,
   paseoProviders: ["paseo-providers"] as const,
+  agentStatus: ["agent-status"] as const,
+  agentSession: (id: string) => ["agent-session", id] as const,
+  agentChanges: (id: string) => ["agent-session", id, "changes"] as const,
+  finishCandidates: (taskId: string) => ["task", taskId, "finish-candidates"] as const,
 };
 
 // The store hides finished tasks unless the query itself talks about
@@ -38,6 +42,8 @@ function taskListQuery(prefix: string, q: string, done: boolean): string {
 
 const taskPageSize = 200;
 const taskListRefreshMs = 30_000;
+// An agent's state changes on its own, so rows that show one refresh faster.
+const taskListAgentRefreshMs = 10_000;
 const refinePollMs = 3000;
 const refineIdlePollMs = 30_000;
 
@@ -97,6 +103,12 @@ export function useLookups(prefix: string): Lookups {
   });
 }
 
+export function taskRefetchInterval(tasks: Schemas["Task"][] | undefined): number {
+  return tasks?.some((task) => task.agent_state != null)
+    ? taskListAgentRefreshMs
+    : taskListRefreshMs;
+}
+
 export function useTasks(prefix: string, q: string, done: boolean) {
   return useQuery({
     queryKey: queryKeys.tasks(prefix, q, done),
@@ -122,7 +134,7 @@ export function useTasks(prefix: string, q: string, done: boolean) {
     },
     // Agents write during the day; polling while the tab is visible keeps the
     // list current without a push channel.
-    refetchInterval: taskListRefreshMs,
+    refetchInterval: (query) => taskRefetchInterval(query.state.data),
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
   });
@@ -195,5 +207,55 @@ export function usePaseoProviders(enabled: boolean) {
         PaseoProvider[] | null) ?? [],
     enabled,
     staleTime: 60_000,
+  });
+}
+
+export function useAgentStatus() {
+  return useQuery({
+    queryKey: queryKeys.agentStatus,
+    queryFn: async ({ signal }) =>
+      expectData(await api.GET("/api/v1/agent-sessions/status", { signal })),
+    staleTime: 60_000,
+  });
+}
+
+export function useAgentSession(id: string) {
+  return useQuery({
+    queryKey: queryKeys.agentSession(id),
+    queryFn: async ({ signal }) =>
+      expectData(
+        await api.GET("/api/v1/agent-sessions/{sid}", { params: { path: { sid: id } }, signal }),
+      ),
+  });
+}
+
+// Asking for the changes runs git in the worktree, so the panel enables this
+// only while it is open.
+export function useAgentChanges(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: queryKeys.agentChanges(id),
+    queryFn: async ({ signal }) =>
+      expectData(
+        await api.GET("/api/v1/agent-sessions/{sid}/changes", {
+          params: { path: { sid: id } },
+          signal,
+        }),
+      ).changes ?? [],
+    enabled,
+  });
+}
+
+// Asks GitHub about each pull request, so only the finish dialog enables it.
+export function useFinishCandidates(taskId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: queryKeys.finishCandidates(taskId),
+    queryFn: async ({ signal }) =>
+      expectData(
+        await api.GET("/api/v1/tasks/{id}/finish-candidates", {
+          params: { path: { id: taskId } },
+          signal,
+        }),
+      ).candidates ?? [],
+    enabled,
   });
 }

@@ -1,0 +1,101 @@
+import { renderHook, waitFor } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
+import { describe, expect, it } from "vitest";
+import type { AgentEvent, AgentSession } from "../../api/types";
+import { createWrapper } from "../../test/render";
+import { server } from "../../test/server";
+import { useAgentStream } from "./useAgentStream";
+
+function event(seq: number): AgentEvent {
+  return {
+    seq,
+    session_id: "s1",
+    source: "claude",
+    type: "assistant",
+    payload: {},
+    created_at: "2026-10-31T00:00:00Z",
+  };
+}
+
+function session(state: string): AgentSession {
+  return {
+    id: "s1",
+    task_id: "t1",
+    state,
+    state_detail: "",
+    actor: "claude-code",
+    base_commit: "",
+    branch: "b",
+    claude_session_id: "",
+    created_at: "2026-10-31T00:00:00Z",
+    updated_at: "2026-10-31T00:00:00Z",
+    effort: "",
+    finished_at: null,
+    host_pid: 0,
+    host_seen_at: null,
+    model: "",
+    permission_mode: "",
+    preview_url: null,
+    worktree_path: "/w",
+  };
+}
+
+// A body that ends after the given frames, like a server that closed the stream.
+function sseResponse(text: string): Response {
+  const encoder = new TextEncoder();
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(encoder.encode(text));
+      controller.close();
+    },
+  });
+  return new HttpResponse(body, { headers: { "Content-Type": "text/event-stream" } });
+}
+
+describe("useAgentStream", () => {
+  it("streamMergesWithoutDuplicates", async () => {
+    const afters: string[] = [];
+    server.use(
+      http.get("*/api/v1/agent-sessions/s1/events", () =>
+        HttpResponse.json({ events: [event(1), event(2)] }),
+      ),
+      http.get("*/api/v1/agent-sessions/s1/stream", ({ request }) => {
+        afters.push(new URL(request.url).searchParams.get("after") ?? "");
+        return sseResponse(
+          `event: events\ndata: ${JSON.stringify([event(2), event(3)])}\n\n` +
+            `: ping\n\n` +
+            `event: session\ndata: ${JSON.stringify(session("running"))}\n\n`,
+        );
+      }),
+    );
+
+    const { result } = renderHook(() => useAgentStream("s1"), { wrapper: createWrapper() });
+
+    await waitFor(() => expect(result.current.events.map((e) => e.seq)).toEqual([1, 2, 3]));
+    await waitFor(() => expect(result.current.session?.state).toBe("running"));
+    expect(afters[0]).toBe("2");
+  });
+
+  it("streamReconnectsFromLastSeq", async () => {
+    const afters: string[] = [];
+    server.use(
+      http.get("*/api/v1/agent-sessions/s1/events", () =>
+        HttpResponse.json({ events: [event(1)] }),
+      ),
+      http.get("*/api/v1/agent-sessions/s1/stream", ({ request }) => {
+        const after = new URL(request.url).searchParams.get("after") ?? "";
+        afters.push(after);
+        return afters.length === 1
+          ? sseResponse(`event: events\ndata: ${JSON.stringify([event(2)])}\n\n`)
+          : sseResponse(`event: events\ndata: ${JSON.stringify([event(3)])}\n\n`);
+      }),
+    );
+
+    const { result } = renderHook(() => useAgentStream("s1"), { wrapper: createWrapper() });
+
+    await waitFor(() => expect(result.current.events.map((e) => e.seq)).toEqual([1, 2, 3]), {
+      timeout: 4000,
+    });
+    expect(afters.slice(0, 2)).toEqual(["1", "2"]);
+  });
+});
