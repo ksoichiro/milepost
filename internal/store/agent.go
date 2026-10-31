@@ -300,11 +300,32 @@ func derivedState(cur model.AgentState, ev model.AgentEvent) (st model.AgentStat
 		}
 		return "", "", false
 	}
+	// session_state_changed is the primary signal, but claude only emits it
+	// when CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS is set. The events below
+	// imply the same states, so a missing variable cannot leave a session
+	// stuck in running with an unanswerable request.
+	if ev.Source == "owner" {
+		switch ev.Type {
+		case "user", "control_response":
+			return model.AgentRunning, "", true
+		}
+		return "", "", false
+	}
 	if ev.Source != "claude" {
 		return "", "", false
 	}
+	switch {
+	case ev.Type == "assistant":
+		return model.AgentRunning, "", true
+	case ev.Type == "control_request/can_use_tool":
+		return model.AgentRequiresAction, "", true
+	case ev.Type == "result" || strings.HasPrefix(ev.Type, "result/"):
+		return model.AgentIdle, "", true
+	case ev.Type != "system/session_state_changed":
+		return "", "", false
+	}
 	e, err := stream.Parse(ev.Payload)
-	if err != nil || stream.Kind(e) != "system/session_state_changed" {
+	if err != nil {
 		return "", "", false
 	}
 	switch st := model.AgentState(e.State); st {

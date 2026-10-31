@@ -67,5 +67,7 @@ func AgentEnv(base []string, sessionID string) []string {
 		}
 		out = append(out, kv)
 	}
-	return append(out, "FUDA_AGENT_ID="+sessionID)
+	// claude emits session_state_changed only with this set. It is dropped with
+	// the other CLAUDE_CODE_ variables above, so set it again on purpose.
+	return append(out, "FUDA_AGENT_ID="+sessionID, "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1")
 }

@@ -104,12 +104,23 @@ function hostText(event: AgentEvent): string | undefined {
 
 // Turns the stored stream-json events into what the conversation shows. Pure,
 // so the whole conversation is rebuilt on each change; sessions are small.
+const liveSessionStates = new Set(["starting", "running", "requires_action"]);
+
 export function buildTimeline(
   events: AgentEvent[],
   sessionState: string,
   worktree: string,
 ): TimelineItem[] {
   const answers = collectAnswers(events);
+  // A request is still open while the session is live and no turn ended
+  // after it. The state alone is not enough: claude reports requires_action
+  // only when CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS is set.
+  const live = liveSessionStates.has(sessionState);
+  const lastResultSeq = events.reduce(
+    (max, event) =>
+      event.type === "result" || event.type.startsWith("result/") ? Math.max(max, event.seq) : max,
+    0,
+  );
   const items: TimelineItem[] = [];
   const tools = new Map<string, ToolItem>();
 
@@ -183,7 +194,7 @@ export function buildTimeline(
         toolName: typeof request.tool_name === "string" ? request.tool_name : "",
         input: request.input,
         answer,
-        pending: answer === undefined && sessionState === "requires_action",
+        pending: answer === undefined && live && lastResultSeq < event.seq,
       });
     } else if (event.type === "result" || event.type.startsWith("result/")) {
       const failed = payload.is_error === true;

@@ -455,8 +455,16 @@ func (h *host) handleLine(line []byte) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.recordLocked("claude", kind, stream.Truncate(line))
-	if kind == "system/session_state_changed" {
+	// A turn ends with a result. session_state_changed says the same, but
+	// claude only emits it when CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS is set,
+	// so the idle timeout must not depend on it.
+	switch {
+	case kind == "system/session_state_changed":
 		h.idleLocked(e.State == "idle")
+	case e.Type == "result":
+		h.idleLocked(true)
+	case e.Type == "assistant":
+		h.idleLocked(false)
 	}
 }
 

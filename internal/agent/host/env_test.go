@@ -31,7 +31,8 @@ func TestAgentEnvSetsIDAndDrops(t *testing.T) {
 			}
 		}
 	}
-	for _, keep := range []string{"PATH=/usr/bin", "HOME=/Users/me", "CLAUDE_CONFIG_DIR=/keep", "FUDA_AGENT_ID=S1"} {
+	for _, keep := range []string{"PATH=/usr/bin", "HOME=/Users/me", "CLAUDE_CONFIG_DIR=/keep", "FUDA_AGENT_ID=S1",
+		"CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1"} {
 		if !slices.Contains(got, keep) {
 			t.Errorf("missing %q in %v", keep, got)
 		}
