@@ -90,6 +90,10 @@ Server-wide defaults for the agent Model, Effort and Mode (Preferences,
 dialog, are built from
 `docs/superpowers/specs/2026-11-01-fuda-agent-defaults-design.md` and
 `docs/superpowers/plans/2026-11-01-fuda-agent-defaults.md`.
+Applying refine results automatically (a per-project setting, default on, with
+a review marker and "Mark reviewed" instead of Apply) is built from
+`docs/superpowers/specs/2026-11-01-fuda-refine-auto-apply-design.md` and
+`docs/superpowers/plans/2026-11-01-fuda-refine-auto-apply.md`.
 
 ## Stack
 
