@@ -94,78 +94,63 @@ func Keep(e Event) bool {
 	return true
 }
 
-// Truncate shortens text blocks, tool result contents and string message
-// contents longer than 64 KiB to their first and last 16 KiB. Thinking
-// blocks are left alone. A line with nothing too long is returned as is.
+// Truncate shortens every string value longer than 64 KiB anywhere in the
+// line to its first and last 16 KiB. claude repeats tool output in
+// message.content and again in tool_use_result, so a walk of the whole line
+// is needed. The thinking and signature fields of thinking blocks are left
+// as they are. A line with nothing too long is returned as is.
 func Truncate(raw []byte) []byte {
 	if len(raw) <= truncateOver {
 		return raw
 	}
-	var m map[string]any
-	if err := json.Unmarshal(raw, &m); err != nil {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	// UseNumber keeps large integers byte-faithful when the line is re-encoded.
+	dec.UseNumber()
+	var v any
+	if err := dec.Decode(&v); err != nil {
 		return raw
 	}
-	msg, ok := m["message"].(map[string]any)
-	if !ok {
-		return raw
-	}
-	changed := false
-	switch c := msg["content"].(type) {
-	case string:
-		if s, ok := shorten(c); ok {
-			msg["content"] = s
-			changed = true
-		}
-	case []any:
-		for _, b := range c {
-			if truncateBlock(b) {
-				changed = true
-			}
-		}
-	}
+	out, changed := truncateValue(v)
 	if !changed {
 		return raw
 	}
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
-	if err := enc.Encode(m); err != nil {
+	if err := enc.Encode(out); err != nil {
 		return raw
 	}
 	return bytes.TrimSuffix(buf.Bytes(), []byte("\n"))
 }
 
-func truncateBlock(b any) bool {
-	blk, ok := b.(map[string]any)
-	if !ok {
-		return false
-	}
-	switch blk["type"] {
-	case "text":
-		if s, ok := blk["text"].(string); ok {
-			if t, ok := shorten(s); ok {
-				blk["text"] = t
-				return true
+func truncateValue(v any) (any, bool) {
+	switch x := v.(type) {
+	case string:
+		return shorten(x)
+	case []any:
+		changed := false
+		for i, e := range x {
+			if n, ok := truncateValue(e); ok {
+				x[i] = n
+				changed = true
 			}
 		}
-	case "tool_result":
-		switch c := blk["content"].(type) {
-		case string:
-			if t, ok := shorten(c); ok {
-				blk["content"] = t
-				return true
+		return x, changed
+	case map[string]any:
+		changed := false
+		thinking := x["type"] == "thinking" || x["type"] == "redacted_thinking"
+		for k, e := range x {
+			if thinking && (k == "thinking" || k == "signature") {
+				continue
 			}
-		case []any:
-			changed := false
-			for _, inner := range c {
-				if truncateBlock(inner) {
-					changed = true
-				}
+			if n, ok := truncateValue(e); ok {
+				x[k] = n
+				changed = true
 			}
-			return changed
 		}
+		return x, changed
 	}
-	return false
+	return v, false
 }
 
 func shorten(s string) (string, bool) {

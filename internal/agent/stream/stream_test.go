@@ -257,3 +257,54 @@ func TestInterruptShape(t *testing.T) {
 		t.Fatalf("got %s\nwant %s", got, want)
 	}
 }
+
+func TestTruncateToolUseResultCopy(t *testing.T) {
+	var m map[string]any
+	if err := json.Unmarshal(fixture(t, "tool_result"), &m); err != nil {
+		t.Fatal(err)
+	}
+	big := strings.Repeat("0123456789", 5<<20/10)
+	m["message"].(map[string]any)["content"].([]any)[0].(map[string]any)["content"] = big
+	m["tool_use_result"].(map[string]any)["content"] = big
+	line, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := Truncate(line)
+	// Two copies at 32 KiB each, so the 40 KiB bound of a single copy
+	// becomes 72 KiB here.
+	if len(out) >= 72<<10 {
+		t.Fatalf("len = %d, want < 72 KiB", len(out))
+	}
+	var got map[string]any
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatalf("not valid JSON: %v", err)
+	}
+	inMessage := got["message"].(map[string]any)["content"].([]any)[0].(map[string]any)["content"].(string)
+	inResult := got["tool_use_result"].(map[string]any)["content"].(string)
+	for name, s := range map[string]string{"message": inMessage, "tool_use_result": inResult} {
+		if !strings.Contains(s, "bytes omitted") {
+			t.Errorf("%s copy has no marker", name)
+		}
+	}
+}
+
+func TestTruncateKeepsLargeNumbers(t *testing.T) {
+	big := strings.Repeat("x", 100<<10)
+	line := []byte(`{"type":"user","n":9007199254740993,"message":{"role":"user","content":"` + big + `"}}`)
+	out := Truncate(line)
+	if bytes.Equal(out, line) {
+		t.Fatal("line was not truncated")
+	}
+	if !bytes.Contains(out, []byte(`"n":9007199254740993`)) {
+		t.Fatalf("number changed: %.80s", out)
+	}
+}
+
+func TestControlResponseEmptyInput(t *testing.T) {
+	got := string(ControlResponse("r3", Answer{Behavior: "allow"}))
+	want := `{"type":"control_response","response":{"subtype":"success","request_id":"r3","response":{"behavior":"allow","updatedInput":{}}}}`
+	if got != want {
+		t.Fatalf("got %s\nwant %s", got, want)
+	}
+}
