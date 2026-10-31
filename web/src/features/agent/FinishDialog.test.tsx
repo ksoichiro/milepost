@@ -52,7 +52,9 @@ test("finishPreselectsSinglePR", async () => {
   const box = await screen.findByRole("checkbox", { name: /#1/ });
   expect(box).toBeChecked();
   await user.click(screen.getByRole("button", { name: "Merge and finish" }));
-  await waitFor(() => expect(bodies).toEqual([{ merge: ["https://github.com/o/r/pull/1"], status: "Done" }]));
+  await waitFor(() =>
+    expect(bodies).toEqual([{ merge: ["https://github.com/o/r/pull/1"], status: "Done" }]),
+  );
 });
 
 test("finishSelectsAllMergeableAndDisablesFailingChecks", async () => {
@@ -132,13 +134,11 @@ test("finishMoveToSelectDefaultsToFirstDoneStatus", async () => {
   renderDialog();
   const select = await screen.findByRole("combobox", { name: "Move task to" });
   await waitFor(() => expect(select).toHaveValue("Done"));
-  expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual([
-    "Backlog",
-    "Todo",
-    "In Progress",
-    "Done",
-    "Canceled",
-  ]);
+  expect(
+    within(select)
+      .getAllByRole("option")
+      .map((o) => o.textContent),
+  ).toEqual(["Backlog", "Todo", "In Progress", "Done", "Canceled"]);
 });
 
 test("finishSendsTheChosenStatus", async () => {
