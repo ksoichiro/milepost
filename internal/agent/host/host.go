@@ -344,6 +344,7 @@ func (h *host) openSpool(serverSeq int64) error {
 		return err
 	}
 	r := bufio.NewReaderSize(f, 64<<10)
+	stale := false
 	for {
 		line, tooLong, err := readLine(r, 2*stream.MaxLine)
 		var ev model.AgentEvent
@@ -351,6 +352,8 @@ func (h *host) openSpool(serverSeq int64) error {
 			if ev.Seq > serverSeq {
 				h.pending = append(h.pending, ev)
 				h.spoolClaude = h.spoolClaude || ev.Source == "claude"
+			} else {
+				stale = true
 			}
 			if ev.Seq >= h.nextSeq {
 				h.nextSeq = ev.Seq + 1
@@ -358,6 +361,16 @@ func (h *host) openSpool(serverSeq int64) error {
 		}
 		if err != nil {
 			break
+		}
+	}
+	if stale {
+		// Without this the spool grows for the life of the session and every
+		// host reads all of it again.
+		if nf, err := h.rewriteSpool(); err != nil {
+			h.logf("spool: drop events the server has: %v", err)
+		} else {
+			_ = f.Close()
+			f = nf
 		}
 	}
 	// A host killed in the middle of a write leaves a cut line. Start the
@@ -372,6 +385,35 @@ func (h *host) openSpool(serverSeq int64) error {
 	}
 	h.spool = f
 	return nil
+}
+
+// rewriteSpool replaces the spool with the pending events and opens it for
+// appending. It writes a temporary file and renames it over the spool, so a
+// host killed midway leaves the old spool whole. The temporary file's
+// descriptor is the new spool's after the rename, so nothing is reopened.
+func (h *host) rewriteSpool() (*os.File, error) {
+	tmp := h.spoolPath() + ".tmp"
+	t, err := os.OpenFile(tmp, os.O_RDWR|os.O_CREATE|os.O_TRUNC|os.O_APPEND, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	w := bufio.NewWriter(t)
+	for _, ev := range h.pending {
+		_, _ = w.Write(append(mustJSON(ev), '\n'))
+	}
+	err = w.Flush()
+	if err == nil {
+		err = t.Sync()
+	}
+	if err == nil {
+		err = os.Rename(tmp, h.spoolPath())
+	}
+	if err != nil {
+		_ = t.Close()
+		_ = os.Remove(tmp)
+		return nil, err
+	}
+	return t, nil
 }
 
 func (h *host) closeSpool() {

@@ -79,6 +79,9 @@ type ManagerConfig struct {
 	// LogDir holds the hosts' logs, <session>.log; a start failure quotes the
 	// tail of the log.
 	LogDir string
+	// LogRetention is how long the spool and log of a finished session stay
+	// in LogDir; zero keeps them.
+	LogRetention time.Duration
 	// GitHub views and merges pull requests; nil means gh is not available.
 	GitHub GitHub
 	// Previews is where per-worktree previews are registered; a zero Root
@@ -736,6 +739,92 @@ func (m *Manager) RunSweeper(ctx context.Context, every time.Duration) {
 			if err := m.Sweep(ctx); err != nil && ctx.Err() == nil {
 				slog.Error("sweep agent sessions", "err", err)
 			}
+		}
+	}
+}
+
+// sessionFileSuffixes are the files a session leaves in LogDir: the host's
+// spool, a spool being rewritten, and the host's log.
+var sessionFileSuffixes = []string{".jsonl", ".jsonl.tmp", ".log"}
+
+// RemoveOldFiles removes the spools and logs of sessions finished more than
+// LogRetention ago, and those of sessions the store no longer has (their task
+// was deleted) once the files are as old (design 4.3).
+func (m *Manager) RemoveOldFiles(ctx context.Context) error {
+	if m.cfg.LogDir == "" || m.cfg.LogRetention <= 0 {
+		return nil
+	}
+	entries, err := os.ReadDir(m.cfg.LogDir)
+	if err != nil {
+		return err
+	}
+	cutoff := time.Now().Add(-m.cfg.LogRetention)
+	byID := map[string][]os.DirEntry{}
+	for _, e := range entries {
+		id, rest, ok := strings.Cut(e.Name(), ".")
+		if !ok || id == "" || !e.Type().IsRegular() || !slices.Contains(sessionFileSuffixes, "."+rest) {
+			continue
+		}
+		byID[id] = append(byID[id], e)
+	}
+	for id, files := range byID {
+		if err := m.removeSessionFiles(ctx, id, files, cutoff); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (m *Manager) removeSessionFiles(ctx context.Context, sessionID string, files []os.DirEntry, cutoff time.Time) error {
+	// Held from the check to the removal: a resume registers in resuming under
+	// mu before it reads the session, so it either is seen here or starts its
+	// host after the files are gone.
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, busy := m.resuming[sessionID]; busy {
+		return nil
+	}
+	a, err := m.st.GetAgentSession(ctx, sessionID)
+	orphan := errors.Is(err, store.ErrNotFound)
+	switch {
+	case orphan:
+	case err != nil:
+		return err
+	case a.State != model.AgentFinished || a.FinishedAt == nil || !a.FinishedAt.Before(cutoff):
+		return nil
+	}
+	for _, f := range files {
+		if orphan {
+			// No finish time to go by, so each file's own age decides.
+			fi, err := f.Info()
+			if err != nil || !fi.ModTime().Before(cutoff) {
+				continue
+			}
+		}
+		if err := os.Remove(filepath.Join(m.cfg.LogDir, f.Name())); err != nil && !errors.Is(err, os.ErrNotExist) {
+			slog.Warn("remove agent session file", "session", sessionID, "file", f.Name(), "err", err)
+		}
+	}
+	return nil
+}
+
+// RunFileCleaner runs RemoveOldFiles once now and then every interval until
+// ctx ends.
+func (m *Manager) RunFileCleaner(ctx context.Context, every time.Duration) {
+	clean := func() {
+		if err := m.RemoveOldFiles(ctx); err != nil && ctx.Err() == nil {
+			slog.Error("remove old agent session files", "err", err)
+		}
+	}
+	clean()
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			clean()
 		}
 	}
 }

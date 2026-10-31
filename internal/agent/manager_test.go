@@ -689,3 +689,73 @@ func TestConcurrentSendsDuringResume(t *testing.T) {
 		t.Errorf("spawned %d hosts, want 1", n)
 	}
 }
+
+func TestRemoveOldFiles(t *testing.T) {
+	logDir := t.TempDir()
+	e := newStartEnv(t, time.Second, func(c *agent.ManagerConfig) {
+		c.LogDir = logDir
+		c.LogRetention = time.Hour
+	}, nil)
+	ctx := t.Context()
+	for _, title := range []string{"y", "z", "w"} {
+		if _, err := e.st.CreateTask(ctx, "tester", "MOD", model.CreateTaskInput{Title: title}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := time.Now().Add(-2 * time.Hour)
+	mk := func(display string, state model.AgentState, finished *time.Time) string {
+		id, _ := model.ParseDisplayID(display)
+		a, err := e.st.CreateAgentSession(ctx, "tester", id, model.NewAgentSession{
+			ClaudeSessionID: newUUID(display), WorktreePath: "/tmp/x", Branch: "b", Prompt: "p"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := e.st.UpdateAgentSession(ctx, a.ID, model.AgentSessionUpdate{State: &state, FinishedAt: finished}); err != nil {
+			t.Fatal(err)
+		}
+		return a.ID
+	}
+	recent := time.Now().Add(-10 * time.Minute)
+	finishedOld := mk("MOD-1", model.AgentFinished, &old)
+	finishedNew := mk("MOD-2", model.AgentFinished, &recent)
+	running := mk("MOD-3", model.AgentRunning, nil)
+	failed := mk("MOD-4", model.AgentFailed, nil)
+	const orphanOld, orphanNew = "01ORPHANOLD", "01ORPHANNEW"
+
+	write := func(name string, mtime time.Time) string {
+		p := filepath.Join(logDir, name)
+		if err := os.WriteFile(p, []byte("x\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(p, mtime, mtime); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	var gone, kept []string
+	for _, id := range []string{finishedOld, orphanOld} {
+		for _, ext := range []string{".jsonl", ".jsonl.tmp", ".log"} {
+			gone = append(gone, write(id+ext, old))
+		}
+	}
+	for _, id := range []string{finishedNew, running, failed} {
+		for _, ext := range []string{".jsonl", ".log"} {
+			kept = append(kept, write(id+ext, old))
+		}
+	}
+	kept = append(kept, write(orphanNew+".log", time.Now()), write("notes.txt", old))
+
+	if err := e.m.RemoveOldFiles(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range gone {
+		if _, err := os.Stat(p); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s not removed: %v", filepath.Base(p), err)
+		}
+	}
+	for _, p := range kept {
+		if _, err := os.Stat(p); err != nil {
+			t.Errorf("%s removed: %v", filepath.Base(p), err)
+		}
+	}
+}

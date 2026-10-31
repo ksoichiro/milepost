@@ -108,6 +108,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 		slog.Error("sweep agent sessions", "err", err)
 	}
 	go agentMgr.RunSweeper(sigCtx, 30*time.Second)
+	go agentMgr.RunFileCleaner(sigCtx, time.Hour)
 	opts := server.Options{
 		Version:        Version,
 		Token:          cfg.Token,
