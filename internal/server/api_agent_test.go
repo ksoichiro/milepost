@@ -316,3 +316,50 @@ func TestStreamEndsWithBaseContext(t *testing.T) {
 		t.Fatal("the stream outlived the base context")
 	}
 }
+
+func TestFinishEndpoints(t *testing.T) {
+	e := newAgentAPI(t, nil)
+	a := e.liveSession(t)
+
+	if status, _ := e.do(t, http.MethodGet, "/api/v1/tasks/MOD-1/finish-candidates", "", nil); status != http.StatusUnauthorized {
+		t.Errorf("candidates without token = %d", status)
+	}
+	status, out := e.do(t, http.MethodGet, "/api/v1/tasks/MOD-1/finish-candidates", agentToken, nil)
+	if c, ok := out["candidates"].([]any); status != http.StatusOK || !ok || len(c) != 0 {
+		t.Errorf("candidates = %d %v", status, out)
+	}
+
+	status, _ = e.do(t, http.MethodPost, "/api/v1/tasks/MOD-1/finish", agentToken, map[string]any{"merge": []string{"https://github.com/o/r/pull/9"}})
+	if status != http.StatusUnprocessableEntity {
+		t.Errorf("finish with an unlisted PR = %d", status)
+	}
+	if got, _ := e.st.GetAgentSession(t.Context(), a.ID); got.State == model.AgentFinished {
+		t.Error("a rejected finish finished the session")
+	}
+
+	status, out = e.do(t, http.MethodPost, "/api/v1/tasks/MOD-1/finish", agentToken, map[string]any{"merge": []string{}})
+	if status != http.StatusOK {
+		t.Fatalf("finish = %d %v", status, out)
+	}
+	if _, ok := out["merged"].([]any); !ok {
+		t.Errorf("merged = %v", out["merged"])
+	}
+	if _, ok := out["kept_worktrees"].([]any); !ok {
+		t.Errorf("kept_worktrees = %v", out["kept_worktrees"])
+	}
+	if task, _ := out["task"].(map[string]any); task == nil || task["status_category"] != "done" {
+		t.Errorf("task = %v", out["task"])
+	}
+	if got, _ := e.st.GetAgentSession(t.Context(), a.ID); got.State != model.AgentFinished {
+		t.Errorf("state = %s", got.State)
+	}
+
+	status, out = e.do(t, http.MethodGet, "/api/v1/agent-sessions/"+a.ID+"/changes", agentToken, nil)
+	if c, ok := out["changes"].([]any); status != http.StatusOK || !ok || len(c) != 0 {
+		t.Errorf("changes = %d %v", status, out)
+	}
+	status, out = e.do(t, http.MethodGet, "/api/v1/agent-sessions/"+a.ID, agentToken, nil)
+	if _, ok := out["preview_url"]; status != http.StatusOK || !ok {
+		t.Errorf("session = %d %v", status, out)
+	}
+}

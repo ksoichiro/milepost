@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/ksoichiro/fuda/internal/agent"
+	"github.com/ksoichiro/fuda/internal/agent/host"
 	"github.com/ksoichiro/fuda/internal/config"
 	"github.com/ksoichiro/fuda/internal/refine"
 	"github.com/ksoichiro/fuda/internal/store"
@@ -53,6 +54,7 @@ func newAgentManager(st *store.Store, cfg config.Config) (*agent.Manager, string
 	}
 	return agent.NewManager(st, agent.ManagerConfig{
 		Worktrees: agent.Worktrees{Root: cfg.Agent.WorktreeDir},
+		GitHub:    newGitHub(cfg),
 		Spawn:     agentSpawner(exe, spoolDir, claudeArgv, cfg),
 		LogDir:    spoolDir,
 	}), reason, nil
@@ -118,4 +120,29 @@ func hostServerURL(cfg config.Config) string {
 		host = "127.0.0.1"
 	}
 	return "http://" + net.JoinHostPort(host, port) + base
+}
+
+// newGitHub returns the gh client for finishing tasks. A missing gh is not
+// fatal: finishing then fails with the reason, and starting sessions works.
+func newGitHub(cfg config.Config) agent.GitHub {
+	if cfg.Agent.Stub {
+		return agent.NotFoundGitHub{}
+	}
+	path, err := agent.ResolveGH(cfg.GitHub.GhPath, exec.LookPath)
+	if err != nil {
+		slog.Warn("merging pull requests is unavailable", "reason", err)
+		return agent.UnavailableGitHub{Err: err}
+	}
+	// The login shell finds the owner's gh token (keychain) and PATH, which
+	// launchd's environment lacks; fall back to the server's own.
+	shell := os.Getenv("SHELL")
+	if shell == "" {
+		shell = "/bin/zsh"
+	}
+	login, err := host.LoginEnv(shell)
+	if err != nil {
+		slog.Warn("run gh with the server environment", "err", err)
+		login = nil
+	}
+	return agent.NewGH(path, login)
 }

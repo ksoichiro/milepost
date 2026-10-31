@@ -58,6 +58,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent-sessions/{sid}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the files a session changed
+         * @description Files that differ from the session's base commit, committed or not, plus untracked files.
+         */
+        get: operations["list-agent-changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agent-sessions/{sid}/commands": {
         parameters: {
             query?: never;
@@ -642,6 +662,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{id}/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Merge pull requests and finish a task's agent sessions
+         * @description Merges the selected pull requests, moves the task to done, stops the hosts, removes the worktrees and finishes the sessions. Answers 502 with the reason, changing nothing else, when a merge fails.
+         */
+        post: operations["finish-task-agent-sessions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{id}/finish-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the open pull requests of a task's agent sessions
+         * @description Each has its check state from GitHub; one that cannot be merged says why.
+         */
+        get: operations["list-finish-candidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{id}/move": {
         parameters: {
             query?: never;
@@ -825,6 +885,15 @@ export interface components {
             /** @description For allow: the tool input to use, with the answers of a question */
             updated_input?: unknown;
         };
+        AgentChangesOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AgentChangesOutputBody.json
+             */
+            readonly $schema?: string;
+            changes: components["schemas"]["Change"][] | null;
+        };
         AgentCommand: {
             id: string;
             /** @enum {string} */
@@ -988,6 +1057,11 @@ export interface components {
             readonly $schema?: string;
             path: string;
         };
+        Change: {
+            path: string;
+            /** @description A, M, D, R or ? (untracked) */
+            status: string;
+        };
         Comment: {
             /**
              * Format: uri
@@ -1121,6 +1195,37 @@ export interface components {
              */
             type: string;
         };
+        FinishCandidatesOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/FinishCandidatesOutputBody.json
+             */
+            readonly $schema?: string;
+            candidates: components["schemas"]["PRStatus"][] | null;
+        };
+        FinishInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/FinishInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description URLs of the pull requests to merge; each must be one of the finish candidates. Empty finishes without merging */
+            merge: string[];
+        };
+        FinishResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/FinishResult.json
+             */
+            readonly $schema?: string;
+            /** @description Worktrees that were not removed, for example because they have uncommitted changes */
+            kept_worktrees: string[] | null;
+            merged: string[] | null;
+            task: components["schemas"]["TaskDetail"];
+        };
         HealthOutputBody: {
             /**
              * Format: uri
@@ -1200,6 +1305,17 @@ export interface components {
             after?: string;
             before?: string;
             position?: string;
+        };
+        PRStatus: {
+            mergeable: boolean;
+            /** Format: int64 */
+            number: number;
+            /** @description Why the pull request cannot be merged; empty when it can */
+            reason: string;
+            /** @description OPEN, CLOSED or MERGED */
+            state: string;
+            title: string;
+            url: string;
         };
         PageTask: {
             /**
@@ -1841,6 +1957,38 @@ export interface operations {
             };
             /** @description Service Unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-agent-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Agent session ID */
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentChangesOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3508,6 +3656,95 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Comment"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "finish-task-agent-sessions": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Fuda-Actor"?: string;
+            };
+            path: {
+                /** @description Task display ID (case-insensitive) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FinishInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinishResult"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-finish-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Task display ID (case-insensitive) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinishCandidatesOutputBody"];
                 };
             };
             /** @description Error */

@@ -18,6 +18,7 @@ import (
 	"github.com/ksoichiro/fuda/internal/agent/host"
 	"github.com/ksoichiro/fuda/internal/agent/stream"
 	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/fuda/internal/preview"
 	"github.com/ksoichiro/fuda/internal/store"
 )
 
@@ -77,6 +78,11 @@ type ManagerConfig struct {
 	// LogDir holds the hosts' logs, <session>.log; a start failure quotes the
 	// tail of the log.
 	LogDir string
+	// GitHub views and merges pull requests; nil means gh is not available.
+	GitHub GitHub
+	// Previews is where per-worktree previews are registered; a zero Root
+	// means preview.DefaultRegistry().
+	Previews preview.Registry
 }
 
 // Manager is the server side of agent sessions.
@@ -300,7 +306,7 @@ func (m *Manager) Start(ctx context.Context, actor string, id model.DisplayID, i
 		slog.Error("record agent start", "task", d.DisplayID, "session", a.ID, "err", err)
 		return nil, err
 	}
-	return m.st.GetAgentSession(bg, a.ID)
+	return m.Session(bg, a.ID)
 }
 
 // waitForInit returns "" once claude's system/init event is stored, or the
@@ -404,7 +410,12 @@ func (m *Manager) Events(ctx context.Context, sessionID string, after int64, lim
 
 // Session returns one session.
 func (m *Manager) Session(ctx context.Context, sessionID string) (*model.AgentSession, error) {
-	return m.st.GetAgentSession(ctx, sessionID)
+	a, err := m.st.GetAgentSession(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	a.PreviewURL = m.PreviewURL(a.WorktreePath)
+	return a, nil
 }
 
 // stopHost ends a host that failed to start and waits until it has exited:
@@ -713,4 +724,227 @@ func (m *Manager) RunSweeper(ctx context.Context, every time.Duration) {
 			}
 		}
 	}
+}
+
+// ErrMergeFailed means gh could not merge a pull request; nothing else was
+// changed.
+var ErrMergeFailed = errors.New("merging the pull request failed")
+
+// PreviewURL returns the URL of the running preview of the worktree, or nil.
+func (m *Manager) PreviewURL(worktree string) *string {
+	reg := m.cfg.Previews
+	if reg.Root == "" {
+		reg = preview.DefaultRegistry()
+	}
+	entries, err := reg.List()
+	if err != nil {
+		return nil
+	}
+	for _, e := range entries {
+		if e.Worktree == worktree && e.Running() {
+			u := preview.PublicURL(reg, e)
+			return &u
+		}
+	}
+	return nil
+}
+
+// Changes lists the files that differ from the session's base. A session
+// whose worktree is gone has none.
+func (m *Manager) Changes(ctx context.Context, sessionID string) ([]Change, error) {
+	a, err := m.st.GetAgentSession(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	if fi, err := os.Stat(a.WorktreePath); a.State == model.AgentFinished || err != nil || !fi.IsDir() {
+		return []Change{}, nil
+	}
+	return m.cfg.Worktrees.Changes(ctx, a.WorktreePath, a.BaseCommit)
+}
+
+func (m *Manager) github() GitHub {
+	if m.cfg.GitHub == nil {
+		return UnavailableGitHub{Err: errors.New("gh is not available")}
+	}
+	return m.cfg.GitHub
+}
+
+// sessionPRs returns the task's pull requests that belong to the session:
+// recorded with its ID or on its branch (design 4.10).
+func sessionPRs(d *model.TaskDetail, a model.AgentSession) []model.PullRequest {
+	var out []model.PullRequest
+	for _, pr := range d.PullRequests {
+		if belongsTo(pr, a) {
+			out = append(out, pr)
+		}
+	}
+	return out
+}
+
+func belongsTo(pr model.PullRequest, a model.AgentSession) bool {
+	return pr.AgentID == a.ID || (a.Branch != "" && pr.Branch == a.Branch)
+}
+
+// FinishCandidates returns the task's pull requests that are open on GitHub
+// and belong to any of its sessions, with their check state (design 4.10).
+// A pull request GitHub does not know is left out.
+func (m *Manager) FinishCandidates(ctx context.Context, id model.DisplayID) ([]PRStatus, error) {
+	d, err := m.st.GetTask(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return m.candidates(ctx, d)
+}
+
+func (m *Manager) candidates(ctx context.Context, d *model.TaskDetail) ([]PRStatus, error) {
+	out := []PRStatus{}
+	// In the order the PRs were recorded, whichever session found them.
+	for _, pr := range d.PullRequests {
+		if !slices.ContainsFunc(d.AgentSessions, func(a model.AgentSession) bool { return belongsTo(pr, a) }) {
+			continue
+		}
+		s, err := m.github().View(ctx, pr.URL)
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if s.State == "OPEN" {
+			out = append(out, s)
+		}
+	}
+	return out, nil
+}
+
+// FinishResult is what Finish did.
+type FinishResult struct {
+	Task          *model.TaskDetail `json:"task"`
+	Merged        []string          `json:"merged"`
+	KeptWorktrees []string          `json:"kept_worktrees" doc:"Worktrees that were not removed, for example because they have uncommitted changes"`
+}
+
+// Finish merges the selected pull requests, then moves the task to done,
+// stops the hosts of its unfinished sessions, removes their worktrees and
+// finishes them (design 4.10). A pull request that is not one of the
+// FinishCandidates, or cannot be merged, is store.ErrInvalid. A failed merge
+// is ErrMergeFailed and changes nothing else.
+func (m *Manager) Finish(ctx context.Context, actor string, id model.DisplayID, merge []string) (*FinishResult, error) {
+	d, err := m.st.GetTask(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	unlock, ok := m.lockStart(d.ID)
+	if !ok {
+		return nil, fmt.Errorf("%w: an agent session is being started or finished on %s", store.ErrConflict, d.DisplayID)
+	}
+	defer unlock()
+
+	var toMerge []string
+	if len(merge) > 0 {
+		cands, err := m.candidates(ctx, d)
+		if err != nil {
+			return nil, err
+		}
+		for _, u := range merge {
+			if slices.Contains(toMerge, u) {
+				continue
+			}
+			i := slices.IndexFunc(cands, func(c PRStatus) bool { return c.URL == u })
+			if i < 0 {
+				return nil, fmt.Errorf("%w: %s is not an open pull request of this task's agent sessions", store.ErrInvalid, u)
+			}
+			if !cands[i].Mergeable {
+				return nil, fmt.Errorf("%w: %s cannot be merged: %s", store.ErrInvalid, u, cands[i].Reason)
+			}
+			toMerge = append(toMerge, u)
+		}
+	}
+	// From the first merge on, a client leaving must not stop the cleanup.
+	bg := context.WithoutCancel(ctx)
+	merged := []string{}
+	for _, u := range toMerge {
+		if err := m.github().Merge(bg, u); err != nil {
+			return nil, fmt.Errorf("%w: %s: %v", ErrMergeFailed, u, err)
+		}
+		merged = append(merged, u)
+	}
+
+	kept := []string{}
+	for _, a := range d.AgentSessions {
+		if a.State == model.AgentFinished {
+			continue
+		}
+		if m.finishSession(bg, d, a, merged) {
+			continue
+		}
+		if a.WorktreePath != "" {
+			kept = append(kept, a.WorktreePath)
+		}
+	}
+
+	comment := "Finished with agent sessions without merging."
+	if len(merged) > 0 {
+		comment = "Finished with agent sessions: merged " + strings.Join(merged, ", ") + "."
+	}
+	t, err := m.st.RecordAgentFinish(bg, actor, id, comment)
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range d.AgentSessions {
+		m.Notify(a.ID)
+	}
+	return &FinishResult{Task: t, Merged: merged, KeptWorktrees: kept}, nil
+}
+
+// finishSession stops the session's host and removes its worktree. It reports
+// false when the worktree stays.
+func (m *Manager) finishSession(ctx context.Context, d *model.TaskDetail, a model.AgentSession, mergedNow []string) bool {
+	switch a.State {
+	case model.AgentStarting, model.AgentRunning, model.AgentRequiresAction, model.AgentIdle:
+		m.Stop(a.ID)
+	}
+	m.mu.Lock()
+	p, ok := m.procs[a.ID]
+	m.mu.Unlock()
+	if ok && p.Done != nil {
+		t := time.NewTimer(m.cfg.StopGrace)
+		defer t.Stop()
+		select {
+		case <-p.Done:
+		case <-t.C:
+			// A live writer may still be in the tree.
+			slog.Warn("agent host did not exit at finish", "session", a.ID)
+			return false
+		}
+	}
+	repo, err := m.st.AgentSessionRepo(ctx, a.ID)
+	if err != nil || repo == "" {
+		slog.Warn("find repository of agent session", "session", a.ID, "err", err)
+		return false
+	}
+	err = m.cfg.Worktrees.Remove(ctx, repo, a.WorktreePath, a.Branch, m.prMerged(ctx, d, a, mergedNow))
+	switch {
+	case err == nil:
+		return true
+	case errors.Is(err, ErrWorktreeDirty):
+	default:
+		slog.Warn("remove worktree of agent session", "session", a.ID, "path", a.WorktreePath, "err", err)
+	}
+	return false
+}
+
+// prMerged reports whether one of the session's pull requests was merged now
+// or already is on GitHub, which is the only time the local branch may go.
+// A pull request GitHub cannot report counts as not merged.
+func (m *Manager) prMerged(ctx context.Context, d *model.TaskDetail, a model.AgentSession, mergedNow []string) bool {
+	for _, pr := range sessionPRs(d, a) {
+		if slices.Contains(mergedNow, pr.URL) {
+			return true
+		}
+		if s, err := m.github().View(ctx, pr.URL); err == nil && s.State == "MERGED" {
+			return true
+		}
+	}
+	return false
 }

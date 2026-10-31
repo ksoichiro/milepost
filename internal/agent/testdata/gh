@@ -1,0 +1,6 @@
+#!/bin/sh
+# Stub gh for github_test.go: records its arguments and prints a fixture.
+printf '%s\n' "$*" >> "$GH_ARGS_FILE"
+if [ "$1 $2" = "pr view" ]; then
+	cat "$GH_FIXTURE"
+fi

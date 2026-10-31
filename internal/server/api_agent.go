@@ -70,6 +70,32 @@ type agentListEventsOutput struct {
 	}
 }
 
+type finishCandidatesInput struct {
+	ID string `path:"id" doc:"Task display ID (case-insensitive)"`
+}
+
+type finishCandidatesOutput struct {
+	Body struct {
+		Candidates []agent.PRStatus `json:"candidates"`
+	}
+}
+
+type finishInput struct {
+	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
+	Body  struct {
+		Merge []string `json:"merge" nullable:"false" doc:"URLs of the pull requests to merge; each must be one of the finish candidates. Empty finishes without merging"`
+	}
+}
+
+type finishOutput struct{ Body *agent.FinishResult }
+
+type agentChangesOutput struct {
+	Body struct {
+		Changes []agent.Change `json:"changes"`
+	}
+}
+
 const defaultEventsLimit = 500
 
 // agentNotReachable is what the owner sees when no host took a command.
@@ -191,6 +217,68 @@ func (s *server) registerAgent(api huma.API) {
 				return nil, mapAgentErr(err)
 			}
 			return &noContent{}, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "list-finish-candidates", Method: http.MethodGet,
+		Path: "/api/v1/tasks/{id}/finish-candidates", Summary: "List the open pull requests of a task's agent sessions", Tags: tags,
+		Description: "Each has its check state from GitHub; one that cannot be merged says why."},
+		func(ctx context.Context, in *finishCandidatesInput) (*finishCandidatesOutput, error) {
+			m, err := s.agentGate()
+			if err != nil {
+				return nil, err
+			}
+			id, err := parseID(in.ID)
+			if err != nil {
+				return nil, err
+			}
+			c, err := m.FinishCandidates(ctx, id)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			out := &finishCandidatesOutput{}
+			out.Body.Candidates = c
+			return out, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "finish-task-agent-sessions", Method: http.MethodPost,
+		Path: "/api/v1/tasks/{id}/finish", Summary: "Merge pull requests and finish a task's agent sessions", Tags: tags,
+		Description: "Merges the selected pull requests, moves the task to done, stops the hosts, removes the worktrees " +
+			"and finishes the sessions. Answers 502 with the reason, changing nothing else, when a merge fails.",
+		Errors: []int{http.StatusBadGateway}},
+		func(ctx context.Context, in *finishInput) (*finishOutput, error) {
+			m, err := s.agentGate()
+			if err != nil {
+				return nil, err
+			}
+			id, err := parseID(in.ID)
+			if err != nil {
+				return nil, err
+			}
+			res, err := m.Finish(ctx, actorFrom(in.Actor), id, in.Body.Merge)
+			if errors.Is(err, agent.ErrMergeFailed) {
+				return nil, huma.Error502BadGateway(err.Error())
+			}
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &finishOutput{Body: res}, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "list-agent-changes", Method: http.MethodGet,
+		Path: agentSessionsBasePath + "/changes", Summary: "List the files a session changed", Tags: tags,
+		Description: "Files that differ from the session's base commit, committed or not, plus untracked files."},
+		func(ctx context.Context, in *agentSessionInput) (*agentChangesOutput, error) {
+			m, err := s.agentGate()
+			if err != nil {
+				return nil, err
+			}
+			c, err := m.Changes(ctx, in.SID)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			out := &agentChangesOutput{}
+			out.Body.Changes = c
+			return out, nil
 		})
 
 	huma.Register(api, huma.Operation{OperationID: "list-agent-events", Method: http.MethodGet,
