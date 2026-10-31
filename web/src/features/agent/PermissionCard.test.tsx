@@ -64,6 +64,21 @@ test("editShowsDiff", () => {
   expect(screen.getByText("a.go")).toBeInTheDocument();
 });
 
+test("writeShowsPathAndContentAsCode", () => {
+  renderWithProviders(
+    <PermissionCard
+      sessionId="s1"
+      item={card("Write", { file_path: "a/b.txt", content: "line one\nline two" })}
+    />,
+  );
+  expect(screen.getByText("a/b.txt")).toBeInTheDocument();
+  const code = screen.getByLabelText("Content");
+  expect(code.tagName).toBe("PRE");
+  expect(code).toHaveTextContent("line one");
+  expect(code).toHaveTextContent("line two");
+  expect(screen.queryByText(/"file_path"/)).not.toBeInTheDocument();
+});
+
 test("planRendersAsMarkdown", () => {
   renderWithProviders(
     <PermissionCard sessionId="s1" item={card("ExitPlanMode", { plan: "Do **this** first" })} />,

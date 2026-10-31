@@ -42,6 +42,16 @@ function ToolInput({ toolName, input }: { toolName: string; input: unknown }) {
       </>
     );
   }
+  if (toolName === "Write" && typeof f.file_path === "string" && typeof f.content === "string") {
+    return (
+      <>
+        <div className={styles.path}>{f.file_path}</div>
+        <pre className={styles.pre} aria-label="Content">
+          {f.content}
+        </pre>
+      </>
+    );
+  }
   if (toolName === "ExitPlanMode" && typeof f.plan === "string") {
     return <Markdown>{f.plan}</Markdown>;
   }
