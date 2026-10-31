@@ -24,6 +24,17 @@
   font-size: 12px;
 }
 
+/* The browser default (40px) eats too much of the narrow detail pane.
+   Ordered lists keep more room so two-digit markers such as "10." stay
+   inside the list instead of spilling over its left edge. */
+.markdown ul {
+  padding-left: 1.5em;
+}
+
+.markdown ol {
+  padding-left: 2em;
+}
+
 .markdown a {
   color: var(--accent);
 }
