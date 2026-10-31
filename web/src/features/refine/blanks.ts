@@ -15,8 +15,10 @@ type MdNode = {
 
 // "TBD: version" and "要確認：バージョン" both label as the part after the
 // colon, since the prefix is only the translated word for "to be decided".
+// The prefix never contains code, so a colon inside a code span is content.
 function labelOf(inner: string): string {
-  const colon = inner.search(/[:：]/);
+  const tick = inner.indexOf("`");
+  const colon = (tick === -1 ? inner : inner.slice(0, tick)).search(/[:：]/);
   return (colon === -1 ? inner : inner.slice(colon + 1)).trim();
 }
 
@@ -30,13 +32,27 @@ export function findBlanks(body: string): Blank[] {
   const visit = (node: MdNode) => {
     if (node.type === "originalTextFold") return;
     if (node.type === "strong") {
-      const text = (node.children ?? [])
-        .map((child) => (child.type === "text" ? (child.value ?? "") : ""))
-        .join("");
+      const children = node.children ?? [];
+      const first = children[0];
+      const last = children[children.length - 1];
       const start = node.position?.start.offset;
       const end = node.position?.end.offset;
-      if (text.startsWith("[") && text.endsWith("]") && start !== undefined && end !== undefined) {
-        const label = labelOf(text.slice(1, -1));
+      // The label is cut from the source rather than joined from text
+      // nodes, so inline code and other Markdown inside it are kept when
+      // the answer is written back.
+      const from = first?.position?.start.offset;
+      const to = last?.position?.end.offset;
+      if (
+        first?.type === "text" &&
+        last?.type === "text" &&
+        first.value?.startsWith("[") &&
+        last.value?.endsWith("]") &&
+        start !== undefined &&
+        end !== undefined &&
+        from !== undefined &&
+        to !== undefined
+      ) {
+        const label = labelOf(body.slice(from + 1, to - 1));
         if (label !== "") blanks.push({ label, start, end });
       }
       return;
@@ -52,4 +68,22 @@ export function findBlanks(body: string): Blank[] {
 export function answerBlank(body: string, blank: Blank, answer: string): string {
   const line = answer.replace(/\s+/g, " ").trim();
   return `${body.slice(0, blank.start)}**${blank.label}:** ${line}${body.slice(blank.end)}`;
+}
+
+export type LabelPart = { code: boolean; text: string };
+
+// Splits a label into plain text and code spans so the list can show code
+// as code. A span opens and closes with the same number of backticks, as
+// in CommonMark.
+export function labelParts(label: string): LabelPart[] {
+  const parts: LabelPart[] = [];
+  const span = /(`+)([\s\S]*?[^`])\1(?!`)/g;
+  let rest = 0;
+  for (const match of label.matchAll(span)) {
+    if (match.index > rest) parts.push({ code: false, text: label.slice(rest, match.index) });
+    parts.push({ code: true, text: match[2] ?? "" });
+    rest = match.index + match[0].length;
+  }
+  if (rest < label.length) parts.push({ code: false, text: label.slice(rest) });
+  return parts;
 }

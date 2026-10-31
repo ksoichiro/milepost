@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { answerBlank, findBlanks } from "./blanks";
+import { answerBlank, findBlanks, labelParts } from "./blanks";
 
 function labels(body: string) {
   return findBlanks(body).map((blank) => blank.label);
@@ -66,4 +66,34 @@ test("answerIsKeptOnOneLine", () => {
   const [blank] = findBlanks(body);
   if (!blank) throw new Error("no blank");
   expect(answerBlank(body, blank, "one\ntwo")).toBe("**x:** one two");
+});
+
+test("inlineCodeStaysInTheLabel", () => {
+  const body = "**[要確認: 既存トークン `--ok` を使うか]**";
+  expect(labels(body)).toEqual(["既存トークン `--ok` を使うか"]);
+});
+
+test("colonInCodeIsNotThePrefix", () => {
+  expect(labels("**[`a:b` or c]**")).toEqual(["`a:b` or c"]);
+});
+
+test("codeOnlyStrongIsNotABlank", () => {
+  expect(labels("**`[x]`**")).toEqual([]);
+});
+
+test("answerKeepsInlineCode", () => {
+  const body = "**[TBD: use `--ok`]**";
+  const [blank] = findBlanks(body);
+  if (!blank) throw new Error("no blank");
+  expect(answerBlank(body, blank, "yes")).toBe("**use `--ok`:** yes");
+});
+
+test("labelPartsSplitCodeSpans", () => {
+  expect(labelParts("a `--ok` b ``x`y``")).toEqual([
+    { code: false, text: "a " },
+    { code: true, text: "--ok" },
+    { code: false, text: " b " },
+    { code: true, text: "x`y" },
+  ]);
+  expect(labelParts("plain")).toEqual([{ code: false, text: "plain" }]);
 });
