@@ -98,6 +98,24 @@ export function ProjectSection({ project }: { project: Project }) {
         />
       </div>
       <div className={styles.field}>
+        <label className={styles.inline}>
+          <input
+            type="checkbox"
+            // Servers that predate the setting omit it, and the default is on.
+            checked={project.refine_auto_apply ?? true}
+            onChange={(changed) =>
+              void autosave
+                .mutateAsync({ refine_auto_apply: changed.target.checked })
+                .catch(() => {})
+            }
+          />
+          Apply refine proposals automatically
+        </label>
+        <small className={styles.hint}>
+          Proposals with an objection, or over edits made during the run, still wait for Apply.
+        </small>
+      </div>
+      <div className={styles.field}>
         <label htmlFor="project-prefix">Prefix</label>
         <div className={styles.inline}>
           <input

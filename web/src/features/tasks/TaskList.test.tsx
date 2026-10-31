@@ -100,8 +100,8 @@ test("rendersRowsWithIdTitleChipsAndParent", () => {
 test("pendingRefineRowsShowMarker", () => {
   renderList();
 
-  expect(within(row("MOD-1")).getByLabelText("Refine proposal waiting")).toBeInTheDocument();
-  expect(within(row("MOD-2")).queryByLabelText("Refine proposal waiting")).toBeNull();
+  expect(within(row("MOD-1")).getByLabelText("Refine waiting for review")).toBeInTheDocument();
+  expect(within(row("MOD-2")).queryByLabelText("Refine waiting for review")).toBeNull();
 });
 
 test("refiningRowsShowRunningOrWaitingMarker", () => {
@@ -121,7 +121,7 @@ test("refiningRowsShowRunningOrWaitingMarker", () => {
 test("pendingMarkerWinsOverRunningMarker", () => {
   renderList({ refining: new Map([["MOD-1", false]]) });
 
-  expect(within(row("MOD-1")).getByLabelText("Refine proposal waiting")).toBeInTheDocument();
+  expect(within(row("MOD-1")).getByLabelText("Refine waiting for review")).toBeInTheDocument();
   expect(within(row("MOD-1")).queryByLabelText("Refine running")).toBeNull();
 });
 

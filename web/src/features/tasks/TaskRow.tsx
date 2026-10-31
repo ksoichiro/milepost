@@ -193,8 +193,8 @@ export function TaskRow({
       {task.refine_pending ? (
         <span
           className={styles.refinePending}
-          title="Refine proposal waiting"
-          aria-label="Refine proposal waiting"
+          title="Refine waiting for review"
+          aria-label="Refine waiting for review"
           role="img"
         >
           <Sparkles size={14} aria-hidden="true" />

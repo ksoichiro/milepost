@@ -75,7 +75,12 @@ export function useRefineCompletionAlerts(): void {
       const newest = [...(detail.refinements ?? [])].sort((a, b) =>
         b.started_at.localeCompare(a.started_at),
       )[0];
-      const outcome = newest?.state === "succeeded" ? "refined" : "refine failed";
+      const outcome =
+        newest?.state === "succeeded"
+          ? newest.auto_applied
+            ? "refined and applied"
+            : "refined"
+          : "refine failed";
       const text = `${run.display_id} ${outcome}`;
       const open = () =>
         void navigate({

@@ -158,3 +158,21 @@ test("repoPathShowsNothingWhenPaseoIsAvailable", async () => {
     expect(screen.queryByText(/requires a server token/)).not.toBeInTheDocument(),
   );
 });
+
+test("refineAutoApplyCheckboxReflectsAndSavesTheProject", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD/settings");
+
+  const box = await screen.findByLabelText("Apply refine proposals automatically");
+  expect(box).toBeChecked();
+  expect(screen.getByText(/still wait for Apply/)).toBeInTheDocument();
+  await user.click(box);
+
+  await waitFor(() =>
+    expect(writes).toContainEqual({
+      method: "PATCH",
+      id: "MOD",
+      body: { refine_auto_apply: false },
+    }),
+  );
+});

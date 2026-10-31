@@ -128,3 +128,27 @@ test("pullRequestActivityRows", () => {
   expect(items[0]).toHaveTextContent("claude-code linked PR #33");
   expect(items[1]).toHaveTextContent("claude-code unlinked PR #33");
 });
+
+test("refineReviewedRow", () => {
+  render(
+    <Activity
+      comments={[]}
+      activity={[
+        {
+          id: "r",
+          task_id: "01TASKMOD1",
+          actor: "owner",
+          at: "2026-10-24T12:00:00Z",
+          field: "refine",
+          old_value: null,
+          new_value: "reviewed",
+        },
+      ]}
+      refinements={[]}
+      task={detail}
+    />,
+  );
+
+  const items = within(screen.getByRole("list", { name: "Activity" })).getAllByRole("listitem");
+  expect(items[0]).toHaveTextContent("owner reviewed a refine proposal");
+});
