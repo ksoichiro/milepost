@@ -20,7 +20,7 @@
 - Working = state `starting` or `running`, counted over all sessions, manual ones too.
 - Backstop: 3 failed auto starts in a row in one period stop starts until it ends; a successful start resets the count.
 - Wake every minute and on settings change; nothing else.
-- Migration numbering: SQL files are at 00009 and a Go migration uses version 10, so the new file is `00011_agent_trigger.sql`.
+- Migration numbering: SQL files are at 00009 and a Go migration uses version 10, so the new file was `00011_agent_trigger.sql`. It became `00012_agent_trigger.sql` when main took 00011 for the rate limit columns.
 - Comments explain why. Files end with a newline. Commits in English, Conventional Commits.
 - Before claiming a task done: `make ci` passes (run outside the sandbox).
 
@@ -37,7 +37,7 @@
 ### Task 1: Session trigger and the auto-start records
 
 **Files:**
-- Create: `internal/store/migrations/00011_agent_trigger.sql`
+- Create: `internal/store/migrations/00012_agent_trigger.sql` (00011 at first, renumbered on merge)
 - Modify: `internal/model/agent.go` (AgentSession, NewAgentSession, trigger constants)
 - Modify: `internal/store/agent.go` (`scanAgentSession`, `CreateAgentSession`)
 - Modify: `internal/agent/manager.go` (`StartInput`, `Start` comment)
