@@ -28,6 +28,12 @@ type agentStatus struct {
 
 type agentStatusOutput struct{ Body *agentStatus }
 
+type agentAttentionOutput struct {
+	Body struct {
+		Items []model.AgentAttention `json:"items"`
+	}
+}
+
 type agentStartRequest struct {
 	Prompt         string `json:"prompt" doc:"First message to the agent; must not be blank"`
 	Model          string `json:"model,omitempty" doc:"Claude model; empty means the Claude Code default"`
@@ -145,6 +151,20 @@ func (s *server) registerAgent(api huma.API) {
 			reason := s.agentUnavailable()
 			_, gateErr := s.agentGate()
 			return &agentStatusOutput{Body: &agentStatus{Available: reason == "", Reason: reason, FinishAvailable: gateErr == nil}}, nil
+		})
+
+	// Read-only and without the token check, like a task's agent_state: it
+	// tells the web client when to notify, not how to drive a session.
+	huma.Register(api, huma.Operation{OperationID: "list-agent-attention", Method: http.MethodGet,
+		Path: "/api/v1/agent-sessions/attention", Summary: "List each task's newest session that is not finished", Tags: tags},
+		func(ctx context.Context, _ *struct{}) (*agentAttentionOutput, error) {
+			items, err := s.st.AgentAttention(ctx)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			out := &agentAttentionOutput{}
+			out.Body.Items = items
+			return out, nil
 		})
 
 	huma.Register(api, huma.Operation{OperationID: "start-agent-session", Method: http.MethodPost,

@@ -22,6 +22,12 @@ import (
 // After it comes agent_state: the badge of the newest session that is not
 // finished (design 4.6), or NULL.
 const (
+	// agentBadge maps the state of session a to its list badge (design 4.6).
+	agentBadge = `CASE a.state
+				WHEN 'starting' THEN 'working' WHEN 'running' THEN 'working'
+				WHEN 'requires_action' THEN 'needs_you'
+				WHEN 'idle' THEN 'your_turn' WHEN 'stopped' THEN 'your_turn'
+				WHEN 'failed' THEN 'failed' END`
 	taskCols = `t.id, t.project_id, p.prefix, t.number, t.title, t.body,
 		t.type_id, ty.name, t.status_id, st.name, st.category, t.priority, t.rank,
 		t.parent_id, pp.prefix, pt.number, t.milestone_id, m.name,
@@ -29,11 +35,7 @@ const (
 		COALESCE((SELECT r.applied_at IS NULL AND r.dismissed_at IS NULL FROM refinements r
 			WHERE r.task_id = t.id AND r.state = 'succeeded'
 			ORDER BY r.started_at DESC, r.id DESC LIMIT 1), 0),
-		(SELECT CASE a.state
-				WHEN 'starting' THEN 'working' WHEN 'running' THEN 'working'
-				WHEN 'requires_action' THEN 'needs_you'
-				WHEN 'idle' THEN 'your_turn' WHEN 'stopped' THEN 'your_turn'
-				WHEN 'failed' THEN 'failed' END
+		(SELECT ` + agentBadge + `
 			FROM agent_sessions a WHERE a.task_id = t.id AND a.state <> 'finished'
 			ORDER BY a.created_at DESC, a.id DESC LIMIT 1)`
 	taskFrom = ` FROM tasks t

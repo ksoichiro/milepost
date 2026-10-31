@@ -192,6 +192,44 @@ func (s *Store) LiveAgentSessions(ctx context.Context) ([]model.AgentSession, er
 	return out, err
 }
 
+// AgentAttention returns the newest session that is not finished of every
+// task, the one the list badge describes, ordered by task. Question is true
+// when such a session waits for the owner and its newest permission request
+// is an AskUserQuestion.
+func (s *Store) AgentAttention(ctx context.Context) ([]model.AgentAttention, error) {
+	out := []model.AgentAttention{}
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.Query(`SELECT a.id, p.prefix, t.number, t.title, ` + agentBadge + `,
+				a.state = 'requires_action' AND COALESCE((SELECT
+					json_extract(e.payload, '$.request.tool_name') = 'AskUserQuestion'
+					FROM agent_events e WHERE e.session_id = a.id AND e.source = 'claude'
+					  AND e.type = 'control_request/can_use_tool'
+					ORDER BY e.seq DESC LIMIT 1), 0)
+			FROM agent_sessions a
+			JOIN tasks t ON t.id = a.task_id
+			JOIN projects p ON p.id = t.project_id
+			WHERE a.id = (SELECT b.id FROM agent_sessions b
+				WHERE b.task_id = a.task_id AND b.state <> 'finished'
+				ORDER BY b.created_at DESC, b.id DESC LIMIT 1)
+			ORDER BY p.prefix, t.number`)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var a model.AgentAttention
+			var number int64
+			if err := rows.Scan(&a.SessionID, &a.ProjectPrefix, &number, &a.Title, &a.Badge, &a.Question); err != nil {
+				return err
+			}
+			a.DisplayID = model.DisplayID{Prefix: a.ProjectPrefix, Number: number}.String()
+			out = append(out, a)
+		}
+		return rows.Err()
+	})
+	return out, err
+}
+
 // UpdateAgentSession changes the fields that are set in u.
 func (s *Store) UpdateAgentSession(ctx context.Context, sessionID string, u model.AgentSessionUpdate) error {
 	var sets []string
