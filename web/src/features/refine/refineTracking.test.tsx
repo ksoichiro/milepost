@@ -75,11 +75,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function finishRun(displayID: string, tracked: boolean, newest: Schemas["Refinement"]) {
+async function finishRun(
+  displayID: string,
+  tracked: boolean,
+  newest: Schemas["Refinement"],
+  route = "/p/MOD",
+) {
   let current = [runningEntry(displayID)];
   serve(() => current, newest);
   if (tracked) trackStarted(displayID);
-  const rendered = renderWithProviders(<Harness />, { route: "/p/MOD" });
+  const rendered = renderWithProviders(<Harness />, { route });
   const { queryClient } = rendered;
   await waitFor(() =>
     expect(
@@ -118,6 +123,55 @@ test("completionToastStaysUntilDismissed", async () => {
   } finally {
     vi.useRealTimers();
   }
+});
+
+test("completionToastAndNotificationExpireWhenTaskIsOpen", async () => {
+  stubNotifications("granted");
+  setPreferences({ refineNotifications: true });
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    await finishRun("MOD-10", true, refinement({ state: "succeeded" }), "/p/MOD/tasks/MOD-10");
+    expect(await screen.findByText("MOD-10 refined")).toBeInTheDocument();
+    await waitFor(() => expect(FakeNotification.shown).toHaveLength(1));
+
+    act(() => {
+      vi.advanceTimersByTime(10000);
+    });
+    expect(screen.queryByText("MOD-10 refined")).toBeNull();
+    expect(FakeNotification.shown[0]?.closed).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("completionToastStaysWhenAnotherTaskIsOpen", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    await finishRun("MOD-11", true, refinement({ state: "succeeded" }), "/p/MOD/tasks/MOD-12");
+    expect(await screen.findByText("MOD-11 refined")).toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(60000);
+    });
+    expect(screen.getByText("MOD-11 refined")).toBeInTheDocument();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("openingTheTaskLaterDismissesCompletionAlerts", async () => {
+  stubNotifications("granted");
+  setPreferences({ refineNotifications: true });
+  const { router } = await finishRun("MOD-13", true, refinement({ state: "succeeded" }));
+  expect(await screen.findByText("MOD-13 refined")).toBeInTheDocument();
+  await waitFor(() => expect(FakeNotification.shown).toHaveLength(1));
+
+  await act(() =>
+    router?.navigate({ to: "/p/$prefix/tasks/$id", params: { prefix: "MOD", id: "MOD-13" } }),
+  );
+
+  await waitFor(() => expect(screen.queryByText("MOD-13 refined")).toBeNull());
+  expect(FakeNotification.shown[0]?.closed).toBe(true);
 });
 
 test("noToastForUntrackedRun", async () => {

@@ -127,7 +127,11 @@ If the owner is still in the same tab when a run started from that tab
 finishes, a toast says "<ID> refined" or "<ID> refine failed" with a
 link to the task. The toast stays until the owner opens the task or
 dismisses it, since a run usually ends while they are busy with
-something else. This is a convenience. The comment is the record.
+something else. If that task's detail is already open when the run
+finishes, the toast and the notification below go away on their own
+after 10 seconds instead. Opening the task later also dismisses any
+that are still showing. This is a convenience. The comment is the
+record.
 
 When the owner turns on "Notify when a refine finishes" in Preferences,
 every run that finishes while a tab is open, wherever it was started,
