@@ -146,6 +146,7 @@ describe("taskRefetchInterval", () => {
           is_draft: false,
           checks: "pending",
           mergeable: "UNKNOWN",
+          checked_at: null,
           watching: true,
         },
       ],

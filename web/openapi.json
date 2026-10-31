@@ -1305,6 +1305,13 @@
       "PRBadge": {
         "additionalProperties": false,
         "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "checks": {
             "type": [
               "string",
@@ -1344,6 +1351,7 @@
           "is_draft",
           "checks",
           "mergeable",
+          "checked_at",
           "watching"
         ],
         "type": "object"

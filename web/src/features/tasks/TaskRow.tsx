@@ -7,6 +7,7 @@ import { checkMark, prWords } from "../pull-requests/prStatus";
 import { PRStatusIcon } from "../pull-requests/PRStatusIcon";
 import prStyles from "../pull-requests/PRStatus.module.css";
 import { useOnline } from "../../lib/online";
+import { relativeTime } from "../../lib/relativeTime";
 import { useViewport } from "../../lib/useViewport";
 import { FieldPopover, type PopoverField, type PopoverLookups } from "./FieldPopover";
 import { isFinished } from "./grouping";
@@ -204,6 +205,9 @@ export function TaskRow({
       {(task.pr_badges ?? []).map((pr) => {
         const mark = checkMark(pr);
         const words = prWords(pr, { glyphs: false });
+        // The row has no room for the time, so the title carries it: a status
+        // past its watch must still say how old it is.
+        const checked = pr.checked_at ? ` · checked ${relativeTime(pr.checked_at)}` : "";
         return (
           <a
             key={pr.url}
@@ -211,7 +215,7 @@ export function TaskRow({
             href={pr.url}
             target="_blank"
             rel="noreferrer"
-            title={words === "" ? `#${pr.number}` : `#${pr.number} ${words}`}
+            title={words === "" ? `#${pr.number}` : `#${pr.number} ${words}${checked}`}
             // Opening the pull request must not also select or open the task.
             onClick={(event) => event.stopPropagation()}
             onDoubleClick={(event) => event.stopPropagation()}

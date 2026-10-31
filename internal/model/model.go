@@ -188,13 +188,14 @@ type Task struct {
 
 // PRBadge is the part of a pull request's status a list row shows.
 type PRBadge struct {
-	Number    int64   `json:"number"`
-	URL       string  `json:"url"`
-	State     *string `json:"state"`
-	IsDraft   bool    `json:"is_draft"`
-	Checks    *string `json:"checks"`
-	Mergeable *string `json:"mergeable"`
-	Watching  bool    `json:"watching"`
+	Number    int64      `json:"number"`
+	URL       string     `json:"url"`
+	State     *string    `json:"state"`
+	IsDraft   bool       `json:"is_draft"`
+	Checks    *string    `json:"checks"`
+	Mergeable *string    `json:"mergeable"`
+	CheckedAt *time.Time `json:"checked_at"`
+	Watching  bool       `json:"watching"`
 }
 
 // Comment is a note attached to a task.

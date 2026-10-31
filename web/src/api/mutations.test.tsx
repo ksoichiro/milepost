@@ -94,6 +94,7 @@ test("updateTaskKeepsCachedPrBadgesUntilTheRefetch", async () => {
     is_draft: false,
     checks: "passing",
     mergeable: "MERGEABLE",
+    checked_at: null,
     watching: false,
   };
   view.queryClient.setQueriesData<Task[]>({ queryKey: queryKeys.tasksPrefix("MOD") }, (list) =>

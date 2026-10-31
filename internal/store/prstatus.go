@@ -125,7 +125,7 @@ func loadPRBadges(tx *sql.Tx, taskIDs []string) (map[string][]model.PRBadge, err
 		args[i] = id
 	}
 	now := time.Now()
-	rows, err := tx.Query(`SELECT task_id, number, url, state, is_draft, checks, mergeable, watch_until
+	rows, err := tx.Query(`SELECT task_id, number, url, state, is_draft, checks, mergeable, checked_at, watch_until
 		FROM pull_requests WHERE task_id IN (`+strings.TrimSuffix(strings.Repeat("?,", len(taskIDs)), ",")+`)
 		ORDER BY created_at, id`, args...)
 	if err != nil {
@@ -136,11 +136,18 @@ func loadPRBadges(tx *sql.Tx, taskIDs []string) (map[string][]model.PRBadge, err
 		var taskID string
 		var b model.PRBadge
 		var draft sql.NullInt64
-		var watchUntil sql.NullString
-		if err := rows.Scan(&taskID, &b.Number, &b.URL, &b.State, &draft, &b.Checks, &b.Mergeable, &watchUntil); err != nil {
+		var checkedAt, watchUntil sql.NullString
+		if err := rows.Scan(&taskID, &b.Number, &b.URL, &b.State, &draft, &b.Checks, &b.Mergeable, &checkedAt, &watchUntil); err != nil {
 			return nil, err
 		}
 		b.IsDraft = draft.Int64 != 0
+		if checkedAt.Valid {
+			t, err := parseTime(checkedAt.String)
+			if err != nil {
+				return nil, err
+			}
+			b.CheckedAt = &t
+		}
 		if watchUntil.Valid {
 			t, err := parseTime(watchUntil.String)
 			if err != nil {

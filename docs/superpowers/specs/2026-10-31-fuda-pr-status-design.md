@@ -152,7 +152,7 @@ and a computed `watching` (true while `watch_until` is in the future).
 
 `Task` (the list row) gains a compact list of the task's PRs, oldest
 first, each with `number`, `url`, `state`, `is_draft`, `checks`,
-`mergeable` and `watching`. It is loaded for the listed tasks only (one
+`mergeable`, `checked_at` and `watching`. It is loaded for the listed tasks only (one
 query per page, not one per task) and must not use the JSON name
 `pull_requests`, which `TaskDetail` already uses for the full records.
 
@@ -168,7 +168,8 @@ mergeability.
 **Task list row.** After the agent badge, before the parent and priority:
 for each PR, the state icon, `#<number>`, and the CI mark. A PR never
 checked shows the number alone. Hovering shows a title such as
-"#43 Open · Checks failing · Mergeable". Clicking the number opens the PR
+"#43 Open · Checks failing · Mergeable · checked 2h ago", so a status
+past its watch still says how old it is (anti-goal 2). Clicking the number opens the PR
 on GitHub in a new tab and does not select or open the row. Conflicts are
 not shown in the row. On a phone the PRs go on the row's second line.
 

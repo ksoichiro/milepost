@@ -37,6 +37,7 @@ test("rendersPullRequestBadgesWithMarksAndLinks", async () => {
       is_draft: false,
       checks: "failing",
       mergeable: "MERGEABLE",
+      checked_at: new Date().toISOString(),
       watching: true,
     },
     {
@@ -46,6 +47,7 @@ test("rendersPullRequestBadgesWithMarksAndLinks", async () => {
       is_draft: false,
       checks: "passing",
       mergeable: null,
+      checked_at: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
       watching: false,
     },
     {
@@ -55,6 +57,7 @@ test("rendersPullRequestBadgesWithMarksAndLinks", async () => {
       is_draft: false,
       checks: null,
       mergeable: null,
+      checked_at: null,
       watching: false,
     },
   ]);
@@ -62,12 +65,12 @@ test("rendersPullRequestBadgesWithMarksAndLinks", async () => {
   const open = screen.getByRole("link", { name: /#43/ });
   expect(open).toHaveAttribute("href", "https://github.com/o/r/pull/43");
   expect(open).toHaveAttribute("target", "_blank");
-  expect(open).toHaveAttribute("title", "#43 Open · Checks failing · Mergeable");
+  expect(open).toHaveAttribute("title", "#43 Open · Checks failing · Mergeable · checked just now");
   expect(open).toHaveTextContent("#43✗");
 
   const merged = screen.getByRole("link", { name: /#41/ });
   expect(merged).toHaveTextContent(/^#41$/);
-  expect(merged).toHaveAttribute("title", "#41 Merged");
+  expect(merged).toHaveAttribute("title", "#41 Merged · checked 2h ago");
 
   const unchecked = screen.getByRole("link", { name: /#12/ });
   expect(unchecked).toHaveTextContent(/^#12$/);

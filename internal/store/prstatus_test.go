@@ -190,10 +190,10 @@ func TestListTasksPRBadges(t *testing.T) {
 		t.Fatalf("MOD-1 badges = %+v", b)
 	}
 	if b[0].URL != prURL || b[0].State == nil || *b[0].State != "OPEN" || b[0].Checks == nil || *b[0].Checks != "failing" ||
-		b[0].Mergeable == nil || *b[0].Mergeable != "MERGEABLE" || !b[0].Watching {
+		b[0].Mergeable == nil || *b[0].Mergeable != "MERGEABLE" || !b[0].Watching || b[0].CheckedAt == nil {
 		t.Errorf("first badge = %+v", b[0])
 	}
-	if b[1].State != nil || b[1].Checks != nil || !b[1].Watching {
+	if b[1].State != nil || b[1].Checks != nil || !b[1].Watching || b[1].CheckedAt != nil {
 		t.Errorf("unchecked badge = %+v", b[1])
 	}
 	for _, d := range []string{"MOD-2", "MOD-3"} {

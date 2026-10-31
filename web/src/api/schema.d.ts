@@ -1369,6 +1369,8 @@ export interface components {
             position?: string;
         };
         PRBadge: {
+            /** Format: date-time */
+            checked_at: string | null;
             checks: string | null;
             is_draft: boolean;
             mergeable: string | null;
