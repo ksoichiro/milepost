@@ -1,0 +1,32 @@
+.icon {
+  flex: none;
+  color: var(--fg-muted);
+}
+
+.icon[data-state="open"] {
+  color: var(--ok);
+}
+
+.icon[data-state="draft"] {
+  color: var(--fg-muted);
+}
+
+.icon[data-state="merged"] {
+  color: var(--merged, #8250df);
+}
+
+.icon[data-state="closed"] {
+  color: var(--danger);
+}
+
+.mark[data-mark="✓"] {
+  color: var(--ok);
+}
+
+.mark[data-mark="✗"] {
+  color: var(--danger);
+}
+
+.mark[data-mark="●"] {
+  color: var(--warn);
+}

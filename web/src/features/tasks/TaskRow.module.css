@@ -130,6 +130,21 @@
   flex: none;
 }
 
+.prBadge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  color: var(--fg-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  text-decoration: none;
+}
+
+.prBadge:hover {
+  color: var(--fg);
+}
+
 .titleInput {
   flex: 1;
   min-width: 0;
@@ -237,6 +252,7 @@ button.chip:focus-visible {
 .row[data-layout="stacked"] .id,
 .row[data-layout="stacked"] .richness,
 .row[data-layout="stacked"] .parent,
+.row[data-layout="stacked"] .prBadge,
 .row[data-layout="stacked"] button.chip,
 .row[data-layout="stacked"] .milestoneEmpty {
   order: 4;

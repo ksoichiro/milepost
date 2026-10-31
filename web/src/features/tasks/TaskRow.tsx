@@ -3,6 +3,9 @@ import type { KeyboardEvent, ReactNode } from "react";
 import type { StatusCategory, Task } from "../../api/types";
 import type { Side } from "../../components/dnd/side";
 import { AgentBadge } from "../agent/AgentBadge";
+import { checkMark, prWords } from "../pull-requests/prStatus";
+import { PRStatusIcon } from "../pull-requests/PRStatusIcon";
+import prStyles from "../pull-requests/PRStatus.module.css";
 import { useOnline } from "../../lib/online";
 import { useViewport } from "../../lib/useViewport";
 import { FieldPopover, type PopoverField, type PopoverLookups } from "./FieldPopover";
@@ -198,6 +201,30 @@ export function TaskRow({
           <AgentBadge state={task.agent_state} />
         </span>
       )}
+      {(task.pr_badges ?? []).map((pr) => {
+        const mark = checkMark(pr);
+        const words = prWords(pr, { glyphs: false });
+        return (
+          <a
+            key={pr.number}
+            className={styles.prBadge}
+            href={pr.url}
+            target="_blank"
+            rel="noreferrer"
+            title={words === "" ? `#${pr.number}` : `#${pr.number} ${words}`}
+            // Opening the pull request must not also select or open the task.
+            onClick={(event) => event.stopPropagation()}
+            onDoubleClick={(event) => event.stopPropagation()}
+          >
+            <PRStatusIcon pr={pr} size={13} />#{pr.number}
+            {mark !== null && (
+              <span className={prStyles.mark} data-mark={mark}>
+                {mark}
+              </span>
+            )}
+          </a>
+        );
+      })}
       {task.parent_display_id !== null && (
         <span className={styles.parent} title={`Parent ${task.parent_display_id}`}>
           {task.parent_display_id}

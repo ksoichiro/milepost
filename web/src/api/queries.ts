@@ -104,7 +104,11 @@ export function useLookups(prefix: string): Lookups {
 }
 
 export function taskRefetchInterval(tasks: Schemas["Task"][] | undefined): number {
-  return tasks?.some((task) => task.agent_state != null)
+  // A watched pull request changes status on the server without any request
+  // from here, so it speeds the poll up like a running agent does.
+  return tasks?.some(
+    (task) => task.agent_state != null || (task.pr_badges ?? []).some((pr) => pr.watching),
+  )
     ? taskListAgentRefreshMs
     : taskListRefreshMs;
 }
