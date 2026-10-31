@@ -404,7 +404,8 @@ badge is separate from the status (Priority and rank are separate too).
    or a host exit, the session becomes `failed` with the log tail, the
    worktree is removed, and the request returns 502 with the reason.
 4. In one transaction: add the comment and move the task to the first
-   `in_progress` status when its category is `backlog` or `todo`.
+   `in_progress` status when its category is `backlog`, `todo` or
+   `waiting` (the web UI confirms before starting a waiting task).
    Comment: ``Started agent session `<id>` (<model> / <effort> / <mode>), worktree `<path>`, branch `<branch>`.``
    Unset values are written as `default`.
 5. Return the session.

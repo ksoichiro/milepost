@@ -9,8 +9,8 @@ import (
 
 const agentStartComment = "Started in Paseo: agent `abc123` (default / default / default), new worktree of `/tmp/repo`."
 
-func TestRecordAgentStartMovesBacklogAndTodo(t *testing.T) {
-	for _, from := range []string{"Backlog", "Todo"} {
+func TestRecordAgentStartMovesBacklogTodoAndWaiting(t *testing.T) {
+	for _, from := range []string{"Backlog", "Todo", "Waiting"} {
 		t.Run(from, func(t *testing.T) {
 			s := newTestStore(t)
 			mustProject(t, s, "MOD")

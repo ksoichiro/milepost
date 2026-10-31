@@ -16,15 +16,18 @@ exposes for the fuda MCP server.
 ## Status semantics
 
 Status names vary per project. Decide by the status `category`
-(`backlog`, `todo`, `in_progress`, `done`, `canceled`), never by the name.
-Call `list_statuses` to see which statuses map to which category.
+(`backlog`, `todo`, `in_progress`, `waiting`, `done`, `canceled`), never by
+the name. Call `list_statuses` to see which statuses map to which category.
+`waiting` means the task is open but blocked on someone outside, such as an
+answer to a question or feedback from a user.
 
 ## Starting work on a task
 
 1. Call `get_task` with the ID. Read the body, comments, parent, and
    linked tasks before acting.
 2. Move it to a status whose category is `in_progress` with
-   `update_task`, unless it already is in one.
+   `update_task`, unless it already is in one. If it is in a `waiting`
+   status, ask the user first whether the wait is over.
 3. If the task is unclear, ask the user before starting.
 
 ## During the work
@@ -39,6 +42,9 @@ Call `list_statuses` to see which statuses map to which category.
   current repository.
 - Use `update_task` for title, body, priority, or status changes the
   user asked for.
+- When the work cannot go on until someone outside answers, and the user
+  agrees to wait, move the task to a `waiting` status and comment what it
+  waits for.
 
 ## Finishing
 

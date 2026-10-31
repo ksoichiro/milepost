@@ -18,7 +18,7 @@ const (
 	idNote    = "Task IDs look like MOD-42 (project prefix, dash, number). "
 	nameNote  = "`status`, `type` and `milestone` are names resolved within the task's project. "
 	queryNote = "In `query`, `status:` matches a status name while `category:` matches the fixed category " +
-		"(backlog, todo, in_progress, done, canceled). `open:true` hides done and canceled, `open:false` shows only " +
+		"(backlog, todo, in_progress, waiting, done, canceled). `open:true` hides done and canceled, `open:false` shows only " +
 		"those, and `open:all` shows both. `open:true` is the default, and any `status:`, `category:` or `open:` " +
 		"term disables it. "
 	finishNote = "When finishing work, record commit SHAs and branches as a comment on the task, and pull requests with link_pull_request. " +
@@ -329,7 +329,8 @@ func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext)
 		})
 
 	add(s, c, "list_statuses", "List a project's workflow statuses with their fixed categories "+
-		"(backlog, todo, in_progress, done, canceled). Task `status` fields take the status name.",
+		"(backlog, todo, in_progress, waiting, done, canceled). `waiting` is open work blocked on someone outside, "+
+		"such as an answer to a question. Task `status` fields take the status name.",
 		func(ctx context.Context, c *client.Client, in projectArg) (result, error) {
 			ss, err := c.ListStatuses(ctx, in.Project)
 			if err != nil {

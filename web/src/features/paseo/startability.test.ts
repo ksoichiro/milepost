@@ -1,6 +1,6 @@
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import type { PaseoStatus, Project } from "../../api/types";
-import { startBlockReason } from "./startability";
+import { WAITING_START_CONFIRM, confirmStart, startBlockReason } from "./startability";
 
 const available: PaseoStatus = { available: true, reason: "" };
 const withRepo = { repo_path: "/src/mod" } as Project;
@@ -43,4 +43,18 @@ test("finishedTasksAreReportedLast", () => {
 
 test("loadingStatusDoesNotBlock", () => {
   expect(startBlockReason(undefined, withRepo, todo, true)).toBeNull();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+test("confirmStartAsksOnlyForWaitingTasks", () => {
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  expect(confirmStart(todo)).toBe(true);
+  expect(confirm).not.toHaveBeenCalled();
+  expect(confirmStart({ status_category: "waiting" })).toBe(false);
+  expect(confirm).toHaveBeenCalledWith(WAITING_START_CONFIRM);
+  confirm.mockReturnValue(true);
+  expect(confirmStart({ status_category: "waiting" })).toBe(true);
 });

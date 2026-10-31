@@ -49,6 +49,7 @@ func TestCategoryIsFinished(t *testing.T) {
 		CategoryBacklog:    false,
 		CategoryTodo:       false,
 		CategoryInProgress: false,
+		CategoryWaiting:    false,
 		CategoryDone:       true,
 		CategoryCanceled:   true,
 	}
@@ -62,6 +63,9 @@ func TestCategoryIsFinished(t *testing.T) {
 func TestParseCategoryAndPriority(t *testing.T) {
 	if c, err := ParseCategory("in_progress"); err != nil || c != CategoryInProgress {
 		t.Errorf("ParseCategory = %v, %v", c, err)
+	}
+	if c, err := ParseCategory("waiting"); err != nil || c != CategoryWaiting {
+		t.Errorf("ParseCategory(waiting) = %v, %v", c, err)
 	}
 	if _, err := ParseCategory("nope"); err == nil {
 		t.Error("ParseCategory(nope) should fail")

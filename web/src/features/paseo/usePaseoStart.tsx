@@ -4,7 +4,7 @@ import type { StatusCategory } from "../../api/types";
 import { toast } from "../../components/Toast";
 import { useOnline } from "../../lib/online";
 import { StartPaseoDialog } from "./StartPaseoDialog";
-import { startBlockReason } from "./startability";
+import { confirmStart, startBlockReason } from "./startability";
 
 type StartableTask = {
   display_id: string;
@@ -32,6 +32,7 @@ export function usePaseoStart(prefix: string, task: StartableTask | undefined) {
       toast.info(reason);
       return;
     }
+    if (!confirmStart(task)) return;
     setTarget({ display_id: task.display_id, title: task.title, body: task.body });
   }
 

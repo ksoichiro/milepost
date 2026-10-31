@@ -200,9 +200,10 @@ other three are optional. The steps are:
    title starting with `-` is not read as a flag. The server's HTTP
    write timeout must stay above this 60 seconds.
 3. Only after `paseo run` succeeded, in one store transaction: add the
-   comment and, if the task's status category is `backlog` or `todo`,
-   move the task to the project's first `in_progress` status by
-   position. If the project has no `in_progress` status, only the comment
+   comment and, if the task's status category is `backlog`, `todo` or
+   `waiting` (the dialog opens only after the owner confirms starting a
+   waiting task), move the task to the project's first `in_progress`
+   status by position. If the project has no `in_progress` status, only the comment
    is written. Both carry the request's actor.
 4. Return `{"agent_id": "...", "task": <task detail>}`.
 

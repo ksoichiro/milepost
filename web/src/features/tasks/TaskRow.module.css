@@ -92,6 +92,29 @@
   background: var(--warn);
 }
 
+/* Waiting on someone outside: the in-progress amber as a ring with pause bars,
+   the counterpart of the todo play triangle, so it reads as work on hold
+   without relying on color alone. */
+.dot[data-category="waiting"] {
+  border-color: var(--warn);
+}
+
+.dot[data-category="waiting"]::after {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  background: linear-gradient(
+    to right,
+    var(--warn) 0 1.5px,
+    transparent 1.5px 2.5px,
+    var(--warn) 2.5px
+  );
+  content: "";
+  transform: translate(-50%, -50%);
+}
+
 .dot[data-category="done"] {
   border-color: var(--ok);
   background: var(--ok);

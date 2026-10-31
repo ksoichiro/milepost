@@ -32,6 +32,7 @@ var (
 		{"Backlog", model.CategoryBacklog},
 		{"Todo", model.CategoryTodo},
 		{"In Progress", model.CategoryInProgress},
+		{"Waiting", model.CategoryWaiting},
 		{"Done", model.CategoryDone},
 		{"Canceled", model.CategoryCanceled},
 	}

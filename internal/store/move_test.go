@@ -214,11 +214,11 @@ func TestMoveStatusBeforeAndAfter(t *testing.T) {
 	if _, err := s.MoveStatus(t.Context(), "tester", done, model.MoveInput{Before: ptr(todo)}); err != nil {
 		t.Fatal(err)
 	}
-	assertOrder(t, statusNames(t, s, "MS"), "Backlog", "Done", "Todo", "In Progress", "Canceled")
+	assertOrder(t, statusNames(t, s, "MS"), "Backlog", "Done", "Todo", "In Progress", "Waiting", "Canceled")
 	if _, err := s.MoveStatus(t.Context(), "tester", done, model.MoveInput{After: ptr(todo)}); err != nil {
 		t.Fatal(err)
 	}
-	assertOrder(t, statusNames(t, s, "MS"), "Backlog", "Todo", "Done", "In Progress", "Canceled")
+	assertOrder(t, statusNames(t, s, "MS"), "Backlog", "Todo", "Done", "In Progress", "Waiting", "Canceled")
 }
 
 func TestMoveStatusTopBottom(t *testing.T) {
@@ -229,11 +229,11 @@ func TestMoveStatusTopBottom(t *testing.T) {
 	if _, err := s.MoveStatus(t.Context(), "tester", canceled, model.MoveInput{Position: ptr("top")}); err != nil {
 		t.Fatal(err)
 	}
-	assertOrder(t, statusNames(t, s, "MS"), "Canceled", "Backlog", "Todo", "In Progress", "Done")
+	assertOrder(t, statusNames(t, s, "MS"), "Canceled", "Backlog", "Todo", "In Progress", "Waiting", "Done")
 	if _, err := s.MoveStatus(t.Context(), "tester", backlog, model.MoveInput{Position: ptr("bottom")}); err != nil {
 		t.Fatal(err)
 	}
-	assertOrder(t, statusNames(t, s, "MS"), "Canceled", "Todo", "In Progress", "Done", "Backlog")
+	assertOrder(t, statusNames(t, s, "MS"), "Canceled", "Todo", "In Progress", "Waiting", "Done", "Backlog")
 }
 
 func TestMoveStatusRejectsSelfAnchor(t *testing.T) {

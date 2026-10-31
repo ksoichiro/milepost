@@ -5,6 +5,7 @@ import { queryKeys, taskQueryOptions, useAgentStatus, useProjects } from "../../
 import type { AgentSession, AgentStatus, Project, StatusCategory } from "../../api/types";
 import { toast } from "../../components/Toast";
 import { useOnline } from "../../lib/online";
+import { confirmStart } from "../paseo/startability";
 import { StartAgentDialog } from "./StartAgentDialog";
 
 type StartableTask = {
@@ -72,6 +73,7 @@ export function useAgentStart(prefix: string, task: StartableTask | undefined) {
       toast.info(reason);
       return;
     }
+    if (!confirmStart(task)) return;
     setTarget({ display_id: task.display_id, title: task.title, body: task.body });
   }
 
