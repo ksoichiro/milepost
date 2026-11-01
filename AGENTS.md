@@ -132,6 +132,11 @@ to the list badge, `[agent] auto_resume`, Usage limit and Resumed push
 notifications) is built from
 `docs/superpowers/specs/2026-11-01-fuda-agent-auto-resume-design.md` and
 `docs/superpowers/plans/2026-11-01-fuda-agent-auto-resume.md`.
+Forcing agent auto start on or off for 1 to 24 hours whatever the windows say
+(`PUT`/`DELETE /api/v1/agent-auto-start/override`, Preferences and the command
+palette) is built from
+`docs/superpowers/specs/2026-11-01-fuda-agent-auto-start-override-design.md` and
+`docs/superpowers/plans/2026-11-01-fuda-agent-auto-start-override.md`.
 
 ## Stack
 
