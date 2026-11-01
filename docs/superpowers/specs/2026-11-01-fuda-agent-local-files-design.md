@@ -113,7 +113,7 @@ The manager reads the pattern list from the project it already loads for
 After the session row exists, the manager records each warning as a
 `host/warning` event with `{"message": "..."}` through `AppendHostEvent`, the
 event type the host already uses for `EnvWarning`. The Agent tab already shows
-it. If the project is archived or `repo_path` is unset, nothing is copied.
+it. If `repo_path` is unset, nothing is copied.
 
 ### 3.6 Surfaces
 

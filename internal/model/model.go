@@ -111,7 +111,7 @@ type Project struct {
 	RefineAutoStart bool `json:"refine_auto_start" required:"false"`
 	// AgentLocalFiles are glob patterns, relative to the repository root, of
 	// untracked files copied into an agent session's worktree. Never null.
-	AgentLocalFiles []string `json:"agent_local_files"`
+	AgentLocalFiles []string `json:"agent_local_files" required:"false"`
 }
 
 // ProjectSummary is a Project with its open task count, for list responses.

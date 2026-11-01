@@ -154,6 +154,8 @@ func validateRepoPath(p string) error {
 
 // errAutoStartNeedsRepo rejects auto start on a project without a repository:
 // the result is not accurate enough without one to read.
+var errAutoStartNeedsRepo = fmt.Errorf("%w: refine_auto_start needs a repo_path", ErrInvalid)
+
 // normalizeLocalFiles maps a pattern list the model rejects to ErrInvalid.
 func normalizeLocalFiles(in []string) ([]string, error) {
 	out, err := model.NormalizeAgentLocalFiles(in)
@@ -162,8 +164,6 @@ func normalizeLocalFiles(in []string) ([]string, error) {
 	}
 	return out, nil
 }
-
-var errAutoStartNeedsRepo = fmt.Errorf("%w: refine_auto_start needs a repo_path", ErrInvalid)
 
 // nullIfEmpty maps nil and "" to SQL NULL.
 func nullIfEmpty(s *string) any {
