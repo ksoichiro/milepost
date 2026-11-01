@@ -26,6 +26,8 @@ function stored(
       HttpResponse.json({
         refine_model: null,
         refine_model_default: null,
+        refine_check_model: null,
+        refine_check_model_default: "haiku",
         pr_watch_minutes: 30,
         ...noAgentDefaults,
         agent_auto_start: { ...autoStartFixture.agent_auto_start, ...settings },
@@ -78,6 +80,8 @@ test("saveSendsTheWholeObject", async () => {
       return HttpResponse.json({
         refine_model: null,
         refine_model_default: null,
+        refine_check_model: null,
+        refine_check_model_default: "haiku",
         pr_watch_minutes: 30,
         ...noAgentDefaults,
         ...autoStartFixture,

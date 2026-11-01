@@ -6,6 +6,10 @@ import (
 	"strings"
 )
 
+// DefaultCheckModel runs the blank-label check when neither Preferences nor
+// config names a model: the check is a short rewrite, so a small model is enough.
+const DefaultCheckModel = "haiku"
+
 // refineModelRe is deliberately narrow: the value reaches `claude --model` as
 // an argument, so a leading "-" or whitespace must never get through.
 var refineModelRe = regexp.MustCompile(`^[A-Za-z0-9._:\[\]][A-Za-z0-9._:\[\]-]{0,99}$`)

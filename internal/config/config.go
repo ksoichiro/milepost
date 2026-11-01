@@ -85,6 +85,9 @@ type Refine struct {
 	// Model is passed to claude --model when no model is set in Preferences
 	// (the web UI value wins). Empty means the Claude Code default.
 	Model string `toml:"model"`
+	// CheckModel runs the blank-label check when no model is set in
+	// Preferences. Empty means the built-in default.
+	CheckModel string `toml:"check_model"`
 }
 
 // Duration is a time.Duration that TOML reads from a string such as "5m".
@@ -138,6 +141,7 @@ func Load() (Config, error) {
 		"FUDA_REFINE_CLAUDE_PATH": &c.Refine.ClaudePath,
 		"FUDA_REFINE_LANGUAGE":    &c.Refine.Language,
 		"FUDA_REFINE_MODEL":       &c.Refine.Model,
+		"FUDA_REFINE_CHECK_MODEL": &c.Refine.CheckModel,
 
 		"FUDA_PASEO_PATH": &c.Paseo.Path,
 
@@ -215,6 +219,11 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("refine model (config key refine.model or FUDA_REFINE_MODEL): %w", err)
 	}
 	c.Refine.Model = m
+	cm, err := model.NormalizeRefineModel(c.Refine.CheckModel)
+	if err != nil {
+		return Config{}, fmt.Errorf("refine check_model (config key refine.check_model or FUDA_REFINE_CHECK_MODEL): %w", err)
+	}
+	c.Refine.CheckModel = cm
 	for _, f := range []struct {
 		name, env string
 		dst       *string

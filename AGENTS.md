@@ -99,6 +99,10 @@ with Ctx, 5h and 7d meters, and plan usage kept as the newest value on the
 session row and served by `GET /api/v1/agent-sessions/rate-limit`) are built
 from `docs/superpowers/specs/2026-11-01-fuda-agent-usage-design.md` and
 `docs/superpowers/plans/2026-11-01-fuda-agent-usage.md`.
+The check that rewrites refine's open questions so each reads on its own (a
+cheap second Claude call, the check model in Preferences) is built from
+`docs/superpowers/specs/2026-11-01-fuda-refine-blank-check-design.md` and
+`docs/superpowers/plans/2026-11-01-fuda-refine-blank-check.md`.
 Applying refine results automatically (a per-project setting, default on, with
 a review marker and "Mark reviewed" instead of Apply) is built from
 `docs/superpowers/specs/2026-11-01-fuda-refine-auto-apply-design.md` and

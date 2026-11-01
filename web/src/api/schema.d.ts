@@ -1827,6 +1827,8 @@ export interface components {
             agent_model_default: string | null;
             /** Format: int64 */
             pr_watch_minutes: number;
+            refine_check_model: string | null;
+            refine_check_model_default: string;
             refine_model: string | null;
             refine_model_default: string | null;
         };
@@ -2045,6 +2047,8 @@ export interface components {
             agent_model?: string;
             /** Format: int64 */
             pr_watch_minutes?: number;
+            /** @description model alias or ID; empty clears */
+            refine_check_model?: string;
             refine_model?: string;
         };
         UpdateStatusInput: {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -35,9 +36,31 @@ type fakeRunner struct {
 	checkErr error
 	mu       sync.Mutex
 	checked  []string
+	// checks receives the input of every CheckBlanks call.
+	checks chan CheckInput
+	// checkOut and checkBlanksErr are what CheckBlanks returns. With
+	// checkBlock set it waits for ctx instead and fails. Guard with mu when
+	// setting them after the manager started.
+	checkOut       map[int]string
+	checkBlanksErr error
+	checkBlock     bool
 }
 
-func newFakeRunner() *fakeRunner { return &fakeRunner{calls: make(chan *call, 16)} }
+func newFakeRunner() *fakeRunner {
+	return &fakeRunner{calls: make(chan *call, 16), checks: make(chan CheckInput, 16)}
+}
+
+func (f *fakeRunner) CheckBlanks(ctx context.Context, in CheckInput) (map[int]string, error) {
+	f.mu.Lock()
+	block, out, err := f.checkBlock, f.checkOut, f.checkBlanksErr
+	f.mu.Unlock()
+	if block {
+		<-ctx.Done()
+		return nil, &Error{Kind: model.RefineErrorOther, Reason: "cancelled"}
+	}
+	f.checks <- in
+	return out, err
+}
 
 func (f *fakeRunner) Run(ctx context.Context, in Input, workDir string) (Output, error) {
 	c := &call{in: in, workDir: workDir, ctx: ctx, reply: make(chan result, 1)}
@@ -1013,5 +1036,191 @@ func TestUpdateSettingsAgentModelUnavailable(t *testing.T) {
 	// Effort and mode need no claude.
 	if _, err := m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{AgentEffort: new("low")}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+const blankBody = "a **[要確認: どちらにするか]** b"
+
+// checkRun starts one refine whose runner answers with body, and returns the
+// manager, the store and the task so the test can wait for the outcome.
+func checkRun(t *testing.T, cfg Config, f *fakeRunner, body string) (*Manager, *store.Store, model.DisplayID) {
+	t.Helper()
+	s := newStore(t)
+	newProject(t, s, "MGR", model.CreateProjectInput{RefineLanguage: ptr("Japanese")})
+	id := newTask(t, s, "MGR")
+	cfg.MaxConcurrent = 1
+	m := newTestManager(t, s, f, cfg)
+	if _, err := m.Start(t.Context(), "owner", id); err != nil {
+		t.Fatal(err)
+	}
+	f.next(t).reply <- result{out: Output{Title: "t", Body: body}}
+	return m, s, id
+}
+
+func storedRefinement(t *testing.T, s *store.Store, id model.DisplayID) model.Refinement {
+	t.Helper()
+	d, err := s.GetTask(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d.Refinements[0]
+}
+
+func TestRunChecksBlanks(t *testing.T) {
+	f := newFakeRunner()
+	f.checkOut = map[int]string{1: "保存先は SQLite と JSON のどちらにするか"}
+	_, s, id := checkRun(t, Config{}, f, blankBody)
+	waitState(t, s, id, model.RefinementSucceeded)
+	select {
+	case in := <-f.checks:
+		if !reflect.DeepEqual(in.Labels, []string{"どちらにするか"}) || in.Model != "haiku" ||
+			in.Language != "Japanese" || in.Title != "t" || in.Body != blankBody {
+			t.Errorf("check input = %+v", in)
+		}
+	default:
+		t.Fatal("CheckBlanks was not called")
+	}
+	want := "a **[要確認: 保存先は SQLite と JSON のどちらにするか]** b"
+	if r := storedRefinement(t, s, id); r.ProposedBody == nil || *r.ProposedBody != want {
+		t.Errorf("proposed body = %v, want %q", r.ProposedBody, want)
+	}
+	if cm := lastComment(t, s, id); cm == nil || !strings.Contains(cm.Body, want) {
+		t.Errorf("comment = %+v", cm)
+	}
+}
+
+func TestRunSkipsCheckWithoutBlanks(t *testing.T) {
+	f := newFakeRunner()
+	_, s, id := checkRun(t, Config{}, f, "plain body")
+	waitState(t, s, id, model.RefinementSucceeded)
+	if len(f.checks) != 0 {
+		t.Error("CheckBlanks was called")
+	}
+	if r := storedRefinement(t, s, id); r.ProposedBody == nil || *r.ProposedBody != "plain body" {
+		t.Errorf("proposed body = %v", r.ProposedBody)
+	}
+}
+
+func TestRunCheckFailureKeepsProposal(t *testing.T) {
+	f := newFakeRunner()
+	f.checkBlanksErr = &Error{Kind: model.RefineErrorOther, Reason: "nope"}
+	_, s, id := checkRun(t, Config{}, f, blankBody)
+	waitState(t, s, id, model.RefinementSucceeded)
+	if r := storedRefinement(t, s, id); r.ProposedBody == nil || *r.ProposedBody != blankBody {
+		t.Errorf("proposed body = %v", r.ProposedBody)
+	}
+	if cm := lastComment(t, s, id); cm == nil || strings.Contains(cm.Body, "Refine failed") {
+		t.Errorf("comment = %+v", cm)
+	}
+}
+
+func TestRunCheckCancelledKeepsProposal(t *testing.T) {
+	f := newFakeRunner()
+	f.checkBlock = true
+	m, s, id := checkRun(t, Config{}, f, blankBody)
+	time.Sleep(50 * time.Millisecond)
+	m.Close()
+	if st := refinementState(t, s, id); st != model.RefinementSucceeded {
+		t.Fatalf("state = %s, want succeeded", st)
+	}
+	if r := storedRefinement(t, s, id); r.ProposedBody == nil || *r.ProposedBody != blankBody {
+		t.Errorf("proposed body = %v", r.ProposedBody)
+	}
+}
+
+func TestRunCheckModelPrecedence(t *testing.T) {
+	f := newFakeRunner()
+	m, s, id := checkRun(t, Config{CheckModel: "sonnet"}, f, blankBody)
+	waitState(t, s, id, model.RefinementSucceeded)
+	if in := <-f.checks; in.Model != "sonnet" {
+		t.Errorf("model = %q, want sonnet", in.Model)
+	}
+	if err := s.SetRefineCheckModel(t.Context(), "owner", "opus"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Start(t.Context(), "owner", id); err != nil {
+		t.Fatal(err)
+	}
+	f.next(t).reply <- result{out: Output{Title: "t", Body: blankBody}}
+	select {
+	case in := <-f.checks:
+		if in.Model != "opus" {
+			t.Errorf("model = %q, want opus", in.Model)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("CheckBlanks was not called")
+	}
+}
+
+func TestRunChecksBlanksWithObjection(t *testing.T) {
+	s := newStore(t)
+	newProject(t, s, "MGR", model.CreateProjectInput{RepoPath: ptr(t.TempDir())})
+	id := newTask(t, s, "MGR")
+	f := newFakeRunner()
+	m := newTestManager(t, s, f, Config{MaxConcurrent: 1})
+	if _, err := m.Start(t.Context(), "owner", id); err != nil {
+		t.Fatal(err)
+	}
+	f.next(t).reply <- result{out: Output{Title: "t", Body: blankBody,
+		Objection: &model.Objection{Kind: model.ObjectionResolved, Reason: "r"}}}
+	waitState(t, s, id, model.RefinementSucceeded)
+	if len(f.checks) != 1 {
+		t.Errorf("CheckBlanks calls = %d, want 1", len(f.checks))
+	}
+}
+
+func TestSettingsCheckModel(t *testing.T) {
+	m := newTestManager(t, newStore(t), newFakeRunner(), Config{})
+	got, err := m.Settings(t.Context())
+	if err != nil || got.RefineCheckModel != nil || got.RefineCheckModelDefault != "haiku" {
+		t.Errorf("settings = %+v, %v; want default haiku", got, err)
+	}
+
+	s := newStore(t)
+	m = newTestManager(t, s, newFakeRunner(), Config{CheckModel: "sonnet"})
+	if err := s.SetRefineCheckModel(t.Context(), "owner", "opus"); err != nil {
+		t.Fatal(err)
+	}
+	got, err = m.Settings(t.Context())
+	if err != nil || got.RefineCheckModel == nil || *got.RefineCheckModel != "opus" || got.RefineCheckModelDefault != "sonnet" {
+		t.Errorf("settings = %+v, %v; want stored opus, default sonnet", got, err)
+	}
+}
+
+func TestUpdateSettingsCheckModelProbes(t *testing.T) {
+	s := newStore(t)
+	f := newFakeRunner()
+	m := newTestManager(t, s, f, Config{})
+
+	got, err := m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{RefineCheckModel: new("sonnet")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := f.checkedModels(); len(c) != 1 || c[0] != "sonnet" {
+		t.Errorf("probed = %q, want [sonnet]", c)
+	}
+	if got.RefineCheckModel == nil || *got.RefineCheckModel != "sonnet" {
+		t.Errorf("settings = %+v", got)
+	}
+
+	f.checkErr = &Error{Kind: model.RefineErrorAPI, Reason: "R"}
+	_, err = m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{RefineCheckModel: new("opus"), PRWatchMinutes: new(10)})
+	if !errors.Is(err, store.ErrInvalid) || !strings.Contains(err.Error(), "R") {
+		t.Fatalf("err = %v", err)
+	}
+	if v, _ := s.RefineCheckModel(t.Context()); v != "sonnet" {
+		t.Errorf("stored = %q, want sonnet unchanged", v)
+	}
+	if w, _ := s.PRWatchMinutes(t.Context()); w == 10 {
+		t.Error("watch minutes written by a refused request")
+	}
+
+	n := len(f.checkedModels())
+	got, err = m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{RefineCheckModel: new("")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.RefineCheckModel != nil || len(f.checkedModels()) != n {
+		t.Errorf("clear: settings = %+v, probes %d -> %d", got, n, len(f.checkedModels()))
 	}
 }

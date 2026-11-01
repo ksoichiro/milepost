@@ -2675,6 +2675,15 @@
             "format": "int64",
             "type": "integer"
           },
+          "refine_check_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "refine_check_model_default": {
+            "type": "string"
+          },
           "refine_model": {
             "type": [
               "string",
@@ -2691,6 +2700,8 @@
         "required": [
           "refine_model",
           "refine_model_default",
+          "refine_check_model",
+          "refine_check_model_default",
           "pr_watch_minutes",
           "agent_model",
           "agent_model_default",
@@ -3495,6 +3506,10 @@
           "pr_watch_minutes": {
             "format": "int64",
             "type": "integer"
+          },
+          "refine_check_model": {
+            "description": "model alias or ID; empty clears",
+            "type": "string"
           },
           "refine_model": {
             "type": "string"

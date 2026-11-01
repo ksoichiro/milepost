@@ -65,6 +65,7 @@ with the environment variables:
 | `max_concurrent` | `FUDA_REFINE_MAX_CONCURRENT` | `2` |
 | `language` | `FUDA_REFINE_LANGUAGE` | `Japanese` |
 | `model` | `FUDA_REFINE_MODEL` | none (Claude Code default). An alias such as `sonnet` or a model ID. The value set in Preferences wins. |
+| `check_model` | `FUDA_REFINE_CHECK_MODEL` | `haiku`. Model that checks each open question reads on its own. The value set in Preferences wins. |
 
 ## Agent sessions
 
