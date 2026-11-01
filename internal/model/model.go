@@ -260,6 +260,12 @@ type PRCheck struct {
 	IsDraft   bool
 	Checks    string
 	Mergeable string
+	// HeadSHA and BaseRef are the head commit and the base branch name.
+	HeadSHA string
+	BaseRef string
+	// FailedRuns are the IDs of the GitHub Actions runs with a failing check
+	// run of the head commit, deduplicated, ascending.
+	FailedRuns []int64
 }
 
 // Pull request states, check rollups and mergeability as stored.
