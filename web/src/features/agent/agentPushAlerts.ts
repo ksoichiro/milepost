@@ -47,7 +47,9 @@ export function useAgentPushAlerts(): void {
     const timers = new Set<ReturnType<typeof setTimeout>>();
     const onMessage = (event: MessageEvent) => {
       const message = event.data as { type?: string; displayId?: string; tag?: string } | null;
-      if (message?.type !== "agent-push" || !message.displayId || !message.tag) return;
+      // Agent and refine pushes are handled alike: both belong to a task.
+      if (message?.type !== "agent-push" && message?.type !== "refine-push") return;
+      if (!message.displayId || !message.tag) return;
       const { displayId, tag } = message;
       // The open task is read when the timer fires, not when the push came.
       const timer = setTimeout(() => {

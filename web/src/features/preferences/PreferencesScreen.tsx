@@ -1,11 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { appUrl } from "../../lib/base";
 import { renderLaunchText } from "../../lib/launchText";
-import {
-  notificationSupport,
-  requestNotificationPermission,
-  type NotificationSupport,
-} from "../../lib/notifications";
 import { setPreferences, usePreferences, type Theme } from "../../lib/preferences";
 import { disablePush, enablePush, getPushState, syncPush, type PushState } from "../../lib/push";
 import styles from "./PreferencesScreen.module.css";
@@ -19,21 +14,6 @@ const themes: { value: Theme; label: string }[] = [
 
 const sample = { display_id: "MOD-42", title: "Example task" };
 
-// Why a notification option cannot be turned on, shared by both options.
-const blockedHints: Partial<Record<NotificationSupport, string>> = {
-  default: "The browser asks for permission when you turn this on.",
-  denied: "Notifications are blocked for this site. Allow them in the browser to turn this on.",
-  unsupported: "Notifications are not available here. They need HTTPS or localhost.",
-};
-
-const notificationOptions = [
-  {
-    field: "refineNotifications",
-    label: "Notify when a refine finishes",
-    granted: "Shown for every refine that finishes while fuda is open in a tab.",
-  },
-] as const;
-
 const pushHints: Partial<Record<PushState, string>> = {
   unsupported: "Needs HTTPS or localhost and the installed service worker.",
   blocked: "Notifications are blocked for this site. Allow them in the browser to turn this on.",
@@ -41,7 +21,6 @@ const pushHints: Partial<Record<PushState, string>> = {
 
 export function PreferencesScreen() {
   const preferences = usePreferences();
-  const [support, setSupport] = useState(notificationSupport);
   const [pushState, setPushState] = useState<PushState | null>(null);
 
   const [pushBusy, setPushBusy] = useState(false);
@@ -95,19 +74,6 @@ export function PreferencesScreen() {
     }
   }
 
-  async function toggleNotifications(
-    field: (typeof notificationOptions)[number]["field"],
-    on: boolean,
-  ) {
-    if (!on) {
-      setPreferences({ [field]: false });
-      return;
-    }
-    const answer = await requestNotificationPermission();
-    setSupport(answer);
-    setPreferences({ [field]: answer === "granted" });
-  }
-
   return (
     <div className={styles.screen}>
       <h1 className={styles.heading}>Preferences</h1>
@@ -154,22 +120,6 @@ export function PreferencesScreen() {
           </label>
         ))}
       </fieldset>
-      {notificationOptions.map((option) => (
-        <div key={option.field} className={styles.field}>
-          <label className={styles.radio}>
-            <input
-              type="checkbox"
-              checked={preferences[option.field] && support === "granted"}
-              disabled={support === "denied" || support === "unsupported"}
-              onChange={(changed) => void toggleNotifications(option.field, changed.target.checked)}
-            />
-            {option.label}
-          </label>
-          <span className={styles.hint}>
-            {support === "granted" ? option.granted : blockedHints[support]}
-          </span>
-        </div>
-      ))}
       <div className={styles.field}>
         <label className={styles.radio}>
           <input
@@ -183,7 +133,7 @@ export function PreferencesScreen() {
             }
             onChange={(changed) => void togglePush(changed.target.checked)}
           />
-          Notify when an agent needs you
+          Notify when an agent needs you or a refine finishes
         </label>
         {pushState !== null && pushHints[pushState] !== undefined && (
           <span className={styles.hint}>{pushHints[pushState]}</span>

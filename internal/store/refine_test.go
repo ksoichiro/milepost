@@ -993,3 +993,72 @@ func TestRefineAutoStartCandidatesHonoursLimitOldestFirst(t *testing.T) {
 		t.Fatalf("candidates = %v, want AAA-1 then AAA-2", got)
 	}
 }
+
+func recordRefineFinished(s *Store) *[]model.RefineFinished {
+	var got []model.RefineFinished
+	s.SetRefineNotifier(func(f model.RefineFinished) { got = append(got, f) })
+	return &got
+}
+
+func TestRefineNotifierOutcomes(t *testing.T) {
+	s := newTestStore(t)
+	id := refineSetup(t, s, "MOD")
+	got := recordRefineFinished(s)
+
+	r, _, _ := s.StartRefinement(t.Context(), "owner", id)
+	if len(*got) != 0 {
+		t.Fatalf("start notified: %+v", *got)
+	}
+	if err := s.SucceedRefinement(t.Context(), r.ID, "Better", "body", nil, "c"); err != nil {
+		t.Fatal(err)
+	}
+	if len(*got) != 1 || (*got)[0] != (model.RefineFinished{
+		RefinementID: r.ID, DisplayID: "MOD-1", ProjectPrefix: "MOD", Title: "rough idea", Outcome: model.RefineRefined,
+	}) {
+		t.Fatalf("succeed notified %+v", *got)
+	}
+	// A second finish conflicts and must not notify.
+	_ = s.SucceedRefinement(t.Context(), r.ID, "t", "b", nil, "c")
+	if len(*got) != 1 {
+		t.Errorf("conflicting finish notified: %+v", *got)
+	}
+
+	r2, _, _ := s.StartRefinement(t.Context(), "owner", id)
+	if err := s.FailRefinement(t.Context(), r2.ID, model.RefineErrorInterrupted, "", "c"); err != nil {
+		t.Fatal(err)
+	}
+	if len(*got) != 2 || (*got)[1].Outcome != model.RefineFailed || (*got)[1].RefinementID != r2.ID {
+		t.Errorf("fail notified %+v", *got)
+	}
+}
+
+func TestRefineNotifierAutoApplied(t *testing.T) {
+	s := newTestStore(t)
+	id := autoSetup(t, s, "AUT", ptr("some body"))
+	got := recordRefineFinished(s)
+	succeededRefinement(t, s, id)
+	// The title is the one after the auto-apply.
+	if len(*got) != 1 || (*got)[0].Outcome != model.RefineApplied || (*got)[0].Title != "Better title" {
+		t.Errorf("notified %+v", *got)
+	}
+}
+
+func TestRefineNotifierInterrupted(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "a"})
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "b"})
+	for _, id := range []string{"MOD-1", "MOD-2"} {
+		if _, _, err := s.StartRefinement(t.Context(), "owner", mustDisplayID(t, id)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := recordRefineFinished(s)
+	if n, err := s.InterruptRefinements(t.Context(), "x"); err != nil || n != 2 {
+		t.Fatalf("Interrupt = %d, %v", n, err)
+	}
+	if len(*got) != 2 || (*got)[0].Outcome != model.RefineFailed || (*got)[1].Outcome != model.RefineFailed ||
+		(*got)[0].DisplayID != "MOD-1" || (*got)[1].DisplayID != "MOD-2" {
+		t.Errorf("notified %+v", *got)
+	}
+}

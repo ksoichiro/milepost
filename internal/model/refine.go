@@ -113,6 +113,28 @@ type RunningRefinement struct {
 	StartedAt     time.Time `json:"started_at"`
 }
 
+// RefineOutcome is how a finished refinement ended, as a notification names it.
+type RefineOutcome string
+
+const (
+	// RefineApplied: succeeded and the server applied the proposal itself.
+	RefineApplied RefineOutcome = "applied"
+	// RefineRefined: succeeded and the proposal waits for the owner.
+	RefineRefined RefineOutcome = "refined"
+	// RefineFailed: failed, including a run interrupted by a server restart.
+	RefineFailed RefineOutcome = "failed"
+)
+
+// RefineFinished is a refinement that just reached its final state, handed to
+// the push notifier. Title is the task's title after the write.
+type RefineFinished struct {
+	RefinementID  string
+	DisplayID     string
+	ProjectPrefix string
+	Title         string
+	Outcome       RefineOutcome
+}
+
 // RefineStatus reports whether refine can start and what is running.
 type RefineStatus struct {
 	Available       bool   `json:"available"`
