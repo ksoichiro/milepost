@@ -618,6 +618,23 @@ func TestInterruptClearsResume(t *testing.T) {
 	}
 }
 
+func TestStubLimitSetsResumeAt(t *testing.T) {
+	e := newStartEnvWithHosts(t, 10*time.Second)
+	a, err := startTask(t, e, agent.StartInput{Prompt: "STUB-LIMIT"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "idle after the limit", func() bool { return e.state(t, a.ID) == model.AgentIdle })
+	waitFor(t, "resume_at", func() bool {
+		got, _ := e.st.GetAgentSession(t.Context(), a.ID)
+		return got.ResumeAt != nil
+	})
+	got, _ := e.st.GetAgentSession(t.Context(), a.ID)
+	if d := time.Until(*got.ResumeAt); d < 62*time.Minute || d > 64*time.Minute {
+		t.Fatalf("resume_at is in %v, want about 63m", d)
+	}
+}
+
 func TestSweepMarksVanishedHosts(t *testing.T) {
 	// The manager started long ago, so the restart grace is over.
 	e := newStartEnv(t, time.Second, func(c *agent.ManagerConfig) { c.StartedAt = time.Now().Add(-time.Hour) }, nil)

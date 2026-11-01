@@ -106,6 +106,57 @@ func TestStubDefaultTurn(t *testing.T) {
 	}
 }
 
+func TestStubLimitHitsTheUsageLimit(t *testing.T) {
+	s := start(t)
+	s.until("system/init")
+	s.send(stream.UserMessage("STUB-LIMIT"))
+	got := s.until("system/session_state_changed:idle")
+	want := []string{
+		"system/session_state_changed:running", "rate_limit_event", "assistant",
+		"result/success", "system/session_state_changed:idle",
+	}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	// The process stays up and answers the next message like an idle turn.
+	s.send(stream.UserMessage("again"))
+	s.until("system/session_state_changed:idle")
+}
+
+func TestStubLimitEventFields(t *testing.T) {
+	s := start(t)
+	s.until("system/init")
+	s.send(stream.UserMessage("STUB-LIMIT"))
+	s.until("rate_limit_event")
+	var ev struct {
+		Info struct {
+			Status   string `json:"status"`
+			ResetsAt int64  `json:"resetsAt"`
+		} `json:"rate_limit_info"`
+	}
+	if err := json.Unmarshal(s.last.Raw, &ev); err != nil {
+		t.Fatal(err)
+	}
+	if ev.Info.Status != "rejected" {
+		t.Errorf("status = %q, want rejected", ev.Info.Status)
+	}
+	if d := time.Until(time.Unix(ev.Info.ResetsAt, 0)); d < 59*time.Minute || d > 61*time.Minute {
+		t.Errorf("resetsAt is in %v, want about 1h", d)
+	}
+	s.until("result/success")
+	var res struct {
+		IsError bool   `json:"is_error"`
+		Result  string `json:"result"`
+	}
+	if err := json.Unmarshal(s.last.Raw, &res); err != nil {
+		t.Fatal(err)
+	}
+	if !res.IsError || !strings.HasPrefix(res.Result, "Claude usage limit reached|resets at ") ||
+		!strings.HasSuffix(res.Result, " (UTC)") {
+		t.Errorf("result = %q (is_error %v)", res.Result, res.IsError)
+	}
+}
+
 func TestStubReplaysUserMessage(t *testing.T) {
 	s := start(t, "--replay-user-messages")
 	s.until("system/init")
