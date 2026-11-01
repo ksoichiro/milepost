@@ -8,6 +8,7 @@ import { AgentToolbar } from "./AgentToolbar";
 import { Timeline } from "./ConversationTimeline";
 import { MessageBox } from "./MessageBox";
 import { buildTimeline, type TimelineItem } from "./timeline";
+import { needsOlder } from "./needsOlder";
 import { useAgentStream } from "./useAgentStream";
 
 // A turn ends with a result event. The files changed, the preview URL and the
@@ -73,6 +74,13 @@ function Conversation({
   const status = useAgentStatus().data;
   const unavailable = status?.available === false ? status.reason : undefined;
   const question = questionPending(items);
+  // A pending card or the meter's inputs can lie beyond the first page (a busy
+  // subagent fills it), and neither is scrolled to, so the Timeline's own
+  // triggers never fetch them. Keyed on loadingOlder, this chains pages.
+  const missing = needsOlder(items, events, state);
+  useEffect(() => {
+    if (loaded && hasOlder && !loadingOlder && missing) loadOlder();
+  }, [loaded, hasOlder, loadingOlder, missing, loadOlder]);
   return (
     <>
       <AgentToolbar
