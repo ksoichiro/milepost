@@ -16,6 +16,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/ksoichiro/fuda/internal/autostart"
 	"github.com/ksoichiro/fuda/internal/config"
 	"github.com/ksoichiro/fuda/internal/model"
 	"github.com/ksoichiro/fuda/internal/paseo"
@@ -115,6 +116,11 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	watcher := prwatch.New(sigCtx, st, gh, time.Now)
 	go watcher.Run(prwatch.Interval)
 	go agentMgr.RunFileCleaner(sigCtx, time.Hour)
+	hasToken := cfg.Token != ""
+	sched := autostart.New(st, agentMgr, func() string {
+		return server.AgentUnavailableReason(hasToken, cfg.Agent.Stub, agentMgr != nil, agentReason)
+	}, time.Now)
+	go sched.Run(sigCtx, time.Minute)
 	opts := server.Options{
 		Version:        Version,
 		Token:          cfg.Token,
@@ -127,6 +133,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 		AgentReason:    agentReason,
 		AgentStub:      cfg.Agent.Stub,
 		PRWatch:        watcher,
+		AutoStart:      sched,
 		BasePath:       cfg.BasePath,
 		InstanceLabel:  cfg.InstanceLabel,
 	}

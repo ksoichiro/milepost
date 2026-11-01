@@ -1099,6 +1099,11 @@ export interface components {
             state: string;
             state_detail: string;
             task_id: string;
+            /**
+             * @description Who started the session: the owner or the auto-start scheduler
+             * @enum {string}
+             */
+            trigger: "manual" | "schedule";
             /** Format: date-time */
             updated_at: string;
             worktree_path: string;
@@ -1131,6 +1136,39 @@ export interface components {
             finish_available: boolean;
             /** @description Why agent sessions cannot be started; empty when available */
             reason: string;
+        };
+        AutoStartSettings: {
+            app_url: string;
+            effort: string;
+            enabled: boolean;
+            /** Format: int64 */
+            max_working: number;
+            model: string;
+            permission_mode: string;
+            project_ids: string[] | null;
+            prompt: string;
+            windows: components["schemas"]["AutoStartWindow"][] | null;
+        };
+        AutoStartStatus: {
+            /** Format: int64 */
+            max_working: number;
+            /** Format: date-time */
+            next: string | null;
+            reason: string;
+            /** @enum {string} */
+            state: "off" | "active" | "stopped" | "waiting" | "unavailable";
+            time_zone: string;
+            /** Format: date-time */
+            until: string | null;
+            /** Format: int64 */
+            utc_offset_minutes: number;
+            /** Format: int64 */
+            working: number;
+        };
+        AutoStartWindow: {
+            days: string[] | null;
+            end: string;
+            start: string;
         };
         BackupOutputBody: {
             /**
@@ -1755,6 +1793,8 @@ export interface components {
              * @example https://example.com/schemas/Settings.json
              */
             readonly $schema?: string;
+            agent_auto_start: components["schemas"]["AutoStartSettings"];
+            agent_auto_start_status: components["schemas"]["AutoStartStatus"];
             agent_effort: string | null;
             agent_effort_default: string | null;
             agent_mode: string | null;
@@ -1971,6 +2011,7 @@ export interface components {
              * @example https://example.com/schemas/UpdateSettingsInput.json
              */
             readonly $schema?: string;
+            agent_auto_start?: components["schemas"]["AutoStartSettings"];
             /** @description low, medium, high, xhigh or max; empty clears */
             agent_effort?: string;
             /** @description auto, acceptEdits, manual or plan; empty clears */

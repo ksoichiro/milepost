@@ -19,6 +19,7 @@ import (
 	"github.com/ksoichiro/fuda/internal/agent"
 	"github.com/ksoichiro/fuda/internal/client"
 	fudamcp "github.com/ksoichiro/fuda/internal/mcp"
+	"github.com/ksoichiro/fuda/internal/model"
 	"github.com/ksoichiro/fuda/internal/paseo"
 	"github.com/ksoichiro/fuda/internal/prwatch"
 	"github.com/ksoichiro/fuda/internal/refine"
@@ -69,12 +70,22 @@ type Options struct {
 	// PRWatch checks recorded pull requests on GitHub. When nil, recording a
 	// pull request checks nothing and refresh returns the task unchanged.
 	PRWatch *prwatch.Watcher
+	// AutoStart is the agent auto start scheduler. When nil, settings report
+	// the auto start status as off.
+	AutoStart AutoStartScheduler
 	// BasePath is the normalized URL prefix (leading and trailing "/") the server
 	// is mounted under, for a proxy that forwards /<name>/ unchanged. Empty or "/"
 	// means the root.
 	BasePath string
 	// InstanceLabel names this server in the web UI. Consumed by the index page.
 	InstanceLabel string
+}
+
+// AutoStartScheduler is what the settings endpoints need from the agent auto
+// start scheduler.
+type AutoStartScheduler interface {
+	Status(ctx context.Context) (model.AutoStartStatus, error)
+	Wake()
 }
 
 type server struct {
@@ -88,6 +99,7 @@ type server struct {
 	// agentReason is Options.AgentReason.
 	agentReason string
 	hasToken    bool
+	autoStart   AutoStartScheduler
 }
 
 // New builds the HTTP handler: logging, optional token auth, then the API.
@@ -174,7 +186,7 @@ func registerAPI(r chi.Router, st *store.Store, opts Options) huma.API {
 
 	s := &server{st: st, backupDir: opts.BackupDir, refine: opts.Refine,
 		paseo: newPaseoState(opts.Paseo, opts.PaseoReason, opts.Token != ""),
-		agent: opts.Agent, agentStub: opts.AgentStub, agentReason: opts.AgentReason, prwatch: opts.PRWatch, hasToken: opts.Token != ""}
+		agent: opts.Agent, agentStub: opts.AgentStub, agentReason: opts.AgentReason, prwatch: opts.PRWatch, hasToken: opts.Token != "", autoStart: opts.AutoStart}
 	s.registerData(api, opts.Version)
 	s.registerProjects(api)
 	s.registerTasks(api)

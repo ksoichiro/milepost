@@ -85,6 +85,10 @@ Browser notifications when an agent needs the owner (`GET
 preference) are built from
 `docs/superpowers/specs/2026-10-31-fuda-agent-notifications-design.md` and
 `docs/superpowers/plans/2026-10-31-fuda-agent-notifications.md`.
+Starting agents on Todo tasks automatically during set hours (weekly windows,
+a project and a limit on working agents, chosen in Preferences) is built from
+`docs/superpowers/specs/2026-11-01-fuda-agent-auto-start-design.md` and
+`docs/superpowers/plans/2026-11-01-fuda-agent-auto-start.md`.
 Server-wide defaults for the agent Model, Effort and Mode (Preferences,
 `[agent] model/effort/mode`, `FUDA_AGENT_*`), which prefill the Start agent
 dialog, are built from

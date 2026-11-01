@@ -133,6 +133,10 @@ type Settings struct {
 	AgentEffortDefault *string `json:"agent_effort_default"`
 	AgentMode          *string `json:"agent_mode"`
 	AgentModeDefault   *string `json:"agent_mode_default"`
+	// AgentAutoStart is the scheduler setting. The status is read-only and
+	// comes from the running scheduler.
+	AgentAutoStart       AutoStartSettings `json:"agent_auto_start"`
+	AgentAutoStartStatus AutoStartStatus   `json:"agent_auto_start_status"`
 }
 
 // UpdateSettingsInput is the PATCH /settings body. Absent fields stay as they
@@ -140,7 +144,9 @@ type Settings struct {
 type UpdateSettingsInput struct {
 	RefineModel    *string `json:"refine_model,omitempty"`
 	PRWatchMinutes *int    `json:"pr_watch_minutes,omitempty"`
-	AgentModel     *string `json:"agent_model,omitempty" doc:"fable, opus, sonnet or haiku; empty clears"`
-	AgentEffort    *string `json:"agent_effort,omitempty" doc:"low, medium, high, xhigh or max; empty clears"`
-	AgentMode      *string `json:"agent_mode,omitempty" doc:"auto, acceptEdits, manual or plan; empty clears"`
+	// AgentAutoStart replaces the whole auto start setting.
+	AgentAutoStart *AutoStartSettings `json:"agent_auto_start,omitempty"`
+	AgentModel     *string            `json:"agent_model,omitempty" doc:"fable, opus, sonnet or haiku; empty clears"`
+	AgentEffort    *string            `json:"agent_effort,omitempty" doc:"low, medium, high, xhigh or max; empty clears"`
+	AgentMode      *string            `json:"agent_mode,omitempty" doc:"auto, acceptEdits, manual or plan; empty clears"`
 }
