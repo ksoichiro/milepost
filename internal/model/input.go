@@ -10,6 +10,10 @@ type CreateProjectInput struct {
 	// RepoPath and RefineLanguage: an empty string means unset.
 	RepoPath       *string `json:"repo_path,omitempty"`
 	RefineLanguage *string `json:"refine_language,omitempty"`
+	// RefineAutoApply defaults to true when omitted.
+	RefineAutoApply *bool `json:"refine_auto_apply,omitempty" required:"false"`
+	// RefineAutoStart defaults to false when omitted and needs RepoPath.
+	RefineAutoStart *bool `json:"refine_auto_start,omitempty" required:"false"`
 }
 
 // UpdateProjectInput is the request body for updating a project.
@@ -19,8 +23,10 @@ type UpdateProjectInput struct {
 	Description *string `json:"description,omitempty"`
 	Archived    *bool   `json:"archived,omitempty"`
 	// RepoPath and RefineLanguage: an empty string clears the value.
-	RepoPath       *string `json:"repo_path,omitempty"`
-	RefineLanguage *string `json:"refine_language,omitempty"`
+	RepoPath        *string `json:"repo_path,omitempty"`
+	RefineLanguage  *string `json:"refine_language,omitempty"`
+	RefineAutoApply *bool   `json:"refine_auto_apply,omitempty" required:"false"`
+	RefineAutoStart *bool   `json:"refine_auto_start,omitempty" required:"false"`
 }
 
 // CreateTaskInput is the request body for creating a task.

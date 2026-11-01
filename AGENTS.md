@@ -103,6 +103,15 @@ The check that rewrites refine's open questions so each reads on its own (a
 cheap second Claude call, the check model in Preferences) is built from
 `docs/superpowers/specs/2026-11-01-fuda-refine-blank-check-design.md` and
 `docs/superpowers/plans/2026-11-01-fuda-refine-blank-check.md`.
+Applying refine results automatically (a per-project setting, default on, with
+a review marker and "Mark reviewed" instead of Apply) is built from
+`docs/superpowers/specs/2026-11-01-fuda-refine-auto-apply-design.md` and
+`docs/superpowers/plans/2026-11-01-fuda-refine-auto-apply.md`.
+Starting refine on its own for backlog tasks left unedited for a while (a
+per-project setting, default off, the wait and the number of runs per
+30 seconds set in Preferences) is built from
+`docs/superpowers/specs/2026-11-01-fuda-refine-auto-start-design.md` and
+`docs/superpowers/plans/2026-11-01-fuda-refine-auto-start.md`.
 Opening long agent conversations from their newest events and loading older ones
 on scroll (the events API `before` and `latest`, gzipped API responses) is built
 from `docs/superpowers/specs/2026-11-01-fuda-agent-tail-load-design.md` and

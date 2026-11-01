@@ -32,6 +32,9 @@ function describe(change: Schemas["Activity"]): string {
   if (change.field === "refine" && change.new_value === "applied") {
     return `${change.actor} applied a refine proposal`;
   }
+  if (change.field === "refine" && change.new_value === "reviewed") {
+    return `${change.actor} reviewed a refine proposal`;
+  }
   if (change.field === "refine" && change.new_value === "dismissed") {
     return `${change.actor} dismissed a refine proposal`;
   }

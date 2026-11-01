@@ -88,6 +88,12 @@ type Refine struct {
 	// CheckModel runs the blank-label check when no model is set in
 	// Preferences. Empty means the built-in default.
 	CheckModel string `toml:"check_model"`
+	// AutoStartDelay is how long a task must stay unedited before automatic
+	// refine starts on it, when no delay is set in Preferences.
+	AutoStartDelay Duration `toml:"auto_start_delay"`
+	// AutoStartLimit is how many runs one tick may start, when no limit is
+	// set in Preferences.
+	AutoStartLimit int `toml:"auto_start_limit"`
 }
 
 // Duration is a time.Duration that TOML reads from a string such as "5m".
@@ -107,7 +113,7 @@ func (d *Duration) UnmarshalText(b []byte) error {
 func Default() Config {
 	return Config{
 		Listen: defaultListen, DataDir: defaultDataDir(), URL: defaultURL, BasePath: "/",
-		Refine: Refine{Timeout: Duration(5 * time.Minute), MaxConcurrent: 2, Language: "Japanese"},
+		Refine: Refine{Timeout: Duration(5 * time.Minute), MaxConcurrent: 2, Language: "Japanese", AutoStartDelay: Duration(model.DefaultRefineAutoStartDelay), AutoStartLimit: model.DefaultRefineAutoStartLimit},
 		Agent:  Agent{IdleTimeout: Duration(12 * time.Hour), LogRetention: Duration(7 * 24 * time.Hour), WorktreeDir: filepath.Join(homeDir(), ".fuda", "worktrees")},
 	}
 }
@@ -167,6 +173,18 @@ func Load() (Config, error) {
 			return Config{}, fmt.Errorf("FUDA_REFINE_TIMEOUT=%q: want a duration such as 5m", v)
 		}
 	}
+	if v := os.Getenv("FUDA_REFINE_AUTO_START_DELAY"); v != "" {
+		if err := c.Refine.AutoStartDelay.UnmarshalText([]byte(v)); err != nil {
+			return Config{}, fmt.Errorf("FUDA_REFINE_AUTO_START_DELAY=%q: want a duration such as 5m", v)
+		}
+	}
+	if v := os.Getenv("FUDA_REFINE_AUTO_START_LIMIT"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			return Config{}, fmt.Errorf("FUDA_REFINE_AUTO_START_LIMIT=%q: want an integer", v)
+		}
+		c.Refine.AutoStartLimit = n
+	}
 	if v := os.Getenv("FUDA_REFINE_MAX_CONCURRENT"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil {
@@ -213,6 +231,12 @@ func Load() (Config, error) {
 	}
 	if c.Refine.MaxConcurrent < 1 {
 		return Config{}, errors.New("refine max_concurrent (config key refine.max_concurrent or FUDA_REFINE_MAX_CONCURRENT) must be at least 1")
+	}
+	if _, err := model.ParseRefineAutoStartDelay(time.Duration(c.Refine.AutoStartDelay).String()); err != nil {
+		return Config{}, fmt.Errorf("refine auto_start_delay (config key refine.auto_start_delay or FUDA_REFINE_AUTO_START_DELAY): %w", err)
+	}
+	if err := model.ValidateRefineAutoStartLimit(c.Refine.AutoStartLimit); err != nil {
+		return Config{}, fmt.Errorf("refine auto_start_limit (config key refine.auto_start_limit or FUDA_REFINE_AUTO_START_LIMIT): %w", err)
 	}
 	m, err := model.NormalizeRefineModel(c.Refine.Model)
 	if err != nil {

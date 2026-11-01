@@ -91,6 +91,22 @@ func (s *server) registerRefine(api huma.API) {
 			}
 			return &taskOutput{Body: t}, nil
 		})
+	huma.Register(api, huma.Operation{OperationID: "review-refinement", Method: http.MethodPost,
+		Path: "/api/v1/tasks/{id}/refinements/{rid}/review", Summary: "Mark an auto-applied refine proposal reviewed", Tags: tags},
+		func(ctx context.Context, in *applyRefinementInput) (*taskOutput, error) {
+			if s.refine == nil {
+				return nil, errRefineNotConfigured()
+			}
+			id, err := parseID(in.ID)
+			if err != nil {
+				return nil, err
+			}
+			t, err := s.st.ReviewRefinement(ctx, actorFrom(in.Actor), id, in.RID)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &taskOutput{Body: t}, nil
+		})
 	huma.Register(api, huma.Operation{OperationID: "get-refine-status", Method: http.MethodGet,
 		Path: "/api/v1/refine/status", Summary: "Report whether refine is available and what is running", Tags: tags},
 		func(ctx context.Context, _ *struct{}) (*refineStatusOutput, error) {

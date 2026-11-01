@@ -327,6 +327,16 @@ func (c *Client) DismissRefinement(ctx context.Context, id, rid string) (*model.
 	return &out, nil
 }
 
+// ReviewRefinement marks an auto-applied refinement as reviewed.
+func (c *Client) ReviewRefinement(ctx context.Context, id, rid string) (*model.Task, error) {
+	var out model.Task
+	path := "/api/v1/tasks/" + url.PathEscape(id) + "/refinements/" + url.PathEscape(rid) + "/review"
+	if err := c.do(ctx, http.MethodPost, path, nil, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 func (c *Client) RefineStatus(ctx context.Context) (*model.RefineStatus, error) {
 	var out model.RefineStatus
 	if err := c.do(ctx, http.MethodGet, "/api/v1/refine/status", nil, nil, &out); err != nil {

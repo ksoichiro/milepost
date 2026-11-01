@@ -950,6 +950,12 @@
           "prefix": {
             "type": "string"
           },
+          "refine_auto_apply": {
+            "type": "boolean"
+          },
+          "refine_auto_start": {
+            "type": "boolean"
+          },
           "refine_language": {
             "type": "string"
           },
@@ -1879,6 +1885,12 @@
           "prefix": {
             "type": "string"
           },
+          "refine_auto_apply": {
+            "type": "boolean"
+          },
+          "refine_auto_start": {
+            "type": "boolean"
+          },
           "refine_language": {
             "type": [
               "string",
@@ -1946,6 +1958,12 @@
           },
           "prefix": {
             "type": "string"
+          },
+          "refine_auto_apply": {
+            "type": "boolean"
+          },
+          "refine_auto_start": {
+            "type": "boolean"
           },
           "refine_language": {
             "type": [
@@ -2040,6 +2058,12 @@
           },
           "prefix": {
             "type": "string"
+          },
+          "refine_auto_apply": {
+            "type": "boolean"
+          },
+          "refine_auto_start": {
+            "type": "boolean"
           },
           "refine_language": {
             "type": [
@@ -2340,6 +2364,9 @@
               "null"
             ]
           },
+          "auto_applied": {
+            "type": "boolean"
+          },
           "base_body": {
             "type": [
               "string",
@@ -2415,6 +2442,13 @@
               "null"
             ]
           },
+          "reviewed_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "started_at": {
             "format": "date-time",
             "type": "string"
@@ -2444,7 +2478,9 @@
           "process_started_at",
           "finished_at",
           "applied_at",
-          "dismissed_at"
+          "dismissed_at",
+          "auto_applied",
+          "reviewed_at"
         ],
         "type": "object"
       },
@@ -2651,6 +2687,26 @@
             "format": "int64",
             "type": "integer"
           },
+          "refine_auto_start_delay": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "refine_auto_start_delay_default": {
+            "type": "string"
+          },
+          "refine_auto_start_limit": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "refine_auto_start_limit_default": {
+            "format": "int64",
+            "type": "integer"
+          },
           "refine_check_model": {
             "type": [
               "string",
@@ -2679,6 +2735,10 @@
           "refine_check_model",
           "refine_check_model_default",
           "pr_watch_minutes",
+          "refine_auto_start_delay",
+          "refine_auto_start_delay_default",
+          "refine_auto_start_limit",
+          "refine_auto_start_limit_default",
           "agent_model",
           "agent_model_default",
           "agent_effort",
@@ -3440,6 +3500,12 @@
           "prefix": {
             "type": "string"
           },
+          "refine_auto_apply": {
+            "type": "boolean"
+          },
+          "refine_auto_start": {
+            "type": "boolean"
+          },
           "refine_language": {
             "type": "string"
           },
@@ -3477,6 +3543,15 @@
             "type": "string"
           },
           "pr_watch_minutes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "refine_auto_start_delay": {
+            "description": "duration such as 10m, at least 1m; empty clears",
+            "type": "string"
+          },
+          "refine_auto_start_limit": {
+            "description": "runs one tick may start, 1 to 20; 0 clears",
             "format": "int64",
             "type": "integer"
           },
@@ -6875,6 +6950,68 @@
           }
         },
         "summary": "Dismiss a refine proposal without applying it",
+        "tags": [
+          "refine"
+        ]
+      }
+    },
+    "/api/v1/tasks/{id}/refinements/{rid}/review": {
+      "post": {
+        "operationId": "review-refinement",
+        "parameters": [
+          {
+            "description": "Who is making the change; defaults to unknown",
+            "in": "header",
+            "name": "X-Fuda-Actor",
+            "schema": {
+              "description": "Who is making the change; defaults to unknown",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Task display ID (case-insensitive)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Task display ID (case-insensitive)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Refinement ID",
+            "in": "path",
+            "name": "rid",
+            "required": true,
+            "schema": {
+              "description": "Refinement ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Mark an auto-applied refine proposal reviewed",
         "tags": [
           "refine"
         ]

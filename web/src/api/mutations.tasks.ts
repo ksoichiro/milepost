@@ -377,6 +377,21 @@ export function useDismissRefinement(id: string, prefix: string) {
   );
 }
 
+export function useReviewRefinement(id: string, prefix: string) {
+  return useReportedMutation(
+    async (refinementId: string) =>
+      expectData(
+        await api.POST("/api/v1/tasks/{id}/refinements/{rid}/review", {
+          params: { path: { id, rid: refinementId } },
+        }),
+      ),
+    (qc) => {
+      invalidateTask(qc, prefix, id);
+      void qc.invalidateQueries({ queryKey: queryKeys.refineStatus });
+    },
+  );
+}
+
 // The start dialog shows failures inline, so nothing is toasted here. A 500
 // that carries an agent_id means Paseo started the agent but fuda could not
 // record it, and the task is refetched in that case too.
