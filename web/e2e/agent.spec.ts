@@ -111,3 +111,23 @@ test("agent: a long conversation opens at its end", async ({ page, request }, te
   await page.getByRole("button", { name: "Finish without merging" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Finished" })).toBeVisible(timeout);
 });
+
+test("agent: a usage limit shows the resume card and the list time until cancelled", async ({
+  page,
+  request,
+}, testInfo) => {
+  const id = await createTask(request, `agent limit ${Date.now()}-${testInfo.retry}`);
+  await startAgent(page, id, "hello");
+  await expect(page.getByText("Your turn").first()).toBeVisible(timeout);
+
+  await page.getByRole("textbox", { name: "Message to the agent" }).fill("STUB-LIMIT");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  // Exact: the turn error in the timeline also contains "usage limit reached".
+  await expect(page.getByText("Usage limit reached", { exact: true })).toBeVisible(timeout);
+  await expect(page.getByText(/^Resumes automatically at .* \(in .*\)\.$/)).toBeVisible(timeout);
+  await expect(page.getByText(/^⏱ /).first()).toBeVisible(timeout);
+
+  await page.getByRole("button", { name: "Cancel auto-resume" }).click();
+  await expect(page.getByText("Usage limit reached", { exact: true })).toHaveCount(0, timeout);
+  await expect(page.getByText(/^⏱ /)).toHaveCount(0, timeout);
+});

@@ -120,6 +120,8 @@ export const noAgentDefaults = {
   agent_effort_default: null,
   agent_mode: null,
   agent_mode_default: null,
+  agent_auto_resume: null,
+  agent_auto_resume_default: true,
 } satisfies Partial<Schemas["Settings"]>;
 
 // Sorted by rank, the way the server returns them. No task points at these.
@@ -669,6 +671,7 @@ export const handlers = [
       agent_model: body.agent_model || null,
       agent_effort: body.agent_effort || null,
       agent_mode: body.agent_mode || null,
+      agent_auto_resume: body.agent_auto_resume ?? null,
     } satisfies Schemas["Settings"]);
   }),
   http.get("*/api/v1/paseo/status", () =>

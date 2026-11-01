@@ -570,3 +570,34 @@ test("anOutOfRangeAutoStartLimitShowsTheServersMessage", async () => {
 
   expect(await screen.findByText(detail)).toBeInTheDocument();
 });
+
+test("autoResumeShowsTheEffectiveValueAndSavesTheChange", async () => {
+  settings(null, null);
+  let sent: unknown;
+  server.use(
+    http.patch("*/api/v1/settings", async ({ request }) => {
+      sent = await request.json();
+      return HttpResponse.json({
+        refine_model: null,
+        refine_model_default: null,
+        refine_check_model: null,
+        refine_check_model_default: "haiku",
+        refine_auto_start_delay: null,
+        refine_auto_start_delay_default: "5m",
+        refine_auto_start_limit: null,
+        refine_auto_start_limit_default: 1,
+        pr_watch_minutes: 30,
+        ...autoStartFixture,
+        ...noAgentDefaults,
+        agent_auto_resume: false,
+      } satisfies Schemas["Settings"]);
+    }),
+  );
+  renderWithProviders(<ServerSection />);
+
+  // Nothing stored: the default (true) is what applies.
+  const toggle = await screen.findByLabelText("Resume agents after the usage limit resets");
+  await waitFor(() => expect(toggle).toBeChecked());
+  await userEvent.click(toggle);
+  await waitFor(() => expect(sent).toEqual({ agent_auto_resume: false }));
+});

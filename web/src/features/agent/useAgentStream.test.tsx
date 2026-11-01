@@ -38,6 +38,7 @@ function session(state: string): AgentSession {
     model: "",
     permission_mode: "",
     preview_url: null,
+    resume_at: null,
     trigger: "manual",
     worktree_path: "/w",
   };

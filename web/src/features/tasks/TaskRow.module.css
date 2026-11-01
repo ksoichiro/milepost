@@ -196,6 +196,14 @@
 .agentBadge {
   display: inline-flex;
   flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.resumeTime {
+  color: var(--fg-muted);
+  font-size: 11px;
+  white-space: nowrap;
 }
 
 .prBadge {

@@ -295,6 +295,17 @@ export function useInterruptAgent(sessionId: string) {
   );
 }
 
+export function useCancelAgentResume(sessionId: string) {
+  return useReportedMutation(
+    async () => {
+      await api.DELETE("/api/v1/agent-sessions/{sid}/auto-resume", {
+        params: { path: { sid: sessionId } },
+      });
+    },
+    (qc) => settleAgent(qc, undefined, sessionId),
+  );
+}
+
 export function useFinishTask(taskId: string) {
   return useReportedMutation(
     async (input: { merge: string[]; status?: string }) =>
