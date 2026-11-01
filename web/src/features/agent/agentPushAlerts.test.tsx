@@ -1,0 +1,129 @@
+import { act } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { setPreferences } from "../../lib/preferences";
+import { renderWithProviders } from "../../test/render";
+import { useAgentPushAlerts } from "./agentPushAlerts";
+
+const { syncPush } = vi.hoisted(() => ({ syncPush: vi.fn(async () => {}) }));
+vi.mock("../../lib/push", () => ({ syncPush }));
+
+function Harness() {
+  useAgentPushAlerts();
+  return null;
+}
+
+type Fake = { tag: string; data: { displayId: string }; close: ReturnType<typeof vi.fn> };
+
+let listeners: Array<(event: MessageEvent) => void> = [];
+let shown: Fake[] = [];
+
+function fakeNotification(displayId: string, tag: string): Fake {
+  return { tag, data: { displayId }, close: vi.fn() };
+}
+
+function installWorker() {
+  listeners = [];
+  const registration = {
+    getNotifications: async (filter?: { tag?: string }) =>
+      shown.filter((n) => filter?.tag === undefined || n.tag === filter.tag),
+  };
+  Object.defineProperty(navigator, "serviceWorker", {
+    configurable: true,
+    value: {
+      getRegistration: async () => registration,
+      addEventListener: (_: string, fn: (event: MessageEvent) => void) => listeners.push(fn),
+      removeEventListener: (_: string, fn: (event: MessageEvent) => void) => {
+        listeners = listeners.filter((l) => l !== fn);
+      },
+    },
+  });
+}
+
+function post(data: unknown) {
+  return act(async () => {
+    for (const fn of listeners) fn({ data } as MessageEvent);
+  });
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  syncPush.mockClear();
+  shown = [];
+  installWorker();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  Reflect.deleteProperty(navigator, "serviceWorker");
+});
+
+test("closes the notification 10 seconds after a push for the open task", async () => {
+  const n = fakeNotification("MOD-1", "t1");
+  renderWithProviders(<Harness />, { route: "/p/MOD/tasks/mod-1" });
+  // Shown by the worker after the task was already open.
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  shown = [n];
+  await post({ type: "agent-push", displayId: "MOD-1", tag: "t1" });
+  await act(() => vi.advanceTimersByTimeAsync(9000));
+  expect(n.close).not.toHaveBeenCalled();
+  await act(() => vi.advanceTimersByTimeAsync(1500));
+  expect(n.close).toHaveBeenCalledTimes(1);
+});
+
+test("leaves other tasks alone", async () => {
+  const n = fakeNotification("MOD-2", "t2");
+  shown = [n];
+  renderWithProviders(<Harness />, { route: "/p/MOD/tasks/MOD-1" });
+  await post({ type: "agent-push", displayId: "MOD-2", tag: "t2" });
+  await post({ type: "fuda-network" });
+  await act(() => vi.advanceTimersByTimeAsync(20000));
+  expect(n.close).not.toHaveBeenCalled();
+});
+
+test("closes matching notifications when the task is opened", async () => {
+  const mine = fakeNotification("MOD-1", "t1");
+  const other = fakeNotification("MOD-2", "t2");
+  shown = [mine, other];
+  const rendered = renderWithProviders(<Harness />, { route: "/p/MOD" });
+  if (!("router" in rendered)) throw new Error("expected a router");
+  await act(() =>
+    rendered.router.navigate({
+      to: "/p/$prefix/tasks/$id",
+      params: { prefix: "MOD", id: "MOD-1" },
+    }),
+  );
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(mine.close).toHaveBeenCalledTimes(1);
+  expect(other.close).not.toHaveBeenCalled();
+});
+
+test("syncs once on mount", async () => {
+  setPreferences({ pushQuietStart: "22:00", pushQuietEnd: "07:00" });
+  renderWithProviders(<Harness />, { route: "/p/MOD" });
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(syncPush).toHaveBeenCalledTimes(1);
+  expect(syncPush).toHaveBeenCalledWith({ start: "22:00", end: "07:00" });
+});
+
+test("does nothing without a service worker", async () => {
+  Reflect.deleteProperty(navigator, "serviceWorker");
+  expect(() => renderWithProviders(<Harness />, { route: "/p/MOD/tasks/MOD-1" })).not.toThrow();
+  await act(() => vi.advanceTimersByTimeAsync(0));
+});
+
+test("a failing notification lookup is not an unhandled rejection", async () => {
+  const unhandled = vi.fn();
+  process.on("unhandledRejection", unhandled);
+  try {
+    installWorker();
+    const registration = await navigator.serviceWorker.getRegistration();
+    vi.spyOn(registration!, "getNotifications").mockRejectedValue(new Error("boom"));
+    renderWithProviders(<Harness />, { route: "/p/MOD/tasks/MOD-1" });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    // Let Node report any rejection that nobody handled.
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(unhandled).not.toHaveBeenCalled();
+  } finally {
+    process.off("unhandledRejection", unhandled);
+  }
+});

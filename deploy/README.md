@@ -230,6 +230,18 @@ If `claude` or `git` cannot be found, the server logs `agent sessions are
 unavailable` at startup and the web UI shows the reason. A missing `gh` only
 disables merging.
 
+### Push notifications
+
+Web Push works over the Tailscale HTTPS URL (or `localhost`) once the service
+worker is installed. Each browser turns it on with "Notify when an agent needs
+you" in Preferences. The server needs no setup beyond an optional contact for
+the push services:
+
+```toml
+[push]
+subject = "mailto:you@example.com"   # or FUDA_PUSH_SUBJECT, default mailto:fuda@localhost
+```
+
 ## Data, backup and restore
 
 Data lives in `$XDG_DATA_HOME/fuda`, or `~/.local/share/fuda` when that is

@@ -21,6 +21,7 @@ import (
 	"github.com/ksoichiro/fuda/internal/model"
 	"github.com/ksoichiro/fuda/internal/paseo"
 	"github.com/ksoichiro/fuda/internal/prwatch"
+	"github.com/ksoichiro/fuda/internal/push"
 	"github.com/ksoichiro/fuda/internal/refine"
 	"github.com/ksoichiro/fuda/internal/server"
 	"github.com/ksoichiro/fuda/internal/store"
@@ -94,6 +95,15 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	}
 	defer func() { _ = st.Close() }()
 
+	// The notifier must exist before any agent session can raise attention, and
+	// its keys must be stored before the server hands out the public key.
+	notifier, err := push.New(sigCtx, st, cfg.Push.Subject)
+	if err != nil {
+		return fmt.Errorf("web push: %w", err)
+	}
+	st.SetAgentNotifier(notifier.Enqueue)
+	go notifier.Run(sigCtx)
+
 	manager := newRefineManager(st, cfg.Refine, cfg.Agent)
 	defer manager.Close()
 	if err := manager.Recover(sigCtx); err != nil {
@@ -121,6 +131,9 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 		return server.AgentUnavailableReason(hasToken, cfg.Agent.Stub, agentMgr != nil, agentReason)
 	}, time.Now)
 	go sched.Run(sigCtx, time.Minute)
+	// Recover has already marked runs cut off by the last shutdown, so the loop
+	// never sees them as candidates.
+	go refine.NewAutoStarter(st, manager, manager.AutoStartDelay, manager.AutoStartLimit, time.Now).Run(sigCtx, 30*time.Second)
 	opts := server.Options{
 		Version:        Version,
 		Token:          cfg.Token,
@@ -133,6 +146,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 		AgentReason:    agentReason,
 		AgentStub:      cfg.Agent.Stub,
 		PRWatch:        watcher,
+		PushPublicKey:  notifier.PublicKey(),
 		AutoStart:      sched,
 		BasePath:       cfg.BasePath,
 		InstanceLabel:  cfg.InstanceLabel,
@@ -180,7 +194,7 @@ func newRefineManager(st *store.Store, rc config.Refine, ac config.Agent) *refin
 	}
 	return refine.NewManager(st,
 		&refine.ClaudeRunner{Path: path, Timeout: time.Duration(rc.Timeout)},
-		refine.Config{ClaudePath: path, Timeout: time.Duration(rc.Timeout), MaxConcurrent: rc.MaxConcurrent, Language: rc.Language, Model: rc.Model, CheckModel: rc.CheckModel,
+		refine.Config{ClaudePath: path, Timeout: time.Duration(rc.Timeout), MaxConcurrent: rc.MaxConcurrent, Language: rc.Language, Model: rc.Model, CheckModel: rc.CheckModel, AutoStartDelay: time.Duration(rc.AutoStartDelay), AutoStartLimit: rc.AutoStartLimit,
 			AgentDefaults: model.AgentDefaults{Model: ac.Model, Effort: ac.Effort, Mode: ac.Mode}},
 		reason)
 }

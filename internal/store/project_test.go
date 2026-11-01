@@ -686,3 +686,64 @@ func TestUpdateProjectRefineAutoApply(t *testing.T) {
 		t.Fatal("RefineAutoApply = false after setting true")
 	}
 }
+
+func TestProjectRefineAutoStartDefaultsOff(t *testing.T) {
+	s := newTestStore(t)
+	p := mustProject(t, s, "AAA")
+	if p.RefineAutoStart {
+		t.Fatal("RefineAutoStart = true, want false by default")
+	}
+	on, err := s.CreateProject(t.Context(), "tester", model.CreateProjectInput{
+		Prefix: "BBB", Name: "B", RepoPath: ptr(t.TempDir()), RefineAutoStart: ptr(true),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !on.RefineAutoStart {
+		t.Fatal("RefineAutoStart = false, want true when created with true")
+	}
+	if p, err = s.UpdateProject(t.Context(), "tester", "BBB", model.UpdateProjectInput{Name: ptr("Renamed")}); err != nil {
+		t.Fatal(err)
+	}
+	if !p.RefineAutoStart {
+		t.Fatal("an update without the field must keep true")
+	}
+}
+
+func TestProjectRefineAutoStartNeedsRepoPath(t *testing.T) {
+	s := newTestStore(t)
+	_, err := s.CreateProject(t.Context(), "tester", model.CreateProjectInput{Prefix: "AAA", Name: "A", RefineAutoStart: ptr(true)})
+	if !errors.Is(err, ErrInvalid) {
+		t.Fatalf("create: err = %v, want ErrInvalid", err)
+	}
+	mustProject(t, s, "BBB")
+	_, err = s.UpdateProject(t.Context(), "tester", "BBB", model.UpdateProjectInput{RefineAutoStart: ptr(true)})
+	if !errors.Is(err, ErrInvalid) {
+		t.Fatalf("update: err = %v, want ErrInvalid", err)
+	}
+	// Setting both in one update is fine.
+	if _, err = s.UpdateProject(t.Context(), "tester", "BBB", model.UpdateProjectInput{
+		RepoPath: ptr(t.TempDir()), RefineAutoStart: ptr(true),
+	}); err != nil {
+		t.Fatalf("update with path and flag: %v", err)
+	}
+}
+
+func TestClearRepoPathWithAutoStartRejected(t *testing.T) {
+	s := newTestStore(t)
+	if _, err := s.CreateProject(t.Context(), "tester", model.CreateProjectInput{
+		Prefix: "AAA", Name: "A", RepoPath: ptr(t.TempDir()), RefineAutoStart: ptr(true),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_, err := s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{RepoPath: ptr("")})
+	if !errors.Is(err, ErrInvalid) {
+		t.Fatalf("clear path: err = %v, want ErrInvalid", err)
+	}
+	// Turning the flag off in the same update allows clearing.
+	if _, err = s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{
+		RepoPath: ptr(""), RefineAutoStart: ptr(false),
+	}); err != nil {
+		t.Fatalf("clear path with flag off: %v", err)
+	}
+}

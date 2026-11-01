@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -209,37 +210,82 @@ func (s *Store) LiveAgentSessions(ctx context.Context) ([]model.AgentSession, er
 // when such a session waits for the owner and its newest permission request
 // is an AskUserQuestion.
 func (s *Store) AgentAttention(ctx context.Context) ([]model.AgentAttention, error) {
-	out := []model.AgentAttention{}
-	err := s.readTx(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.Query(`SELECT a.id, p.prefix, t.number, t.title, ` + agentBadge + `,
-				a.state = 'requires_action' AND COALESCE((SELECT
-					json_extract(e.payload, '$.request.tool_name') = 'AskUserQuestion'
-					FROM agent_events e WHERE e.session_id = a.id AND e.source = 'claude'
-					  AND e.type = 'control_request/can_use_tool'
-					ORDER BY e.seq DESC LIMIT 1), 0)
-			FROM agent_sessions a
-			JOIN tasks t ON t.id = a.task_id
-			JOIN projects p ON p.id = t.project_id
-			WHERE a.id = (SELECT b.id FROM agent_sessions b
-				WHERE b.task_id = a.task_id AND b.state <> 'finished'
-				ORDER BY b.created_at DESC, b.id DESC LIMIT 1)
-			ORDER BY p.prefix, t.number`)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = rows.Close() }()
-		for rows.Next() {
-			var a model.AgentAttention
-			var number int64
-			if err := rows.Scan(&a.SessionID, &a.ProjectPrefix, &number, &a.Title, &a.Badge, &a.Question); err != nil {
-				return err
-			}
-			a.DisplayID = model.DisplayID{Prefix: a.ProjectPrefix, Number: number}.String()
-			out = append(out, a)
-		}
-		return rows.Err()
+	var out []model.AgentAttention
+	err := s.readTx(ctx, func(tx *sql.Tx) (err error) {
+		out, err = queryAttention(tx, "")
+		return err
 	})
+	if out == nil {
+		out = []model.AgentAttention{}
+	}
 	return out, err
+}
+
+// queryAttention runs the AgentAttention query; where is appended to its
+// WHERE clause and must start with AND.
+func queryAttention(tx *sql.Tx, where string, args ...any) ([]model.AgentAttention, error) {
+	rows, err := tx.Query(`SELECT a.id, p.prefix, t.number, t.title, `+agentBadge+`,
+			a.state = 'requires_action' AND COALESCE((SELECT
+				json_extract(e.payload, '$.request.tool_name') = 'AskUserQuestion'
+				FROM agent_events e WHERE e.session_id = a.id AND e.source = 'claude'
+				  AND e.type = 'control_request/can_use_tool'
+				ORDER BY e.seq DESC LIMIT 1), 0)
+		FROM agent_sessions a
+		JOIN tasks t ON t.id = a.task_id
+		JOIN projects p ON p.id = t.project_id
+		WHERE a.id = (SELECT b.id FROM agent_sessions b
+			WHERE b.task_id = a.task_id AND b.state <> 'finished'
+			ORDER BY b.created_at DESC, b.id DESC LIMIT 1) `+where+`
+		ORDER BY p.prefix, t.number`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := []model.AgentAttention{}
+	for rows.Next() {
+		var a model.AgentAttention
+		var number int64
+		if err := rows.Scan(&a.SessionID, &a.ProjectPrefix, &number, &a.Title, &a.Badge, &a.Question); err != nil {
+			return nil, err
+		}
+		a.DisplayID = model.DisplayID{Prefix: a.ProjectPrefix, Number: number}.String()
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+// attentionOf returns the attention item of a task's newest session that is
+// not finished, or nil when the task has none.
+func attentionOf(tx *sql.Tx, taskID string) (*model.AgentAttention, error) {
+	items, err := queryAttention(tx, `AND a.task_id = ?`, taskID)
+	if err != nil || len(items) == 0 {
+		return nil, err
+	}
+	return &items[0], nil
+}
+
+// pushDue reports whether a write that moved a task's attention from before
+// to after should notify the owner: the badge is one that needs them and it
+// differs from the previous one (or the session is a different one). Moving
+// to a state with the same badge, such as idle to stopped, stays quiet.
+func pushDue(before, after *model.AgentAttention) bool {
+	if after == nil {
+		return false
+	}
+	switch after.Badge {
+	case "needs_you", "your_turn", "failed":
+	default:
+		return false
+	}
+	return before == nil || before.SessionID != after.SessionID || before.Badge != after.Badge
+}
+
+// notifyAgent calls the notifier. It is called after withTx returned, so the
+// transaction is committed and writeMu is released.
+func (s *Store) notifyAgent(a *model.AgentAttention) {
+	if a != nil && s.notifier != nil {
+		s.notifier(*a)
+	}
 }
 
 // UpdateAgentSession changes the fields that are set in u.
@@ -278,7 +324,16 @@ func (s *Store) UpdateAgentSession(ctx context.Context, sessionID string, u mode
 		sets = append(sets, "finished_at = NULL")
 	}
 	add("updated_at", nowString())
-	return s.withTx(ctx, func(tx *sql.Tx) error {
+	var due *model.AgentAttention
+	err := s.withTx(ctx, func(tx *sql.Tx) error {
+		a, err := agentSessionByID(tx, sessionID)
+		if err != nil {
+			return fmt.Errorf("update agent session: %w", err)
+		}
+		before, err := attentionOf(tx, a.TaskID)
+		if err != nil {
+			return err
+		}
 		res, err := tx.Exec(`UPDATE agent_sessions SET `+strings.Join(sets, ", ")+` WHERE id = ?`, append(args, sessionID)...)
 		if err != nil {
 			return fmt.Errorf("update agent session: %w", err)
@@ -288,8 +343,22 @@ func (s *Store) UpdateAgentSession(ctx context.Context, sessionID string, u mode
 		} else if n == 0 {
 			return fmt.Errorf("%w: agent session %s", ErrNotFound, sessionID)
 		}
+		after, err := attentionOf(tx, a.TaskID)
+		if err != nil {
+			return err
+		}
+		// Only the session this write changed may notify. Otherwise finishing
+		// a newer session would surface an older failed one as news.
+		if pushDue(before, after) && after.SessionID == sessionID {
+			due = after
+		}
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+	s.notifyAgent(due)
+	return nil
 }
 
 // AgentSessionRepo returns the repository path of the session's project, or ""
@@ -392,8 +461,13 @@ func (s *Store) AppendAgentEvents(ctx context.Context, sessionID string, evs []m
 	sorted := append([]model.AgentEvent(nil), evs...)
 	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].Seq < sorted[j].Seq })
 	inserted := 0
+	var due *model.AgentAttention
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
 		a, err := agentSessionByID(tx, sessionID)
+		if err != nil {
+			return err
+		}
+		before, err := attentionOf(tx, a.TaskID)
 		if err != nil {
 			return err
 		}
@@ -454,11 +528,24 @@ func (s *Store) AppendAgentEvents(ctx context.Context, sessionID string, evs []m
 		}
 		_, err = tx.Exec(`UPDATE agent_sessions SET state = ?, state_detail = ?, host_seen_at = ?, updated_at = ? WHERE id = ?`,
 			string(state), detail, now, now, sessionID)
-		return err
+		if err != nil {
+			return err
+		}
+		after, err := attentionOf(tx, a.TaskID)
+		if err != nil {
+			return err
+		}
+		// Only the session this write changed may notify. Otherwise finishing
+		// a newer session would surface an older failed one as news.
+		if pushDue(before, after) && after.SessionID == sessionID {
+			due = after
+		}
+		return nil
 	})
 	if err != nil {
 		return 0, err
 	}
+	s.notifyAgent(due)
 	return inserted, nil
 }
 
@@ -514,14 +601,25 @@ func (s *Store) LatestAgentRateLimit(ctx context.Context) (model.AgentRateLimit,
 // AgentEvents returns events with seq greater than afterSeq, ascending. A
 // limit of zero or less returns all of them.
 func (s *Store) AgentEvents(ctx context.Context, sessionID string, afterSeq int64, limit int) ([]model.AgentEvent, error) {
+	return s.AgentEventsRange(ctx, sessionID, model.AgentEventRange{After: afterSeq, Limit: limit})
+}
+
+// AgentEventsRange returns the events selected by r, ascending by seq.
+func (s *Store) AgentEventsRange(ctx context.Context, sessionID string, r model.AgentEventRange) ([]model.AgentEvent, error) {
+	limit := r.Limit
 	if limit <= 0 {
 		limit = -1
+	}
+	order := "ASC"
+	if r.Latest {
+		order = "DESC"
 	}
 	out := []model.AgentEvent{}
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.Query(
 			`SELECT session_id, seq, source, type, payload, created_at FROM agent_events
-			 WHERE session_id = ? AND seq > ? ORDER BY seq LIMIT ?`, sessionID, afterSeq, limit)
+			 WHERE session_id = ? AND seq > ? AND (? = 0 OR seq < ?) ORDER BY seq `+order+` LIMIT ?`,
+			sessionID, r.After, r.Before, r.Before, limit)
 		if err != nil {
 			return err
 		}
@@ -540,6 +638,9 @@ func (s *Store) AgentEvents(ctx context.Context, sessionID string, afterSeq int6
 		}
 		return rows.Err()
 	})
+	if r.Latest {
+		slices.Reverse(out)
+	}
 	return out, err
 }
 

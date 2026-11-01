@@ -52,6 +52,9 @@ export default defineConfig({
         // deploys never reach an open app.
         skipWaiting: true,
         clientsClaim: true,
+        // Push and notification-click handlers; a plain script in public/ so
+        // it is copied as-is next to the generated worker.
+        importScripts: ["push-sw.js"],
         // Relative to the worker, so it resolves to the precached
         // <base>/index.html. The denylist is unanchored because the base
         // prefix is unknown at build time.

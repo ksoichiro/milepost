@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -142,6 +143,33 @@ func TestStubApproveAllow(t *testing.T) {
 	s.send(stream.ControlResponse(s.last.RequestID, stream.Answer{Behavior: "allow"}))
 	if e := s.next(); !strings.Contains(string(e.Raw), "File created") {
 		t.Fatalf("tool_result = %s", e.Raw)
+	}
+}
+
+func TestStubLongEmitsFillerThenAsks(t *testing.T) {
+	s := start(t)
+	s.until("system/init")
+	s.send(stream.UserMessage("STUB-LONG"))
+	n := 0
+	for {
+		e := s.next()
+		if stream.Kind(e) == "control_request/can_use_tool" {
+			if e.ToolName != "Write" {
+				t.Fatalf("tool = %q", e.ToolName)
+			}
+			break
+		}
+		// The Write tool_use that precedes the request is not a filler.
+		if e.Type != "assistant" || strings.Contains(string(e.Raw), `"tool_use"`) {
+			continue
+		}
+		n++
+		if want := fmt.Sprintf(`"text":"Filler %d"`, n); !strings.Contains(string(e.Raw), want) {
+			t.Fatalf("assistant %d = %s", n, e.Raw)
+		}
+	}
+	if n != 450 {
+		t.Fatalf("assistant events = %d, want 450", n)
 	}
 }
 

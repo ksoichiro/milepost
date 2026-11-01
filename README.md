@@ -101,6 +101,19 @@ a signed-in `gh`. Configure it in the `[agent]` and `[github]` sections of
 | `[agent] mode` | `FUDA_AGENT_MODE` | none (`auto`). `auto`, `acceptEdits`, `manual` or `plan`, like `model`. |
 | `[github] gh_path` | `FUDA_GH_PATH` | `gh` from `PATH`, then `/opt/homebrew/bin/gh` |
 
+### Notifications
+
+The server sends a Web Push notification when an agent session's badge becomes
+Needs you, Your turn or Failed, so it arrives with every fuda tab closed. Turn
+it on per browser with "Notify when an agent needs you" in Preferences. Quiet
+hours in the same place make notifications arrive without sound. Web Push needs
+HTTPS (the Tailscale URL) or `localhost`, and the installed service worker. The
+server creates its VAPID keys once and keeps them in its database.
+
+| Key | Environment | Default |
+| --- | --- | --- |
+| `[push] subject` | `FUDA_PUSH_SUBJECT` | `mailto:fuda@localhost`. The contact URL sent to push services with each message. |
+
 ## Export
 
 ```sh
@@ -169,6 +182,8 @@ are working on fuda itself.
 - [Refine plan](docs/superpowers/plans/2026-10-25-fuda-refine.md)
 - [Refine auto-apply design](docs/superpowers/specs/2026-11-01-fuda-refine-auto-apply-design.md)
 - [Refine auto-apply plan](docs/superpowers/plans/2026-11-01-fuda-refine-auto-apply.md)
+- [Refine auto start design](docs/superpowers/specs/2026-11-01-fuda-refine-auto-start-design.md)
+- [Refine auto start plan](docs/superpowers/plans/2026-11-01-fuda-refine-auto-start.md)
 - [Preview design](docs/superpowers/specs/2026-10-25-fuda-preview-design.md)
 - [Preview plan](docs/superpowers/plans/2026-10-25-fuda-preview.md)
 - [Paseo launch design](docs/superpowers/specs/2026-10-25-fuda-paseo-launch-design.md)

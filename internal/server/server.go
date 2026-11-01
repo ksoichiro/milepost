@@ -14,6 +14,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/ksoichiro/fuda/internal/agent"
@@ -70,6 +71,10 @@ type Options struct {
 	// PRWatch checks recorded pull requests on GitHub. When nil, recording a
 	// pull request checks nothing and refresh returns the task unchanged.
 	PRWatch *prwatch.Watcher
+	// PushPublicKey is the VAPID public key the browser subscribes with. Only
+	// the public half is passed in so the server package never sees the private
+	// key. When empty, GET /api/v1/push/public-key answers 503.
+	PushPublicKey string
 	// AutoStart is the agent auto start scheduler. When nil, settings report
 	// the auto start status as off.
 	AutoStart AutoStartScheduler
@@ -96,6 +101,8 @@ type server struct {
 	agent     *agent.Manager
 	agentStub bool
 	prwatch   *prwatch.Watcher
+	// pushPublicKey is Options.PushPublicKey.
+	pushPublicKey string
 	// agentReason is Options.AgentReason.
 	agentReason string
 	hasToken    bool
@@ -107,6 +114,10 @@ func New(st *store.Store, opts Options) http.Handler {
 	// r is the API router. It has no auth middleware so the MCP tools can call
 	// it in process; root wraps it, plus the /mcp mount, in logging and auth.
 	r := chi.NewRouter()
+	// Event lists are megabytes of JSON on a phone. Compress's default type list
+	// leaves text/event-stream alone, so the SSE stream keeps flushing per frame.
+	// chi requires middlewares before routes.
+	r.Use(middleware.Compress(5))
 
 	registerAPI(r, st, opts)
 
@@ -186,7 +197,7 @@ func registerAPI(r chi.Router, st *store.Store, opts Options) huma.API {
 
 	s := &server{st: st, backupDir: opts.BackupDir, refine: opts.Refine,
 		paseo: newPaseoState(opts.Paseo, opts.PaseoReason, opts.Token != ""),
-		agent: opts.Agent, agentStub: opts.AgentStub, agentReason: opts.AgentReason, prwatch: opts.PRWatch, hasToken: opts.Token != "", autoStart: opts.AutoStart}
+		agent: opts.Agent, agentStub: opts.AgentStub, agentReason: opts.AgentReason, prwatch: opts.PRWatch, pushPublicKey: opts.PushPublicKey, hasToken: opts.Token != "", autoStart: opts.AutoStart}
 	s.registerData(api, opts.Version)
 	s.registerProjects(api)
 	s.registerTasks(api)
@@ -195,6 +206,7 @@ func registerAPI(r chi.Router, st *store.Store, opts Options) huma.API {
 	s.registerRefine(api)
 	s.registerSettings(api)
 	s.registerPaseo(api)
+	s.registerPush(api)
 	s.registerAgentHost(api)
 	s.registerAgent(api)
 	s.registerAgentStream(r)
