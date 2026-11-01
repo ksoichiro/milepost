@@ -324,3 +324,9 @@ two places. Both use `resume_at` of the attention item.
 - The actor name `fuda-auto-resume` and the comment texts.
 - Where the resumer lives (a package next to `internal/autostart` or inside
   it) and how it shares the ordering query with `AutoStartCandidates`.
+- The config default of `auto_resume` is also written to the settings table
+  (row `agent_auto_resume_default`) at every start, so SQL can hide resume
+  times while the feature is off in one place. The config file and the
+  environment variable still decide the value the server runs with.
+- The Preferences toggle saves on change, with no Save button, like the other
+  checkboxes in Preferences.

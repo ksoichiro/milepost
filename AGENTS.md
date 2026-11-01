@@ -121,6 +121,12 @@ for your turn or failed, delivered with every tab closed; a per-browser
 switch and quiet hours in Preferences; `push.subject` / `FUDA_PUSH_SUBJECT`)
 is built from `docs/superpowers/specs/2026-11-01-fuda-web-push-design.md` and
 `docs/superpowers/plans/2026-11-01-fuda-web-push.md`.
+Resuming agent sessions automatically after the Claude usage limit resets (the
+resume time read from the limit event, a card in the Agent tab, the time next
+to the list badge, `[agent] auto_resume`, Usage limit and Resumed push
+notifications) is built from
+`docs/superpowers/specs/2026-11-01-fuda-agent-auto-resume-design.md` and
+`docs/superpowers/plans/2026-11-01-fuda-agent-auto-resume.md`.
 
 ## Stack
 
