@@ -538,8 +538,9 @@ func (s *Store) AppendHostEvent(ctx context.Context, sessionID, typ string, payl
 }
 
 // derivedState is the state an event moves a session to. ok is false when the
-// event leaves the state alone.
-func derivedState(cur model.AgentState, ev model.AgentEvent) (st model.AgentState, detail string, ok bool) {
+// event leaves the state alone. stateEvents tells that the session already
+// sent a session_state_changed event.
+func derivedState(cur model.AgentState, ev model.AgentEvent, stateEvents bool) (st model.AgentState, detail string, ok bool) {
 	if ev.Source == "host" {
 		switch ev.Type {
 		case "host/start":
@@ -583,6 +584,13 @@ func derivedState(cur model.AgentState, ev model.AgentEvent) (st model.AgentStat
 	case ev.Type == "control_request/can_use_tool":
 		return model.AgentRequiresAction, "", true
 	case ev.Type == "result" || strings.HasPrefix(ev.Type, "result/"):
+		// claude ends a turn with a successful result while a background
+		// subagent still runs and stays running by its state events, so then
+		// only those may say idle. An error result (a usage limit, an
+		// interrupt) ends the work either way.
+		if stateEvents && resultSucceeded(ev.Payload) {
+			return "", "", false
+		}
 		return model.AgentIdle, "", true
 	case ev.Type != "system/session_state_changed":
 		return "", "", false
@@ -633,6 +641,11 @@ func (s *Store) AppendAgentEvents(ctx context.Context, sessionID string, evs []m
 		}
 		_, resumeOn, err := s.autoResumeTx(tx)
 		if err != nil {
+			return err
+		}
+		var stateEvents bool
+		if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM agent_events WHERE session_id = ? AND source = 'claude' AND type = 'system/session_state_changed')`,
+			sessionID).Scan(&stateEvents); err != nil {
 			return err
 		}
 		for _, ev := range sorted {
@@ -700,8 +713,11 @@ func (s *Store) AppendAgentEvents(ctx context.Context, sessionID string, evs []m
 					resumeAt = t
 				}
 			}
-			if st, d, ok := derivedState(state, ev); ok {
+			if st, d, ok := derivedState(state, ev, stateEvents); ok {
 				state, detail = st, d
+			}
+			if ev.Source == "claude" && ev.Type == "system/session_state_changed" {
+				stateEvents = true
 			}
 		}
 		resumeText := ""

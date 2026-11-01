@@ -367,8 +367,15 @@ Session state comes from claude's `system/session_state_changed` events
 and from the host's life. Other events imply the same states, so a
 session never depends on that one event type: an owner message or answer
 and an `assistant` event mean running, `control_request/can_use_tool`
-means requires_action, and `result/*` means idle. The host starts its
-idle timeout on `result/*` too. A permission or question card stays
+means requires_action, and `result/*` means idle. One exception: once a
+session has sent a `session_state_changed` event, a successful `result`
+(no `is_error`, subtype `success`) leaves the state alone. claude ends a
+turn with such a result while a subagent it started in the background
+still runs, and its state events stay `running` until that work is done,
+so the result alone would show "Your turn" (and notify) mid-work. An error
+result (a usage limit, an interrupt) still means idle. The host starts its
+idle timeout on `result/*` too; the next `assistant` cancels it, so a
+result mid-work costs nothing there. A permission or question card stays
 answerable while the session is live (starting, running or
 requires_action) and no `result/*` came after the request.
 

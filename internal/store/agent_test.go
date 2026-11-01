@@ -250,6 +250,45 @@ func TestAppendDerivesStateWithoutStateEvents(t *testing.T) {
 	}
 }
 
+// claude ends a turn with a successful result while a background subagent
+// still runs, and stays running by its session_state_changed events. Once a
+// session has sent those, they decide; a successful result alone must not
+// make the owner's turn.
+func TestAppendSuccessResultWithStateEventsKeepsRunning(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a := newSession(t, s, "MOD-1")
+	var pushed []model.AgentAttention
+	s.SetAgentNotifier(func(at model.AgentAttention) { pushed = append(pushed, at) })
+	mustAppend(t, s, a.ID, stateEvent(1, "running"), claudeEvent(2, "assistant", `{"type":"assistant"}`))
+	mustAppend(t, s, a.ID, claudeEvent(3, "result/success", `{"type":"result","subtype":"success","is_error":false}`))
+	if got := sessionState(t, s, a.ID).State; got != model.AgentRunning {
+		t.Fatalf("after result: state = %s, want running", got)
+	}
+	if len(pushed) != 0 {
+		t.Errorf("pushed = %+v, want none", pushed)
+	}
+	mustAppend(t, s, a.ID, stateEvent(4, "idle"))
+	if got := sessionState(t, s, a.ID).State; got != model.AgentIdle {
+		t.Errorf("after idle: state = %s, want idle", got)
+	}
+}
+
+// An error result (a usage limit, an interrupt) still ends the turn, so a
+// limit is not missed if claude sends no idle after it.
+func TestAppendErrorResultWithStateEventsIdles(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a := newSession(t, s, "MOD-1")
+	mustAppend(t, s, a.ID, stateEvent(1, "running"))
+	mustAppend(t, s, a.ID, claudeEvent(2, "result/error_during_execution", `{"type":"result","subtype":"error_during_execution","is_error":true}`))
+	if got := sessionState(t, s, a.ID).State; got != model.AgentIdle {
+		t.Errorf("state = %s, want idle", got)
+	}
+}
+
 func TestAppendResendDoesNotRewindState(t *testing.T) {
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
