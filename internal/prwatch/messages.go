@@ -23,6 +23,10 @@ func ciAttentionComment(url string, attempts int) string {
 	return fmt.Sprintf("fuda stopped asking the agent to fix CI on %s after %d attempts.", url, attempts)
 }
 
+func ciNoPushComment(url string) string {
+	return fmt.Sprintf("fuda asked the agent to fix CI on %s, but its turn ended without a push and CI is still failing.", url)
+}
+
 func conflictAttentionComment(url string) string {
 	return fmt.Sprintf("fuda stopped asking the agent to resolve the conflict on %s.", url)
 }
