@@ -4,7 +4,7 @@
 
 **Goal:** fuda reruns failed CI once, asks the owning agent session to fix CI or resolve conflicts, reports passing CI to it, and raises Needs you when the agent cannot get there in 2 attempts.
 
-**Architecture:** The PR watcher (`internal/prwatch`) already records a reading per check. It now also reads the head commit and failing Actions runs, compares the previous reading with the new one, runs a pure `Decide` function over (previous, current, reaction state, turn ended), and executes the resulting actions through gh (`Rerun`) and `agent.Manager.Send`. Reaction state lives in new `pull_requests` columns, the owner-attention mark in a new `agent_sessions.attention` column that turns the badge into `needs_you`. The web client notifies on every turn end by keying on a new `turn_ended_at`.
+**Architecture:** The PR watcher (`internal/prwatch`) already records a reading per check. It now also reads the head commit and failing Actions runs, compares the previous reading with the new one, runs a pure `Decide` function over (previous, current, reaction state, turn ended), and executes the resulting actions through gh (`Rerun`) and `agent.Manager.Send`. Reaction state lives in new `pull_requests` columns, the owner-attention mark in a new `agent_sessions.attention` column that turns the badge into `needs_you`. Web Push (already on `main`) notifies on every badge change server-side; marking a session pushes through the same path.
 
 **Tech Stack:** Go 1.26, SQLite (goose migrations), Huma v2, React 19 + TypeScript.
 
@@ -86,7 +86,7 @@ Existing fixtures gain `"headRefOid"` only where a test needs it; `TestViewParse
 ### Task 2: Store the head commit, reaction state and watch restarts
 
 **Files:**
-- Create: `internal/store/migrations/00014_pr_reactions.sql` (use the next free number on `main` at implementation time)
+- Create: `internal/store/migrations/00016_pr_reactions.sql` (use the next free number on `main` at implementation time)
 - Modify: `internal/model/model.go` (`PullRequest`, new `PRReaction`)
 - Modify: `internal/store/prstatus.go`
 - Test: `internal/store/prstatus_test.go`
@@ -130,6 +130,7 @@ Existing fixtures gain `"headRefOid"` only where a test needs it; `TestViewParse
 - Modify: `internal/model/agent.go` (`AgentSession`, `AgentAttention`)
 - Modify: `internal/store/agent.go`, `internal/store/task.go` (`agentBadge`)
 - Modify: `internal/server/api_agent.go` (messages and answers handlers)
+- Modify: `internal/push/payload.go`, test `internal/push/payload_test.go`
 - Modify: `web/openapi.json`, `web/src/api/schema.d.ts` (via `make openapi`)
 - Test: `internal/store/agent_test.go`, `internal/server/api_agent_test.go`
 
@@ -137,17 +138,20 @@ Existing fixtures gain `"headRefOid"` only where a test needs it; `TestViewParse
 - Consumes: `agent_sessions.attention` column (Task 2).
 - Produces:
   - `model.AgentSession.Attention string \`json:"attention" doc:"Why fuda stopped reacting and waits for the owner: CI failing or Conflict; empty otherwise"\``.
-  - `model.AgentAttention` gains `Reason string \`json:"reason"\`` (the session's attention) and `TurnEndedAt *time.Time \`json:"turn_ended_at" doc:"When the session's last turn ended"\``.
+  - `model.AgentAttention` gains `Reason string \`json:"reason" doc:"Why fuda waits for the owner; empty otherwise"\`` (the session's attention).
   - Constants in `model`: `AttentionCIFailing = "CI failing"`, `AttentionConflict = "Conflict"`.
   - `(*Store).SetAgentAttention(ctx, sessionID, reason, comment string) error`: sets the column and adds `comment` to the session's task as actor `fuda`, in one transaction; no-op (no second comment) when already set.
   - `(*Store).ClearAgentAttention(ctx, sessionID string) error`: clears the column and resets `fix_requests`, `resolve_requests`, `resolve_requested_at`, `resolve_head`, `stale_conflict_reads`, `hold_until` of the pull requests the session owns.
   - `agentBadge`: `failed` stays `failed`; otherwise `attention <> ''` gives `needs_you`; otherwise as today.
+  - `SetAgentAttention` and `ClearAgentAttention` follow the Web Push pattern of `UpdateAgentSession` (`attentionOf` before and after, `pushDue`, `notifyAgent` after commit), so marking an idle session pushes once.
+  - `push.NewPayload` uses `a.Reason` as the label for `needs_you` when non-empty (`CI failing: FUDA-1`).
 
 - [ ] **Step 1: Write the failing tests**
+  - store `TestSetAttentionNotifies`: with a notifier registered, marking an idle session calls it once with `Badge == "needs_you"`, `Reason == "CI failing"`.
+  - push `TestPayloadUsesReason` in `internal/push/payload_test.go`.
   - store `TestAttentionMakesNeedsYou`: idle session, `SetAgentAttention(..., AttentionCIFailing, "...")` → task `agent_state == "needs_you"`, `AgentAttention` item has `Reason == "CI failing"`, one comment by `fuda`; calling again adds no comment.
   - store `TestBadgeFailedWinsOverAttention`.
   - store `TestClearAttentionResetsCounters`: owned PR with counters set → all reset; a PR not owned keeps its counters.
-  - store `TestAttentionTurnEndedAt`: `TurnEndedAt` is the `created_at` of the newest `result` event, nil without one.
   - server `TestSendClearsAttentionOnlyFromAPI`: POST `/messages` clears the mark; `Manager.Send` called directly does not.
   - server: POST `/answers` clears the mark.
 
@@ -274,22 +278,21 @@ Conflict:
 
 ---
 
-### Task 6: Web: notify on every turn end, show the attention reason; docs
+### Task 6: Web: show why fuda waits; docs
+
+Every turn end already notifies: Web Push (`internal/push`, `pushDue` in `internal/store/agent.go`) sees each badge change on the server, so the short-turn gap of spec 4.4 does not exist on `main` and needs no web change.
 
 **Files:**
-- Modify: `web/src/features/agent/agentAlerts.ts`, `web/src/features/agent/stateLabel.ts`, the Agent tab caller of `stateLabel`
+- Modify: `web/src/features/agent/stateLabel.ts` and its callers
 - Modify: `README.md` (pull request status section), `AGENTS.md` (status list)
-- Test: `web/src/features/agent/agentAlerts.test.tsx`, `web/src/features/agent/stateLabel` test (create if missing)
+- Test: `web/src/features/agent/stateLabel.test.ts` (create if missing)
 
 **Interfaces:**
-- Consumes: `AgentAttention.reason`, `AgentAttention.turn_ended_at`, `AgentSession.attention` (Task 3).
+- Consumes: `AgentSession.attention` (Task 3).
 
-- [ ] **Step 1: Write the failing tests**
-  - `agentAlerts`: two responses `your_turn` with `turn_ended_at` t1 then t2 → one notification `Your turn: FUDA-1`; same `turn_ended_at` → none.
-  - `agentAlerts`: `needs_you` with `reason: "CI failing"` → title `CI failing: FUDA-1`, tag `agent-<session>-needs_you`.
-  - `stateLabel`: a session with `attention: "Conflict"` in `idle` → `Conflict`; `failed` stays `Failed`.
-- [ ] **Step 2: Run** `pnpm --dir web test -- agentAlerts stateLabel` — expect FAIL.
-- [ ] **Step 3: Implement.** `seen` becomes `${session_id}:${badge}:${turn_ended_at ?? ""}`; `attentionLabel` returns `item.reason` for `needs_you` when non-empty. `stateLabel(state, question, attention)` returns `attention` when non-empty and state is not `failed`/`finished`.
+- [ ] **Step 1: Write the failing test** `stateLabel`: a session with `attention: "Conflict"` in `idle` → `Conflict`; `failed` stays `Failed`; empty attention unchanged.
+- [ ] **Step 2: Run** `pnpm --dir web test -- stateLabel` — expect FAIL.
+- [ ] **Step 3: Implement** `stateLabel(state, question, attention)`: returns `attention` when non-empty and state is not `failed`/`finished`. Update callers.
 - [ ] **Step 4: Run** `make ci` — expect all green; quote the result.
 - [ ] **Step 5: Docs.** README: one paragraph under pull request status describing reruns, fix/resolve requests, the cap of 2 and the Needs you reasons. AGENTS.md status: one sentence pointing at this spec and plan.
-- [ ] **Step 6: Commit** `feat(web): notify on every agent turn end and show why fuda waits`
+- [ ] **Step 6: Commit** `feat(web): show why fuda waits for the owner`

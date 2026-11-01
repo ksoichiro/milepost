@@ -53,8 +53,8 @@ asks the owner through the existing badge and notification.
   sets something in motion.
 - A CI-specific notification. Section 4.4 explains why the existing
   notifications cover it.
-- Web Push. That is a separate task; whatever it delivers for badge
-  changes covers this too.
+- New notification plumbing. Web Push (on `main`) carries the badge
+  changes this document causes.
 
 ### Anti-goals
 
@@ -190,16 +190,11 @@ becomes Your turn and the existing notification fires ("Your turn:
 FUDA-12"), with fuda's message visible in the Agent tab. That is the
 notification. No new kind is added.
 
-Today the client notifies only when the `session_id:badge` pair it polls
-differs from the last one, and it polls every 30 seconds while nothing is
-working. A short turn (acknowledging "CI passed") can go your_turn →
-working → your_turn between two polls and notify nothing. The owner chose
-to fix this for every turn, not only fuda's: `AgentAttention` carries the
-time the session's last turn ended, and a changed turn end counts as a
-change, so every finished turn notifies once. This also applies to the
-owner's own short turns. The tag of the notification
-(`agent-<session ID>-<badge>`, agent notifications design 3.3) stays, so a
-newer turn end replaces an unread notification instead of stacking.
+A short turn must notify too. The owner chose to guarantee that for every
+turn, not only fuda's. Web Push, merged before this was built, already
+does: the server sees every badge change as events arrive (`pushDue` in
+`internal/store/agent.go`), so working → your_turn notifies however short
+the turn. No change is needed for it.
 
 ### 4.5 Attention: asking the owner
 
