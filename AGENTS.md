@@ -137,6 +137,11 @@ Forcing agent auto start on or off for 1 to 24 hours whatever the windows say
 palette) is built from
 `docs/superpowers/specs/2026-11-01-fuda-agent-auto-start-override-design.md` and
 `docs/superpowers/plans/2026-11-01-fuda-agent-auto-start-override.md`.
+Refine completion notifications sent as Web Push (the same push switch, quiet
+hours and attended close as the agent ones; the tab no longer raises its own
+notification) are built from
+`docs/superpowers/specs/2026-11-02-fuda-refine-push-design.md` and
+`docs/superpowers/plans/2026-11-02-fuda-refine-push.md`.
 Copying git-ignored local files (such as secrets or local config) from a
 project's repository into each agent worktree when a session starts or is
 recreated (a per-project `agent_local_files` list of patterns, edited in the

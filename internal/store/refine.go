@@ -228,12 +228,65 @@ func (s *Store) SucceedRefinement(ctx context.Context, rid, title, body string, 
 		set["objection_kind"] = string(obj.Kind)
 		set["objection_reason"] = obj.Reason
 	}
-	return s.withTx(ctx, func(tx *sql.Tx) error {
+	var fin *model.RefineFinished
+	err := s.withTx(ctx, func(tx *sql.Tx) error {
 		if err := finishRefinement(tx, rid, string(model.RefinementSucceeded), "refinement.succeeded", comment, set); err != nil {
 			return err
 		}
-		return autoApplyTx(tx, rid, title, body, obj)
+		if err := autoApplyTx(tx, rid, title, body, obj); err != nil {
+			return err
+		}
+		var err error
+		fin, err = refineFinishedOf(tx, rid)
+		return err
 	})
+	if err == nil {
+		s.notifyRefine(fin)
+	}
+	return err
+}
+
+// refineFinishedOf describes a refinement that finished in tx, for the
+// notifier. It reads after any auto-apply so the title and outcome match.
+func refineFinishedOf(tx *sql.Tx, rid string) (*model.RefineFinished, error) {
+	var taskID, state string
+	var auto int
+	if err := tx.QueryRow(`SELECT task_id, state, auto_applied FROM refinements WHERE id = ?`, rid).
+		Scan(&taskID, &state, &auto); err != nil {
+		return nil, err
+	}
+	t, err := taskByID(tx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	id, err := model.ParseDisplayID(t.DisplayID)
+	if err != nil {
+		return nil, err
+	}
+	outcome := model.RefineFailed
+	switch {
+	case state != string(model.RefinementSucceeded):
+	case auto != 0:
+		outcome = model.RefineApplied
+	default:
+		outcome = model.RefineRefined
+	}
+	return &model.RefineFinished{
+		RefinementID: rid, DisplayID: t.DisplayID, ProjectPrefix: id.Prefix, Title: t.Title, Outcome: outcome,
+	}, nil
+}
+
+// notifyRefine calls the refine notifier. It is called after withTx returned,
+// so the transaction is committed and writeMu is released.
+func (s *Store) notifyRefine(fins ...*model.RefineFinished) {
+	if s.refineNotifier == nil {
+		return
+	}
+	for _, f := range fins {
+		if f != nil {
+			s.refineNotifier(*f)
+		}
+	}
 }
 
 // autoApplyTx applies a just-recorded proposal when the project allows it, the
@@ -272,10 +325,20 @@ func autoApplyTx(tx *sql.Tx, rid, title, body string, obj *model.Objection) erro
 
 // FailRefinement records why a run failed and writes a failure comment.
 func (s *Store) FailRefinement(ctx context.Context, rid string, kind model.RefineErrorKind, detail, comment string) error {
-	return s.withTx(ctx, func(tx *sql.Tx) error {
-		return finishRefinement(tx, rid, string(model.RefinementFailed), "refinement.failed", comment,
-			map[string]any{"error_kind": string(kind), "error_detail": strOrNil(detail)})
+	var fin *model.RefineFinished
+	err := s.withTx(ctx, func(tx *sql.Tx) error {
+		if err := finishRefinement(tx, rid, string(model.RefinementFailed), "refinement.failed", comment,
+			map[string]any{"error_kind": string(kind), "error_detail": strOrNil(detail)}); err != nil {
+			return err
+		}
+		var err error
+		fin, err = refineFinishedOf(tx, rid)
+		return err
 	})
+	if err == nil {
+		s.notifyRefine(fin)
+	}
+	return err
 }
 
 // InterruptRefinements fails every refinement still running, as at server
@@ -283,7 +346,9 @@ func (s *Store) FailRefinement(ctx context.Context, rid string, kind model.Refin
 // rows were interrupted.
 func (s *Store) InterruptRefinements(ctx context.Context, comment string) (int, error) {
 	n := 0
+	var fins []*model.RefineFinished
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
+		fins = nil
 		rows, err := tx.Query(`SELECT id FROM refinements WHERE state = 'running' ORDER BY started_at, id`)
 		if err != nil {
 			return err
@@ -308,6 +373,11 @@ func (s *Store) InterruptRefinements(ctx context.Context, comment string) (int, 
 				map[string]any{"error_kind": string(model.RefineErrorInterrupted)}); err != nil {
 				return err
 			}
+			fin, err := refineFinishedOf(tx, rid)
+			if err != nil {
+				return err
+			}
+			fins = append(fins, fin)
 		}
 		n = len(ids)
 		return nil
@@ -315,6 +385,7 @@ func (s *Store) InterruptRefinements(ctx context.Context, comment string) (int, 
 	if err != nil {
 		return 0, err
 	}
+	s.notifyRefine(fins...)
 	return n, nil
 }
 

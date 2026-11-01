@@ -3,7 +3,6 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { getPreferences, setPreferences } from "../../lib/preferences";
 import * as push from "../../lib/push";
-import { FakeNotification, stubNotifications } from "../../test/notifications";
 import { renderApp } from "../../test/render";
 
 // The real module needs a service worker; the screen only needs its answers.
@@ -69,46 +68,15 @@ test("forgetTokenIsHiddenWithoutAToken", async () => {
   expect(screen.queryByRole("button", { name: "Forget token" })).toBeNull();
 });
 
-test("turningOnNotificationsAsksForPermission", async () => {
-  const user = userEvent.setup();
-  stubNotifications("default");
+// The refine switch is gone: the push switch covers refine as well.
+test("hasNoSeparateRefineNotificationSwitch", async () => {
   renderApp("/preferences");
 
-  const toggle = await screen.findByRole("checkbox", { name: "Notify when a refine finishes" });
-  await user.click(toggle);
-
-  expect(FakeNotification.permission).toBe("granted");
-  expect(getPreferences().refineNotifications).toBe(true);
-  expect(toggle).toBeChecked();
-
-  await user.click(toggle);
-  expect(getPreferences().refineNotifications).toBe(false);
+  await screen.findByLabelText("Actor name");
+  expect(screen.queryByRole("checkbox", { name: "Notify when a refine finishes" })).toBeNull();
 });
 
-test("refusedPermissionLeavesNotificationsOff", async () => {
-  const user = userEvent.setup();
-  stubNotifications("default");
-  FakeNotification.answer = "denied";
-  renderApp("/preferences");
-
-  const toggle = await screen.findByRole("checkbox", { name: "Notify when a refine finishes" });
-  await user.click(toggle);
-
-  expect(getPreferences().refineNotifications).toBe(false);
-  expect(toggle).not.toBeChecked();
-  expect(toggle).toBeDisabled();
-  expect(hintOf(toggle).getByText(/blocked/i)).toBeInTheDocument();
-});
-
-test("notificationsUnavailableWithoutTheApi", async () => {
-  renderApp("/preferences");
-
-  const toggle = await screen.findByRole("checkbox", { name: "Notify when a refine finishes" });
-  expect(toggle).toBeDisabled();
-  expect(hintOf(toggle).getByText(/not available/i)).toBeInTheDocument();
-});
-
-const pushLabel = "Notify when an agent needs you";
+const pushLabel = "Notify when an agent needs you or a refine finishes";
 
 test("pushSwitchReflectsTheSubscription", async () => {
   stubPush("on");

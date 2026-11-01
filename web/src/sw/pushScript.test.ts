@@ -71,7 +71,7 @@ test("shows title, body, tag, silent and data", async () => {
       body: "Approve a command",
       tag: "agent-1",
       silent: false,
-      data: { displayId: "FUDA-100", projectPrefix: "FUDA" },
+      data: { displayId: "FUDA-100", projectPrefix: "FUDA", tab: "agent" },
     }),
   );
 });
@@ -266,4 +266,65 @@ test("click with missing or empty data falls back to the scope root", async () =
     await Promise.all(waits);
     expect(self.clients.openWindow).toHaveBeenCalledWith("https://h.example/fuda/");
   }
+});
+
+test("a refine push posts refine-push and keeps its tab in the data", async () => {
+  const { listeners, self, client } = load();
+  const refine = {
+    ...payload,
+    title: "FUDA-121 refined",
+    tag: "r1",
+    kind: "refine",
+    tab: "detail",
+  };
+  const { event, waits } = pushEvent(JSON.stringify(refine));
+  fire(listeners, "push", event);
+  await Promise.all(waits);
+  expect(self.registration.showNotification.mock.calls[0]?.[1]).toEqual(
+    expect.objectContaining({
+      data: { displayId: "FUDA-100", projectPrefix: "FUDA", tab: "detail" },
+    }),
+  );
+  expect(client.postMessage).toHaveBeenCalledWith({
+    type: "refine-push",
+    displayId: "FUDA-100",
+    tag: "r1",
+  });
+});
+
+test("a push without kind or tab is an agent push", async () => {
+  const { listeners, self, client } = load();
+  const { event, waits } = pushEvent(JSON.stringify(payload));
+  fire(listeners, "push", event);
+  await Promise.all(waits);
+  expect(self.registration.showNotification.mock.calls[0]?.[1]).toEqual(
+    expect.objectContaining({ data: expect.objectContaining({ tab: "agent" }) }),
+  );
+  expect(client.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: "agent-push" }));
+});
+
+test("click opens the tab named in the data", async () => {
+  const { listeners, client } = load();
+  const { event, waits } = clickEvent({
+    displayId: "FUDA-121",
+    projectPrefix: "FUDA",
+    tab: "detail",
+  });
+  fire(listeners, "notificationclick", event);
+  await Promise.all(waits);
+  expect(client.navigate).toHaveBeenCalledWith(
+    "https://h.example/p/FUDA/tasks/FUDA-121?tab=detail",
+  );
+});
+
+test("click falls back to the agent tab for an unknown tab", async () => {
+  const { listeners, client } = load();
+  const { event, waits } = clickEvent({
+    displayId: "FUDA-121",
+    projectPrefix: "FUDA",
+    tab: "x/../",
+  });
+  fire(listeners, "notificationclick", event);
+  await Promise.all(waits);
+  expect(client.navigate).toHaveBeenCalledWith("https://h.example/p/FUDA/tasks/FUDA-121?tab=agent");
 });
