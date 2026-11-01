@@ -134,6 +134,7 @@ for the current directory and always exits 0:
 ```
 This repository is tracked in fuda as project FUDA (fuda).
 Write fuda task text in Japanese.
+When you register a task that came out of the task you are working on, link it to that task with link_tasks and name that task in its body.
 ```
 
 - It resolves the main checkout with `git rev-parse --git-common-dir`

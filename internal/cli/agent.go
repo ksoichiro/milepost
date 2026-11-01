@@ -89,8 +89,11 @@ func runAgentContext(cmd *cobra.Command, a *app, dir string) error {
 		}
 	}
 	if language != "" {
-		_, err = fmt.Fprintf(out, "Write fuda task titles, bodies and comments in %s.\n", language)
+		if _, err := fmt.Fprintf(out, "Write fuda task titles, bodies and comments in %s.\n", language); err != nil {
+			return err
+		}
 	}
+	_, err = fmt.Fprintln(out, "When you register a task that came out of the task you are working on, link it to that task with link_tasks and name that task in its body.")
 	return err
 }
 
