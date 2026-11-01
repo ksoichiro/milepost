@@ -640,6 +640,8 @@ export const handlers = [
     HttpResponse.json({
       refine_model: null,
       refine_model_default: null,
+      refine_check_model: null,
+      refine_check_model_default: "haiku",
       pr_watch_minutes: 30,
       ...autoStartFixture,
       ...noAgentDefaults,
@@ -650,6 +652,8 @@ export const handlers = [
     return HttpResponse.json({
       refine_model: body.refine_model || null,
       refine_model_default: null,
+      refine_check_model: body.refine_check_model || null,
+      refine_check_model_default: "haiku",
       pr_watch_minutes: body.pr_watch_minutes ?? 30,
       ...autoStartFixture,
       ...noAgentDefaults,

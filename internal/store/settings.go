@@ -13,43 +13,63 @@ import (
 )
 
 const (
-	settingRefineModel   = "refine_model"
-	settingPRWatchMinute = "pr_watch_minutes"
-	settingAutoStart     = "agent_auto_start"
+	settingRefineModel      = "refine_model"
+	settingRefineCheckModel = "refine_check_model"
+	settingPRWatchMinute    = "pr_watch_minutes"
+	settingAutoStart        = "agent_auto_start"
 )
 
 // RefineModel returns the server-wide refine model, or "" when none is set
 // and the Claude Code default applies.
 func (s *Store) RefineModel(ctx context.Context) (string, error) {
+	return s.modelSetting(ctx, settingRefineModel, "refine model")
+}
+
+// SetRefineModel stores the refine model. An empty value deletes the row so
+// that "unset" has a single representation.
+func (s *Store) SetRefineModel(ctx context.Context, actor, value string) error {
+	return s.setModelSetting(ctx, actor, settingRefineModel, value)
+}
+
+// RefineCheckModel returns the model of the blank-label check, or "" when none
+// is set and the config or built-in default applies.
+func (s *Store) RefineCheckModel(ctx context.Context) (string, error) {
+	return s.modelSetting(ctx, settingRefineCheckModel, "refine check model")
+}
+
+// SetRefineCheckModel stores the blank-label check model, like SetRefineModel.
+func (s *Store) SetRefineCheckModel(ctx context.Context, actor, value string) error {
+	return s.setModelSetting(ctx, actor, settingRefineCheckModel, value)
+}
+
+func (s *Store) modelSetting(ctx context.Context, key, what string) (string, error) {
 	var value string
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
-		err := tx.QueryRow(`SELECT value FROM settings WHERE key = ?`, settingRefineModel).Scan(&value)
+		err := tx.QueryRow(`SELECT value FROM settings WHERE key = ?`, key).Scan(&value)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
 		return err
 	})
 	if err != nil {
-		return "", fmt.Errorf("read refine model: %w", err)
+		return "", fmt.Errorf("read %s: %w", what, err)
 	}
 	return value, nil
 }
 
-// SetRefineModel stores the refine model. An empty value deletes the row so
-// that "unset" has a single representation.
-func (s *Store) SetRefineModel(ctx context.Context, actor, value string) error {
+func (s *Store) setModelSetting(ctx context.Context, actor, key, value string) error {
 	value, err := model.NormalizeRefineModel(value)
 	if err != nil {
 		return fmt.Errorf("%w: %s", ErrInvalid, err.Error())
 	}
 	return s.withTx(ctx, func(tx *sql.Tx) error {
 		if value == "" {
-			_, err := tx.Exec(`DELETE FROM settings WHERE key = ?`, settingRefineModel)
+			_, err := tx.Exec(`DELETE FROM settings WHERE key = ?`, key)
 			return err
 		}
 		_, err := tx.Exec(`INSERT INTO settings (key, value, updated_by, updated_at) VALUES (?, ?, ?, ?)
 			ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
-			settingRefineModel, value, actor, nowString())
+			key, value, actor, nowString())
 		return err
 	})
 }

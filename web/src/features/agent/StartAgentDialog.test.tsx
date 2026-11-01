@@ -100,6 +100,8 @@ function agentSettings(fields: Partial<Schemas["Settings"]>) {
       HttpResponse.json({
         refine_model: null,
         refine_model_default: null,
+        refine_check_model: null,
+        refine_check_model_default: "haiku",
         pr_watch_minutes: 30,
         ...noAgentDefaults,
         ...autoStartFixture,
@@ -173,6 +175,8 @@ test("aChangeMadeBeforeTheSettingsArriveIsKept", async () => {
       return HttpResponse.json({
         refine_model: null,
         refine_model_default: null,
+        refine_check_model: null,
+        refine_check_model_default: "haiku",
         pr_watch_minutes: 30,
         ...noAgentDefaults,
         ...autoStartFixture,

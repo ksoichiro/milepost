@@ -129,6 +129,25 @@ func TestUpdateSettingsAgentEffortInvalidIs422(t *testing.T) {
 	}
 }
 
+func TestSettingsCheckModelRoundTrip(t *testing.T) {
+	c := newRefineServer(t, newGateRunner(), "/usr/bin/claude", "")
+	ctx := context.Background()
+	got, err := c.UpdateSettings(ctx, model.UpdateSettingsInput{RefineCheckModel: new("haiku")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.RefineCheckModel == nil || *got.RefineCheckModel != "haiku" {
+		t.Fatalf("patch refine_check_model = %v, want haiku", got.RefineCheckModel)
+	}
+	got, err = c.Settings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.RefineCheckModel == nil || *got.RefineCheckModel != "haiku" || got.RefineCheckModelDefault != "haiku" {
+		t.Errorf("get = %v / %q, want haiku / haiku", got.RefineCheckModel, got.RefineCheckModelDefault)
+	}
+}
+
 type fakeAutoStart struct {
 	wakes atomic.Int32
 }
