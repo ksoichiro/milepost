@@ -18,7 +18,7 @@
   background: var(--bg);
   color: var(--fg);
   font: inherit;
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale));
 }
 
 .input:focus-visible {

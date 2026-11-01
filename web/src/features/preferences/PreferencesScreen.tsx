@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { appUrl } from "../../lib/base";
 import { renderLaunchText } from "../../lib/launchText";
 import {
-  notificationSupport,
-  requestNotificationPermission,
-  type NotificationSupport,
-} from "../../lib/notifications";
-import { setPreferences, usePreferences, type Theme } from "../../lib/preferences";
+  defaultFontSize,
+  fontSizeRange,
+  setPreferences,
+  usePreferences,
+  type Theme,
+} from "../../lib/preferences";
 import { disablePush, enablePush, getPushState, syncPush, type PushState } from "../../lib/push";
 import styles from "./PreferencesScreen.module.css";
 import { ServerSection } from "./ServerSection";
@@ -19,21 +20,6 @@ const themes: { value: Theme; label: string }[] = [
 
 const sample = { display_id: "MOD-42", title: "Example task" };
 
-// Why a notification option cannot be turned on, shared by both options.
-const blockedHints: Partial<Record<NotificationSupport, string>> = {
-  default: "The browser asks for permission when you turn this on.",
-  denied: "Notifications are blocked for this site. Allow them in the browser to turn this on.",
-  unsupported: "Notifications are not available here. They need HTTPS or localhost.",
-};
-
-const notificationOptions = [
-  {
-    field: "refineNotifications",
-    label: "Notify when a refine finishes",
-    granted: "Shown for every refine that finishes while fuda is open in a tab.",
-  },
-] as const;
-
 const pushHints: Partial<Record<PushState, string>> = {
   unsupported: "Needs HTTPS or localhost and the installed service worker.",
   blocked: "Notifications are blocked for this site. Allow them in the browser to turn this on.",
@@ -41,11 +27,12 @@ const pushHints: Partial<Record<PushState, string>> = {
 
 export function PreferencesScreen() {
   const preferences = usePreferences();
-  const [support, setSupport] = useState(notificationSupport);
   const [pushState, setPushState] = useState<PushState | null>(null);
 
   const [pushBusy, setPushBusy] = useState(false);
   const [pushError, setPushError] = useState<string | null>(null);
+  // Kept as typed so "1" on the way to "16" is not rejected for being too small.
+  const [sizeDraft, setSizeDraft] = useState<string | null>(null);
   // Syncs run one after another so an older window cannot land after a newer one.
   const syncChain = useRef<Promise<void>>(Promise.resolve());
 
@@ -95,17 +82,17 @@ export function PreferencesScreen() {
     }
   }
 
-  async function toggleNotifications(
-    field: (typeof notificationOptions)[number]["field"],
-    on: boolean,
-  ) {
-    if (!on) {
-      setPreferences({ [field]: false });
-      return;
+  function changeSize(value: string) {
+    setSizeDraft(value);
+    const size = Number(value);
+    if (
+      value !== "" &&
+      Number.isInteger(size) &&
+      size >= fontSizeRange.min &&
+      size <= fontSizeRange.max
+    ) {
+      setPreferences({ fontSize: size });
     }
-    const answer = await requestNotificationPermission();
-    setSupport(answer);
-    setPreferences({ [field]: answer === "granted" });
   }
 
   return (
@@ -154,22 +141,43 @@ export function PreferencesScreen() {
           </label>
         ))}
       </fieldset>
-      {notificationOptions.map((option) => (
-        <div key={option.field} className={styles.field}>
-          <label className={styles.radio}>
-            <input
-              type="checkbox"
-              checked={preferences[option.field] && support === "granted"}
-              disabled={support === "denied" || support === "unsupported"}
-              onChange={(changed) => void toggleNotifications(option.field, changed.target.checked)}
-            />
-            {option.label}
-          </label>
-          <span className={styles.hint}>
-            {support === "granted" ? option.granted : blockedHints[support]}
-          </span>
-        </div>
-      ))}
+      <fieldset className={styles.fieldset}>
+        <legend>Fonts</legend>
+        <label htmlFor="pref-font-sans">Text font</label>
+        <input
+          id="pref-font-sans"
+          className={styles.input}
+          placeholder="System font"
+          value={preferences.fontSans}
+          onChange={(changed) => setPreferences({ fontSans: changed.target.value })}
+        />
+        <label htmlFor="pref-font-mono">Monospace font</label>
+        <input
+          id="pref-font-mono"
+          className={styles.input}
+          placeholder="System monospace font"
+          value={preferences.fontMono}
+          onChange={(changed) => setPreferences({ fontMono: changed.target.value })}
+        />
+        <span className={styles.hint}>
+          Font family names separated by commas. The system fonts are used when a name is not
+          installed.
+        </span>
+        <label htmlFor="pref-font-size">Base font size (px)</label>
+        <input
+          id="pref-font-size"
+          className={styles.input}
+          type="number"
+          min={fontSizeRange.min}
+          max={fontSizeRange.max}
+          value={sizeDraft ?? String(preferences.fontSize)}
+          onChange={(changed) => changeSize(changed.target.value)}
+          onBlur={() => setSizeDraft(null)}
+        />
+        <span className={styles.hint}>
+          {fontSizeRange.min} to {fontSizeRange.max}, {defaultFontSize} by default.
+        </span>
+      </fieldset>
       <div className={styles.field}>
         <label className={styles.radio}>
           <input
@@ -183,7 +191,7 @@ export function PreferencesScreen() {
             }
             onChange={(changed) => void togglePush(changed.target.checked)}
           />
-          Notify when an agent needs you
+          Notify when an agent needs you or a refine finishes
         </label>
         {pushState !== null && pushHints[pushState] !== undefined && (
           <span className={styles.hint}>{pushHints[pushState]}</span>

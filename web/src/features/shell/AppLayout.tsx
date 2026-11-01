@@ -8,6 +8,7 @@ import { ShortcutOverlay } from "../../components/ShortcutOverlay";
 import { ToastHost } from "../../components/Toast";
 import { TokenPrompt } from "../../components/TokenPrompt";
 import { getPreferences, setPreferences, usePreferences } from "../../lib/preferences";
+import { applyFonts } from "../../lib/fonts";
 import { applyTheme } from "../../lib/theme";
 import { ShortcutProvider, useShortcuts } from "../../lib/useShortcuts";
 import { useViewport } from "../../lib/useViewport";
@@ -44,7 +45,7 @@ function GlobalShortcuts({ railToggles }: { railToggles: boolean }) {
 }
 
 export function AppLayout() {
-  const { theme, railCollapsed } = usePreferences();
+  const { theme, railCollapsed, fontSans, fontMono, fontSize } = usePreferences();
   const { prefix } = useParams({ strict: false });
   const wide = useViewport() === "desktop";
   const railHidden = wide && railCollapsed;
@@ -54,6 +55,10 @@ export function AppLayout() {
   useEffect(() => {
     applyTheme(theme);
   }, [theme]);
+
+  useEffect(() => {
+    applyFonts({ fontSans, fontMono, fontSize });
+  }, [fontSans, fontMono, fontSize]);
 
   return (
     <ShortcutProvider>

@@ -12,6 +12,9 @@ const (
 	ActRequestResolve
 	ActAttentionCI
 	ActAttentionConflict
+	// ActAttentionCINoPush asks the owner because the agent's turn after a fix
+	// request ended without a push.
+	ActAttentionCINoPush
 )
 
 // maxRequests caps how many times fuda asks an agent to fix CI or resolve a
@@ -24,6 +27,8 @@ type Input struct {
 	Cur       model.PRCheck
 	Reaction  model.PRReaction
 	TurnEnded bool // the session holds a turn result after Reaction.ResolveRequestedAt
+	// FixTurnEnded is TurnEnded for Reaction.FixRequestedAt.
+	FixTurnEnded bool
 }
 
 // effectiveChecks treats a failing rollup with checks still running as
@@ -74,6 +79,8 @@ func Decide(in Input) (acts []Action, next model.PRReaction) {
 		next.FixRequests = 0
 	}
 
+	acts, next = decideStaleFix(in, curChecks, acts, next)
+
 	switch cur.Mergeable {
 	case model.PRMergeable:
 		next.ResolveRequests = 0
@@ -84,6 +91,30 @@ func Decide(in Input) (acts []Action, next model.PRReaction) {
 		acts, next = decideConflict(in, acts, next)
 	}
 	return acts, next
+}
+
+// decideStaleFix watches the outcome of the last fix request. A new head or
+// CI no longer failing is the outcome, and the record ends. A reading of the
+// same head still failing after the agent's turn ended means the agent did not
+// push; as with conflicts, two such readings in a row ask the owner. It
+// leaves alone a reading that already produced an action: that one is the
+// usual cycle of 4.1 for a change of CI.
+func decideStaleFix(in Input, curChecks string, acts []Action, next model.PRReaction) ([]Action, model.PRReaction) {
+	if next.FixRequestedAt == nil {
+		return acts, next
+	}
+	if in.Cur.HeadSHA != next.FixHead || curChecks == model.PRChecksPassing || curChecks == model.PRChecksNone {
+		next.FixRequestedAt, next.FixHead, next.StaleFixReads = nil, "", 0
+		return acts, next
+	}
+	if curChecks != model.PRChecksFailing || !in.FixTurnEnded || len(acts) > 0 {
+		return acts, next
+	}
+	next.StaleFixReads++
+	if next.StaleFixReads < 2 {
+		return acts, next
+	}
+	return append(acts, ActAttentionCINoPush), next
 }
 
 func decideConflict(in Input, acts []Action, next model.PRReaction) ([]Action, model.PRReaction) {

@@ -136,7 +136,8 @@ control. The same route serves both: `/p/MOD/tasks/MOD-42` renders as a
 pane beside the list on wide screens and as a page on phones.
 
 Visual design is plain and dense: 12.5 to 13px base font in the list,
-system font stack, hairline separators, no cards in the list. Dark mode
+system font stack by default (changeable, see 4.13), hairline separators,
+no cards in the list. Dark mode
 follows `prefers-color-scheme`; both themes are defined as CSS custom
 property tokens from day one. Priority labels have fixed colors (P0 red,
 P1 amber, P2 blue, P3 gray, none dim): same hue in both themes; the dark
@@ -466,6 +467,14 @@ Stored in `localStorage`, edited at `/preferences`:
 - Actor name sent as `X-Fuda-Actor` (default `owner`).
 - Launch text template (default `{id} をやって`).
 - Theme: system / light / dark (default system).
+- Fonts: a text font, a monospace font and a base font size. The two
+  fonts are free text, a comma-separated list of family names (empty
+  means the system stack in `tokens.css`). The size is a base in px
+  (default 14, 10 to 24). They are applied as the CSS custom properties
+  `--font-sans`, `--font-mono` and `--font-scale` (size / 14) on `<html>`.
+  Every `font-family` in a CSS Module reads the tokens and every
+  `font-size` is written `calc(Npx * var(--font-scale))`, so the whole UI
+  scales with the base size.
 - Refine completion notifications: on / off (default off, refine
   design 4.1).
 - Agent notifications: on / off (default off, agent notifications

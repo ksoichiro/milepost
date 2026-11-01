@@ -177,3 +177,53 @@ func TestNewKeepsKeysAcrossRestarts(t *testing.T) {
 		t.Fatalf("keys differ: %q vs %q", a.PublicKey(), b.PublicKey())
 	}
 }
+
+func TestRunSendsRefinePayloadWithOwnSilent(t *testing.T) {
+	st := newStore(t)
+	n, err := New(t.Context(), st, "mailto:a@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := &sendRec{seen: map[string]Payload{}}
+	n.send = rec.send
+	n.now = func() time.Time { return time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC) }
+	_ = st.PutPushSubscription(t.Context(), sub("https://a.example/1", "00:00", "23:59", "UTC"))
+	_ = st.PutPushSubscription(t.Context(), sub("https://b.example/2", "", "", ""))
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { n.Run(ctx); close(done) }()
+	n.EnqueueRefine(model.RefineFinished{RefinementID: "r1", DisplayID: "FUD-1", ProjectPrefix: "FUD", Title: "T", Outcome: model.RefineRefined})
+	deadline := time.Now().Add(5 * time.Second)
+	for n.handled.Load() < 1 {
+		if time.Now().After(deadline) {
+			t.Fatal("item was not handled")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	cancel()
+	<-done
+	a, b := rec.seen["https://a.example/1"], rec.seen["https://b.example/2"]
+	if a.Kind != "refine" || a.Tab != "detail" || a.Title != "FUD-1 refined" || a.Tag != "r1" || !a.Silent || b.Silent {
+		t.Fatalf("payloads = %+v / %+v", a, b)
+	}
+}
+
+func TestEnqueueRefineNeverBlocks(t *testing.T) {
+	st := newStore(t)
+	n, err := New(t.Context(), st, "mailto:a@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		for range 65 {
+			n.EnqueueRefine(model.RefineFinished{RefinementID: "r"})
+		}
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("EnqueueRefine blocked")
+	}
+}
