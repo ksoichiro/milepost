@@ -938,3 +938,25 @@ func TestAgentFirstResult(t *testing.T) {
 		claudeEvent(2, "result/error_max_turns", `{"type":"result","subtype":"error_max_turns","is_error":true}`)),
 		true, false, "done")
 }
+
+func TestAgentSessionLocalFiles(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a := newSession(t, s, "MOD-1")
+	got, err := s.AgentSessionLocalFiles(t.Context(), a.ID)
+	if err != nil || !slices.Equal(got, model.DefaultAgentLocalFiles) {
+		t.Fatalf("default = %v, %v", got, err)
+	}
+	custom := []string{".env.local", "notes/*.md"}
+	if _, err := s.UpdateProject(t.Context(), "tester", "MOD", model.UpdateProjectInput{AgentLocalFiles: &custom}); err != nil {
+		t.Fatal(err)
+	}
+	got, err = s.AgentSessionLocalFiles(t.Context(), a.ID)
+	if err != nil || !slices.Equal(got, custom) {
+		t.Fatalf("custom = %v, %v", got, err)
+	}
+	if _, err := s.AgentSessionLocalFiles(t.Context(), "nope"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown session: %v, want ErrNotFound", err)
+	}
+}
