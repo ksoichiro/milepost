@@ -94,6 +94,19 @@ a signed-in `gh`. Configure it in the `[agent]` and `[github]` sections of
 | `[agent] mode` | `FUDA_AGENT_MODE` | none (`auto`). `auto`, `acceptEdits`, `manual` or `plan`, like `model`. |
 | `[github] gh_path` | `FUDA_GH_PATH` | `gh` from `PATH`, then `/opt/homebrew/bin/gh` |
 
+### Notifications
+
+The server sends a Web Push notification when an agent session's badge becomes
+Needs you, Your turn or Failed, so it arrives with every fuda tab closed. Turn
+it on per browser with "Notify when an agent needs you" in Preferences. Quiet
+hours in the same place make notifications arrive without sound. Web Push needs
+HTTPS (the Tailscale URL) or `localhost`, and the installed service worker. The
+server creates its VAPID keys once and keeps them in its database.
+
+| Key | Environment | Default |
+| --- | --- | --- |
+| `[push] subject` | `FUDA_PUSH_SUBJECT` | `mailto:fuda@localhost`. The contact URL sent to push services with each message. |
+
 ## Export
 
 ```sh

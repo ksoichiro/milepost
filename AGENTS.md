@@ -95,6 +95,11 @@ with Ctx, 5h and 7d meters, and plan usage kept as the newest value on the
 session row and served by `GET /api/v1/agent-sessions/rate-limit`) are built
 from `docs/superpowers/specs/2026-11-01-fuda-agent-usage-design.md` and
 `docs/superpowers/plans/2026-11-01-fuda-agent-usage.md`.
+Web Push (a push notification when an agent session needs you, is waiting
+for your turn or failed, delivered with every tab closed; a per-browser
+switch and quiet hours in Preferences; `push.subject` / `FUDA_PUSH_SUBJECT`)
+is built from `docs/superpowers/specs/2026-11-01-fuda-web-push-design.md` and
+`docs/superpowers/plans/2026-11-01-fuda-web-push.md`.
 
 ## Stack
 
@@ -120,6 +125,7 @@ internal/rank/   fractional-index ordering keys
 internal/mcp/    MCP tools and resources (built over internal/client)
 internal/preview/ preview state, ports, proxy and sweep
 internal/agent/ agent sessions: manager, host process, stream parser, worktrees, gh
+internal/push/ Web Push: VAPID, payload, quiet hours and sender
 plugins/         Claude Code plugin (MCP server, hook, skill)
 .claude-plugin/  plugin marketplace manifest
 deploy/          launchd plist, tailscale serve notes
