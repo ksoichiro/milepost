@@ -117,6 +117,20 @@ func TestClearAttentionResetsCounters(t *testing.T) {
 	}
 	owned, other := link(1, "b"), link(2, "elsewhere")
 	setState(t, s, a.ID, model.AgentIdle)
+	// An owner reply to an unmarked session (say, approving a tool call in a
+	// resolve turn) must not reset what fuda is waiting on.
+	if err := s.ClearAgentAttention(t.Context(), a.ID); err != nil {
+		t.Fatal(err)
+	}
+	var fix0 int
+	var at0, hold0 *string
+	if err := s.DB().QueryRow(`SELECT fix_requests, resolve_requested_at, hold_until FROM pull_requests WHERE id = ?`, owned).
+		Scan(&fix0, &at0, &hold0); err != nil {
+		t.Fatal(err)
+	}
+	if fix0 != 2 || at0 == nil || hold0 == nil {
+		t.Errorf("unmarked clear reset counters: fix %d resolve_requested_at %v hold %v", fix0, at0, hold0)
+	}
 	if err := s.SetAgentAttention(t.Context(), a.ID, model.AttentionConflict, "c"); err != nil {
 		t.Fatal(err)
 	}

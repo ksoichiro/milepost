@@ -385,16 +385,18 @@ func (s *Store) SetAgentAttention(ctx context.Context, sessionID, reason, commen
 
 // ClearAgentAttention removes the mark and resets the reaction counters of the
 // pull requests the session owns, so that fuda reacts to them afresh once the
-// owner has answered.
+// owner has answered. An unmarked session is left alone: the owner also
+// replies during turns fuda is waiting on (approving a tool call in a
+// resolve turn), and a reset there would make fuda ask again.
 func (s *Store) ClearAgentAttention(ctx context.Context, sessionID string) error {
 	return s.changeAttention(ctx, sessionID, func(tx *sql.Tx, a *model.AgentSession) error {
-		if a.Attention != "" {
-			if _, err := tx.Exec(`UPDATE agent_sessions SET attention = '', updated_at = ? WHERE id = ?`,
-				nowString(), sessionID); err != nil {
-				return fmt.Errorf("clear agent attention: %w", err)
-			}
+		if a.Attention == "" {
+			return nil
 		}
-		// Reset even when the mark is gone: the counters may outlive it.
+		if _, err := tx.Exec(`UPDATE agent_sessions SET attention = '', updated_at = ? WHERE id = ?`,
+			nowString(), sessionID); err != nil {
+			return fmt.Errorf("clear agent attention: %w", err)
+		}
 		_, err := tx.Exec(`UPDATE pull_requests SET fix_requests = 0, resolve_requests = 0,
 				resolve_requested_at = NULL, resolve_head = '', stale_conflict_reads = 0, hold_until = NULL
 			WHERE id IN (SELECT p.id FROM pull_requests p JOIN agent_sessions a ON a.id = ?

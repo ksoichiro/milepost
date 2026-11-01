@@ -51,7 +51,10 @@ func Decide(in Input) (acts []Action, next model.PRReaction) {
 	prevChecks := ""
 	if in.Prev != nil {
 		prevChecks = effectiveChecks(*in.Prev)
-		ciChanged = ciChanged || prevChecks != curChecks || in.Prev.HeadSHA != cur.HeadSHA
+		// Readings stored before head commits were read have no head; they
+		// count as the same head rather than as a push.
+		headChanged := in.Prev.HeadSHA != "" && in.Prev.HeadSHA != cur.HeadSHA
+		ciChanged = ciChanged || prevChecks != curChecks || headChanged
 	}
 	switch {
 	case ciChanged && curChecks == model.PRChecksFailing:

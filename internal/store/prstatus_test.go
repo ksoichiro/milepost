@@ -272,8 +272,8 @@ func TestRestartWatchNoopWhenOff(t *testing.T) {
 	if _, err := s.DB().Exec(`UPDATE pull_requests SET watch_until = NULL WHERE id = ?`, pr.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.RestartPullRequestWatch(t.Context(), pr.ID); err != nil {
-		t.Fatal(err)
+	if on, err := s.RestartPullRequestWatch(t.Context(), pr.ID); err != nil || on {
+		t.Fatalf("restart = %v, %v, want watching off", on, err)
 	}
 	if got, _ := s.GetPullRequest(t.Context(), pr.ID); got.WatchUntil != nil {
 		t.Errorf("WatchUntil = %v", got.WatchUntil)
@@ -397,9 +397,19 @@ func TestAgentTurnEndedAfter(t *testing.T) {
 	if ok, err := s.AgentTurnEndedAfter(t.Context(), a.ID, before); err != nil || ok {
 		t.Fatalf("no result yet: %v, %v", ok, err)
 	}
+	// The turn running when the message was sent ends before claude reads
+	// the message: its result is not the end of the message's turn.
 	mustAppend(t, s, a.ID, claudeEvent(1, "result/success", `{"type":"result"}`))
+	if ok, err := s.AgentTurnEndedAfter(t.Context(), a.ID, before); err != nil || ok {
+		t.Errorf("result before the message: %v, %v", ok, err)
+	}
+	mustAppend(t, s, a.ID, model.AgentEvent{Seq: 2, Source: "owner", Type: "user", Payload: []byte(`{"type":"user"}`)})
+	if ok, err := s.AgentTurnEndedAfter(t.Context(), a.ID, before); err != nil || ok {
+		t.Errorf("message without result: %v, %v", ok, err)
+	}
+	mustAppend(t, s, a.ID, claudeEvent(3, "result/success", `{"type":"result"}`))
 	if ok, err := s.AgentTurnEndedAfter(t.Context(), a.ID, before); err != nil || !ok {
-		t.Errorf("after result: %v, %v", ok, err)
+		t.Errorf("result after the message: %v, %v", ok, err)
 	}
 	if ok, err := s.AgentTurnEndedAfter(t.Context(), a.ID, time.Now().Add(time.Minute)); err != nil || ok {
 		t.Errorf("result before t: %v, %v", ok, err)

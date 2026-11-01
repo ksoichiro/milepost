@@ -217,8 +217,10 @@ func TestReactConflictResolvesAndEscalates(t *testing.T) {
 	if r := e.pr(t, 1).Reaction; r.HoldUntil == nil || r.ResolveRequestedAt == nil {
 		t.Fatalf("reaction = %+v", r)
 	}
+	// The host records the delivered request, then the turn ends.
 	if _, err := e.st.AppendAgentEvents(t.Context(), e.session.ID, []model.AgentEvent{
-		{Seq: 1, Source: "claude", Type: "result/success", Payload: []byte(`{"type":"result"}`)}}); err != nil {
+		{Seq: 1, Source: "owner", Type: "user", Payload: []byte(`{"type":"user"}`)},
+		{Seq: 2, Source: "claude", Type: "result/success", Payload: []byte(`{"type":"result"}`)}}); err != nil {
 		t.Fatal(err)
 	}
 	e.read(t, 1, conflict)
@@ -361,4 +363,21 @@ func TestRefreshDoesNotWaitForReactions(t *testing.T) {
 	release()
 	eventually(t, "fix request", func() bool { return len(e.snd.got()) == 1 })
 	eventually(t, "reaction saved", func() bool { return e.pr(t, 1).Reaction.FixRequests == 1 })
+}
+
+func TestReactNoHoldWhenWatchingOff(t *testing.T) {
+	e := newReactEnv(t, 1)
+	if err := e.st.SetPRWatchMinutes(t.Context(), "tester", 0); err != nil {
+		t.Fatal(err)
+	}
+	e.expireWatches(t)
+	e.set(1, failing("a"))
+	e.w.Refresh(t.Context(), []model.PullRequest{*e.pr(t, 1)})
+	eventually(t, "fix request saved", func() bool { return e.pr(t, 1).Reaction.FixRequests == 1 })
+	if len(e.snd.got()) != 1 {
+		t.Errorf("messages = %+v", e.snd.got())
+	}
+	if r := e.pr(t, 1).Reaction; r.HoldUntil != nil {
+		t.Errorf("hold = %v, want none while watching is off", r.HoldUntil)
+	}
 }

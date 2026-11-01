@@ -155,17 +155,20 @@ func (s *Store) SavePullRequestReaction(ctx context.Context, prID string, r mode
 }
 
 // RestartPullRequestWatch starts a new watch window of the configured length.
-// It does nothing when watching is off.
-func (s *Store) RestartPullRequestWatch(ctx context.Context, prID string) error {
-	return s.withTx(ctx, func(tx *sql.Tx) error {
+// It does nothing when watching is off, and reports whether watching is on.
+func (s *Store) RestartPullRequestWatch(ctx context.Context, prID string) (bool, error) {
+	on := false
+	err := s.withTx(ctx, func(tx *sql.Tx) error {
 		minutes, err := prWatchMinutesTx(tx)
 		if err != nil || minutes <= 0 {
 			return err
 		}
+		on = true
 		_, err = tx.Exec(`UPDATE pull_requests SET watch_until = ? WHERE id = ?`,
 			formatTime(time.Now().Add(time.Duration(minutes)*time.Minute)), prID)
 		return err
 	})
+	return on, err
 }
 
 // ownedBySQL is the belongsTo rule of internal/agent in SQL: a pull request
@@ -223,13 +226,19 @@ func (s *Store) PullRequestOwner(ctx context.Context, prID string) (*model.Agent
 	return owner, closed, nil
 }
 
-// AgentTurnEndedAfter reports whether the session's claude stream has a
-// result event newer than t, which is how a turn ends.
+// AgentTurnEndedAfter reports whether the turn that took a message sent at t
+// has ended: the claude stream has a result event after the first message
+// the host delivered at or after t (an owner user event, recorded when it is
+// written to claude). Comparing seq rather than time keeps the end of a turn
+// that was already running when the message was sent, but uploaded later,
+// from counting.
 func (s *Store) AgentTurnEndedAfter(ctx context.Context, sessionID string, t time.Time) (bool, error) {
 	var ok bool
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM agent_events WHERE session_id = ? AND source = 'claude'
-			AND (type = 'result' OR type LIKE 'result/%') AND created_at > ?)`, sessionID, formatTime(t)).Scan(&ok)
+			AND (type = 'result' OR type LIKE 'result/%')
+			AND seq > (SELECT MIN(seq) FROM agent_events WHERE session_id = ? AND source = 'owner' AND type = 'user'
+				AND created_at >= ?))`, sessionID, sessionID, formatTime(t)).Scan(&ok)
 	})
 	return ok, err
 }

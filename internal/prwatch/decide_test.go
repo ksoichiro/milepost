@@ -71,6 +71,7 @@ func TestDecide(t *testing.T) {
 			}},
 		{name: "failing without Actions runs", cur: rd("failing", "MERGEABLE", "h1"),
 			want: []prwatch.Action{prwatch.ActRequestFix}},
+		{name: "failing unchanged, head unknown before", prev: ptr(rd("failing", "MERGEABLE", "")), cur: rd("failing", "MERGEABLE", "h1", 5)},
 		{name: "failing unchanged", prev: ptr(rd("failing", "MERGEABLE", "h1", 5)), cur: rd("failing", "MERGEABLE", "h1", 5)},
 		{name: "failing after two fixes on a new head", prev: ptr(rd("pending", "MERGEABLE", "h2")), cur: rd("failing", "MERGEABLE", "h2", 5),
 			react: model.PRReaction{RerunSHA: "h1", FixRequests: 2},

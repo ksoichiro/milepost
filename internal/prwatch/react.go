@@ -166,7 +166,7 @@ func (w *Watcher) rerun(ctx context.Context, pr model.PullRequest, c model.PRChe
 	if err := w.st.RecordPullRequestCheck(ctx, pr.ID, rec, now); err != nil {
 		w.warn("record pull request check", pr, err)
 	}
-	if err := w.st.RestartPullRequestWatch(ctx, pr.ID); err != nil {
+	if _, err := w.st.RestartPullRequestWatch(ctx, pr.ID); err != nil {
 		w.warn("restart pull request watch", pr, err)
 	}
 	return true
@@ -183,10 +183,14 @@ func (w *Watcher) request(ctx context.Context, sessionID string, pr model.PullRe
 		w.attention(ctx, sessionID, pr, reason, unreachable(err), next)
 		return false
 	}
-	hold := now.Add(holdFor)
-	next.HoldUntil = &hold
-	if err := w.st.RestartPullRequestWatch(ctx, pr.ID); err != nil {
+	on, err := w.st.RestartPullRequestWatch(ctx, pr.ID)
+	if err != nil {
 		w.warn("restart pull request watch", pr, err)
+	}
+	// With watching off nothing is watched, so nothing is held either.
+	if on {
+		hold := now.Add(holdFor)
+		next.HoldUntil = &hold
 	}
 	return true
 }

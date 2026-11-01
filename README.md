@@ -96,7 +96,8 @@ session cannot be reached, fuda stops, comments on the task and shows the
 session as Needs you with the reason "CI failing" or "Conflict", also in the
 notification. Sending a message or answering clears it. When a pull request is
 merged, fuda restarts the watch of the project's other open agent pull requests
-so new conflicts are noticed.
+so new conflicts are noticed. Pull requests that no agent session opened are
+left alone, and the stub agent never reacts.
 
 Requirements are `claude` (found like the Refine one), `git` and, for merging,
 a signed-in `gh`. Configure it in the `[agent]` and `[github]` sections of
