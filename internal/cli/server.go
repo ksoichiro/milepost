@@ -130,6 +130,10 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	}
 	go agentMgr.RunSweeper(sigCtx, 30*time.Second)
 	watcher := prwatch.New(sigCtx, st, gh, time.Now)
+	// The stub GitHub has nothing to rerun and stub agents nothing to fix.
+	if !cfg.Agent.Stub && agentMgr != nil {
+		watcher.EnableReactions(agentMgr, gh)
+	}
 	go watcher.Run(prwatch.Interval)
 	go agentMgr.RunFileCleaner(sigCtx, time.Hour)
 	hasToken := cfg.Token != ""

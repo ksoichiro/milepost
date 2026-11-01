@@ -241,6 +241,11 @@ func (s *server) registerAgent(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
+			// Only the owner's message through the API clears the mark. Manager.Send
+			// is also used by fuda's own reactions, which must not.
+			if err := s.st.ClearAgentAttention(ctx, in.SID); err != nil {
+				return nil, mapAgentErr(err)
+			}
 			if err := m.Send(ctx, in.SID, in.Body.Text); err != nil {
 				return nil, mapAgentErr(err)
 			}
@@ -255,6 +260,9 @@ func (s *server) registerAgent(api huma.API) {
 			m, err := s.agentGate()
 			if err != nil {
 				return nil, err
+			}
+			if err := s.st.ClearAgentAttention(ctx, in.SID); err != nil {
+				return nil, mapAgentErr(err)
 			}
 			err = m.Answer(ctx, in.SID, in.Body.RequestID, stream.Answer{
 				Behavior: in.Body.Behavior, UpdatedInput: in.Body.UpdatedInput, Message: in.Body.Message})

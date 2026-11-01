@@ -42,6 +42,9 @@ func NewPayload(a model.AgentAttention) (Payload, bool) {
 		if a.Question {
 			label = "Question"
 		}
+		if a.Reason != "" {
+			label = a.Reason
+		}
 	case a.Badge == "your_turn" && a.ResumeAt != nil:
 		label = "Usage limit"
 		body += " · resumes at " + clock(*a.ResumeAt)

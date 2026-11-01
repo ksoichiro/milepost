@@ -25,6 +25,7 @@ function session(state: string): AgentSession {
     task_id: "t1",
     state,
     state_detail: "",
+    attention: "",
     actor: "claude-code",
     base_commit: "",
     branch: "b",

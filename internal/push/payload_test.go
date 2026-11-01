@@ -86,3 +86,10 @@ func TestNewPayloadLimitAndResume(t *testing.T) {
 		t.Errorf("failed = %+v", p)
 	}
 }
+
+func TestPayloadUsesReason(t *testing.T) {
+	p, ok := NewPayload(model.AgentAttention{SessionID: "s", DisplayID: "FUDA-1", Badge: "needs_you", Reason: "CI failing"})
+	if !ok || p.Title != "CI failing: FUDA-1" {
+		t.Errorf("payload = %+v, %v", p, ok)
+	}
+}

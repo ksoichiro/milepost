@@ -550,3 +550,57 @@ func TestCancelAgentAutoResume(t *testing.T) {
 		t.Errorf("cancel without token = %d", status)
 	}
 }
+
+// markedSession is liveSession with an attention mark set by fuda.
+func (e *agentAPIEnv) markedSession(t *testing.T) *model.AgentSession {
+	t.Helper()
+	a := e.liveSession(t)
+	// A host that was last heard of long ago makes the answer fail fast with
+	// 409, instead of waiting for an agent that never takes it.
+	stopped, old := model.AgentStopped, time.Now().Add(-5*time.Minute)
+	if err := e.st.UpdateAgentSession(t.Context(), a.ID, model.AgentSessionUpdate{State: &stopped, HostSeenAt: &old}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.SetAgentAttention(t.Context(), a.ID, model.AttentionCIFailing, "c"); err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
+func (e *agentAPIEnv) attention(t *testing.T, id string) string {
+	t.Helper()
+	a, err := e.st.GetAgentSession(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a.Attention
+}
+
+func TestSendClearsAttentionOnlyFromAPI(t *testing.T) {
+	var mgr *agent.Manager
+	e := newAgentAPI(t, func(o *server.Options) { mgr = o.Agent })
+	a := e.markedSession(t)
+	// Fuda's own reactions call Manager.Send directly. Whether the host takes
+	// the message does not matter here, only that the mark stays.
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	_ = mgr.Send(ctx, a.ID, "fix the build")
+	if got := e.attention(t, a.ID); got != model.AttentionCIFailing {
+		t.Fatalf("attention after Manager.Send = %q", got)
+	}
+	// The owner's message clears it, even when the agent is slow to take it.
+	e.do(t, http.MethodPost, "/api/v1/agent-sessions/"+a.ID+"/messages", agentToken, map[string]any{"text": "hello"})
+	if got := e.attention(t, a.ID); got != "" {
+		t.Errorf("attention after POST /messages = %q", got)
+	}
+}
+
+func TestAnswerClearsAttention(t *testing.T) {
+	e := newAgentAPI(t, nil)
+	a := e.markedSession(t)
+	e.do(t, http.MethodPost, "/api/v1/agent-sessions/"+a.ID+"/answers", agentToken,
+		map[string]any{"request_id": "r", "behavior": "allow"})
+	if got := e.attention(t, a.ID); got != "" {
+		t.Errorf("attention after POST /answers = %q", got)
+	}
+}

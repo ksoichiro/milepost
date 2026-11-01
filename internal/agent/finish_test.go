@@ -579,3 +579,36 @@ func TestFinishKeepsWorktreeWhenUnknownHostStaysAlive(t *testing.T) {
 		t.Errorf("state = %s", got)
 	}
 }
+
+func TestFinishRestartsSiblingWatches(t *testing.T) {
+	e := newFinishEnv(t)
+	e.link(t, 1, "", e.a.ID)
+	e.gh.set(1, open(1, true))
+	// MOD-2 has a live session owning pull request 5, whose watch ended.
+	if _, err := e.st.CreateTask(t.Context(), "tester", "MOD", model.CreateTaskInput{Title: "sibling"}); err != nil {
+		t.Fatal(err)
+	}
+	other, _ := model.ParseDisplayID("MOD-2")
+	if _, err := e.st.CreateAgentSession(t.Context(), "tester", other, model.NewAgentSession{
+		ClaudeSessionID: "22222222-2222-2222-2222-222222222222", Branch: "fuda/other"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.st.LinkPullRequest(t.Context(), "tester", other, model.LinkPullRequestInput{URL: prURLOf(5), Branch: "fuda/other"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.st.DB().Exec(`UPDATE pull_requests SET watch_until = ?`,
+		time.Now().Add(-time.Hour).UTC().Format("2006-01-02T15:04:05.000000000Z07:00")); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := e.m.Finish(t.Context(), "tester", e.id, []string{prURLOf(1)}, ""); err != nil {
+		t.Fatal(err)
+	}
+	d, err := e.st.GetTask(t.Context(), other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.PullRequests) != 1 || !d.PullRequests[0].Watching {
+		t.Errorf("sibling pull requests = %+v, want watched again", d.PullRequests)
+	}
+}

@@ -64,7 +64,7 @@ export function AgentToolbar({ taskId, sessions, session, question = false, onSe
           ))}
         </select>
       )}
-      <span className={styles.state}>{stateLabel(session.state, question)}</span>
+      <span className={styles.state}>{stateLabel(session.state, question, session.attention)}</span>
       {previewUrl !== null && previewUrl !== undefined && (
         <a className={styles.button} href={previewUrl} target="_blank" rel="noopener">
           Preview
