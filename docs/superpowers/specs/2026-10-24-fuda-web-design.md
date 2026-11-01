@@ -266,7 +266,14 @@ keystroke, and also on blur, on route change, and on `beforeunload`
 and shows "failed, retry" with a retry action on error. The textarea
 never loses user input on a failed save.
 
-**Title** uses the same autosave path as the body.
+**Title** uses the same autosave path as the body. A title wider than
+the field scrolls in a marquee so its end can be read, on touch screens
+too: it rests at the start, scrolls slowly to the end, rests there, then
+jumps back to the start and rests again before the next round. It never
+runs backwards. A title that fits does not move. While the field has
+focus the marquee stops and the field edits as usual. With
+`prefers-reduced-motion: reduce` the title stays still and is clipped
+at the right edge.
 
 **Parent** is set through a selector that searches tasks in the same
 project by ID or title (uses the search endpoint with `project:` scope).
