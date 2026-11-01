@@ -6,8 +6,10 @@ import type { AgentEvent, AgentSession } from "../../api/types";
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
 import { AgentTab } from "./AgentTab";
+import { needsOlder } from "./needsOlder";
+import type { TimelineItem } from "./timeline";
 
-const state = vi.hoisted(() => ({ value: "running", events: [] as unknown[] }));
+const state = vi.hoisted(() => ({ value: "running", events: [] as unknown[], real: false }));
 
 const session = (value: string) =>
   ({
@@ -21,17 +23,28 @@ vi.mock("../../api/queries", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../api/queries")>()),
   useTask: () => ({ data: { agent_sessions: [session(state.value)] } }),
 }));
-vi.mock("./useAgentStream", () => ({
-  useAgentStream: () => ({
-    events: state.events,
-    session: session(state.value),
-    connected: true,
-  }),
-}));
+vi.mock("./useAgentStream", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./useAgentStream")>();
+  return {
+    useAgentStream: (sessionId: string) =>
+      state.real
+        ? actual.useAgentStream(sessionId)
+        : {
+            events: state.events,
+            session: session(state.value),
+            connected: true,
+            loaded: true,
+            hasOlder: false,
+            loadingOlder: false,
+            loadOlder: () => {},
+          },
+  };
+});
 
 let changesCalls = 0;
 beforeEach(() => {
   state.events = [];
+  state.real = false;
   changesCalls = 0;
   server.use(
     http.get("*/api/v1/agent-sessions/rate-limit", () =>
@@ -184,4 +197,98 @@ test("startingBarHasNoInterrupt", () => {
   state.value = "starting";
   renderWithProviders(<AgentTab taskId="T-1" />);
   expect(screen.queryByRole("button", { name: "Interrupt" })).not.toBeInTheDocument();
+});
+
+const pendingCard = {
+  kind: "card",
+  key: "card-1",
+  seq: 1,
+  pending: true,
+  toolName: "Bash",
+} as unknown as TimelineItem;
+
+const assistant = (seq: number, usage: boolean): AgentEvent =>
+  ({
+    seq,
+    source: "claude",
+    type: "assistant",
+    payload: {
+      type: "assistant",
+      message: usage
+        ? { usage: { input_tokens: 10, output_tokens: 5 }, content: [] }
+        : { content: [] },
+    },
+  }) as unknown as AgentEvent;
+
+const result = {
+  seq: 2,
+  source: "claude",
+  type: "result/success",
+  payload: { modelUsage: { m: { contextWindow: 200000 } } },
+} as unknown as AgentEvent;
+const meter = [assistant(1, true), result];
+
+test.each([
+  ["requires_action", [], meter, true],
+  ["requires_action", [pendingCard], meter, false],
+  ["idle", [], meter, false],
+  ["idle", [], [], true],
+] as [string, TimelineItem[], AgentEvent[], boolean][])(
+  "needsOlder %s",
+  (value, items, events, want) => {
+    expect(needsOlder(items, events, value)).toBe(want);
+  },
+);
+
+test("loadsOlderUntilPendingCardFound", async () => {
+  state.real = true;
+  state.value = "requires_action";
+  // Pin the scroll position away from the top so the Timeline's own loading
+  // never fires and only the pending-card rule can fetch the older page.
+  const scrollTop = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop");
+  Object.defineProperty(Element.prototype, "scrollTop", {
+    configurable: true,
+    get: () => 1000,
+    set: () => {},
+  });
+  const subagentText = (seq: number) => ({
+    seq,
+    session_id: "s1",
+    source: "claude",
+    type: "assistant",
+    payload: {
+      type: "assistant",
+      parent_tool_use_id: "toolu_x",
+      message: { content: [{ type: "text", text: `sub ${seq}` }] },
+    },
+    created_at: "2026-10-31T00:00:00Z",
+  });
+  const first = Array.from({ length: 200 }, (_, i) => subagentText(301 + i));
+  const older = [
+    {
+      seq: 150,
+      session_id: "s1",
+      source: "claude",
+      type: "control_request/can_use_tool",
+      payload: {
+        type: "control_request",
+        request_id: "r1",
+        request: { subtype: "can_use_tool", tool_name: "Bash", input: { command: "ls" } },
+      },
+      created_at: "2026-10-31T00:00:00Z",
+    },
+  ];
+  const befores: (string | null)[] = [];
+  server.use(
+    http.get("*/api/v1/agent-sessions/s1/events", ({ request }) => {
+      const params = new URL(request.url).searchParams;
+      befores.push(params.get("before"));
+      return HttpResponse.json({ events: params.get("before") === null ? first : older });
+    }),
+    http.get("*/api/v1/agent-sessions/s1/stream", () => new Promise<Response>(() => {})),
+  );
+  renderWithProviders(<AgentTab taskId="T-1" />);
+  expect(await screen.findByRole("button", { name: "Allow" })).toBeInTheDocument();
+  expect(befores[1]).toBe("301");
+  if (scrollTop) Object.defineProperty(Element.prototype, "scrollTop", scrollTop);
 });

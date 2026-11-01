@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ksoichiro/fuda/internal/model"
 )
@@ -848,5 +849,147 @@ func TestReviewRefinementConflicts(t *testing.T) {
 	}
 	if _, err := s.ReviewRefinement(ctx, "alice", mid, r.ID); !errors.Is(err, ErrNotFound) {
 		t.Errorf("other task err = %v, want ErrNotFound", err)
+	}
+}
+
+// autoStartTask makes a backlog task in an auto start project whose creation
+// and edits all happened two hours ago.
+func autoStartTask(t *testing.T, s *Store, prefix string) model.DisplayID {
+	t.Helper()
+	if _, err := s.CreateProject(t.Context(), "tester", model.CreateProjectInput{
+		Prefix: prefix, Name: prefix, RepoPath: ptr(t.TempDir()), RefineAutoStart: ptr(true),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	mustTask(t, s, prefix, model.CreateTaskInput{Title: "rough idea"})
+	old := formatTime(time.Now().Add(-2 * time.Hour))
+	if _, err := s.DB().Exec(`UPDATE tasks SET created_at = ?`, old); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DB().Exec(`UPDATE activity SET at = ?`, old); err != nil {
+		t.Fatal(err)
+	}
+	return mustDisplayID(t, prefix+"-1")
+}
+
+func autoStartDue(t *testing.T, s *Store) []model.DisplayID {
+	t.Helper()
+	ids, err := s.RefineAutoStartCandidates(t.Context(), time.Now().Add(-time.Hour), 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ids
+}
+
+func TestRefineAutoStartCandidates(t *testing.T) {
+	s := newTestStore(t)
+	id := autoStartTask(t, s, "AAA")
+	if got := autoStartDue(t, s); len(got) != 1 || got[0] != id {
+		t.Fatalf("candidates = %v, want [%v]", got, id)
+	}
+
+	exclusions := []struct {
+		name  string
+		setup string
+	}{
+		{"flag off", `UPDATE projects SET refine_auto_start = 0`},
+		{"no repo_path", `UPDATE projects SET repo_path = NULL`},
+		{"empty repo_path", `UPDATE projects SET repo_path = ''`},
+		{"archived project", `UPDATE projects SET archived_at = '2026-01-01T00:00:00.000000000Z'`},
+		{"todo status", `UPDATE tasks SET status_id = (SELECT id FROM statuses WHERE category = 'todo' LIMIT 1)`},
+	}
+	for _, tc := range exclusions {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newTestStore(t)
+			autoStartTask(t, s, "AAA")
+			if _, err := s.DB().Exec(tc.setup); err != nil {
+				t.Fatal(err)
+			}
+			if got := autoStartDue(t, s); len(got) != 0 {
+				t.Fatalf("candidates = %v, want none", got)
+			}
+		})
+	}
+	for _, state := range []string{"running", "failed", "interrupted", "succeeded", "applied", "dismissed"} {
+		t.Run("refinement "+state, func(t *testing.T) {
+			s := newTestStore(t)
+			autoStartTask(t, s, "AAA")
+			now := nowString()
+			if _, err := s.DB().Exec(
+				`INSERT INTO refinements (id, task_id, state, actor, base_title, started_at, created_at, updated_at)
+				 SELECT 'r1', id, ?, 'owner', title, ?, ?, ? FROM tasks`, state, now, now, now); err != nil {
+				t.Fatal(err)
+			}
+			if got := autoStartDue(t, s); len(got) != 0 {
+				t.Fatalf("candidates = %v, want none", got)
+			}
+		})
+	}
+}
+
+func TestRefineAutoStartWaitRestartsOnTitleOrBodyEdit(t *testing.T) {
+	for _, in := range []model.UpdateTaskInput{{Title: ptr("sharper idea")}, {Body: ptr("details")}} {
+		s := newTestStore(t)
+		id := autoStartTask(t, s, "AAA")
+		if _, err := s.UpdateTask(t.Context(), "tester", id, in); err != nil {
+			t.Fatal(err)
+		}
+		if got := autoStartDue(t, s); len(got) != 0 {
+			t.Fatalf("after %+v candidates = %v, want none", in, got)
+		}
+		// Once the wait has passed since that edit the task is due again.
+		later, err := s.RefineAutoStartCandidates(t.Context(), time.Now().Add(time.Minute), 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(later) != 1 {
+			t.Fatalf("after the wait candidates = %v, want 1", later)
+		}
+	}
+}
+
+func TestRefineAutoStartWaitIgnoresOtherUpdates(t *testing.T) {
+	s := newTestStore(t)
+	id := autoStartTask(t, s, "AAA")
+	if _, err := s.AddComment(t.Context(), "tester", id, model.CreateCommentInput{Body: "note"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpdateTask(t.Context(), "tester", id, model.UpdateTaskInput{Priority: ptr("P1")}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpdateTask(t.Context(), "tester", id, model.UpdateTaskInput{Status: ptr("Todo")}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpdateTask(t.Context(), "tester", id, model.UpdateTaskInput{Status: ptr("Backlog")}); err != nil {
+		t.Fatal(err)
+	}
+	if got := autoStartDue(t, s); len(got) != 1 {
+		t.Fatalf("candidates = %v, want the task still due", got)
+	}
+}
+
+func TestRefineAutoStartCandidatesHonoursLimitOldestFirst(t *testing.T) {
+	s := newTestStore(t)
+	autoStartTask(t, s, "AAA")
+	for i := 0; i < 2; i++ {
+		mustTask(t, s, "AAA", model.CreateTaskInput{Title: "later idea"})
+	}
+	// Task 1 stays two hours old, task 2 is one and a half, task 3 one hour and
+	// ten minutes, all before the cut off.
+	for n, age := range map[int]time.Duration{2: 90 * time.Minute, 3: 70 * time.Minute} {
+		at := formatTime(time.Now().Add(-age))
+		if _, err := s.DB().Exec(`UPDATE tasks SET created_at = ? WHERE number = ?`, at, n); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.DB().Exec(`UPDATE activity SET at = ? WHERE task_id = (SELECT id FROM tasks WHERE number = ?)`, at, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := s.RefineAutoStartCandidates(t.Context(), time.Now().Add(-time.Hour), 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Number != 1 || got[1].Number != 2 {
+		t.Fatalf("candidates = %v, want AAA-1 then AAA-2", got)
 	}
 }

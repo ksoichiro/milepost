@@ -1,0 +1,192 @@
+package store
+
+import (
+	"errors"
+	"sync"
+	"testing"
+
+	"github.com/ksoichiro/fuda/internal/model"
+)
+
+type recorder struct {
+	mu  sync.Mutex
+	got []model.AgentAttention
+}
+
+func (r *recorder) add(a model.AgentAttention) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.got = append(r.got, a)
+}
+
+func (r *recorder) items() []model.AgentAttention {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]model.AgentAttention(nil), r.got...)
+}
+
+func notifierStore(t *testing.T) (*Store, *recorder, *model.AgentSession) {
+	t.Helper()
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "Fix the thing"})
+	a := newSession(t, s, "MOD-1")
+	r := &recorder{}
+	s.SetAgentNotifier(r.add)
+	return s, r, a
+}
+
+func TestNotifierWorkingToNeedsYou(t *testing.T) {
+	s, r, a := notifierStore(t)
+	mustAppend(t, s, a.ID, claudeEvent(1, "control_request/can_use_tool", `{"request":{"tool_name":"AskUserQuestion"}}`))
+	got := r.items()
+	if len(got) != 1 {
+		t.Fatalf("notifications = %+v, want 1", got)
+	}
+	want := model.AgentAttention{SessionID: a.ID, DisplayID: "MOD-1", ProjectPrefix: "MOD",
+		Title: "Fix the thing", Badge: "needs_you", Question: true}
+	if got[0] != want {
+		t.Errorf("got %+v, want %+v", got[0], want)
+	}
+}
+
+func TestNotifierRunningToFailedByUpdate(t *testing.T) {
+	s, r, a := notifierStore(t)
+	setState(t, s, a.ID, model.AgentRunning)
+	if n := len(r.items()); n != 0 {
+		t.Fatalf("starting to running notified %d times", n)
+	}
+	setState(t, s, a.ID, model.AgentFailed)
+	got := r.items()
+	if len(got) != 1 || got[0].Badge != "failed" || got[0].SessionID != a.ID {
+		t.Errorf("notifications = %+v", got)
+	}
+}
+
+func TestNotifierIdleToStoppedIsQuiet(t *testing.T) {
+	s, r, a := notifierStore(t)
+	setState(t, s, a.ID, model.AgentIdle)
+	if n := len(r.items()); n != 1 {
+		t.Fatalf("idle notified %d times, want 1", n)
+	}
+	setState(t, s, a.ID, model.AgentStopped)
+	if n := len(r.items()); n != 1 {
+		t.Errorf("idle to stopped notified again: %d", n)
+	}
+}
+
+func TestNotifierRepeatedBadgeIsQuiet(t *testing.T) {
+	s, r, a := notifierStore(t)
+	mustAppend(t, s, a.ID, claudeEvent(1, "control_request/can_use_tool", `{"request":{"tool_name":"Bash"}}`))
+	mustAppend(t, s, a.ID, claudeEvent(2, "control_request/can_use_tool", `{"request":{"tool_name":"Bash"}}`))
+	if n := len(r.items()); n != 1 {
+		t.Errorf("notifications = %d, want 1", n)
+	}
+}
+
+func TestNotifierFinishIsQuiet(t *testing.T) {
+	s, r, a := notifierStore(t)
+	setState(t, s, a.ID, model.AgentIdle)
+	before := len(r.items())
+	setState(t, s, a.ID, model.AgentFinished)
+	if n := len(r.items()); n != before {
+		t.Errorf("finish notified: %+v", r.items())
+	}
+}
+
+func TestNotifierNewSessionAfterFinishedIsQuiet(t *testing.T) {
+	s, r, a := notifierStore(t)
+	setState(t, s, a.ID, model.AgentFinished)
+	b := newSession(t, s, "MOD-1")
+	setState(t, s, b.ID, model.AgentRunning)
+	if n := len(r.items()); n != 0 {
+		t.Errorf("notifications = %+v, want none", r.items())
+	}
+}
+
+func TestNotifierNotCalledOnFailedTransaction(t *testing.T) {
+	s, r, _ := notifierStore(t)
+	st := model.AgentFailed
+	if err := s.UpdateAgentSession(t.Context(), "nope", model.AgentSessionUpdate{State: &st}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("err = %v, want ErrNotFound", err)
+	}
+	if _, err := s.AppendAgentEvents(t.Context(), "nope", []model.AgentEvent{claudeEvent(1, "assistant", `{}`)}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("err = %v, want ErrNotFound", err)
+	}
+	if n := len(r.items()); n != 0 {
+		t.Errorf("notifications = %+v", r.items())
+	}
+}
+
+func TestNotifierRunsAfterCommit(t *testing.T) {
+	s, _, a := notifierStore(t)
+	var seen model.AgentState
+	s.SetAgentNotifier(func(n model.AgentAttention) {
+		got, err := s.GetAgentSession(t.Context(), n.SessionID)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		seen = got.State
+		// Reading from the callback must not deadlock.
+		if _, err := s.AgentAttention(t.Context()); err != nil {
+			t.Error(err)
+		}
+	})
+	setState(t, s, a.ID, model.AgentFailed)
+	if seen != model.AgentFailed {
+		t.Errorf("callback saw %q, want failed", seen)
+	}
+}
+
+func TestNotifierNeedsYouToYourTurn(t *testing.T) {
+	s, r, a := notifierStore(t)
+	mustAppend(t, s, a.ID, claudeEvent(1, "control_request/can_use_tool", `{"request":{"tool_name":"Bash"}}`))
+	setState(t, s, a.ID, model.AgentIdle)
+	got := r.items()
+	if len(got) != 2 || got[0].Badge != "needs_you" || got[1].Badge != "your_turn" {
+		t.Errorf("notifications = %+v", got)
+	}
+}
+
+func TestNotifierYourTurnToFailed(t *testing.T) {
+	s, r, a := notifierStore(t)
+	setState(t, s, a.ID, model.AgentIdle)
+	setState(t, s, a.ID, model.AgentFailed)
+	got := r.items()
+	if len(got) != 2 || got[0].Badge != "your_turn" || got[1].Badge != "failed" {
+		t.Errorf("notifications = %+v", got)
+	}
+}
+
+func TestNotifierYourTurnByResultEvent(t *testing.T) {
+	s, r, a := notifierStore(t)
+	setState(t, s, a.ID, model.AgentRunning)
+	mustAppend(t, s, a.ID, claudeEvent(1, "result", `{"type":"result"}`))
+	got := r.items()
+	if len(got) != 1 || got[0].Badge != "your_turn" || got[0].SessionID != a.ID {
+		t.Errorf("notifications = %+v", got)
+	}
+}
+
+func TestNotifierFirstBadgeOfATaskWithNoEarlierSession(t *testing.T) {
+	s, r, a := notifierStore(t)
+	// The fixture session is the task's first, so before is nil.
+	setState(t, s, a.ID, model.AgentFailed)
+	if got := r.items(); len(got) != 1 || got[0].Badge != "failed" {
+		t.Errorf("notifications = %+v", got)
+	}
+}
+
+// An older failed session stays next to a newer one. Finishing the newer one
+// makes the older one the badge again, which must not read as news.
+func TestNotifierFinishingNewerSessionDoesNotSurfaceOlder(t *testing.T) {
+	s, r, a := notifierStore(t)
+	setState(t, s, a.ID, model.AgentFailed)
+	before := len(r.items())
+	b := newSession(t, s, "MOD-1")
+	setState(t, s, b.ID, model.AgentFinished)
+	if n := len(r.items()); n != before {
+		t.Errorf("finishing B notified: %+v", r.items()[before:])
+	}
+}

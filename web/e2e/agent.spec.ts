@@ -81,3 +81,33 @@ test("agent: a reload mid-session shows the same timeline", async ({ page, reque
   await page.getByRole("button", { name: "Finish without merging" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Finished" })).toBeVisible(timeout);
 });
+
+test("agent: a long conversation opens at its end", async ({ page, request }, testInfo) => {
+  const id = await createTask(request, `agent long ${Date.now()}-${testInfo.retry}`);
+  await startAgent(page, id, "STUB-LONG");
+  await expect(page.getByText("Needs you").first()).toBeVisible(timeout);
+
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Allow", exact: true })).toBeVisible(timeout);
+  await expect(page.getByText("Filler 450", { exact: true })).toBeVisible(timeout);
+
+  // The stub reports no context usage, so the client may also page back in
+  // the background. Scrolling to the top makes the earliest event load either
+  // way, which is what this checks. Whether "Filler 1" is absent right after
+  // the reload is therefore not asserted.
+  const first = page.getByText("Filler 1", { exact: true });
+  await expect(async () => {
+    await page.getByTestId("timeline").evaluate((el) => {
+      el.scrollTop = 0;
+    });
+    await expect(first).toBeAttached({ timeout: 1_000 });
+  }).toPass(timeout);
+
+  await page.getByRole("button", { name: "Allow", exact: true }).click();
+  await expect(page.getByText("Your turn").first()).toBeVisible(timeout);
+
+  // Hosts outlive the server, so end the session instead of leaving it.
+  await page.getByRole("button", { name: "Merge and finish" }).first().click();
+  await page.getByRole("button", { name: "Finish without merging" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Finished" })).toBeVisible(timeout);
+});

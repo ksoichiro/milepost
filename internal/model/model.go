@@ -105,6 +105,9 @@ type Project struct {
 	RefineLanguage *string `json:"refine_language" required:"false"`
 	// RefineAutoApply applies a finished refinement without waiting for the owner.
 	RefineAutoApply bool `json:"refine_auto_apply" required:"false"`
+	// RefineAutoStart refines backlog tasks on its own once they have not been
+	// edited for a while. It needs RepoPath.
+	RefineAutoStart bool `json:"refine_auto_start" required:"false"`
 }
 
 // ProjectSummary is a Project with its open task count, for list responses.

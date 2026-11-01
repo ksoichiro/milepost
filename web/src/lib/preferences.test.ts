@@ -12,7 +12,6 @@ describe("preferences", () => {
       theme: "system",
       token: null,
       refineNotifications: false,
-      agentNotifications: false,
       paseoProvider: null,
       paseoModel: null,
       paseoThinking: null,
@@ -22,6 +21,8 @@ describe("preferences", () => {
       agentMode: null,
       agentChoiceDefaults: null,
       railCollapsed: false,
+      pushQuietStart: "",
+      pushQuietEnd: "",
     });
   });
 
@@ -34,7 +35,6 @@ describe("preferences", () => {
       theme: "system",
       token: "secret",
       refineNotifications: false,
-      agentNotifications: false,
       paseoProvider: null,
       paseoModel: null,
       paseoThinking: null,
@@ -44,6 +44,8 @@ describe("preferences", () => {
       agentMode: null,
       agentChoiceDefaults: null,
       railCollapsed: false,
+      pushQuietStart: "",
+      pushQuietEnd: "",
     });
     expect(JSON.parse(localStorage.getItem(storageKey) ?? "null")).toMatchObject({
       actor: "soichiro",
@@ -60,7 +62,6 @@ describe("preferences", () => {
       theme: "system",
       token: null,
       refineNotifications: false,
-      agentNotifications: false,
       paseoProvider: null,
       paseoModel: null,
       paseoThinking: null,
@@ -70,7 +71,15 @@ describe("preferences", () => {
       agentMode: null,
       agentChoiceDefaults: null,
       railCollapsed: false,
+      pushQuietStart: "",
+      pushQuietEnd: "",
     });
+  });
+
+  it("falls back to no quiet window for stored values of the wrong type", () => {
+    localStorage.setItem(storageKey, JSON.stringify({ pushQuietStart: 22, pushQuietEnd: "07:00" }));
+
+    expect(getPreferences()).toMatchObject({ pushQuietStart: "", pushQuietEnd: "07:00" });
   });
 
   it("ignores stored fields of the wrong type", () => {

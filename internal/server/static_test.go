@@ -22,6 +22,7 @@ func staticServerWith(t *testing.T, index string, opts ...func(*server.Options))
 	files := fstest.MapFS{
 		"index.html":           {Data: []byte(index)},
 		"sw.js":                {Data: []byte("// sw")},
+		"push-sw.js":           {Data: []byte("// push")},
 		"manifest.webmanifest": {Data: []byte("{}")},
 		"assets/app-abc123.js": {Data: []byte("console.log(1)")},
 	}
@@ -99,7 +100,7 @@ func TestStaticManifestContentType(t *testing.T) {
 
 func TestStaticIndexAndSWAreNoCache(t *testing.T) {
 	eachBase(t, func(t *testing.T, ts *httptest.Server, prefix string) {
-		for _, p := range []string{"/", "/sw.js", "/manifest.webmanifest"} {
+		for _, p := range []string{"/", "/sw.js", "/push-sw.js", "/manifest.webmanifest"} {
 			resp, _ := get(t, ts.URL+prefix+p)
 			if resp.StatusCode != http.StatusOK {
 				t.Fatalf("%s: status %d", p, resp.StatusCode)

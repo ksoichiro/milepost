@@ -115,6 +115,25 @@ export function ProjectSection({ project }: { project: Project }) {
         </small>
       </div>
       <div className={styles.field}>
+        <label className={styles.inline}>
+          <input
+            type="checkbox"
+            checked={project.refine_auto_start ?? false}
+            // The server refuses auto start without a repository, so the box
+            // stays off until a path is saved. A project that already has it
+            // on stays enabled so it can be turned off.
+            disabled={update.isPending || (!project.repo_path && !project.refine_auto_start)}
+            onChange={(changed) => update.mutate({ refine_auto_start: changed.target.checked })}
+          />
+          Refine tasks automatically after a quiet period
+        </label>
+        <small className={styles.hint}>
+          {project.repo_path
+            ? "Backlog tasks never refined before, with no title or body edit for the delay set in Preferences."
+            : "Set a repository path first: automatic refine reads the repository."}
+        </small>
+      </div>
+      <div className={styles.field}>
         <label htmlFor="project-prefix">Prefix</label>
         <div className={styles.inline}>
           <input
