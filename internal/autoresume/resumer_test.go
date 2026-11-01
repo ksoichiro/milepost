@@ -246,6 +246,22 @@ func TestTickShutdownRestoresResume(t *testing.T) {
 	}
 }
 
+// A send that failed for its own reason keeps the failure comment even when the
+// server happened to be shutting down at the same moment.
+func TestTickShutdownKeepsFailureComment(t *testing.T) {
+	st, snd, r, _ := newFixture(1, "a")
+	ctx, cancel := context.WithCancel(t.Context())
+	snd.fail["a"] = errors.New("worktree gone")
+	snd.onSend = cancel
+	r.Tick(ctx)
+	if len(st.restored) != 0 {
+		t.Fatalf("restored = %v, want none", st.restored)
+	}
+	if len(st.comments) != 1 {
+		t.Fatalf("comments = %v, want the failure comment", st.comments)
+	}
+}
+
 func TestRunWaitsForTheStartDelay(t *testing.T) {
 	st, snd, r, _ := newFixture(1, "a")
 	ctx, cancel := context.WithCancel(t.Context())

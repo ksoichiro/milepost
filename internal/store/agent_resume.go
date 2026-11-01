@@ -282,10 +282,17 @@ func (s *Store) TakeAgentResume(ctx context.Context, sessionID string, now time.
 
 // RestoreAgentResume puts back a resume that TakeAgentResume claimed but whose
 // message could not be sent because the server was shutting down.
+//
+// It only restores a claim nobody touched since: the resume time is still
+// empty, the count is still at least the one Take added (ClearAgentResume and
+// CreateAgentSession reset it to 0), and the session is not running again
+// (an owner message moves it there without touching the count). Otherwise the
+// owner cancelled the resume while the message was in flight.
 func (s *Store) RestoreAgentResume(ctx context.Context, sessionID string, at time.Time) error {
 	return s.withTx(ctx, func(tx *sql.Tx) error {
-		_, err := tx.Exec(`UPDATE agent_sessions SET resume_at = ?, resume_count = MAX(resume_count - 1, 0)
-			WHERE id = ? AND state <> 'finished'`, formatTime(at), sessionID)
+		_, err := tx.Exec(`UPDATE agent_sessions SET resume_at = ?, resume_count = resume_count - 1
+			WHERE id = ? AND resume_at = '' AND resume_count >= 1
+			AND state IN ('idle', 'stopped', 'failed')`, formatTime(at), sessionID)
 		return err
 	})
 }
