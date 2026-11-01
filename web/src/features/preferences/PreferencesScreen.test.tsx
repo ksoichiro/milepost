@@ -246,3 +246,27 @@ test("aFailingPushStateCheckDoesNotLeaveTheSwitchDisabledForever", async () => {
     expect(hintOf(toggle).getByText(/needs https or localhost/i)).toBeInTheDocument(),
   );
 });
+
+test("fontEditsPersistAndApplyToRoot", async () => {
+  const user = userEvent.setup();
+  renderApp("/preferences");
+  const style = document.documentElement.style;
+
+  await user.type(await screen.findByLabelText("Text font"), "Inter");
+  expect(getPreferences().fontSans).toBe("Inter");
+  expect(style.getPropertyValue("--font-sans")).toBe('"Inter", var(--font-sans-default)');
+
+  await user.type(screen.getByLabelText("Monospace font"), "Fira Code");
+  expect(getPreferences().fontMono).toBe("Fira Code");
+
+  const size = screen.getByLabelText("Base font size (px)");
+  await user.clear(size);
+  await user.type(size, "16");
+  expect(getPreferences().fontSize).toBe(16);
+  expect(style.getPropertyValue("--font-scale")).toBe(String(16 / 14));
+
+  // A value outside the range is not stored, so the page keeps the last good size.
+  await user.clear(size);
+  await user.type(size, "99");
+  expect(getPreferences().fontSize).toBe(16);
+});

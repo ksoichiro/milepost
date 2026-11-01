@@ -20,8 +20,8 @@
 
 .id {
   color: var(--fg-muted);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
+  font-family: var(--font-mono);
+  font-size: calc(12px * var(--font-scale));
 }
 
 .spacer {
@@ -40,7 +40,7 @@
   background: none;
   color: var(--fg-muted);
   font: inherit;
-  font-size: 12px;
+  font-size: calc(12px * var(--font-scale));
   cursor: pointer;
 }
 
@@ -76,7 +76,7 @@
   background: none;
   color: var(--fg);
   font: inherit;
-  font-size: 18px;
+  font-size: calc(18px * var(--font-scale));
   font-weight: 600;
 }
 
@@ -110,7 +110,7 @@
   border: 1px solid transparent;
   overflow: hidden;
   color: var(--fg);
-  font-size: 18px;
+  font-size: calc(18px * var(--font-scale));
   font-weight: 600;
   white-space: nowrap;
   pointer-events: none;
