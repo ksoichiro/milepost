@@ -31,7 +31,7 @@ const (
 type Store interface {
 	AutoStartSettings(ctx context.Context) (model.AutoStartSettings, error)
 	AutoStartOverride(ctx context.Context) (*model.AutoStartOverride, error)
-	ClearAutoStartOverride(ctx context.Context) error
+	ExpireAutoStartOverride(ctx context.Context, until time.Time) error
 	WorkingAgentSessions(ctx context.Context) (int, error)
 	AutoStartCandidates(ctx context.Context, projectIDs []string, triedSince time.Time) ([]model.AutoStartCandidate, error)
 	AgentRateLimitRejectedSince(ctx context.Context, since time.Time) (bool, error)
@@ -148,7 +148,7 @@ func (s *Scheduler) governing(ctx context.Context, cfg model.AutoStartSettings, 
 	}
 	if over != nil && !now.Before(over.Until) {
 		if clear {
-			if err := s.st.ClearAutoStartOverride(ctx); err != nil {
+			if err := s.st.ExpireAutoStartOverride(ctx, over.Until); err != nil {
 				return start, end, false, nil, err
 			}
 			slog.Info("auto start: manual override ended", "mode", over.Mode)

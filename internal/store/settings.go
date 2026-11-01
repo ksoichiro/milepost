@@ -392,3 +392,28 @@ func (s *Store) ClearAutoStartOverride(ctx context.Context) error {
 		return err
 	})
 }
+
+// ExpireAutoStartOverride removes the override only if it still ends at until,
+// the value the scheduler saw expire. A plain delete could remove an override
+// the owner set between the scheduler's read and this call.
+func (s *Store) ExpireAutoStartOverride(ctx context.Context, until time.Time) error {
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		var value string
+		err := tx.QueryRow(`SELECT value FROM settings WHERE key = ?`, settingAutoStartOver).Scan(&value)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		var o model.AutoStartOverride
+		if err := json.Unmarshal([]byte(value), &o); err != nil {
+			return fmt.Errorf("parse %s: %w", settingAutoStartOver, err)
+		}
+		if !o.Until.Equal(until) {
+			return nil
+		}
+		_, err = tx.Exec(`DELETE FROM settings WHERE key = ?`, settingAutoStartOver)
+		return err
+	})
+}

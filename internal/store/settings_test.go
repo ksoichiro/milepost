@@ -354,3 +354,31 @@ func TestAutoStartOverrideRoundTrip(t *testing.T) {
 		t.Fatalf("second clear: %v", err)
 	}
 }
+
+func TestExpireAutoStartOverrideKeepsAReplacement(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	now := time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)
+	old, _ := model.NewAutoStartOverride("on", 1, now)
+	if err := s.SetAutoStartOverride(ctx, "owner", old); err != nil {
+		t.Fatal(err)
+	}
+	// The owner sets a new one after the scheduler read the old one.
+	fresh, _ := model.NewAutoStartOverride("off", 2, now.Add(time.Hour))
+	if err := s.SetAutoStartOverride(ctx, "owner", fresh); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ExpireAutoStartOverride(ctx, old.Until); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.AutoStartOverride(ctx); got == nil || got.Mode != "off" {
+		t.Fatalf("the replacement was deleted: %+v", got)
+	}
+	// The same call for the stored value deletes it.
+	if err := s.ExpireAutoStartOverride(ctx, fresh.Until); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.AutoStartOverride(ctx); got != nil {
+		t.Fatalf("after expire: %+v", got)
+	}
+}

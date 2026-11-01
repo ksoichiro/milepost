@@ -48,10 +48,12 @@ func (f *fakeStore) AutoStartOverride(context.Context) (*model.AutoStartOverride
 	return f.override, nil
 }
 
-func (f *fakeStore) ClearAutoStartOverride(context.Context) error {
+func (f *fakeStore) ExpireAutoStartOverride(_ context.Context, until time.Time) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.override = nil
+	if f.override != nil && f.override.Until.Equal(until) {
+		f.override = nil
+	}
 	return nil
 }
 

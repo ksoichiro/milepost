@@ -26,6 +26,12 @@ This keeps a forgotten override from lasting.
   Sessions already running keep running.
 - At `until` the override is deleted and the windows and `enabled` apply
   as if there never was one. Clearing early does the same.
+- The override span is its own period. When an `on` override begins or ends
+  inside a window, the period changes, so "tried" and the stops of 3.6 start
+  over for the new period.
+- The scheduler deletes an expired override only if the stored one still ends
+  at the time it saw expire, so an override the owner sets at that moment is
+  kept.
 - Sessions started during an `on` override keep `trigger = schedule` and the
   scheduler's actor; nothing else tells them apart.
 
