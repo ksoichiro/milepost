@@ -240,3 +240,40 @@ test("followsBottomOnAppend", () => {
   rerender(<T items={[first, second]} />);
   expect(el.scrollTop).toBe(1200);
 });
+
+test("keepsPositionWhenLoadingLineToggles", () => {
+  const { rerender } = render(<T items={[first, second]} hasOlder />);
+  const el = screen.getByTestId("timeline");
+  geometry(el, 2000, 500);
+  el.scrollTop = 800;
+  fireEvent.scroll(el);
+  geometry(el, 2024, 500);
+  rerender(<T items={[first, second]} hasOlder loadingOlder />);
+  expect(el.scrollTop).toBe(824);
+  geometry(el, 2000, 500);
+  rerender(<T items={[first, second]} hasOlder />);
+  expect(el.scrollTop).toBe(800);
+});
+
+test("skipsSubpixelRestoreWrites", () => {
+  const older: TimelineItem[] = [{ kind: "text", key: "x", seq: -1, text: "x" }];
+  const { rerender } = render(<T items={[first, second]} />);
+  const el = screen.getByTestId("timeline");
+  geometry(el, 2000, 500);
+  el.scrollTop = 800;
+  fireEvent.scroll(el);
+  // The browser's scroll anchoring already moved the view to within a pixel of the target.
+  let current = 1399.5;
+  const write = vi.fn((v: number) => {
+    current = v;
+  });
+  Object.defineProperty(el, "scrollTop", {
+    configurable: true,
+    get: () => current,
+    set: write,
+  });
+  geometry(el, 2600, 500);
+  rerender(<T items={[...older, first, second]} />);
+  expect(write).not.toHaveBeenCalled();
+  expect(el.scrollTop).toBe(1399.5);
+});

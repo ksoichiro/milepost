@@ -197,6 +197,7 @@ export function Timeline({
   // Distance from the bottom, so a prepended page can restore the view.
   const fromBottom = useRef(0);
   const firstKey = useRef<string | undefined>(undefined);
+  const wasLoadingOlder = useRef(false);
 
   function needOlder(el: HTMLDivElement) {
     // A view that is not filled has scrollTop 0, so it is covered too.
@@ -217,11 +218,17 @@ export function Timeline({
     const key = items[0]?.["key"];
     if (following.current) {
       el.scrollTop = el.scrollHeight;
-    } else if (key !== firstKey.current) {
-      // Older items were added above: keep what the owner is reading in place.
-      el.scrollTop = el.scrollHeight - fromBottom.current;
+    } else if (key !== firstKey.current || loadingOlder !== wasLoadingOlder.current) {
+      // Older items or the "Loading earlier" line changed above the view: keep what the
+      // owner is reading in place. Browsers do not scroll-anchor at offset 0, so the line
+      // would otherwise push the content down.
+      const target = el.scrollHeight - fromBottom.current;
+      // Scroll anchoring may already have put the view there (within a subpixel). A
+      // programmatic write could cut a touch fling short.
+      if (Math.abs(target - el.scrollTop) >= 1) el.scrollTop = target;
     }
     firstKey.current = key;
+    wasLoadingOlder.current = loadingOlder;
     fromBottom.current = el.scrollHeight - el.scrollTop;
     needOlder(el);
     // needOlder only reads the props listed here.
