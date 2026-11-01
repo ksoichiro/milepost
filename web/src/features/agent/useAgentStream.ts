@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, authEvents, expectData } from "../../api/client";
 import type { AgentEvent, AgentSession } from "../../api/types";
 import { basePath } from "../../lib/base";
 import { getPreferences, usePreferences } from "../../lib/preferences";
 import { initialSSEState, parseSSE } from "./sse";
 
-const pageSize = 500;
+const pageSize = 200;
 const minBackoffMs = 1000;
 const maxBackoffMs = 10_000;
 
@@ -30,16 +30,30 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-// Loads the stored events, then follows the live stream. Reconnects with a
-// backoff from the last seq seen, so a dropped connection loses nothing.
+// Loads the newest page of stored events, then follows the live stream.
+// Older pages come on demand through loadOlder. Reconnects with a backoff from
+// the last seq seen, so a dropped connection loses nothing.
 export function useAgentStream(sessionId: string): {
   events: AgentEvent[];
   session: AgentSession | undefined;
   connected: boolean;
+  loaded: boolean;
+  hasOlder: boolean;
+  loadingOlder: boolean;
+  loadOlder: () => void;
 } {
   const [events, setEvents] = useState<AgentEvent[]>([]);
   const [session, setSession] = useState<AgentSession | undefined>(undefined);
   const [connected, setConnected] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [hasOlder, setHasOlder] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  // loadOlder must stay stable and safe to call from effects, so it reads
+  // these refs instead of state.
+  const eventsRef = useRef<AgentEvent[]>([]);
+  const signalRef = useRef<AbortSignal | undefined>(undefined);
+  const hasOlderRef = useRef(false);
+  const loadingOlderRef = useRef(false);
   const [prevSessionId, setPrevSessionId] = useState(sessionId);
   // Reset during render, not in the effect, so no frame ever shows another
   // session's events (their seqs would collide in the merge).
@@ -48,7 +62,13 @@ export function useAgentStream(sessionId: string): {
     setEvents([]);
     setSession(undefined);
     setConnected(false);
+    setLoaded(false);
+    setHasOlder(false);
+    setLoadingOlder(false);
   }
+  useEffect(() => {
+    eventsRef.current = events;
+  }, [events]);
   // A new token restarts the stream after a 401 stopped it.
   const { token: currentToken } = usePreferences();
 
@@ -56,6 +76,9 @@ export function useAgentStream(sessionId: string): {
     const controller = new AbortController();
     const { signal } = controller;
     let lastSeq = 0;
+    signalRef.current = signal;
+    hasOlderRef.current = false;
+    loadingOlderRef.current = false;
 
     // Every write goes through these guards: a response of the previous
     // session can resolve after the render-time reset and before the cleanup
@@ -66,18 +89,19 @@ export function useAgentStream(sessionId: string): {
       setEvents((current) => mergeEvents(current, incoming));
     };
 
-    async function loadStored() {
-      for (;;) {
-        const page =
-          expectData(
-            await api.GET("/api/v1/agent-sessions/{sid}/events", {
-              params: { path: { sid: sessionId }, query: { after: lastSeq, limit: pageSize } },
-              signal,
-            }),
-          ).events ?? [];
-        add(page);
-        if (page.length < pageSize) return;
-      }
+    async function loadNewest() {
+      const page =
+        expectData(
+          await api.GET("/api/v1/agent-sessions/{sid}/events", {
+            params: { path: { sid: sessionId }, query: { latest: true, limit: pageSize } },
+            signal,
+          }),
+        ).events ?? [];
+      if (signal.aborted) return;
+      add(page);
+      hasOlderRef.current = page.length === pageSize;
+      setHasOlder(hasOlderRef.current);
+      setLoaded(true);
     }
 
     async function readStream(onOpen: () => void) {
@@ -120,12 +144,12 @@ export function useAgentStream(sessionId: string): {
 
     async function run() {
       let backoff = minBackoffMs;
-      let loaded = false;
+      let firstPageLoaded = false;
       while (!signal.aborted) {
         try {
-          if (!loaded) {
-            await loadStored();
-            loaded = true;
+          if (!firstPageLoaded) {
+            await loadNewest();
+            firstPageLoaded = true;
           }
           // An open stream means the server is back; start over small.
           await readStream(() => {
@@ -151,5 +175,40 @@ export function useAgentStream(sessionId: string): {
     return () => controller.abort();
   }, [sessionId, currentToken]);
 
-  return { events, session, connected };
+  const loadOlder = useCallback(() => {
+    const signal = signalRef.current;
+    const oldest = eventsRef.current[0]?.seq;
+    if (!signal || signal.aborted || loadingOlderRef.current || !hasOlderRef.current) return;
+    if (oldest === undefined) return;
+    loadingOlderRef.current = true;
+    setLoadingOlder(true);
+    void (async () => {
+      try {
+        const page =
+          expectData(
+            await api.GET("/api/v1/agent-sessions/{sid}/events", {
+              params: {
+                path: { sid: sessionId },
+                query: { latest: true, before: oldest, limit: pageSize },
+              },
+              signal,
+            }),
+          ).events ?? [];
+        if (signal.aborted) return;
+        setEvents((current) => mergeEvents(current, page));
+        hasOlderRef.current = page.length === pageSize;
+        setHasOlder(hasOlderRef.current);
+      } catch {
+        // hasOlder stays true, so the next call retries.
+      } finally {
+        // A newer session owns the flags once the signal is replaced.
+        if (signalRef.current === signal) {
+          loadingOlderRef.current = false;
+          setLoadingOlder(false);
+        }
+      }
+    })();
+  }, [sessionId]);
+
+  return { events, session, connected, loaded, hasOlder, loadingOlder, loadOlder };
 }
