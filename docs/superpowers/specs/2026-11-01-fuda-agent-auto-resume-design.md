@@ -251,17 +251,23 @@ shown.
 
 ### 4.9 Notifications
 
-The existing client logic of the notifications design changes in two
-places. Both use `resume_at` of the attention items.
+Notifications are Web Push messages the server sends on badge transitions
+(`2026-11-01-fuda-web-push-design.md`, which replaced the polling of the
+notifications design). That transition check and the payload change in
+two places. Both use `resume_at` of the attention item.
 
 - A change to `your_turn` with `resume_at` set is announced as
   `Usage limit: FUDA-102`, with the body `<title> · resumes at 15:03`,
   instead of `Your turn: FUDA-102`. If the session reached `your_turn`
   before `resume_at` appeared (the `result` came before the time was
   known), the later appearance of `resume_at` is announced once more as
-  `Usage limit`. Only one notification per resume time.
-- A change to `working` from an item that had `resume_at` set is announced
-  as `Resumed: FUDA-102`. Other changes to `working` stay silent.
+  `Usage limit`. Only one notification per resume time. Times are in the
+  server's zone, since the server builds the text.
+- When the resumer sends its message (4.3), it announces
+  `Resumed: FUDA-102` with the task title as the body. Its own write
+  clears `resume_at` before the session turns `working`, so this is sent
+  by the resumer's store write, not found by comparing badges. Other
+  changes to `working` stay silent.
 
 ## 5. Testing
 
@@ -278,8 +284,9 @@ places. Both use `resume_at` of the attention items.
   precedence.
 - Config: `auto_resume` from file and environment.
 - Web: the card in its three forms and Cancel, the list time today and on
-  another day, the two notifications and the single `Usage limit`
-  notification when `resume_at` arrives late, the Preferences toggle.
+  another day, the Preferences toggle.
+- Push: the two notifications and the single `Usage limit`
+  notification when `resume_at` arrives late.
 - `stubclaude` gains a mode that emits a rejected `rate_limit_event` and a
   limit `result`, so an end to end test can watch a resume.
 

@@ -4,7 +4,7 @@
 
 **Goal:** A session whose turn ended on the Claude usage limit gets a resume time, and the server sends a fixed message after the reset, in Priority view order and within the auto start's working limit.
 
-**Architecture:** The store detects the limit while appending events (`AppendAgentEvents`) and keeps `resume_at` and `resume_count` on `agent_sessions`. A new `internal/autoresume` loop, built like `internal/autostart`, wakes every minute, picks due sessions and resumes them through `agent.Manager.Send`. The setting follows the agent defaults pattern (config, environment, Preferences through the refine manager's settings API). The web client shows a card in the Agent tab, a time next to the list badge, and two new notification texts.
+**Architecture:** The store detects the limit while appending events (`AppendAgentEvents`) and keeps `resume_at` and `resume_count` on `agent_sessions`. A new `internal/autoresume` loop, built like `internal/autostart`, wakes every minute, picks due sessions and resumes them through `agent.Manager.Send`. The setting follows the agent defaults pattern (config, environment, Preferences through the refine manager's settings API). The web client shows a card in the Agent tab and a time next to the list badge. The server's Web Push notifier gets two new notification texts.
 
 **Tech Stack:** Go 1.26, SQLite (`modernc.org/sqlite`), goose, Huma v2, React 19 + TypeScript, Vitest, Playwright.
 
@@ -22,9 +22,9 @@
 - A resume is sent only to sessions in `idle`, `stopped` or `failed`.
 - Setting: stored `agent_auto_resume` wins over `FUDA_AGENT_AUTO_RESUME`, which wins over `[agent] auto_resume`. Default `true`.
 - While off: nothing is recorded, nothing is sent, and every API field carrying a resume time is null. Stored resumes stay.
-- Web copy, verbatim: `Usage limit reached`, `Resumes automatically at <time> (in <duration>).`, `Waiting for a free slot (<n> of <max> working).`, `Waiting for a free slot.`, `Cancel auto-resume`, `Resume agents after the usage limit resets`, notification titles `Usage limit: <ID>` and `Resumed: <ID>`.
+- Web copy, verbatim: `Usage limit reached`, `Resumes automatically at <time> (in <duration>).`, `Waiting for a free slot (<n> of <max> working).`, `Waiting for a free slot.`, `Cancel auto-resume`, `Resume agents after the usage limit resets`, push titles `Usage limit: <ID>` and `Resumed: <ID>`, body `<title> · resumes at <time>`.
 - No task IDs in code, comments, commits or docs of this repository.
-- Migration number: the next free one (`00014` today). Renumber if `main` gains one before merge.
+- Migration number: the next free one (`00016` today). Renumber if `main` gains one before merge.
 
 ## Review Focus
 
@@ -39,7 +39,7 @@
 ### Task 1: Store detects the limit and keeps the resume time
 
 **Files:**
-- Create: `internal/store/migrations/00014_agent_resume.sql`
+- Create: `internal/store/migrations/00016_agent_resume.sql`
 - Create: `internal/store/agent_resume.go`, `internal/store/agent_resume_test.go`
 - Modify: `internal/store/agent.go` (`agentSessionCols`, `scanAgentSession`, `AppendAgentEvents`, `UpdateAgentSession`)
 - Modify: `internal/store/settings.go` (the setting)
@@ -220,24 +220,27 @@
 - [ ] **Step 4: Run** the vitest command, `make web-lint`, then `make web-e2e`. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(web): show and cancel a pending auto resume`.
 
-### Task 7: Web: notifications
+### Task 7: Push notifications for the limit and the resume
+
+Notifications are sent by the server since Web Push (`docs/superpowers/specs/2026-11-01-fuda-web-push-design.md`): the store computes the attention item before and after each write (`attentionOf`, `pushDue`) and hands due ones to `internal/push`, which builds the payload. Spec 4.9 is implemented there, not in the web client.
 
 **Files:**
-- Modify: `web/src/features/agent/agentAlerts.ts` (+ `agentAlerts.test.tsx`)
+- Modify: `internal/store/agent.go` (`pushDue`), `internal/store/agent_resume.go` (`TakeAgentResume` notifies) (+ `internal/store/agent_push_test.go`)
+- Modify: `internal/model/agent.go` (`AgentAttention.Resumed`)
+- Modify: `internal/push/payload.go` (+ `payload_test.go`)
 
 **Interfaces:**
-- Consumes: `resume_at` on attention items (Task 2, schema from Task 4).
-- Produces: `attentionLabel(item, previous?)` returning `Usage limit` and `Resumed` where spec 4.9 says.
+- Consumes: `AgentAttention.ResumeAt` (Task 2), `TakeAgentResume` (Task 2).
+- Produces: `model.AgentAttention.Resumed bool \`json:"-"\`` (set only on the event `TakeAgentResume` hands to the notifier when it returns `ResumeSend`).
 
 - [ ] **Step 1: Write the failing tests:**
-  - `your_turn` with `resume_at` → title `Usage limit: FUDA-1`, body `<title> · resumes at 15:03`.
-  - The `result` arriving before the resume time: first poll `your_turn` without `resume_at` → `Your turn: FUDA-1`. Second poll, same session, `your_turn` with `resume_at` → `Usage limit: FUDA-1`. Third poll unchanged → nothing.
-  - `your_turn` with `resume_at`, then `working` without → `Resumed: FUDA-1`. `your_turn` without, then `working` → nothing (as today).
-  - `failed` with `resume_at` → `Failed: FUDA-1` as today.
-- [ ] **Step 2: Run** `pnpm --dir web exec vitest run src/features/agent/agentAlerts.test.tsx`. Expected: FAIL.
-- [ ] **Step 3: Implement.** Keep per task the previous `{session, badge, resumeAt}`. The notification tag includes the resume time so tabs agree and a new time can notify again.
+  - `pushDue`: `your_turn` without `ResumeAt` to the same session `your_turn` with `ResumeAt` → due (the `result` came before the time was known). Same `ResumeAt` again → not due. A different `ResumeAt` → due.
+  - Store: appending a rejected event and an error `result` to a running session pushes exactly one event, with `ResumeAt` set. `TakeAgentResume` returning `ResumeSend` pushes one event with `Resumed: true`. `ResumeGone` and `ResumeExhausted` push nothing.
+  - `NewPayload`: `your_turn` with `ResumeAt` 2026-11-01T06:03Z and the process zone set to Asia/Tokyo in the test → title `Usage limit: FUD-1`, body `T · resumes at 15:03`, tag `agent-s1-limit-<unix seconds>`. Another day → `resumes at 11/3 15:03`. `Resumed: true` → title `Resumed: FUD-1`, body `T`, tag `agent-s1-resumed-<unix seconds of now>` or another tag unique per resume. `failed` with `ResumeAt` → `Failed: FUD-1` as today.
+- [ ] **Step 2: Run** `go test ./internal/store/ ./internal/push/ -race`. Expected: FAIL.
+- [ ] **Step 3: Implement.** Times in the payload use the server's local zone (the owner's machine). `TakeAgentResume` loads the attention item of the session's task inside its transaction and notifies after the commit, as `AppendAgentEvents` does.
 - [ ] **Step 4: Run** the command. Expected: PASS.
-- [ ] **Step 5: Commit** `feat(web): notify on the usage limit and on an auto resume`.
+- [ ] **Step 5: Commit** `feat(push): notify on the usage limit and on an auto resume`.
 
 ### Task 8: Docs and full check
 
