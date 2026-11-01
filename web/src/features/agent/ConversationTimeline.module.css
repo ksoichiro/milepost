@@ -142,3 +142,19 @@
   color: var(--fg-muted);
   font-size: 11px;
 }
+
+.stamp {
+  color: var(--fg-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.owner .stamp {
+  display: block;
+  text-align: right;
+}
+
+.text .stamp {
+  display: block;
+}

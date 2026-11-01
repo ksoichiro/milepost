@@ -16,7 +16,9 @@ describe("buildTimeline", () => {
       "running",
       wt,
     );
-    expect(items).toEqual([{ kind: "owner", key: "owner-1", seq: 1, text: "hello" }]);
+    expect(items).toEqual([
+      { kind: "owner", key: "owner-1", seq: 1, at: "2026-10-31T00:00:00Z", text: "hello" },
+    ]);
   });
 
   it("toolResultAttaches", () => {
@@ -81,7 +83,9 @@ describe("buildTimeline", () => {
       "running",
       wt,
     );
-    expect(items).toEqual([{ kind: "text", key: "text-2-1", seq: 2, text: "visible" }]);
+    expect(items).toEqual([
+      { kind: "text", key: "text-2-1", seq: 2, at: "2026-10-31T00:00:00Z", text: "visible" },
+    ]);
   });
 
   it("pendingCard", () => {
@@ -176,6 +180,7 @@ describe("buildTimeline", () => {
       kind: "turn",
       key: "turn-1",
       seq: 1,
+      at: "2026-10-31T00:00:00Z",
       durationMs: 3284,
       error: undefined,
     });
