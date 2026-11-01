@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -365,9 +366,17 @@ func validateSnapshot(snap *model.Snapshot) error {
 
 func insertSnapshot(tx *sql.Tx, snap *model.Snapshot) error {
 	for _, p := range snap.Projects {
-		if _, err := tx.Exec(`INSERT INTO projects (`+projectCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		files := p.AgentLocalFiles
+		if files == nil {
+			files = []string{}
+		}
+		localFiles, err := json.Marshal(files)
+		if err != nil {
+			return fmt.Errorf("encode agent_local_files of %s: %w", p.Prefix, err)
+		}
+		if _, err := tx.Exec(`INSERT INTO projects (`+projectCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			p.ID, p.Prefix, p.Name, p.Description, p.NextTaskNumber, optTime(p.ArchivedAt),
-			formatTime(p.CreatedAt), formatTime(p.UpdatedAt), p.RepoPath, p.RefineLanguage, p.RefineAutoApply, p.RefineAutoStart); err != nil {
+			formatTime(p.CreatedAt), formatTime(p.UpdatedAt), p.RepoPath, p.RefineLanguage, p.RefineAutoApply, p.RefineAutoStart, string(localFiles)); err != nil {
 			return fmt.Errorf("insert project %s: %w", p.Prefix, err)
 		}
 		for _, x := range p.TaskTypes {

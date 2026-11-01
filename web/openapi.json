@@ -968,6 +968,12 @@
             "readOnly": true,
             "type": "string"
           },
+          "agent_local_files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "description": {
             "type": "string"
           },
@@ -1885,6 +1891,15 @@
             "readOnly": true,
             "type": "string"
           },
+          "agent_local_files": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "archived_at": {
             "format": "date-time",
             "type": [
@@ -1943,13 +1958,23 @@
           "next_task_number",
           "archived_at",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "agent_local_files"
         ],
         "type": "object"
       },
       "ProjectSnapshot": {
         "additionalProperties": false,
         "properties": {
+          "agent_local_files": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "archived_at": {
             "format": "date-time",
             "type": [
@@ -2048,13 +2073,23 @@
           "next_task_number",
           "archived_at",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "agent_local_files"
         ],
         "type": "object"
       },
       "ProjectSummary": {
         "additionalProperties": false,
         "properties": {
+          "agent_local_files": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "archived_at": {
             "format": "date-time",
             "type": [
@@ -2118,7 +2153,8 @@
           "next_task_number",
           "archived_at",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "agent_local_files"
         ],
         "type": "object"
       },
@@ -3612,6 +3648,12 @@
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "agent_local_files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "archived": {
             "type": "boolean"
