@@ -87,6 +87,24 @@ test("indicatorPopoverLists", async () => {
   expect(rendered.router.state.location.pathname).toBe("/p/MOD/tasks/MOD-2");
 });
 
+// The sticky rail is its own stacking context, so a panel rendered inside it
+// would sit below the positioned rows of the task list.
+test("indicatorPanelRendersOutsideTheRail", async () => {
+  const user = userEvent.setup();
+  serveStatus([running(1)]);
+  const { container } = renderWithProviders(<RefineIndicator variant="rail" />, {
+    route: "/p/MOD",
+  });
+
+  await user.click(await screen.findByRole("button", { name: "1 refining" }));
+
+  const list = screen.getByRole("list", { name: "Refinements in progress" });
+  expect(list.parentElement).toBe(document.body);
+  expect(container.contains(list)).toBe(false);
+  await user.click(list);
+  expect(screen.getByRole("list", { name: "Refinements in progress" })).toBeInTheDocument();
+});
+
 test("indicatorPopoverClosesOnEscape", async () => {
   const user = userEvent.setup();
   serveStatus([running(1)]);
