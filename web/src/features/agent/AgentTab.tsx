@@ -10,8 +10,8 @@ import { MessageBox } from "./MessageBox";
 import { buildTimeline, type TimelineItem } from "./timeline";
 import { useAgentStream } from "./useAgentStream";
 
-// A turn ends with a result event. The files changed and the preview URL may
-// have moved by then, so both are fetched again (spec 4.12 and 4.13).
+// A turn ends with a result event. The files changed, the preview URL and the
+// plan usage may have moved by then, so they are fetched again (spec 4.12 and 4.13).
 function useRefetchOnTurnEnd(sessionId: string, events: AgentEvent[]) {
   const qc = useQueryClient();
   const lastResult = events.findLast(
@@ -24,6 +24,7 @@ function useRefetchOnTurnEnd(sessionId: string, events: AgentEvent[]) {
     seen.current = lastResult;
     void qc.invalidateQueries({ queryKey: queryKeys.agentChanges(sessionId) });
     void qc.invalidateQueries({ queryKey: queryKeys.agentSession(sessionId) });
+    void qc.invalidateQueries({ queryKey: queryKeys.agentRateLimit });
   }, [qc, sessionId, lastResult]);
 }
 
@@ -82,7 +83,7 @@ function Conversation({
         onSelect={onSelect}
       />
       <Timeline items={items} sessionState={state} sessionId={initial.id} />
-      <ActivityBar session={live} question={question} />
+      <ActivityBar session={live} question={question} events={events} />
       <MessageBox
         sessionId={initial.id}
         finished={state === "finished"}

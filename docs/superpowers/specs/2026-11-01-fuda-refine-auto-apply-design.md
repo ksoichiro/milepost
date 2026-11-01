@@ -87,11 +87,9 @@ either.
 
 ### 4.1 Data
 
-New migration `00012_refine_auto_apply.sql` (do not edit earlier ones).
-Version 10 is the Go migration in `internal/store/migrate.go`, and 11 is
-taken by two other open branches. Before merging, check `main` and any
-branch merged meanwhile, and renumber to the next free version if 12 is
-taken:
+New migration `00013_refine_auto_apply.sql` (do not edit earlier ones).
+Version 10 is the Go migration in `internal/store/migrate.go`, and 11 and
+12 are SQL migrations from other features merged meanwhile:
 
 - `refinements` gains `auto_applied INTEGER NOT NULL DEFAULT 0` and a
   nullable `reviewed_at TEXT`.

@@ -129,6 +129,30 @@ test("pullRequestActivityRows", () => {
   expect(items[1]).toHaveTextContent("claude-code unlinked PR #33");
 });
 
+test("autoStartActivityRow", () => {
+  render(
+    <Activity
+      comments={[]}
+      activity={[
+        {
+          id: "s",
+          task_id: "01TASKMOD1",
+          actor: "fuda-auto-start",
+          at: "2026-10-24T11:00:00Z",
+          field: "agent_auto_start",
+          old_value: null,
+          new_value: "01X",
+        },
+      ]}
+      refinements={[]}
+      task={detail}
+    />,
+  );
+
+  const item = within(screen.getByRole("list", { name: "Activity" })).getByRole("listitem");
+  expect(item).toHaveTextContent("fuda-auto-start auto-started an agent session");
+});
+
 test("refineReviewedRow", () => {
   render(
     <Activity

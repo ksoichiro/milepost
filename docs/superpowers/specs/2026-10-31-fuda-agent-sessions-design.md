@@ -205,8 +205,12 @@ What is stored (the host filters before sending):
   user messages), `result/*`, `system/session_state_changed`,
   `control_request/*`, `control_response`, `system/task_*`, and anything
   unknown (so a new event type is not lost).
-- Dropped: `system/thinking_tokens`, `system/ui_status`, and
-  `rate_limit_event` whose status is `allowed`.
+- Dropped: `system/thinking_tokens` and `system/ui_status`.
+- `rate_limit_event` is sent by the host and stored by the server as the
+  session's latest plan usage (`rate_limit`, `rate_limit_at`,
+  `rate_limit_seq` on `agent_sessions`). Only those whose status is not
+  `allowed` are also kept in `agent_events`. See
+  `docs/superpowers/specs/2026-11-01-fuda-agent-usage-design.md` 4.2.
 - A text block or tool result longer than 64 KiB keeps its first and last
   16 KiB with a marker between them. Thinking blocks are kept as they are
   (they are not shown, see 4.8).
@@ -412,6 +416,10 @@ badge is separate from the status (Priority and rank are separate too).
 
 One start per task at a time (in-memory lock, as the Paseo start).
 
+A start can also come from the auto start scheduler, which calls the same
+start inside the owner's weekly windows. See
+`2026-11-01-fuda-agent-auto-start-design.md`.
+
 **Continue.** Sending a message (`POST /api/v1/agent-sessions/{id}/messages`)
 to a session without a live host starts one with `--resume`. When the
 session is `finished`, the worktree is recreated first (4.5) and the
@@ -464,6 +472,9 @@ only). In words:
   `requires_action`. The owner looks at the bottom of the conversation,
   so the state and the stop action sit there rather than in the toolbar. Actions that run commands are hidden
   offline and when the server reports agent sessions unavailable (4.14).
+  The bar is shown in every state and carries context and plan usage
+  meters on its right side
+  (`docs/superpowers/specs/2026-11-01-fuda-agent-usage-design.md` 4.3).
 - Conversation, oldest at top, scrolled to the bottom on open and kept
   there while new events arrive unless the owner scrolled up:
   - Owner messages and agent text as Markdown (the existing renderer).

@@ -3,6 +3,8 @@ package model
 import (
 	"encoding/json"
 	"time"
+
+	"github.com/danielgtaylor/huma/v2"
 )
 
 // AgentState is the state of an agent session (design 4.6).
@@ -16,6 +18,12 @@ const (
 	AgentStopped        AgentState = "stopped"
 	AgentFailed         AgentState = "failed"
 	AgentFinished       AgentState = "finished"
+)
+
+// How a session was started.
+const (
+	AgentTriggerManual   = "manual"
+	AgentTriggerSchedule = "schedule"
 )
 
 // AgentSession is one claude conversation working on a task.
@@ -34,6 +42,7 @@ type AgentSession struct {
 	HostPID         int        `json:"host_pid"`
 	HostSeenAt      *time.Time `json:"host_seen_at"`
 	Actor           string     `json:"actor"`
+	Trigger         string     `json:"trigger" enum:"manual,schedule" doc:"Who started the session: the owner or the auto-start scheduler"`
 	CreatedAt       time.Time  `json:"created_at"`
 	UpdatedAt       time.Time  `json:"updated_at"`
 	FinishedAt      *time.Time `json:"finished_at"`
@@ -76,6 +85,8 @@ type NewAgentSession struct {
 	// Prompt is the first message. The host sends it when it starts a new
 	// conversation.
 	Prompt string
+	// Trigger is AgentTriggerManual or AgentTriggerSchedule; empty means manual.
+	Trigger string
 }
 
 // AgentHostInfo is what a host needs to start claude for a session.
@@ -112,4 +123,35 @@ type AgentSessionUpdate struct {
 	FinishedAt   *time.Time
 	// ClearFinishedAt sets finished_at back to null (a continued session).
 	ClearFinishedAt bool
+}
+
+// RateLimitWindow is how much of one Claude plan window has been used.
+type RateLimitWindow struct {
+	Utilization float64   `json:"utilization" doc:"Fraction of the window used, 0.08 = 8%"`
+	ResetsAt    time.Time `json:"resets_at"`
+	Status      string    `json:"status"`
+}
+
+// AgentRateLimit is the newest plan usage any agent session reported. All
+// fields are nil until a session has reported one.
+type AgentRateLimit struct {
+	ReceivedAt *time.Time       `json:"received_at"`
+	FiveHour   *RateLimitWindow `json:"five_hour"`
+	SevenDay   *RateLimitWindow `json:"seven_day"`
+}
+
+// TransformSchema declares the windows nullable. Huma leaves a pointer to a
+// struct as a bare $ref, so the generated TypeScript would not allow the null
+// the API returns.
+func (AgentRateLimit) TransformSchema(r huma.Registry, s *huma.Schema) *huma.Schema {
+	target := s
+	if s.Ref != "" {
+		target = r.SchemaFromRef(s.Ref)
+	}
+	for _, k := range []string{"five_hour", "seven_day"} {
+		if p := target.Properties[k]; p != nil && p.Ref != "" {
+			target.Properties[k] = &huma.Schema{OneOf: []*huma.Schema{p, {Type: "null"}}}
+		}
+	}
+	return s
 }

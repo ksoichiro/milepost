@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Migration file: `internal/store/migrations/00012_refine_auto_apply.sql`; never edit earlier migrations. Version 10 is the Go migration in `internal/store/migrate.go` and 11 is used by two other open branches. Before the final commit and again before merging, check `git ls-tree origin/main internal/store/migrations/` and `migrate.go` for a clash and renumber if needed.
+- Migration file: `internal/store/migrations/00013_refine_auto_apply.sql`; never edit earlier migrations. Version 10 is the Go migration in `internal/store/migrate.go`; 11 and 12 came from other features merged while this was built (it was written as 00012 and renumbered at merge).
 - Auto-apply actor: `model.RefineActor` (`claude-code`).
 - Project column default: `refine_auto_apply INTEGER NOT NULL DEFAULT 1`; refinement columns `auto_applied INTEGER NOT NULL DEFAULT 0`, `reviewed_at TEXT`.
 - Endpoint: `POST /api/v1/tasks/{id}/refinements/{rid}/review`, operation ID `review-refinement`, 503 when refine is not configured.
@@ -34,7 +34,7 @@
 ### Task 1: Project setting `refine_auto_apply` and the new columns
 
 **Files:**
-- Create: `internal/store/migrations/00012_refine_auto_apply.sql`
+- Create: `internal/store/migrations/00013_refine_auto_apply.sql`
 - Modify: `internal/model/model.go` (Project, CreateProjectInput, UpdateProjectInput), `internal/model/refine.go` (Refinement)
 - Modify: `internal/store/project.go` (projectCols, scan, create, update), `internal/store/data.go` (export/import)
 - Modify: `internal/store/refine.go` (refinementCols, scanRefinement)

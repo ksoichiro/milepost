@@ -21,6 +21,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent-sessions/rate-limit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get the newest Claude plan usage an agent session reported */
+        get: operations["get-agent-rate-limit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agent-sessions/status": {
         parameters: {
             query?: never;
@@ -1060,6 +1077,18 @@ export interface components {
             readonly $schema?: string;
             commands: components["schemas"]["AgentCommand"][] | null;
         };
+        AgentRateLimit: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AgentRateLimit.json
+             */
+            readonly $schema?: string;
+            five_hour: components["schemas"]["RateLimitWindow"] | null;
+            /** Format: date-time */
+            received_at: string | null;
+            seven_day: components["schemas"]["RateLimitWindow"] | null;
+        };
         AgentSession: {
             /**
              * Format: uri
@@ -1087,6 +1116,11 @@ export interface components {
             state: string;
             state_detail: string;
             task_id: string;
+            /**
+             * @description Who started the session: the owner or the auto-start scheduler
+             * @enum {string}
+             */
+            trigger: "manual" | "schedule";
             /** Format: date-time */
             updated_at: string;
             worktree_path: string;
@@ -1119,6 +1153,39 @@ export interface components {
             finish_available: boolean;
             /** @description Why agent sessions cannot be started; empty when available */
             reason: string;
+        };
+        AutoStartSettings: {
+            app_url: string;
+            effort: string;
+            enabled: boolean;
+            /** Format: int64 */
+            max_working: number;
+            model: string;
+            permission_mode: string;
+            project_ids: string[] | null;
+            prompt: string;
+            windows: components["schemas"]["AutoStartWindow"][] | null;
+        };
+        AutoStartStatus: {
+            /** Format: int64 */
+            max_working: number;
+            /** Format: date-time */
+            next: string | null;
+            reason: string;
+            /** @enum {string} */
+            state: "off" | "active" | "stopped" | "waiting" | "unavailable";
+            time_zone: string;
+            /** Format: date-time */
+            until: string | null;
+            /** Format: int64 */
+            utc_offset_minutes: number;
+            /** Format: int64 */
+            working: number;
+        };
+        AutoStartWindow: {
+            days: string[] | null;
+            end: string;
+            start: string;
         };
         BackupOutputBody: {
             /**
@@ -1642,6 +1709,16 @@ export interface components {
             updated_at: string;
             url: string;
         };
+        RateLimitWindow: {
+            /** Format: date-time */
+            resets_at: string;
+            status: string;
+            /**
+             * Format: double
+             * @description Fraction of the window used, 0.08 = 8%
+             */
+            utilization: number;
+        };
         RefineStatus: {
             /**
              * Format: uri
@@ -1740,6 +1817,8 @@ export interface components {
              * @example https://example.com/schemas/Settings.json
              */
             readonly $schema?: string;
+            agent_auto_start: components["schemas"]["AutoStartSettings"];
+            agent_auto_start_status: components["schemas"]["AutoStartStatus"];
             agent_effort: string | null;
             agent_effort_default: string | null;
             agent_mode: string | null;
@@ -1957,6 +2036,7 @@ export interface components {
              * @example https://example.com/schemas/UpdateSettingsInput.json
              */
             readonly $schema?: string;
+            agent_auto_start?: components["schemas"]["AutoStartSettings"];
             /** @description low, medium, high, xhigh or max; empty clears */
             agent_effort?: string;
             /** @description auto, acceptEdits, manual or plan; empty clears */
@@ -2037,6 +2117,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentAttentionOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-agent-rate-limit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRateLimit"];
                 };
             };
             /** @description Error */

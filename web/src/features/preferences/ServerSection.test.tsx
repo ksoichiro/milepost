@@ -4,7 +4,7 @@ import { HttpResponse, http } from "msw";
 import { afterEach, expect, test, vi } from "vitest";
 import type { components } from "../../api/schema";
 import { toast } from "../../components/Toast";
-import { noAgentDefaults } from "../../test/handlers";
+import { autoStartFixture, noAgentDefaults } from "../../test/handlers";
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
 import { ServerSection } from "./ServerSection";
@@ -22,6 +22,7 @@ function settings(model: string | null, modelDefault: string | null) {
         refine_model: model,
         refine_model_default: modelDefault,
         pr_watch_minutes: 30,
+        ...autoStartFixture,
         ...noAgentDefaults,
       } satisfies Schemas["Settings"]),
     ),
@@ -225,6 +226,7 @@ function agentSettings(fields: Partial<Schemas["Settings"]>) {
         refine_model_default: null,
         pr_watch_minutes: 30,
         ...noAgentDefaults,
+        ...autoStartFixture,
         ...fields,
       } satisfies Schemas["Settings"]),
     ),
@@ -268,6 +270,7 @@ test("savingAgentDefaultsSendsAllThreeAndShowsChecking", async () => {
         refine_model_default: null,
         pr_watch_minutes: 30,
         ...noAgentDefaults,
+        ...autoStartFixture,
         agent_model: "opus",
         agent_effort: "low",
       } satisfies Schemas["Settings"]);

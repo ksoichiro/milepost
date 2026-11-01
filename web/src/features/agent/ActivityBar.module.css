@@ -1,6 +1,7 @@
 .bar {
   display: flex;
   gap: 8px;
+  flex-wrap: wrap;
   align-items: center;
   color: var(--fg-muted);
   font-size: 12px;
@@ -30,6 +31,7 @@
 }
 
 .text {
+  /* Pushes the meters to the right while the bar has text. */
   flex: 1;
 }
 
