@@ -995,6 +995,8 @@ export interface components {
             project_prefix: string;
             /** @description Whether a needs_you session waits on an AskUserQuestion rather than a permission */
             question: boolean;
+            /** @description Why fuda waits for the owner; empty otherwise */
+            reason: string;
             session_id: string;
             title: string;
         };
@@ -1132,6 +1134,8 @@ export interface components {
              */
             readonly $schema?: string;
             actor: string;
+            /** @description Why fuda stopped reacting and waits for the owner: CI failing or Conflict; empty otherwise */
+            attention: string;
             base_commit: string;
             branch: string;
             claude_session_id: string;

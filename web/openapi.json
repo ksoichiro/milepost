@@ -99,6 +99,10 @@
             "description": "Whether a needs_you session waits on an AskUserQuestion rather than a permission",
             "type": "boolean"
           },
+          "reason": {
+            "description": "Why fuda waits for the owner; empty otherwise",
+            "type": "string"
+          },
           "session_id": {
             "type": "string"
           },
@@ -112,7 +116,8 @@
           "project_prefix",
           "title",
           "badge",
-          "question"
+          "question",
+          "reason"
         ],
         "type": "object"
       },
@@ -497,6 +502,10 @@
           "actor": {
             "type": "string"
           },
+          "attention": {
+            "description": "Why fuda stopped reacting and waits for the owner: CI failing or Conflict; empty otherwise",
+            "type": "string"
+          },
           "base_commit": {
             "type": "string"
           },
@@ -590,6 +599,7 @@
           "created_at",
           "updated_at",
           "finished_at",
+          "attention",
           "preview_url"
         ],
         "type": "object"

@@ -237,6 +237,23 @@ type PullRequest struct {
 	WatchUntil *time.Time `json:"watch_until"`
 	// Watching is computed when the row is loaded: WatchUntil is in the future.
 	Watching bool `json:"watching"`
+	// HeadSHA and Reaction are bookkeeping for the watcher's reactions to CI
+	// results and conflicts. They are not part of the API or exports.
+	HeadSHA  string     `json:"-"`
+	Reaction PRReaction `json:"-"`
+}
+
+// PRReaction is what fuda remembers about its reactions to one pull request:
+// which commit it asked GitHub to rerun, how often it asked the agent to fix
+// CI or resolve conflicts, and how long to keep watching.
+type PRReaction struct {
+	RerunSHA           string
+	FixRequests        int
+	ResolveRequests    int
+	ResolveRequestedAt *time.Time
+	ResolveHead        string
+	StaleConflictReads int
+	HoldUntil          *time.Time
 }
 
 // PullRequestSnapshot is a pull request as exported and imported. It has no
@@ -260,6 +277,17 @@ type PRCheck struct {
 	IsDraft   bool
 	Checks    string
 	Mergeable string
+	// HeadSHA and BaseRef are the head commit and the base branch name.
+	HeadSHA string
+	BaseRef string
+	// FailedRuns are the IDs of the GitHub Actions runs with a failing check
+	// run of the head commit, deduplicated, ascending.
+	FailedRuns []int64
+	// Running is true while any check is still pending or in progress. It is
+	// not stored: a failing rollup with Running set is not a CI completion,
+	// so the watcher stores the effective checks ("pending") for such a
+	// reading and a stored previous reading always has Running false.
+	Running bool
 }
 
 // Pull request states, check rollups and mergeability as stored.

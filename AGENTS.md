@@ -107,6 +107,11 @@ Applying refine results automatically (a per-project setting, default on, with
 a review marker and "Mark reviewed" instead of Apply) is built from
 `docs/superpowers/specs/2026-11-01-fuda-refine-auto-apply-design.md` and
 `docs/superpowers/plans/2026-11-01-fuda-refine-auto-apply.md`.
+Reactions to the pull requests of agent sessions (rerunning failed CI once,
+asking the session to fix CI or resolve a conflict, giving up with a Needs you
+reason after two tries) are built from
+`docs/superpowers/specs/2026-11-01-fuda-pr-reactions-design.md` and
+`docs/superpowers/plans/2026-11-01-fuda-pr-reactions.md`.
 Starting refine on its own for backlog tasks left unedited for a while (a
 per-project setting, default off, the wait and the number of runs per
 30 seconds set in Preferences) is built from

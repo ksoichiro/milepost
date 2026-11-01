@@ -86,6 +86,19 @@ PRs of the task with their checks, runs `gh pr merge --merge`, moves the task
 to its first done status, removes the worktrees and comments the PR URLs.
 "Start in Paseo" stays available next to it.
 
+While a recorded pull request of an agent session is watched, fuda also reacts
+on its own. When CI fails it reruns the failed GitHub Actions jobs once per
+commit, and if they fail again it asks the session to investigate and fix. When
+CI passes it tells the session. When the pull request conflicts with its base
+branch it asks the session to merge the base branch (not rebase) and push.
+After two fix requests or two resolve requests that did not help, or when the
+session cannot be reached, fuda stops, comments on the task and shows the
+session as Needs you with the reason "CI failing" or "Conflict", also in the
+notification. Sending a message or answering clears it. When a pull request is
+merged, fuda restarts the watch of the project's other open agent pull requests
+so new conflicts are noticed. Pull requests that no agent session opened are
+left alone, and the stub agent never reacts.
+
 Requirements are `claude` (found like the Refine one), `git` and, for merging,
 a signed-in `gh`. Configure it in the `[agent]` and `[github]` sections of
 `~/.config/fuda/config.toml`, or with the environment variables:

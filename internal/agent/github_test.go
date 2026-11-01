@@ -4,6 +4,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -54,7 +56,7 @@ func TestViewParsesChecks(t *testing.T) {
 				t.Errorf("View = %+v", got)
 			}
 			b, _ := os.ReadFile(args)
-			want := "pr view " + prURL + " --json number,title,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup\n"
+			want := "pr view " + prURL + " --json number,title,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup,headRefOid,baseRefName\n"
 			if string(b) != want {
 				t.Errorf("args = %q, want %q", b, want)
 			}
@@ -88,12 +90,12 @@ func TestCheckParses(t *testing.T) {
 		fixture string
 		want    model.PRCheck
 	}{
-		{"pr_failing", model.PRCheck{State: "OPEN", Checks: "failing", Mergeable: "MERGEABLE"}},
-		{"pr_pending", model.PRCheck{State: "OPEN", Checks: "pending", Mergeable: "MERGEABLE"}},
+		{"pr_failing", model.PRCheck{State: "OPEN", Checks: "failing", Mergeable: "MERGEABLE", Running: true}},
+		{"pr_pending", model.PRCheck{State: "OPEN", Checks: "pending", Mergeable: "MERGEABLE", Running: true}},
 		{"pr_success", model.PRCheck{State: "OPEN", Checks: "passing", Mergeable: "MERGEABLE"}},
 		{"pr_empty_rollup", model.PRCheck{State: "OPEN", Checks: "none", Mergeable: "MERGEABLE"}},
 		{"pr_conflict", model.PRCheck{State: "OPEN", Checks: "none", Mergeable: "CONFLICTING"}},
-		{"pr_draft", model.PRCheck{State: "OPEN", IsDraft: true, Checks: "pending", Mergeable: "MERGEABLE"}},
+		{"pr_draft", model.PRCheck{State: "OPEN", IsDraft: true, Checks: "pending", Mergeable: "MERGEABLE", Running: true}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.fixture, func(t *testing.T) {
@@ -102,11 +104,11 @@ func TestCheckParses(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got != tc.want {
+			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("Check = %+v, want %+v", got, tc.want)
 			}
 			b, _ := os.ReadFile(args)
-			want := "pr view " + prURL + " --json number,title,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup\n"
+			want := "pr view " + prURL + " --json number,title,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup,headRefOid,baseRefName\n"
 			if string(b) != want {
 				t.Errorf("args = %q, want %q", b, want)
 			}
@@ -132,7 +134,7 @@ func TestStubCheck(t *testing.T) {
 	}
 	for _, tc := range cases {
 		got, err := gh.Check(t.Context(), url(tc.n))
-		if err != nil || got != tc.want {
+		if err != nil || !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("Check(%s) = %+v, %v; want %+v", tc.n, got, err, tc.want)
 		}
 	}
@@ -147,5 +149,35 @@ func TestStubCheck(t *testing.T) {
 	}
 	if err := gh.Merge(t.Context(), url("1")); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("Merge err = %v", err)
+	}
+}
+
+func TestCheckReadsHeadAndFailedRuns(t *testing.T) {
+	gh, args := stubGH(t, "pr_failing_actions")
+	c, err := gh.Check(t.Context(), prURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.HeadSHA != "abc123" || c.BaseRef != "main" {
+		t.Errorf("head %q base %q", c.HeadSHA, c.BaseRef)
+	}
+	if !slices.Equal(c.FailedRuns, []int64{11, 12}) {
+		t.Errorf("FailedRuns = %v", c.FailedRuns)
+	}
+	b, _ := os.ReadFile(args)
+	if !strings.Contains(string(b), "headRefOid,baseRefName") {
+		t.Errorf("args = %q", b)
+	}
+}
+
+func TestRerunCallsGhPerRun(t *testing.T) {
+	gh, args := stubGH(t, "pr_failing_actions")
+	if err := gh.Rerun(t.Context(), prURL, []int64{11, 12}); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(args)
+	want := "run rerun 11 --failed -R o/r\nrun rerun 12 --failed -R o/r\n"
+	if string(b) != want {
+		t.Errorf("args = %q, want %q", b, want)
 	}
 }

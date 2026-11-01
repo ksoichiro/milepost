@@ -23,6 +23,9 @@ func NewPayload(a model.AgentAttention) (Payload, bool) {
 		if a.Question {
 			label = "Question"
 		}
+		if a.Reason != "" {
+			label = a.Reason
+		}
 	case "your_turn":
 		label = "Your turn"
 	case "failed":

@@ -6,8 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -50,10 +54,18 @@ type PRChecker interface {
 	Check(ctx context.Context, url string) (model.PRCheck, error)
 }
 
-// GitHubClient is the whole gh client: finishing tasks and watching.
+// PRRerunner reruns the failed jobs of GitHub Actions runs.
+type PRRerunner interface {
+	// Rerun reruns the failed jobs of each run of the pull request's
+	// repository and returns the first error after trying all.
+	Rerun(ctx context.Context, prURL string, runIDs []int64) error
+}
+
+// GitHubClient is the whole gh client: finishing tasks, watching and reacting.
 type GitHubClient interface {
 	GitHub
 	PRChecker
+	PRRerunner
 }
 
 // NotFoundGitHub knows no pull request and merges nothing (stub mode).
@@ -66,6 +78,8 @@ func (NotFoundGitHub) View(_ context.Context, url string) (PRStatus, error) {
 func (NotFoundGitHub) Merge(_ context.Context, url string) error {
 	return fmt.Errorf("%w: pull request %s", store.ErrNotFound, url)
 }
+
+func (NotFoundGitHub) Rerun(context.Context, string, []int64) error { return nil }
 
 // StubGitHub is NotFoundGitHub that fakes statuses for Check so previews can
 // show every state. The last digit of the pull request number picks one.
@@ -106,6 +120,7 @@ type UnavailableGitHub struct{ Err error }
 
 func (u UnavailableGitHub) View(context.Context, string) (PRStatus, error) { return PRStatus{}, u.Err }
 func (u UnavailableGitHub) Merge(context.Context, string) error            { return u.Err }
+func (u UnavailableGitHub) Rerun(context.Context, string, []int64) error   { return u.Err }
 func (u UnavailableGitHub) Check(context.Context, string) (model.PRCheck, error) {
 	return model.PRCheck{}, u.Err
 }
@@ -168,15 +183,19 @@ type ghView struct {
 	IsDraft          bool   `json:"isDraft"`
 	Mergeable        string `json:"mergeable"`
 	MergeStateStatus string `json:"mergeStateStatus"`
+	HeadRefOid       string `json:"headRefOid"`
+	BaseRefName      string `json:"baseRefName"`
 	Rollup           []struct {
 		// A CheckRun has status and conclusion, a StatusContext has state.
 		Status     string `json:"status"`
 		Conclusion string `json:"conclusion"`
 		State      string `json:"state"`
+		// DetailsURL of a CheckRun points at its Actions job when it is one.
+		DetailsURL string `json:"detailsUrl"`
 	} `json:"statusCheckRollup"`
 }
 
-const ghViewFields = "number,title,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup"
+const ghViewFields = "number,title,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup,headRefOid,baseRefName"
 
 func (g ghCLI) view(ctx context.Context, url string) (ghView, error) {
 	out, err := g.run(ctx, "pr", "view", url, "--json", ghViewFields)
@@ -230,9 +249,37 @@ func (v ghView) rollup() (failing, pending bool) {
 	return failing, pending
 }
 
+var actionsRunRE = regexp.MustCompile(`/actions/runs/(\d+)/`)
+
+// failedRuns lists the Actions runs behind failing check runs. Status
+// contexts and check runs from other CI have no run ID and add nothing.
+func (v ghView) failedRuns() []int64 {
+	var ids []int64
+	for _, c := range v.Rollup {
+		if c.State != "" || c.Status != "COMPLETED" {
+			continue
+		}
+		switch c.Conclusion {
+		case "SUCCESS", "NEUTRAL", "SKIPPED":
+			continue
+		}
+		m := actionsRunRE.FindStringSubmatch(c.DetailsURL)
+		if m == nil {
+			continue
+		}
+		if id, err := strconv.ParseInt(m[1], 10, 64); err == nil {
+			ids = append(ids, id)
+		}
+	}
+	slices.Sort(ids)
+	return slices.Compact(ids)
+}
+
 func (v ghView) check() model.PRCheck {
 	failing, pending := v.rollup()
-	c := model.PRCheck{State: v.State, IsDraft: v.IsDraft, Mergeable: v.Mergeable}
+	c := model.PRCheck{State: v.State, IsDraft: v.IsDraft, Mergeable: v.Mergeable,
+		HeadSHA: v.HeadRefOid, BaseRef: v.BaseRefName, FailedRuns: v.failedRuns(),
+		Running: pending}
 	switch {
 	case failing:
 		c.Checks = model.PRChecksFailing
@@ -277,4 +324,27 @@ func (v ghView) status(url string) PRStatus {
 func (g ghCLI) Merge(ctx context.Context, url string) error {
 	_, err := g.run(ctx, "pr", "merge", url, "--merge")
 	return err
+}
+
+// Rerun runs `gh run rerun --failed` per run. The repository comes from the
+// pull request URL because gh run takes no pull request.
+func (g ghCLI) Rerun(ctx context.Context, prURL string, runIDs []int64) error {
+	norm, _, err := store.NormalizePRURL(prURL)
+	if err != nil {
+		return err
+	}
+	u, err := url.Parse(norm)
+	if err != nil {
+		return err
+	}
+	segs := strings.Split(strings.Trim(u.Path, "/"), "/")
+	// NormalizePRURL guarantees .../pull/<n> at the end.
+	repo := strings.Join(segs[:len(segs)-2], "/")
+	var first error
+	for _, id := range runIDs {
+		if _, err := g.run(ctx, "run", "rerun", strconv.FormatInt(id, 10), "--failed", "-R", repo); err != nil && first == nil {
+			first = err
+		}
+	}
+	return first
 }
