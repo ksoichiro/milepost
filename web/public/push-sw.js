@@ -1,0 +1,72 @@
+// Web Push handlers, loaded into the generated Workbox worker through
+// workbox.importScripts (see vite.config.ts). Plain script: no imports, so
+// it can run as-is in the worker and be evaluated in tests.
+
+self.addEventListener("push", (event) => {
+  let payload = null;
+  try {
+    payload = event.data ? event.data.json() : null;
+  } catch {
+    payload = null;
+  }
+  if (!payload || typeof payload !== "object") {
+    payload = {};
+  }
+  const displayId = payload.display_id || "";
+  const projectPrefix = payload.project_prefix || "";
+  const tag = payload.tag || "";
+
+  // A push that shows nothing is penalized by browsers, so even unusable data
+  // gets a generic notification.
+  const show = self.registration.showNotification(payload.title || "fuda", {
+    body: payload.body || "",
+    tag: tag || undefined,
+    silent: payload.silent === true,
+    data: { displayId, projectPrefix },
+  });
+  // Tells open pages so they can skip their own in-page notification.
+  const notify = self.clients
+    .matchAll({ type: "window", includeUncontrolled: true })
+    .then((windows) => {
+      for (const client of windows) {
+        client.postMessage({ type: "agent-push", displayId, tag });
+      }
+    });
+  event.waitUntil(Promise.all([show, notify]));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const data = event.notification.data || {};
+  // Relative to the scope: the app may be served under a base path. Segments
+  // are encoded so a odd prefix cannot escape the path.
+  const path =
+    data.displayId && data.projectPrefix
+      ? `p/${encodeURIComponent(data.projectPrefix)}/tasks/${encodeURIComponent(data.displayId)}?tab=agent`
+      : "";
+  const scope = self.registration.scope;
+  const url = new URL(path, scope).href;
+
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (windows) => {
+      // Prefer a window of this app that the owner can already see.
+      const inScope = windows.filter((c) => typeof c.url !== "string" || c.url.startsWith(scope));
+      const client =
+        inScope.find((c) => c.focused) ||
+        inScope.find((c) => c.visibilityState === "visible") ||
+        inScope[0];
+      if (client) {
+        try {
+          // navigate is missing on uncontrolled clients and in some
+          // browsers, and focus can reject; both fall back to a new window.
+          await client.focus();
+          await client.navigate(url);
+          return undefined;
+        } catch {
+          // fall through to openWindow
+        }
+      }
+      return self.clients.openWindow(url);
+    }),
+  );
+});

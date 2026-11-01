@@ -11,8 +11,6 @@ export type Preferences = {
   // Raise a browser notification when a refine finishes. Only meaningful
   // once the browser has granted permission (see lib/notifications).
   refineNotifications: boolean;
-  // Raise a browser notification when an agent stops and waits for the owner.
-  agentNotifications: boolean;
   // Last choices in the Start in Paseo dialog; null means Paseo's default.
   paseoProvider: string | null;
   paseoModel: string | null;
@@ -28,6 +26,10 @@ export type Preferences = {
   agentChoiceDefaults: { model: string; effort: string; mode: string } | null;
   // The left rail is hidden on wide screens (Cmd+B or the rail's button).
   railCollapsed: boolean;
+  // Quiet hours for push notifications (HH:MM in the browser's time zone).
+  // Both empty means no window.
+  pushQuietStart: string;
+  pushQuietEnd: string;
 };
 
 const storageKey = namespaced("fuda.preferences.v1");
@@ -38,7 +40,6 @@ const defaults: Preferences = {
   theme: "system",
   token: null,
   refineNotifications: false,
-  agentNotifications: false,
   paseoProvider: null,
   paseoModel: null,
   paseoThinking: null,
@@ -48,6 +49,8 @@ const defaults: Preferences = {
   agentMode: null,
   agentChoiceDefaults: null,
   railCollapsed: false,
+  pushQuietStart: "",
+  pushQuietEnd: "",
 };
 
 function optionalString(value: unknown): string | null {
@@ -90,10 +93,6 @@ function parse(raw: string | null): Preferences {
       typeof fields.refineNotifications === "boolean"
         ? fields.refineNotifications
         : defaults.refineNotifications,
-    agentNotifications:
-      typeof fields.agentNotifications === "boolean"
-        ? fields.agentNotifications
-        : defaults.agentNotifications,
     paseoProvider: optionalString(fields.paseoProvider),
     paseoModel: optionalString(fields.paseoModel),
     paseoThinking: optionalString(fields.paseoThinking),
@@ -104,6 +103,10 @@ function parse(raw: string | null): Preferences {
     agentChoiceDefaults: choiceDefaults(fields.agentChoiceDefaults),
     railCollapsed:
       typeof fields.railCollapsed === "boolean" ? fields.railCollapsed : defaults.railCollapsed,
+    pushQuietStart:
+      typeof fields.pushQuietStart === "string" ? fields.pushQuietStart : defaults.pushQuietStart,
+    pushQuietEnd:
+      typeof fields.pushQuietEnd === "string" ? fields.pushQuietEnd : defaults.pushQuietEnd,
   };
 }
 
