@@ -492,6 +492,45 @@ func TestRestoreAgentResume(t *testing.T) {
 	}
 }
 
+// A resume the owner took over while the message was in flight must stay gone.
+func TestRestoreAgentResumeKeepsOwnerChanges(t *testing.T) {
+	now := time.Now().Truncate(time.Second)
+	at := now.Add(-time.Minute)
+	for name, takeover := range map[string]func(*testing.T, *Store, string){
+		"clear": func(t *testing.T, s *Store, id string) {
+			if err := s.ClearAgentResume(t.Context(), id); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"owner message": func(t *testing.T, s *Store, id string) {
+			// An owner message leaves the count alone but moves the state on.
+			setState(t, s, id, model.AgentRunning)
+			putResume(t, s, id, time.Time{}, 1)
+		},
+		"new limit hit": func(t *testing.T, s *Store, id string) {
+			putResume(t, s, id, now.Add(time.Hour), 1)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newTestStore(t)
+			a := nextSession(t, s)
+			setState(t, s, a.ID, model.AgentIdle)
+			putResume(t, s, a.ID, at, 1)
+			if out, _ := s.TakeAgentResume(t.Context(), a.ID, now, 3); out != ResumeSend {
+				t.Fatalf("take = %v", out)
+			}
+			takeover(t, s, a.ID)
+			wantRaw, wantN := rawResume(t, s, a.ID)
+			if err := s.RestoreAgentResume(t.Context(), a.ID, at); err != nil {
+				t.Fatal(err)
+			}
+			if raw, n := rawResume(t, s, a.ID); raw != wantRaw || n != wantN {
+				t.Fatalf("after restore: %q %d, want %q %d", raw, n, wantRaw, wantN)
+			}
+		})
+	}
+}
+
 func TestClearAgentResume(t *testing.T) {
 	s := newTestStore(t)
 	a := nextSession(t, s)
