@@ -2100,6 +2100,72 @@
         ],
         "type": "object"
       },
+      "PushPublicKeyOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/PushPublicKeyOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "public_key": {
+            "description": "VAPID public key (base64url) for PushManager.subscribe",
+            "type": "string"
+          }
+        },
+        "required": [
+          "public_key"
+        ],
+        "type": "object"
+      },
+      "PutPushSubscriptionInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/PutPushSubscriptionInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "auth": {
+            "description": "Subscription auth secret (base64url)",
+            "type": "string"
+          },
+          "endpoint": {
+            "description": "Push service URL of the subscription",
+            "type": "string"
+          },
+          "p256dh": {
+            "description": "Subscription public key (base64url)",
+            "type": "string"
+          },
+          "quiet_end": {
+            "description": "Quiet window end, HH:MM in quiet_tz",
+            "type": "string"
+          },
+          "quiet_start": {
+            "description": "Quiet window start, HH:MM in quiet_tz",
+            "type": "string"
+          },
+          "quiet_tz": {
+            "description": "IANA time zone of the quiet window",
+            "type": "string"
+          }
+        },
+        "required": [
+          "endpoint",
+          "p256dh",
+          "auth"
+        ],
+        "type": "object"
+      },
       "RateLimitWindow": {
         "additionalProperties": false,
         "properties": {
@@ -5162,6 +5228,126 @@
         "summary": "Create a task",
         "tags": [
           "tasks"
+        ]
+      }
+    },
+    "/api/v1/push/public-key": {
+      "get": {
+        "operationId": "get-push-public-key",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushPublicKeyOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Read the VAPID public key",
+        "tags": [
+          "push"
+        ]
+      }
+    },
+    "/api/v1/push/subscription": {
+      "delete": {
+        "operationId": "delete-push-subscription",
+        "parameters": [
+          {
+            "description": "Push service URL of the subscription",
+            "explode": false,
+            "in": "query",
+            "name": "endpoint",
+            "required": true,
+            "schema": {
+              "description": "Push service URL of the subscription",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Remove a push subscription",
+        "tags": [
+          "push"
+        ]
+      },
+      "put": {
+        "operationId": "put-push-subscription",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutPushSubscriptionInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Store or replace a push subscription",
+        "tags": [
+          "push"
         ]
       }
     },

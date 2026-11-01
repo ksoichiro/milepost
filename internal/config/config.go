@@ -40,6 +40,14 @@ type Config struct {
 	Paseo         Paseo  `toml:"paseo"`
 	Agent         Agent  `toml:"agent"`
 	GitHub        GitHub `toml:"github"`
+	Push          Push   `toml:"push"`
+}
+
+// Push configures Web Push.
+type Push struct {
+	// Subject is the VAPID contact (a mailto: or https: URL) that push
+	// services may use to reach the operator.
+	Subject string `toml:"subject"`
 }
 
 // Agent configures agent sessions (design 4.15).
@@ -105,6 +113,7 @@ func Default() Config {
 	return Config{
 		Listen: defaultListen, DataDir: defaultDataDir(), URL: defaultURL, BasePath: "/",
 		Refine: Refine{Timeout: Duration(5 * time.Minute), MaxConcurrent: 2, Language: "Japanese"},
+		Push:   Push{Subject: "mailto:fuda@localhost"},
 		Agent:  Agent{IdleTimeout: Duration(12 * time.Hour), LogRetention: Duration(7 * 24 * time.Hour), WorktreeDir: filepath.Join(homeDir(), ".fuda", "worktrees")},
 	}
 }
@@ -146,6 +155,7 @@ func Load() (Config, error) {
 		"FUDA_AGENT_EFFORT":       &c.Agent.Effort,
 		"FUDA_AGENT_MODE":         &c.Agent.Mode,
 		"FUDA_GH_PATH":            &c.GitHub.GhPath,
+		"FUDA_PUSH_SUBJECT":       &c.Push.Subject,
 	} {
 		if v := os.Getenv(env); v != "" {
 			*dst = v
