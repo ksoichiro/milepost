@@ -132,7 +132,8 @@ func labelOf(line string, start, end int) (Blank, bool) {
 // ReplaceLabels returns body with the labels of blanks replaced. Keys of
 // rewrites are 1-based indexes into blanks. A rewrite is dropped when it is
 // empty after trimming, has a character that would break the marker ("]",
-// "**" or a line break), or has an index outside blanks.
+// "**" or a line break), or has an index outside blanks, or would leave the
+// body with a different number of blanks or a different label for that blank.
 func ReplaceLabels(body string, blanks []Blank, rewrites map[int]string) string {
 	var idx []int
 	clean := map[int]string{}
@@ -144,11 +145,19 @@ func ReplaceLabels(body string, blanks []Blank, rewrites map[int]string) string 
 		idx = append(idx, i)
 		clean[i] = text
 	}
-	// Last to first so earlier offsets stay valid.
+	// Last to first so earlier offsets stay valid. Each splice is checked by
+	// scanning the result again: a backtick can open a code span that swallows
+	// the closing "]**", and a colon in a prefix-less blank moves the label
+	// start. Such a rewrite would make an open question vanish or change.
 	sort.Sort(sort.Reverse(sort.IntSlice(idx)))
 	for _, i := range idx {
 		b := blanks[i-1]
-		body = body[:b.LabelStart] + clean[i] + body[b.LabelEnd:]
+		next := body[:b.LabelStart] + clean[i] + body[b.LabelEnd:]
+		got := FindBlanks(next)
+		if len(got) != len(blanks) || got[i-1].Label != clean[i] {
+			continue
+		}
+		body = next
 	}
 	return body
 }

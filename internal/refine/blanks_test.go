@@ -103,3 +103,27 @@ func TestFindBlanksUnicodeSpace(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+func TestReplaceLabelsDropsUnbalancedBacktick(t *testing.T) {
+	// The lone backtick opens a code span that would swallow "]**" and make the
+	// marker stop being a blank.
+	body := "a **[要確認: x]** b `c` d **[要確認: y]**"
+	bs := FindBlanks(body)
+	want := "a **[要確認: x]** b `c` d **[要確認: ok]**"
+	if got := ReplaceLabels(body, bs, map[int]string{1: "`a", 2: "ok"}); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestReplaceLabelsDropsColonInPrefixlessBlank(t *testing.T) {
+	// Without a prefix, a colon in the rewrite would make the text after it the
+	// label.
+	body := "**[理由]** and **[版]**"
+	bs := FindBlanks(body)
+	for _, colon := range []string{"理由: 削除", "理由：削除"} {
+		want := "**[理由]** and **[新しい版]**"
+		if got := ReplaceLabels(body, bs, map[int]string{1: colon, 2: "新しい版"}); got != want {
+			t.Errorf("rewrite %q: got %q, want %q", colon, got, want)
+		}
+	}
+}

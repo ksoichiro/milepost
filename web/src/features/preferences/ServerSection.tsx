@@ -177,8 +177,10 @@ function RefineCheckModelField() {
   }
 
   const unavailable = refine.data?.available === false;
-  const modelDefault = settings.data?.refine_check_model_default;
-  const placeholder = modelDefault ? `${modelDefault} (default)` : "Claude Code default";
+  // The server always sends the default, so only the loading state has none.
+  const placeholder = settings.data
+    ? `${settings.data.refine_check_model_default} (default)`
+    : undefined;
 
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
