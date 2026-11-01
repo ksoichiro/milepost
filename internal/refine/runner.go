@@ -16,6 +16,9 @@ type Input = model.RefineContext
 type Output struct {
 	Title, Body string
 	Objection   *model.Objection
+	// Note is a warning for the owner that the manager sets after the run (the
+	// repository could not be fetched). The runner leaves it empty.
+	Note string
 }
 
 // Error is a classified refine failure. Reason is plain words for the failure

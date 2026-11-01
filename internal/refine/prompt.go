@@ -5,6 +5,8 @@ import (
 	_ "embed"
 	"text/template"
 	"time"
+
+	"github.com/ksoichiro/fuda/internal/model"
 )
 
 //go:embed prompt.tmpl
@@ -29,12 +31,19 @@ type promptData struct {
 	Input
 	Comments []promptComment
 	Omitted  int
+	// Related has the titles cut to model.RefineMaxRelatedTitle.
+	Related []model.RefineRelated
 }
 
 // Prompt renders the instructions and the task text that go to claude on stdin.
 func Prompt(in Input) (string, error) {
 	d := promptData{Input: in}
 	d.Comments, d.Omitted = newestComments(in)
+	d.Related = make([]model.RefineRelated, len(in.Related))
+	for i, r := range in.Related {
+		r.Title = truncateUTF8(r.Title, model.RefineMaxRelatedTitle)
+		d.Related[i] = r
+	}
 	var buf bytes.Buffer
 	if err := prompt.Execute(&buf, d); err != nil {
 		return "", err

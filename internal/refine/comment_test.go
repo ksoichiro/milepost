@@ -66,3 +66,10 @@ func TestFailureCommentTrimsTrailingNewlines(t *testing.T) {
 		t.Errorf("got %q want %q", got, want)
 	}
 }
+
+func TestProposalCommentWithNote(t *testing.T) {
+	got := ProposalComment(Output{Title: "T", Body: "B", Note: "Careful."})
+	if want := "Refine proposal\n\n**Title:** T\n\nB\n\n> Note: Careful."; got != want {
+		t.Errorf("comment = %q, want %q", got, want)
+	}
+}

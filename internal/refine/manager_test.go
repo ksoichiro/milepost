@@ -136,6 +136,9 @@ func newTestManager(t *testing.T, s *store.Store, r Runner, cfg Config) *Manager
 		cfg.ClaudePath = "/usr/bin/claude"
 	}
 	m := NewManager(s, r, cfg, "")
+	// Most tests use a plain directory as repo_path. They read it in place;
+	// the snapshot tests below put the real snapshotter back.
+	m.snapshot = func(_ context.Context, repo string) Snapshot { return Snapshot{Dir: repo} }
 	t.Cleanup(m.Close)
 	return m
 }
@@ -1320,5 +1323,70 @@ func TestUpdateSettingsRejectsOutOfRangeAutoStartLimit(t *testing.T) {
 	}
 	if w, _ := s.PRWatchMinutes(t.Context()); w == 10 {
 		t.Fatal("pr_watch_minutes was written by a refused request")
+	}
+}
+
+// gitProject makes a clone whose origin is ahead and a project that uses it.
+func gitProject(t *testing.T) (*store.Store, model.DisplayID, string) {
+	t.Helper()
+	clone, latest := remoteSetup(t)
+	s := newStore(t)
+	newProject(t, s, "MGR", model.CreateProjectInput{RepoPath: ptr(clone)})
+	return s, newTask(t, s, "MGR"), latest
+}
+
+func TestManagerReadsSnapshotOfOrigin(t *testing.T) {
+	s, id, latest := gitProject(t)
+	f := newFakeRunner()
+	m := newTestManager(t, s, f, Config{MaxConcurrent: 1})
+	m.snapshot = (&snapshotter{}).Take
+
+	if _, err := m.Start(t.Context(), "owner", id); err != nil {
+		t.Fatal(err)
+	}
+	c := f.next(t)
+	if c.workDir == c.in.RepoPath {
+		t.Fatalf("workDir is the main checkout")
+	}
+	if _, err := os.Stat(filepath.Join(c.workDir, "docs/new.md")); err != nil {
+		t.Errorf("origin file missing in workDir: %v", err)
+	}
+	c.reply <- result{out: Output{Title: "t", Body: "b",
+		Objection: &model.Objection{Kind: model.ObjectionGone, Reason: "No such file."}}}
+	waitState(t, s, id, model.RefinementSucceeded)
+	waitFor(t, "snapshot removal", func() bool { _, err := os.Stat(c.workDir); return os.IsNotExist(err) })
+
+	d, err := s.GetTask(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "No such file. Checked against origin/main at " + latest[:7] + "."
+	if got := *d.Refinements[0].ObjectionReason; got != want {
+		t.Errorf("reason = %q, want %q", got, want)
+	}
+	if body := lastComment(t, s, id).Body; strings.Contains(body, "> Note:") ||
+		!strings.Contains(body, "**Objection (target gone):** "+want) {
+		t.Errorf("comment = %q", body)
+	}
+}
+
+func TestManagerWarnsWhenFetchFails(t *testing.T) {
+	s, id, _ := gitProject(t)
+	var repo string
+	if err := s.DB().QueryRow(`SELECT repo_path FROM projects WHERE prefix = 'MGR'`).Scan(&repo); err != nil {
+		t.Fatal(err)
+	}
+	git(t, repo, "remote", "set-url", "origin", filepath.Join(t.TempDir(), "gone.git"))
+	f := newFakeRunner()
+	m := newTestManager(t, s, f, Config{MaxConcurrent: 1})
+	m.snapshot = (&snapshotter{}).Take
+
+	if _, err := m.Start(t.Context(), "owner", id); err != nil {
+		t.Fatal(err)
+	}
+	f.next(t).reply <- result{out: Output{Title: "t", Body: "b"}}
+	waitState(t, s, id, model.RefinementSucceeded)
+	if body := lastComment(t, s, id).Body; !strings.HasSuffix(body, "\n\n> Note: Could not fetch origin, so the local HEAD was read instead of the latest remote default branch.") {
+		t.Errorf("comment = %q", body)
 	}
 }
