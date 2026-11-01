@@ -1,0 +1,269 @@
+import { readFileSync } from "node:fs";
+import { expect, test, vi } from "vitest";
+
+// push-sw.js is plain JavaScript loaded into the generated Workbox worker, so
+// it cannot be imported. The tests evaluate its source against a fake worker
+// scope and drive the listeners it registers.
+const source = readFileSync("public/push-sw.js", "utf8");
+
+type Listener = (event: unknown) => void;
+
+function fire(listeners: Record<string, Listener>, type: string, event: unknown) {
+  const fn = listeners[type];
+  if (!fn) throw new Error(`no ${type} listener`);
+  fn(event);
+}
+
+function load(scope = "https://h.example/") {
+  const listeners: Record<string, Listener> = {};
+  const postMessage = vi.fn();
+  const focus = vi.fn(async () => undefined);
+  const navigate = vi.fn(async () => undefined);
+  const client = { postMessage, focus, navigate };
+  const state = { windows: [client] as unknown[] };
+  const self = {
+    addEventListener: (type: string, fn: Listener) => {
+      listeners[type] = fn;
+    },
+    registration: {
+      scope,
+      showNotification: vi.fn<(title: string, options: Record<string, unknown>) => Promise<void>>(
+        async () => undefined,
+      ),
+    },
+    clients: {
+      matchAll: vi.fn(async () => state.windows),
+      openWindow: vi.fn(async () => undefined),
+    },
+  };
+  new Function("self", source)(self);
+  return { listeners, self, client, state };
+}
+
+function pushEvent(data: unknown) {
+  const waits: Promise<unknown>[] = [];
+  return {
+    waits,
+    event: {
+      data: data === undefined ? null : { text: () => data, json: () => JSON.parse(String(data)) },
+      waitUntil: (p: Promise<unknown>) => waits.push(p),
+    },
+  };
+}
+
+const payload = {
+  title: "FUDA-100 needs you",
+  body: "Approve a command",
+  tag: "agent-1",
+  silent: false,
+  display_id: "FUDA-100",
+  project_prefix: "FUDA",
+};
+
+test("shows title, body, tag, silent and data", async () => {
+  const { listeners, self } = load();
+  const { event, waits } = pushEvent(JSON.stringify(payload));
+  fire(listeners, "push", event);
+  await Promise.all(waits);
+  expect(self.registration.showNotification).toHaveBeenCalledWith(
+    "FUDA-100 needs you",
+    expect.objectContaining({
+      body: "Approve a command",
+      tag: "agent-1",
+      silent: false,
+      data: { displayId: "FUDA-100", projectPrefix: "FUDA" },
+    }),
+  );
+});
+
+test("silent true is passed through", async () => {
+  const { listeners, self } = load();
+  const { event, waits } = pushEvent(JSON.stringify({ ...payload, silent: true }));
+  fire(listeners, "push", event);
+  await Promise.all(waits);
+  const options = self.registration.showNotification.mock.calls[0]?.[1];
+  expect(options?.silent).toBe(true);
+});
+
+test("always shows something for unparsable data", async () => {
+  for (const data of ["not json", undefined]) {
+    const { listeners, self } = load();
+    const { event, waits } = pushEvent(data);
+    fire(listeners, "push", event);
+    await Promise.all(waits);
+    expect(self.registration.showNotification).toHaveBeenCalledTimes(1);
+    expect(self.registration.showNotification.mock.calls[0]?.[0]).toBe("fuda");
+  }
+});
+
+test("posts agent-push to window clients", async () => {
+  const { listeners, client } = load();
+  const { event, waits } = pushEvent(JSON.stringify(payload));
+  fire(listeners, "push", event);
+  await Promise.all(waits);
+  expect(client.postMessage).toHaveBeenCalledWith({
+    type: "agent-push",
+    displayId: "FUDA-100",
+    tag: "agent-1",
+  });
+});
+
+function clickEvent(data: unknown) {
+  const waits: Promise<unknown>[] = [];
+  const close = vi.fn();
+  return {
+    waits,
+    close,
+    event: {
+      notification: { close, data },
+      waitUntil: (p: Promise<unknown>) => waits.push(p),
+    },
+  };
+}
+
+test("click closes the notification and focuses an open window and navigates it", async () => {
+  const { listeners, client } = load();
+  const { event, waits, close } = clickEvent({ displayId: "FUDA-100", projectPrefix: "FUDA" });
+  fire(listeners, "notificationclick", event);
+  await Promise.all(waits);
+  expect(close).toHaveBeenCalled();
+  expect(client.focus).toHaveBeenCalled();
+  expect(client.navigate).toHaveBeenCalledWith("https://h.example/p/FUDA/tasks/FUDA-100?tab=agent");
+});
+
+test("click opens a window when none is open", async () => {
+  const { listeners, self, state } = load();
+  state.windows = [];
+  const { event, waits } = clickEvent({ displayId: "FUDA-100", projectPrefix: "FUDA" });
+  fire(listeners, "notificationclick", event);
+  await Promise.all(waits);
+  expect(self.clients.openWindow).toHaveBeenCalledWith(
+    "https://h.example/p/FUDA/tasks/FUDA-100?tab=agent",
+  );
+});
+
+test("click URL stays under the scope", async () => {
+  const { listeners, self, state } = load("https://h.example/fuda/");
+  state.windows = [];
+  const { event, waits } = clickEvent({ displayId: "FUDA-100", projectPrefix: "FUDA" });
+  fire(listeners, "notificationclick", event);
+  await Promise.all(waits);
+  expect(self.clients.openWindow).toHaveBeenCalledWith(
+    "https://h.example/fuda/p/FUDA/tasks/FUDA-100?tab=agent",
+  );
+});
+
+test("push and click both hand their work to waitUntil", async () => {
+  // Slow fakes: waitUntil's promise must cover them, or the worker could be
+  // stopped before they finish.
+  const done: string[] = [];
+  const { listeners, self, client } = load();
+  self.registration.showNotification.mockImplementation(async () => {
+    await new Promise((r) => setTimeout(r, 5));
+    done.push("show");
+  });
+  client.postMessage.mockImplementation(() => done.push("message"));
+  const push = pushEvent(JSON.stringify(payload));
+  fire(listeners, "push", push.event);
+  expect(push.waits).toHaveLength(1);
+  await push.waits[0];
+  expect(done.sort()).toEqual(["message", "show"]);
+
+  client.navigate.mockImplementation(async () => {
+    await new Promise((r) => setTimeout(r, 5));
+    done.push("navigate");
+  });
+  const click = clickEvent({ displayId: "FUDA-100", projectPrefix: "FUDA" });
+  fire(listeners, "notificationclick", click.event);
+  expect(click.waits).toHaveLength(1);
+  await click.waits[0];
+  expect(done).toContain("navigate");
+});
+
+test("click opens a window when navigate is unavailable", async () => {
+  const { listeners, self, client } = load();
+  (client as { navigate?: unknown }).navigate = undefined;
+  const { event, waits } = clickEvent({ displayId: "FUDA-100", projectPrefix: "FUDA" });
+  fire(listeners, "notificationclick", event);
+  await Promise.all(waits);
+  expect(self.clients.openWindow).toHaveBeenCalledWith(
+    "https://h.example/p/FUDA/tasks/FUDA-100?tab=agent",
+  );
+});
+
+test("click opens a window when navigate or focus rejects", async () => {
+  for (const method of ["navigate", "focus"] as const) {
+    const { listeners, self, client } = load();
+    client[method].mockRejectedValue(new Error("nope"));
+    const { event, waits } = clickEvent({ displayId: "FUDA-100", projectPrefix: "FUDA" });
+    fire(listeners, "notificationclick", event);
+    await Promise.all(waits);
+    expect(self.clients.openWindow).toHaveBeenCalledWith(
+      "https://h.example/p/FUDA/tasks/FUDA-100?tab=agent",
+    );
+  }
+});
+
+test("click URL encodes path segments", async () => {
+  const { listeners, self, state } = load();
+  state.windows = [];
+  const { event, waits } = clickEvent({ displayId: "A?B-1", projectPrefix: "A/B" });
+  fire(listeners, "notificationclick", event);
+  await Promise.all(waits);
+  expect(self.clients.openWindow).toHaveBeenCalledWith(
+    "https://h.example/p/A%2FB/tasks/A%3FB-1?tab=agent",
+  );
+});
+
+test("click prefers a visible window inside the scope", async () => {
+  const { listeners, self, client, state } = load("https://h.example/fuda/");
+  const outside = {
+    url: "https://h.example/other/",
+    focus: vi.fn(async () => undefined),
+    navigate: vi.fn(async () => undefined),
+  };
+  const hidden = { ...client, url: "https://h.example/fuda/a", visibilityState: "hidden" };
+  const visible = { ...client, url: "https://h.example/fuda/b", visibilityState: "visible" };
+  state.windows = [outside, hidden, visible];
+  const { event, waits } = clickEvent({ displayId: "FUDA-100", projectPrefix: "FUDA" });
+  fire(listeners, "notificationclick", event);
+  await Promise.all(waits);
+  expect(outside.focus).not.toHaveBeenCalled();
+  expect(outside.navigate).not.toHaveBeenCalled();
+  expect(self.clients.openWindow).not.toHaveBeenCalled();
+  expect(client.navigate).toHaveBeenCalledTimes(1);
+  expect(client.navigate).toHaveBeenCalledWith(
+    "https://h.example/fuda/p/FUDA/tasks/FUDA-100?tab=agent",
+  );
+});
+
+test("click opens a window when every open window is outside the scope", async () => {
+  const { listeners, self, state } = load("https://h.example/fuda/");
+  state.windows = [{ url: "https://h.example/other/", focus: vi.fn(), navigate: vi.fn() }];
+  const { event, waits } = clickEvent({ displayId: "FUDA-100", projectPrefix: "FUDA" });
+  fire(listeners, "notificationclick", event);
+  await Promise.all(waits);
+  expect(self.clients.openWindow).toHaveBeenCalledTimes(1);
+});
+
+test("push data that is empty or not an object still shows the generic notification", async () => {
+  for (const data of ["{}", "5", "null", '"text"']) {
+    const { listeners, self } = load();
+    const { event, waits } = pushEvent(data);
+    fire(listeners, "push", event);
+    await Promise.all(waits);
+    expect(self.registration.showNotification).toHaveBeenCalledTimes(1);
+    expect(self.registration.showNotification.mock.calls[0]?.[0]).toBe("fuda");
+  }
+});
+
+test("click with missing or empty data falls back to the scope root", async () => {
+  for (const data of [undefined, null, {}, { displayId: "FUDA-1" }]) {
+    const { listeners, self, state } = load("https://h.example/fuda/");
+    state.windows = [];
+    const { event, waits } = clickEvent(data);
+    fire(listeners, "notificationclick", event);
+    await Promise.all(waits);
+    expect(self.clients.openWindow).toHaveBeenCalledWith("https://h.example/fuda/");
+  }
+});

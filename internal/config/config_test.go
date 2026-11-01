@@ -48,7 +48,7 @@ func TestConfigEnvOverrides(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Config{Listen: "0.0.0.0:9000", DataDir: "/data/x", URL: "http://example:9000", Actor: "me", Token: "tok", BasePath: "/", Refine: Default().Refine, Agent: Default().Agent}
+	want := Config{Listen: "0.0.0.0:9000", DataDir: "/data/x", URL: "http://example:9000", Actor: "me", Token: "tok", BasePath: "/", Refine: Default().Refine, Agent: Default().Agent, Push: Default().Push}
 	if c != want {
 		t.Errorf("got %+v, want %+v", c, want)
 	}
@@ -503,5 +503,17 @@ func TestLoadRefineAutoStartLimitInvalidIsError(t *testing.T) {
 				t.Fatalf("err = %v", err)
 			}
 		})
+	}
+}
+
+func TestPushSubjectEnvOverride(t *testing.T) {
+	isolate(t)
+	t.Setenv("FUDA_PUSH_SUBJECT", "mailto:me@example.com")
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Push.Subject != "mailto:me@example.com" {
+		t.Errorf("Push.Subject = %q", c.Push.Subject)
 	}
 }

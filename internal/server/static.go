@@ -21,7 +21,7 @@ func init() {
 func staticHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch p := r.URL.Path; {
-		case p == "/", p == "/index.html", p == "/sw.js", p == "/registerSW.js", p == "/manifest.webmanifest":
+		case p == "/", p == "/index.html", p == "/sw.js", p == "/push-sw.js", p == "/registerSW.js", p == "/manifest.webmanifest":
 			w.Header().Set("Cache-Control", "no-cache")
 		case strings.HasPrefix(p, "/assets/"):
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")

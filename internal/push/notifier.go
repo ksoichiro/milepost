@@ -1,0 +1,163 @@
+package push
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/SherClockHolmes/webpush-go"
+
+	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/fuda/internal/store"
+)
+
+const (
+	queueSize   = 64
+	sendTimeout = 10 * time.Second
+	pushTTL     = 86400
+)
+
+// Notifier turns agent attention events into Web Push messages.
+type Notifier struct {
+	st      *store.Store
+	subject string
+	priv    string
+	pub     string
+	queue   chan model.AgentAttention
+	now     func() time.Time
+	// send posts one encrypted message. It is a field so tests can avoid the
+	// library, whose payload is encrypted per subscription.
+	send    func(ctx context.Context, sub model.PushSubscription, body []byte) (status int, err error)
+	handled atomic.Int64
+}
+
+// New loads the VAPID key pair from the store, generating it on first use.
+func New(ctx context.Context, st *store.Store, subject string) (*Notifier, error) {
+	priv, pub, err := st.EnsurePushKeys(ctx, webpush.GenerateVAPIDKeys)
+	if err != nil {
+		return nil, err
+	}
+	n := &Notifier{
+		st:      st,
+		subject: subject,
+		priv:    priv,
+		pub:     pub,
+		queue:   make(chan model.AgentAttention, queueSize),
+		now:     time.Now,
+	}
+	n.send = n.sendWebPush
+	return n, nil
+}
+
+// PublicKey is the VAPID public key browsers subscribe with.
+func (n *Notifier) PublicKey() string { return n.pub }
+
+// Enqueue hands an event to Run. It is called from the store's write path, so
+// it must never block: when the queue is full the event is dropped.
+func (n *Notifier) Enqueue(a model.AgentAttention) {
+	select {
+	case n.queue <- a:
+	default:
+		slog.Warn("push queue full, dropping notification", "session", a.SessionID)
+	}
+}
+
+// Run sends queued events until ctx is done.
+func (n *Notifier) Run(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case a := <-n.queue:
+			n.handle(ctx, a)
+			n.handled.Add(1)
+		}
+	}
+}
+
+func (n *Notifier) handle(ctx context.Context, a model.AgentAttention) {
+	p, ok := NewPayload(a)
+	if !ok {
+		return
+	}
+	subs, err := n.st.ListPushSubscriptions(ctx)
+	if err != nil {
+		slog.Error("list push subscriptions", "err", err)
+		return
+	}
+	// One goroutine per endpoint, and wait, so a slow push service delays
+	// only itself and the next event starts after this one has settled.
+	var wg sync.WaitGroup
+	for _, sub := range subs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			n.deliver(ctx, sub, p)
+		}()
+	}
+	wg.Wait()
+}
+
+func (n *Notifier) deliver(ctx context.Context, sub model.PushSubscription, p Payload) {
+	p.Silent = Silent(n.now(), sub.QuietStart, sub.QuietEnd, sub.QuietTZ)
+	body, err := json.Marshal(p)
+	if err != nil {
+		slog.Error("marshal push payload", "err", err)
+		return
+	}
+	status, err := n.send(ctx, sub, body)
+	switch {
+	case status == http.StatusNotFound || status == http.StatusGone:
+		if err := n.st.DeletePushSubscription(ctx, sub.Endpoint); err != nil {
+			slog.Error("delete gone push subscription", "host", host(sub.Endpoint), "err", err)
+		}
+	case err != nil:
+		slog.Warn("push failed", "host", host(sub.Endpoint), "err", redact(err, sub.Endpoint))
+	case status >= 300:
+		slog.Warn("push rejected", "host", host(sub.Endpoint), "status", status)
+	}
+}
+
+func (n *Notifier) sendWebPush(ctx context.Context, sub model.PushSubscription, body []byte) (int, error) {
+	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
+	defer cancel()
+	// webpush-go prefixes "mailto:" to any subscriber that does not start
+	// with "https:", so a subject that already has it would get it twice.
+	resp, err := webpush.SendNotificationWithContext(ctx, body, &webpush.Subscription{
+		Endpoint: sub.Endpoint,
+		Keys:     webpush.Keys{Auth: sub.Auth, P256dh: sub.P256dh},
+	}, &webpush.Options{
+		Subscriber:      strings.TrimPrefix(n.subject, "mailto:"),
+		VAPIDPublicKey:  n.pub,
+		VAPIDPrivateKey: n.priv,
+		TTL:             pushTTL,
+		Urgency:         webpush.UrgencyHigh,
+	})
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	return resp.StatusCode, nil
+}
+
+// host returns only the host of an endpoint: the path identifies the browser
+// and acts as a secret.
+func host(endpoint string) string {
+	u, err := url.Parse(endpoint)
+	if err != nil || u.Host == "" {
+		return "invalid"
+	}
+	return u.Host
+}
+
+// redact removes the endpoint from an error text, since net/http errors
+// include the full URL.
+func redact(err error, endpoint string) string {
+	return strings.ReplaceAll(err.Error(), endpoint, "<"+host(endpoint)+">")
+}

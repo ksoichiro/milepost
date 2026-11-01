@@ -21,6 +21,7 @@ import (
 	"github.com/ksoichiro/fuda/internal/model"
 	"github.com/ksoichiro/fuda/internal/paseo"
 	"github.com/ksoichiro/fuda/internal/prwatch"
+	"github.com/ksoichiro/fuda/internal/push"
 	"github.com/ksoichiro/fuda/internal/refine"
 	"github.com/ksoichiro/fuda/internal/server"
 	"github.com/ksoichiro/fuda/internal/store"
@@ -94,6 +95,15 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	}
 	defer func() { _ = st.Close() }()
 
+	// The notifier must exist before any agent session can raise attention, and
+	// its keys must be stored before the server hands out the public key.
+	notifier, err := push.New(sigCtx, st, cfg.Push.Subject)
+	if err != nil {
+		return fmt.Errorf("web push: %w", err)
+	}
+	st.SetAgentNotifier(notifier.Enqueue)
+	go notifier.Run(sigCtx)
+
 	manager := newRefineManager(st, cfg.Refine, cfg.Agent)
 	defer manager.Close()
 	if err := manager.Recover(sigCtx); err != nil {
@@ -136,6 +146,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 		AgentReason:    agentReason,
 		AgentStub:      cfg.Agent.Stub,
 		PRWatch:        watcher,
+		PushPublicKey:  notifier.PublicKey(),
 		AutoStart:      sched,
 		BasePath:       cfg.BasePath,
 		InstanceLabel:  cfg.InstanceLabel,

@@ -11,7 +11,7 @@ import { getPreferences, setPreferences, usePreferences } from "../../lib/prefer
 import { applyTheme } from "../../lib/theme";
 import { ShortcutProvider, useShortcuts } from "../../lib/useShortcuts";
 import { useViewport } from "../../lib/useViewport";
-import { useAgentAlerts } from "../agent/agentAlerts";
+import { useAgentPushAlerts } from "../agent/agentPushAlerts";
 import { CommandPalette } from "../palette/CommandPalette";
 import { RefineIndicator } from "../refine/RefineIndicator";
 import { useRefineCompletionAlerts } from "../refine/refineTracking";
@@ -49,7 +49,7 @@ export function AppLayout() {
   const wide = useViewport() === "desktop";
   const railHidden = wide && railCollapsed;
   useRefineCompletionAlerts();
-  useAgentAlerts();
+  useAgentPushAlerts();
 
   useEffect(() => {
     applyTheme(theme);

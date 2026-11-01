@@ -116,6 +116,11 @@ Opening long agent conversations from their newest events and loading older ones
 on scroll (the events API `before` and `latest`, gzipped API responses) is built
 from `docs/superpowers/specs/2026-11-01-fuda-agent-tail-load-design.md` and
 `docs/superpowers/plans/2026-11-01-fuda-agent-tail-load.md`.
+Web Push (a push notification when an agent session needs you, is waiting
+for your turn or failed, delivered with every tab closed; a per-browser
+switch and quiet hours in Preferences; `push.subject` / `FUDA_PUSH_SUBJECT`)
+is built from `docs/superpowers/specs/2026-11-01-fuda-web-push-design.md` and
+`docs/superpowers/plans/2026-11-01-fuda-web-push.md`.
 
 ## Stack
 
@@ -141,6 +146,7 @@ internal/rank/   fractional-index ordering keys
 internal/mcp/    MCP tools and resources (built over internal/client)
 internal/preview/ preview state, ports, proxy and sweep
 internal/agent/ agent sessions: manager, host process, stream parser, worktrees, gh
+internal/push/ Web Push: VAPID, payload, quiet hours and sender
 plugins/         Claude Code plugin (MCP server, hook, skill)
 .claude-plugin/  plugin marketplace manifest
 deploy/          launchd plist, tailscale serve notes
