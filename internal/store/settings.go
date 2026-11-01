@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ksoichiro/fuda/internal/model"
 )
@@ -17,6 +18,7 @@ const (
 	settingRefineCheckModel = "refine_check_model"
 	settingPRWatchMinute    = "pr_watch_minutes"
 	settingAutoStart        = "agent_auto_start"
+	settingRefineAutoStart  = "refine_auto_start_delay"
 )
 
 // RefineModel returns the server-wide refine model, or "" when none is set
@@ -40,6 +42,40 @@ func (s *Store) RefineCheckModel(ctx context.Context) (string, error) {
 // SetRefineCheckModel stores the blank-label check model, like SetRefineModel.
 func (s *Store) SetRefineCheckModel(ctx context.Context, actor, value string) error {
 	return s.setModelSetting(ctx, actor, settingRefineCheckModel, value)
+}
+
+// RefineAutoStartDelay returns the stored wait before automatic refine, or 0
+// when none is set and the config default applies.
+func (s *Store) RefineAutoStartDelay(ctx context.Context) (time.Duration, error) {
+	v, err := s.modelSetting(ctx, settingRefineAutoStart, "refine auto start delay")
+	if err != nil || v == "" {
+		return 0, err
+	}
+	d, err := model.ParseRefineAutoStartDelay(v)
+	if err != nil {
+		return 0, fmt.Errorf("stored refine auto start delay: %w", err)
+	}
+	return d, nil
+}
+
+// SetRefineAutoStartDelay stores the wait before automatic refine. Zero
+// deletes the row so that "unset" has a single representation.
+func (s *Store) SetRefineAutoStartDelay(ctx context.Context, actor string, d time.Duration) error {
+	if d != 0 {
+		if _, err := model.ParseRefineAutoStartDelay(d.String()); err != nil {
+			return fmt.Errorf("%w: %s", ErrInvalid, err.Error())
+		}
+	}
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		if d == 0 {
+			_, err := tx.Exec(`DELETE FROM settings WHERE key = ?`, settingRefineAutoStart)
+			return err
+		}
+		_, err := tx.Exec(`INSERT INTO settings (key, value, updated_by, updated_at) VALUES (?, ?, ?, ?)
+			ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
+			settingRefineAutoStart, model.FormatRefineAutoStartDelay(d), actor, nowString())
+		return err
+	})
 }
 
 func (s *Store) modelSetting(ctx context.Context, key, what string) (string, error) {

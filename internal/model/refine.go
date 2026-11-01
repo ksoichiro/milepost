@@ -132,6 +132,11 @@ type Settings struct {
 	RefineCheckModel        *string `json:"refine_check_model"`
 	RefineCheckModelDefault string  `json:"refine_check_model_default"`
 	PRWatchMinutes          int     `json:"pr_watch_minutes"`
+	// RefineAutoStartDelay is the stored wait before automatic refine as a
+	// duration such as "5m". The default is never null: the config value,
+	// else DefaultRefineAutoStartDelay.
+	RefineAutoStartDelay        *string `json:"refine_auto_start_delay"`
+	RefineAutoStartDelayDefault string  `json:"refine_auto_start_delay_default"`
 	// The agent defaults stored from Preferences, and the config values used
 	// when none is stored. They prefill the Start agent dialog.
 	AgentModel         *string `json:"agent_model"`
@@ -152,6 +157,8 @@ type UpdateSettingsInput struct {
 	RefineModel      *string `json:"refine_model,omitempty"`
 	RefineCheckModel *string `json:"refine_check_model,omitempty" doc:"model alias or ID; empty clears"`
 	PRWatchMinutes   *int    `json:"pr_watch_minutes,omitempty"`
+	// RefineAutoStartDelay is a duration of at least 1m, such as "10m"; empty clears.
+	RefineAutoStartDelay *string `json:"refine_auto_start_delay,omitempty" doc:"duration such as 10m, at least 1m; empty clears"`
 	// AgentAutoStart replaces the whole auto start setting.
 	AgentAutoStart *AutoStartSettings `json:"agent_auto_start,omitempty"`
 	AgentModel     *string            `json:"agent_model,omitempty" doc:"fable, opus, sonnet or haiku; empty clears"`

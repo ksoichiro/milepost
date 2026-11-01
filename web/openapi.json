@@ -2687,6 +2687,15 @@
             "format": "int64",
             "type": "integer"
           },
+          "refine_auto_start_delay": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "refine_auto_start_delay_default": {
+            "type": "string"
+          },
           "refine_check_model": {
             "type": [
               "string",
@@ -2715,6 +2724,8 @@
           "refine_check_model",
           "refine_check_model_default",
           "pr_watch_minutes",
+          "refine_auto_start_delay",
+          "refine_auto_start_delay_default",
           "agent_model",
           "agent_model_default",
           "agent_effort",
@@ -3521,6 +3532,10 @@
           "pr_watch_minutes": {
             "format": "int64",
             "type": "integer"
+          },
+          "refine_auto_start_delay": {
+            "description": "duration such as 10m, at least 1m; empty clears",
+            "type": "string"
           },
           "refine_check_model": {
             "description": "model alias or ID; empty clears",

@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ksoichiro/fuda/internal/model"
 )
@@ -249,5 +250,27 @@ func TestAutoStartSettingsRoundTrip(t *testing.T) {
 	}
 	if got.ProjectIDs == nil || len(got.ProjectIDs) != 0 {
 		t.Fatalf("ProjectIDs = %#v, want empty non-nil", got.ProjectIDs)
+	}
+}
+
+func TestRefineAutoStartDelayRoundTrip(t *testing.T) {
+	s := newTestStore(t)
+	if got, err := s.RefineAutoStartDelay(t.Context()); err != nil || got != 0 {
+		t.Fatalf("unset = %v, %v; want 0", got, err)
+	}
+	if err := s.SetRefineAutoStartDelay(t.Context(), "owner", 15*time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.RefineAutoStartDelay(t.Context()); err != nil || got != 15*time.Minute {
+		t.Fatalf("stored = %v, %v; want 15m", got, err)
+	}
+	if err := s.SetRefineAutoStartDelay(t.Context(), "owner", 0); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.RefineAutoStartDelay(t.Context()); err != nil || got != 0 {
+		t.Fatalf("cleared = %v, %v; want 0", got, err)
+	}
+	if err := s.SetRefineAutoStartDelay(t.Context(), "owner", 30*time.Second); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("30s: err = %v, want ErrInvalid", err)
 	}
 }
