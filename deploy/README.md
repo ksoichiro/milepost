@@ -21,7 +21,8 @@ runs `make install` and restarts the launchd agent. Pending migrations are
 applied when the new server starts.
 
 If the server is already down, the backup step fails because it goes through
-the server. Recover with `make install && make restart`.
+the server. Recover with `make deploy-nobackup` on `main`: the same steps
+without the backup (branch check, migration check, install, restart).
 
 ## Run at login with launchd
 
