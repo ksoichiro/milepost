@@ -275,19 +275,38 @@ func TestCheckModelClassifies(t *testing.T) {
 }
 
 func TestClaudeRunnerTimeoutKillsProcessGroup(t *testing.T) {
-	r, stubDir := stubRunner(t, "stub-hang.sh", 500*time.Millisecond)
-	start := time.Now()
-	_, err := r.Run(context.Background(), testInput(), t.TempDir())
-	if d := time.Since(start); d > 2*time.Second {
-		t.Errorf("took %v", d)
+	testClaudeRunnerTimeoutKillsProcessGroup(t, 500*time.Millisecond)
+}
+
+func testClaudeRunnerTimeoutKillsProcessGroup(t *testing.T, timeout time.Duration) {
+	// Under heavy load the stub may be killed before it has started its child
+	// and written the pid file. That run proves nothing, so retry with a
+	// longer timeout; a bounded number of doublings keeps the test finite.
+	var raw []byte
+	for attempt := 0; attempt < 4; attempt++ {
+		r, stubDir := stubRunner(t, "stub-hang.sh", timeout)
+		start := time.Now()
+		_, err := r.Run(context.Background(), testInput(), t.TempDir())
+		if d := time.Since(start); d > timeout+1500*time.Millisecond {
+			t.Errorf("took %v with timeout %v", d, timeout)
+		}
+		var e *Error
+		if !errors.As(err, &e) || e.Kind != model.RefineErrorTimeout {
+			t.Fatalf("got %v", err)
+		}
+		var rerr error
+		raw, rerr = os.ReadFile(filepath.Join(stubDir, "pid"))
+		if rerr == nil {
+			break
+		}
+		if !errors.Is(rerr, os.ErrNotExist) {
+			t.Fatal(rerr)
+		}
+		t.Logf("stub did not start its child within %v, retrying", timeout)
+		timeout *= 2
 	}
-	var e *Error
-	if !errors.As(err, &e) || e.Kind != model.RefineErrorTimeout {
-		t.Fatalf("got %v", err)
-	}
-	raw, rerr := os.ReadFile(filepath.Join(stubDir, "pid"))
-	if rerr != nil {
-		t.Fatal(rerr)
+	if raw == nil {
+		t.Fatal("stub never wrote its child's pid")
 	}
 	pid, _ := strconv.Atoi(strings.TrimSpace(string(raw)))
 	deadline := time.Now().Add(time.Second)

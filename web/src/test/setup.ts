@@ -1,8 +1,14 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll } from "vitest";
 import { resetFixtures } from "./handlers";
 import { server } from "./server";
+
+// The 1 s default is too short for a first render when the machine is busy
+// (several worktrees running make ci at once): unrelated findBy calls time
+// out. A passing wait returns as soon as the element shows, so this only
+// costs time on a real failure. testTimeout in vitest.config.ts stays above it.
+configure({ asyncUtilTimeout: 5000 });
 
 // jsdom has no layout, so scrollTo only logs "not implemented"; the router's
 // scroll restoration calls it on every navigation.

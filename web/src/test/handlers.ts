@@ -674,6 +674,15 @@ export const handlers = [
       agent_auto_resume: body.agent_auto_resume ?? null,
     } satisfies Schemas["Settings"]);
   }),
+  // Available like the other status defaults, so a test that expects agent
+  // controls to be hidden has to say so instead of passing by accident.
+  http.get("*/api/v1/agent-sessions/status", () =>
+    HttpResponse.json({
+      available: true,
+      reason: "",
+      finish_available: true,
+    } satisfies Schemas["AgentStatus"]),
+  ),
   http.get("*/api/v1/paseo/status", () =>
     HttpResponse.json({ available: true, reason: "" } satisfies Schemas["PaseoStatus"]),
   ),
