@@ -327,6 +327,15 @@ The prompt (kept in one Go template file, English) gives the AI:
     body ("the above", "this", "it"). A cheap second call checks and
     rewrites labels that do not stand on their own (refine blank check
     design).
+  - Never write a blank for something the implementer can decide while
+    building it (a return value, an internal condition, a type, a name,
+    which code calls which). Leave it out, or write a plain note such as
+    "decided during implementation". A blank is only for a choice that
+    changes what the user sees (a screen, command, message, setting or
+    limit), and its label says how, with the options. A code-level
+    question that hides such a choice is rewritten as a question about
+    the choice. The check call also rewrites such labels (refine blank
+    check design 4.8).
   - If the text contains unrelated topics, keep the main one and list
     the others under a "Possible separate tasks" heading. Do not drop
     them.
