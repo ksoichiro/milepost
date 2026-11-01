@@ -165,9 +165,8 @@ commit and push.
 
 The request is sent once per conflict: not again while the pull request
 stays `conflicting`. fuda records the head commit at the time of the
-request and the conversation position (event sequence) of its message.
-The resolve turn has ended when the session holds a turn result after
-that message. Then:
+request and the time it was sent. The resolve turn has ended when the
+session holds a turn result recorded after that time. Then:
 
 - head commit unchanged and two consecutive readings after the turn
   result are still `conflicting` (GitHub recomputes mergeability lazily):
