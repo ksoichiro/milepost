@@ -103,6 +103,10 @@ The check that rewrites refine's open questions so each reads on its own (a
 cheap second Claude call, the check model in Preferences) is built from
 `docs/superpowers/specs/2026-11-01-fuda-refine-blank-check-design.md` and
 `docs/superpowers/plans/2026-11-01-fuda-refine-blank-check.md`.
+Opening long agent conversations from their newest events and loading older ones
+on scroll (the events API `before` and `latest`, gzipped API responses) is built
+from `docs/superpowers/specs/2026-11-01-fuda-agent-tail-load-design.md` and
+`docs/superpowers/plans/2026-11-01-fuda-agent-tail-load.md`.
 
 ## Stack
 

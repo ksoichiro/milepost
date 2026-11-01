@@ -1,6 +1,6 @@
 # fuda: open long agent conversations from the end
 
-Date: 2026-11-01. Status: approved, not implemented.
+Date: 2026-11-01. Status: implemented.
 
 This refines the agent sessions design
 (`docs/superpowers/specs/2026-10-31-fuda-agent-sessions-design.md`),

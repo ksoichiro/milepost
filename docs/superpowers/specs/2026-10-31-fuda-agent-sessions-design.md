@@ -476,7 +476,9 @@ only). In words:
   meters on its right side
   (`docs/superpowers/specs/2026-11-01-fuda-agent-usage-design.md` 4.3).
 - Conversation, oldest at top, scrolled to the bottom on open and kept
-  there while new events arrive unless the owner scrolled up:
+  there while new events arrive unless the owner scrolled up. The tab
+  opens from the newest events and loads older ones as the owner scrolls
+  up (`docs/superpowers/specs/2026-11-01-fuda-agent-tail-load-design.md`):
   - Owner messages and agent text as Markdown (the existing renderer).
   - Each tool call as one collapsed line: tool name and its main
     argument (`Bash: go test ./...`, `Edit: internal/agent/host.go`).
@@ -518,7 +520,9 @@ only). In words:
   in the same turn once the card is (section 7, item 8).
 - Live updates: `GET /api/v1/agent-sessions/{id}/stream?after=<seq>`
   (Server-Sent Events) sends new events and state changes. The client
-  reconnects with the last seq it has.
+  reconnects with the last seq it has. The first load takes only the
+  newest events, see
+  `docs/superpowers/specs/2026-11-01-fuda-agent-tail-load-design.md`.
 - The task list query polls every 10 seconds while any row has an
   `agent_state` that is not null, so badges follow without a page
   reload.
