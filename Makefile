@@ -2,7 +2,7 @@ BINARY := bin/fuda
 VERSION ?= $(shell git describe --tags --always --dirty)
 LDFLAGS := -X github.com/ksoichiro/fuda/internal/cli.Version=$(VERSION)
 
-.PHONY: build install deploy restart test lint ci openapi openapi-check web web-lint web-test web-e2e web-size seed preview preview-stop install-preview deploy-preview restart-preview
+.PHONY: build install deploy deploy-nobackup restart test lint ci openapi openapi-check web web-lint web-test web-e2e web-size seed preview preview-stop install-preview deploy-preview restart-preview
 
 FUDA_URL ?= http://127.0.0.1:3832
 
@@ -24,6 +24,16 @@ deploy:
 	@test "$$(git branch --show-current)" = main || { echo "deploy runs only on main (on $$(git branch --show-current))" >&2; exit 1; }
 	go test -count=1 -run TestMigrationsApplyToFreshDatabase ./internal/store/
 	$(shell go env GOPATH)/bin/fuda data backup
+	$(MAKE) install
+	$(MAKE) restart
+
+# Recovery for a server that is down: deploy without the backup, which goes
+# through the running server and fails with connection refused. Kept apart from
+# deploy so a skipped backup is never a flag left on by mistake. The migration
+# check still runs, since a failing start is the usual reason the server is down.
+deploy-nobackup:
+	@test "$$(git branch --show-current)" = main || { echo "deploy-nobackup runs only on main (on $$(git branch --show-current))" >&2; exit 1; }
+	go test -count=1 -run TestMigrationsApplyToFreshDatabase ./internal/store/
 	$(MAKE) install
 	$(MAKE) restart
 
