@@ -63,7 +63,7 @@ beforeEach(() => {
   infoSpy = vi.spyOn(toast, "info");
 });
 
-// Completion toasts are sticky and live in a module-level store, so one
+// Failure toasts are sticky and live in a module-level store, so one
 // left behind would show up in the next test.
 afterEach(() => {
   act(() => {
@@ -116,16 +116,31 @@ test("completionToastReportsFailure", async () => {
   expect(await screen.findByText("MOD-2 refine failed")).toBeInTheDocument();
 });
 
-test("completionToastStaysUntilDismissed", async () => {
+test("successToastExpiresOnItsOwn", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   try {
     await finishRun("MOD-4", true, refinement({ state: "succeeded" }));
     expect(await screen.findByText("MOD-4 refined")).toBeInTheDocument();
 
     act(() => {
+      vi.advanceTimersByTime(10000);
+    });
+    expect(screen.queryByText("MOD-4 refined")).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("failureToastStaysUntilDismissed", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    await finishRun("MOD-14", true, refinement({ state: "failed" }));
+    expect(await screen.findByText("MOD-14 refine failed")).toBeInTheDocument();
+
+    act(() => {
       vi.advanceTimersByTime(60000);
     });
-    expect(screen.getByText("MOD-4 refined")).toBeInTheDocument();
+    expect(screen.getByText("MOD-14 refine failed")).toBeInTheDocument();
   } finally {
     vi.useRealTimers();
   }
@@ -150,16 +165,16 @@ test("completionToastAndNotificationExpireWhenTaskIsOpen", async () => {
   }
 });
 
-test("completionToastStaysWhenAnotherTaskIsOpen", async () => {
+test("failureToastStaysWhenAnotherTaskIsOpen", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   try {
-    await finishRun("MOD-11", true, refinement({ state: "succeeded" }), "/p/MOD/tasks/MOD-12");
-    expect(await screen.findByText("MOD-11 refined")).toBeInTheDocument();
+    await finishRun("MOD-11", true, refinement({ state: "failed" }), "/p/MOD/tasks/MOD-12");
+    expect(await screen.findByText("MOD-11 refine failed")).toBeInTheDocument();
 
     act(() => {
       vi.advanceTimersByTime(60000);
     });
-    expect(screen.getByText("MOD-11 refined")).toBeInTheDocument();
+    expect(screen.getByText("MOD-11 refine failed")).toBeInTheDocument();
   } finally {
     vi.useRealTimers();
   }

@@ -19,7 +19,8 @@ const attendedAlertMs = 10000;
 const key = (id: string) => id.toUpperCase();
 
 // Alerts raised while the task was not open, by display ID. Opening the task
-// later answers them, so they are dismissed then.
+// later answers them, so they are dismissed then. A success toast may already
+// have timed out by then, which dismissing tolerates.
 const unattended = new Map<string, { toastId?: number; shown?: Notification }>();
 
 export function trackStarted(id: string): void {
@@ -89,15 +90,18 @@ export function useRefineCompletionAlerts(): void {
           search: true,
         });
       // The owner is already looking at the task, so the alerts have nothing
-      // to add after a moment. Otherwise they stay: a run takes a minute or
-      // more, and the owner is usually busy elsewhere by the time it ends. A
-      // toast that timed out would leave no way back to the task.
+      // to add after a moment. Otherwise the notification stays: a run takes a
+      // minute or more, and the owner is usually busy elsewhere by the time it
+      // ends. The toast of a success times out anyway, since the task row's
+      // Sparkle marker keeps showing that a result waits for review. A failure
+      // has no marker in the list, so its toast stays until the owner acts.
       const attended =
         openRef.current !== undefined && key(openRef.current) === key(run.display_id);
+      const failed = outcome === "refine failed";
       const alerts: { toastId?: number; shown?: Notification } = {};
       if (showToast) {
         alerts.toastId = toast.info(text, {
-          sticky: !attended,
+          sticky: !attended && failed,
           action: { label: "Open", onClick: open },
         });
       }
