@@ -622,11 +622,13 @@ func (m *Manager) resume(ctx context.Context, a *model.AgentSession) error {
 			}
 			recreated = &wt
 			// A kept worktree already has the files, and may have edits to them.
-			files, err := m.st.AgentSessionLocalFiles(bg, a.ID)
-			if err != nil {
-				return err
+			// The worktree exists now, so a failure here is a warning, not a failed resume.
+			if files, err := m.st.AgentSessionLocalFiles(bg, a.ID); err != nil {
+				slog.Error("read local files setting", "session", a.ID, "err", err)
+				warnings = []string{fmt.Sprintf("could not read local files setting: %v", err)}
+			} else {
+				warnings = m.cfg.Worktrees.CopyLocalFiles(bg, repo, wt.Path, files)
 			}
-			warnings = m.cfg.Worktrees.CopyLocalFiles(bg, repo, wt.Path, files)
 			upd.WorktreePath, upd.Branch, upd.BaseCommit = &wt.Path, &wt.Branch, &wt.BaseCommit
 		}
 	} else if fi, err := os.Stat(a.WorktreePath); err != nil || !fi.IsDir() {

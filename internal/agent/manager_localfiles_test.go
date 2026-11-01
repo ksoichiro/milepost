@@ -127,3 +127,35 @@ func TestResumeRecreatedWorktreeCopies(t *testing.T) {
 		t.Errorf("recreated worktree file = %q, %v", b, err)
 	}
 }
+
+func TestResumeRecreatedWorktreeSettingErrorWarns(t *testing.T) {
+	e := newStartEnvWithHosts(t, 10*time.Second)
+	a := startStopped(t, e)
+	if err := (agent.Worktrees{Root: e.root}).Remove(t.Context(), e.repo, a.WorktreePath, a.Branch, false); err != nil {
+		t.Fatal(err)
+	}
+	id, _ := model.ParseDisplayID("MOD-1")
+	if _, err := e.st.RecordAgentFinish(t.Context(), "tester", id, "done", ""); err != nil {
+		t.Fatal(err)
+	}
+	// Invalid JSON makes AgentSessionLocalFiles fail after the worktree exists.
+	if _, err := e.st.DB().ExecContext(t.Context(), `UPDATE projects SET agent_local_files = 'not json'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.m.Send(t.Context(), a.ID, "follow up"); err != nil {
+		t.Fatalf("Send = %v, want the resume to succeed", err)
+	}
+	evs, err := e.st.AgentEvents(t.Context(), a.ID, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, ev := range evs {
+		if ev.Type == "host/warning" && strings.Contains(string(ev.Payload), "could not read local files setting") {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("host/warning events = %d, want 1", n)
+	}
+}
