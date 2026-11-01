@@ -8,6 +8,10 @@ import { QuestionCard } from "./QuestionCard";
 // Within this distance of the bottom the view keeps following new items.
 const followThresholdPx = 40;
 
+// Older events are requested before the owner reaches the top, so the page is
+// usually there in time.
+const olderThresholdPx = 300;
+
 function formatDuration(ms: number): string {
   const total = Math.round(ms / 1000);
   if (total < 60) return `${total}s`;
@@ -174,31 +178,64 @@ export function Timeline({
   items,
   sessionState,
   sessionId,
+  loaded,
+  hasOlder,
+  loadingOlder,
+  onNeedOlder,
 }: {
   items: TimelineItem[];
   sessionState: string;
   sessionId: string;
+  loaded: boolean;
+  hasOlder: boolean;
+  loadingOlder: boolean;
+  onNeedOlder(): void;
 }) {
   const live = liveStates.has(sessionState);
   const ref = useRef<HTMLDivElement>(null);
   const following = useRef(true);
+  // Distance from the bottom, so a prepended page can restore the view.
+  const fromBottom = useRef(0);
+  const firstKey = useRef<string | undefined>(undefined);
+
+  function needOlder(el: HTMLDivElement) {
+    // A view that is not filled has scrollTop 0, so it is covered too.
+    if (loaded && hasOlder && !loadingOlder && el.scrollTop <= olderThresholdPx) onNeedOlder();
+  }
 
   function onScroll() {
     const el = ref.current;
     if (el === null) return;
-    following.current = el.scrollHeight - el.scrollTop - el.clientHeight <= followThresholdPx;
+    fromBottom.current = el.scrollHeight - el.scrollTop;
+    following.current = fromBottom.current - el.clientHeight <= followThresholdPx;
+    needOlder(el);
   }
 
   useLayoutEffect(() => {
     const el = ref.current;
-    if (el !== null && following.current) el.scrollTop = el.scrollHeight;
-  }, [items]);
+    if (el === null) return;
+    const key = items[0]?.["key"];
+    if (following.current) {
+      el.scrollTop = el.scrollHeight;
+    } else if (key !== firstKey.current) {
+      // Older items were added above: keep what the owner is reading in place.
+      el.scrollTop = el.scrollHeight - fromBottom.current;
+    }
+    firstKey.current = key;
+    fromBottom.current = el.scrollHeight - el.scrollTop;
+    needOlder(el);
+    // needOlder only reads the props listed here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, loaded, hasOlder, loadingOlder, onNeedOlder]);
 
   return (
     <div ref={ref} className={styles.timeline} onScroll={onScroll} data-testid="timeline">
-      {items.map((item) => (
-        <Item key={item["key"]} item={item} live={live} sessionId={sessionId} />
-      ))}
+      {!loaded && <div className={styles.loading}>Loading conversation…</div>}
+      {loaded && loadingOlder && <div className={styles.loading}>Loading earlier…</div>}
+      {loaded &&
+        items.map((item) => (
+          <Item key={item["key"]} item={item} live={live} sessionId={sessionId} />
+        ))}
     </div>
   );
 }

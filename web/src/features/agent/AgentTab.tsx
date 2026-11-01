@@ -63,7 +63,7 @@ function Conversation({
   sessions: AgentSession[];
   onSelect(id: string): void;
 }) {
-  const { events, session } = useAgentStream(initial.id);
+  const { events, session, loaded, hasOlder, loadingOlder, loadOlder } = useAgentStream(initial.id);
   const live = session ?? initial;
   const state = live.state;
   const worktree = live.worktree_path;
@@ -82,7 +82,15 @@ function Conversation({
         question={question}
         onSelect={onSelect}
       />
-      <Timeline items={items} sessionState={state} sessionId={initial.id} />
+      <Timeline
+        items={items}
+        sessionState={state}
+        sessionId={initial.id}
+        loaded={loaded}
+        hasOlder={hasOlder}
+        loadingOlder={loadingOlder}
+        onNeedOlder={loadOlder}
+      />
       <ActivityBar session={live} question={question} events={events} />
       <MessageBox
         sessionId={initial.id}

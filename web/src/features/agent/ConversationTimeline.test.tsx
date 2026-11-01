@@ -2,6 +2,7 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import { Timeline } from "./ConversationTimeline";
+import type { ComponentProps } from "react";
 import { buildTimeline, type TimelineItem } from "./timeline";
 import { ev } from "./timeline.fixtures";
 
@@ -15,6 +16,21 @@ vi.mock("../task-detail/Markdown", async (importOriginal) => {
     },
   };
 });
+
+// Props the older-page paging needs; most tests do not care about it.
+function T(props: Partial<ComponentProps<typeof Timeline>> & { items: TimelineItem[] }) {
+  return (
+    <Timeline
+      sessionState="running"
+      sessionId="s1"
+      loaded
+      hasOlder={false}
+      loadingOlder={false}
+      onNeedOlder={() => {}}
+      {...props}
+    />
+  );
+}
 
 const tool: TimelineItem = {
   kind: "tool",
@@ -31,7 +47,7 @@ const tool: TimelineItem = {
 
 test("rendersMarkdown", () => {
   render(
-    <Timeline
+    <T
       items={[{ kind: "text", key: "a", seq: 1, text: "Hello **bold** world" }]}
       sessionState="running"
       sessionId="s1"
@@ -41,7 +57,7 @@ test("rendersMarkdown", () => {
 });
 
 test("expandsTool", async () => {
-  render(<Timeline items={[tool]} sessionState="running" sessionId="s1" />);
+  render(<T items={[tool]} sessionState="running" sessionId="s1" />);
   expect(screen.queryByText("all green")).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: /Bash/ }));
   expect(screen.getByText("all green")).toBeInTheDocument();
@@ -49,7 +65,7 @@ test("expandsTool", async () => {
 
 test("showsTurnDuration", () => {
   render(
-    <Timeline
+    <T
       items={[
         { kind: "turn", key: "t1", seq: 1, durationMs: 65_000 },
         { kind: "turn", key: "t2", seq: 2, durationMs: 12_000 },
@@ -71,29 +87,29 @@ const first: TimelineItem = { kind: "text", key: "a", seq: 1, text: "a" };
 const second: TimelineItem = { kind: "text", key: "b", seq: 2, text: "b" };
 
 test("keepsBottomWhileFollowing", () => {
-  const { rerender } = render(<Timeline items={[first]} sessionState="running" sessionId="s1" />);
+  const { rerender } = render(<T items={[first]} sessionState="running" sessionId="s1" />);
   const el = screen.getByTestId("timeline");
   geometry(el, 1000, 300);
   // Within 40px of the bottom: still following.
   el.scrollTop = 670;
   fireEvent.scroll(el);
-  rerender(<Timeline items={[first, second]} sessionState="running" sessionId="s1" />);
+  rerender(<T items={[first, second]} sessionState="running" sessionId="s1" />);
   expect(el.scrollTop).toBe(1000);
 });
 
 test("stopsFollowingWhenScrolledUp", () => {
-  const { rerender } = render(<Timeline items={[first]} sessionState="running" sessionId="s1" />);
+  const { rerender } = render(<T items={[first]} sessionState="running" sessionId="s1" />);
   const el = screen.getByTestId("timeline");
   geometry(el, 1000, 300);
   el.scrollTop = 100;
   fireEvent.scroll(el);
-  rerender(<Timeline items={[first, second]} sessionState="running" sessionId="s1" />);
+  rerender(<T items={[first, second]} sessionState="running" sessionId="s1" />);
   expect(el.scrollTop).toBe(100);
   // Back at the bottom: following resumes.
   el.scrollTop = 700;
   fireEvent.scroll(el);
   rerender(
-    <Timeline
+    <T
       items={[first, second, { kind: "text", key: "c", seq: 3, text: "c" }]}
       sessionState="running"
       sessionId="s1"
@@ -115,7 +131,7 @@ test("twoTextBlocksOfOneEventShowWithoutKeyWarnings", () => {
     },
   };
   const items = buildTimeline([ev(1, "claude", "assistant", payload)], "running", "/w");
-  render(<Timeline items={items} sessionState="running" sessionId="s1" />);
+  render(<T items={items} sessionState="running" sessionId="s1" />);
   expect(screen.getByText("first block")).toBeInTheDocument();
   expect(screen.getByText("second block")).toBeInTheDocument();
   expect(error).not.toHaveBeenCalled();
@@ -123,18 +139,18 @@ test("twoTextBlocksOfOneEventShowWithoutKeyWarnings", () => {
 });
 
 test("unchangedItemsAreNotRerendered", () => {
-  const { rerender } = render(<Timeline items={[first]} sessionState="running" sessionId="s1" />);
+  const { rerender } = render(<T items={[first]} sessionState="running" sessionId="s1" />);
   const before = markdownRenders.count;
   // A rebuilt copy of the same item, plus a new one.
-  rerender(<Timeline items={[{ ...first }, second]} sessionState="running" sessionId="s1" />);
+  rerender(<T items={[{ ...first }, second]} sessionState="running" sessionId="s1" />);
   expect(markdownRenders.count - before).toBe(1);
 });
 
 test("toolWithoutResultIsRunningOnlyWhileLive", () => {
   const open = { ...tool, result: undefined };
-  const { rerender } = render(<Timeline items={[open]} sessionState="running" sessionId="s1" />);
+  const { rerender } = render(<T items={[open]} sessionState="running" sessionId="s1" />);
   expect(screen.getByText("running")).toBeInTheDocument();
-  rerender(<Timeline items={[open]} sessionState="failed" sessionId="s1" />);
+  rerender(<T items={[open]} sessionState="failed" sessionId="s1" />);
   expect(screen.getByText("no result")).toBeInTheDocument();
 });
 
@@ -149,7 +165,7 @@ test("answeredCardCollapsesToOneLine", () => {
     pending: true,
   };
   render(
-    <Timeline
+    <T
       items={[{ ...card, pending: false, answer: { behavior: "deny", text: "no" } }]}
       sessionState="running"
       sessionId="s1"
@@ -157,4 +173,70 @@ test("answeredCardCollapsesToOneLine", () => {
   );
   expect(screen.getByText("denied: no")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Allow" })).not.toBeInTheDocument();
+});
+
+test("showsLoadingBeforeFirstPage", () => {
+  render(<T items={[first]} loaded={false} />);
+  expect(screen.getByText("Loading conversation…")).toBeInTheDocument();
+  expect(screen.queryByText("a")).not.toBeInTheDocument();
+  expect(screen.getByTestId("timeline")).toBeInTheDocument();
+});
+
+test("showsLoadingEarlier", () => {
+  render(<T items={[first]} hasOlder loadingOlder />);
+  const line = screen.getByText("Loading earlier…");
+  expect(
+    line.compareDocumentPosition(screen.getByText("a")) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+});
+
+test("requestsOlderWhileNearTop", () => {
+  const onNeedOlder = vi.fn();
+  const { rerender } = render(<T items={[first]} hasOlder onNeedOlder={onNeedOlder} />);
+  const el = screen.getByTestId("timeline");
+  geometry(el, 2000, 500);
+  onNeedOlder.mockClear();
+  el.scrollTop = 250;
+  fireEvent.scroll(el);
+  expect(onNeedOlder).toHaveBeenCalledTimes(1);
+  onNeedOlder.mockClear();
+  el.scrollTop = 301;
+  fireEvent.scroll(el);
+  expect(onNeedOlder).not.toHaveBeenCalled();
+  rerender(<T items={[first]} hasOlder loadingOlder onNeedOlder={onNeedOlder} />);
+  el.scrollTop = 0;
+  fireEvent.scroll(el);
+  expect(onNeedOlder).not.toHaveBeenCalled();
+});
+
+test("requestsOlderWhenViewNotFilled", () => {
+  const onNeedOlder = vi.fn();
+  render(<T items={[first]} hasOlder onNeedOlder={onNeedOlder} />);
+  expect(onNeedOlder).toHaveBeenCalled();
+});
+
+test("keepsPositionWhenPrepending", () => {
+  const older: TimelineItem[] = [
+    { kind: "text", key: "x", seq: -2, text: "x" },
+    { kind: "text", key: "y", seq: -1, text: "y" },
+  ];
+  const { rerender } = render(<T items={[first, second]} />);
+  const el = screen.getByTestId("timeline");
+  geometry(el, 2000, 500);
+  el.scrollTop = 800;
+  fireEvent.scroll(el);
+  geometry(el, 2600, 500);
+  rerender(<T items={[...older, first, second]} />);
+  expect(el.scrollTop).toBe(1400);
+});
+
+test("followsBottomOnAppend", () => {
+  const { rerender } = render(<T items={[first]} />);
+  const el = screen.getByTestId("timeline");
+  geometry(el, 1000, 300);
+  el.scrollTop = 700;
+  fireEvent.scroll(el);
+  geometry(el, 1200, 300);
+  rerender(<T items={[first, second]} />);
+  expect(el.scrollTop).toBe(1200);
 });
