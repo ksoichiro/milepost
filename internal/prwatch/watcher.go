@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/ksoichiro/fuda/internal/agent"
@@ -26,12 +27,19 @@ type Watcher struct {
 	checker agent.PRChecker
 	now     func() time.Time
 	timeout time.Duration
+	// sender and rerunner are set by EnableReactions before Run; nil sender
+	// means reactions are off.
+	sender   Sender
+	rerunner agent.PRRerunner
+
+	mu   sync.Mutex
+	busy map[string]bool
 }
 
 // New returns a Watcher. ctx bounds the background checks started by
 // CheckSoon.
 func New(ctx context.Context, st *store.Store, c agent.PRChecker, now func() time.Time) *Watcher {
-	return &Watcher{ctx: ctx, st: st, checker: c, now: now, timeout: checkTimeout}
+	return &Watcher{ctx: ctx, st: st, checker: c, now: now, timeout: checkTimeout, busy: map[string]bool{}}
 }
 
 // Run ticks every interval until the Watcher's context ends.
@@ -95,7 +103,45 @@ func (w *Watcher) Refresh(ctx context.Context, prs []model.PullRequest) {
 	}
 }
 
+// claim marks a pull request as being checked. Tick, CheckSoon and Refresh
+// can reach the same pull request at once, and two overlapping reactions
+// would both see the same previous reading and send the agent the same
+// request twice. A check that finds the pull request busy is skipped: the
+// one in flight records a reading just as fresh.
+func (w *Watcher) claim(prID string) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.busy[prID] {
+		return false
+	}
+	w.busy[prID] = true
+	return true
+}
+
+func (w *Watcher) release(prID string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	delete(w.busy, prID)
+}
+
 func (w *Watcher) check(ctx context.Context, pr model.PullRequest) {
+	if !w.claim(pr.ID) {
+		return
+	}
+	defer w.release(pr.ID)
+	if w.sender != nil {
+		// Reactions compare with the stored reading and reaction state, which
+		// a check that just finished may have changed since the caller
+		// loaded pr.
+		p, err := w.st.GetPullRequest(ctx, pr.ID)
+		if err != nil {
+			if !errors.Is(err, store.ErrNotFound) {
+				w.warn("load pull request to check", pr, err)
+			}
+			return
+		}
+		pr = *p
+	}
 	cctx, cancel := context.WithTimeout(ctx, w.timeout)
 	defer cancel()
 	c, err := w.checker.Check(cctx, pr.URL)
@@ -108,8 +154,14 @@ func (w *Watcher) check(ctx context.Context, pr model.PullRequest) {
 	case err != nil:
 		slog.Warn("check pull request", "url", pr.URL, "err", err)
 	default:
-		if err := w.st.RecordPullRequestCheck(ctx, pr.ID, c, w.now()); err != nil && w.ctx.Err() == nil {
-			slog.Warn("record pull request check", "url", pr.URL, "err", err)
+		if err := w.st.RecordPullRequestCheck(ctx, pr.ID, storedReading(c), w.now()); err != nil {
+			if w.ctx.Err() == nil {
+				slog.Warn("record pull request check", "url", pr.URL, "err", err)
+			}
+			return
+		}
+		if w.sender != nil {
+			w.react(ctx, pr, c)
 		}
 	}
 }

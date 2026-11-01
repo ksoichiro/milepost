@@ -1044,11 +1044,13 @@ func (m *Manager) Finish(ctx context.Context, actor string, id model.DisplayID, 
 					slog.Error("record partial merge", "task", d.DisplayID, "merged", merged, "err", cerr)
 				}
 			}
+			m.restartSiblingWatches(bg, d, merged)
 			return nil, &FinishError{Err: fmt.Errorf("%w: %s: %v%s", ErrMergeFailed, u, err, mergedNote(merged)), Merged: merged}
 		}
 		merged = append(merged, u)
 		mergedNow++
 	}
+	m.restartSiblingWatches(bg, d, merged)
 	if merged == nil {
 		merged = []string{}
 	}
@@ -1082,6 +1084,21 @@ func (m *Manager) Finish(ctx context.Context, actor string, id model.DisplayID, 
 		m.Notify(a.ID)
 	}
 	return &FinishResult{Task: t, Merged: merged, KeptWorktrees: kept}, nil
+}
+
+// restartSiblingWatches restarts the watch of the other agent pull requests
+// in the project after merges: the base branch moved, and GitHub recomputes
+// their mergeability only some time later.
+func (m *Manager) restartSiblingWatches(ctx context.Context, d *model.TaskDetail, merged []string) {
+	for _, u := range merged {
+		i := slices.IndexFunc(d.PullRequests, func(p model.PullRequest) bool { return p.URL == u })
+		if i < 0 {
+			continue
+		}
+		if err := m.st.RestartSiblingPullRequestWatches(ctx, d.ID, d.PullRequests[i].ID); err != nil {
+			slog.Error("restart sibling pull request watches", "task", d.DisplayID, "url", u, "err", err)
+		}
+	}
 }
 
 // isMergedSessionPR reports whether u is a PR of one of the task's sessions
