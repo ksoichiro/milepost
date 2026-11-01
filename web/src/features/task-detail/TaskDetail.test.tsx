@@ -575,7 +575,7 @@ test("shiftSToastsTheReasonWhenBlocked", async () => {
   expect(info).toHaveBeenCalledWith("Set the repository path in project settings");
 });
 
-function withSessions(count: number) {
+function withSessions(count: number, agentState: string | null = "working") {
   server.use(
     http.get("*/api/v1/tasks/MOD-1", () => {
       const base = tasks[0] as (typeof tasks)[number];
@@ -588,7 +588,7 @@ function withSessions(count: number) {
         activity: [],
         refinements: [],
         pull_requests: [],
-        agent_state: count > 0 ? "working" : null,
+        agent_state: count > 0 ? agentState : null,
         agent_sessions: Array.from({ length: count }, (_, i) => ({
           id: `01SESSION${i}`,
           task_id: base.id,
@@ -625,7 +625,7 @@ test("tabsHiddenWithoutSessions", async () => {
 
 test("aSwitchesTabs", async () => {
   const user = userEvent.setup();
-  withSessions(1);
+  withSessions(1, null);
   const { detail, router } = await openDetail();
   const detailTab = await within(detail).findByRole("tab", { name: "Detail" });
   expect(detailTab).toHaveAttribute("aria-selected", "true");
@@ -642,7 +642,30 @@ test("aSwitchesTabs", async () => {
 
   await user.keyboard("a");
   await waitFor(() => expect(detailTab).toHaveAttribute("aria-selected", "true"));
+  expect(router.state.location.search).toMatchObject({ tab: "detail" });
+});
+
+test("opensOnAgentWhileAnAgentWorks", async () => {
+  withSessions(1, "your_turn");
+  const { detail, router } = await openDetail();
+
+  expect(await within(detail).findByRole("region", { name: "Agent" })).toBeInTheDocument();
+  expect(within(detail).getByRole("tab", { name: "Agent" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
   expect(router.state.location.search).not.toHaveProperty("tab");
+});
+
+test("explicitDetailTabWinsWhileAnAgentWorks", async () => {
+  withSessions(1);
+  const { detail } = await openDetail("/p/MOD/tasks/MOD-1?tab=detail");
+
+  expect(await within(detail).findByRole("tab", { name: "Detail" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  expect(within(detail).queryByRole("region", { name: "Agent" })).not.toBeInTheDocument();
 });
 
 test("tabIsInUrl", async () => {
@@ -658,7 +681,7 @@ test("tabIsInUrl", async () => {
 
 test("aIgnoredInInputs", async () => {
   const user = userEvent.setup();
-  withSessions(1);
+  withSessions(1, null);
   const { detail } = await openDetail();
   await within(detail).findByRole("tab", { name: "Detail" });
 

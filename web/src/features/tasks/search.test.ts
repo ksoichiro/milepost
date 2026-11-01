@@ -23,6 +23,11 @@ test("fallsBackToDefaultsForMalformedValues", () => {
     group: "priority",
     q: "",
     done: false,
-    tab: "detail",
   });
+});
+
+test("keepsAnExplicitTabAndDropsUnknownOnes", () => {
+  expect(validate({ tab: "detail" }).tab).toBe("detail");
+  expect(validate({ tab: "agent" }).tab).toBe("agent");
+  expect(validate({ tab: "bogus" })).not.toHaveProperty("tab");
 });
