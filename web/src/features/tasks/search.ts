@@ -12,7 +12,9 @@ export type TaskListSearch = {
   group: TaskListGroup;
   q: string;
   done: boolean;
-  tab: DetailTab;
+  // Omitted means the task decides (Agent while an agent works on it, else
+  // Detail); an explicit tab=detail is kept in the URL so it wins over that.
+  tab?: DetailTab;
   // The agent session the Agent tab shows; omitted means the newest.
   session?: string;
 };
@@ -21,8 +23,11 @@ export const taskListSearchDefaults: TaskListSearch = {
   group: "priority",
   q: "",
   done: false,
-  tab: "detail",
 };
+
+function isDetailTab(value: unknown): value is DetailTab {
+  return typeof value === "string" && (detailTabs as readonly string[]).includes(value);
+}
 
 export function isTaskListGroup(value: unknown): value is TaskListGroup {
   return typeof value === "string" && (taskListGroups as readonly string[]).includes(value);
@@ -59,7 +64,7 @@ export function validateTaskListSearch(
     group: isTaskListGroup(search.group) ? search.group : taskListSearchDefaults.group,
     q: parseQuery(search.q),
     done: parseDone(search.done),
-    tab: search.tab === "agent" ? "agent" : taskListSearchDefaults.tab,
+    ...(isDetailTab(search.tab) && { tab: search.tab }),
     ...(typeof search.session === "string" && search.session !== "" && { session: search.session }),
   };
 }

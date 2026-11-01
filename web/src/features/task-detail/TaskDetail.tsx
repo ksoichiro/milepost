@@ -33,10 +33,14 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
   const task = taskQuery.data;
   const paseo = usePaseoStart(prefix, task);
   const agent = useAgentStart(prefix, task);
-  const { tab, session } = tasksRoute.useSearch();
+  const { tab: requestedTab, session } = tasksRoute.useSearch();
   const hasSessions = (task?.agent_sessions ?? []).length > 0;
+  // Without ?tab, a task with an unfinished session opens on Agent: that is
+  // where approvals and the next instruction go. The URL is left alone, and
+  // an explicit tab=detail (a hand-picked tab, a shared link) wins.
+  const tab: DetailTab = requestedTab ?? (task?.agent_state != null ? "agent" : "detail");
 
-  function selectTab(next: DetailTab) {
+  function selectTab(next: DetailTab | undefined) {
     void navigate({
       to: ".",
       search: (prev: Record<string, unknown>) => ({ ...prev, tab: next }),
@@ -47,11 +51,12 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
 
   // A task without sessions has no tabs, so a stale ?tab=agent (a shared
   // link, or j/k onto such a task) falls back to Detail and the pane narrows.
+  // The tab is dropped rather than set to detail, which would pin it.
   useEffect(() => {
-    if (task !== undefined && !hasSessions && tab === "agent") selectTab("detail");
+    if (task !== undefined && !hasSessions && requestedTab === "agent") selectTab(undefined);
     // selectTab only closes over navigate.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [task === undefined, hasSessions, tab]);
+  }, [task === undefined, hasSessions, requestedTab]);
 
   // j/k and Escape come from the list scope, which lets its keys through (see
   // TaskListPage); only the detail's own keys live here. "global" because

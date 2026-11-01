@@ -459,7 +459,14 @@ only). In words:
   one session. `a` switches between them while the detail is open (the
   key is free today) and the shortcut overlay lists it. The chosen tab
   is kept per task while the page is open, and the URL carries it
-  (`?tab=agent`) so a reload and a shared link keep it.
+  (`?tab=agent`, `?tab=detail`) so a reload and a shared link keep it.
+  Without `tab` in the URL, a task with an unfinished session (any
+  `agent_state`) opens on "Agent" and any other task on "Detail"; the URL
+  stays without `tab` until the owner switches. An explicit `tab=detail`
+  wins over that. The default follows the task's live `agent_state`, so
+  the view changes when a session starts or finishes while the page is
+  open. A tab the owner picked stays in the URL and so also applies to
+  the next task reached with j/k.
 - Width on desktop: the detail pane takes half of the window (at least
   560px) for every task, with or without sessions and on both tabs, so
   neither switching tabs nor moving through the list moves the layout
