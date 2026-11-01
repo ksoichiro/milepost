@@ -236,7 +236,9 @@ The effective value is the first one set of:
 
 `GET /api/v1/settings` gains `agent_auto_resume` (bool or null) and
 `agent_auto_resume_default` (the config value). `PATCH` accepts
-`agent_auto_resume` (bool, or null to clear). No probe.
+`agent_auto_resume` (bool). A stored value is not cleared through the API:
+the toggle always saves one, and a JSON null cannot be told apart from an
+absent field there. No probe.
 
 Preferences, "Server" section: a toggle `Resume agents after the usage
 limit resets`, next to the Agent defaults, saved like the other server
