@@ -250,7 +250,9 @@ func TestAgentAutoResumeSetting(t *testing.T) {
 	if err != nil || stored != nil || !eff {
 		t.Fatalf("unset: %v %v %v", stored, eff, err)
 	}
-	s.SetAgentAutoResumeDefault(false)
+	if err := s.SetAgentAutoResumeDefault(false); err != nil {
+		t.Fatal(err)
+	}
 	stored, eff, err = s.AgentAutoResume(t.Context())
 	if err != nil || stored != nil || eff {
 		t.Fatalf("default false: %v %v %v", stored, eff, err)
@@ -474,4 +476,49 @@ func TestAttentionAndTaskListResumeAt(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(false)
+}
+
+func TestTaskReadsHideResumeWhileOff(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	parent := mustTask(t, s, "MOD", model.CreateTaskInput{Title: "parent"})
+	child := mustTask(t, s, "MOD", model.CreateTaskInput{Title: "child", Parent: ptr(parent.DisplayID)})
+	a := newSession(t, s, child.DisplayID)
+	setState(t, s, a.ID, model.AgentIdle)
+	putResume(t, s, a.ID, time.Now().Add(time.Hour), 0)
+	// The parent has a session of its own so that its own field is set too.
+	b := newSession(t, s, parent.DisplayID)
+	setState(t, s, b.ID, model.AgentIdle)
+	putResume(t, s, b.ID, time.Now().Add(time.Hour), 0)
+
+	reads := func() map[string]*time.Time {
+		t.Helper()
+		pd, err := s.GetTask(t.Context(), mustDisplayID(t, parent.DisplayID))
+		if err != nil || len(pd.Children) != 1 {
+			t.Fatalf("parent detail: %v %v", pd, err)
+		}
+		cd, err := s.GetTask(t.Context(), mustDisplayID(t, child.DisplayID))
+		if err != nil || cd.Parent == nil {
+			t.Fatalf("child detail: %v %v", cd, err)
+		}
+		up, err := s.UpdateTask(t.Context(), "tester", mustDisplayID(t, child.DisplayID), model.UpdateTaskInput{Title: ptr("child2")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return map[string]*time.Time{"parent self": pd.AgentResumeAt, "child via parent": pd.Children[0].AgentResumeAt,
+			"parent via child": cd.Parent.AgentResumeAt, "update response": up.AgentResumeAt}
+	}
+	for name, got := range reads() {
+		if got == nil {
+			t.Fatalf("%s null while on", name)
+		}
+	}
+	if err := s.SetAgentAutoResume(t.Context(), "owner", false); err != nil {
+		t.Fatal(err)
+	}
+	for name, got := range reads() {
+		if got != nil {
+			t.Fatalf("%s = %v while off", name, got)
+		}
+	}
 }

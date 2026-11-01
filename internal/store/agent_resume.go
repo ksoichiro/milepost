@@ -18,7 +18,14 @@ const (
 	// server and Anthropic.
 	AgentResumeMargin = 3 * time.Minute
 
-	settingAgentAutoResume = "agent_auto_resume"
+	settingAgentAutoResume        = "agent_auto_resume"
+	settingAgentAutoResumeDefault = "agent_auto_resume_default"
+
+	// autoResumeOnSQL is the effective auto resume setting as a SQL condition:
+	// the stored value, else the config default, else on. Task queries embed it
+	// so no reader of tasks can show a resume time while the setting is off.
+	autoResumeOnSQL = `COALESCE((SELECT value FROM settings WHERE key = 'agent_auto_resume'),
+			(SELECT value FROM settings WHERE key = 'agent_auto_resume_default'), 'true') = 'true'`
 )
 
 // limitResetRE matches the text claude prints when the usage limit is hit,
@@ -111,10 +118,23 @@ func resultSucceeded(payload json.RawMessage) bool {
 
 // SetAgentAutoResumeDefault sets the config value that applies while no
 // setting is stored. Call it once at startup.
-func (s *Store) SetAgentAutoResumeDefault(v bool) { s.autoResumeOff.Store(!v) }
+//
+// The default is kept in the settings table, not in memory, so that the SQL of
+// every task read (autoResumeOnSQL) can apply it in one place. The table is
+// per database, which keeps the default per Store.
+func (s *Store) SetAgentAutoResumeDefault(v bool) error {
+	return s.withTx(context.Background(), func(tx *sql.Tx) error {
+		return setSettingTx(tx, "config", settingAgentAutoResumeDefault, strconv.FormatBool(v))
+	})
+}
 
 func (s *Store) autoResumeTx(tx *sql.Tx) (stored *bool, effective bool, err error) {
-	effective = !s.autoResumeOff.Load()
+	effective = true
+	if d, ok, err := getSettingTx(tx, settingAgentAutoResumeDefault); err != nil {
+		return nil, false, err
+	} else if ok {
+		effective = d == "true"
+	}
 	v, ok, err := getSettingTx(tx, settingAgentAutoResume)
 	if err != nil || !ok {
 		return nil, effective, err
@@ -162,19 +182,6 @@ func evTime(ev model.AgentEvent, fallback time.Time) time.Time {
 	return ev.CreatedAt
 }
 
-// hideTaskResumeIfOff drops the resume time from tasks that are about to leave
-// the store while auto resume is off.
-func (s *Store) hideTaskResumeIfOff(tx *sql.Tx, tasks ...*model.Task) error {
-	_, on, err := s.autoResumeTx(tx)
-	if err != nil || on {
-		return err
-	}
-	for _, t := range tasks {
-		t.AgentResumeAt = nil
-	}
-	return nil
-}
-
 // DueAgentResumes returns the sessions whose resume time is at or before now,
 // in the order of the Priority view. It is empty while auto resume is off.
 func (s *Store) DueAgentResumes(ctx context.Context, now time.Time) ([]model.AgentResumeCandidate, error) {
@@ -189,7 +196,7 @@ func (s *Store) DueAgentResumes(ctx context.Context, now time.Time) ([]model.Age
 			JOIN tasks t ON t.id = a.task_id
 			JOIN projects p ON p.id = t.project_id
 			WHERE a.resume_at <> '' AND a.resume_at <= ?
-			ORDER BY `+priorityViewOrder, formatTime(now))
+			ORDER BY `+priorityViewOrder+`, a.created_at, a.id`, formatTime(now))
 		if err != nil {
 			return err
 		}

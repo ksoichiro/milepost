@@ -41,7 +41,7 @@ const (
 		(SELECT ` + agentBadge + `
 			FROM agent_sessions a WHERE a.task_id = t.id AND a.state <> 'finished'
 			ORDER BY a.created_at DESC, a.id DESC LIMIT 1),
-		(SELECT a.resume_at
+		(SELECT CASE WHEN ` + autoResumeOnSQL + ` THEN a.resume_at ELSE '' END
 			FROM agent_sessions a WHERE a.task_id = t.id AND a.state <> 'finished'
 			ORDER BY a.created_at DESC, a.id DESC LIMIT 1)`
 	taskFrom = ` FROM tasks t
@@ -389,9 +389,6 @@ func (s *Store) GetTask(ctx context.Context, id model.DisplayID) (*model.TaskDet
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
 		t, err := taskByDisplayID(tx, id)
 		if err != nil {
-			return err
-		}
-		if err := s.hideTaskResumeIfOff(tx, t); err != nil {
 			return err
 		}
 		d := &model.TaskDetail{Task: *t, Children: []model.Task{}, Related: []model.RelatedTask{},

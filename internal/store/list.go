@@ -263,11 +263,6 @@ func (s *Store) ListTasks(ctx context.Context, opts model.ListOptions) (*model.P
 			page.Items = page.Items[:limit]
 			page.NextCursor = encodeCursor(offset + limit)
 		}
-		for i := range page.Items {
-			if err := s.hideTaskResumeIfOff(tx, &page.Items[i]); err != nil {
-				return err
-			}
-		}
 		ids := make([]string, len(page.Items))
 		for i, t := range page.Items {
 			ids[i] = t.ID
