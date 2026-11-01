@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -199,6 +200,33 @@ func TestAgentEventsList(t *testing.T) {
 	}
 	if status, _ = e.do(t, http.MethodGet, "/api/v1/agent-sessions/nope/events", agentToken, nil); status != http.StatusNotFound {
 		t.Errorf("unknown session = %d", status)
+	}
+}
+
+func TestAgentEventsListLatest(t *testing.T) {
+	e := newAgentAPI(t, nil)
+	a := e.liveSession(t)
+	var evs []model.AgentEvent
+	for i := int64(1); i <= 5; i++ {
+		evs = append(evs, model.AgentEvent{Seq: i, Source: "claude", Type: "assistant", Payload: json.RawMessage(`{"type":"assistant"}`)})
+	}
+	if _, err := e.st.AppendAgentEvents(t.Context(), a.ID, evs); err != nil {
+		t.Fatal(err)
+	}
+	for query, want := range map[string][]float64{
+		"latest=true&limit=2":          {4, 5},
+		"latest=true&before=4&limit=2": {2, 3},
+		"after=1&limit=10":             {2, 3, 4, 5},
+	} {
+		status, out := e.do(t, http.MethodGet, "/api/v1/agent-sessions/"+a.ID+"/events?"+query, agentToken, nil)
+		list, _ := out["events"].([]any)
+		got := []float64{}
+		for _, ev := range list {
+			got = append(got, ev.(map[string]any)["seq"].(float64))
+		}
+		if status != http.StatusOK || !slices.Equal(got, want) {
+			t.Errorf("%s: %d %v, want %v", query, status, got, want)
+		}
 	}
 }
 

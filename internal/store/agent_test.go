@@ -3,6 +3,7 @@ package store
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -161,6 +162,43 @@ func TestAppendAgentEventsDedupes(t *testing.T) {
 	}
 	if sessionState(t, s, a.ID).HostSeenAt == nil {
 		t.Error("host_seen_at not set")
+	}
+}
+
+func TestAgentEventsRange(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a := newSession(t, s, "MOD-1")
+	var evs []model.AgentEvent
+	for i := int64(1); i <= 10; i++ {
+		evs = append(evs, claudeEvent(i, "assistant", `{"type":"assistant"}`))
+	}
+	mustAppend(t, s, a.ID, evs...)
+	cases := []struct {
+		name string
+		r    model.AgentEventRange
+		want []int64
+	}{
+		{"newest", model.AgentEventRange{Limit: 3, Latest: true}, []int64{8, 9, 10}},
+		{"before", model.AgentEventRange{Before: 8, Limit: 3, Latest: true}, []int64{5, 6, 7}},
+		{"head", model.AgentEventRange{Before: 3, Limit: 3, Latest: true}, []int64{1, 2}},
+		{"after and before", model.AgentEventRange{After: 4, Before: 8, Limit: 10, Latest: true}, []int64{5, 6, 7}},
+		{"oldest of range", model.AgentEventRange{After: 2, Before: 6, Limit: 2}, []int64{3, 4}},
+		{"no limit", model.AgentEventRange{After: 7}, []int64{8, 9, 10}},
+	}
+	for _, c := range cases {
+		got, err := s.AgentEventsRange(t.Context(), a.ID, c.r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		seqs := []int64{}
+		for _, e := range got {
+			seqs = append(seqs, e.Seq)
+		}
+		if !slices.Equal(seqs, c.want) {
+			t.Errorf("%s: seqs = %v, want %v", c.name, seqs, c.want)
+		}
 	}
 }
 

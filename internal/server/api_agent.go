@@ -70,9 +70,11 @@ type agentAnswerInput struct {
 }
 
 type agentListEventsInput struct {
-	SID   string `path:"sid" doc:"Agent session ID"`
-	After int64  `query:"after" minimum:"0" doc:"Only events with a greater seq"`
-	Limit int    `query:"limit" minimum:"0" maximum:"5000" doc:"At most this many events (default 500)"`
+	SID    string `path:"sid" doc:"Agent session ID"`
+	After  int64  `query:"after" minimum:"0" doc:"Only events with a greater seq"`
+	Before int64  `query:"before" minimum:"0" doc:"Only events with a smaller seq (0: no bound)"`
+	Latest bool   `query:"latest" doc:"Return the newest events of the range instead of the oldest, still in ascending seq order"`
+	Limit  int    `query:"limit" minimum:"0" maximum:"5000" doc:"At most this many events (default 500)"`
 }
 
 type agentListEventsOutput struct {
@@ -375,7 +377,7 @@ func (s *server) registerAgent(api huma.API) {
 			if limit <= 0 {
 				limit = defaultEventsLimit
 			}
-			evs, err := s.agent.Events(ctx, in.SID, in.After, limit)
+			evs, err := s.agent.EventsRange(ctx, in.SID, model.AgentEventRange{After: in.After, Before: in.Before, Limit: limit, Latest: in.Latest})
 			if err != nil {
 				return nil, mapErr(err)
 			}
