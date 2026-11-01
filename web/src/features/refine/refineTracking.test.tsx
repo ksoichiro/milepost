@@ -104,6 +104,12 @@ test("completionToastForTrackedOnly", async () => {
   expect(screen.getByRole("button", { name: "Open" })).toBeInTheDocument();
 });
 
+test("completionToastSaysWhenApplied", async () => {
+  await finishRun("MOD-1", true, refinement({ state: "succeeded", auto_applied: true }));
+
+  expect(await screen.findByText("MOD-1 refined and applied")).toBeInTheDocument();
+});
+
 test("completionToastReportsFailure", async () => {
   await finishRun("MOD-2", true, refinement({ state: "failed" }));
 

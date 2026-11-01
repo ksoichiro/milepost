@@ -158,3 +158,45 @@ test("repoPathShowsNothingWhenPaseoIsAvailable", async () => {
     expect(screen.queryByText(/requires a server token/)).not.toBeInTheDocument(),
   );
 });
+
+test("refineAutoApplyCheckboxReflectsAndSavesTheProject", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD/settings");
+
+  const box = await screen.findByLabelText("Apply refine proposals automatically");
+  expect(box).toBeChecked();
+  expect(screen.getByText(/still wait for Apply/)).toBeInTheDocument();
+  await user.click(box);
+
+  await waitFor(() =>
+    expect(writes).toContainEqual({
+      method: "PATCH",
+      id: "MOD",
+      body: { refine_auto_apply: false },
+    }),
+  );
+});
+
+test("refineAutoApplyFailureIsReportedAndBoxKeepsServerValue", async () => {
+  const toastError = vi.spyOn(toast, "error");
+  try {
+    server.use(
+      http.patch("*/api/v1/projects/:prefix", () =>
+        HttpResponse.json(
+          { title: "Internal Server Error", status: 500, detail: "boom" },
+          { status: 500 },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    renderApp("/p/MOD/settings");
+
+    const box = await screen.findByLabelText("Apply refine proposals automatically");
+    await user.click(box);
+
+    await waitFor(() => expect(toastError).toHaveBeenCalled());
+    await waitFor(() => expect(box).toBeChecked());
+  } finally {
+    toastError.mockRestore();
+  }
+});

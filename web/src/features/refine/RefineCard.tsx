@@ -82,7 +82,15 @@ export function RefineCard({ refinement, comment, task }: Props) {
       run.state === "succeeded" &&
       run.started_at > refinement.started_at,
   );
-  const folded = applied ? "applied" : dismissed ? "dismissed" : superseded ? "superseded" : null;
+  const folded = applied
+    ? refinement.auto_applied
+      ? "auto-applied"
+      : "applied"
+    : dismissed
+      ? "dismissed"
+      : superseded
+        ? "superseded"
+        : null;
 
   const objection = refinement.objection_kind && refinement.objection_reason && (
     <div className={styles.objection}>

@@ -872,6 +872,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{id}/refinements/{rid}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark an auto-applied refine proposal reviewed */
+        post: operations["review-refinement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{id}/relations": {
         parameters: {
             query?: never;
@@ -1230,6 +1247,7 @@ export interface components {
             description?: string;
             name: string;
             prefix: string;
+            refine_auto_apply?: boolean;
             refine_language?: string;
             repo_path?: string;
         };
@@ -1601,6 +1619,7 @@ export interface components {
             /** Format: int64 */
             next_task_number: number;
             prefix: string;
+            refine_auto_apply?: boolean;
             refine_language?: string | null;
             repo_path?: string | null;
             /** Format: date-time */
@@ -1618,6 +1637,7 @@ export interface components {
             /** Format: int64 */
             next_task_number: number;
             prefix: string;
+            refine_auto_apply?: boolean;
             refine_language?: string | null;
             repo_path?: string | null;
             statuses: components["schemas"]["Status"][] | null;
@@ -1639,6 +1659,7 @@ export interface components {
             /** Format: int64 */
             open_task_count: number;
             prefix: string;
+            refine_auto_apply?: boolean;
             refine_language?: string | null;
             repo_path?: string | null;
             /** Format: date-time */
@@ -1721,6 +1742,7 @@ export interface components {
             actor: string;
             /** Format: date-time */
             applied_at: string | null;
+            auto_applied: boolean;
             base_body: string | null;
             base_title: string;
             comment_id: string | null;
@@ -1737,6 +1759,8 @@ export interface components {
             process_started_at: string | null;
             proposed_body: string | null;
             proposed_title: string | null;
+            /** Format: date-time */
+            reviewed_at: string | null;
             /** Format: date-time */
             started_at: string;
             state: string;
@@ -2003,6 +2027,7 @@ export interface components {
             description?: string;
             name?: string;
             prefix?: string;
+            refine_auto_apply?: boolean;
             refine_language?: string;
             repo_path?: string;
         };
@@ -4318,6 +4343,43 @@ export interface operations {
         };
     };
     "dismiss-refinement": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Fuda-Actor"?: string;
+            };
+            path: {
+                /** @description Task display ID (case-insensitive) */
+                id: string;
+                /** @description Refinement ID */
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "review-refinement": {
         parameters: {
             query?: never;
             header?: {

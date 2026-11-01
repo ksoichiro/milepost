@@ -340,3 +340,14 @@ test("appliedProposalKeepsObjectionInFold", () => {
   expect(heading.closest("details")).not.toBeNull();
   expect(heading).not.toBeVisible();
 });
+
+test("autoAppliedProposalFoldsWithoutDismiss", () => {
+  const run = refinement({ applied_at: "2026-10-24T12:00:00Z", auto_applied: true });
+  renderWithProviders(
+    <RefineCard refinement={run} comment={proposalComment} task={detail({ refinements: [run] })} />,
+  );
+
+  expect(screen.getByText("Refine proposal (auto-applied)").tagName).toBe("SUMMARY");
+  expect(screen.getByRole("button", { name: "Applied", hidden: true })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "Dismiss", hidden: true })).toBeNull();
+});

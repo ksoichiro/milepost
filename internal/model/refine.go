@@ -74,6 +74,9 @@ type Refinement struct {
 	FinishedAt       *time.Time       `json:"finished_at"`
 	AppliedAt        *time.Time       `json:"applied_at"`
 	DismissedAt      *time.Time       `json:"dismissed_at"`
+	// AutoApplied marks an apply made by the server, ReviewedAt when the owner acknowledged it.
+	AutoApplied bool       `json:"auto_applied"`
+	ReviewedAt  *time.Time `json:"reviewed_at"`
 }
 
 // RefineContext is what the refine manager needs to build a prompt. An empty

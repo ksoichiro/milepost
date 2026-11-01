@@ -38,8 +38,14 @@ documentation is served at `http://127.0.0.1:3832/api/docs`.
 The Refine button in the task detail asks Claude to rewrite a vague task into
 a clear title and body. The server runs `claude -p` on the machine it runs on,
 so it uses the Claude Code subscription that is signed in there and needs no
-API key. The result is posted as a "Refine proposal" comment, and Apply puts
-it into the task. The previous body is kept under an "Original text" fold.
+API key. By default a successful run is applied to the task right away, as
+`claude-code`, and the task row carries a "Refine waiting for review" marker
+until you press "Mark reviewed" in the box above the description (that box
+also lists the open questions to answer first). A run is not applied, and is
+posted as a "Refine proposal" comment that waits for Apply, when Claude
+raised an objection, when the task was edited while the run was going, or
+when the project has "Apply refine proposals automatically" turned off in its
+settings. The previous body is kept under an "Original text" fold.
 Anything Claude could not know is marked `**[TBD: ...]**`. When the project
 has a local repository path (project settings), Claude may read that
 directory, read-only. In that case Claude also checks whether the task still
@@ -161,6 +167,8 @@ are working on fuda itself.
 - [Slice 3 plan](docs/superpowers/plans/2026-10-25-fuda-polish.md)
 - [Refine design](docs/superpowers/specs/2026-10-25-fuda-refine-design.md)
 - [Refine plan](docs/superpowers/plans/2026-10-25-fuda-refine.md)
+- [Refine auto-apply design](docs/superpowers/specs/2026-11-01-fuda-refine-auto-apply-design.md)
+- [Refine auto-apply plan](docs/superpowers/plans/2026-11-01-fuda-refine-auto-apply.md)
 - [Preview design](docs/superpowers/specs/2026-10-25-fuda-preview-design.md)
 - [Preview plan](docs/superpowers/plans/2026-10-25-fuda-preview.md)
 - [Paseo launch design](docs/superpowers/specs/2026-10-25-fuda-paseo-launch-design.md)

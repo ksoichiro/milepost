@@ -173,6 +173,55 @@ func TestImportVersion1SnapshotWithoutRefineFields(t *testing.T) {
 	}
 }
 
+// A snapshot exported before refine_auto_apply existed must import with the
+// setting on. The request schema must not require the key.
+func TestImportSnapshotWithoutRefineAutoApply(t *testing.T) {
+	ctx := context.Background()
+	_, src := newTestServer(t)
+	setupProject(t, src)
+	snap, err := src.Export(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var raw map[string]any
+	if err := json.Unmarshal(b, &raw); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range raw["projects"].([]any) {
+		delete(p.(map[string]any), "refine_auto_apply")
+	}
+	if b, err = json.Marshal(raw); err != nil {
+		t.Fatal(err)
+	}
+
+	ts, dst := newTestServer(t)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, ts.URL+"/api/v1/data/import", strings.NewReader(string(b)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Fuda-Actor", "tester")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode/100 != 2 {
+		t.Fatalf("status = %d, want 2xx", resp.StatusCode)
+	}
+	ps, err := dst.ListProjects(ctx, true)
+	if err != nil || len(ps) != 1 {
+		t.Fatalf("projects = %+v, %v", ps, err)
+	}
+	if !ps[0].RefineAutoApply {
+		t.Fatal("refine_auto_apply = false, want true for an old snapshot")
+	}
+}
+
 var prStatusKeys = []string{"state", "is_draft", "checks", "mergeable", "checked_at", "watch_until", "watching"}
 
 // A snapshot made before pull request status existed has no status keys on

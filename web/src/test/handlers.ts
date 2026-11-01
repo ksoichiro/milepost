@@ -42,6 +42,7 @@ function project(id: string, prefix: string, name: string, openTaskCount: number
     archived_at: null,
     repo_path: null,
     refine_language: null,
+    refine_auto_apply: true,
     created_at: createdAt,
     updated_at: createdAt,
   } satisfies Schemas["ProjectSummary"];
