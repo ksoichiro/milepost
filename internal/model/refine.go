@@ -137,6 +137,10 @@ type Settings struct {
 	// else DefaultRefineAutoStartDelay.
 	RefineAutoStartDelay        *string `json:"refine_auto_start_delay"`
 	RefineAutoStartDelayDefault string  `json:"refine_auto_start_delay_default"`
+	// RefineAutoStartLimit is the stored number of runs one tick may start.
+	// The default is never null: the config value, else DefaultRefineAutoStartLimit.
+	RefineAutoStartLimit        *int `json:"refine_auto_start_limit"`
+	RefineAutoStartLimitDefault int  `json:"refine_auto_start_limit_default"`
 	// The agent defaults stored from Preferences, and the config values used
 	// when none is stored. They prefill the Start agent dialog.
 	AgentModel         *string `json:"agent_model"`
@@ -159,6 +163,8 @@ type UpdateSettingsInput struct {
 	PRWatchMinutes   *int    `json:"pr_watch_minutes,omitempty"`
 	// RefineAutoStartDelay is a duration of at least 1m, such as "10m"; empty clears.
 	RefineAutoStartDelay *string `json:"refine_auto_start_delay,omitempty" doc:"duration such as 10m, at least 1m; empty clears"`
+	// RefineAutoStartLimit is 1 to 20; 0 clears.
+	RefineAutoStartLimit *int `json:"refine_auto_start_limit,omitempty" doc:"runs one tick may start, 1 to 20; 0 clears"`
 	// AgentAutoStart replaces the whole auto start setting.
 	AgentAutoStart *AutoStartSettings `json:"agent_auto_start,omitempty"`
 	AgentModel     *string            `json:"agent_model,omitempty" doc:"fable, opus, sonnet or haiku; empty clears"`

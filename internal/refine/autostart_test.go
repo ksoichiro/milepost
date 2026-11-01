@@ -16,10 +16,12 @@ type fakeAutoStore struct {
 	ids    []model.DisplayID
 	err    error
 	before time.Time
+	limit  int
 }
 
-func (f *fakeAutoStore) RefineAutoStartCandidates(_ context.Context, before time.Time) ([]model.DisplayID, error) {
+func (f *fakeAutoStore) RefineAutoStartCandidates(_ context.Context, before time.Time, limit int) ([]model.DisplayID, error) {
 	f.before = before
+	f.limit = limit
 	return f.ids, f.err
 }
 
@@ -47,7 +49,8 @@ func autoIDs(n int) []model.DisplayID {
 func newAuto(st *fakeAutoStore, r *fakeAutoRunner) (*AutoStarter, time.Time) {
 	now := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
 	delay := func(context.Context) (time.Duration, error) { return 5 * time.Minute, nil }
-	return NewAutoStarter(st, r, delay, func() time.Time { return now }), now
+	limit := func(context.Context) (int, error) { return 3, nil }
+	return NewAutoStarter(st, r, delay, limit, func() time.Time { return now }), now
 }
 
 func TestTickStartsCandidatesWithActor(t *testing.T) {
@@ -60,6 +63,9 @@ func TestTickStartsCandidatesWithActor(t *testing.T) {
 	}
 	if want := now.Add(-5 * time.Minute); !st.before.Equal(want) {
 		t.Fatalf("before = %v, want %v", st.before, want)
+	}
+	if st.limit != 3 {
+		t.Fatalf("limit = %d, want 3", st.limit)
 	}
 }
 

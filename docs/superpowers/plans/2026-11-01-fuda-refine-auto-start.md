@@ -119,3 +119,12 @@
 - [ ] **Step 4: Run** `pnpm --dir web test` and `make web-size`; expect pass and under budget.
 - [ ] **Step 5:** Update `AGENTS.md` status paragraph and the refine design's non-goal line with a pointer to this spec. Run `make ci` and quote the result.
 - [ ] **Step 6: Commit** `feat(web): refine auto start controls`.
+
+### Task 7: Per-tick start limit (added after review)
+
+**Files:** `internal/model/refineautostart.go`, `internal/config/config.go`, `internal/store/settings.go`, `internal/store/refine.go`, `internal/model/refine.go`, `internal/refine/manager.go`, `internal/refine/autostart.go`, `web/src/features/preferences/ServerSection.tsx`, fixtures and tests next to each.
+
+**Interfaces:** `model.DefaultRefineAutoStartLimit = 1`, `model.MaxRefineAutoStartLimit = 20`; `config.Refine.AutoStartLimit int`; `Store.RefineAutoStartLimit(ctx) (int, error)` (0 when unset), `Store.SetRefineAutoStartLimit(ctx, actor, n int) error` (0 deletes, out of range is `ErrInvalid`); `Store.RefineAutoStartCandidates(ctx, before, limit int)`; `Manager.AutoStartLimit(ctx) (int, error)`; `Settings.RefineAutoStartLimit *int`, `RefineAutoStartLimitDefault int`; `UpdateSettingsInput.RefineAutoStartLimit *int` (0 clears); `NewAutoStarter(st, start, delay, limit, now)`.
+
+- [ ] Tests first: store honours `limit` and keeps oldest-first order; config default/env/invalid; setting round trip and precedence; update rejects 0<n<1 and n>20 without writing; `Tick` passes the limit to the store; web field saves only `refine_auto_start_limit`.
+- [ ] Implement, regenerate OpenAPI, run `make ci`, commit `feat(refine): cap automatic starts per tick`.

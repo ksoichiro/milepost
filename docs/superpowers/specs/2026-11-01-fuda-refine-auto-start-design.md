@@ -39,6 +39,10 @@ Non-goals:
 - Automatic runs share `max_concurrent` with manual ones.
 - Completion toasts and browser notifications are the same as for manual
   runs.
+- A tick starts at most a set number of runs (default 1, 1 to 20), oldest
+  edit first, so turning the flag on for a project with a long backlog
+  does not queue and rewrite everything at once. The limit is set in
+  Preferences like the wait. (Added after review.)
 - The flag is shown in the web UI (project settings) and so is the wait
   (Preferences, Server section).
 
@@ -61,9 +65,14 @@ Non-goals:
   value, then config, then default. It must be positive and at least 1
   minute (my call, to keep the loop interval meaningful).
 
+The per-tick limit is a second server setting, `refine_auto_start_limit`
+(integer in `settings`), with config `[refine] auto_start_limit` and
+`FUDA_REFINE_AUTO_START_LIMIT` as the fallback, default 1, valid 1 to 20.
+Precedence is the same as for the wait.
+
 ### 3.2 Candidates
 
-`store.RefineAutoStartCandidates(ctx, before time.Time)` returns display IDs
+`store.RefineAutoStartCandidates(ctx, before time.Time, limit int)` returns display IDs
 of tasks where all hold:
 
 - the project has `refine_auto_start = 1`, a non-empty `repo_path`, and is
@@ -73,7 +82,8 @@ of tasks where all hold:
 - the latest of: `created_at`, and the `at` of the newest `activity` row
   with field `title` or `body`, is at or before `before`.
 
-`before` is now minus the wait. One query, oldest edit first. The task row
+`before` is now minus the wait. One query, oldest edit first, at most `limit`
+rows. The task row
 `updated_at` is not used because status, priority and comments also touch it.
 
 ### 3.3 Loop

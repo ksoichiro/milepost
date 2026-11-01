@@ -1274,3 +1274,51 @@ func TestUpdateSettingsRejectsShortAutoStartDelay(t *testing.T) {
 		t.Fatal("pr_watch_minutes was written by a refused request")
 	}
 }
+
+func TestAutoStartLimitPrecedence(t *testing.T) {
+	s := newStore(t)
+	m := newTestManager(t, s, newFakeRunner(), Config{})
+	if n, err := m.AutoStartLimit(t.Context()); err != nil || n != 1 {
+		t.Fatalf("default = %v, %v; want 1", n, err)
+	}
+	m = newTestManager(t, s, newFakeRunner(), Config{AutoStartLimit: 3})
+	if n, err := m.AutoStartLimit(t.Context()); err != nil || n != 3 {
+		t.Fatalf("config = %v, %v; want 3", n, err)
+	}
+	if err := s.SetRefineAutoStartLimit(t.Context(), "owner", 6); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := m.AutoStartLimit(t.Context()); err != nil || n != 6 {
+		t.Fatalf("stored = %v, %v; want 6", n, err)
+	}
+}
+
+func TestSettingsAutoStartLimit(t *testing.T) {
+	m := newTestManager(t, newStore(t), newFakeRunner(), Config{})
+	got, err := m.Settings(t.Context())
+	if err != nil || got.RefineAutoStartLimit != nil || got.RefineAutoStartLimitDefault != 1 {
+		t.Fatalf("settings = %+v, %v; want unset, default 1", got, err)
+	}
+	got, err = m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{RefineAutoStartLimit: new(4)})
+	if err != nil || got.RefineAutoStartLimit == nil || *got.RefineAutoStartLimit != 4 {
+		t.Fatalf("after set = %+v, %v", got, err)
+	}
+	got, err = m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{RefineAutoStartLimit: new(0)})
+	if err != nil || got.RefineAutoStartLimit != nil {
+		t.Fatalf("after clear = %+v, %v", got, err)
+	}
+}
+
+func TestUpdateSettingsRejectsOutOfRangeAutoStartLimit(t *testing.T) {
+	s := newStore(t)
+	m := newTestManager(t, s, newFakeRunner(), Config{})
+	for _, v := range []int{-1, 21} {
+		_, err := m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{RefineAutoStartLimit: new(v), PRWatchMinutes: new(10)})
+		if !errors.Is(err, store.ErrInvalid) {
+			t.Fatalf("%d: err = %v, want ErrInvalid", v, err)
+		}
+	}
+	if w, _ := s.PRWatchMinutes(t.Context()); w == 10 {
+		t.Fatal("pr_watch_minutes was written by a refused request")
+	}
+}

@@ -19,6 +19,7 @@ const (
 	settingPRWatchMinute    = "pr_watch_minutes"
 	settingAutoStart        = "agent_auto_start"
 	settingRefineAutoStart  = "refine_auto_start_delay"
+	settingRefineAutoLimit  = "refine_auto_start_limit"
 )
 
 // RefineModel returns the server-wide refine model, or "" when none is set
@@ -74,6 +75,39 @@ func (s *Store) SetRefineAutoStartDelay(ctx context.Context, actor string, d tim
 		_, err := tx.Exec(`INSERT INTO settings (key, value, updated_by, updated_at) VALUES (?, ?, ?, ?)
 			ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
 			settingRefineAutoStart, model.FormatRefineAutoStartDelay(d), actor, nowString())
+		return err
+	})
+}
+
+// RefineAutoStartLimit returns the stored number of runs one tick may start, or
+// 0 when none is set and the config default applies.
+func (s *Store) RefineAutoStartLimit(ctx context.Context) (int, error) {
+	v, err := s.modelSetting(ctx, settingRefineAutoLimit, "refine auto start limit")
+	if err != nil || v == "" {
+		return 0, err
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		return 0, fmt.Errorf("stored refine auto start limit %q: %w", v, err)
+	}
+	return n, nil
+}
+
+// SetRefineAutoStartLimit stores the per-tick limit. Zero deletes the row.
+func (s *Store) SetRefineAutoStartLimit(ctx context.Context, actor string, n int) error {
+	if n != 0 {
+		if err := model.ValidateRefineAutoStartLimit(n); err != nil {
+			return fmt.Errorf("%w: %s", ErrInvalid, err.Error())
+		}
+	}
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		if n == 0 {
+			_, err := tx.Exec(`DELETE FROM settings WHERE key = ?`, settingRefineAutoLimit)
+			return err
+		}
+		_, err := tx.Exec(`INSERT INTO settings (key, value, updated_by, updated_at) VALUES (?, ?, ?, ?)
+			ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
+			settingRefineAutoLimit, strconv.Itoa(n), actor, nowString())
 		return err
 	})
 }

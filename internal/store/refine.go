@@ -506,10 +506,10 @@ func (s *Store) ReviewRefinement(ctx context.Context, actor string, id model.Dis
 // RefineAutoStartCandidates returns the tasks that automatic refine should
 // start on: backlog tasks of opted-in, unarchived projects with a repository,
 // that no refinement has ever touched and whose title and body were last
-// edited at or before the given time. The wait is measured from title and
+// edited at or before the given time, at most limit of them. The wait is measured from title and
 // body edits only, so comments, priority and status changes do not restart
 // it. The oldest edit comes first.
-func (s *Store) RefineAutoStartCandidates(ctx context.Context, before time.Time) ([]model.DisplayID, error) {
+func (s *Store) RefineAutoStartCandidates(ctx context.Context, before time.Time, limit int) ([]model.DisplayID, error) {
 	out := []model.DisplayID{}
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
 		const lastEdit = `MAX(t.created_at, COALESCE((SELECT MAX(a.at) FROM activity a
@@ -523,7 +523,8 @@ func (s *Store) RefineAutoStartCandidates(ctx context.Context, before time.Time)
 			    AND p.archived_at IS NULL AND st.category = 'backlog'
 			    AND NOT EXISTS (SELECT 1 FROM refinements r WHERE r.task_id = t.id)
 			    AND `+lastEdit+` <= ?
-			  ORDER BY `+lastEdit+`, t.id`, formatTime(before))
+			  ORDER BY `+lastEdit+`, t.id
+			  LIMIT ?`, formatTime(before), limit)
 		if err != nil {
 			return err
 		}

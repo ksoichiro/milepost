@@ -874,7 +874,7 @@ func autoStartTask(t *testing.T, s *Store, prefix string) model.DisplayID {
 
 func autoStartDue(t *testing.T, s *Store) []model.DisplayID {
 	t.Helper()
-	ids, err := s.RefineAutoStartCandidates(t.Context(), time.Now().Add(-time.Hour))
+	ids, err := s.RefineAutoStartCandidates(t.Context(), time.Now().Add(-time.Hour), 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -938,7 +938,7 @@ func TestRefineAutoStartWaitRestartsOnTitleOrBodyEdit(t *testing.T) {
 			t.Fatalf("after %+v candidates = %v, want none", in, got)
 		}
 		// Once the wait has passed since that edit the task is due again.
-		later, err := s.RefineAutoStartCandidates(t.Context(), time.Now().Add(time.Minute))
+		later, err := s.RefineAutoStartCandidates(t.Context(), time.Now().Add(time.Minute), 100)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -965,5 +965,31 @@ func TestRefineAutoStartWaitIgnoresOtherUpdates(t *testing.T) {
 	}
 	if got := autoStartDue(t, s); len(got) != 1 {
 		t.Fatalf("candidates = %v, want the task still due", got)
+	}
+}
+
+func TestRefineAutoStartCandidatesHonoursLimitOldestFirst(t *testing.T) {
+	s := newTestStore(t)
+	autoStartTask(t, s, "AAA")
+	for i := 0; i < 2; i++ {
+		mustTask(t, s, "AAA", model.CreateTaskInput{Title: "later idea"})
+	}
+	// Task 1 stays two hours old, task 2 is one and a half, task 3 one hour and
+	// ten minutes, all before the cut off.
+	for n, age := range map[int]time.Duration{2: 90 * time.Minute, 3: 70 * time.Minute} {
+		at := formatTime(time.Now().Add(-age))
+		if _, err := s.DB().Exec(`UPDATE tasks SET created_at = ? WHERE number = ?`, at, n); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.DB().Exec(`UPDATE activity SET at = ? WHERE task_id = (SELECT id FROM tasks WHERE number = ?)`, at, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := s.RefineAutoStartCandidates(t.Context(), time.Now().Add(-time.Hour), 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Number != 1 || got[1].Number != 2 {
+		t.Fatalf("candidates = %v, want AAA-1 then AAA-2", got)
 	}
 }

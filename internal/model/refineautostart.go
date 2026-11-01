@@ -16,6 +16,23 @@ const (
 	MinRefineAutoStartDelay = time.Minute
 )
 
+const (
+	// DefaultRefineAutoStartLimit is how many runs one tick may start. One
+	// every 30 seconds is about what two concurrent runs finish, so the queue
+	// does not grow.
+	DefaultRefineAutoStartLimit = 1
+	MaxRefineAutoStartLimit     = 20
+)
+
+// ValidateRefineAutoStartLimit reports a limit outside 1 to
+// MaxRefineAutoStartLimit.
+func ValidateRefineAutoStartLimit(n int) error {
+	if n < 1 || n > MaxRefineAutoStartLimit {
+		return fmt.Errorf("auto start limit %d must be between 1 and %d", n, MaxRefineAutoStartLimit)
+	}
+	return nil
+}
+
 // ParseRefineAutoStartDelay parses a Go duration such as "5m" and enforces
 // the minimum.
 func ParseRefineAutoStartDelay(s string) (time.Duration, error) {

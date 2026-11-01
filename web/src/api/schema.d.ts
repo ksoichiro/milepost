@@ -1833,6 +1833,10 @@ export interface components {
             pr_watch_minutes: number;
             refine_auto_start_delay: string | null;
             refine_auto_start_delay_default: string;
+            /** Format: int64 */
+            refine_auto_start_limit: number | null;
+            /** Format: int64 */
+            refine_auto_start_limit_default: number;
             refine_check_model: string | null;
             refine_check_model_default: string;
             refine_model: string | null;
@@ -2056,6 +2060,11 @@ export interface components {
             pr_watch_minutes?: number;
             /** @description duration such as 10m, at least 1m; empty clears */
             refine_auto_start_delay?: string;
+            /**
+             * Format: int64
+             * @description runs one tick may start, 1 to 20; 0 clears
+             */
+            refine_auto_start_limit?: number;
             /** @description model alias or ID; empty clears */
             refine_check_model?: string;
             refine_model?: string;
