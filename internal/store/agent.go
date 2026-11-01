@@ -300,10 +300,17 @@ func queryAttention(tx *sql.Tx, where string, args ...any) ([]model.AgentAttenti
 
 // attentionOf returns the attention item of a task's newest session that is
 // not finished, or nil when the task has none.
-func attentionOf(tx *sql.Tx, taskID string) (*model.AgentAttention, error) {
+func (s *Store) attentionOf(tx *sql.Tx, taskID string) (*model.AgentAttention, error) {
 	items, err := queryAttention(tx, `AND a.task_id = ?`, taskID)
 	if err != nil || len(items) == 0 {
 		return nil, err
+	}
+	// Hidden like the public AgentAttention, so a push with auto resume off
+	// reads as a plain "Your turn".
+	if _, on, err := s.autoResumeTx(tx); err != nil {
+		return nil, err
+	} else if !on {
+		items[0].ResumeAt = nil
 	}
 	return &items[0], nil
 }
@@ -321,7 +328,12 @@ func pushDue(before, after *model.AgentAttention) bool {
 	default:
 		return false
 	}
-	return before == nil || before.SessionID != after.SessionID || before.Badge != after.Badge
+	if before == nil || before.SessionID != after.SessionID || before.Badge != after.Badge {
+		return true
+	}
+	// The limit result arrives before its reset time is known, so the same
+	// your_turn gains (or changes) a resume time and is news again.
+	return after.ResumeAt != nil && (before.ResumeAt == nil || !before.ResumeAt.Equal(*after.ResumeAt))
 }
 
 // notifyAgent calls the notifier. It is called after withTx returned, so the
@@ -377,7 +389,7 @@ func (s *Store) UpdateAgentSession(ctx context.Context, sessionID string, u mode
 		if err != nil {
 			return fmt.Errorf("update agent session: %w", err)
 		}
-		before, err := attentionOf(tx, a.TaskID)
+		before, err := s.attentionOf(tx, a.TaskID)
 		if err != nil {
 			return err
 		}
@@ -390,7 +402,7 @@ func (s *Store) UpdateAgentSession(ctx context.Context, sessionID string, u mode
 		} else if n == 0 {
 			return fmt.Errorf("%w: agent session %s", ErrNotFound, sessionID)
 		}
-		after, err := attentionOf(tx, a.TaskID)
+		after, err := s.attentionOf(tx, a.TaskID)
 		if err != nil {
 			return err
 		}
@@ -514,7 +526,7 @@ func (s *Store) AppendAgentEvents(ctx context.Context, sessionID string, evs []m
 		if err != nil {
 			return err
 		}
-		before, err := attentionOf(tx, a.TaskID)
+		before, err := s.attentionOf(tx, a.TaskID)
 		if err != nil {
 			return err
 		}
@@ -617,7 +629,7 @@ func (s *Store) AppendAgentEvents(ctx context.Context, sessionID string, evs []m
 		if err != nil {
 			return err
 		}
-		after, err := attentionOf(tx, a.TaskID)
+		after, err := s.attentionOf(tx, a.TaskID)
 		if err != nil {
 			return err
 		}

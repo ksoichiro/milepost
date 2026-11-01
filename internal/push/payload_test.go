@@ -1,7 +1,9 @@
 package push
 
 import (
+	"strconv"
 	"testing"
+	"time"
 
 	"github.com/ksoichiro/fuda/internal/model"
 )
@@ -40,5 +42,47 @@ func TestNewPayload(t *testing.T) {
 				t.Fatalf("payload = %+v", p)
 			}
 		})
+	}
+}
+
+func TestNewPayloadLimitAndResume(t *testing.T) {
+	tokyo, err := time.LoadLocation("Asia/Tokyo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Not parallel: these package variables are shared.
+	oldZone, oldNow := localZone, now
+	t.Cleanup(func() { localZone, now = oldZone, oldNow })
+	localZone = tokyo
+	clockNow := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	now = func() time.Time { return clockNow }
+
+	at := time.Date(2026, 11, 1, 6, 3, 0, 0, time.UTC)
+	base := model.AgentAttention{SessionID: "s1", DisplayID: "FUD-1", ProjectPrefix: "FUD", Title: "T", Badge: "your_turn"}
+
+	a := base
+	a.ResumeAt = &at
+	p, ok := NewPayload(a)
+	if !ok || p.Title != "Usage limit: FUD-1" || p.Body != "T · resumes at 15:03" || p.Tag != "agent-s1-limit-"+strconv.FormatInt(at.Unix(), 10) {
+		t.Errorf("same day = %+v", p)
+	}
+
+	later := time.Date(2026, 11, 3, 6, 3, 0, 0, time.UTC)
+	a.ResumeAt = &later
+	if p, _ := NewPayload(a); p.Body != "T · resumes at 11/3 15:03" {
+		t.Errorf("another day body = %q", p.Body)
+	}
+
+	a = base
+	a.Resumed = true
+	p, ok = NewPayload(a)
+	if !ok || p.Title != "Resumed: FUD-1" || p.Body != "T" || p.Tag != "agent-s1-resumed-"+strconv.FormatInt(clockNow.Unix(), 10) {
+		t.Errorf("resumed = %+v", p)
+	}
+
+	a = base
+	a.Badge, a.ResumeAt = "failed", &at
+	if p, _ := NewPayload(a); p.Title != "Failed: FUD-1" || p.Body != "T" || p.Tag != "agent-s1-failed" {
+		t.Errorf("failed = %+v", p)
 	}
 }

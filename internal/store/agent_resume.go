@@ -236,6 +236,7 @@ const (
 // incremented before the caller sends the message.
 func (s *Store) TakeAgentResume(ctx context.Context, sessionID string, now time.Time, maxCount int) (ResumeOutcome, error) {
 	out := ResumeGone
+	var due *model.AgentAttention
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
 		var at, state string
 		var count int
@@ -261,10 +262,26 @@ func (s *Store) TakeAgentResume(ctx context.Context, sessionID string, now time.
 			return clearResume()
 		}
 		out = ResumeSend
-		_, err = tx.Exec(`UPDATE agent_sessions SET resume_at = '', resume_count = resume_count + 1 WHERE id = ?`, sessionID)
-		return err
+		if _, err = tx.Exec(`UPDATE agent_sessions SET resume_at = '', resume_count = resume_count + 1 WHERE id = ?`, sessionID); err != nil {
+			return err
+		}
+		items, err := queryAttention(tx, `AND a.id = ?`, sessionID)
+		if err != nil {
+			return err
+		}
+		// A finished session is absent: nothing to tell the owner.
+		if len(items) == 1 {
+			items[0].Resumed = true
+			items[0].ResumeAt = nil
+			due = &items[0]
+		}
+		return nil
 	})
-	return out, err
+	if err != nil {
+		return out, err
+	}
+	s.notifyAgent(due)
+	return out, nil
 }
 
 // ClearAgentResume cancels a pending resume and resets the count, as when the

@@ -64,6 +64,9 @@ type AgentAttention struct {
 	// ResumeAt is when the server resumes the session after the usage limit,
 	// null when none is pending or auto resume is off.
 	ResumeAt *time.Time `json:"resume_at"`
+	// Resumed marks the event sent when the server resumed the session. It is
+	// not part of the API.
+	Resumed bool `json:"-"`
 }
 
 // AgentResumeCandidate is a session whose resume time has come.

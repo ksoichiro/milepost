@@ -4,6 +4,7 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/ksoichiro/fuda/internal/model"
 )
@@ -188,5 +189,88 @@ func TestNotifierFinishingNewerSessionDoesNotSurfaceOlder(t *testing.T) {
 	setState(t, s, b.ID, model.AgentFinished)
 	if n := len(r.items()); n != before {
 		t.Errorf("finishing B notified: %+v", r.items()[before:])
+	}
+}
+
+func TestPushDueResumeAt(t *testing.T) {
+	t1 := time.Date(2026, 11, 1, 6, 0, 0, 0, time.UTC)
+	t2 := t1.Add(time.Hour)
+	turn := func(at *time.Time) *model.AgentAttention {
+		return &model.AgentAttention{SessionID: "s", Badge: "your_turn", ResumeAt: at}
+	}
+	tests := []struct {
+		name          string
+		before, after *model.AgentAttention
+		want          bool
+	}{
+		{"time becomes known", turn(nil), turn(&t1), true},
+		{"same time", turn(&t1), turn(&t1), false},
+		{"another time", turn(&t1), turn(&t2), true},
+		{"time cleared", turn(&t1), turn(nil), false},
+	}
+	for _, tt := range tests {
+		if got := pushDue(tt.before, tt.after); got != tt.want {
+			t.Errorf("%s: pushDue = %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}
+
+func TestNotifierLimitPushesOnceWithResumeAt(t *testing.T) {
+	s, r, a := notifierStore(t)
+	setState(t, s, a.ID, model.AgentRunning)
+	reset := time.Now().Add(time.Hour).Truncate(time.Second)
+	mustAppend(t, s, a.ID,
+		rateEvent(1, "rejected", float64(reset.Unix())),
+		claudeEvent(2, "result", `{"type":"result","is_error":true,"result":"Claude usage limit reached"}`))
+	got := r.items()
+	if len(got) != 1 || got[0].Badge != "your_turn" || got[0].ResumeAt == nil {
+		t.Fatalf("notifications = %+v, want one your_turn with ResumeAt", got)
+	}
+	nearTime(t, got[0].ResumeAt, reset.Add(AgentResumeMargin), time.Second)
+}
+
+func TestNotifierLimitWithAutoResumeOffIsPlain(t *testing.T) {
+	s, r, a := notifierStore(t)
+	if err := s.SetAgentAutoResume(t.Context(), "owner", false); err != nil {
+		t.Fatal(err)
+	}
+	setState(t, s, a.ID, model.AgentRunning)
+	mustAppend(t, s, a.ID,
+		rateEvent(1, "rejected", float64(time.Now().Add(time.Hour).Unix())),
+		claudeEvent(2, "result", `{"type":"result","is_error":true,"result":"Claude usage limit reached"}`))
+	got := r.items()
+	if len(got) != 1 || got[0].Badge != "your_turn" || got[0].ResumeAt != nil {
+		t.Errorf("notifications = %+v, want one plain your_turn", got)
+	}
+}
+
+func TestNotifierTakeAgentResume(t *testing.T) {
+	s, r, a := notifierStore(t)
+	now := time.Now()
+	setState(t, s, a.ID, model.AgentIdle)
+	putResume(t, s, a.ID, now.Add(-time.Minute), 0)
+	before := len(r.items())
+	if out, err := s.TakeAgentResume(t.Context(), a.ID, now, 3); err != nil || out != ResumeSend {
+		t.Fatalf("take = %v, %v", out, err)
+	}
+	got := r.items()[before:]
+	if len(got) != 1 || !got[0].Resumed || got[0].SessionID != a.ID {
+		t.Fatalf("notifications = %+v, want one Resumed", got)
+	}
+
+	// Nothing pending: no push.
+	if out, _ := s.TakeAgentResume(t.Context(), a.ID, now, 3); out != ResumeGone {
+		t.Fatalf("second take = %v", out)
+	}
+	setState(t, s, a.ID, model.AgentFinished)
+	b := newSession(t, s, "MOD-1")
+	setState(t, s, b.ID, model.AgentStopped)
+	putResume(t, s, b.ID, now.Add(-time.Minute), 3)
+	n := len(r.items())
+	if out, _ := s.TakeAgentResume(t.Context(), b.ID, now, 3); out != ResumeExhausted {
+		t.Fatalf("exhausted take = %v", out)
+	}
+	if len(r.items()) != n {
+		t.Errorf("gone or exhausted pushed: %+v", r.items()[n:])
 	}
 }
