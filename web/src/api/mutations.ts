@@ -226,6 +226,31 @@ export function useUpdateSettings() {
   });
 }
 
+// The manual on/off of agent auto start. Plain mutations like the settings
+// one: the Preferences section and the palette dialog show a refusal in place.
+function refreshSettings(qc: QueryClient) {
+  void qc.invalidateQueries({ queryKey: queryKeys.settings });
+}
+
+export function useSetAutoStartOverride() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: Omit<Schemas["SetAutoStartOverrideInput"], "$schema">) =>
+      expectData(await api.PUT("/api/v1/agent-auto-start/override", { body })),
+    onSuccess: () => refreshSettings(qc),
+  });
+}
+
+export function useClearAutoStartOverride() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      await api.DELETE("/api/v1/agent-auto-start/override");
+    },
+    onSuccess: () => refreshSettings(qc),
+  });
+}
+
 // Agent sessions
 
 // Starting, messaging and finishing all change what the task rows and the

@@ -306,3 +306,48 @@ func TestSettingsAgentAutoResumeRoundTrip(t *testing.T) {
 		t.Fatalf("unrelated patch = %v, %v", got.AgentAutoResume, err)
 	}
 }
+
+func TestAutoStartOverrideSetAndClearWakeTheScheduler(t *testing.T) {
+	fake := &fakeAutoStart{}
+	c := newAutoStartServer(t, newGateRunner(), fake)
+	ctx := context.Background()
+
+	got, err := c.SetAutoStartOverride(ctx, model.SetAutoStartOverrideInput{Mode: "on", Hours: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Mode != "on" || got.Until.Sub(got.Since) != 3*time.Hour || time.Since(got.Since) > time.Minute {
+		t.Errorf("override = %+v, want on for 3 hours from now", got)
+	}
+	if fake.wakes.Load() != 1 {
+		t.Errorf("wakes after set = %d, want 1", fake.wakes.Load())
+	}
+	if err := c.ClearAutoStartOverride(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if fake.wakes.Load() != 2 {
+		t.Errorf("wakes after clear = %d, want 2", fake.wakes.Load())
+	}
+	// Clearing when there is none is fine.
+	if err := c.ClearAutoStartOverride(ctx); err != nil {
+		t.Fatalf("second clear: %v", err)
+	}
+}
+
+func TestAutoStartOverrideRefusesBadInput(t *testing.T) {
+	fake := &fakeAutoStart{}
+	c := newAutoStartServer(t, newGateRunner(), fake)
+	for _, in := range []model.SetAutoStartOverrideInput{
+		{Mode: "maybe", Hours: 1},
+		{Mode: "on", Hours: 0},
+		{Mode: "off", Hours: 25},
+	} {
+		_, err := c.SetAutoStartOverride(context.Background(), in)
+		if got := apiStatus(t, err); got != http.StatusUnprocessableEntity {
+			t.Errorf("%+v: status = %d (%v), want 422", in, got, err)
+		}
+	}
+	if fake.wakes.Load() != 0 {
+		t.Errorf("wakes = %d, want 0", fake.wakes.Load())
+	}
+}

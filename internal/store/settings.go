@@ -18,6 +18,7 @@ const (
 	settingRefineCheckModel = "refine_check_model"
 	settingPRWatchMinute    = "pr_watch_minutes"
 	settingAutoStart        = "agent_auto_start"
+	settingAutoStartOver    = "agent_auto_start_override"
 	settingRefineAutoStart  = "refine_auto_start_delay"
 	settingRefineAutoLimit  = "refine_auto_start_limit"
 )
@@ -331,6 +332,88 @@ func (s *Store) SetAutoStartSettings(ctx context.Context, actor string, in model
 		_, err := tx.Exec(`INSERT INTO settings (key, value, updated_by, updated_at) VALUES (?, ?, ?, ?)
 			ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
 			settingAutoStart, string(raw), actor, nowString())
+		return err
+	})
+}
+
+// AutoStartOverride returns the manual auto start override, or nil when there
+// is none. It does not look at the time: the scheduler decides whether the
+// override has ended.
+func (s *Store) AutoStartOverride(ctx context.Context) (*model.AutoStartOverride, error) {
+	var out *model.AutoStartOverride
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		var value string
+		err := tx.QueryRow(`SELECT value FROM settings WHERE key = ?`, settingAutoStartOver).Scan(&value)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		var o model.AutoStartOverride
+		if err := json.Unmarshal([]byte(value), &o); err != nil {
+			return fmt.Errorf("parse %s: %w", settingAutoStartOver, err)
+		}
+		out = &o
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read agent auto start override: %w", err)
+	}
+	return out, nil
+}
+
+// SetAutoStartOverride stores the override, replacing any earlier one. It is a
+// separate row from the auto start setting so that saving the setting never
+// touches it.
+func (s *Store) SetAutoStartOverride(ctx context.Context, actor string, in model.AutoStartOverride) error {
+	if in.Mode != model.AutoStartOverrideOn && in.Mode != model.AutoStartOverrideOff {
+		return fmt.Errorf("%w: override mode must be on or off", ErrInvalid)
+	}
+	if !in.Until.After(in.Since) {
+		return fmt.Errorf("%w: override must end after it starts", ErrInvalid)
+	}
+	raw, err := json.Marshal(in)
+	if err != nil {
+		return fmt.Errorf("encode agent auto start override: %w", err)
+	}
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO settings (key, value, updated_by, updated_at) VALUES (?, ?, ?, ?)
+			ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
+			settingAutoStartOver, string(raw), actor, nowString())
+		return err
+	})
+}
+
+// ClearAutoStartOverride removes the override; it is not an error to have none.
+func (s *Store) ClearAutoStartOverride(ctx context.Context) error {
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`DELETE FROM settings WHERE key = ?`, settingAutoStartOver)
+		return err
+	})
+}
+
+// ExpireAutoStartOverride removes the override only if it still ends at until,
+// the value the scheduler saw expire. A plain delete could remove an override
+// the owner set between the scheduler's read and this call.
+func (s *Store) ExpireAutoStartOverride(ctx context.Context, until time.Time) error {
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		var value string
+		err := tx.QueryRow(`SELECT value FROM settings WHERE key = ?`, settingAutoStartOver).Scan(&value)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		var o model.AutoStartOverride
+		if err := json.Unmarshal([]byte(value), &o); err != nil {
+			return fmt.Errorf("parse %s: %w", settingAutoStartOver, err)
+		}
+		if !o.Until.Equal(until) {
+			return nil
+		}
+		_, err = tx.Exec(`DELETE FROM settings WHERE key = ?`, settingAutoStartOver)
 		return err
 	})
 }

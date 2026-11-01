@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -66,6 +67,54 @@ func (s *server) registerSettings(api huma.API) {
 				return nil, mapErr(err)
 			}
 			return &settingsOutput{Body: out}, nil
+		})
+}
+
+type autoStartOverrideInput struct {
+	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Body  model.SetAutoStartOverrideInput
+}
+
+type autoStartOverrideOutput struct{ Body *model.AutoStartOverride }
+
+type autoStartOverrideClearInput struct {
+	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+}
+
+// registerAutoStartOverride serves the manual on/off of agent auto start. It
+// is not part of PATCH /settings so that saving the auto start form never
+// touches it. Nothing is written to a task: the server log is the record.
+func (s *server) registerAutoStartOverride(api huma.API) {
+	tags := []string{"settings"}
+	huma.Register(api, huma.Operation{OperationID: "set-agent-auto-start-override", Method: http.MethodPut,
+		Path: "/api/v1/agent-auto-start/override", Summary: "Force agent auto start on or off for some hours", Tags: tags},
+		func(ctx context.Context, in *autoStartOverrideInput) (*autoStartOverrideOutput, error) {
+			actor := actorFrom(in.Actor)
+			o, err := model.NewAutoStartOverride(in.Body.Mode, in.Body.Hours, time.Now())
+			if err != nil {
+				return nil, mapErr(fmt.Errorf("%w: %s", store.ErrInvalid, err.Error()))
+			}
+			if err := s.st.SetAutoStartOverride(ctx, actor, o); err != nil {
+				return nil, mapErr(err)
+			}
+			slog.Info("auto start: manual override set", "actor", actor, "mode", o.Mode, "until", o.Until)
+			if s.autoStart != nil {
+				s.autoStart.Wake()
+			}
+			return &autoStartOverrideOutput{Body: &o}, nil
+		})
+	huma.Register(api, huma.Operation{OperationID: "clear-agent-auto-start-override", Method: http.MethodDelete,
+		Path: "/api/v1/agent-auto-start/override", Summary: "End the manual agent auto start override", Tags: tags,
+		DefaultStatus: http.StatusNoContent},
+		func(ctx context.Context, in *autoStartOverrideClearInput) (*noContent, error) {
+			if err := s.st.ClearAutoStartOverride(ctx); err != nil {
+				return nil, mapErr(err)
+			}
+			slog.Info("auto start: manual override cleared", "actor", actorFrom(in.Actor))
+			if s.autoStart != nil {
+				s.autoStart.Wake()
+			}
+			return &noContent{}, nil
 		})
 }
 

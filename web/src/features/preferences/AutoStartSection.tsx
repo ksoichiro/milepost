@@ -4,6 +4,7 @@ import { useProjects, useSettings } from "../../api/queries";
 import type { components } from "../../api/schema";
 import { appUrl } from "../../lib/base";
 import { EFFORTS, MODELS, MODES, choiceLabel } from "../agent/choices";
+import { OverrideControls } from "./AutoStartOverride";
 import styles from "./PreferencesScreen.module.css";
 
 type Schemas = components["schemas"];
@@ -54,6 +55,17 @@ function statusText(status: Schemas["AutoStartStatus"] | undefined): string {
   if (status === undefined) return "";
   const offset = status.utc_offset_minutes;
   const until = status.until === null ? "" : clock(serverTime(status.until, offset));
+  if (status.override != null) {
+    // The override's end, not the window's, is the time that matters now.
+    const ends = clock(serverTime(status.override.until, offset));
+    const head = `Manually ${status.override.mode} until ${ends}`;
+    if (status.state === "active")
+      return `${head}, ${status.working} of ${status.max_working} working`;
+    if (status.state === "stopped") return `${head}, stopped: ${status.reason}`;
+    if (status.state === "unavailable")
+      return `${head}, agent sessions are not available: ${status.reason}`;
+    return head;
+  }
   switch (status.state) {
     case "active":
       return `Active until ${until}, ${status.working} of ${status.max_working} working`;
@@ -138,6 +150,7 @@ export function AutoStartSection() {
         </label>
         <span className={styles.hint}>{statusText(settings.data?.agent_auto_start_status)}</span>
       </div>
+      <OverrideControls override={settings.data?.agent_auto_start_status.override} />
       <div className={styles.field}>
         {windows.map((window, index) => (
           <fieldset

@@ -205,6 +205,7 @@ func registerAPI(r chi.Router, st *store.Store, opts Options) huma.API {
 	s.registerList(api)
 	s.registerRefine(api)
 	s.registerSettings(api)
+	s.registerAutoStartOverride(api)
 	s.registerPaseo(api)
 	s.registerPush(api)
 	s.registerAgentHost(api)

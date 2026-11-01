@@ -3,6 +3,7 @@ package model
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestAutoStartSettingsValidate(t *testing.T) {
@@ -58,4 +59,35 @@ func TestAutoStartSettingsValidate(t *testing.T) {
 			t.Fatalf("Validate() = %v", err)
 		}
 	})
+}
+
+func TestNewAutoStartOverride(t *testing.T) {
+	now := time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)
+	got, err := NewAutoStartOverride("on", 8, now)
+	if err != nil {
+		t.Fatalf("NewAutoStartOverride: %v", err)
+	}
+	if got.Mode != AutoStartOverrideOn || !got.Since.Equal(now) || !got.Until.Equal(now.Add(8*time.Hour)) {
+		t.Fatalf("got %+v", got)
+	}
+	for _, c := range []struct {
+		mode  string
+		hours int
+		want  string
+	}{
+		{"maybe", 1, "mode"},
+		{"", 1, "mode"},
+		{"on", 0, "hours"},
+		{"off", 25, "hours"},
+		{"off", -1, "hours"},
+	} {
+		if _, err := NewAutoStartOverride(c.mode, c.hours, now); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("(%q, %d): err = %v, want it to mention %q", c.mode, c.hours, err, c.want)
+		}
+	}
+	for _, hours := range []int{1, 24} {
+		if _, err := NewAutoStartOverride("off", hours, now); err != nil {
+			t.Errorf("hours %d: %v", hours, err)
+		}
+	}
 }

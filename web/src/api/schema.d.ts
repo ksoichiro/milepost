@@ -4,6 +4,24 @@
  */
 
 export interface paths {
+    "/api/v1/agent-auto-start/override": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Force agent auto start on or off for some hours */
+        put: operations["set-agent-auto-start-override"];
+        post?: never;
+        /** End the manual agent auto start override */
+        delete: operations["clear-agent-auto-start-override"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agent-sessions/attention": {
         parameters: {
             query?: never;
@@ -1220,6 +1238,20 @@ export interface components {
             /** @description Why agent sessions cannot be started; empty when available */
             reason: string;
         };
+        AutoStartOverride: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AutoStartOverride.json
+             */
+            readonly $schema?: string;
+            /** @enum {string} */
+            mode: "on" | "off";
+            /** Format: date-time */
+            since: string;
+            /** Format: date-time */
+            until: string;
+        };
         AutoStartSettings: {
             app_url: string;
             effort: string;
@@ -1237,6 +1269,7 @@ export interface components {
             max_working: number;
             /** Format: date-time */
             next: string | null;
+            override: components["schemas"]["AutoStartOverride"] | null;
             reason: string;
             /** @enum {string} */
             state: "off" | "active" | "stopped" | "waiting" | "unavailable";
@@ -1914,6 +1947,21 @@ export interface components {
             readonly $schema?: string;
             hits: components["schemas"]["SearchHit"][] | null;
         };
+        SetAutoStartOverrideInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/SetAutoStartOverrideInput.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description Whole hours until the override ends
+             */
+            hours: number;
+            /** @enum {string} */
+            mode: "on" | "off";
+        };
         Settings: {
             /**
              * Format: uri
@@ -2234,6 +2282,72 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    "set-agent-auto-start-override": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Fuda-Actor"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetAutoStartOverrideInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutoStartOverride"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "clear-agent-auto-start-override": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Fuda-Actor"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "list-agent-attention": {
         parameters: {
             query?: never;

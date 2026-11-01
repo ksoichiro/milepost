@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/danielgtaylor/huma/v2"
 )
 
 // AutoStartWindow is a weekly time window in which the scheduler may start
@@ -103,6 +105,41 @@ func validClock(s string) bool {
 	return err == nil
 }
 
+// Modes of a manual override of agent auto start.
+const (
+	AutoStartOverrideOn  = "on"
+	AutoStartOverrideOff = "off"
+
+	MinAutoStartOverrideHours = 1
+	MaxAutoStartOverrideHours = 24
+)
+
+// AutoStartOverride forces auto start on or off from Since to Until whatever
+// the windows say. It always ends: there is no override without an end.
+type AutoStartOverride struct {
+	Mode  string    `json:"mode" enum:"on,off"`
+	Since time.Time `json:"since"`
+	Until time.Time `json:"until"`
+}
+
+// SetAutoStartOverrideInput is the body of the request that sets the override.
+type SetAutoStartOverrideInput struct {
+	Mode  string `json:"mode" enum:"on,off"`
+	Hours int    `json:"hours" minimum:"1" maximum:"24" doc:"Whole hours until the override ends"`
+}
+
+// NewAutoStartOverride returns the override that starts at now and lasts the
+// given whole hours. The error message is plain; callers wrap it in ErrInvalid.
+func NewAutoStartOverride(mode string, hours int, now time.Time) (AutoStartOverride, error) {
+	if mode != AutoStartOverrideOn && mode != AutoStartOverrideOff {
+		return AutoStartOverride{}, fmt.Errorf("mode must be %s or %s", AutoStartOverrideOn, AutoStartOverrideOff)
+	}
+	if hours < MinAutoStartOverrideHours || hours > MaxAutoStartOverrideHours {
+		return AutoStartOverride{}, fmt.Errorf("hours must be between %d and %d", MinAutoStartOverrideHours, MaxAutoStartOverrideHours)
+	}
+	return AutoStartOverride{Mode: mode, Since: now, Until: now.Add(time.Duration(hours) * time.Hour)}, nil
+}
+
 // AutoStartCandidate is a task the scheduler may start an agent session on.
 type AutoStartCandidate struct {
 	DisplayID DisplayID
@@ -130,10 +167,26 @@ type AutoStartStatus struct {
 	Working    int        `json:"working"`
 	MaxWorking int        `json:"max_working"`
 	Reason     string     `json:"reason"`
+	// Override is the manual on or off in force, or nil.
+	Override *AutoStartOverride `json:"override"`
 	// The zone the windows are evaluated in, so the form can name it and show
 	// the times in it instead of the browser's zone.
 	TimeZone         string `json:"time_zone"`
 	UTCOffsetMinutes int    `json:"utc_offset_minutes"`
+}
+
+// TransformSchema declares the override nullable. Huma leaves a pointer to a
+// struct as a bare $ref, so the generated TypeScript would not allow the null
+// the API returns.
+func (AutoStartStatus) TransformSchema(r huma.Registry, s *huma.Schema) *huma.Schema {
+	target := s
+	if s.Ref != "" {
+		target = r.SchemaFromRef(s.Ref)
+	}
+	if p := target.Properties["override"]; p != nil && p.Ref != "" {
+		target.Properties["override"] = &huma.Schema{OneOf: []*huma.Schema{p, {Type: "null"}}}
+	}
+	return s
 }
 
 // ZoneOf returns the zone abbreviation and UTC offset in minutes at t.
