@@ -703,6 +703,11 @@ func (m *Manager) Interrupt(ctx context.Context, sessionID string) error {
 	if m.hostGone(sess, time.Now()) && !m.hostAlive(sessionID) {
 		return ErrNotReachable
 	}
+	// The owner took the turn over: a pending auto resume would otherwise
+	// send a message into whatever they do next.
+	if err := m.st.ClearAgentResume(ctx, sessionID); err != nil {
+		return err
+	}
 	return m.queue.Push(sessionID, Command{Kind: "interrupt", Line: stream.Interrupt(newClaudeSessionID())})(ctx)
 }
 

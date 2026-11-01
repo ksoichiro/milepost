@@ -16,6 +16,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/ksoichiro/fuda/internal/autoresume"
 	"github.com/ksoichiro/fuda/internal/autostart"
 	"github.com/ksoichiro/fuda/internal/config"
 	"github.com/ksoichiro/fuda/internal/model"
@@ -110,6 +111,12 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 		return fmt.Errorf("recover refinements: %w", err)
 	}
 
+	// Config wiring follows (cfg.Agent.AutoResume); until then the default is on.
+	// Persisted on every start so task reads show the right resume time at once.
+	if err := st.SetAgentAutoResumeDefault(true); err != nil {
+		return fmt.Errorf("set auto resume default: %w", err)
+	}
+
 	// One client for finishing tasks and, from the watcher, checking PRs.
 	gh := newGitHub(cfg)
 	runner, paseoReason := newPaseoRunner(cfg.Paseo)
@@ -127,10 +134,17 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	go watcher.Run(prwatch.Interval)
 	go agentMgr.RunFileCleaner(sigCtx, time.Hour)
 	hasToken := cfg.Token != ""
-	sched := autostart.New(st, agentMgr, func() string {
+	agentUnavailable := func() string {
 		return server.AgentUnavailableReason(hasToken, cfg.Agent.Stub, agentMgr != nil, agentReason)
-	}, time.Now)
+	}
+	sched := autostart.New(st, agentMgr, agentUnavailable, time.Now)
 	go sched.Run(sigCtx, time.Minute)
+	// A nil *Manager in the interface would not be nil, so pass a nil interface.
+	var resumeSender autoresume.Sender
+	if agentMgr != nil {
+		resumeSender = agentMgr
+	}
+	go autoresume.New(st, resumeSender, agentUnavailable, time.Now).Run(sigCtx, time.Minute)
 	// Recover has already marked runs cut off by the last shutdown, so the loop
 	// never sees them as candidates.
 	go refine.NewAutoStarter(st, manager, manager.AutoStartDelay, manager.AutoStartLimit, time.Now).Run(sigCtx, 30*time.Second)
