@@ -30,6 +30,8 @@ const (
 // Store is what the scheduler reads and writes.
 type Store interface {
 	AutoStartSettings(ctx context.Context) (model.AutoStartSettings, error)
+	AutoStartOverride(ctx context.Context) (*model.AutoStartOverride, error)
+	ClearAutoStartOverride(ctx context.Context) error
 	WorkingAgentSessions(ctx context.Context) (int, error)
 	AutoStartCandidates(ctx context.Context, projectIDs []string, triedSince time.Time) ([]model.AutoStartCandidate, error)
 	AgentRateLimitRejectedSince(ctx context.Context, since time.Time) (bool, error)
@@ -134,6 +136,37 @@ func (s *Scheduler) stop(reason string) {
 	slog.Info("auto start stopped until the window ends", "reason", reason)
 }
 
+// governing returns the period that governs now and whether the scheduler is
+// active in it. A manual override wins over `enabled` and the windows: "on"
+// is one period from its start to its end, "off" is no period. An override
+// that has ended counts as none; clear also deletes it (Tick does, Status does
+// not write).
+func (s *Scheduler) governing(ctx context.Context, cfg model.AutoStartSettings, now time.Time, clear bool) (start, end time.Time, ok bool, over *model.AutoStartOverride, err error) {
+	over, err = s.st.AutoStartOverride(ctx)
+	if err != nil {
+		return start, end, false, nil, err
+	}
+	if over != nil && !now.Before(over.Until) {
+		if clear {
+			if err := s.st.ClearAutoStartOverride(ctx); err != nil {
+				return start, end, false, nil, err
+			}
+			slog.Info("auto start: manual override ended", "mode", over.Mode)
+		}
+		over = nil
+	}
+	switch {
+	case over != nil && over.Mode == model.AutoStartOverrideOn:
+		return over.Since, over.Until, true, over, nil
+	case over != nil:
+		return start, end, false, over, nil
+	case !cfg.Enabled:
+		return start, end, false, nil, nil
+	}
+	start, end, ok = ActivePeriod(cfg.Windows, now)
+	return start, end, ok, nil, nil
+}
+
 // Tick starts a session on the next candidate while a period is active and
 // fewer than MaxWorking sessions are working. It starts at most one: a first
 // turn that ends at once (a usage limit reported as a failed turn) frees its
@@ -150,11 +183,12 @@ func (s *Scheduler) Tick(ctx context.Context) {
 			slog.Error("auto start: read settings", "err", err)
 			return
 		}
-		if !cfg.Enabled || s.unavailable() != "" {
+		start, _, ok, _, err := s.governing(ctx, cfg, s.now(), true)
+		if err != nil {
+			slog.Error("auto start: read override", "err", err)
 			return
 		}
-		start, _, ok := ActivePeriod(cfg.Windows, s.now())
-		if !ok || s.enter(start) != "" {
+		if !ok || s.unavailable() != "" || s.enter(start) != "" {
 			return
 		}
 		rejected, err := s.st.AgentRateLimitRejectedSince(ctx, start)
@@ -324,15 +358,23 @@ func (s *Scheduler) Status(ctx context.Context) (model.AutoStartStatus, error) {
 	}
 	out := model.AutoStartStatus{State: model.AutoStartOff, Working: working, MaxWorking: cfg.MaxWorking}
 	out.TimeZone, out.UTCOffsetMinutes = model.ZoneOf(s.now())
-	if !cfg.Enabled {
+	now := s.now()
+	start, end, ok, over, err := s.governing(ctx, cfg, now, false)
+	if err != nil {
+		return model.AutoStartStatus{}, err
+	}
+	out.Override = over
+	if over != nil && over.Mode == model.AutoStartOverrideOff {
+		out.Until = &over.Until
+		return out, nil
+	}
+	if over == nil && !cfg.Enabled {
 		return out, nil
 	}
 	if reason := s.unavailable(); reason != "" {
 		out.State, out.Reason = model.AutoStartUnavailable, reason
 		return out, nil
 	}
-	now := s.now()
-	start, end, ok := ActivePeriod(cfg.Windows, now)
 	if !ok {
 		out.State = model.AutoStartWaiting
 		if next, ok := NextStart(cfg.Windows, now); ok {

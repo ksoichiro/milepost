@@ -686,6 +686,41 @@
         ],
         "type": "object"
       },
+      "AutoStartOverride": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AutoStartOverride.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "on",
+              "off"
+            ],
+            "type": "string"
+          },
+          "since": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "until": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "since",
+          "until"
+        ],
+        "type": "object"
+      },
       "AutoStartSettings": {
         "additionalProperties": false,
         "properties": {
@@ -757,6 +792,16 @@
               "null"
             ]
           },
+          "override": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AutoStartOverride"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "reason": {
             "type": "string"
           },
@@ -796,6 +841,7 @@
           "working",
           "max_working",
           "reason",
+          "override",
           "time_zone",
           "utc_offset_minutes"
         ],
@@ -2722,6 +2768,39 @@
         ],
         "type": "object"
       },
+      "SetAutoStartOverrideInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/SetAutoStartOverrideInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "hours": {
+            "description": "Whole hours until the override ends",
+            "format": "int64",
+            "maximum": 24,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "mode": {
+            "enum": [
+              "on",
+              "off"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "hours"
+        ],
+        "type": "object"
+      },
       "Settings": {
         "additionalProperties": false,
         "properties": {
@@ -3808,6 +3887,91 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/agent-auto-start/override": {
+      "delete": {
+        "operationId": "clear-agent-auto-start-override",
+        "parameters": [
+          {
+            "description": "Who is making the change; defaults to unknown",
+            "in": "header",
+            "name": "X-Fuda-Actor",
+            "schema": {
+              "description": "Who is making the change; defaults to unknown",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "End the manual agent auto start override",
+        "tags": [
+          "settings"
+        ]
+      },
+      "put": {
+        "operationId": "set-agent-auto-start-override",
+        "parameters": [
+          {
+            "description": "Who is making the change; defaults to unknown",
+            "in": "header",
+            "name": "X-Fuda-Actor",
+            "schema": {
+              "description": "Who is making the change; defaults to unknown",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetAutoStartOverrideInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutoStartOverride"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Force agent auto start on or off for some hours",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
     "/api/v1/agent-sessions/attention": {
       "get": {
         "operationId": "list-agent-attention",

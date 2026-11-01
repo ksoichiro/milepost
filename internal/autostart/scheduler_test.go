@@ -25,6 +25,7 @@ type fakeStore struct {
 	since      []time.Time
 	comments   []string
 	results    map[string]firstResult
+	override   *model.AutoStartOverride
 }
 
 type firstResult struct {
@@ -39,6 +40,19 @@ func (f *fakeStore) setResult(sessionID string, isError bool, detail string) {
 		f.results = map[string]firstResult{}
 	}
 	f.results[sessionID] = firstResult{isError, detail}
+}
+
+func (f *fakeStore) AutoStartOverride(context.Context) (*model.AutoStartOverride, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.override, nil
+}
+
+func (f *fakeStore) ClearAutoStartOverride(context.Context) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.override = nil
+	return nil
 }
 
 func (f *fakeStore) AgentFirstResult(_ context.Context, sessionID string) (bool, bool, string, error) {
@@ -512,5 +526,133 @@ func TestRunTicksAtStartOnWakeAndStops(t *testing.T) {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("Run did not return after ctx ended")
+	}
+}
+
+// setOverride puts an override of the given mode around the fixture's now:
+// from `since` ago until `left` from now.
+func (f *fixture) setOverride(mode string, since, left time.Duration) {
+	f.st.override = &model.AutoStartOverride{Mode: mode, Since: f.now.Add(-since), Until: f.now.Add(left)}
+}
+
+func TestTickManualOnOutsideWindowAndDisabled(t *testing.T) {
+	f := newFixture(t)
+	f.now = f.now.Add(5 * time.Hour) // 07:00, outside the window
+	f.st.settings.Enabled = false
+	f.setOverride(model.AutoStartOverrideOn, time.Hour, 2*time.Hour)
+	f.add(1)
+	f.s.Tick(t.Context())
+	f.wantStarts("FUDA-1")
+	if c := f.starter.calls[0]; c.actor != "fuda-auto-start" || c.in.Trigger != model.AgentTriggerSchedule {
+		t.Errorf("call = %+v, want the scheduler's actor and trigger", c)
+	}
+	// The override span is the period: candidates and the usage limit are
+	// looked at since it began.
+	for _, since := range f.st.since {
+		if !since.Equal(f.st.override.Since) {
+			t.Errorf("queried since %v, want the override start %v", since, f.st.override.Since)
+		}
+	}
+}
+
+func TestTickManualOnStillNeedsAvailableAgents(t *testing.T) {
+	f := newFixture(t)
+	f.reason = "claude not found"
+	f.setOverride(model.AutoStartOverrideOn, time.Hour, time.Hour)
+	f.add(1)
+	f.s.Tick(t.Context())
+	f.wantStarts()
+}
+
+func TestTickManualOffInsideWindow(t *testing.T) {
+	f := newFixture(t)
+	f.setOverride(model.AutoStartOverrideOff, time.Hour, time.Hour)
+	f.add(1)
+	f.s.Tick(t.Context())
+	f.wantStarts()
+}
+
+func TestTickExpiredOverrideIsClearedAndWindowsApply(t *testing.T) {
+	for _, mode := range []string{model.AutoStartOverrideOn, model.AutoStartOverrideOff} {
+		t.Run(mode, func(t *testing.T) {
+			f := newFixture(t)
+			f.setOverride(mode, 3*time.Hour, 0) // ends exactly now
+			f.add(1)
+			f.s.Tick(t.Context())
+			if f.st.override != nil {
+				t.Errorf("override = %+v, want it deleted", f.st.override)
+			}
+			// Inside the window with auto start enabled, as without an override.
+			f.wantStarts("FUDA-1")
+		})
+	}
+}
+
+func TestTickExpiredManualOnOutsideWindowStartsNothing(t *testing.T) {
+	f := newFixture(t)
+	f.now = f.now.Add(5 * time.Hour)
+	f.setOverride(model.AutoStartOverrideOn, 3*time.Hour, 0)
+	f.add(1)
+	f.s.Tick(t.Context())
+	f.wantStarts()
+}
+
+func TestTickManualOnTriedOnce(t *testing.T) {
+	f := newFixture(t)
+	f.now = f.now.Add(5 * time.Hour)
+	f.setOverride(model.AutoStartOverrideOn, time.Hour, 2*time.Hour)
+	f.failing("FUDA-1")
+	f.add(1)
+	f.tick(2)
+	f.wantStarts("FUDA-1")
+}
+
+func TestTickManualOnUsageLimitStops(t *testing.T) {
+	f := newFixture(t)
+	f.now = f.now.Add(5 * time.Hour)
+	f.setOverride(model.AutoStartOverrideOn, time.Hour, 2*time.Hour)
+	f.st.rejected = true
+	f.add(1)
+	f.s.Tick(t.Context())
+	f.wantStarts()
+	got := f.status()
+	if got.State != model.AutoStartStopped || got.Reason != "usage limit reached" || got.Override == nil {
+		t.Errorf("status = %+v", got)
+	}
+}
+
+func TestTickClearedOverrideEndsManualOn(t *testing.T) {
+	f := newFixture(t)
+	f.now = f.now.Add(5 * time.Hour)
+	f.setOverride(model.AutoStartOverrideOn, time.Hour, 2*time.Hour)
+	f.add(1, 2)
+	f.s.Tick(t.Context())
+	f.st.override = nil // the owner cleared it
+	f.s.Tick(t.Context())
+	f.wantStarts("FUDA-1")
+}
+
+func TestStatusWithOverride(t *testing.T) {
+	f := newFixture(t)
+	f.now = f.now.Add(5 * time.Hour) // 07:00, outside the window
+	f.st.settings.Enabled = false
+	f.setOverride(model.AutoStartOverrideOn, time.Hour, 2*time.Hour)
+	got := f.status()
+	if got.State != model.AutoStartActive || got.Override == nil || got.Override.Mode != "on" ||
+		got.Until == nil || !got.Until.Equal(f.st.override.Until) {
+		t.Errorf("manual on status = %+v", got)
+	}
+
+	f.setOverride(model.AutoStartOverrideOff, time.Hour, 2*time.Hour)
+	got = f.status()
+	if got.State != model.AutoStartOff || got.Override == nil || got.Override.Mode != "off" ||
+		got.Until == nil || !got.Until.Equal(f.st.override.Until) {
+		t.Errorf("manual off status = %+v", got)
+	}
+
+	// An override that has ended is not reported, even before a tick deletes it.
+	f.setOverride(model.AutoStartOverrideOn, 3*time.Hour, 0)
+	if got = f.status(); got.Override != nil || got.State != model.AutoStartOff {
+		t.Errorf("expired status = %+v", got)
 	}
 }

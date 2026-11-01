@@ -363,6 +363,20 @@ func (c *Client) UpdateSettings(ctx context.Context, in model.UpdateSettingsInpu
 	return &out, nil
 }
 
+// SetAutoStartOverride forces agent auto start on or off for the given hours.
+func (c *Client) SetAutoStartOverride(ctx context.Context, in model.SetAutoStartOverrideInput) (*model.AutoStartOverride, error) {
+	var out model.AutoStartOverride
+	if err := c.do(ctx, http.MethodPut, "/api/v1/agent-auto-start/override", nil, in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ClearAutoStartOverride ends the manual override early.
+func (c *Client) ClearAutoStartOverride(ctx context.Context) error {
+	return c.do(ctx, http.MethodDelete, "/api/v1/agent-auto-start/override", nil, nil, nil)
+}
+
 // --- comments ---
 
 func (c *Client) ListComments(ctx context.Context, id string) ([]model.Comment, error) {
