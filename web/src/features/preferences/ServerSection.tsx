@@ -163,6 +163,124 @@ function AgentDefaultsField() {
   );
 }
 
+const autoStartDelayHint =
+  "Automatic refine starts on a task this long after its last title or body edit. A duration such as 10m or 1h, at least 1m. Empty uses the default.";
+
+// Its own mutation and form: the delay is only validated, never probed, so it
+// works while refine is unavailable and never shows "Checking…".
+function RefineAutoStartDelayField() {
+  const settings = useSettings();
+  const update = useUpdateSettings();
+  const stored = settings.data?.refine_auto_start_delay ?? "";
+  const [draft, setDraft] = useState(stored);
+  const [synced, setSynced] = useState(stored);
+  if (stored !== synced && !update.isPending) {
+    setSynced(stored);
+    setDraft(stored);
+  }
+  const placeholder = settings.data
+    ? `${settings.data.refine_auto_start_delay_default} (default)`
+    : undefined;
+
+  function submit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    update.mutate({ refine_auto_start_delay: draft.trim() });
+  }
+
+  return (
+    <form className={styles.section} onSubmit={submit}>
+      <div className={styles.field}>
+        <label htmlFor="pref-refine-auto-start-delay">Refine auto start delay</label>
+        <input
+          id="pref-refine-auto-start-delay"
+          className={styles.input}
+          value={draft}
+          placeholder={placeholder}
+          onChange={(changed) => setDraft(changed.target.value)}
+        />
+        <span className={styles.hint}>{autoStartDelayHint}</span>
+        {update.error && (
+          <span className={styles.error} role="alert">
+            {update.error.message}
+          </span>
+        )}
+      </div>
+      <div>
+        <button
+          type="submit"
+          className={styles.saveButton}
+          aria-label="Save refine auto start delay"
+          disabled={update.isPending}
+        >
+          Save
+        </button>
+      </div>
+    </form>
+  );
+}
+
+const autoStartLimitHint =
+  "The most tasks automatic refine starts every 30 seconds, oldest edit first. A low number keeps a long backlog from being rewritten all at once. 1 to 20. Empty uses the default.";
+
+// Its own mutation and form, like the delay: only validated, never probed.
+function RefineAutoStartLimitField() {
+  const settings = useSettings();
+  const update = useUpdateSettings();
+  const stored = settings.data?.refine_auto_start_limit;
+  const storedText = stored == null ? "" : String(stored);
+  const [draft, setDraft] = useState(storedText);
+  const [synced, setSynced] = useState(storedText);
+  if (storedText !== synced && !update.isPending) {
+    setSynced(storedText);
+    setDraft(storedText);
+  }
+  const placeholder = settings.data
+    ? `${settings.data.refine_auto_start_limit_default} (default)`
+    : undefined;
+
+  function submit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    // Empty clears the stored value, which the server reads as 0.
+    update.mutate({ refine_auto_start_limit: draft.trim() === "" ? 0 : Number(draft) });
+  }
+
+  return (
+    // noValidate: the server owns the range and its message is what is shown.
+    <form className={styles.section} onSubmit={submit} noValidate>
+      <div className={styles.field}>
+        <label htmlFor="pref-refine-auto-start-limit">Refine auto start limit</label>
+        <input
+          id="pref-refine-auto-start-limit"
+          className={styles.input}
+          type="number"
+          min={1}
+          max={20}
+          step={1}
+          value={draft}
+          placeholder={placeholder}
+          onChange={(changed) => setDraft(changed.target.value)}
+        />
+        <span className={styles.hint}>{autoStartLimitHint}</span>
+        {update.error && (
+          <span className={styles.error} role="alert">
+            {update.error.message}
+          </span>
+        )}
+      </div>
+      <div>
+        <button
+          type="submit"
+          className={styles.saveButton}
+          aria-label="Save refine auto start limit"
+          disabled={update.isPending}
+        >
+          Save
+        </button>
+      </div>
+    </form>
+  );
+}
+
 // Its own mutation and form so a rejected check model never shows under the
 // refine model, and saving one does not overwrite the other's draft.
 function RefineCheckModelField() {
@@ -276,6 +394,8 @@ export function ServerSection() {
         </div>
       </form>
       <RefineCheckModelField />
+      <RefineAutoStartDelayField />
+      <RefineAutoStartLimitField />
       <AgentDefaultsField />
       <WatchField />
       <AutoStartSection />

@@ -1224,3 +1224,101 @@ func TestUpdateSettingsCheckModelProbes(t *testing.T) {
 		t.Errorf("clear: settings = %+v, probes %d -> %d", got, n, len(f.checkedModels()))
 	}
 }
+
+func TestAutoStartDelayPrecedence(t *testing.T) {
+	s := newStore(t)
+	m := newTestManager(t, s, newFakeRunner(), Config{})
+	if d, err := m.AutoStartDelay(t.Context()); err != nil || d != 5*time.Minute {
+		t.Fatalf("default = %v, %v; want 5m", d, err)
+	}
+	m = newTestManager(t, s, newFakeRunner(), Config{AutoStartDelay: 20 * time.Minute})
+	if d, err := m.AutoStartDelay(t.Context()); err != nil || d != 20*time.Minute {
+		t.Fatalf("config = %v, %v; want 20m", d, err)
+	}
+	if err := s.SetRefineAutoStartDelay(t.Context(), "owner", 7*time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if d, err := m.AutoStartDelay(t.Context()); err != nil || d != 7*time.Minute {
+		t.Fatalf("stored = %v, %v; want 7m", d, err)
+	}
+}
+
+func TestSettingsAutoStartDelay(t *testing.T) {
+	s := newStore(t)
+	m := newTestManager(t, s, newFakeRunner(), Config{})
+	got, err := m.Settings(t.Context())
+	if err != nil || got.RefineAutoStartDelay != nil || got.RefineAutoStartDelayDefault != "5m" {
+		t.Fatalf("settings = %+v, %v; want unset, default 5m", got, err)
+	}
+	got, err = m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{RefineAutoStartDelay: new("15m")})
+	if err != nil || got.RefineAutoStartDelay == nil || *got.RefineAutoStartDelay != "15m" {
+		t.Fatalf("after set = %+v, %v", got, err)
+	}
+	got, err = m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{RefineAutoStartDelay: new("")})
+	if err != nil || got.RefineAutoStartDelay != nil {
+		t.Fatalf("after clear = %+v, %v", got, err)
+	}
+}
+
+func TestUpdateSettingsRejectsShortAutoStartDelay(t *testing.T) {
+	s := newStore(t)
+	m := newTestManager(t, s, newFakeRunner(), Config{})
+	for _, v := range []string{"30s", "soon", "-5m"} {
+		_, err := m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{RefineAutoStartDelay: new(v), PRWatchMinutes: new(10)})
+		if !errors.Is(err, store.ErrInvalid) {
+			t.Fatalf("%s: err = %v, want ErrInvalid", v, err)
+		}
+	}
+	// A refused request changes nothing.
+	if w, _ := s.PRWatchMinutes(t.Context()); w == 10 {
+		t.Fatal("pr_watch_minutes was written by a refused request")
+	}
+}
+
+func TestAutoStartLimitPrecedence(t *testing.T) {
+	s := newStore(t)
+	m := newTestManager(t, s, newFakeRunner(), Config{})
+	if n, err := m.AutoStartLimit(t.Context()); err != nil || n != 1 {
+		t.Fatalf("default = %v, %v; want 1", n, err)
+	}
+	m = newTestManager(t, s, newFakeRunner(), Config{AutoStartLimit: 3})
+	if n, err := m.AutoStartLimit(t.Context()); err != nil || n != 3 {
+		t.Fatalf("config = %v, %v; want 3", n, err)
+	}
+	if err := s.SetRefineAutoStartLimit(t.Context(), "owner", 6); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := m.AutoStartLimit(t.Context()); err != nil || n != 6 {
+		t.Fatalf("stored = %v, %v; want 6", n, err)
+	}
+}
+
+func TestSettingsAutoStartLimit(t *testing.T) {
+	m := newTestManager(t, newStore(t), newFakeRunner(), Config{})
+	got, err := m.Settings(t.Context())
+	if err != nil || got.RefineAutoStartLimit != nil || got.RefineAutoStartLimitDefault != 1 {
+		t.Fatalf("settings = %+v, %v; want unset, default 1", got, err)
+	}
+	got, err = m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{RefineAutoStartLimit: new(4)})
+	if err != nil || got.RefineAutoStartLimit == nil || *got.RefineAutoStartLimit != 4 {
+		t.Fatalf("after set = %+v, %v", got, err)
+	}
+	got, err = m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{RefineAutoStartLimit: new(0)})
+	if err != nil || got.RefineAutoStartLimit != nil {
+		t.Fatalf("after clear = %+v, %v", got, err)
+	}
+}
+
+func TestUpdateSettingsRejectsOutOfRangeAutoStartLimit(t *testing.T) {
+	s := newStore(t)
+	m := newTestManager(t, s, newFakeRunner(), Config{})
+	for _, v := range []int{-1, 21} {
+		_, err := m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{RefineAutoStartLimit: new(v), PRWatchMinutes: new(10)})
+		if !errors.Is(err, store.ErrInvalid) {
+			t.Fatalf("%d: err = %v, want ErrInvalid", v, err)
+		}
+	}
+	if w, _ := s.PRWatchMinutes(t.Context()); w == 10 {
+		t.Fatal("pr_watch_minutes was written by a refused request")
+	}
+}

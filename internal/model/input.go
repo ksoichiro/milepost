@@ -12,6 +12,8 @@ type CreateProjectInput struct {
 	RefineLanguage *string `json:"refine_language,omitempty"`
 	// RefineAutoApply defaults to true when omitted.
 	RefineAutoApply *bool `json:"refine_auto_apply,omitempty" required:"false"`
+	// RefineAutoStart defaults to false when omitted and needs RepoPath.
+	RefineAutoStart *bool `json:"refine_auto_start,omitempty" required:"false"`
 }
 
 // UpdateProjectInput is the request body for updating a project.
@@ -24,6 +26,7 @@ type UpdateProjectInput struct {
 	RepoPath        *string `json:"repo_path,omitempty"`
 	RefineLanguage  *string `json:"refine_language,omitempty"`
 	RefineAutoApply *bool   `json:"refine_auto_apply,omitempty" required:"false"`
+	RefineAutoStart *bool   `json:"refine_auto_start,omitempty" required:"false"`
 }
 
 // CreateTaskInput is the request body for creating a task.

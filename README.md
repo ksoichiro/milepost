@@ -169,6 +169,8 @@ are working on fuda itself.
 - [Refine plan](docs/superpowers/plans/2026-10-25-fuda-refine.md)
 - [Refine auto-apply design](docs/superpowers/specs/2026-11-01-fuda-refine-auto-apply-design.md)
 - [Refine auto-apply plan](docs/superpowers/plans/2026-11-01-fuda-refine-auto-apply.md)
+- [Refine auto start design](docs/superpowers/specs/2026-11-01-fuda-refine-auto-start-design.md)
+- [Refine auto start plan](docs/superpowers/plans/2026-11-01-fuda-refine-auto-start.md)
 - [Preview design](docs/superpowers/specs/2026-10-25-fuda-preview-design.md)
 - [Preview plan](docs/superpowers/plans/2026-10-25-fuda-preview.md)
 - [Paseo launch design](docs/superpowers/specs/2026-10-25-fuda-paseo-launch-design.md)

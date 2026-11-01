@@ -31,6 +31,14 @@ type Config struct {
 	// CheckModel is the config or environment model of the blank-label check,
 	// used when none is stored. Empty falls back to model.DefaultCheckModel.
 	CheckModel string
+	// AutoStartDelay is the config or environment wait before automatic
+	// refine, used when none is stored. Zero falls back to
+	// model.DefaultRefineAutoStartDelay.
+	AutoStartDelay time.Duration
+	// AutoStartLimit is the config or environment number of runs one tick may
+	// start, used when none is stored. Zero falls back to
+	// model.DefaultRefineAutoStartLimit.
+	AutoStartLimit int
 	// AgentDefaults are the config or environment agent defaults, reported
 	// next to the stored ones. Settings lives here, so they do too.
 	AgentDefaults model.AgentDefaults
@@ -319,11 +327,32 @@ func (m *Manager) Settings(ctx context.Context) (*model.Settings, error) {
 	if err != nil {
 		return nil, err
 	}
+	delay, err := m.st.RefineAutoStartDelay(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var storedDelay *string
+	if delay != 0 {
+		v := model.FormatRefineAutoStartDelay(delay)
+		storedDelay = &v
+	}
+	limit, err := m.st.RefineAutoStartLimit(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var storedLimit *int
+	if limit != 0 {
+		storedLimit = &limit
+	}
 	cfg := m.cfg.AgentDefaults
 	return &model.Settings{
 		RefineModel: nonEmpty(stored), RefineModelDefault: nonEmpty(m.cfg.Model), PRWatchMinutes: watch,
 		RefineCheckModel: nonEmpty(storedCheck), RefineCheckModelDefault: cmp.Or(m.cfg.CheckModel, model.DefaultCheckModel),
-		AgentModel: nonEmpty(agent.Model), AgentModelDefault: nonEmpty(cfg.Model),
+		RefineAutoStartDelay:        storedDelay,
+		RefineAutoStartDelayDefault: model.FormatRefineAutoStartDelay(cmp.Or(m.cfg.AutoStartDelay, model.DefaultRefineAutoStartDelay)),
+		RefineAutoStartLimit:        storedLimit,
+		RefineAutoStartLimitDefault: cmp.Or(m.cfg.AutoStartLimit, model.DefaultRefineAutoStartLimit),
+		AgentModel:                  nonEmpty(agent.Model), AgentModelDefault: nonEmpty(cfg.Model),
 		AgentEffort: nonEmpty(agent.Effort), AgentEffortDefault: nonEmpty(cfg.Effort),
 		AgentMode: nonEmpty(agent.Mode), AgentModeDefault: nonEmpty(cfg.Mode),
 	}, nil
@@ -352,6 +381,19 @@ func (m *Manager) UpdateSettings(ctx context.Context, actor string, in model.Upd
 		var err error
 		checkModel, err = model.NormalizeRefineModel(*in.RefineCheckModel)
 		if err != nil {
+			return nil, fmt.Errorf("%w: %v", store.ErrInvalid, err)
+		}
+	}
+	var autoStartDelay time.Duration
+	if in.RefineAutoStartDelay != nil && *in.RefineAutoStartDelay != "" {
+		var err error
+		autoStartDelay, err = model.ParseRefineAutoStartDelay(*in.RefineAutoStartDelay)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %v", store.ErrInvalid, err)
+		}
+	}
+	if l := in.RefineAutoStartLimit; l != nil && *l != 0 {
+		if err := model.ValidateRefineAutoStartLimit(*l); err != nil {
 			return nil, fmt.Errorf("%w: %v", store.ErrInvalid, err)
 		}
 	}
@@ -390,6 +432,16 @@ func (m *Manager) UpdateSettings(ctx context.Context, actor string, in model.Upd
 			return nil, err
 		}
 	}
+	if in.RefineAutoStartDelay != nil {
+		if err := m.st.SetRefineAutoStartDelay(ctx, actor, autoStartDelay); err != nil {
+			return nil, err
+		}
+	}
+	if in.RefineAutoStartLimit != nil {
+		if err := m.st.SetRefineAutoStartLimit(ctx, actor, *in.RefineAutoStartLimit); err != nil {
+			return nil, err
+		}
+	}
 	if in.PRWatchMinutes != nil {
 		if err := m.st.SetPRWatchMinutes(ctx, actor, *in.PRWatchMinutes); err != nil {
 			return nil, err
@@ -399,6 +451,27 @@ func (m *Manager) UpdateSettings(ctx context.Context, actor string, in model.Upd
 		return nil, err
 	}
 	return m.Settings(ctx)
+}
+
+// AutoStartDelay is the wait before automatic refine: the stored value, else
+// the config value, else the built-in default. It is read per tick so a change
+// in Preferences applies without a restart.
+func (m *Manager) AutoStartDelay(ctx context.Context) (time.Duration, error) {
+	stored, err := m.st.RefineAutoStartDelay(ctx)
+	if err != nil {
+		return 0, err
+	}
+	return cmp.Or(stored, m.cfg.AutoStartDelay, model.DefaultRefineAutoStartDelay), nil
+}
+
+// AutoStartLimit is how many runs one automatic tick may start: the stored
+// value, else the config value, else the built-in default.
+func (m *Manager) AutoStartLimit(ctx context.Context) (int, error) {
+	stored, err := m.st.RefineAutoStartLimit(ctx)
+	if err != nil {
+		return 0, err
+	}
+	return cmp.Or(stored, m.cfg.AutoStartLimit, model.DefaultRefineAutoStartLimit), nil
 }
 
 // probe checks that claude can use value, reporting a refusal as ErrInvalid

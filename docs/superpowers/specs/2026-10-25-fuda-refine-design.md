@@ -62,7 +62,9 @@ changed once already, so the invocation is isolated in one place (4.3).
   the body as usual.
 - Splitting one text into several tasks. The proposal may suggest a
   split in its body. It never creates tasks.
-- Automatic runs (on create, on a schedule, from webhooks).
+- Automatic runs (on create, on a schedule, from webhooks). Runs after a
+  quiet period were added later, see
+  `2026-11-01-fuda-refine-auto-start-design.md`.
 - Triggering refine from the CLI or MCP. The HTTP endpoint exists, so
   adding those later is small.
 - Other AI backends (Codex, API keys). The runner is shaped so another

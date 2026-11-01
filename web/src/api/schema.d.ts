@@ -1248,6 +1248,7 @@ export interface components {
             name: string;
             prefix: string;
             refine_auto_apply?: boolean;
+            refine_auto_start?: boolean;
             refine_language?: string;
             repo_path?: string;
         };
@@ -1620,6 +1621,7 @@ export interface components {
             next_task_number: number;
             prefix: string;
             refine_auto_apply?: boolean;
+            refine_auto_start?: boolean;
             refine_language?: string | null;
             repo_path?: string | null;
             /** Format: date-time */
@@ -1638,6 +1640,7 @@ export interface components {
             next_task_number: number;
             prefix: string;
             refine_auto_apply?: boolean;
+            refine_auto_start?: boolean;
             refine_language?: string | null;
             repo_path?: string | null;
             statuses: components["schemas"]["Status"][] | null;
@@ -1660,6 +1663,7 @@ export interface components {
             open_task_count: number;
             prefix: string;
             refine_auto_apply?: boolean;
+            refine_auto_start?: boolean;
             refine_language?: string | null;
             repo_path?: string | null;
             /** Format: date-time */
@@ -1827,6 +1831,12 @@ export interface components {
             agent_model_default: string | null;
             /** Format: int64 */
             pr_watch_minutes: number;
+            refine_auto_start_delay: string | null;
+            refine_auto_start_delay_default: string;
+            /** Format: int64 */
+            refine_auto_start_limit: number | null;
+            /** Format: int64 */
+            refine_auto_start_limit_default: number;
             refine_check_model: string | null;
             refine_check_model_default: string;
             refine_model: string | null;
@@ -2028,6 +2038,7 @@ export interface components {
             name?: string;
             prefix?: string;
             refine_auto_apply?: boolean;
+            refine_auto_start?: boolean;
             refine_language?: string;
             repo_path?: string;
         };
@@ -2047,6 +2058,13 @@ export interface components {
             agent_model?: string;
             /** Format: int64 */
             pr_watch_minutes?: number;
+            /** @description duration such as 10m, at least 1m; empty clears */
+            refine_auto_start_delay?: string;
+            /**
+             * Format: int64
+             * @description runs one tick may start, 1 to 20; 0 clears
+             */
+            refine_auto_start_limit?: number;
             /** @description model alias or ID; empty clears */
             refine_check_model?: string;
             refine_model?: string;
