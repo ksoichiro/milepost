@@ -994,6 +994,54 @@ func TestRefineAutoStartCandidatesHonoursLimitOldestFirst(t *testing.T) {
 	}
 }
 
+func TestStartRefinementCarriesRelatedTasks(t *testing.T) {
+	s := newTestStore(t)
+	id := refineSetup(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "linked work", Parent: ptr("MOD-1")})
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "peer"})
+	if err := s.LinkTasks(t.Context(), "tester", id, mustDisplayID(t, "MOD-3"), "related"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.LinkPullRequest(t.Context(), "tester", mustDisplayID(t, "MOD-3"),
+		model.LinkPullRequestInput{URL: "https://github.com/o/r/pull/7"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DB().Exec(`UPDATE pull_requests SET state = 'OPEN', is_draft = 1`); err != nil {
+		t.Fatal(err)
+	}
+	_, rc, err := s.StartRefinement(t.Context(), "owner", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]model.RefineRelated{}
+	for _, r := range rc.Related {
+		got[r.DisplayID] = r
+	}
+	if len(got) != 2 || got["MOD-2"].Link != "child" || got["MOD-3"].Link != "related" {
+		t.Fatalf("related = %+v", rc.Related)
+	}
+	peer := got["MOD-3"]
+	if peer.Title != "peer" || peer.Status == "" || len(peer.PullRequests) != 1 ||
+		peer.PullRequests[0].URL != "https://github.com/o/r/pull/7" || peer.PullRequests[0].State != "draft" {
+		t.Errorf("peer = %+v", peer)
+	}
+}
+
+func TestStartRefinementRelatedIsCapped(t *testing.T) {
+	s := newTestStore(t)
+	id := refineSetup(t, s, "MOD")
+	for i := range model.RefineMaxRelated + 3 {
+		mustTask(t, s, "MOD", model.CreateTaskInput{Title: "child " + strings.Repeat("x", i), Parent: ptr("MOD-1")})
+	}
+	_, rc, err := s.StartRefinement(t.Context(), "owner", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rc.Related) != model.RefineMaxRelated {
+		t.Errorf("related = %d, want %d", len(rc.Related), model.RefineMaxRelated)
+	}
+}
+
 func recordRefineFinished(s *Store) *[]model.RefineFinished {
 	var got []model.RefineFinished
 	s.SetRefineNotifier(func(f model.RefineFinished) { got = append(got, f) })

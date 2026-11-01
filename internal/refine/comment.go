@@ -29,7 +29,11 @@ func ProposalComment(out Output) string {
 	if o := out.Objection; o != nil {
 		s += "**Objection (" + objectionLabels[o.Kind] + "):** " + o.Reason + "\n\n"
 	}
-	return s + "**Title:** " + out.Title + "\n\n" + out.Body
+	s += "**Title:** " + out.Title + "\n\n" + out.Body
+	if out.Note != "" {
+		s += "\n\n> Note: " + out.Note
+	}
+	return s
 }
 
 // FailureComment is the comment body for a failed run.

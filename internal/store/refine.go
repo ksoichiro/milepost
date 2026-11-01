@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/oklog/ulid/v2"
@@ -132,10 +133,14 @@ func (s *Store) StartRefinement(ctx context.Context, actor string, id model.Disp
 		if err != nil {
 			return err
 		}
+		related, err := refineRelated(tx, t)
+		if err != nil {
+			return err
+		}
 		rc = &model.RefineContext{
 			RefinementID: rid, DisplayID: t.DisplayID, Title: t.Title, Body: derefStr(t.Body),
 			ProjectName: projectName, ProjectDescription: desc,
-			RepoPath: repoPath.String, Language: lang.String, Comments: comments,
+			RepoPath: repoPath.String, Language: lang.String, Comments: comments, Related: related,
 		}
 		return nil
 	})
@@ -613,4 +618,82 @@ func (s *Store) RefineAutoStartCandidates(ctx context.Context, before time.Time,
 		return nil, fmt.Errorf("list refine auto start candidates: %w", err)
 	}
 	return out, nil
+}
+
+// refineRelated returns the tasks linked to t for the refine prompt: related
+// links, the parent, then the children, each with the state of its pull
+// requests. A task linked in more than one way appears once.
+func refineRelated(tx *sql.Tx, t *model.Task) ([]model.RefineRelated, error) {
+	ids := []struct{ id, link string }{}
+	rel, err := tx.Query(
+		`SELECT CASE WHEN task_a_id = ?1 THEN task_b_id ELSE task_a_id END FROM relations
+		 WHERE task_a_id = ?1 OR task_b_id = ?1 ORDER BY created_at, task_a_id, task_b_id`, t.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rel.Close() }()
+	for rel.Next() {
+		var id string
+		if err := rel.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, struct{ id, link string }{id, "related"})
+	}
+	if err := rel.Err(); err != nil {
+		return nil, err
+	}
+	if t.ParentID != nil {
+		ids = append(ids, struct{ id, link string }{*t.ParentID, "parent"})
+	}
+	rows, err := tx.Query(`SELECT id FROM tasks WHERE parent_id = ? ORDER BY rank, id`, t.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, struct{ id, link string }{id, "child"})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := []model.RefineRelated{}
+	seen := map[string]bool{}
+	for _, e := range ids {
+		if seen[e.id] || len(out) == model.RefineMaxRelated {
+			continue
+		}
+		seen[e.id] = true
+		o, err := taskByID(tx, e.id)
+		if err != nil {
+			return nil, err
+		}
+		prs, err := loadPullRequests(tx, e.id)
+		if err != nil {
+			return nil, err
+		}
+		r := model.RefineRelated{
+			DisplayID: o.DisplayID, Title: o.Title, Status: o.StatusName, Link: e.link,
+			PullRequests: []model.RefineRelatedPR{},
+		}
+		for _, p := range prs[:min(len(prs), model.RefineMaxRelatedPRs)] {
+			r.PullRequests = append(r.PullRequests, model.RefineRelatedPR{URL: p.URL, State: refinePRState(p)})
+		}
+		out = append(out, r)
+	}
+	return out, nil
+}
+
+func refinePRState(p model.PullRequest) string {
+	switch {
+	case p.State == nil:
+		return "unknown"
+	case *p.State == model.PRStateOpen && p.IsDraft:
+		return "draft"
+	default:
+		return strings.ToLower(*p.State)
+	}
 }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -71,6 +72,8 @@ type Manager struct {
 	closed bool
 
 	// Store writes that end a run, replaceable so tests can force failures.
+	// snapshot takes the tree a run reads (refine origin design 2.1).
+	snapshot    func(ctx context.Context, repo string) Snapshot
 	markStarted func(ctx context.Context, rid string) error
 	succeed     func(ctx context.Context, rid, title, body string, obj *model.Objection, comment string) error
 }
@@ -83,6 +86,7 @@ func NewManager(st *store.Store, r Runner, cfg Config, unavailableReason string)
 		st: st, runner: r, cfg: cfg, unavailable: unavailableReason,
 		ctx: ctx, cancel: cancel, writeCtx: context.WithoutCancel(ctx),
 		sem:         make(chan struct{}, max(cfg.MaxConcurrent, 1)),
+		snapshot:    (&snapshotter{}).Take,
 		markStarted: st.MarkRefinementProcessStarted,
 		succeed:     st.SucceedRefinement,
 	}
@@ -163,7 +167,12 @@ func (m *Manager) run(rc model.RefineContext) {
 	}
 
 	workDir := rc.RepoPath
-	if workDir == "" {
+	var snap Snapshot
+	if workDir != "" {
+		snap = m.snapshot(m.ctx, rc.RepoPath)
+		defer snap.Close()
+		workDir = snap.Dir
+	} else {
 		d, err := os.MkdirTemp("", "fuda-refine-")
 		if err != nil {
 			m.fail(rc.RefinementID, &Error{Kind: model.RefineErrorOther, Reason: "Refine failed.", Detail: err.Error()})
@@ -203,6 +212,12 @@ func (m *Manager) run(rc model.RefineContext) {
 		// Without a repository there is no evidence to cite (the prompt does
 		// not ask), so an objection here is unfounded.
 		out.Objection = nil
+	}
+	if rc.RepoPath != "" {
+		out.Note = snap.Warning
+		if o := out.Objection; o != nil && snap.Checked() != "" {
+			o.Reason = strings.TrimSpace(o.Reason + " " + snap.Checked())
+		}
 	}
 	out.Body = m.checkBlanks(rc, out)
 	if err := m.succeed(m.writeCtx, rc.RefinementID, out.Title, out.Body, out.Objection, ProposalComment(out)); err != nil {

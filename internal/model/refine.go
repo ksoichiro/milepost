@@ -93,6 +93,33 @@ type RefineContext struct {
 	Model              string `json:"model"`
 	// Comments are oldest first, without the output of earlier runs.
 	Comments []RefineComment `json:"comments"`
+	// Related are the tasks linked to the task (related links, parent and
+	// children), at most RefineMaxRelated.
+	Related []RefineRelated `json:"related"`
+}
+
+// Limits on what the refine prompt carries about related tasks.
+const (
+	RefineMaxRelated      = 20
+	RefineMaxRelatedPRs   = 5
+	RefineMaxRelatedTitle = 200
+)
+
+// RefineRelated is a task linked to the refined one, as the prompt shows it.
+// Link is "related", "parent" or "child". Bodies and comments are left out.
+type RefineRelated struct {
+	DisplayID    string            `json:"display_id"`
+	Title        string            `json:"title"`
+	Status       string            `json:"status"`
+	Link         string            `json:"link"`
+	PullRequests []RefineRelatedPR `json:"pull_requests"`
+}
+
+// RefineRelatedPR is a pull request recorded on a related task. State is
+// "open", "draft", "merged", "closed" or "unknown" (not checked yet).
+type RefineRelatedPR struct {
+	URL   string `json:"url"`
+	State string `json:"state"`
 }
 
 // RefineComment is one task comment given to the refine prompt.
