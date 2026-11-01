@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -512,6 +513,41 @@ func TestAgentRateLimitEndpoint(t *testing.T) {
 	}
 	if _, err := time.Parse(time.RFC3339, five["resets_at"].(string)); err != nil {
 		t.Errorf("resets_at = %v: %v", five["resets_at"], err)
+	}
+}
+
+func TestCancelAgentAutoResume(t *testing.T) {
+	e := newAgentAPI(t, nil)
+	id, _ := model.ParseDisplayID("MOD-1")
+	a, err := e.st.CreateAgentSession(t.Context(), "owner", id, model.NewAgentSession{
+		ClaudeSessionID: "44444444-4444-4444-8444-444444444444", WorktreePath: "/tmp/wt", Branch: "b", Prompt: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reset := float64(time.Now().Add(time.Hour).Unix())
+	if _, err := e.st.AppendAgentEvents(t.Context(), a.ID, []model.AgentEvent{{Seq: 1, Source: "claude", Type: "rate_limit_event",
+		Payload: []byte(`{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":` + strconv.FormatFloat(reset, 'f', 0, 64) + `,"rateLimitType":"five_hour"}}`)}}); err != nil {
+		t.Fatal(err)
+	}
+	_, out := e.do(t, http.MethodGet, "/api/v1/agent-sessions/"+a.ID, agentToken, nil)
+	if out["resume_at"] == nil {
+		t.Fatalf("resume_at not set: %v", out)
+	}
+
+	path := "/api/v1/agent-sessions/" + a.ID + "/auto-resume"
+	if status, _ := e.do(t, http.MethodDelete, path, agentToken, nil); status != http.StatusNoContent {
+		t.Fatalf("cancel = %d, want 204", status)
+	}
+	_, out = e.do(t, http.MethodGet, "/api/v1/agent-sessions/"+a.ID, agentToken, nil)
+	if v, ok := out["resume_at"]; ok && v != nil {
+		t.Errorf("resume_at after cancel = %v", v)
+	}
+
+	if status, _ := e.do(t, http.MethodDelete, "/api/v1/agent-sessions/nope/auto-resume", agentToken, nil); status != http.StatusNotFound {
+		t.Errorf("unknown session = %d, want 404", status)
+	}
+	if status, _ := e.do(t, http.MethodDelete, path, "", nil); status == http.StatusNoContent {
+		t.Errorf("cancel without token = %d", status)
 	}
 }
 

@@ -7,6 +7,7 @@ import { ActivityBar } from "./ActivityBar";
 import { AgentToolbar } from "./AgentToolbar";
 import { Timeline } from "./ConversationTimeline";
 import { MessageBox } from "./MessageBox";
+import { ResumeCard } from "./ResumeCard";
 import { buildTimeline, type TimelineItem } from "./timeline";
 import { needsOlder } from "./needsOlder";
 import { useAgentStream } from "./useAgentStream";
@@ -99,6 +100,7 @@ function Conversation({
         loadingOlder={loadingOlder}
         onNeedOlder={loadOlder}
       />
+      {live.resume_at != null && <ResumeCard session={live} />}
       <ActivityBar session={live} question={question} events={events} />
       <MessageBox
         sessionId={initial.id}

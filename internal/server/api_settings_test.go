@@ -256,3 +256,53 @@ func TestUpdateSettingsAutoStartInvalidChangesNothing(t *testing.T) {
 		t.Errorf("wakes = %d, want 0", fake.wakes.Load())
 	}
 }
+
+// newAutoResumeServer is a server whose manager and store share the config
+// default, as the real server wires them.
+func newAutoResumeServer(t *testing.T, def bool) (*client.Client, *store.Store) {
+	t.Helper()
+	captureLogs(t)
+	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "fuda.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	if err := st.SetAgentAutoResumeDefault(def); err != nil {
+		t.Fatal(err)
+	}
+	m := refine.NewManager(st, newGateRunner(), refine.Config{ClaudePath: "/usr/bin/claude", MaxConcurrent: 2, Language: "Japanese", AgentAutoResume: def}, "")
+	ts := httptest.NewServer(server.New(st, server.Options{Version: "test", Refine: m}))
+	t.Cleanup(ts.Close)
+	t.Cleanup(m.Close)
+	return client.New(ts.URL, "tester", ""), st
+}
+
+func TestSettingsAgentAutoResumeRoundTrip(t *testing.T) {
+	c, st := newAutoResumeServer(t, true)
+	ctx := context.Background()
+	got, err := c.Settings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.AgentAutoResume != nil || !got.AgentAutoResumeDefault {
+		t.Fatalf("get = %v, default %v, want null and true", got.AgentAutoResume, got.AgentAutoResumeDefault)
+	}
+
+	// No probe runs: the claude path here would fail one, and the model is untouched.
+	got, err = c.UpdateSettings(ctx, model.UpdateSettingsInput{AgentAutoResume: new(false)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.AgentAutoResume == nil || *got.AgentAutoResume || !got.AgentAutoResumeDefault {
+		t.Fatalf("patch = %v, default %v", got.AgentAutoResume, got.AgentAutoResumeDefault)
+	}
+	if _, eff, err := st.AgentAutoResume(ctx); err != nil || eff {
+		t.Fatalf("effective = %v, %v, want off", eff, err)
+	}
+
+	// A patch without the field keeps it.
+	got, err = c.UpdateSettings(ctx, model.UpdateSettingsInput{PRWatchMinutes: new(5)})
+	if err != nil || got.AgentAutoResume == nil || *got.AgentAutoResume {
+		t.Fatalf("unrelated patch = %v, %v", got.AgentAutoResume, err)
+	}
+}

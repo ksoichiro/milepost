@@ -20,7 +20,7 @@ import (
 
 const (
 	agentSessionCols = `id, task_id, claude_session_id, worktree_path, branch, base_commit, model, effort,
-		permission_mode, state, state_detail, host_pid, host_seen_at, actor, start_trigger, created_at, updated_at, finished_at, attention`
+		permission_mode, state, state_detail, host_pid, host_seen_at, actor, start_trigger, created_at, updated_at, finished_at, resume_at, attention`
 	// liveStates are the states in which a task may not get another session.
 	liveStates = `('starting', 'running', 'requires_action', 'idle')`
 
@@ -31,10 +31,11 @@ func scanAgentSession(r rowScanner) (*model.AgentSession, error) {
 	var a model.AgentSession
 	var state string
 	var seen, finished sql.NullString
+	var resume string
 	var created, updated string
 	if err := r.Scan(&a.ID, &a.TaskID, &a.ClaudeSessionID, &a.WorktreePath, &a.Branch, &a.BaseCommit,
 		&a.Model, &a.Effort, &a.PermissionMode, &state, &a.StateDetail, &a.HostPID, &seen, &a.Actor,
-		&a.Trigger, &created, &updated, &finished, &a.Attention); err != nil {
+		&a.Trigger, &created, &updated, &finished, &resume, &a.Attention); err != nil {
 		return nil, err
 	}
 	a.State = model.AgentState(state)
@@ -56,7 +57,22 @@ func scanAgentSession(r rowScanner) (*model.AgentSession, error) {
 		}
 		a.FinishedAt = &t
 	}
+	if resume != "" {
+		t, err := parseTime(resume)
+		if err != nil {
+			return nil, err
+		}
+		a.ResumeAt = &t
+	}
 	return &a, nil
+}
+
+func sessionPtrs(as []model.AgentSession) []*model.AgentSession {
+	out := make([]*model.AgentSession, len(as))
+	for i := range as {
+		out[i] = &as[i]
+	}
+	return out
 }
 
 func queryAgentSessions(tx *sql.Tx, where string, args ...any) ([]model.AgentSession, error) {
@@ -77,8 +93,14 @@ func queryAgentSessions(tx *sql.Tx, where string, args ...any) ([]model.AgentSes
 }
 
 // loadAgentSessions returns a task's sessions, newest first, without events.
-func loadAgentSessions(tx *sql.Tx, taskID string) ([]model.AgentSession, error) {
-	return queryAgentSessions(tx, `WHERE task_id = ? ORDER BY created_at DESC, id DESC`, taskID)
+// The resume time is hidden while auto resume is off, here so that every
+// reader of a task's sessions gets the same answer.
+func (s *Store) loadAgentSessions(tx *sql.Tx, taskID string) ([]model.AgentSession, error) {
+	out, err := queryAgentSessions(tx, `WHERE task_id = ? ORDER BY created_at DESC, id DESC`, taskID)
+	if err != nil {
+		return nil, err
+	}
+	return out, s.hideResumeIfOff(tx, sessionPtrs(out)...)
 }
 
 func agentSessionByID(tx *sql.Tx, id string) (*model.AgentSession, error) {
@@ -104,6 +126,11 @@ func (s *Store) CreateAgentSession(ctx context.Context, actor string, id model.D
 		}
 		if live > 0 {
 			return fmt.Errorf("%w: task %s already has a live agent session", ErrConflict, id)
+		}
+		// The owner moved on to a new session, so an older one must not be
+		// resumed next to it.
+		if _, err := tx.Exec(`UPDATE agent_sessions SET resume_at = '', resume_count = 0 WHERE task_id = ?`, t.ID); err != nil {
+			return err
 		}
 		trigger := in.Trigger
 		if trigger == "" {
@@ -144,8 +171,10 @@ func (s *Store) CreateAgentSession(ctx context.Context, actor string, id model.D
 func (s *Store) GetAgentSession(ctx context.Context, sessionID string) (*model.AgentSession, error) {
 	var out *model.AgentSession
 	err := s.readTx(ctx, func(tx *sql.Tx) (err error) {
-		out, err = agentSessionByID(tx, sessionID)
-		return err
+		if out, err = agentSessionByID(tx, sessionID); err != nil {
+			return err
+		}
+		return s.hideResumeIfOff(tx, out)
 	})
 	return out, err
 }
@@ -188,7 +217,7 @@ func (s *Store) AgentHostInfo(ctx context.Context, sessionID string) (*model.Age
 func (s *Store) ListAgentSessions(ctx context.Context, taskID string) ([]model.AgentSession, error) {
 	var out []model.AgentSession
 	err := s.readTx(ctx, func(tx *sql.Tx) (err error) {
-		out, err = loadAgentSessions(tx, taskID)
+		out, err = s.loadAgentSessions(tx, taskID)
 		return err
 	})
 	return out, err
@@ -199,8 +228,10 @@ func (s *Store) ListAgentSessions(ctx context.Context, taskID string) ([]model.A
 func (s *Store) LiveAgentSessions(ctx context.Context) ([]model.AgentSession, error) {
 	var out []model.AgentSession
 	err := s.readTx(ctx, func(tx *sql.Tx) (err error) {
-		out, err = queryAgentSessions(tx, `WHERE state IN `+liveStates+` ORDER BY created_at, id`)
-		return err
+		if out, err = queryAgentSessions(tx, `WHERE state IN `+liveStates+` ORDER BY created_at, id`); err != nil {
+			return err
+		}
+		return s.hideResumeIfOff(tx, sessionPtrs(out)...)
 	})
 	return out, err
 }
@@ -212,8 +243,17 @@ func (s *Store) LiveAgentSessions(ctx context.Context) ([]model.AgentSession, er
 func (s *Store) AgentAttention(ctx context.Context) ([]model.AgentAttention, error) {
 	var out []model.AgentAttention
 	err := s.readTx(ctx, func(tx *sql.Tx) (err error) {
-		out, err = queryAttention(tx, "")
-		return err
+		if out, err = queryAttention(tx, ""); err != nil {
+			return err
+		}
+		_, on, err := s.autoResumeTx(tx)
+		if err != nil || on {
+			return err
+		}
+		for i := range out {
+			out[i].ResumeAt = nil
+		}
+		return nil
 	})
 	if out == nil {
 		out = []model.AgentAttention{}
@@ -225,6 +265,7 @@ func (s *Store) AgentAttention(ctx context.Context) ([]model.AgentAttention, err
 // WHERE clause and must start with AND.
 func queryAttention(tx *sql.Tx, where string, args ...any) ([]model.AgentAttention, error) {
 	rows, err := tx.Query(`SELECT a.id, p.prefix, t.number, t.title, `+agentBadge+`,
+			a.resume_at,
 			a.state = 'requires_action' AND COALESCE((SELECT
 				json_extract(e.payload, '$.request.tool_name') = 'AskUserQuestion'
 				FROM agent_events e WHERE e.session_id = a.id AND e.source = 'claude'
@@ -245,8 +286,16 @@ func queryAttention(tx *sql.Tx, where string, args ...any) ([]model.AgentAttenti
 	for rows.Next() {
 		var a model.AgentAttention
 		var number int64
-		if err := rows.Scan(&a.SessionID, &a.ProjectPrefix, &number, &a.Title, &a.Badge, &a.Question, &a.Reason); err != nil {
+		var resume string
+		if err := rows.Scan(&a.SessionID, &a.ProjectPrefix, &number, &a.Title, &a.Badge, &resume, &a.Question, &a.Reason); err != nil {
 			return nil, err
+		}
+		if resume != "" {
+			t, err := parseTime(resume)
+			if err != nil {
+				return nil, err
+			}
+			a.ResumeAt = &t
 		}
 		a.DisplayID = model.DisplayID{Prefix: a.ProjectPrefix, Number: number}.String()
 		out = append(out, a)
@@ -256,10 +305,17 @@ func queryAttention(tx *sql.Tx, where string, args ...any) ([]model.AgentAttenti
 
 // attentionOf returns the attention item of a task's newest session that is
 // not finished, or nil when the task has none.
-func attentionOf(tx *sql.Tx, taskID string) (*model.AgentAttention, error) {
+func (s *Store) attentionOf(tx *sql.Tx, taskID string) (*model.AgentAttention, error) {
 	items, err := queryAttention(tx, `AND a.task_id = ?`, taskID)
 	if err != nil || len(items) == 0 {
 		return nil, err
+	}
+	// Hidden like the public AgentAttention, so a push with auto resume off
+	// reads as a plain "Your turn".
+	if _, on, err := s.autoResumeTx(tx); err != nil {
+		return nil, err
+	} else if !on {
+		items[0].ResumeAt = nil
 	}
 	return &items[0], nil
 }
@@ -277,7 +333,13 @@ func pushDue(before, after *model.AgentAttention) bool {
 	default:
 		return false
 	}
-	return before == nil || before.SessionID != after.SessionID || before.Badge != after.Badge
+	if before == nil || before.SessionID != after.SessionID || before.Badge != after.Badge {
+		return true
+	}
+	// The limit result arrives before its reset time is known, so the same
+	// your_turn gains (or changes) a resume time and is news again. Other
+	// badges already notified and a resume time adds nothing for them.
+	return after.Badge == "your_turn" && after.ResumeAt != nil && (before.ResumeAt == nil || !before.ResumeAt.Equal(*after.ResumeAt))
 }
 
 // notifyAgent calls the notifier. It is called after withTx returned, so the
@@ -298,6 +360,9 @@ func (s *Store) UpdateAgentSession(ctx context.Context, sessionID string, u mode
 	}
 	if u.State != nil {
 		add("state", string(*u.State))
+		if *u.State == model.AgentFinished {
+			sets = append(sets, "resume_at = ''")
+		}
 	}
 	if u.StateDetail != nil {
 		add("state_detail", *u.StateDetail)
@@ -330,7 +395,7 @@ func (s *Store) UpdateAgentSession(ctx context.Context, sessionID string, u mode
 		if err != nil {
 			return fmt.Errorf("update agent session: %w", err)
 		}
-		before, err := attentionOf(tx, a.TaskID)
+		before, err := s.attentionOf(tx, a.TaskID)
 		if err != nil {
 			return err
 		}
@@ -343,7 +408,7 @@ func (s *Store) UpdateAgentSession(ctx context.Context, sessionID string, u mode
 		} else if n == 0 {
 			return fmt.Errorf("%w: agent session %s", ErrNotFound, sessionID)
 		}
-		after, err := attentionOf(tx, a.TaskID)
+		after, err := s.attentionOf(tx, a.TaskID)
 		if err != nil {
 			return err
 		}
@@ -417,14 +482,14 @@ func (s *Store) changeAttention(ctx context.Context, sessionID string, fn func(*
 		if err != nil {
 			return fmt.Errorf("agent attention: %w", err)
 		}
-		before, err := attentionOf(tx, a.TaskID)
+		before, err := s.attentionOf(tx, a.TaskID)
 		if err != nil {
 			return err
 		}
 		if err := fn(tx, a); err != nil {
 			return err
 		}
-		after, err := attentionOf(tx, a.TaskID)
+		after, err := s.attentionOf(tx, a.TaskID)
 		if err != nil {
 			return err
 		}
@@ -546,17 +611,32 @@ func (s *Store) AppendAgentEvents(ctx context.Context, sessionID string, evs []m
 		if err != nil {
 			return err
 		}
-		before, err := attentionOf(tx, a.TaskID)
+		before, err := s.attentionOf(tx, a.TaskID)
 		if err != nil {
 			return err
 		}
 		state, detail := a.State, a.StateDetail
 		now := nowString()
 		var rateSeq int64
-		if err := tx.QueryRow(`SELECT rate_limit_seq FROM agent_sessions WHERE id = ?`, sessionID).Scan(&rateSeq); err != nil {
+		var resumeRaw string
+		var resumeCount int
+		if err := tx.QueryRow(`SELECT rate_limit_seq, resume_at, resume_count FROM agent_sessions WHERE id = ?`, sessionID).
+			Scan(&rateSeq, &resumeRaw, &resumeCount); err != nil {
+			return err
+		}
+		// A zero resumeAt means none is pending.
+		var resumeAt time.Time
+		if resumeRaw != "" {
+			if resumeAt, err = parseTime(resumeRaw); err != nil {
+				return err
+			}
+		}
+		_, resumeOn, err := s.autoResumeTx(tx)
+		if err != nil {
 			return err
 		}
 		for _, ev := range sorted {
+			var rejected json.RawMessage
 			if ev.Source == "claude" && ev.Type == "rate_limit_event" {
 				var p struct {
 					Info json.RawMessage `json:"rate_limit_info"`
@@ -574,6 +654,9 @@ func (s *Store) AppendAgentEvents(ctx context.Context, sessionID string, evs []m
 							return fmt.Errorf("store rate limit: %w", err)
 						}
 						rateSeq = ev.Seq
+					}
+					if info.Status == "rejected" {
+						rejected = p.Info
 					}
 					// Allowed events are too frequent to keep as history.
 					if info.Status == "allowed" {
@@ -601,16 +684,37 @@ func (s *Store) AppendAgentEvents(ctx context.Context, sessionID string, evs []m
 			if state == model.AgentFinished {
 				continue
 			}
+			// Only events that were inserted count, so a resent event cannot
+			// bring back a resume that a later event cleared.
+			switch {
+			case rejected != nil:
+				if resumeOn {
+					resumeAt = resumeFromRejected(rejected, time.Now().UTC())
+				}
+			case ev.Source == "owner" && (ev.Type == "user" || ev.Type == "control_response"):
+				resumeAt = time.Time{}
+			case ev.Source == "claude" && (ev.Type == "result" || strings.HasPrefix(ev.Type, "result/")):
+				if resultSucceeded(ev.Payload) {
+					resumeAt, resumeCount = time.Time{}, 0
+				} else if t, ok := resumeFromResult(ev.Payload, evTime(ev, time.Now())); ok && resumeOn && resumeAt.IsZero() {
+					resumeAt = t
+				}
+			}
 			if st, d, ok := derivedState(state, ev); ok {
 				state, detail = st, d
 			}
 		}
-		_, err = tx.Exec(`UPDATE agent_sessions SET state = ?, state_detail = ?, host_seen_at = ?, updated_at = ? WHERE id = ?`,
-			string(state), detail, now, now, sessionID)
+		resumeText := ""
+		if !resumeAt.IsZero() {
+			resumeText = formatTime(resumeAt)
+		}
+		_, err = tx.Exec(`UPDATE agent_sessions SET state = ?, state_detail = ?, host_seen_at = ?, updated_at = ?,
+				resume_at = ?, resume_count = ? WHERE id = ?`,
+			string(state), detail, now, now, resumeText, resumeCount, sessionID)
 		if err != nil {
 			return err
 		}
-		after, err := attentionOf(tx, a.TaskID)
+		after, err := s.attentionOf(tx, a.TaskID)
 		if err != nil {
 			return err
 		}
@@ -799,7 +903,7 @@ func (s *Store) RecordAgentFinish(ctx context.Context, actor string, id model.Di
 		now := nowString()
 		finished := string(model.AgentFinished)
 		for _, a := range sessions {
-			if _, err := tx.Exec(`UPDATE agent_sessions SET state = ?, finished_at = ?, updated_at = ? WHERE id = ?`,
+			if _, err := tx.Exec(`UPDATE agent_sessions SET state = ?, finished_at = ?, updated_at = ?, resume_at = '' WHERE id = ?`,
 				finished, now, now, a.ID); err != nil {
 				return fmt.Errorf("finish agent session: %w", err)
 			}
@@ -827,6 +931,11 @@ func (s *Store) WorkingAgentSessions(ctx context.Context) (int, error) {
 	})
 	return n, err
 }
+
+// priorityViewOrder is the order of the Priority view, shared by auto start
+// and auto resume so both pick work in the same sequence. It needs tasks as t
+// and projects as p.
+const priorityViewOrder = `CASE WHEN t.priority = '' THEN 1 ELSE 0 END, t.priority, t.rank, p.prefix, t.number`
 
 // AutoStartCandidates returns the todo tasks of the given projects that the
 // scheduler may start, in the order of the Priority view. Archived projects,
@@ -856,7 +965,7 @@ func (s *Store) AutoStartCandidates(ctx context.Context, projectIDs []string, tr
 			  AND NOT EXISTS (SELECT 1 FROM agent_sessions a WHERE a.task_id = t.id AND a.state IN `+liveStates+`)
 			  AND NOT EXISTS (SELECT 1 FROM agent_sessions a WHERE a.task_id = t.id
 			    AND a.start_trigger = ? AND a.created_at >= ?)
-			ORDER BY CASE WHEN t.priority = '' THEN 1 ELSE 0 END, t.priority, t.rank, p.prefix, t.number`, args...)
+			ORDER BY `+priorityViewOrder, args...)
 		if err != nil {
 			return fmt.Errorf("auto start candidates: %w", err)
 		}

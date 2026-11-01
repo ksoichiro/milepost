@@ -286,6 +286,22 @@ func (s *server) registerAgent(api huma.API) {
 			return &noContent{}, nil
 		})
 
+	huma.Register(api, huma.Operation{OperationID: "cancel-agent-auto-resume", Method: http.MethodDelete,
+		Path: agentSessionsBasePath + "/auto-resume", Summary: "Cancel the automatic resume of a session", Tags: tags,
+		Description:   "Clears the resume time so the session stays stopped until the owner sends a message.",
+		DefaultStatus: http.StatusNoContent},
+		func(ctx context.Context, in *agentSessionInput) (*noContent, error) {
+			m, err := s.agentGate()
+			if err != nil {
+				return nil, err
+			}
+			if err := s.st.ClearAgentResume(ctx, in.SID); err != nil {
+				return nil, mapAgentErr(err)
+			}
+			m.Notify(in.SID)
+			return &noContent{}, nil
+		})
+
 	huma.Register(api, huma.Operation{OperationID: "list-finish-candidates", Method: http.MethodGet,
 		Path: "/api/v1/tasks/{id}/finish-candidates", Summary: "List the open pull requests of a task's agent sessions", Tags: tags,
 		Description: "Each has its check state from GitHub; one that cannot be merged says why."},

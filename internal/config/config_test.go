@@ -14,7 +14,7 @@ func isolate(t *testing.T) string {
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "cfg"))
 	t.Setenv("XDG_DATA_HOME", "")
-	for _, k := range []string{"FUDA_LISTEN", "FUDA_DATA_DIR", "FUDA_URL", "FUDA_ACTOR", "FUDA_TOKEN", "FUDA_MCP_REMOTE", "FUDA_BASE_PATH", "FUDA_INSTANCE_LABEL", "FUDA_REFINE_CLAUDE_PATH", "FUDA_REFINE_TIMEOUT", "FUDA_REFINE_MAX_CONCURRENT", "FUDA_REFINE_LANGUAGE", "FUDA_REFINE_MODEL", "FUDA_PASEO_PATH", "FUDA_AGENT_IDLE_TIMEOUT", "FUDA_AGENT_LOG_RETENTION", "FUDA_AGENT_WORKTREE_DIR", "FUDA_AGENT_STUB", "FUDA_AGENT_MODEL", "FUDA_AGENT_EFFORT", "FUDA_AGENT_MODE", "FUDA_GH_PATH"} {
+	for _, k := range []string{"FUDA_LISTEN", "FUDA_DATA_DIR", "FUDA_URL", "FUDA_ACTOR", "FUDA_TOKEN", "FUDA_MCP_REMOTE", "FUDA_BASE_PATH", "FUDA_INSTANCE_LABEL", "FUDA_REFINE_CLAUDE_PATH", "FUDA_REFINE_TIMEOUT", "FUDA_REFINE_MAX_CONCURRENT", "FUDA_REFINE_LANGUAGE", "FUDA_REFINE_MODEL", "FUDA_PASEO_PATH", "FUDA_AGENT_IDLE_TIMEOUT", "FUDA_AGENT_LOG_RETENTION", "FUDA_AGENT_WORKTREE_DIR", "FUDA_AGENT_STUB", "FUDA_AGENT_AUTO_RESUME", "FUDA_AGENT_MODEL", "FUDA_AGENT_EFFORT", "FUDA_AGENT_MODE", "FUDA_GH_PATH"} {
 		t.Setenv(k, "")
 	}
 	return home
@@ -515,5 +515,30 @@ func TestPushSubjectEnvOverride(t *testing.T) {
 	}
 	if c.Push.Subject != "mailto:me@example.com" {
 		t.Errorf("Push.Subject = %q", c.Push.Subject)
+	}
+}
+
+func TestAgentAutoResumeConfig(t *testing.T) {
+	home := isolate(t)
+	c, err := Load()
+	if err != nil || !c.Agent.AutoResume {
+		t.Fatalf("default = %v, %v, want true", c.Agent.AutoResume, err)
+	}
+
+	writeConfig(t, home, "[agent]\nauto_resume = false\n")
+	if c, err = Load(); err != nil || c.Agent.AutoResume {
+		t.Fatalf("file false = %v, %v", c.Agent.AutoResume, err)
+	}
+
+	// The environment wins over the file.
+	writeConfig(t, home, "[agent]\nauto_resume = true\n")
+	t.Setenv("FUDA_AGENT_AUTO_RESUME", "0")
+	if c, err = Load(); err != nil || c.Agent.AutoResume {
+		t.Fatalf("env 0 over true file = %v, %v", c.Agent.AutoResume, err)
+	}
+
+	t.Setenv("FUDA_AGENT_AUTO_RESUME", "maybe")
+	if _, err = Load(); err == nil || !strings.Contains(err.Error(), "FUDA_AGENT_AUTO_RESUME") {
+		t.Fatalf("env maybe error = %v", err)
 	}
 }

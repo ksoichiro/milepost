@@ -3,6 +3,7 @@ import type { KeyboardEvent, ReactNode } from "react";
 import type { StatusCategory, Task } from "../../api/types";
 import type { Side } from "../../components/dnd/side";
 import { AgentBadge } from "../agent/AgentBadge";
+import { formatResumeTime } from "../../lib/resumeTime";
 import { checkMark, prWords } from "../pull-requests/prStatus";
 import { PRStatusIcon } from "../pull-requests/PRStatusIcon";
 import prStyles from "../pull-requests/PRStatus.module.css";
@@ -67,6 +68,15 @@ type Props = {
   dragging?: boolean;
   dropSide?: Side | null;
 };
+
+function ResumeTime({ at }: { at: string }) {
+  const date = new Date(at);
+  return (
+    <span className={styles.resumeTime} title={date.toLocaleString()}>
+      ⏱ {formatResumeTime(date, new Date())}
+    </span>
+  );
+}
 
 export function TaskRow({
   task,
@@ -222,6 +232,7 @@ export function TaskRow({
       {task.agent_state != null && (
         <span className={styles.agentBadge}>
           <AgentBadge state={task.agent_state} />
+          {task.agent_resume_at != null && <ResumeTime at={task.agent_resume_at} />}
         </span>
       )}
       {(task.pr_badges ?? []).map((pr) => {

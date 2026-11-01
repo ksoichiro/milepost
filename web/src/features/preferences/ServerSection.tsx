@@ -163,6 +163,36 @@ function AgentDefaultsField() {
   );
 }
 
+// Saved on change, like a switch: there is nothing to type, so a Save button
+// would only add a step. The effective value is the stored one, else the default.
+function AutoResumeField() {
+  const settings = useSettings();
+  const update = useUpdateSettings();
+  const data = settings.data;
+  const effective = data ? (data.agent_auto_resume ?? data.agent_auto_resume_default) : false;
+  return (
+    <div className={styles.section}>
+      <div className={styles.field}>
+        <label htmlFor="pref-agent-auto-resume">
+          <input
+            id="pref-agent-auto-resume"
+            type="checkbox"
+            checked={effective}
+            disabled={data === undefined || update.isPending}
+            onChange={(changed) => update.mutate({ agent_auto_resume: changed.target.checked })}
+          />{" "}
+          Resume agents after the usage limit resets
+        </label>
+        {update.error && (
+          <span className={styles.error} role="alert">
+            {update.error.message}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
 const autoStartDelayHint =
   "Automatic refine starts on a task this long after its last title or body edit. A duration such as 10m or 1h, at least 1m. Empty uses the default.";
 
@@ -397,6 +427,7 @@ export function ServerSection() {
       <RefineAutoStartDelayField />
       <RefineAutoStartLimitField />
       <AgentDefaultsField />
+      <AutoResumeField />
       <WatchField />
       <AutoStartSection />
     </>

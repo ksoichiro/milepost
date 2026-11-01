@@ -92,6 +92,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent-sessions/{sid}/auto-resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Cancel the automatic resume of a session
+         * @description Clears the resume time so the session stays stopped until the owner sends a message.
+         */
+        delete: operations["cancel-agent-auto-resume"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agent-sessions/{sid}/changes": {
         parameters: {
             query?: never;
@@ -997,6 +1017,8 @@ export interface components {
             question: boolean;
             /** @description Why fuda waits for the owner; empty otherwise */
             reason: string;
+            /** Format: date-time */
+            resume_at: string | null;
             session_id: string;
             title: string;
         };
@@ -1152,6 +1174,11 @@ export interface components {
             model: string;
             permission_mode: string;
             preview_url: string | null;
+            /**
+             * Format: date-time
+             * @description When the server resumes the session after the usage limit, null when none is pending or auto resume is off
+             */
+            resume_at: string | null;
             state: string;
             state_detail: string;
             task_id: string;
@@ -1890,6 +1917,8 @@ export interface components {
              * @example https://example.com/schemas/Settings.json
              */
             readonly $schema?: string;
+            agent_auto_resume: boolean | null;
+            agent_auto_resume_default: boolean;
             agent_auto_start: components["schemas"]["AutoStartSettings"];
             agent_auto_start_status: components["schemas"]["AutoStartStatus"];
             agent_effort: string | null;
@@ -1950,6 +1979,8 @@ export interface components {
              * @example https://example.com/schemas/Task.json
              */
             readonly $schema?: string;
+            /** Format: date-time */
+            agent_resume_at?: string | null;
             agent_state?: string | null;
             body: string | null;
             /** Format: date-time */
@@ -1987,6 +2018,8 @@ export interface components {
              */
             readonly $schema?: string;
             activity: components["schemas"]["Activity"][] | null;
+            /** Format: date-time */
+            agent_resume_at?: string | null;
             agent_sessions: components["schemas"]["AgentSession"][] | null;
             agent_state?: string | null;
             body: string | null;
@@ -2025,6 +2058,8 @@ export interface components {
         };
         TaskSnapshot: {
             activity: components["schemas"]["Activity"][] | null;
+            /** Format: date-time */
+            agent_resume_at?: string | null;
             agent_state?: string | null;
             body: string | null;
             comments: components["schemas"]["Comment"][] | null;
@@ -2118,6 +2153,8 @@ export interface components {
              * @example https://example.com/schemas/UpdateSettingsInput.json
              */
             readonly $schema?: string;
+            /** @description resume sessions stopped by the usage limit after it resets */
+            agent_auto_resume?: boolean;
             agent_auto_start?: components["schemas"]["AutoStartSettings"];
             /** @description low, medium, high, xhigh or max; empty clears */
             agent_effort?: string;
@@ -2363,6 +2400,36 @@ export interface operations {
             };
             /** @description Service Unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "cancel-agent-auto-resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Agent session ID */
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };

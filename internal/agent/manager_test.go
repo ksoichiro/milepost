@@ -592,6 +592,49 @@ func TestInterruptEndsTurn(t *testing.T) {
 	}
 }
 
+func TestInterruptClearsResume(t *testing.T) {
+	e := newStartEnvWithHosts(t, 10*time.Second)
+	a, err := startTask(t, e, agent.StartInput{Prompt: "STUB-SLOW"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "running", func() bool { return e.state(t, a.ID) == model.AgentRunning })
+	evs, _ := e.st.AgentEvents(t.Context(), a.ID, 0, 0)
+	rejected := fmt.Sprintf(`{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":%d,"rateLimitType":"five_hour"}}`,
+		time.Now().Add(time.Hour).Unix())
+	if _, err := e.st.AppendAgentEvents(t.Context(), a.ID, []model.AgentEvent{
+		{Seq: evs[len(evs)-1].Seq + 1, Source: "claude", Type: "rate_limit_event", Payload: json.RawMessage(rejected)},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := e.st.GetAgentSession(t.Context(), a.ID); got.ResumeAt == nil {
+		t.Fatal("resume_at is nil after the rejection, want it set")
+	}
+	if err := e.m.Interrupt(t.Context(), a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := e.st.GetAgentSession(t.Context(), a.ID); got.ResumeAt != nil {
+		t.Fatalf("resume_at = %v after Interrupt, want nil", got.ResumeAt)
+	}
+}
+
+func TestStubLimitSetsResumeAt(t *testing.T) {
+	e := newStartEnvWithHosts(t, 10*time.Second)
+	a, err := startTask(t, e, agent.StartInput{Prompt: "STUB-LIMIT"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "idle after the limit", func() bool { return e.state(t, a.ID) == model.AgentIdle })
+	waitFor(t, "resume_at", func() bool {
+		got, _ := e.st.GetAgentSession(t.Context(), a.ID)
+		return got.ResumeAt != nil
+	})
+	got, _ := e.st.GetAgentSession(t.Context(), a.ID)
+	if d := time.Until(*got.ResumeAt); d < 62*time.Minute || d > 64*time.Minute {
+		t.Fatalf("resume_at is in %v, want about 63m", d)
+	}
+}
+
 func TestSweepMarksVanishedHosts(t *testing.T) {
 	// The manager started long ago, so the restart grace is over.
 	e := newStartEnv(t, time.Second, func(c *agent.ManagerConfig) { c.StartedAt = time.Now().Add(-time.Hour) }, nil)

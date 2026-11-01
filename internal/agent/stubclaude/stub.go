@@ -237,6 +237,24 @@ func (s *stub) turn(ctx context.Context, text string) (code int, done bool) {
 	case strings.Contains(text, "STUB-FAIL"):
 		_, _ = fmt.Fprintln(os.Stderr, "stub failure")
 		return 1, true
+	case strings.Contains(text, "STUB-LIMIT"):
+		// A usage limit hit, shaped like stream/testdata/rate_limit_rejected.jsonl
+		// and refine's usage-limit.json. The text's hour matches resetsAt in
+		// UTC so the store's two sources of resume_at agree.
+		reset := time.Now().Add(time.Hour)
+		s.emit(map[string]any{
+			"type": "rate_limit_event",
+			"rate_limit_info": map[string]any{
+				"status": "rejected", "resetsAt": reset.Unix(), "rateLimitType": "five_hour",
+				"overageStatus": "rejected", "overageDisabledReason": "org_level_disabled", "isUsingOverage": false,
+			},
+			"uuid": s.uuid(), "session_id": s.sessionID,
+		})
+		limit := "Claude usage limit reached|resets at " + reset.UTC().Format("3pm") + " (UTC)"
+		s.text(limit)
+		s.result("success", true, limit)
+		s.state("idle")
+		return 0, false
 	case strings.Contains(text, "STUB-LONG"):
 		// More events than one page of the web UI's conversation, ending in
 		// the STUB-APPROVE permission request.

@@ -22,7 +22,8 @@ import (
 // not yet reviewed, the rule the detail's proposal card and Open questions
 // review box use.
 // After it comes agent_state: the badge of the newest session that is not
-// finished (design 4.6), or NULL.
+// finished (design 4.6), or NULL. The last column is resume_at of that same
+// session ("" when none is pending).
 const (
 	// agentBadge maps the state of session a to its list badge (design 4.6).
 	// A failed session stays failed. Otherwise an attention mark (fuda gave up
@@ -42,6 +43,9 @@ const (
 			ORDER BY r.started_at DESC, r.id DESC LIMIT 1), 0),
 		(SELECT ` + agentBadge + `
 			FROM agent_sessions a WHERE a.task_id = t.id AND a.state <> 'finished'
+			ORDER BY a.created_at DESC, a.id DESC LIMIT 1),
+		(SELECT CASE WHEN ` + autoResumeOnSQL + ` THEN a.resume_at ELSE '' END
+			FROM agent_sessions a WHERE a.task_id = t.id AND a.state <> 'finished'
 			ORDER BY a.created_at DESC, a.id DESC LIMIT 1)`
 	taskFrom = ` FROM tasks t
 		JOIN projects p ON p.id = t.project_id
@@ -59,16 +63,23 @@ func scanTask(r rowScanner) (*model.Task, error) {
 	var body, cat, prio string
 	var parentID, parentPrefix, milestoneID, milestoneName, completed sql.NullString
 	var parentNumber sql.NullInt64
-	var agentState sql.NullString
+	var agentState, agentResume sql.NullString
 	var created, updated string
 	if err := r.Scan(&t.ID, &t.ProjectID, &t.Prefix, &t.Number, &t.Title, &body,
 		&t.TypeID, &t.TypeName, &t.StatusID, &t.StatusName, &cat, &prio, &t.Rank,
 		&parentID, &parentPrefix, &parentNumber, &milestoneID, &milestoneName,
-		&completed, &created, &updated, &t.RefinePending, &agentState); err != nil {
+		&completed, &created, &updated, &t.RefinePending, &agentState, &agentResume); err != nil {
 		return nil, err
 	}
 	if agentState.Valid {
 		t.AgentState = &agentState.String
+	}
+	if agentResume.Valid && agentResume.String != "" {
+		r, err := parseTime(agentResume.String)
+		if err != nil {
+			return nil, err
+		}
+		t.AgentResumeAt = &r
 	}
 	t.DisplayID = model.DisplayID{Prefix: t.Prefix, Number: t.Number}.String()
 	if body != "" {
@@ -409,7 +420,7 @@ func (s *Store) GetTask(ctx context.Context, id model.DisplayID) (*model.TaskDet
 		if d.PullRequests, err = loadPullRequests(tx, t.ID); err != nil {
 			return err
 		}
-		if d.AgentSessions, err = loadAgentSessions(tx, t.ID); err != nil {
+		if d.AgentSessions, err = s.loadAgentSessions(tx, t.ID); err != nil {
 			return err
 		}
 		out = d

@@ -103,6 +103,13 @@
             "description": "Why fuda waits for the owner; empty otherwise",
             "type": "string"
           },
+          "resume_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "session_id": {
             "type": "string"
           },
@@ -117,7 +124,8 @@
           "title",
           "badge",
           "question",
-          "reason"
+          "reason",
+          "resume_at"
         ],
         "type": "object"
       },
@@ -555,6 +563,14 @@
               "null"
             ]
           },
+          "resume_at": {
+            "description": "When the server resumes the session after the usage limit, null when none is pending or auto resume is off",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "state": {
             "type": "string"
           },
@@ -599,6 +615,7 @@
           "created_at",
           "updated_at",
           "finished_at",
+          "resume_at",
           "attention",
           "preview_url"
         ],
@@ -2717,6 +2734,15 @@
             "readOnly": true,
             "type": "string"
           },
+          "agent_auto_resume": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "agent_auto_resume_default": {
+            "type": "boolean"
+          },
           "agent_auto_start": {
             "$ref": "#/components/schemas/AutoStartSettings"
           },
@@ -2821,6 +2847,8 @@
           "agent_effort_default",
           "agent_mode",
           "agent_mode_default",
+          "agent_auto_resume",
+          "agent_auto_resume_default",
           "agent_auto_start",
           "agent_auto_start_status"
         ],
@@ -2935,6 +2963,13 @@
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "agent_resume_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "agent_state": {
             "type": [
@@ -3087,6 +3122,13 @@
             },
             "type": [
               "array",
+              "null"
+            ]
+          },
+          "agent_resume_at": {
+            "format": "date-time",
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -3297,6 +3339,13 @@
             },
             "type": [
               "array",
+              "null"
+            ]
+          },
+          "agent_resume_at": {
+            "format": "date-time",
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -3602,6 +3651,10 @@
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "agent_auto_resume": {
+            "description": "resume sessions stopped by the usage limit after it resets",
+            "type": "boolean"
           },
           "agent_auto_start": {
             "$ref": "#/components/schemas/AutoStartSettings"
@@ -3963,6 +4016,43 @@
           }
         },
         "summary": "Answer a permission or question request",
+        "tags": [
+          "agent-sessions"
+        ]
+      }
+    },
+    "/api/v1/agent-sessions/{sid}/auto-resume": {
+      "delete": {
+        "description": "Clears the resume time so the session stays stopped until the owner sends a message.",
+        "operationId": "cancel-agent-auto-resume",
+        "parameters": [
+          {
+            "description": "Agent session ID",
+            "in": "path",
+            "name": "sid",
+            "required": true,
+            "schema": {
+              "description": "Agent session ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Cancel the automatic resume of a session",
         "tags": [
           "agent-sessions"
         ]

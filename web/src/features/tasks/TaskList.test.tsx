@@ -196,3 +196,22 @@ test("phoneMilestoneChipIsOnLineTwoWithOrWithoutAMilestone", () => {
     expect(chip.className).not.toMatch(/priority/);
   }
 });
+
+test("resumeTimeShowsNextToTheBadge", () => {
+  const today = new Date();
+  today.setHours(15, 3, 0, 0);
+  const later = new Date(today);
+  later.setDate(later.getDate() + 2);
+  tasks[0] = { ...tasks[0]!, agent_resume_at: today.toISOString() };
+  tasks[1] = { ...hammer, agent_state: "your_turn", agent_resume_at: later.toISOString() };
+  renderList();
+
+  const first = row("MOD-1");
+  expect(within(first).getByText("Your turn")).toBeInTheDocument();
+  const time = within(first).getByText("⏱ 15:03");
+  expect(time).toHaveAttribute("title", today.toLocaleString());
+
+  const other = within(row("MOD-2")).getByText(/^⏱ \d+\/\d+ 15:03$/);
+  expect(other).toHaveAttribute("title", later.toLocaleString());
+  expect(within(row("MOD-3")).queryByText(/⏱/)).not.toBeInTheDocument();
+});

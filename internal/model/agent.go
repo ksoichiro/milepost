@@ -53,6 +53,7 @@ type AgentSession struct {
 	CreatedAt       time.Time  `json:"created_at"`
 	UpdatedAt       time.Time  `json:"updated_at"`
 	FinishedAt      *time.Time `json:"finished_at"`
+	ResumeAt        *time.Time `json:"resume_at" doc:"When the server resumes the session after the usage limit, null when none is pending or auto resume is off"`
 	Attention       string     `json:"attention" doc:"Why fuda stopped reacting and waits for the owner: CI failing or Conflict; empty otherwise"`
 	// PreviewURL is filled by the server from the worktree's preview and is
 	// never stored.
@@ -69,6 +70,19 @@ type AgentAttention struct {
 	Badge         string `json:"badge" doc:"The task list's agent_state: working, needs_you, your_turn or failed"`
 	Question      bool   `json:"question" doc:"Whether a needs_you session waits on an AskUserQuestion rather than a permission"`
 	Reason        string `json:"reason" doc:"Why fuda waits for the owner; empty otherwise"`
+	// ResumeAt is when the server resumes the session after the usage limit,
+	// null when none is pending or auto resume is off.
+	ResumeAt *time.Time `json:"resume_at"`
+	// Resumed marks the event sent when the server resumed the session. It is
+	// not part of the API.
+	Resumed bool `json:"-"`
+}
+
+// AgentResumeCandidate is a session whose resume time has come.
+type AgentResumeCandidate struct {
+	SessionID string
+	Task      DisplayID
+	ResumeAt  time.Time
 }
 
 // AgentEvent is one stored line of a session's conversation. Source is

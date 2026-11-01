@@ -1,0 +1,271 @@
+package autoresume
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/fuda/internal/store"
+)
+
+// fakeStore keeps the due resumes in memory. TakeAgentResume removes the
+// candidate, as the real one clears resume_at, and outcomes overrides it.
+type fakeStore struct {
+	mu       sync.Mutex
+	settings model.AutoStartSettings
+	working  int
+	due      []model.AgentResumeCandidate
+	outcomes map[string]store.ResumeOutcome
+	comments []string
+	takes    []string
+	restored []string
+	announce []string
+}
+
+func (f *fakeStore) RestoreAgentResume(_ context.Context, id string, at time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.restored = append(f.restored, fmt.Sprintf("%s@%d", id, at.Unix()))
+	return nil
+}
+
+func (f *fakeStore) AnnounceAgentResumed(_ context.Context, id string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.announce = append(f.announce, id)
+	return nil
+}
+
+func (f *fakeStore) AutoStartSettings(context.Context) (model.AutoStartSettings, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.settings, nil
+}
+
+func (f *fakeStore) WorkingAgentSessions(context.Context) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.working, nil
+}
+
+func (f *fakeStore) DueAgentResumes(context.Context, time.Time) ([]model.AgentResumeCandidate, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]model.AgentResumeCandidate(nil), f.due...), nil
+}
+
+func (f *fakeStore) TakeAgentResume(_ context.Context, id string, _ time.Time, maxCount int) (store.ResumeOutcome, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.takes = append(f.takes, fmt.Sprintf("%s/%d", id, maxCount))
+	for i, c := range f.due {
+		if c.SessionID == id {
+			f.due = append(f.due[:i], f.due[i+1:]...)
+			break
+		}
+	}
+	if o, ok := f.outcomes[id]; ok {
+		return o, nil
+	}
+	return store.ResumeSend, nil
+}
+
+func (f *fakeStore) AddComment(_ context.Context, actor string, id model.DisplayID, in model.CreateCommentInput) (*model.Comment, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.comments = append(f.comments, fmt.Sprintf("%s %s: %s", actor, id, in.Body))
+	return &model.Comment{}, nil
+}
+
+type fakeSender struct {
+	st    *fakeStore
+	fail  map[string]error
+	mu    sync.Mutex
+	calls []string
+	// onSend runs before Send returns, to cancel the context mid-send.
+	onSend func()
+}
+
+func (f *fakeSender) Send(_ context.Context, id, text string) error {
+	f.mu.Lock()
+	f.calls = append(f.calls, id+"|"+text)
+	err := f.fail[id]
+	f.mu.Unlock()
+	if f.onSend != nil {
+		f.onSend()
+	}
+	if err != nil {
+		return err
+	}
+	f.st.mu.Lock()
+	f.st.working++
+	f.st.mu.Unlock()
+	return nil
+}
+
+func (f *fakeSender) ids() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string{}, f.calls...)
+}
+
+func newFixture(max int, sessions ...string) (*fakeStore, *fakeSender, *Resumer, *string) {
+	st := &fakeStore{settings: model.AutoStartSettings{MaxWorking: max}, outcomes: map[string]store.ResumeOutcome{}}
+	for i, id := range sessions {
+		st.due = append(st.due, model.AgentResumeCandidate{
+			SessionID: id, Task: model.DisplayID{Prefix: "FUD", Number: int64(i + 1)}})
+	}
+	snd := &fakeSender{st: st, fail: map[string]error{}}
+	reason := ""
+	r := New(st, snd, func() string { return reason }, func() time.Time { return time.Unix(1000, 0) })
+	return st, snd, r, &reason
+}
+
+func want(t *testing.T, got []string, ids ...string) {
+	t.Helper()
+	exp := []string{}
+	for _, id := range ids {
+		exp = append(exp, id+"|"+Message)
+	}
+	if fmt.Sprint(got) != fmt.Sprint(exp) {
+		t.Fatalf("sends = %v, want %v", got, exp)
+	}
+}
+
+func TestTickResumesDueInOrderUpToMax(t *testing.T) {
+	st, snd, r, _ := newFixture(2, "a", "b", "c")
+	r.Tick(t.Context())
+	want(t, snd.ids(), "a", "b")
+	if len(st.due) != 1 || st.due[0].SessionID != "c" {
+		t.Fatalf("due = %v, want only c left", st.due)
+	}
+	if st.takes[0] != "a/3" {
+		t.Fatalf("takes = %v, want max count 3", st.takes)
+	}
+}
+
+func TestTickWaitsForSlot(t *testing.T) {
+	st, snd, r, _ := newFixture(1, "a")
+	st.working = 1
+	r.Tick(t.Context())
+	want(t, snd.ids())
+	st.mu.Lock()
+	st.working = 0
+	st.mu.Unlock()
+	r.Tick(t.Context())
+	want(t, snd.ids(), "a")
+}
+
+func TestTickIgnoresAutoStartEnabled(t *testing.T) {
+	st, snd, r, _ := newFixture(1, "a")
+	st.settings.Enabled = false
+	r.Tick(t.Context())
+	want(t, snd.ids(), "a")
+}
+
+func TestTickExhausted(t *testing.T) {
+	st, snd, r, _ := newFixture(1, "a")
+	st.outcomes["a"] = store.ResumeExhausted
+	r.Tick(t.Context())
+	want(t, snd.ids())
+	exp := "fuda-auto-resume FUD-1: Auto resume stopped: the usage limit was hit 3 times in a row."
+	if fmt.Sprint(st.comments) != fmt.Sprint([]string{exp}) {
+		t.Fatalf("comments = %v, want %q", st.comments, exp)
+	}
+}
+
+func TestTickSendError(t *testing.T) {
+	st, snd, r, _ := newFixture(2, "a")
+	snd.fail["a"] = errors.New("worktree gone")
+	r.Tick(t.Context())
+	r.Tick(t.Context())
+	if len(snd.ids()) != 1 {
+		t.Fatalf("sends = %v, want one and no retry", snd.ids())
+	}
+	exp := "fuda-auto-resume FUD-1: Auto resume failed: worktree gone"
+	if fmt.Sprint(st.comments) != fmt.Sprint([]string{exp}) {
+		t.Fatalf("comments = %v, want %q", st.comments, exp)
+	}
+}
+
+func TestTickUnavailable(t *testing.T) {
+	st, snd, r, reason := newFixture(1, "a")
+	*reason = "no token"
+	r.Tick(t.Context())
+	want(t, snd.ids())
+	if len(st.takes) != 0 {
+		t.Fatalf("takes = %v, want none", st.takes)
+	}
+}
+
+func TestTickNilSenderIsNeverCalled(t *testing.T) {
+	st := &fakeStore{settings: model.AutoStartSettings{MaxWorking: 1},
+		due: []model.AgentResumeCandidate{{SessionID: "a"}}}
+	r := New(st, nil, func() string { return "" }, time.Now)
+	r.Tick(t.Context())
+	if len(st.takes) != 0 {
+		t.Fatalf("takes = %v, want none", st.takes)
+	}
+}
+
+func TestTickGoneSkipped(t *testing.T) {
+	st, snd, r, _ := newFixture(1, "a", "b")
+	st.outcomes["a"] = store.ResumeGone
+	r.Tick(t.Context())
+	want(t, snd.ids(), "b")
+	if len(st.comments) != 0 {
+		t.Fatalf("comments = %v, want none", st.comments)
+	}
+}
+
+func TestTickAnnouncesOnlyDeliveredResumes(t *testing.T) {
+	st, snd, r, _ := newFixture(3, "a", "b")
+	snd.fail["a"] = errors.New("worktree gone")
+	r.Tick(t.Context())
+	if fmt.Sprint(st.announce) != "[b]" {
+		t.Fatalf("announced = %v, want only b", st.announce)
+	}
+}
+
+func TestTickShutdownRestoresResume(t *testing.T) {
+	st, snd, r, _ := newFixture(1, "a")
+	st.due[0].ResumeAt = time.Unix(500, 0)
+	ctx, cancel := context.WithCancel(t.Context())
+	snd.fail["a"] = context.Canceled
+	snd.onSend = cancel
+	r.Tick(ctx)
+	if fmt.Sprint(st.restored) != "[a@500]" {
+		t.Fatalf("restored = %v", st.restored)
+	}
+	if len(st.comments) != 0 || len(st.announce) != 0 {
+		t.Fatalf("comments = %v, announced = %v, want none", st.comments, st.announce)
+	}
+}
+
+func TestRunWaitsForTheStartDelay(t *testing.T) {
+	st, snd, r, _ := newFixture(1, "a")
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { r.Run(ctx, time.Hour, time.Hour); close(done) }()
+	time.Sleep(50 * time.Millisecond)
+	cancel()
+	<-done
+	want(t, snd.ids())
+	if len(st.takes) != 0 {
+		t.Fatalf("takes = %v, want none before the delay", st.takes)
+	}
+
+	_, snd, r, _ = newFixture(1, "a")
+	ctx, cancel = context.WithCancel(t.Context())
+	defer cancel()
+	go r.Run(ctx, 0, time.Hour)
+	deadline := time.Now().Add(2 * time.Second)
+	for len(snd.ids()) == 0 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	want(t, snd.ids(), "a")
+}
