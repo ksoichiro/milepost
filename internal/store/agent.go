@@ -603,6 +603,11 @@ func derivedState(cur model.AgentState, ev model.AgentEvent, stateEvents bool) (
 	}
 	switch {
 	case ev.Type == "assistant":
+		// A parallel tool call streams its assistant message while an
+		// approval is unanswered. Only the owner's response ends the wait.
+		if cur == model.AgentRequiresAction {
+			return "", "", false
+		}
 		return model.AgentRunning, "", true
 	case ev.Type == "control_request/can_use_tool":
 		return model.AgentRequiresAction, "", true

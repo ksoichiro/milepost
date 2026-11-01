@@ -250,6 +250,32 @@ func TestAppendDerivesStateWithoutStateEvents(t *testing.T) {
 	}
 }
 
+// claude streams the assistant message of a parallel tool call while an
+// approval is still unanswered. That must not turn the session back to running,
+// or the owner is never told to answer.
+func TestAppendAssistantKeepsPendingApproval(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a := newSession(t, s, "MOD-1")
+	steps := []struct {
+		ev   model.AgentEvent
+		want model.AgentState
+	}{
+		{claudeEvent(1, "assistant", `{"type":"assistant"}`), model.AgentRunning},
+		{claudeEvent(2, "control_request/can_use_tool", `{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool"}}`), model.AgentRequiresAction},
+		{claudeEvent(3, "assistant", `{"type":"assistant"}`), model.AgentRequiresAction},
+		{model.AgentEvent{Seq: 4, Source: "owner", Type: "control_response", Payload: []byte(`{"type":"control_response"}`)}, model.AgentRunning},
+		{claudeEvent(5, "assistant", `{"type":"assistant"}`), model.AgentRunning},
+	}
+	for _, st := range steps {
+		mustAppend(t, s, a.ID, st.ev)
+		if got := sessionState(t, s, a.ID).State; got != st.want {
+			t.Fatalf("after seq %d %s: state = %s, want %s", st.ev.Seq, st.ev.Type, got, st.want)
+		}
+	}
+}
+
 // claude ends a turn with a successful result while a background subagent
 // still runs, and stays running by its session_state_changed events. Once a
 // session has sent those, they decide; a successful result alone must not
