@@ -420,6 +420,14 @@ func (m *Manager) Events(ctx context.Context, sessionID string, after int64, lim
 	return m.st.AgentEvents(ctx, sessionID, after, limit)
 }
 
+// EventsRange returns the session's events selected by r.
+func (m *Manager) EventsRange(ctx context.Context, sessionID string, r model.AgentEventRange) ([]model.AgentEvent, error) {
+	if _, err := m.st.GetAgentSession(ctx, sessionID); err != nil {
+		return nil, err
+	}
+	return m.st.AgentEventsRange(ctx, sessionID, r)
+}
+
 // Session returns one session.
 func (m *Manager) Session(ctx context.Context, sessionID string) (*model.AgentSession, error) {
 	a, err := m.st.GetAgentSession(ctx, sessionID)

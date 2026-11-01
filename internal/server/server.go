@@ -14,6 +14,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/ksoichiro/fuda/internal/agent"
@@ -113,6 +114,10 @@ func New(st *store.Store, opts Options) http.Handler {
 	// r is the API router. It has no auth middleware so the MCP tools can call
 	// it in process; root wraps it, plus the /mcp mount, in logging and auth.
 	r := chi.NewRouter()
+	// Event lists are megabytes of JSON on a phone. Compress's default type list
+	// leaves text/event-stream alone, so the SSE stream keeps flushing per frame.
+	// chi requires middlewares before routes.
+	r.Use(middleware.Compress(5))
 
 	registerAPI(r, st, opts)
 

@@ -73,6 +73,16 @@ type AgentEvent struct {
 	CreatedAt time.Time       `json:"created_at"`
 }
 
+// AgentEventRange selects events of a session by seq. After and Before are
+// exclusive bounds (Before 0: none), Limit 0 or less means no limit. Latest
+// picks the newest events of the range instead of the oldest, so a page can
+// be read from the end. Results are ascending either way.
+type AgentEventRange struct {
+	After, Before int64
+	Limit         int
+	Latest        bool
+}
+
 // NewAgentSession holds the values chosen when a session is created.
 type NewAgentSession struct {
 	ClaudeSessionID string

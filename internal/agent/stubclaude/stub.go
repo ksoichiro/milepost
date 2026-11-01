@@ -237,6 +237,13 @@ func (s *stub) turn(ctx context.Context, text string) (code int, done bool) {
 	case strings.Contains(text, "STUB-FAIL"):
 		_, _ = fmt.Fprintln(os.Stderr, "stub failure")
 		return 1, true
+	case strings.Contains(text, "STUB-LONG"):
+		// More events than one page of the web UI's conversation, ending in
+		// the STUB-APPROVE permission request.
+		for i := 1; i <= 450; i++ {
+			s.text(fmt.Sprintf("Filler %d", i))
+		}
+		fallthrough
 	case strings.Contains(text, "STUB-APPROVE"):
 		input := map[string]any{"file_path": "stub.txt", "content": "stub"}
 		id := s.toolUse("Write", input)
