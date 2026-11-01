@@ -1084,6 +1084,11 @@ func (m *Manager) runFinishJob(ctx context.Context, actor string, id model.Displ
 		slog.Error("complete agent job", "job", job.ID, "task", d.DisplayID, "err", cerr)
 		return
 	}
+	att := model.AgentAttention{SessionID: job.ID, DisplayID: d.DisplayID, ProjectPrefix: id.Prefix, Title: d.Title, Badge: "finished"}
+	if completed.State == model.AgentJobFailed {
+		att.Badge, att.Reason = "finish_failed", completed.Error
+	}
+	m.st.NotifyAgent(att)
 	m.mu.Lock()
 	hook := m.finishHook
 	m.mu.Unlock()

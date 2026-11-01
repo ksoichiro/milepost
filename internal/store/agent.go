@@ -344,6 +344,10 @@ func pushDue(before, after *model.AgentAttention) bool {
 
 // notifyAgent calls the notifier. It is called after withTx returned, so the
 // transaction is committed and writeMu is released.
+// NotifyAgent sends an event that is not a session badge change, such as the end
+// of a background job. Callers invoke it outside any transaction.
+func (s *Store) NotifyAgent(a model.AgentAttention) { s.notifyAgent(&a) }
+
 func (s *Store) notifyAgent(a *model.AgentAttention) {
 	if a != nil && s.notifier != nil {
 		s.notifier(*a)

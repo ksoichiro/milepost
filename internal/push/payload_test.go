@@ -93,3 +93,19 @@ func TestPayloadUsesReason(t *testing.T) {
 		t.Errorf("payload = %+v, %v", p, ok)
 	}
 }
+
+func TestNewPayloadFinished(t *testing.T) {
+	a := model.AgentAttention{SessionID: "job1", DisplayID: "FUDA-1", ProjectPrefix: "FUDA", Title: "Ship it", Badge: "finished"}
+	p, ok := NewPayload(a)
+	if !ok || p.Title != "Finished: FUDA-1" || p.Body != "Ship it" || p.Tag != "agent-job1-finished" {
+		t.Errorf("payload = %+v, ok = %v", p, ok)
+	}
+}
+
+func TestNewPayloadFinishFailed(t *testing.T) {
+	a := model.AgentAttention{SessionID: "job1", DisplayID: "FUDA-1", ProjectPrefix: "FUDA", Title: "Ship it", Badge: "finish_failed", Reason: "boom"}
+	p, ok := NewPayload(a)
+	if !ok || p.Title != "Finish failed: FUDA-1" || p.Body != "Ship it" || p.Tag != "agent-job1-finish_failed" {
+		t.Errorf("payload = %+v, ok = %v", p, ok)
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/ksoichiro/fuda/internal/agent"
@@ -159,5 +160,54 @@ func TestFinishHookRunsAfterJobCompletes(t *testing.T) {
 	}
 	if j := <-got; j.ID != job.ID || j.State != model.AgentJobSucceeded {
 		t.Errorf("hook job = %+v", j)
+	}
+}
+
+func TestFinishJobNotifies(t *testing.T) {
+	var mu sync.Mutex
+	var got []model.AgentAttention
+	e := newFinishEnv(t)
+	e.st.SetAgentNotifier(func(a model.AgentAttention) {
+		mu.Lock()
+		defer mu.Unlock()
+		got = append(got, a)
+	})
+	for_job := func(id string) []model.AgentAttention {
+		mu.Lock()
+		defer mu.Unlock()
+		var out []model.AgentAttention
+		for _, a := range got {
+			if a.SessionID == id {
+				out = append(out, a)
+			}
+		}
+		return out
+	}
+
+	e.link(t, 1, "", e.a.ID)
+	e.gh.set(1, open(1, true))
+	ok, err := e.m.StartFinish(t.Context(), "tester", e.id, []string{prURLOf(1)}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "success notified", func() bool { return len(for_job(ok.ID)) == 1 })
+	if a := for_job(ok.ID)[0]; a.Badge != "finished" || a.DisplayID != e.id.String() || a.ProjectPrefix != e.id.Prefix || a.Title == "" || a.Reason != "" {
+		t.Errorf("success event = %+v", a)
+	}
+
+	// An unknown PR URL is rejected before a job exists, so make a merge fail.
+	e.link(t, 2, "", e.a.ID)
+	e.gh.set(2, open(2, true))
+	e.gh.mergeErr[prURLOf(2)] = errors.New("merge refused")
+	bad, err := e.m.StartFinish(t.Context(), "tester", e.id, []string{prURLOf(2)}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "failure notified", func() bool { return len(for_job(bad.ID)) == 1 })
+	if a := for_job(bad.ID)[0]; a.Badge != "finish_failed" || !strings.Contains(a.Reason, "merge refused") {
+		t.Errorf("failure event = %+v", a)
+	}
+	if n := len(for_job(ok.ID)); n != 1 {
+		t.Errorf("first job notified %d times", n)
 	}
 }
