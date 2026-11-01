@@ -3,11 +3,18 @@ package server_test
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
+	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/ksoichiro/fuda/internal/client"
 	"github.com/ksoichiro/fuda/internal/model"
 	"github.com/ksoichiro/fuda/internal/refine"
+	"github.com/ksoichiro/fuda/internal/server"
+	"github.com/ksoichiro/fuda/internal/store"
 )
 
 func TestSettingsRoundTrip(t *testing.T) {
@@ -138,5 +145,114 @@ func TestSettingsCheckModelRoundTrip(t *testing.T) {
 	}
 	if got.RefineCheckModel == nil || *got.RefineCheckModel != "haiku" || got.RefineCheckModelDefault != "haiku" {
 		t.Errorf("get = %v / %q, want haiku / haiku", got.RefineCheckModel, got.RefineCheckModelDefault)
+	}
+}
+
+type fakeAutoStart struct {
+	wakes atomic.Int32
+}
+
+func (f *fakeAutoStart) Status(context.Context) (model.AutoStartStatus, error) {
+	return model.AutoStartStatus{State: model.AutoStartWaiting, MaxWorking: 1}, nil
+}
+
+func (f *fakeAutoStart) Wake() { f.wakes.Add(1) }
+
+func newAutoStartServer(t *testing.T, g *gateRunner, as server.AutoStartScheduler) *client.Client {
+	t.Helper()
+	captureLogs(t)
+	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "fuda.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	m := refine.NewManager(st, g, refine.Config{ClaudePath: "/usr/bin/claude", MaxConcurrent: 2}, "")
+	opts := server.Options{Version: "test", Refine: m}
+	if as != nil {
+		opts.AutoStart = as
+	}
+	ts := httptest.NewServer(server.New(st, opts))
+	t.Cleanup(ts.Close)
+	t.Cleanup(m.Close)
+	return client.New(ts.URL, "tester", "")
+}
+
+func TestSettingsAutoStartDefaultAndStatus(t *testing.T) {
+	c := newAutoStartServer(t, newGateRunner(), &fakeAutoStart{})
+	got, err := c.Settings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.AgentAutoStart.MaxWorking != model.MinAutoStartMaxWorking || len(got.AgentAutoStart.Windows) != 0 {
+		t.Errorf("agent_auto_start = %+v, want defaults", got.AgentAutoStart)
+	}
+	if got.AgentAutoStartStatus.State != model.AutoStartWaiting {
+		t.Errorf("status = %+v, want waiting", got.AgentAutoStartStatus)
+	}
+}
+
+func TestSettingsAutoStartWithoutSchedulerIsOff(t *testing.T) {
+	c := newAutoStartServer(t, newGateRunner(), nil)
+	got, err := c.Settings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.AgentAutoStartStatus.State != model.AutoStartOff {
+		t.Errorf("state = %q, want off", got.AgentAutoStartStatus.State)
+	}
+	if _, offset := time.Now().Zone(); got.AgentAutoStartStatus.UTCOffsetMinutes != offset/60 {
+		t.Errorf("offset = %d, want %d", got.AgentAutoStartStatus.UTCOffsetMinutes, offset/60)
+	}
+}
+
+func TestUpdateSettingsAutoStartOnlySavesWakesAndSkipsProbe(t *testing.T) {
+	g := newGateRunner()
+	fake := &fakeAutoStart{}
+	c := newAutoStartServer(t, g, fake)
+	ctx := context.Background()
+	want := model.DefaultAutoStartSettings()
+	want.Enabled = true
+	want.MaxWorking = 3
+	got, err := c.UpdateSettings(ctx, model.UpdateSettingsInput{AgentAutoStart: &want})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.AgentAutoStart.Enabled || got.AgentAutoStart.MaxWorking != 3 {
+		t.Errorf("patch agent_auto_start = %+v", got.AgentAutoStart)
+	}
+	again, err := c.Settings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !again.AgentAutoStart.Enabled || again.AgentAutoStart.MaxWorking != 3 {
+		t.Errorf("get agent_auto_start = %+v", again.AgentAutoStart)
+	}
+	if fake.wakes.Load() != 1 {
+		t.Errorf("wakes = %d, want 1", fake.wakes.Load())
+	}
+	if n := g.checkCalls.Load(); n != 0 {
+		t.Errorf("CheckModel called %d times, want 0", n)
+	}
+}
+
+func TestUpdateSettingsAutoStartInvalidChangesNothing(t *testing.T) {
+	fake := &fakeAutoStart{}
+	c := newAutoStartServer(t, newGateRunner(), fake)
+	ctx := context.Background()
+	bad := model.DefaultAutoStartSettings()
+	bad.MaxWorking = 99
+	_, err := c.UpdateSettings(ctx, model.UpdateSettingsInput{AgentAutoStart: &bad, PRWatchMinutes: new(5)})
+	if got := apiStatus(t, err); got != http.StatusUnprocessableEntity {
+		t.Fatalf("status = %d (%v), want 422", got, err)
+	}
+	after, err := c.Settings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.PRWatchMinutes == 5 {
+		t.Errorf("pr_watch_minutes changed to 5 despite the 422")
+	}
+	if fake.wakes.Load() != 0 {
+		t.Errorf("wakes = %d, want 0", fake.wakes.Load())
 	}
 }

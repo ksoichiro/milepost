@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -27,6 +28,8 @@ type gateRunner struct {
 	out     refine.Output
 	// checkErr is returned by CheckModel; nil means the model probe passes.
 	checkErr error
+	// checkCalls counts CheckModel calls.
+	checkCalls atomic.Int32
 }
 
 func newGateRunner() *gateRunner {
@@ -46,7 +49,10 @@ func (g *gateRunner) Run(ctx context.Context, _ refine.Input, _ string) (refine.
 	}
 }
 
-func (g *gateRunner) CheckModel(context.Context, string) error { return g.checkErr }
+func (g *gateRunner) CheckModel(context.Context, string) error {
+	g.checkCalls.Add(1)
+	return g.checkErr
+}
 
 func (g *gateRunner) CheckBlanks(context.Context, refine.CheckInput) (map[int]string, error) {
 	return nil, nil

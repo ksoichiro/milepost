@@ -1,6 +1,7 @@
 import { useState, type SubmitEvent } from "react";
 import { useUpdateSettings } from "../../api/mutations";
 import { useRefineStatus, useSettings } from "../../api/queries";
+import { AutoStartSection } from "./AutoStartSection";
 import { EFFORTS, MODELS, MODES } from "../agent/choices";
 import styles from "./PreferencesScreen.module.css";
 
@@ -277,6 +278,7 @@ export function ServerSection() {
       <RefineCheckModelField />
       <AgentDefaultsField />
       <WatchField />
+      <AutoStartSection />
     </>
   );
 }

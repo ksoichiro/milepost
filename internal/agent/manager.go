@@ -56,6 +56,8 @@ var PermissionModes = model.AgentPermissionModes
 // Effort and PermissionMode mean claude's defaults.
 type StartInput struct {
 	Prompt, Model, Effort, PermissionMode string
+	// Trigger is model.AgentTriggerSchedule for the scheduler; empty means manual.
+	Trigger string
 }
 
 // ErrSessionFinished is returned to a host polling a finished session, so it
@@ -284,7 +286,8 @@ func (m *Manager) Start(ctx context.Context, actor string, id model.DisplayID, i
 	bg := context.WithoutCancel(ctx)
 	a, err := m.st.CreateAgentSession(ctx, actor, id, model.NewAgentSession{
 		ClaudeSessionID: newClaudeSessionID(), WorktreePath: wt.Path, Branch: wt.Branch, BaseCommit: wt.BaseCommit,
-		Model: in.Model, Effort: in.Effort, PermissionMode: in.PermissionMode, Prompt: in.Prompt})
+		Model: in.Model, Effort: in.Effort, PermissionMode: in.PermissionMode, Prompt: in.Prompt,
+		Trigger: in.Trigger})
 	if err != nil {
 		m.removeWorktree(bg, repo, wt)
 		return nil, err
@@ -304,8 +307,12 @@ func (m *Manager) Start(ctx context.Context, actor string, id model.DisplayID, i
 		return nil, m.failStart(bg, repo, wt, a.ID, proc, reason)
 	}
 
-	comment := fmt.Sprintf("Started agent session `%s` (%s / %s / %s), worktree `%s`, branch `%s`.",
-		a.ID, orDefault(in.Model), orDefault(in.Effort), orDefault(in.PermissionMode), wt.Path, wt.Branch)
+	verb := "Started"
+	if in.Trigger == model.AgentTriggerSchedule {
+		verb = "Auto-started"
+	}
+	comment := fmt.Sprintf("%s agent session `%s` (%s / %s / %s), worktree `%s`, branch `%s`.",
+		verb, a.ID, orDefault(in.Model), orDefault(in.Effort), orDefault(in.PermissionMode), wt.Path, wt.Branch)
 	if _, err := m.st.RecordAgentStart(bg, actor, id, comment); err != nil {
 		// The session is running; only the bookkeeping failed.
 		slog.Error("record agent start", "task", d.DisplayID, "session", a.ID, "err", err)

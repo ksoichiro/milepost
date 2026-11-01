@@ -4,7 +4,7 @@ import { HttpResponse, http } from "msw";
 import { expect, test, vi } from "vitest";
 import type { components } from "../../api/schema";
 import { getPreferences, setPreferences } from "../../lib/preferences";
-import { noAgentDefaults, tasks } from "../../test/handlers";
+import { autoStartFixture, noAgentDefaults, tasks } from "../../test/handlers";
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
 import { StartAgentDialog } from "./StartAgentDialog";
@@ -104,6 +104,7 @@ function agentSettings(fields: Partial<Schemas["Settings"]>) {
         refine_check_model_default: "haiku",
         pr_watch_minutes: 30,
         ...noAgentDefaults,
+        ...autoStartFixture,
         ...fields,
       } satisfies Schemas["Settings"]),
     ),
@@ -178,6 +179,7 @@ test("aChangeMadeBeforeTheSettingsArriveIsKept", async () => {
         refine_check_model_default: "haiku",
         pr_watch_minutes: 30,
         ...noAgentDefaults,
+        ...autoStartFixture,
         agent_model: "opus",
       } satisfies Schemas["Settings"]);
     }),

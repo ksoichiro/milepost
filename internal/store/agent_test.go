@@ -87,6 +87,45 @@ func TestCreateAgentSessionConflictsWhileLive(t *testing.T) {
 	}
 }
 
+func TestCreateAgentSessionScheduleTrigger(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a, err := s.CreateAgentSession(t.Context(), "fuda-auto-start", mustDisplayID(t, "MOD-1"), model.NewAgentSession{
+		ClaudeSessionID: "c1", Trigger: model.AgentTriggerSchedule})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Trigger != "schedule" {
+		t.Errorf("trigger = %q", a.Trigger)
+	}
+	if n := countRows(t, s, `SELECT COUNT(*) FROM activity WHERE field = 'agent_auto_start' AND new_value = ?`, a.ID); n != 1 {
+		t.Errorf("agent_auto_start rows = %d", n)
+	}
+	if n := countRows(t, s, `SELECT COUNT(*) FROM activity WHERE field = 'agent_session'`); n != 0 {
+		t.Errorf("agent_session rows = %d", n)
+	}
+	if n := countRows(t, s, `SELECT COUNT(*) FROM events WHERE type = 'agent_session.started' AND json_extract(payload, '$.trigger') = 'schedule'`); n != 1 {
+		t.Errorf("started events with trigger = %d", n)
+	}
+}
+
+func TestCreateAgentSessionManualTriggerByDefault(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a := newSession(t, s, "MOD-1")
+	if a.Trigger != "manual" {
+		t.Errorf("trigger = %q, want manual", a.Trigger)
+	}
+	if n := countRows(t, s, `SELECT COUNT(*) FROM activity WHERE field = 'agent_session' AND new_value = ?`, a.ID); n != 1 {
+		t.Errorf("agent_session rows = %d", n)
+	}
+	if n := countRows(t, s, `SELECT COUNT(*) FROM activity WHERE field = 'agent_auto_start'`); n != 0 {
+		t.Errorf("agent_auto_start rows = %d", n)
+	}
+}
+
 func TestCreateAgentSessionOnFinishedTask(t *testing.T) {
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
@@ -640,4 +679,185 @@ func TestAgentAttention(t *testing.T) {
 	if len(got) != 4 || fmt.Sprint(rows) != fmt.Sprint(want) {
 		t.Errorf("attention = %+v, want working MOD-1 and %+v", got, want)
 	}
+}
+
+func mustRepoProject(t *testing.T, s *Store, prefix string) *model.Project {
+	t.Helper()
+	p, err := s.CreateProject(t.Context(), "tester", model.CreateProjectInput{
+		Prefix: prefix, Name: prefix + " project", RepoPath: ptr(t.TempDir())})
+	if err != nil {
+		t.Fatalf("CreateProject(%s): %v", prefix, err)
+	}
+	return p
+}
+
+func candidateIDs(t *testing.T, s *Store, projectIDs []string, triedSince time.Time) []string {
+	t.Helper()
+	got, err := s.AutoStartCandidates(t.Context(), projectIDs, triedSince)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := []string{}
+	for _, c := range got {
+		ids = append(ids, c.DisplayID.String())
+	}
+	return ids
+}
+
+func TestAutoStartCandidates(t *testing.T) {
+	s := newTestStore(t)
+	a := mustRepoProject(t, s, "AAA")
+	b := mustRepoProject(t, s, "BBB")
+	norepo := mustProject(t, s, "NOR")
+	mustRepoProject(t, s, "OTH")
+	archived := mustRepoProject(t, s, "ARC")
+	todo := func(prefix, title, prio string) {
+		t.Helper()
+		in := model.CreateTaskInput{Title: title, Status: ptr("Todo")}
+		if prio != "" {
+			in.Priority = ptr(prio)
+		}
+		mustTask(t, s, prefix, in)
+	}
+	todo("AAA", "none", "")                                                             // AAA-1
+	todo("AAA", "p2 first", "P2")                                                       // AAA-2
+	todo("AAA", "p2 second", "P2")                                                      // AAA-3
+	todo("BBB", "p1", "P1")                                                             // BBB-1
+	mustTask(t, s, "AAA", model.CreateTaskInput{Title: "backlog", Priority: ptr("P0")}) // AAA-4
+	for _, st := range []string{"Waiting", "In Progress"} {
+		mustTask(t, s, "AAA", model.CreateTaskInput{Title: st, Status: ptr(st), Priority: ptr("P0")}) // AAA-5, AAA-6
+	}
+	todo("NOR", "no repo", "P0")  // NOR-1
+	todo("OTH", "other", "P0")    // OTH-1
+	todo("ARC", "archived", "P0") // ARC-1
+	if _, err := s.UpdateProject(t.Context(), "tester", "ARC", model.UpdateProjectInput{Archived: ptr(true)}); err != nil {
+		t.Fatal(err)
+	}
+	todo("BBB", "idle", "P0") // BBB-2
+	setState(t, s, newSession(t, s, "BBB-2").ID, model.AgentIdle)
+	todo("BBB", "failed manual", "P3") // BBB-3
+	setState(t, s, newSession(t, s, "BBB-3").ID, model.AgentFailed)
+	todo("BBB", "failed schedule", "P3") // BBB-4
+	sched, err := s.CreateAgentSession(t.Context(), "fuda-auto-start", mustDisplayID(t, "BBB-4"), model.NewAgentSession{
+		ClaudeSessionID: "22222222-2222-2222-2222-222222222222", Trigger: model.AgentTriggerSchedule})
+	if err != nil {
+		t.Fatal(err)
+	}
+	setState(t, s, sched.ID, model.AgentFailed)
+	// Reverse the P2 ranks so rank, not number, decides inside a priority.
+	if _, err := s.MoveTask(t.Context(), "tester", mustDisplayID(t, "AAA-3"), model.MoveInput{Before: ptr("AAA-2")}); err != nil {
+		t.Fatal(err)
+	}
+
+	ids := []string{a.ID, b.ID, norepo.ID, archived.ID}
+	got := candidateIDs(t, s, ids, time.Now().Add(-time.Hour))
+	want := []string{"BBB-1", "AAA-3", "AAA-2", "BBB-3", "AAA-1"}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("candidates since an hour ago = %v, want %v", got, want)
+	}
+	got = candidateIDs(t, s, ids, time.Now().Add(time.Hour))
+	want = []string{"BBB-1", "AAA-3", "AAA-2", "BBB-3", "BBB-4", "AAA-1"}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("candidates since an hour ahead = %v, want %v", got, want)
+	}
+
+	all, err := s.AutoStartCandidates(t.Context(), []string{a.ID}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(all) == 0 || all[0].Title != "p2 second" || all[0].Prefix != "AAA" || all[0].RepoPath != *a.RepoPath {
+		t.Errorf("first candidate = %+v", all)
+	}
+	if got := candidateIDs(t, s, nil, time.Now()); len(got) != 0 {
+		t.Errorf("no projects: %v", got)
+	}
+}
+
+func TestWorkingAgentSessions(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	states := []model.AgentState{model.AgentStarting, model.AgentRunning, model.AgentRequiresAction,
+		model.AgentIdle, model.AgentStopped, model.AgentFailed}
+	for i, st := range states {
+		mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+		a := newSession(t, s, fmt.Sprintf("MOD-%d", i+1))
+		if st != model.AgentStarting {
+			setState(t, s, a.ID, st)
+		}
+	}
+	n, err := s.WorkingAgentSessions(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 2 {
+		t.Errorf("working = %d, want 2 (starting and running)", n)
+	}
+}
+
+func TestAgentRateLimitRejectedSince(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a := newSession(t, s, "MOD-1")
+	at := time.Date(2026, 11, 2, 2, 0, 0, 0, time.UTC)
+	ev := func(seq int64, status string) model.AgentEvent {
+		e := claudeEvent(seq, "rate_limit_event",
+			fmt.Sprintf(`{"type":"rate_limit_event","rate_limit_info":{"status":%q}}`, status))
+		e.CreatedAt = at
+		return e
+	}
+	mustAppend(t, s, a.ID, ev(1, "allowed"))
+	check := func(since time.Time, want bool) {
+		t.Helper()
+		got, err := s.AgentRateLimitRejectedSince(t.Context(), since)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("rejected since %v = %v, want %v", since, got, want)
+		}
+	}
+	check(at.Add(-time.Hour), false)
+	mustAppend(t, s, a.ID, ev(2, "rejected"))
+	check(at.Add(-time.Hour), true)
+	check(at, true)
+	check(at.Add(time.Minute), false)
+}
+
+func TestAgentFirstResult(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	check := func(id string, wantFound, wantErr bool, wantDetail string) {
+		t.Helper()
+		found, isErr, detail, err := s.AgentFirstResult(t.Context(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if found != wantFound || isErr != wantErr || detail != wantDetail {
+			t.Errorf("first result = %v %v %q, want %v %v %q", found, isErr, detail, wantFound, wantErr, wantDetail)
+		}
+	}
+	session := func(n int, evs ...model.AgentEvent) string {
+		t.Helper()
+		mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+		a := newSession(t, s, fmt.Sprintf("MOD-%d", n))
+		if len(evs) > 0 {
+			mustAppend(t, s, a.ID, evs...)
+		}
+		return a.ID
+	}
+
+	check(session(1, claudeEvent(1, "assistant", `{"type":"assistant"}`)), false, false, "")
+	// Only the first result counts, a later success does not hide it.
+	check(session(2,
+		claudeEvent(1, "result/error_during_execution", `{"type":"result","subtype":"error_during_execution","is_error":true}`),
+		claudeEvent(2, "result/success", `{"type":"result","subtype":"success","is_error":false,"result":"done"}`)),
+		true, true, "error_during_execution")
+	check(session(3,
+		claudeEvent(1, "result/success", `{"type":"result","subtype":"success","is_error":true,"result":"Claude AI usage limit reached"}`)),
+		true, true, "Claude AI usage limit reached")
+	check(session(4,
+		claudeEvent(1, "result/success", `{"type":"result","subtype":"success","is_error":false,"result":"done"}`),
+		claudeEvent(2, "result/error_max_turns", `{"type":"result","subtype":"error_max_turns","is_error":true}`)),
+		true, false, "done")
 }

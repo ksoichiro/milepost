@@ -20,6 +20,12 @@ const (
 	AgentFinished       AgentState = "finished"
 )
 
+// How a session was started.
+const (
+	AgentTriggerManual   = "manual"
+	AgentTriggerSchedule = "schedule"
+)
+
 // AgentSession is one claude conversation working on a task.
 type AgentSession struct {
 	ID              string     `json:"id"`
@@ -36,6 +42,7 @@ type AgentSession struct {
 	HostPID         int        `json:"host_pid"`
 	HostSeenAt      *time.Time `json:"host_seen_at"`
 	Actor           string     `json:"actor"`
+	Trigger         string     `json:"trigger" enum:"manual,schedule" doc:"Who started the session: the owner or the auto-start scheduler"`
 	CreatedAt       time.Time  `json:"created_at"`
 	UpdatedAt       time.Time  `json:"updated_at"`
 	FinishedAt      *time.Time `json:"finished_at"`
@@ -78,6 +85,8 @@ type NewAgentSession struct {
 	// Prompt is the first message. The host sends it when it starts a new
 	// conversation.
 	Prompt string
+	// Trigger is AgentTriggerManual or AgentTriggerSchedule; empty means manual.
+	Trigger string
 }
 
 // AgentHostInfo is what a host needs to start claude for a session.
