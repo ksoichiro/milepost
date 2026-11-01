@@ -1248,6 +1248,7 @@ export interface components {
             name: string;
             prefix: string;
             refine_auto_apply?: boolean;
+            refine_auto_start?: boolean;
             refine_language?: string;
             repo_path?: string;
         };
@@ -1620,6 +1621,7 @@ export interface components {
             next_task_number: number;
             prefix: string;
             refine_auto_apply?: boolean;
+            refine_auto_start?: boolean;
             refine_language?: string | null;
             repo_path?: string | null;
             /** Format: date-time */
@@ -1638,6 +1640,7 @@ export interface components {
             next_task_number: number;
             prefix: string;
             refine_auto_apply?: boolean;
+            refine_auto_start?: boolean;
             refine_language?: string | null;
             repo_path?: string | null;
             statuses: components["schemas"]["Status"][] | null;
@@ -1660,6 +1663,7 @@ export interface components {
             open_task_count: number;
             prefix: string;
             refine_auto_apply?: boolean;
+            refine_auto_start?: boolean;
             refine_language?: string | null;
             repo_path?: string | null;
             /** Format: date-time */
@@ -2028,6 +2032,7 @@ export interface components {
             name?: string;
             prefix?: string;
             refine_auto_apply?: boolean;
+            refine_auto_start?: boolean;
             refine_language?: string;
             repo_path?: string;
         };
