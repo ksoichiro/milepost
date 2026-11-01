@@ -121,6 +121,9 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 		return server.AgentUnavailableReason(hasToken, cfg.Agent.Stub, agentMgr != nil, agentReason)
 	}, time.Now)
 	go sched.Run(sigCtx, time.Minute)
+	// Recover has already marked runs cut off by the last shutdown, so the loop
+	// never sees them as candidates.
+	go refine.NewAutoStarter(st, manager, manager.AutoStartDelay, time.Now).Run(sigCtx, 30*time.Second)
 	opts := server.Options{
 		Version:        Version,
 		Token:          cfg.Token,
