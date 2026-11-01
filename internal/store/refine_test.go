@@ -4,13 +4,24 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ksoichiro/fuda/internal/model"
 )
 
-func refineSetup(t *testing.T, s *Store, prefix string) model.DisplayID {
+// manualProject turns auto-apply off so the manual Apply and Dismiss flow
+// stays testable.
+func manualProject(t *testing.T, s *Store, prefix string) {
 	t.Helper()
 	mustProject(t, s, prefix)
+	if _, err := s.UpdateProject(t.Context(), "tester", prefix, model.UpdateProjectInput{RefineAutoApply: ptr(false)}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func refineSetup(t *testing.T, s *Store, prefix string) model.DisplayID {
+	t.Helper()
+	manualProject(t, s, prefix)
 	mustTask(t, s, prefix, model.CreateTaskInput{Title: "rough idea", Body: ptr("some body")})
 	return mustDisplayID(t, prefix+"-1")
 }
@@ -336,7 +347,7 @@ func TestAppliedBodyOmitsEmptyOriginal(t *testing.T) {
 
 func TestApplyRefinementConflicts(t *testing.T) {
 	s := newTestStore(t)
-	mustProject(t, s, "MOD")
+	manualProject(t, s, "MOD")
 	for _, title := range []string{"running", "failed", "applied"} {
 		mustTask(t, s, "MOD", model.CreateTaskInput{Title: title})
 	}
@@ -452,7 +463,7 @@ func TestDismissRefinementMarksDismissed(t *testing.T) {
 
 func TestDismissRefinementConflicts(t *testing.T) {
 	s := newTestStore(t)
-	mustProject(t, s, "MOD")
+	manualProject(t, s, "MOD")
 	for _, title := range []string{"running", "failed", "applied", "dismissed"} {
 		mustTask(t, s, "MOD", model.CreateTaskInput{Title: title})
 	}
@@ -506,7 +517,8 @@ func TestDismissRefinementWrongTask(t *testing.T) {
 
 func TestRefinePending(t *testing.T) {
 	s := newTestStore(t)
-	mustProject(t, s, "MOD")
+	manualProject(t, s, "MOD")
+	mustProject(t, s, "AUT")
 	ctx := t.Context()
 	cases := []struct {
 		name  string
@@ -556,10 +568,42 @@ func TestRefinePending(t *testing.T) {
 			}
 			succeededRefinement(t, s, id)
 		}, true},
+		{"AUT:auto-applied", func(id model.DisplayID) { succeededRefinement(t, s, id) }, true},
+		{"AUT:auto-applied and reviewed", func(id model.DisplayID) {
+			r := succeededRefinement(t, s, id)
+			if _, err := s.ReviewRefinement(ctx, "owner", id, r.ID); err != nil {
+				t.Fatal(err)
+			}
+		}, false},
+		{"AUT:auto-applied then newer auto-applied reviewed", func(id model.DisplayID) {
+			succeededRefinement(t, s, id)
+			r := succeededRefinement(t, s, id)
+			if _, err := s.ReviewRefinement(ctx, "owner", id, r.ID); err != nil {
+				t.Fatal(err)
+			}
+		}, false},
+		{"AUT:auto-applied then newer manual dismissed", func(id model.DisplayID) {
+			succeededRefinement(t, s, id)
+			r, _, err := s.StartRefinement(ctx, "owner", id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			obj := &model.Objection{Kind: model.ObjectionResolved, Reason: "x"}
+			if err := s.SucceedRefinement(ctx, r.ID, "t", "b", obj, "c"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.DismissRefinement(ctx, "owner", id, r.ID); err != nil {
+				t.Fatal(err)
+			}
+		}, false},
 	}
 	want := map[string]bool{}
 	for _, c := range cases {
-		task := mustTask(t, s, "MOD", model.CreateTaskInput{Title: c.name})
+		prefix, name := "MOD", c.name
+		if strings.HasPrefix(name, "AUT:") {
+			prefix, name = "AUT", strings.TrimPrefix(name, "AUT:")
+		}
+		task := mustTask(t, s, prefix, model.CreateTaskInput{Title: name})
 		c.setup(mustDisplayID(t, task.DisplayID))
 		want[task.DisplayID] = c.want
 		d, err := s.GetTask(ctx, mustDisplayID(t, task.DisplayID))
@@ -616,5 +660,336 @@ func TestSucceedRefinementWithoutObjection(t *testing.T) {
 	}
 	if got := d.Refinements[0]; got.ObjectionKind != nil || got.ObjectionReason != nil {
 		t.Errorf("objection = %v %v, want none", got.ObjectionKind, got.ObjectionReason)
+	}
+}
+
+// autoSetup creates an auto-apply project (the default) with one task.
+func autoSetup(t *testing.T, s *Store, prefix string, body *string) model.DisplayID {
+	t.Helper()
+	mustProject(t, s, prefix)
+	mustTask(t, s, prefix, model.CreateTaskInput{Title: "rough idea", Body: body})
+	return mustDisplayID(t, prefix+"-1")
+}
+
+func TestAutoApplyOnSuccess(t *testing.T) {
+	s := newTestStore(t)
+	id := autoSetup(t, s, "AUT", ptr("some body"))
+	succeededRefinement(t, s, id)
+	d, err := s.GetTask(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Title != "Better title" || strVal(d.Body) != appliedBody("Better body", ptr("some body")) {
+		t.Errorf("task = %q %q", d.Title, strVal(d.Body))
+	}
+	r := d.Refinements[0]
+	if r.AppliedAt == nil || !r.AutoApplied || r.ReviewedAt != nil {
+		t.Errorf("refinement = applied %v auto %v reviewed %v", r.AppliedAt, r.AutoApplied, r.ReviewedAt)
+	}
+	tail := d.Activity[len(d.Activity)-3:]
+	for i, want := range []string{"title", "body", "refine"} {
+		if tail[i].Field != want || tail[i].Actor != model.RefineActor {
+			t.Errorf("activity[%d] = %+v, want %s by %s", i, tail[i], want, model.RefineActor)
+		}
+	}
+	if strVal(tail[2].NewValue) != "applied" {
+		t.Errorf("refine row = %+v", tail[2])
+	}
+	if eventCount(t, s, "refinement.succeeded") != 1 || eventCount(t, s, "refinement.applied") != 1 {
+		t.Error("want one refinement.succeeded and one refinement.applied event")
+	}
+	if !d.RefinePending {
+		t.Error("auto-applied task not pending review")
+	}
+	if actor, _ := eventRow(t, s, "task.updated"); actor != model.RefineActor {
+		t.Errorf("task.updated actor = %q, want %q", actor, model.RefineActor)
+	}
+}
+
+func TestAutoApplySkippedWithObjection(t *testing.T) {
+	s := newTestStore(t)
+	id := autoSetup(t, s, "AUT", ptr("some body"))
+	r, _, _ := s.StartRefinement(t.Context(), "owner", id)
+	obj := &model.Objection{Kind: model.ObjectionResolved, Reason: "x"}
+	if err := s.SucceedRefinement(t.Context(), r.ID, "Better title", "Better body", obj, "c"); err != nil {
+		t.Fatal(err)
+	}
+	assertNotAutoApplied(t, s, id)
+}
+
+func assertNotAutoApplied(t *testing.T, s *Store, id model.DisplayID) {
+	t.Helper()
+	d, err := s.GetTask(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Title == "Better title" || strVal(d.Body) == appliedBody("Better body", ptr("some body")) {
+		t.Errorf("task changed: %q %q", d.Title, strVal(d.Body))
+	}
+	if r := d.Refinements[0]; r.AppliedAt != nil || r.AutoApplied {
+		t.Errorf("refinement applied %v auto %v", r.AppliedAt, r.AutoApplied)
+	}
+	if !d.RefinePending {
+		t.Error("not pending")
+	}
+}
+
+func TestAutoApplySkippedWhenEdited(t *testing.T) {
+	for name, in := range map[string]model.UpdateTaskInput{
+		"title": {Title: ptr("edited title")},
+		"body":  {Body: ptr("edited body")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newTestStore(t)
+			id := autoSetup(t, s, "AUT", ptr("some body"))
+			r, _, _ := s.StartRefinement(t.Context(), "owner", id)
+			if _, err := s.UpdateTask(t.Context(), "owner", id, in); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.SucceedRefinement(t.Context(), r.ID, "Better title", "Better body", nil, "c"); err != nil {
+				t.Fatal(err)
+			}
+			d, err := s.GetTask(t.Context(), id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if d.Title == "Better title" || strings.Contains(strVal(d.Body), "Better body") {
+				t.Errorf("task overwritten: %q %q", d.Title, strVal(d.Body))
+			}
+			if in.Body != nil && strVal(d.Body) != *in.Body {
+				t.Errorf("body = %q, want the edited %q", strVal(d.Body), *in.Body)
+			}
+			if r := d.Refinements[0]; r.AppliedAt != nil || r.AutoApplied || !d.RefinePending {
+				t.Errorf("refinement applied %v auto %v pending %v", r.AppliedAt, r.AutoApplied, d.RefinePending)
+			}
+		})
+	}
+}
+
+func TestAutoApplySkippedWhenProjectOff(t *testing.T) {
+	s := newTestStore(t)
+	id := refineSetup(t, s, "MOD")
+	succeededRefinement(t, s, id)
+	assertNotAutoApplied(t, s, id)
+}
+
+func TestAutoApplyNullBody(t *testing.T) {
+	s := newTestStore(t)
+	id := autoSetup(t, s, "AUT", nil)
+	succeededRefinement(t, s, id)
+	d, err := s.GetTask(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strVal(d.Body) != "Better body" || d.Refinements[0].AppliedAt == nil {
+		t.Errorf("body = %q applied %v", strVal(d.Body), d.Refinements[0].AppliedAt)
+	}
+}
+
+func TestReviewRefinement(t *testing.T) {
+	s := newTestStore(t)
+	id := autoSetup(t, s, "AUT", ptr("some body"))
+	r := succeededRefinement(t, s, id)
+	before, err := s.GetTask(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.ReviewRefinement(t.Context(), "alice", id, r.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.RefinePending {
+		t.Error("returned task still pending")
+	}
+	d, err := s.GetTask(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Refinements[0].ReviewedAt == nil || d.RefinePending {
+		t.Errorf("reviewed_at %v pending %v", d.Refinements[0].ReviewedAt, d.RefinePending)
+	}
+	if !d.UpdatedAt.Equal(before.UpdatedAt) || d.Title != before.Title || strVal(d.Body) != strVal(before.Body) {
+		t.Error("task changed by review")
+	}
+	last := d.Activity[len(d.Activity)-1]
+	if last.Field != "refine" || strVal(last.NewValue) != "reviewed" || last.Actor != "alice" {
+		t.Errorf("last activity = %+v", last)
+	}
+	if eventCount(t, s, "refinement.reviewed") != 1 {
+		t.Error("missing refinement.reviewed event")
+	}
+}
+
+func TestReviewRefinementConflicts(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	id := autoSetup(t, s, "AUT", ptr("some body"))
+	r := succeededRefinement(t, s, id)
+	if _, err := s.ReviewRefinement(ctx, "alice", id, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ReviewRefinement(ctx, "alice", id, r.ID); !errors.Is(err, ErrConflict) {
+		t.Errorf("second review err = %v, want ErrConflict", err)
+	}
+
+	mid := refineSetup(t, s, "MOD")
+	manual := succeededRefinement(t, s, mid)
+	if _, err := s.ReviewRefinement(ctx, "alice", mid, manual.ID); !errors.Is(err, ErrConflict) {
+		t.Errorf("unapplied err = %v, want ErrConflict", err)
+	}
+	if _, err := s.ApplyRefinement(ctx, "alice", mid, manual.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ReviewRefinement(ctx, "alice", mid, manual.ID); !errors.Is(err, ErrConflict) {
+		t.Errorf("manually applied err = %v, want ErrConflict", err)
+	}
+
+	if _, err := s.ReviewRefinement(ctx, "alice", id, "missing"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("unknown err = %v, want ErrNotFound", err)
+	}
+	if _, err := s.ReviewRefinement(ctx, "alice", mid, r.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("other task err = %v, want ErrNotFound", err)
+	}
+}
+
+// autoStartTask makes a backlog task in an auto start project whose creation
+// and edits all happened two hours ago.
+func autoStartTask(t *testing.T, s *Store, prefix string) model.DisplayID {
+	t.Helper()
+	if _, err := s.CreateProject(t.Context(), "tester", model.CreateProjectInput{
+		Prefix: prefix, Name: prefix, RepoPath: ptr(t.TempDir()), RefineAutoStart: ptr(true),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	mustTask(t, s, prefix, model.CreateTaskInput{Title: "rough idea"})
+	old := formatTime(time.Now().Add(-2 * time.Hour))
+	if _, err := s.DB().Exec(`UPDATE tasks SET created_at = ?`, old); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DB().Exec(`UPDATE activity SET at = ?`, old); err != nil {
+		t.Fatal(err)
+	}
+	return mustDisplayID(t, prefix+"-1")
+}
+
+func autoStartDue(t *testing.T, s *Store) []model.DisplayID {
+	t.Helper()
+	ids, err := s.RefineAutoStartCandidates(t.Context(), time.Now().Add(-time.Hour), 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ids
+}
+
+func TestRefineAutoStartCandidates(t *testing.T) {
+	s := newTestStore(t)
+	id := autoStartTask(t, s, "AAA")
+	if got := autoStartDue(t, s); len(got) != 1 || got[0] != id {
+		t.Fatalf("candidates = %v, want [%v]", got, id)
+	}
+
+	exclusions := []struct {
+		name  string
+		setup string
+	}{
+		{"flag off", `UPDATE projects SET refine_auto_start = 0`},
+		{"no repo_path", `UPDATE projects SET repo_path = NULL`},
+		{"empty repo_path", `UPDATE projects SET repo_path = ''`},
+		{"archived project", `UPDATE projects SET archived_at = '2026-01-01T00:00:00.000000000Z'`},
+		{"todo status", `UPDATE tasks SET status_id = (SELECT id FROM statuses WHERE category = 'todo' LIMIT 1)`},
+	}
+	for _, tc := range exclusions {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newTestStore(t)
+			autoStartTask(t, s, "AAA")
+			if _, err := s.DB().Exec(tc.setup); err != nil {
+				t.Fatal(err)
+			}
+			if got := autoStartDue(t, s); len(got) != 0 {
+				t.Fatalf("candidates = %v, want none", got)
+			}
+		})
+	}
+	for _, state := range []string{"running", "failed", "interrupted", "succeeded", "applied", "dismissed"} {
+		t.Run("refinement "+state, func(t *testing.T) {
+			s := newTestStore(t)
+			autoStartTask(t, s, "AAA")
+			now := nowString()
+			if _, err := s.DB().Exec(
+				`INSERT INTO refinements (id, task_id, state, actor, base_title, started_at, created_at, updated_at)
+				 SELECT 'r1', id, ?, 'owner', title, ?, ?, ? FROM tasks`, state, now, now, now); err != nil {
+				t.Fatal(err)
+			}
+			if got := autoStartDue(t, s); len(got) != 0 {
+				t.Fatalf("candidates = %v, want none", got)
+			}
+		})
+	}
+}
+
+func TestRefineAutoStartWaitRestartsOnTitleOrBodyEdit(t *testing.T) {
+	for _, in := range []model.UpdateTaskInput{{Title: ptr("sharper idea")}, {Body: ptr("details")}} {
+		s := newTestStore(t)
+		id := autoStartTask(t, s, "AAA")
+		if _, err := s.UpdateTask(t.Context(), "tester", id, in); err != nil {
+			t.Fatal(err)
+		}
+		if got := autoStartDue(t, s); len(got) != 0 {
+			t.Fatalf("after %+v candidates = %v, want none", in, got)
+		}
+		// Once the wait has passed since that edit the task is due again.
+		later, err := s.RefineAutoStartCandidates(t.Context(), time.Now().Add(time.Minute), 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(later) != 1 {
+			t.Fatalf("after the wait candidates = %v, want 1", later)
+		}
+	}
+}
+
+func TestRefineAutoStartWaitIgnoresOtherUpdates(t *testing.T) {
+	s := newTestStore(t)
+	id := autoStartTask(t, s, "AAA")
+	if _, err := s.AddComment(t.Context(), "tester", id, model.CreateCommentInput{Body: "note"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpdateTask(t.Context(), "tester", id, model.UpdateTaskInput{Priority: ptr("P1")}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpdateTask(t.Context(), "tester", id, model.UpdateTaskInput{Status: ptr("Todo")}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpdateTask(t.Context(), "tester", id, model.UpdateTaskInput{Status: ptr("Backlog")}); err != nil {
+		t.Fatal(err)
+	}
+	if got := autoStartDue(t, s); len(got) != 1 {
+		t.Fatalf("candidates = %v, want the task still due", got)
+	}
+}
+
+func TestRefineAutoStartCandidatesHonoursLimitOldestFirst(t *testing.T) {
+	s := newTestStore(t)
+	autoStartTask(t, s, "AAA")
+	for i := 0; i < 2; i++ {
+		mustTask(t, s, "AAA", model.CreateTaskInput{Title: "later idea"})
+	}
+	// Task 1 stays two hours old, task 2 is one and a half, task 3 one hour and
+	// ten minutes, all before the cut off.
+	for n, age := range map[int]time.Duration{2: 90 * time.Minute, 3: 70 * time.Minute} {
+		at := formatTime(time.Now().Add(-age))
+		if _, err := s.DB().Exec(`UPDATE tasks SET created_at = ? WHERE number = ?`, at, n); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.DB().Exec(`UPDATE activity SET at = ? WHERE task_id = (SELECT id FROM tasks WHERE number = ?)`, at, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := s.RefineAutoStartCandidates(t.Context(), time.Now().Add(-time.Hour), 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Number != 1 || got[1].Number != 2 {
+		t.Fatalf("candidates = %v, want AAA-1 then AAA-2", got)
 	}
 }

@@ -6,6 +6,31 @@ type Schemas = components["schemas"];
 
 const createdAt = "2026-10-24T09:00:00.000000000Z";
 
+// The auto start fields every Settings response carries.
+export const autoStartFixture = {
+  agent_auto_start: {
+    app_url: "",
+    effort: "",
+    enabled: false,
+    max_working: 1,
+    model: "",
+    permission_mode: "auto",
+    project_ids: null,
+    prompt: "{id} をやって",
+    windows: [],
+  },
+  agent_auto_start_status: {
+    max_working: 1,
+    next: null,
+    reason: "",
+    state: "off",
+    time_zone: "UTC",
+    until: null,
+    utc_offset_minutes: 0,
+    working: 0,
+  },
+} satisfies Pick<Schemas["Settings"], "agent_auto_start" | "agent_auto_start_status">;
+
 function project(id: string, prefix: string, name: string, openTaskCount: number) {
   return {
     id,
@@ -17,6 +42,7 @@ function project(id: string, prefix: string, name: string, openTaskCount: number
     archived_at: null,
     repo_path: null,
     refine_language: null,
+    refine_auto_apply: true,
     created_at: createdAt,
     updated_at: createdAt,
   } satisfies Schemas["ProjectSummary"];
@@ -615,7 +641,14 @@ export const handlers = [
     HttpResponse.json({
       refine_model: null,
       refine_model_default: null,
+      refine_check_model: null,
+      refine_check_model_default: "haiku",
+      refine_auto_start_delay: null,
+      refine_auto_start_delay_default: "5m",
+      refine_auto_start_limit: null,
+      refine_auto_start_limit_default: 1,
       pr_watch_minutes: 30,
+      ...autoStartFixture,
       ...noAgentDefaults,
     } satisfies Schemas["Settings"]),
   ),
@@ -624,7 +657,14 @@ export const handlers = [
     return HttpResponse.json({
       refine_model: body.refine_model || null,
       refine_model_default: null,
+      refine_check_model: body.refine_check_model || null,
+      refine_check_model_default: "haiku",
+      refine_auto_start_delay: body.refine_auto_start_delay || null,
+      refine_auto_start_delay_default: "5m",
+      refine_auto_start_limit: body.refine_auto_start_limit || null,
+      refine_auto_start_limit_default: 1,
       pr_watch_minutes: body.pr_watch_minutes ?? 30,
+      ...autoStartFixture,
       ...noAgentDefaults,
       agent_model: body.agent_model || null,
       agent_effort: body.agent_effort || null,

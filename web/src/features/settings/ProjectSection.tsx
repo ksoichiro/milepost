@@ -98,6 +98,42 @@ export function ProjectSection({ project }: { project: Project }) {
         />
       </div>
       <div className={styles.field}>
+        <label className={styles.inline}>
+          <input
+            type="checkbox"
+            // Servers that predate the setting omit it, and the default is on.
+            checked={project.refine_auto_apply ?? true}
+            // Not the quiet autosave: only useAutosave reports its failures,
+            // and a one-shot toggle would otherwise snap back silently.
+            disabled={update.isPending}
+            onChange={(changed) => update.mutate({ refine_auto_apply: changed.target.checked })}
+          />
+          Apply refine proposals automatically
+        </label>
+        <small className={styles.hint}>
+          Proposals with an objection, or over edits made during the run, still wait for Apply.
+        </small>
+      </div>
+      <div className={styles.field}>
+        <label className={styles.inline}>
+          <input
+            type="checkbox"
+            checked={project.refine_auto_start ?? false}
+            // The server refuses auto start without a repository, so the box
+            // stays off until a path is saved. A project that already has it
+            // on stays enabled so it can be turned off.
+            disabled={update.isPending || (!project.repo_path && !project.refine_auto_start)}
+            onChange={(changed) => update.mutate({ refine_auto_start: changed.target.checked })}
+          />
+          Refine tasks automatically after a quiet period
+        </label>
+        <small className={styles.hint}>
+          {project.repo_path
+            ? "Backlog tasks never refined before, with no title or body edit for the delay set in Preferences."
+            : "Set a repository path first: automatic refine reads the repository."}
+        </small>
+      </div>
+      <div className={styles.field}>
         <label htmlFor="project-prefix">Prefix</label>
         <div className={styles.inline}>
           <input

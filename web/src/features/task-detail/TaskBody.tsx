@@ -1,8 +1,10 @@
 import { useState } from "react";
+import { useReviewRefinement } from "../../api/mutations";
 import type { TaskDetail } from "../../api/types";
 import { useAutosave, type AutosaveStatus } from "../../lib/useAutosave";
 import { Markdown } from "./Markdown";
 import { OpenQuestions } from "./OpenQuestions";
+import { reviewPendingRefinement } from "./reviewPending";
 import styles from "./TaskBody.module.css";
 
 type Props = {
@@ -22,6 +24,7 @@ export function TaskBody({ task, onSave }: Props) {
   const serverBody = task.body ?? "";
   const [text, setText] = useState(serverBody);
   const [preview, setPreview] = useState(false);
+  const review = useReviewRefinement(task.display_id, task.prefix);
   const { status, retry } = useAutosave(text, onSave, {
     baseline: serverBody,
     showsFailure: true,
@@ -35,9 +38,23 @@ export function TaskBody({ task, onSave }: Props) {
     if ((status === "idle" || status === "saved") && serverBody !== text) setText(serverBody);
   }
 
+  const pending = reviewPendingRefinement(task);
+
   return (
     <section className={styles.body} aria-label="Description">
-      <OpenQuestions text={text} onChange={setText} />
+      <OpenQuestions
+        text={text}
+        onChange={setText}
+        review={
+          pending
+            ? {
+                onReview: () => review.mutate(pending.id),
+                saved: status === "idle" || status === "saved",
+                busy: review.isPending,
+              }
+            : undefined
+        }
+      />
       <div className={styles.bar}>
         <h3 className={styles.heading}>Description</h3>
         <span className={styles.status} data-status={status} aria-live="polite">

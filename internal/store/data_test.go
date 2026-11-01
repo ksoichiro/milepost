@@ -377,3 +377,102 @@ func TestImportVersion2SnapshotWithoutPullRequests(t *testing.T) {
 		t.Fatalf("pull_requests = %d, %v; want 0", n, err)
 	}
 }
+
+func TestImportWithoutRefineAutoApply(t *testing.T) {
+	src := dataFixture(t)
+	snap, err := src.Export(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var raw map[string]any
+	if err := json.Unmarshal(b, &raw); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range raw["projects"].([]any) {
+		delete(p.(map[string]any), "refine_auto_apply")
+	}
+	if b, err = json.Marshal(raw); err != nil {
+		t.Fatal(err)
+	}
+	var old model.Snapshot
+	if err := json.Unmarshal(b, &old); err != nil {
+		t.Fatal(err)
+	}
+	dst := newTestStore(t)
+	if err := dst.Import(t.Context(), &old); err != nil {
+		t.Fatal(err)
+	}
+	p, err := dst.GetProject(t.Context(), "AAA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.RefineAutoApply {
+		t.Fatal("a snapshot without refine_auto_apply must import as true")
+	}
+}
+
+func TestRoundTripKeepsRefineAutoApplyFalse(t *testing.T) {
+	src := dataFixture(t)
+	if _, err := src.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{RefineAutoApply: ptr(false)}); err != nil {
+		t.Fatal(err)
+	}
+	snap, err := src.Export(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back model.Snapshot
+	if err := json.Unmarshal(b, &back); err != nil {
+		t.Fatal(err)
+	}
+	dst := newTestStore(t)
+	if err := dst.Import(t.Context(), &back); err != nil {
+		t.Fatal(err)
+	}
+	p, err := dst.GetProject(t.Context(), "AAA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.RefineAutoApply {
+		t.Fatal("false must survive an export and import")
+	}
+}
+
+func TestExportImportKeepsRefineAutoStart(t *testing.T) {
+	src := newTestStore(t)
+	if _, err := src.CreateProject(t.Context(), "me", model.CreateProjectInput{
+		Prefix: "AAA", Name: "a", RepoPath: ptr(t.TempDir()), RefineAutoStart: ptr(true),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	snap, err := src.Export(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back model.Snapshot
+	if err := json.Unmarshal(b, &back); err != nil {
+		t.Fatal(err)
+	}
+	dst := newTestStore(t)
+	if err := dst.Import(t.Context(), &back); err != nil {
+		t.Fatal(err)
+	}
+	p, err := dst.GetProject(t.Context(), "AAA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.RefineAutoStart {
+		t.Fatal("imported RefineAutoStart = false, want true")
+	}
+}

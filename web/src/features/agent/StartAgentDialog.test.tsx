@@ -4,7 +4,7 @@ import { HttpResponse, http } from "msw";
 import { expect, test, vi } from "vitest";
 import type { components } from "../../api/schema";
 import { getPreferences, setPreferences } from "../../lib/preferences";
-import { noAgentDefaults, tasks } from "../../test/handlers";
+import { autoStartFixture, noAgentDefaults, tasks } from "../../test/handlers";
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
 import { StartAgentDialog } from "./StartAgentDialog";
@@ -100,8 +100,15 @@ function agentSettings(fields: Partial<Schemas["Settings"]>) {
       HttpResponse.json({
         refine_model: null,
         refine_model_default: null,
+        refine_check_model: null,
+        refine_check_model_default: "haiku",
+        refine_auto_start_delay: null,
+        refine_auto_start_delay_default: "5m",
+        refine_auto_start_limit: null,
+        refine_auto_start_limit_default: 1,
         pr_watch_minutes: 30,
         ...noAgentDefaults,
+        ...autoStartFixture,
         ...fields,
       } satisfies Schemas["Settings"]),
     ),
@@ -172,8 +179,15 @@ test("aChangeMadeBeforeTheSettingsArriveIsKept", async () => {
       return HttpResponse.json({
         refine_model: null,
         refine_model_default: null,
+        refine_check_model: null,
+        refine_check_model_default: "haiku",
+        refine_auto_start_delay: null,
+        refine_auto_start_delay_default: "5m",
+        refine_auto_start_limit: null,
+        refine_auto_start_limit_default: 1,
         pr_watch_minutes: 30,
         ...noAgentDefaults,
+        ...autoStartFixture,
         agent_model: "opus",
       } satisfies Schemas["Settings"]);
     }),

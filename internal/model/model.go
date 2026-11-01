@@ -103,6 +103,11 @@ type Project struct {
 	RepoPath *string `json:"repo_path" required:"false"`
 	// RefineLanguage overrides the global refine language when set.
 	RefineLanguage *string `json:"refine_language" required:"false"`
+	// RefineAutoApply applies a finished refinement without waiting for the owner.
+	RefineAutoApply bool `json:"refine_auto_apply" required:"false"`
+	// RefineAutoStart refines backlog tasks on its own once they have not been
+	// edited for a while. It needs RepoPath.
+	RefineAutoStart bool `json:"refine_auto_start" required:"false"`
 }
 
 // ProjectSummary is a Project with its open task count, for list responses.
@@ -396,6 +401,19 @@ type ProjectSnapshot struct {
 	Statuses   []Status       `json:"statuses"`
 	Milestones []Milestone    `json:"milestones"`
 	Tasks      []TaskSnapshot `json:"tasks"`
+}
+
+// UnmarshalJSON defaults refine_auto_apply to true when the key is missing,
+// so snapshots written before the setting existed import as auto-apply on,
+// the same as a migrated project.
+func (p *ProjectSnapshot) UnmarshalJSON(b []byte) error {
+	type plain ProjectSnapshot // drops this method to avoid recursion
+	v := plain{Project: Project{RefineAutoApply: true}}
+	if err := json.Unmarshal(b, &v); err != nil {
+		return err
+	}
+	*p = ProjectSnapshot(v)
+	return nil
 }
 
 // TaskSnapshot is a task with its comments, activity and pull requests.

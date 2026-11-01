@@ -1,7 +1,12 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { TaskDetail } from "../../api/types";
 import { tasks } from "../../test/handlers";
+import { renderWithProviders } from "../../test/render";
+import { server } from "../../test/server";
+import { refinement } from "../refine/fixtures";
 import openQuestionsStyles from "./OpenQuestions.module.css";
 import { TaskBody } from "./TaskBody";
 
@@ -42,7 +47,7 @@ async function advance(ms: number) {
 
 test("typingShowsEditedThenSaved", async () => {
   const onSave = vi.fn().mockResolvedValue(undefined);
-  render(<TaskBody task={detail("old")} onSave={onSave} />);
+  renderWithProviders(<TaskBody task={detail("old")} onSave={onSave} />);
   expect(textarea()).toHaveValue("old");
 
   fireEvent.change(textarea(), { target: { value: "new text" } });
@@ -57,7 +62,7 @@ test("typingShowsEditedThenSaved", async () => {
 
 test("backgroundRefreshDoesNotClobberDirtyText", async () => {
   const onSave = vi.fn().mockResolvedValue(undefined);
-  const { rerender } = render(<TaskBody task={detail("old")} onSave={onSave} />);
+  const { rerender } = renderWithProviders(<TaskBody task={detail("old")} onSave={onSave} />);
   fireEvent.change(textarea(), { target: { value: "my edit" } });
 
   rerender(<TaskBody task={detail("agent wrote this")} onSave={onSave} />);
@@ -67,7 +72,7 @@ test("backgroundRefreshDoesNotClobberDirtyText", async () => {
 
 test("backgroundRefreshUpdatesCleanTextWithoutSaving", async () => {
   const onSave = vi.fn().mockResolvedValue(undefined);
-  const { rerender } = render(<TaskBody task={detail("old")} onSave={onSave} />);
+  const { rerender } = renderWithProviders(<TaskBody task={detail("old")} onSave={onSave} />);
 
   rerender(<TaskBody task={detail("agent wrote this")} onSave={onSave} />);
   await advance(2000);
@@ -78,7 +83,7 @@ test("backgroundRefreshUpdatesCleanTextWithoutSaving", async () => {
 
 test("failedSaveShowsRetryAndKeepsText", async () => {
   const onSave = vi.fn().mockRejectedValueOnce(new Error("boom")).mockResolvedValue(undefined);
-  render(<TaskBody task={detail("old")} onSave={onSave} />);
+  renderWithProviders(<TaskBody task={detail("old")} onSave={onSave} />);
   fireEvent.change(textarea(), { target: { value: "precious" } });
 
   await advance(800);
@@ -95,7 +100,7 @@ test("failedSaveShowsRetryAndKeepsText", async () => {
 });
 
 test("previewRendersMarkdown", () => {
-  render(<TaskBody task={detail("- one\n- **two**")} onSave={vi.fn()} />);
+  renderWithProviders(<TaskBody task={detail("- one\n- **two**")} onSave={vi.fn()} />);
 
   fireEvent.click(screen.getByRole("button", { name: "Preview" }));
 
@@ -108,13 +113,15 @@ test("previewRendersMarkdown", () => {
 });
 
 test("noOpenQuestionsBoxWithoutBlanks", () => {
-  render(<TaskBody task={detail("**Goal**: ship it")} onSave={vi.fn()} />);
+  renderWithProviders(<TaskBody task={detail("**Goal**: ship it")} onSave={vi.fn()} />);
 
   expect(screen.queryByRole("region", { name: /Open questions/ })).toBeNull();
 });
 
 test("openQuestionsListTheBlanks", () => {
-  render(<TaskBody task={detail("- **[TBD: version]**\n- **[要確認: 対象]**")} onSave={vi.fn()} />);
+  renderWithProviders(
+    <TaskBody task={detail("- **[TBD: version]**\n- **[要確認: 対象]**")} onSave={vi.fn()} />,
+  );
 
   const box = screen.getByRole("region", { name: "Open questions (2)" });
   expect(box).toHaveTextContent("Answer these before starting work.");
@@ -123,7 +130,7 @@ test("openQuestionsListTheBlanks", () => {
 });
 
 test("openQuestionsShowInlineCodeAsCode", () => {
-  render(<TaskBody task={detail("**[TBD: use `--ok` or not]**")} onSave={vi.fn()} />);
+  renderWithProviders(<TaskBody task={detail("**[TBD: use `--ok` or not]**")} onSave={vi.fn()} />);
 
   const box = screen.getByRole("region", { name: "Open questions (1)" });
   expect(box).toHaveTextContent("use --ok or not");
@@ -138,7 +145,9 @@ test("openQuestionsShowInlineCodeAsCode", () => {
 
 test("answeringReplacesTheMarkerAndAutosaves", async () => {
   const onSave = vi.fn().mockResolvedValue(undefined);
-  render(<TaskBody task={detail("V: **[TBD: version]**\nB: **[TBD: biome]**")} onSave={onSave} />);
+  renderWithProviders(
+    <TaskBody task={detail("V: **[TBD: version]**\nB: **[TBD: biome]**")} onSave={onSave} />,
+  );
   const answer = screen.getByRole("button", { name: "Answer", description: "version" });
   expect(answer).toBeDisabled();
 
@@ -154,7 +163,7 @@ test("answeringReplacesTheMarkerAndAutosaves", async () => {
 });
 
 test("enterSubmitsAnAnswer", () => {
-  render(<TaskBody task={detail("**[TBD: version]**")} onSave={vi.fn()} />);
+  renderWithProviders(<TaskBody task={detail("**[TBD: version]**")} onSave={vi.fn()} />);
   const input = screen.getByRole("textbox", { name: "Answer version" });
 
   fireEvent.change(input, { target: { value: "1.21" } });
@@ -164,7 +173,7 @@ test("enterSubmitsAnAnswer", () => {
 });
 
 test("answeringTheLastBlankSaysAllAnswered", () => {
-  render(<TaskBody task={detail("**[TBD: version]**")} onSave={vi.fn()} />);
+  renderWithProviders(<TaskBody task={detail("**[TBD: version]**")} onSave={vi.fn()} />);
 
   fireEvent.change(screen.getByRole("textbox", { name: "Answer version" }), {
     target: { value: "1.21" },
@@ -177,7 +186,7 @@ test("answeringTheLastBlankSaysAllAnswered", () => {
 });
 
 test("allAnsweredBoxUsesTheSuccessColor", () => {
-  render(<TaskBody task={detail("**[TBD: version]**")} onSave={vi.fn()} />);
+  renderWithProviders(<TaskBody task={detail("**[TBD: version]**")} onSave={vi.fn()} />);
   expect(screen.getByRole("region", { name: "Open questions (1)" })).not.toHaveClass(
     openQuestionsStyles.answered!,
   );
@@ -190,4 +199,41 @@ test("allAnsweredBoxUsesTheSuccessColor", () => {
   expect(screen.getByRole("region", { name: "Open questions" })).toHaveClass(
     openQuestionsStyles.answered!,
   );
+});
+
+test("markReviewedPostsToTheReviewEndpoint", async () => {
+  vi.useRealTimers();
+  const posted: string[] = [];
+  server.use(
+    http.post("*/api/v1/tasks/MOD-1/refinements/:rid/review", ({ params }) => {
+      posted.push(String(params.rid));
+      return HttpResponse.json(tasks[0]);
+    }),
+  );
+  const task = {
+    ...detail("Make veins configurable."),
+    refinements: [refinement({ id: "01REFAUTO", auto_applied: true })],
+  };
+  renderWithProviders(<TaskBody task={task} onSave={vi.fn().mockResolvedValue(undefined)} />);
+
+  await userEvent.click(screen.getByRole("button", { name: "Mark reviewed" }));
+
+  await waitFor(() => expect(posted).toEqual(["01REFAUTO"]));
+});
+
+test("reviewPendingFlipKeepsHalfTypedAnswers", () => {
+  const onSave = vi.fn().mockResolvedValue(undefined);
+  const body = "Make veins configurable.\n\n**[TBD: version]**";
+  const { rerender } = renderWithProviders(<TaskBody task={detail(body)} onSave={onSave} />);
+  const answer = screen.getByRole("textbox", { name: /Answer/ });
+  fireEvent.change(answer, { target: { value: "1.2" } });
+
+  const pending = {
+    ...detail(body),
+    refinements: [refinement({ id: "01REFAUTO", auto_applied: true })],
+  };
+  rerender(<TaskBody task={pending} onSave={onSave} />);
+
+  expect(screen.getByRole("textbox", { name: /Answer/ })).toHaveValue("1.2");
+  expect(screen.getByRole("button", { name: "Mark reviewed" })).toBeDisabled();
 });

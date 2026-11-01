@@ -62,7 +62,9 @@ changed once already, so the invocation is isolated in one place (4.3).
   the body as usual.
 - Splitting one text into several tasks. The proposal may suggest a
   split in its body. It never creates tasks.
-- Automatic runs (on create, on a schedule, from webhooks).
+- Automatic runs (on create, on a schedule, from webhooks). Runs after a
+  quiet period were added later, see
+  `2026-11-01-fuda-refine-auto-start-design.md`.
 - Triggering refine from the CLI or MCP. The HTTP endpoint exists, so
   adding those later is small.
 - Other AI backends (Codex, API keys). The runner is shaped so another
@@ -316,8 +318,12 @@ The prompt (kept in one Go template file, English) gives the AI:
     What is needed is a specific question that can be answered without
     reading the rest of the body, naming the thing it asks about, not a
     bare "TBD" or "which one?". The web UI lists blanks apart from the
-    body (open questions design 3.2), and an answer replaces the marker
-    with `**<label>:** <answer>`, so the label has to stand on its own.
+    body (open questions design 3.2), showing each label alone in a
+    list, and an answer replaces the marker with `**<label>:** <answer>`,
+    so the label has to stand on its own and must not point into the
+    body ("the above", "this", "it"). A cheap second call checks and
+    rewrites labels that do not stand on their own (refine blank check
+    design).
   - If the text contains unrelated topics, keep the main one and list
     the others under a "Possible separate tasks" heading. Do not drop
     them.

@@ -907,6 +907,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{id}/refinements/{rid}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark an auto-applied refine proposal reviewed */
+        post: operations["review-refinement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{id}/relations": {
         parameters: {
             query?: never;
@@ -1134,6 +1151,11 @@ export interface components {
             state: string;
             state_detail: string;
             task_id: string;
+            /**
+             * @description Who started the session: the owner or the auto-start scheduler
+             * @enum {string}
+             */
+            trigger: "manual" | "schedule";
             /** Format: date-time */
             updated_at: string;
             worktree_path: string;
@@ -1166,6 +1188,39 @@ export interface components {
             finish_available: boolean;
             /** @description Why agent sessions cannot be started; empty when available */
             reason: string;
+        };
+        AutoStartSettings: {
+            app_url: string;
+            effort: string;
+            enabled: boolean;
+            /** Format: int64 */
+            max_working: number;
+            model: string;
+            permission_mode: string;
+            project_ids: string[] | null;
+            prompt: string;
+            windows: components["schemas"]["AutoStartWindow"][] | null;
+        };
+        AutoStartStatus: {
+            /** Format: int64 */
+            max_working: number;
+            /** Format: date-time */
+            next: string | null;
+            reason: string;
+            /** @enum {string} */
+            state: "off" | "active" | "stopped" | "waiting" | "unavailable";
+            time_zone: string;
+            /** Format: date-time */
+            until: string | null;
+            /** Format: int64 */
+            utc_offset_minutes: number;
+            /** Format: int64 */
+            working: number;
+        };
+        AutoStartWindow: {
+            days: string[] | null;
+            end: string;
+            start: string;
         };
         BackupOutputBody: {
             /**
@@ -1227,6 +1282,8 @@ export interface components {
             description?: string;
             name: string;
             prefix: string;
+            refine_auto_apply?: boolean;
+            refine_auto_start?: boolean;
             refine_language?: string;
             repo_path?: string;
         };
@@ -1598,6 +1655,8 @@ export interface components {
             /** Format: int64 */
             next_task_number: number;
             prefix: string;
+            refine_auto_apply?: boolean;
+            refine_auto_start?: boolean;
             refine_language?: string | null;
             repo_path?: string | null;
             /** Format: date-time */
@@ -1615,6 +1674,8 @@ export interface components {
             /** Format: int64 */
             next_task_number: number;
             prefix: string;
+            refine_auto_apply?: boolean;
+            refine_auto_start?: boolean;
             refine_language?: string | null;
             repo_path?: string | null;
             statuses: components["schemas"]["Status"][] | null;
@@ -1636,6 +1697,8 @@ export interface components {
             /** Format: int64 */
             open_task_count: number;
             prefix: string;
+            refine_auto_apply?: boolean;
+            refine_auto_start?: boolean;
             refine_language?: string | null;
             repo_path?: string | null;
             /** Format: date-time */
@@ -1748,6 +1811,7 @@ export interface components {
             actor: string;
             /** Format: date-time */
             applied_at: string | null;
+            auto_applied: boolean;
             base_body: string | null;
             base_title: string;
             comment_id: string | null;
@@ -1764,6 +1828,8 @@ export interface components {
             process_started_at: string | null;
             proposed_body: string | null;
             proposed_title: string | null;
+            /** Format: date-time */
+            reviewed_at: string | null;
             /** Format: date-time */
             started_at: string;
             state: string;
@@ -1820,6 +1886,8 @@ export interface components {
              * @example https://example.com/schemas/Settings.json
              */
             readonly $schema?: string;
+            agent_auto_start: components["schemas"]["AutoStartSettings"];
+            agent_auto_start_status: components["schemas"]["AutoStartStatus"];
             agent_effort: string | null;
             agent_effort_default: string | null;
             agent_mode: string | null;
@@ -1828,6 +1896,14 @@ export interface components {
             agent_model_default: string | null;
             /** Format: int64 */
             pr_watch_minutes: number;
+            refine_auto_start_delay: string | null;
+            refine_auto_start_delay_default: string;
+            /** Format: int64 */
+            refine_auto_start_limit: number | null;
+            /** Format: int64 */
+            refine_auto_start_limit_default: number;
+            refine_check_model: string | null;
+            refine_check_model_default: string;
             refine_model: string | null;
             refine_model_default: string | null;
         };
@@ -2026,6 +2102,8 @@ export interface components {
             description?: string;
             name?: string;
             prefix?: string;
+            refine_auto_apply?: boolean;
+            refine_auto_start?: boolean;
             refine_language?: string;
             repo_path?: string;
         };
@@ -2036,6 +2114,7 @@ export interface components {
              * @example https://example.com/schemas/UpdateSettingsInput.json
              */
             readonly $schema?: string;
+            agent_auto_start?: components["schemas"]["AutoStartSettings"];
             /** @description low, medium, high, xhigh or max; empty clears */
             agent_effort?: string;
             /** @description auto, acceptEdits, manual or plan; empty clears */
@@ -2044,6 +2123,15 @@ export interface components {
             agent_model?: string;
             /** Format: int64 */
             pr_watch_minutes?: number;
+            /** @description duration such as 10m, at least 1m; empty clears */
+            refine_auto_start_delay?: string;
+            /**
+             * Format: int64
+             * @description runs one tick may start, 1 to 20; 0 clears
+             */
+            refine_auto_start_limit?: number;
+            /** @description model alias or ID; empty clears */
+            refine_check_model?: string;
             refine_model?: string;
         };
         UpdateStatusInput: {
@@ -4446,6 +4534,43 @@ export interface operations {
         };
     };
     "dismiss-refinement": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Fuda-Actor"?: string;
+            };
+            path: {
+                /** @description Task display ID (case-insensitive) */
+                id: string;
+                /** @description Refinement ID */
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "review-refinement": {
         parameters: {
             query?: never;
             header?: {

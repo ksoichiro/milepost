@@ -4,7 +4,7 @@ import { HttpResponse, http } from "msw";
 import { afterEach, expect, test, vi } from "vitest";
 import type { components } from "../../api/schema";
 import { toast } from "../../components/Toast";
-import { noAgentDefaults } from "../../test/handlers";
+import { autoStartFixture, noAgentDefaults } from "../../test/handlers";
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
 import { ServerSection } from "./ServerSection";
@@ -21,7 +21,14 @@ function settings(model: string | null, modelDefault: string | null) {
       HttpResponse.json({
         refine_model: model,
         refine_model_default: modelDefault,
+        refine_check_model: null,
+        refine_check_model_default: "haiku",
+        refine_auto_start_delay: null,
+        refine_auto_start_delay_default: "5m",
+        refine_auto_start_limit: null,
+        refine_auto_start_limit_default: 1,
         pr_watch_minutes: 30,
+        ...autoStartFixture,
         ...noAgentDefaults,
       } satisfies Schemas["Settings"]),
     ),
@@ -161,6 +168,12 @@ test("savingTheWatchTimeSendsOnlyThatFieldAndNeverShowsChecking", async () => {
       return HttpResponse.json({
         refine_model: null,
         refine_model_default: null,
+        refine_check_model: null,
+        refine_check_model_default: "haiku",
+        refine_auto_start_delay: null,
+        refine_auto_start_delay_default: "5m",
+        refine_auto_start_limit: null,
+        refine_auto_start_limit_default: 1,
         pr_watch_minutes: 10,
       });
     }),
@@ -212,7 +225,8 @@ test("unavailableRefineDisablesTheFormAndShowsTheReason", async () => {
   );
   renderWithProviders(<ServerSection />);
 
-  expect(await screen.findByText("claude not found at /x.")).toBeInTheDocument();
+  // The reason shows under both refine fields.
+  expect(await screen.findAllByText("claude not found at /x.")).toHaveLength(2);
   expect(screen.getByLabelText("Refine model")).toBeDisabled();
   expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
 });
@@ -223,8 +237,15 @@ function agentSettings(fields: Partial<Schemas["Settings"]>) {
       HttpResponse.json({
         refine_model: null,
         refine_model_default: null,
+        refine_check_model: null,
+        refine_check_model_default: "haiku",
+        refine_auto_start_delay: null,
+        refine_auto_start_delay_default: "5m",
+        refine_auto_start_limit: null,
+        refine_auto_start_limit_default: 1,
         pr_watch_minutes: 30,
         ...noAgentDefaults,
+        ...autoStartFixture,
         ...fields,
       } satisfies Schemas["Settings"]),
     ),
@@ -266,8 +287,15 @@ test("savingAgentDefaultsSendsAllThreeAndShowsChecking", async () => {
       return HttpResponse.json({
         refine_model: null,
         refine_model_default: null,
+        refine_check_model: null,
+        refine_check_model_default: "haiku",
+        refine_auto_start_delay: null,
+        refine_auto_start_delay_default: "5m",
+        refine_auto_start_limit: null,
+        refine_auto_start_limit_default: 1,
         pr_watch_minutes: 30,
         ...noAgentDefaults,
+        ...autoStartFixture,
         agent_model: "opus",
         agent_effort: "low",
       } satisfies Schemas["Settings"]);
@@ -308,4 +336,237 @@ test("aRejectedAgentModelShowsTheMessageAndKeepsTheChoice", async () => {
 
   expect(await screen.findByRole("alert")).toHaveTextContent('Claude cannot use model "fable".');
   expect(screen.getByLabelText("Agent model")).toHaveValue("fable");
+});
+
+test("refineCheckModelShowsThePlaceholderAndHint", async () => {
+  renderWithProviders(<ServerSection />);
+
+  expect(await screen.findByPlaceholderText("haiku (default)")).toBeInTheDocument();
+  expect(
+    screen.getByText(
+      "Checks that each open question reads on its own. A small model such as haiku is enough.",
+    ),
+  ).toBeInTheDocument();
+});
+
+test("savingTheRefineCheckModelSendsOnlyThatField", async () => {
+  const user = userEvent.setup();
+  const bodies: unknown[] = [];
+  server.use(
+    http.patch("*/api/v1/settings", async ({ request }) => {
+      bodies.push(await request.json());
+      return HttpResponse.json({
+        refine_model: null,
+        refine_model_default: null,
+        refine_check_model: "sonnet",
+        refine_check_model_default: "haiku",
+        refine_auto_start_delay: null,
+        refine_auto_start_delay_default: "5m",
+        refine_auto_start_limit: null,
+        refine_auto_start_limit_default: 1,
+        pr_watch_minutes: 30,
+        ...noAgentDefaults,
+        ...autoStartFixture,
+      } satisfies Schemas["Settings"]);
+    }),
+  );
+  renderWithProviders(<ServerSection />);
+
+  await user.type(await screen.findByLabelText("Refine check model"), "sonnet");
+  await user.click(screen.getByRole("button", { name: "Save refine check model" }));
+
+  await waitFor(() => expect(bodies).toEqual([{ refine_check_model: "sonnet" }]));
+});
+
+test("rejectedCheckModelShowsTheMessageUnderItsFieldOnly", async () => {
+  const user = userEvent.setup();
+  const detail = 'Claude cannot use model "x". Check the name.';
+  server.use(
+    http.patch("*/api/v1/settings", () =>
+      HttpResponse.json({ title: "Unprocessable Entity", status: 422, detail }, { status: 422 }),
+    ),
+  );
+  renderWithProviders(<ServerSection />);
+
+  await user.type(await screen.findByLabelText("Refine check model"), "x");
+  await user.click(screen.getByRole("button", { name: "Save refine check model" }));
+
+  expect(await screen.findByText(detail)).toBeInTheDocument();
+  expect(screen.getAllByText(detail)).toHaveLength(1);
+  expect(screen.getByLabelText("Refine check model")).toHaveValue("x");
+  expect(screen.getByLabelText("Refine model").parentElement).not.toHaveTextContent(detail);
+});
+
+test("unavailableRefineDisablesTheCheckModelField", async () => {
+  server.use(
+    http.get("*/api/v1/refine/status", () =>
+      HttpResponse.json({
+        available: false,
+        reason: "claude not found at /x.",
+        default_language: "Japanese",
+        model: null,
+        running: [],
+      } satisfies Schemas["RefineStatus"]),
+    ),
+  );
+  renderWithProviders(<ServerSection />);
+
+  await waitFor(() => expect(screen.getByLabelText("Refine check model")).toBeDisabled());
+  expect(screen.getByRole("button", { name: "Save refine check model" })).toBeDisabled();
+  expect(screen.getAllByText("claude not found at /x.")).toHaveLength(2);
+});
+
+test("autoStartDelayShowsTheDefaultAsPlaceholder", async () => {
+  settings(null, null);
+  renderWithProviders(<ServerSection />);
+
+  const input = await screen.findByLabelText("Refine auto start delay");
+  expect(input).toHaveValue("");
+  await waitFor(() => expect(input).toHaveAttribute("placeholder", "5m (default)"));
+});
+
+test("savingTheAutoStartDelaySendsOnlyThatFieldAndNeverShowsChecking", async () => {
+  const user = userEvent.setup();
+  settings(null, null);
+  const bodies: unknown[] = [];
+  server.use(
+    http.patch("*/api/v1/settings", async ({ request }) => {
+      bodies.push(await request.json());
+      return HttpResponse.json({
+        refine_model: null,
+        refine_model_default: null,
+        refine_check_model: null,
+        refine_check_model_default: "haiku",
+        refine_auto_start_delay: "10m",
+        refine_auto_start_delay_default: "5m",
+        refine_auto_start_limit: null,
+        refine_auto_start_limit_default: 1,
+        pr_watch_minutes: 30,
+        ...autoStartFixture,
+        ...noAgentDefaults,
+      } satisfies Schemas["Settings"]);
+    }),
+  );
+  renderWithProviders(<ServerSection />);
+
+  const input = await screen.findByLabelText("Refine auto start delay");
+  await user.type(input, "10m");
+  await user.click(screen.getByRole("button", { name: "Save refine auto start delay" }));
+
+  await waitFor(() => expect(bodies).toEqual([{ refine_auto_start_delay: "10m" }]));
+  await waitFor(() => expect(input).toHaveValue("10m"));
+  expect(screen.queryByText("Checking…")).not.toBeInTheDocument();
+});
+
+test("aTooShortAutoStartDelayShowsTheServersMessage", async () => {
+  const user = userEvent.setup();
+  settings(null, null);
+  const detail = 'auto start delay "30s" must be at least 1m';
+  server.use(
+    http.patch("*/api/v1/settings", () =>
+      HttpResponse.json({ title: "Unprocessable Entity", status: 422, detail }, { status: 422 }),
+    ),
+  );
+  renderWithProviders(<ServerSection />);
+
+  const input = await screen.findByLabelText("Refine auto start delay");
+  await user.type(input, "30s");
+  await user.click(screen.getByRole("button", { name: "Save refine auto start delay" }));
+
+  expect(await screen.findByText(detail)).toBeInTheDocument();
+});
+
+test("autoStartLimitShowsTheDefaultAsPlaceholder", async () => {
+  settings(null, null);
+  renderWithProviders(<ServerSection />);
+
+  const input = await screen.findByLabelText("Refine auto start limit");
+  expect(input).toHaveValue(null);
+  await waitFor(() => expect(input).toHaveAttribute("placeholder", "1 (default)"));
+});
+
+test("savingTheAutoStartLimitSendsOnlyThatFieldAsANumber", async () => {
+  const user = userEvent.setup();
+  settings(null, null);
+  const bodies: unknown[] = [];
+  server.use(
+    http.patch("*/api/v1/settings", async ({ request }) => {
+      bodies.push(await request.json());
+      return HttpResponse.json({
+        refine_model: null,
+        refine_model_default: null,
+        refine_check_model: null,
+        refine_check_model_default: "haiku",
+        refine_auto_start_delay: null,
+        refine_auto_start_delay_default: "5m",
+        refine_auto_start_limit: 3,
+        refine_auto_start_limit_default: 1,
+        pr_watch_minutes: 30,
+        ...autoStartFixture,
+        ...noAgentDefaults,
+      } satisfies Schemas["Settings"]);
+    }),
+  );
+  renderWithProviders(<ServerSection />);
+
+  const input = await screen.findByLabelText("Refine auto start limit");
+  await user.type(input, "3");
+  await user.click(screen.getByRole("button", { name: "Save refine auto start limit" }));
+
+  await waitFor(() => expect(bodies).toEqual([{ refine_auto_start_limit: 3 }]));
+  await waitFor(() => expect(input).toHaveValue(3));
+});
+
+test("clearingTheAutoStartLimitSendsZero", async () => {
+  const user = userEvent.setup();
+  server.use(
+    http.get("*/api/v1/settings", () =>
+      HttpResponse.json({
+        refine_model: null,
+        refine_model_default: null,
+        refine_check_model: null,
+        refine_check_model_default: "haiku",
+        refine_auto_start_delay: null,
+        refine_auto_start_delay_default: "5m",
+        refine_auto_start_limit: 4,
+        refine_auto_start_limit_default: 1,
+        pr_watch_minutes: 30,
+        ...autoStartFixture,
+        ...noAgentDefaults,
+      } satisfies Schemas["Settings"]),
+    ),
+  );
+  const bodies: unknown[] = [];
+  server.use(
+    http.patch("*/api/v1/settings", async ({ request }) => {
+      bodies.push(await request.json());
+      return HttpResponse.json({}, { status: 200 });
+    }),
+  );
+  renderWithProviders(<ServerSection />);
+
+  const input = await screen.findByLabelText("Refine auto start limit");
+  await waitFor(() => expect(input).toHaveValue(4));
+  await user.clear(input);
+  await user.click(screen.getByRole("button", { name: "Save refine auto start limit" }));
+
+  await waitFor(() => expect(bodies).toEqual([{ refine_auto_start_limit: 0 }]));
+});
+
+test("anOutOfRangeAutoStartLimitShowsTheServersMessage", async () => {
+  const user = userEvent.setup();
+  settings(null, null);
+  const detail = "auto start limit 99 must be between 1 and 20";
+  server.use(
+    http.patch("*/api/v1/settings", () =>
+      HttpResponse.json({ title: "Unprocessable Entity", status: 422, detail }, { status: 422 }),
+    ),
+  );
+  renderWithProviders(<ServerSection />);
+
+  const input = await screen.findByLabelText("Refine auto start limit");
+  await user.type(input, "99");
+  await user.click(screen.getByRole("button", { name: "Save refine auto start limit" }));
+
+  expect(await screen.findByText(detail)).toBeInTheDocument();
 });

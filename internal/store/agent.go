@@ -19,7 +19,7 @@ import (
 
 const (
 	agentSessionCols = `id, task_id, claude_session_id, worktree_path, branch, base_commit, model, effort,
-		permission_mode, state, state_detail, host_pid, host_seen_at, actor, created_at, updated_at, finished_at`
+		permission_mode, state, state_detail, host_pid, host_seen_at, actor, start_trigger, created_at, updated_at, finished_at`
 	// liveStates are the states in which a task may not get another session.
 	liveStates = `('starting', 'running', 'requires_action', 'idle')`
 
@@ -33,7 +33,7 @@ func scanAgentSession(r rowScanner) (*model.AgentSession, error) {
 	var created, updated string
 	if err := r.Scan(&a.ID, &a.TaskID, &a.ClaudeSessionID, &a.WorktreePath, &a.Branch, &a.BaseCommit,
 		&a.Model, &a.Effort, &a.PermissionMode, &state, &a.StateDetail, &a.HostPID, &seen, &a.Actor,
-		&created, &updated, &finished); err != nil {
+		&a.Trigger, &created, &updated, &finished); err != nil {
 		return nil, err
 	}
 	a.State = model.AgentState(state)
@@ -104,21 +104,30 @@ func (s *Store) CreateAgentSession(ctx context.Context, actor string, id model.D
 		if live > 0 {
 			return fmt.Errorf("%w: task %s already has a live agent session", ErrConflict, id)
 		}
+		trigger := in.Trigger
+		if trigger == "" {
+			trigger = model.AgentTriggerManual
+		}
 		sid := ulid.Make().String()
 		now := nowString()
 		if _, err := tx.Exec(
 			`INSERT INTO agent_sessions (id, task_id, claude_session_id, worktree_path, branch, base_commit, model, effort,
-			   permission_mode, state, actor, prompt, created_at, updated_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			   permission_mode, state, actor, prompt, start_trigger, created_at, updated_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			sid, t.ID, in.ClaudeSessionID, in.WorktreePath, in.Branch, in.BaseCommit, in.Model, in.Effort,
-			in.PermissionMode, string(model.AgentStarting), actor, in.Prompt, now, now); err != nil {
+			in.PermissionMode, string(model.AgentStarting), actor, in.Prompt, trigger, now, now); err != nil {
 			return fmt.Errorf("insert agent session: %w", err)
 		}
-		if err := appendActivity(tx, t.ID, actor, "agent_session", nil, &sid); err != nil {
+		// The scheduler's start gets its own field so the activity can say so.
+		field := "agent_session"
+		if trigger == model.AgentTriggerSchedule {
+			field = "agent_auto_start"
+		}
+		if err := appendActivity(tx, t.ID, actor, field, nil, &sid); err != nil {
 			return err
 		}
 		if err := appendEvent(tx, actor, "agent_session.started", t.ProjectID, &t.ID,
-			map[string]any{"display_id": t.DisplayID, "session_id": sid}); err != nil {
+			map[string]any{"display_id": t.DisplayID, "session_id": sid, "trigger": trigger}); err != nil {
 			return err
 		}
 		out, err = agentSessionByID(tx, sid)
@@ -712,4 +721,102 @@ func (s *Store) RecordAgentFinish(ctx context.Context, actor string, id model.Di
 		return nil, err
 	}
 	return s.GetTask(ctx, id)
+}
+
+// WorkingAgentSessions counts the sessions in starting or running, the ones
+// the auto start limit counts (a session waiting for the owner frees its
+// slot).
+func (s *Store) WorkingAgentSessions(ctx context.Context) (int, error) {
+	var n int
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRow(`SELECT COUNT(*) FROM agent_sessions WHERE state IN ('starting', 'running')`).Scan(&n)
+	})
+	return n, err
+}
+
+// AutoStartCandidates returns the todo tasks of the given projects that the
+// scheduler may start, in the order of the Priority view. Archived projects,
+// projects without a repo_path, tasks with a live session and tasks with a scheduled session
+// created at or after triedSince (tried in this period, also before a
+// restart) are left out.
+func (s *Store) AutoStartCandidates(ctx context.Context, projectIDs []string, triedSince time.Time) ([]model.AutoStartCandidate, error) {
+	out := []model.AutoStartCandidate{}
+	if len(projectIDs) == 0 {
+		return out, nil
+	}
+	marks := strings.TrimSuffix(strings.Repeat("?,", len(projectIDs)), ",")
+	args := make([]any, 0, len(projectIDs)+1)
+	for _, id := range projectIDs {
+		args = append(args, id)
+	}
+	args = append(args, model.AgentTriggerSchedule, formatTime(triedSince))
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.Query(`SELECT p.prefix, t.number, t.title, p.repo_path
+			FROM tasks t
+			JOIN projects p ON p.id = t.project_id
+			JOIN statuses st ON st.id = t.status_id
+			WHERE t.project_id IN (`+marks+`)
+			  AND p.repo_path IS NOT NULL
+			  AND p.archived_at IS NULL
+			  AND st.category = 'todo'
+			  AND NOT EXISTS (SELECT 1 FROM agent_sessions a WHERE a.task_id = t.id AND a.state IN `+liveStates+`)
+			  AND NOT EXISTS (SELECT 1 FROM agent_sessions a WHERE a.task_id = t.id
+			    AND a.start_trigger = ? AND a.created_at >= ?)
+			ORDER BY CASE WHEN t.priority = '' THEN 1 ELSE 0 END, t.priority, t.rank, p.prefix, t.number`, args...)
+		if err != nil {
+			return fmt.Errorf("auto start candidates: %w", err)
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var c model.AutoStartCandidate
+			if err := rows.Scan(&c.Prefix, &c.DisplayID.Number, &c.Title, &c.RepoPath); err != nil {
+				return err
+			}
+			c.DisplayID.Prefix = c.Prefix
+			out = append(out, c)
+		}
+		return rows.Err()
+	})
+	return out, err
+}
+
+// AgentRateLimitRejectedSince reports whether any session stored a rejected
+// rate_limit_event at or after since.
+func (s *Store) AgentRateLimitRejectedSince(ctx context.Context, since time.Time) (bool, error) {
+	var found bool
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM agent_events
+			WHERE type = 'rate_limit_event'
+			  AND json_extract(payload, '$.rate_limit_info.status') = 'rejected'
+			  AND created_at >= ?)`, formatTime(since)).Scan(&found)
+	})
+	return found, err
+}
+
+// AgentFirstResult returns the first result event of a session. isError is
+// true when it has is_error set or a subtype other than success; detail is
+// its result text, or the subtype when there is no text.
+func (s *Store) AgentFirstResult(ctx context.Context, sessionID string) (found, isError bool, detail string, err error) {
+	err = s.readTx(ctx, func(tx *sql.Tx) error {
+		var flag int
+		var subtype, text string
+		err := tx.QueryRow(`SELECT COALESCE(json_extract(payload, '$.is_error'), 0),
+				COALESCE(json_extract(payload, '$.subtype'), ''), COALESCE(json_extract(payload, '$.result'), '')
+			FROM agent_events WHERE session_id = ? AND source = 'claude' AND (type = 'result' OR type LIKE 'result/%')
+			ORDER BY seq LIMIT 1`, sessionID).Scan(&flag, &subtype, &text)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		found = true
+		isError = flag != 0 || subtype != "success"
+		detail = text
+		if detail == "" {
+			detail = subtype
+		}
+		return nil
+	})
+	return found, isError, detail, err
 }

@@ -16,6 +16,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/ksoichiro/fuda/internal/autostart"
 	"github.com/ksoichiro/fuda/internal/config"
 	"github.com/ksoichiro/fuda/internal/model"
 	"github.com/ksoichiro/fuda/internal/paseo"
@@ -125,6 +126,14 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	watcher := prwatch.New(sigCtx, st, gh, time.Now)
 	go watcher.Run(prwatch.Interval)
 	go agentMgr.RunFileCleaner(sigCtx, time.Hour)
+	hasToken := cfg.Token != ""
+	sched := autostart.New(st, agentMgr, func() string {
+		return server.AgentUnavailableReason(hasToken, cfg.Agent.Stub, agentMgr != nil, agentReason)
+	}, time.Now)
+	go sched.Run(sigCtx, time.Minute)
+	// Recover has already marked runs cut off by the last shutdown, so the loop
+	// never sees them as candidates.
+	go refine.NewAutoStarter(st, manager, manager.AutoStartDelay, manager.AutoStartLimit, time.Now).Run(sigCtx, 30*time.Second)
 	opts := server.Options{
 		Version:        Version,
 		Token:          cfg.Token,
@@ -138,6 +147,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 		AgentStub:      cfg.Agent.Stub,
 		PRWatch:        watcher,
 		PushPublicKey:  notifier.PublicKey(),
+		AutoStart:      sched,
 		BasePath:       cfg.BasePath,
 		InstanceLabel:  cfg.InstanceLabel,
 	}
@@ -184,7 +194,7 @@ func newRefineManager(st *store.Store, rc config.Refine, ac config.Agent) *refin
 	}
 	return refine.NewManager(st,
 		&refine.ClaudeRunner{Path: path, Timeout: time.Duration(rc.Timeout)},
-		refine.Config{ClaudePath: path, Timeout: time.Duration(rc.Timeout), MaxConcurrent: rc.MaxConcurrent, Language: rc.Language, Model: rc.Model,
+		refine.Config{ClaudePath: path, Timeout: time.Duration(rc.Timeout), MaxConcurrent: rc.MaxConcurrent, Language: rc.Language, Model: rc.Model, CheckModel: rc.CheckModel, AutoStartDelay: time.Duration(rc.AutoStartDelay), AutoStartLimit: rc.AutoStartLimit,
 			AgentDefaults: model.AgentDefaults{Model: ac.Model, Effort: ac.Effort, Mode: ac.Mode}},
 		reason)
 }

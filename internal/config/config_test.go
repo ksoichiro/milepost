@@ -120,7 +120,7 @@ func TestLoadRefineDefaultsAndEnv(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Refine{Timeout: Duration(5 * time.Minute), MaxConcurrent: 2, Language: "Japanese"}
+	want := Refine{Timeout: Duration(5 * time.Minute), MaxConcurrent: 2, Language: "Japanese", AutoStartDelay: Duration(5 * time.Minute), AutoStartLimit: 1}
 	if c.Refine != want {
 		t.Errorf("defaults = %+v, want %+v", c.Refine, want)
 	}
@@ -137,7 +137,7 @@ func TestLoadRefineDefaultsAndEnv(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want = Refine{ClaudePath: "/x/claude", Timeout: Duration(90 * time.Second), MaxConcurrent: 4, Language: "English"}
+	want = Refine{ClaudePath: "/x/claude", Timeout: Duration(90 * time.Second), MaxConcurrent: 4, Language: "English", AutoStartDelay: Duration(5 * time.Minute), AutoStartLimit: 1}
 	if c.Refine != want {
 		t.Errorf("file = %+v, want %+v", c.Refine, want)
 	}
@@ -150,7 +150,7 @@ func TestLoadRefineDefaultsAndEnv(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want = Refine{ClaudePath: "/y/claude", Timeout: Duration(2 * time.Minute), MaxConcurrent: 1, Language: "French"}
+	want = Refine{ClaudePath: "/y/claude", Timeout: Duration(2 * time.Minute), MaxConcurrent: 1, Language: "French", AutoStartDelay: Duration(5 * time.Minute), AutoStartLimit: 1}
 	if c.Refine != want {
 		t.Errorf("env = %+v, want %+v", c.Refine, want)
 	}
@@ -292,6 +292,31 @@ func TestLoadRefineModelInvalidIsError(t *testing.T) {
 	}
 }
 
+func TestLoadRefineCheckModel(t *testing.T) {
+	home := isolate(t)
+	c, err := Load()
+	if err != nil || c.Refine.CheckModel != "" {
+		t.Fatalf("default = %q, %v", c.Refine.CheckModel, err)
+	}
+	writeConfig(t, home, "[refine]\ncheck_model = \"sonnet\"\n")
+	if c, err = Load(); err != nil || c.Refine.CheckModel != "sonnet" {
+		t.Fatalf("file = %q, %v", c.Refine.CheckModel, err)
+	}
+	t.Setenv("FUDA_REFINE_CHECK_MODEL", "opus")
+	if c, err = Load(); err != nil || c.Refine.CheckModel != "opus" {
+		t.Fatalf("env = %q, %v", c.Refine.CheckModel, err)
+	}
+}
+
+func TestLoadRefineCheckModelInvalidIsError(t *testing.T) {
+	home := isolate(t)
+	writeConfig(t, home, "[refine]\ncheck_model = \"-x\"\n")
+	_, err := Load()
+	if err == nil || !strings.Contains(err.Error(), "refine.check_model or FUDA_REFINE_CHECK_MODEL") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
 func TestLoadAgentChoiceDefaults(t *testing.T) {
 	home := isolate(t)
 	c, err := Load()
@@ -420,6 +445,64 @@ func TestAgentLogRetention(t *testing.T) {
 		if _, err := Load(); err == nil {
 			t.Errorf("log retention %q accepted", bad)
 		}
+	}
+}
+
+func TestLoadRefineAutoStartDelay(t *testing.T) {
+	home := isolate(t)
+	c, err := Load()
+	if err != nil || time.Duration(c.Refine.AutoStartDelay) != 5*time.Minute {
+		t.Fatalf("default = %v, %v", c.Refine.AutoStartDelay, err)
+	}
+	writeConfig(t, home, "[refine]\nauto_start_delay = \"20m\"\n")
+	if c, err = Load(); err != nil || time.Duration(c.Refine.AutoStartDelay) != 20*time.Minute {
+		t.Fatalf("file = %v, %v", c.Refine.AutoStartDelay, err)
+	}
+	t.Setenv("FUDA_REFINE_AUTO_START_DELAY", "10m")
+	if c, err = Load(); err != nil || time.Duration(c.Refine.AutoStartDelay) != 10*time.Minute {
+		t.Fatalf("env = %v, %v", c.Refine.AutoStartDelay, err)
+	}
+}
+
+func TestLoadRefineAutoStartDelayInvalidIsError(t *testing.T) {
+	for _, v := range []string{"soon", "30s", "0s", "-5m"} {
+		t.Run(v, func(t *testing.T) {
+			isolate(t)
+			t.Setenv("FUDA_REFINE_AUTO_START_DELAY", v)
+			_, err := Load()
+			if err == nil || !strings.Contains(err.Error(), "FUDA_REFINE_AUTO_START_DELAY") {
+				t.Fatalf("err = %v", err)
+			}
+		})
+	}
+}
+
+func TestLoadRefineAutoStartLimit(t *testing.T) {
+	home := isolate(t)
+	c, err := Load()
+	if err != nil || c.Refine.AutoStartLimit != 1 {
+		t.Fatalf("default = %v, %v", c.Refine.AutoStartLimit, err)
+	}
+	writeConfig(t, home, "[refine]\nauto_start_limit = 3\n")
+	if c, err = Load(); err != nil || c.Refine.AutoStartLimit != 3 {
+		t.Fatalf("file = %v, %v", c.Refine.AutoStartLimit, err)
+	}
+	t.Setenv("FUDA_REFINE_AUTO_START_LIMIT", "4")
+	if c, err = Load(); err != nil || c.Refine.AutoStartLimit != 4 {
+		t.Fatalf("env = %v, %v", c.Refine.AutoStartLimit, err)
+	}
+}
+
+func TestLoadRefineAutoStartLimitInvalidIsError(t *testing.T) {
+	for _, v := range []string{"many", "0", "-1", "21"} {
+		t.Run(v, func(t *testing.T) {
+			isolate(t)
+			t.Setenv("FUDA_REFINE_AUTO_START_LIMIT", v)
+			_, err := Load()
+			if err == nil || !strings.Contains(err.Error(), "FUDA_REFINE_AUTO_START_LIMIT") {
+				t.Fatalf("err = %v", err)
+			}
+		})
 	}
 }
 

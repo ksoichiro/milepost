@@ -28,6 +28,17 @@ type Config struct {
 	Language string
 	// Model is the config or environment value, used when no model is stored.
 	Model string
+	// CheckModel is the config or environment model of the blank-label check,
+	// used when none is stored. Empty falls back to model.DefaultCheckModel.
+	CheckModel string
+	// AutoStartDelay is the config or environment wait before automatic
+	// refine, used when none is stored. Zero falls back to
+	// model.DefaultRefineAutoStartDelay.
+	AutoStartDelay time.Duration
+	// AutoStartLimit is the config or environment number of runs one tick may
+	// start, used when none is stored. Zero falls back to
+	// model.DefaultRefineAutoStartLimit.
+	AutoStartLimit int
 	// AgentDefaults are the config or environment agent defaults, reported
 	// next to the stored ones. Settings lives here, so they do too.
 	AgentDefaults model.AgentDefaults
@@ -189,9 +200,47 @@ func (m *Manager) run(rc model.RefineContext) {
 		// not ask), so an objection here is unfounded.
 		out.Objection = nil
 	}
+	out.Body = m.checkBlanks(rc, out)
 	if err := m.succeed(m.writeCtx, rc.RefinementID, out.Title, out.Body, out.Objection, ProposalComment(out)); err != nil {
 		m.finishFailed(rc.RefinementID, err)
 	}
+}
+
+// checkModel resolves the model of the blank-label check at call time, like
+// the refine model, so a change applies to the next run.
+func (m *Manager) checkModel(ctx context.Context) (string, error) {
+	stored, err := m.st.RefineCheckModel(ctx)
+	if err != nil {
+		return "", err
+	}
+	return cmp.Or(stored, m.cfg.CheckModel, model.DefaultCheckModel), nil
+}
+
+// checkBlanks returns out.Body with the blank labels that cannot stand alone
+// rewritten. Any failure, including Close cancelling the call, returns the body
+// unchanged: the proposal is already good and must not be lost over a polish step.
+func (m *Manager) checkBlanks(rc model.RefineContext, out Output) string {
+	blanks := FindBlanks(out.Body)
+	if len(blanks) == 0 || m.ctx.Err() != nil {
+		return out.Body
+	}
+	mdl, err := m.checkModel(m.writeCtx)
+	if err != nil {
+		slog.Warn("refine blank check failed", "refinement", rc.RefinementID, "err", err)
+		return out.Body
+	}
+	labels := make([]string, len(blanks))
+	for i, b := range blanks {
+		labels[i] = b.Label
+	}
+	rewrites, err := m.runner.CheckBlanks(m.ctx, CheckInput{
+		Language: rc.Language, Title: out.Title, Body: out.Body, Model: mdl, Labels: labels,
+	})
+	if err != nil {
+		slog.Warn("refine blank check failed", "refinement", rc.RefinementID, "model", mdl, "err", err)
+		return out.Body
+	}
+	return ReplaceLabels(out.Body, blanks, rewrites)
 }
 
 // finishFailed handles a store write that did not go through. A vanished task
@@ -266,6 +315,10 @@ func (m *Manager) Settings(ctx context.Context) (*model.Settings, error) {
 	if err != nil {
 		return nil, err
 	}
+	storedCheck, err := m.st.RefineCheckModel(ctx)
+	if err != nil {
+		return nil, err
+	}
 	watch, err := m.st.PRWatchMinutes(ctx)
 	if err != nil {
 		return nil, err
@@ -274,10 +327,32 @@ func (m *Manager) Settings(ctx context.Context) (*model.Settings, error) {
 	if err != nil {
 		return nil, err
 	}
+	delay, err := m.st.RefineAutoStartDelay(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var storedDelay *string
+	if delay != 0 {
+		v := model.FormatRefineAutoStartDelay(delay)
+		storedDelay = &v
+	}
+	limit, err := m.st.RefineAutoStartLimit(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var storedLimit *int
+	if limit != 0 {
+		storedLimit = &limit
+	}
 	cfg := m.cfg.AgentDefaults
 	return &model.Settings{
 		RefineModel: nonEmpty(stored), RefineModelDefault: nonEmpty(m.cfg.Model), PRWatchMinutes: watch,
-		AgentModel: nonEmpty(agent.Model), AgentModelDefault: nonEmpty(cfg.Model),
+		RefineCheckModel: nonEmpty(storedCheck), RefineCheckModelDefault: cmp.Or(m.cfg.CheckModel, model.DefaultCheckModel),
+		RefineAutoStartDelay:        storedDelay,
+		RefineAutoStartDelayDefault: model.FormatRefineAutoStartDelay(cmp.Or(m.cfg.AutoStartDelay, model.DefaultRefineAutoStartDelay)),
+		RefineAutoStartLimit:        storedLimit,
+		RefineAutoStartLimitDefault: cmp.Or(m.cfg.AutoStartLimit, model.DefaultRefineAutoStartLimit),
+		AgentModel:                  nonEmpty(agent.Model), AgentModelDefault: nonEmpty(cfg.Model),
 		AgentEffort: nonEmpty(agent.Effort), AgentEffortDefault: nonEmpty(cfg.Effort),
 		AgentMode: nonEmpty(agent.Mode), AgentModeDefault: nonEmpty(cfg.Mode),
 	}, nil
@@ -301,12 +376,38 @@ func (m *Manager) UpdateSettings(ctx context.Context, actor string, in model.Upd
 			return nil, fmt.Errorf("%w: %v", store.ErrInvalid, err)
 		}
 	}
+	var checkModel string
+	if in.RefineCheckModel != nil {
+		var err error
+		checkModel, err = model.NormalizeRefineModel(*in.RefineCheckModel)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %v", store.ErrInvalid, err)
+		}
+	}
+	var autoStartDelay time.Duration
+	if in.RefineAutoStartDelay != nil && *in.RefineAutoStartDelay != "" {
+		var err error
+		autoStartDelay, err = model.ParseRefineAutoStartDelay(*in.RefineAutoStartDelay)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %v", store.ErrInvalid, err)
+		}
+	}
+	if l := in.RefineAutoStartLimit; l != nil && *l != 0 {
+		if err := model.ValidateRefineAutoStartLimit(*l); err != nil {
+			return nil, fmt.Errorf("%w: %v", store.ErrInvalid, err)
+		}
+	}
 	agent, err := model.AgentDefaultsPatch{Model: in.AgentModel, Effort: in.AgentEffort, Mode: in.AgentMode}.Normalize()
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", store.ErrInvalid, err)
 	}
 	if refineModel != "" {
 		if err := m.probe(ctx, refineModel); err != nil {
+			return nil, err
+		}
+	}
+	if checkModel != "" {
+		if err := m.probe(ctx, checkModel); err != nil {
 			return nil, err
 		}
 	}
@@ -326,6 +427,21 @@ func (m *Manager) UpdateSettings(ctx context.Context, actor string, in model.Upd
 			return nil, err
 		}
 	}
+	if in.RefineCheckModel != nil {
+		if err := m.st.SetRefineCheckModel(ctx, actor, checkModel); err != nil {
+			return nil, err
+		}
+	}
+	if in.RefineAutoStartDelay != nil {
+		if err := m.st.SetRefineAutoStartDelay(ctx, actor, autoStartDelay); err != nil {
+			return nil, err
+		}
+	}
+	if in.RefineAutoStartLimit != nil {
+		if err := m.st.SetRefineAutoStartLimit(ctx, actor, *in.RefineAutoStartLimit); err != nil {
+			return nil, err
+		}
+	}
 	if in.PRWatchMinutes != nil {
 		if err := m.st.SetPRWatchMinutes(ctx, actor, *in.PRWatchMinutes); err != nil {
 			return nil, err
@@ -335,6 +451,27 @@ func (m *Manager) UpdateSettings(ctx context.Context, actor string, in model.Upd
 		return nil, err
 	}
 	return m.Settings(ctx)
+}
+
+// AutoStartDelay is the wait before automatic refine: the stored value, else
+// the config value, else the built-in default. It is read per tick so a change
+// in Preferences applies without a restart.
+func (m *Manager) AutoStartDelay(ctx context.Context) (time.Duration, error) {
+	stored, err := m.st.RefineAutoStartDelay(ctx)
+	if err != nil {
+		return 0, err
+	}
+	return cmp.Or(stored, m.cfg.AutoStartDelay, model.DefaultRefineAutoStartDelay), nil
+}
+
+// AutoStartLimit is how many runs one automatic tick may start: the stored
+// value, else the config value, else the built-in default.
+func (m *Manager) AutoStartLimit(ctx context.Context) (int, error) {
+	stored, err := m.st.RefineAutoStartLimit(ctx)
+	if err != nil {
+		return 0, err
+	}
+	return cmp.Or(stored, m.cfg.AutoStartLimit, model.DefaultRefineAutoStartLimit), nil
 }
 
 // probe checks that claude can use value, reporting a refusal as ErrInvalid

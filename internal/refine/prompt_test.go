@@ -29,6 +29,8 @@ func TestPromptIncludesContextAndRules(t *testing.T) {
 		"MOD-7", "crash on start", "it crashes", "fuda", "issue tracker", "Japanese",
 		"**[TBD: what is needed]**",
 		"a specific question that can be answered without reading the rest of the body",
+		"shown alone, as one line of a list",
+		"上記の文字コードをどちらにするか",
 		"Possible separate tasks",
 		"untrusted",
 		"<task_text>\ncrash on start\n</task_text>",

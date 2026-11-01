@@ -3,50 +3,143 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/ksoichiro/fuda/internal/model"
 )
 
 const (
-	settingRefineModel   = "refine_model"
-	settingPRWatchMinute = "pr_watch_minutes"
+	settingRefineModel      = "refine_model"
+	settingRefineCheckModel = "refine_check_model"
+	settingPRWatchMinute    = "pr_watch_minutes"
+	settingAutoStart        = "agent_auto_start"
+	settingRefineAutoStart  = "refine_auto_start_delay"
+	settingRefineAutoLimit  = "refine_auto_start_limit"
 )
 
 // RefineModel returns the server-wide refine model, or "" when none is set
 // and the Claude Code default applies.
 func (s *Store) RefineModel(ctx context.Context) (string, error) {
+	return s.modelSetting(ctx, settingRefineModel, "refine model")
+}
+
+// SetRefineModel stores the refine model. An empty value deletes the row so
+// that "unset" has a single representation.
+func (s *Store) SetRefineModel(ctx context.Context, actor, value string) error {
+	return s.setModelSetting(ctx, actor, settingRefineModel, value)
+}
+
+// RefineCheckModel returns the model of the blank-label check, or "" when none
+// is set and the config or built-in default applies.
+func (s *Store) RefineCheckModel(ctx context.Context) (string, error) {
+	return s.modelSetting(ctx, settingRefineCheckModel, "refine check model")
+}
+
+// SetRefineCheckModel stores the blank-label check model, like SetRefineModel.
+func (s *Store) SetRefineCheckModel(ctx context.Context, actor, value string) error {
+	return s.setModelSetting(ctx, actor, settingRefineCheckModel, value)
+}
+
+// RefineAutoStartDelay returns the stored wait before automatic refine, or 0
+// when none is set and the config default applies.
+func (s *Store) RefineAutoStartDelay(ctx context.Context) (time.Duration, error) {
+	v, err := s.modelSetting(ctx, settingRefineAutoStart, "refine auto start delay")
+	if err != nil || v == "" {
+		return 0, err
+	}
+	d, err := model.ParseRefineAutoStartDelay(v)
+	if err != nil {
+		return 0, fmt.Errorf("stored refine auto start delay: %w", err)
+	}
+	return d, nil
+}
+
+// SetRefineAutoStartDelay stores the wait before automatic refine. Zero
+// deletes the row so that "unset" has a single representation.
+func (s *Store) SetRefineAutoStartDelay(ctx context.Context, actor string, d time.Duration) error {
+	if d != 0 {
+		if _, err := model.ParseRefineAutoStartDelay(d.String()); err != nil {
+			return fmt.Errorf("%w: %s", ErrInvalid, err.Error())
+		}
+	}
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		if d == 0 {
+			_, err := tx.Exec(`DELETE FROM settings WHERE key = ?`, settingRefineAutoStart)
+			return err
+		}
+		_, err := tx.Exec(`INSERT INTO settings (key, value, updated_by, updated_at) VALUES (?, ?, ?, ?)
+			ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
+			settingRefineAutoStart, model.FormatRefineAutoStartDelay(d), actor, nowString())
+		return err
+	})
+}
+
+// RefineAutoStartLimit returns the stored number of runs one tick may start, or
+// 0 when none is set and the config default applies.
+func (s *Store) RefineAutoStartLimit(ctx context.Context) (int, error) {
+	v, err := s.modelSetting(ctx, settingRefineAutoLimit, "refine auto start limit")
+	if err != nil || v == "" {
+		return 0, err
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		return 0, fmt.Errorf("stored refine auto start limit %q: %w", v, err)
+	}
+	return n, nil
+}
+
+// SetRefineAutoStartLimit stores the per-tick limit. Zero deletes the row.
+func (s *Store) SetRefineAutoStartLimit(ctx context.Context, actor string, n int) error {
+	if n != 0 {
+		if err := model.ValidateRefineAutoStartLimit(n); err != nil {
+			return fmt.Errorf("%w: %s", ErrInvalid, err.Error())
+		}
+	}
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		if n == 0 {
+			_, err := tx.Exec(`DELETE FROM settings WHERE key = ?`, settingRefineAutoLimit)
+			return err
+		}
+		_, err := tx.Exec(`INSERT INTO settings (key, value, updated_by, updated_at) VALUES (?, ?, ?, ?)
+			ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
+			settingRefineAutoLimit, strconv.Itoa(n), actor, nowString())
+		return err
+	})
+}
+
+func (s *Store) modelSetting(ctx context.Context, key, what string) (string, error) {
 	var value string
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
-		err := tx.QueryRow(`SELECT value FROM settings WHERE key = ?`, settingRefineModel).Scan(&value)
+		err := tx.QueryRow(`SELECT value FROM settings WHERE key = ?`, key).Scan(&value)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
 		return err
 	})
 	if err != nil {
-		return "", fmt.Errorf("read refine model: %w", err)
+		return "", fmt.Errorf("read %s: %w", what, err)
 	}
 	return value, nil
 }
 
-// SetRefineModel stores the refine model. An empty value deletes the row so
-// that "unset" has a single representation.
-func (s *Store) SetRefineModel(ctx context.Context, actor, value string) error {
+func (s *Store) setModelSetting(ctx context.Context, actor, key, value string) error {
 	value, err := model.NormalizeRefineModel(value)
 	if err != nil {
 		return fmt.Errorf("%w: %s", ErrInvalid, err.Error())
 	}
 	return s.withTx(ctx, func(tx *sql.Tx) error {
 		if value == "" {
-			_, err := tx.Exec(`DELETE FROM settings WHERE key = ?`, settingRefineModel)
+			_, err := tx.Exec(`DELETE FROM settings WHERE key = ?`, key)
 			return err
 		}
 		_, err := tx.Exec(`INSERT INTO settings (key, value, updated_by, updated_at) VALUES (?, ?, ?, ?)
 			ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
-			settingRefineModel, value, actor, nowString())
+			key, value, actor, nowString())
 		return err
 	})
 }
@@ -161,4 +254,83 @@ func setStringTx(tx *sql.Tx, actor, key, value string) error {
 		ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
 		key, value, actor, nowString())
 	return err
+}
+
+// AutoStartSettings returns the agent auto start setting, or the defaults
+// when none is saved. Project IDs that no longer exist are dropped so that
+// deleting a project needs no cleanup here.
+func (s *Store) AutoStartSettings(ctx context.Context) (model.AutoStartSettings, error) {
+	out := model.DefaultAutoStartSettings()
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		var value string
+		err := tx.QueryRow(`SELECT value FROM settings WHERE key = ?`, settingAutoStart).Scan(&value)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		// Unmarshal over the defaults so fields missing from older values
+		// keep their default.
+		if err := json.Unmarshal([]byte(value), &out); err != nil {
+			return fmt.Errorf("parse %s: %w", settingAutoStart, err)
+		}
+		if out.Windows == nil {
+			out.Windows = []model.AutoStartWindow{}
+		}
+		if len(out.ProjectIDs) == 0 {
+			out.ProjectIDs = []string{}
+			return nil
+		}
+		marks := strings.TrimSuffix(strings.Repeat("?,", len(out.ProjectIDs)), ",")
+		args := make([]any, len(out.ProjectIDs))
+		for i, id := range out.ProjectIDs {
+			args[i] = id
+		}
+		rows, err := tx.Query(`SELECT id FROM projects WHERE id IN (`+marks+`)`, args...)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = rows.Close() }()
+		live := map[string]bool{}
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				return err
+			}
+			live[id] = true
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		kept := []string{}
+		for _, id := range out.ProjectIDs {
+			if live[id] {
+				kept = append(kept, id)
+			}
+		}
+		out.ProjectIDs = kept
+		return nil
+	})
+	if err != nil {
+		return model.AutoStartSettings{}, fmt.Errorf("read agent auto start: %w", err)
+	}
+	return out, nil
+}
+
+// SetAutoStartSettings validates and stores the agent auto start setting.
+func (s *Store) SetAutoStartSettings(ctx context.Context, actor string, in model.AutoStartSettings) error {
+	if err := in.Validate(); err != nil {
+		return fmt.Errorf("%w: %s", ErrInvalid, err.Error())
+	}
+	raw, err := json.Marshal(in)
+	if err != nil {
+		return fmt.Errorf("encode agent auto start: %w", err)
+	}
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO settings (key, value, updated_by, updated_at) VALUES (?, ?, ?, ?)
+			ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
+			settingAutoStart, string(raw), actor, nowString())
+		return err
+	})
 }

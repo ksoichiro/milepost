@@ -3,8 +3,10 @@ package store
 import (
 	"encoding/json"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ksoichiro/fuda/internal/model"
 )
@@ -158,5 +160,141 @@ func TestSetAgentDefaultsInvalidWritesNothing(t *testing.T) {
 	}
 	if got, _ := s.AgentDefaults(ctx); got != (model.AgentDefaults{}) {
 		t.Fatalf("stored = %+v, want nothing", got)
+	}
+}
+
+func TestRefineCheckModel(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	if got, err := s.RefineCheckModel(ctx); err != nil || got != "" {
+		t.Fatalf("unset = %q, %v", got, err)
+	}
+	if err := s.SetRefineCheckModel(ctx, "alice", " haiku "); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.RefineCheckModel(ctx); got != "haiku" {
+		t.Fatalf("got %q, want haiku", got)
+	}
+	// The refine model is a separate key.
+	if got, _ := s.RefineModel(ctx); got != "" {
+		t.Fatalf("RefineModel = %q, want empty", got)
+	}
+	if err := s.SetRefineCheckModel(ctx, "alice", "  "); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := s.DB().QueryRow(`SELECT COUNT(*) FROM settings`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("settings rows = %d, %v", n, err)
+	}
+	if err := s.SetRefineCheckModel(ctx, "alice", "-x"); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("err = %v, want ErrInvalid", err)
+	}
+}
+
+func TestAutoStartSettingsRoundTrip(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+
+	got, err := s.AutoStartSettings(ctx)
+	if err != nil {
+		t.Fatalf("AutoStartSettings: %v", err)
+	}
+	if !reflect.DeepEqual(got, model.DefaultAutoStartSettings()) {
+		t.Fatalf("no row: got %+v, want defaults", got)
+	}
+
+	p := mustProject(t, s, "MOD")
+	in := model.DefaultAutoStartSettings()
+	in.Enabled = true
+	in.Windows = []model.AutoStartWindow{{Days: []string{"mon", "tue"}, Start: "01:00", End: "06:00"}}
+	in.MaxWorking = 3
+	in.ProjectIDs = []string{p.ID}
+	in.Model = "opus"
+	in.AppURL = "https://fuda.example.ts.net/"
+	if err := s.SetAutoStartSettings(ctx, "alice", in); err != nil {
+		t.Fatalf("SetAutoStartSettings: %v", err)
+	}
+	got, err = s.AutoStartSettings(ctx)
+	if err != nil {
+		t.Fatalf("AutoStartSettings: %v", err)
+	}
+	if !reflect.DeepEqual(got, in) {
+		t.Fatalf("read back %+v, want %+v", got, in)
+	}
+
+	// Invalid input is rejected and the stored value stays.
+	bad := in
+	bad.MaxWorking = 0
+	if err := s.SetAutoStartSettings(ctx, "alice", bad); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("invalid set err = %v, want ErrInvalid", err)
+	}
+	got, _ = s.AutoStartSettings(ctx)
+	if !reflect.DeepEqual(got, in) {
+		t.Fatalf("after invalid set: %+v, want %+v", got, in)
+	}
+
+	// A deleted project is dropped on read.
+	// No delete-project API exists, so remove the rows directly.
+	for _, q := range []string{
+		`DELETE FROM statuses WHERE project_id = ?`,
+		`DELETE FROM task_types WHERE project_id = ?`,
+		`DELETE FROM projects WHERE id = ?`,
+	} {
+		if _, err := s.DB().Exec(q, p.ID); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	got, err = s.AutoStartSettings(ctx)
+	if err != nil {
+		t.Fatalf("AutoStartSettings: %v", err)
+	}
+	if got.ProjectIDs == nil || len(got.ProjectIDs) != 0 {
+		t.Fatalf("ProjectIDs = %#v, want empty non-nil", got.ProjectIDs)
+	}
+}
+
+func TestRefineAutoStartDelayRoundTrip(t *testing.T) {
+	s := newTestStore(t)
+	if got, err := s.RefineAutoStartDelay(t.Context()); err != nil || got != 0 {
+		t.Fatalf("unset = %v, %v; want 0", got, err)
+	}
+	if err := s.SetRefineAutoStartDelay(t.Context(), "owner", 15*time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.RefineAutoStartDelay(t.Context()); err != nil || got != 15*time.Minute {
+		t.Fatalf("stored = %v, %v; want 15m", got, err)
+	}
+	if err := s.SetRefineAutoStartDelay(t.Context(), "owner", 0); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.RefineAutoStartDelay(t.Context()); err != nil || got != 0 {
+		t.Fatalf("cleared = %v, %v; want 0", got, err)
+	}
+	if err := s.SetRefineAutoStartDelay(t.Context(), "owner", 30*time.Second); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("30s: err = %v, want ErrInvalid", err)
+	}
+}
+
+func TestRefineAutoStartLimitRoundTrip(t *testing.T) {
+	s := newTestStore(t)
+	if got, err := s.RefineAutoStartLimit(t.Context()); err != nil || got != 0 {
+		t.Fatalf("unset = %v, %v; want 0", got, err)
+	}
+	if err := s.SetRefineAutoStartLimit(t.Context(), "owner", 5); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.RefineAutoStartLimit(t.Context()); err != nil || got != 5 {
+		t.Fatalf("stored = %v, %v; want 5", got, err)
+	}
+	if err := s.SetRefineAutoStartLimit(t.Context(), "owner", 0); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.RefineAutoStartLimit(t.Context()); err != nil || got != 0 {
+		t.Fatalf("cleared = %v, %v; want 0", got, err)
+	}
+	for _, bad := range []int{-1, 21} {
+		if err := s.SetRefineAutoStartLimit(t.Context(), "owner", bad); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("%d: err = %v, want ErrInvalid", bad, err)
+		}
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -27,6 +28,8 @@ type gateRunner struct {
 	out     refine.Output
 	// checkErr is returned by CheckModel; nil means the model probe passes.
 	checkErr error
+	// checkCalls counts CheckModel calls.
+	checkCalls atomic.Int32
 }
 
 func newGateRunner() *gateRunner {
@@ -46,7 +49,14 @@ func (g *gateRunner) Run(ctx context.Context, _ refine.Input, _ string) (refine.
 	}
 }
 
-func (g *gateRunner) CheckModel(context.Context, string) error { return g.checkErr }
+func (g *gateRunner) CheckModel(context.Context, string) error {
+	g.checkCalls.Add(1)
+	return g.checkErr
+}
+
+func (g *gateRunner) CheckBlanks(context.Context, refine.CheckInput) (map[int]string, error) {
+	return nil, nil
+}
 
 // captureLogs routes slog to a buffer for the test, so expected warnings do not
 // clutter test output, and restores the default afterwards.
@@ -102,6 +112,10 @@ func seedTask(t *testing.T, c *client.Client, repoPath string) string {
 		in.RepoPath = &repoPath
 	}
 	if _, err := c.CreateProject(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	// These tests exercise the manual Apply and Dismiss flow.
+	if _, err := c.UpdateProject(ctx, "RF", model.UpdateProjectInput{RefineAutoApply: new(false)}); err != nil {
 		t.Fatal(err)
 	}
 	body := "rough body"
@@ -280,6 +294,57 @@ func TestDismissRefinementOverHTTP(t *testing.T) {
 	}
 }
 
+func TestAutoApplyAndReviewOverHTTP(t *testing.T) {
+	g := newGateRunner()
+	c := newRefineServer(t, g, "/usr/bin/claude", "")
+	ctx := context.Background()
+	id := seedTask(t, c, "")
+	if _, err := c.UpdateProject(ctx, "RF", model.UpdateProjectInput{RefineAutoApply: new(true)}); err != nil {
+		t.Fatal(err)
+	}
+	r, err := c.StartRefinement(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitStarted(t, g)
+	close(g.release)
+
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		d, err := c.GetTask(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(d.Refinements) > 0 && d.Refinements[0].State == model.RefinementSucceeded {
+			if !d.Refinements[0].AutoApplied {
+				t.Error("refinement was not auto-applied")
+			}
+			if d.Title != "Refined title" {
+				t.Errorf("title = %q, want the proposal", d.Title)
+			}
+			if !d.RefinePending {
+				t.Error("auto-applied proposal is not awaiting review")
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("refinement did not succeed")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	task, err := c.ReviewRefinement(ctx, id, r.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.RefinePending {
+		t.Error("reviewed proposal is still pending")
+	}
+	if _, err := c.ReviewRefinement(ctx, id, r.ID); apiStatus(t, err) != http.StatusConflict {
+		t.Errorf("second review = %v, want 409", err)
+	}
+}
+
 func TestRefineEndpointsWithoutManagerAre503(t *testing.T) {
 	logs := captureLogs(t)
 	_, c := newTestServer(t)
@@ -294,10 +359,11 @@ func TestRefineEndpointsWithoutManagerAre503(t *testing.T) {
 	_, startErr := c.StartRefinement(ctx, task.DisplayID)
 	_, applyErr := c.ApplyRefinement(ctx, task.DisplayID, "x")
 	_, dismissErr := c.DismissRefinement(ctx, task.DisplayID, "x")
+	_, reviewErr := c.ReviewRefinement(ctx, task.DisplayID, "x")
 	_, statusErr := c.RefineStatus(ctx)
 	_, getSettingsErr := c.Settings(ctx)
 	_, updateSettingsErr := c.UpdateSettings(ctx, model.UpdateSettingsInput{RefineModel: new("opus")})
-	for name, err := range map[string]error{"start": startErr, "apply": applyErr, "dismiss": dismissErr, "status": statusErr,
+	for name, err := range map[string]error{"start": startErr, "apply": applyErr, "dismiss": dismissErr, "review": reviewErr, "status": statusErr,
 		"get settings": getSettingsErr, "update settings": updateSettingsErr} {
 		if got := apiStatus(t, err); got != http.StatusServiceUnavailable {
 			t.Errorf("%s: status = %d (%v), want 503", name, got, err)
@@ -307,13 +373,13 @@ func TestRefineEndpointsWithoutManagerAre503(t *testing.T) {
 		}
 	}
 	// 503 means refine is unavailable, not that the server is broken.
-	// The request is logged after the response is written, so wait for all six.
+	// The request is logged after the response is written, so wait for all seven.
 	deadline := time.Now().Add(2 * time.Second)
-	for strings.Count(logs.String(), "level=WARN") < 6 && time.Now().Before(deadline) {
+	for strings.Count(logs.String(), "level=WARN") < 7 && time.Now().Before(deadline) {
 		time.Sleep(5 * time.Millisecond)
 	}
-	if got := logs.String(); strings.Count(got, "level=WARN") != 6 || strings.Contains(got, "level=ERROR") {
-		t.Errorf("want six WARN lines and no ERROR for 503:\n%s", got)
+	if got := logs.String(); strings.Count(got, "level=WARN") != 7 || strings.Contains(got, "level=ERROR") {
+		t.Errorf("want seven WARN lines and no ERROR for 503:\n%s", got)
 	}
 }
 

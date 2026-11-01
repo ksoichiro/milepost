@@ -6,6 +6,8 @@ import { useAutosave } from "../../lib/useAutosave";
 import { AGENT_BUSY } from "../agent/useAgentStart";
 import { RefineButton } from "../refine/RefineButton";
 import styles from "./TaskHeader.module.css";
+import { useTitleOverflow } from "./marquee";
+import { TitleMarquee } from "./TitleMarquee";
 
 type Props = {
   task: TaskDetail;
@@ -38,6 +40,12 @@ export function TaskHeader({
 
   // Set by Escape so the blur it causes does not save the draft it threw away.
   const reverting = useRef(false);
+
+  // A long title scrolls in a marquee, except while it is being edited.
+  const input = useRef<HTMLInputElement>(null);
+  const [focused, setFocused] = useState(false);
+  const shift = useTitleOverflow(input, title);
+  const marquee = shift > 0 && !focused;
 
   const [seen, setSeen] = useState(task.title);
   if (task.title !== seen) {
@@ -95,37 +103,43 @@ export function TaskHeader({
           <X size={16} aria-hidden />
         </button>
       </div>
-      <input
-        className={styles.title}
-        aria-label="Task title"
-        data-shortcut="detail-title"
-        value={title}
-        onChange={(event) => setTitle(event.target.value)}
-        onBlur={() => {
-          if (reverting.current) {
-            reverting.current = false;
-            return;
-          }
-          // Leaving an emptied field puts the real title back.
-          if (title.trim() === "") setTitle(task.title);
-          else void flush();
-        }}
-        onKeyDown={(event) => {
-          // Enter or Escape during IME composition confirms or cancels the
-          // conversion, not the title. A key the drag guard already handled
-          // is not handled again.
-          if (event.nativeEvent.isComposing || event.defaultPrevented) return;
-          if (event.key === "Enter") event.currentTarget.blur();
-          else if (event.key === "Escape") {
-            // Escape leaves the field instead of closing the detail.
-            event.preventDefault();
-            event.stopPropagation();
-            reverting.current = true;
-            setTitle(task.title);
-            event.currentTarget.blur();
-          }
-        }}
-      />
+      <div className={styles.titleWrap}>
+        <input
+          ref={input}
+          className={marquee ? `${styles.title} ${styles.titleUnderMarquee}` : styles.title}
+          aria-label="Task title"
+          data-shortcut="detail-title"
+          value={title}
+          onChange={(event) => setTitle(event.target.value)}
+          onFocus={() => setFocused(true)}
+          onBlur={() => {
+            setFocused(false);
+            if (reverting.current) {
+              reverting.current = false;
+              return;
+            }
+            // Leaving an emptied field puts the real title back.
+            if (title.trim() === "") setTitle(task.title);
+            else void flush();
+          }}
+          onKeyDown={(event) => {
+            // Enter or Escape during IME composition confirms or cancels the
+            // conversion, not the title. A key the drag guard already handled
+            // is not handled again.
+            if (event.nativeEvent.isComposing || event.defaultPrevented) return;
+            if (event.key === "Enter") event.currentTarget.blur();
+            else if (event.key === "Escape") {
+              // Escape leaves the field instead of closing the detail.
+              event.preventDefault();
+              event.stopPropagation();
+              reverting.current = true;
+              setTitle(task.title);
+              event.currentTarget.blur();
+            }
+          }}
+        />
+        {marquee && <TitleMarquee text={title} shift={shift} />}
+      </div>
     </header>
   );
 }

@@ -416,6 +416,10 @@ badge is separate from the status (Priority and rank are separate too).
 
 One start per task at a time (in-memory lock, as the Paseo start).
 
+A start can also come from the auto start scheduler, which calls the same
+start inside the owner's weekly windows. See
+`2026-11-01-fuda-agent-auto-start-design.md`.
+
 **Continue.** Sending a message (`POST /api/v1/agent-sessions/{id}/messages`)
 to a session without a live host starts one with `--resume`. When the
 session is `finished`, the worktree is recreated first (4.5) and the

@@ -85,6 +85,10 @@ Browser notifications when an agent needs the owner (`GET
 preference) are built from
 `docs/superpowers/specs/2026-10-31-fuda-agent-notifications-design.md` and
 `docs/superpowers/plans/2026-10-31-fuda-agent-notifications.md`.
+Starting agents on Todo tasks automatically during set hours (weekly windows,
+a project and a limit on working agents, chosen in Preferences) is built from
+`docs/superpowers/specs/2026-11-01-fuda-agent-auto-start-design.md` and
+`docs/superpowers/plans/2026-11-01-fuda-agent-auto-start.md`.
 Server-wide defaults for the agent Model, Effort and Mode (Preferences,
 `[agent] model/effort/mode`, `FUDA_AGENT_*`), which prefill the Start agent
 dialog, are built from
@@ -95,6 +99,19 @@ with Ctx, 5h and 7d meters, and plan usage kept as the newest value on the
 session row and served by `GET /api/v1/agent-sessions/rate-limit`) are built
 from `docs/superpowers/specs/2026-11-01-fuda-agent-usage-design.md` and
 `docs/superpowers/plans/2026-11-01-fuda-agent-usage.md`.
+The check that rewrites refine's open questions so each reads on its own (a
+cheap second Claude call, the check model in Preferences) is built from
+`docs/superpowers/specs/2026-11-01-fuda-refine-blank-check-design.md` and
+`docs/superpowers/plans/2026-11-01-fuda-refine-blank-check.md`.
+Applying refine results automatically (a per-project setting, default on, with
+a review marker and "Mark reviewed" instead of Apply) is built from
+`docs/superpowers/specs/2026-11-01-fuda-refine-auto-apply-design.md` and
+`docs/superpowers/plans/2026-11-01-fuda-refine-auto-apply.md`.
+Starting refine on its own for backlog tasks left unedited for a while (a
+per-project setting, default off, the wait and the number of runs per
+30 seconds set in Preferences) is built from
+`docs/superpowers/specs/2026-11-01-fuda-refine-auto-start-design.md` and
+`docs/superpowers/plans/2026-11-01-fuda-refine-auto-start.md`.
 Web Push (a push notification when an agent session needs you, is waiting
 for your turn or failed, delivered with every tab closed; a per-browser
 switch and quiet hours in Preferences; `push.subject` / `FUDA_PUSH_SUBJECT`)

@@ -74,6 +74,9 @@ type Refinement struct {
 	FinishedAt       *time.Time       `json:"finished_at"`
 	AppliedAt        *time.Time       `json:"applied_at"`
 	DismissedAt      *time.Time       `json:"dismissed_at"`
+	// AutoApplied marks an apply made by the server, ReviewedAt when the owner acknowledged it.
+	AutoApplied bool       `json:"auto_applied"`
+	ReviewedAt  *time.Time `json:"reviewed_at"`
 }
 
 // RefineContext is what the refine manager needs to build a prompt. An empty
@@ -124,7 +127,20 @@ type RefineStatus struct {
 type Settings struct {
 	RefineModel        *string `json:"refine_model"`
 	RefineModelDefault *string `json:"refine_model_default"`
-	PRWatchMinutes     int     `json:"pr_watch_minutes"`
+	// RefineCheckModel is the stored model of the blank-label check. The
+	// default is never null: the config value, else DefaultCheckModel.
+	RefineCheckModel        *string `json:"refine_check_model"`
+	RefineCheckModelDefault string  `json:"refine_check_model_default"`
+	PRWatchMinutes          int     `json:"pr_watch_minutes"`
+	// RefineAutoStartDelay is the stored wait before automatic refine as a
+	// duration such as "5m". The default is never null: the config value,
+	// else DefaultRefineAutoStartDelay.
+	RefineAutoStartDelay        *string `json:"refine_auto_start_delay"`
+	RefineAutoStartDelayDefault string  `json:"refine_auto_start_delay_default"`
+	// RefineAutoStartLimit is the stored number of runs one tick may start.
+	// The default is never null: the config value, else DefaultRefineAutoStartLimit.
+	RefineAutoStartLimit        *int `json:"refine_auto_start_limit"`
+	RefineAutoStartLimitDefault int  `json:"refine_auto_start_limit_default"`
 	// The agent defaults stored from Preferences, and the config values used
 	// when none is stored. They prefill the Start agent dialog.
 	AgentModel         *string `json:"agent_model"`
@@ -133,14 +149,25 @@ type Settings struct {
 	AgentEffortDefault *string `json:"agent_effort_default"`
 	AgentMode          *string `json:"agent_mode"`
 	AgentModeDefault   *string `json:"agent_mode_default"`
+	// AgentAutoStart is the scheduler setting. The status is read-only and
+	// comes from the running scheduler.
+	AgentAutoStart       AutoStartSettings `json:"agent_auto_start"`
+	AgentAutoStartStatus AutoStartStatus   `json:"agent_auto_start_status"`
 }
 
 // UpdateSettingsInput is the PATCH /settings body. Absent fields stay as they
 // are. An empty RefineModel or agent value clears the stored value.
 type UpdateSettingsInput struct {
-	RefineModel    *string `json:"refine_model,omitempty"`
-	PRWatchMinutes *int    `json:"pr_watch_minutes,omitempty"`
-	AgentModel     *string `json:"agent_model,omitempty" doc:"fable, opus, sonnet or haiku; empty clears"`
-	AgentEffort    *string `json:"agent_effort,omitempty" doc:"low, medium, high, xhigh or max; empty clears"`
-	AgentMode      *string `json:"agent_mode,omitempty" doc:"auto, acceptEdits, manual or plan; empty clears"`
+	RefineModel      *string `json:"refine_model,omitempty"`
+	RefineCheckModel *string `json:"refine_check_model,omitempty" doc:"model alias or ID; empty clears"`
+	PRWatchMinutes   *int    `json:"pr_watch_minutes,omitempty"`
+	// RefineAutoStartDelay is a duration of at least 1m, such as "10m"; empty clears.
+	RefineAutoStartDelay *string `json:"refine_auto_start_delay,omitempty" doc:"duration such as 10m, at least 1m; empty clears"`
+	// RefineAutoStartLimit is 1 to 20; 0 clears.
+	RefineAutoStartLimit *int `json:"refine_auto_start_limit,omitempty" doc:"runs one tick may start, 1 to 20; 0 clears"`
+	// AgentAutoStart replaces the whole auto start setting.
+	AgentAutoStart *AutoStartSettings `json:"agent_auto_start,omitempty"`
+	AgentModel     *string            `json:"agent_model,omitempty" doc:"fable, opus, sonnet or haiku; empty clears"`
+	AgentEffort    *string            `json:"agent_effort,omitempty" doc:"low, medium, high, xhigh or max; empty clears"`
+	AgentMode      *string            `json:"agent_mode,omitempty" doc:"auto, acceptEdits, manual or plan; empty clears"`
 }

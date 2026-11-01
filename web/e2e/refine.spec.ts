@@ -16,8 +16,9 @@ async function createTask(
   request: APIRequestContext,
   title: string,
   body: string,
+  project = "MOD",
 ): Promise<string> {
-  const response = await request.post(`${serverUrl()}/api/v1/projects/MOD/tasks`, {
+  const response = await request.post(`${serverUrl()}/api/v1/projects/${project}/tasks`, {
     headers: { "X-Fuda-Actor": "e2e" },
     data: { title, body },
   });
@@ -25,13 +26,34 @@ async function createTask(
   return (await response.json()).display_id as string;
 }
 
+// The manual Apply flow needs auto-apply off. MOD is shared with the specs
+// running in parallel, so the flow gets a project of its own. Prefixes are
+// letters only (a retry or a rerun must not collide) and the same stub title
+// then never meets another task's row.
+async function createManualProject(request: APIRequestContext): Promise<string> {
+  let prefix = "R";
+  for (let i = 0; i < 6; i++) prefix += String.fromCharCode(65 + Math.floor(Math.random() * 26));
+  const response = await request.post(`${serverUrl()}/api/v1/projects`, {
+    headers: { "X-Fuda-Actor": "e2e" },
+    data: { prefix, name: `Refine manual ${prefix}`, refine_auto_apply: false },
+  });
+  expect(response.ok()).toBeTruthy();
+  return prefix;
+}
+
 test("refine: run, see the progress badge, apply the proposal", async ({
   page,
   request,
 }, testInfo) => {
   const original = "time dimension crashes the game";
-  const id = await createTask(request, `crash time ${Date.now()}-${testInfo.retry}`, original);
-  await page.goto(`/p/MOD/tasks/${id}`);
+  const project = await createManualProject(request);
+  const id = await createTask(
+    request,
+    `crash time ${Date.now()}-${testInfo.retry}`,
+    original,
+    project,
+  );
+  await page.goto(`/p/${project}/tasks/${id}`);
 
   await page.getByRole("button", { name: "Refine", exact: true }).click();
   // The stub sleeps 1s, so the badge is there for the first polls.
@@ -55,6 +77,40 @@ test("refine: run, see the progress badge, apply the proposal", async ({
   await expect(page.getByText(original, { exact: true })).toBeHidden();
   await fold.getByText("Original text", { exact: true }).click();
   await expect(page.getByText(original, { exact: true })).toBeVisible();
+});
+
+test("refine: auto-applied result, mark reviewed", async ({ page, request }, testInfo) => {
+  const id = await createTask(
+    request,
+    `auto crash ${Date.now()}-${testInfo.retry}`,
+    "time dimension crashes the game",
+  );
+  await page.goto(`/p/MOD/tasks/${id}`);
+
+  await page.getByRole("button", { name: "Refine", exact: true }).click();
+
+  // MOD auto-applies, so the stub's title lands without pressing Apply.
+  await expect(page.getByRole("textbox", { name: "Task title" })).toHaveValue(
+    "Crash when entering the time dimension",
+    { timeout: 15_000 },
+  );
+  await expect(page.getByRole("heading", { name: "Refine proposal" })).toHaveCount(0);
+
+  // Other tasks in MOD may carry the same stub title, so the row is told apart by ID.
+  const marker = page
+    .getByRole("option")
+    .filter({ hasText: id })
+    .getByLabel("Refine waiting for review");
+  await expect(marker).toBeVisible();
+
+  // The stub leaves a blank, so the box asks for it before review is possible.
+  await expect(page.getByRole("heading", { name: "Open questions (1)" })).toBeVisible();
+  await page.getByRole("textbox", { name: "Answer Minecraft version" }).fill("1.21");
+  await page.getByRole("button", { name: "Answer", exact: true }).click();
+
+  await page.getByRole("button", { name: "Mark reviewed" }).click();
+  await expect(page.getByRole("button", { name: "Mark reviewed" })).toHaveCount(0);
+  await expect(marker).toHaveCount(0);
 });
 
 test("refine: a failed run shows the failure card with Retry", async ({

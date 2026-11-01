@@ -32,6 +32,9 @@ function describe(change: Schemas["Activity"]): string {
   if (change.field === "refine" && change.new_value === "applied") {
     return `${change.actor} applied a refine proposal`;
   }
+  if (change.field === "refine" && change.new_value === "reviewed") {
+    return `${change.actor} reviewed a refine proposal`;
+  }
   if (change.field === "refine" && change.new_value === "dismissed") {
     return `${change.actor} dismissed a refine proposal`;
   }
@@ -39,6 +42,9 @@ function describe(change: Schemas["Activity"]): string {
   // autosave would copy it into every row.
   if (change.field === "body") {
     return `${change.actor} changed description`;
+  }
+  if (change.field === "agent_auto_start") {
+    return `${change.actor} auto-started an agent session`;
   }
   if (change.field === "pull_request") {
     const url = change.new_value ?? change.old_value ?? "";

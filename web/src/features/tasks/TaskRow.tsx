@@ -193,15 +193,16 @@ export function TaskRow({
       {task.refine_pending ? (
         <span
           className={styles.refinePending}
-          title="Refine proposal waiting"
-          aria-label="Refine proposal waiting"
+          title="Refine waiting for review"
+          aria-label="Refine waiting for review"
           role="img"
         >
           <Sparkles size={14} aria-hidden="true" />
         </span>
       ) : (
-        // A waiting proposal wins: refine cannot rerun over it, and when both
-        // hold anyway the proposal is what the owner has to act on.
+        // The pending marker wins over running: refine_pending is one boolean
+        // for both a proposal waiting for Apply and an auto-applied result
+        // waiting for review, and either is what the owner has to act on.
         refine !== undefined && (
           <span
             className={styles.refinePending}
