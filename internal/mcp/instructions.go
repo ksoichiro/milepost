@@ -15,4 +15,4 @@ Finishing work: after creating a pull request for a task, call link_pull_request
 
 Task IDs such as ABC-12 belong to fuda only. Never write task IDs into files, commit messages (merge commits included), branch names, or PR titles and bodies of the tracked repository.
 
-Register follow-up work, deferred items, known problems and anything the user said to do later as tasks.`
+Register follow-up work, deferred items, known problems and anything the user said to do later as tasks. When the work came from a task, link the new task to it with link_tasks and name that task in the body.`
