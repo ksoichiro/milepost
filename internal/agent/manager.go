@@ -1003,31 +1003,11 @@ func uncheckedPR(url string, err error) PRStatus {
 	return s
 }
 
-// FinishResult is what Finish did.
+// FinishResult is what a finish job did.
 type FinishResult struct {
 	Task          *model.TaskDetail `json:"task"`
 	Merged        []string          `json:"merged"`
 	KeptWorktrees []string          `json:"kept_worktrees" doc:"Worktrees that were not removed, for example because they have uncommitted changes"`
-}
-
-// Finish merges the selected pull requests, then moves the task to done,
-// stops the hosts of its unfinished sessions, removes their worktrees and
-// finishes them (design 4.10). A pull request that is not one of the
-// FinishCandidates, or cannot be merged, is store.ErrInvalid, except one that
-// is already merged: a retry after a partial failure counts it as merged and
-// skips it. A failed merge is ErrMergeFailed and changes nothing else on the
-// task except a comment naming the pull requests merged before it. Any
-// failure after a merge is a *FinishError carrying the merged URLs.
-//
-// Finish is the synchronous form kept for the HTTP handler until it uses
-// StartFinish.
-func (m *Manager) Finish(ctx context.Context, actor string, id model.DisplayID, merge []string, status string) (*FinishResult, error) {
-	d, toMerge, merged, unlock, err := m.prepareFinish(ctx, id, merge, status)
-	if err != nil {
-		return nil, err
-	}
-	defer unlock()
-	return m.runFinish(ctx, actor, id, d, toMerge, merged, status)
 }
 
 // SetFinishHook sets the function the finish goroutine calls after its job row
@@ -1038,10 +1018,15 @@ func (m *Manager) SetFinishHook(fn func(job model.AgentJob)) {
 	m.finishHook = fn
 }
 
-// StartFinish checks the request as Finish does, takes the task lock, records a
-// running job and runs the rest in a goroutine. It returns the running job.
-// The errors before the job exists are store.ErrNotFound, store.ErrInvalid and
-// store.ErrConflict.
+// StartFinish checks the request, takes the task lock, records a running job
+// and runs the rest in a goroutine (design 4.10): it merges the selected pull
+// requests, moves the task to the status, stops the hosts of its unfinished
+// sessions, removes their worktrees and finishes them. It returns the running
+// job. A pull request that is not one of the FinishCandidates, or cannot be
+// merged, is store.ErrInvalid, except one that is already merged: a retry after
+// a partial failure counts it as merged and skips it. The errors before the job
+// exists are store.ErrNotFound, store.ErrInvalid and store.ErrConflict. A
+// failure afterwards is recorded on the job and as a comment on the task.
 func (m *Manager) StartFinish(ctx context.Context, actor string, id model.DisplayID, merge []string, status string) (*model.AgentJob, error) {
 	d, toMerge, merged, unlock, err := m.prepareFinish(ctx, id, merge, status)
 	if err != nil {

@@ -381,18 +381,13 @@ func TestFinishEndpoints(t *testing.T) {
 	}
 
 	status, out = e.do(t, http.MethodPost, "/api/v1/tasks/MOD-1/finish", agentToken, map[string]any{"merge": []string{}})
-	if status != http.StatusOK {
+	if status != http.StatusAccepted {
 		t.Fatalf("finish = %d %v", status, out)
 	}
-	if _, ok := out["merged"].([]any); !ok {
-		t.Errorf("merged = %v", out["merged"])
+	if out["state"] != "running" || out["display_id"] != "MOD-1" || out["kind"] != "finish" {
+		t.Errorf("job = %v", out)
 	}
-	if _, ok := out["kept_worktrees"].([]any); !ok {
-		t.Errorf("kept_worktrees = %v", out["kept_worktrees"])
-	}
-	if task, _ := out["task"].(map[string]any); task == nil || task["status_category"] != "done" {
-		t.Errorf("task = %v", out["task"])
-	}
+	waitJob(t, e, out["id"].(string), "succeeded")
 	if got, _ := e.st.GetAgentSession(t.Context(), a.ID); got.State != model.AgentFinished {
 		t.Errorf("state = %s", got.State)
 	}
@@ -404,6 +399,120 @@ func TestFinishEndpoints(t *testing.T) {
 	status, out = e.do(t, http.MethodGet, "/api/v1/agent-sessions/"+a.ID, agentToken, nil)
 	if _, ok := out["preview_url"]; status != http.StatusOK || !ok {
 		t.Errorf("session = %d %v", status, out)
+	}
+}
+
+// waitJob polls the job until it reaches state.
+func waitJob(t *testing.T, e *agentAPIEnv, id, state string) map[string]any {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		status, out := e.do(t, http.MethodGet, "/api/v1/agent-jobs/"+id, agentToken, nil)
+		if status == http.StatusOK && out["state"] == state {
+			return out
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("job %s = %d %v, want %s", id, status, out, state)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestFinishAccepted(t *testing.T) {
+	e := newAgentAPI(t, nil)
+	e.liveSession(t)
+	status, out := e.do(t, http.MethodPost, "/api/v1/tasks/MOD-1/finish", agentToken, map[string]any{"merge": []string{}})
+	if status != http.StatusAccepted || out["state"] != "running" {
+		t.Fatalf("finish = %d %v", status, out)
+	}
+	if _, ok := out["merge"].([]any); !ok {
+		t.Errorf("merge = %v", out["merge"])
+	}
+	waitJob(t, e, out["id"].(string), "succeeded")
+}
+
+func TestFinishStillRejects(t *testing.T) {
+	e := newAgentAPI(t, nil)
+	e.liveSession(t)
+	if status, _ := e.do(t, http.MethodPost, "/api/v1/tasks/MOD-1/finish", agentToken, map[string]any{"merge": []string{}, "status": "Nope"}); status != http.StatusUnprocessableEntity {
+		t.Errorf("unknown status = %d", status)
+	}
+	if status, _ := e.do(t, http.MethodPost, "/api/v1/tasks/MOD-1/finish", "", map[string]any{"merge": []string{}}); status != http.StatusUnauthorized {
+		t.Errorf("without token = %d", status)
+	}
+	// The live session takes StopGrace to stop, so the first job still runs.
+	status, out := e.do(t, http.MethodPost, "/api/v1/tasks/MOD-1/finish", agentToken, map[string]any{"merge": []string{}})
+	if status != http.StatusAccepted {
+		t.Fatalf("first finish = %d %v", status, out)
+	}
+	if status, _ := e.do(t, http.MethodPost, "/api/v1/tasks/MOD-1/finish", agentToken, map[string]any{"merge": []string{}}); status != http.StatusConflict {
+		t.Errorf("concurrent finish = %d", status)
+	}
+	waitJob(t, e, out["id"].(string), "succeeded")
+}
+
+func TestListAgentJobs(t *testing.T) {
+	// No token: the job endpoints are read-only and never gated.
+	e := newAgentAPI(t, func(o *server.Options) { o.Token = ""; o.Agent = nil })
+	ctx := t.Context()
+	id := model.DisplayID{Prefix: "MOD", Number: 1}
+	if _, err := e.st.CreateTask(ctx, "tester", "MOD", model.CreateTaskInput{Title: "y"}); err != nil {
+		t.Fatal(err)
+	}
+	other := model.DisplayID{Prefix: "MOD", Number: 2}
+	j1, err := e.st.CreateAgentJob(ctx, "tester", id, model.AgentJobFinish, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.st.CompleteAgentJob(ctx, j1.ID, nil, nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(2 * time.Millisecond)
+	j2, err := e.st.CreateAgentJob(ctx, "tester", id, model.AgentJobFinish, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.st.CreateAgentJob(ctx, "tester", other, model.AgentJobFinish, nil, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	ids := func(path string) []string {
+		status, out := e.do(t, http.MethodGet, path, "", nil)
+		if status != http.StatusOK {
+			t.Fatalf("%s = %d %v", path, status, out)
+		}
+		items, _ := out["items"].([]any)
+		var r []string
+		for _, it := range items {
+			r = append(r, it.(map[string]any)["id"].(string))
+		}
+		return r
+	}
+	if got := ids("/api/v1/agent-jobs?task=mod-1"); len(got) != 2 || got[0] != j2.ID || got[1] != j1.ID {
+		t.Errorf("task filter = %v, want [%s %s]", got, j2.ID, j1.ID)
+	}
+	if got := ids("/api/v1/agent-jobs?task=MOD-1&state=succeeded"); len(got) != 1 || got[0] != j1.ID {
+		t.Errorf("state filter = %v", got)
+	}
+	if got := ids("/api/v1/agent-jobs?limit=1"); len(got) != 1 {
+		t.Errorf("limit = %v", got)
+	}
+	if got := ids("/api/v1/agent-jobs"); len(got) != 3 {
+		t.Errorf("all = %v", got)
+	}
+	status, out := e.do(t, http.MethodGet, "/api/v1/agent-jobs/"+j1.ID, "", nil)
+	if status != http.StatusOK || out["id"] != j1.ID || out["state"] != "succeeded" {
+		t.Errorf("get = %d %v", status, out)
+	}
+	if status, _ := e.do(t, http.MethodGet, "/api/v1/agent-jobs?task=MOD-99", "", nil); status != http.StatusNotFound {
+		t.Errorf("unknown task = %d", status)
+	}
+}
+
+func TestGetAgentJobNotFound(t *testing.T) {
+	e := newAgentAPI(t, nil)
+	if status, _ := e.do(t, http.MethodGet, "/api/v1/agent-jobs/nope", agentToken, nil); status != http.StatusNotFound {
+		t.Errorf("status = %d", status)
 	}
 }
 
@@ -450,7 +559,7 @@ func TestFinishChecksMergedPullRequests(t *testing.T) {
 	e.url = ts.URL
 
 	status, out := e.do(t, http.MethodPost, "/api/v1/tasks/MOD-1/finish", agentToken, map[string]any{"merge": []string{pr}})
-	if status != http.StatusOK {
+	if status != http.StatusAccepted {
 		t.Fatalf("finish = %d %v", status, out)
 	}
 	deadline := time.Now().Add(3 * time.Second)
