@@ -1,4 +1,5 @@
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, render, renderHook, waitFor } from "@testing-library/react";
+import { useLayoutEffect } from "react";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import type { AgentEvent, AgentSession } from "../../api/types";
@@ -220,9 +221,9 @@ describe("useAgentStream", () => {
       http.get("*/api/v1/agent-sessions/s1/events", ({ request }) => {
         const before = new URL(request.url).searchParams.get("before");
         befores.push(before);
-        if (before === null) return HttpResponse.json({ events: range(201, 400) });
-        if (before === "201") return HttpResponse.json({ events: range(1, 200) });
-        return HttpResponse.json({ events: [] });
+        if (before === null) return HttpResponse.json({ events: range(401, 600) });
+        if (before === "401") return HttpResponse.json({ events: range(201, 400) });
+        return HttpResponse.json({ events: range(151, 200) });
       }),
       http.get("*/api/v1/agent-sessions/s1/stream", () => new Promise<Response>(() => {})),
     );
@@ -233,17 +234,14 @@ describe("useAgentStream", () => {
 
     act(() => result.current.loadOlder());
     await waitFor(() => expect(result.current.events).toHaveLength(400));
-    expect(befores).toEqual([null, "201"]);
-    expect(result.current.events.map((e) => e.seq)).toEqual(range(1, 400).map((e) => e.seq));
+    expect(result.current.events.map((e) => e.seq)).toEqual(range(201, 600).map((e) => e.seq));
     await waitFor(() => expect(result.current.loadingOlder).toBe(false));
     expect(result.current.hasOlder).toBe(true);
 
-    // A short page ends the history.
-    server.use(
-      http.get("*/api/v1/agent-sessions/s1/events", () => HttpResponse.json({ events: [] })),
-    );
     act(() => result.current.loadOlder());
     await waitFor(() => expect(result.current.hasOlder).toBe(false));
+    expect(befores).toEqual([null, "401", "201"]);
+    expect(result.current.events).toHaveLength(450);
   });
 
   it("shortFirstPageHasNoOlder", async () => {
@@ -272,26 +270,95 @@ describe("useAgentStream", () => {
     const olderHeld = new Promise<void>((resolve) => {
       releaseOlder = resolve;
     });
+    let olderRequested = false;
+    let streamRequests = 0;
     server.use(
       http.get("*/api/v1/agent-sessions/s1/events", async ({ request }) => {
         if (new URL(request.url).searchParams.get("before") === null) {
           return HttpResponse.json({ events: range(201, 400) });
         }
+        olderRequested = true;
         await olderHeld;
         return HttpResponse.json({ events: range(1, 200) });
       }),
-      http.get("*/api/v1/agent-sessions/s1/stream", () =>
-        sseResponse(`event: events\ndata: ${JSON.stringify([event(401)])}\n\n`),
-      ),
+      http.get("*/api/v1/agent-sessions/s1/stream", () => {
+        streamRequests += 1;
+        // Open the stream only once the older page is in flight.
+        if (streamRequests > 1) return new Promise<Response>(() => {});
+        return (async () => {
+          while (!olderRequested) await new Promise((resolve) => setTimeout(resolve, 10));
+          return sseResponse(`event: events\ndata: ${JSON.stringify([event(401)])}\n\n`);
+        })();
+      }),
     );
 
     const { result } = renderHook(() => useAgentStream("s1"), { wrapper: createWrapper() });
-    await waitFor(() => expect(result.current.events).toHaveLength(201));
+    await waitFor(() => expect(result.current.loaded).toBe(true));
     act(() => result.current.loadOlder());
+    await waitFor(() => expect(result.current.events.map((e) => e.seq)).toContain(401));
+    expect(result.current.loadingOlder).toBe(true);
     releaseOlder();
 
     await waitFor(() => expect(result.current.events).toHaveLength(401));
     expect(result.current.events.map((e) => e.seq)).toEqual(range(1, 401).map((e) => e.seq));
+  });
+
+  it("loadOlderFromChildLayoutEffectUsesFirstPageOldest", async () => {
+    const range = (from: number, to: number) =>
+      Array.from({ length: to - from + 1 }, (_, i) => event(from + i));
+    const befores: (string | null)[] = [];
+    server.use(
+      http.get("*/api/v1/agent-sessions/s1/events", ({ request }) => {
+        const before = new URL(request.url).searchParams.get("before");
+        befores.push(before);
+        return HttpResponse.json({ events: before === null ? range(201, 400) : [event(5)] });
+      }),
+      http.get("*/api/v1/agent-sessions/s1/stream", () => new Promise<Response>(() => {})),
+    );
+    function Child(props: { ready: boolean; loadOlder: () => void }) {
+      useLayoutEffect(() => {
+        if (props.ready) props.loadOlder();
+      }, [props]);
+      return null;
+    }
+    function Host() {
+      const stream = useAgentStream("s1");
+      return <Child ready={stream.loaded && stream.hasOlder} loadOlder={stream.loadOlder} />;
+    }
+    render(<Host />, { wrapper: createWrapper() });
+
+    await waitFor(() => expect(befores).toContain("201"));
+  });
+
+  it("failedOlderPagePausesThenRetries", async () => {
+    const range = (from: number, to: number) =>
+      Array.from({ length: to - from + 1 }, (_, i) => event(from + i));
+    const befores: (string | null)[] = [];
+    server.use(
+      http.get("*/api/v1/agent-sessions/s1/events", ({ request }) => {
+        const before = new URL(request.url).searchParams.get("before");
+        befores.push(before);
+        if (before === null) return HttpResponse.json({ events: range(201, 400) });
+        if (befores.length === 2) return new HttpResponse(null, { status: 500 });
+        return HttpResponse.json({ events: range(1, 200) });
+      }),
+      http.get("*/api/v1/agent-sessions/s1/stream", () => new Promise<Response>(() => {})),
+    );
+
+    const { result } = renderHook(() => useAgentStream("s1"), { wrapper: createWrapper() });
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    act(() => result.current.loadOlder());
+    await waitFor(() => expect(befores).toHaveLength(2));
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    expect(result.current.loadingOlder).toBe(true);
+    act(() => result.current.loadOlder());
+    expect(befores).toHaveLength(2);
+
+    await waitFor(() => expect(result.current.loadingOlder).toBe(false), { timeout: 3000 });
+    expect(result.current.hasOlder).toBe(true);
+    act(() => result.current.loadOlder());
+    await waitFor(() => expect(result.current.events).toHaveLength(400));
+    expect(befores).toEqual([null, "201", "201"]);
   });
 
   it("olderPageOfPreviousSessionIsDropped", async () => {

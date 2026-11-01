@@ -6,6 +6,7 @@ import { getPreferences, usePreferences } from "../../lib/preferences";
 import { initialSSEState, parseSSE } from "./sse";
 
 const pageSize = 200;
+const failurePauseMs = 2000;
 const minBackoffMs = 1000;
 const maxBackoffMs = 10_000;
 
@@ -50,7 +51,9 @@ export function useAgentStream(sessionId: string): {
   const [loadingOlder, setLoadingOlder] = useState(false);
   // loadOlder must stay stable and safe to call from effects, so it reads
   // these refs instead of state.
-  const eventsRef = useRef<AgentEvent[]>([]);
+  // Kept where events are written, not in an effect: a child's layout effect
+  // runs before this component's passive effects and calls loadOlder.
+  const oldestRef = useRef<number | undefined>(undefined);
   const signalRef = useRef<AbortSignal | undefined>(undefined);
   const hasOlderRef = useRef(false);
   const loadingOlderRef = useRef(false);
@@ -66,9 +69,6 @@ export function useAgentStream(sessionId: string): {
     setHasOlder(false);
     setLoadingOlder(false);
   }
-  useEffect(() => {
-    eventsRef.current = events;
-  }, [events]);
   // A new token restarts the stream after a 401 stopped it.
   const { token: currentToken } = usePreferences();
 
@@ -79,17 +79,24 @@ export function useAgentStream(sessionId: string): {
     signalRef.current = signal;
     hasOlderRef.current = false;
     loadingOlderRef.current = false;
+    oldestRef.current = undefined;
 
     // Every write goes through these guards: a response of the previous
     // session can resolve after the render-time reset and before the cleanup
     // aborts it, and must not land in the new session's state.
     const add = (incoming: AgentEvent[]) => {
       if (signal.aborted) return;
-      for (const event of incoming) lastSeq = Math.max(lastSeq, event.seq);
+      for (const event of incoming) {
+        lastSeq = Math.max(lastSeq, event.seq);
+        oldestRef.current = Math.min(oldestRef.current ?? event.seq, event.seq);
+      }
       setEvents((current) => mergeEvents(current, incoming));
     };
 
     async function loadNewest() {
+      // A token change re-runs this effect without the render-time reset.
+      setHasOlder(false);
+      setLoadingOlder(false);
       const page =
         expectData(
           await api.GET("/api/v1/agent-sessions/{sid}/events", {
@@ -177,7 +184,7 @@ export function useAgentStream(sessionId: string): {
 
   const loadOlder = useCallback(() => {
     const signal = signalRef.current;
-    const oldest = eventsRef.current[0]?.seq;
+    const oldest = oldestRef.current;
     if (!signal || signal.aborted || loadingOlderRef.current || !hasOlderRef.current) return;
     if (oldest === undefined) return;
     loadingOlderRef.current = true;
@@ -195,11 +202,16 @@ export function useAgentStream(sessionId: string): {
             }),
           ).events ?? [];
         if (signal.aborted) return;
+        for (const event of page) {
+          oldestRef.current = Math.min(oldestRef.current ?? event.seq, event.seq);
+        }
         setEvents((current) => mergeEvents(current, page));
         hasOlderRef.current = page.length === pageSize;
         setHasOlder(hasOlderRef.current);
       } catch {
-        // hasOlder stays true, so the next call retries.
+        // hasOlder stays true, so a later call retries. Holding loadingOlder
+        // for a pause keeps callers that re-run on !loadingOlder from looping.
+        await sleep(failurePauseMs, signal);
       } finally {
         // A newer session owns the flags once the signal is replaced.
         if (signalRef.current === signal) {
