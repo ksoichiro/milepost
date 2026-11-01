@@ -78,6 +78,19 @@ test("showsTurnDuration", () => {
   expect(screen.getByText(/12s/)).toBeInTheDocument();
 });
 
+test("showsEventTimeOnToolAndTurn", () => {
+  const at = new Date(2020, 0, 2, 3, 4, 5).toISOString();
+  render(
+    <T
+      items={[
+        { ...tool, at },
+        { kind: "turn", key: "t1", seq: 3, at, durationMs: 1000 },
+      ]}
+    />,
+  );
+  expect(screen.getAllByText("2020-01-02 03:04:05")).toHaveLength(2);
+});
+
 function geometry(el: HTMLElement, scrollHeight: number, clientHeight: number) {
   Object.defineProperty(el, "scrollHeight", { configurable: true, value: scrollHeight });
   Object.defineProperty(el, "clientHeight", { configurable: true, value: clientHeight });
