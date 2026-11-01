@@ -90,12 +90,12 @@ func TestCheckParses(t *testing.T) {
 		fixture string
 		want    model.PRCheck
 	}{
-		{"pr_failing", model.PRCheck{State: "OPEN", Checks: "failing", Mergeable: "MERGEABLE"}},
-		{"pr_pending", model.PRCheck{State: "OPEN", Checks: "pending", Mergeable: "MERGEABLE"}},
+		{"pr_failing", model.PRCheck{State: "OPEN", Checks: "failing", Mergeable: "MERGEABLE", Running: true}},
+		{"pr_pending", model.PRCheck{State: "OPEN", Checks: "pending", Mergeable: "MERGEABLE", Running: true}},
 		{"pr_success", model.PRCheck{State: "OPEN", Checks: "passing", Mergeable: "MERGEABLE"}},
 		{"pr_empty_rollup", model.PRCheck{State: "OPEN", Checks: "none", Mergeable: "MERGEABLE"}},
 		{"pr_conflict", model.PRCheck{State: "OPEN", Checks: "none", Mergeable: "CONFLICTING"}},
-		{"pr_draft", model.PRCheck{State: "OPEN", IsDraft: true, Checks: "pending", Mergeable: "MERGEABLE"}},
+		{"pr_draft", model.PRCheck{State: "OPEN", IsDraft: true, Checks: "pending", Mergeable: "MERGEABLE", Running: true}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.fixture, func(t *testing.T) {

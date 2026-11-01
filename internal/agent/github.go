@@ -278,7 +278,8 @@ func (v ghView) failedRuns() []int64 {
 func (v ghView) check() model.PRCheck {
 	failing, pending := v.rollup()
 	c := model.PRCheck{State: v.State, IsDraft: v.IsDraft, Mergeable: v.Mergeable,
-		HeadSHA: v.HeadRefOid, BaseRef: v.BaseRefName, FailedRuns: v.failedRuns()}
+		HeadSHA: v.HeadRefOid, BaseRef: v.BaseRefName, FailedRuns: v.failedRuns(),
+		Running: pending}
 	switch {
 	case failing:
 		c.Checks = model.PRChecksFailing

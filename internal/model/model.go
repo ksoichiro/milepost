@@ -283,6 +283,11 @@ type PRCheck struct {
 	// FailedRuns are the IDs of the GitHub Actions runs with a failing check
 	// run of the head commit, deduplicated, ascending.
 	FailedRuns []int64
+	// Running is true while any check is still pending or in progress. It is
+	// not stored: a failing rollup with Running set is not a CI completion,
+	// so the watcher stores the effective checks ("pending") for such a
+	// reading and a stored previous reading always has Running false.
+	Running bool
 }
 
 // Pull request states, check rollups and mergeability as stored.
