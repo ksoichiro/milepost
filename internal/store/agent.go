@@ -93,8 +93,14 @@ func queryAgentSessions(tx *sql.Tx, where string, args ...any) ([]model.AgentSes
 }
 
 // loadAgentSessions returns a task's sessions, newest first, without events.
-func loadAgentSessions(tx *sql.Tx, taskID string) ([]model.AgentSession, error) {
-	return queryAgentSessions(tx, `WHERE task_id = ? ORDER BY created_at DESC, id DESC`, taskID)
+// The resume time is hidden while auto resume is off, here so that every
+// reader of a task's sessions gets the same answer.
+func (s *Store) loadAgentSessions(tx *sql.Tx, taskID string) ([]model.AgentSession, error) {
+	out, err := queryAgentSessions(tx, `WHERE task_id = ? ORDER BY created_at DESC, id DESC`, taskID)
+	if err != nil {
+		return nil, err
+	}
+	return out, s.hideResumeIfOff(tx, sessionPtrs(out)...)
 }
 
 func agentSessionByID(tx *sql.Tx, id string) (*model.AgentSession, error) {
@@ -206,10 +212,8 @@ func (s *Store) AgentHostInfo(ctx context.Context, sessionID string) (*model.Age
 func (s *Store) ListAgentSessions(ctx context.Context, taskID string) ([]model.AgentSession, error) {
 	var out []model.AgentSession
 	err := s.readTx(ctx, func(tx *sql.Tx) (err error) {
-		if out, err = loadAgentSessions(tx, taskID); err != nil {
-			return err
-		}
-		return s.hideResumeIfOff(tx, sessionPtrs(out)...)
+		out, err = s.loadAgentSessions(tx, taskID)
+		return err
 	})
 	return out, err
 }

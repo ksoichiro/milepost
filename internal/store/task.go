@@ -406,7 +406,7 @@ func (s *Store) GetTask(ctx context.Context, id model.DisplayID) (*model.TaskDet
 		if d.PullRequests, err = loadPullRequests(tx, t.ID); err != nil {
 			return err
 		}
-		if d.AgentSessions, err = loadAgentSessions(tx, t.ID); err != nil {
+		if d.AgentSessions, err = s.loadAgentSessions(tx, t.ID); err != nil {
 			return err
 		}
 		out = d

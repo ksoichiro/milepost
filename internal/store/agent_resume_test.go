@@ -276,3 +276,38 @@ func nextSession(t *testing.T, s *Store) *model.AgentSession {
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
 	return newSession(t, s, fmt.Sprintf("MOD-%d", n+1))
 }
+
+func TestTaskDetailHidesResumeWhileOff(t *testing.T) {
+	s := newTestStore(t)
+	a := nextSession(t, s)
+	mustAppend(t, s, a.ID, rateEvent(1, "rejected", float64(time.Now().Add(time.Hour).Unix())))
+	detailResume := func() *time.Time {
+		d, err := s.GetTask(t.Context(), mustDisplayID(t, "MOD-1"))
+		if err != nil || len(d.AgentSessions) != 1 {
+			t.Fatalf("detail: %v %v", d, err)
+		}
+		return d.AgentSessions[0].ResumeAt
+	}
+	live := func() *time.Time {
+		l, err := s.LiveAgentSessions(t.Context())
+		if err != nil || len(l) != 1 {
+			t.Fatalf("live: %v %v", l, err)
+		}
+		return l[0].ResumeAt
+	}
+	if detailResume() == nil || live() == nil {
+		t.Fatal("resume missing while on")
+	}
+	if err := s.SetAgentAutoResume(t.Context(), "owner", false); err != nil {
+		t.Fatal(err)
+	}
+	if detailResume() != nil || live() != nil {
+		t.Fatal("resume shown while off")
+	}
+	if err := s.SetAgentAutoResume(t.Context(), "owner", true); err != nil {
+		t.Fatal(err)
+	}
+	if detailResume() == nil || live() == nil {
+		t.Fatal("resume missing after turning on")
+	}
+}
