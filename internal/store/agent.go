@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -514,14 +515,25 @@ func (s *Store) LatestAgentRateLimit(ctx context.Context) (model.AgentRateLimit,
 // AgentEvents returns events with seq greater than afterSeq, ascending. A
 // limit of zero or less returns all of them.
 func (s *Store) AgentEvents(ctx context.Context, sessionID string, afterSeq int64, limit int) ([]model.AgentEvent, error) {
+	return s.AgentEventsRange(ctx, sessionID, model.AgentEventRange{After: afterSeq, Limit: limit})
+}
+
+// AgentEventsRange returns the events selected by r, ascending by seq.
+func (s *Store) AgentEventsRange(ctx context.Context, sessionID string, r model.AgentEventRange) ([]model.AgentEvent, error) {
+	limit := r.Limit
 	if limit <= 0 {
 		limit = -1
+	}
+	order := "ASC"
+	if r.Latest {
+		order = "DESC"
 	}
 	out := []model.AgentEvent{}
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.Query(
 			`SELECT session_id, seq, source, type, payload, created_at FROM agent_events
-			 WHERE session_id = ? AND seq > ? ORDER BY seq LIMIT ?`, sessionID, afterSeq, limit)
+			 WHERE session_id = ? AND seq > ? AND (? = 0 OR seq < ?) ORDER BY seq `+order+` LIMIT ?`,
+			sessionID, r.After, r.Before, r.Before, limit)
 		if err != nil {
 			return err
 		}
@@ -540,6 +552,9 @@ func (s *Store) AgentEvents(ctx context.Context, sessionID string, afterSeq int6
 		}
 		return rows.Err()
 	})
+	if r.Latest {
+		slices.Reverse(out)
+	}
 	return out, err
 }
 

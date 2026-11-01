@@ -2407,6 +2407,10 @@ export interface operations {
             query?: {
                 /** @description Only events with a greater seq */
                 after?: number;
+                /** @description Only events with a smaller seq (0: no bound) */
+                before?: number;
+                /** @description Return the newest events of the range instead of the oldest, still in ascending seq order */
+                latest?: boolean;
                 /** @description At most this many events (default 500) */
                 limit?: number;
             };
