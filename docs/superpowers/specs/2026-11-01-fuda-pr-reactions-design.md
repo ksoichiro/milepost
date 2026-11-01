@@ -166,7 +166,9 @@ commit and push.
 The request is sent once per conflict: not again while the pull request
 stays `conflicting`. fuda records the head commit at the time of the
 request and the time it was sent. The resolve turn has ended when the
-session holds a turn result recorded after that time. Then:
+session holds a turn result after the request was delivered (the first
+owner message recorded at or after that time), so a turn that was already
+running when the request was queued does not count. Then:
 
 - head commit unchanged and two consecutive readings after the turn
   result are still `conflicting` (GitHub recomputes mergeability lazily):

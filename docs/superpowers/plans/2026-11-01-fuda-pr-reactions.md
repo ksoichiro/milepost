@@ -47,7 +47,7 @@
   - `agent.PRRerunner` interface: `Rerun(ctx context.Context, prURL string, runIDs []int64) error`.
   - `agent.GitHubClient` embeds `PRRerunner`. `NotFoundGitHub`/`StubGitHub` `Rerun` returns nil; `UnavailableGitHub.Rerun` returns `u.Err`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```go
 func TestCheckReadsHeadAndFailedRuns(t *testing.T) {
@@ -70,16 +70,16 @@ func TestRerunCallsGhPerRun(t *testing.T) {
 
 Existing fixtures gain `"headRefOid"` only where a test needs it; `TestViewParsesChecks` must keep passing unchanged.
 
-- [ ] **Step 2: Run** `go test ./internal/agent -run 'TestCheckReadsHeadAndFailedRuns|TestRerunCallsGhPerRun'` — expect FAIL (fields/method missing).
+- [x] **Step 2: Run** `go test ./internal/agent -run 'TestCheckReadsHeadAndFailedRuns|TestRerunCallsGhPerRun'` — expect FAIL (fields/method missing).
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
   - `ghView` gains `HeadRefOid string \`json:"headRefOid"\``; rollup entries gain `DetailsURL string \`json:"detailsUrl"\``. `ghViewFields` adds `headRefOid,baseRefName` (statusCheckRollup already carries `detailsUrl`).
   - `check()` sets `HeadSHA` and `FailedRuns`: for each CheckRun counted as failing by `rollup`, parse `/actions/runs/(\d+)/` from `DetailsURL`.
   - `Rerun`: repo `owner/name` from the normalized PR URL path (`store.NormalizePRURL`, segments before `pull`); one `gh run rerun <id> --failed -R owner/name` per ID; return the first error after trying all.
 
-- [ ] **Step 4: Run** `go test ./internal/agent` — expect PASS.
+- [x] **Step 4: Run** `go test ./internal/agent` — expect PASS.
 
-- [ ] **Step 5: Commit** `feat(agent): read head commit and failing runs, rerun failed jobs`
+- [x] **Step 5: Commit** `feat(agent): read head commit and failing runs, rerun failed jobs`
 
 ---
 
@@ -105,7 +105,7 @@ Existing fixtures gain `"headRefOid"` only where a test needs it; `TestViewParse
   - `(*Store).PullRequestOwner(ctx, prID string) (*model.AgentSession, bool, error)`: newest not-finished session of the PR's task that owns it (nil when none), and whether the task's status category is `done` or `canceled`.
   - `(*Store).AgentTurnEndedAfter(ctx, sessionID string, t time.Time) (bool, error)`: a `claude` event of type `result` or `result/*` with `created_at > t` exists.
 
-- [ ] **Step 1: Write the failing tests** in `prstatus_test.go`:
+- [x] **Step 1: Write the failing tests** in `prstatus_test.go`:
   - `TestRecordCheckStoresHead`: record a check with `HeadSHA: "h1"`, reload, `HeadSHA == "h1"`.
   - `TestSaveReactionRoundTrip`: save a `PRReaction` with every field set, reload via `GetPullRequest`, equal.
   - `TestHoldKeepsWatched`: `watch_until` in the past, `hold_until` in the future → listed with `Watching == false`; merged reading clears `hold_until`.
@@ -114,13 +114,13 @@ Existing fixtures gain `"headRefOid"` only where a test needs it; `TestViewParse
   - `TestPullRequestOwner`: owner by `agent_id`, by branch, none when the only owner is finished, `done` flag for a Done task.
   - `TestAgentTurnEndedAfter`: before/after a `result` event.
 
-- [ ] **Step 2: Run** `go test ./internal/store -run 'Record|Reaction|Hold|Restart|Owner|TurnEnded'` — expect FAIL.
+- [x] **Step 2: Run** `go test ./internal/store -run 'Record|Reaction|Hold|Restart|Owner|TurnEnded'` — expect FAIL.
 
-- [ ] **Step 3: Implement** the migration (with `-- +goose Down` dropping the columns), the model fields, and the store methods above. `prStatusCols` and `scanPullRequestStatus` read the new columns.
+- [x] **Step 3: Implement** the migration (with `-- +goose Down` dropping the columns), the model fields, and the store methods above. `prStatusCols` and `scanPullRequestStatus` read the new columns.
 
-- [ ] **Step 4: Run** `go test ./internal/store` and `go test ./internal/store -run Migrat` — expect PASS.
+- [x] **Step 4: Run** `go test ./internal/store` and `go test ./internal/store -run Migrat` — expect PASS.
 
-- [ ] **Step 5: Commit** `feat(store): keep pull request reaction state and restart watches`
+- [x] **Step 5: Commit** `feat(store): keep pull request reaction state and restart watches`
 
 ---
 
@@ -146,7 +146,7 @@ Existing fixtures gain `"headRefOid"` only where a test needs it; `TestViewParse
   - `SetAgentAttention` and `ClearAgentAttention` follow the Web Push pattern of `UpdateAgentSession` (`attentionOf` before and after, `pushDue`, `notifyAgent` after commit), so marking an idle session pushes once.
   - `push.NewPayload` uses `a.Reason` as the label for `needs_you` when non-empty (`CI failing: FUDA-1`).
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - store `TestSetAttentionNotifies`: with a notifier registered, marking an idle session calls it once with `Badge == "needs_you"`, `Reason == "CI failing"`.
   - push `TestPayloadUsesReason` in `internal/push/payload_test.go`.
   - store `TestAttentionMakesNeedsYou`: idle session, `SetAgentAttention(..., AttentionCIFailing, "...")` → task `agent_state == "needs_you"`, `AgentAttention` item has `Reason == "CI failing"`, one comment by `fuda`; calling again adds no comment.
@@ -155,13 +155,13 @@ Existing fixtures gain `"headRefOid"` only where a test needs it; `TestViewParse
   - server `TestSendClearsAttentionOnlyFromAPI`: POST `/messages` clears the mark; `Manager.Send` called directly does not.
   - server: POST `/answers` clears the mark.
 
-- [ ] **Step 2: Run** `go test ./internal/store ./internal/server -run 'Attention|Badge'` — expect FAIL.
+- [x] **Step 2: Run** `go test ./internal/store ./internal/server -run 'Attention|Badge'` — expect FAIL.
 
-- [ ] **Step 3: Implement.** The handlers call `ClearAgentAttention` before `m.Send` / `m.Answer`. Run `make openapi`.
+- [x] **Step 3: Implement.** The handlers call `ClearAgentAttention` before `m.Send` / `m.Answer`. Run `make openapi`.
 
-- [ ] **Step 4: Run** `go test ./internal/store ./internal/server` and `make openapi-check` — expect PASS.
+- [x] **Step 4: Run** `go test ./internal/store ./internal/server` and `make openapi-check` — expect PASS.
 
-- [ ] **Step 5: Commit** `feat(agent): mark sessions that wait for the owner after fuda gives up`
+- [x] **Step 5: Commit** `feat(agent): mark sessions that wait for the owner after fuda gives up`
 
 ---
 
@@ -212,7 +212,7 @@ Conflict:
 - `CONFLICTING` with a request outstanding and (`TurnEnded` or `HeadSHA != ResolveHead`) → `StaleConflictReads++`; at 2: head unchanged → `ActAttentionConflict`; head changed → `ResolveRequests < 2` ? `ActRequestResolve` (reset `StaleConflictReads`, new `ResolveHead`) : `ActAttentionConflict`.
 - `CONFLICTING` with a request outstanding, turn not ended, head unchanged → nothing.
 
-- [ ] **Step 1: Write the failing table test** `TestDecide` with at least these rows (name: prev → cur, reaction → actions):
+- [x] **Step 1: Write the failing table test** `TestDecide` with at least these rows (name: prev → cur, reaction → actions):
   - first reading conflicting → RequestResolve
   - first reading failing with runs → Rerun
   - first reading passing → none
@@ -226,10 +226,10 @@ Conflict:
   - conflicting, requested, head changed, two reads → RequestResolve (ResolveRequests 2); again → AttentionConflict
   - closed / merged / draft → none
   - `TestDecideUnknownKeepsConflictRecord`: conflicting requested → unknown → conflicting does not send again.
-- [ ] **Step 2: Run** `go test ./internal/prwatch -run TestDecide` — expect FAIL.
-- [ ] **Step 3: Implement** `Decide`.
-- [ ] **Step 4: Run** `go test ./internal/prwatch` — expect PASS.
-- [ ] **Step 5: Commit** `feat(prwatch): decide reactions to pull request readings`
+- [x] **Step 2: Run** `go test ./internal/prwatch -run TestDecide` — expect FAIL.
+- [x] **Step 3: Implement** `Decide`.
+- [x] **Step 4: Run** `go test ./internal/prwatch` — expect PASS.
+- [x] **Step 5: Commit** `feat(prwatch): decide reactions to pull request readings`
 
 ---
 
@@ -263,7 +263,7 @@ Conflict:
 
 `cli/server.go`: `watcher.EnableReactions(agentMgr, gh)` only when `!cfg.Agent.Stub && agentMgr != nil`.
 
-- [ ] **Step 1: Write the failing tests** in `react_test.go` (fake checker, fake sender recording `(sessionID, text)`, fake rerunner; store from `openStore`, session created with `CreateAgentSession`, PR linked with its `AgentID`):
+- [x] **Step 1: Write the failing tests** in `react_test.go` (fake checker, fake sender recording `(sessionID, text)`, fake rerunner; store from `openStore`, session created with `CreateAgentSession`, PR linked with its `AgentID`):
   - `TestReactFailingRerunsThenRequestsFix`: failing → rerun called once, no message, stored checks `pending`; next failing → one fix message containing the URL.
   - `TestReactPassingReports`: pending → passing → one message with "CI passed".
   - `TestReactConflictResolvesAndEscalates`: conflicting → resolve message, `hold_until` set; add a `result` event; two conflicting ticks → session attention `Conflict`, one comment, no further message.
@@ -271,10 +271,10 @@ Conflict:
   - `TestReactMergedRestartsSiblings`: PR A goes merged → sibling B's `watch_until` restarted.
   - `TestNoReactionsWhenDisabled`: without `EnableReactions`, failing reading sends nothing (existing tests keep passing).
   - `finish_test.go` `TestFinishRestartsSiblingWatches`.
-- [ ] **Step 2: Run** `go test ./internal/prwatch ./internal/agent -run 'React|NoReactions|FinishRestarts'` — expect FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** `go test -race ./internal/prwatch ./internal/agent ./internal/cli` — expect PASS.
-- [ ] **Step 5: Commit** `feat(prwatch): react to CI results and conflicts of agent pull requests`
+- [x] **Step 2: Run** `go test ./internal/prwatch ./internal/agent -run 'React|NoReactions|FinishRestarts'` — expect FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** `go test -race ./internal/prwatch ./internal/agent ./internal/cli` — expect PASS.
+- [x] **Step 5: Commit** `feat(prwatch): react to CI results and conflicts of agent pull requests`
 
 ---
 
@@ -290,9 +290,9 @@ Every turn end already notifies: Web Push (`internal/push`, `pushDue` in `intern
 **Interfaces:**
 - Consumes: `AgentSession.attention` (Task 3).
 
-- [ ] **Step 1: Write the failing test** `stateLabel`: a session with `attention: "Conflict"` in `idle` → `Conflict`; `failed` stays `Failed`; empty attention unchanged.
-- [ ] **Step 2: Run** `pnpm --dir web test -- stateLabel` — expect FAIL.
-- [ ] **Step 3: Implement** `stateLabel(state, question, attention)`: returns `attention` when non-empty and state is not `failed`/`finished`. Update callers.
-- [ ] **Step 4: Run** `make ci` — expect all green; quote the result.
-- [ ] **Step 5: Docs.** README: one paragraph under pull request status describing reruns, fix/resolve requests, the cap of 2 and the Needs you reasons. AGENTS.md status: one sentence pointing at this spec and plan.
-- [ ] **Step 6: Commit** `feat(web): show why fuda waits for the owner`
+- [x] **Step 1: Write the failing test** `stateLabel`: a session with `attention: "Conflict"` in `idle` → `Conflict`; `failed` stays `Failed`; empty attention unchanged.
+- [x] **Step 2: Run** `pnpm --dir web test -- stateLabel` — expect FAIL.
+- [x] **Step 3: Implement** `stateLabel(state, question, attention)`: returns `attention` when non-empty and state is not `failed`/`finished`. Update callers.
+- [x] **Step 4: Run** `make ci` — expect all green; quote the result.
+- [x] **Step 5: Docs.** README: one paragraph under pull request status describing reruns, fix/resolve requests, the cap of 2 and the Needs you reasons. AGENTS.md status: one sentence pointing at this spec and plan.
+- [x] **Step 6: Commit** `feat(web): show why fuda waits for the owner`
