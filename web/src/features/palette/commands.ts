@@ -7,13 +7,18 @@ export type CommandId =
   | "milestones"
   | "settings"
   | "preferences"
-  | "toggle-theme";
+  | "toggle-theme"
+  | "auto-start-on"
+  | "auto-start-off"
+  | "auto-start-clear";
 
 export type Command = {
   id: CommandId;
   label: string;
   // Needs a project in the URL to know where to go.
   scoped: boolean;
+  // Offered only while a manual auto start setting is in force.
+  needsOverride?: boolean;
 };
 
 const all: readonly Command[] = [
@@ -24,13 +29,27 @@ const all: readonly Command[] = [
   { id: "settings", label: "Settings", scoped: true },
   { id: "preferences", label: "Preferences", scoped: false },
   { id: "toggle-theme", label: "Toggle theme", scoped: false },
+  { id: "auto-start-on", label: "Agent auto start: turn on manually…", scoped: false },
+  { id: "auto-start-off", label: "Agent auto start: turn off manually…", scoped: false },
+  {
+    id: "auto-start-clear",
+    label: "Agent auto start: clear manual setting",
+    scoped: false,
+    needsOverride: true,
+  },
 ];
 
-export function commandsFor(prefix: string | undefined, text: string): Command[] {
+export function commandsFor(
+  prefix: string | undefined,
+  text: string,
+  overrideActive = false,
+): Command[] {
   const needle = text.trim().toLowerCase();
   return all.filter(
     (command) =>
-      (!command.scoped || prefix !== undefined) && command.label.toLowerCase().includes(needle),
+      (!command.scoped || prefix !== undefined) &&
+      (!command.needsOverride || overrideActive) &&
+      command.label.toLowerCase().includes(needle),
   );
 }
 

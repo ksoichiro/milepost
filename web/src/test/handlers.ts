@@ -22,6 +22,7 @@ export const autoStartFixture = {
   agent_auto_start_status: {
     max_working: 1,
     next: null,
+    override: null,
     reason: "",
     state: "off",
     time_zone: "UTC",
@@ -674,6 +675,16 @@ export const handlers = [
       agent_auto_resume: body.agent_auto_resume ?? null,
     } satisfies Schemas["Settings"]);
   }),
+  http.put("*/api/v1/agent-auto-start/override", async ({ request }) => {
+    const body = (await request.json()) as Schemas["SetAutoStartOverrideInput"];
+    const since = new Date("2026-11-02T10:00:00Z");
+    return HttpResponse.json({
+      mode: body.mode,
+      since: since.toISOString(),
+      until: new Date(since.getTime() + body.hours * 3600000).toISOString(),
+    } satisfies Schemas["AutoStartOverride"]);
+  }),
+  http.delete("*/api/v1/agent-auto-start/override", () => new HttpResponse(null, { status: 204 })),
   // Available like the other status defaults, so a test that expects agent
   // controls to be hidden has to say so instead of passing by accident.
   http.get("*/api/v1/agent-sessions/status", () =>

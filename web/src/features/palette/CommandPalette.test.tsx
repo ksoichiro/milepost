@@ -2,7 +2,8 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
 import { afterEach, expect, test } from "vitest";
-import { tasks } from "../../test/handlers";
+import type { components } from "../../api/schema";
+import { autoStartFixture, noAgentDefaults, tasks } from "../../test/handlers";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/server";
 import { closePalette } from "./paletteState";
@@ -199,4 +200,81 @@ test("enterBeforeDebounceDoesNotRunACommand", async () => {
   expect(screen.getByRole("dialog")).toBeInTheDocument();
   expect(router.state.location.pathname).toBe("/p/MOD");
   expect(localStorage.getItem("fuda.preferences.v1")).toBeNull();
+});
+
+function settingsWith(override: components["schemas"]["AutoStartOverride"] | null) {
+  server.use(
+    http.get("*/api/v1/settings", () =>
+      HttpResponse.json({
+        refine_model: null,
+        refine_model_default: null,
+        refine_check_model: null,
+        refine_check_model_default: "haiku",
+        refine_auto_start_delay: null,
+        refine_auto_start_delay_default: "5m",
+        refine_auto_start_limit: null,
+        refine_auto_start_limit_default: 1,
+        pr_watch_minutes: 30,
+        ...noAgentDefaults,
+        ...autoStartFixture,
+        agent_auto_start_status: { ...autoStartFixture.agent_auto_start_status, override },
+      } satisfies components["schemas"]["Settings"]),
+    ),
+  );
+}
+
+test("autoStartCommandAsksForHoursAndSetsTheOverride", async () => {
+  const user = userEvent.setup();
+  const bodies: unknown[] = [];
+  server.use(
+    http.put("*/api/v1/agent-auto-start/override", async ({ request }) => {
+      bodies.push(await request.json());
+      return HttpResponse.json({
+        mode: "off",
+        since: "2026-11-02T10:00:00Z",
+        until: "2026-11-02T13:00:00Z",
+      } satisfies components["schemas"]["AutoStartOverride"]);
+    }),
+  );
+  renderApp("/p/MOD");
+  await waitForRows();
+  const palette = await openPalette(user);
+  await user.type(within(palette).getByRole("combobox"), "turn off manually");
+  await user.click(await within(palette).findByRole("option", { name: /turn off manually/ }));
+
+  const dialog = await screen.findByRole("dialog", { name: "Turn off agent auto start" });
+  const hours = within(dialog).getByLabelText(/Hours/);
+  await user.clear(hours);
+  await user.type(hours, "3");
+  await user.click(within(dialog).getByRole("button", { name: "Turn off for 3 hours" }));
+
+  await waitFor(() => expect(bodies).toEqual([{ mode: "off", hours: 3 }]));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+});
+
+test("clearManualSettingIsOfferedOnlyDuringAnOverride", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD");
+  await waitForRows();
+  let palette = await openPalette(user);
+  await user.type(within(palette).getByRole("combobox"), "auto start");
+  await within(palette).findByRole("option", { name: /turn on manually/ });
+  expect(within(palette).queryByRole("option", { name: /clear manual setting/ })).toBeNull();
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+  settingsWith({ mode: "on", since: "2026-11-02T09:00:00Z", until: "2026-11-02T15:00:00Z" });
+  let cleared = 0;
+  server.use(
+    http.delete("*/api/v1/agent-auto-start/override", () => {
+      cleared += 1;
+      return new HttpResponse(null, { status: 204 });
+    }),
+  );
+  // The settings query is cached for the open palette; a fresh render sees the override.
+  renderApp("/p/MOD");
+  palette = await openPalette(user);
+  await user.type(within(palette).getByRole("combobox"), "clear manual");
+  await user.click(await within(palette).findByRole("option", { name: /clear manual setting/ }));
+  await waitFor(() => expect(cleared).toBe(1));
 });

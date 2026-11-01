@@ -1,10 +1,12 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useEffect, useState, type KeyboardEvent } from "react";
-import { useProjects, useSearch } from "../../api/queries";
+import { useClearAutoStartOverride } from "../../api/mutations";
+import { useProjects, useSearch, useSettings } from "../../api/queries";
 import type { Project, SearchHit } from "../../api/types";
 import { getPreferences, setPreferences } from "../../lib/preferences";
 import { NewProjectDialog } from "../shell/NewProjectDialog";
+import { AutoStartOverrideDialog } from "./AutoStartOverrideDialog";
 import { requestCreate } from "../tasks/createRequest";
 import styles from "./CommandPalette.module.css";
 import { commandsFor, nextTheme, type Command } from "./commands";
@@ -25,8 +27,16 @@ function Highlighted({ text }: { text: string }) {
   );
 }
 
-function PaletteBody({ onNewProject }: { onNewProject(): void }) {
+function PaletteBody({
+  onNewProject,
+  onAutoStartOverride,
+}: {
+  onNewProject(): void;
+  onAutoStartOverride(mode: "on" | "off"): void;
+}) {
   const navigate = useNavigate();
+  const overrideActive = useSettings().data?.agent_auto_start_status.override != null;
+  const clearOverride = useClearAutoStartOverride();
   const { prefix } = useParams({ strict: false });
   const projects = (useProjects().data ?? []).filter((project) => project.archived_at === null);
   const [text, setText] = useState("");
@@ -60,7 +70,7 @@ function PaletteBody({ onNewProject }: { onNewProject(): void }) {
     }
   } else {
     for (const hit of hits) items.push({ kind: "hit", id: `hit-${hit.task.id}`, hit });
-    for (const command of commandsFor(prefix, text)) {
+    for (const command of commandsFor(prefix, text, overrideActive)) {
       items.push({ kind: "command", id: `command-${command.id}`, command });
     }
   }
@@ -91,6 +101,14 @@ function PaletteBody({ onNewProject }: { onNewProject(): void }) {
       onNewProject();
     } else if (command.id === "toggle-theme") {
       setPreferences({ theme: nextTheme(getPreferences().theme) });
+      closePalette();
+    } else if (command.id === "auto-start-on" || command.id === "auto-start-off") {
+      closePalette();
+      onAutoStartOverride(command.id === "auto-start-on" ? "on" : "off");
+    } else if (command.id === "auto-start-clear") {
+      // Closes at once like the other commands. A refusal is not reported
+      // here: Preferences shows the state, and the call has no input to fix.
+      clearOverride.mutate();
       closePalette();
     } else if (command.id === "preferences") {
       go(() => navigate({ to: "/preferences" }));
@@ -229,6 +247,7 @@ function PaletteBody({ onNewProject }: { onNewProject(): void }) {
 export function CommandPalette() {
   const open = usePaletteOpen();
   const [newProjectOpen, setNewProjectOpen] = useState(false);
+  const [overrideMode, setOverrideMode] = useState<"on" | "off" | null>(null);
   return (
     <>
       <Dialog.Root open={open} onOpenChange={(next) => !next && closePalette()}>
@@ -236,11 +255,15 @@ export function CommandPalette() {
           <Dialog.Overlay className={styles.overlay} />
           <Dialog.Content className={styles.dialog} aria-describedby={undefined}>
             <Dialog.Title className={styles.visuallyHidden}>Command palette</Dialog.Title>
-            <PaletteBody onNewProject={() => setNewProjectOpen(true)} />
+            <PaletteBody
+              onNewProject={() => setNewProjectOpen(true)}
+              onAutoStartOverride={setOverrideMode}
+            />
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>
       <NewProjectDialog open={newProjectOpen} onOpenChange={setNewProjectOpen} />
+      <AutoStartOverrideDialog mode={overrideMode} onClose={() => setOverrideMode(null)} />
     </>
   );
 }

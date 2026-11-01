@@ -228,3 +228,98 @@ test("stoppedWithoutAnEndOmitsUntil", async () => {
 
   expect(await screen.findByText("Stopped: usage limit reached")).toBeInTheDocument();
 });
+
+const override = (mode: "on" | "off"): Schemas["AutoStartOverride"] => ({
+  mode,
+  since: at(9, 0),
+  until: at(15, 0),
+});
+
+test("showsAManualOverrideInTheStatusLine", async () => {
+  stored(
+    {},
+    { state: "active", override: override("on"), until: at(15, 0), working: 1, max_working: 2 },
+  );
+  renderWithProviders(<AutoStartSection />);
+  expect(await screen.findByText("Manually on until 15:00, 1 of 2 working")).toBeInTheDocument();
+
+  stored({}, { state: "off", override: override("off"), until: at(15, 0) });
+  renderWithProviders(<AutoStartSection />);
+  expect(await screen.findByText("Manually off until 15:00")).toBeInTheDocument();
+});
+
+test("turnsAutoStartOnOrOffForTheHoursTyped", async () => {
+  const user = userEvent.setup();
+  const bodies: unknown[] = [];
+  server.use(
+    http.put("*/api/v1/agent-auto-start/override", async ({ request }) => {
+      const body = (await request.json()) as Schemas["SetAutoStartOverrideInput"];
+      bodies.push(body);
+      return HttpResponse.json({ ...override(body.mode) });
+    }),
+  );
+  renderWithProviders(<AutoStartSection />);
+
+  await user.click(await screen.findByRole("button", { name: "Turn on for 8 hours" }));
+  await waitFor(() => expect(bodies).toEqual([{ mode: "on", hours: 8 }]));
+
+  const hours = screen.getByLabelText(/Manual on or off for/);
+  await user.clear(hours);
+  await user.type(hours, "1");
+  await user.click(screen.getByRole("button", { name: "Turn off for 1 hour" }));
+  await waitFor(() =>
+    expect(bodies).toEqual([
+      { mode: "on", hours: 8 },
+      { mode: "off", hours: 1 },
+    ]),
+  );
+});
+
+test("refusesHoursOutsideOneToTwentyFour", async () => {
+  const user = userEvent.setup();
+  renderWithProviders(<AutoStartSection />);
+  const hours = await screen.findByLabelText(/Manual on or off for/);
+  for (const bad of ["0", "25", "", "2.5"]) {
+    await user.clear(hours);
+    if (bad !== "") await user.type(hours, bad);
+    expect(screen.getByRole("button", { name: "Turn on for N hours" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Turn off for N hours" })).toBeDisabled();
+  }
+  await user.clear(hours);
+  await user.type(hours, "24");
+  expect(screen.getByRole("button", { name: "Turn on for 24 hours" })).toBeEnabled();
+});
+
+test("clearsTheManualSettingOnlyWhileOneLasts", async () => {
+  const user = userEvent.setup();
+  renderWithProviders(<AutoStartSection />);
+  await screen.findByRole("button", { name: "Turn on for 8 hours" });
+  expect(screen.queryByRole("button", { name: "Clear manual setting" })).not.toBeInTheDocument();
+
+  let cleared = 0;
+  server.use(
+    http.delete("*/api/v1/agent-auto-start/override", () => {
+      cleared += 1;
+      return new HttpResponse(null, { status: 204 });
+    }),
+  );
+  stored({}, { state: "active", override: override("on"), until: at(15, 0) });
+  renderWithProviders(<AutoStartSection />);
+  await user.click(await screen.findByRole("button", { name: "Clear manual setting" }));
+  await waitFor(() => expect(cleared).toBe(1));
+});
+
+test("hoursInputDoesNotSubmitTheSettingsForm", async () => {
+  const user = userEvent.setup();
+  let patched = 0;
+  server.use(
+    http.patch("*/api/v1/settings", () => {
+      patched += 1;
+      return HttpResponse.json({});
+    }),
+  );
+  renderWithProviders(<AutoStartSection />);
+  const hours = await screen.findByLabelText(/Manual on or off for/);
+  await user.type(hours, "{Enter}");
+  expect(patched).toBe(0);
+});
