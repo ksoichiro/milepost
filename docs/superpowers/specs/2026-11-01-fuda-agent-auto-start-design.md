@@ -167,10 +167,16 @@ occurrence ends. A start fails when the manager's `Start` returns an
 error (a 502, a failure before the session exists, or a session that
 becomes `failed` without a `system/init`), or when the first turn of the
 session it started ends in an error (the first `result` event has
-`is_error` set or a subtype other than `success`). The scheduler checks
+`is_error` set or a subtype other than `success`), or when that session
+is `failed` without any `result` event (it died after `system/init`, for
+example on a host or MCP configuration problem). The scheduler checks
 the session it started last on the next wake, before starting another:
-a first turn that ended in an error counts and gets the comment of 3.8,
-one that succeeded or is still going resets the count. A start rejected
+a first turn that ended in an error, or a session without a result that
+is `failed`, counts and gets the comment of 3.8. One that succeeded, or
+has no result yet in any other state (`starting`, `running`, `stopped`
+and so on), resets the count: the scheduler does not keep waiting for a
+session that is still going, so a session that fails later is missed
+when N is above 1. A start rejected
 because the task already has a session (the owner started it by hand
 meanwhile) is skipped and does not count. The count is kept in memory,
 so a server restart allows three more failures. Both stops show in the

@@ -37,6 +37,7 @@ type Store interface {
 	AgentRateLimitRejectedSince(ctx context.Context, since time.Time) (bool, error)
 	AddComment(ctx context.Context, actor string, id model.DisplayID, in model.CreateCommentInput) (*model.Comment, error)
 	AgentFirstResult(ctx context.Context, sessionID string) (found, isError bool, detail string, err error)
+	GetAgentSession(ctx context.Context, sessionID string) (*model.AgentSession, error)
 }
 
 // Starter starts an agent session, as agent.Manager does.
@@ -222,8 +223,9 @@ func (s *Scheduler) Tick(ctx context.Context) {
 }
 
 // checkLast settles the session started last: a first turn that ended in an
-// error counts as a failed start, one that succeeded or is still going resets
-// the count. It returns false when the tick should end (a store error, or
+// error, or a session that became failed without any result (it died after
+// system/init), counts as a failed start. One that succeeded or is still
+// going resets the count. It returns false when the tick should end (a store error, or
 // the failure stopped the period).
 func (s *Scheduler) checkLast(ctx context.Context) bool {
 	s.mu.Lock()
@@ -237,10 +239,22 @@ func (s *Scheduler) checkLast(ctx context.Context) bool {
 		slog.Error("auto start: read first result", "session", last.sessionID, "err", err)
 		return false
 	}
+	if !found {
+		sess, err := s.st.GetAgentSession(ctx, last.sessionID)
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			// The owner deleted it: nothing to judge.
+		case err != nil:
+			slog.Error("auto start: read session", "session", last.sessionID, "err", err)
+			return false
+		case sess.State == model.AgentFailed:
+			isError, detail = true, "the session failed before its first turn ended"
+		}
+	}
 	s.mu.Lock()
 	s.last = nil
 	s.mu.Unlock()
-	if found && isError {
+	if isError {
 		slog.Info("auto start: first turn failed", "task", last.task.String(), "session", last.sessionID, "detail", detail)
 		return !s.fail(ctx, last.task, detail)
 	}
