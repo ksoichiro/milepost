@@ -98,7 +98,16 @@ func (w *Watcher) react(ctx context.Context, pr model.PullRequest, c model.PRChe
 	}
 	acts, next := Decide(in)
 	now := w.now()
+	fix := func() bool {
+		return w.request(ctx, owner.ID, pr, fixMessage(pr.URL), model.AttentionCIFailing,
+			func(err error) string { return unreachableFixComment(pr.URL, err) }, &next, now)
+	}
+	marked := false
 	for _, a := range acts {
+		if marked {
+			// The owner has been asked; the agent gets nothing more.
+			break
+		}
 		switch a {
 		case ActRerun:
 			if w.rerun(ctx, pr, c, now) {
@@ -109,21 +118,28 @@ func (w *Watcher) react(ctx context.Context, pr model.PullRequest, c model.PRChe
 			// tried again.
 			if next.FixRequests < maxRequests {
 				next.FixRequests++
-				w.request(ctx, owner.ID, pr, fixMessage(pr.URL), &next, now)
+				marked = !fix()
 			} else {
 				w.attention(ctx, owner.ID, pr, model.AttentionCIFailing, ciAttentionComment(pr.URL, next.FixRequests), &next)
+				marked = true
 			}
 		case ActRequestFix:
-			w.request(ctx, owner.ID, pr, fixMessage(pr.URL), &next, now)
+			marked = !fix()
 		case ActRequestResolve:
 			next.ResolveRequestedAt = &now
-			w.request(ctx, owner.ID, pr, resolveMessage(pr.URL, c.BaseRef), &next, now)
+			marked = !w.request(ctx, owner.ID, pr, resolveMessage(pr.URL, c.BaseRef), model.AttentionConflict,
+				func(err error) string { return unreachableResolveComment(pr.URL, err) }, &next, now)
 		case ActReportPassed:
-			w.send(ctx, owner.ID, pr, passedMessage(pr.URL))
+			// Only informative: a lost report needs no one's action.
+			if err := w.sender.Send(ctx, owner.ID, passedMessage(pr.URL)); err != nil {
+				w.warn("send to agent session", pr, err)
+			}
 		case ActAttentionCI:
 			w.attention(ctx, owner.ID, pr, model.AttentionCIFailing, ciAttentionComment(pr.URL, next.FixRequests), &next)
+			marked = true
 		case ActAttentionConflict:
 			w.attention(ctx, owner.ID, pr, model.AttentionConflict, conflictAttentionComment(pr.URL), &next)
+			marked = true
 		}
 	}
 	if settled(c) {
@@ -157,20 +173,22 @@ func (w *Watcher) rerun(ctx context.Context, pr model.PullRequest, c model.PRChe
 }
 
 // request asks the agent to act and keeps the pull request watched until
-// the outcome is seen.
-func (w *Watcher) request(ctx context.Context, sessionID string, pr model.PullRequest, text string, next *model.PRReaction, now time.Time) {
-	w.send(ctx, sessionID, pr, text)
+// the outcome is seen. When the message cannot be delivered it asks the
+// owner instead and reports false: the counters have advanced, and with no
+// new reading fuda would never ask again.
+func (w *Watcher) request(ctx context.Context, sessionID string, pr model.PullRequest, text, reason string,
+	unreachable func(error) string, next *model.PRReaction, now time.Time) bool {
+	if err := w.sender.Send(ctx, sessionID, text); err != nil {
+		w.warn("send to agent session", pr, err)
+		w.attention(ctx, sessionID, pr, reason, unreachable(err), next)
+		return false
+	}
 	hold := now.Add(holdFor)
 	next.HoldUntil = &hold
 	if err := w.st.RestartPullRequestWatch(ctx, pr.ID); err != nil {
 		w.warn("restart pull request watch", pr, err)
 	}
-}
-
-func (w *Watcher) send(ctx context.Context, sessionID string, pr model.PullRequest, text string) {
-	if err := w.sender.Send(ctx, sessionID, text); err != nil {
-		w.warn("send to agent session", pr, err)
-	}
+	return true
 }
 
 // attention gives up on the agent and asks the owner. Nothing is outstanding

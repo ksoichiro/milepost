@@ -26,3 +26,11 @@ func ciAttentionComment(url string, attempts int) string {
 func conflictAttentionComment(url string) string {
 	return fmt.Sprintf("fuda stopped asking the agent to resolve the conflict on %s.", url)
 }
+
+func unreachableFixComment(url string, err error) string {
+	return fmt.Sprintf("fuda could not reach the agent session to ask it to fix CI on %s: %v.", url, err)
+}
+
+func unreachableResolveComment(url string, err error) string {
+	return fmt.Sprintf("fuda could not reach the agent session to ask it to resolve the conflict on %s: %v.", url, err)
+}

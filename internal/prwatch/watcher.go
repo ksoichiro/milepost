@@ -57,7 +57,9 @@ func (w *Watcher) Run(every time.Duration) {
 }
 
 // Tick checks every watched pull request once, one after another so gh is
-// not called in parallel within a tick.
+// not called in parallel within a tick. A pull request fuda reacts to may
+// hold the tick for as long as Manager.Send waits for the agent's host to
+// acknowledge the message.
 func (w *Watcher) Tick(ctx context.Context) {
 	prs, err := w.st.ListWatchedPullRequests(ctx, w.now())
 	if err != nil {
@@ -89,7 +91,9 @@ func (w *Watcher) CheckSoon(prID string) {
 
 // Refresh checks the pull requests the watcher is not already keeping fresh:
 // not watching, not merged (final), and not checked in the last Interval.
-// It waits for the checks and never fails, since gh may be unavailable.
+// It waits for the checks and never fails, since gh may be unavailable. It
+// does not wait for the reactions to the readings: a message to an agent can
+// take seconds to be acknowledged, and a page load must not wait for it.
 func (w *Watcher) Refresh(ctx context.Context, prs []model.PullRequest) {
 	now := w.now()
 	for _, pr := range prs {
@@ -99,7 +103,7 @@ func (w *Watcher) Refresh(ctx context.Context, prs []model.PullRequest) {
 		if pr.CheckedAt != nil && now.Sub(*pr.CheckedAt) < Interval {
 			continue
 		}
-		w.check(ctx, pr)
+		w.checkThen(ctx, pr, true)
 	}
 }
 
@@ -125,10 +129,21 @@ func (w *Watcher) release(prID string) {
 }
 
 func (w *Watcher) check(ctx context.Context, pr model.PullRequest) {
+	w.checkThen(ctx, pr, false)
+}
+
+// checkThen records a reading of pr and reacts to it, in the background when
+// background is set. The pull request stays claimed until the reaction ends.
+func (w *Watcher) checkThen(ctx context.Context, pr model.PullRequest, background bool) {
 	if !w.claim(pr.ID) {
 		return
 	}
-	defer w.release(pr.ID)
+	handedOff := false
+	defer func() {
+		if !handedOff {
+			w.release(pr.ID)
+		}
+	}()
 	if w.sender != nil {
 		// Reactions compare with the stored reading and reaction state, which
 		// a check that just finished may have changed since the caller
@@ -160,8 +175,19 @@ func (w *Watcher) check(ctx context.Context, pr model.PullRequest) {
 			}
 			return
 		}
-		if w.sender != nil {
-			w.react(ctx, pr, c)
+		if w.sender == nil {
+			return
 		}
+		// A reaction sends messages and advances counters that are saved
+		// afterwards; a caller leaving halfway must not cut it short.
+		if background {
+			handedOff = true
+			go func() {
+				defer w.release(pr.ID)
+				w.react(w.ctx, pr, c)
+			}()
+			return
+		}
+		w.react(context.WithoutCancel(ctx), pr, c)
 	}
 }

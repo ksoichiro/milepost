@@ -2,6 +2,7 @@ package prwatch_test
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -14,16 +15,23 @@ import (
 
 type sent struct{ session, text string }
 
+// fakeSender records messages. With block set, Send waits for it to be
+// closed first; with err set, Send fails after recording.
 type fakeSender struct {
-	mu   sync.Mutex
-	msgs []sent
+	mu    sync.Mutex
+	msgs  []sent
+	err   error
+	block chan struct{}
 }
 
 func (f *fakeSender) Send(_ context.Context, sessionID, text string) error {
+	if f.block != nil {
+		<-f.block
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.msgs = append(f.msgs, sent{sessionID, text})
-	return nil
+	return f.err
 }
 
 func (f *fakeSender) got() []sent {
@@ -92,12 +100,37 @@ func newReactEnv(t *testing.T, ns ...int) *reactEnv {
 	return e
 }
 
+func (e *reactEnv) set(n int, c model.PRCheck) {
+	e.f.mu.Lock()
+	defer e.f.mu.Unlock()
+	e.f.results[prURL(n)] = result{c: c}
+}
+
 func (e *reactEnv) read(t *testing.T, n int, c model.PRCheck) {
 	t.Helper()
-	e.f.mu.Lock()
-	e.f.results[prURL(n)] = result{c: c}
-	e.f.mu.Unlock()
+	e.set(n, c)
 	e.w.Tick(t.Context())
+}
+
+// expireWatches ends every watch window, so Refresh checks the pull requests.
+func (e *reactEnv) expireWatches(t *testing.T) {
+	t.Helper()
+	if _, err := e.st.DB().Exec(`UPDATE pull_requests SET watch_until = ?`,
+		time.Now().Add(-time.Hour).UTC().Format("2006-01-02T15:04:05.000000000Z07:00")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func eventually(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if cond() {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("%s never happened", what)
 }
 
 func (e *reactEnv) pr(t *testing.T, n int) *model.PullRequest {
@@ -247,26 +280,22 @@ func TestReactSkipsFinishedSessionAndDoneTask(t *testing.T) {
 
 func TestReactMergedRestartsSiblings(t *testing.T) {
 	e := newReactEnv(t, 1, 2)
-	if _, err := e.st.DB().Exec(`UPDATE pull_requests SET watch_until = ?`,
-		time.Now().Add(-time.Hour).UTC().Format("2006-01-02T15:04:05.000000000Z07:00")); err != nil {
-		t.Fatal(err)
-	}
+	e.expireWatches(t)
 	if e.pr(t, 2).Watching {
 		t.Fatal("sibling still watched before the merge")
 	}
 	merged := open()
 	merged.State = model.PRStateMerged
-	e.f.results[prURL(1)] = result{c: merged}
+	e.set(1, merged)
 	e.w.Refresh(t.Context(), []model.PullRequest{*e.pr(t, 1)})
-	if !e.pr(t, 2).Watching {
-		t.Error("sibling watch not restarted")
-	}
+	// Refresh reacts in the background.
+	eventually(t, "sibling watch restart", func() bool { return e.pr(t, 2).Watching })
 }
 
 func TestNoReactionsWhenDisabled(t *testing.T) {
 	e := newReactEnv(t, 1)
 	w := prwatch.New(t.Context(), e.st, e.f, time.Now)
-	e.f.results[prURL(1)] = result{c: failing("a", 11)}
+	e.set(1, failing("a", 11))
 	w.Tick(t.Context())
 	if e.rr.count() != 0 || len(e.snd.got()) != 0 {
 		t.Errorf("reruns %d, messages %+v", e.rr.count(), e.snd.got())
@@ -275,4 +304,61 @@ func TestNoReactionsWhenDisabled(t *testing.T) {
 	if p.Checks == nil || *p.Checks != model.PRChecksFailing || p.Reaction.RerunSHA != "" {
 		t.Errorf("pr = %+v", p)
 	}
+}
+
+func TestReactUnreachableSessionAsksOwner(t *testing.T) {
+	e := newReactEnv(t, 1)
+	e.snd.err = errors.New("host gone")
+	// No failed runs to rerun: the first failing reading asks for a fix.
+	e.read(t, 1, failing("a"))
+	a, err := e.st.GetAgentSession(t.Context(), e.session.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Attention != model.AttentionCIFailing {
+		t.Errorf("attention = %q", a.Attention)
+	}
+	id, _ := model.ParseDisplayID("MOD-1")
+	cs, err := e.st.ListComments(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "fuda could not reach the agent session to ask it to fix CI on " + prURL(1) + ": host gone."
+	if len(cs) != 1 || cs[0].Body != want {
+		t.Errorf("comments = %+v", cs)
+	}
+	if r := e.pr(t, 1).Reaction; r.HoldUntil != nil {
+		t.Errorf("hold = %v, want none", r.HoldUntil)
+	}
+}
+
+func TestRefreshDoesNotWaitForReactions(t *testing.T) {
+	e := newReactEnv(t, 1)
+	e.snd.block = make(chan struct{})
+	released := false
+	release := func() {
+		if !released {
+			released = true
+			close(e.snd.block)
+		}
+	}
+	defer release()
+	e.expireWatches(t)
+	e.set(1, failing("a"))
+	done := make(chan struct{})
+	go func() {
+		e.w.Refresh(t.Context(), []model.PullRequest{*e.pr(t, 1)})
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Refresh waited for the blocked sender")
+	}
+	if c := e.pr(t, 1).Checks; c == nil || *c != model.PRChecksFailing {
+		t.Errorf("checks after Refresh = %v, want failing recorded", c)
+	}
+	release()
+	eventually(t, "fix request", func() bool { return len(e.snd.got()) == 1 })
+	eventually(t, "reaction saved", func() bool { return e.pr(t, 1).Reaction.FixRequests == 1 })
 }
