@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strings"
 	"time"
 
@@ -10,7 +11,8 @@ import (
 )
 
 const prStatusCols = `id, task_id, url, number, branch, agent_id, actor, created_at, updated_at,
-	state, is_draft, checks, mergeable, checked_at, watch_until`
+	state, is_draft, checks, mergeable, checked_at, watch_until,
+	head_sha, rerun_sha, fix_requests, resolve_requests, resolve_requested_at, resolve_head, stale_conflict_reads, hold_until`
 
 // scanPullRequestStatus reads a row selected with prStatusCols. Watching is
 // derived against now so callers never see a stale flag.
@@ -18,9 +20,11 @@ func scanPullRequestStatus(r rowScanner, now time.Time) (*model.PullRequest, err
 	var p model.PullRequest
 	var created, updated string
 	var draft sql.NullInt64
-	var checkedAt, watchUntil sql.NullString
+	var checkedAt, watchUntil, resolveAt, holdUntil sql.NullString
 	if err := r.Scan(&p.ID, &p.TaskID, &p.URL, &p.Number, &p.Branch, &p.AgentID, &p.Actor, &created, &updated,
-		&p.State, &draft, &p.Checks, &p.Mergeable, &checkedAt, &watchUntil); err != nil {
+		&p.State, &draft, &p.Checks, &p.Mergeable, &checkedAt, &watchUntil,
+		&p.HeadSHA, &p.Reaction.RerunSHA, &p.Reaction.FixRequests, &p.Reaction.ResolveRequests, &resolveAt,
+		&p.Reaction.ResolveHead, &p.Reaction.StaleConflictReads, &holdUntil); err != nil {
 		return nil, err
 	}
 	var err error
@@ -43,16 +47,32 @@ func scanPullRequestStatus(r rowScanner, now time.Time) (*model.PullRequest, err
 		p.WatchUntil = &t
 		p.Watching = t.After(now)
 	}
+	if resolveAt.Valid {
+		t, err := parseTime(resolveAt.String)
+		if err != nil {
+			return nil, err
+		}
+		p.Reaction.ResolveRequestedAt = &t
+	}
+	if holdUntil.Valid {
+		t, err := parseTime(holdUntil.String)
+		if err != nil {
+			return nil, err
+		}
+		p.Reaction.HoldUntil = &t
+	}
 	return &p, nil
 }
 
-// ListWatchedPullRequests returns the pull requests whose watch has not
-// ended at now, oldest first.
+// ListWatchedPullRequests returns the pull requests whose watch or hold has
+// not ended at now, oldest first. A hold keeps a pull request listed while
+// fuda waits on an agent or on CI, even after watch_until has passed;
+// Watching stays derived from watch_until alone.
 func (s *Store) ListWatchedPullRequests(ctx context.Context, now time.Time) ([]model.PullRequest, error) {
 	out := []model.PullRequest{}
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.Query(`SELECT `+prStatusCols+` FROM pull_requests
-			WHERE watch_until > ? ORDER BY created_at, id`, formatTime(now))
+			WHERE watch_until > ? OR hold_until > ? ORDER BY created_at, id`, formatTime(now), formatTime(now))
 		if err != nil {
 			return err
 		}
@@ -88,7 +108,7 @@ func (s *Store) GetPullRequest(ctx context.Context, prID string) (*model.PullReq
 // RecordPullRequestCheck stores a status reading. It deliberately leaves
 // updated_at alone and writes no activity or event: status polling is not an
 // edit, and it would otherwise flood the feed. A merged or closed pull
-// request is final, so its watch ends. A deleted row is not an error because
+// request is final, so its watch and hold end. A deleted row is not an error because
 // the pull request may be unlinked while a check is in flight.
 func (s *Store) RecordPullRequestCheck(ctx context.Context, prID string, c model.PRCheck, at time.Time) error {
 	return s.withTx(ctx, func(tx *sql.Tx) error {
@@ -96,10 +116,12 @@ func (s *Store) RecordPullRequestCheck(ctx context.Context, prID string, c model
 		if c.IsDraft {
 			draft = 1
 		}
-		_, err := tx.Exec(`UPDATE pull_requests SET state = ?, is_draft = ?, checks = ?, mergeable = ?, checked_at = ?,
-			watch_until = CASE WHEN ? IN (?, ?) THEN NULL ELSE watch_until END
+		_, err := tx.Exec(`UPDATE pull_requests SET state = ?, is_draft = ?, checks = ?, mergeable = ?, checked_at = ?, head_sha = ?,
+			watch_until = CASE WHEN ? IN (?, ?) THEN NULL ELSE watch_until END,
+			hold_until = CASE WHEN ? IN (?, ?) THEN NULL ELSE hold_until END
 			WHERE id = ?`,
-			c.State, draft, c.Checks, c.Mergeable, formatTime(at),
+			c.State, draft, c.Checks, c.Mergeable, formatTime(at), c.HeadSHA,
+			c.State, model.PRStateMerged, model.PRStateClosed,
 			c.State, model.PRStateMerged, model.PRStateClosed, prID)
 		return err
 	})
@@ -111,6 +133,105 @@ func (s *Store) StopPullRequestWatch(ctx context.Context, prID string) error {
 		_, err := tx.Exec(`UPDATE pull_requests SET watch_until = NULL WHERE id = ?`, prID)
 		return err
 	})
+}
+
+// SavePullRequestReaction overwrites the reaction state of a pull request.
+// Like a status reading it leaves updated_at alone. A deleted row is not an
+// error, for the same reason as in RecordPullRequestCheck.
+func (s *Store) SavePullRequestReaction(ctx context.Context, prID string, r model.PRReaction) error {
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		var resolveAt, hold any
+		if r.ResolveRequestedAt != nil {
+			resolveAt = formatTime(*r.ResolveRequestedAt)
+		}
+		if r.HoldUntil != nil {
+			hold = formatTime(*r.HoldUntil)
+		}
+		_, err := tx.Exec(`UPDATE pull_requests SET rerun_sha = ?, fix_requests = ?, resolve_requests = ?,
+			resolve_requested_at = ?, resolve_head = ?, stale_conflict_reads = ?, hold_until = ? WHERE id = ?`,
+			r.RerunSHA, r.FixRequests, r.ResolveRequests, resolveAt, r.ResolveHead, r.StaleConflictReads, hold, prID)
+		return err
+	})
+}
+
+// RestartPullRequestWatch starts a new watch window of the configured length.
+// It does nothing when watching is off.
+func (s *Store) RestartPullRequestWatch(ctx context.Context, prID string) error {
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		minutes, err := prWatchMinutesTx(tx)
+		if err != nil || minutes <= 0 {
+			return err
+		}
+		_, err = tx.Exec(`UPDATE pull_requests SET watch_until = ? WHERE id = ?`,
+			formatTime(time.Now().Add(time.Duration(minutes)*time.Minute)), prID)
+		return err
+	})
+}
+
+// ownedBySQL is the belongsTo rule of internal/agent in SQL: a pull request
+// belongs to a session when it carries the session's ID or its branch.
+// Expects the aliases p (pull_requests) and a (agent_sessions).
+const ownedBySQL = `(p.agent_id = a.id OR (a.branch <> '' AND p.branch = a.branch))`
+
+// RestartSiblingPullRequestWatches restarts the watch of the other pull
+// requests in the task's project that an unfinished session owns. A merge or a
+// push changes what its siblings conflict with, so they must be read again
+// soon even if their own window ended.
+func (s *Store) RestartSiblingPullRequestWatches(ctx context.Context, taskID, exceptPRID string) error {
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		minutes, err := prWatchMinutesTx(tx)
+		if err != nil || minutes <= 0 {
+			return err
+		}
+		_, err = tx.Exec(`UPDATE pull_requests SET watch_until = ? WHERE id <> ?
+			AND COALESCE(state, '') NOT IN (?, ?)
+			AND task_id IN (SELECT id FROM tasks WHERE project_id = (SELECT project_id FROM tasks WHERE id = ?))
+			AND EXISTS (SELECT 1 FROM agent_sessions a, pull_requests p
+				WHERE p.id = pull_requests.id AND a.task_id = p.task_id AND a.state <> 'finished' AND `+ownedBySQL+`)`,
+			formatTime(time.Now().Add(time.Duration(minutes)*time.Minute)), exceptPRID,
+			model.PRStateMerged, model.PRStateClosed, taskID)
+		return err
+	})
+}
+
+// PullRequestOwner returns the newest unfinished session of the pull
+// request's task that owns it (nil when none), and whether the task is done
+// or canceled by the category of its status.
+func (s *Store) PullRequestOwner(ctx context.Context, prID string) (*model.AgentSession, bool, error) {
+	var owner *model.AgentSession
+	var closed bool
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		var taskID, category string
+		err := tx.QueryRow(`SELECT p.task_id, st.category FROM pull_requests p
+			JOIN tasks t ON t.id = p.task_id JOIN statuses st ON st.id = t.status_id WHERE p.id = ?`, prID).Scan(&taskID, &category)
+		if err != nil {
+			return notFoundIfNoRows(err, "pull request "+prID)
+		}
+		closed = model.Category(category).IsFinished()
+		owner, err = scanAgentSession(tx.QueryRow(`SELECT `+agentSessionCols+` FROM agent_sessions WHERE id = (
+			SELECT a.id FROM agent_sessions a, pull_requests p
+			WHERE p.id = ? AND a.task_id = p.task_id AND a.state <> 'finished' AND `+ownedBySQL+`
+			ORDER BY a.created_at DESC, a.id DESC LIMIT 1)`, prID))
+		if errors.Is(err, sql.ErrNoRows) {
+			owner, err = nil, nil
+		}
+		return err
+	})
+	if err != nil {
+		return nil, false, err
+	}
+	return owner, closed, nil
+}
+
+// AgentTurnEndedAfter reports whether the session's claude stream has a
+// result event newer than t, which is how a turn ends.
+func (s *Store) AgentTurnEndedAfter(ctx context.Context, sessionID string, t time.Time) (bool, error) {
+	var ok bool
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM agent_events WHERE session_id = ? AND source = 'claude'
+			AND (type = 'result' OR type LIKE 'result/%') AND created_at > ?)`, sessionID, formatTime(t)).Scan(&ok)
+	})
+	return ok, err
 }
 
 // loadPRBadges returns the pull requests of the given tasks by task ID,

@@ -2,6 +2,8 @@ package store
 
 import (
 	"errors"
+	"fmt"
+	"reflect"
 	"testing"
 	"time"
 
@@ -200,5 +202,206 @@ func TestListTasksPRBadges(t *testing.T) {
 		if got := byID[d].PRBadges; got == nil || len(got) != 0 {
 			t.Errorf("%s badges = %#v, want non-nil empty", d, got)
 		}
+	}
+}
+
+func TestRecordCheckStoresHead(t *testing.T) {
+	s := newTestStore(t)
+	_, pr := linkedPR(t, s)
+	if err := s.RecordPullRequestCheck(t.Context(), pr.ID, model.PRCheck{State: "OPEN", HeadSHA: "h1"}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.GetPullRequest(t.Context(), pr.ID)
+	if err != nil || got.HeadSHA != "h1" {
+		t.Errorf("HeadSHA = %q, %v", got.HeadSHA, err)
+	}
+}
+
+func TestSaveReactionRoundTrip(t *testing.T) {
+	s := newTestStore(t)
+	_, pr := linkedPR(t, s)
+	asked := time.Now().Add(-time.Minute).UTC().Truncate(time.Millisecond)
+	hold := time.Now().Add(time.Hour).UTC().Truncate(time.Millisecond)
+	want := model.PRReaction{RerunSHA: "r1", FixRequests: 2, ResolveRequests: 3, ResolveRequestedAt: &asked,
+		ResolveHead: "h9", StaleConflictReads: 4, HoldUntil: &hold}
+	if err := s.SavePullRequestReaction(t.Context(), pr.ID, want); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.GetPullRequest(t.Context(), pr.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got.Reaction, want) {
+		t.Errorf("Reaction = %+v, want %+v", got.Reaction, want)
+	}
+}
+
+func TestHoldKeepsWatched(t *testing.T) {
+	s := newTestStore(t)
+	_, pr := linkedPR(t, s)
+	hold := time.Now().Add(time.Hour)
+	if _, err := s.DB().Exec(`UPDATE pull_requests SET watch_until = ? WHERE id = ?`,
+		formatTime(time.Now().Add(-time.Hour)), pr.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SavePullRequestReaction(t.Context(), pr.ID, model.PRReaction{HoldUntil: &hold}); err != nil {
+		t.Fatal(err)
+	}
+	list, err := s.ListWatchedPullRequests(t.Context(), time.Now())
+	if err != nil || len(list) != 1 || list[0].Watching {
+		t.Fatalf("list = %+v, %v", list, err)
+	}
+	if err := s.RecordPullRequestCheck(t.Context(), pr.ID, model.PRCheck{State: "MERGED"}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := s.GetPullRequest(t.Context(), pr.ID)
+	if got.Reaction.HoldUntil != nil {
+		t.Errorf("HoldUntil = %v after merge", got.Reaction.HoldUntil)
+	}
+	if list, _ := s.ListWatchedPullRequests(t.Context(), time.Now()); len(list) != 0 {
+		t.Errorf("merged pull request still listed: %+v", list)
+	}
+}
+
+func TestRestartWatchNoopWhenOff(t *testing.T) {
+	s := newTestStore(t)
+	_, pr := linkedPR(t, s)
+	if err := s.SetPRWatchMinutes(t.Context(), "me", 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DB().Exec(`UPDATE pull_requests SET watch_until = NULL WHERE id = ?`, pr.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RestartPullRequestWatch(t.Context(), pr.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.GetPullRequest(t.Context(), pr.ID); got.WatchUntil != nil {
+		t.Errorf("WatchUntil = %v", got.WatchUntil)
+	}
+}
+
+// reactionFixture builds task A (session S1 live, PR a1 open, PR a2 merged)
+// and task B (session S2 finished owning b1 by agent_id, session S3 live
+// owning b2 by branch) in one project.
+type reactionFixture struct {
+	taskA, taskB model.DisplayID
+	s1, s2, s3   *model.AgentSession
+	a1, a2       string
+	b1, b2       string
+}
+
+func newReactionFixture(t *testing.T, s *Store) reactionFixture {
+	t.Helper()
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "a"})
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "b"})
+	f := reactionFixture{taskA: mustDisplayID(t, "MOD-1"), taskB: mustDisplayID(t, "MOD-2")}
+	mk := func(id model.DisplayID, branch string) *model.AgentSession {
+		a, err := s.CreateAgentSession(t.Context(), "owner", id, model.NewAgentSession{
+			ClaudeSessionID: "11111111-1111-1111-1111-111111111111", Branch: branch})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	link := func(id model.DisplayID, n int, branch, agent string) string {
+		_, err := s.LinkPullRequest(t.Context(), "me", id, model.LinkPullRequestInput{
+			URL: fmt.Sprintf("https://github.com/o/r/pull/%d", n), Branch: branch, AgentID: agent})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var prID string
+		if err := s.DB().QueryRow(`SELECT id FROM pull_requests WHERE number = ?`, n).Scan(&prID); err != nil {
+			t.Fatal(err)
+		}
+		return prID
+	}
+	f.s1 = mk(f.taskA, "ba")
+	f.s2 = mk(f.taskB, "b2old")
+	setState(t, s, f.s2.ID, model.AgentFinished)
+	f.s3 = mk(f.taskB, "bb")
+	f.a1 = link(f.taskA, 1, "ba", "")
+	f.a2 = link(f.taskA, 2, "ba", "")
+	f.b1 = link(f.taskB, 3, "", f.s2.ID)
+	f.b2 = link(f.taskB, 4, "bb", "")
+	if err := s.RecordPullRequestCheck(t.Context(), f.a2, model.PRCheck{State: "MERGED"}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	// Expire every watch so a restart is visible.
+	if _, err := s.DB().Exec(`UPDATE pull_requests SET watch_until = ?`, formatTime(time.Now().Add(-time.Hour))); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func TestRestartSiblings(t *testing.T) {
+	s := newTestStore(t)
+	f := newReactionFixture(t, s)
+	a1, err := s.GetPullRequest(t.Context(), f.a1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RestartSiblingPullRequestWatches(t.Context(), a1.TaskID, f.a1); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]bool{f.a1: false, f.a2: false, f.b1: false, f.b2: true} {
+		got, err := s.GetPullRequest(t.Context(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Watching != want {
+			t.Errorf("pr %s Watching = %v, want %v", id, got.Watching, want)
+		}
+	}
+}
+
+func TestPullRequestOwner(t *testing.T) {
+	s := newTestStore(t)
+	f := newReactionFixture(t, s)
+
+	owner, done, err := s.PullRequestOwner(t.Context(), f.a1)
+	if err != nil || owner == nil || owner.ID != f.s1.ID || done {
+		t.Errorf("by branch: %+v, %v, %v", owner, done, err)
+	}
+	owner, _, err = s.PullRequestOwner(t.Context(), f.b2)
+	if err != nil || owner == nil || owner.ID != f.s3.ID {
+		t.Errorf("task B by branch: %+v, %v", owner, err)
+	}
+	// b1 is owned by agent_id of the finished session only.
+	if owner, _, err = s.PullRequestOwner(t.Context(), f.b1); err != nil || owner != nil {
+		t.Errorf("finished owner: %+v, %v", owner, err)
+	}
+	// By agent_id with a live session.
+	if _, err := s.DB().Exec(`UPDATE pull_requests SET branch = '', agent_id = ? WHERE id = ?`, f.s3.ID, f.b1); err != nil {
+		t.Fatal(err)
+	}
+	if owner, _, err = s.PullRequestOwner(t.Context(), f.b1); err != nil || owner == nil || owner.ID != f.s3.ID {
+		t.Errorf("by agent_id: %+v, %v", owner, err)
+	}
+	// A Done task.
+	if _, err := s.DB().Exec(`UPDATE tasks SET status_id = (SELECT st.id FROM statuses st
+		WHERE st.project_id = tasks.project_id AND st.category = 'done' LIMIT 1) WHERE number = 1`); err != nil {
+		t.Fatal(err)
+	}
+	if _, done, err = s.PullRequestOwner(t.Context(), f.a1); err != nil || !done {
+		t.Errorf("done flag = %v, %v", done, err)
+	}
+}
+
+func TestAgentTurnEndedAfter(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a := newSession(t, s, "MOD-1")
+	before := time.Now().Add(-time.Minute)
+	if ok, err := s.AgentTurnEndedAfter(t.Context(), a.ID, before); err != nil || ok {
+		t.Fatalf("no result yet: %v, %v", ok, err)
+	}
+	mustAppend(t, s, a.ID, claudeEvent(1, "result/success", `{"type":"result"}`))
+	if ok, err := s.AgentTurnEndedAfter(t.Context(), a.ID, before); err != nil || !ok {
+		t.Errorf("after result: %v, %v", ok, err)
+	}
+	if ok, err := s.AgentTurnEndedAfter(t.Context(), a.ID, time.Now().Add(time.Minute)); err != nil || ok {
+		t.Errorf("result before t: %v, %v", ok, err)
 	}
 }

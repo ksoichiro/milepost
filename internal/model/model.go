@@ -237,6 +237,23 @@ type PullRequest struct {
 	WatchUntil *time.Time `json:"watch_until"`
 	// Watching is computed when the row is loaded: WatchUntil is in the future.
 	Watching bool `json:"watching"`
+	// HeadSHA and Reaction are bookkeeping for the watcher's reactions to CI
+	// results and conflicts. They are not part of the API or exports.
+	HeadSHA  string     `json:"-"`
+	Reaction PRReaction `json:"-"`
+}
+
+// PRReaction is what fuda remembers about its reactions to one pull request:
+// which commit it asked GitHub to rerun, how often it asked the agent to fix
+// CI or resolve conflicts, and how long to keep watching.
+type PRReaction struct {
+	RerunSHA           string
+	FixRequests        int
+	ResolveRequests    int
+	ResolveRequestedAt *time.Time
+	ResolveHead        string
+	StaleConflictReads int
+	HoldUntil          *time.Time
 }
 
 // PullRequestSnapshot is a pull request as exported and imported. It has no
