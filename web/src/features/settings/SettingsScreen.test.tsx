@@ -131,6 +131,75 @@ test("repoPath422ShowsError", async () => {
   }
 });
 
+function projectWithLocalFiles(files: string[] | null) {
+  return http.get("*/api/v1/projects", () =>
+    HttpResponse.json([
+      {
+        id: "01PROJMOD",
+        prefix: "MOD",
+        name: "Minecraft mod",
+        description: "",
+        next_task_number: 4,
+        open_task_count: 3,
+        archived_at: null,
+        repo_path: "/work/mod",
+        refine_language: null,
+        refine_auto_apply: true,
+        agent_local_files: files,
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: "2026-01-01T00:00:00Z",
+      },
+    ]),
+  );
+}
+
+test("shows the agent local files one per line", async () => {
+  server.use(projectWithLocalFiles(["secrets.txt", "config/*.local.json"]));
+  renderApp("/p/MOD/settings");
+
+  const field = await screen.findByLabelText("Agent local files");
+  await waitFor(() => expect(field).toHaveValue("secrets.txt\nconfig/*.local.json"));
+});
+
+test("saves one pattern per line", async () => {
+  server.use(projectWithLocalFiles(null));
+  const user = userEvent.setup();
+  renderApp("/p/MOD/settings");
+
+  const field = await screen.findByLabelText("Agent local files");
+  await user.type(field, " a \n\n b");
+
+  await waitFor(
+    () =>
+      expect(writes).toContainEqual({
+        method: "PATCH",
+        id: "MOD",
+        body: { agent_local_files: ["a", "b"] },
+      }),
+    { timeout: 3000 },
+  );
+});
+
+test("saves an empty list when cleared", async () => {
+  server.use(projectWithLocalFiles(["secrets.txt"]));
+  const user = userEvent.setup();
+  renderApp("/p/MOD/settings");
+
+  const field = await screen.findByLabelText("Agent local files");
+  await waitFor(() => expect(field).toHaveValue("secrets.txt"));
+  await user.clear(field);
+
+  await waitFor(
+    () =>
+      expect(writes).toContainEqual({
+        method: "PATCH",
+        id: "MOD",
+        body: { agent_local_files: [] },
+      }),
+    { timeout: 3000 },
+  );
+});
+
 test("refineLanguagePlaceholderShowsDefault", async () => {
   renderApp("/p/MOD/settings");
 

@@ -132,6 +132,12 @@ to the list badge, `[agent] auto_resume`, Usage limit and Resumed push
 notifications) is built from
 `docs/superpowers/specs/2026-11-01-fuda-agent-auto-resume-design.md` and
 `docs/superpowers/plans/2026-11-01-fuda-agent-auto-resume.md`.
+Copying git-ignored local files (such as secrets or local config) from a
+project's repository into each agent worktree when a session starts or is
+recreated (a per-project `agent_local_files` list of patterns, edited in the
+project's Settings section or with `--agent-local-file` on the CLI) is built
+from `docs/superpowers/specs/2026-11-01-fuda-agent-local-files-design.md` and
+`docs/superpowers/plans/2026-11-01-fuda-agent-local-files.md`.
 
 ## Stack
 

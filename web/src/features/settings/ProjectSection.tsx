@@ -11,6 +11,13 @@ import styles from "./SettingsScreen.module.css";
 
 const prefixPattern = /^[A-Z][A-Z0-9]{1,9}$/;
 
+function parseLocalFiles(text: string): string[] {
+  return text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "");
+}
+
 type Confirm = "prefix" | "archive" | null;
 
 export function ProjectSection({ project }: { project: Project }) {
@@ -96,6 +103,23 @@ export function ProjectSection({ project }: { project: Project }) {
           value={project.refine_language ?? ""}
           save={(refine_language) => autosave.mutateAsync({ refine_language }).then(() => {})}
         />
+      </div>
+      <div className={styles.field}>
+        <span>Agent local files</span>
+        <AutosaveInput
+          className={styles.input}
+          label="Agent local files"
+          multiline
+          // Servers that predate the setting omit it; null means no patterns.
+          value={(project.agent_local_files ?? []).join("\n")}
+          save={(text) =>
+            autosave.mutateAsync({ agent_local_files: parseLocalFiles(text) }).then(() => {})
+          }
+        />
+        <small className={styles.hint}>
+          One pattern per line. These files are copied from the repository into each new agent
+          worktree. They must be git-ignored.
+        </small>
       </div>
       <div className={styles.field}>
         <label className={styles.inline}>

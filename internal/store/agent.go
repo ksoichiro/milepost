@@ -521,6 +521,29 @@ func (s *Store) AgentSessionRepo(ctx context.Context, sessionID string) (string,
 	return repo.String, err
 }
 
+// AgentSessionLocalFiles returns the git-ignored file patterns of the
+// session's project that are copied into its worktrees.
+func (s *Store) AgentSessionLocalFiles(ctx context.Context, sessionID string) ([]string, error) {
+	var raw string
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		err := tx.QueryRow(
+			`SELECT p.agent_local_files FROM agent_sessions s JOIN tasks t ON t.id = s.task_id
+			 JOIN projects p ON p.id = t.project_id WHERE s.id = ?`, sessionID).Scan(&raw)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("%w: agent session %s", ErrNotFound, sessionID)
+		}
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	files := []string{}
+	if err := json.Unmarshal([]byte(raw), &files); err != nil {
+		return nil, fmt.Errorf("decode agent_local_files: %w", err)
+	}
+	return files, nil
+}
+
 // AppendHostEvent stores an event the server itself observed (for example a
 // recreated worktree) with the next seq. It is only safe while no host runs
 // for the session, since the host numbers its own events after last_seq.

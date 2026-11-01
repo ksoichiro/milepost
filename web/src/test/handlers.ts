@@ -43,6 +43,7 @@ function project(id: string, prefix: string, name: string, openTaskCount: number
     repo_path: null,
     refine_language: null,
     refine_auto_apply: true,
+    agent_local_files: null,
     created_at: createdAt,
     updated_at: createdAt,
   } satisfies Schemas["ProjectSummary"];
@@ -624,6 +625,7 @@ const lookupHandlers = [
     // The server stores an empty string as null.
     if (body.repo_path !== undefined) target.repo_path = body.repo_path || null;
     if (body.refine_language !== undefined) target.refine_language = body.refine_language || null;
+    if (body.agent_local_files !== undefined) target.agent_local_files = body.agent_local_files;
     if (body.archived !== undefined) target.archived_at = body.archived ? createdAt : null;
     return HttpResponse.json(target);
   }),

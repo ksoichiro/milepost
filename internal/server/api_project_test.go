@@ -248,3 +248,26 @@ func TestProjectRepoPathOverHTTP(t *testing.T) {
 		t.Errorf("relative create: err = %v, want 422", err)
 	}
 }
+
+func TestProjectAgentLocalFilesOverHTTP(t *testing.T) {
+	_, c := newTestServer(t)
+	ctx := context.Background()
+	p, err := c.CreateProject(ctx, model.CreateProjectInput{Prefix: "MOD", Name: "Mod"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.AgentLocalFiles) != 2 {
+		t.Fatalf("default = %v", p.AgentLocalFiles)
+	}
+	q, err := c.CreateProject(ctx, model.CreateProjectInput{Prefix: "QQQ", Name: "Q", AgentLocalFiles: &[]string{"a.md"}})
+	if err != nil || len(q.AgentLocalFiles) != 1 || q.AgentLocalFiles[0] != "a.md" {
+		t.Fatalf("create = %+v, %v", q, err)
+	}
+	up, err := c.UpdateProject(ctx, "MOD", model.UpdateProjectInput{AgentLocalFiles: &[]string{}})
+	if err != nil || up.AgentLocalFiles == nil || len(up.AgentLocalFiles) != 0 {
+		t.Fatalf("update = %+v, %v", up, err)
+	}
+	if _, err := c.UpdateProject(ctx, "MOD", model.UpdateProjectInput{AgentLocalFiles: &[]string{"../x"}}); apiStatus(t, err) != http.StatusUnprocessableEntity {
+		t.Fatalf("invalid pattern err = %v, want 422", err)
+	}
+}
