@@ -200,3 +200,50 @@ test("refineAutoApplyFailureIsReportedAndBoxKeepsServerValue", async () => {
     toastError.mockRestore();
   }
 });
+
+test("refineAutoStartIsDisabledUntilTheProjectHasARepositoryPath", async () => {
+  renderApp("/p/MOD/settings");
+
+  const box = await screen.findByLabelText("Refine tasks automatically after a quiet period");
+  expect(box).not.toBeChecked();
+  expect(box).toBeDisabled();
+  expect(screen.getByText(/Set a repository path first/)).toBeInTheDocument();
+});
+
+test("refineAutoStartCheckboxSavesTheProject", async () => {
+  server.use(
+    http.get("*/api/v1/projects", () =>
+      HttpResponse.json([
+        {
+          id: "01PROJMOD",
+          prefix: "MOD",
+          name: "Minecraft mod",
+          description: "",
+          next_task_number: 4,
+          open_task_count: 3,
+          archived_at: null,
+          repo_path: "/work/mod",
+          refine_language: null,
+          refine_auto_apply: true,
+          refine_auto_start: false,
+          created_at: "2026-01-01T00:00:00Z",
+          updated_at: "2026-01-01T00:00:00Z",
+        },
+      ]),
+    ),
+  );
+  const user = userEvent.setup();
+  renderApp("/p/MOD/settings");
+
+  const box = await screen.findByLabelText("Refine tasks automatically after a quiet period");
+  await waitFor(() => expect(box).toBeEnabled());
+  await user.click(box);
+
+  await waitFor(() =>
+    expect(writes).toContainEqual({
+      method: "PATCH",
+      id: "MOD",
+      body: { refine_auto_start: true },
+    }),
+  );
+});
