@@ -63,6 +63,9 @@ type Agent struct {
 	// Stub runs the stub claude instead of a real one (previews, e2e) and
 	// lets the agent endpoints work without a server token.
 	Stub bool `toml:"stub"`
+	// AutoResume is the default for resuming a session stopped by the usage
+	// limit once it resets. The Preferences value wins.
+	AutoResume bool `toml:"auto_resume"`
 	// Model, Effort and Mode prefill the Start agent dialog when Preferences
 	// sets none (the web UI value wins). Empty means unset.
 	Model  string `toml:"model"`
@@ -123,7 +126,7 @@ func Default() Config {
 		Listen: defaultListen, DataDir: defaultDataDir(), URL: defaultURL, BasePath: "/",
 		Refine: Refine{Timeout: Duration(5 * time.Minute), MaxConcurrent: 2, Language: "Japanese", AutoStartDelay: Duration(model.DefaultRefineAutoStartDelay), AutoStartLimit: model.DefaultRefineAutoStartLimit},
 		Push:   Push{Subject: "mailto:fuda@localhost"},
-		Agent:  Agent{IdleTimeout: Duration(12 * time.Hour), LogRetention: Duration(7 * 24 * time.Hour), WorktreeDir: filepath.Join(homeDir(), ".fuda", "worktrees")},
+		Agent:  Agent{IdleTimeout: Duration(12 * time.Hour), LogRetention: Duration(7 * 24 * time.Hour), WorktreeDir: filepath.Join(homeDir(), ".fuda", "worktrees"), AutoResume: true},
 	}
 }
 
@@ -218,6 +221,13 @@ func Load() (Config, error) {
 			return Config{}, fmt.Errorf("FUDA_AGENT_STUB=%q: want 1, true, 0 or false", v)
 		}
 		c.Agent.Stub = b
+	}
+	if v := os.Getenv("FUDA_AGENT_AUTO_RESUME"); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return Config{}, fmt.Errorf("FUDA_AGENT_AUTO_RESUME=%q: want 1, true, 0 or false", v)
+		}
+		c.Agent.AutoResume = b
 	}
 	if c.Agent.IdleTimeout <= 0 {
 		return Config{}, errors.New("agent idle_timeout (config key agent.idle_timeout or FUDA_AGENT_IDLE_TIMEOUT) must be positive")

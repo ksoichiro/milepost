@@ -111,9 +111,8 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 		return fmt.Errorf("recover refinements: %w", err)
 	}
 
-	// Config wiring follows (cfg.Agent.AutoResume); until then the default is on.
 	// Persisted on every start so task reads show the right resume time at once.
-	if err := st.SetAgentAutoResumeDefault(true); err != nil {
+	if err := st.SetAgentAutoResumeDefault(cfg.Agent.AutoResume); err != nil {
 		return fmt.Errorf("set auto resume default: %w", err)
 	}
 
@@ -209,7 +208,7 @@ func newRefineManager(st *store.Store, rc config.Refine, ac config.Agent) *refin
 	return refine.NewManager(st,
 		&refine.ClaudeRunner{Path: path, Timeout: time.Duration(rc.Timeout)},
 		refine.Config{ClaudePath: path, Timeout: time.Duration(rc.Timeout), MaxConcurrent: rc.MaxConcurrent, Language: rc.Language, Model: rc.Model, CheckModel: rc.CheckModel, AutoStartDelay: time.Duration(rc.AutoStartDelay), AutoStartLimit: rc.AutoStartLimit,
-			AgentDefaults: model.AgentDefaults{Model: ac.Model, Effort: ac.Effort, Mode: ac.Mode}},
+			AgentDefaults: model.AgentDefaults{Model: ac.Model, Effort: ac.Effort, Mode: ac.Mode}, AgentAutoResume: ac.AutoResume},
 		reason)
 }
 

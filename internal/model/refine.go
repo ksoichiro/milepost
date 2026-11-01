@@ -149,6 +149,10 @@ type Settings struct {
 	AgentEffortDefault *string `json:"agent_effort_default"`
 	AgentMode          *string `json:"agent_mode"`
 	AgentModeDefault   *string `json:"agent_mode_default"`
+	// AgentAutoResume is the stored choice to resume sessions stopped by the
+	// usage limit (null while none is stored), and the config value used then.
+	AgentAutoResume        *bool `json:"agent_auto_resume"`
+	AgentAutoResumeDefault bool  `json:"agent_auto_resume_default"`
 	// AgentAutoStart is the scheduler setting. The status is read-only and
 	// comes from the running scheduler.
 	AgentAutoStart       AutoStartSettings `json:"agent_auto_start"`
@@ -170,4 +174,6 @@ type UpdateSettingsInput struct {
 	AgentModel     *string            `json:"agent_model,omitempty" doc:"fable, opus, sonnet or haiku; empty clears"`
 	AgentEffort    *string            `json:"agent_effort,omitempty" doc:"low, medium, high, xhigh or max; empty clears"`
 	AgentMode      *string            `json:"agent_mode,omitempty" doc:"auto, acceptEdits, manual or plan; empty clears"`
+	// AgentAutoResume cannot be cleared once stored, only changed.
+	AgentAutoResume *bool `json:"agent_auto_resume,omitempty" doc:"resume sessions stopped by the usage limit after it resets"`
 }

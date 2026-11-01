@@ -99,6 +99,7 @@ a signed-in `gh`. Configure it in the `[agent]` and `[github]` sections of
 | `[agent] model` | `FUDA_AGENT_MODEL` | none. `fable`, `opus`, `sonnet` or `haiku`, the model the Start agent dialog opens with. The value set in Preferences wins. |
 | `[agent] effort` | `FUDA_AGENT_EFFORT` | none. `low`, `medium`, `high`, `xhigh` or `max`, like `model`. |
 | `[agent] mode` | `FUDA_AGENT_MODE` | none (`auto`). `auto`, `acceptEdits`, `manual` or `plan`, like `model`. |
+| `[agent] auto_resume` | `FUDA_AGENT_AUTO_RESUME` | on. Resumes a session that stopped on the Claude usage limit once the limit resets. The value set in Preferences wins. |
 | `[github] gh_path` | `FUDA_GH_PATH` | `gh` from `PATH`, then `/opt/homebrew/bin/gh` |
 
 ### Notifications

@@ -42,6 +42,10 @@ type Config struct {
 	// AgentDefaults are the config or environment agent defaults, reported
 	// next to the stored ones. Settings lives here, so they do too.
 	AgentDefaults model.AgentDefaults
+	// AgentAutoResume is the config value reported as the default of the
+	// agent_auto_resume setting. The server persists the same value in the
+	// store at startup, where task reads apply it.
+	AgentAutoResume bool
 }
 
 // Manager queues refine runs and records their outcome through the store.
@@ -344,8 +348,13 @@ func (m *Manager) Settings(ctx context.Context) (*model.Settings, error) {
 	if limit != 0 {
 		storedLimit = &limit
 	}
+	autoResume, _, err := m.st.AgentAutoResume(ctx)
+	if err != nil {
+		return nil, err
+	}
 	cfg := m.cfg.AgentDefaults
 	return &model.Settings{
+		AgentAutoResume: autoResume, AgentAutoResumeDefault: m.cfg.AgentAutoResume,
 		RefineModel: nonEmpty(stored), RefineModelDefault: nonEmpty(m.cfg.Model), PRWatchMinutes: watch,
 		RefineCheckModel: nonEmpty(storedCheck), RefineCheckModelDefault: cmp.Or(m.cfg.CheckModel, model.DefaultCheckModel),
 		RefineAutoStartDelay:        storedDelay,
@@ -449,6 +458,11 @@ func (m *Manager) UpdateSettings(ctx context.Context, actor string, in model.Upd
 	}
 	if err := m.st.SetAgentDefaults(ctx, actor, agent); err != nil {
 		return nil, err
+	}
+	if in.AgentAutoResume != nil {
+		if err := m.st.SetAgentAutoResume(ctx, actor, *in.AgentAutoResume); err != nil {
+			return nil, err
+		}
 	}
 	return m.Settings(ctx)
 }
