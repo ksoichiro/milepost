@@ -22,7 +22,8 @@ import (
 // not yet reviewed, the rule the detail's proposal card and Open questions
 // review box use.
 // After it comes agent_state: the badge of the newest session that is not
-// finished (design 4.6), or NULL.
+// finished (design 4.6), or NULL. The last column is resume_at of that same
+// session ("" when none is pending).
 const (
 	// agentBadge maps the state of session a to its list badge (design 4.6).
 	agentBadge = `CASE a.state
@@ -38,6 +39,9 @@ const (
 			WHERE r.task_id = t.id AND r.state = 'succeeded'
 			ORDER BY r.started_at DESC, r.id DESC LIMIT 1), 0),
 		(SELECT ` + agentBadge + `
+			FROM agent_sessions a WHERE a.task_id = t.id AND a.state <> 'finished'
+			ORDER BY a.created_at DESC, a.id DESC LIMIT 1),
+		(SELECT a.resume_at
 			FROM agent_sessions a WHERE a.task_id = t.id AND a.state <> 'finished'
 			ORDER BY a.created_at DESC, a.id DESC LIMIT 1)`
 	taskFrom = ` FROM tasks t
@@ -56,16 +60,23 @@ func scanTask(r rowScanner) (*model.Task, error) {
 	var body, cat, prio string
 	var parentID, parentPrefix, milestoneID, milestoneName, completed sql.NullString
 	var parentNumber sql.NullInt64
-	var agentState sql.NullString
+	var agentState, agentResume sql.NullString
 	var created, updated string
 	if err := r.Scan(&t.ID, &t.ProjectID, &t.Prefix, &t.Number, &t.Title, &body,
 		&t.TypeID, &t.TypeName, &t.StatusID, &t.StatusName, &cat, &prio, &t.Rank,
 		&parentID, &parentPrefix, &parentNumber, &milestoneID, &milestoneName,
-		&completed, &created, &updated, &t.RefinePending, &agentState); err != nil {
+		&completed, &created, &updated, &t.RefinePending, &agentState, &agentResume); err != nil {
 		return nil, err
 	}
 	if agentState.Valid {
 		t.AgentState = &agentState.String
+	}
+	if agentResume.Valid && agentResume.String != "" {
+		r, err := parseTime(agentResume.String)
+		if err != nil {
+			return nil, err
+		}
+		t.AgentResumeAt = &r
 	}
 	t.DisplayID = model.DisplayID{Prefix: t.Prefix, Number: t.Number}.String()
 	if body != "" {
@@ -378,6 +389,9 @@ func (s *Store) GetTask(ctx context.Context, id model.DisplayID) (*model.TaskDet
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
 		t, err := taskByDisplayID(tx, id)
 		if err != nil {
+			return err
+		}
+		if err := s.hideTaskResumeIfOff(tx, t); err != nil {
 			return err
 		}
 		d := &model.TaskDetail{Task: *t, Children: []model.Task{}, Related: []model.RelatedTask{},

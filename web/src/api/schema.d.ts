@@ -995,6 +995,8 @@ export interface components {
             project_prefix: string;
             /** @description Whether a needs_you session waits on an AskUserQuestion rather than a permission */
             question: boolean;
+            /** Format: date-time */
+            resume_at: string | null;
             session_id: string;
             title: string;
         };
@@ -1951,6 +1953,8 @@ export interface components {
              * @example https://example.com/schemas/Task.json
              */
             readonly $schema?: string;
+            /** Format: date-time */
+            agent_resume_at?: string | null;
             agent_state?: string | null;
             body: string | null;
             /** Format: date-time */
@@ -1988,6 +1992,8 @@ export interface components {
              */
             readonly $schema?: string;
             activity: components["schemas"]["Activity"][] | null;
+            /** Format: date-time */
+            agent_resume_at?: string | null;
             agent_sessions: components["schemas"]["AgentSession"][] | null;
             agent_state?: string | null;
             body: string | null;
@@ -2026,6 +2032,8 @@ export interface components {
         };
         TaskSnapshot: {
             activity: components["schemas"]["Activity"][] | null;
+            /** Format: date-time */
+            agent_resume_at?: string | null;
             agent_state?: string | null;
             body: string | null;
             comments: components["schemas"]["Comment"][] | null;

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"regexp"
 	"strconv"
 	"strings"
@@ -159,4 +160,119 @@ func evTime(ev model.AgentEvent, fallback time.Time) time.Time {
 		return fallback
 	}
 	return ev.CreatedAt
+}
+
+// hideTaskResumeIfOff drops the resume time from tasks that are about to leave
+// the store while auto resume is off.
+func (s *Store) hideTaskResumeIfOff(tx *sql.Tx, tasks ...*model.Task) error {
+	_, on, err := s.autoResumeTx(tx)
+	if err != nil || on {
+		return err
+	}
+	for _, t := range tasks {
+		t.AgentResumeAt = nil
+	}
+	return nil
+}
+
+// DueAgentResumes returns the sessions whose resume time is at or before now,
+// in the order of the Priority view. It is empty while auto resume is off.
+func (s *Store) DueAgentResumes(ctx context.Context, now time.Time) ([]model.AgentResumeCandidate, error) {
+	out := []model.AgentResumeCandidate{}
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		_, on, err := s.autoResumeTx(tx)
+		if err != nil || !on {
+			return err
+		}
+		rows, err := tx.Query(`SELECT a.id, p.prefix, t.number, a.resume_at
+			FROM agent_sessions a
+			JOIN tasks t ON t.id = a.task_id
+			JOIN projects p ON p.id = t.project_id
+			WHERE a.resume_at <> '' AND a.resume_at <= ?
+			ORDER BY `+priorityViewOrder, formatTime(now))
+		if err != nil {
+			return err
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var c model.AgentResumeCandidate
+			var at string
+			if err := rows.Scan(&c.SessionID, &c.Task.Prefix, &c.Task.Number, &at); err != nil {
+				return err
+			}
+			if c.ResumeAt, err = parseTime(at); err != nil {
+				return err
+			}
+			out = append(out, c)
+		}
+		return rows.Err()
+	})
+	return out, err
+}
+
+// ResumeOutcome is what TakeAgentResume decided for a session.
+type ResumeOutcome int
+
+const (
+	// ResumeSend: the resume was claimed, the caller sends the message.
+	ResumeSend ResumeOutcome = iota
+	// ResumeGone: nothing to do. No resume is pending, it is not due yet, or it
+	// was due but the state no longer allows it and the resume was cleared.
+	ResumeGone
+	// ResumeExhausted: the resume was cleared because the count reached the
+	// maximum.
+	ResumeExhausted
+)
+
+// TakeAgentResume claims a due resume in one transaction, so a second caller
+// finds nothing left. On ResumeSend the resume time is cleared and the count
+// incremented before the caller sends the message.
+func (s *Store) TakeAgentResume(ctx context.Context, sessionID string, now time.Time, maxCount int) (ResumeOutcome, error) {
+	out := ResumeGone
+	err := s.withTx(ctx, func(tx *sql.Tx) error {
+		var at, state string
+		var count int
+		err := tx.QueryRow(`SELECT resume_at, state, resume_count FROM agent_sessions WHERE id = ?`, sessionID).Scan(&at, &state, &count)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if at == "" || at > formatTime(now) {
+			return nil
+		}
+		clearResume := func() error {
+			_, err := tx.Exec(`UPDATE agent_sessions SET resume_at = '' WHERE id = ?`, sessionID)
+			return err
+		}
+		switch {
+		case state != string(model.AgentIdle) && state != string(model.AgentStopped) && state != string(model.AgentFailed):
+			return clearResume()
+		case count >= maxCount:
+			out = ResumeExhausted
+			return clearResume()
+		}
+		out = ResumeSend
+		_, err = tx.Exec(`UPDATE agent_sessions SET resume_at = '', resume_count = resume_count + 1 WHERE id = ?`, sessionID)
+		return err
+	})
+	return out, err
+}
+
+// ClearAgentResume cancels a pending resume and resets the count, as when the
+// owner takes the session over.
+func (s *Store) ClearAgentResume(ctx context.Context, sessionID string) error {
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.Exec(`UPDATE agent_sessions SET resume_at = '', resume_count = 0 WHERE id = ?`, sessionID)
+		if err != nil {
+			return err
+		}
+		if n, err := res.RowsAffected(); err != nil {
+			return err
+		} else if n == 0 {
+			return ErrNotFound
+		}
+		return nil
+	})
 }

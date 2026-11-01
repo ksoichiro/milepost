@@ -189,6 +189,9 @@ type Task struct {
 	// AgentState is computed from the newest session that is not finished:
 	// working, needs_you, your_turn or failed. Null when there is none.
 	AgentState *string `json:"agent_state" required:"false"`
+	// AgentResumeAt is when the server resumes that same session after the
+	// usage limit. Null when none is pending or auto resume is off.
+	AgentResumeAt *time.Time `json:"agent_resume_at" required:"false"`
 	// PRBadges are the task's pull requests, oldest first, filled on list
 	// responses only. Omitted from JSON when empty.
 	PRBadges []PRBadge `json:"pr_badges,omitempty" required:"false"`

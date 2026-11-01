@@ -173,6 +173,19 @@ func (s *Store) SearchTasks(ctx context.Context, q string, limit int) ([]model.S
 	if err != nil {
 		return nil, err
 	}
+	// Several return paths leave the transaction above, so hide the resume
+	// time afterwards. The setting is read again, which is harmless.
+	err = s.readTx(ctx, func(tx *sql.Tx) error {
+		for i := range hits {
+			if err := s.hideTaskResumeIfOff(tx, &hits[i].Task); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
 	return hits, nil
 }
 

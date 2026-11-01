@@ -99,6 +99,13 @@
             "description": "Whether a needs_you session waits on an AskUserQuestion rather than a permission",
             "type": "boolean"
           },
+          "resume_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "session_id": {
             "type": "string"
           },
@@ -112,7 +119,8 @@
           "project_prefix",
           "title",
           "badge",
-          "question"
+          "question",
+          "resume_at"
         ],
         "type": "object"
       },
@@ -2935,6 +2943,13 @@
             "readOnly": true,
             "type": "string"
           },
+          "agent_resume_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "agent_state": {
             "type": [
               "string",
@@ -3086,6 +3101,13 @@
             },
             "type": [
               "array",
+              "null"
+            ]
+          },
+          "agent_resume_at": {
+            "format": "date-time",
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -3296,6 +3318,13 @@
             },
             "type": [
               "array",
+              "null"
+            ]
+          },
+          "agent_resume_at": {
+            "format": "date-time",
+            "type": [
+              "string",
               "null"
             ]
           },

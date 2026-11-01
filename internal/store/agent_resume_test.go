@@ -1,6 +1,7 @@
 package store
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"testing"
@@ -310,4 +311,167 @@ func TestTaskDetailHidesResumeWhileOff(t *testing.T) {
 	if detailResume() == nil || live() == nil {
 		t.Fatal("resume missing after turning on")
 	}
+}
+
+// putResume stores a resume time and count directly, bypassing the event
+// rules, so a test can pick the session state independently.
+func putResume(t *testing.T, s *Store, id string, at time.Time, count int) {
+	t.Helper()
+	if _, err := s.db.ExecContext(t.Context(), `UPDATE agent_sessions SET resume_at = ?, resume_count = ? WHERE id = ?`,
+		formatTime(at), count, id); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func rawResume(t *testing.T, s *Store, id string) (string, int) {
+	t.Helper()
+	var raw string
+	var n int
+	if err := s.db.QueryRowContext(t.Context(), `SELECT resume_at, resume_count FROM agent_sessions WHERE id = ?`, id).Scan(&raw, &n); err != nil {
+		t.Fatal(err)
+	}
+	return raw, n
+}
+
+func TestDueAgentResumesOrder(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mk := func(prio string) *model.AgentSession {
+		in := model.CreateTaskInput{Title: "x"}
+		if prio != "" {
+			in.Priority = ptr(prio)
+		}
+		task := mustTask(t, s, "MOD", in)
+		a := newSession(t, s, task.DisplayID)
+		setState(t, s, a.ID, model.AgentIdle)
+		return a
+	}
+	now := time.Now()
+	p2, p0, none, p0late, future := mk("P2"), mk("P0"), mk(""), mk("P0"), mk("P0")
+	for _, a := range []*model.AgentSession{p2, p0, none, p0late} {
+		putResume(t, s, a.ID, now.Add(-time.Minute), 0)
+	}
+	putResume(t, s, future.ID, now.Add(time.Hour), 0)
+	ids := func() []string {
+		t.Helper()
+		got, err := s.DueAgentResumes(t.Context(), now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := []string{}
+		for _, c := range got {
+			out = append(out, c.Task.String())
+		}
+		return out
+	}
+	if got, want := fmt.Sprint(ids()), fmt.Sprint([]string{"MOD-2", "MOD-4", "MOD-1", "MOD-3"}); got != want {
+		t.Fatalf("order = %v, want %v", got, want)
+	}
+	if err := s.SetAgentAutoResume(t.Context(), "owner", false); err != nil {
+		t.Fatal(err)
+	}
+	if got := ids(); len(got) != 0 {
+		t.Fatalf("off: %v", got)
+	}
+}
+
+func TestTakeAgentResume(t *testing.T) {
+	s := newTestStore(t)
+	now := time.Now()
+	take := func(a *model.AgentSession, max int) ResumeOutcome {
+		t.Helper()
+		out, err := s.TakeAgentResume(t.Context(), a.ID, now, max)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+
+	idle := nextSession(t, s)
+	setState(t, s, idle.ID, model.AgentIdle)
+	putResume(t, s, idle.ID, now.Add(-time.Minute), 0)
+	if got := take(idle, 3); got != ResumeSend {
+		t.Fatalf("idle due = %v", got)
+	}
+	if raw, n := rawResume(t, s, idle.ID); raw != "" || n != 1 {
+		t.Fatalf("after send: %q %d", raw, n)
+	}
+	if got := take(idle, 3); got != ResumeGone {
+		t.Fatalf("second call = %v", got)
+	}
+
+	early := nextSession(t, s)
+	setState(t, s, early.ID, model.AgentIdle)
+	putResume(t, s, early.ID, now.Add(time.Hour), 1)
+	before, _ := rawResume(t, s, early.ID)
+	if got := take(early, 3); got != ResumeGone {
+		t.Fatalf("not due = %v", got)
+	}
+	if raw, n := rawResume(t, s, early.ID); raw != before || n != 1 {
+		t.Fatalf("not due changed: %q %d", raw, n)
+	}
+
+	running := nextSession(t, s)
+	setState(t, s, running.ID, model.AgentRunning)
+	putResume(t, s, running.ID, now.Add(-time.Minute), 0)
+	if got := take(running, 3); got != ResumeGone {
+		t.Fatalf("running = %v", got)
+	}
+	if raw, n := rawResume(t, s, running.ID); raw != "" || n != 0 {
+		t.Fatalf("running: %q %d", raw, n)
+	}
+
+	spent := nextSession(t, s)
+	setState(t, s, spent.ID, model.AgentStopped)
+	putResume(t, s, spent.ID, now.Add(-time.Minute), 3)
+	if got := take(spent, 3); got != ResumeExhausted {
+		t.Fatalf("exhausted = %v", got)
+	}
+	if raw, n := rawResume(t, s, spent.ID); raw != "" || n != 3 {
+		t.Fatalf("exhausted: %q %d", raw, n)
+	}
+}
+
+func TestClearAgentResume(t *testing.T) {
+	s := newTestStore(t)
+	a := nextSession(t, s)
+	putResume(t, s, a.ID, time.Now().Add(time.Hour), 2)
+	if err := s.ClearAgentResume(t.Context(), a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if raw, n := rawResume(t, s, a.ID); raw != "" || n != 0 {
+		t.Fatalf("after clear: %q %d", raw, n)
+	}
+	if err := s.ClearAgentResume(t.Context(), "nope"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown = %v", err)
+	}
+}
+
+func TestAttentionAndTaskListResumeAt(t *testing.T) {
+	s := newTestStore(t)
+	a := nextSession(t, s)
+	setState(t, s, a.ID, model.AgentIdle)
+	at := time.Now().Add(time.Hour).Truncate(time.Second)
+	putResume(t, s, a.ID, at, 0)
+	check := func(wantSet bool) {
+		t.Helper()
+		items, err := s.AgentAttention(t.Context())
+		if err != nil || len(items) != 1 {
+			t.Fatalf("attention: %v %v", items, err)
+		}
+		page, err := s.ListTasks(t.Context(), model.ListOptions{})
+		if err != nil || len(page.Items) != 1 {
+			t.Fatalf("list: %v %v", page, err)
+		}
+		for name, got := range map[string]*time.Time{"attention": items[0].ResumeAt, "list": page.Items[0].AgentResumeAt} {
+			if wantSet != (got != nil) || (wantSet && !got.Equal(at)) {
+				t.Fatalf("%s resume_at = %v, want set=%v", name, got, wantSet)
+			}
+		}
+	}
+	check(true)
+	if err := s.SetAgentAutoResume(t.Context(), "owner", false); err != nil {
+		t.Fatal(err)
+	}
+	check(false)
 }

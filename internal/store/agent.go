@@ -238,8 +238,17 @@ func (s *Store) LiveAgentSessions(ctx context.Context) ([]model.AgentSession, er
 func (s *Store) AgentAttention(ctx context.Context) ([]model.AgentAttention, error) {
 	var out []model.AgentAttention
 	err := s.readTx(ctx, func(tx *sql.Tx) (err error) {
-		out, err = queryAttention(tx, "")
-		return err
+		if out, err = queryAttention(tx, ""); err != nil {
+			return err
+		}
+		_, on, err := s.autoResumeTx(tx)
+		if err != nil || on {
+			return err
+		}
+		for i := range out {
+			out[i].ResumeAt = nil
+		}
+		return nil
 	})
 	if out == nil {
 		out = []model.AgentAttention{}
@@ -251,6 +260,7 @@ func (s *Store) AgentAttention(ctx context.Context) ([]model.AgentAttention, err
 // WHERE clause and must start with AND.
 func queryAttention(tx *sql.Tx, where string, args ...any) ([]model.AgentAttention, error) {
 	rows, err := tx.Query(`SELECT a.id, p.prefix, t.number, t.title, `+agentBadge+`,
+			a.resume_at,
 			a.state = 'requires_action' AND COALESCE((SELECT
 				json_extract(e.payload, '$.request.tool_name') = 'AskUserQuestion'
 				FROM agent_events e WHERE e.session_id = a.id AND e.source = 'claude'
@@ -271,8 +281,16 @@ func queryAttention(tx *sql.Tx, where string, args ...any) ([]model.AgentAttenti
 	for rows.Next() {
 		var a model.AgentAttention
 		var number int64
-		if err := rows.Scan(&a.SessionID, &a.ProjectPrefix, &number, &a.Title, &a.Badge, &a.Question); err != nil {
+		var resume string
+		if err := rows.Scan(&a.SessionID, &a.ProjectPrefix, &number, &a.Title, &a.Badge, &resume, &a.Question); err != nil {
 			return nil, err
+		}
+		if resume != "" {
+			t, err := parseTime(resume)
+			if err != nil {
+				return nil, err
+			}
+			a.ResumeAt = &t
 		}
 		a.DisplayID = model.DisplayID{Prefix: a.ProjectPrefix, Number: number}.String()
 		out = append(out, a)
@@ -817,6 +835,11 @@ func (s *Store) WorkingAgentSessions(ctx context.Context) (int, error) {
 	return n, err
 }
 
+// priorityViewOrder is the order of the Priority view, shared by auto start
+// and auto resume so both pick work in the same sequence. It needs tasks as t
+// and projects as p.
+const priorityViewOrder = `CASE WHEN t.priority = '' THEN 1 ELSE 0 END, t.priority, t.rank, p.prefix, t.number`
+
 // AutoStartCandidates returns the todo tasks of the given projects that the
 // scheduler may start, in the order of the Priority view. Archived projects,
 // projects without a repo_path, tasks with a live session and tasks with a scheduled session
@@ -845,7 +868,7 @@ func (s *Store) AutoStartCandidates(ctx context.Context, projectIDs []string, tr
 			  AND NOT EXISTS (SELECT 1 FROM agent_sessions a WHERE a.task_id = t.id AND a.state IN `+liveStates+`)
 			  AND NOT EXISTS (SELECT 1 FROM agent_sessions a WHERE a.task_id = t.id
 			    AND a.start_trigger = ? AND a.created_at >= ?)
-			ORDER BY CASE WHEN t.priority = '' THEN 1 ELSE 0 END, t.priority, t.rank, p.prefix, t.number`, args...)
+			ORDER BY `+priorityViewOrder, args...)
 		if err != nil {
 			return fmt.Errorf("auto start candidates: %w", err)
 		}
