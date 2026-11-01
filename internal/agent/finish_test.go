@@ -32,6 +32,8 @@ type fakeGitHub struct {
 	viewErr  map[string]error
 	mergeErr map[string]error
 	merged   []string
+	// block, when set, holds every Merge until it is closed.
+	block chan struct{}
 }
 
 func (f *fakeGitHub) View(_ context.Context, u string) (agent.PRStatus, error) {
@@ -48,6 +50,9 @@ func (f *fakeGitHub) View(_ context.Context, u string) (agent.PRStatus, error) {
 }
 
 func (f *fakeGitHub) Merge(_ context.Context, u string) error {
+	if f.block != nil {
+		<-f.block
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if err := f.mergeErr[u]; err != nil {

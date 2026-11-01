@@ -123,6 +123,13 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	if err != nil {
 		return err
 	}
+	// A finish job runs in this process, so one still running was cut off by
+	// the restart. Mark it before the server takes requests.
+	if n, err := st.FailRunningAgentJobs(sigCtx, "interrupted by a server restart"); err != nil {
+		slog.Error("fail interrupted agent jobs", "err", err)
+	} else if n > 0 {
+		slog.Info("marked interrupted agent jobs failed", "count", n)
+	}
 	// Hosts that vanished while the server was down are marked once now, then
 	// every 30 seconds.
 	if err := agentMgr.Sweep(sigCtx); err != nil {
