@@ -135,9 +135,9 @@ jobs newest first. `GET /api/v1/agent-jobs/{id}` returns one. Both work
 whether or not agent sessions can be started, like the task list's
 `agent_state`.
 
-The OpenAPI file, the typed client, the CLI (`fuda agent finish` waits for
-the job and prints its outcome, so scripts see no change in behavior) and
-the web types follow.
+The OpenAPI file and the web types follow. Only the web UI calls the finish
+endpoint today (the CLI and MCP have no finish command), so nothing else
+needs to wait for a job.
 
 ## 5. Open points for the plan
 

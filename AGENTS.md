@@ -145,8 +145,8 @@ from `docs/superpowers/specs/2026-11-01-fuda-agent-local-files-design.md` and
 `docs/superpowers/plans/2026-11-01-fuda-agent-local-files.md`.
 Merge and finish answering at once and running in the background, with a
 history of background jobs, is specified in
-`docs/superpowers/specs/2026-11-02-fuda-async-finish-design.md`. Its plan is
-not written yet.
+`docs/superpowers/specs/2026-11-02-fuda-async-finish-design.md` and
+`docs/superpowers/plans/2026-11-02-fuda-async-finish.md`.
 
 ## Stack
 
