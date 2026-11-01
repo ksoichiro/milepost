@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { appUrl } from "../../lib/base";
 import { renderLaunchText } from "../../lib/launchText";
-import { setPreferences, usePreferences, type Theme } from "../../lib/preferences";
+import {
+  defaultFontSize,
+  fontSizeRange,
+  setPreferences,
+  usePreferences,
+  type Theme,
+} from "../../lib/preferences";
 import { disablePush, enablePush, getPushState, syncPush, type PushState } from "../../lib/push";
 import styles from "./PreferencesScreen.module.css";
 import { ServerSection } from "./ServerSection";
@@ -25,6 +31,8 @@ export function PreferencesScreen() {
 
   const [pushBusy, setPushBusy] = useState(false);
   const [pushError, setPushError] = useState<string | null>(null);
+  // Kept as typed so "1" on the way to "16" is not rejected for being too small.
+  const [sizeDraft, setSizeDraft] = useState<string | null>(null);
   // Syncs run one after another so an older window cannot land after a newer one.
   const syncChain = useRef<Promise<void>>(Promise.resolve());
 
@@ -74,6 +82,19 @@ export function PreferencesScreen() {
     }
   }
 
+  function changeSize(value: string) {
+    setSizeDraft(value);
+    const size = Number(value);
+    if (
+      value !== "" &&
+      Number.isInteger(size) &&
+      size >= fontSizeRange.min &&
+      size <= fontSizeRange.max
+    ) {
+      setPreferences({ fontSize: size });
+    }
+  }
+
   return (
     <div className={styles.screen}>
       <h1 className={styles.heading}>Preferences</h1>
@@ -119,6 +140,43 @@ export function PreferencesScreen() {
             {theme.label}
           </label>
         ))}
+      </fieldset>
+      <fieldset className={styles.fieldset}>
+        <legend>Fonts</legend>
+        <label htmlFor="pref-font-sans">Text font</label>
+        <input
+          id="pref-font-sans"
+          className={styles.input}
+          placeholder="System font"
+          value={preferences.fontSans}
+          onChange={(changed) => setPreferences({ fontSans: changed.target.value })}
+        />
+        <label htmlFor="pref-font-mono">Monospace font</label>
+        <input
+          id="pref-font-mono"
+          className={styles.input}
+          placeholder="System monospace font"
+          value={preferences.fontMono}
+          onChange={(changed) => setPreferences({ fontMono: changed.target.value })}
+        />
+        <span className={styles.hint}>
+          Font family names separated by commas. The system fonts are used when a name is not
+          installed.
+        </span>
+        <label htmlFor="pref-font-size">Base font size (px)</label>
+        <input
+          id="pref-font-size"
+          className={styles.input}
+          type="number"
+          min={fontSizeRange.min}
+          max={fontSizeRange.max}
+          value={sizeDraft ?? String(preferences.fontSize)}
+          onChange={(changed) => changeSize(changed.target.value)}
+          onBlur={() => setSizeDraft(null)}
+        />
+        <span className={styles.hint}>
+          {fontSizeRange.min} to {fontSizeRange.max}, {defaultFontSize} by default.
+        </span>
       </fieldset>
       <div className={styles.field}>
         <label className={styles.radio}>

@@ -23,5 +23,5 @@
 
 .path {
   overflow-wrap: anywhere;
-  font-size: 12px;
+  font-size: calc(12px * var(--font-scale));
 }

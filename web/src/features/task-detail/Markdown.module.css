@@ -1,5 +1,5 @@
 .markdown {
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale));
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
@@ -20,8 +20,8 @@
 }
 
 .markdown code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
+  font-family: var(--font-mono);
+  font-size: calc(12px * var(--font-scale));
 }
 
 /* The browser default (40px) eats too much of the narrow detail pane.

@@ -13,12 +13,12 @@
   background: var(--bg);
   color: var(--fg);
   font: inherit;
-  font-size: 12px;
+  font-size: calc(12px * var(--font-scale));
 }
 
 .state {
   color: var(--fg-muted);
-  font-size: 12px;
+  font-size: calc(12px * var(--font-scale));
 }
 
 .button {
@@ -31,7 +31,7 @@
   background: var(--bg-raised);
   color: var(--fg);
   font: inherit;
-  font-size: 12px;
+  font-size: calc(12px * var(--font-scale));
   text-decoration: none;
   cursor: pointer;
 }
@@ -59,7 +59,7 @@
   border-radius: 6px;
   background: var(--bg);
   color: var(--fg);
-  font-size: 12px;
+  font-size: calc(12px * var(--font-scale));
 }
 
 .empty {
@@ -84,7 +84,7 @@
 .status {
   width: 1.2em;
   color: var(--fg-muted);
-  font-family: monospace;
+  font-family: var(--font-mono);
 }
 
 .path {
