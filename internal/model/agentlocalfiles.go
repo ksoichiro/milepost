@@ -30,7 +30,7 @@ func NormalizeAgentLocalFiles(in []string) ([]string, error) {
 		case strings.HasPrefix(p, "/") || filepath.IsAbs(p):
 			return nil, fmt.Errorf("agent_local_files pattern %q must be relative to the repository", p)
 		case slices.Contains(strings.Split(filepath.ToSlash(p), "/"), ".."):
-			return nil, fmt.Errorf("agent_local_files pattern %q must not contain ..", p)
+			return nil, fmt.Errorf("agent_local_files pattern %q must not contain a .. component", p)
 		case strings.Contains(p, "**"):
 			return nil, fmt.Errorf("agent_local_files pattern %q: ** is not supported", p)
 		}
