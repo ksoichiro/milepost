@@ -127,11 +127,14 @@ changed once already, so the invocation is isolated in one place (4.3).
 
 If the owner is still in the same tab when a run started from that tab
 finishes, a toast says "<ID> refined" or "<ID> refine failed" with a
-link to the task. The toast stays until the owner opens the task or
-dismisses it, since a run usually ends while they are busy with
+link to the task. The toast of a success goes away on its own after
+10 seconds, since the task row's marker (a refine result waits for
+review) keeps showing what is left to do. The toast of a failure stays
+until the owner opens the task or dismisses it, because a failed run
+leaves no marker in the list and usually ends while they are busy with
 something else. If that task's detail is already open when the run
-finishes, the toast and the notification below go away on their own
-after 10 seconds instead. Opening the task later also dismisses any
+finishes, the failure toast and the notification below go away on their
+own after 10 seconds too. Opening the task later also dismisses any
 that are still showing. This is a convenience. The comment is the
 record.
 
