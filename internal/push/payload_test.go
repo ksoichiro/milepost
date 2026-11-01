@@ -42,3 +42,10 @@ func TestNewPayload(t *testing.T) {
 		})
 	}
 }
+
+func TestPayloadUsesReason(t *testing.T) {
+	p, ok := NewPayload(model.AgentAttention{SessionID: "s", DisplayID: "FUDA-1", Badge: "needs_you", Reason: "CI failing"})
+	if !ok || p.Title != "CI failing: FUDA-1" {
+		t.Errorf("payload = %+v, %v", p, ok)
+	}
+}

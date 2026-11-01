@@ -1,0 +1,150 @@
+package store
+
+import (
+	"testing"
+
+	"github.com/ksoichiro/fuda/internal/model"
+)
+
+func agentStateOf(t *testing.T, s *Store, display string) string {
+	t.Helper()
+	task, err := s.GetTask(t.Context(), mustDisplayID(t, display))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.AgentState == nil {
+		return ""
+	}
+	return *task.AgentState
+}
+
+func TestAttentionMakesNeedsYou(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a := newSession(t, s, "MOD-1")
+	setState(t, s, a.ID, model.AgentIdle)
+	if got := agentStateOf(t, s, "MOD-1"); got != "your_turn" {
+		t.Fatalf("before: agent_state = %q", got)
+	}
+	if err := s.SetAgentAttention(t.Context(), a.ID, model.AttentionCIFailing, "CI keeps failing"); err != nil {
+		t.Fatal(err)
+	}
+	if got := agentStateOf(t, s, "MOD-1"); got != "needs_you" {
+		t.Errorf("agent_state = %q, want needs_you", got)
+	}
+	items, err := s.AgentAttention(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || items[0].Reason != "CI failing" || items[0].Badge != "needs_you" {
+		t.Errorf("attention = %+v", items)
+	}
+	if got := sessionState(t, s, a.ID).Attention; got != "CI failing" {
+		t.Errorf("session attention = %q", got)
+	}
+	// A second call must not add a second comment.
+	if err := s.SetAgentAttention(t.Context(), a.ID, model.AttentionCIFailing, "CI keeps failing"); err != nil {
+		t.Fatal(err)
+	}
+	cs, err := s.ListComments(t.Context(), mustDisplayID(t, "MOD-1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cs) != 1 || cs[0].Actor != "fuda" || cs[0].Body != "CI keeps failing" {
+		t.Errorf("comments = %+v", cs)
+	}
+}
+
+func TestSetAttentionNotifies(t *testing.T) {
+	s, r, a := notifierStore(t)
+	setState(t, s, a.ID, model.AgentIdle)
+	before := len(r.items())
+	if err := s.SetAgentAttention(t.Context(), a.ID, model.AttentionCIFailing, "c"); err != nil {
+		t.Fatal(err)
+	}
+	got := r.items()[before:]
+	if len(got) != 1 || got[0].Badge != "needs_you" || got[0].Reason != "CI failing" {
+		t.Fatalf("notifications = %+v", got)
+	}
+	// Setting it again changes nothing, so it stays quiet.
+	if err := s.SetAgentAttention(t.Context(), a.ID, model.AttentionCIFailing, "c"); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(r.items()) - before; n != 1 {
+		t.Errorf("notifications after repeat = %d", n)
+	}
+}
+
+func TestBadgeFailedWinsOverAttention(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a := newSession(t, s, "MOD-1")
+	setState(t, s, a.ID, model.AgentIdle)
+	if err := s.SetAgentAttention(t.Context(), a.ID, model.AttentionConflict, "c"); err != nil {
+		t.Fatal(err)
+	}
+	setState(t, s, a.ID, model.AgentFailed)
+	if got := agentStateOf(t, s, "MOD-1"); got != "failed" {
+		t.Errorf("agent_state = %q, want failed", got)
+	}
+}
+
+func TestClearAttentionResetsCounters(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	id := mustDisplayID(t, "MOD-1")
+	a := newSession(t, s, "MOD-1")
+	link := func(n int, branch string) string {
+		t.Helper()
+		_, err := s.LinkPullRequest(t.Context(), "me", id, model.LinkPullRequestInput{
+			URL: "https://github.com/o/r/pull/" + string(rune('0'+n)), Branch: branch})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var prID string
+		if err := s.DB().QueryRow(`SELECT id FROM pull_requests WHERE number = ?`, n).Scan(&prID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.DB().Exec(`UPDATE pull_requests SET fix_requests = 2, resolve_requests = 3,
+			resolve_requested_at = '2026-01-01T00:00:00Z', resolve_head = 'h', stale_conflict_reads = 4,
+			hold_until = '2026-01-01T00:00:00Z' WHERE id = ?`, prID); err != nil {
+			t.Fatal(err)
+		}
+		return prID
+	}
+	owned, other := link(1, "b"), link(2, "elsewhere")
+	setState(t, s, a.ID, model.AgentIdle)
+	if err := s.SetAgentAttention(t.Context(), a.ID, model.AttentionConflict, "c"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ClearAgentAttention(t.Context(), a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := sessionState(t, s, a.ID).Attention; got != "" {
+		t.Errorf("attention = %q", got)
+	}
+	read := func(prID string) (fix, res, stale int, at, head string, hold *string) {
+		t.Helper()
+		var at2 *string
+		if err := s.DB().QueryRow(`SELECT fix_requests, resolve_requests, stale_conflict_reads,
+			resolve_requested_at, resolve_head, hold_until FROM pull_requests WHERE id = ?`, prID).
+			Scan(&fix, &res, &stale, &at2, &head, &hold); err != nil {
+			t.Fatal(err)
+		}
+		if at2 != nil {
+			at = *at2
+		}
+		return
+	}
+	fix, res, stale, at, head, hold := read(owned)
+	if fix != 0 || res != 0 || stale != 0 || at != "" || head != "" || hold != nil {
+		t.Errorf("owned not reset: %d %d %d %q %q %v", fix, res, stale, at, head, hold)
+	}
+	fix, res, stale, at, head, hold = read(other)
+	if fix != 2 || res != 3 || stale != 4 || at == "" || head != "h" || hold == nil {
+		t.Errorf("other changed: %d %d %d %q %q %v", fix, res, stale, at, head, hold)
+	}
+}

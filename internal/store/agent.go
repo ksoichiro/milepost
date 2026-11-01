@@ -20,7 +20,7 @@ import (
 
 const (
 	agentSessionCols = `id, task_id, claude_session_id, worktree_path, branch, base_commit, model, effort,
-		permission_mode, state, state_detail, host_pid, host_seen_at, actor, start_trigger, created_at, updated_at, finished_at`
+		permission_mode, state, state_detail, host_pid, host_seen_at, actor, start_trigger, created_at, updated_at, finished_at, attention`
 	// liveStates are the states in which a task may not get another session.
 	liveStates = `('starting', 'running', 'requires_action', 'idle')`
 
@@ -34,7 +34,7 @@ func scanAgentSession(r rowScanner) (*model.AgentSession, error) {
 	var created, updated string
 	if err := r.Scan(&a.ID, &a.TaskID, &a.ClaudeSessionID, &a.WorktreePath, &a.Branch, &a.BaseCommit,
 		&a.Model, &a.Effort, &a.PermissionMode, &state, &a.StateDetail, &a.HostPID, &seen, &a.Actor,
-		&a.Trigger, &created, &updated, &finished); err != nil {
+		&a.Trigger, &created, &updated, &finished, &a.Attention); err != nil {
 		return nil, err
 	}
 	a.State = model.AgentState(state)
@@ -229,7 +229,7 @@ func queryAttention(tx *sql.Tx, where string, args ...any) ([]model.AgentAttenti
 				json_extract(e.payload, '$.request.tool_name') = 'AskUserQuestion'
 				FROM agent_events e WHERE e.session_id = a.id AND e.source = 'claude'
 				  AND e.type = 'control_request/can_use_tool'
-				ORDER BY e.seq DESC LIMIT 1), 0)
+				ORDER BY e.seq DESC LIMIT 1), 0), a.attention
 		FROM agent_sessions a
 		JOIN tasks t ON t.id = a.task_id
 		JOIN projects p ON p.id = t.project_id
@@ -245,7 +245,7 @@ func queryAttention(tx *sql.Tx, where string, args ...any) ([]model.AgentAttenti
 	for rows.Next() {
 		var a model.AgentAttention
 		var number int64
-		if err := rows.Scan(&a.SessionID, &a.ProjectPrefix, &number, &a.Title, &a.Badge, &a.Question); err != nil {
+		if err := rows.Scan(&a.SessionID, &a.ProjectPrefix, &number, &a.Title, &a.Badge, &a.Question, &a.Reason); err != nil {
 			return nil, err
 		}
 		a.DisplayID = model.DisplayID{Prefix: a.ProjectPrefix, Number: number}.String()
@@ -349,6 +349,83 @@ func (s *Store) UpdateAgentSession(ctx context.Context, sessionID string, u mode
 		}
 		// Only the session this write changed may notify. Otherwise finishing
 		// a newer session would surface an older failed one as news.
+		if pushDue(before, after) && after.SessionID == sessionID {
+			due = after
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	s.notifyAgent(due)
+	return nil
+}
+
+// SetAgentAttention marks the session as waiting for the owner because fuda
+// stopped reacting to its pull request, and comments why on the task as
+// actor fuda. It does nothing when the session is marked already, so a
+// repeated poll neither comments nor notifies twice.
+func (s *Store) SetAgentAttention(ctx context.Context, sessionID, reason, comment string) error {
+	return s.changeAttention(ctx, sessionID, func(tx *sql.Tx, a *model.AgentSession) error {
+		if a.Attention != "" {
+			return nil
+		}
+		if _, err := tx.Exec(`UPDATE agent_sessions SET attention = ?, updated_at = ? WHERE id = ?`,
+			reason, nowString(), sessionID); err != nil {
+			return fmt.Errorf("set agent attention: %w", err)
+		}
+		t, err := taskByID(tx, a.TaskID)
+		if err != nil {
+			return err
+		}
+		_, err = insertComment(tx, t, "fuda", comment)
+		return err
+	})
+}
+
+// ClearAgentAttention removes the mark and resets the reaction counters of the
+// pull requests the session owns, so that fuda reacts to them afresh once the
+// owner has answered.
+func (s *Store) ClearAgentAttention(ctx context.Context, sessionID string) error {
+	return s.changeAttention(ctx, sessionID, func(tx *sql.Tx, a *model.AgentSession) error {
+		if a.Attention != "" {
+			if _, err := tx.Exec(`UPDATE agent_sessions SET attention = '', updated_at = ? WHERE id = ?`,
+				nowString(), sessionID); err != nil {
+				return fmt.Errorf("clear agent attention: %w", err)
+			}
+		}
+		// Reset even when the mark is gone: the counters may outlive it.
+		_, err := tx.Exec(`UPDATE pull_requests SET fix_requests = 0, resolve_requests = 0,
+				resolve_requested_at = NULL, resolve_head = '', stale_conflict_reads = 0, hold_until = NULL
+			WHERE id IN (SELECT p.id FROM pull_requests p JOIN agent_sessions a ON a.id = ?
+				WHERE a.task_id = p.task_id AND `+ownedBySQL+`)`, sessionID)
+		if err != nil {
+			return fmt.Errorf("reset pull request reactions: %w", err)
+		}
+		return nil
+	})
+}
+
+// changeAttention runs fn on the session in a transaction and notifies the
+// owner afterwards when it moved the task's badge, as UpdateAgentSession does.
+func (s *Store) changeAttention(ctx context.Context, sessionID string, fn func(*sql.Tx, *model.AgentSession) error) error {
+	var due *model.AgentAttention
+	err := s.withTx(ctx, func(tx *sql.Tx) error {
+		a, err := agentSessionByID(tx, sessionID)
+		if err != nil {
+			return fmt.Errorf("agent attention: %w", err)
+		}
+		before, err := attentionOf(tx, a.TaskID)
+		if err != nil {
+			return err
+		}
+		if err := fn(tx, a); err != nil {
+			return err
+		}
+		after, err := attentionOf(tx, a.TaskID)
+		if err != nil {
+			return err
+		}
 		if pushDue(before, after) && after.SessionID == sessionID {
 			due = after
 		}

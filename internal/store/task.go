@@ -25,11 +25,14 @@ import (
 // finished (design 4.6), or NULL.
 const (
 	// agentBadge maps the state of session a to its list badge (design 4.6).
-	agentBadge = `CASE a.state
+	// A failed session stays failed. Otherwise an attention mark (fuda gave up
+	// on a pull request) needs the owner whatever the session is doing.
+	agentBadge = `CASE WHEN a.state = 'failed' THEN 'failed' WHEN a.attention <> '' THEN 'needs_you'
+			ELSE CASE a.state
 				WHEN 'starting' THEN 'working' WHEN 'running' THEN 'working'
 				WHEN 'requires_action' THEN 'needs_you'
 				WHEN 'idle' THEN 'your_turn' WHEN 'stopped' THEN 'your_turn'
-				WHEN 'failed' THEN 'failed' END`
+				WHEN 'failed' THEN 'failed' END END`
 	taskCols = `t.id, t.project_id, p.prefix, t.number, t.title, t.body,
 		t.type_id, ty.name, t.status_id, st.name, st.category, t.priority, t.rank,
 		t.parent_id, pp.prefix, pt.number, t.milestone_id, m.name,
