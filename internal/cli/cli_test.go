@@ -101,6 +101,69 @@ func TestProjectUpdateRepoPathFlag(t *testing.T) {
 	}
 }
 
+func projectLocalFiles(t *testing.T, srv *httptest.Server, prefix string) []string {
+	t.Helper()
+	var p model.Project
+	if err := json.Unmarshal([]byte(mustRun(t, srv, "--json", "project", "show", prefix)), &p); err != nil {
+		t.Fatal(err)
+	}
+	return p.AgentLocalFiles
+}
+
+func TestProjectUpdateAgentLocalFile(t *testing.T) {
+	srv := newTestServer(t)
+	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
+	mustRun(t, srv, "project", "update", "MOD", "--agent-local-file", ".env", "--agent-local-file", "config/*.local")
+	got := projectLocalFiles(t, srv, "MOD")
+	if len(got) != 2 || got[0] != ".env" || got[1] != "config/*.local" {
+		t.Errorf("agent_local_files = %v", got)
+	}
+}
+
+func TestProjectUpdateClearAgentLocalFiles(t *testing.T) {
+	srv := newTestServer(t)
+	mustRun(t, srv, "project", "create", "MOD", "--name", "Module", "--agent-local-file", ".env")
+	mustRun(t, srv, "project", "update", "MOD", "--clear-agent-local-files")
+	if got := projectLocalFiles(t, srv, "MOD"); len(got) != 0 {
+		t.Errorf("agent_local_files = %v, want empty", got)
+	}
+	if _, err := runCLI(t, srv, "project", "update", "MOD", "--agent-local-file", "a", "--clear-agent-local-files"); err == nil {
+		t.Error("--agent-local-file with --clear-agent-local-files should fail")
+	}
+}
+
+func TestProjectUpdateWithoutFlagLeavesField(t *testing.T) {
+	srv := newTestServer(t)
+	mustRun(t, srv, "project", "create", "MOD", "--name", "Module", "--agent-local-file", ".env")
+	mustRun(t, srv, "project", "update", "MOD", "--name", "Renamed")
+	if got := projectLocalFiles(t, srv, "MOD"); len(got) != 1 || got[0] != ".env" {
+		t.Errorf("agent_local_files = %v, want [.env]", got)
+	}
+}
+
+func TestProjectCreateAgentLocalFile(t *testing.T) {
+	srv := newTestServer(t)
+	mustRun(t, srv, "project", "create", "MOD", "--name", "Module", "--agent-local-file", ".env", "--agent-local-file", "x/y")
+	got := projectLocalFiles(t, srv, "MOD")
+	if len(got) != 2 || got[0] != ".env" || got[1] != "x/y" {
+		t.Errorf("agent_local_files = %v", got)
+	}
+}
+
+func TestProjectShowPrintsAgentLocalFiles(t *testing.T) {
+	srv := newTestServer(t)
+	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
+	// A new project starts with the store's default patterns, so clear them first.
+	mustRun(t, srv, "project", "update", "MOD", "--clear-agent-local-files")
+	if show := mustRun(t, srv, "project", "show", "MOD"); !strings.Contains(show, "agent local files: none\n") {
+		t.Errorf("show missing none line:\n%s", show)
+	}
+	mustRun(t, srv, "project", "update", "MOD", "--agent-local-file", "a", "--agent-local-file", "b")
+	if show := mustRun(t, srv, "project", "show", "MOD"); !strings.Contains(show, "agent local files: a, b\n") {
+		t.Errorf("show missing list line:\n%s", show)
+	}
+}
+
 func TestTaskCreateShowUpdate(t *testing.T) {
 	srv := newTestServer(t)
 	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
