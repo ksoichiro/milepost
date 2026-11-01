@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -292,5 +293,52 @@ func TestImportSnapshotWithPullRequestsWithoutStatusKeys(t *testing.T) {
 	}
 	if pr := d.PullRequests[0]; pr.URL != "https://github.com/o/r/pull/7" || pr.Branch != "b" || pr.State != nil || pr.CheckedAt != nil {
 		t.Fatalf("restored pull request = %+v", pr)
+	}
+}
+
+func TestImportSnapshotWithoutAgentLocalFiles(t *testing.T) {
+	ctx := context.Background()
+	_, src := newTestServer(t)
+	setupProject(t, src)
+	snap, err := src.Export(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var raw map[string]any
+	if err := json.Unmarshal(b, &raw); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range raw["projects"].([]any) {
+		delete(p.(map[string]any), "agent_local_files")
+	}
+	if b, err = json.Marshal(raw); err != nil {
+		t.Fatal(err)
+	}
+
+	ts, dst := newTestServer(t)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, ts.URL+"/api/v1/data/import", strings.NewReader(string(b)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Fuda-Actor", "tester")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode/100 != 2 {
+		t.Fatalf("status = %d, want 2xx", resp.StatusCode)
+	}
+	ps, err := dst.ListProjects(ctx, true)
+	if err != nil || len(ps) != 1 {
+		t.Fatalf("projects = %+v, %v", ps, err)
+	}
+	if !slices.Equal(ps[0].AgentLocalFiles, model.DefaultAgentLocalFiles) {
+		t.Fatalf("agent_local_files = %v, want %v", ps[0].AgentLocalFiles, model.DefaultAgentLocalFiles)
 	}
 }

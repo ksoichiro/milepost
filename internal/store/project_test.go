@@ -3,8 +3,10 @@ package store
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -745,5 +747,88 @@ func TestClearRepoPathWithAutoStartRejected(t *testing.T) {
 		RepoPath: ptr(""), RefineAutoStart: ptr(false),
 	}); err != nil {
 		t.Fatalf("clear path with flag off: %v", err)
+	}
+}
+
+func TestProjectAgentLocalFilesDefault(t *testing.T) {
+	s := newTestStore(t)
+	p := mustProject(t, s, "AAA")
+	want := []string{"CLAUDE.local.md", ".claude/settings.local.json"}
+	if !slices.Equal(p.AgentLocalFiles, want) {
+		t.Fatalf("AgentLocalFiles = %v, want %v", p.AgentLocalFiles, want)
+	}
+}
+
+func TestProjectAgentLocalFilesReplaceAndClear(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "AAA")
+	p, err := s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{AgentLocalFiles: &[]string{"a.md"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(p.AgentLocalFiles, []string{"a.md"}) {
+		t.Fatalf("AgentLocalFiles = %v", p.AgentLocalFiles)
+	}
+	name := "Renamed"
+	if p, err = s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{Name: &name}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(p.AgentLocalFiles, []string{"a.md"}) {
+		t.Fatalf("omitted field changed the list: %v", p.AgentLocalFiles)
+	}
+	if p, err = s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{AgentLocalFiles: &[]string{}}); err != nil {
+		t.Fatal(err)
+	}
+	if p.AgentLocalFiles == nil || len(p.AgentLocalFiles) != 0 {
+		t.Fatalf("AgentLocalFiles = %#v, want empty non-nil", p.AgentLocalFiles)
+	}
+	got, err := s.GetProject(t.Context(), "AAA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.AgentLocalFiles == nil || len(got.AgentLocalFiles) != 0 {
+		t.Fatalf("stored AgentLocalFiles = %#v, want empty non-nil", got.AgentLocalFiles)
+	}
+}
+
+func TestProjectAgentLocalFilesInvalid(t *testing.T) {
+	many := make([]string, 51)
+	for i := range many {
+		many[i] = fmt.Sprintf("f%d.md", i)
+	}
+	cases := map[string][]string{
+		"empty":      {""},
+		"blank":      {"  "},
+		"absolute":   {"/etc/x"},
+		"parent":     {"../x"},
+		"inner dots": {"a/../b"},
+		"recursive":  {"**/x"},
+		"malformed":  {"[a"},
+		"too many":   many,
+	}
+	for name, list := range cases {
+		t.Run(name, func(t *testing.T) {
+			s := newTestStore(t)
+			mustProject(t, s, "AAA")
+			_, err := s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{AgentLocalFiles: &list})
+			if !errors.Is(err, ErrInvalid) {
+				t.Fatalf("update err = %v, want ErrInvalid", err)
+			}
+			_, err = s.CreateProject(t.Context(), "tester", model.CreateProjectInput{Prefix: "BBB", Name: "B", AgentLocalFiles: &list})
+			if !errors.Is(err, ErrInvalid) {
+				t.Fatalf("create err = %v, want ErrInvalid", err)
+			}
+		})
+	}
+}
+
+func TestProjectAgentLocalFilesTrimsAndDedups(t *testing.T) {
+	s := newTestStore(t)
+	p, err := s.CreateProject(t.Context(), "tester", model.CreateProjectInput{Prefix: "AAA", Name: "A", AgentLocalFiles: &[]string{" a ", " a"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(p.AgentLocalFiles, []string{"a"}) {
+		t.Fatalf("AgentLocalFiles = %v, want [a]", p.AgentLocalFiles)
 	}
 }

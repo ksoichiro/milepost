@@ -1343,6 +1343,7 @@ export interface components {
              * @example https://example.com/schemas/CreateProjectInput.json
              */
             readonly $schema?: string;
+            agent_local_files?: string[];
             description?: string;
             name: string;
             prefix: string;
@@ -1709,6 +1710,7 @@ export interface components {
              * @example https://example.com/schemas/Project.json
              */
             readonly $schema?: string;
+            agent_local_files?: string[] | null;
             /** Format: date-time */
             archived_at: string | null;
             /** Format: date-time */
@@ -1727,6 +1729,7 @@ export interface components {
             updated_at: string;
         };
         ProjectSnapshot: {
+            agent_local_files?: string[] | null;
             /** Format: date-time */
             archived_at: string | null;
             /** Format: date-time */
@@ -1749,6 +1752,7 @@ export interface components {
             updated_at: string;
         };
         ProjectSummary: {
+            agent_local_files?: string[] | null;
             /** Format: date-time */
             archived_at: string | null;
             /** Format: date-time */
@@ -2185,6 +2189,7 @@ export interface components {
              * @example https://example.com/schemas/UpdateProjectInput.json
              */
             readonly $schema?: string;
+            agent_local_files?: string[];
             archived?: boolean;
             description?: string;
             name?: string;

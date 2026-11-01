@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -474,5 +475,76 @@ func TestExportImportKeepsRefineAutoStart(t *testing.T) {
 	}
 	if !p.RefineAutoStart {
 		t.Fatal("imported RefineAutoStart = false, want true")
+	}
+}
+
+func TestExportImportKeepsAgentLocalFiles(t *testing.T) {
+	for name, list := range map[string][]string{"custom": {"x.md", "dir/*.json"}, "empty": {}} {
+		t.Run(name, func(t *testing.T) {
+			src := dataFixture(t)
+			if _, err := src.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{AgentLocalFiles: &list}); err != nil {
+				t.Fatal(err)
+			}
+			snap, err := src.Export(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			b, err := json.Marshal(snap)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var back model.Snapshot
+			if err := json.Unmarshal(b, &back); err != nil {
+				t.Fatal(err)
+			}
+			dst := newTestStore(t)
+			if err := dst.Import(t.Context(), &back); err != nil {
+				t.Fatal(err)
+			}
+			p, err := dst.GetProject(t.Context(), "AAA")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if p.AgentLocalFiles == nil || !slices.Equal(p.AgentLocalFiles, list) {
+				t.Fatalf("AgentLocalFiles = %#v, want %#v", p.AgentLocalFiles, list)
+			}
+		})
+	}
+}
+
+func TestImportWithoutAgentLocalFilesGetsDefault(t *testing.T) {
+	src := dataFixture(t)
+	snap, err := src.Export(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var raw map[string]any
+	if err := json.Unmarshal(b, &raw); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range raw["projects"].([]any) {
+		delete(p.(map[string]any), "agent_local_files")
+	}
+	if b, err = json.Marshal(raw); err != nil {
+		t.Fatal(err)
+	}
+	var old model.Snapshot
+	if err := json.Unmarshal(b, &old); err != nil {
+		t.Fatal(err)
+	}
+	dst := newTestStore(t)
+	if err := dst.Import(t.Context(), &old); err != nil {
+		t.Fatal(err)
+	}
+	p, err := dst.GetProject(t.Context(), "AAA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(p.AgentLocalFiles, model.DefaultAgentLocalFiles) {
+		t.Fatalf("AgentLocalFiles = %v, want the defaults", p.AgentLocalFiles)
 	}
 }

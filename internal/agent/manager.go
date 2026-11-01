@@ -284,6 +284,7 @@ func (m *Manager) Start(ctx context.Context, actor string, id model.DisplayID, i
 	}
 	// From here on a client disconnect must not leave a half-started session.
 	bg := context.WithoutCancel(ctx)
+	warnings := m.cfg.Worktrees.CopyLocalFiles(bg, repo, wt.Path, p.AgentLocalFiles)
 	a, err := m.st.CreateAgentSession(ctx, actor, id, model.NewAgentSession{
 		ClaudeSessionID: newClaudeSessionID(), WorktreePath: wt.Path, Branch: wt.Branch, BaseCommit: wt.BaseCommit,
 		Model: in.Model, Effort: in.Effort, PermissionMode: in.PermissionMode, Prompt: in.Prompt,
@@ -292,6 +293,8 @@ func (m *Manager) Start(ctx context.Context, actor string, id model.DisplayID, i
 		m.removeWorktree(bg, repo, wt)
 		return nil, err
 	}
+	// Stored before the host exists, which is the only time AppendHostEvent is safe.
+	m.appendWarnings(bg, a.ID, warnings)
 	// Subscribe before the host exists so its first events cannot be missed.
 	wake, unsub := m.Subscribe(a.ID)
 	defer unsub()
@@ -319,6 +322,17 @@ func (m *Manager) Start(ctx context.Context, actor string, id model.DisplayID, i
 		return nil, err
 	}
 	return m.Session(bg, a.ID)
+}
+
+// appendWarnings stores one host/warning event per message. Call it only while
+// no host runs for the session.
+func (m *Manager) appendWarnings(ctx context.Context, sessionID string, warnings []string) {
+	for _, w := range warnings {
+		payload, _ := json.Marshal(map[string]string{"message": w})
+		if err := m.st.AppendHostEvent(ctx, sessionID, "host/warning", payload); err != nil {
+			slog.Error("record local files warning", "session", sessionID, "err", err)
+		}
+	}
 }
 
 // waitForInit returns "" once claude's system/init event is stored, or the
@@ -589,6 +603,7 @@ func (m *Manager) resume(ctx context.Context, a *model.AgentSession) error {
 	}
 	upd := model.AgentSessionUpdate{}
 	var recreated *Worktree
+	var warnings []string
 	if a.State == model.AgentFinished {
 		repo, err := m.st.AgentSessionRepo(bg, a.ID)
 		if err != nil {
@@ -606,6 +621,14 @@ func (m *Manager) resume(ctx context.Context, a *model.AgentSession) error {
 				return fmt.Errorf("%w: recreate worktree: %v", store.ErrInvalid, err)
 			}
 			recreated = &wt
+			// A kept worktree already has the files, and may have edits to them.
+			// The worktree exists now, so a failure here is a warning, not a failed resume.
+			if files, err := m.st.AgentSessionLocalFiles(bg, a.ID); err != nil {
+				slog.Error("read local files setting", "session", a.ID, "err", err)
+				warnings = []string{fmt.Sprintf("could not read local files setting: %v", err)}
+			} else {
+				warnings = m.cfg.Worktrees.CopyLocalFiles(bg, repo, wt.Path, files)
+			}
 			upd.WorktreePath, upd.Branch, upd.BaseCommit = &wt.Path, &wt.Branch, &wt.BaseCommit
 		}
 	} else if fi, err := os.Stat(a.WorktreePath); err != nil || !fi.IsDir() {
@@ -621,6 +644,7 @@ func (m *Manager) resume(ctx context.Context, a *model.AgentSession) error {
 		if err := m.st.AppendHostEvent(bg, a.ID, "host/worktree", payload); err != nil {
 			slog.Error("record recreated worktree", "session", a.ID, "err", err)
 		}
+		m.appendWarnings(bg, a.ID, warnings)
 	}
 	proc, err := m.cfg.Spawn(a.ID)
 	if err != nil {

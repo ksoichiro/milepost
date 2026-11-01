@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -49,12 +50,17 @@ func newProjectListCmd(a *app) *cobra.Command {
 
 func newProjectCreateCmd(a *app) *cobra.Command {
 	var name, description string
+	var localFiles []string
 	cmd := &cobra.Command{
 		Use:   "create <PREFIX>",
 		Short: "Create a project",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			p, err := a.client.CreateProject(ctx(cmd), model.CreateProjectInput{Prefix: args[0], Name: name, Description: description})
+			in := model.CreateProjectInput{Prefix: args[0], Name: name, Description: description}
+			if cmd.Flags().Changed("agent-local-file") {
+				in.AgentLocalFiles = &localFiles
+			}
+			p, err := a.client.CreateProject(ctx(cmd), in)
 			if err != nil {
 				return err
 			}
@@ -67,6 +73,7 @@ func newProjectCreateCmd(a *app) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&name, "name", "", "project name (required)")
 	cmd.Flags().StringVar(&description, "description", "", "project description")
+	cmd.Flags().StringArrayVar(&localFiles, "agent-local-file", nil, "git-ignored file pattern to copy into agent worktrees (repeatable)")
 	_ = cmd.MarkFlagRequired("name")
 	return cmd
 }
@@ -104,6 +111,11 @@ func newProjectShowCmd(a *app) *cobra.Command {
 			if p.RepoPath != nil && *p.RepoPath != "" {
 				_, _ = fmt.Fprintf(w, "repo: %s\n", *p.RepoPath)
 			}
+			localFiles := "none"
+			if len(p.AgentLocalFiles) > 0 {
+				localFiles = strings.Join(p.AgentLocalFiles, ", ")
+			}
+			_, _ = fmt.Fprintf(w, "agent local files: %s\n", localFiles)
 			_, _ = fmt.Fprintf(w, "Archived: %s\n", yesNo(p.ArchivedAt != nil))
 			_, _ = fmt.Fprintln(w, "\nTask types:")
 			typeRows := make([][]string, 0, len(types))
@@ -131,7 +143,8 @@ func defaultMark(b bool) string {
 
 func newProjectUpdateCmd(a *app) *cobra.Command {
 	var name, description, prefix, repoPath string
-	var archive, unarchive bool
+	var archive, unarchive, clearLocalFiles bool
+	var localFiles []string
 	cmd := &cobra.Command{
 		Use:   "update <PREFIX>",
 		Short: "Update a project",
@@ -140,8 +153,17 @@ func newProjectUpdateCmd(a *app) *cobra.Command {
 			if archive && unarchive {
 				return fmt.Errorf("--archive and --unarchive are mutually exclusive")
 			}
+			if clearLocalFiles && cmd.Flags().Changed("agent-local-file") {
+				return fmt.Errorf("--agent-local-file and --clear-agent-local-files are mutually exclusive")
+			}
 			var in model.UpdateProjectInput
 			f := cmd.Flags()
+			if f.Changed("agent-local-file") {
+				in.AgentLocalFiles = &localFiles
+			}
+			if clearLocalFiles {
+				in.AgentLocalFiles = &[]string{}
+			}
 			if f.Changed("name") {
 				in.Name = &name
 			}
@@ -173,6 +195,8 @@ func newProjectUpdateCmd(a *app) *cobra.Command {
 	f.StringVar(&description, "description", "", "new description")
 	f.StringVar(&prefix, "prefix", "", "new prefix")
 	f.StringVar(&repoPath, "repo-path", "", "absolute path of the project's repository (empty clears it)")
+	f.StringArrayVar(&localFiles, "agent-local-file", nil, "git-ignored file pattern to copy into agent worktrees (repeatable, replaces the list)")
+	f.BoolVar(&clearLocalFiles, "clear-agent-local-files", false, "clear the agent local files list")
 	f.BoolVar(&archive, "archive", false, "archive the project")
 	f.BoolVar(&unarchive, "unarchive", false, "unarchive the project")
 	return cmd

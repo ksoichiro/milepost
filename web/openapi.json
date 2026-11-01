@@ -1014,6 +1014,12 @@
             "readOnly": true,
             "type": "string"
           },
+          "agent_local_files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "description": {
             "type": "string"
           },
@@ -1931,6 +1937,15 @@
             "readOnly": true,
             "type": "string"
           },
+          "agent_local_files": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "archived_at": {
             "format": "date-time",
             "type": [
@@ -1996,6 +2011,15 @@
       "ProjectSnapshot": {
         "additionalProperties": false,
         "properties": {
+          "agent_local_files": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "archived_at": {
             "format": "date-time",
             "type": [
@@ -2101,6 +2125,15 @@
       "ProjectSummary": {
         "additionalProperties": false,
         "properties": {
+          "agent_local_files": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "archived_at": {
             "format": "date-time",
             "type": [
@@ -3691,6 +3724,12 @@
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "agent_local_files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "archived": {
             "type": "boolean"
