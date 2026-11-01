@@ -502,3 +502,43 @@ func (s *Store) ReviewRefinement(ctx context.Context, actor string, id model.Dis
 	}
 	return out, nil
 }
+
+// RefineAutoStartCandidates returns the tasks that automatic refine should
+// start on: backlog tasks of opted-in, unarchived projects with a repository,
+// that no refinement has ever touched and whose title and body were last
+// edited at or before the given time. The wait is measured from title and
+// body edits only, so comments, priority and status changes do not restart
+// it. The oldest edit comes first.
+func (s *Store) RefineAutoStartCandidates(ctx context.Context, before time.Time) ([]model.DisplayID, error) {
+	out := []model.DisplayID{}
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		const lastEdit = `MAX(t.created_at, COALESCE((SELECT MAX(a.at) FROM activity a
+			WHERE a.task_id = t.id AND a.field IN ('title', 'body')), t.created_at))`
+		rows, err := tx.Query(
+			`SELECT p.prefix, t.number
+			   FROM tasks t
+			   JOIN projects p ON p.id = t.project_id
+			   JOIN statuses st ON st.id = t.status_id
+			  WHERE p.refine_auto_start = 1 AND p.repo_path IS NOT NULL AND p.repo_path <> ''
+			    AND p.archived_at IS NULL AND st.category = 'backlog'
+			    AND NOT EXISTS (SELECT 1 FROM refinements r WHERE r.task_id = t.id)
+			    AND `+lastEdit+` <= ?
+			  ORDER BY `+lastEdit+`, t.id`, formatTime(before))
+		if err != nil {
+			return err
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var id model.DisplayID
+			if err := rows.Scan(&id.Prefix, &id.Number); err != nil {
+				return err
+			}
+			out = append(out, id)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list refine auto start candidates: %w", err)
+	}
+	return out, nil
+}
