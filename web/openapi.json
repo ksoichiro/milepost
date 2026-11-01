@@ -546,6 +546,14 @@
               "null"
             ]
           },
+          "resume_at": {
+            "description": "When the server resumes the session after the usage limit, null when none is pending or auto resume is off",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "state": {
             "type": "string"
           },
@@ -590,6 +598,7 @@
           "created_at",
           "updated_at",
           "finished_at",
+          "resume_at",
           "preview_url"
         ],
         "type": "object"

@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 
 	"github.com/pressly/goose/v3"
 	_ "modernc.org/sqlite" // registers the "sqlite" driver
@@ -39,6 +40,9 @@ type Store struct {
 	// notifier is called after a write commits when an agent session's badge
 	// moves to one that needs the owner. Set it before serving requests.
 	notifier func(model.AgentAttention)
+	// autoResumeOff is the config default of auto resume, inverted so that the
+	// zero value means on.
+	autoResumeOff atomic.Bool
 }
 
 // SetAgentNotifier registers fn to be called once per badge transition to

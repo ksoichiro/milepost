@@ -20,7 +20,7 @@ import (
 
 const (
 	agentSessionCols = `id, task_id, claude_session_id, worktree_path, branch, base_commit, model, effort,
-		permission_mode, state, state_detail, host_pid, host_seen_at, actor, start_trigger, created_at, updated_at, finished_at`
+		permission_mode, state, state_detail, host_pid, host_seen_at, actor, start_trigger, created_at, updated_at, finished_at, resume_at`
 	// liveStates are the states in which a task may not get another session.
 	liveStates = `('starting', 'running', 'requires_action', 'idle')`
 
@@ -31,10 +31,11 @@ func scanAgentSession(r rowScanner) (*model.AgentSession, error) {
 	var a model.AgentSession
 	var state string
 	var seen, finished sql.NullString
+	var resume string
 	var created, updated string
 	if err := r.Scan(&a.ID, &a.TaskID, &a.ClaudeSessionID, &a.WorktreePath, &a.Branch, &a.BaseCommit,
 		&a.Model, &a.Effort, &a.PermissionMode, &state, &a.StateDetail, &a.HostPID, &seen, &a.Actor,
-		&a.Trigger, &created, &updated, &finished); err != nil {
+		&a.Trigger, &created, &updated, &finished, &resume); err != nil {
 		return nil, err
 	}
 	a.State = model.AgentState(state)
@@ -56,7 +57,22 @@ func scanAgentSession(r rowScanner) (*model.AgentSession, error) {
 		}
 		a.FinishedAt = &t
 	}
+	if resume != "" {
+		t, err := parseTime(resume)
+		if err != nil {
+			return nil, err
+		}
+		a.ResumeAt = &t
+	}
 	return &a, nil
+}
+
+func sessionPtrs(as []model.AgentSession) []*model.AgentSession {
+	out := make([]*model.AgentSession, len(as))
+	for i := range as {
+		out[i] = &as[i]
+	}
+	return out
 }
 
 func queryAgentSessions(tx *sql.Tx, where string, args ...any) ([]model.AgentSession, error) {
@@ -144,8 +160,10 @@ func (s *Store) CreateAgentSession(ctx context.Context, actor string, id model.D
 func (s *Store) GetAgentSession(ctx context.Context, sessionID string) (*model.AgentSession, error) {
 	var out *model.AgentSession
 	err := s.readTx(ctx, func(tx *sql.Tx) (err error) {
-		out, err = agentSessionByID(tx, sessionID)
-		return err
+		if out, err = agentSessionByID(tx, sessionID); err != nil {
+			return err
+		}
+		return s.hideResumeIfOff(tx, out)
 	})
 	return out, err
 }
@@ -188,8 +206,10 @@ func (s *Store) AgentHostInfo(ctx context.Context, sessionID string) (*model.Age
 func (s *Store) ListAgentSessions(ctx context.Context, taskID string) ([]model.AgentSession, error) {
 	var out []model.AgentSession
 	err := s.readTx(ctx, func(tx *sql.Tx) (err error) {
-		out, err = loadAgentSessions(tx, taskID)
-		return err
+		if out, err = loadAgentSessions(tx, taskID); err != nil {
+			return err
+		}
+		return s.hideResumeIfOff(tx, sessionPtrs(out)...)
 	})
 	return out, err
 }
@@ -199,8 +219,10 @@ func (s *Store) ListAgentSessions(ctx context.Context, taskID string) ([]model.A
 func (s *Store) LiveAgentSessions(ctx context.Context) ([]model.AgentSession, error) {
 	var out []model.AgentSession
 	err := s.readTx(ctx, func(tx *sql.Tx) (err error) {
-		out, err = queryAgentSessions(tx, `WHERE state IN `+liveStates+` ORDER BY created_at, id`)
-		return err
+		if out, err = queryAgentSessions(tx, `WHERE state IN `+liveStates+` ORDER BY created_at, id`); err != nil {
+			return err
+		}
+		return s.hideResumeIfOff(tx, sessionPtrs(out)...)
 	})
 	return out, err
 }
@@ -298,6 +320,9 @@ func (s *Store) UpdateAgentSession(ctx context.Context, sessionID string, u mode
 	}
 	if u.State != nil {
 		add("state", string(*u.State))
+		if *u.State == model.AgentFinished {
+			sets = append(sets, "resume_at = ''")
+		}
 	}
 	if u.StateDetail != nil {
 		add("state_detail", *u.StateDetail)
@@ -474,10 +499,25 @@ func (s *Store) AppendAgentEvents(ctx context.Context, sessionID string, evs []m
 		state, detail := a.State, a.StateDetail
 		now := nowString()
 		var rateSeq int64
-		if err := tx.QueryRow(`SELECT rate_limit_seq FROM agent_sessions WHERE id = ?`, sessionID).Scan(&rateSeq); err != nil {
+		var resumeRaw string
+		var resumeCount int
+		if err := tx.QueryRow(`SELECT rate_limit_seq, resume_at, resume_count FROM agent_sessions WHERE id = ?`, sessionID).
+			Scan(&rateSeq, &resumeRaw, &resumeCount); err != nil {
+			return err
+		}
+		// A zero resumeAt means none is pending.
+		var resumeAt time.Time
+		if resumeRaw != "" {
+			if resumeAt, err = parseTime(resumeRaw); err != nil {
+				return err
+			}
+		}
+		_, resumeOn, err := s.autoResumeTx(tx)
+		if err != nil {
 			return err
 		}
 		for _, ev := range sorted {
+			var rejected json.RawMessage
 			if ev.Source == "claude" && ev.Type == "rate_limit_event" {
 				var p struct {
 					Info json.RawMessage `json:"rate_limit_info"`
@@ -495,6 +535,9 @@ func (s *Store) AppendAgentEvents(ctx context.Context, sessionID string, evs []m
 							return fmt.Errorf("store rate limit: %w", err)
 						}
 						rateSeq = ev.Seq
+					}
+					if info.Status == "rejected" {
+						rejected = p.Info
 					}
 					// Allowed events are too frequent to keep as history.
 					if info.Status == "allowed" {
@@ -522,12 +565,33 @@ func (s *Store) AppendAgentEvents(ctx context.Context, sessionID string, evs []m
 			if state == model.AgentFinished {
 				continue
 			}
+			// Only events that were inserted count, so a resent event cannot
+			// bring back a resume that a later event cleared.
+			switch {
+			case rejected != nil:
+				if resumeOn {
+					resumeAt = resumeFromRejected(rejected, time.Now().UTC())
+				}
+			case ev.Source == "owner" && (ev.Type == "user" || ev.Type == "control_response"):
+				resumeAt = time.Time{}
+			case ev.Source == "claude" && (ev.Type == "result" || strings.HasPrefix(ev.Type, "result/")):
+				if resultSucceeded(ev.Payload) {
+					resumeAt, resumeCount = time.Time{}, 0
+				} else if t, ok := resumeFromResult(ev.Payload, evTime(ev, time.Now())); ok && resumeOn && resumeAt.IsZero() {
+					resumeAt = t
+				}
+			}
 			if st, d, ok := derivedState(state, ev); ok {
 				state, detail = st, d
 			}
 		}
-		_, err = tx.Exec(`UPDATE agent_sessions SET state = ?, state_detail = ?, host_seen_at = ?, updated_at = ? WHERE id = ?`,
-			string(state), detail, now, now, sessionID)
+		resumeText := ""
+		if !resumeAt.IsZero() {
+			resumeText = formatTime(resumeAt)
+		}
+		_, err = tx.Exec(`UPDATE agent_sessions SET state = ?, state_detail = ?, host_seen_at = ?, updated_at = ?,
+				resume_at = ?, resume_count = ? WHERE id = ?`,
+			string(state), detail, now, now, resumeText, resumeCount, sessionID)
 		if err != nil {
 			return err
 		}
@@ -720,7 +784,7 @@ func (s *Store) RecordAgentFinish(ctx context.Context, actor string, id model.Di
 		now := nowString()
 		finished := string(model.AgentFinished)
 		for _, a := range sessions {
-			if _, err := tx.Exec(`UPDATE agent_sessions SET state = ?, finished_at = ?, updated_at = ? WHERE id = ?`,
+			if _, err := tx.Exec(`UPDATE agent_sessions SET state = ?, finished_at = ?, updated_at = ?, resume_at = '' WHERE id = ?`,
 				finished, now, now, a.ID); err != nil {
 				return fmt.Errorf("finish agent session: %w", err)
 			}

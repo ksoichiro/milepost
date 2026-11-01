@@ -1148,6 +1148,11 @@ export interface components {
             model: string;
             permission_mode: string;
             preview_url: string | null;
+            /**
+             * Format: date-time
+             * @description When the server resumes the session after the usage limit, null when none is pending or auto resume is off
+             */
+            resume_at: string | null;
             state: string;
             state_detail: string;
             task_id: string;

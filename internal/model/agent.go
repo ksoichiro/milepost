@@ -46,6 +46,7 @@ type AgentSession struct {
 	CreatedAt       time.Time  `json:"created_at"`
 	UpdatedAt       time.Time  `json:"updated_at"`
 	FinishedAt      *time.Time `json:"finished_at"`
+	ResumeAt        *time.Time `json:"resume_at" doc:"When the server resumes the session after the usage limit, null when none is pending or auto resume is off"`
 	// PreviewURL is filled by the server from the worktree's preview and is
 	// never stored.
 	PreviewURL *string `json:"preview_url"`
