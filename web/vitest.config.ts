@@ -9,6 +9,8 @@ export default mergeConfig(
       globals: false,
       setupFiles: ["src/test/setup.ts"],
       include: ["src/**/*.test.{ts,tsx}"],
+      // Room for several waits at the raised asyncUtilTimeout in src/test/setup.ts.
+      testTimeout: 15_000,
     },
   }),
 );
