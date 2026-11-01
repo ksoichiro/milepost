@@ -127,6 +127,11 @@ func (s *Store) CreateAgentSession(ctx context.Context, actor string, id model.D
 		if live > 0 {
 			return fmt.Errorf("%w: task %s already has a live agent session", ErrConflict, id)
 		}
+		// The owner moved on to a new session, so an older one must not be
+		// resumed next to it.
+		if _, err := tx.Exec(`UPDATE agent_sessions SET resume_at = '', resume_count = 0 WHERE task_id = ?`, t.ID); err != nil {
+			return err
+		}
 		trigger := in.Trigger
 		if trigger == "" {
 			trigger = model.AgentTriggerManual
@@ -332,8 +337,9 @@ func pushDue(before, after *model.AgentAttention) bool {
 		return true
 	}
 	// The limit result arrives before its reset time is known, so the same
-	// your_turn gains (or changes) a resume time and is news again.
-	return after.ResumeAt != nil && (before.ResumeAt == nil || !before.ResumeAt.Equal(*after.ResumeAt))
+	// your_turn gains (or changes) a resume time and is news again. Other
+	// badges already notified and a resume time adds nothing for them.
+	return after.Badge == "your_turn" && after.ResumeAt != nil && (before.ResumeAt == nil || !before.ResumeAt.Equal(*after.ResumeAt))
 }
 
 // notifyAgent calls the notifier. It is called after withTx returned, so the

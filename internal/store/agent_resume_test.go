@@ -429,8 +429,66 @@ func TestTakeAgentResume(t *testing.T) {
 	if got := take(spent, 3); got != ResumeExhausted {
 		t.Fatalf("exhausted = %v", got)
 	}
-	if raw, n := rawResume(t, s, spent.ID); raw != "" || n != 3 {
-		t.Fatalf("exhausted: %q %d", raw, n)
+	if raw, n := rawResume(t, s, spent.ID); raw != "" || n != 0 {
+		t.Fatalf("exhausted: %q %d, want the count reset", raw, n)
+	}
+}
+
+func TestTakeAgentResumeGoneWhenNotNewest(t *testing.T) {
+	s := newTestStore(t)
+	now := time.Now()
+	old := nextSession(t, s)
+	setState(t, s, old.ID, model.AgentStopped)
+	// A stale resume left behind (set directly, as CreateAgentSession clears it).
+	newer := newSession(t, s, "MOD-1")
+	putResume(t, s, old.ID, now.Add(-time.Minute), 1)
+	out, err := s.TakeAgentResume(t.Context(), old.ID, now, 3)
+	if err != nil || out != ResumeGone {
+		t.Fatalf("older session = %v, %v", out, err)
+	}
+	if raw, _ := rawResume(t, s, old.ID); raw != "" {
+		t.Fatalf("resume_at = %q, want cleared", raw)
+	}
+	// A finished newer session does not count.
+	setState(t, s, newer.ID, model.AgentFinished)
+	putResume(t, s, old.ID, now.Add(-time.Minute), 1)
+	if out, _ := s.TakeAgentResume(t.Context(), old.ID, now, 3); out != ResumeSend {
+		t.Fatalf("newest non-finished = %v, want send", out)
+	}
+}
+
+func TestCreateAgentSessionClearsOthersResume(t *testing.T) {
+	s := newTestStore(t)
+	old := nextSession(t, s)
+	setState(t, s, old.ID, model.AgentStopped)
+	putResume(t, s, old.ID, time.Now().Add(time.Hour), 2)
+	newSession(t, s, "MOD-1")
+	if raw, n := rawResume(t, s, old.ID); raw != "" || n != 0 {
+		t.Fatalf("old session: %q %d, want cleared", raw, n)
+	}
+}
+
+func TestRestoreAgentResume(t *testing.T) {
+	s := newTestStore(t)
+	a := nextSession(t, s)
+	setState(t, s, a.ID, model.AgentIdle)
+	now := time.Now().Truncate(time.Second)
+	putResume(t, s, a.ID, now.Add(-time.Minute), 1)
+	if out, _ := s.TakeAgentResume(t.Context(), a.ID, now, 3); out != ResumeSend {
+		t.Fatalf("take = %v", out)
+	}
+	if err := s.RestoreAgentResume(t.Context(), a.ID, now.Add(-time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if raw, n := rawResume(t, s, a.ID); raw != formatTime(now.Add(-time.Minute)) || n != 1 {
+		t.Fatalf("restored: %q %d", raw, n)
+	}
+	putResume(t, s, a.ID, time.Time{}, 0)
+	if err := s.RestoreAgentResume(t.Context(), a.ID, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, n := rawResume(t, s, a.ID); n != 0 {
+		t.Fatalf("count = %d, want it not below 0", n)
 	}
 }
 

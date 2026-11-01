@@ -244,6 +244,16 @@ func TestNotifierLimitWithAutoResumeOffIsPlain(t *testing.T) {
 	}
 }
 
+func TestNotifierResumeTimeOnOtherBadgesStaysQuiet(t *testing.T) {
+	s, r, a := notifierStore(t)
+	setState(t, s, a.ID, model.AgentFailed)
+	n := len(r.items())
+	mustAppend(t, s, a.ID, rateEvent(1, "rejected", float64(time.Now().Add(time.Hour).Unix())))
+	if got := r.items()[n:]; len(got) != 0 {
+		t.Errorf("resume time on a failed session pushed %+v", got)
+	}
+}
+
 func TestNotifierTakeAgentResume(t *testing.T) {
 	s, r, a := notifierStore(t)
 	now := time.Now()
@@ -252,6 +262,12 @@ func TestNotifierTakeAgentResume(t *testing.T) {
 	before := len(r.items())
 	if out, err := s.TakeAgentResume(t.Context(), a.ID, now, 3); err != nil || out != ResumeSend {
 		t.Fatalf("take = %v, %v", out, err)
+	}
+	if got := r.items()[before:]; len(got) != 0 {
+		t.Fatalf("take pushed %+v, want nothing before the message is delivered", got)
+	}
+	if err := s.AnnounceAgentResumed(t.Context(), a.ID); err != nil {
+		t.Fatal(err)
 	}
 	got := r.items()[before:]
 	if len(got) != 1 || !got[0].Resumed || got[0].SessionID != a.ID {

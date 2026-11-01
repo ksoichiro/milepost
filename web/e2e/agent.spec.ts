@@ -130,4 +130,8 @@ test("agent: a usage limit shows the resume card and the list time until cancell
   await page.getByRole("button", { name: "Cancel auto-resume" }).click();
   await expect(page.getByText("Usage limit reached", { exact: true })).toHaveCount(0, timeout);
   await expect(page.getByText(/^⏱ /)).toHaveCount(0, timeout);
+
+  await page.getByRole("button", { name: "Merge and finish" }).first().click();
+  await page.getByRole("button", { name: "Finish without merging" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Finished" })).toBeVisible(timeout);
 });

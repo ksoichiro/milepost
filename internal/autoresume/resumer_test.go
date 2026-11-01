@@ -22,6 +22,22 @@ type fakeStore struct {
 	outcomes map[string]store.ResumeOutcome
 	comments []string
 	takes    []string
+	restored []string
+	announce []string
+}
+
+func (f *fakeStore) RestoreAgentResume(_ context.Context, id string, at time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.restored = append(f.restored, fmt.Sprintf("%s@%d", id, at.Unix()))
+	return nil
+}
+
+func (f *fakeStore) AnnounceAgentResumed(_ context.Context, id string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.announce = append(f.announce, id)
+	return nil
 }
 
 func (f *fakeStore) AutoStartSettings(context.Context) (model.AutoStartSettings, error) {
@@ -70,6 +86,8 @@ type fakeSender struct {
 	fail  map[string]error
 	mu    sync.Mutex
 	calls []string
+	// onSend runs before Send returns, to cancel the context mid-send.
+	onSend func()
 }
 
 func (f *fakeSender) Send(_ context.Context, id, text string) error {
@@ -77,6 +95,9 @@ func (f *fakeSender) Send(_ context.Context, id, text string) error {
 	f.calls = append(f.calls, id+"|"+text)
 	err := f.fail[id]
 	f.mu.Unlock()
+	if f.onSend != nil {
+		f.onSend()
+	}
 	if err != nil {
 		return err
 	}
@@ -199,4 +220,52 @@ func TestTickGoneSkipped(t *testing.T) {
 	if len(st.comments) != 0 {
 		t.Fatalf("comments = %v, want none", st.comments)
 	}
+}
+
+func TestTickAnnouncesOnlyDeliveredResumes(t *testing.T) {
+	st, snd, r, _ := newFixture(3, "a", "b")
+	snd.fail["a"] = errors.New("worktree gone")
+	r.Tick(t.Context())
+	if fmt.Sprint(st.announce) != "[b]" {
+		t.Fatalf("announced = %v, want only b", st.announce)
+	}
+}
+
+func TestTickShutdownRestoresResume(t *testing.T) {
+	st, snd, r, _ := newFixture(1, "a")
+	st.due[0].ResumeAt = time.Unix(500, 0)
+	ctx, cancel := context.WithCancel(t.Context())
+	snd.fail["a"] = context.Canceled
+	snd.onSend = cancel
+	r.Tick(ctx)
+	if fmt.Sprint(st.restored) != "[a@500]" {
+		t.Fatalf("restored = %v", st.restored)
+	}
+	if len(st.comments) != 0 || len(st.announce) != 0 {
+		t.Fatalf("comments = %v, announced = %v, want none", st.comments, st.announce)
+	}
+}
+
+func TestRunWaitsForTheStartDelay(t *testing.T) {
+	st, snd, r, _ := newFixture(1, "a")
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { r.Run(ctx, time.Hour, time.Hour); close(done) }()
+	time.Sleep(50 * time.Millisecond)
+	cancel()
+	<-done
+	want(t, snd.ids())
+	if len(st.takes) != 0 {
+		t.Fatalf("takes = %v, want none before the delay", st.takes)
+	}
+
+	_, snd, r, _ = newFixture(1, "a")
+	ctx, cancel = context.WithCancel(t.Context())
+	defer cancel()
+	go r.Run(ctx, 0, time.Hour)
+	deadline := time.Now().Add(2 * time.Second)
+	for len(snd.ids()) == 0 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	want(t, snd.ids(), "a")
 }

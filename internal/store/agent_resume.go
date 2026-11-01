@@ -233,14 +233,14 @@ const (
 
 // TakeAgentResume claims a due resume in one transaction, so a second caller
 // finds nothing left. On ResumeSend the resume time is cleared and the count
-// incremented before the caller sends the message.
+// incremented before the caller sends the message. The caller announces the
+// resume with AnnounceAgentResumed once the message was delivered.
 func (s *Store) TakeAgentResume(ctx context.Context, sessionID string, now time.Time, maxCount int) (ResumeOutcome, error) {
 	out := ResumeGone
-	var due *model.AgentAttention
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
-		var at, state string
+		var at, state, taskID string
 		var count int
-		err := tx.QueryRow(`SELECT resume_at, state, resume_count FROM agent_sessions WHERE id = ?`, sessionID).Scan(&at, &state, &count)
+		err := tx.QueryRow(`SELECT resume_at, state, resume_count, task_id FROM agent_sessions WHERE id = ?`, sessionID).Scan(&at, &state, &count, &taskID)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
@@ -254,17 +254,47 @@ func (s *Store) TakeAgentResume(ctx context.Context, sessionID string, now time.
 			_, err := tx.Exec(`UPDATE agent_sessions SET resume_at = '' WHERE id = ?`, sessionID)
 			return err
 		}
+		// An older stopped or failed session must not come back to life next
+		// to the session the owner started after it.
+		var newest string
+		if err := tx.QueryRow(`SELECT id FROM agent_sessions WHERE task_id = ? AND state <> 'finished'
+			ORDER BY created_at DESC, id DESC LIMIT 1`, taskID).Scan(&newest); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
 		switch {
+		case newest != sessionID:
+			return clearResume()
 		case state != string(model.AgentIdle) && state != string(model.AgentStopped) && state != string(model.AgentFailed):
 			return clearResume()
 		case count >= maxCount:
 			out = ResumeExhausted
-			return clearResume()
-		}
-		out = ResumeSend
-		if _, err = tx.Exec(`UPDATE agent_sessions SET resume_at = '', resume_count = resume_count + 1 WHERE id = ?`, sessionID); err != nil {
+			// The owner is told by the caller. Starting over keeps a later limit
+			// hit after the owner's own message from stopping at once.
+			_, err := tx.Exec(`UPDATE agent_sessions SET resume_at = '', resume_count = 0 WHERE id = ?`, sessionID)
 			return err
 		}
+		out = ResumeSend
+		_, err = tx.Exec(`UPDATE agent_sessions SET resume_at = '', resume_count = resume_count + 1 WHERE id = ?`, sessionID)
+		return err
+	})
+	return out, err
+}
+
+// RestoreAgentResume puts back a resume that TakeAgentResume claimed but whose
+// message could not be sent because the server was shutting down.
+func (s *Store) RestoreAgentResume(ctx context.Context, sessionID string, at time.Time) error {
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`UPDATE agent_sessions SET resume_at = ?, resume_count = MAX(resume_count - 1, 0)
+			WHERE id = ? AND state <> 'finished'`, formatTime(at), sessionID)
+		return err
+	})
+}
+
+// AnnounceAgentResumed tells the owner that the resumer's message reached the
+// session. It is not sent by TakeAgentResume, since the message may fail.
+func (s *Store) AnnounceAgentResumed(ctx context.Context, sessionID string) error {
+	var due *model.AgentAttention
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
 		items, err := queryAttention(tx, `AND a.id = ?`, sessionID)
 		if err != nil {
 			return err
@@ -278,10 +308,10 @@ func (s *Store) TakeAgentResume(ctx context.Context, sessionID string, now time.
 		return nil
 	})
 	if err != nil {
-		return out, err
+		return err
 	}
 	s.notifyAgent(due)
-	return out, nil
+	return nil
 }
 
 // ClearAgentResume cancels a pending resume and resets the count, as when the

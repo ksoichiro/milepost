@@ -30,6 +30,8 @@ type Store interface {
 	WorkingAgentSessions(ctx context.Context) (int, error)
 	DueAgentResumes(ctx context.Context, now time.Time) ([]model.AgentResumeCandidate, error)
 	TakeAgentResume(ctx context.Context, sessionID string, now time.Time, maxCount int) (store.ResumeOutcome, error)
+	RestoreAgentResume(ctx context.Context, sessionID string, at time.Time) error
+	AnnounceAgentResumed(ctx context.Context, sessionID string) error
 	AddComment(ctx context.Context, actor string, id model.DisplayID, in model.CreateCommentInput) (*model.Comment, error)
 }
 
@@ -66,8 +68,18 @@ func New(st Store, sender Sender, unavailable func() string, now func() time.Tim
 		waiting: map[string]time.Time{}}
 }
 
-// Run ticks once now, then every interval until ctx ends.
-func (r *Resumer) Run(ctx context.Context, every time.Duration) {
+// Run waits for delay, ticks, then ticks every interval until ctx ends. The
+// delay lets the manager's sweep find out which hosts survived a restart:
+// until then it treats every session as having a live host, and a message to a
+// dead one would be lost.
+func (r *Resumer) Run(ctx context.Context, delay, every time.Duration) {
+	if delay > 0 {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(delay):
+		}
+	}
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
@@ -142,9 +154,20 @@ func (r *Resumer) resume(ctx context.Context, c model.AgentResumeCandidate, now 
 		return false
 	}
 	if err := r.sender.Send(ctx, c.SessionID, Message); err != nil {
+		if ctx.Err() != nil {
+			// The server is shutting down, so the message did not fail on its
+			// own account. Keep the resume for the next start.
+			if rerr := r.st.RestoreAgentResume(context.WithoutCancel(ctx), c.SessionID, c.ResumeAt); rerr != nil {
+				slog.Error("auto resume: restore resume", "session", c.SessionID, "err", rerr)
+			}
+			return false
+		}
 		slog.Info("auto resume: send failed", "task", c.Task.String(), "session", c.SessionID, "err", err)
 		r.comment(ctx, c.Task, "Auto resume failed: "+err.Error())
 		return false
+	}
+	if err := r.st.AnnounceAgentResumed(ctx, c.SessionID); err != nil {
+		slog.Error("auto resume: announce", "session", c.SessionID, "err", err)
 	}
 	slog.Info("auto resume: resumed session", "task", c.Task.String(), "session", c.SessionID)
 	return true

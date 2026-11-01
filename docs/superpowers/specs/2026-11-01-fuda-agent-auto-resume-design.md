@@ -122,7 +122,9 @@ A pending resume is cleared (empty `resume_at`) when:
 - the resumer sends its message (4.3).
 
 `resume_count` only goes up in the resumer (4.3) and only goes back to 0
-on a `result` without an error or on the owner's cancel. Owner messages do
+on a `result` without an error, on the owner's cancel, when the resumer
+gives up after the maximum (so a later limit hit gets a fresh budget), or
+when a new session starts on the task (4.3). Owner messages do
 not touch it. The host records every stdin write as an `owner` `user`
 event without an actor, so the resumer's message cannot be told apart
 from the owner's, and resetting on owner messages would keep the count at
@@ -169,6 +171,19 @@ Resuming a session:
    language anyway (owner's decision).
 3. If `Send` fails (for example the worktree is gone), add the task comment
    `Auto resume failed: <reason>` and do not retry.
+   If `Send` failed because the server is shutting down, the claim is put
+   back instead (`resume_at` restored, `resume_count` decreased) and no
+   comment is added.
+
+The resumer waits 90 seconds after the server starts before its first tick:
+the manager treats every session as having a live host for 60 seconds and
+sweeps every 30 seconds, and a message sent before that sweep would be queued
+to a dead host and lost.
+
+A resume is only taken for the task's newest session that is not
+`finished`. For an older one, `resume_at` is cleared without a message.
+Starting a new session on a task clears `resume_at` and `resume_count` of
+the task's other sessions.
 
 Writes by the resumer carry the actor `fuda-auto-resume`. The message
 event is recorded as other owner messages are, so it shows in the
@@ -263,10 +278,11 @@ two places. Both use `resume_at` of the attention item.
   known), the later appearance of `resume_at` is announced once more as
   `Usage limit`. Only one notification per resume time. Times are in the
   server's zone, since the server builds the text.
-- When the resumer sends its message (4.3), it announces
-  `Resumed: FUDA-102` with the task title as the body. Its own write
-  clears `resume_at` before the session turns `working`, so this is sent
-  by the resumer's store write, not found by comparing badges. Other
+- When the resumer's message was delivered (4.3), the resumer announces
+  `Resumed: FUDA-102` with the task title as the body, through a store call
+  made after `Send` succeeded. The claim itself does not notify, since
+  the message may still fail. Its own write clears `resume_at` before the
+  session turns `working`, so this is not found by comparing badges. Other
   changes to `working` stay silent.
 
 ## 5. Testing

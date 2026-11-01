@@ -105,11 +105,14 @@ a signed-in `gh`. Configure it in the `[agent]` and `[github]` sections of
 ### Notifications
 
 The server sends a Web Push notification when an agent session's badge becomes
-Needs you, Your turn or Failed, so it arrives with every fuda tab closed. Turn
-it on per browser with "Notify when an agent needs you" in Preferences. Quiet
-hours in the same place make notifications arrive without sound. Web Push needs
-HTTPS (the Tailscale URL) or `localhost`, and the installed service worker. The
-server creates its VAPID keys once and keeps them in its database.
+Needs you, Your turn or Failed, so it arrives with every fuda tab closed. A
+session that stops on the Claude usage limit is announced as "Usage limit" with
+the time it resumes, and "Resumed" follows when auto resume has sent its
+message. Turn it on per browser with "Notify when an agent needs you" in
+Preferences. Quiet hours in the same place make notifications arrive without
+sound. Web Push needs HTTPS (the Tailscale URL) or `localhost`, and the
+installed service worker. The server creates its VAPID keys once and keeps them
+in its database.
 
 | Key | Environment | Default |
 | --- | --- | --- |
