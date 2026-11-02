@@ -4740,6 +4740,11 @@
                 "schema": {
                   "type": "string"
                 }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string"
+                }
               }
             }
           },

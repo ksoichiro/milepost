@@ -90,6 +90,9 @@ func TestGetImage(t *testing.T) {
 	if cc := resp.Header.Get("Cache-Control"); cc != "private, max-age=31536000, immutable" {
 		t.Errorf("Cache-Control = %q", cc)
 	}
+	if got := resp.Header.Get("X-Content-Type-Options"); got != "nosniff" {
+		t.Errorf("X-Content-Type-Options = %q", got)
+	}
 	if resp, _ := e.raw(t, http.MethodGet, base+"/"+strings.Repeat("0", 64)+".png", agentToken, "", nil); resp.StatusCode != http.StatusNotFound {
 		t.Errorf("missing = %d, want 404", resp.StatusCode)
 	}

@@ -87,7 +87,10 @@ type agentImageInput struct {
 type agentImageOutput struct {
 	ContentType  string `header:"Content-Type"`
 	CacheControl string `header:"Cache-Control"`
-	Body         []byte
+	// The bytes come from an agent or an upload, so the browser must not guess
+	// a type (for example HTML) for them.
+	NoSniff string `header:"X-Content-Type-Options"`
+	Body    []byte
 }
 
 type agentAnswerInput struct {
@@ -316,7 +319,7 @@ func (s *server) registerAgent(api huma.API) {
 				return nil, mapErr(err)
 			}
 			// The id is a content hash, so the bytes behind it never change.
-			return &agentImageOutput{ContentType: mediaType, CacheControl: "private, max-age=31536000, immutable", Body: data}, nil
+			return &agentImageOutput{ContentType: mediaType, CacheControl: "private, max-age=31536000, immutable", NoSniff: "nosniff", Body: data}, nil
 		})
 
 	huma.Register(api, huma.Operation{OperationID: "answer-agent-request", Method: http.MethodPost,
