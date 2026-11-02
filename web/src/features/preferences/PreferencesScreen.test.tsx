@@ -1,6 +1,7 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { setFontStatus } from "../../lib/fontStatus";
 import { getPreferences, setPreferences } from "../../lib/preferences";
 import * as push from "../../lib/push";
 import { renderApp } from "../../test/render";
@@ -288,4 +289,51 @@ test("fontEditsPersistAndApplyToRoot", async () => {
   await user.clear(size);
   await user.type(size, "99");
   expect(getPreferences().fontSize).toBe(16);
+});
+
+test("fontStylesheetUrlsPersist", async () => {
+  const user = userEvent.setup();
+  renderApp("/preferences");
+
+  await user.type(
+    await screen.findByLabelText("Text font stylesheet URL"),
+    "https://fonts.test/sans.css",
+  );
+  expect(getPreferences().fontSansUrl).toBe("https://fonts.test/sans.css");
+
+  await user.type(
+    screen.getByLabelText("Monospace font stylesheet URL"),
+    "https://fonts.test/mono.css",
+  );
+  expect(getPreferences().fontMonoUrl).toBe("https://fonts.test/mono.css");
+});
+
+test("anUnusableStylesheetUrlShowsTheFormatMessage", async () => {
+  const user = userEvent.setup();
+  renderApp("/preferences");
+
+  const input = await screen.findByLabelText("Text font stylesheet URL");
+  await user.type(input, "http://x.test/a.css");
+  expect(screen.getByText("Enter an https:// URL")).toBeInTheDocument();
+
+  await user.clear(input);
+  await user.type(input, "https://x.test/a.css");
+  expect(screen.queryByText("Enter an https:// URL")).not.toBeInTheDocument();
+});
+
+test("aFailedStylesheetShowsTheErrorUntilTheUrlIsCleared", async () => {
+  const user = userEvent.setup();
+  renderApp("/preferences");
+  const message = "Could not load this stylesheet. The system font is used.";
+
+  const input = await screen.findByLabelText("Text font stylesheet URL");
+  await user.type(input, "https://x.test/a.css");
+  act(() => {
+    setFontStatus("sans", "error");
+  });
+  expect(screen.getByText(message)).toBeInTheDocument();
+
+  await user.clear(input);
+  // The layout applies the empty URL after its debounce, which resets the status.
+  await waitFor(() => expect(screen.queryByText(message)).not.toBeInTheDocument());
 });
