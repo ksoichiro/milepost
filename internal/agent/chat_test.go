@@ -467,7 +467,9 @@ func TestChatSystemPromptWithSubject(t *testing.T) {
 	p := &model.Project{Prefix: "MOD", Name: "Module"}
 	subject := &model.Task{DisplayID: "MOD-1", Title: "Tidy the header"}
 	got := agent.ChatSystemPrompt(p, "English", subject)
-	for _, want := range []string{"MOD-1", "Tidy the header", "get_task", "in_progress", "update_task", "start an agent session"} {
+	for _, want := range []string{"MOD-1", "Tidy the header", "get_task", "in_progress", "update_task", "start an agent session",
+		"whatever the fuda workflow skill says about starting work",
+		"refused because Refine is pending or running", "do not try clear_body", "leave the result as a comment only"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("prompt lacks %q:\n%s", want, got)
 		}
@@ -478,6 +480,22 @@ func TestChatSystemPromptWithSubject(t *testing.T) {
 	}
 	if !strings.Contains(got, "list_tasks") {
 		t.Errorf("the subject prompt dropped the base rules:\n%s", got)
+	}
+	// Without a subject the prompt is the text it was before the feature: the
+	// base template with the subject block cut out.
+	tmpl, err := os.ReadFile("chat_prompt.tmpl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(tmpl)
+	start, end := strings.Index(src, "{{if .Subject}}"), strings.Index(src, "{{end}}")
+	if start < 0 || end < start {
+		t.Fatalf("template has no subject block:\n%s", src)
+	}
+	base := src[:start] + src[end+len("{{end}}"):]
+	base = strings.NewReplacer("{{.Name}}", "Module", "{{.Prefix}}", "MOD", "{{.Language}}", "English").Replace(base)
+	if plain != base {
+		t.Errorf("nil-subject prompt differs from the base template:\n%s\n---\n%s", plain, base)
 	}
 }
 
@@ -548,7 +566,7 @@ func TestStartChatAboutTask(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(info.AppendSystemPrompt, "MOD-1") || !strings.Contains(info.AppendSystemPrompt, "x") {
+	if !strings.Contains(info.AppendSystemPrompt, "MOD-1") || !strings.Contains(info.AppendSystemPrompt, "This chat is about the task") {
 		t.Errorf("append_system_prompt = %q", info.AppendSystemPrompt)
 	}
 	id, _ := model.ParseDisplayID("MOD-1")

@@ -402,6 +402,16 @@ func TestSubjectMigration(t *testing.T) {
 	if err := db.QueryRowContext(t.Context(), `SELECT title FROM agent_sessions WHERE id = 'c1'`).Scan(&title); err != nil || title != "hello" {
 		t.Errorf("after down: %q, %v", title, err)
 	}
+	var columns, indexes int
+	if err := db.QueryRowContext(t.Context(), `SELECT count(*) FROM pragma_table_info('agent_sessions') WHERE name = 'subject_task_id'`).Scan(&columns); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRowContext(t.Context(), `SELECT count(*) FROM sqlite_master WHERE type = 'index' AND tbl_name = 'agent_sessions' AND sql LIKE '%subject_task_id%'`).Scan(&indexes); err != nil {
+		t.Fatal(err)
+	}
+	if columns != 0 || indexes != 0 {
+		t.Errorf("after down: %d subject_task_id columns and %d indexes remain, want none", columns, indexes)
+	}
 }
 
 func TestCreateTaskChat(t *testing.T) {
