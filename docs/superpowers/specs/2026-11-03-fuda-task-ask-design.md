@@ -150,18 +150,27 @@ whose `subject_task_id` is the task being changed:
   Any other status change is allowed (for example `waiting`, or `canceled`
   when the owner asks for it).
 - A change of `body` or `title` fails with `ErrConflict` (409): "A Refine
-  proposal is pending for this task", when `refine_pending` is true or the
-  newest refinement is `running` (so that an auto-applied result cannot
-  land over the rewrite). The check is made at write time. Priority,
-  comments, links and creating tasks are never blocked by it (my call:
-  Refine does not touch them).
+  proposal is pending for this task", when the newest refinement is
+  `running` (so that a result cannot land over the rewrite), or is
+  `succeeded`, not dismissed and not yet applied (a proposal still waiting
+  for Apply). The check is made at write time. An auto-applied result that
+  only awaits "Mark reviewed" does not block (my call: `refine_pending` is
+  true for it too, but its text is already the task's body, and blocking
+  would stop the main use, rewriting the task after a `conflict` objection).
+  Priority, comments, links and creating tasks are never blocked by it
+  (Refine does not touch them).
 
 Writes by this chat to other tasks, and writes by project chats and task
 sessions, are not restricted by this section (my call: it keeps the change
 small, and the chat's own instructions already tell the agent not to start
-work). `refine_pending` is also true for an auto-applied result the owner has
-not reviewed yet (refine auto-apply design). Blocking a rewrite then is
-intended: the body is already the newest text.
+work).
+
+The rules sit in the store functions every status or body change goes
+through (`UpdateTask`, and `MoveTask` for status changes by move), so the
+HTTP handlers, bulk moves and drag and drop are all covered. A caller that
+cannot carry the header (4.5) is not covered, which is accepted. The error
+text reaches the agent through the existing error mapping of the MCP tools
+and the CLI, and a test pins that the message is readable there.
 
 ### 4.5 Telling the server which agent writes
 
@@ -258,7 +267,12 @@ Check these against the real code and tools before relying on them:
   any other path (the Paseo start, the agent start and finish) can change a
   status in a way the rule of 4.4 should cover.
 - How the web finds the chats of a task: a filter on the project's chat list
-  (`GET /api/v1/projects/{prefix}/chats?task=<id>`) is the expected shape.
+  (`GET /api/v1/projects/{prefix}/chats?task=<display ID>`), resolved to the
+  internal ID on the server, is the expected shape.
+- Approval cards: a chat runs in `manual` mode, so `update_task` and
+  `add_comment` each show a card unless the owner's own Claude Code settings
+  allow them (chat design 4.4). That stays as it is (my call). The start
+  explanation mentions it.
 - That the stdio MCP server and the CLI inherit `FUDA_AGENT_ID` in a chat
   (the host sets it for every session), and that the plugin's MCP tools write
   through the shared client.
