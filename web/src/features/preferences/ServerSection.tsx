@@ -396,10 +396,13 @@ export function ServerSection() {
   }
 
   return (
-    <>
+    <section className={styles.group} aria-labelledby="pref-server-heading">
+      <h2 id="pref-server-heading" className={styles.groupHeading}>
+        Server
+      </h2>
+      <span className={styles.hint}>Stored on the server and shared by every device.</span>
+      <h3 className={styles.subheading}>Refine</h3>
       <form className={styles.section} onSubmit={submit}>
-        <h2 className={styles.subheading}>Server</h2>
-        <span className={styles.hint}>Stored on the server and shared by every device.</span>
         <div className={styles.field}>
           <label htmlFor="pref-refine-model">Refine model</label>
           <input
@@ -426,10 +429,12 @@ export function ServerSection() {
       <RefineCheckModelField />
       <RefineAutoStartDelayField />
       <RefineAutoStartLimitField />
+      <h3 className={styles.subheading}>Agent</h3>
       <AgentDefaultsField />
       <AutoResumeField />
-      <WatchField />
       <AutoStartSection />
-    </>
+      <h3 className={styles.subheading}>Pull requests</h3>
+      <WatchField />
+    </section>
   );
 }

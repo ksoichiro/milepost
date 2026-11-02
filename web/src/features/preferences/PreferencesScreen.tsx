@@ -98,143 +98,151 @@ export function PreferencesScreen() {
   return (
     <div className={styles.screen}>
       <h1 className={styles.heading}>Preferences</h1>
-      <div className={styles.field}>
-        <label htmlFor="pref-actor">Actor name</label>
-        <input
-          id="pref-actor"
-          className={styles.input}
-          value={preferences.actor}
-          onChange={(changed) => setPreferences({ actor: changed.target.value })}
-        />
-        <span className={styles.hint}>Recorded as the author of your changes.</span>
-      </div>
-      <div className={styles.field}>
-        <label htmlFor="pref-template">Launch template</label>
-        <input
-          id="pref-template"
-          className={styles.input}
-          value={preferences.launchTemplate}
-          onChange={(changed) => setPreferences({ launchTemplate: changed.target.value })}
-        />
+      <section className={styles.group} aria-labelledby="pref-browser-heading">
+        <h2 id="pref-browser-heading" className={styles.groupHeading}>
+          This browser
+        </h2>
         <span className={styles.hint}>
-          Placeholders: {"{id}"}, {"{title}"}, {"{url}"}.
+          Kept in this browser only. Other devices keep their own.
         </span>
-        <output className={styles.preview} data-testid="launch-preview">
-          {renderLaunchText(
-            preferences.launchTemplate,
-            sample,
-            appUrl(`/p/MOD/tasks/${sample.display_id}`),
-          )}
-        </output>
-      </div>
-      <fieldset className={styles.fieldset}>
-        <legend>Theme</legend>
-        {themes.map((theme) => (
-          <label key={theme.value} className={styles.radio}>
-            <input
-              type="radio"
-              name="theme"
-              checked={preferences.theme === theme.value}
-              onChange={() => setPreferences({ theme: theme.value })}
-            />
-            {theme.label}
-          </label>
-        ))}
-      </fieldset>
-      <fieldset className={styles.fieldset}>
-        <legend>Fonts</legend>
-        <label htmlFor="pref-font-sans">Text font</label>
-        <input
-          id="pref-font-sans"
-          className={styles.input}
-          placeholder="System font"
-          value={preferences.fontSans}
-          onChange={(changed) => setPreferences({ fontSans: changed.target.value })}
-        />
-        <label htmlFor="pref-font-mono">Monospace font</label>
-        <input
-          id="pref-font-mono"
-          className={styles.input}
-          placeholder="System monospace font"
-          value={preferences.fontMono}
-          onChange={(changed) => setPreferences({ fontMono: changed.target.value })}
-        />
-        <span className={styles.hint}>
-          Font family names separated by commas. The system fonts are used when a name is not
-          installed.
-        </span>
-        <label htmlFor="pref-font-size">Base font size (px)</label>
-        <input
-          id="pref-font-size"
-          className={styles.input}
-          type="number"
-          min={fontSizeRange.min}
-          max={fontSizeRange.max}
-          value={sizeDraft ?? String(preferences.fontSize)}
-          onChange={(changed) => changeSize(changed.target.value)}
-          onBlur={() => setSizeDraft(null)}
-        />
-        <span className={styles.hint}>
-          {fontSizeRange.min} to {fontSizeRange.max}, {defaultFontSize} by default.
-        </span>
-      </fieldset>
-      <div className={styles.field}>
-        <label className={styles.radio}>
+        <div className={styles.field}>
+          <label htmlFor="pref-actor">Actor name</label>
           <input
-            type="checkbox"
-            checked={pushState === "on"}
-            disabled={
-              pushBusy ||
-              pushState === null ||
-              pushState === "unsupported" ||
-              pushState === "blocked"
-            }
-            onChange={(changed) => void togglePush(changed.target.checked)}
+            id="pref-actor"
+            className={styles.input}
+            value={preferences.actor}
+            onChange={(changed) => setPreferences({ actor: changed.target.value })}
           />
-          Notify when an agent needs you or a refine finishes
-        </label>
-        {pushState !== null && pushHints[pushState] !== undefined && (
-          <span className={styles.hint}>{pushHints[pushState]}</span>
-        )}
-        {pushError !== null && (
-          <span className={styles.hint} role="alert">
-            {pushError}
+          <span className={styles.hint}>Recorded as the author of your changes.</span>
+        </div>
+        <div className={styles.field}>
+          <label htmlFor="pref-template">Launch template</label>
+          <input
+            id="pref-template"
+            className={styles.input}
+            value={preferences.launchTemplate}
+            onChange={(changed) => setPreferences({ launchTemplate: changed.target.value })}
+          />
+          <span className={styles.hint}>
+            Placeholders: {"{id}"}, {"{title}"}, {"{url}"}.
           </span>
-        )}
-        <div>
-          <label htmlFor="pref-quiet-start">Quiet hours from</label>{" "}
+          <output className={styles.preview} data-testid="launch-preview">
+            {renderLaunchText(
+              preferences.launchTemplate,
+              sample,
+              appUrl(`/p/MOD/tasks/${sample.display_id}`),
+            )}
+          </output>
+        </div>
+        <fieldset className={styles.fieldset}>
+          <legend>Theme</legend>
+          {themes.map((theme) => (
+            <label key={theme.value} className={styles.radio}>
+              <input
+                type="radio"
+                name="theme"
+                checked={preferences.theme === theme.value}
+                onChange={() => setPreferences({ theme: theme.value })}
+              />
+              {theme.label}
+            </label>
+          ))}
+        </fieldset>
+        <fieldset className={styles.fieldset}>
+          <legend>Fonts</legend>
+          <label htmlFor="pref-font-sans">Text font</label>
           <input
-            id="pref-quiet-start"
-            type="time"
-            aria-describedby="pref-quiet-note"
-            value={preferences.pushQuietStart}
-            onChange={(changed) => changeQuiet("start", changed.target.value)}
-          />{" "}
-          <label htmlFor="pref-quiet-end">to</label>{" "}
-          <input
-            id="pref-quiet-end"
-            type="time"
-            aria-label="Quiet hours to"
-            aria-describedby="pref-quiet-note"
-            value={preferences.pushQuietEnd}
-            onChange={(changed) => changeQuiet("end", changed.target.value)}
+            id="pref-font-sans"
+            className={styles.input}
+            placeholder="System font"
+            value={preferences.fontSans}
+            onChange={(changed) => setPreferences({ fontSans: changed.target.value })}
           />
+          <label htmlFor="pref-font-mono">Monospace font</label>
+          <input
+            id="pref-font-mono"
+            className={styles.input}
+            placeholder="System monospace font"
+            value={preferences.fontMono}
+            onChange={(changed) => setPreferences({ fontMono: changed.target.value })}
+          />
+          <span className={styles.hint}>
+            Font family names separated by commas. The system fonts are used when a name is not
+            installed.
+          </span>
+          <label htmlFor="pref-font-size">Base font size (px)</label>
+          <input
+            id="pref-font-size"
+            className={styles.input}
+            type="number"
+            min={fontSizeRange.min}
+            max={fontSizeRange.max}
+            value={sizeDraft ?? String(preferences.fontSize)}
+            onChange={(changed) => changeSize(changed.target.value)}
+            onBlur={() => setSizeDraft(null)}
+          />
+          <span className={styles.hint}>
+            {fontSizeRange.min} to {fontSizeRange.max}, {defaultFontSize} by default.
+          </span>
+        </fieldset>
+        <div className={styles.field}>
+          <label className={styles.radio}>
+            <input
+              type="checkbox"
+              checked={pushState === "on"}
+              disabled={
+                pushBusy ||
+                pushState === null ||
+                pushState === "unsupported" ||
+                pushState === "blocked"
+              }
+              onChange={(changed) => void togglePush(changed.target.checked)}
+            />
+            Notify when an agent needs you or a refine finishes
+          </label>
+          {pushState !== null && pushHints[pushState] !== undefined && (
+            <span className={styles.hint}>{pushHints[pushState]}</span>
+          )}
+          {pushError !== null && (
+            <span className={styles.hint} role="alert">
+              {pushError}
+            </span>
+          )}
+          <div>
+            <label htmlFor="pref-quiet-start">Quiet hours from</label>{" "}
+            <input
+              id="pref-quiet-start"
+              type="time"
+              aria-describedby="pref-quiet-note"
+              value={preferences.pushQuietStart}
+              onChange={(changed) => changeQuiet("start", changed.target.value)}
+            />{" "}
+            <label htmlFor="pref-quiet-end">to</label>{" "}
+            <input
+              id="pref-quiet-end"
+              type="time"
+              aria-label="Quiet hours to"
+              aria-describedby="pref-quiet-note"
+              value={preferences.pushQuietEnd}
+              onChange={(changed) => changeQuiet("end", changed.target.value)}
+            />
+          </div>
+          <span id="pref-quiet-note" className={styles.hint}>
+            Notifications arrive without sound in this window. Uses this browser's time zone.
+          </span>
         </div>
-        <span id="pref-quiet-note" className={styles.hint}>
-          Notifications arrive without sound in this window. Uses this browser's time zone.
-        </span>
-      </div>
-      {preferences.token !== null && (
-        <div>
-          <button
-            type="button"
-            className={styles.button}
-            onClick={() => setPreferences({ token: null })}
-          >
-            Forget token
-          </button>
-        </div>
-      )}
+        {preferences.token !== null && (
+          <div>
+            <button
+              type="button"
+              className={styles.button}
+              onClick={() => setPreferences({ token: null })}
+            >
+              Forget token
+            </button>
+          </div>
+        )}
+      </section>
       <ServerSection />
     </div>
   );

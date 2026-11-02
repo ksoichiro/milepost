@@ -484,6 +484,19 @@ Stored in `localStorage`, edited at `/preferences`:
 
 These are per browser on purpose; there is no server-side user record.
 
+`/preferences` has two sections, the browser one first because its items
+are the ones touched day to day:
+
+- **This browser** (h2): the items above, with a line saying they are kept
+  in this browser only and other devices keep their own.
+- **Server** (h2): settings stored on the server and shared by every
+  device, with a line saying so. Their items are grouped by feature under
+  h3 headings: Refine (model, check model, auto start delay and limit),
+  Agent (defaults, resume after the usage limit, auto start) and Pull
+  requests (watch time). Each item keeps its own way of saving (a Save
+  button per form, or on change for a switch), so the heading level and
+  the intro line, not the buttons, tell where a setting lives.
+
 ### 4.14 Stack and libraries (builder's defaults, chosen by the designer)
 
 The owner asked for a standard setup. These are the choices; the plan
