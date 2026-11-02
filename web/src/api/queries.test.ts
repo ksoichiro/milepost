@@ -2,13 +2,15 @@ import { renderHook, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { tasks } from "../test/handlers";
-import { createWrapper } from "../test/render";
+import { createTestQueryClient, createWrapper } from "../test/render";
 import { server } from "../test/server";
 import {
   chatRefetchInterval,
   queryTouchesFinished,
+  queryKeys,
   taskRefetchInterval,
   usePaseoStatus,
+  useTaskChats,
   useTasks,
 } from "./queries";
 
@@ -182,5 +184,26 @@ describe("chatRefetchInterval", () => {
     expect(chatRefetchInterval([chat, { ...chat, badge: "failed" }])).toBe(false);
     expect(chatRefetchInterval([chat, { ...chat, badge: "working" }])).toBe(10_000);
     expect(chatRefetchInterval([{ ...chat, badge: "needs_you" }])).toBe(10_000);
+  });
+});
+
+describe("useTaskChats", () => {
+  it("asksForTheTaskAndFollowsTheProjectChatsKey", async () => {
+    const seen: (string | null)[] = [];
+    server.use(
+      http.get("*/api/v1/projects/MOD/chats", ({ request }) => {
+        seen.push(new URL(request.url).searchParams.get("task"));
+        return HttpResponse.json({ items: [] });
+      }),
+    );
+    const queryClient = createTestQueryClient();
+    const { result } = renderHook(() => useTaskChats("MOD", "MOD-1"), {
+      wrapper: createWrapper(queryClient),
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(seen).toEqual(["MOD-1"]);
+
+    await queryClient.invalidateQueries({ queryKey: queryKeys.projectChats("MOD") });
+    await waitFor(() => expect(seen).toEqual(["MOD-1", "MOD-1"]));
   });
 });
