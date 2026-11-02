@@ -1,0 +1,171 @@
+// Package images stores the images a user attaches to an agent message.
+//
+// Files live under <dataDir>/agent-images/<session id>/<image id>, where the
+// image id is the SHA-256 of the bytes plus the extension of the detected
+// type. The media type and the file name therefore follow from the id alone.
+package images
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"io/fs"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+)
+
+// MaxBytes is the raw size limit of one image. Base64 inflates it by a third,
+// which keeps the encoded form under the 5 MB the Claude API accepts.
+const MaxBytes = 3670016
+
+var (
+	ErrUnsupported = errors.New("images: unsupported image type")
+	ErrTooLarge    = errors.New("images: image too large")
+	ErrInvalidID   = errors.New("images: invalid image id")
+	ErrNotFound    = errors.New("images: image not found")
+)
+
+// idPattern is the only shape of id that reaches the filesystem, so a request
+// can never name a path outside the session directory.
+var idPattern = regexp.MustCompile(`^[0-9a-f]{64}\.(png|jpg|gif|webp)$`)
+
+var mediaTypes = map[string]string{
+	".png":  "image/png",
+	".jpg":  "image/jpeg",
+	".gif":  "image/gif",
+	".webp": "image/webp",
+}
+
+// Info describes a stored image.
+type Info struct {
+	ID        string
+	MediaType string
+	Size      int
+}
+
+// Store keeps image files under a data directory.
+type Store struct {
+	root string
+}
+
+// New returns a Store rooted at <dataDir>/agent-images.
+func New(dataDir string) *Store {
+	return &Store{root: filepath.Join(dataDir, "agent-images")}
+}
+
+// detect reports the file extension for data, or "" when the type is not
+// accepted. SVG is refused on purpose: it can carry script.
+func detect(data []byte) string {
+	if len(data) >= 12 && bytes.Equal(data[:4], []byte("RIFF")) && bytes.Equal(data[8:12], []byte("WEBP")) {
+		return ".webp"
+	}
+	switch http.DetectContentType(data) {
+	case "image/png":
+		return ".png"
+	case "image/jpeg":
+		return ".jpg"
+	case "image/gif":
+		return ".gif"
+	}
+	return ""
+}
+
+func (s *Store) sessionDir(sid string) (string, error) {
+	if sid == "" || sid == "." || sid == ".." || strings.ContainsAny(sid, `/\`) {
+		return "", ErrInvalidID
+	}
+	return filepath.Join(s.root, sid), nil
+}
+
+// Save stores data for the session. Saving the same bytes again returns the
+// same Info and leaves the existing file alone.
+func (s *Store) Save(sid string, data []byte) (Info, error) {
+	if len(data) > MaxBytes {
+		return Info{}, ErrTooLarge
+	}
+	ext := detect(data)
+	if ext == "" {
+		return Info{}, ErrUnsupported
+	}
+	dir, err := s.sessionDir(sid)
+	if err != nil {
+		return Info{}, err
+	}
+	sum := sha256.Sum256(data)
+	info := Info{ID: hex.EncodeToString(sum[:]) + ext, MediaType: mediaTypes[ext], Size: len(data)}
+	path := filepath.Join(dir, info.ID)
+	if _, err := os.Stat(path); err == nil {
+		return info, nil
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return Info{}, err
+	}
+	// Write to a temp file and rename so a reader never sees a partial image.
+	tmp, err := os.CreateTemp(dir, ".tmp-*")
+	if err != nil {
+		return Info{}, err
+	}
+	// After a successful rename the temp name is gone and this is a no-op.
+	defer func() { _ = os.Remove(tmp.Name()) }()
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return Info{}, err
+	}
+	if err := tmp.Chmod(0o600); err != nil {
+		_ = tmp.Close()
+		return Info{}, err
+	}
+	if err := tmp.Close(); err != nil {
+		return Info{}, err
+	}
+	if err := os.Rename(tmp.Name(), path); err != nil {
+		return Info{}, err
+	}
+	return info, nil
+}
+
+// Open returns the bytes and media type of an image of the session.
+func (s *Store) Open(sid, id string) ([]byte, string, error) {
+	if !idPattern.MatchString(id) {
+		return nil, "", ErrInvalidID
+	}
+	dir, err := s.sessionDir(sid)
+	if err != nil {
+		return nil, "", err
+	}
+	data, err := os.ReadFile(filepath.Join(dir, id))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, "", ErrNotFound
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	return data, mediaTypes[filepath.Ext(id)], nil
+}
+
+// Has reports whether the session has an image with this id.
+func (s *Store) Has(sid, id string) bool {
+	if !idPattern.MatchString(id) {
+		return false
+	}
+	dir, err := s.sessionDir(sid)
+	if err != nil {
+		return false
+	}
+	_, err = os.Stat(filepath.Join(dir, id))
+	return err == nil
+}
+
+// RemoveSession deletes every image of the session. A session without images
+// is not an error.
+func (s *Store) RemoveSession(sid string) error {
+	dir, err := s.sessionDir(sid)
+	if err != nil {
+		return err
+	}
+	return os.RemoveAll(dir)
+}
