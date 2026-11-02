@@ -1,0 +1,164 @@
+package agent
+
+import (
+	"bytes"
+	"context"
+	_ "embed"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"text/template"
+	"time"
+
+	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/fuda/internal/store"
+)
+
+// ChatDisallowedTools are claude's file writing tools, removed from a chat so
+// it can read the repository but not change it (project chat design 4.4).
+// MultiEdit is listed because claude 2.1.316 still names it among its file
+// writing tools; denying a name claude no longer offers does no harm.
+// Anything else that writes, such as Bash, goes through the owner's approval.
+var ChatDisallowedTools = []string{"Edit", "MultiEdit", "Write", "NotebookEdit"}
+
+// ChatInput is what the owner chooses when starting a chat. A chat always
+// runs in the manual permission mode, so there is no mode to choose.
+type ChatInput struct {
+	Prompt, Model, Effort string
+}
+
+//go:embed chat_prompt.tmpl
+var chatPromptTmpl string
+
+// The project's name reaches the template as data, never as template source.
+var chatPrompt = template.Must(template.New("chat").Parse(chatPromptTmpl))
+
+// ChatSystemPrompt is the text appended to claude's system prompt in a chat
+// about project p. Replies are in the project's refine language, or in
+// defaultLanguage when it has none, as the MCP instructions tell agents.
+func ChatSystemPrompt(p *model.Project, defaultLanguage string) string {
+	lang := defaultLanguage
+	if p.RefineLanguage != nil && *p.RefineLanguage != "" {
+		lang = *p.RefineLanguage
+	}
+	if lang == "" {
+		lang = "the language the owner writes in"
+	}
+	var buf bytes.Buffer
+	// The template is fixed and its data are strings, so it cannot fail.
+	_ = chatPrompt.Execute(&buf, struct{ Name, Prefix, Language string }{p.Name, p.Prefix, lang})
+	return buf.String()
+}
+
+// repoDir checks that a chat's working directory still exists. The path was
+// checked when it was saved, but the directory may have moved since. This is
+// a filesystem fact, not a store rule.
+func repoDir(repo string) error {
+	if repo == "" {
+		return fmt.Errorf("%w: the project has no repository path", store.ErrInvalid)
+	}
+	if fi, err := os.Stat(repo); err != nil || !fi.IsDir() {
+		return fmt.Errorf("%w: repository path %s is not a directory on the server", store.ErrInvalid, repo)
+	}
+	return nil
+}
+
+// StartChat records a chat about the project, starts its host in the
+// project's repository and waits for claude's system/init, as Start does for a
+// task but with no worktree and no task bookkeeping. A host that does not get
+// there leaves a failed chat and ErrStartFailed with the reason.
+func (m *Manager) StartChat(ctx context.Context, actor, prefix string, in ChatInput) (*model.AgentSession, error) {
+	if strings.TrimSpace(in.Prompt) == "" {
+		return nil, fmt.Errorf("%w: prompt must not be blank", store.ErrInvalid)
+	}
+	p, err := m.st.GetProject(ctx, prefix)
+	if err != nil {
+		return nil, err
+	}
+	repo := ""
+	if p.RepoPath != nil {
+		repo = *p.RepoPath
+	}
+	if err := repoDir(repo); err != nil {
+		return nil, err
+	}
+	if m.cfg.Spawn == nil {
+		return nil, errors.New("agent sessions have no host spawner")
+	}
+	a, err := m.st.CreateAgentChat(ctx, actor, prefix, model.NewAgentChat{
+		ClaudeSessionID: newClaudeSessionID(), Model: in.Model, Effort: in.Effort, Prompt: in.Prompt})
+	if err != nil {
+		return nil, err
+	}
+	if err := m.launch(ctx, a.ID, "", nil); err != nil {
+		return nil, err
+	}
+	return m.Session(context.WithoutCancel(ctx), a.ID)
+}
+
+// DeleteChat stops the chat's host, waits until it is gone, and removes the
+// chat with its events, spool and log. A task session is store.ErrInvalid.
+func (m *Manager) DeleteChat(ctx context.Context, sessionID string) error {
+	a, err := m.st.GetAgentSession(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+	// Checked before the stop: a task session's host must not be ended here.
+	if a.Kind != model.AgentKindChat {
+		return fmt.Errorf("%w: agent session %s is not a chat", store.ErrInvalid, sessionID)
+	}
+	// A host left running would keep polling a session that no longer exists.
+	if m.chatHostMayRun(a) && !m.stopAndWait(ctx, *a) {
+		return fmt.Errorf("%w: the chat's agent did not stop, try again", store.ErrConflict)
+	}
+	if err := m.st.DeleteAgentChat(ctx, sessionID); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	delete(m.procs, sessionID)
+	m.mu.Unlock()
+	if m.cfg.LogDir != "" {
+		for _, suffix := range sessionFileSuffixes {
+			// The chat is gone already, so a file left behind is only logged;
+			// RemoveOldFiles takes it once it is as old as the retention.
+			if err := os.Remove(filepath.Join(m.cfg.LogDir, sessionID+suffix)); err != nil && !errors.Is(err, os.ErrNotExist) {
+				slog.Warn("remove agent chat file", "session", sessionID, "file", sessionID+suffix, "err", err)
+			}
+		}
+	}
+	m.Notify(sessionID)
+	return nil
+}
+
+// chatHostMayRun reports whether a host may still be running for the chat: this
+// server tracks one, or one that survived a restart polled within
+// hostStaleAfter. hostGone is not used since it measures from the server's
+// start, which would make the owner wait out the stale window to delete a chat
+// whose row says running but whose host is gone. A host that only just
+// vanished is stopped needlessly at worst, as it ends on the 404 anyway.
+// A starting chat created within hostStaleAfter counts too: StartChat may be
+// spawning its host, which has neither polled nor been tracked yet.
+func (m *Manager) chatHostMayRun(a *model.AgentSession) bool {
+	if m.hostAlive(a.ID) {
+		return true
+	}
+	if a.State == model.AgentStarting && a.HostSeenAt == nil && time.Since(a.CreatedAt) <= hostStaleAfter {
+		return true
+	}
+	switch a.State {
+	case model.AgentStarting, model.AgentRunning, model.AgentRequiresAction, model.AgentIdle:
+		return a.HostSeenAt != nil && time.Since(*a.HostSeenAt) <= hostStaleAfter
+	}
+	return false
+}
+
+// chatFilesExpired reports whether a chat's spool and log may go: a chat is
+// never finished, so one that has been stopped or failed for longer than the
+// retention counts as one.
+func chatFilesExpired(a *model.AgentSession, cutoff time.Time) bool {
+	return slices.Contains([]model.AgentState{model.AgentStopped, model.AgentFailed}, a.State) && a.UpdatedAt.Before(cutoff)
+}

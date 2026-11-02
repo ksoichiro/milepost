@@ -14,7 +14,7 @@ import (
 // Sender sends a message to an agent session, resuming it when it is
 // stopped. agent.Manager is one.
 type Sender interface {
-	Send(ctx context.Context, sessionID, text string) error
+	Send(ctx context.Context, sessionID, text string, imageIDs []string) error
 }
 
 // holdFor is how long an outstanding fix or resolve request keeps its pull
@@ -96,9 +96,18 @@ func (w *Watcher) react(ctx context.Context, pr model.PullRequest, c model.PRChe
 			return
 		}
 	}
+	if at := pr.Reaction.FixRequestedAt; at != nil {
+		if in.FixTurnEnded, err = w.st.AgentTurnEndedAfter(ctx, owner.ID, *at); err != nil {
+			w.warn("read agent turn end", pr, err)
+			return
+		}
+	}
 	acts, next := Decide(in)
 	now := w.now()
 	fix := func() bool {
+		// Recorded here rather than in Decide because the rerun that found
+		// nothing to rerun also ends in a fix request.
+		next.FixRequestedAt, next.FixHead, next.StaleFixReads = &now, c.HeadSHA, 0
 		return w.request(ctx, owner.ID, pr, fixMessage(pr.URL), model.AttentionCIFailing,
 			func(err error) string { return unreachableFixComment(pr.URL, err) }, &next, now)
 	}
@@ -131,11 +140,14 @@ func (w *Watcher) react(ctx context.Context, pr model.PullRequest, c model.PRChe
 				func(err error) string { return unreachableResolveComment(pr.URL, err) }, &next, now)
 		case ActReportPassed:
 			// Only informative: a lost report needs no one's action.
-			if err := w.sender.Send(ctx, owner.ID, passedMessage(pr.URL)); err != nil {
+			if err := w.sender.Send(ctx, owner.ID, passedMessage(pr.URL), nil); err != nil {
 				w.warn("send to agent session", pr, err)
 			}
 		case ActAttentionCI:
 			w.attention(ctx, owner.ID, pr, model.AttentionCIFailing, ciAttentionComment(pr.URL, next.FixRequests), &next)
+			marked = true
+		case ActAttentionCINoPush:
+			w.attention(ctx, owner.ID, pr, model.AttentionCIFailing, ciNoPushComment(pr.URL), &next)
 			marked = true
 		case ActAttentionConflict:
 			w.attention(ctx, owner.ID, pr, model.AttentionConflict, conflictAttentionComment(pr.URL), &next)
@@ -178,7 +190,7 @@ func (w *Watcher) rerun(ctx context.Context, pr model.PullRequest, c model.PRChe
 // new reading fuda would never ask again.
 func (w *Watcher) request(ctx context.Context, sessionID string, pr model.PullRequest, text, reason string,
 	unreachable func(error) string, next *model.PRReaction, now time.Time) bool {
-	if err := w.sender.Send(ctx, sessionID, text); err != nil {
+	if err := w.sender.Send(ctx, sessionID, text, nil); err != nil {
 		w.warn("send to agent session", pr, err)
 		w.attention(ctx, sessionID, pr, reason, unreachable(err), next)
 		return false

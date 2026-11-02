@@ -22,9 +22,16 @@
   padding: 6px 10px;
   border-radius: 8px;
   background: var(--bg-raised);
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale));
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.owner:has(button) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
 }
 
 .text {
@@ -36,8 +43,8 @@
    Only a failed call keeps a frame. */
 .tool,
 .card {
-  color: var(--fg-muted);
-  font-size: 12px;
+  color: var(--fg-faint);
+  font-size: calc(11px * var(--font-scale));
   min-width: 0;
 }
 
@@ -62,7 +69,7 @@
 }
 
 .toolHead:hover {
-  color: var(--fg);
+  color: var(--fg-muted);
 }
 
 .tool[data-error] .toolHead {
@@ -81,10 +88,24 @@
   white-space: nowrap;
 }
 
-/* The one tool state worth a glance: something is still happening. */
+/* The one tool state worth a glance: something is still happening. It pulses
+   in brightness only, so it stays quiet next to replies. */
 .toolRunning {
-  color: var(--fg);
+  color: var(--fg-muted);
   font-style: italic;
+  animation: toolPulse 1.6s ease-in-out infinite;
+}
+
+@keyframes toolPulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toolRunning {
+    animation: none;
+  }
 }
 
 .toolBody {
@@ -103,7 +124,7 @@
   overflow: auto;
   border-radius: 4px;
   background: var(--bg-raised);
-  font-size: 11px;
+  font-size: calc(11px * var(--font-scale));
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -128,8 +149,8 @@
   gap: 2px;
   padding-top: 4px;
   border-top: 1px solid var(--border);
-  color: var(--fg-muted);
-  font-size: 11px;
+  color: var(--fg-faint);
+  font-size: calc(11px * var(--font-scale));
 }
 
 .turnError {
@@ -139,6 +160,40 @@
 .system,
 .loading {
   align-self: center;
+  color: var(--fg-faint);
+  font-size: calc(11px * var(--font-scale));
+}
+
+.stamp {
   color: var(--fg-muted);
-  font-size: 11px;
+  font-size: calc(11px * var(--font-scale));
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Stamps inside quiet rows follow the row color, so they are not brighter than
+   the line they belong to. Reply and owner stamps keep --fg-muted. */
+.tool .stamp,
+.card .stamp,
+.turn .stamp,
+.system .stamp {
+  color: inherit;
+}
+
+.owner .stamp {
+  display: block;
+  text-align: right;
+}
+
+.text .stamp {
+  display: block;
+}
+
+/* The element a ResizeObserver watches: .timeline itself keeps its size when
+   a thumbnail loads, only its content grows. */
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
 }

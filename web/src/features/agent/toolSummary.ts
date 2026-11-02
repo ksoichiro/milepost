@@ -14,9 +14,30 @@ function relative(path: string, worktree: string): string {
 
 const pathTools = new Set(["Read", "Edit", "Write", "MultiEdit", "NotebookEdit"]);
 
+// The arguments that name what an MCP call is about, most specific first (the
+// fuda tools take id for a task, title for a new one, query for a search).
+const mcpDetailKeys = ["id", "title", "query", "name", "url", "project"];
+
+// mcp__<server>__<tool> reads as "<server> <tool words>: <detail>". A plugin's
+// server is named plugin_<plugin>_<server>; the last part is the one the owner
+// knows.
+function mcpSummary(name: string, input: unknown): string | undefined {
+  const match = /^mcp__(.+?)__(.+)$/.exec(name);
+  if (match === null) return undefined;
+  const [, rawServer = "", tool = ""] = match;
+  const server = rawServer.startsWith("plugin_")
+    ? (rawServer.split("_").at(-1) ?? rawServer)
+    : rawServer;
+  const head = `${server} ${tool.replaceAll("_", " ")}`;
+  const detail = mcpDetailKeys.map((key) => str(input, key)).find((value) => value !== undefined);
+  return detail === undefined ? head : `${head}: ${detail.split("\n")[0]}`;
+}
+
 // A one-line description of a tool call for the collapsed row. A tool the UI
 // does not know falls back to its name, so a new tool never shows nothing.
 export function toolSummary(name: string, input: unknown, worktree: string): string {
+  const mcp = mcpSummary(name, input);
+  if (mcp !== undefined) return mcp;
   let detail: string | undefined;
   if (name === "Bash") detail = str(input, "command")?.split("\n")[0];
   else if (pathTools.has(name)) {

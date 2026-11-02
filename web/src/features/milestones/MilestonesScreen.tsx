@@ -4,6 +4,7 @@ import { useCreateMilestone, useMoveMilestone } from "../../api/mutations";
 import { useLookups } from "../../api/queries";
 import { ReorderList } from "../../components/dnd/ReorderList";
 import { Skeleton } from "../../components/Skeleton";
+import { AskFab } from "../chat/AskFab";
 import { MilestoneRow } from "./MilestoneRow";
 import styles from "./MilestonesScreen.module.css";
 
@@ -81,6 +82,8 @@ export function MilestonesScreen({ prefix }: { prefix: string }) {
           </ul>
         </details>
       )}
+      {/* No "New task" button on this page, so it takes the bottom slot. */}
+      <AskFab prefix={prefix} stacked={false} />
     </section>
   );
 }

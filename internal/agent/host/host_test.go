@@ -1,10 +1,13 @@
 package host
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -51,16 +54,22 @@ type fakeServer struct {
 	acked       []string
 	nextCmd     int
 	wake        chan struct{}
+	// images holds what the host uploaded or the test seeded, by id.
+	images     map[string][]byte
+	failImages bool // uploads fail with a 500
 }
 
 func newFakeServer(t *testing.T, info model.AgentHostInfo) (*fakeServer, *client.Client) {
-	f := &fakeServer{t: t, info: info, events: map[int64]model.AgentEvent{}, wake: make(chan struct{})}
+	f := &fakeServer{t: t, info: info, events: map[int64]model.AgentEvent{}, wake: make(chan struct{}),
+		images: map[string][]byte{}}
 	mux := http.NewServeMux()
 	const base = "/api/v1/agent-sessions/{sid}"
 	mux.HandleFunc("GET "+base+"/host", f.hostInfo)
 	mux.HandleFunc("POST "+base+"/events", f.postEvents)
 	mux.HandleFunc("GET "+base+"/commands", f.poll)
 	mux.HandleFunc("POST "+base+"/commands/{cid}/ack", f.ack)
+	mux.HandleFunc("POST "+base+"/images", f.postImage)
+	mux.HandleFunc("GET "+base+"/images/{id}", f.getImage)
 	ts := httptest.NewServer(mux)
 	t.Cleanup(ts.Close)
 	return f, client.New(ts.URL, "agent-host", "tok")
@@ -153,6 +162,31 @@ func (f *fakeServer) ack(w http.ResponseWriter, r *http.Request) {
 	f.acked = append(f.acked, r.PathValue("cid"))
 	f.mu.Unlock()
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (f *fakeServer) postImage(w http.ResponseWriter, r *http.Request) {
+	data, _ := io.ReadAll(r.Body)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.failImages {
+		http.Error(w, "no space", http.StatusInternalServerError)
+		return
+	}
+	id := fmt.Sprintf("up%d.png", len(f.images)+1)
+	f.images[id] = data
+	_ = json.NewEncoder(w).Encode(client.ImageInfo{ID: id, MediaType: "image/png", Size: len(data)})
+}
+
+func (f *fakeServer) getImage(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	data, ok := f.images[r.PathValue("id")]
+	f.mu.Unlock()
+	if !ok {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	_, _ = w.Write(data)
 }
 
 func (f *fakeServer) kick() {
@@ -310,6 +344,25 @@ func TestClaudeArgs(t *testing.T) {
 	want = append(slices.Clone(base), "--resume", "u1", "--model", "opus", "--effort", "high")
 	if !slices.Equal(got, want) {
 		t.Errorf("resume args = %q", got)
+	}
+}
+
+func TestClaudeArgsChat(t *testing.T) {
+	tools := []string{"Edit", "Write", "NotebookEdit"}
+	for _, resume := range []bool{false, true} {
+		got := ClaudeArgs(client.AgentHostInfo{ClaudeSessionID: "u1", Resume: resume, PermissionMode: "manual",
+			AppendSystemPrompt: "P", DisallowedTools: tools})
+		joined := strings.Join(got, "\x00")
+		if !strings.Contains(joined, "--append-system-prompt\x00P") {
+			t.Errorf("resume=%v: args lack --append-system-prompt P: %q", resume, got)
+		}
+		if !strings.Contains(joined, "--disallowedTools\x00Edit,Write,NotebookEdit") {
+			t.Errorf("resume=%v: args lack --disallowedTools: %q", resume, got)
+		}
+	}
+	got := ClaudeArgs(client.AgentHostInfo{ClaudeSessionID: "u1", PermissionMode: "manual"})
+	if slices.Contains(got, "--append-system-prompt") || slices.Contains(got, "--disallowedTools") {
+		t.Errorf("task session args = %q", got)
 	}
 }
 
@@ -752,5 +805,182 @@ func TestHostKillsLeftoverProcessGroup(t *testing.T) {
 			t.Fatalf("background process %d outlived claude", pid)
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// --- images ---
+
+const pngB64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+
+// shellClaude replaces claude with a shell script: it prints the fixture and
+// then copies everything it reads on stdin into a file, so a test sees exactly
+// what the host wrote to claude.
+func shellClaude(t *testing.T, fixture string) (mod func(*Config), out string) {
+	t.Helper()
+	dir := t.TempDir()
+	out = dir + "/stdin.txt"
+	fix := dir + "/fixture.jsonl"
+	if err := os.WriteFile(fix, []byte(fixture), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return func(cfg *Config) {
+		cfg.ClaudeArgv = []string{"sh", "-c", `cat "$FIX"; exec cat > "$OUT"`, "sh"}
+		cfg.Env = append(os.Environ(), "FIX="+fix, "OUT="+out)
+	}, out
+}
+
+func refLine(ids ...string) []byte {
+	refs := make([]stream.ImageRef, len(ids))
+	for i, id := range ids {
+		refs[i] = stream.ImageRef{ID: id, MediaType: "image/png"}
+	}
+	return stream.UserMessageWithImages("look", refs)
+}
+
+func TestMessageWithRefsIsInlinedForClaude(t *testing.T) {
+	f, c := newFakeServer(t, newInfo(""))
+	raw, _ := base64.StdEncoding.DecodeString(pngB64)
+	f.images["a.png"] = raw
+	mod, out := shellClaude(t, "")
+	r := startHost(t, c, mod)
+	line := refLine("a.png")
+	id := f.push("message", line)
+	f.waitEvent(isType("owner", "user"))
+	f.push("stop", nil)
+	if err := r.wait(t, 15*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(got), `"data":"`+pngB64+`"`) || strings.Contains(string(got), "fuda_ref") {
+		t.Errorf("claude read %s", got)
+	}
+	var owner model.AgentEvent
+	for _, e := range f.sorted() {
+		if e.Source == "owner" {
+			owner = e
+		}
+	}
+	if string(owner.Payload) != string(line) {
+		t.Errorf("owner event = %s, want the reference line %s", owner.Payload, line)
+	}
+	if !slices.Contains(f.ackedIDs(), id) {
+		t.Errorf("command %s not acked: %v", id, f.ackedIDs())
+	}
+}
+
+func TestMessageWithMissingImageIsNotWritten(t *testing.T) {
+	f, c := newFakeServer(t, newInfo(""))
+	mod, out := shellClaude(t, "")
+	r := startHost(t, c, mod)
+	bad := f.push("message", refLine("gone.png"))
+	_, evs := f.waitEvent(isType("host", "host/warning"))
+	// The loop is not wedged: a later plain message goes through and is acked.
+	ok := f.push("message", stream.UserMessage("after"))
+	f.waitEvent(isType("owner", "user"))
+	f.push("stop", nil)
+	if err := r.wait(t, 15*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	var warn string
+	for _, e := range evs {
+		if e.Type == "host/warning" {
+			warn = string(e.Payload)
+		}
+	}
+	if !strings.Contains(warn, "gone.png") {
+		t.Errorf("warning = %s, want it to name the image", warn)
+	}
+	got, _ := os.ReadFile(out)
+	if strings.Contains(string(got), "gone.png") || strings.Contains(string(got), "look") || !strings.Contains(string(got), "after") {
+		t.Errorf("claude read %s", got)
+	}
+	for _, e := range f.sorted() {
+		if e.Source == "owner" && strings.Contains(string(e.Payload), "gone.png") {
+			t.Errorf("an owner event was recorded for the unsent message: %s", e.Payload)
+		}
+	}
+	acked := f.ackedIDs()
+	if slices.Contains(acked, bad) || !slices.Contains(acked, ok) {
+		t.Errorf("acked = %v, want %s only", acked, ok)
+	}
+}
+
+func assistantImageLine(b64 string) string {
+	return `{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"shot"},` +
+		`{"type":"image","source":{"type":"base64","media_type":"image/png","data":"` + b64 + `"}}]},"session_id":"s","uuid":"u"}` + "\n"
+}
+
+func TestClaudeImageBlockBecomesRefBeforeTruncate(t *testing.T) {
+	f, c := newFakeServer(t, newInfo(""))
+	big := make([]byte, 150<<10) // 200 KB of base64, over Truncate's 64 KiB
+	for i := range big {
+		big[i] = byte(i)
+	}
+	mod, _ := shellClaude(t, assistantImageLine(base64.StdEncoding.EncodeToString(big)))
+	r := startHost(t, c, mod)
+	f.waitEvent(isType("claude", "assistant"))
+	f.push("stop", nil)
+	if err := r.wait(t, 15*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	var p []byte
+	for _, e := range f.sorted() {
+		if e.Source == "claude" {
+			p = e.Payload
+		}
+	}
+	if !json.Valid(p) || !strings.Contains(string(p), `"fuda_ref"`) || !strings.Contains(string(p), `"id":"up1.png"`) || len(p) > 1<<10 {
+		t.Errorf("payload (%d bytes) = %.300s", len(p), p)
+	}
+	if !bytes.Equal(f.images["up1.png"], big) {
+		t.Error("the uploaded image differs from claude's")
+	}
+}
+
+// The echo of an owner message (--replay-user-messages) is claude-sourced too.
+// The real echo shape for a message with images was not recorded, so this line
+// is hand made and unverified: the behavior relied on is only that any base64
+// image block under message.content becomes a reference.
+func TestEchoedUserImageBecomesRef(t *testing.T) {
+	f, c := newFakeServer(t, newInfo(""))
+	fixture := `{"type":"user","message":{"role":"user","content":[{"type":"text","text":"hi"},` +
+		`{"type":"image","source":{"type":"base64","media_type":"image/png","data":"` + pngB64 + `"}}]},` +
+		`"session_id":"s","uuid":"u","isReplay":true}` + "\n"
+	mod, _ := shellClaude(t, fixture)
+	r := startHost(t, c, mod)
+	f.waitEvent(isType("claude", "user"))
+	f.push("stop", nil)
+	if err := r.wait(t, 15*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range f.sorted() {
+		if e.Source == "claude" {
+			if strings.Contains(string(e.Payload), pngB64) || !strings.Contains(string(e.Payload), `"fuda_ref"`) {
+				t.Errorf("echo = %s", e.Payload)
+			}
+		}
+	}
+}
+
+func TestExtractFailureDropsImage(t *testing.T) {
+	f, c := newFakeServer(t, newInfo(""))
+	f.failImages = true
+	mod, _ := shellClaude(t, assistantImageLine(pngB64))
+	r := startHost(t, c, mod)
+	f.waitEvent(isType("claude", "assistant"))
+	f.push("stop", nil)
+	if err := r.wait(t, 15*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range f.sorted() {
+		if e.Source == "claude" {
+			if !json.Valid(e.Payload) || strings.Contains(string(e.Payload), pngB64) ||
+				!strings.Contains(string(e.Payload), "[image dropped]") || !strings.Contains(string(e.Payload), `"shot"`) {
+				t.Errorf("event = %s", e.Payload)
+			}
+		}
 	}
 }

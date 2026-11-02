@@ -32,6 +32,8 @@ type fakeGitHub struct {
 	viewErr  map[string]error
 	mergeErr map[string]error
 	merged   []string
+	// block, when set, holds every Merge until it is closed.
+	block chan struct{}
 }
 
 func (f *fakeGitHub) View(_ context.Context, u string) (agent.PRStatus, error) {
@@ -48,6 +50,9 @@ func (f *fakeGitHub) View(_ context.Context, u string) (agent.PRStatus, error) {
 }
 
 func (f *fakeGitHub) Merge(_ context.Context, u string) error {
+	if f.block != nil {
+		<-f.block
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if err := f.mergeErr[u]; err != nil {
@@ -355,34 +360,33 @@ func partialEnv(t *testing.T) *finishEnv {
 	return e
 }
 
-func TestFinishPartialMergeReportsMerged(t *testing.T) {
+func TestFinishPartialMergeRecordsMerged(t *testing.T) {
 	e := partialEnv(t)
 	before, _ := e.st.GetTask(t.Context(), e.id)
 
-	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/tasks/MOD-1/finish",
-		strings.NewReader(fmt.Sprintf(`{"merge":[%q,%q]}`, prURLOf(1), prURLOf(2))))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+testToken)
-	e.handler.ServeHTTP(rec, req)
-	if rec.Code != http.StatusBadGateway {
-		t.Fatalf("status = %d: %s", rec.Code, rec.Body)
-	}
-	var body struct {
-		Detail string   `json:"detail"`
-		Merged []string `json:"merged"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+	job, err := e.m.StartFinish(t.Context(), "tester", e.id, []string{prURLOf(1), prURLOf(2)}, "")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(body.Merged, []string{prURLOf(1)}) || !strings.Contains(body.Detail, prURLOf(2)) {
-		t.Errorf("body = %+v", body)
+	deadline := time.Now().Add(5 * time.Second)
+	for job.State == model.AgentJobRunning {
+		if time.Now().After(deadline) {
+			t.Fatal("the job did not end")
+		}
+		time.Sleep(10 * time.Millisecond)
+		if job, err = e.st.GetAgentJob(t.Context(), job.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if job.State != model.AgentJobFailed || !slices.Equal(job.Merged, []string{prURLOf(1)}) || !strings.Contains(job.Error, prURLOf(2)) {
+		t.Errorf("job = %+v", job)
 	}
 	after, _ := e.st.GetTask(t.Context(), e.id)
-	if len(after.Comments) != len(before.Comments)+1 || after.StatusName != before.StatusName {
+	// One comment from the merge step and one from the job's failure.
+	if len(after.Comments) != len(before.Comments)+2 || after.StatusName != before.StatusName {
 		t.Fatalf("comments %d -> %d, status %s -> %s", len(before.Comments), len(after.Comments), before.StatusName, after.StatusName)
 	}
-	c := after.Comments[len(after.Comments)-1].Body
+	c := after.Comments[len(after.Comments)-2].Body
 	if !strings.Contains(c, prURLOf(1)) || !strings.Contains(c, prURLOf(2)) {
 		t.Errorf("comment = %q", c)
 	}
@@ -433,7 +437,7 @@ func TestContinueReusesKeptWorktree(t *testing.T) {
 		t.Fatalf("kept = %v, state %s", res.KeptWorktrees, e.state(t, e.a.ID))
 	}
 
-	if err := e.m.Send(t.Context(), e.a.ID, "follow up"); err != nil {
+	if err := e.m.Send(t.Context(), e.a.ID, "follow up", nil); err != nil {
 		t.Fatal(err)
 	}
 	got, err := e.st.GetAgentSession(t.Context(), e.a.ID)
@@ -610,5 +614,107 @@ func TestFinishRestartsSiblingWatches(t *testing.T) {
 	}
 	if len(d.PullRequests) != 1 || !d.PullRequests[0].Watching {
 		t.Errorf("sibling pull requests = %+v, want watched again", d.PullRequests)
+	}
+}
+
+func TestMergeLeavesSessionsAndStatusAlone(t *testing.T) {
+	e := newFinishEnv(t)
+	e.link(t, 1, "", e.a.ID)
+	e.link(t, 2, e.b.Branch, "")
+	e.gh.set(1, open(1, true))
+	e.gh.set(2, open(2, true))
+	before, _ := e.st.GetTask(t.Context(), e.id)
+
+	res, err := e.m.Merge(t.Context(), "tester", e.id, []string{prURLOf(1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{prURLOf(1)}; !slices.Equal(e.gh.merged, want) || !slices.Equal(res.Merged, want) {
+		t.Errorf("merged = %v, result %v", e.gh.merged, res.Merged)
+	}
+	if res.Task.StatusName != before.StatusName {
+		t.Errorf("status %s -> %s", before.StatusName, res.Task.StatusName)
+	}
+	if last := res.Task.Comments[len(res.Task.Comments)-1].Body; last != "Merged "+prURLOf(1)+" from agent sessions." {
+		t.Errorf("comment = %q", last)
+	}
+	for _, s := range []*model.AgentSession{e.a, e.b} {
+		if got := e.state(t, s.ID); got != model.AgentStopped {
+			t.Errorf("state = %s", got)
+		}
+		if _, err := os.Stat(s.WorktreePath); err != nil {
+			t.Errorf("worktree gone: %v", err)
+		}
+	}
+}
+
+func TestMergeRejectsBadInputBeforeMerging(t *testing.T) {
+	e := newFinishEnv(t)
+	e.link(t, 1, "", e.a.ID)
+	e.link(t, 2, "", e.a.ID)
+	e.gh.set(1, open(1, true))
+	e.gh.set(2, open(2, false))
+	for _, list := range [][]string{nil, {}, {prURLOf(1), prURLOf(9)}, {prURLOf(1), prURLOf(2)}} {
+		if _, err := e.m.Merge(t.Context(), "tester", e.id, list); !errors.Is(err, store.ErrInvalid) {
+			t.Errorf("Merge(%v) err = %v, want ErrInvalid", list, err)
+		}
+	}
+	if len(e.gh.merged) != 0 {
+		t.Errorf("merged %v", e.gh.merged)
+	}
+}
+
+func TestMergePartialFailureReportsMerged(t *testing.T) {
+	e := partialEnv(t)
+	before, _ := e.st.GetTask(t.Context(), e.id)
+
+	_, err := e.m.Merge(t.Context(), "tester", e.id, []string{prURLOf(1), prURLOf(2)})
+	var fe *agent.FinishError
+	if !errors.Is(err, agent.ErrMergeFailed) || !errors.As(err, &fe) || !slices.Equal(fe.Merged, []string{prURLOf(1)}) {
+		t.Fatalf("err = %v", err)
+	}
+	after, _ := e.st.GetTask(t.Context(), e.id)
+	if len(after.Comments) != len(before.Comments)+1 || after.StatusName != before.StatusName {
+		t.Fatalf("comments %d -> %d, status %s -> %s", len(before.Comments), len(after.Comments), before.StatusName, after.StatusName)
+	}
+	if c := after.Comments[len(after.Comments)-1].Body; !strings.Contains(c, prURLOf(1)) || !strings.Contains(c, prURLOf(2)) {
+		t.Errorf("comment = %q", c)
+	}
+	for _, s := range []*model.AgentSession{e.a, e.b} {
+		if got := e.state(t, s.ID); got != model.AgentStopped {
+			t.Errorf("state = %s", got)
+		}
+	}
+}
+
+func TestMergeRetryAfterPartialMergeSkipsMerged(t *testing.T) {
+	e := partialEnv(t)
+	list := []string{prURLOf(1), prURLOf(2)}
+	if _, err := e.m.Merge(t.Context(), "tester", e.id, list); !errors.Is(err, agent.ErrMergeFailed) {
+		t.Fatalf("first try: %v", err)
+	}
+	delete(e.gh.mergeErr, prURLOf(2))
+	res, err := e.m.Merge(t.Context(), "tester", e.id, list)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(res.Merged, list) || !slices.Equal(e.gh.merged, list) {
+		t.Errorf("merged = %v, gh merged %v", res.Merged, e.gh.merged)
+	}
+}
+
+func TestFinishAfterMergeOnlyFinishesWithoutMerging(t *testing.T) {
+	e := newFinishEnv(t)
+	e.link(t, 1, "", e.a.ID)
+	e.gh.set(1, open(1, true))
+	if _, err := e.m.Merge(t.Context(), "tester", e.id, []string{prURLOf(1)}); err != nil {
+		t.Fatal(err)
+	}
+	res, err := e.m.Finish(t.Context(), "tester", e.id, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Task.StatusCategory != model.CategoryDone || e.state(t, e.a.ID) != model.AgentFinished {
+		t.Errorf("category %s, state %s", res.Task.StatusCategory, e.state(t, e.a.ID))
 	}
 }

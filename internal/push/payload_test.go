@@ -93,3 +93,88 @@ func TestPayloadUsesReason(t *testing.T) {
 		t.Errorf("payload = %+v, %v", p, ok)
 	}
 }
+
+func TestNewPayloadChat(t *testing.T) {
+	base := model.AgentAttention{SessionID: "s1", Kind: "chat", ProjectPrefix: "FUD", Title: "How does the cache work?"}
+	tests := []struct {
+		name      string
+		badge     string
+		question  bool
+		resumed   bool
+		wantTitle string
+		wantTag   string
+		wantOK    bool
+	}{
+		{"approval", "needs_you", false, false, "Approval needed: How does the cache work?", "agent-s1-needs_you", true},
+		{"question", "needs_you", true, false, "Question: How does the cache work?", "agent-s1-needs_you", true},
+		{"failed", "failed", false, false, "Failed: How does the cache work?", "agent-s1-failed", true},
+		{"your turn", "your_turn", false, false, "", "", false},
+		{"resumed", "your_turn", false, true, "", "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			a := base
+			a.Badge, a.Question, a.Resumed = tt.badge, tt.question, tt.resumed
+			p, ok := NewPayload(a)
+			if ok != tt.wantOK {
+				t.Fatalf("ok = %v, want %v", ok, tt.wantOK)
+			}
+			if !ok {
+				return
+			}
+			if p.Title != tt.wantTitle || p.Tag != tt.wantTag {
+				t.Fatalf("title/tag = %q/%q, want %q/%q", p.Title, p.Tag, tt.wantTitle, tt.wantTag)
+			}
+			if p.Kind != "chat" || p.Tab != "" || p.SessionID != "s1" || p.ProjectPrefix != "FUD" || p.DisplayID != "" {
+				t.Errorf("payload = %+v", p)
+			}
+		})
+	}
+}
+
+func TestNewPayloadFinished(t *testing.T) {
+	a := model.AgentAttention{SessionID: "job1", DisplayID: "FUDA-1", ProjectPrefix: "FUDA", Title: "Ship it", Badge: "finished"}
+	p, ok := NewPayload(a)
+	if !ok || p.Title != "Finished: FUDA-1" || p.Body != "Ship it" || p.Tag != "agent-job1-finished" {
+		t.Errorf("payload = %+v, ok = %v", p, ok)
+	}
+}
+
+func TestNewPayloadFinishFailed(t *testing.T) {
+	a := model.AgentAttention{SessionID: "job1", DisplayID: "FUDA-1", ProjectPrefix: "FUDA", Title: "Ship it", Badge: "finish_failed", Reason: "boom"}
+	p, ok := NewPayload(a)
+	if !ok || p.Title != "Finish failed: FUDA-1" || p.Body != "Ship it" || p.Tag != "agent-job1-finish_failed" {
+		t.Errorf("payload = %+v, ok = %v", p, ok)
+	}
+}
+
+func TestNewRefinePayload(t *testing.T) {
+	base := model.RefineFinished{RefinementID: "r1", DisplayID: "FUD-7", ProjectPrefix: "FUD", Title: "Fix the thing"}
+	tests := []struct {
+		outcome   model.RefineOutcome
+		wantTitle string
+	}{
+		{model.RefineRefined, "FUD-7 refined"},
+		{model.RefineApplied, "FUD-7 refined and applied"},
+		{model.RefineFailed, "FUD-7 refine failed"},
+	}
+	for _, tt := range tests {
+		f := base
+		f.Outcome = tt.outcome
+		p := NewRefinePayload(f)
+		want := Payload{
+			Title: tt.wantTitle, Body: "Fix the thing", Tag: "r1", DisplayID: "FUD-7", ProjectPrefix: "FUD",
+			Kind: "refine", Tab: "detail",
+		}
+		if p != want {
+			t.Errorf("%s: payload = %+v, want %+v", tt.outcome, p, want)
+		}
+	}
+}
+
+func TestNewPayloadIsAgentKind(t *testing.T) {
+	p, ok := NewPayload(model.AgentAttention{SessionID: "s1", DisplayID: "FUD-7", Badge: "failed"})
+	if !ok || p.Kind != "agent" || p.Tab != "agent" || p.SessionID != "" {
+		t.Errorf("payload = %+v, ok %v", p, ok)
+	}
+}

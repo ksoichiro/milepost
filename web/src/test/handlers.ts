@@ -696,6 +696,8 @@ export const handlers = [
       finish_available: true,
     } satisfies Schemas["AgentStatus"]),
   ),
+  // No background job unless a test says so.
+  http.get("*/api/v1/agent-jobs", () => HttpResponse.json({ items: [] })),
   http.get("*/api/v1/paseo/status", () =>
     HttpResponse.json({ available: true, reason: "" } satisfies Schemas["PaseoStatus"]),
   ),
@@ -707,6 +709,10 @@ export const handlers = [
   ),
   http.get("*/api/v1/projects/:prefix/task-types", ({ params }) =>
     knownProject(params.prefix) ? HttpResponse.json(taskTypes) : notFound("project not found"),
+  ),
+  // No chats unless a test says otherwise; the palette asks for them.
+  http.get("*/api/v1/projects/:prefix/chats", ({ params }) =>
+    knownProject(params.prefix) ? HttpResponse.json({ items: [] }) : notFound("project not found"),
   ),
   http.get("*/api/v1/projects/:prefix/milestones", ({ params }) =>
     knownProject(params.prefix) ? HttpResponse.json(milestones) : notFound("project not found"),
@@ -863,3 +869,22 @@ export const handlers = [
     return HttpResponse.json({ items: listTasks(q), next_cursor: "" });
   }),
 ];
+
+export function agentJob(over: Partial<Schemas["AgentJob"]> = {}): Schemas["AgentJob"] {
+  return {
+    actor: "claude-code",
+    created_at: "2026-11-02T10:00:00Z",
+    display_id: "MOD-1",
+    error: "",
+    finished_at: null,
+    id: "01JOB0",
+    kept_worktrees: null,
+    kind: "finish",
+    merge: null,
+    merged: null,
+    state: "running",
+    status: "",
+    task_id: "01TASK",
+    ...over,
+  };
+}

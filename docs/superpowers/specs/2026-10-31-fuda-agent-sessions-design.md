@@ -92,7 +92,6 @@ Feasibility was checked with throwaway spikes on 2026-10-30 and
   until the owner decides to remove it.
 - Running agents on other machines.
 - Editing or deleting past messages.
-- Image attachments in messages.
 - Deploying (`make deploy`) from fuda.
 - Recovering a session whose host process died together with its claude
   process mid-turn, beyond resuming the conversation (section 4.7).
@@ -167,7 +166,10 @@ way to find hosts again.
 
 ### 4.2 Data model
 
-New table `agent_sessions`, one row per conversation:
+New table `agent_sessions`, one row per conversation. Project chats
+(`docs/superpowers/specs/2026-11-02-fuda-project-chat-design.md`) extend it
+with `kind`, `project_id`, a nullable `task_id` and `title`, and skip the
+worktree parts.
 
 | column | notes |
 |---|---|
@@ -198,6 +200,10 @@ New table `agent_events`, the stored conversation:
 
 Index on `(session_id, seq)`. The server ignores an event whose seq it
 already has, so the host can resend after a failure.
+
+A message payload may hold `fuda_ref` image blocks that name an image by
+id. The images are files under the data dir, not rows. See
+`2026-11-02-fuda-agent-images-design.md`.
 
 What is stored (the host filters before sending):
 
@@ -450,6 +456,9 @@ hosts before the rows are removed.
 
 ### 4.8 Agent tab
 
+The input box can attach images (file picker, drop, paste), and the
+conversation shows them. See `2026-11-02-fuda-agent-images-design.md`.
+
 Approved layout: option B of
 `.superpowers/brainstorm/18959-1793405339/content/layout.html` (local
 only). In words:
@@ -567,6 +576,9 @@ feedback, 2026-10-31).
 
 ### 4.10 Merge and finish
 
+(Merging without finishing is a separate action, see
+`2026-11-02-fuda-agent-merge-only-design.md`.)
+
 Finishing works on the task, not on one session. A common case is one
 session opening the PR and a second one, started fresh, fixing review
 comments, and both must be cleaned up together. The button is in the
@@ -619,6 +631,11 @@ The `gh` binary is resolved like `claude` (`[github] gh_path`, then
 
 This covers the part of the PR status follow-up that this flow needs.
 The PR list in the Detail tab does not change in stage 1.
+
+Confirming does not wait for these steps. The request is checked, then
+answered with `202` and a job, and the steps run on the server. The
+failures that the steps above report arrive in the job's outcome instead
+of the response. See `2026-11-02-fuda-async-finish-design.md`.
 
 ### 4.11 Recording PRs from fuda agents
 

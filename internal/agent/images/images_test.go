@@ -1,0 +1,138 @@
+package images
+
+import (
+	"bytes"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+var (
+	pngHead  = []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
+	jpgHead  = []byte("\xff\xd8\xff\xe0\x00\x10JFIF\x00")
+	gifHead  = []byte("GIF89a\x01\x00\x01\x00")
+	webpHead = []byte("RIFF\x24\x00\x00\x00WEBPVP8 ")
+)
+
+func TestSaveDetectsTypeFromBytes(t *testing.T) {
+	s := New(t.TempDir())
+	cases := []struct {
+		name, ext, mt string
+		data          []byte
+	}{
+		{"png", ".png", "image/png", pngHead},
+		{"jpg", ".jpg", "image/jpeg", jpgHead},
+		{"gif", ".gif", "image/gif", gifHead},
+		{"webp", ".webp", "image/webp", webpHead},
+	}
+	for _, c := range cases {
+		info, err := s.Save("s1", c.data)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if !strings.HasSuffix(info.ID, c.ext) || info.MediaType != c.mt || info.Size != len(c.data) {
+			t.Errorf("%s: got %+v", c.name, info)
+		}
+		if !idPattern.MatchString(info.ID) {
+			t.Errorf("%s: id %q does not match pattern", c.name, info.ID)
+		}
+		got, mt, err := s.Open("s1", info.ID)
+		if err != nil || mt != c.mt || !bytes.Equal(got, c.data) {
+			t.Errorf("%s: open: %v %q", c.name, err, mt)
+		}
+	}
+}
+
+func TestSaveRefusesSVGAndEmptyAndText(t *testing.T) {
+	s := New(t.TempDir())
+	for name, data := range map[string][]byte{
+		"svg":   []byte(`<svg xmlns="http://www.w3.org/2000/svg"></svg>`),
+		"empty": nil,
+		"text":  []byte("hello world"),
+	} {
+		if _, err := s.Save("s1", data); !errors.Is(err, ErrUnsupported) {
+			t.Errorf("%s: got %v", name, err)
+		}
+	}
+}
+
+func TestSaveRefusesOverLimit(t *testing.T) {
+	s := New(t.TempDir())
+	data := append(append([]byte{}, pngHead...), make([]byte, MaxBytes+1-len(pngHead))...)
+	if _, err := s.Save("s1", data); !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("got %v", err)
+	}
+	data = data[:MaxBytes]
+	if _, err := s.Save("s1", data); err != nil {
+		t.Fatalf("exactly the limit: %v", err)
+	}
+}
+
+func TestSaveIsIdempotent(t *testing.T) {
+	dir := t.TempDir()
+	s := New(dir)
+	a, err := s.Save("s1", pngHead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := s.Save("s1", pngHead)
+	if err != nil || a != b {
+		t.Fatalf("got %+v %+v %v", a, b, err)
+	}
+	entries, err := os.ReadDir(filepath.Join(dir, "agent-images", "s1"))
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("entries %v %v", entries, err)
+	}
+	if !s.Has("s1", a.ID) {
+		t.Error("Has should be true")
+	}
+}
+
+func TestOpenRejectsBadIDs(t *testing.T) {
+	s := New(t.TempDir())
+	hex := strings.Repeat("a", 64)
+	for _, id := range []string{
+		"../x", "a.png", strings.ToUpper(hex) + ".png", hex + ".svg", hex + ".png/", "",
+	} {
+		if _, _, err := s.Open("s1", id); !errors.Is(err, ErrInvalidID) {
+			t.Errorf("%q: got %v", id, err)
+		}
+		if s.Has("s1", id) {
+			t.Errorf("%q: Has should be false", id)
+		}
+	}
+}
+
+func TestOpenAcrossSessions(t *testing.T) {
+	s := New(t.TempDir())
+	info, err := s.Save("A", pngHead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.Open("B", info.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("got %v", err)
+	}
+	if s.Has("B", info.ID) {
+		t.Error("Has should be false in B")
+	}
+}
+
+func TestRemoveSession(t *testing.T) {
+	dir := t.TempDir()
+	s := New(dir)
+	info, err := s.Save("A", pngHead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RemoveSession("A"); err != nil {
+		t.Fatal(err)
+	}
+	if s.Has("A", info.ID) {
+		t.Error("image should be gone")
+	}
+	if err := s.RemoveSession("A"); err != nil {
+		t.Fatalf("removing twice: %v", err)
+	}
+}

@@ -8,6 +8,7 @@ import { AgentTab } from "../agent/AgentTab";
 import type { DetailTab } from "../tasks/search";
 import { copyLaunchText, copyTaskId } from "../../lib/launchText";
 import { useAgentStart } from "../agent/useAgentStart";
+import { useFinishJobWatch } from "../agent/useFinishJobWatch";
 import { usePaseoStart } from "../paseo/usePaseoStart";
 import { useShortcuts } from "../../lib/useShortcuts";
 import { Activity } from "./Activity";
@@ -33,6 +34,8 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
   const task = taskQuery.data;
   const paseo = usePaseoStart(prefix, task);
   const agent = useAgentStart(prefix, task);
+  // Keyed like the Agent tab and the finish dialog, whatever case the URL has.
+  useFinishJobWatch(task?.display_id ?? "");
   const { tab: requestedTab, session } = tasksRoute.useSearch();
   const hasSessions = (task?.agent_sessions ?? []).length > 0;
   // Without ?tab, a task with an unfinished session opens on Agent: that is

@@ -3,7 +3,7 @@ import { api, ApiError, expectData } from "./client";
 import { useReportedMutation, type WriteOptions } from "./mutations.tasks";
 import { queryKeys } from "./queries";
 import type { components } from "./schema";
-import type { AgentAnswerInput, AgentStartInput } from "./types";
+import type { AgentAnswerInput, AgentJob, AgentStartInput, ChatStartInput } from "./types";
 
 export * from "./mutations.tasks";
 
@@ -283,14 +283,34 @@ export function useStartAgent() {
 
 export function useSendAgentMessage(sessionId: string) {
   return useReportedMutation(
-    async (text: string) => {
+    async ({ text, imageIds }: { text: string; imageIds: string[] }) => {
       await api.POST("/api/v1/agent-sessions/{sid}/messages", {
         params: { path: { sid: sessionId } },
-        body: { text },
+        body: imageIds.length > 0 ? { text, image_ids: imageIds } : { text },
       });
     },
     (qc) => settleAgent(qc, undefined, sessionId),
     // The message box shows the failure next to the text it keeps.
+    () => true,
+  );
+}
+
+// Uploads one image for a later message. Not reported as a toast: the message
+// box shows the failure on the thumbnail that failed.
+export function useUploadAgentImage(sessionId: string) {
+  return useReportedMutation(
+    async (file: File) =>
+      expectData(
+        await api.POST("/api/v1/agent-sessions/{sid}/images", {
+          params: { path: { sid: sessionId } },
+          // The generated type says string; the body is the raw bytes, so the
+          // default JSON serializer is bypassed.
+          body: file as unknown as string,
+          bodySerializer: (body) => body as unknown as BodyInit,
+          headers: { "Content-Type": file.type || "application/octet-stream" },
+        }),
+      ),
+    () => {},
     () => true,
   );
 }
@@ -331,11 +351,97 @@ export function useCancelAgentResume(sessionId: string) {
   );
 }
 
-export function useFinishTask(taskId: string) {
+// Project chats
+
+type ChatRef = { prefix: string; sessionId: string };
+
+function settleChat(qc: QueryClient, prefix: string, sessionId: string | undefined) {
+  void qc.invalidateQueries({ queryKey: queryKeys.projectChats(prefix) });
+  if (sessionId !== undefined) {
+    void qc.invalidateQueries({ queryKey: queryKeys.agentSession(sessionId) });
+  }
+}
+
+export function useStartChat() {
   return useReportedMutation(
-    async (input: { merge: string[]; status?: string }) =>
+    async ({ prefix, input }: { prefix: string; input: ChatStartInput }) =>
       expectData(
+        await api.POST("/api/v1/projects/{prefix}/chats", {
+          params: { path: { prefix } },
+          body: input,
+        }),
+      ),
+    (qc, { prefix }) => settleChat(qc, prefix, undefined),
+    // The form shows the failure (a 502 carries why claude did not come up)
+    // and keeps the question for another try.
+    () => true,
+  );
+}
+
+export function useRenameChat() {
+  return useReportedMutation(
+    async ({ sessionId, title }: ChatRef & { title: string }) =>
+      expectData(
+        await api.PATCH("/api/v1/agent-sessions/{sid}", {
+          params: { path: { sid: sessionId } },
+          body: { title },
+        }),
+      ),
+    (qc, { prefix, sessionId }) => settleChat(qc, prefix, sessionId),
+  );
+}
+
+export function useDeleteChat() {
+  return useReportedMutation(
+    async ({ sessionId }: ChatRef) => {
+      await api.DELETE("/api/v1/agent-sessions/{sid}", { params: { path: { sid: sessionId } } });
+    },
+    (qc, { prefix, sessionId }) => {
+      void qc.invalidateQueries({ queryKey: queryKeys.projectChats(prefix) });
+      // A refetch would only answer 404; whoever showed the chat moves away.
+      qc.removeQueries({ queryKey: queryKeys.agentSession(sessionId) });
+    },
+  );
+}
+
+export function useFinishTask(taskId: string) {
+  const client = useQueryClient();
+  return useReportedMutation(
+    async (input: { merge: string[]; status?: string }) => {
+      const job = expectData(
         await api.POST("/api/v1/tasks/{id}/finish", {
+          params: { path: { id: taskId } },
+          body: input,
+        }),
+      );
+      // A quick job can end before the refetch below. Seeding it as running
+      // lets useFinishJobWatch see it end, so the outcome toast never goes
+      // missing.
+      client.setQueryData<AgentJob[]>(queryKeys.agentJobs(taskId), (jobs = []) => [
+        job,
+        ...jobs.filter((other) => other.id !== job.id),
+      ]);
+      return job;
+    },
+    (qc) => {
+      settleAgent(qc, taskId, undefined);
+      void qc.invalidateQueries({ queryKey: queryKeys.finishCandidates(taskId) });
+      // The accepted job is running; the poll starts from this refetch.
+      void qc.invalidateQueries({ queryKey: queryKeys.agentJobs(taskId) });
+      void qc.invalidateQueries({ queryKey: queryKeys.projects });
+    },
+    // The dialog shows a rejection (candidate or status error) itself.
+    () => true,
+  );
+}
+
+// Merges pull requests only: the sessions and the task status stay, so only
+// the task, its pull requests and the finish candidates need a refetch.
+export function useMergeTask(taskId: string) {
+  return useReportedMutation(
+    async (input: { merge: string[] }) =>
+      expectData(
+        await api.POST("/api/v1/tasks/{id}/merge", {
           params: { path: { id: taskId } },
           body: input,
         }),
@@ -343,7 +449,6 @@ export function useFinishTask(taskId: string) {
     (qc) => {
       settleAgent(qc, taskId, undefined);
       void qc.invalidateQueries({ queryKey: queryKeys.finishCandidates(taskId) });
-      void qc.invalidateQueries({ queryKey: queryKeys.projects });
     },
     // The dialog shows the failure with the pull requests merged so far.
     () => true,

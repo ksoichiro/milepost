@@ -2,8 +2,8 @@ import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
-import { cachedApiRequest } from "./src/sw/apiCacheRoute";
-import { apiFallbackPlugin } from "./src/sw/apiFallback";
+import { cachedApiRequest } from "./src/sw/apiCacheRoute.ts";
+import { apiFallbackPlugin } from "./src/sw/apiFallback.ts";
 
 export default defineConfig({
   // Relative URLs: one dist works under any base path chosen at run time. The
@@ -66,8 +66,8 @@ export default defineConfig({
         // data, and React Query never sees an SWR background update.
         runtimeCaching: [
           {
-            // API reads, but not the agent event stream (Server-Sent Events):
-            // a response that never ends cannot be cached. See
+            // API reads, but not the agent event stream (Server-Sent Events,
+            // a response that never ends) and not agent images. See
             // src/sw/apiCacheRoute.ts.
             urlPattern: cachedApiRequest,
             handler: "NetworkFirst",

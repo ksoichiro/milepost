@@ -16,7 +16,16 @@ describe("buildTimeline", () => {
       "running",
       wt,
     );
-    expect(items).toEqual([{ kind: "owner", key: "owner-1", seq: 1, text: "hello" }]);
+    expect(items).toEqual([
+      {
+        kind: "owner",
+        key: "owner-1",
+        seq: 1,
+        at: "2026-10-31T00:00:00Z",
+        text: "hello",
+        images: [],
+      },
+    ]);
   });
 
   it("toolResultAttaches", () => {
@@ -81,7 +90,9 @@ describe("buildTimeline", () => {
       "running",
       wt,
     );
-    expect(items).toEqual([{ kind: "text", key: "text-2-1", seq: 2, text: "visible" }]);
+    expect(items).toEqual([
+      { kind: "text", key: "text-2-1", seq: 2, at: "2026-10-31T00:00:00Z", text: "visible" },
+    ]);
   });
 
   it("pendingCard", () => {
@@ -176,11 +187,64 @@ describe("buildTimeline", () => {
       kind: "turn",
       key: "turn-1",
       seq: 1,
+      at: "2026-10-31T00:00:00Z",
       durationMs: 3284,
       error: undefined,
     });
     expect(items[1]).toMatchObject({ kind: "turn", durationMs: 1662 });
     expect((items[1] as { error?: string }).error).toContain("ede_diagnostic");
+  });
+
+  it("skipsSuccessfulResultWithoutTurns", () => {
+    // claude emits these when a prompt is refused (for example by a
+    // UserPromptSubmit hook): no turn ran, so there is nothing to divide.
+    const empty = { ...(lines.result_success as object), num_turns: 0, duration_ms: undefined };
+    const items = buildTimeline(
+      [
+        ev(1, "claude", "result/success", lines.result_success),
+        ev(2, "claude", "result/success", empty),
+        ev(3, "claude", "result/success", empty),
+      ],
+      "idle",
+      wt,
+    );
+    expect(items.map((i) => i.kind)).toEqual(["turn"]);
+  });
+
+  it("keepsErrorResultWithoutTurns", () => {
+    const failed = { ...(lines.result_error as object), num_turns: 0 };
+    const items = buildTimeline(
+      [ev(1, "claude", "result/error_during_execution", failed)],
+      "idle",
+      wt,
+    );
+    expect(items.map((i) => i.kind)).toEqual(["turn"]);
+  });
+
+  it("showsInformationalNotice", () => {
+    const blocked = {
+      type: "system",
+      subtype: "informational",
+      content:
+        "UserPromptSubmit operation blocked by hook:\n[hook.py]: Possible secret detected\n\n\nOriginal prompt: <agent-message>long report</agent-message>",
+    };
+    const items = buildTimeline([ev(1, "claude", "system/informational", blocked)], "idle", wt);
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ kind: "system", seq: 1 });
+    const text = (items[0] as { text: string }).text;
+    expect(text).toContain("blocked by hook");
+    expect(text).toContain("Possible secret detected");
+    // The refused prompt can be a whole subagent report; it is not repeated.
+    expect(text).not.toContain("long report");
+  });
+
+  it("ignoresEmptyInformationalNotice", () => {
+    const items = buildTimeline(
+      [ev(1, "claude", "system/informational", { type: "system", subtype: "informational" })],
+      "idle",
+      wt,
+    );
+    expect(items).toEqual([]);
   });
 
   it("hostLines", () => {
@@ -239,5 +303,130 @@ describe("buildTimeline", () => {
     expect(items[1]).toMatchObject({ kind: "card", seq: 3, pending: true });
     expect((items[1] as { answer?: unknown }).answer).toBeUndefined();
     expect(new Set(items.map(({ key }) => key)).size).toBe(2);
+  });
+
+  describe("images", () => {
+    const ref = (id: string, mediaType: string) => ({
+      type: "image",
+      source: { type: "fuda_ref", id, media_type: mediaType },
+    });
+    const ownerBlocks = (...content: unknown[]) => ({
+      type: "user",
+      message: { role: "user", content },
+    });
+    const assistantBlocks = (...content: unknown[]) => ({
+      type: "assistant",
+      parent_tool_use_id: null,
+      message: { content },
+    });
+
+    it("owner event with text and images", () => {
+      const items = buildTimeline(
+        [
+          ev(
+            1,
+            "owner",
+            "user",
+            ownerBlocks(
+              { type: "text", text: "look" },
+              ref("a1", "image/png"),
+              ref("b2", "image/jpeg"),
+            ),
+          ),
+        ],
+        "running",
+        wt,
+      );
+      expect(items).toEqual([
+        {
+          kind: "owner",
+          key: "owner-1",
+          seq: 1,
+          at: "2026-10-31T00:00:00Z",
+          text: "look",
+          images: [
+            { id: "a1", mediaType: "image/png" },
+            { id: "b2", mediaType: "image/jpeg" },
+          ],
+        },
+      ]);
+    });
+
+    it("image-only owner message is kept", () => {
+      const items = buildTimeline(
+        [ev(1, "owner", "user", ownerBlocks(ref("a1", "image/png")))],
+        "running",
+        wt,
+      );
+      expect(items).toEqual([
+        {
+          kind: "owner",
+          key: "owner-1",
+          seq: 1,
+          at: "2026-10-31T00:00:00Z",
+          text: "",
+          images: [{ id: "a1", mediaType: "image/png" }],
+        },
+      ]);
+    });
+
+    it("assistant fuda_ref image block becomes an image item", () => {
+      const items = buildTimeline(
+        [
+          ev(
+            3,
+            "claude",
+            "assistant",
+            assistantBlocks({ type: "text", text: "here" }, ref("c3", "image/webp")),
+          ),
+        ],
+        "running",
+        wt,
+      );
+      expect(items).toEqual([
+        { kind: "text", key: "text-3-0", seq: 3, at: "2026-10-31T00:00:00Z", text: "here" },
+        { kind: "image", key: "image-3-1", id: "c3", mediaType: "image/webp" },
+      ]);
+    });
+
+    it("tool result images are still ignored", () => {
+      const items = buildTimeline(
+        [
+          ev(1, "claude", "assistant", lines.assistant_tool_use),
+          ev(2, "claude", "user", {
+            type: "user",
+            message: {
+              content: [
+                {
+                  type: "tool_result",
+                  tool_use_id: toolUseId,
+                  content: [{ type: "text", text: "ok" }, ref("d4", "image/png")],
+                },
+              ],
+            },
+          }),
+        ],
+        "running",
+        wt,
+      );
+      expect(items).toHaveLength(1);
+      expect(items[0]).toMatchObject({ kind: "tool", result: "ok" });
+    });
+
+    it("a base64 image block without a ref is ignored", () => {
+      const base64 = {
+        type: "image",
+        source: { type: "base64", media_type: "image/png", data: "AAAA" },
+      };
+      const items = buildTimeline(
+        [
+          ev(1, "claude", "assistant", assistantBlocks(base64)),
+          ev(2, "owner", "user", ownerBlocks(base64)),
+        ],
+        "running",
+        wt,
+      );
+      expect(items).toEqual([]);
+    });
   });
 });

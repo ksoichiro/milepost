@@ -13,9 +13,11 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as PreferencesRouteImport } from './routes/preferences'
 import { Route as PPrefixRouteImport } from './routes/p.$prefix'
 import { Route as PPrefixTasksRouteImport } from './routes/p.$prefix._tasks'
+import { Route as PPrefixAskRouteImport } from './routes/p.$prefix.ask'
 import { Route as PPrefixMilestonesRouteImport } from './routes/p.$prefix.milestones'
 import { Route as PPrefixSettingsRouteImport } from './routes/p.$prefix.settings'
 import { Route as PPrefixTasksIndexRouteImport } from './routes/p.$prefix._tasks.index'
+import { Route as PPrefixAskSessionIdRouteImport } from './routes/p.$prefix.ask.$sessionId'
 import { Route as PPrefixTasksTasksIdRouteImport } from './routes/p.$prefix._tasks.tasks.$id'
 
 const IndexRoute = IndexRouteImport.update({
@@ -37,6 +39,11 @@ const PPrefixTasksRoute = PPrefixTasksRouteImport.update({
   id: '/_tasks',
   getParentRoute: () => PPrefixRoute,
 } as any)
+const PPrefixAskRoute = PPrefixAskRouteImport.update({
+  id: '/ask',
+  path: '/ask',
+  getParentRoute: () => PPrefixRoute,
+} as any)
 const PPrefixMilestonesRoute = PPrefixMilestonesRouteImport.update({
   id: '/milestones',
   path: '/milestones',
@@ -52,6 +59,11 @@ const PPrefixTasksIndexRoute = PPrefixTasksIndexRouteImport.update({
   path: '/',
   getParentRoute: () => PPrefixTasksRoute,
 } as any)
+const PPrefixAskSessionIdRoute = PPrefixAskSessionIdRouteImport.update({
+  id: '/$sessionId',
+  path: '/$sessionId',
+  getParentRoute: () => PPrefixAskRoute,
+} as any)
 const PPrefixTasksTasksIdRoute = PPrefixTasksTasksIdRouteImport.update({
   id: '/tasks/$id',
   path: '/tasks/$id',
@@ -62,8 +74,10 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/preferences': typeof PreferencesRoute
   '/p/$prefix': typeof PPrefixRouteWithChildren
+  '/p/$prefix/ask': typeof PPrefixAskRouteWithChildren
   '/p/$prefix/milestones': typeof PPrefixMilestonesRoute
   '/p/$prefix/settings': typeof PPrefixSettingsRoute
+  '/p/$prefix/ask/$sessionId': typeof PPrefixAskSessionIdRoute
   '/p/$prefix/': typeof PPrefixTasksIndexRoute
   '/p/$prefix/tasks/$id': typeof PPrefixTasksTasksIdRoute
 }
@@ -71,8 +85,10 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/preferences': typeof PreferencesRoute
   '/p/$prefix': typeof PPrefixTasksIndexRoute
+  '/p/$prefix/ask': typeof PPrefixAskRouteWithChildren
   '/p/$prefix/milestones': typeof PPrefixMilestonesRoute
   '/p/$prefix/settings': typeof PPrefixSettingsRoute
+  '/p/$prefix/ask/$sessionId': typeof PPrefixAskSessionIdRoute
   '/p/$prefix/tasks/$id': typeof PPrefixTasksTasksIdRoute
 }
 export interface FileRoutesById {
@@ -81,8 +97,10 @@ export interface FileRoutesById {
   '/preferences': typeof PreferencesRoute
   '/p/$prefix': typeof PPrefixRouteWithChildren
   '/p/$prefix/_tasks': typeof PPrefixTasksRouteWithChildren
+  '/p/$prefix/ask': typeof PPrefixAskRouteWithChildren
   '/p/$prefix/milestones': typeof PPrefixMilestonesRoute
   '/p/$prefix/settings': typeof PPrefixSettingsRoute
+  '/p/$prefix/ask/$sessionId': typeof PPrefixAskSessionIdRoute
   '/p/$prefix/_tasks/': typeof PPrefixTasksIndexRoute
   '/p/$prefix/_tasks/tasks/$id': typeof PPrefixTasksTasksIdRoute
 }
@@ -92,8 +110,10 @@ export interface FileRouteTypes {
     | '/'
     | '/preferences'
     | '/p/$prefix'
+    | '/p/$prefix/ask'
     | '/p/$prefix/milestones'
     | '/p/$prefix/settings'
+    | '/p/$prefix/ask/$sessionId'
     | '/p/$prefix/'
     | '/p/$prefix/tasks/$id'
   fileRoutesByTo: FileRoutesByTo
@@ -101,8 +121,10 @@ export interface FileRouteTypes {
     | '/'
     | '/preferences'
     | '/p/$prefix'
+    | '/p/$prefix/ask'
     | '/p/$prefix/milestones'
     | '/p/$prefix/settings'
+    | '/p/$prefix/ask/$sessionId'
     | '/p/$prefix/tasks/$id'
   id:
     | '__root__'
@@ -110,8 +132,10 @@ export interface FileRouteTypes {
     | '/preferences'
     | '/p/$prefix'
     | '/p/$prefix/_tasks'
+    | '/p/$prefix/ask'
     | '/p/$prefix/milestones'
     | '/p/$prefix/settings'
+    | '/p/$prefix/ask/$sessionId'
     | '/p/$prefix/_tasks/'
     | '/p/$prefix/_tasks/tasks/$id'
   fileRoutesById: FileRoutesById
@@ -152,6 +176,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PPrefixTasksRouteImport
       parentRoute: typeof PPrefixRoute
     }
+    '/p/$prefix/ask': {
+      id: '/p/$prefix/ask'
+      path: '/ask'
+      fullPath: '/p/$prefix/ask'
+      preLoaderRoute: typeof PPrefixAskRouteImport
+      parentRoute: typeof PPrefixRoute
+    }
     '/p/$prefix/milestones': {
       id: '/p/$prefix/milestones'
       path: '/milestones'
@@ -172,6 +203,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/p/$prefix/'
       preLoaderRoute: typeof PPrefixTasksIndexRouteImport
       parentRoute: typeof PPrefixTasksRoute
+    }
+    '/p/$prefix/ask/$sessionId': {
+      id: '/p/$prefix/ask/$sessionId'
+      path: '/$sessionId'
+      fullPath: '/p/$prefix/ask/$sessionId'
+      preLoaderRoute: typeof PPrefixAskSessionIdRouteImport
+      parentRoute: typeof PPrefixAskRoute
     }
     '/p/$prefix/_tasks/tasks/$id': {
       id: '/p/$prefix/_tasks/tasks/$id'
@@ -197,14 +235,28 @@ const PPrefixTasksRouteWithChildren = PPrefixTasksRoute._addFileChildren(
   PPrefixTasksRouteChildren,
 )
 
+interface PPrefixAskRouteChildren {
+  PPrefixAskSessionIdRoute: typeof PPrefixAskSessionIdRoute
+}
+
+const PPrefixAskRouteChildren: PPrefixAskRouteChildren = {
+  PPrefixAskSessionIdRoute: PPrefixAskSessionIdRoute,
+}
+
+const PPrefixAskRouteWithChildren = PPrefixAskRoute._addFileChildren(
+  PPrefixAskRouteChildren,
+)
+
 interface PPrefixRouteChildren {
   PPrefixTasksRoute: typeof PPrefixTasksRouteWithChildren
+  PPrefixAskRoute: typeof PPrefixAskRouteWithChildren
   PPrefixMilestonesRoute: typeof PPrefixMilestonesRoute
   PPrefixSettingsRoute: typeof PPrefixSettingsRoute
 }
 
 const PPrefixRouteChildren: PPrefixRouteChildren = {
   PPrefixTasksRoute: PPrefixTasksRouteWithChildren,
+  PPrefixAskRoute: PPrefixAskRouteWithChildren,
   PPrefixMilestonesRoute: PPrefixMilestonesRoute,
   PPrefixSettingsRoute: PPrefixSettingsRoute,
 }

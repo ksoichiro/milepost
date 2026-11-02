@@ -223,7 +223,7 @@ func TestSaveReactionRoundTrip(t *testing.T) {
 	asked := time.Now().Add(-time.Minute).UTC().Truncate(time.Millisecond)
 	hold := time.Now().Add(time.Hour).UTC().Truncate(time.Millisecond)
 	want := model.PRReaction{RerunSHA: "r1", FixRequests: 2, ResolveRequests: 3, ResolveRequestedAt: &asked,
-		ResolveHead: "h9", StaleConflictReads: 4, HoldUntil: &hold}
+		ResolveHead: "h9", StaleConflictReads: 4, FixRequestedAt: &asked, FixHead: "h8", StaleFixReads: 1, HoldUntil: &hold}
 	if err := s.SavePullRequestReaction(t.Context(), pr.ID, want); err != nil {
 		t.Fatal(err)
 	}
@@ -413,5 +413,27 @@ func TestAgentTurnEndedAfter(t *testing.T) {
 	}
 	if ok, err := s.AgentTurnEndedAfter(t.Context(), a.ID, time.Now().Add(time.Minute)); err != nil || ok {
 		t.Errorf("result before t: %v, %v", ok, err)
+	}
+}
+
+// A result right after the message does not end the work while the session
+// still runs: claude emits an empty result when a message arrives during a
+// background wait and then carries on. Giving up on that reading would mark
+// a working agent as needing the owner.
+func TestAgentTurnEndedAfterWhileRunning(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a := newSession(t, s, "MOD-1")
+	before := time.Now().Add(-time.Minute)
+	mustAppend(t, s, a.ID, stateEvent(1, "running"),
+		model.AgentEvent{Seq: 2, Source: "owner", Type: "user", Payload: []byte(`{"type":"user"}`)},
+		claudeEvent(3, "result/success", `{"type":"result","subtype":"success"}`))
+	if ok, err := s.AgentTurnEndedAfter(t.Context(), a.ID, before); err != nil || ok {
+		t.Fatalf("result while still running: %v, %v", ok, err)
+	}
+	mustAppend(t, s, a.ID, stateEvent(4, "idle"))
+	if ok, err := s.AgentTurnEndedAfter(t.Context(), a.ID, before); err != nil || !ok {
+		t.Errorf("result then idle: %v, %v", ok, err)
 	}
 }

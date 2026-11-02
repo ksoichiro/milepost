@@ -8,9 +8,6 @@ export type Preferences = {
   launchTemplate: string;
   theme: Theme;
   token: string | null;
-  // Raise a browser notification when a refine finishes. Only meaningful
-  // once the browser has granted permission (see lib/notifications).
-  refineNotifications: boolean;
   // Last choices in the Start in Paseo dialog; null means Paseo's default.
   paseoProvider: string | null;
   paseoModel: string | null;
@@ -30,7 +27,15 @@ export type Preferences = {
   // Both empty means no window.
   pushQuietStart: string;
   pushQuietEnd: string;
+  // Fonts as comma-separated family names; empty means the system stack in
+  // tokens.css. The size is the base in px that every font-size scales from.
+  fontSans: string;
+  fontMono: string;
+  fontSize: number;
 };
+
+export const defaultFontSize = 14;
+export const fontSizeRange = { min: 10, max: 24 };
 
 const storageKey = namespaced("fuda.preferences.v1");
 
@@ -39,7 +44,6 @@ const defaults: Preferences = {
   launchTemplate: "{id} をやって",
   theme: "system",
   token: null,
-  refineNotifications: false,
   paseoProvider: null,
   paseoModel: null,
   paseoThinking: null,
@@ -51,6 +55,9 @@ const defaults: Preferences = {
   railCollapsed: false,
   pushQuietStart: "",
   pushQuietEnd: "",
+  fontSans: "",
+  fontMono: "",
+  fontSize: defaultFontSize,
 };
 
 function optionalString(value: unknown): string | null {
@@ -89,10 +96,6 @@ function parse(raw: string | null): Preferences {
         ? (fields.theme as Theme)
         : defaults.theme,
     token: optionalString(fields.token),
-    refineNotifications:
-      typeof fields.refineNotifications === "boolean"
-        ? fields.refineNotifications
-        : defaults.refineNotifications,
     paseoProvider: optionalString(fields.paseoProvider),
     paseoModel: optionalString(fields.paseoModel),
     paseoThinking: optionalString(fields.paseoThinking),
@@ -107,6 +110,14 @@ function parse(raw: string | null): Preferences {
       typeof fields.pushQuietStart === "string" ? fields.pushQuietStart : defaults.pushQuietStart,
     pushQuietEnd:
       typeof fields.pushQuietEnd === "string" ? fields.pushQuietEnd : defaults.pushQuietEnd,
+    fontSans: typeof fields.fontSans === "string" ? fields.fontSans : defaults.fontSans,
+    fontMono: typeof fields.fontMono === "string" ? fields.fontMono : defaults.fontMono,
+    fontSize:
+      typeof fields.fontSize === "number" &&
+      fields.fontSize >= fontSizeRange.min &&
+      fields.fontSize <= fontSizeRange.max
+        ? fields.fontSize
+        : defaults.fontSize,
   };
 }
 

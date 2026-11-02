@@ -460,11 +460,41 @@ func startStopped(t *testing.T, e *startEnv) *model.AgentSession {
 func TestSendResumesStoppedSession(t *testing.T) {
 	e := newStartEnvWithHosts(t, 10*time.Second)
 	a := startStopped(t, e)
-	if err := e.m.Send(t.Context(), a.ID, "again"); err != nil {
+	if err := e.m.Send(t.Context(), a.ID, "again", nil); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, "resumed reply", func() bool { return e.hasEvent(t, a.ID, "Resumed "+a.ClaudeSessionID) })
 	waitFor(t, "idle", func() bool { return e.state(t, a.ID) == model.AgentIdle })
+}
+
+// A directory left at the worktree path that git no longer lists (for example
+// only an untracked .remember/ after a half-failed removal) is continued as
+// is, not refused with "already exists".
+func TestSendContinuesFinishedSessionWithUnregisteredDir(t *testing.T) {
+	e := newStartEnvWithHosts(t, 10*time.Second)
+	a := startStopped(t, e)
+	ctx := t.Context()
+	if err := (agent.Worktrees{Root: e.root}).Remove(ctx, e.repo, a.WorktreePath, a.Branch, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(a.WorktreePath+"/.remember", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	id, _ := model.ParseDisplayID("MOD-1")
+	if _, err := e.st.RecordAgentFinish(ctx, "tester", id, "done", ""); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := e.m.Send(ctx, a.ID, "follow up", nil); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.st.GetAgentSession(ctx, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.WorktreePath != a.WorktreePath || got.Branch != a.Branch || got.State == model.AgentFinished || got.FinishedAt != nil {
+		t.Errorf("session = %+v, was %+v", got, a)
+	}
 }
 
 func TestSendContinuesFinishedSession(t *testing.T) {
@@ -483,7 +513,7 @@ func TestSendContinuesFinishedSession(t *testing.T) {
 	}
 	before, _ := e.st.GetTask(ctx, id)
 
-	if err := e.m.Send(ctx, a.ID, "follow up"); err != nil {
+	if err := e.m.Send(ctx, a.ID, "follow up", nil); err != nil {
 		t.Fatal(err)
 	}
 	got, err := e.st.GetAgentSession(ctx, a.ID)
@@ -722,7 +752,7 @@ func TestResumeSpawnsDespiteRecycledPid(t *testing.T) {
 	if err := e.st.UpdateAgentSession(ctx, a.ID, model.AgentSessionUpdate{State: &state, HostSeenAt: &old, HostPID: &pid}); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.m.Send(ctx, a.ID, "hi"); err != nil {
+	if err := e.m.Send(ctx, a.ID, "hi", nil); err != nil {
 		t.Fatal(err)
 	}
 	if n := spawned.Load(); n != 1 {
@@ -740,7 +770,7 @@ func TestConcurrentSendsDuringResume(t *testing.T) {
 	spawned.Store(0)
 	errs := make(chan error, 2)
 	for _, text := range []string{"one", "two"} {
-		go func() { errs <- e.m.Send(t.Context(), a.ID, text) }()
+		go func() { errs <- e.m.Send(t.Context(), a.ID, text, nil) }()
 	}
 	for range 2 {
 		if err := <-errs; err != nil {

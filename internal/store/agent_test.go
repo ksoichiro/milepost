@@ -3,6 +3,7 @@ package store
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -577,7 +578,7 @@ func TestAgentHostInfo(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := model.AgentHostInfo{Worktree: "/tmp/wt", ClaudeSessionID: "c1", Model: "opus", PermissionMode: "auto", Prompt: "Go"}
-	if *info != want {
+	if !reflect.DeepEqual(*info, want) {
 		t.Errorf("info = %+v", info)
 	}
 	mustAppend(t, s, a.ID, hostExit(1, `{}`))

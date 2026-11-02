@@ -2,7 +2,9 @@ package stream
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -242,6 +244,18 @@ func TestControlResponseAllow(t *testing.T) {
 	}
 }
 
+// An empty deny message makes Claude Code send an is_error tool_result with
+// empty content, which the API rejects with a 400 on every later turn.
+func TestControlResponseDenyWithoutMessage(t *testing.T) {
+	for _, msg := range []string{"", "  \n"} {
+		got := string(ControlResponse("r4", Answer{Behavior: "deny", Message: msg}))
+		want := `{"type":"control_response","response":{"subtype":"success","request_id":"r4","response":{"behavior":"deny","message":"` + DefaultDenyMessage + `"}}}`
+		if got != want {
+			t.Fatalf("message %q:\ngot %s\nwant %s", msg, got, want)
+		}
+	}
+}
+
 func TestControlResponseDeny(t *testing.T) {
 	got := string(ControlResponse("r2", Answer{Behavior: "deny", Message: "not now"}))
 	want := `{"type":"control_response","response":{"subtype":"success","request_id":"r2","response":{"behavior":"deny","message":"not now"}}}`
@@ -306,5 +320,140 @@ func TestControlResponseEmptyInput(t *testing.T) {
 	want := `{"type":"control_response","response":{"subtype":"success","request_id":"r3","response":{"behavior":"allow","updatedInput":{}}}}`
 	if got != want {
 		t.Fatalf("got %s\nwant %s", got, want)
+	}
+}
+
+func TestUserMessageWithImagesShape(t *testing.T) {
+	refs := []ImageRef{{"a1", "image/png"}, {"b2", "image/jpeg"}}
+	got := string(UserMessageWithImages("look", refs))
+	want := `{"type":"user","message":{"role":"user","content":[` +
+		`{"type":"text","text":"look"},` +
+		`{"type":"image","source":{"type":"fuda_ref","id":"a1","media_type":"image/png"}},` +
+		`{"type":"image","source":{"type":"fuda_ref","id":"b2","media_type":"image/jpeg"}}]}}`
+	if got != want {
+		t.Fatalf("got  %s\nwant %s", got, want)
+	}
+	got = string(UserMessageWithImages("", refs[:1]))
+	want = `{"type":"user","message":{"role":"user","content":[` +
+		`{"type":"image","source":{"type":"fuda_ref","id":"a1","media_type":"image/png"}}]}}`
+	if got != want {
+		t.Fatalf("got  %s\nwant %s", got, want)
+	}
+}
+
+func TestUserMessageTextOnlyUnchanged(t *testing.T) {
+	got := string(UserMessage("hi"))
+	want := `{"type":"user","message":{"role":"user","content":"hi"}}`
+	if got != want {
+		t.Fatalf("got %s, want %s", got, want)
+	}
+}
+
+func TestRefIDs(t *testing.T) {
+	line := UserMessageWithImages("x", []ImageRef{{"a1", "image/png"}, {"b2", "image/png"}})
+	ids := RefIDs(line)
+	if len(ids) != 2 || ids[0] != "a1" || ids[1] != "b2" {
+		t.Fatalf("ids = %v", ids)
+	}
+	if ids := RefIDs(UserMessage("plain")); len(ids) != 0 {
+		t.Fatalf("plain ids = %v", ids)
+	}
+}
+
+func TestInlineImagesRoundTrip(t *testing.T) {
+	line := UserMessageWithImages("look", []ImageRef{{"a1", "image/png"}, {"b2", "image/jpeg"}})
+	data := map[string][]byte{"a1": []byte("PNGDATA"), "b2": []byte("JPGDATA")}
+	inlined, err := InlineImages(line, func(id string) ([]byte, string, error) {
+		mt := "image/png"
+		if id == "b2" {
+			mt = "image/jpeg"
+		}
+		return data[id], mt, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(inlined), base64.StdEncoding.EncodeToString([]byte("PNGDATA"))) ||
+		strings.Contains(string(inlined), "fuda_ref") {
+		t.Fatalf("not inlined: %s", inlined)
+	}
+	next := 0
+	back := ExtractImages(inlined, func(d []byte) (ImageRef, error) {
+		next++
+		for id, v := range data {
+			if bytes.Equal(v, d) {
+				mt := "image/png"
+				if id == "b2" {
+					mt = "image/jpeg"
+				}
+				return ImageRef{id, mt}, nil
+			}
+		}
+		return ImageRef{}, errors.New("unknown data")
+	})
+	if !bytes.Equal(back, line) {
+		t.Fatalf("round trip:\ngot  %s\nwant %s", back, line)
+	}
+}
+
+func TestInlineImagesLoadError(t *testing.T) {
+	line := UserMessageWithImages("", []ImageRef{{"a1", "image/png"}})
+	boom := errors.New("boom")
+	_, err := InlineImages(line, func(string) ([]byte, string, error) { return nil, "", boom })
+	if !errors.Is(err, boom) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestExtractImagesSaveFailureDropsBlock(t *testing.T) {
+	line := []byte(`{"type":"user","message":{"role":"user","content":[` +
+		`{"type":"text","text":"hi"},` +
+		`{"type":"image","source":{"type":"base64","media_type":"image/png","data":"UE5H"}}]}}`)
+	out := ExtractImages(line, func([]byte) (ImageRef, error) { return ImageRef{}, errors.New("disk full") })
+	if !json.Valid(out) {
+		t.Fatalf("invalid JSON: %s", out)
+	}
+	want := `{"type":"user","message":{"role":"user","content":[` +
+		`{"type":"text","text":"hi"},{"type":"text","text":"[image dropped]"}]}}`
+	if string(out) != want {
+		t.Fatalf("got  %s\nwant %s", out, want)
+	}
+}
+
+func TestExtractImagesNestedInToolResult(t *testing.T) {
+	line := []byte(`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":[` +
+		`{"type":"image","source":{"type":"base64","media_type":"image/png","data":"UE5H"}}]}]}}`)
+	out := ExtractImages(line, func([]byte) (ImageRef, error) { return ImageRef{"z9", "image/png"}, nil })
+	if strings.Contains(string(out), "base64") || !strings.Contains(string(out), `"id":"z9"`) {
+		t.Fatalf("not extracted: %s", out)
+	}
+	if !json.Valid(out) {
+		t.Fatalf("invalid JSON: %s", out)
+	}
+}
+
+func TestExtractImagesLeavesPlainLinesAlone(t *testing.T) {
+	for _, line := range [][]byte{
+		UserMessage("plain"),
+		[]byte(`{"type":"assistant", "message":{"content":[{"type":"text","text":"image"}]}}`),
+		[]byte(`not json`),
+	} {
+		out := ExtractImages(line, func([]byte) (ImageRef, error) { t.Fatal("save called"); return ImageRef{}, nil })
+		if !bytes.Equal(out, line) {
+			t.Fatalf("changed %s to %s", line, out)
+		}
+	}
+}
+
+func TestExtractThenTruncateStaysValidJSON(t *testing.T) {
+	big := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{0xAB}, 1<<20))
+	line := []byte(`{"type":"user","message":{"role":"user","content":[` +
+		`{"type":"image","source":{"type":"base64","media_type":"image/png","data":"` + big + `"}}]}}`)
+	out := Truncate(ExtractImages(line, func([]byte) (ImageRef, error) { return ImageRef{"q", "image/png"}, nil }))
+	if !json.Valid(out) {
+		t.Fatalf("invalid JSON")
+	}
+	if len(out) > truncateOver || strings.Contains(string(out), "omitted") {
+		t.Fatalf("image data reached Truncate: %d bytes", len(out))
 	}
 }

@@ -84,6 +84,10 @@ changed files.
 When the agent has opened a pull request, "Merge and finish" lists the open
 PRs of the task with their checks, runs `gh pr merge --merge`, moves the task
 to its first done status, removes the worktrees and comments the PR URLs.
+"Merge" next to it only merges the selected PRs and comments their URLs. The
+sessions, the worktrees and the task status stay, so you can deploy and check
+before finishing with "Finish without merging" (or "Merge and finish" if PRs
+are still open).
 "Start in Paseo" stays available next to it.
 
 While a recorded pull request of an agent session is watched, fuda also reacts
@@ -118,11 +122,12 @@ a signed-in `gh`. Configure it in the `[agent]` and `[github]` sections of
 ### Notifications
 
 The server sends a Web Push notification when an agent session's badge becomes
-Needs you, Your turn or Failed, so it arrives with every fuda tab closed. A
+Needs you, Your turn or Failed, and when a refine finishes ("refined", "refined
+and applied" or "refine failed"), so it arrives with every fuda tab closed. A
 session that stops on the Claude usage limit is announced as "Usage limit" with
 the time it resumes, and "Resumed" follows when auto resume has sent its
-message. Turn it on per browser with "Notify when an agent needs you" in
-Preferences. Quiet hours in the same place make notifications arrive without
+message. Turn it on per browser with "Notify when an agent needs you or a
+refine finishes" in Preferences. Quiet hours in the same place make notifications arrive without
 sound. Web Push needs HTTPS (the Tailscale URL) or `localhost`, and the
 installed service worker. The server creates its VAPID keys once and keeps them
 in its database.
@@ -130,6 +135,19 @@ in its database.
 | Key | Environment | Default |
 | --- | --- | --- |
 | `[push] subject` | `FUDA_PUSH_SUBJECT` | `mailto:fuda@localhost`. The contact URL sent to push services with each message. |
+
+## Ask
+
+Ask opens a chat with a Claude Code agent about a project's tasks and
+repository, with no task and no worktree. Open it from "Ask" in the Rail, the
+speech bubble button on the phone's Tasks and Milestones pages, "Ask about this
+project" in the command palette, or `Shift+Q`. The agent runs in the project's
+repository and cannot edit files (Edit, Write, NotebookEdit and MultiEdit are
+removed). Reading is free, and Bash and the fuda tools that write show approval
+cards. It reads and writes tasks through the fuda MCP tools. Chats are kept in
+the list: you can rename or delete them, and a message to a stopped chat
+resumes it. The conversation, approvals, usage meters and notifications work as
+in the Agent tab. It needs the same setup as agent sessions.
 
 ## Export
 

@@ -1,9 +1,15 @@
 :root {
   color-scheme: light;
+  --font-sans-default: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono-default: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans: var(--font-sans-default);
+  --font-mono: var(--font-mono-default);
+  --font-scale: 1;
   --bg: #ffffff;
   --bg-raised: #f6f7f9;
   --fg: #1c1e21;
   --fg-muted: #61666d;
+  --fg-faint: #858b93;
   --border: #dde0e4;
   --accent: #2f6fde;
   --danger: #c62f2f;
@@ -26,6 +32,7 @@
     --bg-raised: #1f2226;
     --fg: #e6e8eb;
     --fg-muted: #9aa0a8;
+    --fg-faint: #737982;
     --border: #2f3338;
     --accent: #6c9cf0;
     --danger: #f06c6c;
@@ -47,6 +54,7 @@
   --bg-raised: #1f2226;
   --fg: #e6e8eb;
   --fg-muted: #9aa0a8;
+  --fg-faint: #737982;
   --border: #2f3338;
   --accent: #6c9cf0;
   --danger: #f06c6c;

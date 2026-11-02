@@ -78,6 +78,19 @@ test("showsTurnDuration", () => {
   expect(screen.getByText(/12s/)).toBeInTheDocument();
 });
 
+test("showsEventTimeOnToolAndTurn", () => {
+  const at = new Date(2020, 0, 2, 3, 4, 5).toISOString();
+  render(
+    <T
+      items={[
+        { ...tool, at },
+        { kind: "turn", key: "t1", seq: 3, at, durationMs: 1000 },
+      ]}
+    />,
+  );
+  expect(screen.getAllByText("2020-01-02 03:04:05")).toHaveLength(2);
+});
+
 function geometry(el: HTMLElement, scrollHeight: number, clientHeight: number) {
   Object.defineProperty(el, "scrollHeight", { configurable: true, value: scrollHeight });
   Object.defineProperty(el, "clientHeight", { configurable: true, value: clientHeight });
@@ -95,6 +108,39 @@ test("keepsBottomWhileFollowing", () => {
   fireEvent.scroll(el);
   rerender(<T items={[first, second]} sessionState="running" sessionId="s1" />);
   expect(el.scrollTop).toBe(1000);
+});
+
+test("repinsWhenContentGrowsWhileFollowing", () => {
+  let notify: () => void = () => {};
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(callback: () => void) {
+        notify = callback;
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  try {
+    render(<T items={[first]} sessionState="running" sessionId="s1" />);
+    const el = screen.getByTestId("timeline");
+    geometry(el, 1000, 300);
+    el.scrollTop = 670;
+    fireEvent.scroll(el);
+    // A thumbnail loaded and made the content taller.
+    geometry(el, 1200, 300);
+    notify();
+    expect(el.scrollTop).toBe(1200);
+    // Scrolled up: growth leaves the view alone.
+    el.scrollTop = 100;
+    fireEvent.scroll(el);
+    geometry(el, 1400, 300);
+    notify();
+    expect(el.scrollTop).toBe(100);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 test("stopsFollowingWhenScrolledUp", () => {

@@ -4,15 +4,15 @@
   align-items: center;
   gap: 4px;
   color: var(--accent);
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale));
 }
 
 .branch {
   overflow: hidden;
   min-width: 0;
   color: var(--fg);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
+  font-family: var(--font-mono);
+  font-size: calc(12px * var(--font-scale));
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -34,7 +34,7 @@
 .time {
   flex: none;
   color: var(--muted);
-  font-size: 12px;
+  font-size: calc(12px * var(--font-scale));
 }
 
 .status {

@@ -218,7 +218,8 @@ with `Run(ctx, Input) (Output, error)`) so tests use a fake and a later
 policy change touches one file.
 
 **Command.** `claude -p` in non-interactive mode with JSON output, run
-with the working directory set to the project's `repo_path`. When the
+with the working directory set to a snapshot of the remote default branch
+of the project's `repo_path` (`2026-11-02-fuda-refine-origin-design.md`). When the
 project has no `repo_path`, use a fresh empty temporary directory so the
 AI has nothing to read. The prompt and the task text go through stdin,
 never argv.

@@ -1,9 +1,11 @@
-import { memo, useLayoutEffect, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Markdown } from "../task-detail/Markdown";
 import type { TimelineItem } from "./timeline";
 import styles from "./ConversationTimeline.module.css";
+import { AgentImage } from "./AgentImage";
 import { PermissionCard } from "./PermissionCard";
 import { QuestionCard } from "./QuestionCard";
+import { formatStamp } from "./stamp";
 
 // Within this distance of the bottom the view keeps following new items.
 const followThresholdPx = 40;
@@ -16,6 +18,18 @@ function formatDuration(ms: number): string {
   const total = Math.round(ms / 1000);
   if (total < 60) return `${total}s`;
   return `${Math.floor(total / 60)}m ${total % 60}s`;
+}
+
+// When the event was recorded. Always shown: it is for working out afterwards
+// what happened when, so it must not need a hover.
+function Stamp({ at }: { at?: string }) {
+  const text = at === undefined ? "" : formatStamp(at);
+  if (text === "") return null;
+  return (
+    <time className={styles.stamp} dateTime={at}>
+      {text}
+    </time>
+  );
 }
 
 function pretty(value: unknown): string {
@@ -31,10 +45,19 @@ const liveStates = new Set(["starting", "running", "requires_action"]);
 function sameItem(a: TimelineItem, b: TimelineItem): boolean {
   if (a.kind !== b.kind || a["key"] !== b["key"]) return false;
   switch (a.kind) {
-    case "owner":
+    case "owner": {
+      const o = b as typeof a;
+      return (
+        a.text === o.text &&
+        a.images.length === o.images.length &&
+        a.images.every((image, i) => image.id === o.images[i]!.id)
+      );
+    }
     case "text":
     case "system":
       return a.text === (b as typeof a).text;
+    case "image":
+      return a.id === (b as typeof a).id;
     case "turn": {
       const o = b as typeof a;
       return a.durationMs === o.durationMs && a.error === o.error;
@@ -82,6 +105,7 @@ function ToolRow({
         {item.result === undefined && (
           <span className={styles.toolRunning}>{live ? "running" : "no result"}</span>
         )}
+        <Stamp at={item.at} />
       </button>
       {open && (
         <div className={styles.toolBody}>
@@ -112,10 +136,15 @@ function CardRow({
   sessionId: string;
 }) {
   if (item.pending) {
-    return item.toolName === "AskUserQuestion" ? (
-      <QuestionCard sessionId={sessionId} item={item} />
-    ) : (
-      <PermissionCard sessionId={sessionId} item={item} />
+    return (
+      <>
+        <Stamp at={item.at} />
+        {item.toolName === "AskUserQuestion" ? (
+          <QuestionCard sessionId={sessionId} item={item} />
+        ) : (
+          <PermissionCard sessionId={sessionId} item={item} />
+        )}
+      </>
     );
   }
   // Answered or void: one line.
@@ -129,6 +158,7 @@ function CardRow({
     <div className={styles.card} data-state={item.answer === undefined ? "void" : "answered"}>
       <span className={styles.toolName}>{item.toolName}</span>
       <span>{label}</span>
+      <Stamp at={item.at} />
     </div>
   );
 }
@@ -145,11 +175,31 @@ const Item = memo(
   }) {
     switch (item.kind) {
       case "owner":
-        return <div className={styles.owner}>{item.text}</div>;
+        return (
+          <div className={styles.owner}>
+            {item.images.map((image, index) => (
+              <AgentImage
+                // The same image may be attached twice in one message.
+                key={`${index}-${image.id}`}
+                sessionId={sessionId}
+                id={image.id}
+                mediaType={image.mediaType}
+                size="message"
+              />
+            ))}
+            {item.text}
+            <Stamp at={item.at} />
+          </div>
+        );
+      case "image":
+        return (
+          <AgentImage sessionId={sessionId} id={item.id} mediaType={item.mediaType} size="reply" />
+        );
       case "text":
         return (
           <div className={styles.text}>
             <Markdown>{item.text}</Markdown>
+            <Stamp at={item.at} />
           </div>
         );
       case "tool":
@@ -162,12 +212,18 @@ const Item = memo(
             <span>
               {item.error !== undefined ? "Turn failed" : "Turn done"}
               {item.durationMs > 0 && ` · ${formatDuration(item.durationMs)}`}
+              {item.at !== undefined && " · "}
+              <Stamp at={item.at} />
             </span>
             {item.error !== undefined && <span className={styles.turnError}>{item.error}</span>}
           </div>
         );
       case "system":
-        return <div className={styles.system}>{item.text}</div>;
+        return (
+          <div className={styles.system}>
+            {item.text} <Stamp at={item.at} />
+          </div>
+        );
     }
   },
   (prev, next) =>
@@ -194,6 +250,7 @@ export function Timeline({
   const live = liveStates.has(sessionState);
   const ref = useRef<HTMLDivElement>(null);
   const following = useRef(true);
+  const contentRef = useRef<HTMLDivElement>(null);
   // Distance from the bottom, so a prepended page can restore the view.
   const fromBottom = useRef(0);
   const firstKey = useRef<string | undefined>(undefined);
@@ -235,14 +292,30 @@ export function Timeline({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, loaded, hasOlder, loadingOlder, onNeedOlder]);
 
+  // A thumbnail grows from its placeholder once it loads, which moves the
+  // bottom away under a view that is following it. No ResizeObserver (jsdom):
+  // the layout effect above is all there is.
+  useEffect(() => {
+    const el = ref.current;
+    const content = contentRef.current;
+    if (el === null || content === null || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (following.current) el.scrollTop = el.scrollHeight;
+    });
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <div ref={ref} className={styles.timeline} onScroll={onScroll} data-testid="timeline">
-      {!loaded && <div className={styles.loading}>Loading conversation…</div>}
-      {loaded && loadingOlder && <div className={styles.loading}>Loading earlier…</div>}
-      {loaded &&
-        items.map((item) => (
-          <Item key={item["key"]} item={item} live={live} sessionId={sessionId} />
-        ))}
+      <div ref={contentRef} className={styles.content}>
+        {!loaded && <div className={styles.loading}>Loading conversation…</div>}
+        {loaded && loadingOlder && <div className={styles.loading}>Loading earlier…</div>}
+        {loaded &&
+          items.map((item) => (
+            <Item key={item["key"]} item={item} live={live} sessionId={sessionId} />
+          ))}
+      </div>
     </div>
   );
 }
