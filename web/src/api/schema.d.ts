@@ -1189,9 +1189,12 @@ export interface components {
             /** Format: date-time */
             host_seen_at: string | null;
             id: string;
+            /** @enum {string} */
+            kind: "task" | "chat";
             model: string;
             permission_mode: string;
             preview_url: string | null;
+            project_id: string;
             /**
              * Format: date-time
              * @description When the server resumes the session after the usage limit, null when none is pending or auto resume is off
@@ -1199,7 +1202,10 @@ export interface components {
             resume_at: string | null;
             state: string;
             state_detail: string;
-            task_id: string;
+            /** @description The task of a task session; null for a chat */
+            task_id: string | null;
+            /** @description The title of a chat; empty for a task session */
+            title: string;
             /**
              * @description Who started the session: the owner or the auto-start scheduler
              * @enum {string}

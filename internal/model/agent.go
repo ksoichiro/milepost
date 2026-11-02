@@ -33,10 +33,22 @@ const (
 	AgentTriggerSchedule = "schedule"
 )
 
-// AgentSession is one claude conversation working on a task.
+// AgentKind tells a session working on a task from a project chat.
+type AgentKind string
+
+const (
+	AgentKindTask AgentKind = "task"
+	AgentKindChat AgentKind = "chat"
+)
+
+// AgentSession is one claude conversation: working on a task, or a chat about
+// a project that has no task.
 type AgentSession struct {
 	ID              string     `json:"id"`
-	TaskID          string     `json:"task_id"`
+	TaskID          *string    `json:"task_id" doc:"The task of a task session; null for a chat"`
+	ProjectID       string     `json:"project_id"`
+	Kind            AgentKind  `json:"kind" enum:"task,chat"`
+	Title           string     `json:"title" doc:"The title of a chat; empty for a task session"`
 	ClaudeSessionID string     `json:"claude_session_id"`
 	WorktreePath    string     `json:"worktree_path"`
 	Branch          string     `json:"branch"`
@@ -120,6 +132,26 @@ type NewAgentSession struct {
 	Prompt string
 	// Trigger is AgentTriggerManual or AgentTriggerSchedule; empty means manual.
 	Trigger string
+}
+
+// NewAgentChat holds the values chosen when a chat is created.
+type NewAgentChat struct {
+	ClaudeSessionID string
+	Model           string
+	Effort          string
+	// Prompt is the first message. The host sends it when it starts the
+	// conversation, and the chat's title is cut from it.
+	Prompt string
+}
+
+// AgentChat is one row of a project's chat list.
+type AgentChat struct {
+	ID        string     `json:"id"`
+	Title     string     `json:"title"`
+	State     AgentState `json:"state"`
+	Badge     string     `json:"badge" doc:"working, needs_you, your_turn or failed"`
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
 }
 
 // AgentHostInfo is what a host needs to start claude for a session.

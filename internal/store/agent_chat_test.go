@@ -1,0 +1,244 @@
+package store
+
+import (
+	"errors"
+	"path/filepath"
+	"strings"
+	"testing"
+	"unicode/utf8"
+
+	"github.com/ksoichiro/fuda/internal/model"
+)
+
+func newChat(t *testing.T, s *Store, prefix, prompt string) *model.AgentSession {
+	t.Helper()
+	a, err := s.CreateAgentChat(t.Context(), "owner", prefix, model.NewAgentChat{
+		ClaudeSessionID: "33333333-3333-3333-3333-333333333333", Prompt: prompt})
+	if err != nil {
+		t.Fatalf("CreateAgentChat: %v", err)
+	}
+	return a
+}
+
+func TestMigrationAgentChatKeepsTaskSessions(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "fuda.db")
+	db, err := openDB(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	provider, err := newMigrationProvider(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.UpTo(t.Context(), 18); err != nil {
+		t.Fatal(err)
+	}
+	const now = "2026-11-02T00:00:00.000000000Z"
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.ExecContext(t.Context(), q, args...); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	exec(`INSERT INTO projects (id, prefix, name, created_at, updated_at) VALUES ('p1', 'MOD', 'MOD', ?, ?)`, now, now)
+	exec(`INSERT INTO task_types (id, project_id, name, rank, is_default, created_at, updated_at) VALUES ('ty1', 'p1', 'Task', 'a0', 1, ?, ?)`, now, now)
+	exec(`INSERT INTO statuses (id, project_id, name, category, rank, is_default, created_at, updated_at) VALUES ('st1', 'p1', 'Todo', 'todo', 'a0', 1, ?, ?)`, now, now)
+	exec(`INSERT INTO tasks (id, project_id, number, title, type_id, status_id, rank, created_at, updated_at) VALUES ('t1', 'p1', 1, 'T', 'ty1', 'st1', 'a0', ?, ?)`, now, now)
+	exec(`INSERT INTO agent_sessions (id, task_id, claude_session_id, state, actor, created_at, updated_at, attention, resume_count)
+		VALUES ('s1', 't1', 'c1', 'idle', 'owner', ?, ?, 'CI failing', 2)`, now, now)
+	for i, seq := range []int{1, 2} {
+		exec(`INSERT INTO agent_events (id, session_id, seq, source, type, payload, created_at) VALUES (?, 's1', ?, 'claude', 'assistant', '{}', ?)`,
+			string(rune('a'+i)), seq, now)
+	}
+	if _, err := provider.UpTo(t.Context(), 19); err != nil {
+		t.Fatal(err)
+	}
+	var kind, project, title, attention string
+	var taskID *string
+	var count int
+	if err := db.QueryRowContext(t.Context(), `SELECT kind, project_id, title, task_id, attention, resume_count FROM agent_sessions WHERE id = 's1'`).
+		Scan(&kind, &project, &title, &taskID, &attention, &count); err != nil {
+		t.Fatal(err)
+	}
+	if kind != "task" || project != "p1" || title != "" || taskID == nil || *taskID != "t1" || attention != "CI failing" || count != 2 {
+		t.Errorf("session after up = %q %q %q %v %q %d", kind, project, title, taskID, attention, count)
+	}
+	var events int
+	if err := db.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM agent_events WHERE session_id = 's1'`).Scan(&events); err != nil || events != 2 {
+		t.Errorf("events after up = %d, %v", events, err)
+	}
+	// The foreign key from the events to the sessions survived the rebuild.
+	if _, err := db.ExecContext(t.Context(), `INSERT INTO agent_events (id, session_id, seq, source, type, payload, created_at) VALUES ('x', 'nope', 1, 'claude', 'assistant', '{}', ?)`, now); err == nil {
+		t.Error("an event of an unknown session was accepted")
+	}
+
+	exec(`INSERT INTO agent_sessions (id, task_id, project_id, kind, title, claude_session_id, state, actor, created_at, updated_at)
+		VALUES ('c1', NULL, 'p1', 'chat', 'hello', 'cc1', 'idle', 'owner', ?, ?)`, now, now)
+	exec(`INSERT INTO agent_events (id, session_id, seq, source, type, payload, created_at) VALUES ('ce', 'c1', 1, 'claude', 'assistant', '{}', ?)`, now)
+	if _, err := provider.DownTo(t.Context(), 18); err != nil {
+		t.Fatal(err)
+	}
+	var sessions int
+	if err := db.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM agent_sessions`).Scan(&sessions); err != nil || sessions != 1 {
+		t.Errorf("sessions after down = %d, %v", sessions, err)
+	}
+	if err := db.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM agent_events`).Scan(&events); err != nil || events != 2 {
+		t.Errorf("events after down = %d, %v", events, err)
+	}
+	if _, err := db.ExecContext(t.Context(), `INSERT INTO agent_sessions (id, task_id, claude_session_id, state, actor, created_at, updated_at)
+		VALUES ('c2', NULL, 'cc2', 'idle', 'owner', ?, ?)`, now, now); err == nil {
+		t.Error("a session without a task was accepted after down")
+	}
+}
+
+func TestChatTitle(t *testing.T) {
+	if got := chatTitle("  \n\nHow far is feature X?\nmore"); got != "How far is feature X?" {
+		t.Errorf("title = %q", got)
+	}
+	words := strings.TrimSpace(strings.Repeat("word ", 100))
+	got := chatTitle(words)
+	if n := utf8.RuneCountInString(got); n == 0 || n > 80 || strings.HasSuffix(got, " ") {
+		t.Errorf("ascii title = %q (%d runes)", got, n)
+	}
+	if !strings.HasSuffix(got, "word") {
+		t.Errorf("title should be cut on a word boundary: %q", got)
+	}
+	ja := chatTitle(strings.Repeat("あ", 90))
+	if n := utf8.RuneCountInString(ja); n != 80 || !utf8.ValidString(ja) {
+		t.Errorf("japanese title has %d runes, valid %v", n, utf8.ValidString(ja))
+	}
+	if got := chatTitle(" \n "); got != "" {
+		t.Errorf("blank title = %q", got)
+	}
+}
+
+func TestCreateListRenameDeleteAgentChat(t *testing.T) {
+	s := newTestStore(t)
+	mustRepoProject(t, s, "AAA")
+	mustRepoProject(t, s, "BBB")
+	first := newChat(t, s, "AAA", "first question\nmore")
+	second := newChat(t, s, "AAA", "second question")
+	newChat(t, s, "BBB", "other project")
+
+	if first.Kind != model.AgentKindChat || first.TaskID != nil || first.Title != "first question" ||
+		first.State != model.AgentStarting || first.PermissionMode != "manual" || first.WorktreePath != "" || first.ProjectID == "" {
+		t.Errorf("chat = %+v", first)
+	}
+	list, err := s.ListAgentChats(t.Context(), "AAA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 2 || list[0].ID != second.ID || list[1].ID != first.ID {
+		t.Fatalf("list = %+v", list)
+	}
+	if list[0].Badge != "working" || list[0].Title != "second question" {
+		t.Errorf("row = %+v", list[0])
+	}
+	if _, err := s.ListAgentChats(t.Context(), "NOPE"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("unknown prefix: %v", err)
+	}
+	if _, err := s.CreateAgentChat(t.Context(), "owner", "NOPE", model.NewAgentChat{Prompt: "x"}); !errors.Is(err, ErrNotFound) {
+		t.Errorf("create in unknown prefix: %v", err)
+	}
+	if _, err := s.CreateAgentChat(t.Context(), "owner", "AAA", model.NewAgentChat{Prompt: " \n"}); !errors.Is(err, ErrInvalid) {
+		t.Errorf("blank prompt: %v", err)
+	}
+	if n := countRows(t, s, `SELECT COUNT(*) FROM events WHERE type = 'agent_session.started' AND task_id IS NULL`); n != 3 {
+		t.Errorf("started events without a task = %d, want 3", n)
+	}
+
+	if err := s.RenameAgentChat(t.Context(), first.ID, "x"); err != nil {
+		t.Fatal(err)
+	}
+	if got := sessionState(t, s, first.ID); got.Title != "x" {
+		t.Errorf("title = %q", got.Title)
+	}
+	if err := s.RenameAgentChat(t.Context(), first.ID, "  "); !errors.Is(err, ErrInvalid) {
+		t.Errorf("blank rename: %v", err)
+	}
+	mustTask(t, s, "AAA", model.CreateTaskInput{Title: "task"})
+	task := newSession(t, s, "AAA-1")
+	if err := s.RenameAgentChat(t.Context(), task.ID, "x"); !errors.Is(err, ErrInvalid) {
+		t.Errorf("rename of a task session: %v", err)
+	}
+	if err := s.DeleteAgentChat(t.Context(), task.ID); !errors.Is(err, ErrInvalid) {
+		t.Errorf("delete of a task session: %v", err)
+	}
+	if err := s.RenameAgentChat(t.Context(), "nope", "x"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("rename of an unknown session: %v", err)
+	}
+
+	for _, c := range []*model.AgentSession{first, second} {
+		mustAppend(t, s, c.ID, claudeEvent(1, "assistant", `{}`))
+		if err := s.DeleteAgentChat(t.Context(), c.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := countRows(t, s, `SELECT COUNT(*) FROM agent_events WHERE session_id IN (?, ?)`, first.ID, second.ID); n != 0 {
+		t.Errorf("events left after delete = %d", n)
+	}
+	if list, _ := s.ListAgentChats(t.Context(), "AAA"); len(list) != 0 {
+		t.Errorf("list after delete = %+v", list)
+	}
+}
+
+func TestChatDoesNotTouchTaskViews(t *testing.T) {
+	s := newTestStore(t)
+	p := mustRepoProject(t, s, "AAA")
+	mustTask(t, s, "AAA", model.CreateTaskInput{Title: "work", Status: ptr("Todo")})
+	task := newSession(t, s, "AAA-1")
+	setState(t, s, task.ID, model.AgentIdle)
+	chat := newChat(t, s, "AAA", "question")
+	setState(t, s, chat.ID, model.AgentFailed)
+
+	d, err := s.GetTask(t.Context(), mustDisplayID(t, "AAA-1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.AgentSessions) != 1 || d.AgentSessions[0].ID != task.ID {
+		t.Errorf("task sessions = %+v", d.AgentSessions)
+	}
+	if d.AgentState == nil || *d.AgentState != "your_turn" {
+		t.Errorf("task agent_state = %v", d.AgentState)
+	}
+	rows, err := s.ListTasks(t.Context(), model.ListOptions{Limit: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows.Items) != 1 || rows.Items[0].AgentState == nil || *rows.Items[0].AgentState != "your_turn" {
+		t.Errorf("list rows = %+v", rows.Items)
+	}
+	if got := candidateIDs(t, s, []string{p.ID}, task.CreatedAt); len(got) != 0 {
+		t.Errorf("candidates = %v, want none while the task session is live", got)
+	}
+	// Only the task session counts as working or needs attention.
+	setState(t, s, chat.ID, model.AgentRunning)
+	if n, err := s.WorkingAgentSessions(t.Context()); err != nil || n != 0 {
+		t.Errorf("working = %d, %v", n, err)
+	}
+	if items, err := s.AgentAttention(t.Context()); err != nil || len(items) != 1 || items[0].SessionID != task.ID {
+		t.Errorf("attention = %+v, %v", items, err)
+	}
+	if _, err := s.CreateAgentSession(t.Context(), "owner", mustDisplayID(t, "AAA-1"), model.NewAgentSession{ClaudeSessionID: "x"}); !errors.Is(err, ErrConflict) {
+		t.Errorf("second task session: %v", err)
+	}
+	setState(t, s, task.ID, model.AgentStopped)
+	setState(t, s, task.ID, model.AgentFinished)
+	// A live chat does not block a new task session.
+	if _, err := s.CreateAgentSession(t.Context(), "owner", mustDisplayID(t, "AAA-1"), model.NewAgentSession{ClaudeSessionID: "y"}); err != nil {
+		t.Errorf("task session next to a live chat: %v", err)
+	}
+	if repo, err := s.AgentSessionRepo(t.Context(), chat.ID); err != nil || repo != *p.RepoPath {
+		t.Errorf("chat repo = %q, %v", repo, err)
+	}
+}
+
+func TestCreateAgentChatNeedsRepoPath(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "NOR")
+	_, err := s.CreateAgentChat(t.Context(), "owner", "NOR", model.NewAgentChat{ClaudeSessionID: "c", Prompt: "hi"})
+	if !errors.Is(err, ErrInvalid) {
+		t.Errorf("err = %v, want ErrInvalid", err)
+	}
+}

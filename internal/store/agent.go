@@ -20,7 +20,8 @@ import (
 
 const (
 	agentSessionCols = `id, task_id, claude_session_id, worktree_path, branch, base_commit, model, effort,
-		permission_mode, state, state_detail, host_pid, host_seen_at, actor, start_trigger, created_at, updated_at, finished_at, resume_at, attention`
+		permission_mode, state, state_detail, host_pid, host_seen_at, actor, start_trigger, created_at, updated_at, finished_at, resume_at, attention,
+		project_id, kind, title`
 	// liveStates are the states in which a task may not get another session.
 	liveStates = `('starting', 'running', 'requires_action', 'idle')`
 
@@ -29,16 +30,17 @@ const (
 
 func scanAgentSession(r rowScanner) (*model.AgentSession, error) {
 	var a model.AgentSession
-	var state string
+	var state, kind string
 	var seen, finished sql.NullString
 	var resume string
 	var created, updated string
 	if err := r.Scan(&a.ID, &a.TaskID, &a.ClaudeSessionID, &a.WorktreePath, &a.Branch, &a.BaseCommit,
 		&a.Model, &a.Effort, &a.PermissionMode, &state, &a.StateDetail, &a.HostPID, &seen, &a.Actor,
-		&a.Trigger, &created, &updated, &finished, &resume, &a.Attention); err != nil {
+		&a.Trigger, &created, &updated, &finished, &resume, &a.Attention, &a.ProjectID, &kind, &a.Title); err != nil {
 		return nil, err
 	}
 	a.State = model.AgentState(state)
+	a.Kind = model.AgentKind(kind)
 	var err error
 	if a.CreatedAt, a.UpdatedAt, err = parseTimes(created, updated); err != nil {
 		return nil, err
@@ -139,10 +141,10 @@ func (s *Store) CreateAgentSession(ctx context.Context, actor string, id model.D
 		sid := ulid.Make().String()
 		now := nowString()
 		if _, err := tx.Exec(
-			`INSERT INTO agent_sessions (id, task_id, claude_session_id, worktree_path, branch, base_commit, model, effort,
+			`INSERT INTO agent_sessions (id, task_id, project_id, claude_session_id, worktree_path, branch, base_commit, model, effort,
 			   permission_mode, state, actor, prompt, start_trigger, created_at, updated_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			sid, t.ID, in.ClaudeSessionID, in.WorktreePath, in.Branch, in.BaseCommit, in.Model, in.Effort,
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			sid, t.ID, t.ProjectID, in.ClaudeSessionID, in.WorktreePath, in.Branch, in.BaseCommit, in.Model, in.Effort,
 			in.PermissionMode, string(model.AgentStarting), actor, in.Prompt, trigger, now, now); err != nil {
 			return fmt.Errorf("insert agent session: %w", err)
 		}
@@ -304,9 +306,13 @@ func queryAttention(tx *sql.Tx, where string, args ...any) ([]model.AgentAttenti
 }
 
 // attentionOf returns the attention item of a task's newest session that is
-// not finished, or nil when the task has none.
-func (s *Store) attentionOf(tx *sql.Tx, taskID string) (*model.AgentAttention, error) {
-	items, err := queryAttention(tx, `AND a.task_id = ?`, taskID)
+// not finished, or nil when the task has none. A chat has no task and never
+// notifies through attention, so a nil taskID gives nil.
+func (s *Store) attentionOf(tx *sql.Tx, taskID *string) (*model.AgentAttention, error) {
+	if taskID == nil {
+		return nil, nil
+	}
+	items, err := queryAttention(tx, `AND a.task_id = ?`, *taskID)
 	if err != nil || len(items) == 0 {
 		return nil, err
 	}
@@ -432,6 +438,9 @@ func (s *Store) UpdateAgentSession(ctx context.Context, sessionID string, u mode
 // repeated poll neither comments nor notifies twice.
 func (s *Store) SetAgentAttention(ctx context.Context, sessionID, reason, comment string) error {
 	return s.changeAttention(ctx, sessionID, func(tx *sql.Tx, a *model.AgentSession) error {
+		if a.TaskID == nil {
+			return fmt.Errorf("%w: agent session %s is a chat", ErrInvalid, sessionID)
+		}
 		if a.Attention != "" {
 			return nil
 		}
@@ -439,7 +448,7 @@ func (s *Store) SetAgentAttention(ctx context.Context, sessionID, reason, commen
 			reason, nowString(), sessionID); err != nil {
 			return fmt.Errorf("set agent attention: %w", err)
 		}
-		t, err := taskByID(tx, a.TaskID)
+		t, err := taskByID(tx, *a.TaskID)
 		if err != nil {
 			return err
 		}
@@ -511,8 +520,8 @@ func (s *Store) AgentSessionRepo(ctx context.Context, sessionID string) (string,
 	var repo sql.NullString
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
 		err := tx.QueryRow(
-			`SELECT p.repo_path FROM agent_sessions s JOIN tasks t ON t.id = s.task_id
-			 JOIN projects p ON p.id = t.project_id WHERE s.id = ?`, sessionID).Scan(&repo)
+			`SELECT p.repo_path FROM agent_sessions s
+			 JOIN projects p ON p.id = s.project_id WHERE s.id = ?`, sessionID).Scan(&repo)
 		if errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("%w: agent session %s", ErrNotFound, sessionID)
 		}
@@ -527,8 +536,8 @@ func (s *Store) AgentSessionLocalFiles(ctx context.Context, sessionID string) ([
 	var raw string
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
 		err := tx.QueryRow(
-			`SELECT p.agent_local_files FROM agent_sessions s JOIN tasks t ON t.id = s.task_id
-			 JOIN projects p ON p.id = t.project_id WHERE s.id = ?`, sessionID).Scan(&raw)
+			`SELECT p.agent_local_files FROM agent_sessions s
+			 JOIN projects p ON p.id = s.project_id WHERE s.id = ?`, sessionID).Scan(&raw)
 		if errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("%w: agent session %s", ErrNotFound, sessionID)
 		}
@@ -960,13 +969,13 @@ func (s *Store) RecordAgentFinish(ctx context.Context, actor string, id model.Di
 	return s.GetTask(ctx, id)
 }
 
-// WorkingAgentSessions counts the sessions in starting or running, the ones
-// the auto start limit counts (a session waiting for the owner frees its
-// slot).
+// WorkingAgentSessions counts the task sessions in starting or running, the
+// ones the auto start limit counts (a session waiting for the owner frees its
+// slot). Chats are left out: the limit is about work on tasks.
 func (s *Store) WorkingAgentSessions(ctx context.Context) (int, error) {
 	var n int
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRow(`SELECT COUNT(*) FROM agent_sessions WHERE state IN ('starting', 'running')`).Scan(&n)
+		return tx.QueryRow(`SELECT COUNT(*) FROM agent_sessions WHERE kind = 'task' AND state IN ('starting', 'running')`).Scan(&n)
 	})
 	return n, err
 }

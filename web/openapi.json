@@ -551,6 +551,13 @@
           "id": {
             "type": "string"
           },
+          "kind": {
+            "enum": [
+              "task",
+              "chat"
+            ],
+            "type": "string"
+          },
           "model": {
             "type": "string"
           },
@@ -562,6 +569,9 @@
               "string",
               "null"
             ]
+          },
+          "project_id": {
+            "type": "string"
           },
           "resume_at": {
             "description": "When the server resumes the session after the usage limit, null when none is pending or auto resume is off",
@@ -578,6 +588,14 @@
             "type": "string"
           },
           "task_id": {
+            "description": "The task of a task session; null for a chat",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "description": "The title of a chat; empty for a task session",
             "type": "string"
           },
           "trigger": {
@@ -599,6 +617,9 @@
         "required": [
           "id",
           "task_id",
+          "project_id",
+          "kind",
+          "title",
           "claude_session_id",
           "worktree_path",
           "branch",
