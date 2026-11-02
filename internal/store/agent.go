@@ -21,7 +21,7 @@ import (
 const (
 	agentSessionCols = `id, task_id, claude_session_id, worktree_path, branch, base_commit, model, effort,
 		permission_mode, state, state_detail, host_pid, host_seen_at, actor, start_trigger, created_at, updated_at, finished_at, resume_at, attention,
-		project_id, kind, title`
+		project_id, kind, title, subject_task_id`
 	// liveStates are the states in which a task may not get another session.
 	liveStates = `('starting', 'running', 'requires_action', 'idle')`
 
@@ -36,7 +36,7 @@ func scanAgentSession(r rowScanner) (*model.AgentSession, error) {
 	var created, updated string
 	if err := r.Scan(&a.ID, &a.TaskID, &a.ClaudeSessionID, &a.WorktreePath, &a.Branch, &a.BaseCommit,
 		&a.Model, &a.Effort, &a.PermissionMode, &state, &a.StateDetail, &a.HostPID, &seen, &a.Actor,
-		&a.Trigger, &created, &updated, &finished, &resume, &a.Attention, &a.ProjectID, &kind, &a.Title); err != nil {
+		&a.Trigger, &created, &updated, &finished, &resume, &a.Attention, &a.ProjectID, &kind, &a.Title, &a.SubjectTaskID); err != nil {
 		return nil, err
 	}
 	a.State = model.AgentState(state)

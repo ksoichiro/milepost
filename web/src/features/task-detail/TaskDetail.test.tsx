@@ -5,6 +5,7 @@ import { expect, test, vi } from "vitest";
 import { toast } from "../../components/Toast";
 import { markNetworkError, markNetworkOk } from "../../lib/online";
 import { setPreferences } from "../../lib/preferences";
+import { refinement } from "../refine/fixtures";
 import { agentJob, failWith500, projects, tasks, writes } from "../../test/handlers";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/server";
@@ -614,13 +615,55 @@ function withSessions(count: number, agentState: string | null = "working") {
   );
 }
 
-test("tabsHiddenWithoutSessions", async () => {
+test("agentTabHiddenWithoutSessions", async () => {
   const user = userEvent.setup();
   const { detail } = await openDetail();
 
+  expect(within(detail).getByRole("tab", { name: "Detail" })).toBeInTheDocument();
+  expect(within(detail).getByRole("tab", { name: "Ask" })).toBeInTheDocument();
   expect(within(detail).queryByRole("tab", { name: "Agent" })).not.toBeInTheDocument();
   await user.keyboard("a");
   expect(within(detail).queryByRole("region", { name: "Agent" })).not.toBeInTheDocument();
+});
+
+test("qSwitchesToAskAndBack", async () => {
+  const user = userEvent.setup();
+  const { detail, router } = await openDetail();
+
+  await user.keyboard("q");
+  await waitFor(() =>
+    expect(within(detail).getByRole("tab", { name: "Ask" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    ),
+  );
+  expect(await within(detail).findByRole("region", { name: "Ask" })).toBeInTheDocument();
+  expect(router.state.location.search).toMatchObject({ tab: "ask" });
+
+  await user.keyboard("q");
+  await waitFor(() =>
+    expect(within(detail).getByRole("tab", { name: "Detail" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    ),
+  );
+});
+
+test("qIsIgnoredInInputs", async () => {
+  const user = userEvent.setup();
+  const { detail, router } = await openDetail();
+
+  await user.type(within(detail).getByRole("textbox", { name: "Comment" }), "q");
+
+  expect(router.state.location.search).not.toHaveProperty("tab");
+  expect(within(detail).queryByRole("region", { name: "Ask" })).not.toBeInTheDocument();
+});
+
+test("askTabSurvivesReload", async () => {
+  const { detail, router } = await openDetail("/p/MOD/tasks/MOD-1?tab=ask");
+
+  expect(await within(detail).findByRole("region", { name: "Ask" })).toBeInTheDocument();
+  expect(router.state.location.search).toMatchObject({ tab: "ask" });
 });
 
 test("aSwitchesTabs", async () => {
@@ -699,6 +742,10 @@ test("agentTabWithoutSessionsFallsBackToDetail", async () => {
 
   await waitFor(() => expect(router.state.location.search).not.toHaveProperty("tab"));
   expect(within(detail).queryByRole("region", { name: "Agent" })).not.toBeInTheDocument();
+  expect(within(detail).getByRole("tab", { name: "Detail" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
 });
 
 test("startAgentButtonIsDisabledWhileAnAgentWorks", async () => {
@@ -754,4 +801,58 @@ test("finishWatcherUsesTheDisplayIdWhateverTheRouteCase", async () => {
 
   await waitFor(() => expect(queryClient.getQueryData(["agent-jobs", "MOD-1"])).toBeDefined());
   expect(queryClient.getQueryData(["agent-jobs", "mod-1"])).toBeUndefined();
+});
+
+test("headerAskButtonOpensTheAskTabWithAPrompt", async () => {
+  const user = userEvent.setup();
+  const { router, detail } = await openDetail();
+
+  await user.click(within(detail).getByRole("button", { name: "Ask about this" }));
+
+  await waitFor(() => expect(router.state.location.search).toMatchObject({ tab: "ask" }));
+  expect(
+    await within(detail).findByDisplayValue(
+      "Please check MOD-1 (Add the ore generation config) against the repository.",
+    ),
+  ).toBeInTheDocument();
+});
+
+test("refineObjectionAskButtonOpensTheAskTabWithTheObjection", async () => {
+  const user = userEvent.setup();
+  const run = refinement({
+    objection_kind: "gone",
+    objection_reason: "Removed in web/src/x.tsx.",
+  });
+  server.use(
+    http.get("*/api/v1/tasks/MOD-1", () => {
+      const base = tasks[0] as (typeof tasks)[number];
+      return HttpResponse.json({
+        ...base,
+        parent: { ...base, id: "", display_id: "" },
+        children: [],
+        related: [],
+        comments: [
+          {
+            id: run.comment_id,
+            task_id: base.id,
+            body: "Refine proposal\n\n**Title:** x\n\ny",
+            actor: "claude-code",
+            created_at: "2026-10-24T11:01:00.000000000Z",
+            updated_at: "2026-10-24T11:01:00.000000000Z",
+          },
+        ],
+        activity: [],
+        refinements: [run],
+        pull_requests: [],
+        agent_sessions: [],
+      });
+    }),
+  );
+  const { router, detail } = await openDetail();
+
+  await user.click(await within(detail).findByRole("button", { name: "Ask about this objection" }));
+
+  await waitFor(() => expect(router.state.location.search).toMatchObject({ tab: "ask" }));
+  const box = await within(detail).findByRole("textbox", { name: "Question" });
+  expect((box as HTMLTextAreaElement).value).toContain("Removed in web/src/x.tsx.");
 });

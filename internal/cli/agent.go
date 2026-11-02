@@ -93,7 +93,7 @@ func runAgentContext(cmd *cobra.Command, a *app, dir string) error {
 			return err
 		}
 	}
-	_, err = fmt.Fprintln(out, "When you register a task that came out of the task you are working on, link it to that task with link_tasks and name that task in its body.")
+	_, err = fmt.Fprintln(out, "When you register a task that came out of the task you are working on, pass that task's ID in related_to of create_task (--related-to of fuda task create) and name that task in its body.")
 	return err
 }
 
