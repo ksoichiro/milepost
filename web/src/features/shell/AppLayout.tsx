@@ -1,4 +1,4 @@
-import { Outlet, useParams } from "@tanstack/react-router";
+import { Outlet, useNavigate, useParams } from "@tanstack/react-router";
 import { PanelLeftOpen, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { InstanceBadge } from "../../components/InstanceBadge";
@@ -26,9 +26,16 @@ function toggleRail() {
 
 // Rendered ahead of the routes so that its scope sits at the bottom of the
 // stack: "?" works from every screen unless something above takes the key.
-function GlobalShortcuts({ railToggles }: { railToggles: boolean }) {
+function GlobalShortcuts({
+  railToggles,
+  prefix,
+}: {
+  railToggles: boolean;
+  prefix: string | undefined;
+}) {
   const [overlayOpen, setOverlayOpen] = useState(false);
   const paletteOpen = usePaletteOpen();
+  const navigate = useNavigate();
   useShortcuts([
     // Narrower screens ignore the preference, so flipping it there would
     // only surprise the owner the next time the window is wide.
@@ -39,6 +46,18 @@ function GlobalShortcuts({ railToggles }: { railToggles: boolean }) {
       when: "global",
       handler: () => (paletteOpen ? closePalette() : openPalette()),
     },
+    // The new-chat form of the project on screen; outside a project there is
+    // nothing to ask about.
+    ...(prefix === undefined
+      ? []
+      : [
+          {
+            keys: "shift+q",
+            when: "global" as const,
+            handler: () =>
+              void navigate({ to: "/p/$prefix/ask", params: { prefix }, search: { new: true } }),
+          },
+        ]),
   ]);
   return <ShortcutOverlay open={overlayOpen} onOpenChange={setOverlayOpen} />;
 }
@@ -57,7 +76,7 @@ export function AppLayout() {
 
   return (
     <ShortcutProvider>
-      <GlobalShortcuts railToggles={wide} />
+      <GlobalShortcuts railToggles={wide} prefix={prefix} />
       <CommandPalette />
       <div className={styles.shell} data-rail-hidden={railHidden || undefined}>
         {railHidden ? (

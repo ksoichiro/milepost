@@ -5,6 +5,8 @@ export type CommandId =
   | "new-task"
   | "new-project"
   | "milestones"
+  | "ask"
+  | "open-chat"
   | "settings"
   | "preferences"
   | "toggle-theme"
@@ -19,13 +21,19 @@ export type Command = {
   scoped: boolean;
   // Offered only while a manual auto start setting is in force.
   needsOverride?: boolean;
+  // The chat an "open-chat" command opens.
+  sessionId?: string;
 };
+
+// Enough to get back to the chats in hand; the Ask page lists the rest.
+export const recentChatCount = 3;
 
 const all: readonly Command[] = [
   { id: "switch-project", label: "Switch project…", scoped: false },
   { id: "new-task", label: "New task", scoped: true },
   { id: "new-project", label: "New project", scoped: false },
   { id: "milestones", label: "Milestones", scoped: true },
+  { id: "ask", label: "Ask about this project", scoped: true },
   { id: "settings", label: "Settings", scoped: true },
   { id: "preferences", label: "Preferences", scoped: false },
   { id: "toggle-theme", label: "Toggle theme", scoped: false },
@@ -39,13 +47,25 @@ const all: readonly Command[] = [
   },
 ];
 
+// chats: the current project's, newest activity first. The most recent few
+// follow "Ask about this project".
 export function commandsFor(
   prefix: string | undefined,
   text: string,
   overrideActive = false,
+  chats: readonly { id: string; title: string }[] = [],
 ): Command[] {
   const needle = text.trim().toLowerCase();
-  return all.filter(
+  const recent: Command[] = chats.slice(0, recentChatCount).map((chat) => ({
+    id: "open-chat",
+    label: `Open chat: ${chat.title}`,
+    scoped: true,
+    sessionId: chat.id,
+  }));
+  const withChats = all.flatMap((command) =>
+    command.id === "ask" ? [command, ...recent] : [command],
+  );
+  return withChats.filter(
     (command) =>
       (!command.scoped || prefix !== undefined) &&
       (!command.needsOverride || overrideActive) &&

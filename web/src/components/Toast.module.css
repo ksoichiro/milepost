@@ -61,4 +61,10 @@
   :global(body:has([data-fab])) .host {
     bottom: 80px;
   }
+
+  /* The "Ask" button stacked on the "+" (AskFab.module.css) ends at 116px:
+     76px, then its 40px. The same 16px above that. */
+  :global(body:has([data-fab-stacked])) .host {
+    bottom: 132px;
+  }
 }

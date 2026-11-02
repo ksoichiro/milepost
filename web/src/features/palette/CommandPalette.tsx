@@ -2,7 +2,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { useClearAutoStartOverride } from "../../api/mutations";
-import { useProjects, useSearch, useSettings } from "../../api/queries";
+import { useProjectChats, useProjects, useSearch, useSettings } from "../../api/queries";
 import type { Project, SearchHit } from "../../api/types";
 import { getPreferences, setPreferences } from "../../lib/preferences";
 import { NewProjectDialog } from "../shell/NewProjectDialog";
@@ -39,6 +39,10 @@ function PaletteBody({
   const clearOverride = useClearAutoStartOverride();
   const { prefix } = useParams({ strict: false });
   const projects = (useProjects().data ?? []).filter((project) => project.archived_at === null);
+  // Sorted as the Ask page's list sorts them, so "most recent" means the same there.
+  const chats = [...(useProjectChats(prefix ?? "", prefix !== undefined).data ?? [])].sort((a, b) =>
+    b.updated_at.localeCompare(a.updated_at),
+  );
   const [text, setText] = useState("");
   const [debounced, setDebounced] = useState("");
   const [active, setActive] = useState(0);
@@ -70,8 +74,10 @@ function PaletteBody({
     }
   } else {
     for (const hit of hits) items.push({ kind: "hit", id: `hit-${hit.task.id}`, hit });
-    for (const command of commandsFor(prefix, text, overrideActive)) {
-      items.push({ kind: "command", id: `command-${command.id}`, command });
+    for (const command of commandsFor(prefix, text, overrideActive, chats)) {
+      const id =
+        command.sessionId === undefined ? command.id : `${command.id}-${command.sessionId}`;
+      items.push({ kind: "command", id: `command-${id}`, command });
     }
   }
   const current = Math.min(active, Math.max(items.length - 1, 0));
@@ -118,6 +124,11 @@ function PaletteBody({
     } else if (command.id === "new-task") {
       requestCreate();
       openList(prefix);
+    } else if (command.id === "ask") {
+      go(() => navigate({ to: "/p/$prefix/ask", params: { prefix }, search: { new: true } }));
+    } else if (command.id === "open-chat" && command.sessionId !== undefined) {
+      const sessionId = command.sessionId;
+      go(() => navigate({ to: "/p/$prefix/ask/$sessionId", params: { prefix, sessionId } }));
     } else if (command.id === "milestones") {
       go(() => navigate({ to: "/p/$prefix/milestones", params: { prefix } }));
     } else if (command.id === "settings") {

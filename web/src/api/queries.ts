@@ -278,8 +278,10 @@ export function chatRefetchInterval(chats: Schemas["AgentChat"][] | undefined): 
     : false;
 }
 
-export function useProjectChats(prefix: string) {
+// enabled: off where there is no project to ask about (the palette outside one).
+export function useProjectChats(prefix: string, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: queryKeys.projectChats(prefix),
     queryFn: async ({ signal }) =>
       expectData(

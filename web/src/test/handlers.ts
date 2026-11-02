@@ -708,6 +708,10 @@ export const handlers = [
   http.get("*/api/v1/projects/:prefix/task-types", ({ params }) =>
     knownProject(params.prefix) ? HttpResponse.json(taskTypes) : notFound("project not found"),
   ),
+  // No chats unless a test says otherwise; the palette asks for them.
+  http.get("*/api/v1/projects/:prefix/chats", ({ params }) =>
+    knownProject(params.prefix) ? HttpResponse.json({ items: [] }) : notFound("project not found"),
+  ),
   http.get("*/api/v1/projects/:prefix/milestones", ({ params }) =>
     knownProject(params.prefix) ? HttpResponse.json(milestones) : notFound("project not found"),
   ),

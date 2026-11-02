@@ -12,13 +12,21 @@ function Harness() {
   return null;
 }
 
-type Fake = { tag: string; data: { displayId: string }; close: ReturnType<typeof vi.fn> };
+type Fake = {
+  tag: string;
+  data: { displayId?: string; kind?: string; sessionId?: string };
+  close: ReturnType<typeof vi.fn>;
+};
 
 let listeners: Array<(event: MessageEvent) => void> = [];
 let shown: Fake[] = [];
 
 function fakeNotification(displayId: string, tag: string): Fake {
   return { tag, data: { displayId }, close: vi.fn() };
+}
+
+function fakeChatNotification(sessionId: string, tag: string): Fake {
+  return { tag, data: { kind: "chat", sessionId }, close: vi.fn() };
 }
 
 function installWorker() {
@@ -95,6 +103,65 @@ test("closes matching notifications when the task is opened", async () => {
   await act(() => vi.advanceTimersByTimeAsync(0));
   expect(mine.close).toHaveBeenCalledTimes(1);
   expect(other.close).not.toHaveBeenCalled();
+});
+
+test("closes a chat push 10 seconds after it came while that chat is open", async () => {
+  const n = fakeChatNotification("s-1", "c1");
+  renderWithProviders(<Harness />, { route: "/p/MOD/ask/s-1" });
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  shown = [n];
+  await post({ type: "agent-push", kind: "chat", sessionId: "s-1", displayId: "", tag: "c1" });
+  await act(() => vi.advanceTimersByTimeAsync(9000));
+  expect(n.close).not.toHaveBeenCalled();
+  await act(() => vi.advanceTimersByTimeAsync(1500));
+  expect(n.close).toHaveBeenCalledTimes(1);
+});
+
+test("leaves a chat push alone while another chat or a task is open", async () => {
+  const n = fakeChatNotification("s-2", "c2");
+  shown = [n];
+  renderWithProviders(<Harness />, { route: "/p/MOD/ask/s-1" });
+  await post({ type: "agent-push", kind: "chat", sessionId: "s-2", displayId: "", tag: "c2" });
+  await act(() => vi.advanceTimersByTimeAsync(20000));
+  expect(n.close).not.toHaveBeenCalled();
+});
+
+test("session ids match exactly", async () => {
+  const n = fakeChatNotification("S-1", "c1");
+  shown = [n];
+  renderWithProviders(<Harness />, { route: "/p/MOD/ask/s-1" });
+  await post({ type: "agent-push", kind: "chat", sessionId: "S-1", displayId: "", tag: "c1" });
+  await act(() => vi.advanceTimersByTimeAsync(20000));
+  expect(n.close).not.toHaveBeenCalled();
+});
+
+test("closes a chat's notifications when that chat is opened", async () => {
+  const mine = fakeChatNotification("s-1", "c1");
+  const other = fakeChatNotification("s-2", "c2");
+  const task = fakeNotification("MOD-1", "t1");
+  shown = [mine, other, task];
+  const rendered = renderWithProviders(<Harness />, { route: "/p/MOD/ask" });
+  if (!("router" in rendered)) throw new Error("expected a router");
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(mine.close).not.toHaveBeenCalled();
+  await act(() =>
+    rendered.router.navigate({
+      to: "/p/$prefix/ask/$sessionId",
+      params: { prefix: "MOD", sessionId: "s-1" },
+    }),
+  );
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(mine.close).toHaveBeenCalledTimes(1);
+  expect(other.close).not.toHaveBeenCalled();
+  expect(task.close).not.toHaveBeenCalled();
+});
+
+test("opening a task leaves chat notifications alone", async () => {
+  const chat = fakeChatNotification("MOD-1", "c1");
+  shown = [chat];
+  renderWithProviders(<Harness />, { route: "/p/MOD/tasks/MOD-1" });
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(chat.close).not.toHaveBeenCalled();
 });
 
 test("syncs once on mount", async () => {
