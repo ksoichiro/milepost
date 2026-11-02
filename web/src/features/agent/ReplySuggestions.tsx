@@ -2,7 +2,12 @@ import { useState, type JSX } from "react";
 import { useSendAgentMessage } from "../../api/mutations";
 import { isOnline, useOnline } from "../../lib/online";
 import styles from "./ReplySuggestions.module.css";
-import { extractSuggestions, replyText, suggestionSource } from "./suggestions";
+import {
+  extractSuggestions,
+  replyText,
+  suggestionSource,
+  type SuggestionTopic,
+} from "./suggestions";
 import type { TimelineItem } from "./timeline";
 
 // Buttons for the numbered options in the agent's last message, so a choice
@@ -16,27 +21,38 @@ export function ReplySuggestions({
   items: TimelineItem[];
   sessionState: string;
 }): JSX.Element | null {
-  const send = useSendAgentMessage(sessionId);
-  const online = useOnline();
-  // Keyed on the turn so a new message starts without the old choices.
-  const [chosen, setChosen] = useState<{ seq: number; picks: (number | undefined)[] }>({
-    seq: -1,
-    picks: [],
-  });
   const source = suggestionSource(items, sessionState);
   const topics = source === undefined ? [] : extractSuggestions(source.text);
   if (source === undefined || topics.length === 0) return null;
+  // Keyed on the turn so the choices, the sent mark and a failed send's error
+  // all start over when the agent answers again.
+  return <Strip key={source.resultSeq} sessionId={sessionId} topics={topics} />;
+}
 
-  const resultSeq = source.resultSeq;
-  const picks = chosen.seq === resultSeq ? chosen.picks : [];
-  const disabled = !online || send.isPending;
+function Strip({
+  sessionId,
+  topics,
+}: {
+  sessionId: string;
+  topics: SuggestionTopic[];
+}): JSX.Element {
+  const send = useSendAgentMessage(sessionId);
+  const online = useOnline();
+  const [picks, setPicks] = useState<(number | undefined)[]>([]);
+  // The old result stays the newest event until the owner's message arrives
+  // on the stream, so after a successful send the buttons must stay off.
+  const [sent, setSent] = useState(false);
+  const disabled = !online || send.isPending || sent;
   const single = topics.length === 1;
 
   function submit(next: (number | undefined)[]) {
-    if (!isOnline()) return;
-    send.mutateAsync({ text: replyText(topics, next), imageIds: [] }).catch(() => {
-      // The failure is shown below from send.error; the choices stay.
-    });
+    if (!isOnline() || send.isPending || sent) return;
+    send
+      .mutateAsync({ text: replyText(topics, next), imageIds: [] })
+      .then(() => setSent(true))
+      .catch(() => {
+        // The failure is shown below from send.error; the choices stay.
+      });
   }
 
   function pick(topic: number, number: number) {
@@ -46,15 +62,19 @@ export function ReplySuggestions({
       submit(next);
       return;
     }
-    setChosen({ seq: resultSeq, picks: next });
+    setPicks(next);
   }
 
   const complete = topics.every((_, i) => picks[i] !== undefined);
 
   return (
-    <div className={styles.strip}>
+    <div className={styles.strip} role="group" aria-label="Reply options">
       {topics.map((topic, i) => (
-        <fieldset key={i} className={styles.topic}>
+        <fieldset
+          key={i}
+          className={styles.topic}
+          aria-label={topic.heading === undefined || single ? "Options" : undefined}
+        >
           {topic.heading !== undefined && !single && (
             <legend className={styles.heading}>{topic.heading}</legend>
           )}

@@ -121,3 +121,47 @@ test("failureShowsErrorAndKeepsChoices", async () => {
   expect(screen.getByRole("button", { name: "Red" })).toBeEnabled();
   expect(screen.getByRole("button", { name: "Blue" })).toBeEnabled();
 });
+
+test("buttonsDisabledWhilePendingAndAfterSend", async () => {
+  const sent: unknown[] = [];
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  server.use(
+    http.post("*/api/v1/agent-sessions/s1/messages", async ({ request }) => {
+      sent.push(await request.json());
+      await gate;
+      return new HttpResponse(null, { status: 204 });
+    }),
+  );
+  renderWithProviders(<ReplySuggestions sessionId="s1" items={turn(5, one)} sessionState="idle" />);
+  await userEvent.click(screen.getByRole("button", { name: "Blue" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Red" })).toBeDisabled());
+  release();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(screen.getByRole("button", { name: "Red" })).toBeDisabled();
+  await userEvent.click(screen.getByRole("button", { name: "Red" }));
+  expect(sent).toEqual([{ text: "2. Blue" }]);
+});
+
+test("errorClearsOnNewTurn", async () => {
+  capture(503, { title: "Service Unavailable", status: 503, detail: "The agent is not reachable" });
+  const { rerender } = renderWithProviders(
+    <ReplySuggestions sessionId="s1" items={turn(5, one)} sessionState="idle" />,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Blue" }));
+  expect(await screen.findByRole("alert")).toBeInTheDocument();
+  rerender(<ReplySuggestions sessionId="s1" items={turn(9, one)} sessionState="idle" />);
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+test("severalTopicPicksSurviveFailure", async () => {
+  capture(503, { title: "Service Unavailable", status: 503, detail: "The agent is not reachable" });
+  renderWithProviders(<ReplySuggestions sessionId="s1" items={turn(5, two)} sessionState="idle" />);
+  await userEvent.click(screen.getByRole("button", { name: "Red" }));
+  await userEvent.click(screen.getByRole("button", { name: "Large" }));
+  await userEvent.click(screen.getByRole("button", { name: "Send" }));
+  expect(await screen.findByRole("alert")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Red" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("button", { name: "Large" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
+});
