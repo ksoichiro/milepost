@@ -136,6 +136,18 @@ test("toolbarHasNoInterruptButton", async () => {
   expect(screen.queryByRole("button", { name: "Interrupt" })).not.toBeInTheDocument();
 });
 
+test("toolbarMarksWorkingToPulse", async () => {
+  serve();
+  renderToolbar(session({ state: "running" }));
+  expect(await screen.findByText("Working")).toHaveAttribute("data-working");
+});
+
+test("toolbarDoesNotPulseWhenIdle", async () => {
+  serve();
+  renderToolbar(session({ state: "idle" }));
+  expect(await screen.findByText("Your turn")).not.toHaveAttribute("data-working");
+});
+
 test.each([
   ["starting", false, "Starting"],
   ["running", false, "Working"],
