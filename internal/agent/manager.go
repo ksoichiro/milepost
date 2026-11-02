@@ -483,7 +483,10 @@ func (m *Manager) Session(ctx context.Context, sessionID string) (*model.AgentSe
 	if err != nil {
 		return nil, err
 	}
-	a.PreviewURL = m.PreviewURL(a.WorktreePath)
+	// A chat has no worktree, and an empty path must not match a preview.
+	if a.Kind != model.AgentKindChat {
+		a.PreviewURL = m.PreviewURL(a.WorktreePath)
+	}
 	return a, nil
 }
 
@@ -973,6 +976,9 @@ func (m *Manager) Changes(ctx context.Context, sessionID string) ([]Change, erro
 	a, err := m.st.GetAgentSession(ctx, sessionID)
 	if err != nil {
 		return nil, err
+	}
+	if a.Kind == model.AgentKindChat {
+		return nil, fmt.Errorf("%w: agent session %s is a chat, it has no worktree", store.ErrInvalid, sessionID)
 	}
 	if fi, err := os.Stat(a.WorktreePath); a.State == model.AgentFinished || err != nil || !fi.IsDir() {
 		return []Change{}, nil

@@ -84,10 +84,18 @@ export interface paths {
         get: operations["get-agent-session"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete a chat
+         * @description Stops the chat's host and removes the chat with its events. Answers 422 for a session of a task.
+         */
+        delete: operations["delete-agent-chat"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Rename a chat
+         * @description Answers 422 for a session of a task.
+         */
+        patch: operations["rename-agent-chat"];
         trace?: never;
     };
     "/api/v1/agent-sessions/{sid}/answers": {
@@ -465,6 +473,27 @@ export interface paths {
         head?: never;
         /** Update a project */
         patch: operations["update-project"];
+        trace?: never;
+    };
+    "/api/v1/projects/{prefix}/chats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the chats of a project, the most recently active first */
+        get: operations["list-project-chats"];
+        put?: never;
+        /**
+         * Start a chat about a project
+         * @description Starts claude in the project's repository, with no task and no worktree, and waits for it to come up. Answers 502 with the reason when it does not.
+         */
+        post: operations["start-project-chat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/projects/{prefix}/milestones": {
@@ -1060,6 +1089,17 @@ export interface components {
             readonly $schema?: string;
             changes: components["schemas"]["Change"][] | null;
         };
+        AgentChat: {
+            /** @description working, needs_you, your_turn or failed */
+            badge: string;
+            /** Format: date-time */
+            created_at: string;
+            id: string;
+            state: string;
+            title: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
         AgentCommand: {
             id: string;
             /** @enum {string} */
@@ -1311,6 +1351,39 @@ export interface components {
             path: string;
             /** @description A, M, D, R or ? (untracked) */
             status: string;
+        };
+        ChatListOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/ChatListOutputBody.json
+             */
+            readonly $schema?: string;
+            items: components["schemas"]["AgentChat"][] | null;
+        };
+        ChatRenameInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/ChatRenameInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description The chat's new title; must not be blank */
+            title: string;
+        };
+        ChatStartRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/ChatStartRequest.json
+             */
+            readonly $schema?: string;
+            /** @description Effort level; empty means the model's default */
+            effort?: string;
+            /** @description Claude model; empty means the Claude Code default */
+            model?: string;
+            /** @description First message to the agent; must not be blank */
+            prompt: string;
         };
         Comment: {
             /**
@@ -2479,6 +2552,72 @@ export interface operations {
             };
         };
     };
+    "delete-agent-chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Agent session ID */
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "rename-agent-chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Agent session ID of a chat */
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatRenameInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentSession"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "answer-agent-request": {
         parameters: {
             query?: never;
@@ -3396,6 +3535,95 @@ export interface operations {
             };
             /** @description Error */
             default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-project-chats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project prefix (case-insensitive) */
+                prefix: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatListOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "start-project-chat": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Fuda-Actor"?: string;
+            };
+            path: {
+                /** @description Project prefix (case-insensitive) */
+                prefix: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatStartRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentSession"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -51,6 +51,35 @@ type agentStartInput struct {
 
 type agentSessionOutput struct{ Body *model.AgentSession }
 
+type chatStartRequest struct {
+	Prompt string `json:"prompt" doc:"First message to the agent; must not be blank"`
+	Model  string `json:"model,omitempty" doc:"Claude model; empty means the Claude Code default"`
+	Effort string `json:"effort,omitempty" doc:"Effort level; empty means the model's default"`
+}
+
+type chatStartInput struct {
+	Actor  string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Prefix string `path:"prefix" doc:"Project prefix (case-insensitive)"`
+	Body   chatStartRequest
+}
+
+type chatListInput struct {
+	Prefix string `path:"prefix" doc:"Project prefix (case-insensitive)"`
+}
+
+type chatListOutput struct {
+	Body struct {
+		Items []model.AgentChat `json:"items"`
+	}
+}
+
+type chatRenameInput struct {
+	SID  string `path:"sid" doc:"Agent session ID of a chat"`
+	Body struct {
+		Title string `json:"title" doc:"The chat's new title; must not be blank"`
+	}
+}
+
 type agentMessageInput struct {
 	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
 	SID   string `path:"sid" doc:"Agent session ID"`
@@ -231,6 +260,76 @@ func (s *server) registerAgent(api huma.API) {
 			return &agentSessionOutput{Body: a}, nil
 		})
 
+	huma.Register(api, huma.Operation{OperationID: "start-project-chat", Method: http.MethodPost,
+		Path: "/api/v1/projects/{prefix}/chats", Summary: "Start a chat about a project", Tags: tags,
+		Description: "Starts claude in the project's repository, with no task and no worktree, and waits for it to come up. " +
+			"Answers 502 with the reason when it does not.",
+		Errors: []int{http.StatusBadGateway}},
+		func(ctx context.Context, in *chatStartInput) (*agentSessionOutput, error) {
+			m, err := s.agentGate()
+			if err != nil {
+				return nil, err
+			}
+			if s.agentReason != "" {
+				return nil, huma.Error503ServiceUnavailable(s.agentReason)
+			}
+			a, err := m.StartChat(ctx, actorFrom(in.Actor), in.Prefix, agent.ChatInput{
+				Prompt: in.Body.Prompt, Model: in.Body.Model, Effort: in.Body.Effort})
+			if errors.Is(err, agent.ErrStartFailed) {
+				return nil, huma.Error502BadGateway(strings.TrimPrefix(err.Error(), agent.ErrStartFailed.Error()+": "))
+			}
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &agentSessionOutput{Body: a}, nil
+		})
+
+	// Read-only and without the agent gate, like the other reads.
+	huma.Register(api, huma.Operation{OperationID: "list-project-chats", Method: http.MethodGet,
+		Path: "/api/v1/projects/{prefix}/chats", Summary: "List the chats of a project, the most recently active first", Tags: tags},
+		func(ctx context.Context, in *chatListInput) (*chatListOutput, error) {
+			items, err := s.st.ListAgentChats(ctx, in.Prefix)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			out := &chatListOutput{}
+			out.Body.Items = items
+			return out, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "rename-agent-chat", Method: http.MethodPatch,
+		Path: agentSessionsBasePath, Summary: "Rename a chat", Tags: tags,
+		Description: "Answers 422 for a session of a task."},
+		func(ctx context.Context, in *chatRenameInput) (*agentSessionOutput, error) {
+			m, err := s.agentGate()
+			if err != nil {
+				return nil, err
+			}
+			if err := s.st.RenameAgentChat(ctx, in.SID, in.Body.Title); err != nil {
+				return nil, mapErr(err)
+			}
+			a, err := m.Session(ctx, in.SID)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &agentSessionOutput{Body: a}, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "delete-agent-chat", Method: http.MethodDelete,
+		Path: agentSessionsBasePath, Summary: "Delete a chat", Tags: tags,
+		Description:   "Stops the chat's host and removes the chat with its events. Answers 422 for a session of a task.",
+		DefaultStatus: http.StatusNoContent},
+		func(ctx context.Context, in *agentSessionInput) (*noContent, error) {
+			m, err := s.agentGate()
+			if err != nil {
+				return nil, err
+			}
+			if err := m.DeleteChat(ctx, in.SID); err != nil {
+				return nil, mapErr(err)
+			}
+			return &noContent{}, nil
+		})
+
 	huma.Register(api, huma.Operation{OperationID: "send-agent-message", Method: http.MethodPost,
 		Path: agentSessionsBasePath + "/messages", Summary: "Send a message to the agent", Tags: tags,
 		Description: "Starts a host that resumes the conversation when the session has none. " +
@@ -294,6 +393,13 @@ func (s *server) registerAgent(api huma.API) {
 			m, err := s.agentGate()
 			if err != nil {
 				return nil, err
+			}
+			// Checked here, not in the store: Manager.Interrupt clears the
+			// resume of a chat too.
+			if a, err := s.st.GetAgentSession(ctx, in.SID); err != nil {
+				return nil, mapAgentErr(err)
+			} else if a.Kind == model.AgentKindChat {
+				return nil, huma.Error422UnprocessableEntity("a chat has no automatic resume")
 			}
 			if err := s.st.ClearAgentResume(ctx, in.SID); err != nil {
 				return nil, mapAgentErr(err)
