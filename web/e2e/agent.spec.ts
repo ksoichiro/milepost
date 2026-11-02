@@ -56,8 +56,18 @@ test("agent: approve, answer a question, merge and finish", async ({ page, reque
 
   await page.getByRole("button", { name: "Merge and finish" }).first().click();
   await page.getByRole("button", { name: "Finish without merging" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Finished" })).toBeVisible(timeout);
-  await page.getByRole("button", { name: "Close", exact: true }).click();
+  // The dialog closes when the server accepts the job, and the outcome arrives
+  // later as a second toast.
+  await expect(page.getByRole("dialog")).toHaveCount(0, timeout);
+  await expect(
+    page.getByRole("status").filter({ hasText: `Finishing ${id} in the background` }),
+  ).toBeVisible(timeout);
+  await expect(
+    page.getByRole("status").filter({ hasText: new RegExp(`^Finished ${id}`) }),
+  ).toBeVisible(timeout);
+
+  await page.getByText("Finish history").click();
+  await expect(page.getByText("succeeded", { exact: true })).toBeVisible(timeout);
 
   const response = await request.get(`${serverUrl()}/api/v1/tasks/${id}`);
   expect(response.ok()).toBeTruthy();
