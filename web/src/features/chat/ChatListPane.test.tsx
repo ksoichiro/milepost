@@ -84,6 +84,30 @@ test("listsChatsNewestFirstWithBadgeAndTime", async () => {
   expect(within(rows[0]!).getByRole("link")).toHaveAttribute("href", "/p/MOD/ask/c2");
 });
 
+test("showsNoBadgeForAStoppedChat", async () => {
+  server.use(
+    http.get("*/api/v1/projects/MOD/chats", () =>
+      HttpResponse.json({
+        items: [
+          {
+            id: "c3",
+            title: "Ended question",
+            state: "stopped",
+            badge: "",
+            created_at: ago(60),
+            updated_at: ago(30),
+          },
+        ],
+      }),
+    ),
+  );
+  renderPane();
+  const list = await screen.findByRole("list", { name: "Chats" });
+  const row = (await within(list).findByText("Ended question")).closest("li")!;
+  expect(within(row).queryByTitle(/^Agent: /)).toBeNull();
+  expect(within(row).getByText("30m ago")).toBeInTheDocument();
+});
+
 test("marksTheSelectedChat", async () => {
   renderPane("c1");
   const link = await screen.findByRole("link", { name: /Older question/ });
