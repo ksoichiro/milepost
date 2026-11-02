@@ -809,6 +809,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{id}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Merge pull requests of a task's agent sessions without finishing
+         * @description Merges the selected pull requests and nothing else: the sessions, their worktrees and the task's status stay as they are. Answers 502 with the reason and the pull requests merged so far when a merge fails.
+         */
+        post: operations["merge-task-agent-pull-requests"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{id}/move": {
         parameters: {
             query?: never;
@@ -1530,6 +1550,26 @@ export interface components {
             agent_id?: string;
             branch?: string;
             url: string;
+        };
+        MergeInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/MergeInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description URLs of the pull requests to merge; each must be one of the finish candidates */
+            merge: string[];
+        };
+        MergeResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/MergeResult.json
+             */
+            readonly $schema?: string;
+            merged: string[] | null;
+            task: components["schemas"]["TaskDetail"];
         };
         Milestone: {
             /**
@@ -4449,6 +4489,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FinishCandidatesOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "merge-task-agent-pull-requests": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Fuda-Actor"?: string;
+            };
+            path: {
+                /** @description Task display ID (case-insensitive) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergeResult"];
+                };
+            };
+            /** @description A merge failed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["FinishFailure"];
                 };
             };
             /** @description Error */

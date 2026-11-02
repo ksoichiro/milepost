@@ -604,3 +604,131 @@ func TestAnswerClearsAttention(t *testing.T) {
 		t.Errorf("attention after POST /answers = %q", got)
 	}
 }
+
+func TestMergeEndpointRejects(t *testing.T) {
+	e := newAgentAPI(t, nil)
+	a := e.liveSession(t)
+	body := func(urls ...string) map[string]any { return map[string]any{"merge": urls} }
+
+	if status, _ := e.do(t, http.MethodPost, "/api/v1/tasks/MOD-1/merge", "", body("https://github.com/o/r/pull/9")); status != http.StatusUnauthorized {
+		t.Errorf("merge without token = %d", status)
+	}
+	if status, _ := e.do(t, http.MethodPost, "/api/v1/tasks/MOD-1/merge", agentToken, body()); status != http.StatusUnprocessableEntity {
+		t.Errorf("merge with an empty list = %d", status)
+	}
+	if status, _ := e.do(t, http.MethodPost, "/api/v1/tasks/MOD-1/merge", agentToken, body("https://github.com/o/r/pull/9")); status != http.StatusUnprocessableEntity {
+		t.Errorf("merge with an unlisted PR = %d", status)
+	}
+	if got, _ := e.st.GetAgentSession(t.Context(), a.ID); got.State == model.AgentFinished {
+		t.Error("a rejected merge finished the session")
+	}
+}
+
+// blockingMergeGitHub holds Merge until released, so a second request can meet
+// the task lock.
+type blockingMergeGitHub struct {
+	fakeMergeGitHub
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (b blockingMergeGitHub) Merge(context.Context, string) error {
+	b.entered <- struct{}{}
+	<-b.release
+	return nil
+}
+
+// mergeOnlyEnv has a live session on MOD-1 with pull request 7 recorded and a
+// server whose GitHub is gh.
+func mergeOnlyEnv(t *testing.T, gh agent.GitHub, watch func(*store.Store) *prwatch.Watcher) (*agentAPIEnv, string) {
+	t.Helper()
+	ctx := t.Context()
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "fuda.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	repo := t.TempDir()
+	if _, err := st.CreateProject(ctx, "tester", model.CreateProjectInput{Prefix: "MOD", Name: "Module", RepoPath: &repo}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateTask(ctx, "tester", "MOD", model.CreateTaskInput{Title: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	e := &agentAPIEnv{st: st}
+	e.liveSession(t)
+	const pr = "https://github.com/o/r/pull/7"
+	if _, err := st.LinkPullRequest(ctx, "tester", model.DisplayID{Prefix: "MOD", Number: 1}, model.LinkPullRequestInput{URL: pr, Branch: "b"}); err != nil {
+		t.Fatal(err)
+	}
+	var w *prwatch.Watcher
+	if watch != nil {
+		w = watch(st)
+	}
+	h := server.New(st, server.Options{Version: "test", Token: agentToken, PRWatch: w,
+		Agent: agent.NewManager(st, agent.ManagerConfig{StopGrace: 200 * time.Millisecond, GitHub: gh,
+			Spawn: func(string) (agent.HostProcess, error) { return agent.HostProcess{}, nil }})})
+	ts := httptest.NewServer(h)
+	t.Cleanup(ts.Close)
+	e.url = ts.URL
+	return e, pr
+}
+
+// Merging leaves the pull request unwatched like finishing does, so the server
+// checks it once; the session and the task status stay as they were.
+func TestMergeChecksMergedPullRequestsAndKeepsSession(t *testing.T) {
+	chk := &fakePRChecker{c: model.PRCheck{State: "MERGED", Checks: "passing", Mergeable: "UNKNOWN"}}
+	e, pr := mergeOnlyEnv(t, fakeMergeGitHub{}, func(st *store.Store) *prwatch.Watcher {
+		return prwatch.New(t.Context(), st, chk, time.Now)
+	})
+	before, _ := e.st.GetTask(t.Context(), model.DisplayID{Prefix: "MOD", Number: 1})
+
+	status, out := e.do(t, http.MethodPost, "/api/v1/tasks/MOD-1/merge", agentToken, map[string]any{"merge": []string{pr}})
+	if status != http.StatusOK {
+		t.Fatalf("merge = %d %v", status, out)
+	}
+	if m, _ := out["merged"].([]any); len(m) != 1 || m[0] != pr {
+		t.Errorf("merged = %v", out["merged"])
+	}
+	if task, _ := out["task"].(map[string]any); task == nil || task["status_name"] != before.StatusName {
+		t.Errorf("task = %v", out["task"])
+	}
+	sessions, _ := e.st.GetTask(t.Context(), model.DisplayID{Prefix: "MOD", Number: 1})
+	for _, s := range sessions.AgentSessions {
+		if s.State == model.AgentFinished {
+			t.Errorf("session %s finished by a merge", s.ID)
+		}
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for len(chk.seen()) == 0 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if got := chk.seen(); len(got) != 1 || got[0] != pr {
+		t.Errorf("checked = %v, want [%s]", got, pr)
+	}
+}
+
+func TestMergeRefusedWhileAnotherRuns(t *testing.T) {
+	gh := blockingMergeGitHub{entered: make(chan struct{}, 1), release: make(chan struct{})}
+	e, pr := mergeOnlyEnv(t, gh, nil)
+	done := make(chan int, 1)
+	go func() {
+		status, _ := e.do(t, http.MethodPost, "/api/v1/tasks/MOD-1/merge", agentToken, map[string]any{"merge": []string{pr}})
+		done <- status
+	}()
+	select {
+	case <-gh.entered:
+	case <-time.After(3 * time.Second):
+		t.Fatal("the first merge never reached gh")
+	}
+	if status, _ := e.do(t, http.MethodPost, "/api/v1/tasks/MOD-1/merge", agentToken, map[string]any{"merge": []string{pr}}); status != http.StatusConflict {
+		t.Errorf("second merge = %d, want 409", status)
+	}
+	if status, _ := e.do(t, http.MethodPost, "/api/v1/tasks/MOD-1/finish", agentToken, map[string]any{"merge": []string{}}); status != http.StatusConflict {
+		t.Errorf("finish during a merge = %d, want 409", status)
+	}
+	close(gh.release)
+	if status := <-done; status != http.StatusOK {
+		t.Errorf("first merge = %d", status)
+	}
+}

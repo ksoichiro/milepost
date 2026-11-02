@@ -1450,6 +1450,63 @@
         ],
         "type": "object"
       },
+      "MergeInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/MergeInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "merge": {
+            "description": "URLs of the pull requests to merge; each must be one of the finish candidates",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "merge"
+        ],
+        "type": "object"
+      },
+      "MergeResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/MergeResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "merged": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "task": {
+            "$ref": "#/components/schemas/TaskDetail"
+          }
+        },
+        "required": [
+          "task",
+          "merged"
+        ],
+        "type": "object"
+      },
       "Milestone": {
         "additionalProperties": false,
         "properties": {
@@ -6969,6 +7026,79 @@
           }
         },
         "summary": "List the open pull requests of a task's agent sessions",
+        "tags": [
+          "agent-sessions"
+        ]
+      }
+    },
+    "/api/v1/tasks/{id}/merge": {
+      "post": {
+        "description": "Merges the selected pull requests and nothing else: the sessions, their worktrees and the task's status stay as they are. Answers 502 with the reason and the pull requests merged so far when a merge fails.",
+        "operationId": "merge-task-agent-pull-requests",
+        "parameters": [
+          {
+            "description": "Who is making the change; defaults to unknown",
+            "in": "header",
+            "name": "X-Fuda-Actor",
+            "schema": {
+              "description": "Who is making the change; defaults to unknown",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Task display ID (case-insensitive)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Task display ID (case-insensitive)",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinishFailure"
+                }
+              }
+            },
+            "description": "A merge failed"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Merge pull requests of a task's agent sessions without finishing",
         "tags": [
           "agent-sessions"
         ]
