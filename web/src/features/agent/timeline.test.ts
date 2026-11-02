@@ -16,7 +16,7 @@ describe("buildTimeline", () => {
       "running",
       wt,
     );
-    expect(items).toEqual([{ kind: "owner", key: "owner-1", seq: 1, text: "hello" }]);
+    expect(items).toEqual([{ kind: "owner", key: "owner-1", seq: 1, text: "hello", images: [] }]);
   });
 
   it("toolResultAttaches", () => {
@@ -239,5 +239,128 @@ describe("buildTimeline", () => {
     expect(items[1]).toMatchObject({ kind: "card", seq: 3, pending: true });
     expect((items[1] as { answer?: unknown }).answer).toBeUndefined();
     expect(new Set(items.map(({ key }) => key)).size).toBe(2);
+  });
+
+  describe("images", () => {
+    const ref = (id: string, mediaType: string) => ({
+      type: "image",
+      source: { type: "fuda_ref", id, media_type: mediaType },
+    });
+    const ownerBlocks = (...content: unknown[]) => ({
+      type: "user",
+      message: { role: "user", content },
+    });
+    const assistantBlocks = (...content: unknown[]) => ({
+      type: "assistant",
+      parent_tool_use_id: null,
+      message: { content },
+    });
+
+    it("owner event with text and images", () => {
+      const items = buildTimeline(
+        [
+          ev(
+            1,
+            "owner",
+            "user",
+            ownerBlocks(
+              { type: "text", text: "look" },
+              ref("a1", "image/png"),
+              ref("b2", "image/jpeg"),
+            ),
+          ),
+        ],
+        "running",
+        wt,
+      );
+      expect(items).toEqual([
+        {
+          kind: "owner",
+          key: "owner-1",
+          seq: 1,
+          text: "look",
+          images: [
+            { id: "a1", mediaType: "image/png" },
+            { id: "b2", mediaType: "image/jpeg" },
+          ],
+        },
+      ]);
+    });
+
+    it("image-only owner message is kept", () => {
+      const items = buildTimeline(
+        [ev(1, "owner", "user", ownerBlocks(ref("a1", "image/png")))],
+        "running",
+        wt,
+      );
+      expect(items).toEqual([
+        {
+          kind: "owner",
+          key: "owner-1",
+          seq: 1,
+          text: "",
+          images: [{ id: "a1", mediaType: "image/png" }],
+        },
+      ]);
+    });
+
+    it("assistant fuda_ref image block becomes an image item", () => {
+      const items = buildTimeline(
+        [
+          ev(
+            3,
+            "claude",
+            "assistant",
+            assistantBlocks({ type: "text", text: "here" }, ref("c3", "image/webp")),
+          ),
+        ],
+        "running",
+        wt,
+      );
+      expect(items).toEqual([
+        { kind: "text", key: "text-3-0", seq: 3, text: "here" },
+        { kind: "image", key: "image-3-1", id: "c3", mediaType: "image/webp" },
+      ]);
+    });
+
+    it("tool result images are still ignored", () => {
+      const items = buildTimeline(
+        [
+          ev(1, "claude", "assistant", lines.assistant_tool_use),
+          ev(2, "claude", "user", {
+            type: "user",
+            message: {
+              content: [
+                {
+                  type: "tool_result",
+                  tool_use_id: toolUseId,
+                  content: [{ type: "text", text: "ok" }, ref("d4", "image/png")],
+                },
+              ],
+            },
+          }),
+        ],
+        "running",
+        wt,
+      );
+      expect(items).toHaveLength(1);
+      expect(items[0]).toMatchObject({ kind: "tool", result: "ok" });
+    });
+
+    it("a base64 image block without a ref is ignored", () => {
+      const base64 = {
+        type: "image",
+        source: { type: "base64", media_type: "image/png", data: "AAAA" },
+      };
+      const items = buildTimeline(
+        [
+          ev(1, "claude", "assistant", assistantBlocks(base64)),
+          ev(2, "owner", "user", ownerBlocks(base64)),
+        ],
+        "running",
+        wt,
+      );
+      expect(items).toEqual([]);
+    });
   });
 });

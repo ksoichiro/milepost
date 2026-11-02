@@ -2,6 +2,7 @@ import { memo, useLayoutEffect, useRef, useState } from "react";
 import { Markdown } from "../task-detail/Markdown";
 import type { TimelineItem } from "./timeline";
 import styles from "./ConversationTimeline.module.css";
+import { AgentImage } from "./AgentImage";
 import { PermissionCard } from "./PermissionCard";
 import { QuestionCard } from "./QuestionCard";
 
@@ -31,10 +32,19 @@ const liveStates = new Set(["starting", "running", "requires_action"]);
 function sameItem(a: TimelineItem, b: TimelineItem): boolean {
   if (a.kind !== b.kind || a["key"] !== b["key"]) return false;
   switch (a.kind) {
-    case "owner":
+    case "owner": {
+      const o = b as typeof a;
+      return (
+        a.text === o.text &&
+        a.images.length === o.images.length &&
+        a.images.every((image, i) => image.id === o.images[i]!.id)
+      );
+    }
     case "text":
     case "system":
       return a.text === (b as typeof a).text;
+    case "image":
+      return a.id === (b as typeof a).id;
     case "turn": {
       const o = b as typeof a;
       return a.durationMs === o.durationMs && a.error === o.error;
@@ -145,7 +155,24 @@ const Item = memo(
   }) {
     switch (item.kind) {
       case "owner":
-        return <div className={styles.owner}>{item.text}</div>;
+        return (
+          <div className={styles.owner}>
+            {item.images.map((image) => (
+              <AgentImage
+                key={image.id}
+                sessionId={sessionId}
+                id={image.id}
+                mediaType={image.mediaType}
+                size="message"
+              />
+            ))}
+            {item.text}
+          </div>
+        );
+      case "image":
+        return (
+          <AgentImage sessionId={sessionId} id={item.id} mediaType={item.mediaType} size="reply" />
+        );
       case "text":
         return (
           <div className={styles.text}>

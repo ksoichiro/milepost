@@ -1,0 +1,48 @@
+.thumb {
+  display: block;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-raised);
+  cursor: zoom-in;
+  overflow: hidden;
+}
+
+.thumb[data-size="message"] {
+  max-height: 160px;
+}
+
+.thumb[data-size="reply"] {
+  max-height: 320px;
+}
+
+.thumb img {
+  display: block;
+  max-width: 100%;
+  max-height: inherit;
+  object-fit: contain;
+}
+
+.placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 160px;
+  height: 80px;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  color: var(--fg-muted);
+  font-size: 12px;
+}
+
+.placeholder[data-error] {
+  color: var(--danger);
+}
+
+.full {
+  display: block;
+  max-width: 100%;
+  max-height: 75vh;
+  margin: 0 auto;
+  object-fit: contain;
+}
