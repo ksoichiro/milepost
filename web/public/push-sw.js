@@ -15,6 +15,9 @@ self.addEventListener("push", (event) => {
   const displayId = payload.display_id || "";
   const projectPrefix = payload.project_prefix || "";
   const tag = payload.tag || "";
+  // A payload from before chats existed has no kind and is a task's.
+  const kind = payload.kind === "chat" ? "chat" : "task";
+  const sessionId = payload.session_id || "";
 
   // A push that shows nothing is penalized by browsers, so even unusable data
   // gets a generic notification.
@@ -22,14 +25,14 @@ self.addEventListener("push", (event) => {
     body: payload.body || "",
     tag: tag || undefined,
     silent: payload.silent === true,
-    data: { displayId, projectPrefix },
+    data: { displayId, projectPrefix, kind, sessionId },
   });
   // Tells open pages so they can skip their own in-page notification.
   const notify = self.clients
     .matchAll({ type: "window", includeUncontrolled: true })
     .then((windows) => {
       for (const client of windows) {
-        client.postMessage({ type: "agent-push", displayId, tag });
+        client.postMessage({ type: "agent-push", displayId, tag, kind, sessionId });
       }
     });
   event.waitUntil(Promise.all([show, notify]));
@@ -40,10 +43,14 @@ self.addEventListener("notificationclick", (event) => {
   const data = event.notification.data || {};
   // Relative to the scope: the app may be served under a base path. Segments
   // are encoded so a odd prefix cannot escape the path.
-  const path =
-    data.displayId && data.projectPrefix
-      ? `p/${encodeURIComponent(data.projectPrefix)}/tasks/${encodeURIComponent(data.displayId)}?tab=agent`
-      : "";
+  let path = "";
+  if (data.kind === "chat") {
+    if (data.sessionId && data.projectPrefix) {
+      path = `p/${encodeURIComponent(data.projectPrefix)}/ask/${encodeURIComponent(data.sessionId)}`;
+    }
+  } else if (data.displayId && data.projectPrefix) {
+    path = `p/${encodeURIComponent(data.projectPrefix)}/tasks/${encodeURIComponent(data.displayId)}?tab=agent`;
+  }
   const scope = self.registration.scope;
   const url = new URL(path, scope).href;
 

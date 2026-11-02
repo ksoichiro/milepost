@@ -23,6 +23,8 @@ type Payload struct {
 	Silent        bool   `json:"silent"`
 	DisplayID     string `json:"display_id"`
 	ProjectPrefix string `json:"project_prefix"`
+	Kind          string `json:"kind"`
+	SessionID     string `json:"session_id"`
 }
 
 // NewPayload builds the notification for a session that changed. It returns
@@ -31,7 +33,12 @@ func NewPayload(a model.AgentAttention) (Payload, bool) {
 	label := ""
 	body := a.Title
 	tag := "agent-" + a.SessionID + "-" + a.Badge
+	chat := a.Kind == "chat"
 	switch {
+	// A chat has no auto resume and no turn to take: only a wait for the owner
+	// or a failure is news.
+	case chat && (a.Resumed || (a.Badge != "needs_you" && a.Badge != "failed")):
+		return Payload{}, false
 	case a.Resumed:
 		// The session is still idle, stopped or failed when the resume is
 		// claimed, so the badge does not say which label to use.
@@ -56,12 +63,19 @@ func NewPayload(a model.AgentAttention) (Payload, bool) {
 	default:
 		return Payload{}, false
 	}
+	// A chat has no display ID, so its title names it.
+	subject := a.DisplayID
+	if chat {
+		subject = a.Title
+	}
 	return Payload{
-		Title:         label + ": " + a.DisplayID,
+		Title:         label + ": " + subject,
 		Body:          body,
 		Tag:           tag,
 		DisplayID:     a.DisplayID,
 		ProjectPrefix: a.ProjectPrefix,
+		Kind:          a.Kind,
+		SessionID:     a.SessionID,
 	}, true
 }
 

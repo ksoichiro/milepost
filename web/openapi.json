@@ -92,6 +92,13 @@
           "display_id": {
             "type": "string"
           },
+          "kind": {
+            "enum": [
+              "task",
+              "chat"
+            ],
+            "type": "string"
+          },
           "project_prefix": {
             "type": "string"
           },
@@ -119,6 +126,7 @@
         },
         "required": [
           "session_id",
+          "kind",
           "display_id",
           "project_prefix",
           "title",

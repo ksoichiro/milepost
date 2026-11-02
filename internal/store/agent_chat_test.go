@@ -212,12 +212,15 @@ func TestChatDoesNotTouchTaskViews(t *testing.T) {
 	if got := candidateIDs(t, s, []string{p.ID}, task.CreatedAt); len(got) != 0 {
 		t.Errorf("candidates = %v, want none while the task session is live", got)
 	}
-	// Only the task session counts as working or needs attention.
+	// Only the task session counts as working. Attention lists the chat as its
+	// own item after the task's, and does not let it replace the task's.
 	setState(t, s, chat.ID, model.AgentRunning)
 	if n, err := s.WorkingAgentSessions(t.Context()); err != nil || n != 0 {
 		t.Errorf("working = %d, %v", n, err)
 	}
-	if items, err := s.AgentAttention(t.Context()); err != nil || len(items) != 1 || items[0].SessionID != task.ID {
+	if items, err := s.AgentAttention(t.Context()); err != nil || len(items) != 2 ||
+		items[0].SessionID != task.ID || items[0].Kind != "task" ||
+		items[1].SessionID != chat.ID || items[1].Kind != "chat" {
 		t.Errorf("attention = %+v, %v", items, err)
 	}
 	if _, err := s.CreateAgentSession(t.Context(), "owner", mustDisplayID(t, "AAA-1"), model.NewAgentSession{ClaudeSessionID: "x"}); !errors.Is(err, ErrConflict) {

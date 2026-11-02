@@ -1030,6 +1030,8 @@ export interface components {
             /** @description The task list's agent_state: working, needs_you, your_turn or failed */
             badge: string;
             display_id: string;
+            /** @enum {string} */
+            kind: "task" | "chat";
             project_prefix: string;
             /** @description Whether a needs_you session waits on an AskUserQuestion rather than a permission */
             question: boolean;

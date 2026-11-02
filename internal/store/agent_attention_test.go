@@ -162,3 +162,68 @@ func TestClearAttentionResetsCounters(t *testing.T) {
 		t.Errorf("other changed: %d %d %d %q %q %v", fix, res, stale, at, head, hold)
 	}
 }
+
+func chatStore(t *testing.T) (*Store, *recorder, *model.AgentSession) {
+	t.Helper()
+	s := newTestStore(t)
+	mustRepoProject(t, s, "MOD")
+	c := newChat(t, s, "MOD", "How does the cache work?")
+	r := &recorder{}
+	s.SetAgentNotifier(r.add)
+	return s, r, c
+}
+
+func TestAgentAttentionIncludesChats(t *testing.T) {
+	s, _, c := chatStore(t)
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "Fix the thing"})
+	a := newSession(t, s, "MOD-1")
+	setState(t, s, a.ID, model.AgentRequiresAction)
+	setState(t, s, c.ID, model.AgentRequiresAction)
+	items, err := s.AgentAttention(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 2 {
+		t.Fatalf("items = %+v, want 2", items)
+	}
+	if items[0].Kind != "task" || items[0].DisplayID != "MOD-1" || items[0].SessionID != a.ID {
+		t.Errorf("task item = %+v", items[0])
+	}
+	got := items[1]
+	if got.Kind != "chat" || got.DisplayID != "" || got.SessionID != c.ID ||
+		got.Title != "How does the cache work?" || got.ProjectPrefix != "MOD" || got.Badge != "needs_you" {
+		t.Errorf("chat item = %+v", got)
+	}
+}
+
+func TestAgentAttentionEachChatOnItsOwn(t *testing.T) {
+	s, _, c := chatStore(t)
+	c2 := newChat(t, s, "MOD", "Second question")
+	setState(t, s, c.ID, model.AgentIdle)
+	setState(t, s, c2.ID, model.AgentIdle)
+	items, err := s.AgentAttention(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 2 {
+		t.Errorf("items = %+v, want both chats", items)
+	}
+}
+
+func TestChatPushOnStateChange(t *testing.T) {
+	s, r, c := chatStore(t)
+	setState(t, s, c.ID, model.AgentRequiresAction)
+	got := r.items()
+	if len(got) != 1 || got[0].Kind != "chat" || got[0].SessionID != c.ID || got[0].Badge != "needs_you" {
+		t.Fatalf("notifications = %+v", got)
+	}
+	// A chat waiting for the owner's next message is not news.
+	setState(t, s, c.ID, model.AgentIdle)
+	if n := len(r.items()); n != 1 {
+		t.Errorf("idle notified: %+v", r.items())
+	}
+	setState(t, s, c.ID, model.AgentFailed)
+	if got := r.items(); len(got) != 2 || got[1].Badge != "failed" {
+		t.Errorf("notifications = %+v", got)
+	}
+}

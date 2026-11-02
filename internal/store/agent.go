@@ -239,7 +239,8 @@ func (s *Store) LiveAgentSessions(ctx context.Context) ([]model.AgentSession, er
 }
 
 // AgentAttention returns the newest session that is not finished of every
-// task, the one the list badge describes, ordered by task. Question is true
+// task, the one the list badge describes, ordered by task, followed by every
+// chat that is not finished. Question is true
 // when such a session waits for the owner and its newest permission request
 // is an AskUserQuestion.
 func (s *Store) AgentAttention(ctx context.Context) ([]model.AgentAttention, error) {
@@ -248,6 +249,11 @@ func (s *Store) AgentAttention(ctx context.Context) ([]model.AgentAttention, err
 		if out, err = queryAttention(tx, ""); err != nil {
 			return err
 		}
+		chats, err := queryChatAttention(tx, "")
+		if err != nil {
+			return err
+		}
+		out = append(out, chats...)
 		_, on, err := s.autoResumeTx(tx)
 		if err != nil || on {
 			return err
@@ -263,16 +269,10 @@ func (s *Store) AgentAttention(ctx context.Context) ([]model.AgentAttention, err
 	return out, err
 }
 
-// queryAttention runs the AgentAttention query; where is appended to its
-// WHERE clause and must start with AND.
+// queryAttention runs the task half of the AgentAttention query; where is
+// appended to its WHERE clause and must start with AND.
 func queryAttention(tx *sql.Tx, where string, args ...any) ([]model.AgentAttention, error) {
-	rows, err := tx.Query(`SELECT a.id, p.prefix, t.number, t.title, `+agentBadge+`,
-			a.resume_at,
-			a.state = 'requires_action' AND COALESCE((SELECT
-				json_extract(e.payload, '$.request.tool_name') = 'AskUserQuestion'
-				FROM agent_events e WHERE e.session_id = a.id AND e.source = 'claude'
-				  AND e.type = 'control_request/can_use_tool'
-				ORDER BY e.seq DESC LIMIT 1), 0), a.attention
+	return scanAttention(tx, model.AgentKindTask, `SELECT a.id, p.prefix, t.number, t.title, `+attentionCols+`
 		FROM agent_sessions a
 		JOIN tasks t ON t.id = a.task_id
 		JOIN projects p ON p.id = t.project_id
@@ -280,6 +280,30 @@ func queryAttention(tx *sql.Tx, where string, args ...any) ([]model.AgentAttenti
 			WHERE b.task_id = a.task_id AND b.state <> 'finished'
 			ORDER BY b.created_at DESC, b.id DESC LIMIT 1) `+where+`
 		ORDER BY p.prefix, t.number`, args...)
+}
+
+// queryChatAttention is queryAttention for chats. A chat has no task to be
+// the newest session of, so every chat that is not finished is its own item.
+func queryChatAttention(tx *sql.Tx, where string, args ...any) ([]model.AgentAttention, error) {
+	return scanAttention(tx, model.AgentKindChat, `SELECT a.id, p.prefix, 0, a.title, `+attentionCols+`
+		FROM agent_sessions a
+		JOIN projects p ON p.id = a.project_id
+		WHERE a.kind = 'chat' AND a.state <> 'finished' `+where+`
+		ORDER BY p.prefix, a.created_at, a.id`, args...)
+}
+
+// attentionCols is what both attention queries select after the session id,
+// project prefix, task number and title.
+const attentionCols = agentBadge + `,
+			a.resume_at,
+			a.state = 'requires_action' AND COALESCE((SELECT
+				json_extract(e.payload, '$.request.tool_name') = 'AskUserQuestion'
+				FROM agent_events e WHERE e.session_id = a.id AND e.source = 'claude'
+				  AND e.type = 'control_request/can_use_tool'
+				ORDER BY e.seq DESC LIMIT 1), 0), a.attention`
+
+func scanAttention(tx *sql.Tx, kind model.AgentKind, query string, args ...any) ([]model.AgentAttention, error) {
+	rows, err := tx.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -299,15 +323,17 @@ func queryAttention(tx *sql.Tx, where string, args ...any) ([]model.AgentAttenti
 			}
 			a.ResumeAt = &t
 		}
-		a.DisplayID = model.DisplayID{Prefix: a.ProjectPrefix, Number: number}.String()
+		a.Kind = string(kind)
+		if kind == model.AgentKindTask {
+			a.DisplayID = model.DisplayID{Prefix: a.ProjectPrefix, Number: number}.String()
+		}
 		out = append(out, a)
 	}
 	return out, rows.Err()
 }
 
 // attentionOf returns the attention item of a task's newest session that is
-// not finished, or nil when the task has none. A chat has no task and never
-// notifies through attention, so a nil taskID gives nil.
+// not finished, or nil when the task has none.
 func (s *Store) attentionOf(tx *sql.Tx, taskID *string) (*model.AgentAttention, error) {
 	if taskID == nil {
 		return nil, nil
@@ -316,14 +342,32 @@ func (s *Store) attentionOf(tx *sql.Tx, taskID *string) (*model.AgentAttention, 
 	if err != nil || len(items) == 0 {
 		return nil, err
 	}
-	// Hidden like the public AgentAttention, so a push with auto resume off
-	// reads as a plain "Your turn".
+	return s.hideResumeIfOffOf(tx, &items[0])
+}
+
+// attentionOfSession returns the attention item a write to session a may
+// notify about: the task's newest live session for a task session, the chat
+// itself for a chat. It is nil when there is none (a finished chat).
+func (s *Store) attentionOfSession(tx *sql.Tx, a *model.AgentSession) (*model.AgentAttention, error) {
+	if a.TaskID != nil {
+		return s.attentionOf(tx, a.TaskID)
+	}
+	items, err := queryChatAttention(tx, `AND a.id = ?`, a.ID)
+	if err != nil || len(items) == 0 {
+		return nil, err
+	}
+	return s.hideResumeIfOffOf(tx, &items[0])
+}
+
+// hideResumeIfOffOf hides the resume time like the public AgentAttention, so
+// a push with auto resume off reads as a plain "Your turn".
+func (s *Store) hideResumeIfOffOf(tx *sql.Tx, item *model.AgentAttention) (*model.AgentAttention, error) {
 	if _, on, err := s.autoResumeTx(tx); err != nil {
 		return nil, err
 	} else if !on {
-		items[0].ResumeAt = nil
+		item.ResumeAt = nil
 	}
-	return &items[0], nil
+	return item, nil
 }
 
 // pushDue reports whether a write that moved a task's attention from before
@@ -337,6 +381,11 @@ func pushDue(before, after *model.AgentAttention) bool {
 	switch after.Badge {
 	case "needs_you", "your_turn", "failed":
 	default:
+		return false
+	}
+	// Only a wait for the owner or a failure is news for a chat. A reply to
+	// read is not, and neither is a limit result.
+	if after.Kind == "chat" && after.Badge == "your_turn" {
 		return false
 	}
 	if before == nil || before.SessionID != after.SessionID || before.Badge != after.Badge {
@@ -401,7 +450,7 @@ func (s *Store) UpdateAgentSession(ctx context.Context, sessionID string, u mode
 		if err != nil {
 			return fmt.Errorf("update agent session: %w", err)
 		}
-		before, err := s.attentionOf(tx, a.TaskID)
+		before, err := s.attentionOfSession(tx, a)
 		if err != nil {
 			return err
 		}
@@ -414,7 +463,7 @@ func (s *Store) UpdateAgentSession(ctx context.Context, sessionID string, u mode
 		} else if n == 0 {
 			return fmt.Errorf("%w: agent session %s", ErrNotFound, sessionID)
 		}
-		after, err := s.attentionOf(tx, a.TaskID)
+		after, err := s.attentionOfSession(tx, a)
 		if err != nil {
 			return err
 		}
@@ -491,14 +540,14 @@ func (s *Store) changeAttention(ctx context.Context, sessionID string, fn func(*
 		if err != nil {
 			return fmt.Errorf("agent attention: %w", err)
 		}
-		before, err := s.attentionOf(tx, a.TaskID)
+		before, err := s.attentionOfSession(tx, a)
 		if err != nil {
 			return err
 		}
 		if err := fn(tx, a); err != nil {
 			return err
 		}
-		after, err := s.attentionOf(tx, a.TaskID)
+		after, err := s.attentionOfSession(tx, a)
 		if err != nil {
 			return err
 		}
@@ -651,7 +700,7 @@ func (s *Store) AppendAgentEvents(ctx context.Context, sessionID string, evs []m
 		if err != nil {
 			return err
 		}
-		before, err := s.attentionOf(tx, a.TaskID)
+		before, err := s.attentionOfSession(tx, a)
 		if err != nil {
 			return err
 		}
@@ -762,7 +811,7 @@ func (s *Store) AppendAgentEvents(ctx context.Context, sessionID string, evs []m
 		if err != nil {
 			return err
 		}
-		after, err := s.attentionOf(tx, a.TaskID)
+		after, err := s.attentionOfSession(tx, a)
 		if err != nil {
 			return err
 		}

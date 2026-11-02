@@ -75,7 +75,10 @@ type AgentSession struct {
 // AgentAttention is the newest session that is not finished of one task, as
 // the web client needs it to notify the owner when an agent stops.
 type AgentAttention struct {
-	SessionID     string `json:"session_id"`
+	SessionID string `json:"session_id"`
+	// Kind is "task" for a task's session and "chat" for a project chat. A
+	// chat has no display ID and its Title is the chat's title.
+	Kind          string `json:"kind" enum:"task,chat"`
 	DisplayID     string `json:"display_id"`
 	ProjectPrefix string `json:"project_prefix"`
 	Title         string `json:"title"`
