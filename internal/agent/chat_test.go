@@ -405,3 +405,60 @@ func TestDeleteChatWithoutHost(t *testing.T) {
 		})
 	}
 }
+
+// A chat whose project lost its repo_path must not start a host: the host
+// would run claude in its own working directory, outside the repository the
+// chat promises to only read.
+func TestHostInfoChatWithoutRepoPath(t *testing.T) {
+	e := newStartEnv(t, time.Second, nil, nil)
+	ctx := t.Context()
+	a, err := e.st.CreateAgentChat(ctx, "tester", "MOD", model.NewAgentChat{ClaudeSessionID: newUUID("norepo"), Prompt: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.st.DB().ExecContext(ctx, `UPDATE projects SET repo_path = NULL WHERE prefix = 'MOD'`); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := e.m.HostInfo(ctx, a.ID); !errors.Is(err, store.ErrInvalid) {
+		t.Errorf("HostInfo = %+v, %v, want ErrInvalid", info, err)
+	}
+}
+
+// Between CreateAgentChat and the host's first poll a starting chat has no
+// host_seen_at, yet StartChat may be spawning its host right then.
+func TestDeleteChatStartingWithoutHostSeen(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		created time.Duration
+		deleted bool
+	}{
+		{"created just now", 0, false},
+		{"created before the stale window", -5 * time.Minute, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newStartEnv(t, time.Second, func(c *agent.ManagerConfig) { c.StopGrace = 300 * time.Millisecond }, nil)
+			ctx := t.Context()
+			a, err := e.st.CreateAgentChat(ctx, "tester", "MOD", model.NewAgentChat{ClaudeSessionID: newUUID(tc.name), Prompt: "p"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.created != 0 {
+				if _, err := e.st.DB().ExecContext(ctx, `UPDATE agent_sessions SET created_at = ? WHERE id = ?`,
+					time.Now().Add(tc.created).UTC().Format(time.RFC3339Nano), a.ID); err != nil {
+					t.Fatal(err)
+				}
+			}
+			err = e.m.DeleteChat(ctx, a.ID)
+			_, getErr := e.st.GetAgentSession(ctx, a.ID)
+			if tc.deleted {
+				if err != nil || !errors.Is(getErr, store.ErrNotFound) {
+					t.Errorf("DeleteChat = %v, session after = %v, want deleted at once", err, getErr)
+				}
+				return
+			}
+			if !errors.Is(err, store.ErrConflict) || getErr != nil {
+				t.Errorf("DeleteChat = %v, session after = %v, want ErrConflict and the row kept", err, getErr)
+			}
+		})
+	}
+}

@@ -184,6 +184,11 @@ func (m *Manager) HostInfo(ctx context.Context, sessionID string) (*model.AgentH
 	if err != nil || a.Kind != model.AgentKindChat {
 		return info, err
 	}
+	// An empty worktree would make the host run claude in its own working
+	// directory, outside the repository the chat is confined to.
+	if info.Worktree == "" {
+		return nil, fmt.Errorf("%w: the chat's project has no repo_path", store.ErrInvalid)
+	}
 	p, err := m.st.AgentChatProject(ctx, sessionID)
 	if err != nil {
 		return nil, err

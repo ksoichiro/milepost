@@ -140,8 +140,13 @@ func (m *Manager) DeleteChat(ctx context.Context, sessionID string) error {
 // start, which would make the owner wait out the stale window to delete a chat
 // whose row says running but whose host is gone. A host that only just
 // vanished is stopped needlessly at worst, as it ends on the 404 anyway.
+// A starting chat created within hostStaleAfter counts too: StartChat may be
+// spawning its host, which has neither polled nor been tracked yet.
 func (m *Manager) chatHostMayRun(a *model.AgentSession) bool {
 	if m.hostAlive(a.ID) {
+		return true
+	}
+	if a.State == model.AgentStarting && a.HostSeenAt == nil && time.Since(a.CreatedAt) <= hostStaleAfter {
 		return true
 	}
 	switch a.State {
