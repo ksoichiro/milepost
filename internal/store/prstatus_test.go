@@ -415,3 +415,25 @@ func TestAgentTurnEndedAfter(t *testing.T) {
 		t.Errorf("result before t: %v, %v", ok, err)
 	}
 }
+
+// A result right after the message does not end the work while the session
+// still runs: claude emits an empty result when a message arrives during a
+// background wait and then carries on. Giving up on that reading would mark
+// a working agent as needing the owner.
+func TestAgentTurnEndedAfterWhileRunning(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a := newSession(t, s, "MOD-1")
+	before := time.Now().Add(-time.Minute)
+	mustAppend(t, s, a.ID, stateEvent(1, "running"),
+		model.AgentEvent{Seq: 2, Source: "owner", Type: "user", Payload: []byte(`{"type":"user"}`)},
+		claudeEvent(3, "result/success", `{"type":"result","subtype":"success"}`))
+	if ok, err := s.AgentTurnEndedAfter(t.Context(), a.ID, before); err != nil || ok {
+		t.Fatalf("result while still running: %v, %v", ok, err)
+	}
+	mustAppend(t, s, a.ID, stateEvent(4, "idle"))
+	if ok, err := s.AgentTurnEndedAfter(t.Context(), a.ID, before); err != nil || !ok {
+		t.Errorf("result then idle: %v, %v", ok, err)
+	}
+}
