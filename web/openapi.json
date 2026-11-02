@@ -1409,6 +1409,9 @@
             "readOnly": true,
             "type": "string"
           },
+          "agent_id": {
+            "type": "string"
+          },
           "body": {
             "type": "string"
           },
@@ -1423,6 +1426,15 @@
           },
           "priority": {
             "type": "string"
+          },
+          "related_to": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "status": {
             "type": "string"

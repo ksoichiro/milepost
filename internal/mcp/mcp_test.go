@@ -133,6 +133,23 @@ func TestCreateAndGetTaskTool(t *testing.T) {
 	}
 }
 
+func TestCreateTaskRelatedToTool(t *testing.T) {
+	cs, _ := newSession(t, "claude-code")
+	call(t, cs, "create_task", map[string]any{"project": "MOD", "title": "Source"})
+	res := call(t, cs, "create_task", map[string]any{"project": "MOD", "title": "Derived", "related_to": []string{"MOD-1"}})
+	if res.IsError {
+		t.Fatalf("create: %s", text(t, res))
+	}
+	res = call(t, cs, "get_task", map[string]any{"id": "MOD-2"})
+	if md := text(t, res); !strings.Contains(md, "MOD-1") {
+		t.Errorf("MOD-2 is not related to MOD-1:\n%s", md)
+	}
+	res = call(t, cs, "create_task", map[string]any{"project": "MOD", "title": "Bad", "related_to": []string{"MOD-99"}})
+	if !res.IsError || !strings.Contains(text(t, res), "422") {
+		t.Errorf("unknown related_to: IsError=%v %s", res.IsError, text(t, res))
+	}
+}
+
 func range3(s ...string) []string { return s }
 
 func TestListTasksToolCategoryQuery(t *testing.T) {
@@ -257,7 +274,7 @@ func TestSearchTasksTextHasNoControlCharacters(t *testing.T) {
 func TestServerAdvertisesInstructions(t *testing.T) {
 	cs, _ := newSession(t, "agent")
 	got := cs.InitializeResult().Instructions
-	for _, want := range []string{"repo_path", "refine_language", "commit", "task IDs", "search_tasks", "call link_pull_request", "link_tasks"} {
+	for _, want := range []string{"repo_path", "refine_language", "commit", "task IDs", "search_tasks", "call link_pull_request", "related_to"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("instructions missing %q:\n%s", want, got)
 		}

@@ -29,6 +29,16 @@ func DefaultLocalPRContext() LocalPRContext {
 	}
 }
 
+// FillTask sets the agent session of a new task from FUDA_AGENT_ID, so the
+// server can relate the task to the one the session works on. Only fuda
+// sessions count: the server cannot map a Paseo agent ID to a task.
+func (l LocalPRContext) FillTask(in model.CreateTaskInput) model.CreateTaskInput {
+	if l.Getenv != nil {
+		in.AgentID = l.Getenv("FUDA_AGENT_ID")
+	}
+	return in
+}
+
 // Fill sets the branch from git when in has none, and the agent ID from
 // PASEO_AGENT_ID, else FUDA_AGENT_ID. A zero LocalPRContext leaves in unchanged.
 func (l LocalPRContext) Fill(in model.LinkPullRequestInput) model.LinkPullRequestInput {

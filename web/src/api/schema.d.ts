@@ -1602,11 +1602,13 @@ export interface components {
              * @example https://example.com/schemas/CreateTaskInput.json
              */
             readonly $schema?: string;
+            agent_id?: string;
             body?: string;
             milestone?: string;
             parent?: string;
             position?: string;
             priority?: string;
+            related_to?: string[] | null;
             status?: string;
             title: string;
             type?: string;
