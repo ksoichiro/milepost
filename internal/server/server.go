@@ -118,6 +118,16 @@ func New(st *store.Store, opts Options) http.Handler {
 	// leaves text/event-stream alone, so the SSE stream keeps flushing per frame.
 	// chi requires middlewares before routes.
 	r.Use(middleware.Compress(5))
+	// The agent id is unverified and only narrows what a request may do; see
+	// store.WithAgentSession.
+	r.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			if id := req.Header.Get("X-Fuda-Agent"); id != "" {
+				req = req.WithContext(store.WithAgentSession(req.Context(), id))
+			}
+			next.ServeHTTP(w, req)
+		})
+	})
 
 	registerAPI(r, st, opts)
 
