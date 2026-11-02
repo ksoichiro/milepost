@@ -1,7 +1,8 @@
-import { memo, useLayoutEffect, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Markdown } from "../task-detail/Markdown";
 import type { TimelineItem } from "./timeline";
 import styles from "./ConversationTimeline.module.css";
+import { AgentImage } from "./AgentImage";
 import { PermissionCard } from "./PermissionCard";
 import { QuestionCard } from "./QuestionCard";
 import { formatStamp } from "./stamp";
@@ -44,10 +45,19 @@ const liveStates = new Set(["starting", "running", "requires_action"]);
 function sameItem(a: TimelineItem, b: TimelineItem): boolean {
   if (a.kind !== b.kind || a["key"] !== b["key"]) return false;
   switch (a.kind) {
-    case "owner":
+    case "owner": {
+      const o = b as typeof a;
+      return (
+        a.text === o.text &&
+        a.images.length === o.images.length &&
+        a.images.every((image, i) => image.id === o.images[i]!.id)
+      );
+    }
     case "text":
     case "system":
       return a.text === (b as typeof a).text;
+    case "image":
+      return a.id === (b as typeof a).id;
     case "turn": {
       const o = b as typeof a;
       return a.durationMs === o.durationMs && a.error === o.error;
@@ -167,9 +177,23 @@ const Item = memo(
       case "owner":
         return (
           <div className={styles.owner}>
+            {item.images.map((image, index) => (
+              <AgentImage
+                // The same image may be attached twice in one message.
+                key={`${index}-${image.id}`}
+                sessionId={sessionId}
+                id={image.id}
+                mediaType={image.mediaType}
+                size="message"
+              />
+            ))}
             {item.text}
             <Stamp at={item.at} />
           </div>
+        );
+      case "image":
+        return (
+          <AgentImage sessionId={sessionId} id={item.id} mediaType={item.mediaType} size="reply" />
         );
       case "text":
         return (
@@ -226,6 +250,7 @@ export function Timeline({
   const live = liveStates.has(sessionState);
   const ref = useRef<HTMLDivElement>(null);
   const following = useRef(true);
+  const contentRef = useRef<HTMLDivElement>(null);
   // Distance from the bottom, so a prepended page can restore the view.
   const fromBottom = useRef(0);
   const firstKey = useRef<string | undefined>(undefined);
@@ -267,14 +292,30 @@ export function Timeline({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, loaded, hasOlder, loadingOlder, onNeedOlder]);
 
+  // A thumbnail grows from its placeholder once it loads, which moves the
+  // bottom away under a view that is following it. No ResizeObserver (jsdom):
+  // the layout effect above is all there is.
+  useEffect(() => {
+    const el = ref.current;
+    const content = contentRef.current;
+    if (el === null || content === null || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (following.current) el.scrollTop = el.scrollHeight;
+    });
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <div ref={ref} className={styles.timeline} onScroll={onScroll} data-testid="timeline">
-      {!loaded && <div className={styles.loading}>Loading conversation…</div>}
-      {loaded && loadingOlder && <div className={styles.loading}>Loading earlier…</div>}
-      {loaded &&
-        items.map((item) => (
-          <Item key={item["key"]} item={item} live={live} sessionId={sessionId} />
-        ))}
+      <div ref={contentRef} className={styles.content}>
+        {!loaded && <div className={styles.loading}>Loading conversation…</div>}
+        {loaded && loadingOlder && <div className={styles.loading}>Loading earlier…</div>}
+        {loaded &&
+          items.map((item) => (
+            <Item key={item["key"]} item={item} live={live} sessionId={sessionId} />
+          ))}
+      </div>
     </div>
   );
 }

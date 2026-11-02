@@ -283,14 +283,34 @@ export function useStartAgent() {
 
 export function useSendAgentMessage(sessionId: string) {
   return useReportedMutation(
-    async (text: string) => {
+    async ({ text, imageIds }: { text: string; imageIds: string[] }) => {
       await api.POST("/api/v1/agent-sessions/{sid}/messages", {
         params: { path: { sid: sessionId } },
-        body: { text },
+        body: imageIds.length > 0 ? { text, image_ids: imageIds } : { text },
       });
     },
     (qc) => settleAgent(qc, undefined, sessionId),
     // The message box shows the failure next to the text it keeps.
+    () => true,
+  );
+}
+
+// Uploads one image for a later message. Not reported as a toast: the message
+// box shows the failure on the thumbnail that failed.
+export function useUploadAgentImage(sessionId: string) {
+  return useReportedMutation(
+    async (file: File) =>
+      expectData(
+        await api.POST("/api/v1/agent-sessions/{sid}/images", {
+          params: { path: { sid: sessionId } },
+          // The generated type says string; the body is the raw bytes, so the
+          // default JSON serializer is bypassed.
+          body: file as unknown as string,
+          bodySerializer: (body) => body as unknown as BodyInit,
+          headers: { "Content-Type": file.type || "application/octet-stream" },
+        }),
+      ),
+    () => {},
     () => true,
   );
 }

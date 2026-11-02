@@ -51,10 +51,12 @@ const (
 	// requestTimeout bounds one upload or ack, so a hung request cannot hold
 	// up a stop.
 	requestTimeout = 10 * time.Second
-	batchEvents    = 100
-	batchBytes     = 8 << 20
-	stderrKeep     = 20
-	stderrLine     = 64 << 10
+	// imageTimeout bounds moving one image, which can be several MiB.
+	imageTimeout = 30 * time.Second
+	batchEvents  = 100
+	batchBytes   = 8 << 20
+	stderrKeep   = 20
+	stderrLine   = 64 << 10
 
 	defaultIdleTimeout = 12 * time.Hour
 )
@@ -501,6 +503,10 @@ func (h *host) handleLine(line []byte) {
 		return
 	}
 	kind := stream.Kind(e)
+	// Images leave the line before Truncate, which would cut base64 in the
+	// middle, and before the lock: uploading is slow and only this goroutine
+	// reads claude's output, so the order of events is kept.
+	line = stream.ExtractImages(line, h.saveImage)
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.recordLocked("claude", kind, stream.Truncate(line))
@@ -568,13 +574,48 @@ func (h *host) write(c model.AgentCommand) error {
 	if h.ending.Load() {
 		return fmt.Errorf("command %s: claude is ending", c.ID)
 	}
+	// claude reads base64 images, the server and the events keep references.
+	// Fetching comes before the lock because it is slow.
+	toClaude := line.Bytes()
+	if ids := stream.RefIDs(toClaude); len(ids) > 0 {
+		var failed string
+		inlined, err := stream.InlineImages(toClaude, func(id string) ([]byte, string, error) {
+			ctx, cancel := context.WithTimeout(context.Background(), imageTimeout)
+			defer cancel()
+			data, mediaType, err := h.cfg.Client.FetchAgentImage(ctx, h.cfg.SessionID, id)
+			if err != nil {
+				failed = id
+			}
+			return data, mediaType, err
+		})
+		if err != nil {
+			// Nothing reaches claude. Like a failed write, the command is not
+			// acked, so the owner is told the message did not arrive.
+			h.record("host", "host/warning", mustJSON(map[string]string{
+				"message": fmt.Sprintf("Could not fetch image %s for a message; it was not sent: %v", failed, err)}))
+			return fmt.Errorf("command %s: fetch image %s: %w", c.ID, failed, err)
+		}
+		toClaude = inlined
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if _, err := h.stdin.Write(append(bytes.Clone(line.Bytes()), '\n')); err != nil {
+	if _, err := h.stdin.Write(append(bytes.Clone(toClaude), '\n')); err != nil {
 		return fmt.Errorf("command %s: write to claude: %w", c.ID, err)
 	}
 	h.recordLocked("owner", stream.Kind(e), line.Bytes())
 	return nil
+}
+
+// saveImage uploads an image claude printed. The server detects its type.
+func (h *host) saveImage(data []byte) (stream.ImageRef, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), imageTimeout)
+	defer cancel()
+	info, err := h.cfg.Client.UploadAgentImage(ctx, h.cfg.SessionID, data)
+	if err != nil {
+		h.logf("upload image: %v", err)
+		return stream.ImageRef{}, err
+	}
+	return stream.ImageRef{ID: info.ID, MediaType: info.MediaType}, nil
 }
 
 func apiStatus(err error) int {

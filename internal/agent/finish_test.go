@@ -437,7 +437,7 @@ func TestContinueReusesKeptWorktree(t *testing.T) {
 		t.Fatalf("kept = %v, state %s", res.KeptWorktrees, e.state(t, e.a.ID))
 	}
 
-	if err := e.m.Send(t.Context(), e.a.ID, "follow up"); err != nil {
+	if err := e.m.Send(t.Context(), e.a.ID, "follow up", nil); err != nil {
 		t.Fatal(err)
 	}
 	got, err := e.st.GetAgentSession(t.Context(), e.a.ID)

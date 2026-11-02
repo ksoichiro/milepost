@@ -14,7 +14,7 @@ import (
 // Sender sends a message to an agent session, resuming it when it is
 // stopped. agent.Manager is one.
 type Sender interface {
-	Send(ctx context.Context, sessionID, text string) error
+	Send(ctx context.Context, sessionID, text string, imageIDs []string) error
 }
 
 // holdFor is how long an outstanding fix or resolve request keeps its pull
@@ -140,7 +140,7 @@ func (w *Watcher) react(ctx context.Context, pr model.PullRequest, c model.PRChe
 				func(err error) string { return unreachableResolveComment(pr.URL, err) }, &next, now)
 		case ActReportPassed:
 			// Only informative: a lost report needs no one's action.
-			if err := w.sender.Send(ctx, owner.ID, passedMessage(pr.URL)); err != nil {
+			if err := w.sender.Send(ctx, owner.ID, passedMessage(pr.URL), nil); err != nil {
 				w.warn("send to agent session", pr, err)
 			}
 		case ActAttentionCI:
@@ -190,7 +190,7 @@ func (w *Watcher) rerun(ctx context.Context, pr model.PullRequest, c model.PRChe
 // new reading fuda would never ask again.
 func (w *Watcher) request(ctx context.Context, sessionID string, pr model.PullRequest, text, reason string,
 	unreachable func(error) string, next *model.PRReaction, now time.Time) bool {
-	if err := w.sender.Send(ctx, sessionID, text); err != nil {
+	if err := w.sender.Send(ctx, sessionID, text, nil); err != nil {
 		w.warn("send to agent session", pr, err)
 		w.attention(ctx, sessionID, pr, reason, unreachable(err), next)
 		return false

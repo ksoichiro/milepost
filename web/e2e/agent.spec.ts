@@ -145,3 +145,79 @@ test("agent: a usage limit shows the resume card and the list time until cancell
   await page.getByRole("button", { name: "Finish without merging" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Finished" })).toBeVisible(timeout);
 });
+
+// 1x1 PNG: small enough that the client sends it as picked.
+const png = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+async function finishAgent(page: Page): Promise<void> {
+  // Hosts outlive the server, so end the session instead of leaving it.
+  await page.getByRole("button", { name: "Merge and finish" }).first().click();
+  await page.getByRole("button", { name: "Finish without merging" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Finished" })).toBeVisible(timeout);
+}
+
+test("agent: an image picked with the file picker is sent and survives a reload", async ({
+  page,
+  request,
+}, testInfo) => {
+  const id = await createTask(request, `agent image pick ${Date.now()}-${testInfo.retry}`);
+  await startAgent(page, id, "hello");
+  await expect(page.getByText("Your turn").first()).toBeVisible(timeout);
+
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "shot.png",
+    mimeType: "image/png",
+    buffer: png,
+  });
+  await expect(page.getByRole("button", { name: "Remove shot.png" })).toBeVisible();
+  await expect(page.getByText("Uploading…")).toHaveCount(0, timeout);
+  await page.getByRole("textbox", { name: "Message to the agent" }).fill("look at this");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+
+  await expect(page.getByText("Stub reply to: look at this (1 image)")).toBeVisible(timeout);
+  const thumb = page.getByRole("button", { name: "Open image" });
+  await expect(thumb.locator("img")).toBeVisible(timeout);
+  // The attachment is cleared from the input box once sent.
+  await expect(page.getByRole("button", { name: "Remove shot.png" })).toHaveCount(0);
+
+  await page.reload();
+  await expect(page.getByText("Stub reply to: look at this (1 image)")).toBeVisible(timeout);
+  await expect(page.getByRole("button", { name: "Open image" }).locator("img")).toBeVisible(
+    timeout,
+  );
+
+  await finishAgent(page);
+});
+
+test("agent: an image dropped on the input box is sent without text", async ({
+  page,
+  request,
+}, testInfo) => {
+  const id = await createTask(request, `agent image drop ${Date.now()}-${testInfo.retry}`);
+  await startAgent(page, id, "hello");
+  await expect(page.getByText("Your turn").first()).toBeVisible(timeout);
+
+  const box = page.getByRole("textbox", { name: "Message to the agent" });
+  const dataTransfer = await page.evaluateHandle((base64) => {
+    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([bytes], "dropped.png", { type: "image/png" }));
+    return transfer;
+  }, png.toString("base64"));
+  await box.dispatchEvent("dragover", { dataTransfer });
+  await box.dispatchEvent("drop", { dataTransfer });
+
+  await expect(page.getByRole("button", { name: "Remove dropped.png" })).toBeVisible();
+  await expect(page.getByText("Uploading…")).toHaveCount(0, timeout);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+
+  await expect(page.getByText("Stub reply to: (1 image)")).toBeVisible(timeout);
+  await expect(page.getByRole("button", { name: "Open image" }).locator("img")).toBeVisible(
+    timeout,
+  );
+
+  await finishAgent(page);
+});

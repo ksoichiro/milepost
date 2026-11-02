@@ -92,7 +92,6 @@ Feasibility was checked with throwaway spikes on 2026-10-30 and
   until the owner decides to remove it.
 - Running agents on other machines.
 - Editing or deleting past messages.
-- Image attachments in messages.
 - Deploying (`make deploy`) from fuda.
 - Recovering a session whose host process died together with its claude
   process mid-turn, beyond resuming the conversation (section 4.7).
@@ -201,6 +200,10 @@ New table `agent_events`, the stored conversation:
 
 Index on `(session_id, seq)`. The server ignores an event whose seq it
 already has, so the host can resend after a failure.
+
+A message payload may hold `fuda_ref` image blocks that name an image by
+id. The images are files under the data dir, not rows. See
+`2026-11-02-fuda-agent-images-design.md`.
 
 What is stored (the host filters before sending):
 
@@ -452,6 +455,9 @@ finish, or task deletion. Deleting a task sends `stop` to its live
 hosts before the rows are removed.
 
 ### 4.8 Agent tab
+
+The input box can attach images (file picker, drop, paste), and the
+conversation shows them. See `2026-11-02-fuda-agent-images-design.md`.
 
 Approved layout: option B of
 `.superpowers/brainstorm/18959-1793405339/content/layout.html` (local

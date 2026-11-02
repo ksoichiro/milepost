@@ -1,10 +1,24 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
 import { MessageBox } from "./MessageBox";
+
+// jsdom cannot decode images, so the real scaling is covered in
+// downscaleImage.test.ts. Here only the type check matters.
+vi.mock("../../lib/downscaleImage", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../lib/downscaleImage")>();
+  return {
+    ...actual,
+    downscaleImage: (file: File) =>
+      actual.downscaleImage(file, {
+        decode: async () => ({ width: 10, height: 10 }),
+        encode: async () => new Blob(),
+      }),
+  };
+});
 
 function capture(status = 204, body?: object) {
   const sent: unknown[] = [];
@@ -67,4 +81,212 @@ test("hiddenWithReasonWhenUnavailable", () => {
   expect(screen.queryByRole("textbox", { name: "Message to the agent" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Send" })).not.toBeInTheDocument();
   expect(screen.getByText("claude not found")).toBeInTheDocument();
+});
+
+// Images
+
+function png(name = "a.png") {
+  return new File([new Uint8Array([137, 80, 78, 71])], name, { type: "image/png" });
+}
+
+function captureUploads(fail = false) {
+  const uploaded: number[] = [];
+  let n = 0;
+  server.use(
+    http.post("*/api/v1/agent-sessions/s1/images", async ({ request }) => {
+      uploaded.push((await request.arrayBuffer()).byteLength);
+      if (fail) {
+        return HttpResponse.json(
+          { title: "Unprocessable Entity", status: 422, detail: "not an image" },
+          { status: 422, headers: { "Content-Type": "application/problem+json" } },
+        );
+      }
+      n += 1;
+      return HttpResponse.json({ id: `img${n}`, media_type: "image/png", size: 4 });
+    }),
+  );
+  return uploaded;
+}
+
+function fileInput() {
+  return document.querySelector<HTMLInputElement>('input[type="file"]')!;
+}
+
+beforeEach(() => {
+  // jsdom has no object URLs.
+  URL.createObjectURL = vi.fn(() => "blob:fuda-test");
+  URL.revokeObjectURL = vi.fn();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+test("paste of an image uploads and shows a thumbnail", async () => {
+  const uploaded = captureUploads();
+  renderWithProviders(<MessageBox sessionId="s1" finished={false} />);
+  const box = screen.getByRole("textbox", { name: "Message to the agent" });
+  fireEvent.paste(box, { clipboardData: { files: [png("pasted.png")], getData: () => "" } });
+  expect(await screen.findByRole("img", { name: "pasted.png" })).toBeInTheDocument();
+  await waitFor(() => expect(uploaded).toEqual([4]));
+  await waitFor(() => expect(screen.queryByText("Uploading…")).not.toBeInTheDocument());
+});
+
+test("paste of text only is left alone", () => {
+  captureUploads();
+  renderWithProviders(<MessageBox sessionId="s1" finished={false} />);
+  const box = screen.getByRole("textbox", { name: "Message to the agent" });
+  const notPrevented = fireEvent.paste(box, { clipboardData: { files: [], getData: () => "hi" } });
+  expect(notPrevented).toBe(true);
+  expect(screen.queryByRole("img")).not.toBeInTheDocument();
+});
+
+test("drop uploads", async () => {
+  const uploaded = captureUploads();
+  const { container } = renderWithProviders(<MessageBox sessionId="s1" finished={false} />);
+  fireEvent.drop(container.firstElementChild!, {
+    dataTransfer: { files: [png("dropped.png")], types: ["Files"] },
+  });
+  expect(await screen.findByRole("img", { name: "dropped.png" })).toBeInTheDocument();
+  await waitFor(() => expect(uploaded).toEqual([4]));
+});
+
+test("file picker uploads", async () => {
+  const uploaded = captureUploads();
+  renderWithProviders(<MessageBox sessionId="s1" finished={false} />);
+  expect(screen.getByRole("button", { name: "Attach images" })).toBeInTheDocument();
+  expect(fileInput()).toHaveAttribute("accept", "image/png,image/jpeg,image/gif,image/webp");
+  await userEvent.upload(fileInput(), png("picked.png"));
+  expect(await screen.findByRole("img", { name: "picked.png" })).toBeInTheDocument();
+  await waitFor(() => expect(uploaded).toEqual([4]));
+});
+
+test("image only message sends image_ids", async () => {
+  captureUploads();
+  const sent = capture();
+  renderWithProviders(<MessageBox sessionId="s1" finished={false} />);
+  const send = screen.getByRole("button", { name: "Send" });
+  expect(send).toBeDisabled();
+  await userEvent.upload(fileInput(), png());
+  await waitFor(() => expect(send).toBeEnabled());
+  await userEvent.click(send);
+  await waitFor(() => expect(sent).toEqual([{ text: "", image_ids: ["img1"] }]));
+});
+
+test("send stays disabled while an upload runs", async () => {
+  let release: () => void = () => {};
+  server.use(
+    http.post("*/api/v1/agent-sessions/s1/images", async () => {
+      await new Promise<void>((resolve) => (release = resolve));
+      return HttpResponse.json({ id: "slow1", media_type: "image/png", size: 4 });
+    }),
+  );
+  renderWithProviders(<MessageBox sessionId="s1" finished={false} />);
+  await userEvent.type(screen.getByRole("textbox", { name: "Message to the agent" }), "hi");
+  await userEvent.upload(fileInput(), png());
+  expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+  release();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeEnabled());
+});
+
+test("removing a thumbnail drops its id", async () => {
+  captureUploads();
+  const sent = capture();
+  renderWithProviders(<MessageBox sessionId="s1" finished={false} />);
+  await userEvent.upload(fileInput(), [png("one.png"), png("two.png")]);
+  await waitFor(() => expect(screen.queryByText("Uploading…")).not.toBeInTheDocument());
+  await userEvent.click(screen.getByRole("button", { name: "Remove one.png" }));
+  expect(screen.queryByRole("img", { name: "one.png" })).not.toBeInTheDocument();
+  expect(URL.revokeObjectURL).toHaveBeenCalled();
+  await userEvent.type(screen.getByRole("textbox", { name: "Message to the agent" }), "x");
+  await userEvent.click(screen.getByRole("button", { name: "Send" }));
+  await waitFor(() => expect(sent).toHaveLength(1));
+  expect((sent[0] as { image_ids: string[] }).image_ids).toHaveLength(1);
+});
+
+test("more than 5 images shows an error", async () => {
+  captureUploads();
+  renderWithProviders(<MessageBox sessionId="s1" finished={false} />);
+  await userEvent.upload(
+    fileInput(),
+    [1, 2, 3, 4, 5, 6].map((i) => png(`f${i}.png`)),
+  );
+  expect(await screen.findByRole("alert")).toHaveTextContent("At most 5 images");
+  expect(screen.getAllByRole("img")).toHaveLength(5);
+});
+
+test("upload failure shows an error and keeps Send disabled for that file", async () => {
+  captureUploads(true);
+  renderWithProviders(<MessageBox sessionId="s1" finished={false} />);
+  await userEvent.type(screen.getByRole("textbox", { name: "Message to the agent" }), "hi");
+  await userEvent.upload(fileInput(), png("bad.png"));
+  expect(await screen.findByRole("alert")).toHaveTextContent("bad.png: not an image");
+  expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+  await userEvent.click(screen.getByRole("button", { name: "Remove bad.png" }));
+  expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
+});
+
+test("a refused file shows its message", async () => {
+  captureUploads();
+  renderWithProviders(<MessageBox sessionId="s1" finished={false} />);
+  await userEvent.upload(fileInput(), new File(["x"], "notes.txt", { type: "text/plain" }), {
+    applyAccept: false,
+  });
+  expect(await screen.findByRole("alert")).toHaveTextContent("notes.txt is not a PNG");
+});
+
+test("clears text and thumbnails after a successful send", async () => {
+  captureUploads();
+  capture();
+  renderWithProviders(<MessageBox sessionId="s1" finished={false} />);
+  const box = screen.getByRole("textbox", { name: "Message to the agent" });
+  await userEvent.type(box, "look");
+  await userEvent.upload(fileInput(), png("keep.png"));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeEnabled());
+  await userEvent.click(screen.getByRole("button", { name: "Send" }));
+  await waitFor(() => expect(box).toHaveValue(""));
+  expect(screen.queryByRole("img", { name: "keep.png" })).not.toBeInTheDocument();
+});
+
+test("a file dropped outside the box does not navigate away", () => {
+  captureUploads();
+  renderWithProviders(<MessageBox sessionId="s1" finished={false} />);
+  const withFiles = { dataTransfer: { files: [png()], types: ["Files"] } };
+  expect(fireEvent.dragOver(document.body, withFiles)).toBe(false);
+  expect(fireEvent.drop(document.body, withFiles)).toBe(false);
+  // Text drags keep their default.
+  expect(
+    fireEvent.drop(document.body, { dataTransfer: { files: [], types: ["text/plain"] } }),
+  ).toBe(true);
+});
+
+test("the window guard is removed on unmount", () => {
+  captureUploads();
+  const { unmount } = renderWithProviders(<MessageBox sessionId="s1" finished={false} />);
+  unmount();
+  expect(
+    fireEvent.drop(document.body, { dataTransfer: { files: [png()], types: ["Files"] } }),
+  ).toBe(true);
+});
+
+test("a file added while a send is pending survives the send", async () => {
+  captureUploads();
+  let release: () => void = () => {};
+  server.use(
+    http.post("*/api/v1/agent-sessions/s1/messages", async () => {
+      await new Promise<void>((resolve) => (release = resolve));
+      return new HttpResponse(null, { status: 204 });
+    }),
+  );
+  renderWithProviders(<MessageBox sessionId="s1" finished={false} />);
+  await userEvent.upload(fileInput(), png("first.png"));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeEnabled());
+  await userEvent.click(screen.getByRole("button", { name: "Send" }));
+  await userEvent.upload(fileInput(), png("second.png"));
+  await screen.findByRole("img", { name: "second.png" });
+  release();
+  await waitFor(() =>
+    expect(screen.queryByRole("img", { name: "first.png" })).not.toBeInTheDocument(),
+  );
+  expect(screen.getByRole("img", { name: "second.png" })).toBeInTheDocument();
 });

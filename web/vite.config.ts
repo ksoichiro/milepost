@@ -66,8 +66,8 @@ export default defineConfig({
         // data, and React Query never sees an SWR background update.
         runtimeCaching: [
           {
-            // API reads, but not the agent event stream (Server-Sent Events):
-            // a response that never ends cannot be cached. See
+            // API reads, but not the agent event stream (Server-Sent Events,
+            // a response that never ends) and not agent images. See
             // src/sw/apiCacheRoute.ts.
             urlPattern: cachedApiRequest,
             handler: "NetworkFirst",

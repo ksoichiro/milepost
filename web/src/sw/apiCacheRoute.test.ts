@@ -21,3 +21,8 @@ test("theAgentEventStreamIsNotCached", () => {
   expect(matches("api/v1/agent-sessions/s1/stream?after=12")).toBe(false);
   expect(matches("api/v1/agent-sessions/01JABCDEF/stream")).toBe(false);
 });
+
+test("agentImagesAreNotCached", () => {
+  expect(matches("api/v1/agent-sessions/s1/images/abc123")).toBe(false);
+  expect(matches("api/v1/agent-sessions/01JABCDEF/images/0f3a")).toBe(false);
+});

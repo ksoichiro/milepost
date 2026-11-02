@@ -24,7 +24,7 @@ type fakeSender struct {
 	block chan struct{}
 }
 
-func (f *fakeSender) Send(_ context.Context, sessionID, text string) error {
+func (f *fakeSender) Send(_ context.Context, sessionID, text string, _ []string) error {
 	if f.block != nil {
 		<-f.block
 	}

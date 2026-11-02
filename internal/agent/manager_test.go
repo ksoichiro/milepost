@@ -460,7 +460,7 @@ func startStopped(t *testing.T, e *startEnv) *model.AgentSession {
 func TestSendResumesStoppedSession(t *testing.T) {
 	e := newStartEnvWithHosts(t, 10*time.Second)
 	a := startStopped(t, e)
-	if err := e.m.Send(t.Context(), a.ID, "again"); err != nil {
+	if err := e.m.Send(t.Context(), a.ID, "again", nil); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, "resumed reply", func() bool { return e.hasEvent(t, a.ID, "Resumed "+a.ClaudeSessionID) })
@@ -483,7 +483,7 @@ func TestSendContinuesFinishedSession(t *testing.T) {
 	}
 	before, _ := e.st.GetTask(ctx, id)
 
-	if err := e.m.Send(ctx, a.ID, "follow up"); err != nil {
+	if err := e.m.Send(ctx, a.ID, "follow up", nil); err != nil {
 		t.Fatal(err)
 	}
 	got, err := e.st.GetAgentSession(ctx, a.ID)
@@ -722,7 +722,7 @@ func TestResumeSpawnsDespiteRecycledPid(t *testing.T) {
 	if err := e.st.UpdateAgentSession(ctx, a.ID, model.AgentSessionUpdate{State: &state, HostSeenAt: &old, HostPID: &pid}); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.m.Send(ctx, a.ID, "hi"); err != nil {
+	if err := e.m.Send(ctx, a.ID, "hi", nil); err != nil {
 		t.Fatal(err)
 	}
 	if n := spawned.Load(); n != 1 {
@@ -740,7 +740,7 @@ func TestConcurrentSendsDuringResume(t *testing.T) {
 	spawned.Store(0)
 	errs := make(chan error, 2)
 	for _, text := range []string{"one", "two"} {
-		go func() { errs <- e.m.Send(t.Context(), a.ID, text) }()
+		go func() { errs <- e.m.Send(t.Context(), a.ID, text, nil) }()
 	}
 	for range 2 {
 		if err := <-errs; err != nil {

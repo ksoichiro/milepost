@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/ksoichiro/fuda/internal/agent"
+	"github.com/ksoichiro/fuda/internal/agent/images"
 	"github.com/ksoichiro/fuda/internal/model"
 	"github.com/ksoichiro/fuda/internal/prwatch"
 	"github.com/ksoichiro/fuda/internal/server"
@@ -49,7 +50,7 @@ func newAgentAPIQueue(t *testing.T, mod func(*server.Options), q *agent.Queue) *
 	// No host answers a stop here, so finishing a live session gives up on it
 	// after StopGrace; keep that short.
 	o := server.Options{Version: "test", Token: agentToken,
-		Agent: agent.NewManager(st, agent.ManagerConfig{Queue: q, StopGrace: 200 * time.Millisecond,
+		Agent: agent.NewManager(st, agent.ManagerConfig{Queue: q, StopGrace: 200 * time.Millisecond, Images: images.New(t.TempDir()),
 			Spawn: func(string) (agent.HostProcess, error) { return agent.HostProcess{}, nil }})}
 	if mod != nil {
 		mod(&o)
@@ -694,7 +695,7 @@ func TestSendClearsAttentionOnlyFromAPI(t *testing.T) {
 	// the message does not matter here, only that the mark stays.
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()
-	_ = mgr.Send(ctx, a.ID, "fix the build")
+	_ = mgr.Send(ctx, a.ID, "fix the build", nil)
 	if got := e.attention(t, a.ID); got != model.AttentionCIFailing {
 		t.Fatalf("attention after Manager.Send = %q", got)
 	}

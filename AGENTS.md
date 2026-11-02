@@ -165,6 +165,11 @@ Merging the pull requests of agent sessions without finishing them (a "Merge"
 button next to "Merge and finish", `POST /api/v1/tasks/{id}/merge`) is built
 from `docs/superpowers/specs/2026-11-02-fuda-agent-merge-only-design.md` and
 `docs/superpowers/plans/2026-11-02-fuda-agent-merge-only.md`.
+Image attachments in agent messages (a picker, drop and paste in the input
+box, downscaling in the browser, images stored as files under the data dir and
+shown in the conversation, images the agent prints shown too) are built from
+`docs/superpowers/specs/2026-11-02-fuda-agent-images-design.md` and
+`docs/superpowers/plans/2026-11-02-fuda-agent-images.md`.
 
 ## Stack
 

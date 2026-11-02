@@ -38,7 +38,7 @@ type Store interface {
 
 // Sender sends an owner message to a session, as agent.Manager does.
 type Sender interface {
-	Send(ctx context.Context, sessionID, text string) error
+	Send(ctx context.Context, sessionID, text string, imageIDs []string) error
 }
 
 var (
@@ -154,7 +154,7 @@ func (r *Resumer) resume(ctx context.Context, c model.AgentResumeCandidate, now 
 		// The session is working again or done; its resume time is cleared.
 		return false
 	}
-	if err := r.sender.Send(ctx, c.SessionID, Message); err != nil {
+	if err := r.sender.Send(ctx, c.SessionID, Message, nil); err != nil {
 		if ctx.Err() != nil && errors.Is(err, context.Canceled) {
 			// The server is shutting down, so the message did not fail on its
 			// own account. Keep the resume for the next start. Any other error

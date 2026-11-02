@@ -2,7 +2,14 @@ import type { AgentEvent } from "../../api/types";
 import { toolSummary } from "./toolSummary";
 
 export type TimelineItem =
-  | { kind: "owner"; key: string; seq: number; at?: string; text: string }
+  | {
+      kind: "owner";
+      key: string;
+      seq: number;
+      at?: string;
+      text: string;
+      images: ImageRef[];
+    }
   | { kind: "text"; key: string; seq: number; at?: string; text: string }
   | {
       kind: "tool";
@@ -29,7 +36,10 @@ export type TimelineItem =
       pending: boolean;
     }
   | { kind: "turn"; key: string; seq: number; at?: string; durationMs: number; error?: string }
-  | { kind: "system"; key: string; seq: number; at?: string; text: string };
+  | { kind: "system"; key: string; seq: number; at?: string; text: string }
+  | { kind: "image"; key: string; id: string; mediaType: string };
+
+export type ImageRef = { id: string; mediaType: string };
 
 type Rec = Record<string, unknown>;
 type ToolItem = Extract<TimelineItem, { kind: "tool" }>;
@@ -52,6 +62,18 @@ function textOf(content: unknown): string {
     .map((b) => (typeof b === "string" ? b : ((rec(b)?.text as string | undefined) ?? "")))
     .filter((t) => t !== "")
     .join("\n");
+}
+
+// The reference the server stored in place of the bytes. A base64 block
+// (rows from before images were kept) has no id and shows nothing.
+function imageRef(block: Rec): ImageRef | undefined {
+  if (block.type !== "image") return undefined;
+  const source = rec(block.source);
+  if (source?.type !== "fuda_ref" || typeof source.id !== "string") return undefined;
+  return {
+    id: source.id,
+    mediaType: typeof source.media_type === "string" ? source.media_type : "",
+  };
 }
 
 function ownerText(payload: Rec): string {
@@ -146,13 +168,15 @@ export function buildTimeline(
     } else if (event.source === "owner") {
       if (event.type !== "user") continue;
       const text = ownerText(payload);
-      if (text !== "")
+      const images = blocks(payload).flatMap((b) => imageRef(b) ?? []);
+      if (text !== "" || images.length > 0)
         items.push({
           kind: "owner",
           key: `owner-${event.seq}`,
           seq: event.seq,
           at: event.created_at,
           text,
+          images,
         });
     } else if (event.type === "assistant") {
       const target = listFor(payload.parent_tool_use_id);
@@ -166,6 +190,9 @@ export function buildTimeline(
             at: event.created_at,
             text: block.text,
           });
+        } else if (imageRef(block) !== undefined) {
+          const { id, mediaType } = imageRef(block)!;
+          target.push({ kind: "image", key: `image-${event.seq}-${index}`, id, mediaType });
         } else if (block.type === "tool_use" && typeof block.id === "string") {
           const name = typeof block.name === "string" ? block.name : "";
           const tool: ToolItem = {

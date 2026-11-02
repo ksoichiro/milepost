@@ -192,7 +192,7 @@ func TestResumeChatChecksRepoPath(t *testing.T) {
 	if err := os.Remove(dir); err != nil {
 		t.Fatal(err)
 	}
-	err = e.m.Send(ctx, a.ID, "again")
+	err = e.m.Send(ctx, a.ID, "again", nil)
 	if !errors.Is(err, store.ErrInvalid) || !strings.Contains(err.Error(), dir) {
 		t.Fatalf("Send = %v, want ErrInvalid naming %s", err, dir)
 	}
@@ -210,7 +210,7 @@ func TestResumeChatChecksRepoPath(t *testing.T) {
 	if !info.Resume || info.Worktree != dir || info.AppendSystemPrompt == "" || len(info.DisallowedTools) == 0 {
 		t.Errorf("host info before resume = %+v", info)
 	}
-	if err := e.m.Send(ctx, a.ID, "again"); err != nil {
+	if err := e.m.Send(ctx, a.ID, "again", nil); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, "resumed reply", func() bool { return e.hasEvent(t, a.ID, "Resumed "+a.ClaudeSessionID) })

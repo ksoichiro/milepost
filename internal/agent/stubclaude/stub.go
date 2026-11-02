@@ -58,6 +58,8 @@ type stub struct {
 	// run keeps tool_use and request IDs apart between processes. A resumed
 	// claude must not reuse an ID the owner answered before the resume.
 	run string
+	// images counts the image blocks of the message being answered.
+	images int
 	// queue holds user messages that arrived while a turn was waiting, as
 	// real claude handles them after the current turn.
 	queue []string
@@ -136,7 +138,7 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 					return 0
 				}
 				var isUser bool
-				if text, isUser = userText(l); !isUser {
+				if text, s.images, isUser = userMessage(l); !isUser {
 					s.ackInterrupt(l)
 					continue
 				}
@@ -156,11 +158,37 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 
 // userText returns the text of a user message line.
 func userText(l inLine) (string, bool) {
-	var text string
-	if l.Type != "user" || json.Unmarshal(l.Message.Content, &text) != nil {
-		return "", false
+	text, _, ok := userMessage(l)
+	return text, ok
+}
+
+// userMessage also reads the block array form that carries images: the text
+// blocks joined, and how many image blocks there were. Without it a message
+// with images was ignored and its turn never ended.
+func userMessage(l inLine) (text string, images int, ok bool) {
+	if l.Type != "user" {
+		return "", 0, false
 	}
-	return text, true
+	if json.Unmarshal(l.Message.Content, &text) == nil {
+		return text, 0, true
+	}
+	var blocks []struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	}
+	if json.Unmarshal(l.Message.Content, &blocks) != nil {
+		return "", 0, false
+	}
+	var parts []string
+	for _, b := range blocks {
+		switch b.Type {
+		case "text":
+			parts = append(parts, b.Text)
+		case "image":
+			images++
+		}
+	}
+	return strings.Join(parts, "\n"), images, true
 }
 
 func (s *stub) uuid() string {
@@ -337,7 +365,11 @@ func (s *stub) turn(ctx context.Context, text string) (code int, done bool) {
 		// Nothing interrupted the tool, so it finishes like in real claude.
 		s.toolResult(id, "")
 	default:
-		s.text("Stub reply to: " + text)
+		reply := "Stub reply to: " + text
+		if s.images > 0 {
+			reply += fmt.Sprintf(" (%d image)", s.images)
+		}
+		s.text(reply)
 		id := s.toolUse("Bash", map[string]any{"command": "echo stub"})
 		s.toolResult(id, "stub")
 	}

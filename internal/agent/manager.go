@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/ksoichiro/fuda/internal/agent/host"
+	"github.com/ksoichiro/fuda/internal/agent/images"
 	"github.com/ksoichiro/fuda/internal/agent/stream"
 	"github.com/ksoichiro/fuda/internal/model"
 	"github.com/ksoichiro/fuda/internal/preview"
@@ -89,6 +90,9 @@ type ManagerConfig struct {
 	// Previews is where per-worktree previews are registered; a zero Root
 	// means preview.DefaultRegistry().
 	Previews preview.Registry
+	// Images keeps the images attached to messages; nil means attaching is not
+	// available.
+	Images *images.Store
 	// DefaultLanguage is the language a chat replies in when its project has
 	// no refine language: the server's refine language.
 	DefaultLanguage string
@@ -590,20 +594,79 @@ func (m *Manager) hostGone(a *model.AgentSession, now time.Time) bool {
 // Send delivers an owner message. A session without a host first gets one
 // that resumes the conversation (design 4.7); the message then waits for the
 // new host to take it.
-func (m *Manager) Send(ctx context.Context, sessionID, text string) error {
-	if strings.TrimSpace(text) == "" {
+func (m *Manager) Send(ctx context.Context, sessionID, text string, imageIDs []string) error {
+	if strings.TrimSpace(text) == "" && len(imageIDs) == 0 {
 		return fmt.Errorf("%w: text must not be blank", store.ErrInvalid)
+	}
+	if len(imageIDs) > MaxMessageImages {
+		return fmt.Errorf("%w: at most %d images per message", store.ErrInvalid, MaxMessageImages)
 	}
 	a, err := m.st.GetAgentSession(ctx, sessionID)
 	if err != nil {
 		return err
+	}
+	// Ids are checked against the session's own directory, so a message cannot
+	// reference another session's image or a path.
+	refs := make([]stream.ImageRef, len(imageIDs))
+	for i, id := range imageIDs {
+		mt := images.MediaType(id)
+		if mt == "" || m.cfg.Images == nil || !m.cfg.Images.Has(sessionID, id) {
+			return fmt.Errorf("%w: unknown image %q", store.ErrInvalid, id)
+		}
+		refs[i] = stream.ImageRef{ID: id, MediaType: mt}
 	}
 	if m.hostGone(a, time.Now()) && !m.hostAlive(sessionID) {
 		if err := m.resume(ctx, a); err != nil {
 			return err
 		}
 	}
-	return m.queue.Push(sessionID, Command{Kind: "message", Line: stream.UserMessage(text)})(ctx)
+	line := stream.UserMessage(text)
+	if len(refs) > 0 {
+		line = stream.UserMessageWithImages(text, refs)
+	}
+	return m.queue.Push(sessionID, Command{Kind: "message", Line: line})(ctx)
+}
+
+// MaxMessageImages is how many images one message may carry.
+const MaxMessageImages = 5
+
+// errImagesUnavailable is returned when the manager has no image store.
+var errImagesUnavailable = errors.New("agent images are not configured")
+
+// SaveImage stores an image the owner attached to a message of the session.
+// An unsupported type or a too large image is store.ErrInvalid.
+func (m *Manager) SaveImage(sessionID string, data []byte) (images.Info, error) {
+	if _, err := m.st.GetAgentSession(context.Background(), sessionID); err != nil {
+		return images.Info{}, err
+	}
+	if m.cfg.Images == nil {
+		return images.Info{}, errImagesUnavailable
+	}
+	info, err := m.cfg.Images.Save(sessionID, data)
+	return info, mapImageErr(err)
+}
+
+// OpenImage returns the bytes and media type of a stored image of the session.
+func (m *Manager) OpenImage(sessionID, id string) ([]byte, string, error) {
+	if _, err := m.st.GetAgentSession(context.Background(), sessionID); err != nil {
+		return nil, "", err
+	}
+	if m.cfg.Images == nil {
+		return nil, "", errImagesUnavailable
+	}
+	data, mt, err := m.cfg.Images.Open(sessionID, id)
+	return data, mt, mapImageErr(err)
+}
+
+// mapImageErr turns image store errors into the store errors the API maps.
+func mapImageErr(err error) error {
+	switch {
+	case errors.Is(err, images.ErrUnsupported), errors.Is(err, images.ErrTooLarge), errors.Is(err, images.ErrInvalidID):
+		return fmt.Errorf("%w: %s", store.ErrInvalid, err)
+	case errors.Is(err, images.ErrNotFound):
+		return fmt.Errorf("%w: %s", store.ErrNotFound, err)
+	}
+	return err
 }
 
 // resume starts a host that resumes the session's conversation, recreating the
@@ -901,6 +964,7 @@ func (m *Manager) removeSessionFiles(ctx context.Context, sessionID string, file
 	case a.State != model.AgentFinished || a.FinishedAt == nil || !a.FinishedAt.Before(cutoff):
 		return nil
 	}
+	removed := false
 	for _, f := range files {
 		if orphan {
 			// No finish time to go by, so each file's own age decides.
@@ -909,8 +973,16 @@ func (m *Manager) removeSessionFiles(ctx context.Context, sessionID string, file
 				continue
 			}
 		}
+		removed = true
 		if err := os.Remove(filepath.Join(m.cfg.LogDir, f.Name())); err != nil && !errors.Is(err, os.ErrNotExist) {
 			slog.Warn("remove agent session file", "session", sessionID, "file", f.Name(), "err", err)
+		}
+	}
+	// The attached images share the spool's lifetime: they only matter while
+	// the conversation can still be shown or resumed.
+	if removed && m.cfg.Images != nil {
+		if err := m.cfg.Images.RemoveSession(sessionID); err != nil {
+			slog.Warn("remove agent session images", "session", sessionID, "err", err)
 		}
 	}
 	return nil

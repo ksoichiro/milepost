@@ -27,6 +27,13 @@
   overflow-wrap: anywhere;
 }
 
+.owner:has(button) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
 .text {
   min-width: 0;
 }
@@ -157,4 +164,13 @@
 
 .text .stamp {
   display: block;
+}
+
+/* The element a ResizeObserver watches: .timeline itself keeps its size when
+   a thumbnail loads, only its content grows. */
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
 }

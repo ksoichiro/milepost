@@ -3,6 +3,7 @@ package client_test
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -54,5 +55,40 @@ func TestHeaders(t *testing.T) {
 	}
 	if got.Get("X-Fuda-Actor") != "x" {
 		t.Errorf("in-process actor header missing")
+	}
+}
+
+func TestAgentImageRequests(t *testing.T) {
+	var method, path, ct, auth string
+	var body []byte
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		method, path, ct, auth = r.Method, r.URL.Path, r.Header.Get("Content-Type"), r.Header.Get("Authorization")
+		body, _ = io.ReadAll(r.Body)
+		if r.Method == http.MethodGet {
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write([]byte("PNGDATA"))
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"abc.png","media_type":"image/png","size":3}`))
+	}))
+	defer ts.Close()
+	c := client.New(ts.URL, "a", "tok")
+
+	info, err := c.UploadAgentImage(context.Background(), "s1", []byte("raw"))
+	if err != nil || info.ID != "abc.png" || info.MediaType != "image/png" || info.Size != 3 {
+		t.Fatalf("upload = %+v, %v", info, err)
+	}
+	if method != http.MethodPost || path != "/api/v1/agent-sessions/s1/images" || ct != "application/octet-stream" ||
+		auth != "Bearer tok" || string(body) != "raw" {
+		t.Errorf("upload request = %s %s %q %q %q", method, path, ct, auth, body)
+	}
+
+	data, mt, err := c.FetchAgentImage(context.Background(), "s1", "abc.png")
+	if err != nil || string(data) != "PNGDATA" || mt != "image/png" {
+		t.Fatalf("fetch = %q %q %v", data, mt, err)
+	}
+	if method != http.MethodGet || path != "/api/v1/agent-sessions/s1/images/abc.png" {
+		t.Errorf("fetch request = %s %s", method, path)
 	}
 }
