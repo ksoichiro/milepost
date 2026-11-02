@@ -10,6 +10,7 @@ import { copyText } from "../../lib/clipboard";
 import { rememberListState } from "../../lib/lastVisited";
 import { isOnline, useOnline } from "../../lib/online";
 import { useAgentStart } from "../agent/useAgentStart";
+import { AskFab } from "../chat/AskFab";
 import { usePaseoStart } from "../paseo/usePaseoStart";
 import { useViewport } from "../../lib/useViewport";
 import { useShortcuts } from "../../lib/useShortcuts";
@@ -435,6 +436,7 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
             onChange={onSearchChange}
           />
           {body}
+          {tasks !== undefined && <AskFab prefix={prefix} stacked />}
           {tasks !== undefined && (
             <button
               type="button"

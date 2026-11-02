@@ -1,0 +1,129 @@
+import { Link } from "@tanstack/react-router";
+import { ArrowLeft } from "lucide-react";
+import { useState, type FormEvent, type KeyboardEvent } from "react";
+import { useViewport } from "../../lib/useViewport";
+import { EFFORTS, MODELS, choiceLabel } from "../agent/choices";
+import styles from "./chat.module.css";
+import { useChatStart } from "./useChatStart";
+
+// The new-chat form: one question, and the Model and Effort tucked under
+// Options since most questions take the defaults.
+export function ChatForm({ prefix }: { prefix: string }) {
+  const phone = useViewport() === "phone";
+  const [prompt, setPrompt] = useState("");
+  const { choices, setChoices, blocked, noRepository, pending, error, submit } =
+    useChatStart(prefix);
+  const disabled = pending || blocked !== null || noRepository;
+
+  function onSubmit(formEvent: FormEvent<HTMLFormElement>) {
+    formEvent.preventDefault();
+    submit(prompt);
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLFormElement>) {
+    // The Enter that confirms an IME conversion must not send.
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+      event.preventDefault();
+      submit(prompt);
+    }
+  }
+
+  return (
+    <section className={styles.form} aria-label="New chat">
+      <div className={styles.formHeader}>
+        {phone && (
+          <Link
+            to="/p/$prefix/ask"
+            params={{ prefix }}
+            className={styles.back}
+            aria-label="Back to chats"
+          >
+            <ArrowLeft size={16} aria-hidden />
+          </Link>
+        )}
+        <h2 className={styles.formHeading}>New chat</h2>
+      </div>
+      {noRepository && (
+        <p className={styles.hint}>
+          Set the repository path in Settings to ask about the repository.{" "}
+          <Link to="/p/$prefix/settings" params={{ prefix }}>
+            Settings
+          </Link>
+        </p>
+      )}
+      {blocked !== null && <p className={styles.hint}>{blocked}</p>}
+      <form className={styles.formBody} onSubmit={onSubmit} onKeyDown={onKeyDown}>
+        <textarea
+          className={styles.prompt}
+          aria-label="Question"
+          placeholder="Ask about this project"
+          rows={8}
+          value={prompt}
+          disabled={disabled}
+          onChange={(changeEvent) => setPrompt(changeEvent.target.value)}
+        />
+        <details className={styles.options}>
+          <summary>Options</summary>
+          <div className={styles.selects}>
+            <label className={styles.field}>
+              Model
+              <select
+                className={styles.control}
+                value={choices.model}
+                disabled={disabled}
+                onChange={(changeEvent) =>
+                  setChoices({ ...choices, model: changeEvent.target.value })
+                }
+              >
+                {MODELS.map((value) => (
+                  <option key={value} value={value}>
+                    {choiceLabel(value)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className={styles.field}>
+              Effort
+              <select
+                className={styles.control}
+                value={choices.effort}
+                disabled={disabled}
+                onChange={(changeEvent) =>
+                  setChoices({ ...choices, effort: changeEvent.target.value })
+                }
+              >
+                {EFFORTS.map((value) => (
+                  <option key={value} value={value}>
+                    {choiceLabel(value)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </details>
+        {error !== null && (
+          <p role="alert" className={styles.error}>
+            {error}
+          </p>
+        )}
+        <div className={styles.actions}>
+          {pending && (
+            // claude takes up to 30 seconds to come up; the request waits for it.
+            <span className={styles.starting} role="status">
+              <span className={styles.spinner} aria-hidden="true" />
+              Starting…
+            </span>
+          )}
+          <button
+            className={styles.primary}
+            type="submit"
+            disabled={disabled || prompt.trim() === ""}
+          >
+            Send
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}

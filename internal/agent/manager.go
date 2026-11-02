@@ -89,6 +89,9 @@ type ManagerConfig struct {
 	// Previews is where per-worktree previews are registered; a zero Root
 	// means preview.DefaultRegistry().
 	Previews preview.Registry
+	// DefaultLanguage is the language a chat replies in when its project has
+	// no refine language: the server's refine language.
+	DefaultLanguage string
 }
 
 // Manager is the server side of agent sessions.
@@ -172,8 +175,29 @@ func (m *Manager) Notify(sessionID string) {
 }
 
 // HostInfo returns what the session's host needs to start claude.
+// A chat also gets its instructions and the tools it may not use, on every
+// start and resume.
 func (m *Manager) HostInfo(ctx context.Context, sessionID string) (*model.AgentHostInfo, error) {
-	return m.st.AgentHostInfo(ctx, sessionID)
+	a, err := m.st.GetAgentSession(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	info, err := m.st.AgentHostInfo(ctx, sessionID)
+	if err != nil || a.Kind != model.AgentKindChat {
+		return info, err
+	}
+	// An empty worktree would make the host run claude in its own working
+	// directory, outside the repository the chat is confined to.
+	if info.Worktree == "" {
+		return nil, fmt.Errorf("%w: the chat's project has no repo_path", store.ErrInvalid)
+	}
+	p, err := m.st.AgentChatProject(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	info.AppendSystemPrompt = ChatSystemPrompt(p, m.cfg.DefaultLanguage)
+	info.DisallowedTools = slices.Clone(ChatDisallowedTools)
+	return info, nil
 }
 
 // AppendEvents stores events uploaded by the session's host.
@@ -297,19 +321,8 @@ func (m *Manager) Start(ctx context.Context, actor string, id model.DisplayID, i
 	}
 	// Stored before the host exists, which is the only time AppendHostEvent is safe.
 	m.appendWarnings(bg, a.ID, warnings)
-	// Subscribe before the host exists so its first events cannot be missed.
-	wake, unsub := m.Subscribe(a.ID)
-	defer unsub()
-	proc, err := m.cfg.Spawn(a.ID)
-	if err != nil {
-		return nil, m.failStart(bg, repo, wt, a.ID, HostProcess{}, fmt.Sprintf("start host: %v", err))
-	}
-	m.setProc(a.ID, proc)
-	if err := m.st.UpdateAgentSession(bg, a.ID, model.AgentSessionUpdate{HostPID: &proc.PID}); err != nil {
-		return nil, m.failStart(bg, repo, wt, a.ID, proc, err.Error())
-	}
-	if reason := m.waitForInit(ctx, a.ID, wake); reason != "" {
-		return nil, m.failStart(bg, repo, wt, a.ID, proc, reason)
+	if err := m.launch(ctx, a.ID, repo, &wt); err != nil {
+		return nil, err
 	}
 
 	verb := "Started"
@@ -324,6 +337,28 @@ func (m *Manager) Start(ctx context.Context, actor string, id model.DisplayID, i
 		return nil, err
 	}
 	return m.Session(bg, a.ID)
+}
+
+// launch starts the host of a session that was just recorded and waits for
+// claude's system/init. A failure goes through failStart, with wt the
+// session's worktree in repo or nil for a chat, and is ErrStartFailed.
+func (m *Manager) launch(ctx context.Context, sessionID, repo string, wt *Worktree) error {
+	bg := context.WithoutCancel(ctx)
+	// Subscribe before the host exists so its first events cannot be missed.
+	wake, unsub := m.Subscribe(sessionID)
+	defer unsub()
+	proc, err := m.cfg.Spawn(sessionID)
+	if err != nil {
+		return m.failStart(bg, repo, wt, sessionID, HostProcess{}, fmt.Sprintf("start host: %v", err))
+	}
+	m.setProc(sessionID, proc)
+	if err := m.st.UpdateAgentSession(bg, sessionID, model.AgentSessionUpdate{HostPID: &proc.PID}); err != nil {
+		return m.failStart(bg, repo, wt, sessionID, proc, err.Error())
+	}
+	if reason := m.waitForInit(ctx, sessionID, wake); reason != "" {
+		return m.failStart(bg, repo, wt, sessionID, proc, reason)
+	}
+	return nil
 }
 
 // appendWarnings stores one host/warning event per message. Call it only while
@@ -375,8 +410,9 @@ func (m *Manager) waitForInit(ctx context.Context, sessionID string, wake <-chan
 }
 
 // failStart marks the session failed with the reason (the host log's tail
-// when there is one), stops the host and removes the worktree.
-func (m *Manager) failStart(ctx context.Context, repo string, wt Worktree, sessionID string, proc HostProcess, reason string) error {
+// when there is one), stops the host and removes the worktree. A chat has no
+// worktree (wt nil): its host is only stopped.
+func (m *Manager) failStart(ctx context.Context, repo string, wt *Worktree, sessionID string, proc HostProcess, reason string) error {
 	if tail := m.logTail(sessionID); tail != "" {
 		reason = reason + "\n" + tail
 	}
@@ -386,7 +422,11 @@ func (m *Manager) failStart(ctx context.Context, repo string, wt Worktree, sessi
 	}
 	// The host (and a claude it has not yet stopped) may still write into the
 	// tree, so it has to be gone before the tree is removed.
-	if !m.stopHost(proc) {
+	stopped := m.stopHost(proc)
+	if wt == nil {
+		return fmt.Errorf("%w: %s", ErrStartFailed, reason)
+	}
+	if !stopped {
 		// A live writer may still be in the tree: keep it for the owner.
 		reason += "\nThe host did not exit, so the worktree was kept: " + wt.Path
 		if err := m.st.UpdateAgentSession(ctx, sessionID, model.AgentSessionUpdate{StateDetail: &reason}); err != nil {
@@ -394,7 +434,7 @@ func (m *Manager) failStart(ctx context.Context, repo string, wt Worktree, sessi
 		}
 		return fmt.Errorf("%w: %s", ErrStartFailed, reason)
 	}
-	m.removeWorktree(ctx, repo, wt)
+	m.removeWorktree(ctx, repo, *wt)
 	return fmt.Errorf("%w: %s", ErrStartFailed, reason)
 }
 
@@ -450,7 +490,10 @@ func (m *Manager) Session(ctx context.Context, sessionID string) (*model.AgentSe
 	if err != nil {
 		return nil, err
 	}
-	a.PreviewURL = m.PreviewURL(a.WorktreePath)
+	// A chat has no worktree, and an empty path must not match a preview.
+	if a.Kind != model.AgentKindChat {
+		a.PreviewURL = m.PreviewURL(a.WorktreePath)
+	}
 	return a, nil
 }
 
@@ -564,7 +607,8 @@ func (m *Manager) Send(ctx context.Context, sessionID, text string) error {
 }
 
 // resume starts a host that resumes the session's conversation, recreating the
-// worktree of a finished session first unless finish kept it.
+// worktree of a finished session first unless finish kept it. A chat only
+// needs its project's repository to still be a directory.
 func (m *Manager) resume(ctx context.Context, a *model.AgentSession) error {
 	if m.cfg.Spawn == nil {
 		return errors.New("agent sessions have no host spawner")
@@ -606,7 +650,18 @@ func (m *Manager) resume(ctx context.Context, a *model.AgentSession) error {
 	upd := model.AgentSessionUpdate{}
 	var recreated *Worktree
 	var warnings []string
-	if a.State == model.AgentFinished {
+	switch {
+	case a.Kind == model.AgentKindChat:
+		// A chat is never finished and has no worktree; it runs in the
+		// project's repository, which must still be there.
+		repo, err := m.st.AgentSessionRepo(bg, a.ID)
+		if err != nil {
+			return err
+		}
+		if err := repoDir(repo); err != nil {
+			return err
+		}
+	case a.State == model.AgentFinished:
 		repo, err := m.st.AgentSessionRepo(bg, a.ID)
 		if err != nil {
 			return err
@@ -633,8 +688,10 @@ func (m *Manager) resume(ctx context.Context, a *model.AgentSession) error {
 			}
 			upd.WorktreePath, upd.Branch, upd.BaseCommit = &wt.Path, &wt.Branch, &wt.BaseCommit
 		}
-	} else if fi, err := os.Stat(a.WorktreePath); err != nil || !fi.IsDir() {
-		return fmt.Errorf("%w: the worktree %s is gone", store.ErrInvalid, a.WorktreePath)
+	default:
+		if fi, err := os.Stat(a.WorktreePath); err != nil || !fi.IsDir() {
+			return fmt.Errorf("%w: the worktree %s is gone", store.ErrInvalid, a.WorktreePath)
+		}
 	}
 	starting, empty, now := model.AgentStarting, "", time.Now()
 	upd.State, upd.StateDetail, upd.HostSeenAt = &starting, &empty, &now
@@ -795,7 +852,8 @@ var sessionFileSuffixes = []string{".jsonl", ".jsonl.tmp", ".log"}
 
 // RemoveOldFiles removes the spools and logs of sessions finished more than
 // LogRetention ago, and those of sessions the store no longer has (their task
-// was deleted) once the files are as old (design 4.3).
+// was deleted) once the files are as old (design 4.3). A chat counts once it
+// has been stopped or failed for as long.
 func (m *Manager) RemoveOldFiles(ctx context.Context) error {
 	if m.cfg.LogDir == "" || m.cfg.LogRetention <= 0 {
 		return nil
@@ -836,6 +894,10 @@ func (m *Manager) removeSessionFiles(ctx context.Context, sessionID string, file
 	case orphan:
 	case err != nil:
 		return err
+	case a.Kind == model.AgentKindChat:
+		if !chatFilesExpired(a, cutoff) {
+			return nil
+		}
 	case a.State != model.AgentFinished || a.FinishedAt == nil || !a.FinishedAt.Before(cutoff):
 		return nil
 	}
@@ -921,6 +983,9 @@ func (m *Manager) Changes(ctx context.Context, sessionID string) ([]Change, erro
 	a, err := m.st.GetAgentSession(ctx, sessionID)
 	if err != nil {
 		return nil, err
+	}
+	if a.Kind == model.AgentKindChat {
+		return nil, fmt.Errorf("%w: agent session %s is a chat, it has no worktree", store.ErrInvalid, sessionID)
 	}
 	if fi, err := os.Stat(a.WorktreePath); a.State == model.AgentFinished || err != nil || !fi.IsDir() {
 		return []Change{}, nil
@@ -1290,6 +1355,30 @@ func (m *Manager) isMergedSessionPR(ctx context.Context, d *model.TaskDetail, u 
 // finishSession stops the session's host and removes its worktree. It reports
 // false when the worktree stays.
 func (m *Manager) finishSession(ctx context.Context, d *model.TaskDetail, a model.AgentSession, mergedNow []string) bool {
+	if !m.stopAndWait(ctx, a) {
+		// A live writer may still be in the tree.
+		slog.Warn("agent host did not exit at finish", "session", a.ID)
+		return false
+	}
+	repo, err := m.st.AgentSessionRepo(ctx, a.ID)
+	if err != nil || repo == "" {
+		slog.Warn("find repository of agent session", "session", a.ID, "err", err)
+		return false
+	}
+	err = m.cfg.Worktrees.Remove(ctx, repo, a.WorktreePath, a.Branch, m.prMerged(ctx, d, a, mergedNow))
+	switch {
+	case err == nil:
+		return true
+	case errors.Is(err, ErrWorktreeDirty):
+	default:
+		slog.Warn("remove worktree of agent session", "session", a.ID, "path", a.WorktreePath, "err", err)
+	}
+	return false
+}
+
+// stopAndWait tells the host of a live session to stop and waits up to
+// StopGrace for it to exit. It reports false when the host may still run.
+func (m *Manager) stopAndWait(ctx context.Context, a model.AgentSession) bool {
 	live := false
 	switch a.State {
 	case model.AgentStarting, model.AgentRunning, model.AgentRequiresAction, model.AgentIdle:
@@ -1313,32 +1402,14 @@ func (m *Manager) finishSession(ctx context.Context, d *model.TaskDetail, a mode
 		select {
 		case <-p.Done:
 		case <-t.C:
-			// A live writer may still be in the tree.
-			slog.Warn("agent host did not exit at finish", "session", a.ID)
 			return false
 		}
 	case live:
 		// A host this server did not start (it ran before a restart) can only
 		// be seen through the store: its host/exit event, or its silence.
-		if !m.waitHostGone(ctx, a.ID, wake) {
-			slog.Warn("agent host did not exit at finish", "session", a.ID)
-			return false
-		}
+		return m.waitHostGone(ctx, a.ID, wake)
 	}
-	repo, err := m.st.AgentSessionRepo(ctx, a.ID)
-	if err != nil || repo == "" {
-		slog.Warn("find repository of agent session", "session", a.ID, "err", err)
-		return false
-	}
-	err = m.cfg.Worktrees.Remove(ctx, repo, a.WorktreePath, a.Branch, m.prMerged(ctx, d, a, mergedNow))
-	switch {
-	case err == nil:
-		return true
-	case errors.Is(err, ErrWorktreeDirty):
-	default:
-		slog.Warn("remove worktree of agent session", "session", a.ID, "path", a.WorktreePath, "err", err)
-	}
-	return false
+	return true
 }
 
 // hostPollEvery is how often waitHostGone looks at the session besides the

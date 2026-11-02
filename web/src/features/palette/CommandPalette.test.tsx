@@ -278,3 +278,66 @@ test("clearManualSettingIsOfferedOnlyDuringAnOverride", async () => {
   await user.click(await within(palette).findByRole("option", { name: /clear manual setting/ }));
   await waitFor(() => expect(cleared).toBe(1));
 });
+
+type AgentChat = components["schemas"]["AgentChat"];
+
+function chatsOf(titles: string[]): AgentChat[] {
+  // Newest activity first, as the server sends them.
+  return titles.map((title, index) => ({
+    id: `c${index + 1}`,
+    title,
+    state: "idle",
+    badge: "your_turn",
+    created_at: "2026-11-01T09:00:00Z",
+    updated_at: `2026-11-01T1${9 - index}:00:00Z`,
+  }));
+}
+
+test("askCommandOpensTheNewChatForm", async () => {
+  const user = userEvent.setup();
+  const { router } = renderApp("/p/MOD");
+  await waitForRows();
+  const dialog = await openPalette(user);
+
+  await user.type(within(dialog).getByRole("combobox"), "ask");
+  await user.click(await within(dialog).findByRole("option", { name: "Ask about this project" }));
+
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/ask"));
+  expect(router.state.location.search).toEqual({ new: true });
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+});
+
+test("askCommandNeedsAProject", async () => {
+  const user = userEvent.setup();
+  renderApp("/preferences");
+  await screen.findByRole("heading", { name: "Preferences" });
+  const dialog = await openPalette(user);
+
+  expect(within(dialog).getByRole("option", { name: "Preferences" })).toBeInTheDocument();
+  expect(
+    within(dialog).queryByRole("option", { name: "Ask about this project" }),
+  ).not.toBeInTheDocument();
+});
+
+test("openChatCommandsListTheThreeMostRecentChats", async () => {
+  const user = userEvent.setup();
+  server.use(
+    http.get("*/api/v1/projects/MOD/chats", () =>
+      HttpResponse.json({ items: chatsOf(["Fourth", "Third", "Second", "First"]) }),
+    ),
+  );
+  const { router } = renderApp("/p/MOD");
+  await waitForRows();
+  const dialog = await openPalette(user);
+
+  await within(dialog).findByRole("option", { name: "Open chat: Fourth" });
+  const labels = within(dialog)
+    .getAllByRole("option")
+    .map((option) => option.textContent)
+    .filter((text) => text?.startsWith("Open chat: "));
+  expect(labels).toEqual(["Open chat: Fourth", "Open chat: Third", "Open chat: Second"]);
+
+  await user.type(within(dialog).getByRole("combobox"), "third");
+  await user.click(await within(dialog).findByRole("option", { name: "Open chat: Third" }));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/ask/c2"));
+});

@@ -167,7 +167,10 @@ way to find hosts again.
 
 ### 4.2 Data model
 
-New table `agent_sessions`, one row per conversation:
+New table `agent_sessions`, one row per conversation. Project chats
+(`docs/superpowers/specs/2026-11-02-fuda-project-chat-design.md`) extend it
+with `kind`, `project_id`, a nullable `task_id` and `title`, and skip the
+worktree parts.
 
 | column | notes |
 |---|---|

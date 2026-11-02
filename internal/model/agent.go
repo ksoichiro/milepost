@@ -33,10 +33,22 @@ const (
 	AgentTriggerSchedule = "schedule"
 )
 
-// AgentSession is one claude conversation working on a task.
+// AgentKind tells a session working on a task from a project chat.
+type AgentKind string
+
+const (
+	AgentKindTask AgentKind = "task"
+	AgentKindChat AgentKind = "chat"
+)
+
+// AgentSession is one claude conversation: working on a task, or a chat about
+// a project that has no task.
 type AgentSession struct {
 	ID              string     `json:"id"`
-	TaskID          string     `json:"task_id"`
+	TaskID          *string    `json:"task_id" doc:"The task of a task session; null for a chat"`
+	ProjectID       string     `json:"project_id"`
+	Kind            AgentKind  `json:"kind" enum:"task,chat"`
+	Title           string     `json:"title" doc:"The title of a chat; empty for a task session"`
 	ClaudeSessionID string     `json:"claude_session_id"`
 	WorktreePath    string     `json:"worktree_path"`
 	Branch          string     `json:"branch"`
@@ -60,10 +72,14 @@ type AgentSession struct {
 	PreviewURL *string `json:"preview_url"`
 }
 
-// AgentAttention is the newest session that is not finished of one task, as
-// the web client needs it to notify the owner when an agent stops.
+// AgentAttention is one item the web client needs to notify the owner when an
+// agent stops: the newest session that is not finished of a task, or a
+// project chat.
 type AgentAttention struct {
-	SessionID     string `json:"session_id"`
+	SessionID string `json:"session_id"`
+	// Kind is "task" for a task's session and "chat" for a project chat. A
+	// chat has no display ID and its Title is the chat's title.
+	Kind          string `json:"kind" enum:"task,chat"`
 	DisplayID     string `json:"display_id"`
 	ProjectPrefix string `json:"project_prefix"`
 	Title         string `json:"title"`
@@ -122,6 +138,26 @@ type NewAgentSession struct {
 	Trigger string
 }
 
+// NewAgentChat holds the values chosen when a chat is created.
+type NewAgentChat struct {
+	ClaudeSessionID string
+	Model           string
+	Effort          string
+	// Prompt is the first message. The host sends it when it starts the
+	// conversation, and the chat's title is cut from it.
+	Prompt string
+}
+
+// AgentChat is one row of a project's chat list.
+type AgentChat struct {
+	ID        string     `json:"id"`
+	Title     string     `json:"title"`
+	State     AgentState `json:"state"`
+	Badge     string     `json:"badge" doc:"working, needs_you, your_turn or failed; empty for a stopped chat"`
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at" doc:"When the chat was last active: its newest event, or created_at before the first"`
+}
+
 // AgentHostInfo is what a host needs to start claude for a session.
 type AgentHostInfo struct {
 	Worktree        string `json:"worktree"`
@@ -132,6 +168,10 @@ type AgentHostInfo struct {
 	Resume          bool   `json:"resume" doc:"Resume the conversation instead of starting it"`
 	Prompt          string `json:"prompt" doc:"First message of a new conversation; empty on resume"`
 	LastSeq         int64  `json:"last_seq" doc:"Highest stored event seq; the host numbers new events after it"`
+	// A chat's instructions and the write tools it may not use. Both are
+	// passed on every start and resume; empty for a task session.
+	AppendSystemPrompt string   `json:"append_system_prompt" doc:"Text appended to claude's system prompt; empty for a task session"`
+	DisallowedTools    []string `json:"disallowed_tools" doc:"Tools claude may not use; empty for a task session"`
 }
 
 // AgentCommand is an instruction for a session's host. Kind is "message",

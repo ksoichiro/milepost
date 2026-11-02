@@ -1,0 +1,158 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { components } from "../../api/schema";
+import { renderWithProviders } from "../../test/render";
+import { server } from "../../test/server";
+import { ChatListPane } from "./ChatListPane";
+
+type AgentChat = components["schemas"]["AgentChat"];
+
+const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+
+const chats: AgentChat[] = [
+  {
+    id: "c1",
+    title: "Older question",
+    state: "idle",
+    badge: "your_turn",
+    created_at: ago(300),
+    updated_at: ago(120),
+  },
+  {
+    id: "c2",
+    title: "Newer question",
+    state: "running",
+    badge: "working",
+    created_at: ago(10),
+    updated_at: ago(5),
+  },
+];
+
+let renames: unknown[] = [];
+let deletes: string[] = [];
+
+beforeEach(() => {
+  renames = [];
+  deletes = [];
+  server.use(
+    http.get("*/api/v1/projects/MOD/chats", () => HttpResponse.json({ items: chats })),
+    http.patch("*/api/v1/agent-sessions/:sid", async ({ params, request }) => {
+      renames.push({ sid: params.sid, ...((await request.json()) as object) });
+      return HttpResponse.json({ id: params.sid });
+    }),
+    http.delete("*/api/v1/agent-sessions/:sid", ({ params }) => {
+      deletes.push(String(params.sid));
+      return new HttpResponse(null, { status: 204 });
+    }),
+  );
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+// renderWithProviders types its result as a union; with a route it always
+// carries the router.
+function withRouter<T extends object>(view: T): Extract<T, { router: unknown }> {
+  if (!("router" in view)) throw new Error("rendered without a router");
+  return view as Extract<T, { router: unknown }>;
+}
+
+function renderPane(selected?: string) {
+  return withRouter(
+    renderWithProviders(<ChatListPane prefix="MOD" selected={selected} />, {
+      route: selected === undefined ? "/p/MOD/ask" : `/p/MOD/ask/${selected}`,
+    }),
+  );
+}
+
+test("listsChatsNewestFirstWithBadgeAndTime", async () => {
+  renderPane();
+  const list = await screen.findByRole("list", { name: "Chats" });
+  await within(list).findByText("Newer question");
+  const rows = within(list).getAllByRole("listitem");
+  expect(rows.map((row) => within(row).getByRole("link").textContent)).toEqual([
+    expect.stringContaining("Newer question"),
+    expect.stringContaining("Older question"),
+  ]);
+  expect(within(rows[0]!).getByText("Working")).toBeInTheDocument();
+  expect(within(rows[0]!).getByText("5m ago")).toBeInTheDocument();
+  expect(within(rows[1]!).getByText("Your turn")).toBeInTheDocument();
+  expect(within(rows[1]!).getByText("2h ago")).toBeInTheDocument();
+  expect(within(rows[0]!).getByRole("link")).toHaveAttribute("href", "/p/MOD/ask/c2");
+});
+
+test("showsNoBadgeForAStoppedChat", async () => {
+  server.use(
+    http.get("*/api/v1/projects/MOD/chats", () =>
+      HttpResponse.json({
+        items: [
+          {
+            id: "c3",
+            title: "Ended question",
+            state: "stopped",
+            badge: "",
+            created_at: ago(60),
+            updated_at: ago(30),
+          },
+        ],
+      }),
+    ),
+  );
+  renderPane();
+  const list = await screen.findByRole("list", { name: "Chats" });
+  const row = (await within(list).findByText("Ended question")).closest("li")!;
+  expect(within(row).queryByTitle(/^Agent: /)).toBeNull();
+  expect(within(row).getByText("30m ago")).toBeInTheDocument();
+});
+
+test("marksTheSelectedChat", async () => {
+  renderPane("c1");
+  const link = await screen.findByRole("link", { name: /Older question/ });
+  expect(link).toHaveAttribute("aria-current", "page");
+  expect(screen.getByRole("link", { name: /Newer question/ })).not.toHaveAttribute("aria-current");
+});
+
+test("newChatOpensTheForm", async () => {
+  const user = userEvent.setup();
+  const { router } = renderPane("c1");
+  await user.click(await screen.findByRole("button", { name: "New chat" }));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/ask"));
+});
+
+test("renamesFromTheRowMenu", async () => {
+  const user = userEvent.setup();
+  renderPane();
+  await user.click(await screen.findByRole("button", { name: "Actions for Older question" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Rename" }));
+  const input = screen.getByRole("textbox", { name: "Chat title" });
+  expect(input).toHaveValue("Older question");
+  await user.clear(input);
+  await user.type(input, "Renamed{Enter}");
+  await waitFor(() => expect(renames).toEqual([{ sid: "c1", title: "Renamed" }]));
+});
+
+test("deleteConfirmsFirst", async () => {
+  const user = userEvent.setup();
+  const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+  renderPane();
+  await user.click(await screen.findByRole("button", { name: "Actions for Older question" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
+  expect(confirm).toHaveBeenCalledTimes(1);
+  expect(deletes).toEqual([]);
+
+  await user.click(screen.getByRole("button", { name: "Actions for Older question" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
+  await waitFor(() => expect(deletes).toEqual(["c1"]));
+});
+
+test("deletingTheOpenChatGoesBackToTheForm", async () => {
+  const user = userEvent.setup();
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  const { router } = renderPane("c1");
+  await user.click(await screen.findByRole("button", { name: "Actions for Older question" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/ask"));
+});

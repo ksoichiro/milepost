@@ -1,3 +1,5 @@
+import { storageKey } from "../../lib/base";
+
 // "" is the Claude Code default and is left out of the start request.
 export const MODELS = ["", "fable", "opus", "sonnet", "haiku"] as const;
 export const EFFORTS = ["", "low", "medium", "high", "xhigh", "max"] as const;
@@ -41,6 +43,59 @@ export function effectiveAgentDefaults(settings: AgentSettings): AgentChoices {
     effort: settings.agent_effort ?? settings.agent_effort_default,
     mode: settings.agent_mode ?? settings.agent_mode_default,
   });
+}
+
+// The project chat form remembers its Model and Effort apart from the start
+// dialog: a quick question often wants a cheaper model than task work. The
+// mode is not offered there (the server fixes it), so it stays at the default
+// and only keeps the shape resolveAgentChoices works with.
+const chatChoicesKey = storageKey("fuda.chatChoices.v1");
+
+export function rememberedChatChoices(): {
+  choices: AgentChoices;
+  defaults: AgentChoices | null;
+} {
+  let stored: unknown = null;
+  try {
+    stored = JSON.parse(localStorage.getItem(chatChoicesKey) ?? "null");
+  } catch {
+    // A broken value is as good as none.
+  }
+  const fields = typeof stored === "object" && stored !== null ? stored : {};
+  const { model, effort, defaults } = fields as Record<string, unknown>;
+  const text = (value: unknown) => (typeof value === "string" ? value : null);
+  const recorded =
+    typeof defaults === "object" && defaults !== null
+      ? (defaults as Record<string, unknown>)
+      : null;
+  return {
+    choices: pickAgentChoices({ model: text(model), effort: text(effort), mode: null }),
+    defaults:
+      recorded === null
+        ? null
+        : pickAgentChoices({
+            model: text(recorded.model),
+            effort: text(recorded.effort),
+            mode: null,
+          }),
+  };
+}
+
+export function rememberChatChoices(choices: AgentChoices, defaults: AgentChoices | null): void {
+  // Without settings the defaults are unknown; keep the recorded ones.
+  const keep = defaults ?? rememberedChatChoices().defaults;
+  try {
+    localStorage.setItem(
+      chatChoicesKey,
+      JSON.stringify({
+        model: choices.model,
+        effort: choices.effort,
+        ...(keep !== null && { defaults: { model: keep.model, effort: keep.effort } }),
+      }),
+    );
+  } catch {
+    // Storage can be disabled or full; the form then starts at the defaults.
+  }
 }
 
 // A remembered choice stands while the default it was made against is still

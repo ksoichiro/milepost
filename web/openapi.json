@@ -92,6 +92,13 @@
           "display_id": {
             "type": "string"
           },
+          "kind": {
+            "enum": [
+              "task",
+              "chat"
+            ],
+            "type": "string"
+          },
           "project_prefix": {
             "type": "string"
           },
@@ -119,6 +126,7 @@
         },
         "required": [
           "session_id",
+          "kind",
           "display_id",
           "project_prefix",
           "title",
@@ -180,6 +188,42 @@
         },
         "required": [
           "changes"
+        ],
+        "type": "object"
+      },
+      "AgentChat": {
+        "additionalProperties": false,
+        "properties": {
+          "badge": {
+            "description": "working, needs_you, your_turn or failed; empty for a stopped chat",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "When the chat was last active: its newest event, or created_at before the first",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "state",
+          "badge",
+          "created_at",
+          "updated_at"
         ],
         "type": "object"
       },
@@ -330,8 +374,22 @@
             "readOnly": true,
             "type": "string"
           },
+          "append_system_prompt": {
+            "description": "Text appended to claude's system prompt; empty for a task session",
+            "type": "string"
+          },
           "claude_session_id": {
             "type": "string"
+          },
+          "disallowed_tools": {
+            "description": "Tools claude may not use; empty for a task session",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "effort": {
             "type": "string"
@@ -367,7 +425,9 @@
           "permission_mode",
           "resume",
           "prompt",
-          "last_seq"
+          "last_seq",
+          "append_system_prompt",
+          "disallowed_tools"
         ],
         "type": "object"
       },
@@ -673,6 +733,13 @@
           "id": {
             "type": "string"
           },
+          "kind": {
+            "enum": [
+              "task",
+              "chat"
+            ],
+            "type": "string"
+          },
           "model": {
             "type": "string"
           },
@@ -684,6 +751,9 @@
               "string",
               "null"
             ]
+          },
+          "project_id": {
+            "type": "string"
           },
           "resume_at": {
             "description": "When the server resumes the session after the usage limit, null when none is pending or auto resume is off",
@@ -700,6 +770,14 @@
             "type": "string"
           },
           "task_id": {
+            "description": "The task of a task session; null for a chat",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "description": "The title of a chat; empty for a task session",
             "type": "string"
           },
           "trigger": {
@@ -721,6 +799,9 @@
         "required": [
           "id",
           "task_id",
+          "project_id",
+          "kind",
+          "title",
           "claude_session_id",
           "worktree_path",
           "branch",
@@ -1030,6 +1111,85 @@
         "required": [
           "path",
           "status"
+        ],
+        "type": "object"
+      },
+      "ChatListOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/ChatListOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AgentChat"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "ChatRenameInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/ChatRenameInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "title": {
+            "description": "The chat's new title; must not be blank",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "type": "object"
+      },
+      "ChatStartRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/ChatStartRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "effort": {
+            "description": "Effort level; empty means the model's default",
+            "type": "string"
+          },
+          "model": {
+            "description": "Claude model; empty means the Claude Code default",
+            "type": "string"
+          },
+          "prompt": {
+            "description": "First message to the agent; must not be blank",
+            "type": "string"
+          }
+        },
+        "required": [
+          "prompt"
         ],
         "type": "object"
       },
@@ -4356,6 +4516,41 @@
       }
     },
     "/api/v1/agent-sessions/{sid}": {
+      "delete": {
+        "description": "Stops the chat's host and removes the chat with its events. Answers 422 for a session of a task.",
+        "operationId": "delete-agent-chat",
+        "parameters": [
+          {
+            "description": "Agent session ID",
+            "in": "path",
+            "name": "sid",
+            "required": true,
+            "schema": {
+              "description": "Agent session ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete a chat",
+        "tags": [
+          "agent-sessions"
+        ]
+      },
       "get": {
         "operationId": "get-agent-session",
         "parameters": [
@@ -4393,6 +4588,58 @@
           }
         },
         "summary": "Get an agent session",
+        "tags": [
+          "agent-sessions"
+        ]
+      },
+      "patch": {
+        "description": "Answers 422 for a session of a task.",
+        "operationId": "rename-agent-chat",
+        "parameters": [
+          {
+            "description": "Agent session ID of a chat",
+            "in": "path",
+            "name": "sid",
+            "required": true,
+            "schema": {
+              "description": "Agent session ID of a chat",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatRenameInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentSession"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Rename a chat",
         "tags": [
           "agent-sessions"
         ]
@@ -5666,6 +5913,130 @@
         "summary": "Update a project",
         "tags": [
           "projects"
+        ]
+      }
+    },
+    "/api/v1/projects/{prefix}/chats": {
+      "get": {
+        "operationId": "list-project-chats",
+        "parameters": [
+          {
+            "description": "Project prefix (case-insensitive)",
+            "in": "path",
+            "name": "prefix",
+            "required": true,
+            "schema": {
+              "description": "Project prefix (case-insensitive)",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatListOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List the chats of a project, the most recently active first",
+        "tags": [
+          "agent-sessions"
+        ]
+      },
+      "post": {
+        "description": "Starts claude in the project's repository, with no task and no worktree, and waits for it to come up. Answers 502 with the reason when it does not.",
+        "operationId": "start-project-chat",
+        "parameters": [
+          {
+            "description": "Who is making the change; defaults to unknown",
+            "in": "header",
+            "name": "X-Fuda-Actor",
+            "schema": {
+              "description": "Who is making the change; defaults to unknown",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project prefix (case-insensitive)",
+            "in": "path",
+            "name": "prefix",
+            "required": true,
+            "schema": {
+              "description": "Project prefix (case-insensitive)",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatStartRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentSession"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Start a chat about a project",
+        "tags": [
+          "agent-sessions"
         ]
       }
     },

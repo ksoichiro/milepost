@@ -1,0 +1,186 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/oklog/ulid/v2"
+
+	"github.com/ksoichiro/fuda/internal/model"
+)
+
+const (
+	chatTitleMax = 80
+	// chatTitleWordWindow is how far back from the cut a space may be found
+	// to end the title on a whole word.
+	chatTitleWordWindow = 20
+)
+
+// chatTitle derives a chat's title from its first prompt: the first
+// non-empty line, trimmed, at most chatTitleMax runes. A long line is cut on a
+// word boundary when there is a space in its last chatTitleWordWindow runes.
+// It counts runes, not bytes, so Japanese text is not cut inside a character.
+func chatTitle(prompt string) string {
+	line := ""
+	for _, l := range strings.Split(prompt, "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			line = l
+			break
+		}
+	}
+	if utf8.RuneCountInString(line) <= chatTitleMax {
+		return line
+	}
+	r := []rune(line)[:chatTitleMax]
+	for i := len(r) - 1; i >= chatTitleMax-chatTitleWordWindow; i-- {
+		if r[i] == ' ' {
+			r = r[:i]
+			break
+		}
+	}
+	return strings.TrimSpace(string(r))
+}
+
+// CreateAgentChat adds a chat of the project in the starting state. A chat has
+// no task, worktree or branch, runs in the manual permission mode and is never
+// finished. The project needs a repo_path since that is the chat's working
+// directory.
+func (s *Store) CreateAgentChat(ctx context.Context, actor, prefix string, in model.NewAgentChat) (*model.AgentSession, error) {
+	if strings.TrimSpace(in.Prompt) == "" {
+		return nil, fmt.Errorf("%w: a chat needs a first message", ErrInvalid)
+	}
+	var out *model.AgentSession
+	err := s.withTx(ctx, func(tx *sql.Tx) error {
+		p, err := projectByPrefix(tx, prefix)
+		if err != nil {
+			return err
+		}
+		if p.RepoPath == nil || *p.RepoPath == "" {
+			return fmt.Errorf("%w: project %s has no repo_path to chat about", ErrInvalid, prefix)
+		}
+		sid := ulid.Make().String()
+		now := nowString()
+		if _, err := tx.Exec(
+			`INSERT INTO agent_sessions (id, task_id, project_id, kind, title, claude_session_id, model, effort,
+			   permission_mode, state, actor, prompt, start_trigger, created_at, updated_at)
+			 VALUES (?, NULL, ?, 'chat', ?, ?, ?, ?, 'manual', ?, ?, ?, ?, ?, ?)`,
+			sid, p.ID, chatTitle(in.Prompt), in.ClaudeSessionID, in.Model, in.Effort,
+			string(model.AgentStarting), actor, in.Prompt, model.AgentTriggerManual, now, now); err != nil {
+			return fmt.Errorf("insert agent chat: %w", err)
+		}
+		// Activity rows belong to tasks, so a chat only writes the event.
+		if err := appendEvent(tx, actor, "agent_session.started", p.ID, nil,
+			map[string]any{"session_id": sid, "kind": string(model.AgentKindChat)}); err != nil {
+			return err
+		}
+		out, err = agentSessionByID(tx, sid)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// ListAgentChats returns the chats of a project, the most recently active
+// first. Activity is the newest event, not the row's updated_at: the host's
+// heartbeat bumps updated_at every few seconds for as long as an idle chat
+// keeps its host.
+func (s *Store) ListAgentChats(ctx context.Context, prefix string) ([]model.AgentChat, error) {
+	out := []model.AgentChat{}
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		p, err := projectByPrefix(tx, prefix)
+		if err != nil {
+			return err
+		}
+		// A stopped chat ended normally and asks nothing of the owner, so it
+		// has no badge where a stopped task session reads "your turn"
+		// (design 4.6).
+		rows, err := tx.Query(`SELECT id, title, state, badge, created_at, active_at FROM (
+			SELECT a.id, a.title, a.state,
+				CASE WHEN a.state = 'stopped' THEN '' ELSE `+agentBadge+` END AS badge,
+				a.created_at,
+				COALESCE((SELECT MAX(e.created_at) FROM agent_events e WHERE e.session_id = a.id), a.created_at) AS active_at
+			FROM agent_sessions a WHERE a.project_id = ? AND a.kind = 'chat')
+			ORDER BY active_at DESC, id DESC`, p.ID)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var c model.AgentChat
+			var state, created, updated string
+			if err := rows.Scan(&c.ID, &c.Title, &state, &c.Badge, &created, &updated); err != nil {
+				return err
+			}
+			c.State = model.AgentState(state)
+			if c.CreatedAt, c.UpdatedAt, err = parseTimes(created, updated); err != nil {
+				return err
+			}
+			out = append(out, c)
+		}
+		return rows.Err()
+	})
+	return out, err
+}
+
+// chatByID returns the session when it is a chat. A task session is
+// ErrInvalid: these operations are not for it.
+func chatByID(tx *sql.Tx, sessionID string) (*model.AgentSession, error) {
+	a, err := agentSessionByID(tx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	if a.Kind != model.AgentKindChat {
+		return nil, fmt.Errorf("%w: agent session %s is not a chat", ErrInvalid, sessionID)
+	}
+	return a, nil
+}
+
+// AgentChatProject returns the project of a chat, which its instructions are
+// built from.
+func (s *Store) AgentChatProject(ctx context.Context, sessionID string) (*model.Project, error) {
+	var out *model.Project
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		a, err := chatByID(tx, sessionID)
+		if err != nil {
+			return err
+		}
+		out, err = scanProject(tx.QueryRow(`SELECT `+projectCols+` FROM projects WHERE id = ?`, a.ProjectID))
+		return notFoundIfNoRows(err, "project of agent session "+sessionID)
+	})
+	return out, err
+}
+
+// RenameAgentChat sets a chat's title.
+func (s *Store) RenameAgentChat(ctx context.Context, sessionID, title string) error {
+	title = strings.TrimSpace(title)
+	if title == "" {
+		return fmt.Errorf("%w: a chat title cannot be blank", ErrInvalid)
+	}
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		if _, err := chatByID(tx, sessionID); err != nil {
+			return err
+		}
+		// updated_at is left alone: the list is ordered by activity and a
+		// rename is not activity.
+		_, err := tx.Exec(`UPDATE agent_sessions SET title = ? WHERE id = ?`, title, sessionID)
+		return err
+	})
+}
+
+// DeleteAgentChat removes a chat and its events. Stopping a live host is the
+// caller's job.
+func (s *Store) DeleteAgentChat(ctx context.Context, sessionID string) error {
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		if _, err := chatByID(tx, sessionID); err != nil {
+			return err
+		}
+		// agent_events cascades.
+		_, err := tx.Exec(`DELETE FROM agent_sessions WHERE id = ?`, sessionID)
+		return err
+	})
+}

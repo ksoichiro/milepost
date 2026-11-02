@@ -1,0 +1,464 @@
+package agent_test
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/ksoichiro/fuda/internal/agent"
+	"github.com/ksoichiro/fuda/internal/agent/host"
+	"github.com/ksoichiro/fuda/internal/client"
+	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/fuda/internal/store"
+)
+
+func TestChatSystemPrompt(t *testing.T) {
+	lang := "Japanese"
+	p := &model.Project{Prefix: "MOD", Name: "Module", RefineLanguage: &lang}
+	got := agent.ChatSystemPrompt(p, "English")
+	for _, want := range []string{"Module", "MOD", "Japanese", "do not implement", "task IDs", "list_tasks",
+		"search_tasks", "get_task", "list_milestones", "fuda task list -p MOD"} {
+		if !strings.Contains(strings.ToLower(got), strings.ToLower(want)) {
+			t.Errorf("prompt lacks %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "English") {
+		t.Errorf("prompt names the default language although the project has its own:\n%s", got)
+	}
+	empty := ""
+	for _, rl := range []*string{nil, &empty} {
+		p := &model.Project{Prefix: "MOD", Name: "Module", RefineLanguage: rl}
+		if got := agent.ChatSystemPrompt(p, "English"); !strings.Contains(got, "English") {
+			t.Errorf("prompt without a project language lacks the default:\n%s", got)
+		}
+	}
+}
+
+// hostRuns records, per session, a channel closed when its host returned.
+type hostRuns struct {
+	mu   sync.Mutex
+	done map[string]chan struct{}
+}
+
+func (r *hostRuns) get(sid string) chan struct{} {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.done[sid]
+}
+
+// trackedHostSpawner is hostSpawner with a Done channel per host, as the
+// server's own spawner reports for the hosts it started.
+func trackedHostSpawner(t *testing.T, runs *hostRuns) func(serverURL func() string) agent.Spawner {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	runs.done = map[string]chan struct{}{}
+	return func(serverURL func() string) agent.Spawner {
+		var wg sync.WaitGroup
+		ctx, cancel := context.WithCancel(context.Background())
+		t.Cleanup(func() { cancel(); wg.Wait() })
+		return func(sessionID string) (agent.HostProcess, error) {
+			c := client.New(serverURL(), "fuda-agent-host", testToken)
+			done := make(chan struct{})
+			runs.mu.Lock()
+			runs.done[sessionID] = done
+			runs.mu.Unlock()
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				defer close(done)
+				_ = host.Run(ctx, host.Config{
+					SessionID:   sessionID,
+					Client:      c,
+					ClaudeArgv:  []string{exe, "--init-after-first-message"},
+					Env:         append(os.Environ(), stubEnv+"=1"),
+					IdleTimeout: time.Minute,
+				})
+			}()
+			return agent.HostProcess{Done: done}, nil
+		}
+	}
+}
+
+// addChatProject creates project CHT whose repo_path is a plain directory,
+// which is all a chat needs, and returns that path.
+func addChatProject(t *testing.T, e *startEnv) string {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "repo")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.st.CreateProject(t.Context(), "tester", model.CreateProjectInput{Prefix: "CHT", Name: "Chat", RepoPath: &dir}); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func TestStartChat(t *testing.T) {
+	e := newStartEnv(t, 10*time.Second, func(c *agent.ManagerConfig) { c.DefaultLanguage = "English" }, hostSpawner(t))
+	ctx := t.Context()
+	a, err := e.m.StartChat(ctx, "tester", "MOD", agent.ChatInput{Prompt: "What is left to do?", Model: "opus"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Kind != model.AgentKindChat || a.TaskID != nil || a.Model != "opus" || a.PermissionMode != "manual" {
+		t.Errorf("session = %+v", a)
+	}
+	waitFor(t, "idle", func() bool { return e.state(t, a.ID) == model.AgentIdle })
+	if !e.hasEvent(t, a.ID, "What is left to do?") {
+		t.Error("the first message was not sent")
+	}
+	info, err := e.m.HostInfo(ctx, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Worktree != e.repo || info.PermissionMode != "manual" {
+		t.Errorf("host info = %+v", info)
+	}
+	if !strings.Contains(info.AppendSystemPrompt, "Module") || !strings.Contains(info.AppendSystemPrompt, "English") {
+		t.Errorf("append_system_prompt = %q", info.AppendSystemPrompt)
+	}
+	if want := []string{"Edit", "MultiEdit", "Write", "NotebookEdit"}; !slices.Equal(info.DisallowedTools, want) {
+		t.Errorf("disallowed_tools = %q", info.DisallowedTools)
+	}
+	// The chat starts no task bookkeeping.
+	id, _ := model.ParseDisplayID("MOD-1")
+	if d, err := e.st.GetTask(ctx, id); err != nil || len(d.Comments) != 0 || len(d.AgentSessions) != 0 {
+		t.Errorf("task = %+v, %v", d, err)
+	}
+}
+
+func TestStartChatNeedsRepoDirectory(t *testing.T) {
+	e := newStartEnvWithHosts(t, 10*time.Second)
+	ctx := t.Context()
+	dir := addChatProject(t, e)
+	if err := os.Remove(dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.m.StartChat(ctx, "tester", "CHT", agent.ChatInput{Prompt: "hi"}); !errors.Is(err, store.ErrInvalid) {
+		t.Fatalf("StartChat = %v, want ErrInvalid", err)
+	}
+	if _, err := e.st.CreateProject(ctx, "tester", model.CreateProjectInput{Prefix: "NOR", Name: "No repo"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.m.StartChat(ctx, "tester", "NOR", agent.ChatInput{Prompt: "hi"}); !errors.Is(err, store.ErrInvalid) {
+		t.Fatalf("StartChat without repo_path = %v, want ErrInvalid", err)
+	}
+	if _, err := e.m.StartChat(ctx, "tester", "MOD", agent.ChatInput{Prompt: "  "}); !errors.Is(err, store.ErrInvalid) {
+		t.Fatalf("StartChat with a blank prompt = %v, want ErrInvalid", err)
+	}
+	for _, prefix := range []string{"CHT", "NOR", "MOD"} {
+		if chats, err := e.st.ListAgentChats(ctx, prefix); err != nil || len(chats) != 0 {
+			t.Errorf("%s chats = %+v, %v", prefix, chats, err)
+		}
+	}
+}
+
+func TestStartChatFailureMarksFailed(t *testing.T) {
+	e := newStartEnvWithHosts(t, 10*time.Second)
+	_, err := e.m.StartChat(t.Context(), "tester", "MOD", agent.ChatInput{Prompt: "STUB-FAIL please"})
+	if !errors.Is(err, agent.ErrStartFailed) {
+		t.Fatalf("StartChat = %v, want ErrStartFailed", err)
+	}
+	chats, err := e.st.ListAgentChats(t.Context(), "MOD")
+	if err != nil || len(chats) != 1 || chats[0].State != model.AgentFailed {
+		t.Fatalf("chats = %+v, %v", chats, err)
+	}
+	// The repository is the working directory, never a worktree to remove.
+	if fi, err := os.Stat(e.repo); err != nil || !fi.IsDir() {
+		t.Errorf("repo %s: %v", e.repo, err)
+	}
+}
+
+func TestResumeChatChecksRepoPath(t *testing.T) {
+	e := newStartEnvWithHosts(t, 10*time.Second)
+	ctx := t.Context()
+	dir := addChatProject(t, e)
+	a, err := e.m.StartChat(ctx, "tester", "CHT", agent.ChatInput{Prompt: "hello"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "idle", func() bool { return e.state(t, a.ID) == model.AgentIdle })
+	e.m.Stop(a.ID)
+	waitFor(t, "stopped", func() bool { return e.state(t, a.ID) == model.AgentStopped })
+
+	if err := os.Remove(dir); err != nil {
+		t.Fatal(err)
+	}
+	err = e.m.Send(ctx, a.ID, "again")
+	if !errors.Is(err, store.ErrInvalid) || !strings.Contains(err.Error(), dir) {
+		t.Fatalf("Send = %v, want ErrInvalid naming %s", err, dir)
+	}
+	if got := e.state(t, a.ID); got != model.AgentStopped {
+		t.Errorf("state = %s, want stopped", got)
+	}
+
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	info, err := e.m.HostInfo(ctx, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !info.Resume || info.Worktree != dir || info.AppendSystemPrompt == "" || len(info.DisallowedTools) == 0 {
+		t.Errorf("host info before resume = %+v", info)
+	}
+	if err := e.m.Send(ctx, a.ID, "again"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "resumed reply", func() bool { return e.hasEvent(t, a.ID, "Resumed "+a.ClaudeSessionID) })
+	waitFor(t, "idle", func() bool { return e.state(t, a.ID) == model.AgentIdle })
+}
+
+func TestHostInfoTaskUnchanged(t *testing.T) {
+	e := newStartEnv(t, time.Second, nil, nil)
+	ctx := t.Context()
+	id, _ := model.ParseDisplayID("MOD-1")
+	a, err := e.st.CreateAgentSession(ctx, "tester", id, model.NewAgentSession{
+		ClaudeSessionID: newUUID("MOD-1"), WorktreePath: "/tmp/x", Branch: "b", PermissionMode: "auto", Prompt: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := e.m.HostInfo(ctx, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Worktree != "/tmp/x" || info.PermissionMode != "auto" || info.Prompt != "p" ||
+		info.AppendSystemPrompt != "" || info.DisallowedTools != nil {
+		t.Errorf("host info = %+v", info)
+	}
+}
+
+func TestRemoveOldFilesChat(t *testing.T) {
+	logDir := t.TempDir()
+	e := newStartEnv(t, time.Second, func(c *agent.ManagerConfig) {
+		c.LogDir = logDir
+		c.LogRetention = time.Hour
+	}, nil)
+	ctx := t.Context()
+	old := time.Now().Add(-2 * time.Hour)
+	mk := func(n int, state model.AgentState, updated time.Time) string {
+		a, err := e.st.CreateAgentChat(ctx, "tester", "MOD", model.NewAgentChat{
+			ClaudeSessionID: newUUID(strings.Repeat("9", n)), Prompt: "p"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := e.st.UpdateAgentSession(ctx, a.ID, model.AgentSessionUpdate{State: &state}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.st.DB().ExecContext(ctx, `UPDATE agent_sessions SET updated_at = ? WHERE id = ?`,
+			updated.UTC().Format(time.RFC3339Nano), a.ID); err != nil {
+			t.Fatal(err)
+		}
+		return a.ID
+	}
+	stoppedOld := mk(1, model.AgentStopped, old)
+	failedOld := mk(2, model.AgentFailed, old)
+	runningOld := mk(3, model.AgentRunning, old)
+	stoppedNew := mk(4, model.AgentStopped, time.Now().Add(-10*time.Minute))
+
+	write := func(name string) string {
+		p := filepath.Join(logDir, name)
+		if err := os.WriteFile(p, []byte("x\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(p, old, old); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	var gone, kept []string
+	for _, id := range []string{stoppedOld, failedOld} {
+		gone = append(gone, write(id+".jsonl"), write(id+".log"))
+	}
+	for _, id := range []string{runningOld, stoppedNew} {
+		kept = append(kept, write(id+".jsonl"), write(id+".log"))
+	}
+	if err := e.m.RemoveOldFiles(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range gone {
+		if _, err := os.Stat(p); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s not removed: %v", filepath.Base(p), err)
+		}
+	}
+	for _, p := range kept {
+		if _, err := os.Stat(p); err != nil {
+			t.Errorf("%s removed: %v", filepath.Base(p), err)
+		}
+	}
+}
+
+func TestDeleteChatStopsHost(t *testing.T) {
+	logDir := t.TempDir()
+	runs := &hostRuns{}
+	e := newStartEnv(t, 10*time.Second, func(c *agent.ManagerConfig) { c.LogDir = logDir }, trackedHostSpawner(t, runs))
+	ctx := t.Context()
+	a, err := e.m.StartChat(ctx, "tester", "MOD", agent.ChatInput{Prompt: "hello"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "idle", func() bool { return e.state(t, a.ID) == model.AgentIdle })
+	var files []string
+	for _, ext := range []string{".jsonl", ".jsonl.tmp", ".log"} {
+		p := filepath.Join(logDir, a.ID+ext)
+		if err := os.WriteFile(p, []byte("x\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, p)
+	}
+
+	if err := e.m.DeleteChat(ctx, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-runs.get(a.ID):
+	default:
+		t.Error("DeleteChat returned while the host still runs")
+	}
+	if _, err := e.st.GetAgentSession(ctx, a.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("session after delete: %v", err)
+	}
+	for _, p := range files {
+		if _, err := os.Stat(p); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s not removed: %v", filepath.Base(p), err)
+		}
+	}
+	if err := e.m.DeleteChat(ctx, a.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("second DeleteChat = %v, want ErrNotFound", err)
+	}
+}
+
+func TestDeleteChatRejectsTaskSession(t *testing.T) {
+	e := newStartEnv(t, time.Second, nil, nil)
+	ctx := t.Context()
+	id, _ := model.ParseDisplayID("MOD-1")
+	a, err := e.st.CreateAgentSession(ctx, "tester", id, model.NewAgentSession{
+		ClaudeSessionID: newUUID("MOD-1"), WorktreePath: "/tmp/x", Branch: "b", Prompt: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.m.DeleteChat(ctx, a.ID); !errors.Is(err, store.ErrInvalid) {
+		t.Errorf("DeleteChat on a task session = %v, want ErrInvalid", err)
+	}
+	if _, err := e.st.GetAgentSession(ctx, a.ID); err != nil {
+		t.Errorf("task session after DeleteChat: %v", err)
+	}
+}
+
+// A chat without a host the manager can see is deleted at once, whatever its
+// row says: the owner can always remove their own chat.
+func TestDeleteChatWithoutHost(t *testing.T) {
+	stale := time.Now().Add(-5 * time.Minute)
+	for _, tc := range []struct {
+		name  string
+		state model.AgentState
+		seen  *time.Time
+	}{
+		{"stopped", model.AgentStopped, &stale},
+		{"failed", model.AgentFailed, nil},
+		{"running with no host ever", model.AgentRunning, nil},
+		{"running with a silent host", model.AgentRunning, &stale},
+		{"idle with a silent host", model.AgentIdle, &stale},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			logDir := t.TempDir()
+			e := newStartEnv(t, time.Second, func(c *agent.ManagerConfig) {
+				c.LogDir = logDir
+				c.StopGrace = 20 * time.Second
+			}, nil)
+			ctx := t.Context()
+			a, err := e.st.CreateAgentChat(ctx, "tester", "MOD", model.NewAgentChat{ClaudeSessionID: newUUID(tc.name), Prompt: "p"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := e.st.UpdateAgentSession(ctx, a.ID, model.AgentSessionUpdate{State: &tc.state, HostSeenAt: tc.seen}); err != nil {
+				t.Fatal(err)
+			}
+			p := filepath.Join(logDir, a.ID+".log")
+			if err := os.WriteFile(p, []byte("x\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			begin := time.Now()
+			if err := e.m.DeleteChat(ctx, a.ID); err != nil {
+				t.Fatal(err)
+			}
+			if d := time.Since(begin); d > 5*time.Second {
+				t.Errorf("DeleteChat took %s, want no wait", d)
+			}
+			if _, err := e.st.GetAgentSession(ctx, a.ID); !errors.Is(err, store.ErrNotFound) {
+				t.Errorf("session after delete: %v", err)
+			}
+			if _, err := os.Stat(p); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("log not removed: %v", err)
+			}
+			if err := e.m.DeleteChat(ctx, a.ID); !errors.Is(err, store.ErrNotFound) {
+				t.Errorf("second DeleteChat = %v, want ErrNotFound", err)
+			}
+		})
+	}
+}
+
+// A chat whose project lost its repo_path must not start a host: the host
+// would run claude in its own working directory, outside the repository the
+// chat promises to only read.
+func TestHostInfoChatWithoutRepoPath(t *testing.T) {
+	e := newStartEnv(t, time.Second, nil, nil)
+	ctx := t.Context()
+	a, err := e.st.CreateAgentChat(ctx, "tester", "MOD", model.NewAgentChat{ClaudeSessionID: newUUID("norepo"), Prompt: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.st.DB().ExecContext(ctx, `UPDATE projects SET repo_path = NULL WHERE prefix = 'MOD'`); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := e.m.HostInfo(ctx, a.ID); !errors.Is(err, store.ErrInvalid) {
+		t.Errorf("HostInfo = %+v, %v, want ErrInvalid", info, err)
+	}
+}
+
+// Between CreateAgentChat and the host's first poll a starting chat has no
+// host_seen_at, yet StartChat may be spawning its host right then.
+func TestDeleteChatStartingWithoutHostSeen(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		created time.Duration
+		deleted bool
+	}{
+		{"created just now", 0, false},
+		{"created before the stale window", -5 * time.Minute, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newStartEnv(t, time.Second, func(c *agent.ManagerConfig) { c.StopGrace = 300 * time.Millisecond }, nil)
+			ctx := t.Context()
+			a, err := e.st.CreateAgentChat(ctx, "tester", "MOD", model.NewAgentChat{ClaudeSessionID: newUUID(tc.name), Prompt: "p"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.created != 0 {
+				if _, err := e.st.DB().ExecContext(ctx, `UPDATE agent_sessions SET created_at = ? WHERE id = ?`,
+					time.Now().Add(tc.created).UTC().Format(time.RFC3339Nano), a.ID); err != nil {
+					t.Fatal(err)
+				}
+			}
+			err = e.m.DeleteChat(ctx, a.ID)
+			_, getErr := e.st.GetAgentSession(ctx, a.ID)
+			if tc.deleted {
+				if err != nil || !errors.Is(getErr, store.ErrNotFound) {
+					t.Errorf("DeleteChat = %v, session after = %v, want deleted at once", err, getErr)
+				}
+				return
+			}
+			if !errors.Is(err, store.ErrConflict) || getErr != nil {
+				t.Errorf("DeleteChat = %v, session after = %v, want ErrConflict and the row kept", err, getErr)
+			}
+		})
+	}
+}

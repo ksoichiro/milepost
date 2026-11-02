@@ -45,7 +45,7 @@ func TestNotifierWorkingToNeedsYou(t *testing.T) {
 		t.Fatalf("notifications = %+v, want 1", got)
 	}
 	want := model.AgentAttention{SessionID: a.ID, DisplayID: "MOD-1", ProjectPrefix: "MOD",
-		Title: "Fix the thing", Badge: "needs_you", Question: true}
+		Title: "Fix the thing", Badge: "needs_you", Question: true, Kind: "task"}
 	if got[0] != want {
 		t.Errorf("got %+v, want %+v", got[0], want)
 	}
@@ -288,5 +288,28 @@ func TestNotifierTakeAgentResume(t *testing.T) {
 	}
 	if len(r.items()) != n {
 		t.Errorf("gone or exhausted pushed: %+v", r.items()[n:])
+	}
+}
+
+func TestPushDueChat(t *testing.T) {
+	at := time.Date(2026, 11, 1, 6, 0, 0, 0, time.UTC)
+	chat := func(badge string, resume *time.Time) *model.AgentAttention {
+		return &model.AgentAttention{SessionID: "c", Kind: "chat", Badge: badge, ResumeAt: resume}
+	}
+	tests := []struct {
+		name  string
+		after *model.AgentAttention
+		want  bool
+	}{
+		{"needs you", chat("needs_you", nil), true},
+		{"failed", chat("failed", nil), true},
+		{"your turn", chat("your_turn", nil), false},
+		{"limit with resume time", chat("your_turn", &at), false},
+		{"working", chat("working", nil), false},
+	}
+	for _, tt := range tests {
+		if got := pushDue(nil, tt.after); got != tt.want {
+			t.Errorf("%s: pushDue = %v, want %v", tt.name, got, tt.want)
+		}
 	}
 }

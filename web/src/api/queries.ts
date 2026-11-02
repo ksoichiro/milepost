@@ -24,6 +24,7 @@ export const queryKeys = {
   agentRateLimit: ["agent-rate-limit"] as const,
   agentSession: (id: string) => ["agent-session", id] as const,
   agentChanges: (id: string) => ["agent-session", id, "changes"] as const,
+  projectChats: (prefix: string) => ["projects", prefix, "chats"] as const,
   agentJobs: (taskId: string) => ["agent-jobs", taskId] as const,
   finishCandidates: (taskId: string) => ["task", taskId, "finish-candidates"] as const,
 };
@@ -267,6 +268,28 @@ export function useAgentChanges(id: string, enabled: boolean) {
         }),
       ).changes ?? [],
     enabled,
+  });
+}
+
+// A chat's badge moves on its own while it works or waits for the owner, so
+// the list follows it then; otherwise only the owner's actions change it.
+export function chatRefetchInterval(chats: Schemas["AgentChat"][] | undefined): number | false {
+  return chats?.some((chat) => chat.badge === "working" || chat.badge === "needs_you")
+    ? taskListAgentRefreshMs
+    : false;
+}
+
+// enabled: off where there is no project to ask about (the palette outside one).
+export function useProjectChats(prefix: string, enabled = true) {
+  return useQuery({
+    enabled,
+    queryKey: queryKeys.projectChats(prefix),
+    queryFn: async ({ signal }) =>
+      expectData(
+        await api.GET("/api/v1/projects/{prefix}/chats", { params: { path: { prefix } }, signal }),
+      ).items ?? [],
+    refetchInterval: (query) => chatRefetchInterval(query.state.data),
+    refetchIntervalInBackground: false,
   });
 }
 

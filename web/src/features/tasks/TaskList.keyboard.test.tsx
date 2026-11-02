@@ -291,3 +291,47 @@ test("shiftSWithoutTokenToastsReason", async () => {
   });
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
+
+test("shiftQOpensTheNewChatForm", async () => {
+  const user = userEvent.setup();
+  const { router } = renderApp("/p/MOD/milestones");
+  await screen.findByRole("list", { name: "Open milestones" });
+
+  await user.keyboard("{Shift>}Q{/Shift}");
+
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/ask"));
+  expect(router.state.location.search).toEqual({ new: true });
+});
+
+test("shiftQIsTextInsideAField", async () => {
+  const user = userEvent.setup();
+  const { router } = renderApp("/p/MOD");
+  await waitForRows();
+  const filter = screen.getByRole("searchbox", { name: "Filter" });
+
+  await user.click(filter);
+  await user.keyboard("{Shift>}Q{/Shift}");
+
+  expect(filter).toHaveValue("Q");
+  expect(router.state.location.pathname).toBe("/p/MOD");
+});
+
+test("shiftQNeedsAProject", async () => {
+  const user = userEvent.setup();
+  const { router } = renderApp("/preferences");
+  await screen.findByRole("heading", { name: "Preferences" });
+
+  await user.keyboard("{Shift>}Q{/Shift}");
+
+  expect(router.state.location.pathname).toBe("/preferences");
+});
+
+test("overlayListsTheAskKey", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD");
+  await waitForRows();
+
+  await user.keyboard("?");
+  const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
+  expect(within(dialog).getByText(/Ask about the current project/)).toBeInTheDocument();
+});

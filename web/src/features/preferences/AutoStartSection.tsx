@@ -138,7 +138,7 @@ export function AutoStartSection() {
   return (
     // noValidate: the server owns the rules and its message is what is shown.
     <form className={styles.section} onSubmit={submit} noValidate>
-      <h3 className={styles.subheading}>Agent auto start</h3>
+      <h4 className={styles.minorHeading}>Agent auto start</h4>
       <div className={styles.field}>
         <label>
           <input

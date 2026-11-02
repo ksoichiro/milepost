@@ -78,9 +78,27 @@
   border-top: 1px solid var(--border);
 }
 
-.subheading {
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-top: 16px;
+  border-top: 2px solid var(--border);
+}
+
+.groupHeading {
   margin: 0;
-  font-size: calc(15px * var(--font-scale));
+  font-size: calc(16px * var(--font-scale));
+}
+
+.subheading {
+  margin: 8px 0 0;
+  font-size: calc(14px * var(--font-scale));
+}
+
+.minorHeading {
+  margin: 0;
+  font-size: calc(13px * var(--font-scale));
 }
 
 .error {
