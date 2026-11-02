@@ -100,7 +100,7 @@ git commit -m "feat(web): manage web font stylesheet links" -m "Co-Authored-By: 
 
 **Interfaces:**
 - Consumes: `applyFontStylesheets`, `webFontUrl` (`fonts.ts`), `useFontStatus` (`fontStatus.ts`), `Preferences.fontSansUrl` / `fontMonoUrl`.
-- Produces: `useFontStylesheets(urls: { fontSansUrl: string; fontMonoUrl: string }, delayMs?: number): void`, a hook that calls `applyFontStylesheets` after the values have been unchanged for `delayMs` (default 500). The first call after mount applies at once, since `main.tsx` has already applied the stored values and the hook must then be a no-op because of idempotence.
+- Produces: `useFontStylesheets(urls: { fontSansUrl: string; fontMonoUrl: string }, delayMs?: number): void`, a hook that calls `applyFontStylesheets` after the values have been unchanged for `delayMs` (default 500). On mount it applies after the same delay, which is a no-op because `main.tsx` already applied the stored values (`applyFontStylesheets` is idempotent).
 
 - [ ] **Step 1: Write the failing tests**
   - `useFontStylesheets.test.ts` (`renderHook`, fake timers): `appliesAfterTheDelayNotPerKeystroke` (rerender with `"https://a.test/1"`, `"https://a.test/12"`, `"https://a.test/123"` at 100 ms steps, advance past 500 ms, and only the last URL's link exists, with no link created in between), `clearingTheUrlRemovesTheLink`, `unmountCancelsAPendingApply`.
