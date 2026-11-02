@@ -17,6 +17,7 @@ const chats: AgentChat[] = [
     title: "Older question",
     state: "idle",
     badge: "your_turn",
+    done: false,
     created_at: ago(300),
     updated_at: ago(120),
   },
@@ -25,6 +26,7 @@ const chats: AgentChat[] = [
     title: "Newer question",
     state: "running",
     badge: "working",
+    done: false,
     created_at: ago(10),
     updated_at: ago(5),
   },
@@ -94,6 +96,7 @@ test("showsNoBadgeForAStoppedChat", async () => {
             title: "Ended question",
             state: "stopped",
             badge: "",
+            done: false,
             created_at: ago(60),
             updated_at: ago(30),
           },
@@ -132,6 +135,24 @@ test("renamesFromTheRowMenu", async () => {
   await user.clear(input);
   await user.type(input, "Renamed{Enter}");
   await waitFor(() => expect(renames).toEqual([{ sid: "c1", title: "Renamed" }]));
+});
+
+test("marksAChatDoneAndReopensIt", async () => {
+  const user = userEvent.setup();
+  server.use(
+    http.get("*/api/v1/projects/MOD/chats", () =>
+      HttpResponse.json({
+        items: [{ ...chats[0]!, badge: "", done: true }, chats[1]],
+      }),
+    ),
+  );
+  renderPane();
+  await user.click(await screen.findByRole("button", { name: "Actions for Newer question" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Mark done" }));
+  await waitFor(() => expect(renames).toEqual([{ sid: "c2", done: true }]));
+  await user.click(await screen.findByRole("button", { name: "Actions for Older question" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Reopen" }));
+  await waitFor(() => expect(renames).toContainEqual({ sid: "c1", done: false }));
 });
 
 test("deleteConfirmsFirst", async () => {

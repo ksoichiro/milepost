@@ -49,6 +49,7 @@ type AgentSession struct {
 	ProjectID       string     `json:"project_id"`
 	Kind            AgentKind  `json:"kind" enum:"task,chat"`
 	Title           string     `json:"title" doc:"The title of a chat; empty for a task session"`
+	Done            bool       `json:"done" doc:"True when the owner marked the chat done; always false for a task session"`
 	ClaudeSessionID string     `json:"claude_session_id"`
 	WorktreePath    string     `json:"worktree_path"`
 	Branch          string     `json:"branch"`
@@ -153,7 +154,8 @@ type AgentChat struct {
 	ID        string     `json:"id"`
 	Title     string     `json:"title"`
 	State     AgentState `json:"state"`
-	Badge     string     `json:"badge" doc:"working, needs_you, your_turn or failed; empty for a stopped chat"`
+	Badge     string     `json:"badge" doc:"working, needs_you, your_turn or failed; empty for a stopped chat, and for a done chat that would read your_turn"`
+	Done      bool       `json:"done"`
 	CreatedAt time.Time  `json:"created_at"`
 	UpdatedAt time.Time  `json:"updated_at" doc:"When the chat was last active: its newest event, or created_at before the first"`
 }

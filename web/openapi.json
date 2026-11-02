@@ -195,12 +195,15 @@
         "additionalProperties": false,
         "properties": {
           "badge": {
-            "description": "working, needs_you, your_turn or failed; empty for a stopped chat",
+            "description": "working, needs_you, your_turn or failed; empty for a stopped chat, and for a done chat that would read your_turn",
             "type": "string"
           },
           "created_at": {
             "format": "date-time",
             "type": "string"
+          },
+          "done": {
+            "type": "boolean"
           },
           "id": {
             "type": "string"
@@ -222,6 +225,7 @@
           "title",
           "state",
           "badge",
+          "done",
           "created_at",
           "updated_at"
         ],
@@ -748,6 +752,10 @@
             "format": "date-time",
             "type": "string"
           },
+          "done": {
+            "description": "True when the owner marked the chat done; always false for a task session",
+            "type": "boolean"
+          },
           "effort": {
             "type": "string"
           },
@@ -841,6 +849,7 @@
           "project_id",
           "kind",
           "title",
+          "done",
           "claude_session_id",
           "worktree_path",
           "branch",
@@ -1192,14 +1201,15 @@
             "readOnly": true,
             "type": "string"
           },
+          "done": {
+            "description": "True marks the chat done (it stops showing Your turn and its idle agent is stopped), false reopens it",
+            "type": "boolean"
+          },
           "title": {
             "description": "The chat's new title; must not be blank",
             "type": "string"
           }
         },
-        "required": [
-          "title"
-        ],
         "type": "object"
       },
       "ChatStartRequest": {
@@ -4632,7 +4642,7 @@
         ]
       },
       "patch": {
-        "description": "Answers 422 for a session of a task.",
+        "description": "Sets the title and/or done. Answers 422 for a session of a task or when neither is given.",
         "operationId": "rename-agent-chat",
         "parameters": [
           {
@@ -4678,7 +4688,7 @@
             "description": "Error"
           }
         },
-        "summary": "Rename a chat",
+        "summary": "Rename a chat or mark it done",
         "tags": [
           "agent-sessions"
         ]

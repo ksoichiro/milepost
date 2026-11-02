@@ -615,6 +615,12 @@ func (m *Manager) Send(ctx context.Context, sessionID, text string, imageIDs []s
 		}
 		refs[i] = stream.ImageRef{ID: id, MediaType: mt}
 	}
+	// A message to a done chat reopens it, whether or not it needs a new host.
+	if a.Done {
+		if err := m.st.SetAgentChatDone(ctx, sessionID, false); err != nil {
+			return err
+		}
+	}
 	if m.hostGone(a, time.Now()) && !m.hostAlive(sessionID) {
 		if err := m.resume(ctx, a); err != nil {
 			return err

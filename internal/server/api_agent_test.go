@@ -837,6 +837,26 @@ func TestRenameAgentChat(t *testing.T) {
 	}
 }
 
+func TestMarkAgentChatDone(t *testing.T) {
+	e := newAgentAPI(t, nil)
+	chat := e.chatSession(t, "q")
+	task := e.liveSession(t)
+	path := "/api/v1/agent-sessions/"
+	status, out := e.do(t, http.MethodPatch, path+chat.ID, agentToken, map[string]any{"done": true})
+	if status != http.StatusOK || out["done"] != true {
+		t.Errorf("done = %d %v", status, out)
+	}
+	if status, out = e.do(t, http.MethodPatch, path+chat.ID, agentToken, map[string]any{"done": false}); status != http.StatusOK || out["done"] != false {
+		t.Errorf("reopen = %d %v", status, out)
+	}
+	if status, _ = e.do(t, http.MethodPatch, path+chat.ID, agentToken, map[string]any{}); status != http.StatusUnprocessableEntity {
+		t.Errorf("empty patch = %d, want 422", status)
+	}
+	if status, _ = e.do(t, http.MethodPatch, path+task.ID, agentToken, map[string]any{"done": true}); status != http.StatusUnprocessableEntity {
+		t.Errorf("done of a task session = %d, want 422", status)
+	}
+}
+
 func TestDeleteAgentChat(t *testing.T) {
 	q := agent.NewQueue()
 	e := newAgentAPIQueue(t, nil, q)

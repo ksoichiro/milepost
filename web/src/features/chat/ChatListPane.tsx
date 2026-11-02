@@ -2,7 +2,7 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { MoreHorizontal, Plus } from "lucide-react";
 import { useRef, useState } from "react";
-import { useDeleteChat, useRenameChat } from "../../api/mutations";
+import { useDeleteChat, useRenameChat, useSetChatDone } from "../../api/mutations";
 import { useProjectChats } from "../../api/queries";
 import type { AgentChat } from "../../api/types";
 import { Skeleton } from "../../components/Skeleton";
@@ -17,11 +17,13 @@ function RowMenu({
   chat,
   disabled,
   onRename,
+  onToggleDone,
   onDelete,
 }: {
   chat: AgentChat;
   disabled: boolean;
   onRename(): void;
+  onToggleDone(): void;
   onDelete(): void;
 }) {
   // Closing the menu hands focus back to its button, which would blur (and so
@@ -56,6 +58,9 @@ function RowMenu({
           >
             Rename
           </DropdownMenu.Item>
+          <DropdownMenu.Item className={styles.menuItem} onSelect={onToggleDone}>
+            {chat.done ? "Reopen" : "Mark done"}
+          </DropdownMenu.Item>
           <DropdownMenu.Item className={styles.menuItem} onSelect={onDelete}>
             Delete
           </DropdownMenu.Item>
@@ -73,6 +78,7 @@ export function ChatListPane({ prefix, selected }: { prefix: string; selected?: 
   const navigate = useNavigate();
   const rename = useRenameChat();
   const remove = useDeleteChat();
+  const setDone = useSetChatDone();
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const sorted = [...(chats.data ?? [])].sort((a, b) => b.updated_at.localeCompare(a.updated_at));
 
@@ -143,6 +149,9 @@ export function ChatListPane({ prefix, selected }: { prefix: string; selected?: 
                 chat={chat}
                 disabled={!online}
                 onRename={() => setRenamingId(chat.id)}
+                onToggleDone={() =>
+                  setDone.mutate({ prefix, sessionId: chat.id, done: !chat.done })
+                }
                 onDelete={() => onDelete(chat)}
               />
             </li>

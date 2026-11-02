@@ -462,3 +462,44 @@ func TestDeleteChatStartingWithoutHostSeen(t *testing.T) {
 		})
 	}
 }
+
+func TestSetChatDoneStopsIdleHost(t *testing.T) {
+	runs := &hostRuns{}
+	e := newStartEnv(t, 10*time.Second, nil, trackedHostSpawner(t, runs))
+	ctx := t.Context()
+	a, err := e.m.StartChat(ctx, "tester", "MOD", agent.ChatInput{Prompt: "hello"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "idle", func() bool { return e.state(t, a.ID) == model.AgentIdle })
+
+	if err := e.m.SetChatDone(ctx, a.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-runs.get(a.ID):
+	default:
+		t.Error("SetChatDone returned while the host still runs")
+	}
+	got, err := e.st.GetAgentSession(ctx, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Done {
+		t.Error("chat is not done")
+	}
+
+	if err := e.m.SetChatDone(ctx, a.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ = e.st.GetAgentSession(ctx, a.ID); got.Done {
+		t.Error("chat is still done after reopen")
+	}
+}
+
+func TestSetChatDoneRejectsTaskSession(t *testing.T) {
+	e := newStartEnv(t, time.Second, nil, nil)
+	if err := e.m.SetChatDone(t.Context(), "nope", true); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("unknown session = %v, want ErrNotFound", err)
+	}
+}
