@@ -97,6 +97,39 @@ test("keepsBottomWhileFollowing", () => {
   expect(el.scrollTop).toBe(1000);
 });
 
+test("repinsWhenContentGrowsWhileFollowing", () => {
+  let notify: () => void = () => {};
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(callback: () => void) {
+        notify = callback;
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  try {
+    render(<T items={[first]} sessionState="running" sessionId="s1" />);
+    const el = screen.getByTestId("timeline");
+    geometry(el, 1000, 300);
+    el.scrollTop = 670;
+    fireEvent.scroll(el);
+    // A thumbnail loaded and made the content taller.
+    geometry(el, 1200, 300);
+    notify();
+    expect(el.scrollTop).toBe(1200);
+    // Scrolled up: growth leaves the view alone.
+    el.scrollTop = 100;
+    fireEvent.scroll(el);
+    geometry(el, 1400, 300);
+    notify();
+    expect(el.scrollTop).toBe(100);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 test("stopsFollowingWhenScrolledUp", () => {
   const { rerender } = render(<T items={[first]} sessionState="running" sessionId="s1" />);
   const el = screen.getByTestId("timeline");

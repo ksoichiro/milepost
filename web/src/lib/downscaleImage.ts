@@ -74,7 +74,7 @@ export async function downscaleImage(file: File, codec: ImageCodec = browserCode
   }
   const longEdge = Math.max(image.width, image.height);
   if (longEdge <= maxImageEdge) {
-    if (file.size > maxImageBytes) throw tooLarge(file);
+    if (file.size > maxImageBytes) return await pngAsJpeg(file, image, codec);
     return file;
   }
   const scale = maxImageEdge / longEdge;
@@ -93,6 +93,21 @@ export async function downscaleImage(file: File, codec: ImageCodec = browserCode
   } catch {
     throw new Error(`${file.name} could not be scaled down`);
   }
-  if (blob.size > maxImageBytes) throw tooLarge(file);
+  if (blob.size > maxImageBytes) return await pngAsJpeg(file, target, codec);
   return new File([blob], file.name, { type: file.type });
+}
+
+// A screenshot PNG can be several MB. Re-encoding it once as JPEG (losing
+// transparency) is better than refusing the owner's screenshot. Anything else
+// over the limit is refused as before.
+async function pngAsJpeg(file: File, size: DecodedImage, codec: ImageCodec): Promise<File> {
+  if (file.type !== "image/png") throw tooLarge(file);
+  let blob: Blob;
+  try {
+    blob = await codec.encode(file, size, "image/jpeg", lossyQuality);
+  } catch {
+    throw tooLarge(file);
+  }
+  if (blob.size > maxImageBytes) throw tooLarge(file);
+  return new File([blob], file.name.replace(/\.png$/i, "") + ".jpg", { type: "image/jpeg" });
 }

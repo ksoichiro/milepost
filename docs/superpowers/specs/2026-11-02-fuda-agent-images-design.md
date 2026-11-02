@@ -35,8 +35,10 @@ Non-goals:
   starts.
 - Attaching images to task bodies or comments. That is a different
   feature (Markdown rendering, a different store) and gets its own task.
-- Images inside tool results (for example the Read tool on a PNG). They
-  stay dropped, as today.
+- Showing images from tool results (for example the Read tool on a PNG).
+  They are not shown in the conversation. The host does extract base64
+  images nested in tool results into stored files, because the stream
+  extractor recurses, so the event payload stays small.
 - Phones. Safari and PWA attachment is not tested and not designed here.
 - Editing, cropping or annotating images in the browser.
 - CLI and MCP support for sending messages with images. Sending a message
@@ -82,9 +84,12 @@ the browser can cache `GET` responses. Cons: a second thing to clean up
 and to keep in sync with the session. There is no new table and no
 migration. Lookup is by path.
 
-Cleanup (my call): the directory is removed together with the session's
-spool files, 7 days after the session finishes (spec 4.3). Images
-uploaded but never sent live in the same directory and go with it. An
+Cleanup (my call): the directory is removed by the same pass that removes
+the session's spool files, 7 days after the session finishes (spec 4.3).
+Images uploaded but never sent live in the same directory and go with it.
+An image uploaded to a finished session whose spool is already gone stays
+until a later cleanup pass handles it. That is a known gap, tracked as
+follow-up. An
 abandoned upload in a session that never finishes stays as long as the
 session does. That is acceptable for a single owner, so there is no
 separate orphan sweep.
@@ -138,7 +143,10 @@ header still helps the browser's HTTP cache across reloads.
   raw stays under 5 MB either way. The upload body limit is 4 MiB.
 - The browser downscales a PNG, JPEG or WebP whose long edge is over
   2000 px to 2000 px and re-encodes it (PNG stays PNG, JPEG and WebP at
-  quality 0.9). The model scales larger images down anyway, so nothing
+  quality 0.9). A PNG stays PNG unless the result, or an original of
+  2000 px or less, would be over the limit. It is then re-encoded once as
+  JPEG at quality 0.9, which loses transparency, and refused if it is
+  still too large. The model scales larger images down anyway, so nothing
   useful is lost and uploads stay small. A GIF is sent as is, because
   re-encoding would drop the animation, and is refused if over 3.5 MB.
   A file that is still over 3.5 MB after downscaling is refused with a
@@ -262,7 +270,7 @@ Add a line to the `Status` list in `AGENTS.md` when the work is merged.
   large image block is rewritten to a reference and the stored payload is
   valid JSON.
 - `timeline.ts`: owner event with images, image-only message, assistant
-  image block, tool result images still ignored.
+  image block, tool result images not shown.
 - `web-e2e`: attach by file picker and by drop, send, see the thumbnail,
   reload and still see it. Paste is covered by a component test because
   Playwright cannot place images on the real clipboard reliably.

@@ -247,3 +247,46 @@ test("clears text and thumbnails after a successful send", async () => {
   await waitFor(() => expect(box).toHaveValue(""));
   expect(screen.queryByRole("img", { name: "keep.png" })).not.toBeInTheDocument();
 });
+
+test("a file dropped outside the box does not navigate away", () => {
+  captureUploads();
+  renderWithProviders(<MessageBox sessionId="s1" finished={false} />);
+  const withFiles = { dataTransfer: { files: [png()], types: ["Files"] } };
+  expect(fireEvent.dragOver(document.body, withFiles)).toBe(false);
+  expect(fireEvent.drop(document.body, withFiles)).toBe(false);
+  // Text drags keep their default.
+  expect(
+    fireEvent.drop(document.body, { dataTransfer: { files: [], types: ["text/plain"] } }),
+  ).toBe(true);
+});
+
+test("the window guard is removed on unmount", () => {
+  captureUploads();
+  const { unmount } = renderWithProviders(<MessageBox sessionId="s1" finished={false} />);
+  unmount();
+  expect(
+    fireEvent.drop(document.body, { dataTransfer: { files: [png()], types: ["Files"] } }),
+  ).toBe(true);
+});
+
+test("a file added while a send is pending survives the send", async () => {
+  captureUploads();
+  let release: () => void = () => {};
+  server.use(
+    http.post("*/api/v1/agent-sessions/s1/messages", async () => {
+      await new Promise<void>((resolve) => (release = resolve));
+      return new HttpResponse(null, { status: 204 });
+    }),
+  );
+  renderWithProviders(<MessageBox sessionId="s1" finished={false} />);
+  await userEvent.upload(fileInput(), png("first.png"));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeEnabled());
+  await userEvent.click(screen.getByRole("button", { name: "Send" }));
+  await userEvent.upload(fileInput(), png("second.png"));
+  await screen.findByRole("img", { name: "second.png" });
+  release();
+  await waitFor(() =>
+    expect(screen.queryByRole("img", { name: "first.png" })).not.toBeInTheDocument(),
+  );
+  expect(screen.getByRole("img", { name: "second.png" })).toBeInTheDocument();
+});

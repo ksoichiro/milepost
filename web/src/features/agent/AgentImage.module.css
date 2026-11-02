@@ -39,10 +39,46 @@
   color: var(--danger);
 }
 
+/* Wide enough for a 2000 px screenshot: the shared dialog class is 480 px. */
+.dialog {
+  position: fixed;
+  top: 4vh;
+  left: 50%;
+  z-index: 61;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(96vw, max-content);
+  max-height: 92vh;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--fg);
+  transform: translateX(-50%);
+}
+
+.dialogHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.close {
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-raised);
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+}
+
 .full {
   display: block;
   max-width: 100%;
-  max-height: 75vh;
+  max-height: calc(92vh - 60px);
   margin: 0 auto;
   object-fit: contain;
 }

@@ -54,6 +54,23 @@ export function MessageBox({ sessionId, finished, unavailable }: Props) {
     [],
   );
 
+  // A screenshot dropped a few pixels outside the box would make the browser
+  // open the file and lose the typed text, so file drags are claimed for the
+  // whole window while the box is mounted. The box's own handlers still run.
+  useEffect(() => {
+    function guard(event: globalThis.DragEvent) {
+      if (event.dataTransfer !== null && Array.from(event.dataTransfer.types).includes("Files")) {
+        event.preventDefault();
+      }
+    }
+    window.addEventListener("dragover", guard);
+    window.addEventListener("drop", guard);
+    return () => {
+      window.removeEventListener("dragover", guard);
+      window.removeEventListener("drop", guard);
+    };
+  }, []);
+
   // Grows with the text up to the CSS max-height.
   useLayoutEffect(() => {
     const el = ref.current;
@@ -150,11 +167,14 @@ export function MessageBox({ sessionId, finished, unavailable }: Props) {
 
   async function submit() {
     if (!canSend || !isOnline()) return;
+    // Files added while the send is pending are not part of the message.
+    const sent = new Set(attachments.map((item) => item.id));
+    const sentPreviews = attachments.map((item) => item.preview);
     try {
       await send.mutateAsync({ text: text.trim(), imageIds });
       setText("");
-      for (const item of attachments) URL.revokeObjectURL(item.preview);
-      setAttachments([]);
+      for (const preview of sentPreviews) URL.revokeObjectURL(preview);
+      setAttachments((list) => list.filter((item) => !sent.has(item.id)));
       setNotice(null);
     } catch {
       // Shown below; the text and images stay so they can be sent again.

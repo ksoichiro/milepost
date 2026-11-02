@@ -149,3 +149,12 @@
   color: var(--fg-muted);
   font-size: 11px;
 }
+
+/* The element a ResizeObserver watches: .timeline itself keeps its size when
+   a thumbnail loads, only its content grows. */
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}

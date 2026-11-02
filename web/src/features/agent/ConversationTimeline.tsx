@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Markdown } from "../task-detail/Markdown";
 import type { TimelineItem } from "./timeline";
 import styles from "./ConversationTimeline.module.css";
@@ -157,9 +157,10 @@ const Item = memo(
       case "owner":
         return (
           <div className={styles.owner}>
-            {item.images.map((image) => (
+            {item.images.map((image, index) => (
               <AgentImage
-                key={image.id}
+                // The same image may be attached twice in one message.
+                key={`${index}-${image.id}`}
                 sessionId={sessionId}
                 id={image.id}
                 mediaType={image.mediaType}
@@ -221,6 +222,7 @@ export function Timeline({
   const live = liveStates.has(sessionState);
   const ref = useRef<HTMLDivElement>(null);
   const following = useRef(true);
+  const contentRef = useRef<HTMLDivElement>(null);
   // Distance from the bottom, so a prepended page can restore the view.
   const fromBottom = useRef(0);
   const firstKey = useRef<string | undefined>(undefined);
@@ -262,14 +264,30 @@ export function Timeline({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, loaded, hasOlder, loadingOlder, onNeedOlder]);
 
+  // A thumbnail grows from its placeholder once it loads, which moves the
+  // bottom away under a view that is following it. No ResizeObserver (jsdom):
+  // the layout effect above is all there is.
+  useEffect(() => {
+    const el = ref.current;
+    const content = contentRef.current;
+    if (el === null || content === null || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (following.current) el.scrollTop = el.scrollHeight;
+    });
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <div ref={ref} className={styles.timeline} onScroll={onScroll} data-testid="timeline">
-      {!loaded && <div className={styles.loading}>Loading conversation…</div>}
-      {loaded && loadingOlder && <div className={styles.loading}>Loading earlier…</div>}
-      {loaded &&
-        items.map((item) => (
-          <Item key={item["key"]} item={item} live={live} sessionId={sessionId} />
-        ))}
+      <div ref={contentRef} className={styles.content}>
+        {!loaded && <div className={styles.loading}>Loading conversation…</div>}
+        {loaded && loadingOlder && <div className={styles.loading}>Loading earlier…</div>}
+        {loaded &&
+          items.map((item) => (
+            <Item key={item["key"]} item={item} live={live} sessionId={sessionId} />
+          ))}
+      </div>
     </div>
   );
 }

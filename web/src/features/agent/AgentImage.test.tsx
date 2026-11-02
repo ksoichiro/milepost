@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -59,4 +59,21 @@ test("shows an error state on 404", async () => {
   renderWithProviders(<AgentImage sessionId="s1" id="gone1" mediaType="image/png" size="reply" />);
   expect(await screen.findByText("Image unavailable")).toBeInTheDocument();
   expect(screen.queryByRole("img")).not.toBeInTheDocument();
+});
+
+test("the Close button closes the dialog", async () => {
+  server.use(
+    http.get("*/api/v1/agent-sessions/s1/images/close1", () =>
+      HttpResponse.arrayBuffer(new Uint8Array([1]).buffer, {
+        headers: { "Content-Type": "image/png" },
+      }),
+    ),
+  );
+  renderWithProviders(
+    <AgentImage sessionId="s1" id="close1" mediaType="image/png" size="message" />,
+  );
+  await userEvent.click(await screen.findByRole("button", { name: "Open image" }));
+  await screen.findByRole("dialog");
+  await userEvent.click(screen.getByRole("button", { name: "Close" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 });

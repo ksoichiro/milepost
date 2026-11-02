@@ -65,8 +65,11 @@ export function AgentImage({ sessionId, id, size }: Props) {
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className={dialogStyles.overlay} />
-        <Dialog.Content className={dialogStyles.dialog} aria-describedby={undefined}>
-          <Dialog.Title className={dialogStyles.title}>Image</Dialog.Title>
+        <Dialog.Content className={styles.dialog} aria-describedby={undefined}>
+          <div className={styles.dialogHead}>
+            <Dialog.Title className={dialogStyles.title}>Image</Dialog.Title>
+            <Dialog.Close className={styles.close}>Close</Dialog.Close>
+          </div>
           <img className={styles.full} src={url} alt="Attached image" />
         </Dialog.Content>
       </Dialog.Portal>
