@@ -101,8 +101,10 @@ either.
 The family still comes from `fontSans` / `fontMono` through the existing
 `--font-sans` / `--font-mono` properties, so nothing about `applyFonts`
 changes. It is called from the same two places as `applyFonts`: `main.tsx`
-before the first render, and the `useEffect` in `AppLayout.tsx` (add the two
-URLs to its dependencies).
+before the first render, and `AppLayout.tsx`. The `AppLayout` call waits 500
+ms after the last change before it applies a URL, because a half-typed
+`https://f` is already a valid URL and would otherwise fetch a stylesheet per
+keystroke. The call in `main.tsx` applies at once.
 
 ### 4.4 Load status
 
