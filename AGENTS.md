@@ -148,6 +148,10 @@ recreated (a per-project `agent_local_files` list of patterns, edited in the
 project's Settings section or with `--agent-local-file` on the CLI) is built
 from `docs/superpowers/specs/2026-11-01-fuda-agent-local-files-design.md` and
 `docs/superpowers/plans/2026-11-01-fuda-agent-local-files.md`.
+Merge and finish answering at once and running in the background, with a
+history of background jobs, is built from
+`docs/superpowers/specs/2026-11-02-fuda-async-finish-design.md` and
+`docs/superpowers/plans/2026-11-02-fuda-async-finish.md`.
 Refine reading a snapshot of `origin`'s default branch instead of the local
 checkout, and seeing related tasks with their pull request states, is built
 from `docs/superpowers/specs/2026-11-02-fuda-refine-origin-design.md` and

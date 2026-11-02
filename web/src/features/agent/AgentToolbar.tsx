@@ -1,10 +1,16 @@
 import { useState } from "react";
-import { useAgentChanges, useAgentSession, useAgentStatus } from "../../api/queries";
+import {
+  useAgentChanges,
+  useAgentSession,
+  useAgentStatus,
+  useRunningFinish,
+} from "../../api/queries";
 import type { AgentSession } from "../../api/types";
 import { copyText } from "../../lib/clipboard";
 import { useOnline } from "../../lib/online";
 import { ChangesPopover } from "./ChangesPopover";
 import { FinishDialog } from "./FinishDialog";
+import { FINISH_RUNNING } from "./useAgentStart";
 import { stateLabel } from "./stateLabel";
 import styles from "./AgentToolbar.module.css";
 
@@ -45,6 +51,7 @@ export function AgentToolbar({ taskId, sessions, session, question = false, onSe
   const canRun = online && status.data?.available !== false;
   // Finishing runs gh and git, not claude: it needs only the token.
   const canMerge = online && status.data?.finish_available !== false;
+  const finishRunning = useRunningFinish(taskId);
   const canFinish = sessions.some((candidate) => candidate.state !== "finished");
   const newestFirst = [...sessions].sort((a, b) => b.created_at.localeCompare(a.created_at));
 
@@ -85,6 +92,8 @@ export function AgentToolbar({ taskId, sessions, session, question = false, onSe
         <button
           type="button"
           className={`${styles.button} ${styles.primary}`}
+          disabled={finishRunning}
+          title={finishRunning ? FINISH_RUNNING : undefined}
           onClick={() => setFinishing(true)}
         >
           Merge and finish

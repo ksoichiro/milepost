@@ -3,7 +3,7 @@ import { api, ApiError, expectData } from "./client";
 import { useReportedMutation, type WriteOptions } from "./mutations.tasks";
 import { queryKeys } from "./queries";
 import type { components } from "./schema";
-import type { AgentAnswerInput, AgentStartInput, ChatStartInput } from "./types";
+import type { AgentAnswerInput, AgentJob, AgentStartInput, ChatStartInput } from "./types";
 
 export * from "./mutations.tasks";
 
@@ -385,20 +385,32 @@ export function useDeleteChat() {
 }
 
 export function useFinishTask(taskId: string) {
+  const client = useQueryClient();
   return useReportedMutation(
-    async (input: { merge: string[]; status?: string }) =>
-      expectData(
+    async (input: { merge: string[]; status?: string }) => {
+      const job = expectData(
         await api.POST("/api/v1/tasks/{id}/finish", {
           params: { path: { id: taskId } },
           body: input,
         }),
-      ),
+      );
+      // A quick job can end before the refetch below. Seeding it as running
+      // lets useFinishJobWatch see it end, so the outcome toast never goes
+      // missing.
+      client.setQueryData<AgentJob[]>(queryKeys.agentJobs(taskId), (jobs = []) => [
+        job,
+        ...jobs.filter((other) => other.id !== job.id),
+      ]);
+      return job;
+    },
     (qc) => {
       settleAgent(qc, taskId, undefined);
       void qc.invalidateQueries({ queryKey: queryKeys.finishCandidates(taskId) });
+      // The accepted job is running; the poll starts from this refetch.
+      void qc.invalidateQueries({ queryKey: queryKeys.agentJobs(taskId) });
       void qc.invalidateQueries({ queryKey: queryKeys.projects });
     },
-    // The dialog shows the failure with the pull requests merged so far.
+    // The dialog shows a rejection (candidate or status error) itself.
     () => true,
   );
 }

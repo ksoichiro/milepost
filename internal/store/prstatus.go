@@ -245,14 +245,18 @@ func (s *Store) PullRequestOwner(ctx context.Context, prID string) (*model.Agent
 // the host delivered at or after t (an owner user event, recorded when it is
 // written to claude). Comparing seq rather than time keeps the end of a turn
 // that was already running when the message was sent, but uploaded later,
-// from counting.
+// from counting. A session that is running or starting again has not ended
+// its work whatever it reported: claude can emit an empty result for a
+// message that arrives during a background wait and carry on.
 func (s *Store) AgentTurnEndedAfter(ctx context.Context, sessionID string, t time.Time) (bool, error) {
 	var ok bool
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM agent_events WHERE session_id = ? AND source = 'claude'
 			AND (type = 'result' OR type LIKE 'result/%')
 			AND seq > (SELECT MIN(seq) FROM agent_events WHERE session_id = ? AND source = 'owner' AND type = 'user'
-				AND created_at >= ?))`, sessionID, sessionID, formatTime(t)).Scan(&ok)
+				AND created_at >= ?))
+			AND (SELECT state FROM agent_sessions WHERE id = ?) NOT IN ('running', 'starting')`,
+			sessionID, sessionID, formatTime(t), sessionID).Scan(&ok)
 	})
 	return ok, err
 }

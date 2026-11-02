@@ -25,6 +25,7 @@ export const queryKeys = {
   agentSession: (id: string) => ["agent-session", id] as const,
   agentChanges: (id: string) => ["agent-session", id, "changes"] as const,
   projectChats: (prefix: string) => ["projects", prefix, "chats"] as const,
+  agentJobs: (taskId: string) => ["agent-jobs", taskId] as const,
   finishCandidates: (taskId: string) => ["task", taskId, "finish-candidates"] as const,
 };
 
@@ -290,6 +291,29 @@ export function useProjectChats(prefix: string, enabled = true) {
     refetchInterval: (query) => chatRefetchInterval(query.state.data),
     refetchIntervalInBackground: false,
   });
+}
+
+const jobPollMs = 2000;
+
+// The background jobs of a task, newest first. Polled while one runs so the
+// toolbar and the outcome toast follow it; otherwise read once on load.
+export function useAgentJobs(taskId: string) {
+  return useQuery({
+    queryKey: queryKeys.agentJobs(taskId),
+    queryFn: async ({ signal }) =>
+      (
+        expectData(
+          await api.GET("/api/v1/agent-jobs", { params: { query: { task: taskId } }, signal }),
+        ).items ?? []
+      ).sort((a, b) => b.created_at.localeCompare(a.created_at)),
+    enabled: taskId !== "",
+    refetchInterval: (query) =>
+      query.state.data?.some((job) => job.state === "running") ? jobPollMs : false,
+  });
+}
+
+export function useRunningFinish(taskId: string): boolean {
+  return useAgentJobs(taskId).data?.some((job) => job.state === "running") ?? false;
 }
 
 // Asks GitHub about each pull request, so only the finish dialog enables it.

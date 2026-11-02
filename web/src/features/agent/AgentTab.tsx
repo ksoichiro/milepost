@@ -2,8 +2,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { queryKeys, useTask } from "../../api/queries";
 import styles from "./AgentTab.module.css";
+import { AgentJobs } from "./AgentJobs";
 import { AgentToolbar } from "./AgentToolbar";
 import { Conversation } from "./Conversation";
+import { FinishFailedBanner } from "./FinishFailedBanner";
 
 // `requested` is the session ID from the URL (a link from the pull request
 // list, or a fresh start). The select overrides it until the URL asks again.
@@ -28,6 +30,7 @@ export function AgentTab({ taskId, requested }: { taskId: string; requested?: st
   const shown = sessions.find((candidate) => candidate.id === (picked ?? requested)) ?? newest;
   return (
     <section className={styles.tab} aria-label="Agent" data-task-id={taskId}>
+      <FinishFailedBanner taskId={taskId} sessions={sessions} />
       {shown === undefined ? (
         <p className={styles.message}>No agent session yet.</p>
       ) : (
@@ -46,6 +49,7 @@ export function AgentTab({ taskId, requested }: { taskId: string; requested?: st
           onStateChange={refreshTasks}
         />
       )}
+      <AgentJobs taskId={taskId} />
     </section>
   );
 }
