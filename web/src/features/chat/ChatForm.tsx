@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { useState, type FormEvent, type KeyboardEvent } from "react";
+import { useDraft } from "../../lib/drafts";
 import { useViewport } from "../../lib/useViewport";
 import { EFFORTS, MODELS, choiceLabel } from "../agent/choices";
 import styles from "./chat.module.css";
@@ -22,10 +23,15 @@ export function ChatForm({
   heading?: string;
 }) {
   const phone = useViewport() === "phone";
-  const [prompt, setPrompt] = useState(initialPrompt ?? "");
+  // A question about a task starts from the given prompt and is not kept as a
+  // draft: the saved draft belongs to the project's own new-chat form.
+  const [savedPrompt, setSavedPrompt, clearSavedPrompt] = useDraft("chat", prefix);
+  const [taskPrompt, setTaskPrompt] = useState(initialPrompt ?? "");
+  const prompt = task ? taskPrompt : savedPrompt;
+  const setPrompt = task ? setTaskPrompt : setSavedPrompt;
   const { choices, setChoices, blocked, noRepository, pending, error, submit } = useChatStart(
     prefix,
-    { task: task?.id, onStarted },
+    { task: task?.id, onSent: task ? undefined : clearSavedPrompt, onStarted },
   );
   const title = heading ?? (task ? "Ask about this task" : "New chat");
   const disabled = pending || blocked !== null || noRepository;

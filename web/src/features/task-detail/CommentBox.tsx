@@ -1,10 +1,11 @@
-import { useState, type KeyboardEvent } from "react";
+import type { KeyboardEvent } from "react";
 import { useAddComment } from "../../api/mutations";
+import { useDraft } from "../../lib/drafts";
 import { isOnline, useOnline } from "../../lib/online";
 import styles from "./CommentBox.module.css";
 
 export function CommentBox({ id }: { id: string }) {
-  const [text, setText] = useState("");
+  const [text, setText, clearText] = useDraft("comment", id);
   const addComment = useAddComment(id);
   const online = useOnline();
 
@@ -13,7 +14,7 @@ export function CommentBox({ id }: { id: string }) {
     if (body === "" || addComment.isPending || !isOnline()) return;
     try {
       await addComment.mutateAsync(body);
-      setText("");
+      clearText();
     } catch {
       // Already reported; the text stays so it can be sent again.
     }
@@ -26,8 +27,7 @@ export function CommentBox({ id }: { id: string }) {
       event.preventDefault();
       void submit();
     } else if (event.key === "Escape") {
-      // Escape leaves the box instead of closing the detail, which would
-      // unmount it and drop the draft.
+      // Escape leaves the box instead of closing the detail.
       event.preventDefault();
       event.stopPropagation();
       event.currentTarget.blur();

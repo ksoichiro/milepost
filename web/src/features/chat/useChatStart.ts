@@ -18,7 +18,12 @@ import {
 // by the server-wide agent defaults), the request and the move to the chat.
 export function useChatStart(
   prefix: string,
-  opts: { task?: string; onStarted?: (sessionId: string) => void } = {},
+  opts: {
+    task?: string;
+    // The question left the form, so its saved draft can go.
+    onSent?: () => void;
+    onStarted?: (sessionId: string) => void;
+  } = {},
 ) {
   const online = useOnline();
   const status = useAgentStatus().data;
@@ -58,6 +63,7 @@ export function useChatStart(
       { prefix, input },
       {
         onSuccess: (session) => {
+          opts.onSent?.();
           // The chat page opens on this instead of waiting for a fetch.
           qc.setQueryData(queryKeys.agentSession(session.id), session);
           // A host that shows the conversation itself (the task's Ask tab)
