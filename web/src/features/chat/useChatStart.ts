@@ -16,7 +16,7 @@ import {
 // Owns what starting a chat needs: whether it can start, the Model and Effort
 // choices (remembered per device apart from the task start dialog, prefilled
 // by the server-wide agent defaults), the request and the move to the chat.
-export function useChatStart(prefix: string) {
+export function useChatStart(prefix: string, onStarted?: () => void) {
   const online = useOnline();
   const status = useAgentStatus().data;
   const project = useProjects().data?.find((candidate) => candidate.prefix === prefix);
@@ -54,6 +54,7 @@ export function useChatStart(prefix: string) {
       { prefix, input },
       {
         onSuccess: (session) => {
+          onStarted?.();
           // The chat page opens on this instead of waiting for a fetch.
           qc.setQueryData(queryKeys.agentSession(session.id), session);
           void navigate({
