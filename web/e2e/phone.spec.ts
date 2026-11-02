@@ -57,6 +57,14 @@ test("phone: a toast that stays leaves the floating button reachable", async ({ 
   expect(toastBox!.y + toastBox!.height).toBeLessThanOrEqual(fabBox!.y);
   // Throws when another element would receive the tap.
   await fab.click({ trial: true, timeout: 2000 });
+
+  // The Ask button stacked above it stays reachable too.
+  const ask = page.getByRole("link", { name: "Ask about this project" });
+  const askBox = await ask.boundingBox();
+  expect(askBox).not.toBeNull();
+  expect(askBox!.y + askBox!.height).toBeLessThanOrEqual(fabBox!.y - 12);
+  expect(toastBox!.y + toastBox!.height).toBeLessThanOrEqual(askBox!.y);
+  await ask.click({ trial: true, timeout: 2000 });
 });
 
 test("phone: the detail header stays below the top bar while scrolling", async ({ page }) => {
