@@ -105,17 +105,77 @@ describe("extractSuggestions", () => {
     expect(extractSuggestions(long)).toEqual([]);
   });
 
-  test("a list before the last level 2 heading is ignored", () => {
-    const text = ["どれにしますか？", "1. a", "2. b", "", "## 結果", "テストは成功しました。"].join(
-      "\n",
-    );
-    expect(extractSuggestions(text)).toEqual([]);
+  test("only the list after the last level 2 heading is offered", () => {
+    const text = [
+      "どれにしますか？",
+      "1. old a",
+      "2. old b",
+      "",
+      "## 結果",
+      "どちらにしますか？",
+      "1. new a",
+      "2. new b",
+    ].join("\n");
+    expect(labels(extractSuggestions(text))).toEqual([["new a", "new b"]]);
   });
 
   test("only the last 1500 characters are searched when there is no heading", () => {
     const filler = "x".repeat(1600);
-    const text = `どれですか？\n1. a\n2. b\n\n${filler}`;
+    expect(extractSuggestions(`どれですか？\n1. a\n2. b\n\n${filler}`)).toEqual([]);
+    const inside = `${filler}\n\nどれですか？\n1. a\n2. b`;
+    expect(labels(extractSuggestions(inside))).toEqual([["a", "b"]]);
+  });
+
+  test("a run whose numbering breaks refuses the whole message", () => {
+    expect(extractSuggestions("どれですか？\n1. a\n2. b\n4. d")).toEqual([]);
+    expect(extractSuggestions("どれですか？\n1. a\n2. b\nつまり\n3. c")).toEqual([]);
+  });
+
+  test("one invalid list next to a valid one refuses the whole message", () => {
+    const text = "どれですか？\n1. a\n2. b\n\n別の話\n1. x\n2. y\n4. z";
     expect(extractSuggestions(text)).toEqual([]);
+    const seven = [
+      "どれですか？",
+      "1. a",
+      "2. b",
+      "",
+      "別",
+      ...[1, 2, 3, 4, 5, 6, 7].map((n) => `${n}. i`),
+    ];
+    expect(extractSuggestions(seven.join("\n"))).toEqual([]);
+  });
+
+  test("decimals such as 1.5 are not items", () => {
+    expect(extractSuggestions("どれですか？\n1.5 秒\n2.0 秒")).toEqual([]);
+  });
+
+  test("single emphasis and backticks are removed from labels", () => {
+    const text = "どれですか？\n1. *fast* path\n2. `slow` _path_ with snake_case_name";
+    expect(labels(extractSuggestions(text))).toEqual([
+      ["fast path", "slow path with snake_case_name"],
+    ]);
+  });
+
+  test("fenced code blocks are skipped", () => {
+    const text = [
+      "どれですか？",
+      "```",
+      "# comment",
+      "1. in code",
+      "2. in code",
+      "```",
+      "1. a",
+      "2. b",
+    ].join("\n");
+    expect(labels(extractSuggestions(text))).toEqual([["a", "b"]]);
+    const onlyCode = "どれですか？\n```\n1. x\n2. y\n```";
+    expect(extractSuggestions(onlyCode)).toEqual([]);
+  });
+
+  test("gate words need word boundaries", () => {
+    expect(extractSuggestions("Options:\n1. a\n2. b\n\nWhichever works. I was pleased.")).toEqual(
+      [],
+    );
   });
 });
 
