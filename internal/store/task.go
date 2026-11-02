@@ -362,6 +362,9 @@ func (s *Store) CreateTask(ctx context.Context, actor, prefix string, in model.C
 		if err := upsertFTS(tx, id); err != nil {
 			return err
 		}
+		if err := linkNewTask(tx, actor, p, id, in); err != nil {
+			return err
+		}
 		out, err = taskByID(tx, id)
 		return err
 	})
