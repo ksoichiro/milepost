@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"unicode/utf8"
@@ -61,14 +62,29 @@ func (s *Store) CreateAgentChat(ctx context.Context, actor, prefix string, in mo
 		if p.RepoPath == nil || *p.RepoPath == "" {
 			return fmt.Errorf("%w: project %s has no repo_path to chat about", ErrInvalid, prefix)
 		}
+		var subject *string
+		if in.Task != "" {
+			id, err := model.ParseDisplayID(in.Task)
+			if err != nil {
+				return fmt.Errorf("%w: %v", ErrInvalid, err)
+			}
+			t, err := taskByDisplayID(tx, id)
+			if errors.Is(err, ErrNotFound) || (err == nil && t.ProjectID != p.ID) {
+				return fmt.Errorf("%w: task %s is not a task of project %s", ErrInvalid, in.Task, prefix)
+			}
+			if err != nil {
+				return err
+			}
+			subject = &t.ID
+		}
 		sid := ulid.Make().String()
 		now := nowString()
 		if _, err := tx.Exec(
 			`INSERT INTO agent_sessions (id, task_id, project_id, kind, title, claude_session_id, model, effort,
-			   permission_mode, state, actor, prompt, start_trigger, created_at, updated_at)
-			 VALUES (?, NULL, ?, 'chat', ?, ?, ?, ?, 'manual', ?, ?, ?, ?, ?, ?)`,
+			   permission_mode, state, actor, prompt, start_trigger, created_at, updated_at, subject_task_id)
+			 VALUES (?, NULL, ?, 'chat', ?, ?, ?, ?, 'manual', ?, ?, ?, ?, ?, ?, ?)`,
 			sid, p.ID, chatTitle(in.Prompt), in.ClaudeSessionID, in.Model, in.Effort,
-			string(model.AgentStarting), actor, in.Prompt, model.AgentTriggerManual, now, now); err != nil {
+			string(model.AgentStarting), actor, in.Prompt, model.AgentTriggerManual, now, now, subject); err != nil {
 			return fmt.Errorf("insert agent chat: %w", err)
 		}
 		// Activity rows belong to tasks, so a chat only writes the event.
@@ -88,8 +104,9 @@ func (s *Store) CreateAgentChat(ctx context.Context, actor, prefix string, in mo
 // ListAgentChats returns the chats of a project, the most recently active
 // first. Activity is the newest event, not the row's updated_at: the host's
 // heartbeat bumps updated_at every few seconds for as long as an idle chat
-// keeps its host.
-func (s *Store) ListAgentChats(ctx context.Context, prefix string) ([]model.AgentChat, error) {
+// keeps its host. A non-empty task (a display ID) keeps only the chats about
+// that task, and an unknown task has none.
+func (s *Store) ListAgentChats(ctx context.Context, prefix, task string) ([]model.AgentChat, error) {
 	out := []model.AgentChat{}
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
 		p, err := projectByPrefix(tx, prefix)
@@ -99,13 +116,30 @@ func (s *Store) ListAgentChats(ctx context.Context, prefix string) ([]model.Agen
 		// A stopped chat ended normally and asks nothing of the owner, so it
 		// has no badge where a stopped task session reads "your turn"
 		// (design 4.6).
-		rows, err := tx.Query(`SELECT id, title, state, badge, created_at, active_at FROM (
+		where, args := "", []any{p.ID}
+		if task != "" {
+			id, err := model.ParseDisplayID(task)
+			if err != nil {
+				return nil
+			}
+			t, err := taskByDisplayID(tx, id)
+			if errors.Is(err, ErrNotFound) {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			where, args = " AND a.subject_task_id = ?", append(args, t.ID)
+		}
+		rows, err := tx.Query(`SELECT id, title, task, state, badge, created_at, active_at FROM (
 			SELECT a.id, a.title, a.state,
+				COALESCE((SELECT sp.prefix || '-' || st.number FROM tasks st JOIN projects sp ON sp.id = st.project_id
+				  WHERE st.id = a.subject_task_id), '') AS task,
 				CASE WHEN a.state = 'stopped' THEN '' ELSE `+agentBadge+` END AS badge,
 				a.created_at,
 				COALESCE((SELECT MAX(e.created_at) FROM agent_events e WHERE e.session_id = a.id), a.created_at) AS active_at
-			FROM agent_sessions a WHERE a.project_id = ? AND a.kind = 'chat')
-			ORDER BY active_at DESC, id DESC`, p.ID)
+			FROM agent_sessions a WHERE a.project_id = ? AND a.kind = 'chat'`+where+`)
+			ORDER BY active_at DESC, id DESC`, args...)
 		if err != nil {
 			return err
 		}
@@ -113,7 +147,7 @@ func (s *Store) ListAgentChats(ctx context.Context, prefix string) ([]model.Agen
 		for rows.Next() {
 			var c model.AgentChat
 			var state, created, updated string
-			if err := rows.Scan(&c.ID, &c.Title, &state, &c.Badge, &created, &updated); err != nil {
+			if err := rows.Scan(&c.ID, &c.Title, &c.Task, &state, &c.Badge, &created, &updated); err != nil {
 				return err
 			}
 			c.State = model.AgentState(state)
@@ -183,4 +217,22 @@ func (s *Store) DeleteAgentChat(ctx context.Context, sessionID string) error {
 		_, err := tx.Exec(`DELETE FROM agent_sessions WHERE id = ?`, sessionID)
 		return err
 	})
+}
+
+// AgentChatSubject returns the task a chat asks about, or nil when the chat is
+// a plain project chat.
+func (s *Store) AgentChatSubject(ctx context.Context, sid string) (*model.Task, error) {
+	var out *model.Task
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		a, err := chatByID(tx, sid)
+		if err != nil {
+			return err
+		}
+		if a.SubjectTaskID == nil {
+			return nil
+		}
+		out, err = taskByID(tx, *a.SubjectTaskID)
+		return err
+	})
+	return out, err
 }

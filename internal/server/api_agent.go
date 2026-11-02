@@ -357,7 +357,7 @@ func (s *server) registerAgent(api huma.API) {
 	huma.Register(api, huma.Operation{OperationID: "list-project-chats", Method: http.MethodGet,
 		Path: "/api/v1/projects/{prefix}/chats", Summary: "List the chats of a project, the most recently active first", Tags: tags},
 		func(ctx context.Context, in *chatListInput) (*chatListOutput, error) {
-			items, err := s.st.ListAgentChats(ctx, in.Prefix)
+			items, err := s.st.ListAgentChats(ctx, in.Prefix, "")
 			if err != nil {
 				return nil, mapErr(err)
 			}

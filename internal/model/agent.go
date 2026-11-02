@@ -46,6 +46,7 @@ const (
 type AgentSession struct {
 	ID              string     `json:"id"`
 	TaskID          *string    `json:"task_id" doc:"The task of a task session; null for a chat"`
+	SubjectTaskID   *string    `json:"subject_task_id" doc:"The task a chat asks about; null for a task session and for a plain project chat"`
 	ProjectID       string     `json:"project_id"`
 	Kind            AgentKind  `json:"kind" enum:"task,chat"`
 	Title           string     `json:"title" doc:"The title of a chat; empty for a task session"`
@@ -143,6 +144,9 @@ type NewAgentChat struct {
 	ClaudeSessionID string
 	Model           string
 	Effort          string
+	// Task is the display ID of the task the chat is about; empty for a plain
+	// project chat.
+	Task string
 	// Prompt is the first message. The host sends it when it starts the
 	// conversation, and the chat's title is cut from it.
 	Prompt string
@@ -152,6 +156,7 @@ type NewAgentChat struct {
 type AgentChat struct {
 	ID        string     `json:"id"`
 	Title     string     `json:"title"`
+	Task      string     `json:"task,omitempty" doc:"Display ID of the task the chat asks about"`
 	State     AgentState `json:"state"`
 	Badge     string     `json:"badge" doc:"working, needs_you, your_turn or failed; empty for a stopped chat"`
 	CreatedAt time.Time  `json:"created_at"`

@@ -1187,6 +1187,8 @@ export interface components {
             created_at: string;
             id: string;
             state: string;
+            /** @description Display ID of the task the chat asks about */
+            task?: string;
             title: string;
             /**
              * Format: date-time
@@ -1395,6 +1397,8 @@ export interface components {
             resume_at: string | null;
             state: string;
             state_detail: string;
+            /** @description The task a chat asks about; null for a task session and for a plain project chat */
+            subject_task_id: string | null;
             /** @description The task of a task session; null for a chat */
             task_id: string | null;
             /** @description The title of a chat; empty for a task session */

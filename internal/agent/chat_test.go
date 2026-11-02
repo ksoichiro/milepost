@@ -155,7 +155,7 @@ func TestStartChatNeedsRepoDirectory(t *testing.T) {
 		t.Fatalf("StartChat with a blank prompt = %v, want ErrInvalid", err)
 	}
 	for _, prefix := range []string{"CHT", "NOR", "MOD"} {
-		if chats, err := e.st.ListAgentChats(ctx, prefix); err != nil || len(chats) != 0 {
+		if chats, err := e.st.ListAgentChats(ctx, prefix, ""); err != nil || len(chats) != 0 {
 			t.Errorf("%s chats = %+v, %v", prefix, chats, err)
 		}
 	}
@@ -167,7 +167,7 @@ func TestStartChatFailureMarksFailed(t *testing.T) {
 	if !errors.Is(err, agent.ErrStartFailed) {
 		t.Fatalf("StartChat = %v, want ErrStartFailed", err)
 	}
-	chats, err := e.st.ListAgentChats(t.Context(), "MOD")
+	chats, err := e.st.ListAgentChats(t.Context(), "MOD", "")
 	if err != nil || len(chats) != 1 || chats[0].State != model.AgentFailed {
 		t.Fatalf("chats = %+v, %v", chats, err)
 	}
