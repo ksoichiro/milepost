@@ -1,6 +1,7 @@
 import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { agentJob } from "../../test/handlers";
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
@@ -43,4 +44,22 @@ test("rendersNothingWithoutJobs", async () => {
   const { container } = renderWithProviders(<AgentJobs taskId="MOD-1" />);
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(container).toBeEmptyDOMElement();
+});
+
+test("showsKeptWorktreeAndCopiesItsPath", async () => {
+  const user = userEvent.setup();
+  server.use(
+    http.get("*/api/v1/agent-jobs", () =>
+      HttpResponse.json({
+        items: [agentJob({ state: "succeeded", kept_worktrees: ["/w/one"] })],
+      }),
+    ),
+  );
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  renderWithProviders(<AgentJobs taskId="MOD-1" />);
+  expect(await screen.findByText("/w/one")).toBeInTheDocument();
+  expect(screen.getByText("Kept worktrees")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Copy /w/one" }));
+  expect(writeText).toHaveBeenCalledWith("/w/one");
 });

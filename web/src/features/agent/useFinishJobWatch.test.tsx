@@ -59,3 +59,8 @@ test("usesSingularAndOmitsTheCountWhenNothingMerged", async () => {
     expect(one.info).toHaveBeenCalledWith("Finished MOD-1, merged 1 pull request"),
   );
 });
+
+test("fallsBackWhenAFailedJobHasNoError", async () => {
+  const { error } = await run(agentJob(), agentJob({ state: "failed", error: "" }));
+  await waitFor(() => expect(error).toHaveBeenCalledWith("Finish failed"));
+});

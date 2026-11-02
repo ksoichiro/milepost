@@ -1,5 +1,7 @@
+import { Copy } from "lucide-react";
 import { useAgentJobs } from "../../api/queries";
 import type { AgentJob } from "../../api/types";
+import { copyText } from "../../lib/clipboard";
 import styles from "./AgentJobs.module.css";
 
 function mergedText(job: AgentJob): string {
@@ -34,6 +36,24 @@ export function AgentJobs({ taskId }: { taskId: string }) {
             <time dateTime={job.created_at}>{when(job)}</time>
             {mergedText(job) !== "" && <span>{mergedText(job)}</span>}
             {job.error !== "" && <span className={styles.error}>{job.error}</span>}
+            {(job.kept_worktrees ?? []).length > 0 && (
+              <div className={styles.kept}>
+                <span>Kept worktrees</span>
+                {(job.kept_worktrees ?? []).map((path) => (
+                  <span key={path} className={styles.path}>
+                    <code>{path}</code>
+                    <button
+                      type="button"
+                      className={styles.copy}
+                      aria-label={`Copy ${path}`}
+                      onClick={() => void copyText(path)}
+                    >
+                      <Copy size={14} aria-hidden />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
           </li>
         ))}
       </ul>

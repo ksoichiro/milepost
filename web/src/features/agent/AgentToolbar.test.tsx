@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { expect, test, vi } from "vitest";
 import type { components } from "../../api/schema";
+import { agentJob } from "../../test/handlers";
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
 import { AgentToolbar } from "./AgentToolbar";
@@ -175,4 +176,13 @@ test("mergeAndFinishHiddenWithoutToken", async () => {
   await waitFor(() =>
     expect(screen.queryByRole("button", { name: "Merge and finish" })).not.toBeInTheDocument(),
   );
+});
+
+test("mergeAndFinishIsDisabledWhileAJobRuns", async () => {
+  serve();
+  server.use(http.get("*/api/v1/agent-jobs", () => HttpResponse.json({ items: [agentJob()] })));
+  renderToolbar();
+  const button = await screen.findByRole("button", { name: "Merge and finish" });
+  await waitFor(() => expect(button).toBeDisabled());
+  expect(button).toHaveAttribute("title", "A finish is running on this task");
 });

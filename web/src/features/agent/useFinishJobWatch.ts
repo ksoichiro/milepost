@@ -6,7 +6,7 @@ import { toast } from "../../components/Toast";
 
 function outcome(job: AgentJob): void {
   if (job.state === "failed") {
-    toast.error(job.error);
+    toast.error(job.error === "" ? "Finish failed" : job.error);
     return;
   }
   const count = job.merged?.length ?? 0;
