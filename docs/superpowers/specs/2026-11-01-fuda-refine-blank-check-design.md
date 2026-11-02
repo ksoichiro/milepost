@@ -208,6 +208,25 @@ The setting mirrors the refine model (refine model design 4.1 to 4.7):
   here for the check.
 - AGENTS.md status gets a line for this feature once merged.
 
+### 4.8 Implementation-level labels
+
+Added after a refine left a label that only asked how to build something
+(whether a function returns a count, or the caller tests a counter), which
+the owner could not judge. Two measures, both chosen by the owner:
+
+- Rule 19 of `prompt.tmpl` gains a rule: what the implementer can decide
+  (return values, internal conditions, types, names, call structure) is not
+  a blank. It is left out of the body or written as a plain note such as
+  "decided during implementation". A blank is only for a choice that changes
+  what the user sees, written so that the visible effect and the options
+  show. The prompt carries one example pair: a label asking whether `Take`
+  returns a count, and its rewrite asking whether auto resume stops when the
+  count reaches its limit.
+- The checker prompt treats such a label as failing and rewrites it into a
+  question about the visible choice, only when the title or body states that
+  choice. Otherwise it leaves the label out of its result. The checker still
+  only rewrites labels (section 2): it does not remove the blank.
+
 ## 5. Left to the builder
 
 - Names of Go types, files, store methods and React components.

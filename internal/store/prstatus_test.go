@@ -223,7 +223,7 @@ func TestSaveReactionRoundTrip(t *testing.T) {
 	asked := time.Now().Add(-time.Minute).UTC().Truncate(time.Millisecond)
 	hold := time.Now().Add(time.Hour).UTC().Truncate(time.Millisecond)
 	want := model.PRReaction{RerunSHA: "r1", FixRequests: 2, ResolveRequests: 3, ResolveRequestedAt: &asked,
-		ResolveHead: "h9", StaleConflictReads: 4, HoldUntil: &hold}
+		ResolveHead: "h9", StaleConflictReads: 4, FixRequestedAt: &asked, FixHead: "h8", StaleFixReads: 1, HoldUntil: &hold}
 	if err := s.SavePullRequestReaction(t.Context(), pr.ID, want); err != nil {
 		t.Fatal(err)
 	}

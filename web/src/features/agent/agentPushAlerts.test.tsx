@@ -78,6 +78,16 @@ test("closes the notification 10 seconds after a push for the open task", async 
   expect(n.close).toHaveBeenCalledTimes(1);
 });
 
+test("closes a refine push for the open task after 10 seconds too", async () => {
+  const n = fakeNotification("MOD-1", "r1");
+  renderWithProviders(<Harness />, { route: "/p/MOD/tasks/MOD-1" });
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  shown = [n];
+  await post({ type: "refine-push", displayId: "MOD-1", tag: "r1" });
+  await act(() => vi.advanceTimersByTimeAsync(10500));
+  expect(n.close).toHaveBeenCalledTimes(1);
+});
+
 test("leaves other tasks alone", async () => {
   const n = fakeNotification("MOD-2", "t2");
   shown = [n];

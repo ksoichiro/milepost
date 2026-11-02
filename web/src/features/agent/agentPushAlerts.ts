@@ -69,7 +69,10 @@ export function useAgentPushAlerts(): void {
     const timers = new Set<ReturnType<typeof setTimeout>>();
     const onMessage = (event: MessageEvent) => {
       const message = event.data as (Pushed & { type?: string; tag?: string }) | null;
-      if (message?.type !== "agent-push" || !message.tag) return;
+      // Agent and refine pushes are handled alike: both belong to a task, and a
+      // chat push is an agent push that names its kind.
+      if (message?.type !== "agent-push" && message?.type !== "refine-push") return;
+      if (!message.tag) return;
       const pushed: Pushed =
         message.kind === "chat"
           ? { kind: "chat", sessionId: message.sessionId }

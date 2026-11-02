@@ -23,7 +23,7 @@
 
 .title {
   margin: 0;
-  font-size: 14px;
+  font-size: calc(14px * var(--font-scale));
   font-weight: 600;
 }
 
@@ -38,5 +38,5 @@
   color: var(--fg);
   /* 16px keeps iOS from zooming the page on focus. */
   font: inherit;
-  font-size: 16px;
+  font-size: calc(16px * var(--font-scale));
 }

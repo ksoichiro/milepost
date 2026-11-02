@@ -10,7 +10,7 @@
 .empty {
   margin: 0;
   color: var(--fg-muted);
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale));
 }
 
 /* A filled card without a border, so a posted comment does not look like
@@ -29,12 +29,12 @@
 
 .meta {
   margin-bottom: 4px;
-  font-size: 12px;
+  font-size: calc(12px * var(--font-scale));
 }
 
 .change {
   color: var(--fg-muted);
-  font-size: 12px;
+  font-size: calc(12px * var(--font-scale));
 }
 
 .time {

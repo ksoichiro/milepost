@@ -25,6 +25,7 @@ type fakeStore struct {
 	since      []time.Time
 	comments   []string
 	results    map[string]firstResult
+	states     map[string]model.AgentState
 	override   *model.AutoStartOverride
 }
 
@@ -40,6 +41,27 @@ func (f *fakeStore) setResult(sessionID string, isError bool, detail string) {
 		f.results = map[string]firstResult{}
 	}
 	f.results[sessionID] = firstResult{isError, detail}
+}
+
+// setState sets the state GetAgentSession reports; a session without one is
+// still starting.
+func (f *fakeStore) setState(sessionID string, state model.AgentState) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.states == nil {
+		f.states = map[string]model.AgentState{}
+	}
+	f.states[sessionID] = state
+}
+
+func (f *fakeStore) GetAgentSession(_ context.Context, sessionID string) (*model.AgentSession, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	state, ok := f.states[sessionID]
+	if !ok {
+		state = model.AgentStarting
+	}
+	return &model.AgentSession{ID: sessionID, State: state}, nil
 }
 
 func (f *fakeStore) AutoStartOverride(context.Context) (*model.AutoStartOverride, error) {
@@ -349,6 +371,47 @@ func TestTickBackstopCountsErrorFirstResult(t *testing.T) {
 		"fuda-auto-start FUDA-3: Auto start failed: usage limit FUDA-3]"
 	if got := fmt.Sprint(f.st.comments); got != want {
 		t.Errorf("comments = %s, want %s", got, want)
+	}
+}
+
+// A session that dies after system/init without a result event has no first
+// result to read, so its failed state is what counts.
+func TestTickBackstopCountsFailedSessionWithoutResult(t *testing.T) {
+	f := newFixture(t)
+	f.st.settings.MaxWorking = 10
+	f.add(1, 2, 3, 4)
+	for _, id := range []string{"FUDA-1", "FUDA-2", "FUDA-3"} {
+		f.s.Tick(t.Context())
+		f.st.setState("s-"+id, model.AgentFailed)
+	}
+	f.wantStarts("FUDA-1", "FUDA-2", "FUDA-3")
+	f.s.Tick(t.Context())
+	f.wantStarts("FUDA-1", "FUDA-2", "FUDA-3")
+	got := f.status()
+	if got.State != model.AutoStartStopped || got.Reason != "3 auto starts failed in a row" {
+		t.Errorf("status = %+v", got)
+	}
+	if len(f.st.comments) != 3 {
+		t.Errorf("comments = %v, want 3 failure comments", f.st.comments)
+	}
+}
+
+// Only failed counts: a session without a result that is still going or
+// stopped does not add to the failures.
+func TestTickNoResultNotFailedResets(t *testing.T) {
+	for _, state := range []model.AgentState{model.AgentStarting, model.AgentRunning, model.AgentStopped} {
+		t.Run(string(state), func(t *testing.T) {
+			f := newFixture(t)
+			f.st.settings.MaxWorking = 10
+			f.add(1, 2, 3, 4, 5)
+			f.failing("FUDA-1", "FUDA-3", "FUDA-4")
+			f.s.Tick(t.Context())
+			f.wantStarts("FUDA-1", "FUDA-2")
+			f.st.setState("s-FUDA-2", state)
+			// Without the reset FUDA-4 would be the third failure in a row.
+			f.s.Tick(t.Context())
+			f.wantStarts("FUDA-1", "FUDA-2", "FUDA-3", "FUDA-4", "FUDA-5")
+		})
 	}
 }
 

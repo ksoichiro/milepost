@@ -23,7 +23,7 @@
 - Spool and log files of a chat that has been `stopped` or `failed` longer than `log_retention` are removed like a finished session's.
 - Web copy, verbatim: Rail label `Ask`; palette `Ask about this project`; palette chat entries `Open chat: <title>`; floating button accessible name `Ask about this project`; form placeholder `Ask about this project`; button `New chat`; hint `Set the repository path in Settings to ask about the repository`. Shortcut `Shift+Q`.
 - Phone floating button: 40px circle, speech bubble icon, 16px from the right. On the Tasks list it sits 12px above the 48px "New task" button; on Milestones (no "New task" button) it takes the bottom slot at 16px. Hidden when the task detail is open and on the Ask pages.
-- Migration number: the next free one (`00019` today). Renumber if `main` gains one before merge.
+- Migration number: the next free one (`00019` when written, `00020` after `main` gained its own `00019`). Renumber if `main` gains one before merge.
 - No task IDs in code, comments, commits or docs of this repository. Comments explain why. Files end with a newline. Commits are Conventional Commits in English.
 
 ## Review Focus
@@ -39,7 +39,7 @@
 ### Task 1: Store: chat rows, nullable task
 
 **Files:**
-- Create: `internal/store/migrations/00019_agent_chat.sql`, `internal/store/agent_chat.go`, `internal/store/agent_chat_test.go`
+- Create: `internal/store/migrations/00020_agent_chat.sql`, `internal/store/agent_chat.go`, `internal/store/agent_chat_test.go`
 - Modify: `internal/model/agent.go`, `internal/store/agent.go` (`agentSessionCols`, `scanAgentSession`, readers of `TaskID`), `internal/store/paseo.go` if it reads `TaskID`; every `go build ./...` error the type change causes.
 
 **Interfaces:**
@@ -61,7 +61,7 @@
   - `TestChatDoesNotTouchTaskViews`: a task with a live task session plus a chat in the same project: `GetTask(...).AgentSessions` has one entry, the task list row's `agent_state` is the task session's badge, `AutoStartCandidates` still treats the task as having a live session, and creating a second task session still conflicts only with the task session.
   - `TestCreateAgentChatNeedsRepoPath`: project without `repo_path` → `ErrInvalid`.
 - [x] **Step 2: Run** `go test ./internal/store -run 'Chat|Migration' -v`. Expected: FAIL (undefined symbols).
-- [x] **Step 3: Migration `00019_agent_chat.sql`** rebuilding `agent_sessions` (create `agent_sessions_new` with `task_id` nullable, `project_id NOT NULL REFERENCES projects(id) ON DELETE CASCADE`, `kind TEXT NOT NULL DEFAULT 'task'`, `title TEXT NOT NULL DEFAULT ''`, and every existing column from migrations 00007 to 00018; copy rows with `project_id` from `tasks`; drop; rename; recreate the indexes). Check how earlier migrations that rebuilt tables handled `agent_events` and the foreign keys pragma, and do the same. Down deletes chats and restores the old shape.
+- [x] **Step 3: Migration `00020_agent_chat.sql`** rebuilding `agent_sessions` (create `agent_sessions_new` with `task_id` nullable, `project_id NOT NULL REFERENCES projects(id) ON DELETE CASCADE`, `kind TEXT NOT NULL DEFAULT 'task'`, `title TEXT NOT NULL DEFAULT ''`, and every existing column from migrations 00007 to 00018; copy rows with `project_id` from `tasks`; drop; rename; recreate the indexes). Check how earlier migrations that rebuilt tables handled `agent_events` and the foreign keys pragma, and do the same. Down deletes chats and restores the old shape.
 - [x] **Step 4: Implement** the model changes and the four store methods in `agent_chat.go`; add the new columns to `agentSessionCols` and `scanAgentSession`; fix every reader of `TaskID` (`go build ./...`) so a nil task id is handled: task-keyed queries stay inner joins or `task_id = ?` filters, and `loadAgentSessions` and `queryAgentSessions(WHERE state IN liveStates ...)` callers are checked one by one for what a chat means (design section 6).
 - [x] **Step 5: Run** `go build ./... && go test ./internal/store -race`. Expected: PASS.
 - [x] **Step 6: Commit** `feat(store): add project chat sessions without a task`

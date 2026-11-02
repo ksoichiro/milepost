@@ -43,7 +43,7 @@
   border-radius: 7px;
   background: var(--accent);
   color: var(--bg-raised);
-  font-size: 10px;
+  font-size: calc(10px * var(--font-scale));
   font-variant-numeric: tabular-nums;
   font-weight: 600;
   line-height: 14px;
@@ -63,7 +63,7 @@
   border-radius: 6px;
   background: var(--bg-raised);
   color: var(--fg);
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale));
   list-style: none;
 }
 

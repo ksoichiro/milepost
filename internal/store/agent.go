@@ -531,7 +531,8 @@ func (s *Store) ClearAgentAttention(ctx context.Context, sessionID string) error
 			return fmt.Errorf("clear agent attention: %w", err)
 		}
 		_, err := tx.Exec(`UPDATE pull_requests SET fix_requests = 0, resolve_requests = 0,
-				resolve_requested_at = NULL, resolve_head = '', stale_conflict_reads = 0, hold_until = NULL
+				resolve_requested_at = NULL, resolve_head = '', stale_conflict_reads = 0,
+				fix_requested_at = NULL, fix_head = '', stale_fix_reads = 0, hold_until = NULL
 			WHERE id IN (SELECT p.id FROM pull_requests p JOIN agent_sessions a ON a.id = ?
 				WHERE a.task_id = p.task_id AND `+ownedBySQL+`)`, sessionID)
 		if err != nil {
@@ -671,6 +672,11 @@ func derivedState(cur model.AgentState, ev model.AgentEvent, stateEvents bool) (
 	}
 	switch {
 	case ev.Type == "assistant":
+		// A parallel tool call streams its assistant message while an
+		// approval is unanswered. Only the owner's response ends the wait.
+		if cur == model.AgentRequiresAction {
+			return "", "", false
+		}
 		return model.AgentRunning, "", true
 	case ev.Type == "control_request/can_use_tool":
 		return model.AgentRequiresAction, "", true

@@ -39,7 +39,7 @@
   background: var(--bg);
   color: var(--fg);
   font: inherit;
-  font-size: 15px;
+  font-size: calc(15px * var(--font-scale));
 }
 
 .input:focus-visible {
@@ -55,7 +55,7 @@
 .group {
   padding: 8px 8px 4px;
   color: var(--fg-muted);
-  font-size: 11px;
+  font-size: calc(11px * var(--font-scale));
   font-weight: 600;
   text-transform: uppercase;
 }
@@ -66,7 +66,7 @@
   gap: 8px;
   padding: 6px 8px;
   border-radius: 4px;
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale));
   cursor: default;
 }
 
@@ -77,8 +77,8 @@
 .id {
   flex: none;
   color: var(--fg-muted);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
+  font-family: var(--font-mono);
+  font-size: calc(12px * var(--font-scale));
 }
 
 .title {
@@ -98,5 +98,5 @@
 .meta {
   flex: none;
   color: var(--fg-muted);
-  font-size: 12px;
+  font-size: calc(12px * var(--font-scale));
 }

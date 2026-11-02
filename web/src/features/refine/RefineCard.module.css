@@ -6,7 +6,7 @@
 
 .heading {
   margin: 0;
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale));
   font-weight: 600;
 }
 
@@ -28,12 +28,12 @@
 .objectionHeading {
   margin: 0;
   color: var(--warn);
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale));
   font-weight: 600;
 }
 
 .title {
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale));
 }
 
 .actions {
@@ -48,7 +48,7 @@
   background: none;
   color: var(--fg);
   font: inherit;
-  font-size: 12px;
+  font-size: calc(12px * var(--font-scale));
   cursor: pointer;
 }
 

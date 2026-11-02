@@ -16,7 +16,7 @@
   background: var(--bg-raised);
   color: var(--fg);
   font: inherit;
-  font-size: 11px;
+  font-size: calc(11px * var(--font-scale));
   cursor: pointer;
 }
 
@@ -58,6 +58,6 @@
   border-radius: 6px;
   background: var(--bg);
   color: var(--fg);
-  font-size: 12px;
+  font-size: calc(12px * var(--font-scale));
   white-space: pre-line;
 }

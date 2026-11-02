@@ -32,7 +32,7 @@ func TestMigrationAgentChatKeepsTaskSessions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := provider.UpTo(t.Context(), 18); err != nil {
+	if _, err := provider.UpTo(t.Context(), 19); err != nil {
 		t.Fatal(err)
 	}
 	const now = "2026-11-02T00:00:00.000000000Z"
@@ -52,7 +52,7 @@ func TestMigrationAgentChatKeepsTaskSessions(t *testing.T) {
 		exec(`INSERT INTO agent_events (id, session_id, seq, source, type, payload, created_at) VALUES (?, 's1', ?, 'claude', 'assistant', '{}', ?)`,
 			string(rune('a'+i)), seq, now)
 	}
-	if _, err := provider.UpTo(t.Context(), 19); err != nil {
+	if _, err := provider.UpTo(t.Context(), 20); err != nil {
 		t.Fatal(err)
 	}
 	var kind, project, title, attention string
@@ -77,7 +77,7 @@ func TestMigrationAgentChatKeepsTaskSessions(t *testing.T) {
 	exec(`INSERT INTO agent_sessions (id, task_id, project_id, kind, title, claude_session_id, state, actor, created_at, updated_at)
 		VALUES ('c1', NULL, 'p1', 'chat', 'hello', 'cc1', 'idle', 'owner', ?, ?)`, now, now)
 	exec(`INSERT INTO agent_events (id, session_id, seq, source, type, payload, created_at) VALUES ('ce', 'c1', 1, 'claude', 'assistant', '{}', ?)`, now)
-	if _, err := provider.DownTo(t.Context(), 18); err != nil {
+	if _, err := provider.DownTo(t.Context(), 19); err != nil {
 		t.Fatal(err)
 	}
 	var sessions int

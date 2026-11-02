@@ -39,13 +39,13 @@
 
 .title {
   margin: 0;
-  font-size: 16px;
+  font-size: calc(16px * var(--font-scale));
 }
 
 .repo {
   margin: 0;
   color: var(--fg-muted);
-  font-size: 12px;
+  font-size: calc(12px * var(--font-scale));
   overflow-wrap: anywhere;
 }
 
@@ -70,7 +70,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 12px;
+  font-size: calc(12px * var(--font-scale));
 }
 
 .control {
@@ -88,7 +88,7 @@
   .control {
     /* 16px keeps iOS from zooming the page on focus. */
     min-height: 44px;
-    font-size: 16px;
+    font-size: calc(16px * var(--font-scale));
   }
 }
 

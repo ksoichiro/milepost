@@ -16,7 +16,7 @@
   background: var(--bg);
   color: var(--fg);
   font: inherit;
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale));
 }
 
 .input:focus-visible {
@@ -34,7 +34,7 @@
 .option {
   padding: 4px 6px;
   border-radius: 4px;
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale));
   cursor: default;
 }
 
@@ -44,8 +44,8 @@
 
 .id {
   color: var(--fg-muted);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
+  font-family: var(--font-mono);
+  font-size: calc(12px * var(--font-scale));
 }
 
 .actions {
@@ -59,6 +59,6 @@
   background: none;
   color: var(--accent);
   font: inherit;
-  font-size: 12px;
+  font-size: calc(12px * var(--font-scale));
   cursor: pointer;
 }
