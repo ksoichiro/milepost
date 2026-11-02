@@ -365,8 +365,9 @@ notifications and Web Push, with these rules:
   reuse (the existing `AgentTab` tests must pass unchanged), phone button
   visibility, palette entries. `make web-e2e`: start a chat with the stub,
   answer an approval card, reopen it from the list, rename, delete.
-- The stub claude can assert it got `--disallowedTools` and
-  `--append-system-prompt`, so a preview exercises the whole flow without a
+- The two new flags are pinned by a unit test of the host's `ClaudeArgs`
+  and by the manager's host-info tests (the stub claude ignores unknown
+  flags), and the stub lets a preview exercise the whole flow without a
   real agent (sessions 4.16). The owner tries a real chat after merge and
   `make deploy`.
 
