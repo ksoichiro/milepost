@@ -129,6 +129,7 @@ function hostText(event: AgentEvent): string | undefined {
 // Turns the stored stream-json events into what the conversation shows. Pure,
 // so the whole conversation is rebuilt on each change; sessions are small.
 const liveSessionStates = new Set(["starting", "running", "requires_action"]);
+const refusedPromptMarker = "Original prompt:";
 
 export function buildTimeline(
   events: AgentEvent[],
@@ -240,8 +241,25 @@ export function buildTimeline(
         answer,
         pending: answer === undefined && live && lastResultSeq < event.seq,
       });
+    } else if (event.type === "system/informational") {
+      // claude reports a refused prompt here, for example one a
+      // UserPromptSubmit hook blocked. Without it the owner only sees an idle
+      // agent. The refused prompt is cut off: it can be a whole subagent report.
+      const content = typeof payload.content === "string" ? payload.content : "";
+      const text = (content.split(refusedPromptMarker)[0] ?? "").trim();
+      if (text !== "")
+        items.push({
+          kind: "system",
+          key: `system-${event.seq}`,
+          seq: event.seq,
+          at: event.created_at,
+          text,
+        });
     } else if (event.type === "result" || event.type.startsWith("result/")) {
       const failed = payload.is_error === true;
+      // A prompt claude refused still ends with a successful result that ran no
+      // turn. Drawing a divider for it only adds "Turn done · 0s" lines.
+      if (!failed && payload.num_turns === 0) continue;
       const errors = Array.isArray(payload.errors) ? payload.errors.map(String).join("\n") : "";
       items.push({
         kind: "turn",

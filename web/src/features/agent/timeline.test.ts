@@ -195,6 +195,58 @@ describe("buildTimeline", () => {
     expect((items[1] as { error?: string }).error).toContain("ede_diagnostic");
   });
 
+  it("skipsSuccessfulResultWithoutTurns", () => {
+    // claude emits these when a prompt is refused (for example by a
+    // UserPromptSubmit hook): no turn ran, so there is nothing to divide.
+    const empty = { ...(lines.result_success as object), num_turns: 0, duration_ms: undefined };
+    const items = buildTimeline(
+      [
+        ev(1, "claude", "result/success", lines.result_success),
+        ev(2, "claude", "result/success", empty),
+        ev(3, "claude", "result/success", empty),
+      ],
+      "idle",
+      wt,
+    );
+    expect(items.map((i) => i.kind)).toEqual(["turn"]);
+  });
+
+  it("keepsErrorResultWithoutTurns", () => {
+    const failed = { ...(lines.result_error as object), num_turns: 0 };
+    const items = buildTimeline(
+      [ev(1, "claude", "result/error_during_execution", failed)],
+      "idle",
+      wt,
+    );
+    expect(items.map((i) => i.kind)).toEqual(["turn"]);
+  });
+
+  it("showsInformationalNotice", () => {
+    const blocked = {
+      type: "system",
+      subtype: "informational",
+      content:
+        "UserPromptSubmit operation blocked by hook:\n[hook.py]: Possible secret detected\n\n\nOriginal prompt: <agent-message>long report</agent-message>",
+    };
+    const items = buildTimeline([ev(1, "claude", "system/informational", blocked)], "idle", wt);
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ kind: "system", seq: 1 });
+    const text = (items[0] as { text: string }).text;
+    expect(text).toContain("blocked by hook");
+    expect(text).toContain("Possible secret detected");
+    // The refused prompt can be a whole subagent report; it is not repeated.
+    expect(text).not.toContain("long report");
+  });
+
+  it("ignoresEmptyInformationalNotice", () => {
+    const items = buildTimeline(
+      [ev(1, "claude", "system/informational", { type: "system", subtype: "informational" })],
+      "idle",
+      wt,
+    );
+    expect(items).toEqual([]);
+  });
+
   it("hostLines", () => {
     const items = buildTimeline(
       [
