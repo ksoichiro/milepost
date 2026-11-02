@@ -1,11 +1,9 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import { Copy } from "lucide-react";
 import { useState } from "react";
 import { ApiError } from "../../api/client";
 import { errorMessage, useFinishTask } from "../../api/mutations";
 import { useFinishCandidates, useLookups } from "../../api/queries";
-import type { FinishResult } from "../../api/types";
-import { copyText } from "../../lib/clipboard";
+import { toast } from "../../components/Toast";
 import { useViewport } from "../../lib/useViewport";
 import styles from "../paseo/StartPaseoDialog.module.css";
 import local from "./FinishDialog.module.css";
@@ -25,7 +23,6 @@ export function FinishDialog({ taskId, onClose }: Props) {
   // Every mergeable pull request starts selected (which also preselects a
   // single one); only the boxes the user cleared are remembered.
   const [cleared, setCleared] = useState<Set<string>>(new Set());
-  const [result, setResult] = useState<FinishResult | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
 
   const candidates = candidatesQuery.data;
@@ -47,7 +44,12 @@ export function FinishDialog({ taskId, onClose }: Props) {
   function run(merge: string[]) {
     setFailure(null);
     finish.mutate(status === "" ? { merge } : { merge, status }, {
-      onSuccess: (done) => setResult(done),
+      // The server only accepted the job; the outcome comes as a toast
+      // (useFinishJobWatch) when it ends.
+      onSuccess: () => {
+        toast.info(`Finishing ${taskId} in the background`);
+        onClose();
+      },
       onError: (error) => {
         const merged = error instanceof ApiError ? (error.merged ?? []) : [];
         setFailure(
@@ -59,8 +61,6 @@ export function FinishDialog({ taskId, onClose }: Props) {
     });
   }
 
-  const kept = result?.kept_worktrees ?? [];
-  const mergedCount = result?.merged?.length ?? 0;
   // Nothing to merge: no candidates, or none that can be merged.
   const nothingToMerge = candidates !== undefined && mergeable.length === 0;
 
@@ -78,124 +78,86 @@ export function FinishDialog({ taskId, onClose }: Props) {
           aria-describedby={undefined}
         >
           <Dialog.Title className={styles.title}>Merge and finish {taskId}</Dialog.Title>
-          {result ? (
-            <div className={styles.result}>
-              <p role="status">
-                Finished
-                {mergedCount > 0
-                  ? `, merged ${mergedCount} pull request${mergedCount === 1 ? "" : "s"}`
-                  : ""}
-                .
+          <div className={styles.form}>
+            {candidatesQuery.isError ? (
+              <p role="alert" className={styles.error}>
+                {errorMessage(candidatesQuery.error)}
               </p>
-              {kept.length > 0 && (
-                <>
-                  <p className={styles.warning}>These worktrees were kept:</p>
-                  <ul className={local.list}>
-                    {kept.map((path) => (
-                      <li key={path} className={local.row}>
-                        <code className={local.path}>{path}</code>
-                        <button
-                          type="button"
-                          className={styles.secondary}
-                          aria-label={`Copy ${path}`}
-                          onClick={() => void copyText(path)}
-                        >
-                          <Copy size={14} aria-hidden />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              )}
-              <div className={styles.actions}>
-                <Dialog.Close className={styles.primary}>Close</Dialog.Close>
-              </div>
-            </div>
-          ) : (
-            <div className={styles.form}>
-              {candidatesQuery.isError ? (
-                <p role="alert" className={styles.error}>
-                  {errorMessage(candidatesQuery.error)}
-                </p>
-              ) : candidates === undefined ? (
-                <p className={styles.muted}>Checking pull requests...</p>
-              ) : candidates.length === 0 ? (
-                <p className={styles.muted}>No open pull request on this task.</p>
-              ) : (
-                <ul className={local.list}>
-                  {candidates.map((pr) => (
-                    <li key={pr.url} className={local.row}>
-                      <label className={local.label}>
-                        <input
-                          type="checkbox"
-                          checked={pr.mergeable && !cleared.has(pr.url)}
-                          disabled={!pr.mergeable || pending}
-                          onChange={() => toggle(pr.url)}
-                        />
-                        <span>
-                          #{pr.number} {pr.title}
-                        </span>
-                      </label>
-                      {!pr.mergeable && pr.reason !== "" && (
-                        <span className={styles.error}>{pr.reason}</span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <label className={styles.field}>
-                Move task to
-                <select
-                  className={styles.control}
-                  value={status}
-                  disabled={pending || statuses.length === 0}
-                  onChange={(changeEvent) => setChosen(changeEvent.target.value)}
+            ) : candidates === undefined ? (
+              <p className={styles.muted}>Checking pull requests...</p>
+            ) : candidates.length === 0 ? (
+              <p className={styles.muted}>No open pull request on this task.</p>
+            ) : (
+              <ul className={local.list}>
+                {candidates.map((pr) => (
+                  <li key={pr.url} className={local.row}>
+                    <label className={local.label}>
+                      <input
+                        type="checkbox"
+                        checked={pr.mergeable && !cleared.has(pr.url)}
+                        disabled={!pr.mergeable || pending}
+                        onChange={() => toggle(pr.url)}
+                      />
+                      <span>
+                        #{pr.number} {pr.title}
+                      </span>
+                    </label>
+                    {!pr.mergeable && pr.reason !== "" && (
+                      <span className={styles.error}>{pr.reason}</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <label className={styles.field}>
+              Move task to
+              <select
+                className={styles.control}
+                value={status}
+                disabled={pending || statuses.length === 0}
+                onChange={(changeEvent) => setChosen(changeEvent.target.value)}
+              >
+                {statuses.map((s) => (
+                  <option key={s.id} value={s.name}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {failure !== null && (
+              <p role="alert" className={styles.error}>
+                {failure}
+              </p>
+            )}
+            <div className={styles.actions}>
+              <Dialog.Close className={styles.secondary} type="button" disabled={pending}>
+                Cancel
+              </Dialog.Close>
+              {nothingToMerge ? (
+                <button
+                  type="button"
+                  className={styles.primary}
+                  disabled={pending || statusesLoading}
+                  onClick={() => run([])}
                 >
-                  {statuses.map((s) => (
-                    <option key={s.id} value={s.name}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {failure !== null && (
-                <p role="alert" className={styles.error}>
-                  {failure}
-                </p>
+                  {pending && <span className={styles.spinner} aria-hidden="true" />}
+                  Finish without merging
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className={styles.primary}
+                  disabled={
+                    pending || statusesLoading || candidates === undefined || selected.length === 0
+                  }
+                  onClick={() => run(selected)}
+                >
+                  {pending && <span className={styles.spinner} aria-hidden="true" />}
+                  Merge and finish
+                </button>
               )}
-              <div className={styles.actions}>
-                <Dialog.Close className={styles.secondary} type="button" disabled={pending}>
-                  Cancel
-                </Dialog.Close>
-                {nothingToMerge ? (
-                  <button
-                    type="button"
-                    className={styles.primary}
-                    disabled={pending || statusesLoading}
-                    onClick={() => run([])}
-                  >
-                    {pending && <span className={styles.spinner} aria-hidden="true" />}
-                    Finish without merging
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className={styles.primary}
-                    disabled={
-                      pending ||
-                      statusesLoading ||
-                      candidates === undefined ||
-                      selected.length === 0
-                    }
-                    onClick={() => run(selected)}
-                  >
-                    {pending && <span className={styles.spinner} aria-hidden="true" />}
-                    Merge and finish
-                  </button>
-                )}
-              </div>
             </div>
-          )}
+          </div>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

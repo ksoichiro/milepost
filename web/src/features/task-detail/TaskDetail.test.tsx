@@ -5,7 +5,7 @@ import { expect, test, vi } from "vitest";
 import { toast } from "../../components/Toast";
 import { markNetworkError, markNetworkOk } from "../../lib/online";
 import { setPreferences } from "../../lib/preferences";
-import { failWith500, projects, tasks, writes } from "../../test/handlers";
+import { agentJob, failWith500, projects, tasks, writes } from "../../test/handlers";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/server";
 
@@ -714,6 +714,21 @@ test("startAgentButtonIsDisabledWhileAnAgentWorks", async () => {
 
   await user.keyboard("{Shift>}A{/Shift}");
   expect(info).toHaveBeenCalledWith("An agent is already working on this task");
+});
+
+test("startAgentIsDisabledWithTheFinishTitleWhileAJobRuns", async () => {
+  const user = userEvent.setup();
+  const info = vi.spyOn(toast, "info");
+  startable();
+  server.use(http.get("*/api/v1/agent-jobs", () => HttpResponse.json({ items: [agentJob()] })));
+  const { detail } = await openDetail();
+
+  const button = await within(detail).findByRole("button", { name: "Start agent" });
+  await waitFor(() => expect(button).toBeDisabled());
+  expect(button).toHaveAttribute("title", "A finish is running on this task");
+
+  await user.keyboard("{Shift>}A{/Shift}");
+  expect(info).toHaveBeenCalledWith("A finish is running on this task");
 });
 
 // The pane keeps one width whatever the task, so moving through the list or

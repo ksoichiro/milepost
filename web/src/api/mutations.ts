@@ -343,9 +343,11 @@ export function useFinishTask(taskId: string) {
     (qc) => {
       settleAgent(qc, taskId, undefined);
       void qc.invalidateQueries({ queryKey: queryKeys.finishCandidates(taskId) });
+      // The accepted job is running; the poll starts from this refetch.
+      void qc.invalidateQueries({ queryKey: queryKeys.agentJobs(taskId) });
       void qc.invalidateQueries({ queryKey: queryKeys.projects });
     },
-    // The dialog shows the failure with the pull requests merged so far.
+    // The dialog shows a rejection (candidate or status error) itself.
     () => true,
   );
 }

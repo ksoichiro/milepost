@@ -1,7 +1,13 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
-import { queryKeys, taskQueryOptions, useAgentStatus, useProjects } from "../../api/queries";
+import {
+  queryKeys,
+  taskQueryOptions,
+  useAgentStatus,
+  useProjects,
+  useRunningFinish,
+} from "../../api/queries";
 import type { AgentSession, AgentStatus, Project, StatusCategory } from "../../api/types";
 import { toast } from "../../components/Toast";
 import { useOnline } from "../../lib/online";
@@ -17,6 +23,8 @@ type StartableTask = {
 
 // The reason the header shows disabled rather than hiding the button.
 export const AGENT_BUSY = "An agent is already working on this task";
+
+export const FINISH_RUNNING = "A finish is running on this task";
 
 // The states the server rejects a second start for with 409.
 const busyStates: ReadonlyArray<AgentSession["state"]> = [
@@ -35,10 +43,12 @@ export function agentStartBlockReason(
   project: Project,
   online: boolean,
   sessions: ReadonlyArray<Pick<AgentSession, "state">> = [],
+  finishRunning = false,
 ): string | null {
   if (!online) return "You are offline";
   if (status?.available === false) return status.reason;
   if (!project.repo_path) return "Set the repository path in project settings";
+  if (finishRunning) return FINISH_RUNNING;
   if (sessions.some((session) => busyStates.includes(session.state))) return AGENT_BUSY;
   return null;
 }
@@ -63,9 +73,13 @@ export function useAgentStart(prefix: string, task: StartableTask | undefined) {
       enabled: task !== undefined,
     }).data?.agent_sessions ?? [];
 
+  const finishRunning = useRunningFinish(task?.display_id ?? "");
+
   const project = projects.data?.find((candidate) => candidate.prefix === prefix);
   const reason =
-    task && project ? agentStartBlockReason(status.data, project, online, sessions) : null;
+    task && project
+      ? agentStartBlockReason(status.data, project, online, sessions, finishRunning)
+      : null;
 
   function request() {
     if (!task || !project) return;

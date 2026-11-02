@@ -4,7 +4,9 @@ import { queryKeys, useAgentStatus, useTask } from "../../api/queries";
 import type { AgentEvent, AgentSession } from "../../api/types";
 import styles from "./AgentTab.module.css";
 import { ActivityBar } from "./ActivityBar";
+import { AgentJobs } from "./AgentJobs";
 import { AgentToolbar } from "./AgentToolbar";
+import { FinishFailedBanner } from "./FinishFailedBanner";
 import { Timeline } from "./ConversationTimeline";
 import { MessageBox } from "./MessageBox";
 import { ResumeCard } from "./ResumeCard";
@@ -128,6 +130,7 @@ export function AgentTab({ taskId, requested }: { taskId: string; requested?: st
   const shown = sessions.find((candidate) => candidate.id === (picked ?? requested)) ?? newest;
   return (
     <section className={styles.tab} aria-label="Agent" data-task-id={taskId}>
+      <FinishFailedBanner taskId={taskId} sessions={sessions} />
       {shown === undefined ? (
         <p className={styles.message}>No agent session yet.</p>
       ) : (
@@ -139,6 +142,7 @@ export function AgentTab({ taskId, requested }: { taskId: string; requested?: st
           onSelect={setPicked}
         />
       )}
+      <AgentJobs taskId={taskId} />
     </section>
   );
 }
