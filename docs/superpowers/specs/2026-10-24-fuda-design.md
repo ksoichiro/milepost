@@ -56,8 +56,8 @@ repositories it tracks.
 - Full bidirectional offline sync.
 - An in-app chat with agents. (Superseded by agent sessions, see
   [the agent sessions design](2026-10-31-fuda-agent-sessions-design.md).
-The project-level counterpart is
-[project chat](2026-11-02-fuda-project-chat-design.md).)
+  The project-level counterpart is
+  [project chat](2026-11-02-fuda-project-chat-design.md).)
 
 ### Anti-goals
 
