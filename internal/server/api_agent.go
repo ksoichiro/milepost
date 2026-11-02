@@ -343,9 +343,10 @@ func (s *server) registerAgent(api huma.API) {
 	huma.Register(api, huma.Operation{OperationID: "finish-task-agent-sessions", Method: http.MethodPost,
 		Path: "/api/v1/tasks/{id}/finish", Summary: "Merge pull requests and finish a task's agent sessions", Tags: tags,
 		DefaultStatus: http.StatusAccepted,
-		Description: "Checks the request, then merges the selected pull requests, moves the task to done, stops the hosts, " +
-			"removes the worktrees and finishes the sessions in the background. Answers 202 with the running job; " +
-			"read it from GET /api/v1/agent-jobs/{id} for the outcome."},
+		Description: "Checks the request, answers 202 with the running job and finishes in the background: merges the " +
+			"selected pull requests, moves the task to the chosen status (the first done status by default), stops the " +
+			"hosts, removes the worktrees and finishes the sessions. Read the job from GET /api/v1/agent-jobs/{id} " +
+			"for the outcome."},
 		func(ctx context.Context, in *finishInput) (*finishOutput, error) {
 			m, err := s.agentGate()
 			if err != nil {
