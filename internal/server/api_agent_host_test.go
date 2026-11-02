@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -114,7 +115,7 @@ func TestHostInfoResumeFlag(t *testing.T) {
 	}
 	want := client.AgentHostInfo{Worktree: "/tmp/wt", ClaudeSessionID: e.a.ClaudeSessionID, Model: "opus", Effort: "high",
 		PermissionMode: "auto", Resume: false, Prompt: "Do the thing", LastSeq: 0}
-	if *info != want {
+	if !reflect.DeepEqual(*info, want) {
 		t.Errorf("new session info = %+v", info)
 	}
 

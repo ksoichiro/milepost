@@ -16,7 +16,16 @@ describe("buildTimeline", () => {
       "running",
       wt,
     );
-    expect(items).toEqual([{ kind: "owner", key: "owner-1", seq: 1, text: "hello", images: [] }]);
+    expect(items).toEqual([
+      {
+        kind: "owner",
+        key: "owner-1",
+        seq: 1,
+        at: "2026-10-31T00:00:00Z",
+        text: "hello",
+        images: [],
+      },
+    ]);
   });
 
   it("toolResultAttaches", () => {
@@ -81,7 +90,9 @@ describe("buildTimeline", () => {
       "running",
       wt,
     );
-    expect(items).toEqual([{ kind: "text", key: "text-2-1", seq: 2, text: "visible" }]);
+    expect(items).toEqual([
+      { kind: "text", key: "text-2-1", seq: 2, at: "2026-10-31T00:00:00Z", text: "visible" },
+    ]);
   });
 
   it("pendingCard", () => {
@@ -176,6 +187,7 @@ describe("buildTimeline", () => {
       kind: "turn",
       key: "turn-1",
       seq: 1,
+      at: "2026-10-31T00:00:00Z",
       durationMs: 3284,
       error: undefined,
     });
@@ -278,6 +290,7 @@ describe("buildTimeline", () => {
           kind: "owner",
           key: "owner-1",
           seq: 1,
+          at: "2026-10-31T00:00:00Z",
           text: "look",
           images: [
             { id: "a1", mediaType: "image/png" },
@@ -298,6 +311,7 @@ describe("buildTimeline", () => {
           kind: "owner",
           key: "owner-1",
           seq: 1,
+          at: "2026-10-31T00:00:00Z",
           text: "",
           images: [{ id: "a1", mediaType: "image/png" }],
         },
@@ -318,7 +332,7 @@ describe("buildTimeline", () => {
         wt,
       );
       expect(items).toEqual([
-        { kind: "text", key: "text-3-0", seq: 3, text: "here" },
+        { kind: "text", key: "text-3-0", seq: 3, at: "2026-10-31T00:00:00Z", text: "here" },
         { kind: "image", key: "image-3-1", id: "c3", mediaType: "image/webp" },
       ]);
     });

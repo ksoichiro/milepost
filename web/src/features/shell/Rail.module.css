@@ -94,7 +94,7 @@
   flex: none;
   min-width: 3ch;
   color: var(--fg-muted);
-  font-size: 11px;
+  font-size: calc(11px * var(--font-scale));
   font-weight: 600;
 }
 
@@ -114,7 +114,7 @@
 .kbd {
   flex: none;
   color: var(--fg-muted);
-  font-size: 11px;
+  font-size: calc(11px * var(--font-scale));
   font-variant-numeric: tabular-nums;
   font-weight: 400;
 }
@@ -127,7 +127,7 @@
   padding: 4px 8px 0;
   overflow: hidden;
   color: var(--fg-muted);
-  font-size: 11px;
+  font-size: calc(11px * var(--font-scale));
   font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -140,7 +140,7 @@
   border-radius: 4px;
   background: var(--bg-raised);
   color: var(--fg);
-  font-size: 12px;
+  font-size: calc(12px * var(--font-scale));
 }
 
 @media (min-width: 1024px) {

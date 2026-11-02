@@ -3,7 +3,6 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { getPreferences, setPreferences } from "../../lib/preferences";
 import * as push from "../../lib/push";
-import { FakeNotification, stubNotifications } from "../../test/notifications";
 import { renderApp } from "../../test/render";
 
 // The real module needs a service worker; the screen only needs its answers.
@@ -51,6 +50,25 @@ test("editsPersistToPreferences", async () => {
   expect(getPreferences().theme).toBe("dark");
 });
 
+test("splitsBrowserAndServerSettingsIntoNamedSections", async () => {
+  renderApp("/preferences");
+
+  const browser = await screen.findByRole("region", { name: "This browser" });
+  expect(within(browser).getByText(/kept in this browser only/i)).toBeInTheDocument();
+  expect(within(browser).getByLabelText("Actor name")).toBeInTheDocument();
+  expect(within(browser).queryByLabelText("Refine model")).toBeNull();
+
+  const server = await screen.findByRole("region", { name: "Server" });
+  expect(within(server).getByText(/shared by every device/i)).toBeInTheDocument();
+  expect(within(server).getByLabelText("Refine model")).toBeInTheDocument();
+  expect(within(server).queryByLabelText("Actor name")).toBeNull();
+  for (const group of ["Refine", "Agent", "Pull requests"]) {
+    expect(within(server).getByRole("heading", { level: 3, name: group })).toBeInTheDocument();
+  }
+  // The browser section comes first.
+  expect(browser.compareDocumentPosition(server) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
 test("forgetTokenClearsIt", async () => {
   const user = userEvent.setup();
   setPreferences({ token: "secret" });
@@ -69,46 +87,15 @@ test("forgetTokenIsHiddenWithoutAToken", async () => {
   expect(screen.queryByRole("button", { name: "Forget token" })).toBeNull();
 });
 
-test("turningOnNotificationsAsksForPermission", async () => {
-  const user = userEvent.setup();
-  stubNotifications("default");
+// The refine switch is gone: the push switch covers refine as well.
+test("hasNoSeparateRefineNotificationSwitch", async () => {
   renderApp("/preferences");
 
-  const toggle = await screen.findByRole("checkbox", { name: "Notify when a refine finishes" });
-  await user.click(toggle);
-
-  expect(FakeNotification.permission).toBe("granted");
-  expect(getPreferences().refineNotifications).toBe(true);
-  expect(toggle).toBeChecked();
-
-  await user.click(toggle);
-  expect(getPreferences().refineNotifications).toBe(false);
+  await screen.findByLabelText("Actor name");
+  expect(screen.queryByRole("checkbox", { name: "Notify when a refine finishes" })).toBeNull();
 });
 
-test("refusedPermissionLeavesNotificationsOff", async () => {
-  const user = userEvent.setup();
-  stubNotifications("default");
-  FakeNotification.answer = "denied";
-  renderApp("/preferences");
-
-  const toggle = await screen.findByRole("checkbox", { name: "Notify when a refine finishes" });
-  await user.click(toggle);
-
-  expect(getPreferences().refineNotifications).toBe(false);
-  expect(toggle).not.toBeChecked();
-  expect(toggle).toBeDisabled();
-  expect(hintOf(toggle).getByText(/blocked/i)).toBeInTheDocument();
-});
-
-test("notificationsUnavailableWithoutTheApi", async () => {
-  renderApp("/preferences");
-
-  const toggle = await screen.findByRole("checkbox", { name: "Notify when a refine finishes" });
-  expect(toggle).toBeDisabled();
-  expect(hintOf(toggle).getByText(/not available/i)).toBeInTheDocument();
-});
-
-const pushLabel = "Notify when an agent needs you";
+const pushLabel = "Notify when an agent needs you or a refine finishes";
 
 test("pushSwitchReflectsTheSubscription", async () => {
   stubPush("on");
@@ -277,4 +264,28 @@ test("aFailingPushStateCheckDoesNotLeaveTheSwitchDisabledForever", async () => {
   await waitFor(() =>
     expect(hintOf(toggle).getByText(/needs https or localhost/i)).toBeInTheDocument(),
   );
+});
+
+test("fontEditsPersistAndApplyToRoot", async () => {
+  const user = userEvent.setup();
+  renderApp("/preferences");
+  const style = document.documentElement.style;
+
+  await user.type(await screen.findByLabelText("Text font"), "Inter");
+  expect(getPreferences().fontSans).toBe("Inter");
+  expect(style.getPropertyValue("--font-sans")).toBe('"Inter", var(--font-sans-default)');
+
+  await user.type(screen.getByLabelText("Monospace font"), "Fira Code");
+  expect(getPreferences().fontMono).toBe("Fira Code");
+
+  const size = screen.getByLabelText("Base font size (px)");
+  await user.clear(size);
+  await user.type(size, "16");
+  expect(getPreferences().fontSize).toBe(16);
+  expect(style.getPropertyValue("--font-scale")).toBe(String(16 / 14));
+
+  // A value outside the range is not stored, so the page keeps the last good size.
+  await user.clear(size);
+  await user.type(size, "99");
+  expect(getPreferences().fontSize).toBe(16);
 });

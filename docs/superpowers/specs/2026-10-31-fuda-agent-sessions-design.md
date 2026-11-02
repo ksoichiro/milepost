@@ -166,7 +166,10 @@ way to find hosts again.
 
 ### 4.2 Data model
 
-New table `agent_sessions`, one row per conversation:
+New table `agent_sessions`, one row per conversation. Project chats
+(`docs/superpowers/specs/2026-11-02-fuda-project-chat-design.md`) extend it
+with `kind`, `project_id`, a nullable `task_id` and `title`, and skip the
+worktree parts.
 
 | column | notes |
 |---|---|
@@ -573,6 +576,9 @@ feedback, 2026-10-31).
 
 ### 4.10 Merge and finish
 
+(Merging without finishing is a separate action, see
+`2026-11-02-fuda-agent-merge-only-design.md`.)
+
 Finishing works on the task, not on one session. A common case is one
 session opening the PR and a second one, started fresh, fixing review
 comments, and both must be cleaned up together. The button is in the
@@ -625,6 +631,11 @@ The `gh` binary is resolved like `claude` (`[github] gh_path`, then
 
 This covers the part of the PR status follow-up that this flow needs.
 The PR list in the Detail tab does not change in stage 1.
+
+Confirming does not wait for these steps. The request is checked, then
+answered with `202` and a job, and the steps run on the server. The
+failures that the steps above report arrive in the job's outcome instead
+of the response. See `2026-11-02-fuda-async-finish-design.md`.
 
 ### 4.11 Recording PRs from fuda agents
 

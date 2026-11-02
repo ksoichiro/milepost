@@ -17,7 +17,7 @@
   background: var(--bg);
   color: var(--fg);
   font: inherit;
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale));
   resize: none;
 }
 
@@ -30,7 +30,7 @@
   align-self: stretch;
   margin: 0;
   color: var(--danger, var(--fg));
-  font-size: 12px;
+  font-size: calc(12px * var(--font-scale));
 }
 
 .button {
@@ -41,7 +41,7 @@
   background: var(--bg-raised);
   color: var(--fg);
   font: inherit;
-  font-size: 12px;
+  font-size: calc(12px * var(--font-scale));
   cursor: pointer;
 }
 
@@ -121,5 +121,5 @@
   align-self: stretch;
   margin: 0;
   color: var(--fg-muted);
-  font-size: 12px;
+  font-size: calc(12px * var(--font-scale));
 }

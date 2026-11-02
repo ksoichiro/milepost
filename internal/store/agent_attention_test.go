@@ -110,6 +110,7 @@ func TestClearAttentionResetsCounters(t *testing.T) {
 		}
 		if _, err := s.DB().Exec(`UPDATE pull_requests SET fix_requests = 2, resolve_requests = 3,
 			resolve_requested_at = '2026-01-01T00:00:00Z', resolve_head = 'h', stale_conflict_reads = 4,
+			fix_requested_at = '2026-01-01T00:00:00Z', fix_head = 'f', stale_fix_reads = 1,
 			hold_until = '2026-01-01T00:00:00Z' WHERE id = ?`, prID); err != nil {
 			t.Fatal(err)
 		}
@@ -140,12 +141,13 @@ func TestClearAttentionResetsCounters(t *testing.T) {
 	if got := sessionState(t, s, a.ID).Attention; got != "" {
 		t.Errorf("attention = %q", got)
 	}
-	read := func(prID string) (fix, res, stale int, at, head string, hold *string) {
+	read := func(prID string) (fix, res, stale int, at, head string, hold *string, fixAt *string, fixHead string, staleFix int) {
 		t.Helper()
 		var at2 *string
 		if err := s.DB().QueryRow(`SELECT fix_requests, resolve_requests, stale_conflict_reads,
-			resolve_requested_at, resolve_head, hold_until FROM pull_requests WHERE id = ?`, prID).
-			Scan(&fix, &res, &stale, &at2, &head, &hold); err != nil {
+			resolve_requested_at, resolve_head, hold_until, fix_requested_at, fix_head, stale_fix_reads
+			FROM pull_requests WHERE id = ?`, prID).
+			Scan(&fix, &res, &stale, &at2, &head, &hold, &fixAt, &fixHead, &staleFix); err != nil {
 			t.Fatal(err)
 		}
 		if at2 != nil {
@@ -153,12 +155,79 @@ func TestClearAttentionResetsCounters(t *testing.T) {
 		}
 		return
 	}
-	fix, res, stale, at, head, hold := read(owned)
-	if fix != 0 || res != 0 || stale != 0 || at != "" || head != "" || hold != nil {
-		t.Errorf("owned not reset: %d %d %d %q %q %v", fix, res, stale, at, head, hold)
+	fix, res, stale, at, head, hold, fixAt, fixHead, staleFix := read(owned)
+	if fix != 0 || res != 0 || stale != 0 || at != "" || head != "" || hold != nil ||
+		fixAt != nil || fixHead != "" || staleFix != 0 {
+		t.Errorf("owned not reset: %d %d %d %q %q %v %v %q %d", fix, res, stale, at, head, hold, fixAt, fixHead, staleFix)
 	}
-	fix, res, stale, at, head, hold = read(other)
-	if fix != 2 || res != 3 || stale != 4 || at == "" || head != "h" || hold == nil {
-		t.Errorf("other changed: %d %d %d %q %q %v", fix, res, stale, at, head, hold)
+	fix, res, stale, at, head, hold, fixAt, fixHead, staleFix = read(other)
+	if fix != 2 || res != 3 || stale != 4 || at == "" || head != "h" || hold == nil ||
+		fixAt == nil || fixHead != "f" || staleFix != 1 {
+		t.Errorf("other changed: %d %d %d %q %q %v %v %q %d", fix, res, stale, at, head, hold, fixAt, fixHead, staleFix)
+	}
+}
+
+func chatStore(t *testing.T) (*Store, *recorder, *model.AgentSession) {
+	t.Helper()
+	s := newTestStore(t)
+	mustRepoProject(t, s, "MOD")
+	c := newChat(t, s, "MOD", "How does the cache work?")
+	r := &recorder{}
+	s.SetAgentNotifier(r.add)
+	return s, r, c
+}
+
+func TestAgentAttentionIncludesChats(t *testing.T) {
+	s, _, c := chatStore(t)
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "Fix the thing"})
+	a := newSession(t, s, "MOD-1")
+	setState(t, s, a.ID, model.AgentRequiresAction)
+	setState(t, s, c.ID, model.AgentRequiresAction)
+	items, err := s.AgentAttention(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 2 {
+		t.Fatalf("items = %+v, want 2", items)
+	}
+	if items[0].Kind != "task" || items[0].DisplayID != "MOD-1" || items[0].SessionID != a.ID {
+		t.Errorf("task item = %+v", items[0])
+	}
+	got := items[1]
+	if got.Kind != "chat" || got.DisplayID != "" || got.SessionID != c.ID ||
+		got.Title != "How does the cache work?" || got.ProjectPrefix != "MOD" || got.Badge != "needs_you" {
+		t.Errorf("chat item = %+v", got)
+	}
+}
+
+func TestAgentAttentionEachChatOnItsOwn(t *testing.T) {
+	s, _, c := chatStore(t)
+	c2 := newChat(t, s, "MOD", "Second question")
+	setState(t, s, c.ID, model.AgentIdle)
+	setState(t, s, c2.ID, model.AgentIdle)
+	items, err := s.AgentAttention(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 2 {
+		t.Errorf("items = %+v, want both chats", items)
+	}
+}
+
+func TestChatPushOnStateChange(t *testing.T) {
+	s, r, c := chatStore(t)
+	setState(t, s, c.ID, model.AgentRequiresAction)
+	got := r.items()
+	if len(got) != 1 || got[0].Kind != "chat" || got[0].SessionID != c.ID || got[0].Badge != "needs_you" {
+		t.Fatalf("notifications = %+v", got)
+	}
+	// A chat waiting for the owner's next message is not news.
+	setState(t, s, c.ID, model.AgentIdle)
+	if n := len(r.items()); n != 1 {
+		t.Errorf("idle notified: %+v", r.items())
+	}
+	setState(t, s, c.ID, model.AgentFailed)
+	if got := r.items(); len(got) != 2 || got[1].Badge != "failed" {
+		t.Errorf("notifications = %+v", got)
 	}
 }

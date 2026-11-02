@@ -1,10 +1,17 @@
 import { useState } from "react";
-import { useAgentChanges, useAgentSession, useAgentStatus } from "../../api/queries";
+import {
+  useAgentChanges,
+  useAgentSession,
+  useAgentStatus,
+  useRunningFinish,
+} from "../../api/queries";
 import type { AgentSession } from "../../api/types";
 import { copyText } from "../../lib/clipboard";
 import { useOnline } from "../../lib/online";
 import { ChangesPopover } from "./ChangesPopover";
 import { FinishDialog } from "./FinishDialog";
+import { MergeDialog } from "./MergeDialog";
+import { FINISH_RUNNING } from "./useAgentStart";
 import { stateLabel } from "./stateLabel";
 import styles from "./AgentToolbar.module.css";
 
@@ -34,6 +41,7 @@ export function AgentToolbar({ taskId, sessions, session, question = false, onSe
   const online = useOnline();
   const status = useAgentStatus();
   const [finishing, setFinishing] = useState(false);
+  const [merging, setMerging] = useState(false);
   const finished = session.state === "finished";
   // The session response carries preview_url; the tab refetches it when a
   // turn ends, so a preview the agent started shows up without a reload.
@@ -45,6 +53,7 @@ export function AgentToolbar({ taskId, sessions, session, question = false, onSe
   const canRun = online && status.data?.available !== false;
   // Finishing runs gh and git, not claude: it needs only the token.
   const canMerge = online && status.data?.finish_available !== false;
+  const finishRunning = useRunningFinish(taskId);
   const canFinish = sessions.some((candidate) => candidate.state !== "finished");
   const newestFirst = [...sessions].sort((a, b) => b.created_at.localeCompare(a.created_at));
 
@@ -84,12 +93,26 @@ export function AgentToolbar({ taskId, sessions, session, question = false, onSe
       {canFinish && canMerge && (
         <button
           type="button"
+          className={styles.button}
+          disabled={finishRunning}
+          title={finishRunning ? FINISH_RUNNING : undefined}
+          onClick={() => setMerging(true)}
+        >
+          Merge
+        </button>
+      )}
+      {canFinish && canMerge && (
+        <button
+          type="button"
           className={`${styles.button} ${styles.primary}`}
+          disabled={finishRunning}
+          title={finishRunning ? FINISH_RUNNING : undefined}
           onClick={() => setFinishing(true)}
         >
           Merge and finish
         </button>
       )}
+      {merging && <MergeDialog taskId={taskId} onClose={() => setMerging(false)} />}
       {finishing && <FinishDialog taskId={taskId} onClose={() => setFinishing(false)} />}
     </div>
   );

@@ -20,7 +20,8 @@ import (
 
 const (
 	agentSessionCols = `id, task_id, claude_session_id, worktree_path, branch, base_commit, model, effort,
-		permission_mode, state, state_detail, host_pid, host_seen_at, actor, start_trigger, created_at, updated_at, finished_at, resume_at, attention`
+		permission_mode, state, state_detail, host_pid, host_seen_at, actor, start_trigger, created_at, updated_at, finished_at, resume_at, attention,
+		project_id, kind, title`
 	// liveStates are the states in which a task may not get another session.
 	liveStates = `('starting', 'running', 'requires_action', 'idle')`
 
@@ -29,16 +30,17 @@ const (
 
 func scanAgentSession(r rowScanner) (*model.AgentSession, error) {
 	var a model.AgentSession
-	var state string
+	var state, kind string
 	var seen, finished sql.NullString
 	var resume string
 	var created, updated string
 	if err := r.Scan(&a.ID, &a.TaskID, &a.ClaudeSessionID, &a.WorktreePath, &a.Branch, &a.BaseCommit,
 		&a.Model, &a.Effort, &a.PermissionMode, &state, &a.StateDetail, &a.HostPID, &seen, &a.Actor,
-		&a.Trigger, &created, &updated, &finished, &resume, &a.Attention); err != nil {
+		&a.Trigger, &created, &updated, &finished, &resume, &a.Attention, &a.ProjectID, &kind, &a.Title); err != nil {
 		return nil, err
 	}
 	a.State = model.AgentState(state)
+	a.Kind = model.AgentKind(kind)
 	var err error
 	if a.CreatedAt, a.UpdatedAt, err = parseTimes(created, updated); err != nil {
 		return nil, err
@@ -139,10 +141,10 @@ func (s *Store) CreateAgentSession(ctx context.Context, actor string, id model.D
 		sid := ulid.Make().String()
 		now := nowString()
 		if _, err := tx.Exec(
-			`INSERT INTO agent_sessions (id, task_id, claude_session_id, worktree_path, branch, base_commit, model, effort,
+			`INSERT INTO agent_sessions (id, task_id, project_id, claude_session_id, worktree_path, branch, base_commit, model, effort,
 			   permission_mode, state, actor, prompt, start_trigger, created_at, updated_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			sid, t.ID, in.ClaudeSessionID, in.WorktreePath, in.Branch, in.BaseCommit, in.Model, in.Effort,
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			sid, t.ID, t.ProjectID, in.ClaudeSessionID, in.WorktreePath, in.Branch, in.BaseCommit, in.Model, in.Effort,
 			in.PermissionMode, string(model.AgentStarting), actor, in.Prompt, trigger, now, now); err != nil {
 			return fmt.Errorf("insert agent session: %w", err)
 		}
@@ -183,7 +185,8 @@ func (s *Store) GetAgentSession(ctx context.Context, sessionID string) (*model.A
 // stored claude events has a conversation to resume, so it gets no prompt;
 // host events alone (a host that failed before claude printed anything) do
 // not count. LastSeq includes rate limit events that are stored on the session
-// only, so the host does not reuse their seq.
+// only, so the host does not reuse their seq. A chat's worktree is its
+// project's repo_path; its instructions are the caller's to fill in.
 func (s *Store) AgentHostInfo(ctx context.Context, sessionID string) (*model.AgentHostInfo, error) {
 	var out model.AgentHostInfo
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
@@ -200,6 +203,15 @@ func (s *Store) AgentHostInfo(ctx context.Context, sessionID string) (*model.Age
 			return err
 		}
 		out.Worktree, out.ClaudeSessionID = a.WorktreePath, a.ClaudeSessionID
+		if a.Kind == model.AgentKindChat {
+			// A chat runs in the project's repository, read now rather than
+			// stored, so a moved repository is followed on the next resume.
+			var repo sql.NullString
+			if err := tx.QueryRow(`SELECT repo_path FROM projects WHERE id = ?`, a.ProjectID).Scan(&repo); err != nil {
+				return err
+			}
+			out.Worktree = repo.String
+		}
 		out.Model, out.Effort, out.PermissionMode = a.Model, a.Effort, a.PermissionMode
 		out.Resume = hasClaude
 		if !out.Resume {
@@ -237,7 +249,8 @@ func (s *Store) LiveAgentSessions(ctx context.Context) ([]model.AgentSession, er
 }
 
 // AgentAttention returns the newest session that is not finished of every
-// task, the one the list badge describes, ordered by task. Question is true
+// task, the one the list badge describes, ordered by task, followed by every
+// chat that is not finished. Question is true
 // when such a session waits for the owner and its newest permission request
 // is an AskUserQuestion.
 func (s *Store) AgentAttention(ctx context.Context) ([]model.AgentAttention, error) {
@@ -246,6 +259,11 @@ func (s *Store) AgentAttention(ctx context.Context) ([]model.AgentAttention, err
 		if out, err = queryAttention(tx, ""); err != nil {
 			return err
 		}
+		chats, err := queryChatAttention(tx, "")
+		if err != nil {
+			return err
+		}
+		out = append(out, chats...)
 		_, on, err := s.autoResumeTx(tx)
 		if err != nil || on {
 			return err
@@ -261,16 +279,10 @@ func (s *Store) AgentAttention(ctx context.Context) ([]model.AgentAttention, err
 	return out, err
 }
 
-// queryAttention runs the AgentAttention query; where is appended to its
-// WHERE clause and must start with AND.
+// queryAttention runs the task half of the AgentAttention query; where is
+// appended to its WHERE clause and must start with AND.
 func queryAttention(tx *sql.Tx, where string, args ...any) ([]model.AgentAttention, error) {
-	rows, err := tx.Query(`SELECT a.id, p.prefix, t.number, t.title, `+agentBadge+`,
-			a.resume_at,
-			a.state = 'requires_action' AND COALESCE((SELECT
-				json_extract(e.payload, '$.request.tool_name') = 'AskUserQuestion'
-				FROM agent_events e WHERE e.session_id = a.id AND e.source = 'claude'
-				  AND e.type = 'control_request/can_use_tool'
-				ORDER BY e.seq DESC LIMIT 1), 0), a.attention
+	return scanAttention(tx, model.AgentKindTask, `SELECT a.id, p.prefix, t.number, t.title, `+attentionCols+`
 		FROM agent_sessions a
 		JOIN tasks t ON t.id = a.task_id
 		JOIN projects p ON p.id = t.project_id
@@ -278,6 +290,30 @@ func queryAttention(tx *sql.Tx, where string, args ...any) ([]model.AgentAttenti
 			WHERE b.task_id = a.task_id AND b.state <> 'finished'
 			ORDER BY b.created_at DESC, b.id DESC LIMIT 1) `+where+`
 		ORDER BY p.prefix, t.number`, args...)
+}
+
+// queryChatAttention is queryAttention for chats. A chat has no task to be
+// the newest session of, so every chat that is not finished is its own item.
+func queryChatAttention(tx *sql.Tx, where string, args ...any) ([]model.AgentAttention, error) {
+	return scanAttention(tx, model.AgentKindChat, `SELECT a.id, p.prefix, 0, a.title, `+attentionCols+`
+		FROM agent_sessions a
+		JOIN projects p ON p.id = a.project_id
+		WHERE a.kind = 'chat' AND a.state <> 'finished' `+where+`
+		ORDER BY p.prefix, a.created_at, a.id`, args...)
+}
+
+// attentionCols is what both attention queries select after the session id,
+// project prefix, task number and title.
+const attentionCols = agentBadge + `,
+			a.resume_at,
+			a.state = 'requires_action' AND COALESCE((SELECT
+				json_extract(e.payload, '$.request.tool_name') = 'AskUserQuestion'
+				FROM agent_events e WHERE e.session_id = a.id AND e.source = 'claude'
+				  AND e.type = 'control_request/can_use_tool'
+				ORDER BY e.seq DESC LIMIT 1), 0), a.attention`
+
+func scanAttention(tx *sql.Tx, kind model.AgentKind, query string, args ...any) ([]model.AgentAttention, error) {
+	rows, err := tx.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -297,7 +333,10 @@ func queryAttention(tx *sql.Tx, where string, args ...any) ([]model.AgentAttenti
 			}
 			a.ResumeAt = &t
 		}
-		a.DisplayID = model.DisplayID{Prefix: a.ProjectPrefix, Number: number}.String()
+		a.Kind = string(kind)
+		if kind == model.AgentKindTask {
+			a.DisplayID = model.DisplayID{Prefix: a.ProjectPrefix, Number: number}.String()
+		}
 		out = append(out, a)
 	}
 	return out, rows.Err()
@@ -305,19 +344,40 @@ func queryAttention(tx *sql.Tx, where string, args ...any) ([]model.AgentAttenti
 
 // attentionOf returns the attention item of a task's newest session that is
 // not finished, or nil when the task has none.
-func (s *Store) attentionOf(tx *sql.Tx, taskID string) (*model.AgentAttention, error) {
-	items, err := queryAttention(tx, `AND a.task_id = ?`, taskID)
+func (s *Store) attentionOf(tx *sql.Tx, taskID *string) (*model.AgentAttention, error) {
+	if taskID == nil {
+		return nil, nil
+	}
+	items, err := queryAttention(tx, `AND a.task_id = ?`, *taskID)
 	if err != nil || len(items) == 0 {
 		return nil, err
 	}
-	// Hidden like the public AgentAttention, so a push with auto resume off
-	// reads as a plain "Your turn".
+	return s.hideResumeIfOffOf(tx, &items[0])
+}
+
+// attentionOfSession returns the attention item a write to session a may
+// notify about: the task's newest live session for a task session, the chat
+// itself for a chat. It is nil when there is none (a finished chat).
+func (s *Store) attentionOfSession(tx *sql.Tx, a *model.AgentSession) (*model.AgentAttention, error) {
+	if a.TaskID != nil {
+		return s.attentionOf(tx, a.TaskID)
+	}
+	items, err := queryChatAttention(tx, `AND a.id = ?`, a.ID)
+	if err != nil || len(items) == 0 {
+		return nil, err
+	}
+	return s.hideResumeIfOffOf(tx, &items[0])
+}
+
+// hideResumeIfOffOf hides the resume time like the public AgentAttention, so
+// a push with auto resume off reads as a plain "Your turn".
+func (s *Store) hideResumeIfOffOf(tx *sql.Tx, item *model.AgentAttention) (*model.AgentAttention, error) {
 	if _, on, err := s.autoResumeTx(tx); err != nil {
 		return nil, err
 	} else if !on {
-		items[0].ResumeAt = nil
+		item.ResumeAt = nil
 	}
-	return &items[0], nil
+	return item, nil
 }
 
 // pushDue reports whether a write that moved a task's attention from before
@@ -333,6 +393,11 @@ func pushDue(before, after *model.AgentAttention) bool {
 	default:
 		return false
 	}
+	// Only a wait for the owner or a failure is news for a chat. A reply to
+	// read is not, and neither is a limit result.
+	if after.Kind == "chat" && after.Badge == "your_turn" {
+		return false
+	}
 	if before == nil || before.SessionID != after.SessionID || before.Badge != after.Badge {
 		return true
 	}
@@ -341,6 +406,10 @@ func pushDue(before, after *model.AgentAttention) bool {
 	// badges already notified and a resume time adds nothing for them.
 	return after.Badge == "your_turn" && after.ResumeAt != nil && (before.ResumeAt == nil || !before.ResumeAt.Equal(*after.ResumeAt))
 }
+
+// NotifyAgent sends an event that is not a session badge change, such as the end
+// of a background job. Callers invoke it outside any transaction.
+func (s *Store) NotifyAgent(a model.AgentAttention) { s.notifyAgent(&a) }
 
 // notifyAgent calls the notifier. It is called after withTx returned, so the
 // transaction is committed and writeMu is released.
@@ -395,7 +464,7 @@ func (s *Store) UpdateAgentSession(ctx context.Context, sessionID string, u mode
 		if err != nil {
 			return fmt.Errorf("update agent session: %w", err)
 		}
-		before, err := s.attentionOf(tx, a.TaskID)
+		before, err := s.attentionOfSession(tx, a)
 		if err != nil {
 			return err
 		}
@@ -408,7 +477,7 @@ func (s *Store) UpdateAgentSession(ctx context.Context, sessionID string, u mode
 		} else if n == 0 {
 			return fmt.Errorf("%w: agent session %s", ErrNotFound, sessionID)
 		}
-		after, err := s.attentionOf(tx, a.TaskID)
+		after, err := s.attentionOfSession(tx, a)
 		if err != nil {
 			return err
 		}
@@ -432,6 +501,9 @@ func (s *Store) UpdateAgentSession(ctx context.Context, sessionID string, u mode
 // repeated poll neither comments nor notifies twice.
 func (s *Store) SetAgentAttention(ctx context.Context, sessionID, reason, comment string) error {
 	return s.changeAttention(ctx, sessionID, func(tx *sql.Tx, a *model.AgentSession) error {
+		if a.TaskID == nil {
+			return fmt.Errorf("%w: agent session %s is a chat", ErrInvalid, sessionID)
+		}
 		if a.Attention != "" {
 			return nil
 		}
@@ -439,7 +511,7 @@ func (s *Store) SetAgentAttention(ctx context.Context, sessionID, reason, commen
 			reason, nowString(), sessionID); err != nil {
 			return fmt.Errorf("set agent attention: %w", err)
 		}
-		t, err := taskByID(tx, a.TaskID)
+		t, err := taskByID(tx, *a.TaskID)
 		if err != nil {
 			return err
 		}
@@ -463,7 +535,8 @@ func (s *Store) ClearAgentAttention(ctx context.Context, sessionID string) error
 			return fmt.Errorf("clear agent attention: %w", err)
 		}
 		_, err := tx.Exec(`UPDATE pull_requests SET fix_requests = 0, resolve_requests = 0,
-				resolve_requested_at = NULL, resolve_head = '', stale_conflict_reads = 0, hold_until = NULL
+				resolve_requested_at = NULL, resolve_head = '', stale_conflict_reads = 0,
+				fix_requested_at = NULL, fix_head = '', stale_fix_reads = 0, hold_until = NULL
 			WHERE id IN (SELECT p.id FROM pull_requests p JOIN agent_sessions a ON a.id = ?
 				WHERE a.task_id = p.task_id AND `+ownedBySQL+`)`, sessionID)
 		if err != nil {
@@ -482,14 +555,14 @@ func (s *Store) changeAttention(ctx context.Context, sessionID string, fn func(*
 		if err != nil {
 			return fmt.Errorf("agent attention: %w", err)
 		}
-		before, err := s.attentionOf(tx, a.TaskID)
+		before, err := s.attentionOfSession(tx, a)
 		if err != nil {
 			return err
 		}
 		if err := fn(tx, a); err != nil {
 			return err
 		}
-		after, err := s.attentionOf(tx, a.TaskID)
+		after, err := s.attentionOfSession(tx, a)
 		if err != nil {
 			return err
 		}
@@ -511,8 +584,8 @@ func (s *Store) AgentSessionRepo(ctx context.Context, sessionID string) (string,
 	var repo sql.NullString
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
 		err := tx.QueryRow(
-			`SELECT p.repo_path FROM agent_sessions s JOIN tasks t ON t.id = s.task_id
-			 JOIN projects p ON p.id = t.project_id WHERE s.id = ?`, sessionID).Scan(&repo)
+			`SELECT p.repo_path FROM agent_sessions s
+			 JOIN projects p ON p.id = s.project_id WHERE s.id = ?`, sessionID).Scan(&repo)
 		if errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("%w: agent session %s", ErrNotFound, sessionID)
 		}
@@ -527,8 +600,8 @@ func (s *Store) AgentSessionLocalFiles(ctx context.Context, sessionID string) ([
 	var raw string
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
 		err := tx.QueryRow(
-			`SELECT p.agent_local_files FROM agent_sessions s JOIN tasks t ON t.id = s.task_id
-			 JOIN projects p ON p.id = t.project_id WHERE s.id = ?`, sessionID).Scan(&raw)
+			`SELECT p.agent_local_files FROM agent_sessions s
+			 JOIN projects p ON p.id = s.project_id WHERE s.id = ?`, sessionID).Scan(&raw)
 		if errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("%w: agent session %s", ErrNotFound, sessionID)
 		}
@@ -647,7 +720,7 @@ func (s *Store) AppendAgentEvents(ctx context.Context, sessionID string, evs []m
 		if err != nil {
 			return err
 		}
-		before, err := s.attentionOf(tx, a.TaskID)
+		before, err := s.attentionOfSession(tx, a)
 		if err != nil {
 			return err
 		}
@@ -671,6 +744,9 @@ func (s *Store) AppendAgentEvents(ctx context.Context, sessionID string, evs []m
 		if err != nil {
 			return err
 		}
+		// Chats have no auto resume (design section 2): the owner continues
+		// one by sending a message, so a chat never records a resume time.
+		resumeOn = resumeOn && a.TaskID != nil
 		var stateEvents bool
 		if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM agent_events WHERE session_id = ? AND source = 'claude' AND type = 'system/session_state_changed')`,
 			sessionID).Scan(&stateEvents); err != nil {
@@ -758,7 +834,7 @@ func (s *Store) AppendAgentEvents(ctx context.Context, sessionID string, evs []m
 		if err != nil {
 			return err
 		}
-		after, err := s.attentionOf(tx, a.TaskID)
+		after, err := s.attentionOfSession(tx, a)
 		if err != nil {
 			return err
 		}
@@ -965,13 +1041,13 @@ func (s *Store) RecordAgentFinish(ctx context.Context, actor string, id model.Di
 	return s.GetTask(ctx, id)
 }
 
-// WorkingAgentSessions counts the sessions in starting or running, the ones
-// the auto start limit counts (a session waiting for the owner frees its
-// slot).
+// WorkingAgentSessions counts the task sessions in starting or running, the
+// ones the auto start limit counts (a session waiting for the owner frees its
+// slot). Chats are left out: the limit is about work on tasks.
 func (s *Store) WorkingAgentSessions(ctx context.Context) (int, error) {
 	var n int
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRow(`SELECT COUNT(*) FROM agent_sessions WHERE state IN ('starting', 'running')`).Scan(&n)
+		return tx.QueryRow(`SELECT COUNT(*) FROM agent_sessions WHERE kind = 'task' AND state IN ('starting', 'running')`).Scan(&n)
 	})
 	return n, err
 }

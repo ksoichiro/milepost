@@ -51,6 +51,35 @@ type agentStartInput struct {
 
 type agentSessionOutput struct{ Body *model.AgentSession }
 
+type chatStartRequest struct {
+	Prompt string `json:"prompt" doc:"First message to the agent; must not be blank"`
+	Model  string `json:"model,omitempty" doc:"Claude model; empty means the Claude Code default"`
+	Effort string `json:"effort,omitempty" doc:"Effort level; empty means the model's default"`
+}
+
+type chatStartInput struct {
+	Actor  string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Prefix string `path:"prefix" doc:"Project prefix (case-insensitive)"`
+	Body   chatStartRequest
+}
+
+type chatListInput struct {
+	Prefix string `path:"prefix" doc:"Project prefix (case-insensitive)"`
+}
+
+type chatListOutput struct {
+	Body struct {
+		Items []model.AgentChat `json:"items"`
+	}
+}
+
+type chatRenameInput struct {
+	SID  string `path:"sid" doc:"Agent session ID of a chat"`
+	Body struct {
+		Title string `json:"title" doc:"The chat's new title; must not be blank"`
+	}
+}
+
 type agentMessageInput struct {
 	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
 	SID   string `path:"sid" doc:"Agent session ID"`
@@ -136,14 +165,42 @@ type finishInput struct {
 	}
 }
 
-type finishOutput struct{ Body *agent.FinishResult }
+type finishOutput struct{ Body *model.AgentJob }
 
-// finishFailure is the error body of a finish that failed after merging some
+type mergeInput struct {
+	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
+	Body  struct {
+		Merge []string `json:"merge" nullable:"false" minItems:"1" doc:"URLs of the pull requests to merge; each must be one of the finish candidates"`
+	}
+}
+
+type mergeOutput struct{ Body *agent.MergeResult }
+
+// mergeFailure is the error body of a merge that failed after merging some
 // pull requests, so the UI can say which are merged already.
-type finishFailure struct {
+type mergeFailure struct {
 	huma.ErrorModel
 	Merged []string `json:"merged" doc:"Pull requests merged before the failure"`
 }
+
+type agentJobsInput struct {
+	Task  string `query:"task" doc:"Only the jobs of this task (display ID)"`
+	State string `query:"state" enum:"running,succeeded,failed" doc:"Only jobs in this state"`
+	Limit int    `query:"limit" minimum:"1" maximum:"200" doc:"Most jobs to return; 50 when unset"`
+}
+
+type agentJobsOutput struct {
+	Body struct {
+		Items []model.AgentJob `json:"items"`
+	}
+}
+
+type agentJobInput struct {
+	ID string `path:"id" doc:"Agent job ID"`
+}
+
+type agentJobOutput struct{ Body *model.AgentJob }
 
 type agentChangesOutput struct {
 	Body struct {
@@ -184,10 +241,17 @@ func AgentUnavailableReason(hasToken, stub, managerConfigured bool, reason strin
 
 func (s *server) registerAgent(api huma.API) {
 	tags := []string{"agent-sessions"}
-	schemas := api.OpenAPI().Components.Schemas
-	errSchema := schemas.Schema(reflect.TypeFor[huma.ErrorModel](), true, "")
-	failureSchema := schemas.Schema(reflect.TypeFor[finishFailure](), true, "")
-	const problemJSON = "application/problem+json"
+	if s.agent != nil {
+		// Merged pull requests are usually no longer watched, so record their
+		// new state now, also when a later step failed.
+		s.agent.SetFinishHook(func(job model.AgentJob) {
+			id, err := parseID(job.DisplayID)
+			if err != nil {
+				return
+			}
+			s.checkMergedSoon(context.Background(), id, job.Merged)
+		})
+	}
 
 	huma.Register(api, huma.Operation{OperationID: "get-agent-status", Method: http.MethodGet,
 		Path: "/api/v1/agent-sessions/status", Summary: "Report whether agent sessions can be started", Tags: tags},
@@ -263,6 +327,76 @@ func (s *server) registerAgent(api huma.API) {
 				return nil, mapErr(err)
 			}
 			return &agentSessionOutput{Body: a}, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "start-project-chat", Method: http.MethodPost,
+		Path: "/api/v1/projects/{prefix}/chats", Summary: "Start a chat about a project", Tags: tags,
+		Description: "Starts claude in the project's repository, with no task and no worktree, and waits for it to come up. " +
+			"Answers 502 with the reason when it does not.",
+		Errors: []int{http.StatusBadGateway}},
+		func(ctx context.Context, in *chatStartInput) (*agentSessionOutput, error) {
+			m, err := s.agentGate()
+			if err != nil {
+				return nil, err
+			}
+			if s.agentReason != "" {
+				return nil, huma.Error503ServiceUnavailable(s.agentReason)
+			}
+			a, err := m.StartChat(ctx, actorFrom(in.Actor), in.Prefix, agent.ChatInput{
+				Prompt: in.Body.Prompt, Model: in.Body.Model, Effort: in.Body.Effort})
+			if errors.Is(err, agent.ErrStartFailed) {
+				return nil, huma.Error502BadGateway(strings.TrimPrefix(err.Error(), agent.ErrStartFailed.Error()+": "))
+			}
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &agentSessionOutput{Body: a}, nil
+		})
+
+	// Read-only and without the agent gate, like the other reads.
+	huma.Register(api, huma.Operation{OperationID: "list-project-chats", Method: http.MethodGet,
+		Path: "/api/v1/projects/{prefix}/chats", Summary: "List the chats of a project, the most recently active first", Tags: tags},
+		func(ctx context.Context, in *chatListInput) (*chatListOutput, error) {
+			items, err := s.st.ListAgentChats(ctx, in.Prefix)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			out := &chatListOutput{}
+			out.Body.Items = items
+			return out, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "rename-agent-chat", Method: http.MethodPatch,
+		Path: agentSessionsBasePath, Summary: "Rename a chat", Tags: tags,
+		Description: "Answers 422 for a session of a task."},
+		func(ctx context.Context, in *chatRenameInput) (*agentSessionOutput, error) {
+			m, err := s.agentGate()
+			if err != nil {
+				return nil, err
+			}
+			if err := s.st.RenameAgentChat(ctx, in.SID, in.Body.Title); err != nil {
+				return nil, mapErr(err)
+			}
+			a, err := m.Session(ctx, in.SID)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &agentSessionOutput{Body: a}, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "delete-agent-chat", Method: http.MethodDelete,
+		Path: agentSessionsBasePath, Summary: "Delete a chat", Tags: tags,
+		Description:   "Stops the chat's host and removes the chat with its events. Answers 422 for a session of a task.",
+		DefaultStatus: http.StatusNoContent},
+		func(ctx context.Context, in *agentSessionInput) (*noContent, error) {
+			m, err := s.agentGate()
+			if err != nil {
+				return nil, err
+			}
+			if err := m.DeleteChat(ctx, in.SID); err != nil {
+				return nil, mapErr(err)
+			}
+			return &noContent{}, nil
 		})
 
 	huma.Register(api, huma.Operation{OperationID: "send-agent-message", Method: http.MethodPost,
@@ -365,6 +499,13 @@ func (s *server) registerAgent(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
+			// Checked here, not in the store: Manager.Interrupt clears the
+			// resume of a chat too.
+			if a, err := s.st.GetAgentSession(ctx, in.SID); err != nil {
+				return nil, mapAgentErr(err)
+			} else if a.Kind == model.AgentKindChat {
+				return nil, huma.Error422UnprocessableEntity("a chat has no automatic resume")
+			}
 			if err := s.st.ClearAgentResume(ctx, in.SID); err != nil {
 				return nil, mapAgentErr(err)
 			}
@@ -395,17 +536,11 @@ func (s *server) registerAgent(api huma.API) {
 
 	huma.Register(api, huma.Operation{OperationID: "finish-task-agent-sessions", Method: http.MethodPost,
 		Path: "/api/v1/tasks/{id}/finish", Summary: "Merge pull requests and finish a task's agent sessions", Tags: tags,
-		Description: "Merges the selected pull requests, moves the task to done, stops the hosts, removes the worktrees " +
-			"and finishes the sessions. Answers 502 with the reason, changing nothing else, when a merge fails.",
-		// Declared by hand so the 500 and 502 schemas show merged.
-		Responses: map[string]*huma.Response{
-			"500": {Description: "Pull requests were merged, but the task was not updated",
-				Content: map[string]*huma.MediaType{problemJSON: {Schema: failureSchema}}},
-			"502": {Description: "A merge failed",
-				Content: map[string]*huma.MediaType{problemJSON: {Schema: failureSchema}}},
-			"default": {Description: "Error",
-				Content: map[string]*huma.MediaType{problemJSON: {Schema: errSchema}}},
-		}},
+		DefaultStatus: http.StatusAccepted,
+		Description: "Checks the request, answers 202 with the running job and finishes in the background: merges the " +
+			"selected pull requests, moves the task to the chosen status (the first done status by default), stops the " +
+			"hosts, removes the worktrees and finishes the sessions. Read the job from GET /api/v1/agent-jobs/{id} " +
+			"for the outcome."},
 		func(ctx context.Context, in *finishInput) (*finishOutput, error) {
 			m, err := s.agentGate()
 			if err != nil {
@@ -415,7 +550,72 @@ func (s *server) registerAgent(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			res, err := m.Finish(ctx, actorFrom(in.Actor), id, in.Body.Merge, in.Body.Status)
+			job, err := m.StartFinish(ctx, actorFrom(in.Actor), id, in.Body.Merge, in.Body.Status)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &finishOutput{Body: job}, nil
+		})
+
+	// Read-only and without the token check, like a task's agent_state.
+	huma.Register(api, huma.Operation{OperationID: "list-agent-jobs", Method: http.MethodGet,
+		Path: "/api/v1/agent-jobs", Summary: "List background agent jobs, newest first", Tags: tags},
+		func(ctx context.Context, in *agentJobsInput) (*agentJobsOutput, error) {
+			f := model.AgentJobFilter{State: in.State, Limit: in.Limit}
+			if in.Task != "" {
+				id, err := parseID(in.Task)
+				if err != nil {
+					return nil, err
+				}
+				f.Task = &id
+			}
+			items, err := s.st.ListAgentJobs(ctx, f)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			out := &agentJobsOutput{}
+			out.Body.Items = items
+			return out, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "get-agent-job", Method: http.MethodGet,
+		Path: "/api/v1/agent-jobs/{id}", Summary: "Get one background agent job", Tags: tags},
+		func(ctx context.Context, in *agentJobInput) (*agentJobOutput, error) {
+			j, err := s.st.GetAgentJob(ctx, in.ID)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &agentJobOutput{Body: j}, nil
+		})
+
+	schemas := api.OpenAPI().Components.Schemas
+	errSchema := schemas.Schema(reflect.TypeFor[huma.ErrorModel](), true, "")
+	failureSchema := schemas.Schema(reflect.TypeFor[mergeFailure](), true, "")
+	const problemJSON = "application/problem+json"
+
+	huma.Register(api, huma.Operation{OperationID: "merge-task-agent-pull-requests", Method: http.MethodPost,
+		Path: "/api/v1/tasks/{id}/merge", Summary: "Merge pull requests of a task's agent sessions without finishing", Tags: tags,
+		Description: "Merges the selected pull requests and nothing else: the sessions, their worktrees and the task's status " +
+			"stay as they are. Answers 502 with the reason and the pull requests merged so far when a merge fails.",
+		// Declared by hand so the 500 and 502 schemas show merged.
+		Responses: map[string]*huma.Response{
+			"500": {Description: "Pull requests were merged, but the merge could not be recorded on the task",
+				Content: map[string]*huma.MediaType{problemJSON: {Schema: failureSchema}}},
+			"502": {Description: "A merge failed",
+				Content: map[string]*huma.MediaType{problemJSON: {Schema: failureSchema}}},
+			"default": {Description: "Error",
+				Content: map[string]*huma.MediaType{problemJSON: {Schema: errSchema}}},
+		}},
+		func(ctx context.Context, in *mergeInput) (*mergeOutput, error) {
+			m, err := s.agentGate()
+			if err != nil {
+				return nil, err
+			}
+			id, err := parseID(in.ID)
+			if err != nil {
+				return nil, err
+			}
+			res, err := m.Merge(ctx, actorFrom(in.Actor), id, in.Body.Merge)
 			var fe *agent.FinishError
 			// Merged pull requests are usually no longer watched, so record
 			// their new state now, also when a later step failed.
@@ -430,18 +630,15 @@ func (s *server) registerAgent(api huma.API) {
 				if errors.Is(err, agent.ErrMergeFailed) {
 					status = http.StatusBadGateway
 				}
-				return nil, &finishFailure{
+				return nil, &mergeFailure{
 					ErrorModel: huma.ErrorModel{Status: status, Title: http.StatusText(status), Detail: err.Error()},
 					Merged:     fe.Merged,
 				}
 			}
-			if errors.Is(err, agent.ErrMergeFailed) {
-				return nil, huma.Error502BadGateway(err.Error())
-			}
 			if err != nil {
 				return nil, mapErr(err)
 			}
-			return &finishOutput{Body: res}, nil
+			return &mergeOutput{Body: res}, nil
 		})
 
 	huma.Register(api, huma.Operation{OperationID: "list-agent-changes", Method: http.MethodGet,

@@ -1,0 +1,18 @@
+package agent
+
+import (
+	"context"
+
+	"github.com/ksoichiro/fuda/internal/model"
+)
+
+// Finish is the synchronous form of StartFinish, for tests that check the
+// result directly instead of reading the job.
+func (m *Manager) Finish(ctx context.Context, actor string, id model.DisplayID, merge []string, status string) (*FinishResult, error) {
+	d, toMerge, merged, unlock, err := m.prepareFinish(ctx, id, merge, status)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	return m.runFinish(ctx, actor, id, d, toMerge, merged, status)
+}

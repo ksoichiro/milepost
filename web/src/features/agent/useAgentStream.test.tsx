@@ -23,6 +23,9 @@ function session(state: string): AgentSession {
   return {
     id: "s1",
     task_id: "t1",
+    project_id: "p1",
+    kind: "task",
+    title: "",
     state,
     state_detail: "",
     attention: "",

@@ -260,7 +260,13 @@ type PRReaction struct {
 	ResolveRequestedAt *time.Time
 	ResolveHead        string
 	StaleConflictReads int
-	HoldUntil          *time.Time
+	// FixRequestedAt, FixHead and StaleFixReads mirror the resolve fields for
+	// the last fix request: when it was sent, the head commit it was sent for,
+	// and the readings of that head still failing after the agent's turn ended.
+	FixRequestedAt *time.Time
+	FixHead        string
+	StaleFixReads  int
+	HoldUntil      *time.Time
 }
 
 // PullRequestSnapshot is a pull request as exported and imported. It has no

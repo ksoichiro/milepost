@@ -3,6 +3,7 @@ import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { instanceLabel, instanceTitle } from "./lib/base";
+import { applyFonts } from "./lib/fonts";
 import { getPreferences } from "./lib/preferences";
 import { createQueryClient } from "./lib/queryClient";
 import { applyTheme } from "./lib/theme";
@@ -16,9 +17,10 @@ if (!root) {
   throw new Error("missing #root element");
 }
 
-// Applied before the first render so a forced theme does not flash the
-// system one while React mounts.
+// Applied before the first render so a forced theme or font does not flash
+// the default one while React mounts.
 applyTheme(getPreferences().theme);
+applyFonts(getPreferences());
 document.title = instanceTitle(instanceLabel);
 
 const queryClient = createQueryClient();

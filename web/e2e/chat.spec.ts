@@ -1,0 +1,85 @@
+import type { APIRequestContext } from "@playwright/test";
+import { devices } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { expect, openProject, test } from "./fixtures";
+
+function serverUrl(): string {
+  return (
+    process.env.FUDA_E2E_URL ??
+    readFileSync(resolve(import.meta.dirname, "../test-results/e2e-url.txt"), "utf8")
+  );
+}
+
+const timeout = { timeout: 20_000 };
+const titlePrefix = "chat flow";
+
+// Hosts outlive the server, and the teardown only finishes task sessions, so
+// a chat left behind by a failed attempt is deleted here (which stops its host).
+async function deleteLeftoverChats(request: APIRequestContext): Promise<void> {
+  const response = await request.get(`${serverUrl()}/api/v1/projects/MOD/chats`);
+  if (!response.ok()) return;
+  const { items } = (await response.json()) as { items?: { id: string; title: string }[] };
+  for (const chat of items ?? []) {
+    if (!chat.title.startsWith(titlePrefix)) continue;
+    await request.delete(`${serverUrl()}/api/v1/agent-sessions/${chat.id}`, {
+      headers: { "X-Fuda-Actor": "e2e" },
+    });
+  }
+}
+
+test.afterEach(async ({ request }) => {
+  await deleteLeftoverChats(request);
+});
+
+test("chat: start, approve, reopen, rename and delete", async ({ page }, testInfo) => {
+  const title = `${titlePrefix} ${Date.now()}-${testInfo.retry} STUB-APPROVE`;
+  const renamed = `${titlePrefix} renamed ${Date.now()}-${testInfo.retry}`;
+
+  // Wider screens show the form beside the list while no chat is open.
+  await page.goto("/p/MOD/ask");
+  await page.getByRole("textbox", { name: "Question" }).fill(title);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page).toHaveURL(/\/p\/MOD\/ask\/[^/?]+$/, timeout);
+  const chatUrl = page.url();
+
+  await expect(page.getByText("Needs you").first()).toBeVisible(timeout);
+  await page.getByRole("button", { name: "Allow", exact: true }).click();
+  await expect(page.getByText("Your turn").first()).toBeVisible(timeout);
+
+  // Reopened from the list after a fresh load of the Ask page.
+  await page.goto("/p/MOD/ask");
+  const chats = page.getByRole("list", { name: "Chats" });
+  await chats.getByRole("link", { name: new RegExp(title) }).click();
+  await expect(page).toHaveURL(chatUrl);
+  await expect(page.getByText("Your turn").first()).toBeVisible(timeout);
+
+  await page.getByRole("button", { name: `Actions for ${title}` }).click();
+  await page.getByRole("menuitem", { name: "Rename" }).click();
+  const field = page.getByRole("textbox", { name: "Chat title" });
+  await field.fill(renamed);
+  await field.press("Enter");
+  await expect(chats.getByRole("link", { name: new RegExp(renamed) })).toBeVisible(timeout);
+
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("toolbar", { name: "Chat" }).getByRole("button", { name: "Delete" }).click();
+  await expect(page).toHaveURL(/\/p\/MOD\/ask$/, timeout);
+  await expect(chats.getByRole("link", { name: new RegExp(renamed) })).toHaveCount(0, timeout);
+});
+
+test.describe("phone", () => {
+  // The device preset names WebKit as its browser; the flows run on Chromium.
+  const iphone: Partial<(typeof devices)[string]> = { ...devices["iPhone 14"] };
+  delete iphone.defaultBrowserType;
+  test.use(iphone);
+
+  test("chat: the floating button opens the new-chat form", async ({ page }) => {
+    await openProject(page);
+
+    await page.getByRole("link", { name: "Ask about this project" }).click();
+    await expect(page).toHaveURL(/\/p\/MOD\/ask\?new=true$/);
+    await expect(page.getByRole("textbox", { name: "Question" })).toBeVisible();
+    // The Ask pages leave the button out.
+    await expect(page.getByRole("link", { name: "Ask about this project" })).toHaveCount(0);
+  });
+});

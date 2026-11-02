@@ -9,7 +9,7 @@
 
 .heading {
   margin: 0;
-  font-size: 18px;
+  font-size: calc(18px * var(--font-scale));
 }
 
 .field,
@@ -20,7 +20,7 @@
   margin: 0;
   padding: 0;
   border: 0;
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale));
 }
 
 .input {
@@ -39,7 +39,7 @@
 
 .hint {
   color: var(--fg-muted);
-  font-size: 12px;
+  font-size: calc(12px * var(--font-scale));
 }
 
 .preview {
@@ -62,7 +62,7 @@
   background: var(--bg-raised);
   color: var(--danger);
   font: inherit;
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale));
   cursor: pointer;
 }
 
@@ -78,14 +78,32 @@
   border-top: 1px solid var(--border);
 }
 
-.subheading {
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-top: 16px;
+  border-top: 2px solid var(--border);
+}
+
+.groupHeading {
   margin: 0;
-  font-size: 15px;
+  font-size: calc(16px * var(--font-scale));
+}
+
+.subheading {
+  margin: 8px 0 0;
+  font-size: calc(14px * var(--font-scale));
+}
+
+.minorHeading {
+  margin: 0;
+  font-size: calc(13px * var(--font-scale));
 }
 
 .error {
   color: var(--danger);
-  font-size: 12px;
+  font-size: calc(12px * var(--font-scale));
 }
 
 .saveButton {
@@ -95,7 +113,7 @@
   background: var(--bg-raised);
   color: var(--fg);
   font: inherit;
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale));
   cursor: pointer;
 }
 

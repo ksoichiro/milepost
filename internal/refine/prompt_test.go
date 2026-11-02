@@ -145,3 +145,52 @@ func TestPromptTruncatesSingleHugeComment(t *testing.T) {
 		t.Errorf("huge comment not kept truncated (len %d)", len(got))
 	}
 }
+
+func TestPromptListsRelatedTasks(t *testing.T) {
+	in := testInput()
+	in.Related = []model.RefineRelated{
+		{DisplayID: "MOD-9", Title: strings.Repeat("あ", 100), Status: "In Progress", Link: "related",
+			PullRequests: []model.RefineRelatedPR{{URL: "https://github.com/o/r/pull/7", State: "draft"}}},
+		{DisplayID: "MOD-10", Title: "no pr", Status: "Todo", Link: "child"},
+	}
+	got, err := Prompt(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"Related tasks",
+		"<task_text>\nMOD-9 (related, In Progress): " + truncateUTF8(in.Related[0].Title, model.RefineMaxRelatedTitle) + "\n-> pull request https://github.com/o/r/pull/7: draft\n",
+		"MOD-10 (child, Todo): no pr\n",
+		"not merged",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("prompt missing %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, in.Related[0].Title+"\n") {
+		t.Errorf("title was not cut")
+	}
+}
+
+func TestPromptWithoutRelatedTasks(t *testing.T) {
+	got, err := Prompt(testInput())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(got, "Related tasks") {
+		t.Errorf("prompt has a related section with no related tasks:\n%s", got)
+	}
+}
+
+func TestPromptRelatedRuleNeedsRepository(t *testing.T) {
+	in := testInput()
+	in.RepoPath = ""
+	in.Related = []model.RefineRelated{{DisplayID: "MOD-9", Title: "x", Status: "Todo", Link: "related"}}
+	got, err := Prompt(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(got, "not merged") {
+		t.Errorf("repository rule shown without a repository")
+	}
+}

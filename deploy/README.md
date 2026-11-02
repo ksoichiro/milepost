@@ -235,7 +235,7 @@ disables merging.
 
 Web Push works over the Tailscale HTTPS URL (or `localhost`) once the service
 worker is installed. Each browser turns it on with "Notify when an agent needs
-you" in Preferences. The server needs no setup beyond an optional contact for
+you or a refine finishes" in Preferences. The server needs no setup beyond an optional contact for
 the push services:
 
 ```toml

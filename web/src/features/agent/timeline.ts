@@ -2,12 +2,20 @@ import type { AgentEvent } from "../../api/types";
 import { toolSummary } from "./toolSummary";
 
 export type TimelineItem =
-  | { kind: "owner"; key: string; seq: number; text: string; images: ImageRef[] }
-  | { kind: "text"; key: string; seq: number; text: string }
+  | {
+      kind: "owner";
+      key: string;
+      seq: number;
+      at?: string;
+      text: string;
+      images: ImageRef[];
+    }
+  | { kind: "text"; key: string; seq: number; at?: string; text: string }
   | {
       kind: "tool";
       key: string;
       seq: number;
+      at?: string;
       id: string;
       name: string;
       summary: string;
@@ -20,14 +28,15 @@ export type TimelineItem =
       kind: "card";
       key: string;
       seq: number;
+      at?: string;
       requestId: string;
       toolName: string;
       input: unknown;
       answer?: { behavior: string; text: string };
       pending: boolean;
     }
-  | { kind: "turn"; key: string; seq: number; durationMs: number; error?: string }
-  | { kind: "system"; key: string; seq: number; text: string }
+  | { kind: "turn"; key: string; seq: number; at?: string; durationMs: number; error?: string }
+  | { kind: "system"; key: string; seq: number; at?: string; text: string }
   | { kind: "image"; key: string; id: string; mediaType: string };
 
 export type ImageRef = { id: string; mediaType: string };
@@ -149,13 +158,26 @@ export function buildTimeline(
     if (event.source === "host") {
       const text = hostText(event);
       if (text !== undefined)
-        items.push({ kind: "system", key: `system-${event.seq}`, seq: event.seq, text });
+        items.push({
+          kind: "system",
+          key: `system-${event.seq}`,
+          seq: event.seq,
+          at: event.created_at,
+          text,
+        });
     } else if (event.source === "owner") {
       if (event.type !== "user") continue;
       const text = ownerText(payload);
       const images = blocks(payload).flatMap((b) => imageRef(b) ?? []);
       if (text !== "" || images.length > 0)
-        items.push({ kind: "owner", key: `owner-${event.seq}`, seq: event.seq, text, images });
+        items.push({
+          kind: "owner",
+          key: `owner-${event.seq}`,
+          seq: event.seq,
+          at: event.created_at,
+          text,
+          images,
+        });
     } else if (event.type === "assistant") {
       const target = listFor(payload.parent_tool_use_id);
       // One event can hold several blocks, so the key needs the block index.
@@ -165,6 +187,7 @@ export function buildTimeline(
             kind: "text",
             key: `text-${event.seq}-${index}`,
             seq: event.seq,
+            at: event.created_at,
             text: block.text,
           });
         } else if (imageRef(block) !== undefined) {
@@ -176,6 +199,7 @@ export function buildTimeline(
             kind: "tool",
             key: `tool-${block.id}`,
             seq: event.seq,
+            at: event.created_at,
             id: block.id,
             name,
             summary: toolSummary(name, block.input, worktree),
@@ -209,6 +233,7 @@ export function buildTimeline(
         kind: "card",
         key: `card-${event.seq}`,
         seq: event.seq,
+        at: event.created_at,
         requestId,
         toolName: typeof request.tool_name === "string" ? request.tool_name : "",
         input: request.input,
@@ -222,6 +247,7 @@ export function buildTimeline(
         kind: "turn",
         key: `turn-${event.seq}`,
         seq: event.seq,
+        at: event.created_at,
         durationMs: typeof payload.duration_ms === "number" ? payload.duration_ms : 0,
         error: failed ? errors || String(payload.result ?? payload.subtype ?? "error") : undefined,
       });

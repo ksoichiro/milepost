@@ -11,7 +11,6 @@ describe("preferences", () => {
       launchTemplate: "{id} をやって",
       theme: "system",
       token: null,
-      refineNotifications: false,
       paseoProvider: null,
       paseoModel: null,
       paseoThinking: null,
@@ -23,6 +22,9 @@ describe("preferences", () => {
       railCollapsed: false,
       pushQuietStart: "",
       pushQuietEnd: "",
+      fontSans: "",
+      fontMono: "",
+      fontSize: 14,
     });
   });
 
@@ -34,7 +36,6 @@ describe("preferences", () => {
       launchTemplate: "{id} をやって",
       theme: "system",
       token: "secret",
-      refineNotifications: false,
       paseoProvider: null,
       paseoModel: null,
       paseoThinking: null,
@@ -46,6 +47,9 @@ describe("preferences", () => {
       railCollapsed: false,
       pushQuietStart: "",
       pushQuietEnd: "",
+      fontSans: "",
+      fontMono: "",
+      fontSize: 14,
     });
     expect(JSON.parse(localStorage.getItem(storageKey) ?? "null")).toMatchObject({
       actor: "soichiro",
@@ -61,7 +65,6 @@ describe("preferences", () => {
       launchTemplate: "{id} をやって",
       theme: "system",
       token: null,
-      refineNotifications: false,
       paseoProvider: null,
       paseoModel: null,
       paseoThinking: null,
@@ -73,6 +76,9 @@ describe("preferences", () => {
       railCollapsed: false,
       pushQuietStart: "",
       pushQuietEnd: "",
+      fontSans: "",
+      fontMono: "",
+      fontSize: 14,
     });
   });
 
@@ -144,6 +150,18 @@ describe("preferences", () => {
 
     localStorage.setItem(storageKey, JSON.stringify({ railCollapsed: "yes" }));
     expect(getPreferences().railCollapsed).toBe(false);
+  });
+
+  it("keeps valid font settings and falls back per field", () => {
+    localStorage.setItem(
+      storageKey,
+      JSON.stringify({ fontSans: "Inter", fontMono: 3, fontSize: 99 }),
+    );
+
+    expect(getPreferences()).toMatchObject({ fontSans: "Inter", fontMono: "", fontSize: 14 });
+
+    localStorage.setItem(storageKey, JSON.stringify({ fontSize: 16 }));
+    expect(getPreferences().fontSize).toBe(16);
   });
 
   it("re-renders subscribers when preferences change", () => {

@@ -314,3 +314,14 @@ test("dropOnSelfSendsNothing", async () => {
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(writes).toEqual([]);
 });
+
+test("phoneShowsTheAskButtonInTheBottomSlot", async () => {
+  mockViewport(390);
+  renderApp("/p/MOD/milestones");
+  await screen.findByRole("list", { name: "Open milestones" });
+
+  const ask = screen.getByRole("link", { name: "Ask about this project" });
+  expect(ask).toHaveAttribute("href", "/p/MOD/ask?new=true");
+  // No "New task" button here, so it takes the bottom slot itself.
+  expect(ask).not.toHaveAttribute("data-fab-stacked");
+});

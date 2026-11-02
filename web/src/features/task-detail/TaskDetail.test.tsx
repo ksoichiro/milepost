@@ -5,7 +5,7 @@ import { expect, test, vi } from "vitest";
 import { toast } from "../../components/Toast";
 import { markNetworkError, markNetworkOk } from "../../lib/online";
 import { setPreferences } from "../../lib/preferences";
-import { failWith500, projects, tasks, writes } from "../../test/handlers";
+import { agentJob, failWith500, projects, tasks, writes } from "../../test/handlers";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/server";
 
@@ -716,6 +716,21 @@ test("startAgentButtonIsDisabledWhileAnAgentWorks", async () => {
   expect(info).toHaveBeenCalledWith("An agent is already working on this task");
 });
 
+test("startAgentIsDisabledWithTheFinishTitleWhileAJobRuns", async () => {
+  const user = userEvent.setup();
+  const info = vi.spyOn(toast, "info");
+  startable();
+  server.use(http.get("*/api/v1/agent-jobs", () => HttpResponse.json({ items: [agentJob()] })));
+  const { detail } = await openDetail();
+
+  const button = await within(detail).findByRole("button", { name: "Start agent" });
+  await waitFor(() => expect(button).toBeDisabled());
+  expect(button).toHaveAttribute("title", "A finish is running on this task");
+
+  await user.keyboard("{Shift>}A{/Shift}");
+  expect(info).toHaveBeenCalledWith("A finish is running on this task");
+});
+
 // The pane keeps one width whatever the task, so moving through the list or
 // switching tabs does not move the layout: sessions add no page attribute.
 test.each(["/p/MOD/tasks/MOD-1", "/p/MOD/tasks/MOD-1?tab=agent"])(
@@ -731,3 +746,12 @@ test.each(["/p/MOD/tasks/MOD-1", "/p/MOD/tasks/MOD-1?tab=agent"])(
     ]);
   },
 );
+
+test("finishWatcherUsesTheDisplayIdWhateverTheRouteCase", async () => {
+  // The job cache is keyed by the display ID, shared with the Agent tab and
+  // the finish dialog, so a hand-typed lowercase URL must not fork it.
+  const { queryClient } = renderApp("/p/MOD/tasks/mod-1");
+
+  await waitFor(() => expect(queryClient.getQueryData(["agent-jobs", "MOD-1"])).toBeDefined());
+  expect(queryClient.getQueryData(["agent-jobs", "mod-1"])).toBeUndefined();
+});

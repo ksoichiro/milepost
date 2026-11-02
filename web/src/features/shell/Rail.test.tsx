@@ -29,6 +29,28 @@ test("marksCurrentProject", async () => {
   );
 });
 
+test("placesAskBetweenMilestonesAndSettings", async () => {
+  renderWithProviders(<Rail currentPrefix="MOD" />, { route: "/p/MOD" });
+
+  const sections = await screen.findByRole("navigation", { name: "Project sections" });
+  const labels = within(sections)
+    .getAllByRole("link")
+    .map((link) => link.textContent);
+  expect(labels).toEqual(["Tasks", "Milestones", "Ask", "Settings"]);
+  expect(within(sections).getByRole("link", { name: "Ask" })).toHaveAttribute("href", "/p/MOD/ask");
+});
+
+test.each(["/p/MOD/ask", "/p/MOD/ask/s1"])("marksAskCurrentOn %s", async (route) => {
+  renderWithProviders(<Rail currentPrefix="MOD" />, { route });
+
+  const sections = await screen.findByRole("navigation", { name: "Project sections" });
+  expect(within(sections).getByRole("link", { name: "Ask" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  expect(within(sections).getByRole("link", { name: "Tasks" })).not.toHaveAttribute("aria-current");
+});
+
 test("showsServerVersionAtTheBottom", async () => {
   renderWithProviders(<Rail version="5d3ae9e" />, { route: "/" });
 
