@@ -143,6 +143,11 @@ recreated (a per-project `agent_local_files` list of patterns, edited in the
 project's Settings section or with `--agent-local-file` on the CLI) is built
 from `docs/superpowers/specs/2026-11-01-fuda-agent-local-files-design.md` and
 `docs/superpowers/plans/2026-11-01-fuda-agent-local-files.md`.
+Image attachments in agent messages (a picker, drop and paste in the input
+box, downscaling in the browser, images stored as files under the data dir and
+shown in the conversation, images the agent prints shown too) are built from
+`docs/superpowers/specs/2026-11-02-fuda-agent-images-design.md` and
+`docs/superpowers/plans/2026-11-02-fuda-agent-images.md`.
 
 ## Stack
 

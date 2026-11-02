@@ -1,6 +1,6 @@
 # fuda agent images: design
 
-Date: 2026-11-02. Status: draft, waiting for the owner's review.
+Date: 2026-11-02. Status: implemented.
 
 Refines `2026-10-31-fuda-agent-sessions-design.md` (sections 4.2, 4.3 and
 4.8) and removes "Image attachments in messages" from its non-goals.
@@ -99,8 +99,9 @@ progress and a thumbnail before sending:
    magic bytes and ignores the `Content-Type` header. It accepts PNG,
    JPEG, GIF and WebP only (SVG is refused, it can carry script). It
    stores the file and returns `{"id", "media_type", "size"}`. Errors:
-   422 for an unsupported type or a file over the limit, 404 for an
-   unknown session.
+   422 for an unsupported type or a file over the limit (3.5 MB, so a
+   body between 3.5 MB and 4 MiB gets 422), 413 above the 4 MiB body
+   limit, 404 for an unknown session.
 2. `POST /api/v1/agent-sessions/{sid}/messages` gains an optional
    `image_ids: string[]` (at most 5). `text` becomes optional when
    `image_ids` is not empty, so an image-only message works. The server
@@ -121,8 +122,9 @@ middleware in `web/src/api/client.ts`, not with a cookie. An `<img src>`
 cannot send that header, so the web UI fetches images through the
 authenticated client as blobs and shows object URLs. A small hook caches
 the object URL per image id for the page's lifetime (so a thumbnail is
-fetched once, even when the timeline re-renders) and revokes it on
-unmount. Images load only when their row is near the viewport, so a long
+fetched once, even when the timeline re-renders) and revokes the cached
+URLs when the page is hidden for good (`pagehide`), not on unmount,
+because rows remount as the owner scrolls and the cache must survive. Images load only when their row is near the viewport, so a long
 conversation does not fetch everything at once. The `Cache-Control`
 header still helps the browser's HTTP cache across reloads.
 
@@ -180,9 +182,9 @@ The host, in `write` (`host.go`), turns each `fuda_ref` block into an
 to claude. It records the reference line it received as the owner event,
 not the line it wrote. Owner events are not passed through `Truncate`
 and the references are tiny. If a fetch fails, the host does not write
-the message, records a `host` event that says which image failed, and
-acks with the error so `Send` reports it (the builder picks the exact
-ack error path).
+the message and records a `host` warning event that says which image
+failed. It leaves the command unacked, so the owner's send ends in the
+existing "not reachable" error after the 15 second ack wait.
 
 claude echoes the user message back (`--replay-user-messages`) as a
 `claude`-sourced `user` event. Whether the echo of an array content
