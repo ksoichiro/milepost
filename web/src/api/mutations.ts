@@ -350,6 +350,26 @@ export function useFinishTask(taskId: string) {
   );
 }
 
+// Merges pull requests only: the sessions and the task status stay, so only
+// the task, its pull requests and the finish candidates need a refetch.
+export function useMergeTask(taskId: string) {
+  return useReportedMutation(
+    async (input: { merge: string[] }) =>
+      expectData(
+        await api.POST("/api/v1/tasks/{id}/merge", {
+          params: { path: { id: taskId } },
+          body: input,
+        }),
+      ),
+    (qc) => {
+      settleAgent(qc, taskId, undefined);
+      void qc.invalidateQueries({ queryKey: queryKeys.finishCandidates(taskId) });
+    },
+    // The dialog shows the failure with the pull requests merged so far.
+    () => true,
+  );
+}
+
 // Fired when a task detail is opened. Failures stay silent: the section keeps
 // showing the last known status, and the server never fails on a gh error.
 export function useRefreshPullRequests() {

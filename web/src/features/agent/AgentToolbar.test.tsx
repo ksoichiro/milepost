@@ -176,3 +176,37 @@ test("mergeAndFinishHiddenWithoutToken", async () => {
     expect(screen.queryByRole("button", { name: "Merge and finish" })).not.toBeInTheDocument(),
   );
 });
+
+test("mergeIsOfferedNextToMergeAndFinish", async () => {
+  const user = userEvent.setup();
+  serve();
+  renderToolbar();
+  expect(await screen.findByRole("button", { name: "Merge and finish" })).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Merge" }));
+  expect(await screen.findByText("Merge pull requests of MOD-1")).toBeInTheDocument();
+});
+
+test("mergeHiddenWithoutToken", async () => {
+  serve({
+    status: {
+      available: false,
+      reason: "Agent sessions require a server token",
+      finish_available: false,
+    },
+  });
+  renderToolbar();
+  await screen.findByText("Your turn");
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: "Merge" })).not.toBeInTheDocument(),
+  );
+});
+
+test("mergeNeedsASessionThatIsNotFinished", async () => {
+  serve();
+  const done = session({ state: "finished" });
+  renderWithProviders(
+    <AgentToolbar taskId="MOD-1" sessions={[done]} session={done} onSelect={vi.fn()} />,
+  );
+  await screen.findByText("Finished");
+  expect(screen.queryByRole("button", { name: "Merge" })).not.toBeInTheDocument();
+});
