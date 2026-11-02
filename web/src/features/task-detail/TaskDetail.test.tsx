@@ -614,13 +614,55 @@ function withSessions(count: number, agentState: string | null = "working") {
   );
 }
 
-test("tabsHiddenWithoutSessions", async () => {
+test("agentTabHiddenWithoutSessions", async () => {
   const user = userEvent.setup();
   const { detail } = await openDetail();
 
+  expect(within(detail).getByRole("tab", { name: "Detail" })).toBeInTheDocument();
+  expect(within(detail).getByRole("tab", { name: "Ask" })).toBeInTheDocument();
   expect(within(detail).queryByRole("tab", { name: "Agent" })).not.toBeInTheDocument();
   await user.keyboard("a");
   expect(within(detail).queryByRole("region", { name: "Agent" })).not.toBeInTheDocument();
+});
+
+test("qSwitchesToAskAndBack", async () => {
+  const user = userEvent.setup();
+  const { detail, router } = await openDetail();
+
+  await user.keyboard("q");
+  await waitFor(() =>
+    expect(within(detail).getByRole("tab", { name: "Ask" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    ),
+  );
+  expect(await within(detail).findByRole("region", { name: "Ask" })).toBeInTheDocument();
+  expect(router.state.location.search).toMatchObject({ tab: "ask" });
+
+  await user.keyboard("q");
+  await waitFor(() =>
+    expect(within(detail).getByRole("tab", { name: "Detail" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    ),
+  );
+});
+
+test("qIsIgnoredInInputs", async () => {
+  const user = userEvent.setup();
+  const { detail, router } = await openDetail();
+
+  await user.type(within(detail).getByRole("textbox", { name: "Comment" }), "q");
+
+  expect(router.state.location.search).not.toHaveProperty("tab");
+  expect(within(detail).queryByRole("region", { name: "Ask" })).not.toBeInTheDocument();
+});
+
+test("askTabSurvivesReload", async () => {
+  const { detail, router } = await openDetail("/p/MOD/tasks/MOD-1?tab=ask");
+
+  expect(await within(detail).findByRole("region", { name: "Ask" })).toBeInTheDocument();
+  expect(router.state.location.search).toMatchObject({ tab: "ask" });
 });
 
 test("aSwitchesTabs", async () => {
@@ -699,6 +741,10 @@ test("agentTabWithoutSessionsFallsBackToDetail", async () => {
 
   await waitFor(() => expect(router.state.location.search).not.toHaveProperty("tab"));
   expect(within(detail).queryByRole("region", { name: "Agent" })).not.toBeInTheDocument();
+  expect(within(detail).getByRole("tab", { name: "Detail" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
 });
 
 test("startAgentButtonIsDisabledWhileAnAgentWorks", async () => {

@@ -182,6 +182,7 @@ the browser or "Add to Home Screen" on a phone.
 | `Shift+S` | Start the task in Paseo |
 | `Shift+A` | Start an agent on the task |
 | `a` | Switch between the Detail and Agent tabs of the open task |
+| `q` | Switch between the Detail and Ask tabs of the open task |
 | Drag a row | Reorder, or drop into another group to change its priority, status, or milestone |
 
 ## Previews

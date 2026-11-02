@@ -4,7 +4,7 @@ export const taskListGroups = ["priority", "status", "milestone"] as const;
 
 export type TaskListGroup = (typeof taskListGroups)[number];
 
-export const detailTabs = ["detail", "agent"] as const;
+export const detailTabs = ["detail", "agent", "ask"] as const;
 
 export type DetailTab = (typeof detailTabs)[number];
 

@@ -1,9 +1,10 @@
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useUpdateTask } from "../../api/mutations";
-import { useLookups, useTask } from "../../api/queries";
+import { useLookups, useTask, useTaskChats } from "../../api/queries";
 import type { UpdateTaskInput } from "../../api/types";
 import { Skeleton } from "../../components/Skeleton";
+import { AgentBadge } from "../agent/AgentBadge";
 import { AgentTab } from "../agent/AgentTab";
 import type { DetailTab } from "../tasks/search";
 import { copyLaunchText, copyTaskId } from "../../lib/launchText";
@@ -12,6 +13,7 @@ import { useFinishJobWatch } from "../agent/useFinishJobWatch";
 import { usePaseoStart } from "../paseo/usePaseoStart";
 import { useShortcuts } from "../../lib/useShortcuts";
 import { Activity } from "./Activity";
+import { AskTab } from "./AskTab";
 import { Children } from "./Children";
 import { CommentBox } from "./CommentBox";
 import { PullRequests } from "./PullRequests";
@@ -36,6 +38,9 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
   const agent = useAgentStart(prefix, task);
   // Keyed like the Agent tab and the finish dialog, whatever case the URL has.
   useFinishJobWatch(task?.display_id ?? "");
+  // Shares its query with the Ask tab; the tab label shows a chat that needs you.
+  const chats = useTaskChats(prefix, task?.display_id ?? "", task !== undefined);
+  const askNeedsYou = (chats.data ?? []).some((chat) => chat.badge === "needs_you");
   const { tab: requestedTab, session } = tasksRoute.useSearch();
   const hasSessions = (task?.agent_sessions ?? []).length > 0;
   // Without ?tab, a task with an unfinished session opens on Agent: that is
@@ -73,6 +78,7 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
       when: "global",
       handler: () => hasSessions && selectTab(tab === "agent" ? "detail" : "agent"),
     },
+    { keys: "q", when: "global", handler: () => selectTab(tab === "ask" ? "detail" : "ask") },
     { keys: "shift+s", when: "global", handler: paseo.request },
     { keys: "shift+a", when: "global", handler: agent.request },
   ]);
@@ -94,7 +100,11 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
 
   return (
     <section
-      className={hasSessions && tab === "agent" ? `${styles.detail} ${styles.fill}` : styles.detail}
+      className={
+        (hasSessions && tab === "agent") || tab === "ask"
+          ? `${styles.detail} ${styles.fill}`
+          : styles.detail
+      }
       aria-label={`Task ${id}`}
     >
       <TaskHeader
@@ -109,9 +119,9 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
           void navigate({ to: "/p/$prefix", params: { prefix }, search: true, resetScroll: false })
         }
       />
-      {hasSessions && (
-        <div className={styles.tabs} role="tablist" aria-label="Task view">
-          {(["detail", "agent"] as const).map((name) => (
+      <div className={styles.tabs} role="tablist" aria-label="Task view">
+        {(hasSessions ? (["detail", "agent", "ask"] as const) : (["detail", "ask"] as const)).map(
+          (name) => (
             <button
               key={name}
               type="button"
@@ -120,13 +130,16 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
               className={styles.tab}
               onClick={() => selectTab(name)}
             >
-              {name === "detail" ? "Detail" : "Agent"}
+              {name === "detail" ? "Detail" : name === "agent" ? "Agent" : "Ask"}
+              {name === "ask" && askNeedsYou && <AgentBadge state="needs_you" />}
             </button>
-          ))}
-        </div>
-      )}
+          ),
+        )}
+      </div>
       {hasSessions && tab === "agent" ? (
         <AgentTab taskId={task.display_id} requested={session} />
+      ) : tab === "ask" ? (
+        <AskTab prefix={prefix} task={task} requested={session} />
       ) : (
         <>
           {!lookups.isPending && (
