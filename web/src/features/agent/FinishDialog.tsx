@@ -1,6 +1,5 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { useState } from "react";
-import { ApiError } from "../../api/client";
 import { errorMessage, useFinishTask } from "../../api/mutations";
 import { useFinishCandidates, useLookups } from "../../api/queries";
 import { toast } from "../../components/Toast";
@@ -51,12 +50,7 @@ export function FinishDialog({ taskId, onClose }: Props) {
         onClose();
       },
       onError: (error) => {
-        const merged = error instanceof ApiError ? (error.merged ?? []) : [];
-        setFailure(
-          merged.length > 0
-            ? `${errorMessage(error)} Already merged: ${merged.join(", ")}`
-            : errorMessage(error),
-        );
+        setFailure(errorMessage(error));
       },
     });
   }

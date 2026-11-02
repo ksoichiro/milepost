@@ -112,29 +112,6 @@ test("finishKeepsOpenAndShowsTheErrorOn422", async () => {
   expect(onClose).not.toHaveBeenCalled();
 });
 
-test("finishFailureListsMergedPullRequests", async () => {
-  const user = userEvent.setup();
-  candidates([pr(1)]);
-  server.use(
-    http.post("*/api/v1/tasks/MOD-1/finish", () =>
-      HttpResponse.json(
-        {
-          title: "Bad Gateway",
-          status: 502,
-          detail: "merge #2 failed",
-          merged: ["https://github.com/o/r/pull/1"],
-        },
-        { status: 502, headers: { "Content-Type": "application/problem+json" } },
-      ),
-    ),
-  );
-  renderDialog();
-  await user.click(await screen.findByRole("button", { name: "Merge and finish" }));
-  const alert = await screen.findByRole("alert");
-  expect(alert).toHaveTextContent("merge #2 failed");
-  expect(alert).toHaveTextContent("https://github.com/o/r/pull/1");
-});
-
 test("finishStillOffersActionsWhenAPRCouldNotBeChecked", async () => {
   const user = userEvent.setup();
   candidates([
