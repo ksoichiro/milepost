@@ -221,3 +221,24 @@ test("agent: an image dropped on the input box is sent without text", async ({
 
   await finishAgent(page);
 });
+
+test("agent: reply suggestions answer a plain-text question with one tap", async ({
+  page,
+  request,
+}, testInfo) => {
+  const id = await createTask(request, `agent suggestions ${Date.now()}-${testInfo.retry}`);
+  await startAgent(page, id, "STUB-CHOICES");
+  await expect(page.getByText("Which one do you prefer?")).toBeVisible(timeout);
+  await expect(page.getByText("Your turn").first()).toBeVisible(timeout);
+
+  const strip = page.getByRole("group", { name: "Reply options" });
+  await expect(strip.getByRole("button")).toHaveText(["Red", "Blue"]);
+  await strip.getByRole("button", { name: "Red", exact: true }).click();
+
+  // The stub echoes the owner's text, so the reply proves what was sent. Its
+  // answer has no list, so the strip is gone once the new turn ends.
+  await expect(page.getByText("Stub reply to: 1. Red")).toBeVisible(timeout);
+  await expect(strip).toHaveCount(0, timeout);
+
+  await finishAgent(page);
+});
