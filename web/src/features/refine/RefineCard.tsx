@@ -2,6 +2,7 @@ import { Children, type ReactNode } from "react";
 import { useApplyRefinement, useDismissRefinement, useStartRefine } from "../../api/mutations";
 import type { components } from "../../api/schema";
 import { Markdown } from "../task-detail/Markdown";
+import { objectionLabels } from "./objectionLabels";
 import styles from "./RefineCard.module.css";
 
 type Schemas = components["schemas"];
@@ -10,13 +11,8 @@ type Props = {
   refinement: Schemas["Refinement"];
   comment: Schemas["Comment"];
   task: Schemas["TaskDetail"];
-};
-
-// Same labels as the proposal comment the server writes.
-const objectionLabels: Record<string, string> = {
-  resolved: "already resolved",
-  gone: "target gone",
-  conflict: "conflicts with the repository",
+  // Opens the task's Ask tab about the objection; the button needs it.
+  onAsk?(objection: { kind: string; reason: string }): void;
 };
 
 const editedWarning =
@@ -35,7 +31,7 @@ function Strong({ children }: { children?: ReactNode }) {
   return <strong className={blank ? styles.blank : undefined}>{children}</strong>;
 }
 
-export function RefineCard({ refinement, comment, task }: Props) {
+export function RefineCard({ refinement, comment, task, onAsk }: Props) {
   const apply = useApplyRefinement(task.display_id, task.prefix);
   const dismiss = useDismissRefinement(task.display_id, task.prefix);
   const start = useStartRefine(task.display_id);
@@ -98,6 +94,20 @@ export function RefineCard({ refinement, comment, task }: Props) {
         Objection ({objectionLabels[refinement.objection_kind] ?? refinement.objection_kind})
       </h5>
       <Markdown>{refinement.objection_reason}</Markdown>
+      {onAsk && (
+        <button
+          type="button"
+          className={styles.button}
+          onClick={() =>
+            onAsk({
+              kind: refinement.objection_kind ?? "",
+              reason: refinement.objection_reason ?? "",
+            })
+          }
+        >
+          Ask about this
+        </button>
+      )}
     </div>
   );
 

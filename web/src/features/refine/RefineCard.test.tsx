@@ -351,3 +351,38 @@ test("autoAppliedProposalFoldsWithoutDismiss", () => {
   expect(screen.getByRole("button", { name: "Applied", hidden: true })).toBeDisabled();
   expect(screen.queryByRole("button", { name: "Dismiss", hidden: true })).toBeNull();
 });
+
+test("objectionOffersAskAboutThis", async () => {
+  const user = userEvent.setup();
+  const onAsk = vi.fn();
+  const run = refinement({
+    objection_kind: "gone",
+    objection_reason: "Removed in `web/src/x.tsx`.",
+  });
+  renderWithProviders(
+    <RefineCard
+      refinement={run}
+      comment={proposalComment}
+      task={detail({ refinements: [run] })}
+      onAsk={onAsk}
+    />,
+  );
+
+  await user.click(screen.getByRole("button", { name: "Ask about this" }));
+
+  expect(onAsk).toHaveBeenCalledWith({ kind: "gone", reason: "Removed in `web/src/x.tsx`." });
+});
+
+test("noObjectionNoAskButton", () => {
+  const run = refinement();
+  renderWithProviders(
+    <RefineCard
+      refinement={run}
+      comment={proposalComment}
+      task={detail({ refinements: [run] })}
+      onAsk={vi.fn()}
+    />,
+  );
+
+  expect(screen.queryByRole("button", { name: "Ask about this" })).toBeNull();
+});

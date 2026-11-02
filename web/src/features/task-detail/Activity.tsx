@@ -11,6 +11,7 @@ type Props = {
   activity: Schemas["Activity"][];
   refinements: Schemas["Refinement"][];
   task: Schemas["TaskDetail"];
+  onAsk?(objection: { kind: string; reason: string }): void;
 };
 
 type Entry =
@@ -56,7 +57,7 @@ function describe(change: Schemas["Activity"]): string {
   return `${change.actor} changed ${change.field} from ${change.old_value ?? "none"} to ${change.new_value ?? "none"}`;
 }
 
-export function Activity({ comments, activity, refinements, task }: Props) {
+export function Activity({ comments, activity, refinements, task, onAsk }: Props) {
   // ISO timestamps of one format sort as strings; Date parsing is not needed.
   const entries: Entry[] = [
     ...comments.map((entry) => ({ kind: "comment" as const, at: entry.created_at, entry })),
@@ -72,7 +73,7 @@ export function Activity({ comments, activity, refinements, task }: Props) {
         (candidate.state === "succeeded" || candidate.state === "failed"),
     );
     return run ? (
-      <RefineCard refinement={run} comment={comment} task={task} />
+      <RefineCard refinement={run} comment={comment} task={task} onAsk={onAsk} />
     ) : (
       <Markdown>{comment.body}</Markdown>
     );

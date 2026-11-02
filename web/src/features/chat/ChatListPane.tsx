@@ -139,6 +139,17 @@ export function ChatListPane({ prefix, selected }: { prefix: string; selected?: 
                   </span>
                 </Link>
               )}
+              {chat.task !== undefined && chat.task !== "" && (
+                <Link
+                  to="/p/$prefix/tasks/$id"
+                  params={{ prefix, id: chat.task }}
+                  search={{ tab: "ask" }}
+                  className={styles.rowTask}
+                  title={`Open ${chat.task}'s Ask tab`}
+                >
+                  {chat.task}
+                </Link>
+              )}
               <RowMenu
                 chat={chat}
                 disabled={!online}

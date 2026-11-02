@@ -801,3 +801,17 @@ test("finishWatcherUsesTheDisplayIdWhateverTheRouteCase", async () => {
   await waitFor(() => expect(queryClient.getQueryData(["agent-jobs", "MOD-1"])).toBeDefined());
   expect(queryClient.getQueryData(["agent-jobs", "mod-1"])).toBeUndefined();
 });
+
+test("headerAskButtonOpensTheAskTabWithAPrompt", async () => {
+  const user = userEvent.setup();
+  const { router, detail } = await openDetail();
+
+  await user.click(within(detail).getByRole("button", { name: "Ask about this" }));
+
+  await waitFor(() => expect(router.state.location.search).toMatchObject({ tab: "ask" }));
+  expect(
+    await within(detail).findByDisplayValue(
+      "Please check MOD-1 (Add the ore generation config) against the repository.",
+    ),
+  ).toBeInTheDocument();
+});
