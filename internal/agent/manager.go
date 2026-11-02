@@ -119,6 +119,9 @@ type Manager struct {
 	// quick answers cannot both reach claude before the host's owner event is
 	// stored. A newer request with the same ID (after a resume) supersedes it.
 	answering map[string]int64
+	// restartAfter holds the sessions asked to restart when their turn ends
+	// (RestartAfterTurn). It is not stored: a server restart drops it.
+	restartAfter map[string]struct{}
 	// finishHook is called after a finish job is completed.
 	finishHook func(job model.AgentJob)
 }
@@ -142,7 +145,8 @@ func NewManager(st *store.Store, cfg ManagerConfig) *Manager {
 		cfg.StartWait = DefaultStartWait
 	}
 	return &Manager{st: st, queue: q, cfg: cfg, starting: map[string]struct{}{}, subs: map[string]map[chan struct{}]struct{}{},
-		started: cfg.StartedAt, resuming: map[string]chan struct{}{}, procs: map[string]HostProcess{}, answering: map[string]int64{}}
+		started: cfg.StartedAt, resuming: map[string]chan struct{}{}, procs: map[string]HostProcess{}, answering: map[string]int64{},
+		restartAfter: map[string]struct{}{}}
 }
 
 // Subscribe returns a channel that gets a signal after events were stored for
@@ -211,6 +215,7 @@ func (m *Manager) AppendEvents(ctx context.Context, sessionID string, evs []mode
 		return 0, err
 	}
 	m.Notify(sessionID)
+	m.runPendingRestart(sessionID)
 	return n, nil
 }
 
@@ -944,6 +949,62 @@ func (m *Manager) Restart(ctx context.Context, sessionID string) error {
 		return err
 	}
 	return m.resumeLocked(bg, cur)
+}
+
+// RestartAfterTurn restarts the session once its turn is over (restart design
+// 3.2): at once when it is idle, else when it next becomes idle. The request is
+// kept in memory only, so a server restart drops it. A session without a host
+// is store.ErrConflict.
+func (m *Manager) RestartAfterTurn(ctx context.Context, sessionID string) error {
+	a, err := m.st.GetAgentSession(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+	switch a.State {
+	case model.AgentIdle:
+		return m.Restart(ctx, sessionID)
+	case model.AgentStopped, model.AgentFailed, model.AgentFinished:
+		return fmt.Errorf("%w: the session has no host to restart (it is %s)", store.ErrConflict, a.State)
+	}
+	m.mu.Lock()
+	m.restartAfter[sessionID] = struct{}{}
+	m.mu.Unlock()
+	return nil
+}
+
+// runPendingRestart carries out a restart requested with RestartAfterTurn once
+// the session is idle, and drops it when the session ended without a host. It
+// runs after the host's events were stored, which is where the state changes.
+func (m *Manager) runPendingRestart(sessionID string) {
+	m.mu.Lock()
+	_, pending := m.restartAfter[sessionID]
+	m.mu.Unlock()
+	if !pending {
+		return
+	}
+	a, err := m.st.GetAgentSession(context.Background(), sessionID)
+	if err != nil {
+		return
+	}
+	switch a.State {
+	case model.AgentIdle, model.AgentStopped, model.AgentFailed, model.AgentFinished:
+	default:
+		return
+	}
+	// Two stored batches may both see the idle state; only one takes the request.
+	m.mu.Lock()
+	_, taken := m.restartAfter[sessionID]
+	delete(m.restartAfter, sessionID)
+	m.mu.Unlock()
+	if !taken || a.State != model.AgentIdle {
+		return
+	}
+	// Not tied to the host's upload request, which the restart ends.
+	go func() {
+		if err := m.Restart(context.Background(), sessionID); err != nil {
+			slog.Warn("restart after turn", "session", sessionID, "err", err)
+		}
+	}()
 }
 
 // Sweep marks the sessions whose host vanished without a host/exit event

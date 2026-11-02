@@ -195,3 +195,94 @@ func TestRestartChat(t *testing.T) {
 	}
 	waitFor(t, "resumed reply", func() bool { return e.hasEvent(t, a.ID, "Resumed "+a.ClaudeSessionID) })
 }
+
+func TestRestartAfterTurnWaitsForIdle(t *testing.T) {
+	var spawned atomic.Int32
+	e := newStartEnv(t, 10*time.Second, nil, countingSpawner(t, &spawned))
+	a, err := startTask(t, e, agent.StartInput{Prompt: "STUB-SLOW"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "running", func() bool { return e.state(t, a.ID) == model.AgentRunning })
+	spawned.Store(0)
+	// Asking twice schedules one restart.
+	for range 2 {
+		if err := e.m.RestartAfterTurn(t.Context(), a.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	time.Sleep(200 * time.Millisecond)
+	if n := spawned.Load(); n != 0 {
+		t.Fatalf("spawned %d hosts while the turn was running", n)
+	}
+	// The turn ends: the session goes idle and then restarts.
+	if err := e.m.Interrupt(t.Context(), a.ID); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "restart", func() bool { return spawned.Load() == 1 })
+	time.Sleep(300 * time.Millisecond)
+	if n := spawned.Load(); n != 1 {
+		t.Errorf("spawned %d hosts, want 1", n)
+	}
+}
+
+func TestRestartAfterTurnRestartsIdleSessionAtOnce(t *testing.T) {
+	var spawned atomic.Int32
+	e := newStartEnv(t, 10*time.Second, nil, countingSpawner(t, &spawned))
+	a := startIdle(t, e)
+	spawned.Store(0)
+	if err := e.m.RestartAfterTurn(t.Context(), a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n := spawned.Load(); n != 1 {
+		t.Errorf("spawned %d hosts, want 1", n)
+	}
+}
+
+func TestRestartAfterTurnDropsSessionThatFailed(t *testing.T) {
+	var spawned atomic.Int32
+	e := newStartEnv(t, time.Second, nil, func(func() string) agent.Spawner {
+		return func(string) (agent.HostProcess, error) { spawned.Add(1); return agent.HostProcess{}, nil }
+	})
+	ctx := t.Context()
+	id, _ := model.ParseDisplayID("MOD-1")
+	a, err := e.st.CreateAgentSession(ctx, "tester", id, model.NewAgentSession{
+		ClaudeSessionID: newUUID("MOD-1"), WorktreePath: e.repo, Branch: "b", Prompt: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := func(s model.AgentState) {
+		seen := time.Now()
+		if err := e.st.UpdateAgentSession(ctx, a.ID, model.AgentSessionUpdate{State: &s, HostSeenAt: &seen}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set(model.AgentRunning)
+	if err := e.m.RestartAfterTurn(ctx, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	set(model.AgentFailed)
+	if _, err := e.m.AppendEvents(ctx, a.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	// Back to idle later (for example by a resume): the dropped request stays dropped.
+	set(model.AgentIdle)
+	if _, err := e.m.AppendEvents(ctx, a.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(300 * time.Millisecond)
+	if n := spawned.Load(); n != 0 {
+		t.Errorf("spawned %d hosts", n)
+	}
+}
+
+func TestRestartAfterTurnRejectsSessionWithoutHost(t *testing.T) {
+	e := newStartEnvWithHosts(t, 10*time.Second)
+	a := startStopped(t, e)
+	if err := e.m.RestartAfterTurn(t.Context(), a.ID); !errors.Is(err, store.ErrConflict) {
+		t.Fatalf("RestartAfterTurn = %v, want ErrConflict", err)
+	}
+	if err := e.m.RestartAfterTurn(t.Context(), "nope"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("RestartAfterTurn of an unknown session = %v, want ErrNotFound", err)
+	}
+}

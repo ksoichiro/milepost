@@ -17,7 +17,7 @@ Helpers the tests reuse (read them before writing a test):
 
 Files: `internal/agent/manager.go`, `internal/agent/manager_test.go`.
 
-- [ ] Tests (see them fail):
+- [x] Tests (see them fail):
   - Restart of an `idle` task session: the old host receives `stop`, exactly
     one new host is spawned, and the new `host/start` event carries `--resume`.
   - `running` and `requires_action` give `store.ErrConflict` and spawn nothing.
@@ -29,35 +29,35 @@ Files: `internal/agent/manager.go`, `internal/agent/manager_test.go`.
   - A `Send` during a restart waits and its message reaches the new host.
   - A pending `resume_at` is cleared.
   - The same restart works for a chat session.
-- [ ] Split `resume`: the lock loop stays in `resume`, the rest (from the "Whatever
+- [x] Split `resume`: the lock loop stays in `resume`, the rest (from the "Whatever
   happens next" line to the end) becomes `resumeLocked(ctx, a)`. Keep the
   early return for "not gone" inside `resume` only, so `Restart` does not hit it.
   All existing resume/Send tests must still pass.
-- [ ] Add `Restart(ctx, sessionID)` as in spec 3.1: read, require `idle` and a
+- [x] Add `Restart(ctx, sessionID)` as in spec 3.1: read, require `idle` and a
   live host, take the `resuming` lock (same loop as `resume`, extract it into a
   small helper both use), `stopAndWait`, `waitHostGone` (with a nil wake
   channel), `ClearAgentResume`, re-read the session, `resumeLocked`.
-- [ ] Commit: `feat(agent): restart an idle session's host`.
+- [x] Commit: `feat(agent): restart an idle session's host`.
 
 ## Task 2: Restart after the turn
 
 Files: `internal/agent/manager.go`, `internal/agent/manager_test.go`.
 
-- [ ] Tests:
+- [x] Tests:
   - `RestartAfterTurn` on a `running` session does nothing until the stub
     claude ends its turn, then the session restarts once.
   - On an `idle` session it restarts at once.
   - A session that ends `failed` or `stopped` before going idle drops the entry
     and is not restarted later.
   - Asking twice restarts once.
-- [ ] Add a `restartAfter map[string]struct{}` guarded by `m.mu`, initialized in
+- [x] Add a `restartAfter map[string]struct{}` guarded by `m.mu`, initialized in
   `NewManager`. `RestartAfterTurn` adds the ID (restarting at once when `idle`)
   and returns `store.ErrNotFound` for an unknown session.
-- [ ] In `AppendEvents`, after `Notify`, call `m.runPendingRestart(sessionID)`:
+- [x] In `AppendEvents`, after `Notify`, call `m.runPendingRestart(sessionID)`:
   if the ID is in the set, read the session, delete the entry when the state is
   `idle` (then `go Restart` with a background context and log failures with
   `slog.Warn`) or `stopped`, `failed`, `finished` (no restart), else leave it.
-- [ ] Commit: `feat(agent): restart a session when its turn ends`.
+- [x] Commit: `feat(agent): restart a session when its turn ends`.
 
 ## Task 3: API route
 
