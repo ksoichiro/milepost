@@ -3,7 +3,7 @@ import { api, ApiError, expectData } from "./client";
 import { useReportedMutation, type WriteOptions } from "./mutations.tasks";
 import { queryKeys } from "./queries";
 import type { components } from "./schema";
-import type { AgentAnswerInput, AgentStartInput } from "./types";
+import type { AgentAnswerInput, AgentStartInput, ChatStartInput } from "./types";
 
 export * from "./mutations.tasks";
 
@@ -328,6 +328,59 @@ export function useCancelAgentResume(sessionId: string) {
       });
     },
     (qc) => settleAgent(qc, undefined, sessionId),
+  );
+}
+
+// Project chats
+
+type ChatRef = { prefix: string; sessionId: string };
+
+function settleChat(qc: QueryClient, prefix: string, sessionId: string | undefined) {
+  void qc.invalidateQueries({ queryKey: queryKeys.projectChats(prefix) });
+  if (sessionId !== undefined) {
+    void qc.invalidateQueries({ queryKey: queryKeys.agentSession(sessionId) });
+  }
+}
+
+export function useStartChat() {
+  return useReportedMutation(
+    async ({ prefix, input }: { prefix: string; input: ChatStartInput }) =>
+      expectData(
+        await api.POST("/api/v1/projects/{prefix}/chats", {
+          params: { path: { prefix } },
+          body: input,
+        }),
+      ),
+    (qc, { prefix }) => settleChat(qc, prefix, undefined),
+    // The form shows the failure (a 502 carries why claude did not come up)
+    // and keeps the question for another try.
+    () => true,
+  );
+}
+
+export function useRenameChat() {
+  return useReportedMutation(
+    async ({ sessionId, title }: ChatRef & { title: string }) =>
+      expectData(
+        await api.PATCH("/api/v1/agent-sessions/{sid}", {
+          params: { path: { sid: sessionId } },
+          body: { title },
+        }),
+      ),
+    (qc, { prefix, sessionId }) => settleChat(qc, prefix, sessionId),
+  );
+}
+
+export function useDeleteChat() {
+  return useReportedMutation(
+    async ({ sessionId }: ChatRef) => {
+      await api.DELETE("/api/v1/agent-sessions/{sid}", { params: { path: { sid: sessionId } } });
+    },
+    (qc, { prefix, sessionId }) => {
+      void qc.invalidateQueries({ queryKey: queryKeys.projectChats(prefix) });
+      // A refetch would only answer 404; whoever showed the chat moves away.
+      qc.removeQueries({ queryKey: queryKeys.agentSession(sessionId) });
+    },
   );
 }
 

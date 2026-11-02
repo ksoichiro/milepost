@@ -20,6 +20,17 @@ it("showsTheDescriptionOfTask", () => {
   expect(toolSummary("Task", { description: "Find callers" }, wt)).toBe("Find callers");
 });
 
+it("readsAnMcpToolAsAShortLine", () => {
+  expect(
+    toolSummary("mcp__fuda__create_task", { project: "MOD", title: "Fix the login" }, wt),
+  ).toBe("fuda create task: Fix the login");
+  expect(toolSummary("mcp__fuda__get_task", { id: "MOD-3" }, wt)).toBe("fuda get task: MOD-3");
+  expect(toolSummary("mcp__fuda__list_projects", {}, wt)).toBe("fuda list projects");
+  expect(toolSummary("mcp__plugin_fuda_fuda__search_tasks", { query: "login" }, wt)).toBe(
+    "fuda search tasks: login",
+  );
+});
+
 it("fallsBackToTheNameForAnUnknownTool", () => {
   expect(toolSummary("Mystery", { x: 1 }, wt)).toBe("Mystery");
   expect(toolSummary("Bash", {}, wt)).toBe("Bash");
