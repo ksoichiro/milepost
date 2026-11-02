@@ -7077,6 +7077,16 @@
             },
             "description": "OK"
           },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinishFailure"
+                }
+              }
+            },
+            "description": "Pull requests were merged, but the merge could not be recorded on the task"
+          },
           "502": {
             "content": {
               "application/problem+json": {

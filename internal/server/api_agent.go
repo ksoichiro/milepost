@@ -388,8 +388,10 @@ func (s *server) registerAgent(api huma.API) {
 		Path: "/api/v1/tasks/{id}/merge", Summary: "Merge pull requests of a task's agent sessions without finishing", Tags: tags,
 		Description: "Merges the selected pull requests and nothing else: the sessions, their worktrees and the task's status " +
 			"stay as they are. Answers 502 with the reason and the pull requests merged so far when a merge fails.",
-		// Declared by hand so the 502 schema shows merged.
+		// Declared by hand so the 500 and 502 schemas show merged.
 		Responses: map[string]*huma.Response{
+			"500": {Description: "Pull requests were merged, but the merge could not be recorded on the task",
+				Content: map[string]*huma.MediaType{problemJSON: {Schema: failureSchema}}},
 			"502": {Description: "A merge failed",
 				Content: map[string]*huma.MediaType{problemJSON: {Schema: failureSchema}}},
 			"default": {Description: "Error",

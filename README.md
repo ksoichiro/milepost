@@ -84,6 +84,10 @@ changed files.
 When the agent has opened a pull request, "Merge and finish" lists the open
 PRs of the task with their checks, runs `gh pr merge --merge`, moves the task
 to its first done status, removes the worktrees and comments the PR URLs.
+"Merge" next to it only merges the selected PRs and comments their URLs. The
+sessions, the worktrees and the task status stay, so you can deploy and check
+before finishing with "Finish without merging" (or "Merge and finish" if PRs
+are still open).
 "Start in Paseo" stays available next to it.
 
 While a recorded pull request of an agent session is watched, fuda also reacts

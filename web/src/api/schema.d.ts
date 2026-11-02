@@ -4530,6 +4530,15 @@ export interface operations {
                     "application/json": components["schemas"]["MergeResult"];
                 };
             };
+            /** @description Pull requests were merged, but the merge could not be recorded on the task */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["FinishFailure"];
+                };
+            };
             /** @description A merge failed */
             502: {
                 headers: {

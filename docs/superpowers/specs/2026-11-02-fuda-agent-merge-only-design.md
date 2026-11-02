@@ -66,7 +66,8 @@ both call. `Finish` behaves as before. Rules:
 `POST /api/v1/tasks/{id}/merge`, body `{"merge": [urls]}`, answer
 `{"task": ..., "merged": [urls]}`. It is gated like finish (`finish_available`,
 the token). Errors follow finish: 422 for a bad URL or an empty list, 409 when a
-start or finish is running, 502 with `merged` when a merge fails. The handler
+start or finish is running, 502 with `merged` when a merge fails, and 500 with `merged` when
+pull requests were merged but the merge could not be recorded on the task. The handler
 asks for the merged pull requests' state to be checked soon, like finish does,
 also when it failed after merging some. The OpenAPI file is regenerated.
 
@@ -77,7 +78,7 @@ also when it failed after merging some. The OpenAPI file is regenerated.
 - It opens `MergeDialog`, built like `FinishDialog` without the status select:
   the open pull requests as checkboxes (every mergeable one selected, the others
   disabled with their reason), a "Merge" button, and the result "Merged N pull
-  requests. The agent sessions are still running." The button is disabled while
+  requests. The agent sessions are kept." The button is disabled while
   nothing is selected. With no open pull request the dialog says so.
 - A failed merge shows the error and "Already merged: ..." like FinishDialog.
 - After a merge the task, its pull requests and the finish candidates are

@@ -143,6 +143,10 @@ recreated (a per-project `agent_local_files` list of patterns, edited in the
 project's Settings section or with `--agent-local-file` on the CLI) is built
 from `docs/superpowers/specs/2026-11-01-fuda-agent-local-files-design.md` and
 `docs/superpowers/plans/2026-11-01-fuda-agent-local-files.md`.
+Merging the pull requests of agent sessions without finishing them (a "Merge"
+button next to "Merge and finish", `POST /api/v1/tasks/{id}/merge`) is built
+from `docs/superpowers/specs/2026-11-02-fuda-agent-merge-only-design.md` and
+`docs/superpowers/plans/2026-11-02-fuda-agent-merge-only.md`.
 
 ## Stack
 

@@ -567,6 +567,9 @@ feedback, 2026-10-31).
 
 ### 4.10 Merge and finish
 
+(Merging without finishing is a separate action, see
+`2026-11-02-fuda-agent-merge-only-design.md`.)
+
 Finishing works on the task, not on one session. A common case is one
 session opening the PR and a second one, started fresh, fixing review
 comments, and both must be cleaned up together. The button is in the
