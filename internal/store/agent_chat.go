@@ -131,6 +131,21 @@ func chatByID(tx *sql.Tx, sessionID string) (*model.AgentSession, error) {
 	return a, nil
 }
 
+// AgentChatProject returns the project of a chat, which its instructions are
+// built from.
+func (s *Store) AgentChatProject(ctx context.Context, sessionID string) (*model.Project, error) {
+	var out *model.Project
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		a, err := chatByID(tx, sessionID)
+		if err != nil {
+			return err
+		}
+		out, err = scanProject(tx.QueryRow(`SELECT `+projectCols+` FROM projects WHERE id = ?`, a.ProjectID))
+		return notFoundIfNoRows(err, "project of agent session "+sessionID)
+	})
+	return out, err
+}
+
 // RenameAgentChat sets a chat's title.
 func (s *Store) RenameAgentChat(ctx context.Context, sessionID, title string) error {
 	title = strings.TrimSpace(title)

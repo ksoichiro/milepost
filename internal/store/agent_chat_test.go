@@ -245,3 +245,25 @@ func TestCreateAgentChatNeedsRepoPath(t *testing.T) {
 		t.Errorf("err = %v, want ErrInvalid", err)
 	}
 }
+
+func TestAgentHostInfoChatUsesRepoPath(t *testing.T) {
+	s := newTestStore(t)
+	p := mustRepoProject(t, s, "AAA")
+	a := newChat(t, s, "AAA", "hi")
+	info, err := s.AgentHostInfo(t.Context(), a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Worktree != *p.RepoPath || info.PermissionMode != "manual" || info.Prompt != "hi" {
+		t.Errorf("info = %+v", info)
+	}
+	got, err := s.AgentChatProject(t.Context(), a.ID)
+	if err != nil || got.ID != p.ID {
+		t.Errorf("AgentChatProject = %+v, %v", got, err)
+	}
+	mustTask(t, s, "AAA", model.CreateTaskInput{Title: "x"})
+	task := newSession(t, s, "AAA-1")
+	if _, err := s.AgentChatProject(t.Context(), task.ID); !errors.Is(err, ErrInvalid) {
+		t.Errorf("AgentChatProject of a task session = %v, want ErrInvalid", err)
+	}
+}

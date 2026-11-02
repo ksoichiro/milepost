@@ -18,6 +18,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -95,6 +96,12 @@ func ClaudeArgs(info client.AgentHostInfo) []string {
 	}
 	if info.Effort != "" {
 		args = append(args, "--effort", info.Effort)
+	}
+	if info.AppendSystemPrompt != "" {
+		args = append(args, "--append-system-prompt", info.AppendSystemPrompt)
+	}
+	if len(info.DisallowedTools) > 0 {
+		args = append(args, "--disallowedTools", strings.Join(info.DisallowedTools, ","))
 	}
 	return args
 }

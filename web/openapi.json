@@ -338,8 +338,22 @@
             "readOnly": true,
             "type": "string"
           },
+          "append_system_prompt": {
+            "description": "Text appended to claude's system prompt; empty for a task session",
+            "type": "string"
+          },
           "claude_session_id": {
             "type": "string"
+          },
+          "disallowed_tools": {
+            "description": "Tools claude may not use; empty for a task session",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "effort": {
             "type": "string"
@@ -375,7 +389,9 @@
           "permission_mode",
           "resume",
           "prompt",
-          "last_seq"
+          "last_seq",
+          "append_system_prompt",
+          "disallowed_tools"
         ],
         "type": "object"
       },

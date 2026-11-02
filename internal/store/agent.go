@@ -185,7 +185,8 @@ func (s *Store) GetAgentSession(ctx context.Context, sessionID string) (*model.A
 // stored claude events has a conversation to resume, so it gets no prompt;
 // host events alone (a host that failed before claude printed anything) do
 // not count. LastSeq includes rate limit events that are stored on the session
-// only, so the host does not reuse their seq.
+// only, so the host does not reuse their seq. A chat's worktree is its
+// project's repo_path; its instructions are the caller's to fill in.
 func (s *Store) AgentHostInfo(ctx context.Context, sessionID string) (*model.AgentHostInfo, error) {
 	var out model.AgentHostInfo
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
@@ -202,6 +203,15 @@ func (s *Store) AgentHostInfo(ctx context.Context, sessionID string) (*model.Age
 			return err
 		}
 		out.Worktree, out.ClaudeSessionID = a.WorktreePath, a.ClaudeSessionID
+		if a.Kind == model.AgentKindChat {
+			// A chat runs in the project's repository, read now rather than
+			// stored, so a moved repository is followed on the next resume.
+			var repo sql.NullString
+			if err := tx.QueryRow(`SELECT repo_path FROM projects WHERE id = ?`, a.ProjectID).Scan(&repo); err != nil {
+				return err
+			}
+			out.Worktree = repo.String
+		}
 		out.Model, out.Effort, out.PermissionMode = a.Model, a.Effort, a.PermissionMode
 		out.Resume = hasClaude
 		if !out.Resume {
