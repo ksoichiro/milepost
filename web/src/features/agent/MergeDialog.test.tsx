@@ -1,0 +1,106 @@
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw";
+import { expect, test, vi } from "vitest";
+import type { components } from "../../api/schema";
+import { renderWithProviders } from "../../test/render";
+import { server } from "../../test/server";
+import { MergeDialog } from "./MergeDialog";
+
+type Schemas = components["schemas"];
+
+function pr(n: number, over: Partial<Schemas["PRStatus"]> = {}): Schemas["PRStatus"] {
+  return {
+    url: `https://github.com/o/r/pull/${n}`,
+    number: n,
+    title: `Change ${n}`,
+    state: "OPEN",
+    mergeable: true,
+    reason: "",
+    ...over,
+  };
+}
+
+function candidates(list: Schemas["PRStatus"][]) {
+  server.use(
+    http.get("*/api/v1/tasks/MOD-1/finish-candidates", () =>
+      HttpResponse.json({ candidates: list }),
+    ),
+  );
+}
+
+function mergeWith(merged: string[]) {
+  const bodies: unknown[] = [];
+  server.use(
+    http.post("*/api/v1/tasks/MOD-1/merge", async ({ request }) => {
+      bodies.push(await request.json());
+      return HttpResponse.json({ task: {}, merged });
+    }),
+  );
+  return bodies;
+}
+
+function renderDialog() {
+  renderWithProviders(<MergeDialog taskId="MOD-1" onClose={vi.fn()} />);
+}
+
+test("mergeSelectsMergeableAndDisablesFailingChecks", async () => {
+  candidates([pr(1), pr(2, { mergeable: false, reason: "Checks failed" })]);
+  renderDialog();
+  expect(await screen.findByRole("checkbox", { name: /#1/ })).toBeChecked();
+  const failing = screen.getByRole("checkbox", { name: /#2/ });
+  expect(failing).toBeDisabled();
+  expect(failing).not.toBeChecked();
+  expect(screen.getByText("Checks failed")).toBeInTheDocument();
+});
+
+test("mergeSendsOnlyTheCheckedPullRequestsAndSaysTheSessionsStay", async () => {
+  const user = userEvent.setup();
+  candidates([pr(1), pr(2)]);
+  const bodies = mergeWith(["https://github.com/o/r/pull/1"]);
+  renderDialog();
+  await user.click(await screen.findByRole("checkbox", { name: /#2/ }));
+  await user.click(screen.getByRole("button", { name: "Merge" }));
+  await waitFor(() => expect(bodies).toEqual([{ merge: ["https://github.com/o/r/pull/1"] }]));
+  expect(await screen.findByRole("status")).toHaveTextContent(
+    "Merged 1 pull request. The agent sessions are kept.",
+  );
+});
+
+test("mergeIsDisabledWithNothingSelected", async () => {
+  const user = userEvent.setup();
+  candidates([pr(1)]);
+  renderDialog();
+  await user.click(await screen.findByRole("checkbox", { name: /#1/ }));
+  expect(screen.getByRole("button", { name: "Merge" })).toBeDisabled();
+});
+
+test("mergeWithNoOpenPullRequestSaysSo", async () => {
+  candidates([]);
+  renderDialog();
+  expect(await screen.findByText(/No open pull request/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Merge" })).toBeDisabled();
+});
+
+test("mergeFailureListsMergedPullRequests", async () => {
+  const user = userEvent.setup();
+  candidates([pr(1)]);
+  server.use(
+    http.post("*/api/v1/tasks/MOD-1/merge", () =>
+      HttpResponse.json(
+        {
+          title: "Bad Gateway",
+          status: 502,
+          detail: "merge #2 failed",
+          merged: ["https://github.com/o/r/pull/1"],
+        },
+        { status: 502, headers: { "Content-Type": "application/problem+json" } },
+      ),
+    ),
+  );
+  renderDialog();
+  await user.click(await screen.findByRole("button", { name: "Merge" }));
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("merge #2 failed");
+  expect(alert).toHaveTextContent("Already merged: https://github.com/o/r/pull/1");
+});

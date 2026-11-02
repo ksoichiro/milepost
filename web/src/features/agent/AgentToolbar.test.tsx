@@ -178,6 +178,40 @@ test("mergeAndFinishHiddenWithoutToken", async () => {
   );
 });
 
+test("mergeIsOfferedNextToMergeAndFinish", async () => {
+  const user = userEvent.setup();
+  serve();
+  renderToolbar();
+  expect(await screen.findByRole("button", { name: "Merge and finish" })).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Merge" }));
+  expect(await screen.findByText("Merge pull requests of MOD-1")).toBeInTheDocument();
+});
+
+test("mergeHiddenWithoutToken", async () => {
+  serve({
+    status: {
+      available: false,
+      reason: "Agent sessions require a server token",
+      finish_available: false,
+    },
+  });
+  renderToolbar();
+  await screen.findByText("Your turn");
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: "Merge" })).not.toBeInTheDocument(),
+  );
+});
+
+test("mergeNeedsASessionThatIsNotFinished", async () => {
+  serve();
+  const done = session({ state: "finished" });
+  renderWithProviders(
+    <AgentToolbar taskId="MOD-1" sessions={[done]} session={done} onSelect={vi.fn()} />,
+  );
+  await screen.findByText("Finished");
+  expect(screen.queryByRole("button", { name: "Merge" })).not.toBeInTheDocument();
+});
+
 test("mergeAndFinishIsDisabledWhileAJobRuns", async () => {
   serve();
   server.use(http.get("*/api/v1/agent-jobs", () => HttpResponse.json({ items: [agentJob()] })));
@@ -185,4 +219,5 @@ test("mergeAndFinishIsDisabledWhileAJobRuns", async () => {
   const button = await screen.findByRole("button", { name: "Merge and finish" });
   await waitFor(() => expect(button).toBeDisabled());
   expect(button).toHaveAttribute("title", "A finish is running on this task");
+  expect(screen.getByRole("button", { name: "Merge" })).toBeDisabled();
 });

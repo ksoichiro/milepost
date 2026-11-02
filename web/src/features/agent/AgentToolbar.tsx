@@ -10,6 +10,7 @@ import { copyText } from "../../lib/clipboard";
 import { useOnline } from "../../lib/online";
 import { ChangesPopover } from "./ChangesPopover";
 import { FinishDialog } from "./FinishDialog";
+import { MergeDialog } from "./MergeDialog";
 import { FINISH_RUNNING } from "./useAgentStart";
 import { stateLabel } from "./stateLabel";
 import styles from "./AgentToolbar.module.css";
@@ -40,6 +41,7 @@ export function AgentToolbar({ taskId, sessions, session, question = false, onSe
   const online = useOnline();
   const status = useAgentStatus();
   const [finishing, setFinishing] = useState(false);
+  const [merging, setMerging] = useState(false);
   const finished = session.state === "finished";
   // The session response carries preview_url; the tab refetches it when a
   // turn ends, so a preview the agent started shows up without a reload.
@@ -91,6 +93,17 @@ export function AgentToolbar({ taskId, sessions, session, question = false, onSe
       {canFinish && canMerge && (
         <button
           type="button"
+          className={styles.button}
+          disabled={finishRunning}
+          title={finishRunning ? FINISH_RUNNING : undefined}
+          onClick={() => setMerging(true)}
+        >
+          Merge
+        </button>
+      )}
+      {canFinish && canMerge && (
+        <button
+          type="button"
           className={`${styles.button} ${styles.primary}`}
           disabled={finishRunning}
           title={finishRunning ? FINISH_RUNNING : undefined}
@@ -99,6 +112,7 @@ export function AgentToolbar({ taskId, sessions, session, question = false, onSe
           Merge and finish
         </button>
       )}
+      {merging && <MergeDialog taskId={taskId} onClose={() => setMerging(false)} />}
       {finishing && <FinishDialog taskId={taskId} onClose={() => setFinishing(false)} />}
     </div>
   );

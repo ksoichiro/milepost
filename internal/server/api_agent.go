@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -131,6 +132,23 @@ type finishInput struct {
 }
 
 type finishOutput struct{ Body *model.AgentJob }
+
+type mergeInput struct {
+	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
+	Body  struct {
+		Merge []string `json:"merge" nullable:"false" minItems:"1" doc:"URLs of the pull requests to merge; each must be one of the finish candidates"`
+	}
+}
+
+type mergeOutput struct{ Body *agent.MergeResult }
+
+// mergeFailure is the error body of a merge that failed after merging some
+// pull requests, so the UI can say which are merged already.
+type mergeFailure struct {
+	huma.ErrorModel
+	Merged []string `json:"merged" doc:"Pull requests merged before the failure"`
+}
 
 type agentJobsInput struct {
 	Task  string `query:"task" doc:"Only the jobs of this task (display ID)"`
@@ -498,6 +516,59 @@ func (s *server) registerAgent(api huma.API) {
 				return nil, mapErr(err)
 			}
 			return &agentJobOutput{Body: j}, nil
+		})
+
+	schemas := api.OpenAPI().Components.Schemas
+	errSchema := schemas.Schema(reflect.TypeFor[huma.ErrorModel](), true, "")
+	failureSchema := schemas.Schema(reflect.TypeFor[mergeFailure](), true, "")
+	const problemJSON = "application/problem+json"
+
+	huma.Register(api, huma.Operation{OperationID: "merge-task-agent-pull-requests", Method: http.MethodPost,
+		Path: "/api/v1/tasks/{id}/merge", Summary: "Merge pull requests of a task's agent sessions without finishing", Tags: tags,
+		Description: "Merges the selected pull requests and nothing else: the sessions, their worktrees and the task's status " +
+			"stay as they are. Answers 502 with the reason and the pull requests merged so far when a merge fails.",
+		// Declared by hand so the 500 and 502 schemas show merged.
+		Responses: map[string]*huma.Response{
+			"500": {Description: "Pull requests were merged, but the merge could not be recorded on the task",
+				Content: map[string]*huma.MediaType{problemJSON: {Schema: failureSchema}}},
+			"502": {Description: "A merge failed",
+				Content: map[string]*huma.MediaType{problemJSON: {Schema: failureSchema}}},
+			"default": {Description: "Error",
+				Content: map[string]*huma.MediaType{problemJSON: {Schema: errSchema}}},
+		}},
+		func(ctx context.Context, in *mergeInput) (*mergeOutput, error) {
+			m, err := s.agentGate()
+			if err != nil {
+				return nil, err
+			}
+			id, err := parseID(in.ID)
+			if err != nil {
+				return nil, err
+			}
+			res, err := m.Merge(ctx, actorFrom(in.Actor), id, in.Body.Merge)
+			var fe *agent.FinishError
+			// Merged pull requests are usually no longer watched, so record
+			// their new state now, also when a later step failed.
+			switch {
+			case errors.As(err, &fe):
+				s.checkMergedSoon(ctx, id, fe.Merged)
+			case err == nil:
+				s.checkMergedSoon(ctx, id, res.Merged)
+			}
+			if errors.As(err, &fe) {
+				status := http.StatusInternalServerError
+				if errors.Is(err, agent.ErrMergeFailed) {
+					status = http.StatusBadGateway
+				}
+				return nil, &mergeFailure{
+					ErrorModel: huma.ErrorModel{Status: status, Title: http.StatusText(status), Detail: err.Error()},
+					Merged:     fe.Merged,
+				}
+			}
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &mergeOutput{Body: res}, nil
 		})
 
 	huma.Register(api, huma.Operation{OperationID: "list-agent-changes", Method: http.MethodGet,
