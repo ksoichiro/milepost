@@ -1,5 +1,14 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
-import { useSendAgentMessage } from "../../api/mutations";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type DragEvent,
+  type KeyboardEvent,
+} from "react";
+import { useSendAgentMessage, useUploadAgentImage } from "../../api/mutations";
+import { acceptedImageTypes, downscaleImage } from "../../lib/downscaleImage";
 import { isOnline, useOnline } from "../../lib/online";
 import styles from "./MessageBox.module.css";
 
@@ -11,11 +20,39 @@ type Props = {
   unavailable?: string;
 };
 
+const maxImages = 5;
+
+type Attachment = {
+  id: number;
+  name: string;
+  // Object URL of the file as picked, for the thumbnail only.
+  preview: string;
+  status: "uploading" | "done" | "error";
+  imageId?: string;
+  error?: string;
+};
+
 export function MessageBox({ sessionId, finished, unavailable }: Props) {
   const [text, setText] = useState("");
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [notice, setNotice] = useState<string | null>(null);
   const send = useSendAgentMessage(sessionId);
+  const upload = useUploadAgentImage(sessionId);
   const online = useOnline();
   const ref = useRef<HTMLTextAreaElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const nextId = useRef(0);
+  // Read by the unmount cleanup, which must see the latest previews.
+  const attachmentsRef = useRef(attachments);
+  useEffect(() => {
+    attachmentsRef.current = attachments;
+  }, [attachments]);
+  useEffect(
+    () => () => {
+      for (const item of attachmentsRef.current) URL.revokeObjectURL(item.preview);
+    },
+    [],
+  );
 
   // Grows with the text up to the CSS max-height.
   useLayoutEffect(() => {
@@ -25,14 +62,102 @@ export function MessageBox({ sessionId, finished, unavailable }: Props) {
     el.style.height = `${el.scrollHeight}px`;
   }, [text]);
 
-  async function submit() {
-    const body = text.trim();
-    if (body === "" || send.isPending || !isOnline()) return;
+  function patch(id: number, change: Partial<Attachment>) {
+    // A removed attachment is not found, so its late result is dropped.
+    setAttachments((list) => list.map((item) => (item.id === id ? { ...item, ...change } : item)));
+  }
+
+  async function attach(file: File, id: number) {
+    let ready: File;
     try {
-      await send.mutateAsync(body);
+      ready = await downscaleImage(file);
+    } catch (error) {
+      patch(id, {
+        status: "error",
+        error: error instanceof Error ? error.message : `${file.name} could not be attached`,
+      });
+      return;
+    }
+    try {
+      const info = await upload.mutateAsync(ready);
+      patch(id, { status: "done", imageId: info.id });
+    } catch (error) {
+      patch(id, {
+        status: "error",
+        error: `${file.name}: ${error instanceof Error ? error.message : "upload failed"}`,
+      });
+    }
+  }
+
+  function addFiles(files: File[]) {
+    if (files.length === 0) return;
+    const room = Math.max(0, maxImages - attachments.length);
+    setNotice(
+      files.length > room ? `At most ${maxImages} images can be attached to a message` : null,
+    );
+    const added = files.slice(0, room).map((file) => ({
+      file,
+      item: {
+        id: nextId.current++,
+        name: file.name,
+        preview: URL.createObjectURL(file),
+        status: "uploading" as const,
+      },
+    }));
+    if (added.length === 0) return;
+    setAttachments((list) => [...list, ...added.map(({ item }) => item)]);
+    for (const { file, item } of added) void attach(file, item.id);
+  }
+
+  function remove(id: number) {
+    const gone = attachments.find((item) => item.id === id);
+    if (gone !== undefined) URL.revokeObjectURL(gone.preview);
+    setAttachments((list) => list.filter((item) => item.id !== id));
+    setNotice(null);
+  }
+
+  function onPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
+    const files = Array.from(event.clipboardData.files);
+    // Plain text keeps its default paste.
+    if (files.length === 0) return;
+    event.preventDefault();
+    addFiles(files);
+  }
+
+  function hasFiles(event: DragEvent) {
+    return Array.from(event.dataTransfer.types).includes("Files");
+  }
+
+  function onDragOver(event: DragEvent) {
+    if (hasFiles(event)) event.preventDefault();
+  }
+
+  function onDrop(event: DragEvent) {
+    if (!hasFiles(event)) return;
+    event.preventDefault();
+    addFiles(Array.from(event.dataTransfer.files));
+  }
+
+  const uploading = attachments.some((item) => item.status === "uploading");
+  // A failed file blocks sending until it is removed, so a message never goes
+  // out without an image the owner meant to include.
+  const failed = attachments.some((item) => item.status === "error");
+  const imageIds = attachments.flatMap((item) =>
+    item.imageId === undefined ? [] : [item.imageId],
+  );
+  const canSend =
+    (text.trim() !== "" || imageIds.length > 0) && !uploading && !failed && !send.isPending;
+
+  async function submit() {
+    if (!canSend || !isOnline()) return;
+    try {
+      await send.mutateAsync({ text: text.trim(), imageIds });
       setText("");
+      for (const item of attachments) URL.revokeObjectURL(item.preview);
+      setAttachments([]);
+      setNotice(null);
     } catch {
-      // Shown below; the text stays so it can be sent again.
+      // Shown below; the text and images stay so they can be sent again.
     }
   }
 
@@ -62,7 +187,25 @@ export function MessageBox({ sessionId, finished, unavailable }: Props) {
   }
 
   return (
-    <div className={styles.box}>
+    <div className={styles.box} onDragOver={onDragOver} onDrop={onDrop}>
+      {attachments.length > 0 && (
+        <ul className={styles.attachments}>
+          {attachments.map((item) => (
+            <li key={item.id} className={styles.attachment} data-status={item.status}>
+              <img src={item.preview} alt={item.name} />
+              {item.status === "uploading" && <span className={styles.badge}>Uploading…</span>}
+              <button
+                type="button"
+                className={styles.remove}
+                aria-label={`Remove ${item.name}`}
+                onClick={() => remove(item.id)}
+              >
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       <textarea
         ref={ref}
         className={styles.textarea}
@@ -72,21 +215,58 @@ export function MessageBox({ sessionId, finished, unavailable }: Props) {
         value={text}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={onKeyDown}
+        onPaste={onPaste}
       />
+      {notice !== null && (
+        <p className={styles.error} role="alert">
+          {notice}
+        </p>
+      )}
+      {attachments.map(
+        (item) =>
+          item.error !== undefined && (
+            <p key={item.id} className={styles.error} role="alert">
+              {item.error}
+            </p>
+          ),
+      )}
       {send.isError && (
         <p className={styles.error} role="alert">
           {send.error.message}
         </p>
       )}
-      <button
-        type="button"
-        className={styles.button}
-        disabled={text.trim() === "" || send.isPending || !online}
-        title={online ? undefined : "offline"}
-        onClick={() => void submit()}
-      >
-        {finished ? "Continue" : "Send"}
-      </button>
+      <div className={styles.actions}>
+        <input
+          ref={fileInput}
+          type="file"
+          multiple
+          hidden
+          accept={acceptedImageTypes.join(",")}
+          onChange={(event) => {
+            addFiles(Array.from(event.target.files ?? []));
+            // The same file can be picked again after removing it.
+            event.target.value = "";
+          }}
+        />
+        <button
+          type="button"
+          className={styles.button}
+          aria-label="Attach images"
+          title="Attach images"
+          onClick={() => fileInput.current?.click()}
+        >
+          Attach
+        </button>
+        <button
+          type="button"
+          className={styles.button}
+          disabled={!canSend || !online}
+          title={online ? undefined : "offline"}
+          onClick={() => void submit()}
+        >
+          {finished ? "Continue" : "Send"}
+        </button>
+      </div>
     </div>
   );
 }
