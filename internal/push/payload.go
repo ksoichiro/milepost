@@ -14,8 +14,17 @@ var localZone = time.Local
 // now stamps the tag of a resume notification, so each resume shows anew.
 var now = time.Now
 
+// Notification kinds and the task tab a click opens.
+const (
+	kindAgent  = "agent"
+	kindRefine = "refine"
+	tabAgent   = "agent"
+	tabDetail  = "detail"
+)
+
 // Payload is the JSON the service worker receives. Silent is the only field
-// that differs between subscriptions.
+// that differs between subscriptions. Kind and Tab tell the worker which page
+// message to post and which tab to open.
 type Payload struct {
 	Title         string `json:"title"`
 	Body          string `json:"body"`
@@ -23,6 +32,29 @@ type Payload struct {
 	Silent        bool   `json:"silent"`
 	DisplayID     string `json:"display_id"`
 	ProjectPrefix string `json:"project_prefix"`
+	Kind          string `json:"kind"`
+	Tab           string `json:"tab"`
+}
+
+// NewRefinePayload builds the notification for a refinement that finished. The
+// text is the one the tab notification used to show.
+func NewRefinePayload(f model.RefineFinished) Payload {
+	outcome := "refine failed"
+	switch f.Outcome {
+	case model.RefineApplied:
+		outcome = "refined and applied"
+	case model.RefineRefined:
+		outcome = "refined"
+	}
+	return Payload{
+		Title:         f.DisplayID + " " + outcome,
+		Body:          f.Title,
+		Tag:           f.RefinementID,
+		DisplayID:     f.DisplayID,
+		ProjectPrefix: f.ProjectPrefix,
+		Kind:          kindRefine,
+		Tab:           tabDetail,
+	}
 }
 
 // NewPayload builds the notification for a session that changed. It returns
@@ -66,6 +98,8 @@ func NewPayload(a model.AgentAttention) (Payload, bool) {
 		Tag:           tag,
 		DisplayID:     a.DisplayID,
 		ProjectPrefix: a.ProjectPrefix,
+		Kind:          kindAgent,
+		Tab:           tabAgent,
 	}, true
 }
 

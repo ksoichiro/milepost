@@ -96,9 +96,18 @@ func (w *Watcher) react(ctx context.Context, pr model.PullRequest, c model.PRChe
 			return
 		}
 	}
+	if at := pr.Reaction.FixRequestedAt; at != nil {
+		if in.FixTurnEnded, err = w.st.AgentTurnEndedAfter(ctx, owner.ID, *at); err != nil {
+			w.warn("read agent turn end", pr, err)
+			return
+		}
+	}
 	acts, next := Decide(in)
 	now := w.now()
 	fix := func() bool {
+		// Recorded here rather than in Decide because the rerun that found
+		// nothing to rerun also ends in a fix request.
+		next.FixRequestedAt, next.FixHead, next.StaleFixReads = &now, c.HeadSHA, 0
 		return w.request(ctx, owner.ID, pr, fixMessage(pr.URL), model.AttentionCIFailing,
 			func(err error) string { return unreachableFixComment(pr.URL, err) }, &next, now)
 	}
@@ -136,6 +145,9 @@ func (w *Watcher) react(ctx context.Context, pr model.PullRequest, c model.PRChe
 			}
 		case ActAttentionCI:
 			w.attention(ctx, owner.ID, pr, model.AttentionCIFailing, ciAttentionComment(pr.URL, next.FixRequests), &next)
+			marked = true
+		case ActAttentionCINoPush:
+			w.attention(ctx, owner.ID, pr, model.AttentionCIFailing, ciNoPushComment(pr.URL), &next)
 			marked = true
 		case ActAttentionConflict:
 			w.attention(ctx, owner.ID, pr, model.AttentionConflict, conflictAttentionComment(pr.URL), &next)

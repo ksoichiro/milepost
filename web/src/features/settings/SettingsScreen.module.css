@@ -6,7 +6,7 @@
 
 .heading {
   margin: 0 0 12px;
-  font-size: 18px;
+  font-size: calc(18px * var(--font-scale));
 }
 
 .section {
@@ -19,14 +19,14 @@
 
 .sectionHeading {
   margin: 0;
-  font-size: 15px;
+  font-size: calc(15px * var(--font-scale));
 }
 
 .field {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale));
   color: var(--fg-muted);
 }
 
@@ -45,7 +45,7 @@
   background: var(--bg);
   color: var(--fg);
   font: inherit;
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale));
 }
 
 .field .input {
@@ -127,7 +127,7 @@
 .category {
   flex: none;
   color: var(--fg-muted);
-  font-size: 12px;
+  font-size: calc(12px * var(--font-scale));
 }
 
 .icon {
@@ -175,7 +175,7 @@
 .pickerText {
   margin: 0;
   color: var(--fg-muted);
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale));
 }
 
 .addForm {
@@ -195,7 +195,7 @@
   background: var(--bg-raised);
   color: var(--fg);
   font: inherit;
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale));
   cursor: pointer;
 }
 
@@ -233,7 +233,7 @@
 
 .dialogTitle {
   margin: 0 0 4px;
-  font-size: 16px;
+  font-size: calc(16px * var(--font-scale));
 }
 
 .dialogText {

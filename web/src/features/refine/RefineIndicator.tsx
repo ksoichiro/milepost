@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Clock, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import { useRefineStatus } from "../../api/queries";
 import styles from "./RefineIndicator.module.css";
 
@@ -12,7 +13,9 @@ function elapsed(since: string, now: number): string {
 }
 
 // The panel is fixed-positioned from the trigger's rectangle because the rail
-// scrolls (overflow) and would clip an absolutely positioned child.
+// scrolls (overflow) and would clip an absolutely positioned child. It is also
+// portaled to body: the sticky rail makes its own stacking context, which would
+// keep the panel's z-index below positioned elements of the task list.
 function panelPosition(variant: Variant, rect: DOMRect): CSSProperties {
   return variant === "rail"
     ? { left: rect.right + 8, bottom: window.innerHeight - rect.bottom }
@@ -26,6 +29,7 @@ export function RefineIndicator({ variant }: { variant: Variant }) {
   const [now, setNow] = useState(() => Date.now());
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLUListElement>(null);
   const visible = running.length > 0;
   const shown = open && visible;
   // Without this the popover would reopen by itself when a later run appears.
@@ -35,7 +39,9 @@ export function RefineIndicator({ variant }: { variant: Variant }) {
     if (!shown) return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
     const onPointerDown = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(false);
+      const target = event.target as Node;
+      // The panel lives outside root (portal), so both count as inside.
+      if (!root.current?.contains(target) && !panel.current?.contains(target)) setOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
       // A key the drag guard already handled is not handled again.
@@ -82,30 +88,37 @@ export function RefineIndicator({ variant }: { variant: Variant }) {
           {running.length}
         </span>
       </button>
-      {shown && (
-        <ul className={styles.panel} style={position} aria-label="Refinements in progress">
-          {running.map((run) => (
-            <li key={run.refinement_id}>
-              <Link
-                to="/p/$prefix/tasks/$id"
-                params={{ prefix: run.project_prefix, id: run.display_id }}
-                search={true}
-                className={styles.row}
-                onClick={() => setOpen(false)}
-              >
-                {run.queued ? (
-                  <Clock size={14} role="img" aria-label="Waiting" className={styles.state} />
-                ) : (
-                  <Sparkles size={14} role="img" aria-label="Running" className={styles.state} />
-                )}
-                <span className={styles.id}>{run.display_id}</span>
-                <span className={styles.title}>{run.title}</span>
-                <span className={styles.time}>{elapsed(run.started_at, now)}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
+      {shown &&
+        createPortal(
+          <ul
+            ref={panel}
+            className={styles.panel}
+            style={position}
+            aria-label="Refinements in progress"
+          >
+            {running.map((run) => (
+              <li key={run.refinement_id}>
+                <Link
+                  to="/p/$prefix/tasks/$id"
+                  params={{ prefix: run.project_prefix, id: run.display_id }}
+                  search={true}
+                  className={styles.row}
+                  onClick={() => setOpen(false)}
+                >
+                  {run.queued ? (
+                    <Clock size={14} role="img" aria-label="Waiting" className={styles.state} />
+                  ) : (
+                    <Sparkles size={14} role="img" aria-label="Running" className={styles.state} />
+                  )}
+                  <span className={styles.id}>{run.display_id}</span>
+                  <span className={styles.title}>{run.title}</span>
+                  <span className={styles.time}>{elapsed(run.started_at, now)}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>,
+          document.body,
+        )}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import type { TimelineItem } from "./timeline";
 import styles from "./ConversationTimeline.module.css";
 import { PermissionCard } from "./PermissionCard";
 import { QuestionCard } from "./QuestionCard";
+import { formatStamp } from "./stamp";
 
 // Within this distance of the bottom the view keeps following new items.
 const followThresholdPx = 40;
@@ -16,6 +17,18 @@ function formatDuration(ms: number): string {
   const total = Math.round(ms / 1000);
   if (total < 60) return `${total}s`;
   return `${Math.floor(total / 60)}m ${total % 60}s`;
+}
+
+// When the event was recorded. Always shown: it is for working out afterwards
+// what happened when, so it must not need a hover.
+function Stamp({ at }: { at?: string }) {
+  const text = at === undefined ? "" : formatStamp(at);
+  if (text === "") return null;
+  return (
+    <time className={styles.stamp} dateTime={at}>
+      {text}
+    </time>
+  );
 }
 
 function pretty(value: unknown): string {
@@ -82,6 +95,7 @@ function ToolRow({
         {item.result === undefined && (
           <span className={styles.toolRunning}>{live ? "running" : "no result"}</span>
         )}
+        <Stamp at={item.at} />
       </button>
       {open && (
         <div className={styles.toolBody}>
@@ -112,10 +126,15 @@ function CardRow({
   sessionId: string;
 }) {
   if (item.pending) {
-    return item.toolName === "AskUserQuestion" ? (
-      <QuestionCard sessionId={sessionId} item={item} />
-    ) : (
-      <PermissionCard sessionId={sessionId} item={item} />
+    return (
+      <>
+        <Stamp at={item.at} />
+        {item.toolName === "AskUserQuestion" ? (
+          <QuestionCard sessionId={sessionId} item={item} />
+        ) : (
+          <PermissionCard sessionId={sessionId} item={item} />
+        )}
+      </>
     );
   }
   // Answered or void: one line.
@@ -129,6 +148,7 @@ function CardRow({
     <div className={styles.card} data-state={item.answer === undefined ? "void" : "answered"}>
       <span className={styles.toolName}>{item.toolName}</span>
       <span>{label}</span>
+      <Stamp at={item.at} />
     </div>
   );
 }
@@ -145,11 +165,17 @@ const Item = memo(
   }) {
     switch (item.kind) {
       case "owner":
-        return <div className={styles.owner}>{item.text}</div>;
+        return (
+          <div className={styles.owner}>
+            {item.text}
+            <Stamp at={item.at} />
+          </div>
+        );
       case "text":
         return (
           <div className={styles.text}>
             <Markdown>{item.text}</Markdown>
+            <Stamp at={item.at} />
           </div>
         );
       case "tool":
@@ -162,12 +188,18 @@ const Item = memo(
             <span>
               {item.error !== undefined ? "Turn failed" : "Turn done"}
               {item.durationMs > 0 && ` · ${formatDuration(item.durationMs)}`}
+              {item.at !== undefined && " · "}
+              <Stamp at={item.at} />
             </span>
             {item.error !== undefined && <span className={styles.turnError}>{item.error}</span>}
           </div>
         );
       case "system":
-        return <div className={styles.system}>{item.text}</div>;
+        return (
+          <div className={styles.system}>
+            {item.text} <Stamp at={item.at} />
+          </div>
+        );
     }
   },
   (prev, next) =>

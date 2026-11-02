@@ -18,5 +18,5 @@
 .message {
   margin: 0;
   color: var(--fg-muted);
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale));
 }

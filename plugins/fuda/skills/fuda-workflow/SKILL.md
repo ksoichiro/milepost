@@ -39,7 +39,10 @@ answer to a question or feedback from a user.
 - When you find follow-up work, a known issue, or something the user said
   to do later, run `search_tasks` first. If a task already covers it, add
   a comment there. Otherwise call `create_task` in the project for the
-  current repository.
+  current repository. When the new task came out of the task you are
+  working on, call `link_tasks` with both IDs right after creating it and
+  name the source task in the new task's body. A reader of the new task
+  (the owner triaging, or refine) cannot see where it came from otherwise.
 - Use `update_task` for title, body, priority, or status changes the
   user asked for.
 - When the work cannot go on until someone outside answers, and the user

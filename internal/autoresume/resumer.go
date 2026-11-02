@@ -4,6 +4,7 @@ package autoresume
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"sync"
 	"time"
@@ -154,9 +155,11 @@ func (r *Resumer) resume(ctx context.Context, c model.AgentResumeCandidate, now 
 		return false
 	}
 	if err := r.sender.Send(ctx, c.SessionID, Message); err != nil {
-		if ctx.Err() != nil {
+		if ctx.Err() != nil && errors.Is(err, context.Canceled) {
 			// The server is shutting down, so the message did not fail on its
-			// own account. Keep the resume for the next start.
+			// own account. Keep the resume for the next start. Any other error
+			// is the message's own failure, even if the shutdown began at the
+			// same time, and the owner must hear of it.
 			if rerr := r.st.RestoreAgentResume(context.WithoutCancel(ctx), c.SessionID, c.ResumeAt); rerr != nil {
 				slog.Error("auto resume: restore resume", "session", c.SessionID, "err", rerr)
 			}

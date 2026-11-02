@@ -147,6 +147,18 @@ every fix pushes a new head. After 2 fix attempts, the next head commit
 still gets its rerun (step 1); if that fails too, fuda sends no request
 and raises attention (4.5) with reason "CI failing".
 
+fuda also records the head commit at the time of each fix request and the
+time it was sent, and judges the agent's turn as in 4.3 (the session holds
+a turn result after the request was delivered). If the head commit is
+unchanged and two consecutive readings after the turn result are still
+`failing` (checks that are still running do not count), the agent did not
+push a fix. fuda raises attention with reason "CI failing" instead of
+waiting out the hold of 3.3, and its task comment says that the turn ended
+without a push, not that fix attempts ran out. A new head commit, or
+`passing` or `none`, clears the record. (The two readings match 4.3; the
+owner chose to keep them for CI although a lazy recomputation like the
+mergeability one is not known for checks.)
+
 ### 4.2 CI passing
 
 When `checks` becomes `passing` (from `pending` or `failing`), fuda sends
@@ -210,7 +222,8 @@ waiting for the owner, with a reason ("CI failing" or "Conflict"):
 - The notification title and the Agent tab label use the reason instead
   of "Approval needed": `CI failing: FUDA-12`, `Conflict: FUDA-12`.
 - fuda adds a task comment saying what it tried (reruns, fix attempts,
-  conflict request) and that it stopped.
+  conflict request, or a turn that ended without a push) and that it
+  stopped.
 - The mark is cleared when the owner sends the session a message or
   answers a request, and when the task is finished. Clearing it also
   resets the pull request's fix attempts and conflict record, so automatic

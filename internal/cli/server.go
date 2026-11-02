@@ -103,6 +103,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 		return fmt.Errorf("web push: %w", err)
 	}
 	st.SetAgentNotifier(notifier.Enqueue)
+	st.SetRefineNotifier(notifier.EnqueueRefine)
 	go notifier.Run(sigCtx)
 
 	manager := newRefineManager(st, cfg.Refine, cfg.Agent)

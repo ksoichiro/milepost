@@ -19,7 +19,7 @@
 - Toolbar title while a job runs: `A finish is running on this task`. Dialog toast on accept: `Finishing <display ID> in the background`.
 - Job polling: every 2 seconds while a `running` job exists for the task, once on load otherwise.
 - Business rules live in `internal/store` and `internal/agent`, handlers only map. Test first. Commits are Conventional Commits in English, one per task, and never mention fuda task IDs. Files end with a newline.
-- Migration number 00019 assumes `main` still ends at 00018. Renumber if it moved (`internal/store/migrate_test.go` has a duplicate check).
+- Migration number 00020 follows `main`, which ends at 00019 (`00019_pr_fix_turn.sql`). Renumber if it moves again (`internal/store/migrate_test.go` has a duplicate check).
 - Run `make ci` before the final claim and quote the result. `make web-e2e` for Task 6.
 
 ## Review Focus
@@ -35,7 +35,7 @@
 ### Task 1: Job store
 
 **Files:**
-- Create: `internal/store/migrations/00019_agent_jobs.sql`, `internal/store/agent_job.go`, `internal/model/agent_job.go`
+- Create: `internal/store/migrations/00020_agent_jobs.sql`, `internal/store/agent_job.go`, `internal/model/agent_job.go`
 - Test: `internal/store/agent_job_test.go`
 
 **Interfaces:**

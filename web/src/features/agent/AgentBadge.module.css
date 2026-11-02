@@ -6,7 +6,7 @@
   padding: 0 6px;
   border: 1px solid currentColor;
   border-radius: 9px;
-  font-size: 11px;
+  font-size: calc(11px * var(--font-scale));
   line-height: 1;
   white-space: nowrap;
 }

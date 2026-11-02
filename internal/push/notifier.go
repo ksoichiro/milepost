@@ -23,13 +23,20 @@ const (
 	pushTTL     = 86400
 )
 
-// Notifier turns agent attention events into Web Push messages.
+// event is one queued notification: exactly one field is set.
+type event struct {
+	agent  *model.AgentAttention
+	refine *model.RefineFinished
+}
+
+// Notifier turns agent attention and refine completion events into Web Push
+// messages.
 type Notifier struct {
 	st      *store.Store
 	subject string
 	priv    string
 	pub     string
-	queue   chan model.AgentAttention
+	queue   chan event
 	now     func() time.Time
 	// send posts one encrypted message. It is a field so tests can avoid the
 	// library, whose payload is encrypted per subscription.
@@ -48,7 +55,7 @@ func New(ctx context.Context, st *store.Store, subject string) (*Notifier, error
 		subject: subject,
 		priv:    priv,
 		pub:     pub,
-		queue:   make(chan model.AgentAttention, queueSize),
+		queue:   make(chan event, queueSize),
 		now:     time.Now,
 	}
 	n.send = n.sendWebPush
@@ -61,10 +68,19 @@ func (n *Notifier) PublicKey() string { return n.pub }
 // Enqueue hands an event to Run. It is called from the store's write path, so
 // it must never block: when the queue is full the event is dropped.
 func (n *Notifier) Enqueue(a model.AgentAttention) {
+	n.enqueue(event{agent: &a}, "session", a.SessionID)
+}
+
+// EnqueueRefine is Enqueue for a refinement that finished.
+func (n *Notifier) EnqueueRefine(f model.RefineFinished) {
+	n.enqueue(event{refine: &f}, "refinement", f.RefinementID)
+}
+
+func (n *Notifier) enqueue(e event, key, id string) {
 	select {
-	case n.queue <- a:
+	case n.queue <- e:
 	default:
-		slog.Warn("push queue full, dropping notification", "session", a.SessionID)
+		slog.Warn("push queue full, dropping notification", key, id)
 	}
 }
 
@@ -74,16 +90,24 @@ func (n *Notifier) Run(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			return
-		case a := <-n.queue:
-			n.handle(ctx, a)
+		case e := <-n.queue:
+			n.handle(ctx, e)
 			n.handled.Add(1)
 		}
 	}
 }
 
-func (n *Notifier) handle(ctx context.Context, a model.AgentAttention) {
-	p, ok := NewPayload(a)
-	if !ok {
+func (n *Notifier) handle(ctx context.Context, e event) {
+	var p Payload
+	switch {
+	case e.agent != nil:
+		var ok bool
+		if p, ok = NewPayload(*e.agent); !ok {
+			return
+		}
+	case e.refine != nil:
+		p = NewRefinePayload(*e.refine)
+	default:
 		return
 	}
 	subs, err := n.st.ListPushSubscriptions(ctx)

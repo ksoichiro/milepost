@@ -4,7 +4,7 @@
   align-items: flex-start;
   gap: 8px 12px;
   padding: 0 0 8px;
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale));
 }
 
 .filter {
@@ -23,8 +23,8 @@
   background: var(--bg);
   color: var(--fg);
   font: inherit;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
+  font-family: var(--font-mono);
+  font-size: calc(12px * var(--font-scale));
 }
 
 .input[aria-invalid="true"] {
@@ -34,7 +34,7 @@
 .error {
   margin: 0;
   color: var(--danger);
-  font-size: 12px;
+  font-size: calc(12px * var(--font-scale));
 }
 
 .segmented {
