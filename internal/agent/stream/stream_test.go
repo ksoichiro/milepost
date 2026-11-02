@@ -244,6 +244,18 @@ func TestControlResponseAllow(t *testing.T) {
 	}
 }
 
+// An empty deny message makes Claude Code send an is_error tool_result with
+// empty content, which the API rejects with a 400 on every later turn.
+func TestControlResponseDenyWithoutMessage(t *testing.T) {
+	for _, msg := range []string{"", "  \n"} {
+		got := string(ControlResponse("r4", Answer{Behavior: "deny", Message: msg}))
+		want := `{"type":"control_response","response":{"subtype":"success","request_id":"r4","response":{"behavior":"deny","message":"` + DefaultDenyMessage + `"}}}`
+		if got != want {
+			t.Fatalf("message %q:\ngot %s\nwant %s", msg, got, want)
+		}
+	}
+}
+
 func TestControlResponseDeny(t *testing.T) {
 	got := string(ControlResponse("r2", Answer{Behavior: "deny", Message: "not now"}))
 	want := `{"type":"control_response","response":{"subtype":"success","request_id":"r2","response":{"behavior":"deny","message":"not now"}}}`

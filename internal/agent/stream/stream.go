@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"unicode/utf8"
 )
 
@@ -202,11 +203,20 @@ type denyBody struct {
 	Message  string `json:"message"`
 }
 
+// DefaultDenyMessage replaces an empty deny reason. Claude Code turns the
+// message into the content of an is_error tool_result, and the API rejects
+// empty content there (400) on this and every later turn of the session.
+const DefaultDenyMessage = "The user denied this tool call."
+
 // ControlResponse is the stdin line that answers a can_use_tool request.
 func ControlResponse(requestID string, a Answer) []byte {
 	var body any
 	if a.Behavior == "deny" {
-		body = denyBody{Behavior: a.Behavior, Message: a.Message}
+		msg := a.Message
+		if strings.TrimSpace(msg) == "" {
+			msg = DefaultDenyMessage
+		}
+		body = denyBody{Behavior: a.Behavior, Message: msg}
 	} else {
 		in := a.UpdatedInput
 		if len(bytes.TrimSpace(in)) == 0 {
