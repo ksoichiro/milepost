@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -102,14 +101,25 @@ type finishInput struct {
 	}
 }
 
-type finishOutput struct{ Body *agent.FinishResult }
+type finishOutput struct{ Body *model.AgentJob }
 
-// finishFailure is the error body of a finish that failed after merging some
-// pull requests, so the UI can say which are merged already.
-type finishFailure struct {
-	huma.ErrorModel
-	Merged []string `json:"merged" doc:"Pull requests merged before the failure"`
+type agentJobsInput struct {
+	Task  string `query:"task" doc:"Only the jobs of this task (display ID)"`
+	State string `query:"state" enum:"running,succeeded,failed" doc:"Only jobs in this state"`
+	Limit int    `query:"limit" minimum:"1" maximum:"200" doc:"Most jobs to return; 50 when unset"`
 }
+
+type agentJobsOutput struct {
+	Body struct {
+		Items []model.AgentJob `json:"items"`
+	}
+}
+
+type agentJobInput struct {
+	ID string `path:"id" doc:"Agent job ID"`
+}
+
+type agentJobOutput struct{ Body *model.AgentJob }
 
 type agentChangesOutput struct {
 	Body struct {
@@ -150,10 +160,17 @@ func AgentUnavailableReason(hasToken, stub, managerConfigured bool, reason strin
 
 func (s *server) registerAgent(api huma.API) {
 	tags := []string{"agent-sessions"}
-	schemas := api.OpenAPI().Components.Schemas
-	errSchema := schemas.Schema(reflect.TypeFor[huma.ErrorModel](), true, "")
-	failureSchema := schemas.Schema(reflect.TypeFor[finishFailure](), true, "")
-	const problemJSON = "application/problem+json"
+	if s.agent != nil {
+		// Merged pull requests are usually no longer watched, so record their
+		// new state now, also when a later step failed.
+		s.agent.SetFinishHook(func(job model.AgentJob) {
+			id, err := parseID(job.DisplayID)
+			if err != nil {
+				return
+			}
+			s.checkMergedSoon(context.Background(), id, job.Merged)
+		})
+	}
 
 	huma.Register(api, huma.Operation{OperationID: "get-agent-status", Method: http.MethodGet,
 		Path: "/api/v1/agent-sessions/status", Summary: "Report whether agent sessions can be started", Tags: tags},
@@ -325,17 +342,11 @@ func (s *server) registerAgent(api huma.API) {
 
 	huma.Register(api, huma.Operation{OperationID: "finish-task-agent-sessions", Method: http.MethodPost,
 		Path: "/api/v1/tasks/{id}/finish", Summary: "Merge pull requests and finish a task's agent sessions", Tags: tags,
-		Description: "Merges the selected pull requests, moves the task to done, stops the hosts, removes the worktrees " +
-			"and finishes the sessions. Answers 502 with the reason, changing nothing else, when a merge fails.",
-		// Declared by hand so the 500 and 502 schemas show merged.
-		Responses: map[string]*huma.Response{
-			"500": {Description: "Pull requests were merged, but the task was not updated",
-				Content: map[string]*huma.MediaType{problemJSON: {Schema: failureSchema}}},
-			"502": {Description: "A merge failed",
-				Content: map[string]*huma.MediaType{problemJSON: {Schema: failureSchema}}},
-			"default": {Description: "Error",
-				Content: map[string]*huma.MediaType{problemJSON: {Schema: errSchema}}},
-		}},
+		DefaultStatus: http.StatusAccepted,
+		Description: "Checks the request, answers 202 with the running job and finishes in the background: merges the " +
+			"selected pull requests, moves the task to the chosen status (the first done status by default), stops the " +
+			"hosts, removes the worktrees and finishes the sessions. Read the job from GET /api/v1/agent-jobs/{id} " +
+			"for the outcome."},
 		func(ctx context.Context, in *finishInput) (*finishOutput, error) {
 			m, err := s.agentGate()
 			if err != nil {
@@ -345,33 +356,42 @@ func (s *server) registerAgent(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			res, err := m.Finish(ctx, actorFrom(in.Actor), id, in.Body.Merge, in.Body.Status)
-			var fe *agent.FinishError
-			// Merged pull requests are usually no longer watched, so record
-			// their new state now, also when a later step failed.
-			switch {
-			case errors.As(err, &fe):
-				s.checkMergedSoon(ctx, id, fe.Merged)
-			case err == nil:
-				s.checkMergedSoon(ctx, id, res.Merged)
-			}
-			if errors.As(err, &fe) {
-				status := http.StatusInternalServerError
-				if errors.Is(err, agent.ErrMergeFailed) {
-					status = http.StatusBadGateway
-				}
-				return nil, &finishFailure{
-					ErrorModel: huma.ErrorModel{Status: status, Title: http.StatusText(status), Detail: err.Error()},
-					Merged:     fe.Merged,
-				}
-			}
-			if errors.Is(err, agent.ErrMergeFailed) {
-				return nil, huma.Error502BadGateway(err.Error())
-			}
+			job, err := m.StartFinish(ctx, actorFrom(in.Actor), id, in.Body.Merge, in.Body.Status)
 			if err != nil {
 				return nil, mapErr(err)
 			}
-			return &finishOutput{Body: res}, nil
+			return &finishOutput{Body: job}, nil
+		})
+
+	// Read-only and without the token check, like a task's agent_state.
+	huma.Register(api, huma.Operation{OperationID: "list-agent-jobs", Method: http.MethodGet,
+		Path: "/api/v1/agent-jobs", Summary: "List background agent jobs, newest first", Tags: tags},
+		func(ctx context.Context, in *agentJobsInput) (*agentJobsOutput, error) {
+			f := model.AgentJobFilter{State: in.State, Limit: in.Limit}
+			if in.Task != "" {
+				id, err := parseID(in.Task)
+				if err != nil {
+					return nil, err
+				}
+				f.Task = &id
+			}
+			items, err := s.st.ListAgentJobs(ctx, f)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			out := &agentJobsOutput{}
+			out.Body.Items = items
+			return out, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "get-agent-job", Method: http.MethodGet,
+		Path: "/api/v1/agent-jobs/{id}", Summary: "Get one background agent job", Tags: tags},
+		func(ctx context.Context, in *agentJobInput) (*agentJobOutput, error) {
+			j, err := s.st.GetAgentJob(ctx, in.ID)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &agentJobOutput{Body: j}, nil
 		})
 
 	huma.Register(api, huma.Operation{OperationID: "list-agent-changes", Method: http.MethodGet,

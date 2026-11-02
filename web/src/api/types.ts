@@ -28,4 +28,4 @@ export type AgentStartInput = Schemas["AgentStartRequest"];
 export type AgentAnswerInput = Schemas["AgentAnswerInputBody"];
 export type AgentChange = Schemas["Change"];
 export type FinishCandidate = Schemas["PRStatus"];
-export type FinishResult = Schemas["FinishResult"];
+export type AgentJob = Schemas["AgentJob"];

@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import type { TaskDetail } from "../../api/types";
 import { copyLaunchText, copyTaskId } from "../../lib/launchText";
 import { useAutosave } from "../../lib/useAutosave";
-import { AGENT_BUSY } from "../agent/useAgentStart";
+import { AGENT_BUSY, FINISH_RUNNING } from "../agent/useAgentStart";
 import { RefineButton } from "../refine/RefineButton";
 import styles from "./TaskHeader.module.css";
 import { useTitleOverflow } from "./marquee";
@@ -61,7 +61,7 @@ export function TaskHeader({
         </button>
         <span className={styles.id}>{task.display_id}</span>
         <span className={styles.spacer} />
-        {(agentReason === null || agentReason === AGENT_BUSY) && (
+        {(agentReason === null || agentReason === AGENT_BUSY || agentReason === FINISH_RUNNING) && (
           <button
             type="button"
             className={styles.action}

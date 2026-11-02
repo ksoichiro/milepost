@@ -620,6 +620,11 @@ The `gh` binary is resolved like `claude` (`[github] gh_path`, then
 This covers the part of the PR status follow-up that this flow needs.
 The PR list in the Detail tab does not change in stage 1.
 
+Confirming does not wait for these steps. The request is checked, then
+answered with `202` and a job, and the steps run on the server. The
+failures that the steps above report arrive in the job's outcome instead
+of the response. See `2026-11-02-fuda-async-finish-design.md`.
+
 ### 4.11 Recording PRs from fuda agents
 
 The stdio MCP server and the CLI fill `agent_id` from `PASEO_AGENT_ID`
