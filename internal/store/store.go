@@ -42,8 +42,9 @@ type Store struct {
 }
 
 // SetAgentNotifier registers fn to be called once per badge transition to
-// needs_you, your_turn or failed. fn runs after the commit and outside
-// writeMu, so it may read the store, but it must not block.
+// needs_you, your_turn or failed, and for events sent with NotifyAgent such as
+// the end of a background job. fn runs after the commit and outside writeMu,
+// so it may read the store, but it must not block.
 func (s *Store) SetAgentNotifier(fn func(model.AgentAttention)) { s.notifier = fn }
 
 // openDB creates the parent directory and opens the database at path with the
