@@ -6,6 +6,6 @@
   border: 1px solid var(--warn);
   border-radius: 999px;
   color: var(--warn);
-  font-size: 12px;
+  font-size: calc(12px * var(--font-scale));
   white-space: nowrap;
 }

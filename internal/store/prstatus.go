@@ -12,7 +12,8 @@ import (
 
 const prStatusCols = `id, task_id, url, number, branch, agent_id, actor, created_at, updated_at,
 	state, is_draft, checks, mergeable, checked_at, watch_until,
-	head_sha, rerun_sha, fix_requests, resolve_requests, resolve_requested_at, resolve_head, stale_conflict_reads, hold_until`
+	head_sha, rerun_sha, fix_requests, resolve_requests, resolve_requested_at, resolve_head, stale_conflict_reads,
+	fix_requested_at, fix_head, stale_fix_reads, hold_until`
 
 // scanPullRequestStatus reads a row selected with prStatusCols. Watching is
 // derived against now so callers never see a stale flag.
@@ -20,11 +21,12 @@ func scanPullRequestStatus(r rowScanner, now time.Time) (*model.PullRequest, err
 	var p model.PullRequest
 	var created, updated string
 	var draft sql.NullInt64
-	var checkedAt, watchUntil, resolveAt, holdUntil sql.NullString
+	var checkedAt, watchUntil, resolveAt, fixAt, holdUntil sql.NullString
 	if err := r.Scan(&p.ID, &p.TaskID, &p.URL, &p.Number, &p.Branch, &p.AgentID, &p.Actor, &created, &updated,
 		&p.State, &draft, &p.Checks, &p.Mergeable, &checkedAt, &watchUntil,
 		&p.HeadSHA, &p.Reaction.RerunSHA, &p.Reaction.FixRequests, &p.Reaction.ResolveRequests, &resolveAt,
-		&p.Reaction.ResolveHead, &p.Reaction.StaleConflictReads, &holdUntil); err != nil {
+		&p.Reaction.ResolveHead, &p.Reaction.StaleConflictReads,
+		&fixAt, &p.Reaction.FixHead, &p.Reaction.StaleFixReads, &holdUntil); err != nil {
 		return nil, err
 	}
 	var err error
@@ -53,6 +55,13 @@ func scanPullRequestStatus(r rowScanner, now time.Time) (*model.PullRequest, err
 			return nil, err
 		}
 		p.Reaction.ResolveRequestedAt = &t
+	}
+	if fixAt.Valid {
+		t, err := parseTime(fixAt.String)
+		if err != nil {
+			return nil, err
+		}
+		p.Reaction.FixRequestedAt = &t
 	}
 	if holdUntil.Valid {
 		t, err := parseTime(holdUntil.String)
@@ -140,16 +149,21 @@ func (s *Store) StopPullRequestWatch(ctx context.Context, prID string) error {
 // error, for the same reason as in RecordPullRequestCheck.
 func (s *Store) SavePullRequestReaction(ctx context.Context, prID string, r model.PRReaction) error {
 	return s.withTx(ctx, func(tx *sql.Tx) error {
-		var resolveAt, hold any
+		var resolveAt, fixAt, hold any
 		if r.ResolveRequestedAt != nil {
 			resolveAt = formatTime(*r.ResolveRequestedAt)
+		}
+		if r.FixRequestedAt != nil {
+			fixAt = formatTime(*r.FixRequestedAt)
 		}
 		if r.HoldUntil != nil {
 			hold = formatTime(*r.HoldUntil)
 		}
 		_, err := tx.Exec(`UPDATE pull_requests SET rerun_sha = ?, fix_requests = ?, resolve_requests = ?,
-			resolve_requested_at = ?, resolve_head = ?, stale_conflict_reads = ?, hold_until = ? WHERE id = ?`,
-			r.RerunSHA, r.FixRequests, r.ResolveRequests, resolveAt, r.ResolveHead, r.StaleConflictReads, hold, prID)
+			resolve_requested_at = ?, resolve_head = ?, stale_conflict_reads = ?,
+			fix_requested_at = ?, fix_head = ?, stale_fix_reads = ?, hold_until = ? WHERE id = ?`,
+			r.RerunSHA, r.FixRequests, r.ResolveRequests, resolveAt, r.ResolveHead, r.StaleConflictReads,
+			fixAt, r.FixHead, r.StaleFixReads, hold, prID)
 		return err
 	})
 }
@@ -231,14 +245,18 @@ func (s *Store) PullRequestOwner(ctx context.Context, prID string) (*model.Agent
 // the host delivered at or after t (an owner user event, recorded when it is
 // written to claude). Comparing seq rather than time keeps the end of a turn
 // that was already running when the message was sent, but uploaded later,
-// from counting.
+// from counting. A session that is running or starting again has not ended
+// its work whatever it reported: claude can emit an empty result for a
+// message that arrives during a background wait and carry on.
 func (s *Store) AgentTurnEndedAfter(ctx context.Context, sessionID string, t time.Time) (bool, error) {
 	var ok bool
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM agent_events WHERE session_id = ? AND source = 'claude'
 			AND (type = 'result' OR type LIKE 'result/%')
 			AND seq > (SELECT MIN(seq) FROM agent_events WHERE session_id = ? AND source = 'owner' AND type = 'user'
-				AND created_at >= ?))`, sessionID, sessionID, formatTime(t)).Scan(&ok)
+				AND created_at >= ?))
+			AND (SELECT state FROM agent_sessions WHERE id = ?) NOT IN ('running', 'starting')`,
+			sessionID, sessionID, formatTime(t), sessionID).Scan(&ok)
 	})
 	return ok, err
 }

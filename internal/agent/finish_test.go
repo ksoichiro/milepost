@@ -32,6 +32,8 @@ type fakeGitHub struct {
 	viewErr  map[string]error
 	mergeErr map[string]error
 	merged   []string
+	// block, when set, holds every Merge until it is closed.
+	block chan struct{}
 }
 
 func (f *fakeGitHub) View(_ context.Context, u string) (agent.PRStatus, error) {
@@ -48,6 +50,9 @@ func (f *fakeGitHub) View(_ context.Context, u string) (agent.PRStatus, error) {
 }
 
 func (f *fakeGitHub) Merge(_ context.Context, u string) error {
+	if f.block != nil {
+		<-f.block
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if err := f.mergeErr[u]; err != nil {
@@ -355,34 +360,33 @@ func partialEnv(t *testing.T) *finishEnv {
 	return e
 }
 
-func TestFinishPartialMergeReportsMerged(t *testing.T) {
+func TestFinishPartialMergeRecordsMerged(t *testing.T) {
 	e := partialEnv(t)
 	before, _ := e.st.GetTask(t.Context(), e.id)
 
-	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/tasks/MOD-1/finish",
-		strings.NewReader(fmt.Sprintf(`{"merge":[%q,%q]}`, prURLOf(1), prURLOf(2))))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+testToken)
-	e.handler.ServeHTTP(rec, req)
-	if rec.Code != http.StatusBadGateway {
-		t.Fatalf("status = %d: %s", rec.Code, rec.Body)
-	}
-	var body struct {
-		Detail string   `json:"detail"`
-		Merged []string `json:"merged"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+	job, err := e.m.StartFinish(t.Context(), "tester", e.id, []string{prURLOf(1), prURLOf(2)}, "")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(body.Merged, []string{prURLOf(1)}) || !strings.Contains(body.Detail, prURLOf(2)) {
-		t.Errorf("body = %+v", body)
+	deadline := time.Now().Add(5 * time.Second)
+	for job.State == model.AgentJobRunning {
+		if time.Now().After(deadline) {
+			t.Fatal("the job did not end")
+		}
+		time.Sleep(10 * time.Millisecond)
+		if job, err = e.st.GetAgentJob(t.Context(), job.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if job.State != model.AgentJobFailed || !slices.Equal(job.Merged, []string{prURLOf(1)}) || !strings.Contains(job.Error, prURLOf(2)) {
+		t.Errorf("job = %+v", job)
 	}
 	after, _ := e.st.GetTask(t.Context(), e.id)
-	if len(after.Comments) != len(before.Comments)+1 || after.StatusName != before.StatusName {
+	// One comment from the merge step and one from the job's failure.
+	if len(after.Comments) != len(before.Comments)+2 || after.StatusName != before.StatusName {
 		t.Fatalf("comments %d -> %d, status %s -> %s", len(before.Comments), len(after.Comments), before.StatusName, after.StatusName)
 	}
-	c := after.Comments[len(after.Comments)-1].Body
+	c := after.Comments[len(after.Comments)-2].Body
 	if !strings.Contains(c, prURLOf(1)) || !strings.Contains(c, prURLOf(2)) {
 		t.Errorf("comment = %q", c)
 	}

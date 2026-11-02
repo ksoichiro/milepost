@@ -22,6 +22,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent-jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List background agent jobs, newest first */
+        get: operations["list-agent-jobs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent-jobs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get one background agent job */
+        get: operations["get-agent-job"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agent-sessions/attention": {
         parameters: {
             query?: never;
@@ -780,7 +814,7 @@ export interface paths {
         put?: never;
         /**
          * Merge pull requests and finish a task's agent sessions
-         * @description Merges the selected pull requests, moves the task to done, stops the hosts, removes the worktrees and finishes the sessions. Answers 502 with the reason, changing nothing else, when a merge fails.
+         * @description Checks the request, answers 202 with the running job and finishes in the background: merges the selected pull requests, moves the task to the chosen status (the first done status by default), stops the hosts, removes the worktrees and finishes the sessions. Read the job from GET /api/v1/agent-jobs/{id} for the outcome.
          */
         post: operations["finish-task-agent-sessions"];
         delete?: never;
@@ -1146,6 +1180,41 @@ export interface components {
             resume: boolean;
             worktree: string;
         };
+        AgentJob: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AgentJob.json
+             */
+            readonly $schema?: string;
+            actor: string;
+            /** Format: date-time */
+            created_at: string;
+            display_id: string;
+            /** @description Empty unless the job failed */
+            error: string;
+            /** Format: date-time */
+            finished_at: string | null;
+            id: string;
+            kept_worktrees: string[] | null;
+            kind: string;
+            /** @description Pull request URLs to merge */
+            merge: string[] | null;
+            merged: string[] | null;
+            state: string;
+            /** @description Status name to move the task to; empty for none */
+            status: string;
+            task_id: string;
+        };
+        AgentJobsOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AgentJobsOutputBody.json
+             */
+            readonly $schema?: string;
+            items: components["schemas"]["AgentJob"][] | null;
+        };
         AgentListEventsOutputBody: {
             /**
              * Format: uri
@@ -1465,11 +1534,44 @@ export interface components {
             readonly $schema?: string;
             candidates: components["schemas"]["PRStatus"][] | null;
         };
-        FinishFailure: {
+        FinishInputBody: {
             /**
              * Format: uri
              * @description A URL to the JSON Schema for this object.
-             * @example https://example.com/schemas/FinishFailure.json
+             * @example https://example.com/schemas/FinishInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description URLs of the pull requests to merge; each must be one of the finish candidates. Empty finishes without merging */
+            merge: string[];
+            /** @description Name of a status of the task's project to move the task to. Defaults to the project's first done status. The task's current status leaves it as is */
+            status?: string;
+        };
+        HealthOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/HealthOutputBody.json
+             */
+            readonly $schema?: string;
+            status: string;
+            version: string;
+        };
+        LinkPullRequestInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/LinkPullRequestInput.json
+             */
+            readonly $schema?: string;
+            agent_id?: string;
+            branch?: string;
+            url: string;
+        };
+        MergeFailure: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/MergeFailure.json
              */
             readonly $schema?: string;
             /**
@@ -1505,51 +1607,6 @@ export interface components {
              * @example https://example.com/errors/example
              */
             type: string;
-        };
-        FinishInputBody: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example https://example.com/schemas/FinishInputBody.json
-             */
-            readonly $schema?: string;
-            /** @description URLs of the pull requests to merge; each must be one of the finish candidates. Empty finishes without merging */
-            merge: string[];
-            /** @description Name of a status of the task's project to move the task to. Defaults to the project's first done status. The task's current status leaves it as is */
-            status?: string;
-        };
-        FinishResult: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example https://example.com/schemas/FinishResult.json
-             */
-            readonly $schema?: string;
-            /** @description Worktrees that were not removed, for example because they have uncommitted changes */
-            kept_worktrees: string[] | null;
-            merged: string[] | null;
-            task: components["schemas"]["TaskDetail"];
-        };
-        HealthOutputBody: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example https://example.com/schemas/HealthOutputBody.json
-             */
-            readonly $schema?: string;
-            status: string;
-            version: string;
-        };
-        LinkPullRequestInput: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example https://example.com/schemas/LinkPullRequestInput.json
-             */
-            readonly $schema?: string;
-            agent_id?: string;
-            branch?: string;
-            url: string;
         };
         MergeInputBody: {
             /**
@@ -2376,6 +2433,74 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-agent-jobs": {
+        parameters: {
+            query?: {
+                /** @description Only the jobs of this task (display ID) */
+                task?: string;
+                /** @description Only jobs in this state */
+                state?: "running" | "succeeded" | "failed";
+                /** @description Most jobs to return; 50 when unset */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentJobsOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-agent-job": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Agent job ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentJob"];
+                };
             };
             /** @description Error */
             default: {
@@ -4432,31 +4557,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK */
-            200: {
+            /** @description Accepted */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["FinishResult"];
-                };
-            };
-            /** @description Pull requests were merged, but the task was not updated */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["FinishFailure"];
-                };
-            };
-            /** @description A merge failed */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["FinishFailure"];
+                    "application/json": components["schemas"]["AgentJob"];
                 };
             };
             /** @description Error */
@@ -4536,7 +4643,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["FinishFailure"];
+                    "application/problem+json": components["schemas"]["MergeFailure"];
                 };
             };
             /** @description A merge failed */
@@ -4545,7 +4652,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["FinishFailure"];
+                    "application/problem+json": components["schemas"]["MergeFailure"];
                 };
             };
             /** @description Error */

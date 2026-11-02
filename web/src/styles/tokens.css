@@ -1,5 +1,10 @@
 :root {
   color-scheme: light;
+  --font-sans-default: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono-default: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans: var(--font-sans-default);
+  --font-mono: var(--font-mono-default);
+  --font-scale: 1;
   --bg: #ffffff;
   --bg-raised: #f6f7f9;
   --fg: #1c1e21;

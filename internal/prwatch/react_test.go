@@ -254,6 +254,60 @@ func TestReactConflictResolvesAndEscalates(t *testing.T) {
 	}
 }
 
+func TestReactFixTurnEndsWithoutPushAsksOwner(t *testing.T) {
+	e := newReactEnv(t, 1)
+	// No failed runs to rerun: the first failing reading asks for a fix.
+	e.read(t, 1, failing("a"))
+	if got := e.snd.got(); len(got) != 1 {
+		t.Fatalf("messages = %+v", got)
+	}
+	r := e.pr(t, 1).Reaction
+	if r.FixRequestedAt == nil || r.FixHead != "a" {
+		t.Fatalf("reaction = %+v", r)
+	}
+	// While the turn runs, readings change nothing.
+	e.read(t, 1, failing("a"))
+	if r := e.pr(t, 1).Reaction; r.StaleFixReads != 0 {
+		t.Fatalf("stale reads before the turn ended = %d", r.StaleFixReads)
+	}
+	// The host records the delivered request, then the turn ends without a push.
+	if _, err := e.st.AppendAgentEvents(t.Context(), e.session.ID, []model.AgentEvent{
+		{Seq: 1, Source: "owner", Type: "user", Payload: []byte(`{"type":"user"}`)},
+		{Seq: 2, Source: "claude", Type: "result/success", Payload: []byte(`{"type":"result"}`)}}); err != nil {
+		t.Fatal(err)
+	}
+	e.read(t, 1, failing("a"))
+	if r := e.pr(t, 1).Reaction; r.StaleFixReads != 1 {
+		t.Fatalf("stale reads after the first read = %d", r.StaleFixReads)
+	}
+	if a, err := e.st.GetAgentSession(t.Context(), e.session.ID); err != nil || a.Attention != "" {
+		t.Fatalf("attention after one read = %q, %v", a.Attention, err)
+	}
+	e.read(t, 1, failing("a"))
+	a, err := e.st.GetAgentSession(t.Context(), e.session.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Attention != model.AttentionCIFailing {
+		t.Errorf("attention = %q", a.Attention)
+	}
+	id, _ := model.ParseDisplayID("MOD-1")
+	cs, err := e.st.ListComments(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "fuda asked the agent to fix CI on " + prURL(1) + ", but its turn ended without a push and CI is still failing."
+	if len(cs) != 1 || cs[0].Body != want {
+		t.Errorf("comments = %+v", cs)
+	}
+	if got := e.snd.got(); len(got) != 1 {
+		t.Errorf("messages = %+v, want only the fix request", got)
+	}
+	if r := e.pr(t, 1).Reaction; r.HoldUntil != nil {
+		t.Errorf("hold after attention = %v", r.HoldUntil)
+	}
+}
+
 func TestReactSkipsFinishedSessionAndDoneTask(t *testing.T) {
 	t.Run("finished session", func(t *testing.T) {
 		e := newReactEnv(t, 1)

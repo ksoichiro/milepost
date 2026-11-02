@@ -39,12 +39,20 @@ type Store struct {
 	// notifier is called after a write commits when an agent session's badge
 	// moves to one that needs the owner. Set it before serving requests.
 	notifier func(model.AgentAttention)
+	// refineNotifier is called after a write commits that ends a refinement.
+	refineNotifier func(model.RefineFinished)
 }
 
 // SetAgentNotifier registers fn to be called once per badge transition to
-// needs_you, your_turn or failed. fn runs after the commit and outside
-// writeMu, so it may read the store, but it must not block.
+// needs_you, your_turn or failed, and for events sent with NotifyAgent such as
+// the end of a background job. fn runs after the commit and outside writeMu,
+// so it may read the store, but it must not block.
 func (s *Store) SetAgentNotifier(fn func(model.AgentAttention)) { s.notifier = fn }
+
+// SetRefineNotifier registers fn to be called once per refinement that reaches
+// its final state (succeeded, failed or interrupted). Like the agent notifier
+// it runs after the commit and outside writeMu, and it must not block.
+func (s *Store) SetRefineNotifier(fn func(model.RefineFinished)) { s.refineNotifier = fn }
 
 // openDB creates the parent directory and opens the database at path with the
 // required pragmas, without migrating it.

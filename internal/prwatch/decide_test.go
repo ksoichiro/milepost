@@ -27,16 +27,51 @@ func TestDecide(t *testing.T) {
 	requested := model.PRReaction{ResolveRequests: 1, ResolveRequestedAt: &asked, ResolveHead: "h1"}
 	stale1 := requested
 	stale1.StaleConflictReads = 1
+	fixAsked := model.PRReaction{RerunSHA: "h1", FixRequests: 1, FixRequestedAt: &asked, FixHead: "h1"}
+	fixStale1 := fixAsked
+	fixStale1.StaleFixReads = 1
+	fixCleared := func(t *testing.T, r model.PRReaction) {
+		t.Helper()
+		if r.FixRequestedAt != nil || r.FixHead != "" || r.StaleFixReads != 0 {
+			t.Errorf("fix record not cleared: %+v", r)
+		}
+	}
 
 	cases := []struct {
-		name      string
-		prev      *model.PRCheck
-		cur       model.PRCheck
-		react     model.PRReaction
-		turnEnded bool
-		want      []prwatch.Action
-		check     func(*testing.T, model.PRReaction)
+		name         string
+		prev         *model.PRCheck
+		cur          model.PRCheck
+		react        model.PRReaction
+		turnEnded    bool
+		fixTurnEnded bool
+		want         []prwatch.Action
+		check        func(*testing.T, model.PRReaction)
 	}{
+		{name: "fix requested, turn running", prev: ptr(rd("failing", "MERGEABLE", "h1", 5)), cur: rd("failing", "MERGEABLE", "h1", 5),
+			react: fixAsked},
+		{name: "fix requested, first stale read", prev: ptr(rd("failing", "MERGEABLE", "h1", 5)), cur: rd("failing", "MERGEABLE", "h1", 5),
+			react: fixAsked, fixTurnEnded: true,
+			check: func(t *testing.T, r model.PRReaction) {
+				if r.StaleFixReads != 1 || r.FixRequestedAt == nil {
+					t.Errorf("reaction %+v", r)
+				}
+			}},
+		{name: "fix requested, second stale read", prev: ptr(rd("failing", "MERGEABLE", "h1", 5)), cur: rd("failing", "MERGEABLE", "h1", 5),
+			react: fixStale1, fixTurnEnded: true,
+			want: []prwatch.Action{prwatch.ActAttentionCINoPush}},
+		{name: "fix requested, checks running again are not a stale read",
+			prev: ptr(rd("failing", "MERGEABLE", "h1", 5)), cur: running,
+			react: fixAsked, fixTurnEnded: true},
+		{name: "fix requested, turn ended on a conflict request only", prev: ptr(rd("failing", "MERGEABLE", "h1", 5)), cur: rd("failing", "MERGEABLE", "h1", 5),
+			react: fixAsked, turnEnded: true},
+		{name: "fix requested, agent pushed", prev: ptr(rd("failing", "MERGEABLE", "h1", 5)), cur: rd("pending", "MERGEABLE", "h2"),
+			react: fixStale1, fixTurnEnded: true, check: fixCleared},
+		{name: "fix requested, passing clears the record", prev: ptr(rd("pending", "MERGEABLE", "h1")), cur: rd("passing", "MERGEABLE", "h1"),
+			react: fixAsked, fixTurnEnded: true,
+			want: []prwatch.Action{prwatch.ActReportPassed}, check: fixCleared},
+		{name: "fix requested, new head failing asks through the usual cycle", prev: ptr(rd("pending", "MERGEABLE", "h2")), cur: rd("failing", "MERGEABLE", "h2", 6),
+			react: fixStale1, fixTurnEnded: true,
+			want: []prwatch.Action{prwatch.ActRerun}, check: fixCleared},
 		{name: "first conflicting", cur: rd("none", "CONFLICTING", "h1"),
 			want: []prwatch.Action{prwatch.ActRequestResolve},
 			check: func(t *testing.T, r model.PRReaction) {
@@ -123,7 +158,8 @@ func TestDecide(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			acts, next := prwatch.Decide(prwatch.Input{Prev: tc.prev, Cur: tc.cur, Reaction: tc.react, TurnEnded: tc.turnEnded})
+			acts, next := prwatch.Decide(prwatch.Input{Prev: tc.prev, Cur: tc.cur, Reaction: tc.react,
+				TurnEnded: tc.turnEnded, FixTurnEnded: tc.fixTurnEnded})
 			if !reflect.DeepEqual(acts, tc.want) {
 				t.Errorf("actions = %v, want %v", acts, tc.want)
 			}

@@ -112,6 +112,8 @@ type Manager struct {
 	// quick answers cannot both reach claude before the host's owner event is
 	// stored. A newer request with the same ID (after a resume) supersedes it.
 	answering map[string]int64
+	// finishHook is called after a finish job is completed.
+	finishHook func(job model.AgentJob)
 }
 
 // NewManager returns a manager over st.
@@ -1001,45 +1003,181 @@ func uncheckedPR(url string, err error) PRStatus {
 	return s
 }
 
-// FinishResult is what Finish did.
+// FinishResult is what a finish job did.
 type FinishResult struct {
 	Task          *model.TaskDetail `json:"task"`
 	Merged        []string          `json:"merged"`
 	KeptWorktrees []string          `json:"kept_worktrees" doc:"Worktrees that were not removed, for example because they have uncommitted changes"`
 }
 
-// Finish merges the selected pull requests, then moves the task to done,
-// stops the hosts of its unfinished sessions, removes their worktrees and
-// finishes them (design 4.10). A pull request that is not one of the
-// FinishCandidates, or cannot be merged, is store.ErrInvalid, except one that
-// is already merged: a retry after a partial failure counts it as merged and
-// skips it. A failed merge is ErrMergeFailed and changes nothing else on the
-// task except a comment naming the pull requests merged before it. Any
-// failure after a merge is a *FinishError carrying the merged URLs.
-func (m *Manager) Finish(ctx context.Context, actor string, id model.DisplayID, merge []string, status string) (*FinishResult, error) {
-	d, err := m.st.GetTask(ctx, id)
+// SetFinishHook sets the function the finish goroutine calls after its job row
+// is completed, whether the job succeeded or failed.
+func (m *Manager) SetFinishHook(fn func(job model.AgentJob)) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.finishHook = fn
+}
+
+// StartFinish checks the request, takes the task lock, records a running job
+// and runs the rest in a goroutine (design 4.10): it merges the selected pull
+// requests, moves the task to the status, stops the hosts of its unfinished
+// sessions, removes their worktrees and finishes them. It returns the running
+// job. A pull request that is not one of the FinishCandidates, or cannot be
+// merged, is store.ErrInvalid, except one that is already merged: a retry after
+// a partial failure counts it as merged and skips it. The errors before the job
+// exists are store.ErrNotFound, store.ErrInvalid and store.ErrConflict. A
+// failure afterwards is recorded on the job and as a comment on the task.
+func (m *Manager) StartFinish(ctx context.Context, actor string, id model.DisplayID, merge []string, status string) (*model.AgentJob, error) {
+	d, toMerge, merged, unlock, err := m.prepareFinish(ctx, id, merge, status)
 	if err != nil {
 		return nil, err
+	}
+	// The request may end any moment after this returns, and a merge cannot be
+	// undone, so the job must not depend on its context.
+	bg := context.WithoutCancel(ctx)
+	job, err := m.st.CreateAgentJob(bg, actor, id, model.AgentJobFinish, merge, status)
+	if err != nil {
+		unlock()
+		return nil, err
+	}
+	go func() {
+		defer unlock()
+		m.runFinishJob(bg, actor, id, d, toMerge, merged, status, job)
+	}()
+	return job, nil
+}
+
+func (m *Manager) runFinishJob(ctx context.Context, actor string, id model.DisplayID, d *model.TaskDetail, toMerge, merged []string, status string, job *model.AgentJob) {
+	res, err := m.runFinish(ctx, actor, id, d, toMerge, merged, status)
+	var done []string
+	var kept []string
+	var jobErr string
+	if err != nil {
+		jobErr = err.Error()
+		var fe *FinishError
+		if errors.As(err, &fe) {
+			done = fe.Merged
+		}
+		if _, cerr := m.st.AddComment(ctx, actor, id, model.CreateCommentInput{Body: "Finish failed: " + jobErr}); cerr != nil {
+			slog.Error("record finish failure", "task", d.DisplayID, "err", cerr)
+		}
+	} else {
+		done, kept = res.Merged, res.KeptWorktrees
+	}
+	completed, cerr := m.st.CompleteAgentJob(ctx, job.ID, done, kept, jobErr)
+	if cerr != nil {
+		slog.Error("complete agent job", "job", job.ID, "task", d.DisplayID, "err", cerr)
+		return
+	}
+	att := model.AgentAttention{SessionID: job.ID, DisplayID: d.DisplayID, ProjectPrefix: id.Prefix, Title: d.Title, Badge: "finished"}
+	if completed.State == model.AgentJobFailed {
+		att.Badge, att.Reason = "finish_failed", completed.Error
+	}
+	m.st.NotifyAgent(att)
+	m.mu.Lock()
+	hook := m.finishHook
+	m.mu.Unlock()
+	if hook != nil {
+		hook(*completed)
+	}
+}
+
+// prepareFinish is the checking part of Finish: everything up to and including
+// validating the merge URLs. On success the caller holds the task lock and
+// must call unlock.
+func (m *Manager) prepareFinish(ctx context.Context, id model.DisplayID, merge []string, status string) (d *model.TaskDetail, toMerge, merged []string, unlock func(), err error) {
+	d, err = m.st.GetTask(ctx, id)
+	if err != nil {
+		return nil, nil, nil, nil, err
 	}
 	// Checked before any merge, which cannot be undone.
 	if status != "" {
 		statuses, err := m.st.ListStatuses(ctx, id.Prefix)
 		if err != nil {
-			return nil, err
+			return nil, nil, nil, nil, err
 		}
 		if !slices.ContainsFunc(statuses, func(s model.Status) bool { return s.Name == status }) {
-			return nil, fmt.Errorf("%w: unknown status %q", store.ErrInvalid, status)
+			return nil, nil, nil, nil, fmt.Errorf("%w: unknown status %q", store.ErrInvalid, status)
 		}
 	}
 	unlock, ok := m.lockStart(d.ID)
 	if !ok {
-		return nil, fmt.Errorf("%w: an agent session is being started or finished on %s", store.ErrConflict, d.DisplayID)
+		return nil, nil, nil, nil, fmt.Errorf("%w: an agent session is being started or finished on %s", store.ErrConflict, d.DisplayID)
 	}
-	defer unlock()
+	toMerge, merged, err = m.checkMergeList(ctx, d, merge)
+	if err != nil {
+		unlock()
+		return nil, nil, nil, nil, err
+	}
+	return d, toMerge, merged, unlock, nil
+}
 
+// checkMergeList checks that every URL in merge is a mergeable finish
+// candidate, or a session pull request merged already (a retry after a partial
+// merge). It returns the URLs still to merge and the ones merged already,
+// shared by finish and merge only.
+func (m *Manager) checkMergeList(ctx context.Context, d *model.TaskDetail, merge []string) (toMerge, merged []string, err error) {
+	if len(merge) == 0 {
+		return nil, nil, nil
+	}
+	cands, err := m.candidates(ctx, d)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, u := range merge {
+		if slices.Contains(toMerge, u) || slices.Contains(merged, u) {
+			continue
+		}
+		i := slices.IndexFunc(cands, func(c PRStatus) bool { return c.URL == u })
+		if i < 0 {
+			// A retry after a partial merge lists PRs that are merged now.
+			if m.isMergedSessionPR(ctx, d, u) {
+				merged = append(merged, u)
+				continue
+			}
+			return nil, nil, fmt.Errorf("%w: %s is not an open pull request of this task's agent sessions", store.ErrInvalid, u)
+		}
+		if !cands[i].Mergeable {
+			return nil, nil, fmt.Errorf("%w: %s cannot be merged: %s", store.ErrInvalid, u, cands[i].Reason)
+		}
+		toMerge = append(toMerge, u)
+	}
+	return toMerge, merged, nil
+}
+
+// mergeLoop merges toMerge in order after the already merged ones, then
+// restarts the sibling watches. stopped starts the comment that names the pull
+// requests merged before a failure. It returns a non-nil slice, and a
+// *FinishError carrying the merged URLs when a merge fails.
+func (m *Manager) mergeLoop(bg context.Context, actor string, id model.DisplayID, d *model.TaskDetail, toMerge, merged []string, stopped string) ([]string, error) {
+	mergedNow := 0
+	for _, u := range toMerge {
+		if err := m.github().Merge(bg, u); err != nil {
+			if mergedNow > 0 {
+				note := fmt.Sprintf("%s: merged %s, then merging %s failed.", stopped, strings.Join(merged, ", "), u)
+				if _, cerr := m.st.AddComment(bg, actor, id, model.CreateCommentInput{Body: note}); cerr != nil {
+					slog.Error("record partial merge", "task", d.DisplayID, "merged", merged, "err", cerr)
+				}
+			}
+			m.restartSiblingWatches(bg, d, merged)
+			return nil, &FinishError{Err: fmt.Errorf("%w: %s: %v%s", ErrMergeFailed, u, err, mergedNote(merged)), Merged: merged}
+		}
+		merged = append(merged, u)
+		mergedNow++
+	}
+	m.restartSiblingWatches(bg, d, merged)
+	if merged == nil {
+		merged = []string{}
+	}
+	return merged, nil
+}
+
+// runFinish is the running part of Finish: merges, status, hosts and
+// worktrees, and the comment.
+func (m *Manager) runFinish(ctx context.Context, actor string, id model.DisplayID, d *model.TaskDetail, toMerge, merged []string, status string) (*FinishResult, error) {
 	// From the first merge on, a client leaving must not stop the cleanup.
 	bg := context.WithoutCancel(ctx)
-	merged, err := m.mergeSelected(ctx, bg, actor, id, d, merge, "Finishing with agent sessions stopped")
+	merged, err := m.mergeLoop(bg, actor, id, d, toMerge, merged, "Finishing with agent sessions stopped")
 	if err != nil {
 		return nil, err
 	}
@@ -1075,60 +1213,6 @@ func (m *Manager) Finish(ctx context.Context, actor string, id model.DisplayID, 
 	return &FinishResult{Task: t, Merged: merged, KeptWorktrees: kept}, nil
 }
 
-// mergeSelected checks that every URL in merge is a mergeable finish candidate
-// (or a session pull request merged already, for a retry), merges them in
-// order, and restarts the sibling watches. ctx covers the checks and bg the
-// merges, which must outlive a client that left. stopped starts the comment
-// that names the pull requests merged before a failure. It returns a non-nil
-// slice, and a *FinishError carrying the merged URLs when a merge fails.
-func (m *Manager) mergeSelected(ctx, bg context.Context, actor string, id model.DisplayID, d *model.TaskDetail, merge []string, stopped string) ([]string, error) {
-	var toMerge, merged []string
-	if len(merge) > 0 {
-		cands, err := m.candidates(ctx, d)
-		if err != nil {
-			return nil, err
-		}
-		for _, u := range merge {
-			if slices.Contains(toMerge, u) || slices.Contains(merged, u) {
-				continue
-			}
-			i := slices.IndexFunc(cands, func(c PRStatus) bool { return c.URL == u })
-			if i < 0 {
-				// A retry after a partial merge lists PRs that are merged now.
-				if m.isMergedSessionPR(ctx, d, u) {
-					merged = append(merged, u)
-					continue
-				}
-				return nil, fmt.Errorf("%w: %s is not an open pull request of this task's agent sessions", store.ErrInvalid, u)
-			}
-			if !cands[i].Mergeable {
-				return nil, fmt.Errorf("%w: %s cannot be merged: %s", store.ErrInvalid, u, cands[i].Reason)
-			}
-			toMerge = append(toMerge, u)
-		}
-	}
-	mergedNow := 0
-	for _, u := range toMerge {
-		if err := m.github().Merge(bg, u); err != nil {
-			if mergedNow > 0 {
-				note := fmt.Sprintf("%s: merged %s, then merging %s failed.", stopped, strings.Join(merged, ", "), u)
-				if _, cerr := m.st.AddComment(bg, actor, id, model.CreateCommentInput{Body: note}); cerr != nil {
-					slog.Error("record partial merge", "task", d.DisplayID, "merged", merged, "err", cerr)
-				}
-			}
-			m.restartSiblingWatches(bg, d, merged)
-			return nil, &FinishError{Err: fmt.Errorf("%w: %s: %v%s", ErrMergeFailed, u, err, mergedNote(merged)), Merged: merged}
-		}
-		merged = append(merged, u)
-		mergedNow++
-	}
-	m.restartSiblingWatches(bg, d, merged)
-	if merged == nil {
-		merged = []string{}
-	}
-	return merged, nil
-}
-
 // MergeResult is what Merge did.
 type MergeResult struct {
 	Task   *model.TaskDetail `json:"task"`
@@ -1154,8 +1238,12 @@ func (m *Manager) Merge(ctx context.Context, actor string, id model.DisplayID, m
 	}
 	defer unlock()
 
+	toMerge, merged, err := m.checkMergeList(ctx, d, merge)
+	if err != nil {
+		return nil, err
+	}
 	bg := context.WithoutCancel(ctx)
-	merged, err := m.mergeSelected(ctx, bg, actor, id, d, merge, "Merging pull requests from agent sessions stopped")
+	merged, err = m.mergeLoop(bg, actor, id, d, toMerge, merged, "Merging pull requests from agent sessions stopped")
 	if err != nil {
 		return nil, err
 	}
