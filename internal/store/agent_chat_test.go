@@ -119,6 +119,51 @@ func TestChatTitle(t *testing.T) {
 	}
 }
 
+// No space in the last chatTitleWordWindow runes: the title is cut at the
+// limit instead of at an earlier space.
+func TestChatTitleLongASCIIWithoutNearSpace(t *testing.T) {
+	line := "short " + strings.Repeat("x", 100)
+	if got := chatTitle(line); got != line[:chatTitleMax] {
+		t.Errorf("title = %q, want the first %d runes", got, chatTitleMax)
+	}
+}
+
+// Full-width spaces and tabs end a word like a half-width space.
+func TestChatTitleCutsOnAnyWhiteSpace(t *testing.T) {
+	for name, sep := range map[string]string{"full-width space": "\u3000", "tab": "\t"} {
+		line := strings.Repeat("あ", 70) + sep + strings.Repeat("い", 30)
+		want := strings.Repeat("あ", 70)
+		if got := chatTitle(line); got != want {
+			t.Errorf("%s: title = %q, want %q", name, got, want)
+		}
+	}
+}
+
+func TestLiveAgentSessionsIncludesChats(t *testing.T) {
+	s := newTestStore(t)
+	mustRepoProject(t, s, "AAA")
+	live := newChat(t, s, "AAA", "live")
+	stopped := newChat(t, s, "AAA", "stopped")
+	setState(t, s, stopped.ID, model.AgentStopped)
+	got, err := s.LiveAgentSessions(t.Context())
+	if err != nil || len(got) != 1 || got[0].ID != live.ID || got[0].Kind != model.AgentKindChat {
+		t.Errorf("live = %+v, %v", got, err)
+	}
+}
+
+func TestAgentAttentionHidesStoppedChats(t *testing.T) {
+	s := newTestStore(t)
+	mustRepoProject(t, s, "AAA")
+	idle := newChat(t, s, "AAA", "idle")
+	setState(t, s, idle.ID, model.AgentIdle)
+	stopped := newChat(t, s, "AAA", "stopped")
+	setState(t, s, stopped.ID, model.AgentStopped)
+	items, err := s.AgentAttention(t.Context())
+	if err != nil || len(items) != 1 || items[0].SessionID != idle.ID {
+		t.Errorf("attention = %+v, %v", items, err)
+	}
+}
+
 func TestCreateListRenameDeleteAgentChat(t *testing.T) {
 	s := newTestStore(t)
 	mustRepoProject(t, s, "AAA")
@@ -162,6 +207,12 @@ func TestCreateListRenameDeleteAgentChat(t *testing.T) {
 	}
 	if err := s.RenameAgentChat(t.Context(), first.ID, "  "); !errors.Is(err, ErrInvalid) {
 		t.Errorf("blank rename: %v", err)
+	}
+	if err := s.RenameAgentChat(t.Context(), first.ID, strings.Repeat("あ", chatTitleMax+1)); !errors.Is(err, ErrInvalid) {
+		t.Errorf("too long rename: %v", err)
+	}
+	if err := s.RenameAgentChat(t.Context(), first.ID, strings.Repeat("あ", chatTitleMax)); err != nil {
+		t.Errorf("rename at the limit: %v", err)
 	}
 	mustTask(t, s, "AAA", model.CreateTaskInput{Title: "task"})
 	task := newSession(t, s, "AAA-1")

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/oklog/ulid/v2"
@@ -21,7 +22,8 @@ const (
 
 // chatTitle derives a chat's title from its first prompt: the first
 // non-empty line, trimmed, at most chatTitleMax runes. A long line is cut on a
-// word boundary when there is a space in its last chatTitleWordWindow runes.
+// word boundary when there is a space (any Unicode white space, such as a
+// full-width space or a tab) in its last chatTitleWordWindow runes.
 // It counts runes, not bytes, so Japanese text is not cut inside a character.
 func chatTitle(prompt string) string {
 	line := ""
@@ -36,7 +38,7 @@ func chatTitle(prompt string) string {
 	}
 	r := []rune(line)[:chatTitleMax]
 	for i := len(r) - 1; i >= chatTitleMax-chatTitleWordWindow; i-- {
-		if r[i] == ' ' {
+		if unicode.IsSpace(r[i]) {
 			r = r[:i]
 			break
 		}
@@ -160,6 +162,10 @@ func (s *Store) RenameAgentChat(ctx context.Context, sessionID, title string) er
 	title = strings.TrimSpace(title)
 	if title == "" {
 		return fmt.Errorf("%w: a chat title cannot be blank", ErrInvalid)
+	}
+	// The same limit as a generated title, counted in runes like it.
+	if utf8.RuneCountInString(title) > chatTitleMax {
+		return fmt.Errorf("%w: a chat title is at most %d characters", ErrInvalid, chatTitleMax)
 	}
 	return s.withTx(ctx, func(tx *sql.Tx) error {
 		if _, err := chatByID(tx, sessionID); err != nil {

@@ -168,6 +168,9 @@ type AgentHostInfo struct {
 	Resume          bool   `json:"resume" doc:"Resume the conversation instead of starting it"`
 	Prompt          string `json:"prompt" doc:"First message of a new conversation; empty on resume"`
 	LastSeq         int64  `json:"last_seq" doc:"Highest stored event seq; the host numbers new events after it"`
+	// Kind is for the manager, which adds a chat's instructions; the host does
+	// not need it.
+	Kind AgentKind `json:"-"`
 	// A chat's instructions and the write tools it may not use. Both are
 	// passed on every start and resume; empty for a task session.
 	AppendSystemPrompt string   `json:"append_system_prompt" doc:"Text appended to claude's system prompt; empty for a task session"`

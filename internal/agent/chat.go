@@ -94,6 +94,14 @@ func (m *Manager) StartChat(ctx context.Context, actor, prefix string, in ChatIn
 	if err != nil {
 		return nil, err
 	}
+	// Held while the host starts so a delete waits for it instead of racing it:
+	// it then finds the host tracked, or the chat failed, never a row that
+	// failStart is about to update.
+	release, err := m.acquireResuming(context.WithoutCancel(ctx), a.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	if err := m.launch(ctx, a.ID, "", nil); err != nil {
 		return nil, err
 	}
@@ -103,6 +111,13 @@ func (m *Manager) StartChat(ctx context.Context, actor, prefix string, in ChatIn
 // DeleteChat stops the chat's host, waits until it is gone, and removes the
 // chat with its events, spool and log. A task session is store.ErrInvalid.
 func (m *Manager) DeleteChat(ctx context.Context, sessionID string) error {
+	// Held to the end: a message sent meanwhile waits, then finds no chat
+	// instead of starting a host and a spool for one being removed.
+	release, err := m.acquireResuming(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+	defer release()
 	a, err := m.st.GetAgentSession(ctx, sessionID)
 	if err != nil {
 		return err
@@ -134,19 +149,30 @@ func (m *Manager) DeleteChat(ctx context.Context, sessionID string) error {
 	return nil
 }
 
+// CancelAutoResume clears the resume time of a task session. A chat has no
+// automatic resume, so it is store.ErrInvalid. The check is not in the store
+// because Interrupt clears the resume of a chat through the same store call.
+func (m *Manager) CancelAutoResume(ctx context.Context, sessionID string) error {
+	a, err := m.st.GetAgentSession(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+	if a.Kind == model.AgentKindChat {
+		return fmt.Errorf("%w: a chat has no automatic resume", store.ErrInvalid)
+	}
+	return m.st.ClearAgentResume(ctx, sessionID)
+}
+
 // chatHostMayRun reports whether a host may still be running for the chat: this
 // server tracks one, or one that survived a restart polled within
 // hostStaleAfter. hostGone is not used since it measures from the server's
 // start, which would make the owner wait out the stale window to delete a chat
 // whose row says running but whose host is gone. A host that only just
 // vanished is stopped needlessly at worst, as it ends on the 404 anyway.
-// A starting chat created within hostStaleAfter counts too: StartChat may be
-// spawning its host, which has neither polled nor been tracked yet.
+// A host StartChat is spawning needs no case: DeleteChat holds the chat's
+// resuming slot, which StartChat holds until the host is tracked or has failed.
 func (m *Manager) chatHostMayRun(a *model.AgentSession) bool {
 	if m.hostAlive(a.ID) {
-		return true
-	}
-	if a.State == model.AgentStarting && a.HostSeenAt == nil && time.Since(a.CreatedAt) <= hostStaleAfter {
 		return true
 	}
 	switch a.State {

@@ -182,12 +182,8 @@ func (m *Manager) Notify(sessionID string) {
 // A chat also gets its instructions and the tools it may not use, on every
 // start and resume.
 func (m *Manager) HostInfo(ctx context.Context, sessionID string) (*model.AgentHostInfo, error) {
-	a, err := m.st.GetAgentSession(ctx, sessionID)
-	if err != nil {
-		return nil, err
-	}
 	info, err := m.st.AgentHostInfo(ctx, sessionID)
-	if err != nil || a.Kind != model.AgentKindChat {
+	if err != nil || info.Kind != model.AgentKindChat {
 		return info, err
 	}
 	// An empty worktree would make the host run claude in its own working
@@ -669,6 +665,34 @@ func mapImageErr(err error) error {
 	return err
 }
 
+// acquireResuming takes the session's slot in resuming, waiting for whoever
+// holds it. The holder is the only one that may start or remove the session's
+// host; release gives the slot back.
+func (m *Manager) acquireResuming(ctx context.Context, sessionID string) (release func(), err error) {
+	for {
+		m.mu.Lock()
+		ch, busy := m.resuming[sessionID]
+		if !busy {
+			ch = make(chan struct{})
+			m.resuming[sessionID] = ch
+		}
+		m.mu.Unlock()
+		if !busy {
+			return func() {
+				m.mu.Lock()
+				delete(m.resuming, sessionID)
+				m.mu.Unlock()
+				close(ch)
+			}, nil
+		}
+		select {
+		case <-ch:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+}
+
 // resume starts a host that resumes the session's conversation, recreating the
 // worktree of a finished session first unless finish kept it. A chat only
 // needs its project's repository to still be a directory.
@@ -677,29 +701,11 @@ func (m *Manager) resume(ctx context.Context, a *model.AgentSession) error {
 		return errors.New("agent sessions have no host spawner")
 	}
 	// A second message waits for the resume in flight and then goes to its host.
-	for {
-		m.mu.Lock()
-		ch, busy := m.resuming[a.ID]
-		if !busy {
-			ch = make(chan struct{})
-			m.resuming[a.ID] = ch
-		}
-		m.mu.Unlock()
-		if !busy {
-			defer func() {
-				m.mu.Lock()
-				delete(m.resuming, a.ID)
-				m.mu.Unlock()
-				close(ch)
-			}()
-			break
-		}
-		select {
-		case <-ch:
-		case <-ctx.Done():
-			return ctx.Err()
-		}
+	release, err := m.acquireResuming(ctx, a.ID)
+	if err != nil {
+		return err
 	}
+	defer release()
 	// Whatever happens next must not be cut off by the client leaving.
 	bg := context.WithoutCancel(ctx)
 	// Another request may have resumed it while this one waited for the lock.
