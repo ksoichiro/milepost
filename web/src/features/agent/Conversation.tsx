@@ -5,6 +5,7 @@ import type { AgentEvent, AgentSession } from "../../api/types";
 import { ActivityBar } from "./ActivityBar";
 import { Timeline } from "./ConversationTimeline";
 import { MessageBox } from "./MessageBox";
+import { ReplySuggestions } from "./ReplySuggestions";
 import { ResumeCard } from "./ResumeCard";
 import { buildTimeline, type TimelineItem } from "./timeline";
 import { needsOlder } from "./needsOlder";
@@ -94,6 +95,9 @@ export function Conversation({
       />
       {live.resume_at != null && <ResumeCard session={live} />}
       <ActivityBar session={live} question={question} events={events} />
+      {unavailable === undefined && (
+        <ReplySuggestions sessionId={initial.id} items={items} sessionState={state} />
+      )}
       <MessageBox
         sessionId={initial.id}
         finished={state === "finished"}
