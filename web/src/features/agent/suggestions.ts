@@ -138,9 +138,13 @@ export function extractSuggestions(text: string): SuggestionTopic[] {
   const lastRun = runs[runs.length - 1];
   if (firstRun === undefined || lastRun === undefined) return [];
   const after = lines.slice(lastRun.last + 1).join("\n");
-  let start = firstRun.first;
+  // The intro is usually separated from the list by a blank line, so skip
+  // blanks upward first, then take the paragraph there.
+  let end = firstRun.first;
+  while (end > 0 && (lines[end - 1] ?? "").trim() === "") end--;
+  let start = end;
   while (start > 0 && (lines[start - 1] ?? "").trim() !== "") start--;
-  const before = lines.slice(start, firstRun.first).join("\n");
+  const before = lines.slice(start, end).join("\n");
   if (!asksRe.test(after) && !asksRe.test(before)) return [];
 
   return runs.map((r, i) => {

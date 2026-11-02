@@ -172,6 +172,20 @@ describe("extractSuggestions", () => {
     expect(extractSuggestions(onlyCode)).toEqual([]);
   });
 
+  test("the paragraph above a blank line before the list is the intro", () => {
+    const text = "次の2点から選んでください。\n\n1. a\n2. b";
+    expect(labels(extractSuggestions(text))).toEqual([["a", "b"]]);
+    const underHeading = "## 実行方法の選択\n\n次から選んでください。\n\n1. a\n2. b";
+    expect(labels(extractSuggestions(underHeading))).toEqual([["a", "b"]]);
+  });
+
+  test("a paragraph above the list without a question offers nothing", () => {
+    const report = "結果をまとめます。\n\n以下の項目を確認しました。\n\n1. a\n2. b";
+    expect(extractSuggestions(report)).toEqual([]);
+    const headingAsks = "## どれにしますか\n\n以下を確認しました。\n\n1. a\n2. b";
+    expect(extractSuggestions(headingAsks)).toEqual([]);
+  });
+
   test("gate words need word boundaries", () => {
     expect(extractSuggestions("Options:\n1. a\n2. b\n\nWhichever works. I was pleased.")).toEqual(
       [],
