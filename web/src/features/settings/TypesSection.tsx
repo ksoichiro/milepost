@@ -28,6 +28,10 @@ export function TypesSection({ prefix, types }: { prefix: string; types: TaskTyp
       <h2 id="types-heading" className={styles.sectionHeading}>
         Task types
       </h2>
+      <span className={styles.hint}>
+        Renames save by themselves after you stop typing. Setting the default, reordering and
+        deleting apply at once. A new type is added with the button.
+      </span>
       <RankedList
         label="Task types"
         items={types}

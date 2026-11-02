@@ -316,3 +316,16 @@ test("refineAutoStartCheckboxSavesTheProject", async () => {
     }),
   );
 });
+
+test("everySectionSaysHowItSaves", async () => {
+  renderApp("/p/MOD/settings");
+
+  for (const [name, text] of [
+    ["Project", /Text fields save by themselves/],
+    ["Statuses", /Renames save by themselves/],
+    ["Task types", /Renames save by themselves/],
+  ] as const) {
+    const section = (await screen.findByRole("heading", { name })).closest("section");
+    expect(section).toHaveTextContent(text);
+  }
+});
