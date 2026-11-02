@@ -149,6 +149,13 @@ the list: you can rename or delete them, and a message to a stopped chat
 resumes it. The conversation, approvals, usage meters and notifications work as
 in the Agent tab. It needs the same setup as agent sessions.
 
+You can also ask about one task: open the Ask tab in the task detail (press
+`q`, or use the button on a Refine objection or in the task header). The chat
+knows the task, can comment on and update it, and does not start work. It
+cannot move the task to In Progress or overwrite a title or body while a Refine
+proposal is running or waiting to be applied. The chat appears in the project's Ask list
+with the task ID.
+
 ## Export
 
 ```sh
@@ -182,6 +189,7 @@ the browser or "Add to Home Screen" on a phone.
 | `Shift+S` | Start the task in Paseo |
 | `Shift+A` | Start an agent on the task |
 | `a` | Switch between the Detail and Agent tabs of the open task |
+| `q` | Switch between the Detail and Ask tabs of the open task |
 | Drag a row | Reorder, or drop into another group to change its priority, status, or milestone |
 
 ## Previews

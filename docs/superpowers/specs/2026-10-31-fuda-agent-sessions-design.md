@@ -9,6 +9,8 @@ Extends the main design (`2026-10-24-fuda-design.md`), the web design
 (`2026-10-30-fuda-pull-requests-design.md`). Those documents still apply
 unless this one says otherwise.
 
+Chats about a single task are described in `2026-11-03-fuda-task-ask-design.md`.
+
 ## 1. Intent
 
 Today the owner hands a task to an agent with "Start in Paseo" and then

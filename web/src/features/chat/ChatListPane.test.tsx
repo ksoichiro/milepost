@@ -156,3 +156,23 @@ test("deletingTheOpenChatGoesBackToTheForm", async () => {
   await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
   await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/ask"));
 });
+
+test("taskChatRowLinksToTheTaskAskTab", async () => {
+  server.use(
+    http.get("*/api/v1/projects/MOD/chats", () =>
+      HttpResponse.json({
+        items: [{ ...chats[0], task: "MOD-1" }, chats[1]],
+      }),
+    ),
+  );
+  renderPane();
+  const list = await screen.findByRole("list", { name: "Chats" });
+  const rows = await within(list).findAllByRole("listitem");
+  const taskRow = rows.find((row) => within(row).queryByText("Older question"))!;
+  const plainRow = rows.find((row) => within(row).queryByText("Newer question"))!;
+
+  const link = within(taskRow).getByRole("link", { name: "MOD-1" });
+  expect(link.getAttribute("href")).toContain("tab=ask");
+  expect(link.getAttribute("href")).toContain(`session=${chats[0]!.id}`);
+  expect(within(plainRow).getAllByRole("link")).toHaveLength(1);
+});

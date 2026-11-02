@@ -16,7 +16,15 @@ import {
 // Owns what starting a chat needs: whether it can start, the Model and Effort
 // choices (remembered per device apart from the task start dialog, prefilled
 // by the server-wide agent defaults), the request and the move to the chat.
-export function useChatStart(prefix: string, onStarted?: () => void) {
+export function useChatStart(
+  prefix: string,
+  opts: {
+    task?: string;
+    // The question left the form, so its saved draft can go.
+    onSent?: () => void;
+    onStarted?: (sessionId: string) => void;
+  } = {},
+) {
   const online = useOnline();
   const status = useAgentStatus().data;
   const project = useProjects().data?.find((candidate) => candidate.prefix === prefix);
@@ -45,6 +53,7 @@ export function useChatStart(prefix: string, onStarted?: () => void) {
     // Empty values are left out so claude uses its own defaults.
     const input: ChatStartInput = {
       prompt: text,
+      ...(opts.task !== undefined && { task: opts.task }),
       ...(choices.model !== "" && { model: choices.model }),
       ...(choices.effort !== "" && { effort: choices.effort }),
     };
@@ -54,9 +63,15 @@ export function useChatStart(prefix: string, onStarted?: () => void) {
       { prefix, input },
       {
         onSuccess: (session) => {
-          onStarted?.();
+          opts.onSent?.();
           // The chat page opens on this instead of waiting for a fetch.
           qc.setQueryData(queryKeys.agentSession(session.id), session);
+          // A host that shows the conversation itself (the task's Ask tab)
+          // takes over from the move to the chat page.
+          if (opts.onStarted) {
+            opts.onStarted(session.id);
+            return;
+          }
           void navigate({
             to: "/p/$prefix/ask/$sessionId",
             params: { prefix, sessionId: session.id },

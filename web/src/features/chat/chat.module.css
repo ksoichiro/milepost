@@ -138,6 +138,16 @@
   font-size: 11px;
 }
 
+.rowTask {
+  flex: none;
+  color: var(--fg-muted);
+  font-size: 11px;
+}
+
+.rowTask:hover {
+  color: var(--fg);
+}
+
 .rowMenu {
   display: inline-flex;
   flex: none;

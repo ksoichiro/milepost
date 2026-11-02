@@ -208,6 +208,10 @@
           "state": {
             "type": "string"
           },
+          "task": {
+            "description": "Display ID of the task the chat asks about",
+            "type": "string"
+          },
           "title": {
             "type": "string"
           },
@@ -808,6 +812,13 @@
           "state_detail": {
             "type": "string"
           },
+          "subject_task_id": {
+            "description": "The task a chat asks about; null for a task session and for a plain project chat",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "task_id": {
             "description": "The task of a task session; null for a chat",
             "type": [
@@ -838,6 +849,7 @@
         "required": [
           "id",
           "task_id",
+          "subject_task_id",
           "project_id",
           "kind",
           "title",
@@ -1224,6 +1236,10 @@
           },
           "prompt": {
             "description": "First message to the agent; must not be blank",
+            "type": "string"
+          },
+          "task": {
+            "description": "Display ID of a task of this project the chat asks about; the chat then starts after a git fetch and carries instructions for checking the task",
             "type": "string"
           }
         },
@@ -6115,6 +6131,16 @@
             "required": true,
             "schema": {
               "description": "Project prefix (case-insensitive)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only the chats about this task (display ID); an unknown one gives an empty list",
+            "explode": false,
+            "in": "query",
+            "name": "task",
+            "schema": {
+              "description": "Only the chats about this task (display ID); an unknown one gives an empty list",
               "type": "string"
             }
           }
