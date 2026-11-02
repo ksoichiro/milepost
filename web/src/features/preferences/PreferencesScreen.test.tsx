@@ -50,6 +50,25 @@ test("editsPersistToPreferences", async () => {
   expect(getPreferences().theme).toBe("dark");
 });
 
+test("splitsBrowserAndServerSettingsIntoNamedSections", async () => {
+  renderApp("/preferences");
+
+  const browser = await screen.findByRole("region", { name: "This browser" });
+  expect(within(browser).getByText(/kept in this browser only/i)).toBeInTheDocument();
+  expect(within(browser).getByLabelText("Actor name")).toBeInTheDocument();
+  expect(within(browser).queryByLabelText("Refine model")).toBeNull();
+
+  const server = await screen.findByRole("region", { name: "Server" });
+  expect(within(server).getByText(/shared by every device/i)).toBeInTheDocument();
+  expect(within(server).getByLabelText("Refine model")).toBeInTheDocument();
+  expect(within(server).queryByLabelText("Actor name")).toBeNull();
+  for (const group of ["Refine", "Agent", "Pull requests"]) {
+    expect(within(server).getByRole("heading", { level: 3, name: group })).toBeInTheDocument();
+  }
+  // The browser section comes first.
+  expect(browser.compareDocumentPosition(server) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
 test("forgetTokenClearsIt", async () => {
   const user = userEvent.setup();
   setPreferences({ token: "secret" });
