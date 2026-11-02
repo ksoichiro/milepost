@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
-import { useState, type FormEvent, type KeyboardEvent } from "react";
+import type { FormEvent, KeyboardEvent } from "react";
+import { useDraft } from "../../lib/drafts";
 import { useViewport } from "../../lib/useViewport";
 import { EFFORTS, MODELS, choiceLabel } from "../agent/choices";
 import styles from "./chat.module.css";
@@ -10,9 +11,11 @@ import { useChatStart } from "./useChatStart";
 // Options since most questions take the defaults.
 export function ChatForm({ prefix }: { prefix: string }) {
   const phone = useViewport() === "phone";
-  const [prompt, setPrompt] = useState("");
-  const { choices, setChoices, blocked, noRepository, pending, error, submit } =
-    useChatStart(prefix);
+  const [prompt, setPrompt, clearPrompt] = useDraft("chat", prefix);
+  const { choices, setChoices, blocked, noRepository, pending, error, submit } = useChatStart(
+    prefix,
+    clearPrompt,
+  );
   const disabled = pending || blocked !== null || noRepository;
 
   function onSubmit(formEvent: FormEvent<HTMLFormElement>) {
