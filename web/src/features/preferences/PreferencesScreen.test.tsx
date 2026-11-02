@@ -335,5 +335,7 @@ test("aFailedStylesheetShowsTheErrorUntilTheUrlIsCleared", async () => {
 
   await user.clear(input);
   // The layout applies the empty URL after its debounce, which resets the status.
-  await waitFor(() => expect(screen.queryByText(message)).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.queryByText(message)).not.toBeInTheDocument(), {
+    timeout: 2000,
+  });
 });

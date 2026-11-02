@@ -474,7 +474,11 @@ Stored in `localStorage`, edited at `/preferences`:
   `--font-sans`, `--font-mono` and `--font-scale` (size / 14) on `<html>`.
   Every `font-family` in a CSS Module reads the tokens and every
   `font-size` is written `calc(Npx * var(--font-scale))`, so the whole UI
-  scales with the base size.
+  scales with the base size. Each font can also have an optional
+  stylesheet URL (https only, for example a Google Fonts link), loaded as
+  a `<link>` in the head 500 ms after the last keystroke. A stylesheet
+  that fails to load shows an error and the system font is used. See
+  `2026-11-03-fuda-web-fonts-design.md`.
 - Refine completion notifications: on / off (default off, refine
   design 4.1).
 - Agent notifications: on / off (default off, agent notifications

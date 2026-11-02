@@ -170,6 +170,11 @@ box, downscaling in the browser, images stored as files under the data dir and
 shown in the conversation, images the agent prints shown too) are built from
 `docs/superpowers/specs/2026-11-02-fuda-agent-images-design.md` and
 `docs/superpowers/plans/2026-11-02-fuda-agent-images.md`.
+Web fonts (an optional stylesheet URL for the text and monospace fonts in
+Preferences, loaded as a link in the head, with an error when it fails and the
+fonts cached for offline use) are built from
+`docs/superpowers/specs/2026-11-03-fuda-web-fonts-design.md` and
+`docs/superpowers/plans/2026-11-03-fuda-web-fonts.md`.
 
 ## Stack
 
