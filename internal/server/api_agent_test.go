@@ -909,3 +909,21 @@ func TestStartProjectChatSucceeds(t *testing.T) {
 		t.Errorf("start chat = %d %v", status, out)
 	}
 }
+
+func TestDeleteAgentChatWithoutHost(t *testing.T) {
+	e := newAgentAPI(t, nil)
+	stale := time.Now().Add(-5 * time.Minute)
+	for name, state := range map[string]model.AgentState{"stopped": model.AgentStopped, "failed": model.AgentFailed, "running": model.AgentRunning} {
+		chat := e.chatSession(t, name)
+		if err := e.st.UpdateAgentSession(t.Context(), chat.ID, model.AgentSessionUpdate{State: &state, HostSeenAt: &stale}); err != nil {
+			t.Fatal(err)
+		}
+		path := "/api/v1/agent-sessions/" + chat.ID
+		if status, _ := e.do(t, http.MethodDelete, path, agentToken, nil); status != http.StatusNoContent {
+			t.Errorf("%s: delete = %d, want 204", name, status)
+		}
+		if status, _ := e.do(t, http.MethodDelete, path, agentToken, nil); status != http.StatusNotFound {
+			t.Errorf("%s: second delete = %d, want 404", name, status)
+		}
+	}
+}

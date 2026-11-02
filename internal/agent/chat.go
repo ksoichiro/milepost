@@ -112,7 +112,7 @@ func (m *Manager) DeleteChat(ctx context.Context, sessionID string) error {
 		return fmt.Errorf("%w: agent session %s is not a chat", store.ErrInvalid, sessionID)
 	}
 	// A host left running would keep polling a session that no longer exists.
-	if !m.stopAndWait(ctx, *a) {
+	if m.chatHostMayRun(a) && !m.stopAndWait(ctx, *a) {
 		return fmt.Errorf("%w: the chat's agent did not stop, try again", store.ErrConflict)
 	}
 	if err := m.st.DeleteAgentChat(ctx, sessionID); err != nil {
@@ -132,6 +132,23 @@ func (m *Manager) DeleteChat(ctx context.Context, sessionID string) error {
 	}
 	m.Notify(sessionID)
 	return nil
+}
+
+// chatHostMayRun reports whether a host may still be running for the chat: this
+// server tracks one, or one that survived a restart polled within
+// hostStaleAfter. hostGone is not used since it measures from the server's
+// start, which would make the owner wait out the stale window to delete a chat
+// whose row says running but whose host is gone. A host that only just
+// vanished is stopped needlessly at worst, as it ends on the 404 anyway.
+func (m *Manager) chatHostMayRun(a *model.AgentSession) bool {
+	if m.hostAlive(a.ID) {
+		return true
+	}
+	switch a.State {
+	case model.AgentStarting, model.AgentRunning, model.AgentRequiresAction, model.AgentIdle:
+		return a.HostSeenAt != nil && time.Since(*a.HostSeenAt) <= hostStaleAfter
+	}
+	return false
 }
 
 // chatFilesExpired reports whether a chat's spool and log may go: a chat is

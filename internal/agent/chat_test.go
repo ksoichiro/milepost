@@ -352,3 +352,56 @@ func TestDeleteChatRejectsTaskSession(t *testing.T) {
 		t.Errorf("task session after DeleteChat: %v", err)
 	}
 }
+
+// A chat without a host the manager can see is deleted at once, whatever its
+// row says: the owner can always remove their own chat.
+func TestDeleteChatWithoutHost(t *testing.T) {
+	stale := time.Now().Add(-5 * time.Minute)
+	for _, tc := range []struct {
+		name  string
+		state model.AgentState
+		seen  *time.Time
+	}{
+		{"stopped", model.AgentStopped, &stale},
+		{"failed", model.AgentFailed, nil},
+		{"running with no host ever", model.AgentRunning, nil},
+		{"running with a silent host", model.AgentRunning, &stale},
+		{"idle with a silent host", model.AgentIdle, &stale},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			logDir := t.TempDir()
+			e := newStartEnv(t, time.Second, func(c *agent.ManagerConfig) {
+				c.LogDir = logDir
+				c.StopGrace = 20 * time.Second
+			}, nil)
+			ctx := t.Context()
+			a, err := e.st.CreateAgentChat(ctx, "tester", "MOD", model.NewAgentChat{ClaudeSessionID: newUUID(tc.name), Prompt: "p"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := e.st.UpdateAgentSession(ctx, a.ID, model.AgentSessionUpdate{State: &tc.state, HostSeenAt: tc.seen}); err != nil {
+				t.Fatal(err)
+			}
+			p := filepath.Join(logDir, a.ID+".log")
+			if err := os.WriteFile(p, []byte("x\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			begin := time.Now()
+			if err := e.m.DeleteChat(ctx, a.ID); err != nil {
+				t.Fatal(err)
+			}
+			if d := time.Since(begin); d > 5*time.Second {
+				t.Errorf("DeleteChat took %s, want no wait", d)
+			}
+			if _, err := e.st.GetAgentSession(ctx, a.ID); !errors.Is(err, store.ErrNotFound) {
+				t.Errorf("session after delete: %v", err)
+			}
+			if _, err := os.Stat(p); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("log not removed: %v", err)
+			}
+			if err := e.m.DeleteChat(ctx, a.ID); !errors.Is(err, store.ErrNotFound) {
+				t.Errorf("second DeleteChat = %v, want ErrNotFound", err)
+			}
+		})
+	}
+}
