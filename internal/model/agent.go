@@ -72,8 +72,9 @@ type AgentSession struct {
 	PreviewURL *string `json:"preview_url"`
 }
 
-// AgentAttention is the newest session that is not finished of one task, as
-// the web client needs it to notify the owner when an agent stops.
+// AgentAttention is one item the web client needs to notify the owner when an
+// agent stops: the newest session that is not finished of a task, or a
+// project chat.
 type AgentAttention struct {
 	SessionID string `json:"session_id"`
 	// Kind is "task" for a task's session and "chat" for a project chat. A
@@ -152,9 +153,9 @@ type AgentChat struct {
 	ID        string     `json:"id"`
 	Title     string     `json:"title"`
 	State     AgentState `json:"state"`
-	Badge     string     `json:"badge" doc:"working, needs_you, your_turn or failed"`
+	Badge     string     `json:"badge" doc:"working, needs_you, your_turn or failed; empty for a stopped chat"`
 	CreatedAt time.Time  `json:"created_at"`
-	UpdatedAt time.Time  `json:"updated_at"`
+	UpdatedAt time.Time  `json:"updated_at" doc:"When the chat was last active: its newest event, or created_at before the first"`
 }
 
 // AgentHostInfo is what a host needs to start claude for a session.

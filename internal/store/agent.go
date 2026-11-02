@@ -734,6 +734,9 @@ func (s *Store) AppendAgentEvents(ctx context.Context, sessionID string, evs []m
 		if err != nil {
 			return err
 		}
+		// Chats have no auto resume (design section 2): the owner continues
+		// one by sending a message, so a chat never records a resume time.
+		resumeOn = resumeOn && a.TaskID != nil
 		var stateEvents bool
 		if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM agent_events WHERE session_id = ? AND source = 'claude' AND type = 'system/session_state_changed')`,
 			sessionID).Scan(&stateEvents); err != nil {

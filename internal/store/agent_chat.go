@@ -86,7 +86,9 @@ func (s *Store) CreateAgentChat(ctx context.Context, actor, prefix string, in mo
 }
 
 // ListAgentChats returns the chats of a project, the most recently active
-// first.
+// first. Activity is the newest event, not the row's updated_at: the host's
+// heartbeat bumps updated_at every few seconds for as long as an idle chat
+// keeps its host.
 func (s *Store) ListAgentChats(ctx context.Context, prefix string) ([]model.AgentChat, error) {
 	out := []model.AgentChat{}
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
@@ -94,9 +96,16 @@ func (s *Store) ListAgentChats(ctx context.Context, prefix string) ([]model.Agen
 		if err != nil {
 			return err
 		}
-		rows, err := tx.Query(`SELECT a.id, a.title, a.state, `+agentBadge+`, a.created_at, a.updated_at
-			FROM agent_sessions a WHERE a.project_id = ? AND a.kind = 'chat'
-			ORDER BY a.updated_at DESC, a.id DESC`, p.ID)
+		// A stopped chat ended normally and asks nothing of the owner, so it
+		// has no badge where a stopped task session reads "your turn"
+		// (design 4.6).
+		rows, err := tx.Query(`SELECT id, title, state, badge, created_at, active_at FROM (
+			SELECT a.id, a.title, a.state,
+				CASE WHEN a.state = 'stopped' THEN '' ELSE `+agentBadge+` END AS badge,
+				a.created_at,
+				COALESCE((SELECT MAX(e.created_at) FROM agent_events e WHERE e.session_id = a.id), a.created_at) AS active_at
+			FROM agent_sessions a WHERE a.project_id = ? AND a.kind = 'chat')
+			ORDER BY active_at DESC, id DESC`, p.ID)
 		if err != nil {
 			return err
 		}

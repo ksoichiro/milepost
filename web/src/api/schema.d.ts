@@ -1090,14 +1090,17 @@ export interface components {
             changes: components["schemas"]["Change"][] | null;
         };
         AgentChat: {
-            /** @description working, needs_you, your_turn or failed */
+            /** @description working, needs_you, your_turn or failed; empty for a stopped chat */
             badge: string;
             /** Format: date-time */
             created_at: string;
             id: string;
             state: string;
             title: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When the chat was last active: its newest event, or created_at before the first
+             */
             updated_at: string;
         };
         AgentCommand: {

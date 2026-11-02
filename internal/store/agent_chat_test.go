@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/ksoichiro/fuda/internal/model"
@@ -265,5 +266,80 @@ func TestAgentHostInfoChatUsesRepoPath(t *testing.T) {
 	task := newSession(t, s, "AAA-1")
 	if _, err := s.AgentChatProject(t.Context(), task.ID); !errors.Is(err, ErrInvalid) {
 		t.Errorf("AgentChatProject of a task session = %v, want ErrInvalid", err)
+	}
+}
+
+func TestChatNeverRecordsResume(t *testing.T) {
+	s := newTestStore(t)
+	mustRepoProject(t, s, "AAA")
+	mustTask(t, s, "AAA", model.CreateTaskInput{Title: "task"})
+	task := newSession(t, s, "AAA-1")
+	chat := newChat(t, s, "AAA", "question")
+	reset := float64(time.Now().Add(time.Hour).Unix())
+	limit := "Claude usage limit reached|resets at 3pm (Asia/Tokyo)"
+	at := time.Now().Add(-time.Minute)
+	for _, id := range []string{task.ID, chat.ID} {
+		mustAppend(t, s, id, rateEvent(1, "rejected", reset), limitResult(2, at, limit))
+	}
+	if got := sessionState(t, s, task.ID).ResumeAt; got == nil {
+		t.Error("task session resume_at = nil, want a resume time")
+	}
+	if got := sessionState(t, s, chat.ID).ResumeAt; got != nil {
+		t.Errorf("chat resume_at = %v, want none", got)
+	}
+}
+
+func TestChatListOrderFollowsEventsNotHeartbeats(t *testing.T) {
+	s := newTestStore(t)
+	mustRepoProject(t, s, "AAA")
+	older := newChat(t, s, "AAA", "older")
+	newer := newChat(t, s, "AAA", "newer")
+	mustAppend(t, s, older.ID, claudeEvent(1, "assistant", `{}`))
+	seen := time.Now()
+	if err := s.UpdateAgentSession(t.Context(), newer.ID, model.AgentSessionUpdate{HostSeenAt: &seen}); err != nil {
+		t.Fatal(err)
+	}
+	list, err := s.ListAgentChats(t.Context(), "AAA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 2 || list[0].ID != older.ID || list[1].ID != newer.ID {
+		t.Fatalf("list = %+v, want the chat with the newest event first", list)
+	}
+	ev, err := s.AgentEvents(t.Context(), older.ID, 0, 100)
+	if err != nil || len(ev) == 0 {
+		t.Fatalf("events = %+v, %v", ev, err)
+	}
+	if !list[0].UpdatedAt.Equal(ev[len(ev)-1].CreatedAt) {
+		t.Errorf("updated_at = %v, want the newest event's time %v", list[0].UpdatedAt, ev[len(ev)-1].CreatedAt)
+	}
+	if !list[1].UpdatedAt.Equal(newer.CreatedAt) {
+		t.Errorf("updated_at without events = %v, want created_at %v", list[1].UpdatedAt, newer.CreatedAt)
+	}
+}
+
+func TestChatListBadges(t *testing.T) {
+	s := newTestStore(t)
+	mustRepoProject(t, s, "AAA")
+	chat := newChat(t, s, "AAA", "question")
+	for _, c := range []struct {
+		state model.AgentState
+		badge string
+	}{
+		{model.AgentRunning, "working"},
+		{model.AgentRequiresAction, "needs_you"},
+		{model.AgentIdle, "your_turn"},
+		{model.AgentFailed, "failed"},
+		// A chat that ended normally has nothing to ask of the owner.
+		{model.AgentStopped, ""},
+	} {
+		setState(t, s, chat.ID, c.state)
+		list, err := s.ListAgentChats(t.Context(), "AAA")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(list) != 1 || list[0].Badge != c.badge {
+			t.Errorf("%s: list = %+v, want badge %q", c.state, list, c.badge)
+		}
 	}
 }

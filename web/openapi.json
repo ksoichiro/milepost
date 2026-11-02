@@ -195,7 +195,7 @@
         "additionalProperties": false,
         "properties": {
           "badge": {
-            "description": "working, needs_you, your_turn or failed",
+            "description": "working, needs_you, your_turn or failed; empty for a stopped chat",
             "type": "string"
           },
           "created_at": {
@@ -212,6 +212,7 @@
             "type": "string"
           },
           "updated_at": {
+            "description": "When the chat was last active: its newest event, or created_at before the first",
             "format": "date-time",
             "type": "string"
           }

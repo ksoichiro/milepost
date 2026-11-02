@@ -154,7 +154,7 @@ New:
 | method and path | purpose |
 |---|---|
 | `POST /api/v1/projects/{prefix}/chats` | start a chat: `{"prompt", "model", "effort"}` returns the session |
-| `GET /api/v1/projects/{prefix}/chats` | the project's chats, newest activity first, each with `id`, `title`, `state`, `badge` (as the task list's `agent_state`), `created_at`, `updated_at` |
+| `GET /api/v1/projects/{prefix}/chats` | the project's chats, newest activity first, each with `id`, `title`, `state`, `badge` (as the task list's `agent_state`, but empty for `stopped`), `created_at`, `updated_at` (the newest event's time, `created_at` before the first event, never a host heartbeat) |
 | `PATCH /api/v1/agent-sessions/{sid}` | rename: `{"title"}`. Chats only (422 for a task session) |
 | `DELETE /api/v1/agent-sessions/{sid}` | delete a chat: stop its host if live, delete the row (events cascade) and its spool and log. Chats only |
 
