@@ -231,8 +231,52 @@ func TestHostInfoTaskUnchanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	if info.Worktree != "/tmp/x" || info.PermissionMode != "auto" || info.Prompt != "p" ||
-		info.AppendSystemPrompt != "" || info.DisallowedTools != nil {
+		info.AppendSystemPrompt != agent.AskInstruction || info.DisallowedTools != nil {
 		t.Errorf("host info = %+v", info)
+	}
+}
+
+func TestHostInfoTaskSessionAsksWithAskUserQuestion(t *testing.T) {
+	e := newStartEnv(t, time.Second, nil, nil)
+	ctx := t.Context()
+	id, _ := model.ParseDisplayID("MOD-1")
+	a, err := e.st.CreateAgentSession(ctx, "tester", id, model.NewAgentSession{
+		ClaudeSessionID: newUUID("MOD-1"), WorktreePath: "/tmp/x", Branch: "b", PermissionMode: "auto", Prompt: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := e.m.HostInfo(ctx, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(info.AppendSystemPrompt, "AskUserQuestion") {
+		t.Errorf("prompt = %q, want it to mention AskUserQuestion", info.AppendSystemPrompt)
+	}
+	if strings.Contains(info.AppendSystemPrompt, "Do not implement anything") {
+		t.Errorf("prompt = %q, must not carry the chat rules", info.AppendSystemPrompt)
+	}
+}
+
+func TestHostInfoChatKeepsRulesAndAsksWithAskUserQuestion(t *testing.T) {
+	e := newStartEnvWithHosts(t, 10*time.Second)
+	ctx := t.Context()
+	addChatProject(t, e)
+	a, err := e.m.StartChat(ctx, "tester", "CHT", agent.ChatInput{Prompt: "hello"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := e.m.HostInfo(ctx, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(info.AppendSystemPrompt, "Do not implement anything") {
+		t.Errorf("prompt lost the chat rules: %q", info.AppendSystemPrompt)
+	}
+	if !strings.HasSuffix(info.AppendSystemPrompt, "\n\n"+agent.AskInstruction) {
+		t.Errorf("prompt does not end with the ask instruction: %q", info.AppendSystemPrompt)
+	}
+	if !slices.Equal(info.DisallowedTools, agent.ChatDisallowedTools) {
+		t.Errorf("DisallowedTools = %v", info.DisallowedTools)
 	}
 }
 

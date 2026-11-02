@@ -169,8 +169,8 @@ type AgentHostInfo struct {
 	Prompt          string `json:"prompt" doc:"First message of a new conversation; empty on resume"`
 	LastSeq         int64  `json:"last_seq" doc:"Highest stored event seq; the host numbers new events after it"`
 	// A chat's instructions and the write tools it may not use. Both are
-	// passed on every start and resume; empty for a task session.
-	AppendSystemPrompt string   `json:"append_system_prompt" doc:"Text appended to claude's system prompt; empty for a task session"`
+	// passed on every start and resume. A task session gets only the ask instruction and no disallowed tools.
+	AppendSystemPrompt string   `json:"append_system_prompt" doc:"Text appended to claude's system prompt; the ask instruction, after the chat rules for a chat"`
 	DisallowedTools    []string `json:"disallowed_tools" doc:"Tools claude may not use; empty for a task session"`
 }
 
