@@ -82,7 +82,8 @@ the Agent tab and the list badge follow without new plumbing.
 
 - History: `GET /api/v1/agent-jobs` (4.1). Preferences gets no new section.
   The history is a list in the task detail's Agent tab, newest first, each
-  row with the kind, state, time, the merged PRs and the error.
+  row with the kind, state, time, the merged PRs and the error. A row also
+  lists the worktrees that were kept, each with a Copy button.
 - Task comment: on failure a comment says what failed and which PRs were
   merged. Success keeps the comment of today.
 - Banner: the Agent tab shows a banner with the error and a "Merge and
@@ -139,13 +140,14 @@ The OpenAPI file and the web types follow. Only the web UI calls the finish
 endpoint today (the CLI and MCP have no finish command), so nothing else
 needs to wait for a job.
 
-## 5. Open points for the plan
+## 5. Decided in the plan
 
-- Where the push sender hooks in for a job (it is driven by badge changes
-  today, see the notifications design). The plan starts by reading
-  `internal/push/notifier.go` and picking the smallest hook.
-- How long finished jobs are kept. The proposal is to keep them, since the
-  rows are small, and decide on pruning when the list grows.
+- Push hook: a finished job calls `Store.NotifyAgent` with an
+  `AgentAttention` whose badge is `finished` or `finish_failed` and whose
+  `SessionID` is the job ID, so the tag is `agent-job-<job ID>` and the
+  existing preference, quiet hours and tag rules apply unchanged.
+- Retention: finished jobs are kept without pruning, since the rows are
+  small. Pruning is decided when the list grows.
 
 ## 6. Testing
 
