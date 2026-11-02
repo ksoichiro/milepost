@@ -746,3 +746,12 @@ test.each(["/p/MOD/tasks/MOD-1", "/p/MOD/tasks/MOD-1?tab=agent"])(
     ]);
   },
 );
+
+test("finishWatcherUsesTheDisplayIdWhateverTheRouteCase", async () => {
+  // The job cache is keyed by the display ID, shared with the Agent tab and
+  // the finish dialog, so a hand-typed lowercase URL must not fork it.
+  const { queryClient } = renderApp("/p/MOD/tasks/mod-1");
+
+  await waitFor(() => expect(queryClient.getQueryData(["agent-jobs", "MOD-1"])).toBeDefined());
+  expect(queryClient.getQueryData(["agent-jobs", "mod-1"])).toBeUndefined();
+});

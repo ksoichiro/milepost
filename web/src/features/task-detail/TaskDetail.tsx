@@ -34,7 +34,8 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
   const task = taskQuery.data;
   const paseo = usePaseoStart(prefix, task);
   const agent = useAgentStart(prefix, task);
-  useFinishJobWatch(id);
+  // Keyed like the Agent tab and the finish dialog, whatever case the URL has.
+  useFinishJobWatch(task?.display_id ?? "");
   const { tab: requestedTab, session } = tasksRoute.useSearch();
   const hasSessions = (task?.agent_sessions ?? []).length > 0;
   // Without ?tab, a task with an unfinished session opens on Agent: that is
