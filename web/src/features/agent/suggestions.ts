@@ -12,7 +12,12 @@ const maxItems = 6;
 const circled = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳";
 // Whitespace is required after "." and ")" so "1.5 seconds" is not an item.
 const itemRe = /^(\s*)(?:(\d{1,2})(?:[.)]\s+|、\s*)|([①-⑳])\s*)(.*)$/;
-const asksRe = /[？?]|どれ|どちら|ください|お知らせ|\b(?:which|let me know|please)\b/i;
+// A question mark or "please" alone does not make a list the thing to choose
+// from ("PR を作成しますか？" after a list of results is not about the items),
+// so the text must name a choice. "どれも" / "どちらも" ("both are up to you")
+// states a fact and is not a choice.
+const choiceRe =
+  /どれ(?!も)|どちら(?!も)|どの|いずれ|選|番号|どうし|どう進|\b(?:which|choose|pick|prefer|options?)\b/i;
 
 type Run = {
   items: { number: number; label: string }[];
@@ -41,6 +46,13 @@ function searchedLines(text: string): string[] {
     lines.shift();
   }
   return lines;
+}
+
+// An item often reads "**Name (recommended)**: a long description". The name
+// is the label; a short parenthetical right after it is kept.
+function itemLabel(raw: string): string {
+  const m = /^\s*\*\*(.+?)\*\*(\s*[(（][^)）]*[)）])?/.exec(raw);
+  return cleanLabel(m === null ? raw : `${m[1] ?? ""}${m[2] ?? ""}`);
 }
 
 function cleanLabel(s: string): string {
@@ -85,13 +97,13 @@ function findRuns(lines: string[]): Run[] {
       const label = m[4] ?? "";
       if (run !== undefined && number !== 1) {
         if (number !== run.items.length + 1) run.broken = true;
-        run.items.push({ number, label: cleanLabel(label) });
+        run.items.push({ number, label: itemLabel(label) });
         run.last = i;
         return;
       }
       close();
       run = {
-        items: [{ number, label: cleanLabel(label) }],
+        items: [{ number, label: itemLabel(label) }],
         first: i,
         last: i,
         broken: number !== 1,
@@ -127,17 +139,24 @@ export function extractSuggestions(text: string): SuggestionTopic[] {
   const clean = (r: Run) =>
     !r.broken &&
     r.items.length <= maxItems &&
-    r.items.every((it) => it.label !== "" && it.label.length <= maxLabel);
+    // A list of questions is not options.
+    r.items.every(
+      (it) => it.label !== "" && it.label.length <= maxLabel && !/[？?]$/.test(it.label),
+    );
   if (!found.every(clean)) return [];
   const runs = found;
   if (runs.length === 0) return [];
 
-  // The message must also ask: the text after the last list, or the paragraph
-  // before the first list, contains a question or a request.
+  // The message must also ask to choose: the intro above the first list or the
+  // first paragraph after the last list names a choice.
   const firstRun = runs[0];
   const lastRun = runs[runs.length - 1];
   if (firstRun === undefined || lastRun === undefined) return [];
-  const after = lines.slice(lastRun.last + 1).join("\n");
+  let from = lastRun.last + 1;
+  while (from < lines.length && (lines[from] ?? "").trim() === "") from++;
+  let to = from;
+  while (to < lines.length && (lines[to] ?? "").trim() !== "") to++;
+  const after = lines.slice(from, to).join("\n");
   // The intro is usually separated from the list by a blank line, so skip
   // blanks upward first, then take the paragraph there.
   let end = firstRun.first;
@@ -145,7 +164,7 @@ export function extractSuggestions(text: string): SuggestionTopic[] {
   let start = end;
   while (start > 0 && (lines[start - 1] ?? "").trim() !== "") start--;
   const before = lines.slice(start, end).join("\n");
-  if (!asksRe.test(after) && !asksRe.test(before)) return [];
+  if (!choiceRe.test(after) && !choiceRe.test(before)) return [];
 
   return runs.map((r, i) => {
     const heading = headingAbove(lines, i === 0 ? 0 : (runs[i - 1]?.last ?? -1) + 1, r.first);

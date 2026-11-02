@@ -45,7 +45,7 @@ describe("extractSuggestions", () => {
       "1. 一覧",
       "2. カード",
       "",
-      "それぞれ教えてください。",
+      "それぞれどちらにしますか。",
     ].join("\n");
     const topics = extractSuggestions(text);
     expect(topics.map((t) => t.heading)).toEqual(["保存先について", "表示方法"]);
@@ -91,8 +91,8 @@ describe("extractSuggestions", () => {
     expect(extractSuggestions(plain)).toEqual([]);
     const please = "Options:\n1. Rebase\n2. Merge\n\nPlease pick one.";
     expect(extractSuggestions(please)).toHaveLength(1);
-    const letMeKnow = "Options:\n1. Rebase\n2. Merge\n\nLet me know how to proceed.";
-    expect(extractSuggestions(letMeKnow)).toHaveLength(1);
+    const letMeKnow = "Steps:\n1. Rebase\n2. Merge\n\nLet me know how to proceed.";
+    expect(extractSuggestions(letMeKnow)).toEqual([]);
   });
 
   test("a list not starting at 1, with 7 items, or with a long item gives nothing", () => {
@@ -186,10 +186,49 @@ describe("extractSuggestions", () => {
     expect(extractSuggestions(headingAsks)).toEqual([]);
   });
 
-  test("gate words need word boundaries", () => {
-    expect(extractSuggestions("Options:\n1. a\n2. b\n\nWhichever works. I was pleased.")).toEqual(
-      [],
+  test("unrelated questions after a list of results or steps offer nothing", () => {
+    const shapes = [
+      "実装しました。\n\n1. 型を追加\n2. テストを追加\n\nPR を作成しますか？",
+      "対応は次の通りです。\n\n1. 設定を変更\n2. ドキュメントを更新\n\nこの方針でよろしいですか？",
+      "## 次にお願いしたいこと\n\n1. ブランチを確認\n2. 動作を確認\n\n確認できたらお知らせください。",
+      "Changes made:\n\n1. Added the type\n2. Added tests\n\nShould I open a PR?",
+    ];
+    shapes.push(
+      "残りは次の2点です。どちらも指示を待っています。\n\n1. PR をマージする\n2. タスクを Done にする",
+      "残っているのは次の3つで、どれもあなたの判断です。\n\n1. merge するか\n2. Done にするか",
     );
+    for (const text of shapes) expect(extractSuggestions(text)).toEqual([]);
+  });
+
+  test("recommended shapes with a cue still work", () => {
+    expect(extractSuggestions("どうしますか？\n1. a\n2. b")).toHaveLength(1);
+    expect(extractSuggestions("次の2点を選んでください。\n\n1. a\n2. b")).toHaveLength(1);
+  });
+
+  test("a list of questions is not options", () => {
+    const text =
+      "いくつか確認させてください。\n1. 保存先は SQLite でよいですか？\n2. 並び順はどうしますか？\n\nお知らせください。";
+    expect(extractSuggestions(text)).toEqual([]);
+    expect(extractSuggestions("Which?\n1. Is it ok?\n2. Or this")).toEqual([]);
+  });
+
+  test("a bold name is the label and its description is dropped", () => {
+    const long = "あ".repeat(150);
+    const text = [
+      "進め方は2通りあります。",
+      "",
+      `1. **サブエージェント方式（おすすめ）**: ${long}`,
+      `2. **直列方式**: ${long}`,
+      "",
+      "どれにしますか。",
+    ].join("\n");
+    expect(labels(extractSuggestions(text))).toEqual([
+      ["サブエージェント方式（おすすめ）", "直列方式"],
+    ]);
+  });
+
+  test("gate words need word boundaries", () => {
+    expect(extractSuggestions("Steps:\n1. a\n2. b\n\nWhichever works. I was pleased.")).toEqual([]);
   });
 });
 
