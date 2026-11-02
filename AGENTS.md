@@ -144,7 +144,7 @@ project's Settings section or with `--agent-local-file` on the CLI) is built
 from `docs/superpowers/specs/2026-11-01-fuda-agent-local-files-design.md` and
 `docs/superpowers/plans/2026-11-01-fuda-agent-local-files.md`.
 Merge and finish answering at once and running in the background, with a
-history of background jobs, is specified in
+history of background jobs, is built from
 `docs/superpowers/specs/2026-11-02-fuda-async-finish-design.md` and
 `docs/superpowers/plans/2026-11-02-fuda-async-finish.md`.
 

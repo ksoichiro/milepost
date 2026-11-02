@@ -42,8 +42,9 @@ Everything that can be rejected today without side effects is still
 checked before the answer, so the owner sees these errors in the dialog
 as now:
 
-- unknown task, unknown `status` (422),
-- a PR that is not a finish candidate or cannot be merged (422),
+- an unknown task (404),
+- an unknown `status`, or a PR that is not a finish candidate or cannot be
+  merged (422),
 - an agent session being started, finished or already being finished on
   the task (409).
 
@@ -92,7 +93,8 @@ the Agent tab and the list badge follow without new plumbing.
 - Push: the Web Push sender gets two notifications, "Finished" and "Finish
   failed", with the task ID in the title like the existing ones. They follow
   the same preference, quiet hours and tag rules (`agent-notifications`
-  design 3.3), with the tag `agent-job-<job ID>`.
+  design 3.3), with the tags `agent-<job ID>-finished` and
+  `agent-<job ID>-finish_failed`.
 - The list badge needs no change. A failed finish leaves the sessions
   unfinished, so their own badge still shows.
 
@@ -104,8 +106,9 @@ the Agent tab and the list badge follow without new plumbing.
 - While the task has a `running` job, the toolbar shows Merge and finish
   and Start agent disabled, with the title "A finish is running on this
   task", and `Shift+A` shows that as a toast (like 4.9). The state comes
-  from `GET /api/v1/agent-jobs?task=<id>&state=running`, polled every 2
-  seconds while a job runs, once on load otherwise.
+  from the task's jobs (`GET /api/v1/agent-jobs?task=<id>`), where the client
+  derives the running one. The same query feeds the history and the banner.
+  It is polled every 2 seconds while a job runs, once on load otherwise.
 - When the job ends, the client refetches the task, its sessions and the
   job list, and shows a toast with the outcome: "Finished FUDA-1, merged
   N pull requests" or the error.
@@ -144,8 +147,9 @@ needs to wait for a job.
 
 - Push hook: a finished job calls `Store.NotifyAgent` with an
   `AgentAttention` whose badge is `finished` or `finish_failed` and whose
-  `SessionID` is the job ID, so the tag is `agent-job-<job ID>` and the
-  existing preference, quiet hours and tag rules apply unchanged.
+  `SessionID` is the job ID, so the tags are `agent-<job ID>-finished` and
+  `agent-<job ID>-finish_failed`, and the existing preference, quiet hours
+  and tag rules apply unchanged.
 - Retention: finished jobs are kept without pruning, since the rows are
   small. Pruning is decided when the list grows.
 
