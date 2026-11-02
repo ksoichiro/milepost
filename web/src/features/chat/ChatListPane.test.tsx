@@ -172,6 +172,7 @@ test("taskChatRowLinksToTheTaskAskTab", async () => {
   const plainRow = rows.find((row) => within(row).queryByText("Newer question"))!;
 
   const link = within(taskRow).getByRole("link", { name: "MOD-1" });
-  expect(link).toHaveAttribute("href", "/p/MOD/tasks/MOD-1?tab=ask");
+  expect(link.getAttribute("href")).toContain("tab=ask");
+  expect(link.getAttribute("href")).toContain(`session=${chats[0]!.id}`);
   expect(within(plainRow).getAllByRole("link")).toHaveLength(1);
 });

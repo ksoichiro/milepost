@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useState } from "react";
 import { queryKeys, useAgentSession, useTaskChats } from "../../api/queries";
 import type { AgentChat, TaskDetail } from "../../api/types";
@@ -106,12 +107,27 @@ export function AskTab({
   const chatsQuery = useTaskChats(prefix, task.display_id);
   const chats = chatsQuery.data ?? [];
   const [picked, setPicked] = useState<string | undefined>(undefined);
-  const [creating, setCreating] = useState(false);
+  // A given prompt (the Ask buttons) means the owner wants to write a new
+  // question, even when the task already has chats.
+  const [creating, setCreating] = useState(prompt !== undefined);
   const [seenRequest, setSeenRequest] = useState(requested);
   if (seenRequest !== requested) {
     setSeenRequest(requested);
-    setPicked(undefined);
+    // Our own navigation (choose) sets picked to the new URL value; keep it,
+    // since the chat list may not contain a just-started chat yet.
+    if (picked !== requested) setPicked(undefined);
     setCreating(false);
+  }
+  const navigate = useNavigate();
+  // The URL keeps the choice so a reload or a shared link opens the same chat.
+  function choose(id: string) {
+    setPicked(id);
+    void navigate({
+      to: ".",
+      search: (prev: Record<string, unknown>) => ({ ...prev, session: id }),
+      replace: true,
+      resetScroll: false,
+    });
   }
   const newest = [...chats].sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
   const asked = chats.find((chat) => chat.id === requested)?.id;
@@ -125,21 +141,37 @@ export function AskTab({
       task={taskRef}
       initialPrompt={prompt ?? `About ${task.display_id} (${task.title}): `}
       onStarted={(id) => {
-        setPicked(id);
+        choose(id);
         setCreating(false);
       }}
     />
   );
 
   let body;
-  if (creating) body = form;
-  else if (shownId !== undefined) {
+  if (creating) {
+    body = (
+      <>
+        {chats.length > 0 && (
+          <div className={styles.bar}>
+            <button
+              type="button"
+              className={toolbarStyles.button}
+              onClick={() => setCreating(false)}
+            >
+              Back to chat
+            </button>
+          </div>
+        )}
+        {form}
+      </>
+    );
+  } else if (shownId !== undefined) {
     body = (
       <ChatView
         prefix={prefix}
         sessionId={shownId}
         chats={chats}
-        onSelect={setPicked}
+        onSelect={choose}
         onNew={() => setCreating(true)}
         onDeleted={() => {
           setPicked(undefined);

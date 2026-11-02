@@ -98,6 +98,7 @@ export function RefineCard({ refinement, comment, task, onAsk }: Props) {
         <button
           type="button"
           className={styles.button}
+          aria-label="Ask about this objection"
           onClick={() =>
             onAsk({
               kind: refinement.objection_kind ?? "",

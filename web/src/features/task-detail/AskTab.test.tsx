@@ -111,6 +111,43 @@ test("aGivenPromptPrefillsTheForm", async () => {
   );
 });
 
+test("aGivenPromptShowsTheFormEvenWithChats", async () => {
+  chats = [summary("new", "Newest question", "2026-11-02T00:00:00Z")];
+  renderTab({ prompt: "Is this still needed?" });
+  expect(await screen.findByRole("textbox", { name: "Question" })).toHaveValue(
+    "Is this still needed?",
+  );
+  expect(screen.queryByRole("toolbar", { name: "Chat" })).not.toBeInTheDocument();
+});
+
+test("theFormOffersBackToTheConversationOnlyWithChats", async () => {
+  const user = userEvent.setup();
+  chats = [summary("new", "Newest question", "2026-11-02T00:00:00Z")];
+  const first = renderTab({ prompt: "Q?" });
+  await user.click(await screen.findByRole("button", { name: "Back to chat" }));
+  expect(await screen.findByRole("toolbar", { name: "Chat" })).toBeInTheDocument();
+  first.unmount();
+
+  chats = [];
+  renderTab();
+  await screen.findByRole("textbox", { name: "Question" });
+  expect(screen.queryByRole("button", { name: "Back to chat" })).not.toBeInTheDocument();
+});
+
+test("pickingAChatWritesItToTheUrl", async () => {
+  const user = userEvent.setup();
+  chats = [
+    summary("old", "Older question", "2026-11-01T00:00:00Z"),
+    summary("new", "Newest question", "2026-11-02T00:00:00Z"),
+  ];
+  const { router } = renderTab() as unknown as {
+    router: { state: { location: { search: Record<string, unknown> } } };
+  };
+  await screen.findByRole("toolbar", { name: "Chat" });
+  await user.selectOptions(screen.getByRole("combobox", { name: "Chat" }), "old");
+  await waitFor(() => expect(router.state.location.search).toMatchObject({ session: "old" }));
+});
+
 test("withChatsShowsTheNewestAndASelectListsTheOthers", async () => {
   const user = userEvent.setup();
   chats = [

@@ -153,7 +153,7 @@ You can also ask about one task: open the Ask tab in the task detail (press
 `q`, or use the button on a Refine objection or in the task header). The chat
 knows the task, can comment on and update it, and does not start work. It
 cannot move the task to In Progress or overwrite a title or body while a Refine
-proposal is running or waiting. The chat appears in the project's Ask list
+proposal is running or waiting to be applied. The chat appears in the project's Ask list
 with the task ID.
 
 ## Export

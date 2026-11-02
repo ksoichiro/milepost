@@ -143,7 +143,7 @@ export function ChatListPane({ prefix, selected }: { prefix: string; selected?: 
                 <Link
                   to="/p/$prefix/tasks/$id"
                   params={{ prefix, id: chat.task }}
-                  search={{ tab: "ask" }}
+                  search={{ tab: "ask", session: chat.id }}
                   className={styles.rowTask}
                   title={`Open ${chat.task}'s Ask tab`}
                 >

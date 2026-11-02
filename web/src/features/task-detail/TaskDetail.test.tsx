@@ -5,6 +5,7 @@ import { expect, test, vi } from "vitest";
 import { toast } from "../../components/Toast";
 import { markNetworkError, markNetworkOk } from "../../lib/online";
 import { setPreferences } from "../../lib/preferences";
+import { refinement } from "../refine/fixtures";
 import { agentJob, failWith500, projects, tasks, writes } from "../../test/handlers";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/server";
@@ -814,4 +815,44 @@ test("headerAskButtonOpensTheAskTabWithAPrompt", async () => {
       "Please check MOD-1 (Add the ore generation config) against the repository.",
     ),
   ).toBeInTheDocument();
+});
+
+test("refineObjectionAskButtonOpensTheAskTabWithTheObjection", async () => {
+  const user = userEvent.setup();
+  const run = refinement({
+    objection_kind: "gone",
+    objection_reason: "Removed in web/src/x.tsx.",
+  });
+  server.use(
+    http.get("*/api/v1/tasks/MOD-1", () => {
+      const base = tasks[0] as (typeof tasks)[number];
+      return HttpResponse.json({
+        ...base,
+        parent: { ...base, id: "", display_id: "" },
+        children: [],
+        related: [],
+        comments: [
+          {
+            id: run.comment_id,
+            task_id: base.id,
+            body: "Refine proposal\n\n**Title:** x\n\ny",
+            actor: "claude-code",
+            created_at: "2026-10-24T11:01:00.000000000Z",
+            updated_at: "2026-10-24T11:01:00.000000000Z",
+          },
+        ],
+        activity: [],
+        refinements: [run],
+        pull_requests: [],
+        agent_sessions: [],
+      });
+    }),
+  );
+  const { router, detail } = await openDetail();
+
+  await user.click(await within(detail).findByRole("button", { name: "Ask about this objection" }));
+
+  await waitFor(() => expect(router.state.location.search).toMatchObject({ tab: "ask" }));
+  const box = await within(detail).findByRole("textbox", { name: "Question" });
+  expect((box as HTMLTextAreaElement).value).toContain("Removed in web/src/x.tsx.");
 });

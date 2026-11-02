@@ -368,7 +368,7 @@ test("objectionOffersAskAboutThis", async () => {
     />,
   );
 
-  await user.click(screen.getByRole("button", { name: "Ask about this" }));
+  await user.click(screen.getByRole("button", { name: "Ask about this objection" }));
 
   expect(onAsk).toHaveBeenCalledWith({ kind: "gone", reason: "Removed in `web/src/x.tsx`." });
 });
@@ -384,5 +384,5 @@ test("noObjectionNoAskButton", () => {
     />,
   );
 
-  expect(screen.queryByRole("button", { name: "Ask about this" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Ask about this objection" })).toBeNull();
 });

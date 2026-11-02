@@ -70,7 +70,7 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
     });
   }
 
-  // A task without sessions has no tabs, so a stale ?tab=agent (a shared
+  // A task without sessions has no Agent tab, so a stale ?tab=agent (a shared
   // link, or j/k onto such a task) falls back to Detail and the pane narrows.
   // The tab is dropped rather than set to detail, which would pin it.
   useEffect(() => {

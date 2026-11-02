@@ -1,6 +1,6 @@
 # fuda task ask: asking an agent about one task before work starts
 
-Date: 2026-11-03. Status: draft, waiting for the owner's review.
+Date: 2026-11-03. Status: approved by the owner on 2026-11-03.
 
 Extends the project chat design (`2026-11-02-fuda-project-chat-design.md`,
 "chat" below), which in turn extends the agent sessions design
