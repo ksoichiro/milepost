@@ -217,25 +217,6 @@ func TestResumeChatChecksRepoPath(t *testing.T) {
 	waitFor(t, "idle", func() bool { return e.state(t, a.ID) == model.AgentIdle })
 }
 
-func TestHostInfoTaskUnchanged(t *testing.T) {
-	e := newStartEnv(t, time.Second, nil, nil)
-	ctx := t.Context()
-	id, _ := model.ParseDisplayID("MOD-1")
-	a, err := e.st.CreateAgentSession(ctx, "tester", id, model.NewAgentSession{
-		ClaudeSessionID: newUUID("MOD-1"), WorktreePath: "/tmp/x", Branch: "b", PermissionMode: "auto", Prompt: "p"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	info, err := e.m.HostInfo(ctx, a.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if info.Worktree != "/tmp/x" || info.PermissionMode != "auto" || info.Prompt != "p" ||
-		info.AppendSystemPrompt != agent.AskInstruction || info.DisallowedTools != nil {
-		t.Errorf("host info = %+v", info)
-	}
-}
-
 func TestHostInfoTaskSessionAsksWithAskUserQuestion(t *testing.T) {
 	e := newStartEnv(t, time.Second, nil, nil)
 	ctx := t.Context()
@@ -249,8 +230,11 @@ func TestHostInfoTaskSessionAsksWithAskUserQuestion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(info.AppendSystemPrompt, "AskUserQuestion") {
-		t.Errorf("prompt = %q, want it to mention AskUserQuestion", info.AppendSystemPrompt)
+	if info.Worktree != "/tmp/x" || info.PermissionMode != "auto" || info.Prompt != "p" || info.DisallowedTools != nil {
+		t.Errorf("host info = %+v", info)
+	}
+	if info.AppendSystemPrompt != agent.AskInstruction || !strings.Contains(info.AppendSystemPrompt, "AskUserQuestion") {
+		t.Errorf("prompt = %q, want exactly the ask instruction", info.AppendSystemPrompt)
 	}
 	if strings.Contains(info.AppendSystemPrompt, "Do not implement anything") {
 		t.Errorf("prompt = %q, must not carry the chat rules", info.AppendSystemPrompt)
@@ -271,6 +255,9 @@ func TestHostInfoChatKeepsRulesAndAsksWithAskUserQuestion(t *testing.T) {
 	}
 	if !strings.Contains(info.AppendSystemPrompt, "Do not implement anything") {
 		t.Errorf("prompt lost the chat rules: %q", info.AppendSystemPrompt)
+	}
+	if strings.Contains(info.AppendSystemPrompt, "\n\n\n") {
+		t.Errorf("prompt has a run of blank lines: %q", info.AppendSystemPrompt)
 	}
 	if !strings.HasSuffix(info.AppendSystemPrompt, "\n\n"+agent.AskInstruction) {
 		t.Errorf("prompt does not end with the ask instruction: %q", info.AppendSystemPrompt)

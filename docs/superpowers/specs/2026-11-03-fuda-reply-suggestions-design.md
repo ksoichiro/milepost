@@ -108,7 +108,8 @@ the chat prompt for chats and alone for tasks:
   your recommended option first and labelled as recommended.
 - Use plain text only for a question that has no fixed set of answers.
 
-The text is a template file embedded like `chat_prompt.tmpl`. It is sent on
+The text is a plain file (`ask_prompt.txt`, no template fields) embedded in the
+agent package, with its trailing newline trimmed. It is sent on
 every start and resume, so sessions already running pick it up when they next
 resume. It is English, like the rest of the prompt. The reply language rule of
 the chat prompt is unchanged.
@@ -116,35 +117,52 @@ the chat prompt is unchanged.
 ### 3.2 Stage 2: buttons under the conversation
 
 **Extraction** (`web/src/features/agent/suggestions.ts`, pure and tested). Input:
-the text of the last assistant message of the newest turn. Output: a list of
-topics, each with an optional heading and two or more options (number and
-label), or nothing.
+the text of the last top-level assistant text item of the newest turn
+(subagent text is not used). Output: a list of topics, each with an optional
+heading and two or more options (number and label), or nothing.
 
 - A list is a run of lines that start with `1.`, `1)`, `1、` or a circled
-  number, with consecutive numbers starting from 1. A line that continues an
-  item (indented, no number) belongs to that item. The label is the item's first
-  line without Markdown emphasis.
+  number, with consecutive numbers starting from 1. `.` and `)` must be
+  followed by whitespace, so `1.5 seconds` is not an item. A line that
+  continues an item (indented, a bullet, or a blank line inside the list)
+  belongs to that item. Fenced code blocks are ignored.
+- The label is the item's first line without Markdown emphasis and backticks.
+  When the line starts with a `**...**` span, the span is the label (plus a
+  short parenthetical right after it, such as "(推奨)") and the description
+  after it is dropped.
 - A new run that starts again from 1 is a new topic. Its heading is the closest
   non-list line above it, trimmed and without Markdown markers.
-- Only the part of the message after its last heading line of level 2 or
-  higher, or the last 1500 characters when there is none, is searched, so lists
-  of results earlier in a long report are not taken for options.
-- The message must also ask: the text after the last list, or the paragraph
-  before the first list of the final group, contains a question mark, "どれ",
-  "どちら", "ください" or "お知らせ". Otherwise nothing is offered.
-- Items longer than 120 characters, or lists of more than 6 items, are not
-  offered (they are usually a report, not options).
+- Only the part of the message after its last heading line of level 1 or 2 is
+  searched. When there is no such heading, only the last 1500 characters are
+  searched (the cap does not apply when such a heading exists). This keeps
+  lists of results earlier in a long report from being taken for options.
+- Any invalid run in the searched part refuses the whole message: numbering
+  that does not start at 1 or skips a number, more than 6 items, an empty label
+  or one over 120 characters. A single `1.` alone is not a list. A list is
+  also refused when any label ends with a question mark (a list of questions
+  is not options).
+- The message must also ask to choose. A choice cue (どれ, どちら, どの,
+  いずれ, 選, 番号, どうし, どう進, or the English words which, choose, pick,
+  prefer, option(s), word-bounded) must appear in the intro paragraph above
+  the first list (blank lines skipped upward, the heading line itself not
+  counted) or in the first paragraph after the last list. A question mark,
+  "ください", "お知らせ", "please" or "let me know" alone is not enough, and
+  "どれも" / "どちらも" are not cues. Otherwise nothing is offered.
 
 **When shown.** Under the last turn, above the message box, only while the
-session waits for the owner (state idle, no pending card) and the newest event
-is that turn's `result`. Any later owner message, or a new turn, hides it. A
-session with an `AskUserQuestion` card pending shows none, and a turn that
-called `AskUserQuestion` shows none.
+session waits for the owner (state idle, no pending card) and the newest item
+is that turn's end, a turn that did not fail (a turn with an error shows
+nothing). Any later owner message, or a new turn, hides it. A session with an
+`AskUserQuestion` card pending shows none, and a turn that called
+`AskUserQuestion` shows none. Accepted cost: the stream may be loaded from its
+tail, so an earlier `AskUserQuestion` of the same turn may be missing from the
+loaded events and the strip may then show next to an answered question.
 
 **One topic.** Each option is a button. Tapping it sends at once through the
 existing message mutation (`useSendAgentMessage`) with the text `N. label`. The
-buttons are disabled while that request is pending, and a failure shows in the
-message box's error line like any send.
+buttons are disabled while that request is pending and, after a successful send,
+until the next turn. A failure shows in the strip's own alert, not in the
+message box's error line.
 
 **Several topics.** Each topic is a group of options in which one can be
 selected (tapping again clears it), with its heading above. A "Send" button
@@ -167,8 +185,9 @@ Stage 1: a Go test that `HostInfo` returns the instruction for a task session
 and for a chat, and that the chat's own rules are still there.
 
 Stage 2: table tests for the extraction taken from real turns (the cases in the
-analysis: a single recommended list, two topics with a heading each, "1 is OK, 2
-is 1" style, a report with a numbered list and no question, a list inside a long
+analysis: a single recommended list, two topics with a heading each, a report
+with a numbered list and no question, unrelated questions after a list ("Should
+I open a PR?"), lists of questions, broken numbering, a list inside a long
 report, nested bullets under items, circled numbers). Component tests for the
 strip: one tap sends the text, several topics need every choice, it disappears
 after any owner message, it is absent while a question card is pending or the
