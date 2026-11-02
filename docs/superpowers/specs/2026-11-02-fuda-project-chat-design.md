@@ -189,9 +189,10 @@ All of them except reads need the server token, as in sessions 4.14.
   (4.4). They are empty for task sessions, so those argv stay as they are.
 - The host's `ClaudeArgs` adds, when set, `--append-system-prompt <text>` and
   `--disallowedTools <comma separated names>`. Both are passed on every
-  start and resume, because neither is stored in Claude Code's own
-  transcript (the builder confirms this and the flag names with the
-  installed `claude --help`).
+  start and resume. Claude Code 2.1.x snapshots the system prompt with the
+  conversation by default (`--system-prompt-snapshot`), so an existing chat
+  keeps the prompt it started with, and passing the flags again on resume is
+  harmless.
 - Idle timeout, spool, log, sweeper (a chat whose host vanished becomes
   `failed` or `stopped` like any session) and the stop command are shared
   with task sessions.
@@ -199,8 +200,11 @@ All of them except reads need the server token, as in sessions 4.14.
   has been `stopped` or `failed` for longer than `log_retention`, since a
   chat never becomes `finished`. A later resume starts a new spool numbered
   from the server's `last_seq`, which that mechanism already supports.
-- Deleting a project stops the hosts of its live chats before the rows are
-  removed, the same way deleting a task does.
+- Deleting a chat whose host is gone (no live host, or a live-state row with
+  a silent host) deletes at once. Only a live host that does not exit within
+  the stop grace gives a retryable 409.
+- There is no project delete path today (projects are archived), so there is
+  no chat host to stop there.
 - Server restarts and `make deploy` leave chat hosts running, as for task
   sessions.
 
@@ -208,9 +212,8 @@ All of them except reads need the server token, as in sessions 4.14.
 
 The write tools are removed, the rest is gated by the normal approval cards:
 
-- `--disallowedTools Edit,Write,NotebookEdit` (the builder checks the exact
-  names of Claude Code's write tools, MultiEdit included if it exists in
-  the installed version).
+- `--disallowedTools Edit,Write,NotebookEdit,MultiEdit` (the installed
+  `claude` lists MultiEdit among its file-writing tools).
 - The permission mode is the default one (`manual` in fuda's list): reading
   with Read, Grep and Glob needs no approval, Bash and the fuda tools that
   write go through `can_use_tool` cards unless the owner's own Claude Code
@@ -302,14 +305,17 @@ Phone (under 768px):
 
 - `/ask` is the list full screen with a "New chat" button at the top.
   Opening a chat shows the conversation full screen with a back arrow and
-  the title in the header. The new-chat form is full screen too.
+  the title in the header. The new-chat form is full screen too, at
+  `/p/<prefix>/ask?new=true`.
 - The owner's choice: a second floating button above the existing "new
   task" one. It is a 40px circle (the "new task" button is 48px) with the
   speech bubble icon and the accessible name "Ask about this project". It
   shows on the Tasks list and Milestones pages and is hidden when the task
   detail is open (the rule the existing button follows) and on the Ask
-  pages. It opens the new-chat form. Its position follows the existing
-  button's offsets (16px from the right) and sits 12px above it.
+  pages. It opens the new-chat form. On the Tasks list it sits 12px above
+  the New task button. The New task button exists on the Tasks list only, so
+  on Milestones the Ask button takes the bottom slot, 16px from the bottom
+  and the right.
 
 Other entries:
 

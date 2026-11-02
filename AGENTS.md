@@ -143,6 +143,11 @@ recreated (a per-project `agent_local_files` list of patterns, edited in the
 project's Settings section or with `--agent-local-file` on the CLI) is built
 from `docs/superpowers/specs/2026-11-01-fuda-agent-local-files-design.md` and
 `docs/superpowers/plans/2026-11-01-fuda-agent-local-files.md`.
+Project chats (Ask: talking with a read-only Claude Code agent about a
+project's tasks and repository, from the Rail, the phone button, the command
+palette or `Shift+Q`, kept in a list per project) are built from
+`docs/superpowers/specs/2026-11-02-fuda-project-chat-design.md` and
+`docs/superpowers/plans/2026-11-02-fuda-project-chat.md`.
 
 ## Stack
 
