@@ -733,9 +733,11 @@ func (m *Manager) resume(ctx context.Context, a *model.AgentSession) error {
 			return fmt.Errorf("%w: the project has no repository path", store.ErrInvalid)
 		}
 		upd.ClearFinishedAt = true
-		// A worktree finish kept (it had uncommitted changes) is continued as
-		// is, on its branch; only a removed one is made again.
-		if !m.cfg.Worktrees.Registered(bg, repo, a.WorktreePath) {
+		// A directory at the worktree path is continued as is, on its branch:
+		// finish kept it (uncommitted changes), or a failed removal left it
+		// unlisted by git, and Recreate refuses an existing path. Only a
+		// missing one is made again.
+		if fi, err := os.Stat(a.WorktreePath); err != nil || !fi.IsDir() {
 			wt, err := m.cfg.Worktrees.Recreate(bg, repo, a.WorktreePath, a.Branch)
 			if err != nil {
 				return fmt.Errorf("%w: recreate worktree: %v", store.ErrInvalid, err)

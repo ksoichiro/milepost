@@ -467,6 +467,36 @@ func TestSendResumesStoppedSession(t *testing.T) {
 	waitFor(t, "idle", func() bool { return e.state(t, a.ID) == model.AgentIdle })
 }
 
+// A directory left at the worktree path that git no longer lists (for example
+// only an untracked .remember/ after a half-failed removal) is continued as
+// is, not refused with "already exists".
+func TestSendContinuesFinishedSessionWithUnregisteredDir(t *testing.T) {
+	e := newStartEnvWithHosts(t, 10*time.Second)
+	a := startStopped(t, e)
+	ctx := t.Context()
+	if err := (agent.Worktrees{Root: e.root}).Remove(ctx, e.repo, a.WorktreePath, a.Branch, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(a.WorktreePath+"/.remember", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	id, _ := model.ParseDisplayID("MOD-1")
+	if _, err := e.st.RecordAgentFinish(ctx, "tester", id, "done", ""); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := e.m.Send(ctx, a.ID, "follow up", nil); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.st.GetAgentSession(ctx, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.WorktreePath != a.WorktreePath || got.Branch != a.Branch || got.State == model.AgentFinished || got.FinishedAt != nil {
+		t.Errorf("session = %+v, was %+v", got, a)
+	}
+}
+
 func TestSendContinuesFinishedSession(t *testing.T) {
 	e := newStartEnvWithHosts(t, 10*time.Second)
 	a := startStopped(t, e)
