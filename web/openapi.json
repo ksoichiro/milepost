@@ -1237,6 +1237,10 @@
           "prompt": {
             "description": "First message to the agent; must not be blank",
             "type": "string"
+          },
+          "task": {
+            "description": "Display ID of a task of this project the chat asks about; the chat then starts after a git fetch and carries instructions for checking the task",
+            "type": "string"
           }
         },
         "required": [
@@ -6115,6 +6119,16 @@
             "required": true,
             "schema": {
               "description": "Project prefix (case-insensitive)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only the chats about this task (display ID); an unknown one gives an empty list",
+            "explode": false,
+            "in": "query",
+            "name": "task",
+            "schema": {
+              "description": "Only the chats about this task (display ID); an unknown one gives an empty list",
               "type": "string"
             }
           }

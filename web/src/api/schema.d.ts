@@ -1535,6 +1535,8 @@ export interface components {
             model?: string;
             /** @description First message to the agent; must not be blank */
             prompt: string;
+            /** @description Display ID of a task of this project the chat asks about; the chat then starts after a git fetch and carries instructions for checking the task */
+            task?: string;
         };
         Comment: {
             /**
@@ -3849,7 +3851,10 @@ export interface operations {
     };
     "list-project-chats": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only the chats about this task (display ID); an unknown one gives an empty list */
+                task?: string;
+            };
             header?: never;
             path: {
                 /** @description Project prefix (case-insensitive) */

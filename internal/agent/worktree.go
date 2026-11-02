@@ -61,13 +61,19 @@ func (w Worktrees) git(ctx context.Context, dir string, args ...string) (string,
 	return stdout.String(), nil
 }
 
+// Fetch updates origin in repo. A failure is ignored, as in base: the
+// repository may have no remote or be offline.
+func (w Worktrees) Fetch(ctx context.Context, repo string) {
+	fctx, cancel := context.WithTimeout(ctx, fetchTimeout)
+	defer cancel()
+	_, _ = w.git(fctx, repo, "fetch", "origin")
+}
+
 // base fetches origin (a failure is ignored: the repository may have no
 // remote or be offline) and returns the commit new branches start from:
 // origin/HEAD when it resolves, else HEAD.
 func (w Worktrees) base(ctx context.Context, repo string) (string, error) {
-	fctx, cancel := context.WithTimeout(ctx, fetchTimeout)
-	_, _ = w.git(fctx, repo, "fetch", "origin")
-	cancel()
+	w.Fetch(ctx, repo)
 	for _, ref := range []string{"origin/HEAD", "HEAD"} {
 		out, err := w.git(ctx, repo, "rev-parse", "--verify", "-q", ref+"^{commit}")
 		if err == nil {
