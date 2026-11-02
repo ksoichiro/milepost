@@ -164,6 +164,15 @@
   white-space: nowrap;
 }
 
+/* Stamps inside quiet rows follow the row color, so they are not brighter than
+   the line they belong to. Reply and owner stamps keep --fg-muted. */
+.tool .stamp,
+.card .stamp,
+.turn .stamp,
+.system .stamp {
+  color: inherit;
+}
+
 .owner .stamp {
   display: block;
   text-align: right;
