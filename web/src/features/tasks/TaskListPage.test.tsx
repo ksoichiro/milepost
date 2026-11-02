@@ -127,6 +127,7 @@ test("phoneOpeningATaskHidesTheListAndShowsBack", async () => {
   expect(await screen.findByRole("button", { name: "Back" })).toBeInTheDocument();
   expect(screen.queryByRole("listbox", { name: "Tasks" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "New task" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Ask about this project" })).not.toBeInTheDocument();
 
   await user.click(screen.getByRole("button", { name: "Back" }));
   await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD"));
@@ -211,4 +212,17 @@ test("tabletFieldShortcutsWaitWhileTheDetailReplacesTheList", async () => {
   }
   expect(document.body).not.toHaveAttribute("data-popover-open");
   expect(within(list).queryByRole("textbox")).not.toBeInTheDocument();
+});
+
+test("phoneListStacksTheAskButtonAboveNewTask", async () => {
+  mockViewport(390);
+  renderApp("/p/MOD");
+  await groupLabels();
+
+  const ask = screen.getByRole("link", { name: "Ask about this project" });
+  const newTask = screen.getByRole("button", { name: "New task" });
+  expect(ask).toHaveAttribute("href", "/p/MOD/ask?new=true");
+  expect(ask).toHaveAttribute("data-fab-stacked", "");
+  // Rendered before the + so it comes first when tabbing, as it sits above it.
+  expect(ask.compareDocumentPosition(newTask) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });

@@ -94,6 +94,44 @@ func TestPayloadUsesReason(t *testing.T) {
 	}
 }
 
+func TestNewPayloadChat(t *testing.T) {
+	base := model.AgentAttention{SessionID: "s1", Kind: "chat", ProjectPrefix: "FUD", Title: "How does the cache work?"}
+	tests := []struct {
+		name      string
+		badge     string
+		question  bool
+		resumed   bool
+		wantTitle string
+		wantTag   string
+		wantOK    bool
+	}{
+		{"approval", "needs_you", false, false, "Approval needed: How does the cache work?", "agent-s1-needs_you", true},
+		{"question", "needs_you", true, false, "Question: How does the cache work?", "agent-s1-needs_you", true},
+		{"failed", "failed", false, false, "Failed: How does the cache work?", "agent-s1-failed", true},
+		{"your turn", "your_turn", false, false, "", "", false},
+		{"resumed", "your_turn", false, true, "", "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			a := base
+			a.Badge, a.Question, a.Resumed = tt.badge, tt.question, tt.resumed
+			p, ok := NewPayload(a)
+			if ok != tt.wantOK {
+				t.Fatalf("ok = %v, want %v", ok, tt.wantOK)
+			}
+			if !ok {
+				return
+			}
+			if p.Title != tt.wantTitle || p.Tag != tt.wantTag {
+				t.Fatalf("title/tag = %q/%q, want %q/%q", p.Title, p.Tag, tt.wantTitle, tt.wantTag)
+			}
+			if p.Kind != "chat" || p.Tab != "" || p.SessionID != "s1" || p.ProjectPrefix != "FUD" || p.DisplayID != "" {
+				t.Errorf("payload = %+v", p)
+			}
+		})
+	}
+}
+
 func TestNewPayloadFinished(t *testing.T) {
 	a := model.AgentAttention{SessionID: "job1", DisplayID: "FUDA-1", ProjectPrefix: "FUDA", Title: "Ship it", Badge: "finished"}
 	p, ok := NewPayload(a)
@@ -136,7 +174,7 @@ func TestNewRefinePayload(t *testing.T) {
 
 func TestNewPayloadIsAgentKind(t *testing.T) {
 	p, ok := NewPayload(model.AgentAttention{SessionID: "s1", DisplayID: "FUD-7", Badge: "failed"})
-	if !ok || p.Kind != "agent" || p.Tab != "agent" {
+	if !ok || p.Kind != "agent" || p.Tab != "agent" || p.SessionID != "" {
 		t.Errorf("payload = %+v, ok %v", p, ok)
 	}
 }

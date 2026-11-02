@@ -238,7 +238,8 @@ const (
 func (s *Store) TakeAgentResume(ctx context.Context, sessionID string, now time.Time, maxCount int) (ResumeOutcome, error) {
 	out := ResumeGone
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
-		var at, state, taskID string
+		var at, state string
+		var taskID sql.NullString
 		var count int
 		err := tx.QueryRow(`SELECT resume_at, state, resume_count, task_id FROM agent_sessions WHERE id = ?`, sessionID).Scan(&at, &state, &count, &taskID)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -254,11 +255,16 @@ func (s *Store) TakeAgentResume(ctx context.Context, sessionID string, now time.
 			_, err := tx.Exec(`UPDATE agent_sessions SET resume_at = '' WHERE id = ?`, sessionID)
 			return err
 		}
+		// A chat is never resumed automatically (DueAgentResumes joins tasks), so
+		// a stray resume time on one is dropped.
+		if !taskID.Valid {
+			return clearResume()
+		}
 		// An older stopped or failed session must not come back to life next
 		// to the session the owner started after it.
 		var newest string
 		if err := tx.QueryRow(`SELECT id FROM agent_sessions WHERE task_id = ? AND state <> 'finished'
-			ORDER BY created_at DESC, id DESC LIMIT 1`, taskID).Scan(&newest); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			ORDER BY created_at DESC, id DESC LIMIT 1`, taskID.String).Scan(&newest); err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
 		switch {

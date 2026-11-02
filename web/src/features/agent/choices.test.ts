@@ -1,8 +1,11 @@
 import { expect, test } from "vitest";
+import { getPreferences } from "../../lib/preferences";
 import {
   choiceLabel,
   effectiveAgentDefaults,
   pickAgentChoices,
+  rememberChatChoices,
+  rememberedChatChoices,
   resolveAgentChoices,
 } from "./choices";
 
@@ -76,4 +79,26 @@ test("resolveAgentChoices takes missing remembered defaults as unset", () => {
 test("resolveAgentChoices keeps the remembered choices without settings", () => {
   const remembered = { model: "opus", effort: "", mode: "plan" };
   expect(resolveAgentChoices(remembered, unset, null)).toEqual(remembered);
+});
+
+test("rememberedChatChoices starts at the defaults with nothing stored", () => {
+  expect(rememberedChatChoices()).toEqual({
+    choices: { model: "", effort: "", mode: "auto" },
+    defaults: null,
+  });
+});
+
+test("chat choices are kept apart from the start dialog's", () => {
+  const defaults = { model: "sonnet", effort: "", mode: "auto" };
+  rememberChatChoices({ model: "opus", effort: "high", mode: "auto" }, defaults);
+  expect(rememberedChatChoices()).toEqual({
+    choices: { model: "opus", effort: "high", mode: "auto" },
+    defaults,
+  });
+  expect(getPreferences()).toMatchObject({ agentModel: null, agentEffort: null });
+});
+
+test("rememberedChatChoices drops values no longer offered", () => {
+  rememberChatChoices({ model: "gpt", effort: "huge", mode: "auto" }, null);
+  expect(rememberedChatChoices().choices).toEqual({ model: "", effort: "", mode: "auto" });
 });

@@ -1,19 +1,30 @@
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { Link, useLocation } from "@tanstack/react-router";
-import { Flag, ListTodo, PanelLeftClose, Search, Settings, SlidersHorizontal } from "lucide-react";
+import {
+  Flag,
+  ListTodo,
+  MessageSquare,
+  PanelLeftClose,
+  Search,
+  Settings,
+  SlidersHorizontal,
+} from "lucide-react";
 import type { ReactElement } from "react";
 import { useProjects } from "../../api/queries";
 import { openPalette } from "../palette/paletteState";
 import { RefineIndicator } from "../refine/RefineIndicator";
 import styles from "./Rail.module.css";
 
-type Section = "tasks" | "milestones" | "settings";
+type Section = "tasks" | "milestones" | "ask" | "settings";
 
 // The detail route lives under the list (/p/MOD/tasks/MOD-1), so anything
-// that is not milestones or settings belongs to Tasks.
+// that is not milestones, ask or settings belongs to Tasks. A chat
+// (/p/MOD/ask/<id>) belongs to Ask.
 function sectionOf(pathname: string): Section {
   const segment = pathname.split("/")[3];
-  return segment === "milestones" || segment === "settings" ? segment : "tasks";
+  return segment === "milestones" || segment === "ask" || segment === "settings"
+    ? segment
+    : "tasks";
 }
 
 // Labels are visible on wide screens; between 768px and 1023px the rail is
@@ -116,6 +127,19 @@ export function Rail({
                   >
                     <Flag size={16} aria-hidden className={styles.icon} />
                     <span className={styles.label}>Milestones</span>
+                  </Link>
+                </RailTip>
+              </li>
+              <li>
+                <RailTip label="Ask">
+                  <Link
+                    to="/p/$prefix/ask"
+                    params={{ prefix: currentPrefix }}
+                    className={styles.item}
+                    aria-current={current("ask")}
+                  >
+                    <MessageSquare size={16} aria-hidden className={styles.icon} />
+                    <span className={styles.label}>Ask</span>
                   </Link>
                 </RailTip>
               </li>

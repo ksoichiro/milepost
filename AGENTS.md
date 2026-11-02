@@ -156,6 +156,11 @@ Refine reading a snapshot of `origin`'s default branch instead of the local
 checkout, and seeing related tasks with their pull request states, is built
 from `docs/superpowers/specs/2026-11-02-fuda-refine-origin-design.md` and
 `docs/superpowers/plans/2026-11-02-fuda-refine-origin.md`.
+Project chats (Ask: talking with a read-only Claude Code agent about a
+project's tasks and repository, from the Rail, the phone button, the command
+palette or `Shift+Q`, kept in a list per project) are built from
+`docs/superpowers/specs/2026-11-02-fuda-project-chat-design.md` and
+`docs/superpowers/plans/2026-11-02-fuda-project-chat.md`.
 
 ## Stack
 

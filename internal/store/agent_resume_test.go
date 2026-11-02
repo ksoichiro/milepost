@@ -233,7 +233,7 @@ func TestAutoResumeOff(t *testing.T) {
 	if got := sessionState(t, s, a.ID).ResumeAt; got != nil {
 		t.Fatalf("shown while off: %v", got)
 	}
-	if list, err := s.ListAgentSessions(t.Context(), a.TaskID); err != nil || list[0].ResumeAt != nil {
+	if list, err := s.ListAgentSessions(t.Context(), *a.TaskID); err != nil || list[0].ResumeAt != nil {
 		t.Fatalf("list shows resume while off: %v %v", list, err)
 	}
 	if err := s.SetAgentAutoResume(t.Context(), "owner", true); err != nil {

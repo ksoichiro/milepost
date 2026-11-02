@@ -4,7 +4,13 @@ import { describe, expect, it } from "vitest";
 import { tasks } from "../test/handlers";
 import { createWrapper } from "../test/render";
 import { server } from "../test/server";
-import { queryTouchesFinished, taskRefetchInterval, usePaseoStatus, useTasks } from "./queries";
+import {
+  chatRefetchInterval,
+  queryTouchesFinished,
+  taskRefetchInterval,
+  usePaseoStatus,
+  useTasks,
+} from "./queries";
 
 function captureTaskQueries() {
   const seen: URLSearchParams[] = [];
@@ -158,5 +164,23 @@ describe("taskRefetchInterval", () => {
       ]),
     ).toBe(30_000);
     expect(taskRefetchInterval([{ ...first, agent_state: null }])).toBe(30_000);
+  });
+});
+
+describe("chatRefetchInterval", () => {
+  const chat = {
+    id: "c1",
+    title: "t",
+    state: "idle",
+    badge: "your_turn",
+    created_at: "2026-11-01T00:00:00Z",
+    updated_at: "2026-11-01T00:00:00Z",
+  };
+
+  it("pollsOnlyWhileAChatWorksOrNeedsTheOwner", () => {
+    expect(chatRefetchInterval(undefined)).toBe(false);
+    expect(chatRefetchInterval([chat, { ...chat, badge: "failed" }])).toBe(false);
+    expect(chatRefetchInterval([chat, { ...chat, badge: "working" }])).toBe(10_000);
+    expect(chatRefetchInterval([{ ...chat, badge: "needs_you" }])).toBe(10_000);
   });
 });

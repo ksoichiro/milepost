@@ -18,6 +18,7 @@ var now = time.Now
 const (
 	kindAgent  = "agent"
 	kindRefine = "refine"
+	kindChat   = "chat"
 	tabAgent   = "agent"
 	tabDetail  = "detail"
 )
@@ -33,7 +34,9 @@ type Payload struct {
 	DisplayID     string `json:"display_id"`
 	ProjectPrefix string `json:"project_prefix"`
 	Kind          string `json:"kind"`
-	Tab           string `json:"tab"`
+	// SessionID is set for a chat, whose click opens the chat and not a task.
+	SessionID string `json:"session_id"`
+	Tab       string `json:"tab"`
 }
 
 // NewRefinePayload builds the notification for a refinement that finished. The
@@ -63,7 +66,12 @@ func NewPayload(a model.AgentAttention) (Payload, bool) {
 	label := ""
 	body := a.Title
 	tag := "agent-" + a.SessionID + "-" + a.Badge
+	chat := a.Kind == "chat"
 	switch {
+	// A chat has no auto resume and no turn to take: only a wait for the owner
+	// or a failure is news.
+	case chat && (a.Resumed || (a.Badge != "needs_you" && a.Badge != "failed")):
+		return Payload{}, false
 	case a.Resumed:
 		// The session is still idle, stopped or failed when the resume is
 		// claimed, so the badge does not say which label to use.
@@ -92,15 +100,25 @@ func NewPayload(a model.AgentAttention) (Payload, bool) {
 	default:
 		return Payload{}, false
 	}
-	return Payload{
-		Title:         label + ": " + a.DisplayID,
+	// A chat has no display ID, so its title names it.
+	subject := a.DisplayID
+	if chat {
+		subject = a.Title
+	}
+	p := Payload{
+		Title:         label + ": " + subject,
 		Body:          body,
 		Tag:           tag,
 		DisplayID:     a.DisplayID,
 		ProjectPrefix: a.ProjectPrefix,
 		Kind:          kindAgent,
 		Tab:           tabAgent,
-	}, true
+	}
+	if chat {
+		// A chat has no task tab to open.
+		p.Kind, p.Tab, p.SessionID = kindChat, "", a.SessionID
+	}
+	return p, true
 }
 
 // clock formats t in the local zone: the time alone when it is today, else

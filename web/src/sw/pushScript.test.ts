@@ -71,9 +71,82 @@ test("shows title, body, tag, silent and data", async () => {
       body: "Approve a command",
       tag: "agent-1",
       silent: false,
-      data: { displayId: "FUDA-100", projectPrefix: "FUDA", tab: "agent" },
+      data: {
+        displayId: "FUDA-100",
+        projectPrefix: "FUDA",
+        tab: "agent",
+        kind: "agent",
+        sessionId: "",
+      },
     }),
   );
+});
+
+const chatPayload = {
+  title: "Question: How does the cache work?",
+  body: "How does the cache work?",
+  tag: "agent-01CHAT-needs_you",
+  silent: false,
+  display_id: "",
+  project_prefix: "FUDA",
+  kind: "chat",
+  session_id: "01CHAT",
+};
+
+test("a chat payload puts kind and sessionId in the notification data", async () => {
+  const { listeners, self } = load();
+  const { event, waits } = pushEvent(JSON.stringify(chatPayload));
+  fire(listeners, "push", event);
+  await Promise.all(waits);
+  expect(self.registration.showNotification).toHaveBeenCalledWith(
+    "Question: How does the cache work?",
+    expect.objectContaining({
+      data: {
+        displayId: "",
+        projectPrefix: "FUDA",
+        tab: "agent",
+        kind: "chat",
+        sessionId: "01CHAT",
+      },
+    }),
+  );
+});
+
+test("a chat payload is posted to window clients with kind and sessionId", async () => {
+  const { listeners, client } = load();
+  const { event, waits } = pushEvent(JSON.stringify(chatPayload));
+  fire(listeners, "push", event);
+  await Promise.all(waits);
+  expect(client.postMessage).toHaveBeenCalledWith({
+    type: "agent-push",
+    displayId: "",
+    tag: "agent-01CHAT-needs_you",
+    kind: "chat",
+    sessionId: "01CHAT",
+  });
+});
+
+test("click on a chat notification opens the chat page", async () => {
+  const { listeners, self, state } = load("https://h.example/fuda/");
+  state.windows = [];
+  const { event, waits } = clickEvent({
+    displayId: "",
+    projectPrefix: "A/B",
+    kind: "chat",
+    sessionId: "01CHAT",
+  });
+  fire(listeners, "notificationclick", event);
+  await Promise.all(waits);
+  expect(self.clients.openWindow).toHaveBeenCalledWith("https://h.example/fuda/p/A%2FB/ask/01CHAT");
+});
+
+test("click on a chat notification without a session falls back to the scope root", async () => {
+  const { listeners, self, state } = load();
+  state.windows = [];
+  const { event, waits } = clickEvent({ projectPrefix: "FUDA", kind: "chat" });
+  fire(listeners, "notificationclick", event);
+  await Promise.all(waits);
+  expect(self.clients.openWindow).toHaveBeenCalledWith("https://h.example/");
 });
 
 test("silent true is passed through", async () => {
@@ -105,6 +178,8 @@ test("posts agent-push to window clients", async () => {
     type: "agent-push",
     displayId: "FUDA-100",
     tag: "agent-1",
+    kind: "agent",
+    sessionId: "",
   });
 });
 
@@ -282,13 +357,21 @@ test("a refine push posts refine-push and keeps its tab in the data", async () =
   await Promise.all(waits);
   expect(self.registration.showNotification.mock.calls[0]?.[1]).toEqual(
     expect.objectContaining({
-      data: { displayId: "FUDA-100", projectPrefix: "FUDA", tab: "detail" },
+      data: {
+        displayId: "FUDA-100",
+        projectPrefix: "FUDA",
+        tab: "detail",
+        kind: "refine",
+        sessionId: "",
+      },
     }),
   );
   expect(client.postMessage).toHaveBeenCalledWith({
     type: "refine-push",
     displayId: "FUDA-100",
     tag: "r1",
+    kind: "refine",
+    sessionId: "",
   });
 });
 
