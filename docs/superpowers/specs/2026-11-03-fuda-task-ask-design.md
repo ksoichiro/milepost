@@ -165,9 +165,10 @@ sessions, are not restricted by this section (my call: it keeps the change
 small, and the chat's own instructions already tell the agent not to start
 work).
 
-The rules sit in the store functions every status or body change goes
-through (`UpdateTask`, and `MoveTask` for status changes by move), so the
-HTTP handlers, bulk moves and drag and drop are all covered. A caller that
+The rules sit in `UpdateTask`, the only store function that changes a
+status, title or body for a caller (`MoveTask` only re-ranks, and Refine's
+Apply reaches `updateTaskTx` directly, so neither is affected), so every
+HTTP handler that edits a task is covered. A caller that
 cannot carry the header (4.5) is not covered, which is accepted. The error
 text reaches the agent through the existing error mapping of the MCP tools
 and the CLI, and a test pins that the message is readable there.
@@ -178,8 +179,8 @@ Today the agent ID (`FUDA_AGENT_ID`) reaches the server only inside the body
 of a PR link (pull requests design 3.3). The shared HTTP client
 (`internal/client`, used by the stdio MCP server and the CLI) sends it as the
 request header `X-Fuda-Agent` on every request when the variable is set (my
-call). The server puts it into the request context, and `UpdateTask` (and the
-status paths it shares, `MoveTask`) read it from there. The server only
+call). The server puts it into the request context, and `UpdateTask` reads it
+from there. The server only
 trusts a value that names an existing chat session. A spoofed header or a
 nested process without the variable is accepted as out of scope: the token
 already limits who can write, and these rules protect against the agent's
@@ -263,9 +264,9 @@ Check these against the real code and tools before relying on them:
 - That a chat with `subject_task_id` set and `task_id` NULL passes through
   every reader of `agent_sessions` as a plain chat, and that the new column
   is scanned wherever `scanAgentSession` is used.
-- Where the request context reaches `UpdateTask` and `MoveTask`, and whether
-  any other path (the Paseo start, the agent start and finish) can change a
-  status in a way the rule of 4.4 should cover.
+- Whether any path other than `UpdateTask` (the Paseo start, the agent start
+  and finish, Refine's Apply) can change a status in a way the rule of 4.4
+  should cover. The owner's own actions must stay unrestricted.
 - How the web finds the chats of a task: a filter on the project's chat list
   (`GET /api/v1/projects/{prefix}/chats?task=<display ID>`), resolved to the
   internal ID on the server, is the expected shape.
