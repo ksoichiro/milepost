@@ -615,3 +615,66 @@ func (c *Client) PollAgentCommands(ctx context.Context, sessionID string, wait t
 func (c *Client) AckAgentCommand(ctx context.Context, sessionID, commandID string) error {
 	return c.do(ctx, http.MethodPost, agentSessionPath(sessionID)+"/commands/"+url.PathEscape(commandID)+"/ack", nil, nil, nil)
 }
+
+// --- agent images ---
+
+// ImageInfo describes an image uploaded for an agent message.
+type ImageInfo struct {
+	ID        string `json:"id"`
+	MediaType string `json:"media_type"`
+	Size      int    `json:"size"`
+}
+
+// UploadAgentImage uploads an image for a message of the session. The server
+// detects the type from the bytes.
+func (c *Client) UploadAgentImage(ctx context.Context, sessionID string, data []byte) (ImageInfo, error) {
+	var out ImageInfo
+	err := c.doRaw(ctx, http.MethodPost, agentSessionPath(sessionID)+"/images", "application/octet-stream", data, func(resp *http.Response) error {
+		return json.NewDecoder(resp.Body).Decode(&out)
+	})
+	return out, err
+}
+
+// FetchAgentImage returns the bytes and media type of an image of the session.
+func (c *Client) FetchAgentImage(ctx context.Context, sessionID, id string) ([]byte, string, error) {
+	var data []byte
+	var mediaType string
+	err := c.doRaw(ctx, http.MethodGet, agentSessionPath(sessionID)+"/images/"+url.PathEscape(id), "", nil, func(resp *http.Response) error {
+		var err error
+		data, err = io.ReadAll(resp.Body)
+		mediaType = resp.Header.Get("Content-Type")
+		return err
+	})
+	return data, mediaType, err
+}
+
+// doRaw is do for bodies and responses that are not JSON. read gets a 2xx
+// response.
+func (c *Client) doRaw(ctx context.Context, method, path, contentType string, body []byte, read func(*http.Response) error) error {
+	var r io.Reader
+	if body != nil {
+		r = bytes.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.base+path, r)
+	if err != nil {
+		return err
+	}
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	if c.actor != "" {
+		req.Header.Set("X-Fuda-Actor", c.actor)
+	}
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		return decodeError(resp)
+	}
+	return read(resp)
+}

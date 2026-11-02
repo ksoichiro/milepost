@@ -222,6 +222,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent-sessions/{sid}/images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload an image to attach to a message
+         * @description The body is the image itself (PNG, JPEG, GIF or WebP, up to 3.5 MB). The type is detected from the bytes, whatever Content-Type says.
+         */
+        post: operations["upload-agent-image"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent-sessions/{sid}/images/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** An image attached to a message */
+        get: operations["get-agent-image"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agent-sessions/{sid}/interrupt": {
         parameters: {
             query?: never;
@@ -1126,6 +1163,22 @@ export interface components {
             resume: boolean;
             worktree: string;
         };
+        AgentImageInfo: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AgentImageInfo.json
+             */
+            readonly $schema?: string;
+            /** @description Image id; pass it in image_ids of a message */
+            id: string;
+            media_type: string;
+            /**
+             * Format: int64
+             * @description Bytes
+             */
+            size: number;
+        };
         AgentListEventsOutputBody: {
             /**
              * Format: uri
@@ -1142,8 +1195,10 @@ export interface components {
              * @example https://example.com/schemas/AgentMessageInputBody.json
              */
             readonly $schema?: string;
-            /** @description The message to the agent */
-            text: string;
+            /** @description Ids of images uploaded to this session, shown to the agent with the text */
+            image_ids?: string[] | null;
+            /** @description The message to the agent; may be empty when image_ids is not */
+            text?: string;
         };
         AgentPollOutputBody: {
             /**
@@ -2753,6 +2808,81 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentHostInfo"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "upload-agent-image": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Fuda-Actor"?: string;
+            };
+            path: {
+                /** @description Agent session ID */
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentImageInfo"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-agent-image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Agent session ID */
+                sid: string;
+                /** @description Image id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The image */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    "Content-Type"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
                 };
             };
             /** @description Error */

@@ -55,8 +55,39 @@ type agentMessageInput struct {
 	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
 	SID   string `path:"sid" doc:"Agent session ID"`
 	Body  struct {
-		Text string `json:"text" minLength:"1" doc:"The message to the agent"`
+		Text     string   `json:"text,omitempty" doc:"The message to the agent; may be empty when image_ids is not"`
+		ImageIDs []string `json:"image_ids,omitempty" maxItems:"5" doc:"Ids of images uploaded to this session, shown to the agent with the text"`
 	}
+}
+
+// agentImageUploadLimit leaves room for a 3.5 MB image plus a little slack, so
+// an oversize image gets the clear 422 from the images package and not a bare
+// 413 from the body limit.
+const agentImageUploadLimit = 4 << 20
+
+type agentImageUploadInput struct {
+	Actor   string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	SID     string `path:"sid" doc:"Agent session ID"`
+	RawBody []byte
+}
+
+type agentImageInfo struct {
+	ID        string `json:"id" doc:"Image id; pass it in image_ids of a message"`
+	MediaType string `json:"media_type"`
+	Size      int    `json:"size" doc:"Bytes"`
+}
+
+type agentImageUploadOutput struct{ Body agentImageInfo }
+
+type agentImageInput struct {
+	SID string `path:"sid" doc:"Agent session ID"`
+	ID  string `path:"id" doc:"Image id"`
+}
+
+type agentImageOutput struct {
+	ContentType  string `header:"Content-Type"`
+	CacheControl string `header:"Cache-Control"`
+	Body         []byte
 }
 
 type agentAnswerInput struct {
@@ -246,10 +277,46 @@ func (s *server) registerAgent(api huma.API) {
 			if err := s.st.ClearAgentAttention(ctx, in.SID); err != nil {
 				return nil, mapAgentErr(err)
 			}
-			if err := m.Send(ctx, in.SID, in.Body.Text); err != nil {
+			if err := m.Send(ctx, in.SID, in.Body.Text, in.Body.ImageIDs); err != nil {
 				return nil, mapAgentErr(err)
 			}
 			return &noContent{}, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "upload-agent-image", Method: http.MethodPost,
+		Path: agentSessionsBasePath + "/images", Summary: "Upload an image to attach to a message", Tags: tags,
+		Description: "The body is the image itself (PNG, JPEG, GIF or WebP, up to 3.5 MB). The type is detected " +
+			"from the bytes, whatever Content-Type says.",
+		RequestBody: &huma.RequestBody{Content: map[string]*huma.MediaType{
+			"application/octet-stream": {Schema: &huma.Schema{Type: "string", Format: "binary"}}}},
+		MaxBodyBytes: agentImageUploadLimit},
+		func(_ context.Context, in *agentImageUploadInput) (*agentImageUploadOutput, error) {
+			m, err := s.agentGate()
+			if err != nil {
+				return nil, err
+			}
+			info, err := m.SaveImage(in.SID, in.RawBody)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &agentImageUploadOutput{Body: agentImageInfo{ID: info.ID, MediaType: info.MediaType, Size: info.Size}}, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "get-agent-image", Method: http.MethodGet,
+		Path: agentSessionsBasePath + "/images/{id}", Summary: "An image attached to a message", Tags: tags,
+		Responses: map[string]*huma.Response{"200": {Description: "The image", Content: map[string]*huma.MediaType{
+			"image/*": {Schema: &huma.Schema{Type: "string", Format: "binary"}}}}}},
+		func(_ context.Context, in *agentImageInput) (*agentImageOutput, error) {
+			m, err := s.agentGate()
+			if err != nil {
+				return nil, err
+			}
+			data, mediaType, err := m.OpenImage(in.SID, in.ID)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			// The id is a content hash, so the bytes behind it never change.
+			return &agentImageOutput{ContentType: mediaType, CacheControl: "private, max-age=31536000, immutable", Body: data}, nil
 		})
 
 	huma.Register(api, huma.Operation{OperationID: "answer-agent-request", Method: http.MethodPost,

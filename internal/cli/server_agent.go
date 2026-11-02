@@ -15,6 +15,7 @@ import (
 
 	"github.com/ksoichiro/fuda/internal/agent"
 	"github.com/ksoichiro/fuda/internal/agent/host"
+	"github.com/ksoichiro/fuda/internal/agent/images"
 	"github.com/ksoichiro/fuda/internal/config"
 	"github.com/ksoichiro/fuda/internal/refine"
 	"github.com/ksoichiro/fuda/internal/store"
@@ -60,6 +61,7 @@ func newAgentManager(st *store.Store, cfg config.Config, gh agent.GitHub) (*agen
 		Spawn:        agentSpawner(exe, spoolDir, claudeArgv, cfg),
 		LogDir:       spoolDir,
 		LogRetention: time.Duration(cfg.Agent.LogRetention),
+		Images:       images.New(cfg.DataDir),
 	}), reason, nil
 }
 

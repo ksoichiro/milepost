@@ -1,0 +1,181 @@
+package agent_test
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/ksoichiro/fuda/internal/agent"
+	"github.com/ksoichiro/fuda/internal/agent/images"
+	"github.com/ksoichiro/fuda/internal/agent/stream"
+	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/fuda/internal/store"
+)
+
+var pngBytes = []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
+
+type imageEnv struct {
+	*startEnv
+	q *agent.Queue
+}
+
+// newImageEnv is a manager whose sessions look alive (a host seen just now), so
+// Send queues the message instead of starting a host.
+func newImageEnv(t *testing.T) *imageEnv {
+	t.Helper()
+	ie := &imageEnv{q: agent.NewQueue()}
+	imgs := images.New(t.TempDir())
+	ie.startEnv = newStartEnv(t, time.Second, func(c *agent.ManagerConfig) {
+		c.Queue = ie.q
+		c.Images = imgs
+	}, nil)
+	return ie
+}
+
+func (e *imageEnv) session(t *testing.T, display string) *model.AgentSession {
+	t.Helper()
+	id, _ := model.ParseDisplayID(display)
+	a, err := e.st.CreateAgentSession(t.Context(), "tester", id, model.NewAgentSession{
+		ClaudeSessionID: newUUID(display), WorktreePath: "/tmp/x", Branch: "b", Prompt: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
+// sent calls Send and returns the command line the host would get.
+func (e *imageEnv) sent(t *testing.T, sid, text string, ids []string) []byte {
+	t.Helper()
+	errc := make(chan error, 1)
+	go func() { errc <- e.m.Send(t.Context(), sid, text, ids) }()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	cmds := e.q.Poll(ctx, sid, 5*time.Second)
+	if len(cmds) != 1 {
+		t.Fatalf("polled %d commands (Send: %v)", len(cmds), errors.Join(func() error {
+			select {
+			case err := <-errc:
+				return err
+			default:
+				return nil
+			}
+		}()))
+	}
+	e.q.Ack(sid, cmds[0].ID)
+	if err := <-errc; err != nil {
+		t.Fatal(err)
+	}
+	return cmds[0].Line
+}
+
+func TestSendWithImages(t *testing.T) {
+	e := newImageEnv(t)
+	a := e.session(t, "MOD-1")
+	info, err := e.m.SaveImage(a.ID, pngBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := e.sent(t, a.ID, "look", []string{info.ID})
+	if got := stream.RefIDs(line); !slices.Equal(got, []string{info.ID}) {
+		t.Errorf("ref ids = %v, line %s", got, line)
+	}
+}
+
+func TestSendImageOnly(t *testing.T) {
+	e := newImageEnv(t)
+	a := e.session(t, "MOD-1")
+	info, err := e.m.SaveImage(a.ID, pngBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := e.sent(t, a.ID, "", []string{info.ID})
+	if got := stream.RefIDs(line); !slices.Equal(got, []string{info.ID}) {
+		t.Errorf("ref ids = %v, line %s", got, line)
+	}
+}
+
+func TestSendRejectsForeignAndBadIDs(t *testing.T) {
+	e := newImageEnv(t)
+	for _, extra := range []string{"y", "z"} {
+		if _, err := e.st.CreateTask(t.Context(), "tester", "MOD", model.CreateTaskInput{Title: extra}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, b := e.session(t, "MOD-1"), e.session(t, "MOD-2")
+	other, err := e.m.SaveImage(b.ID, pngBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	own, err := e.m.SaveImage(a.ID, append(append([]byte{}, pngBytes...), 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	six := slices.Repeat([]string{own.ID}, 6)
+	for name, ids := range map[string][]string{"foreign": {other.ID}, "path": {"../x"}, "six": six, "unknown": {"nope.png"}} {
+		if err := e.m.Send(t.Context(), a.ID, "hi", ids); !errors.Is(err, store.ErrInvalid) {
+			t.Errorf("%s: err = %v, want ErrInvalid", name, err)
+		}
+	}
+}
+
+func TestSendBlankWithoutImages(t *testing.T) {
+	e := newImageEnv(t)
+	a := e.session(t, "MOD-1")
+	if err := e.m.Send(t.Context(), a.ID, "  ", nil); !errors.Is(err, store.ErrInvalid) {
+		t.Errorf("err = %v, want ErrInvalid", err)
+	}
+}
+
+func TestSaveAndOpenImageErrors(t *testing.T) {
+	e := newImageEnv(t)
+	a := e.session(t, "MOD-1")
+	if _, err := e.m.SaveImage("nope", pngBytes); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("unknown session: %v", err)
+	}
+	if _, err := e.m.SaveImage(a.ID, []byte("<svg/>")); !errors.Is(err, store.ErrInvalid) {
+		t.Errorf("svg: %v", err)
+	}
+	if _, _, err := e.m.OpenImage(a.ID, "../x"); !errors.Is(err, store.ErrInvalid) {
+		t.Errorf("bad id: %v", err)
+	}
+	if _, _, err := e.m.OpenImage(a.ID, "00"+"00000000000000000000000000000000000000000000000000000000000000.png"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("missing: %v", err)
+	}
+}
+
+func TestImagesRemovedWithSessionCleanup(t *testing.T) {
+	logDir := t.TempDir()
+	imgs := images.New(t.TempDir())
+	e := newStartEnv(t, time.Second, func(c *agent.ManagerConfig) {
+		c.LogDir, c.LogRetention, c.Images = logDir, time.Hour, imgs
+	}, nil)
+	ctx := t.Context()
+	old := time.Now().Add(-2 * time.Hour)
+	id, _ := model.ParseDisplayID("MOD-1")
+	a, err := e.st.CreateAgentSession(ctx, "tester", id, model.NewAgentSession{
+		ClaudeSessionID: newUUID("MOD-1"), WorktreePath: "/tmp/x", Branch: "b", Prompt: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fin := model.AgentFinished
+	if err := e.st.UpdateAgentSession(ctx, a.ID, model.AgentSessionUpdate{State: &fin, FinishedAt: &old}); err != nil {
+		t.Fatal(err)
+	}
+	info, err := e.m.SaveImage(a.ID, pngBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(logDir, a.ID+".jsonl"), []byte("x\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.m.RemoveOldFiles(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if imgs.Has(a.ID, info.ID) {
+		t.Error("image kept after the session's spool was removed")
+	}
+}

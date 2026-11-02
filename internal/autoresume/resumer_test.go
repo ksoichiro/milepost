@@ -90,7 +90,7 @@ type fakeSender struct {
 	onSend func()
 }
 
-func (f *fakeSender) Send(_ context.Context, id, text string) error {
+func (f *fakeSender) Send(_ context.Context, id, text string, _ []string) error {
 	f.mu.Lock()
 	f.calls = append(f.calls, id+"|"+text)
 	err := f.fail[id]

@@ -40,6 +40,15 @@ var mediaTypes = map[string]string{
 	".webp": "image/webp",
 }
 
+// MediaType returns the media type an image id's extension stands for, or ""
+// when id is not a valid image id.
+func MediaType(id string) string {
+	if !idPattern.MatchString(id) {
+		return ""
+	}
+	return mediaTypes[filepath.Ext(id)]
+}
+
 // Info describes a stored image.
 type Info struct {
 	ID        string

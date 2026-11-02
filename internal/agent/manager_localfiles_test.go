@@ -99,7 +99,7 @@ func TestResumeKeptWorktreeCopiesNothing(t *testing.T) {
 	if _, err := e.st.RecordAgentFinish(t.Context(), "tester", id, "done", ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.m.Send(t.Context(), a.ID, "follow up"); err != nil {
+	if err := e.m.Send(t.Context(), a.ID, "follow up", nil); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, "resumed reply", func() bool { return e.hasEvent(t, a.ID, "Resumed "+a.ClaudeSessionID) })
@@ -119,7 +119,7 @@ func TestResumeRecreatedWorktreeCopies(t *testing.T) {
 	if _, err := e.st.RecordAgentFinish(t.Context(), "tester", id, "done", ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.m.Send(t.Context(), a.ID, "follow up"); err != nil {
+	if err := e.m.Send(t.Context(), a.ID, "follow up", nil); err != nil {
 		t.Fatal(err)
 	}
 	b, err := os.ReadFile(filepath.Join(a.WorktreePath, "CLAUDE.local.md"))
@@ -142,7 +142,7 @@ func TestResumeRecreatedWorktreeSettingErrorWarns(t *testing.T) {
 	if _, err := e.st.DB().ExecContext(t.Context(), `UPDATE projects SET agent_local_files = 'not json'`); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.m.Send(t.Context(), a.ID, "follow up"); err != nil {
+	if err := e.m.Send(t.Context(), a.ID, "follow up", nil); err != nil {
 		t.Fatalf("Send = %v, want the resume to succeed", err)
 	}
 	evs, err := e.st.AgentEvents(t.Context(), a.ID, 0, 0)
