@@ -340,6 +340,20 @@ export function useInterruptAgent(sessionId: string) {
   );
 }
 
+// Restarts an idle session's claude so it reads its settings again. The owner's
+// button never waits for a turn: the server answers 409 unless the session is idle.
+export function useRestartAgent(sessionId: string) {
+  return useReportedMutation(
+    async () => {
+      await api.POST("/api/v1/agent-sessions/{sid}/restart", {
+        params: { path: { sid: sessionId } },
+        body: { after_turn: false },
+      });
+    },
+    (qc) => settleAgent(qc, undefined, sessionId),
+  );
+}
+
 export function useCancelAgentResume(sessionId: string) {
   return useReportedMutation(
     async () => {

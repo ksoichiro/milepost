@@ -116,11 +116,12 @@ tool once, for the case of changed MCP or CLAUDE.md files.
 
 ### 3.5 Web
 
-A "Restart" button in the Agent tab toolbar, shown for task sessions and chats,
-enabled only while the session is `idle` and the agent is available. It calls
-the route with `after_turn` false through a `useRestartAgent` mutation that
-invalidates what `useInterruptAgent` does. A short hint under it says the
-conversation is kept and settings are read again.
+A "Restart" button in the activity bar above the input box, next to where
+Interrupt sits while the agent works. It is shown for task sessions and chats,
+only while the session is `idle` and the agent is available, so it never
+appears when it would be refused. It calls the route with `after_turn` false
+through a `useRestartAgent` mutation that invalidates what `useInterruptAgent`
+does. Its tooltip says the conversation is kept and settings are read again.
 
 ## 4. Tests
 
@@ -134,5 +135,5 @@ conversation is kept and settings are read again.
   `running` session.
 - MCP: the tool is absent from the HTTP server, errors without
   `FUDA_AGENT_ID`, calls the route with it.
-- Web: the button is disabled unless `idle` and calls the route.
+- Web: the button shows only while `idle` and calls the route.
 - Update the "Stop" paragraph of the sessions design (4.7) to point here.

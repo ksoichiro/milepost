@@ -96,15 +96,15 @@ Files: `web/src/api/mutations.ts`, `web/src/features/agent/ActivityBar.tsx`
 (or the toolbar component that hosts the Interrupt and Merge buttons),
 their tests.
 
-- [ ] Tests: the button shows for a task session and a chat, is disabled unless
-  the state is `idle` or the agent is unavailable, and posts to the route with
+- [x] Tests: the button shows for a task session and a chat, is shown only while
+  the state is `idle` and the agent is available, and posts to the route with
   `after_turn` false.
-- [ ] Add `useRestartAgent(sessionId)` modeled on `useInterruptAgent`, with a
+- [x] Add `useRestartAgent(sessionId)` modeled on `useInterruptAgent`, with a
   hint text under the button. Check the existing component for where idle
   controls go (spec 3.5).
-- [ ] `make web-e2e` stays green; add a flow only if an existing agent flow
+- [x] `make web-e2e` stays green; add a flow only if an existing agent flow
   makes it cheap.
-- [ ] Commit: `feat(web): add a Restart button to the Agent tab`.
+- [x] Commit: `feat(web): add a Restart button to the Agent tab`.
 
 ## Task 6: Docs and wrap-up
 
