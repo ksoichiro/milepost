@@ -56,17 +56,20 @@ type CreateTaskInput struct {
 // UpdateTaskInput is the request body for updating a task.
 // The Clear* flags set the corresponding field to null.
 type UpdateTaskInput struct {
-	Title             *string    `json:"title,omitempty"`
-	Body              *string    `json:"body,omitempty"`
-	Type              *string    `json:"type,omitempty"`
-	Status            *string    `json:"status,omitempty"`
-	Priority          *string    `json:"priority,omitempty"`
-	Parent            *string    `json:"parent,omitempty"`
-	Milestone         *string    `json:"milestone,omitempty"`
-	ClearBody         bool       `json:"clear_body,omitempty"`
-	ClearPriority     bool       `json:"clear_priority,omitempty"`
-	ClearParent       bool       `json:"clear_parent,omitempty"`
-	ClearMilestone    bool       `json:"clear_milestone,omitempty"`
+	Title          *string `json:"title,omitempty"`
+	Body           *string `json:"body,omitempty"`
+	Type           *string `json:"type,omitempty"`
+	Status         *string `json:"status,omitempty"`
+	Priority       *string `json:"priority,omitempty"`
+	Parent         *string `json:"parent,omitempty"`
+	Milestone      *string `json:"milestone,omitempty"`
+	ClearBody      bool    `json:"clear_body,omitempty"`
+	ClearPriority  bool    `json:"clear_priority,omitempty"`
+	ClearParent    bool    `json:"clear_parent,omitempty"`
+	ClearMilestone bool    `json:"clear_milestone,omitempty"`
+	// Labels replaces the task's labels with these existing label names (an
+	// empty array removes them all).
+	Labels            *[]string  `json:"labels,omitempty" required:"false"`
 	ExpectedUpdatedAt *time.Time `json:"expected_updated_at,omitempty"`
 	// After, Before and Position reposition the task in the same transaction as
 	// the field changes (at most one may be set), like MoveInput.
@@ -106,6 +109,20 @@ type UpdateStatusInput struct {
 	Name      *string   `json:"name,omitempty"`
 	Category  *Category `json:"category,omitempty"`
 	IsDefault *bool     `json:"is_default,omitempty"`
+}
+
+// CreateLabelInput is the request body for creating a label.
+type CreateLabelInput struct {
+	Name        string `json:"name"`
+	Color       string `json:"color,omitempty" doc:"#rrggbb, empty for the default color"`
+	Description string `json:"description,omitempty"`
+}
+
+// UpdateLabelInput is the request body for updating a label.
+type UpdateLabelInput struct {
+	Name        *string `json:"name,omitempty"`
+	Color       *string `json:"color,omitempty" doc:"#rrggbb, empty clears the color"`
+	Description *string `json:"description,omitempty"`
 }
 
 // CreateMilestoneInput is the request body for creating a milestone.

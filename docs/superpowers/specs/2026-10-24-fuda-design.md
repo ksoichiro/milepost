@@ -340,6 +340,8 @@ display and filtering only.
   `-category:done -category:canceled`, also available as the shorthand
   `open:true`). The CLI mirrors this with `--status` and `--category`.
   MCP tool descriptions spell out the difference.
+- `label:` matches a label name (case-insensitive, per project). See
+  `2026-11-03-fuda-labels-design.md`.
 - Searching by display ID (`MOD-42`) returns that task first.
 - Pull requests recorded on tasks add the `pr:` and `branch:` filters and
   exact PR and branch lookups in search. See

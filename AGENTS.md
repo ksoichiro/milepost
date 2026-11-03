@@ -192,6 +192,10 @@ Preferences, loaded as a link in the head, with an error when it fails and the
 fonts cached for offline use) are built from
 `docs/superpowers/specs/2026-11-03-fuda-web-fonts-design.md` and
 `docs/superpowers/plans/2026-11-03-fuda-web-fonts.md`.
+Labels (project-scoped tags on tasks with a color and description, the `label:`
+filter, a Labels page and a picker in the task detail) are built from
+`docs/superpowers/specs/2026-11-03-fuda-labels-design.md` and
+`docs/superpowers/plans/2026-11-03-fuda-labels.md`.
 
 ## Stack
 

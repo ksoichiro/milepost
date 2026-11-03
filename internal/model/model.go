@@ -165,6 +165,32 @@ type MilestoneSummary struct {
 	DoneTaskCount int64 `json:"done_task_count"`
 }
 
+// Label is a project-defined tag a task can carry in any number.
+type Label struct {
+	ID          string    `json:"id"`
+	ProjectID   string    `json:"project_id"`
+	Name        string    `json:"name"`
+	Color       string    `json:"color"` // "#rrggbb", or empty for the default color
+	Description string    `json:"description"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+// LabelSummary is a Label with task counts, for list responses. Canceled
+// tasks count toward neither number.
+type LabelSummary struct {
+	Label
+	OpenTaskCount int64 `json:"open_task_count"`
+	DoneTaskCount int64 `json:"done_task_count"`
+}
+
+// TaskLabel is the part of a label a task row shows.
+type TaskLabel struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Color string `json:"color"`
+}
+
 // Task is a single issue.
 type Task struct {
 	ID              string     `json:"id"`
@@ -188,6 +214,9 @@ type Task struct {
 	CompletedAt     *time.Time `json:"completed_at"`
 	CreatedAt       time.Time  `json:"created_at"`
 	UpdatedAt       time.Time  `json:"updated_at"`
+	// Labels are the task's labels ordered by name. Filled on list, detail,
+	// update and export responses.
+	Labels []TaskLabel `json:"labels"`
 	// RefinePending is computed: a refine proposal waits for Apply or Dismiss.
 	RefinePending bool `json:"refine_pending"`
 	// RefineFailed is computed: the newest refinement of any state failed, so
@@ -444,6 +473,7 @@ type ProjectSnapshot struct {
 	TaskTypes  []TaskType     `json:"task_types"`
 	Statuses   []Status       `json:"statuses"`
 	Milestones []Milestone    `json:"milestones"`
+	Labels     []Label        `json:"labels"`
 	Tasks      []TaskSnapshot `json:"tasks"`
 }
 
