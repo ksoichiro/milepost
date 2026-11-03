@@ -886,8 +886,8 @@ func (m *Manager) Stop(sessionID string) {
 }
 
 // errHostWillNotStop is returned by Restart when the old host did not exit, so
-// no second host was started beside it.
-var errHostWillNotStop = errors.New("the agent host did not stop")
+// no second host was started beside it. It counts as not reachable (503).
+var errHostWillNotStop = fmt.Errorf("%w: the agent host did not stop", ErrNotReachable)
 
 // restartable reports whether a session may be restarted: its host is up and
 // the agent waits for the owner (idle), so no turn is cut off.

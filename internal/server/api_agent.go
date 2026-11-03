@@ -490,6 +490,28 @@ func (s *server) registerAgent(api huma.API) {
 			return &noContent{}, nil
 		})
 
+	huma.Register(api, huma.Operation{OperationID: "restart-agent-session", Method: http.MethodPost,
+		Path: agentSessionsBasePath + "/restart", Summary: "Restart the agent so it reads its settings again", Tags: tags,
+		Description: "Stops the host of an idle session and starts a new one that resumes the conversation. " +
+			"Answers 409 unless the session is idle. With after_turn the restart waits for the current turn to end " +
+			"instead, and any session that has a host is accepted.",
+		DefaultStatus: http.StatusNoContent, Errors: []int{http.StatusConflict, http.StatusServiceUnavailable}},
+		func(ctx context.Context, in *agentRestartInput) (*noContent, error) {
+			m, err := s.agentGate()
+			if err != nil {
+				return nil, err
+			}
+			if in.Body != nil && in.Body.AfterTurn {
+				err = m.RestartAfterTurn(ctx, in.SID)
+			} else {
+				err = m.Restart(ctx, in.SID)
+			}
+			if err != nil {
+				return nil, mapAgentErr(err)
+			}
+			return &noContent{}, nil
+		})
+
 	huma.Register(api, huma.Operation{OperationID: "cancel-agent-auto-resume", Method: http.MethodDelete,
 		Path: agentSessionsBasePath + "/auto-resume", Summary: "Cancel the automatic resume of a session", Tags: tags,
 		Description:   "Clears the resume time so the session stays stopped until the owner sends a message.",

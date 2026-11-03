@@ -64,15 +64,15 @@ Files: `internal/agent/manager.go`, `internal/agent/manager_test.go`.
 Files: `internal/server/api_agent.go`, `internal/server/api_agent_test.go`,
 `web/openapi.json`, `web/src/api/schema.d.ts`.
 
-- [ ] Tests: `POST /api/v1/agent-sessions/{sid}/restart` returns 204 for an
+- [x] Tests: `POST /api/v1/agent-sessions/{sid}/restart` returns 204 for an
   idle session, 409 for a running one, 404 for an unknown ID, 503 when the host
   cannot be reached, and requires the token. With `{"after_turn": true}` a
   running session is accepted with 204.
-- [ ] Register `restart-agent-session` next to Interrupt with an input holding
+- [x] Register `restart-agent-session` next to Interrupt with an input holding
   `SID` and a body `{after_turn bool}`, `Errors: 409, 503`, using `agentGate`
   and `mapAgentErr`. Nothing chat-specific.
-- [ ] Run `make openapi` and commit the two generated files.
-- [ ] Commit: `feat(server): add the agent session restart route`.
+- [x] Run `make openapi` and commit the two generated files.
+- [x] Commit: `feat(server): add the agent session restart route`.
 
 ## Task 4: Client and MCP tool
 

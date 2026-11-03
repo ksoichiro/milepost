@@ -1165,3 +1165,76 @@ func TestMergeRefusedWhileAnotherRuns(t *testing.T) {
 		t.Errorf("first merge = %d", status)
 	}
 }
+
+// sessionWithState is a task session of the task with number n (created when
+// missing) with a worktree that exists, in state s, whose host was heard just
+// now. A task has one live session at a time, so each case uses its own task.
+func (e *agentAPIEnv) sessionWithState(t *testing.T, n int, s model.AgentState) *model.AgentSession {
+	t.Helper()
+	display := "MOD-" + strconv.Itoa(n)
+	id, _ := model.ParseDisplayID(display)
+	if _, err := e.st.GetTask(t.Context(), id); err != nil {
+		if _, err := e.st.CreateTask(t.Context(), "tester", "MOD", model.CreateTaskInput{Title: display}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, err := e.st.CreateAgentSession(t.Context(), "owner", id, model.NewAgentSession{
+		ClaudeSessionID: "55555555-5555-4555-8555-55555555555" + strconv.Itoa(n%10), WorktreePath: t.TempDir(), Branch: "b", Prompt: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	if err := e.st.UpdateAgentSession(t.Context(), a.ID, model.AgentSessionUpdate{State: &s, HostSeenAt: &now}); err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
+func TestRestartAgentSession(t *testing.T) {
+	q := agent.NewQueue()
+	e := newAgentAPIQueue(t, nil, q)
+	base := "/api/v1/agent-sessions/"
+
+	t.Run("a running session conflicts", func(t *testing.T) {
+		running := e.sessionWithState(t, 1, model.AgentRunning)
+		if status, out := e.do(t, http.MethodPost, base+running.ID+"/restart", agentToken, nil); status != http.StatusConflict {
+			t.Errorf("restart = %d %v, want 409", status, out)
+		}
+	})
+	t.Run("unknown session", func(t *testing.T) {
+		if status, _ := e.do(t, http.MethodPost, base+"nope/restart", agentToken, nil); status != http.StatusNotFound {
+			t.Errorf("restart = %d, want 404", status)
+		}
+	})
+	t.Run("needs the token", func(t *testing.T) {
+		idle := e.sessionWithState(t, 2, model.AgentIdle)
+		if status, _ := e.do(t, http.MethodPost, base+idle.ID+"/restart", "", nil); status != http.StatusUnauthorized && status != http.StatusForbidden {
+			t.Errorf("restart without a token = %d", status)
+		}
+	})
+	t.Run("a host that does not stop is 503", func(t *testing.T) {
+		// Nobody plays the host, so the stop is never answered.
+		idle := e.sessionWithState(t, 3, model.AgentIdle)
+		if status, out := e.do(t, http.MethodPost, base+idle.ID+"/restart", agentToken, nil); status != http.StatusServiceUnavailable {
+			t.Errorf("restart = %d %v, want 503", status, out)
+		}
+	})
+	t.Run("after_turn accepts a running session", func(t *testing.T) {
+		running := e.sessionWithState(t, 4, model.AgentRunning)
+		status, out := e.do(t, http.MethodPost, base+running.ID+"/restart", agentToken, map[string]any{"after_turn": true})
+		if status != http.StatusNoContent {
+			t.Errorf("restart = %d %v, want 204", status, out)
+		}
+	})
+	t.Run("an idle session restarts", func(t *testing.T) {
+		idle := e.sessionWithState(t, 5, model.AgentIdle)
+		e.playHost(t, q, idle.ID, nil, nil)
+		if status, out := e.do(t, http.MethodPost, base+idle.ID+"/restart", agentToken, map[string]any{"after_turn": false}); status != http.StatusNoContent {
+			t.Errorf("restart = %d %v, want 204", status, out)
+		}
+		got, err := e.st.GetAgentSession(t.Context(), idle.ID)
+		if err != nil || got.State != model.AgentStarting {
+			t.Errorf("session = %+v, %v; want starting", got, err)
+		}
+	})
+}
