@@ -322,3 +322,29 @@ test("loadsOlderUntilPendingCardFound", async () => {
   expect(befores[1]).toBe("301");
   if (scrollTop) Object.defineProperty(Element.prototype, "scrollTop", scrollTop);
 });
+
+test("jobHistorySitsAboveTheMessageBox", async () => {
+  state.value = "idle";
+  server.use(
+    http.get("*/api/v1/agent-jobs", () =>
+      HttpResponse.json({
+        items: [
+          {
+            id: "j1",
+            task_id: "T-1",
+            kind: "finish",
+            state: "done",
+            error: "",
+            created_at: "2026-10-31T00:00:00Z",
+          },
+        ],
+      }),
+    ),
+  );
+  renderWithProviders(<AgentTab taskId="T-1" />);
+  const history = await screen.findByText("Job history");
+  const box = screen.getByRole("textbox", { name: "Message to the agent" });
+  // The dock sticks to the window bottom below 1024px, so a history rendered
+  // after it would sit behind it.
+  expect(history.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});

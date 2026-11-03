@@ -59,10 +59,15 @@ function questionPending(items: TimelineItem[]): boolean {
 export function Conversation({
   initial,
   toolbar,
+  aboveDock,
   onStateChange,
 }: {
   initial: AgentSession;
   toolbar: (live: AgentSession, question: boolean) => ReactNode;
+  // Rendered between the timeline and the dock. Anything placed after the
+  // Conversation ends up behind the dock, which sticks to the window bottom
+  // below 1024px.
+  aboveDock?: ReactNode;
   onStateChange?: (state: string) => void;
 }): JSX.Element {
   const { events, session, loaded, hasOlder, loadingOlder, loadOlder } = useAgentStream(initial.id);
@@ -99,6 +104,7 @@ export function Conversation({
         onNeedOlder={loadOlder}
       />
       {live.resume_at != null && <ResumeCard session={live} />}
+      {aboveDock}
       <div className={styles.dock}>
         <ActivityBar session={live} question={question} events={events} />
         {unavailable === undefined && (
