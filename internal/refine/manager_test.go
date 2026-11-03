@@ -775,20 +775,25 @@ func TestManagerUpdateSettingsProbes(t *testing.T) {
 }
 
 func TestManagerUpdateSettingsProbeFails(t *testing.T) {
-	s := newStore(t)
-	f := newFakeRunner()
-	m := newTestManager(t, s, f, Config{})
-	if err := s.SetRefineModel(t.Context(), "owner", "haiku"); err != nil {
-		t.Fatal(err)
-	}
-	f.checkErr = &Error{Kind: model.RefineErrorAPI, Reason: "R"}
+	for _, kind := range []model.RefineErrorKind{model.RefineErrorAPI, model.RefineErrorAuth, model.RefineErrorUsageLimit} {
+		t.Run(string(kind), func(t *testing.T) {
+			s := newStore(t)
+			f := newFakeRunner()
+			m := newTestManager(t, s, f, Config{})
+			if err := s.SetRefineModel(t.Context(), "owner", "haiku"); err != nil {
+				t.Fatal(err)
+			}
+			f.checkErr = &Error{Kind: kind, Reason: "R"}
 
-	_, err := m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{RefineModel: new("opus")})
-	if !errors.Is(err, store.ErrInvalid) || !strings.Contains(err.Error(), "R") {
-		t.Fatalf("err = %v", err)
-	}
-	if got, _ := s.RefineModel(t.Context()); got != "haiku" {
-		t.Errorf("stored = %q, want haiku", got)
+			_, err := m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{RefineModel: new("opus")})
+			if !errors.Is(err, store.ErrInvalid) || !strings.Contains(err.Error(), "R") {
+				t.Fatalf("err = %v", err)
+			}
+			got, err := s.RefineModel(t.Context())
+			if err != nil || got != "haiku" {
+				t.Errorf("stored = %q, %v, want haiku", got, err)
+			}
+		})
 	}
 }
 

@@ -292,6 +292,15 @@ func TestLoadRefineModelInvalidIsError(t *testing.T) {
 	}
 }
 
+func TestLoadRefineModelInvalidEnvIsError(t *testing.T) {
+	isolate(t)
+	t.Setenv("FUDA_REFINE_MODEL", "-x")
+	_, err := Load()
+	if err == nil || !strings.Contains(err.Error(), "refine.model") || !strings.Contains(err.Error(), "FUDA_REFINE_MODEL") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
 func TestLoadRefineCheckModel(t *testing.T) {
 	home := isolate(t)
 	c, err := Load()

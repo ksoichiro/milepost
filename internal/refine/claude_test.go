@@ -3,6 +3,7 @@ package refine
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -180,7 +181,7 @@ func TestClassify(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			e := classify(c.exit, c.stdout, []byte(c.stderr), c.timedOut, c.timeout, c.model)
+			e := classify(c.exit, c.stdout, []byte(c.stderr), c.timedOut, c.timeout, refineModelReason(c.model))
 			if e == nil {
 				t.Fatal("nil error")
 			}
@@ -192,7 +193,7 @@ func TestClassify(t *testing.T) {
 }
 
 func TestClassifySuccessIsNil(t *testing.T) {
-	if e := classify(0, fixture(t, "success.json"), nil, false, time.Minute, ""); e != nil {
+	if e := classify(0, fixture(t, "success.json"), nil, false, time.Minute, "x"); e != nil {
 		t.Errorf("got %+v", e)
 	}
 }
@@ -271,6 +272,58 @@ func TestCheckModelClassifies(t *testing.T) {
 				t.Fatalf("got %+v", err)
 			}
 		})
+	}
+}
+
+func TestCheckModelRemovesTempDir(t *testing.T) {
+	r, stubDir := stubRunner(t, "stub-probe.sh", time.Minute)
+	if err := r.CheckModel(context.Background(), "sonnet"); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(filepath.Join(stubDir, "pwd.txt"))
+	dir := strings.TrimSpace(string(raw))
+	if !strings.Contains(dir, "fuda-probe-") {
+		t.Fatalf("probe ran in %q", dir)
+	}
+	if _, err := os.Stat(dir); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("probe dir still exists: %v", err)
+	}
+}
+
+func TestCheckModelMissingBinary(t *testing.T) {
+	r := ClaudeRunner{Path: filepath.Join(t.TempDir(), "nope")}
+	err := r.CheckModel(context.Background(), "sonnet")
+	var e *Error
+	if !errors.As(err, &e) || e.Kind != model.RefineErrorNotFound {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestCheckModelTimeout(t *testing.T) {
+	r, _ := stubRunner(t, "stub-hang.sh", time.Minute)
+	r.ProbeTimeout = 300 * time.Millisecond
+	err := r.CheckModel(context.Background(), "sonnet")
+	var e *Error
+	if !errors.As(err, &e) || e.Kind != model.RefineErrorTimeout || e.Reason != "Took longer than 300ms." {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestCheckModelCancelled(t *testing.T) {
+	r, _ := stubRunner(t, "stub-hang.sh", time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	err := r.CheckModel(ctx, "sonnet")
+	var e *Error
+	if !errors.As(err, &e) || e.Kind != model.RefineErrorOther || e.Reason != "Model check was cancelled." {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestRefineModelReasonEmptyName(t *testing.T) {
+	want := "Claude cannot use its default model. Set Refine model in Preferences, or refine.model in config.toml."
+	if got := refineModelReason(""); got != want {
+		t.Errorf("got %q", got)
 	}
 }
 
