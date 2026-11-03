@@ -28,8 +28,24 @@ function serve(
     preview?: string | null;
     changes?: Schemas["Change"][];
     status?: Partial<Schemas["AgentStatus"]>;
+    // Pull requests recorded on the task, tied to a session or not.
+    pullRequests?: Partial<Schemas["PullRequest"]>[];
   } = {},
 ) {
+  if (opts.pullRequests !== undefined) {
+    const pull_requests = opts.pullRequests.map((pr, i) => ({
+      id: `pr${i}`,
+      url: `https://github.com/o/r/pull/${i + 1}`,
+      agent_id: "",
+      branch: "",
+      ...pr,
+    }));
+    server.use(
+      http.get("*/api/v1/tasks/MOD-1", () =>
+        HttpResponse.json({ id: "t", display_id: "MOD-1", pull_requests }),
+      ),
+    );
+  }
   server.use(
     http.get("*/api/v1/agent-sessions/status", () =>
       HttpResponse.json({ available: true, reason: "", finish_available: true, ...opts.status }),
@@ -153,7 +169,10 @@ test.each([
 
 test("mergeAndFinishWithoutClaude", async () => {
   // claude missing makes sessions unavailable, but finishing does not run it.
-  serve({ status: { available: false, reason: "claude not found", finish_available: true } });
+  serve({
+    status: { available: false, reason: "claude not found", finish_available: true },
+    pullRequests: [{ agent_id: "s1" }],
+  });
   renderToolbar();
   // Changes runs git through the session endpoints, so it goes once the
   // status is in; Merge and finish stays.
@@ -161,6 +180,31 @@ test("mergeAndFinishWithoutClaude", async () => {
     expect(screen.queryByRole("button", { name: /Changes/ })).not.toBeInTheDocument(),
   );
   expect(screen.getByRole("button", { name: "Merge and finish" })).toBeInTheDocument();
+});
+
+test("finishIsOfferedUntilASessionPullRequestExists", async () => {
+  serve();
+  renderToolbar();
+  expect(await screen.findByRole("button", { name: "Finish" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Merge and finish" })).not.toBeInTheDocument();
+});
+
+test.each([
+  ["its agent_id", { agent_id: "s1" }],
+  ["its branch", { branch: "agent/one" }],
+])("mergeAndFinishReplacesFinishWhenAPullRequestHas %s", async (_, pr) => {
+  serve({ pullRequests: [pr] });
+  renderToolbar();
+  expect(await screen.findByRole("button", { name: "Merge and finish" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Finish" })).not.toBeInTheDocument();
+});
+
+test("aPullRequestOfNoSessionKeepsFinish", async () => {
+  serve({ pullRequests: [{ agent_id: "other", branch: "elsewhere" }] });
+  renderToolbar();
+  // Wait for the task so the label is not the default of an unloaded query.
+  await screen.findByText("Your turn");
+  expect(await screen.findByRole("button", { name: "Finish" })).toBeInTheDocument();
 });
 
 test("mergeAndFinishHiddenWithoutToken", async () => {
@@ -180,7 +224,7 @@ test("mergeAndFinishHiddenWithoutToken", async () => {
 
 test("mergeIsOfferedNextToMergeAndFinish", async () => {
   const user = userEvent.setup();
-  serve();
+  serve({ pullRequests: [{ agent_id: "s1" }] });
   renderToolbar();
   expect(await screen.findByRole("button", { name: "Merge and finish" })).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Merge" }));
@@ -213,7 +257,7 @@ test("mergeNeedsASessionThatIsNotFinished", async () => {
 });
 
 test("mergeAndFinishIsDisabledWhileAJobRuns", async () => {
-  serve();
+  serve({ pullRequests: [{ agent_id: "s1" }] });
   server.use(http.get("*/api/v1/agent-jobs", () => HttpResponse.json({ items: [agentJob()] })));
   renderToolbar();
   const button = await screen.findByRole("button", { name: "Merge and finish" });

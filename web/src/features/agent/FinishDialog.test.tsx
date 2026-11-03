@@ -82,6 +82,30 @@ test("finishWithoutMergingWhenNone", async () => {
   await waitFor(() => expect(bodies).toEqual([{ merge: [], status: "Done" }]));
 });
 
+test("finishIsBlockedWhileAnUnmergeablePRStaysOpen", async () => {
+  candidates([pr(1, { mergeable: false, reason: "Checks failed" })]);
+  renderDialog();
+  expect(await screen.findByText(/Merge or close every open pull request/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Finish without merging" })).toBeDisabled();
+});
+
+test("finishIsBlockedWhenAMergeablePRIsDeselected", async () => {
+  const user = userEvent.setup();
+  candidates([pr(1), pr(2)]);
+  renderDialog();
+  await user.click(await screen.findByRole("checkbox", { name: /#2/ }));
+  expect(screen.getByText(/Merge or close every open pull request/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Merge and finish" })).toBeDisabled();
+});
+
+test("finishIsNotBlockedByAPRGhCouldNotCheck", async () => {
+  candidates([pr(1, { state: "", mergeable: false, reason: "Could not check: boom" })]);
+  renderDialog();
+  const button = await screen.findByRole("button", { name: "Finish without merging" });
+  await waitFor(() => expect(button).toBeEnabled());
+  expect(screen.queryByText(/Merge or close every open pull request/)).not.toBeInTheDocument();
+});
+
 test("finishClosesOn202AndShowsTheToast", async () => {
   const user = userEvent.setup();
   const info = vi.spyOn(toast, "info");

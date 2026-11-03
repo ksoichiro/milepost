@@ -317,6 +317,37 @@ func TestFinishRejectsUnlistedAndUnmergeable(t *testing.T) {
 	}
 }
 
+func TestFinishBlockedByOpenPR(t *testing.T) {
+	e := newFinishEnv(t)
+	e.link(t, 1, "", e.a.ID)
+	e.link(t, 2, "", e.a.ID)
+	e.gh.set(1, open(1, true))
+	e.gh.set(2, open(2, false))
+	// Merging only the mergeable one leaves the other open, and merging
+	// nothing leaves both open: neither may finish, and nothing is merged.
+	for _, merge := range [][]string{{prURLOf(1)}, nil} {
+		_, err := e.m.Finish(t.Context(), "tester", e.id, merge, "")
+		if !errors.Is(err, store.ErrInvalid) || !strings.Contains(err.Error(), prURLOf(2)) {
+			t.Errorf("Finish(%v): err = %v", merge, err)
+		}
+	}
+	if len(e.gh.merged) != 0 {
+		t.Errorf("merged %v", e.gh.merged)
+	}
+}
+
+func TestFinishIgnoresPRsThatAreNotConfirmedOpen(t *testing.T) {
+	e := newFinishEnv(t)
+	e.link(t, 1, "", e.a.ID)
+	e.link(t, 2, "", e.a.ID)
+	e.gh.set(1, agent.PRStatus{Number: 1, State: "CLOSED", Reason: agent.ReasonClosed})
+	// gh could not check this one: it must not block finishing (design 4.10).
+	e.gh.viewErr[prURLOf(2)] = errors.New("gh is down")
+	if _, err := e.m.Finish(t.Context(), "tester", e.id, nil, ""); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestPreviewURLFromRegistry(t *testing.T) {
 	root := t.TempDir()
 	reg := preview.Registry{Root: root}
