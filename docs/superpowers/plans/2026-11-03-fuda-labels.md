@@ -34,11 +34,11 @@ one commit per task.
 
 ## Task 4: Task detail label picker
 
-- [ ] A Labels field in `TaskSelectors` opens a popover (same pattern as
+- [x] A Labels field in `TaskSelectors` opens a popover (same pattern as
   `FieldPopover`) listing the project's labels with checkmarks, a text input
   that filters them, and a "Create <text>" row on Enter when no label has that
   name. Creating calls `useCreateLabel` then patches the task's `labels`.
-- [ ] Keyboard: `l` opens the picker, listed in `ShortcutOverlay`.
+- [x] Keyboard: `l` opens the picker, listed in `ShortcutOverlay`.
 
 ## Task 5: Labels page
 

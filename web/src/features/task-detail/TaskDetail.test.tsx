@@ -6,7 +6,7 @@ import { toast } from "../../components/Toast";
 import { markNetworkError, markNetworkOk } from "../../lib/online";
 import { setPreferences } from "../../lib/preferences";
 import { refinement } from "../refine/fixtures";
-import { agentJob, failWith500, projects, tasks, writes } from "../../test/handlers";
+import { agentJob, failWith500, projects, seedLabels, tasks, writes } from "../../test/handlers";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/server";
 
@@ -868,4 +868,69 @@ test("labelChipsInTheDetailOpenTheFilteredList", async () => {
 
   await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD"));
   expect(router.state.location.search).toMatchObject({ q: "label:bug" });
+});
+
+test("labelPickerTogglesExistingLabels", async () => {
+  const user = userEvent.setup();
+  seedLabels();
+  const { detail } = await openDetail();
+
+  await user.click(within(detail).getByRole("button", { name: "Labels: none" }));
+  const picker = await screen.findByRole("listbox", { name: "Labels" });
+  await user.click(within(picker).getByRole("option", { name: /bug/ }));
+
+  await waitFor(() =>
+    expect(writes).toContainEqual({ method: "PATCH", id: "MOD-1", body: { labels: ["bug"] } }),
+  );
+  expect(await within(detail).findByRole("link", { name: "bug" })).toBeInTheDocument();
+  await waitFor(() =>
+    expect(within(picker).getByRole("option", { name: /bug/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    ),
+  );
+
+  await user.click(within(picker).getByRole("option", { name: /bug/ }));
+  await waitFor(() =>
+    expect(writes).toContainEqual({ method: "PATCH", id: "MOD-1", body: { labels: [] } }),
+  );
+});
+
+test("labelPickerFiltersAndCreatesOnEnterWithoutExactMatch", async () => {
+  const user = userEvent.setup();
+  seedLabels();
+  const { detail } = await openDetail();
+
+  await user.keyboard("l");
+  const input = await screen.findByRole("combobox", { name: "Filter or create a label" });
+  await user.type(input, "needs");
+  const picker = screen.getByRole("listbox", { name: "Labels" });
+  expect(within(picker).getAllByRole("option")).toHaveLength(2);
+  expect(within(picker).queryByRole("option", { name: /^bug/ })).not.toBeInTheDocument();
+
+  await user.clear(input);
+  await user.type(input, "fresh{Enter}");
+
+  await waitFor(() =>
+    expect(writes).toContainEqual({ method: "POST", id: "MOD/labels", body: { name: "fresh" } }),
+  );
+  await waitFor(() =>
+    expect(writes).toContainEqual({ method: "PATCH", id: "MOD-1", body: { labels: ["fresh"] } }),
+  );
+  expect(await within(detail).findByRole("link", { name: "fresh" })).toBeInTheDocument();
+});
+
+test("labelPickerEnterOnAnExactMatchTogglesInsteadOfCreating", async () => {
+  const user = userEvent.setup();
+  seedLabels();
+  await openDetail();
+
+  await user.keyboard("l");
+  const input = await screen.findByRole("combobox", { name: "Filter or create a label" });
+  await user.type(input, "BUG{Enter}");
+
+  await waitFor(() =>
+    expect(writes).toContainEqual({ method: "PATCH", id: "MOD-1", body: { labels: ["bug"] } }),
+  );
+  expect(writes.some((write) => write.method === "POST")).toBe(false);
 });

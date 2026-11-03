@@ -1,15 +1,21 @@
 import { useState } from "react";
 import { useOnline } from "../../lib/online";
-import type { TaskDetail, UpdateTaskInput } from "../../api/types";
+import type { Label, TaskDetail, UpdateTaskInput } from "../../api/types";
 import { FieldPopover, type PopoverField, type PopoverLookups } from "../tasks/FieldPopover";
 import { LabelChip } from "../labels/LabelChip";
 import { StatusDot } from "../tasks/TaskRow";
+import { LabelPicker } from "./LabelPicker";
 import { ParentPicker } from "./ParentPicker";
 import styles from "./TaskSelectors.module.css";
 
 type Props = {
   task: TaskDetail;
   lookups: PopoverLookups;
+  // The project's labels, for the picker.
+  labels: Label[];
+  // The picker's state lives in the detail so that the "l" key can open it.
+  labelsOpen: boolean;
+  onLabelsOpenChange(open: boolean): void;
   onPatch(patch: UpdateTaskInput): void;
 };
 
@@ -38,7 +44,14 @@ function patchFor(field: PopoverField, value: string | null): UpdateTaskInput {
   return value === null ? {} : { [field]: value };
 }
 
-export function TaskSelectors({ task, lookups, onPatch }: Props) {
+export function TaskSelectors({
+  task,
+  lookups,
+  labels,
+  labelsOpen,
+  onLabelsOpenChange,
+  onPatch,
+}: Props) {
   const [open, setOpen] = useState<PopoverField | null>(null);
   const online = useOnline();
   return (
@@ -76,6 +89,13 @@ export function TaskSelectors({ task, lookups, onPatch }: Props) {
       {(task.labels ?? []).map((label) => (
         <LabelChip key={label.id} prefix={task.prefix} label={label} />
       ))}
+      <LabelPicker
+        task={task}
+        labels={labels}
+        open={labelsOpen}
+        onOpenChange={onLabelsOpenChange}
+        onPatch={onPatch}
+      />
       <ParentPicker task={task} onPatch={onPatch} />
     </div>
   );
