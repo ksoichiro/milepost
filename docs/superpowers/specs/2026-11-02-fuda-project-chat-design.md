@@ -324,7 +324,7 @@ Phone (under 768px):
   the title in the header. The new-chat form is full screen too, at
   `/p/<prefix>/ask?new=true`.
 - The owner's choice: a second floating button above the existing "new
-  task" one. It is a 40px circle (the "new task" button is 48px) with the
+  task" one. It is a 48px circle, the same size as the "new task" button, with the
   speech bubble icon and the accessible name "Ask about this project". It
   shows on the Tasks list and Milestones pages and is hidden when the task
   detail is open (the rule the existing button follows) and on the Ask

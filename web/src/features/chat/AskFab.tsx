@@ -30,7 +30,7 @@ export function AskFab({
       data-fab-stacked={stacked ? "" : undefined}
       aria-label="Ask about this project"
     >
-      <MessageSquare size={18} aria-hidden />
+      <MessageSquare size={22} aria-hidden />
     </Link>
   );
 }
