@@ -5,6 +5,7 @@ import type { components } from "../../api/schema";
 import { appUrl } from "../../lib/base";
 import { EFFORTS, MODELS, MODES, choiceLabel } from "../agent/choices";
 import { OverrideControls } from "./AutoStartOverride";
+import { SaveButton } from "./SaveButton";
 import styles from "./PreferencesScreen.module.css";
 
 type Schemas = components["schemas"];
@@ -286,16 +287,12 @@ export function AutoStartSection() {
           {update.error.message}
         </span>
       )}
-      <div>
-        <button
-          type="submit"
-          className={styles.saveButton}
-          aria-label="Save auto start"
-          disabled={update.isPending}
-        >
-          Save
-        </button>
-      </div>
+      <SaveButton
+        dirty={JSON.stringify(draft) !== JSON.stringify(stored)}
+        draftKey={JSON.stringify(draft)}
+        update={update}
+        ariaLabel="Save auto start"
+      />
     </form>
   );
 }

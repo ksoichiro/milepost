@@ -2,6 +2,7 @@ import { useState, type SubmitEvent } from "react";
 import { useUpdateSettings } from "../../api/mutations";
 import { useRefineStatus, useSettings } from "../../api/queries";
 import { AutoStartSection } from "./AutoStartSection";
+import { SaveButton } from "./SaveButton";
 import { EFFORTS, MODELS, MODES } from "../agent/choices";
 import styles from "./PreferencesScreen.module.css";
 
@@ -56,16 +57,13 @@ function WatchField() {
           </span>
         )}
       </div>
-      <div>
-        <button
-          type="submit"
-          className={styles.saveButton}
-          aria-label="Save watch time"
-          disabled={update.isPending || draft.trim() === ""}
-        >
-          Save
-        </button>
-      </div>
+      <SaveButton
+        dirty={draft !== stored}
+        draftKey={draft}
+        update={update}
+        ariaLabel="Save watch time"
+        disabled={draft.trim() === ""}
+      />
     </form>
   );
 }
@@ -149,16 +147,13 @@ function AgentDefaultsField() {
           {update.error.message}
         </span>
       )}
-      <div>
-        <button
-          type="submit"
-          className={styles.saveButton}
-          aria-label="Save agent defaults"
-          disabled={update.isPending}
-        >
-          {update.isPending ? "Checking…" : "Save"}
-        </button>
-      </div>
+      <SaveButton
+        dirty={JSON.stringify(draft) !== JSON.stringify(stored)}
+        draftKey={JSON.stringify(draft)}
+        update={update}
+        ariaLabel="Save agent defaults"
+        pendingLabel="Checking…"
+      />
     </form>
   );
 }
@@ -235,16 +230,12 @@ function RefineAutoStartDelayField() {
           </span>
         )}
       </div>
-      <div>
-        <button
-          type="submit"
-          className={styles.saveButton}
-          aria-label="Save refine auto start delay"
-          disabled={update.isPending}
-        >
-          Save
-        </button>
-      </div>
+      <SaveButton
+        dirty={draft.trim() !== stored}
+        draftKey={draft}
+        update={update}
+        ariaLabel="Save refine auto start delay"
+      />
     </form>
   );
 }
@@ -297,16 +288,12 @@ function RefineAutoStartLimitField() {
           </span>
         )}
       </div>
-      <div>
-        <button
-          type="submit"
-          className={styles.saveButton}
-          aria-label="Save refine auto start limit"
-          disabled={update.isPending}
-        >
-          Save
-        </button>
-      </div>
+      <SaveButton
+        dirty={draft.trim() !== storedText}
+        draftKey={draft}
+        update={update}
+        ariaLabel="Save refine auto start limit"
+      />
     </form>
   );
 }
@@ -355,16 +342,14 @@ function RefineCheckModelField() {
           </span>
         )}
       </div>
-      <div>
-        <button
-          type="submit"
-          className={styles.saveButton}
-          aria-label="Save refine check model"
-          disabled={unavailable || update.isPending}
-        >
-          {update.isPending ? "Checking…" : "Save"}
-        </button>
-      </div>
+      <SaveButton
+        dirty={draft.trim() !== stored}
+        draftKey={draft}
+        update={update}
+        ariaLabel="Save refine check model"
+        disabled={unavailable}
+        pendingLabel="Checking…"
+      />
     </form>
   );
 }
@@ -420,11 +405,13 @@ export function ServerSection() {
             </span>
           )}
         </div>
-        <div>
-          <button type="submit" className={styles.saveButton} disabled={unavailable || saving}>
-            {saving ? "Checking…" : "Save"}
-          </button>
-        </div>
+        <SaveButton
+          dirty={draft.trim() !== stored}
+          draftKey={draft}
+          update={update}
+          disabled={unavailable}
+          pendingLabel="Checking…"
+        />
       </form>
       <RefineCheckModelField />
       <RefineAutoStartDelayField />
