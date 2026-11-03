@@ -704,3 +704,39 @@ func (c *Client) doRaw(ctx context.Context, method, path, contentType string, bo
 	}
 	return read(resp)
 }
+
+// --- task images ---
+
+func taskImagesPath(id string) string { return "/api/v1/tasks/" + url.PathEscape(id) + "/images" }
+
+// UploadTaskImage uploads an image for the description or a comment of a task.
+// The image belongs to nothing until image_ids of a write names it.
+func (c *Client) UploadTaskImage(ctx context.Context, id string, data []byte) (ImageInfo, error) {
+	var out ImageInfo
+	err := c.doRaw(ctx, http.MethodPost, taskImagesPath(id), "application/octet-stream", data, func(resp *http.Response) error {
+		return json.NewDecoder(resp.Body).Decode(&out)
+	})
+	return out, err
+}
+
+// FetchTaskImage returns the bytes and media type of an image of the task.
+func (c *Client) FetchTaskImage(ctx context.Context, id, imageID string) ([]byte, string, error) {
+	var data []byte
+	var mediaType string
+	err := c.doRaw(ctx, http.MethodGet, taskImagesPath(id)+"/"+url.PathEscape(imageID), "", nil, func(resp *http.Response) error {
+		var err error
+		data, err = io.ReadAll(resp.Body)
+		mediaType = resp.Header.Get("Content-Type")
+		return err
+	})
+	return data, mediaType, err
+}
+
+// EditComment rewrites a comment and, when in.ImageIDs is set, its images.
+func (c *Client) EditComment(ctx context.Context, commentID string, in model.UpdateCommentInput) (*model.Comment, error) {
+	var out model.Comment
+	if err := c.do(ctx, http.MethodPatch, "/api/v1/comments/"+url.PathEscape(commentID), nil, in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}

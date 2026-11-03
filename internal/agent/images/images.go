@@ -1,8 +1,11 @@
-// Package images stores the images a user attaches to an agent message.
+// Package images stores the images a user attaches to an agent message or to
+// a task.
 //
-// Files live under <dataDir>/agent-images/<session id>/<image id>, where the
-// image id is the SHA-256 of the bytes plus the extension of the detected
-// type. The media type and the file name therefore follow from the id alone.
+// Files live under <dataDir>/agent-images/<session id>/<image id> (or
+// <dataDir>/task-images/<task id>/<image id>), where the image id is the
+// SHA-256 of the bytes plus the extension of the detected type. The media type
+// and the file name therefore follow from the id alone. The first path part
+// is called "session" in this package for both kinds.
 package images
 
 import (
@@ -16,6 +19,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 )
 
 // MaxBytes is the raw size limit of one image. Base64 inflates it by a third,
@@ -64,6 +68,12 @@ type Store struct {
 // New returns a Store rooted at <dataDir>/agent-images.
 func New(dataDir string) *Store {
 	return &Store{root: filepath.Join(dataDir, "agent-images")}
+}
+
+// NewTaskStore returns a Store rooted at <dataDir>/task-images, where the
+// "session" is a task's ULID.
+func NewTaskStore(dataDir string) *Store {
+	return &Store{root: filepath.Join(dataDir, "task-images")}
 }
 
 // detect reports the file extension for data, or "" when the type is not
@@ -177,4 +187,53 @@ func (s *Store) RemoveSession(sid string) error {
 		return err
 	}
 	return os.RemoveAll(dir)
+}
+
+// Remove deletes one image of the session. A missing image is not an error.
+func (s *Store) Remove(sid, id string) error {
+	if !idPattern.MatchString(id) {
+		return ErrInvalidID
+	}
+	dir, err := s.sessionDir(sid)
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(filepath.Join(dir, id)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+// File is an image file of a session with its last write time.
+type File struct {
+	ID      string
+	ModTime time.Time
+}
+
+// List returns the image files of the session. A session without a directory
+// has none. Temp files of a write in progress are not images and are skipped.
+func (s *Store) List(sid string) ([]File, error) {
+	dir, err := s.sessionDir(sid)
+	if err != nil {
+		return nil, err
+	}
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []File
+	for _, e := range entries {
+		if !idPattern.MatchString(e.Name()) {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+		out = append(out, File{ID: e.Name(), ModTime: info.ModTime()})
+	}
+	return out, nil
 }

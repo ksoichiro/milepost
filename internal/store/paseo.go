@@ -67,7 +67,7 @@ func (s *Store) RecordAgentStart(ctx context.Context, actor string, id model.Dis
 				return fmt.Errorf("find in_progress status: %w", err)
 			}
 		}
-		_, err = insertComment(tx, t, actor, comment)
+		_, err = insertComment(tx, t, actor, comment, nil)
 		return err
 	})
 	if err != nil {

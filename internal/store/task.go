@@ -405,7 +405,7 @@ func (s *Store) GetTask(ctx context.Context, id model.DisplayID) (*model.TaskDet
 			return err
 		}
 		d := &model.TaskDetail{Task: *t, Children: []model.Task{}, Related: []model.RelatedTask{},
-			Comments: []model.Comment{}, Activity: []model.Activity{}, Refinements: []model.Refinement{},
+			Images: []model.Image{}, Comments: []model.Comment{}, Activity: []model.Activity{}, Refinements: []model.Refinement{},
 			PullRequests: []model.PullRequest{}, AgentSessions: []model.AgentSession{}}
 		if t.ParentID != nil {
 			if d.Parent, err = taskByID(tx, *t.ParentID); err != nil {
@@ -419,6 +419,9 @@ func (s *Store) GetTask(ctx context.Context, id model.DisplayID) (*model.TaskDet
 			return err
 		}
 		if d.Comments, err = loadComments(tx, t.ID); err != nil {
+			return err
+		}
+		if d.Images, _, err = loadTaskImages(tx, t.ID); err != nil {
 			return err
 		}
 		if err := loadActivity(tx, d); err != nil {
@@ -624,6 +627,15 @@ func updateTaskTx(tx *sql.Tx, actor string, id model.DisplayID, in model.UpdateT
 		}
 		if c != nil {
 			changes = append(changes, *c)
+		}
+	}
+	if in.ImageIDs != nil {
+		changed, err := setImages(tx, cur.ID, "", *in.ImageIDs)
+		if err != nil {
+			return nil, err
+		}
+		if changed {
+			changes = append(changes, fieldChange{"images", nil, nil})
 		}
 	}
 	if len(changes) == 0 && !hasMove {

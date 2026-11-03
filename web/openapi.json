@@ -1312,6 +1312,15 @@
           "id": {
             "type": "string"
           },
+          "images": {
+            "items": {
+              "$ref": "#/components/schemas/Image"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "task_id": {
             "type": "string"
           },
@@ -1326,7 +1335,8 @@
           "body",
           "actor",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "images"
         ],
         "type": "object"
       },
@@ -1344,6 +1354,17 @@
           },
           "body": {
             "type": "string"
+          },
+          "image_ids": {
+            "description": "Ids of images uploaded to the task",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "type": [
+              "array",
+              "null"
+            ]
           }
         },
         "required": [
@@ -1717,6 +1738,26 @@
         "required": [
           "status",
           "version"
+        ],
+        "type": "object"
+      },
+      "Image": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "contentEncoding": "base64",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "media_type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "media_type"
         ],
         "type": "object"
       },
@@ -3875,6 +3916,15 @@
           "id": {
             "type": "string"
           },
+          "images": {
+            "items": {
+              "$ref": "#/components/schemas/Image"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "labels": {
             "items": {
               "$ref": "#/components/schemas/TaskLabel"
@@ -3996,6 +4046,7 @@
           }
         },
         "required": [
+          "images",
           "parent",
           "children",
           "related",
@@ -4108,6 +4159,15 @@
           "id": {
             "type": "string"
           },
+          "images": {
+            "items": {
+              "$ref": "#/components/schemas/Image"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "labels": {
             "items": {
               "$ref": "#/components/schemas/TaskLabel"
@@ -4208,6 +4268,7 @@
           }
         },
         "required": [
+          "images",
           "comments",
           "activity",
           "pull_requests",
@@ -4299,6 +4360,13 @@
           },
           "body": {
             "type": "string"
+          },
+          "image_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "type": "array"
           }
         },
         "required": [
@@ -4520,6 +4588,13 @@
           "expected_updated_at": {
             "format": "date-time",
             "type": "string"
+          },
+          "image_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "type": "array"
           },
           "labels": {
             "items": {
@@ -8343,6 +8418,134 @@
         "summary": "List the open pull requests of a task's agent sessions",
         "tags": [
           "agent-sessions"
+        ]
+      }
+    },
+    "/api/v1/tasks/{id}/images": {
+      "post": {
+        "description": "The body is the image itself (PNG, JPEG, GIF or WebP, up to 3.5 MB). The type is detected from the bytes, whatever Content-Type says. The image belongs to nothing until image_ids of a task or comment write names it, and is removed after an hour if none does.",
+        "operationId": "upload-task-image",
+        "parameters": [
+          {
+            "description": "Task display ID (case-insensitive)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Task display ID (case-insensitive)",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentImageInfo"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Upload an image to attach to the description or a comment",
+        "tags": [
+          "tasks"
+        ]
+      }
+    },
+    "/api/v1/tasks/{id}/images/{image}": {
+      "get": {
+        "operationId": "get-task-image",
+        "parameters": [
+          {
+            "description": "Task display ID (case-insensitive)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Task display ID (case-insensitive)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Image id",
+            "in": "path",
+            "name": "image",
+            "required": true,
+            "schema": {
+              "description": "Image id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/*": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The image",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "An image attached to the description or a comment",
+        "tags": [
+          "tasks"
         ]
       }
     },

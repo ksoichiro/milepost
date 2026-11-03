@@ -16,6 +16,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/ksoichiro/fuda/internal/agent/images"
 	"github.com/ksoichiro/fuda/internal/autoresume"
 	"github.com/ksoichiro/fuda/internal/autostart"
 	"github.com/ksoichiro/fuda/internal/config"
@@ -178,6 +179,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 		AutoStart:      sched,
 		BasePath:       cfg.BasePath,
 		InstanceLabel:  cfg.InstanceLabel,
+		TaskImages:     images.NewTaskStore(cfg.DataDir),
 	}
 	if f, ok := webui.FS(); ok {
 		opts.Static = f

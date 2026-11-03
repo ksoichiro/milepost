@@ -69,7 +69,10 @@ type UpdateTaskInput struct {
 	ClearMilestone bool    `json:"clear_milestone,omitempty"`
 	// Labels replaces the task's labels with these existing label names (an
 	// empty array removes them all).
-	Labels            *[]string  `json:"labels,omitempty" required:"false"`
+	Labels *[]string `json:"labels,omitempty" required:"false"`
+	// ImageIDs replaces the images of the description with these ids of
+	// uploaded images (an empty array removes them all).
+	ImageIDs          *[]string  `json:"image_ids,omitempty" required:"false" maxItems:"10"`
 	ExpectedUpdatedAt *time.Time `json:"expected_updated_at,omitempty"`
 	// After, Before and Position reposition the task in the same transaction as
 	// the field changes (at most one may be set), like MoveInput.
@@ -143,12 +146,16 @@ type UpdateMilestoneInput struct {
 
 // CreateCommentInput is the request body for adding a comment.
 type CreateCommentInput struct {
-	Body string `json:"body"`
+	// Body may be empty when ImageIDs is not.
+	Body     string   `json:"body"`
+	ImageIDs []string `json:"image_ids,omitempty" maxItems:"10" doc:"Ids of images uploaded to the task"`
 }
 
 // UpdateCommentInput is the request body for editing a comment.
 type UpdateCommentInput struct {
 	Body string `json:"body"`
+	// ImageIDs replaces the comment's images; absent keeps them.
+	ImageIDs *[]string `json:"image_ids,omitempty" required:"false" maxItems:"10"`
 }
 
 // RelationInput is the request body for linking two tasks. Kind defaults to "related".

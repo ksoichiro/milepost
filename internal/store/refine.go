@@ -205,7 +205,7 @@ func finishRefinement(tx *sql.Tx, rid, state, eventType, comment string, set map
 	if err != nil {
 		return err
 	}
-	cid, err := insertComment(tx, t, model.RefineActor, comment)
+	cid, err := insertComment(tx, t, model.RefineActor, comment, nil)
 	if err != nil {
 		return err
 	}

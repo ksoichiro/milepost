@@ -965,6 +965,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{id}/images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload an image to attach to the description or a comment
+         * @description The body is the image itself (PNG, JPEG, GIF or WebP, up to 3.5 MB). The type is detected from the bytes, whatever Content-Type says. The image belongs to nothing until image_ids of a task or comment write names it, and is removed after an hour if none does.
+         */
+        post: operations["upload-task-image"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{id}/images/{image}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** An image attached to the description or a comment */
+        get: operations["get-task-image"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{id}/merge": {
         parameters: {
             query?: never;
@@ -1625,6 +1662,7 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             id: string;
+            images: components["schemas"]["Image"][] | null;
             task_id: string;
             /** Format: date-time */
             updated_at: string;
@@ -1637,6 +1675,8 @@ export interface components {
              */
             readonly $schema?: string;
             body: string;
+            /** @description Ids of images uploaded to the task */
+            image_ids?: string[] | null;
         };
         CreateLabelInput: {
             /**
@@ -1793,6 +1833,11 @@ export interface components {
             readonly $schema?: string;
             status: string;
             version: string;
+        };
+        Image: {
+            data?: string;
+            id: string;
+            media_type: string;
         };
         Label: {
             /**
@@ -2463,6 +2508,7 @@ export interface components {
             created_at: string;
             display_id: string;
             id: string;
+            images: components["schemas"]["Image"][] | null;
             labels: components["schemas"]["TaskLabel"][] | null;
             milestone_id: string | null;
             milestone_name: string | null;
@@ -2508,6 +2554,7 @@ export interface components {
             created_at: string;
             display_id: string;
             id: string;
+            images: components["schemas"]["Image"][] | null;
             labels: components["schemas"]["TaskLabel"][] | null;
             milestone_id: string | null;
             milestone_name: string | null;
@@ -2557,6 +2604,7 @@ export interface components {
              */
             readonly $schema?: string;
             body: string;
+            image_ids?: string[];
         };
         UpdateLabelInput: {
             /**
@@ -2656,6 +2704,7 @@ export interface components {
             clear_priority?: boolean;
             /** Format: date-time */
             expected_updated_at?: string;
+            image_ids?: string[];
             labels?: string[];
             milestone?: string;
             parent?: string;
@@ -5319,6 +5368,79 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FinishCandidatesOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "upload-task-image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Task display ID (case-insensitive) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentImageInfo"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-task-image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Task display ID (case-insensitive) */
+                id: string;
+                /** @description Image id */
+                image: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The image */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    "Content-Type"?: string;
+                    "X-Content-Type-Options"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
                 };
             };
             /** @description Error */

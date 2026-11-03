@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -137,9 +138,21 @@ func (s *server) registerTasks(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
+			if in.Body.ImageIDs != nil && len(*in.Body.ImageIDs) > 0 {
+				taskID, err := s.st.TaskIDOf(ctx, id)
+				if err != nil {
+					return nil, mapErr(err)
+				}
+				if err := s.requireImages(taskID, *in.Body.ImageIDs); err != nil {
+					return nil, err
+				}
+			}
 			t, err := s.st.UpdateTask(ctx, actorFrom(in.Actor), id, in.Body)
 			if err != nil {
 				return nil, mapErr(err)
+			}
+			if in.Body.ImageIDs != nil {
+				s.sweepTaskImages(ctx, t.ID)
 			}
 			return &taskOutput{Body: t}, nil
 		})
@@ -152,8 +165,14 @@ func (s *server) registerTasks(api huma.API) {
 				return nil, err
 			}
 			s.stopAgentHosts(ctx, id)
+			taskID, idErr := s.st.TaskIDOf(ctx, id)
 			if err := s.st.DeleteTask(ctx, actorFrom(in.Actor), id); err != nil {
 				return nil, mapErr(err)
+			}
+			if idErr == nil && s.taskImages != nil {
+				if err := s.taskImages.RemoveSession(taskID); err != nil {
+					slog.Warn("remove task images", "task", taskID, "err", err)
+				}
 			}
 			return &noContent{}, nil
 		})
@@ -201,6 +220,15 @@ func (s *server) registerComments(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
+			if len(in.Body.ImageIDs) > 0 {
+				taskID, err := s.st.TaskIDOf(ctx, id)
+				if err != nil {
+					return nil, mapErr(err)
+				}
+				if err := s.requireImages(taskID, in.Body.ImageIDs); err != nil {
+					return nil, err
+				}
+			}
 			c, err := s.st.AddComment(ctx, actorFrom(in.Actor), id, in.Body)
 			if err != nil {
 				return nil, mapErr(err)
@@ -210,9 +238,21 @@ func (s *server) registerComments(api huma.API) {
 	huma.Register(api, huma.Operation{OperationID: "update-comment", Method: http.MethodPatch,
 		Path: "/api/v1/comments/{id}", Summary: "Edit a comment", Tags: tags},
 		func(ctx context.Context, in *updateCommentInput) (*commentOutput, error) {
-			c, err := s.st.UpdateComment(ctx, actorFrom(in.Actor), in.ID, in.Body.Body)
+			if in.Body.ImageIDs != nil && len(*in.Body.ImageIDs) > 0 {
+				taskID, err := s.st.TaskIDOfComment(ctx, in.ID)
+				if err != nil {
+					return nil, mapErr(err)
+				}
+				if err := s.requireImages(taskID, *in.Body.ImageIDs); err != nil {
+					return nil, err
+				}
+			}
+			c, err := s.st.EditComment(ctx, actorFrom(in.Actor), in.ID, in.Body)
 			if err != nil {
 				return nil, mapErr(err)
+			}
+			if in.Body.ImageIDs != nil {
+				s.sweepTaskImages(ctx, c.TaskID)
 			}
 			return &commentOutput{Body: c}, nil
 		})
@@ -220,8 +260,12 @@ func (s *server) registerComments(api huma.API) {
 		Path: "/api/v1/comments/{id}", Summary: "Delete a comment", Tags: tags,
 		DefaultStatus: http.StatusNoContent},
 		func(ctx context.Context, in *deleteCommentInput) (*noContent, error) {
+			taskID, idErr := s.st.TaskIDOfComment(ctx, in.ID)
 			if err := s.st.DeleteComment(ctx, actorFrom(in.Actor), in.ID); err != nil {
 				return nil, mapErr(err)
+			}
+			if idErr == nil {
+				s.sweepTaskImages(ctx, taskID)
 			}
 			return &noContent{}, nil
 		})
