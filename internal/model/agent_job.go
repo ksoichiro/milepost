@@ -5,6 +5,7 @@ import "time"
 // Agent job kinds and states.
 const (
 	AgentJobFinish    = "finish"
+	AgentJobStart     = "start"
 	AgentJobRunning   = "running"
 	AgentJobSucceeded = "succeeded"
 	AgentJobFailed    = "failed"
@@ -22,6 +23,7 @@ type AgentJob struct {
 	Actor         string     `json:"actor"`
 	Merge         []string   `json:"merge" doc:"Pull request URLs to merge"`
 	Status        string     `json:"status" doc:"Status name to move the task to; empty for none"`
+	SessionID     string     `json:"session_id" doc:"The session a start job brings up; empty for other kinds"`
 	Merged        []string   `json:"merged"`
 	KeptWorktrees []string   `json:"kept_worktrees"`
 	Error         string     `json:"error" doc:"Empty unless the job failed"`

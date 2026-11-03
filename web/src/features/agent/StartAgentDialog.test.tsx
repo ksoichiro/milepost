@@ -4,7 +4,7 @@ import { HttpResponse, http } from "msw";
 import { expect, test, vi } from "vitest";
 import type { components } from "../../api/schema";
 import { getPreferences, setPreferences } from "../../lib/preferences";
-import { autoStartFixture, noAgentDefaults, tasks } from "../../test/handlers";
+import { agentJob, autoStartFixture, noAgentDefaults, tasks } from "../../test/handlers";
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
 import { StartAgentDialog } from "./StartAgentDialog";
@@ -31,7 +31,10 @@ function capture() {
   server.use(
     http.post("*/api/v1/tasks/MOD-1/agent-sessions", async ({ request }) => {
       bodies.push(await request.json());
-      return HttpResponse.json(created, { status: 201 });
+      return HttpResponse.json(
+        { session: created, job: agentJob({ kind: "start", session_id: created.id }) },
+        { status: 202 },
+      );
     }),
   );
   return bodies;

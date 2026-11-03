@@ -898,7 +898,7 @@ export interface paths {
         put?: never;
         /**
          * Start an agent session on a task
-         * @description Creates a worktree, starts the session's host and waits for claude to come up. Answers 502 with the reason when it does not.
+         * @description Checks the request, answers 202 with the session (state starting) and a running start job, and brings the session up in the background: creates a worktree, starts the host and waits for claude. Read the job from GET /api/v1/agent-jobs/{id} for a failure.
          */
         post: operations["start-agent-session"];
         delete?: never;
@@ -1364,6 +1364,8 @@ export interface components {
             /** @description Pull request URLs to merge */
             merge: string[] | null;
             merged: string[] | null;
+            /** @description The session a start job brings up; empty for other kinds */
+            session_id: string;
             state: string;
             /** @description Status name to move the task to; empty for none */
             status: string;
@@ -2371,6 +2373,16 @@ export interface components {
             relations: components["schemas"]["Relation"][] | null;
             /** Format: int64 */
             version: number;
+        };
+        StartAccepted: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/StartAccepted.json
+             */
+            readonly $schema?: string;
+            job: components["schemas"]["AgentJob"];
+            session: components["schemas"]["AgentSession"];
         };
         Status: {
             /**
@@ -5158,35 +5170,17 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK */
-            200: {
+            /** @description Accepted */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AgentSession"];
+                    "application/json": components["schemas"]["StartAccepted"];
                 };
             };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Bad Gateway */
-            502: {
+            /** @description Error */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };

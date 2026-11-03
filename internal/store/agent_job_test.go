@@ -149,3 +149,42 @@ func TestAgentJobUnknownTask(t *testing.T) {
 		t.Fatalf("list err = %v, want ErrNotFound", err)
 	}
 }
+
+func TestCreateStartJob(t *testing.T) {
+	s := newTestStore(t)
+	seedTasks(t, s, "SJ", 1)
+	id := mustDisplayID(t, "SJ-1")
+	j, err := s.CreateStartJob(t.Context(), "owner", id, "sess-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if j.Kind != model.AgentJobStart || j.State != model.AgentJobRunning || j.SessionID != "sess-1" ||
+		j.Merge == nil || len(j.Merge) != 0 || j.Status != "" {
+		t.Fatalf("created = %+v", j)
+	}
+	got, err := s.GetAgentJob(t.Context(), j.ID)
+	if err != nil || got.SessionID != "sess-1" {
+		t.Fatalf("get = %+v, %v", got, err)
+	}
+	list, err := s.ListAgentJobs(t.Context(), model.AgentJobFilter{Task: &id})
+	if err != nil || len(list) != 1 || list[0].SessionID != "sess-1" {
+		t.Fatalf("list = %+v, %v", list, err)
+	}
+}
+
+func TestCompleteStartJobFailed(t *testing.T) {
+	s := newTestStore(t)
+	seedTasks(t, s, "SK", 1)
+	j, err := s.CreateStartJob(t.Context(), "owner", mustDisplayID(t, "SK-1"), "sess-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	done, err := s.CompleteAgentJob(t.Context(), j.ID, nil, nil, "boom")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if done.State != model.AgentJobFailed || done.Error != "boom" || done.SessionID != "sess-1" ||
+		done.Merged == nil || len(done.Merged) != 0 {
+		t.Fatalf("done = %+v", done)
+	}
+}

@@ -284,41 +284,56 @@ func (m *Manager) lockStart(taskID string) (unlock func(), ok bool) {
 	}, true
 }
 
-// Start makes a worktree for the task, records a session, starts its host and
-// waits for claude's system/init (design 4.7). A host that does not get there
-// leaves a failed session, no worktree, and ErrStartFailed with the reason.
-func (m *Manager) Start(ctx context.Context, actor string, id model.DisplayID, in StartInput) (*model.AgentSession, error) {
+// prepareStart is the checking part of Start: everything that is rejected
+// before any side effect. On success the caller holds the task lock and must
+// call unlock.
+func (m *Manager) prepareStart(ctx context.Context, id model.DisplayID, in StartInput) (d *model.TaskDetail, p *model.Project, repo string, unlock func(), err error) {
 	if strings.TrimSpace(in.Prompt) == "" {
-		return nil, fmt.Errorf("%w: prompt must not be blank", store.ErrInvalid)
+		return nil, nil, "", nil, fmt.Errorf("%w: prompt must not be blank", store.ErrInvalid)
 	}
 	if in.PermissionMode != "" && !slices.Contains(PermissionModes, in.PermissionMode) {
-		return nil, fmt.Errorf("%w: permission_mode must be one of %s", store.ErrInvalid, strings.Join(PermissionModes, ", "))
+		return nil, nil, "", nil, fmt.Errorf("%w: permission_mode must be one of %s", store.ErrInvalid, strings.Join(PermissionModes, ", "))
 	}
-	d, p, err := m.st.AgentStartableTask(ctx, id)
+	d, p, err = m.st.AgentStartableTask(ctx, id)
 	if err != nil {
-		return nil, err
+		return nil, nil, "", nil, err
 	}
-	repo := *p.RepoPath
+	repo = *p.RepoPath
 	// The path was checked when it was saved, but the directory may have
 	// moved since. This is a filesystem fact, not a store rule.
 	if fi, err := os.Stat(repo); err != nil || !fi.IsDir() {
-		return nil, fmt.Errorf("%w: repository path %s is not a directory on the server", store.ErrInvalid, repo)
+		return nil, nil, "", nil, fmt.Errorf("%w: repository path %s is not a directory on the server", store.ErrInvalid, repo)
 	}
 	unlock, ok := m.lockStart(d.ID)
 	if !ok {
-		return nil, fmt.Errorf("%w: an agent session is already being started on %s", store.ErrConflict, d.DisplayID)
+		return nil, nil, "", nil, fmt.Errorf("%w: an agent session is already being started on %s", store.ErrConflict, d.DisplayID)
 	}
-	defer unlock()
 	// CreateAgentSession enforces this too, but only after a worktree exists.
 	for _, other := range d.AgentSessions {
 		switch other.State {
 		case model.AgentStarting, model.AgentRunning, model.AgentRequiresAction, model.AgentIdle:
-			return nil, fmt.Errorf("%w: task %s already has a live agent session", store.ErrConflict, d.DisplayID)
+			unlock()
+			return nil, nil, "", nil, fmt.Errorf("%w: task %s already has a live agent session", store.ErrConflict, d.DisplayID)
 		}
 	}
 	if m.cfg.Spawn == nil {
-		return nil, errors.New("agent sessions have no host spawner")
+		unlock()
+		return nil, nil, "", nil, errors.New("agent sessions have no host spawner")
 	}
+	return d, p, repo, unlock, nil
+}
+
+// Start makes a worktree for the task, records a session, starts its host and
+// waits for claude's system/init (design 4.7). A host that does not get there
+// leaves a failed session, no worktree, and ErrStartFailed with the reason.
+// The auto start scheduler uses it because it needs the outcome; the API uses
+// StartAsync.
+func (m *Manager) Start(ctx context.Context, actor string, id model.DisplayID, in StartInput) (*model.AgentSession, error) {
+	d, p, repo, unlock, err := m.prepareStart(ctx, id, in)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 
 	wt, err := m.cfg.Worktrees.Create(ctx, repo, p.Prefix)
 	if err != nil {
@@ -335,12 +350,22 @@ func (m *Manager) Start(ctx context.Context, actor string, id model.DisplayID, i
 		m.removeWorktree(bg, repo, wt)
 		return nil, err
 	}
+	if err := m.bringUp(ctx, actor, id, d.DisplayID, in, a, repo, wt, warnings); err != nil {
+		return nil, err
+	}
+	return m.Session(bg, a.ID)
+}
+
+// bringUp is what Start and the background start share once the session row
+// and its worktree exist: store the copy warnings, start the host and wait for
+// claude, and comment on the task.
+func (m *Manager) bringUp(ctx context.Context, actor string, id model.DisplayID, display string, in StartInput, a *model.AgentSession, repo string, wt Worktree, warnings []string) error {
+	bg := context.WithoutCancel(ctx)
 	// Stored before the host exists, which is the only time AppendHostEvent is safe.
 	m.appendWarnings(bg, a.ID, warnings)
 	if err := m.launch(ctx, a.ID, repo, &wt); err != nil {
-		return nil, err
+		return err
 	}
-
 	verb := "Started"
 	if in.Trigger == model.AgentTriggerSchedule {
 		verb = "Auto-started"
@@ -349,10 +374,93 @@ func (m *Manager) Start(ctx context.Context, actor string, id model.DisplayID, i
 		verb, a.ID, orDefault(in.Model), orDefault(in.Effort), orDefault(in.PermissionMode), wt.Path, wt.Branch)
 	if _, err := m.st.RecordAgentStart(bg, actor, id, comment); err != nil {
 		// The session is running; only the bookkeeping failed.
-		slog.Error("record agent start", "task", d.DisplayID, "session", a.ID, "err", err)
+		slog.Error("record agent start", "task", display, "session", a.ID, "err", err)
+		return err
+	}
+	return nil
+}
+
+// StartAccepted is what StartAsync answers: the session being brought up and
+// the job that tracks it.
+type StartAccepted struct {
+	Session *model.AgentSession `json:"session"`
+	Job     *model.AgentJob     `json:"job"`
+}
+
+// StartAsync checks the request like Start, takes the task lock, records the
+// session in state starting with no worktree yet and a running start job, and
+// brings the session up in a goroutine (the worktree, the host and the wait
+// for claude). It returns the session and the job. The errors before the rows
+// exist are those of Start except ErrStartFailed. A failure afterwards fails
+// the session and the job and is commented on the task.
+func (m *Manager) StartAsync(ctx context.Context, actor string, id model.DisplayID, in StartInput) (*StartAccepted, error) {
+	d, p, repo, unlock, err := m.prepareStart(ctx, id, in)
+	if err != nil {
 		return nil, err
 	}
-	return m.Session(bg, a.ID)
+	// The request may end any moment after this returns.
+	bg := context.WithoutCancel(ctx)
+	a, err := m.st.CreateAgentSession(bg, actor, id, model.NewAgentSession{
+		ClaudeSessionID: newClaudeSessionID(),
+		Model:           in.Model, Effort: in.Effort, PermissionMode: in.PermissionMode, Prompt: in.Prompt,
+		Trigger: in.Trigger})
+	if err != nil {
+		unlock()
+		return nil, err
+	}
+	job, err := m.st.CreateStartJob(bg, actor, id, a.ID)
+	if err != nil {
+		m.failBeforeWorktree(bg, a.ID, err.Error())
+		unlock()
+		return nil, err
+	}
+	go func() {
+		defer unlock()
+		m.runStartJob(bg, actor, id, d.DisplayID, in, p, repo, a, job)
+	}()
+	return &StartAccepted{Session: a, Job: job}, nil
+}
+
+func (m *Manager) failBeforeWorktree(ctx context.Context, sessionID, reason string) {
+	failed := model.AgentFailed
+	if err := m.st.UpdateAgentSession(ctx, sessionID, model.AgentSessionUpdate{State: &failed, StateDetail: &reason}); err != nil {
+		slog.Error("mark agent session failed", "session", sessionID, "err", err)
+	}
+	// An Agent tab opened right after the 202 streams this session.
+	m.Notify(sessionID)
+}
+
+// runStartJob is the running part of StartAsync. The session fails with the
+// reason, the task gets a comment and the job ends, whichever step failed.
+func (m *Manager) runStartJob(ctx context.Context, actor string, id model.DisplayID, display string, in StartInput, p *model.Project, repo string, a *model.AgentSession, job *model.AgentJob) {
+	err := m.provisionAndBringUp(ctx, actor, id, display, in, p, repo, a)
+	var reason string
+	if err != nil {
+		reason = strings.TrimPrefix(err.Error(), ErrStartFailed.Error()+": ")
+		if _, cerr := m.st.AddComment(ctx, actor, id, model.CreateCommentInput{Body: "Start failed: " + reason}); cerr != nil {
+			slog.Error("record start failure", "task", display, "err", cerr)
+		}
+	}
+	if _, cerr := m.st.CompleteAgentJob(ctx, job.ID, nil, nil, reason); cerr != nil {
+		slog.Error("complete agent job", "job", job.ID, "task", display, "err", cerr)
+	}
+}
+
+func (m *Manager) provisionAndBringUp(ctx context.Context, actor string, id model.DisplayID, display string, in StartInput, p *model.Project, repo string, a *model.AgentSession) error {
+	wt, err := m.cfg.Worktrees.Create(ctx, repo, p.Prefix)
+	if err != nil {
+		reason := fmt.Sprintf("create worktree: %v", err)
+		m.failBeforeWorktree(ctx, a.ID, reason)
+		return errors.New(reason)
+	}
+	upd := model.AgentSessionUpdate{WorktreePath: &wt.Path, Branch: &wt.Branch, BaseCommit: &wt.BaseCommit}
+	if err := m.st.UpdateAgentSession(ctx, a.ID, upd); err != nil {
+		m.removeWorktree(ctx, repo, wt)
+		m.failBeforeWorktree(ctx, a.ID, err.Error())
+		return err
+	}
+	warnings := m.cfg.Worktrees.CopyLocalFiles(ctx, repo, wt.Path, p.AgentLocalFiles)
+	return m.bringUp(ctx, actor, id, display, in, a, repo, wt, warnings)
 }
 
 // launch starts the host of a session that was just recorded and waits for
@@ -436,6 +544,7 @@ func (m *Manager) failStart(ctx context.Context, repo string, wt *Worktree, sess
 	if err := m.st.UpdateAgentSession(ctx, sessionID, model.AgentSessionUpdate{State: &failed, StateDetail: &reason}); err != nil {
 		slog.Error("mark agent session failed", "session", sessionID, "err", err)
 	}
+	m.Notify(sessionID)
 	// The host (and a claude it has not yet stopped) may still write into the
 	// tree, so it has to be gone before the tree is removed.
 	stopped := m.stopHost(proc)

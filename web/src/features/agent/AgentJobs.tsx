@@ -19,13 +19,14 @@ function when(job: AgentJob): string {
   });
 }
 
-// The finish history of a task, newest first. Hidden until a finish has run.
+// The background jobs of a task (finish and start), newest first. Hidden until
+// one has run.
 export function AgentJobs({ taskId }: { taskId: string }) {
   const jobs = useAgentJobs(taskId).data ?? [];
   if (jobs.length === 0) return null;
   return (
     <details className={styles.history}>
-      <summary>Finish history</summary>
+      <summary>Job history</summary>
       <ul className={styles.list}>
         {jobs.map((job) => (
           <li key={job.id} className={styles.row}>

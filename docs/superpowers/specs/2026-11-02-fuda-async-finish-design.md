@@ -29,7 +29,7 @@ else.
 ### Non-goals
 
 - Starting an agent stays synchronous. It will reuse the job history built
-  here in a later change.
+  here in a later change (see `2026-11-03-fuda-async-start-design.md`).
 - No retry on the server and no queue across tasks. A job that failed is
   retried by the owner pressing Merge and finish again.
 - No cancel of a running job.
