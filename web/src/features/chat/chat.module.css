@@ -226,6 +226,13 @@
   }
 }
 
+.titleWrap {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+}
+
 .title {
   max-width: 100%;
   padding: 2px 4px;
@@ -241,6 +248,18 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   cursor: text;
+}
+
+/* The marquee draws the text instead, so the button only keeps its box. */
+.titleUnderMarquee {
+  color: transparent;
+}
+
+/* Matches the button's box and font so the text sits where its own text
+   would. */
+.marquee {
+  padding: 2px 4px;
+  font-size: 14px;
 }
 
 .title:hover:not(:disabled) {

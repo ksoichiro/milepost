@@ -35,7 +35,7 @@ export function marqueeKeyframes(shift: number): Keyframe[] {
 // How far the title's text runs past the field, or 0 when it fits or motion
 // is reduced. The field cannot animate its own text, so this drives an
 // overlay drawn over it.
-export function useTitleOverflow(input: RefObject<HTMLInputElement | null>, text: string): number {
+export function useTitleOverflow(input: RefObject<HTMLElement | null>, text: string): number {
   const [shift, setShift] = useState(0);
 
   useLayoutEffect(() => {

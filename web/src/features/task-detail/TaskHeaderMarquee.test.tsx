@@ -2,7 +2,7 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { renderApp } from "../../test/render";
-import { marqueeKeyframes } from "./marquee";
+import { marqueeKeyframes } from "../../lib/marquee";
 
 // jsdom has no layout, so the title's widths are stubbed: the text is
 // `scrollWidth` wide in a field `clientWidth` wide.

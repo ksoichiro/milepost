@@ -3,6 +3,8 @@ import { ArrowLeft } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useDeleteChat, useRenameChat, useSetChatDone } from "../../api/mutations";
 import type { AgentSession } from "../../api/types";
+import { TitleMarquee } from "../../components/TitleMarquee";
+import { useTitleOverflow } from "../../lib/marquee";
 import { useOnline } from "../../lib/online";
 import toolbarStyles from "../agent/AgentToolbar.module.css";
 import { stateLabel } from "../agent/stateLabel";
@@ -60,6 +62,38 @@ export function ChatTitleInput({
       onKeyDown={onKeyDown}
       onBlur={() => finish(true)}
     />
+  );
+}
+
+// A long title scrolls in a marquee. This mounts only while the title is not
+// being renamed, so the measurement follows the button that is on screen.
+function ChatTitleButton({
+  title,
+  disabled,
+  onRename,
+}: {
+  title: string;
+  disabled: boolean;
+  onRename(): void;
+}) {
+  const button = useRef<HTMLButtonElement>(null);
+  const shift = useTitleOverflow(button, title);
+  const marquee = shift > 0;
+
+  return (
+    <span className={styles.titleWrap}>
+      <button
+        ref={button}
+        type="button"
+        className={marquee ? `${styles.title} ${styles.titleUnderMarquee}` : styles.title}
+        title="Rename"
+        disabled={disabled}
+        onClick={onRename}
+      >
+        {title}
+      </button>
+      {marquee && <TitleMarquee text={title} shift={shift} className={styles.marquee} />}
+    </span>
   );
 }
 
@@ -121,15 +155,7 @@ export function ChatToolbar({ prefix, session, title, done, question, back, onDe
           onDone={() => setEditing(false)}
         />
       ) : (
-        <button
-          type="button"
-          className={styles.title}
-          title="Rename"
-          disabled={!online}
-          onClick={() => setEditing(true)}
-        >
-          {title}
-        </button>
+        <ChatTitleButton title={title} disabled={!online} onRename={() => setEditing(true)} />
       )}
       <span className={toolbarStyles.state}>
         {done && session.state === "stopped"
