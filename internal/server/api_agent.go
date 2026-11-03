@@ -55,6 +55,7 @@ type chatStartRequest struct {
 	Prompt string `json:"prompt" doc:"First message to the agent; must not be blank"`
 	Model  string `json:"model,omitempty" doc:"Claude model; empty means the Claude Code default"`
 	Effort string `json:"effort,omitempty" doc:"Effort level; empty means the model's default"`
+	Task   string `json:"task,omitempty" doc:"Display ID of a task of this project the chat asks about; the chat then starts after a git fetch and carries instructions for checking the task"`
 }
 
 type chatStartInput struct {
@@ -65,6 +66,7 @@ type chatStartInput struct {
 
 type chatListInput struct {
 	Prefix string `path:"prefix" doc:"Project prefix (case-insensitive)"`
+	Task   string `query:"task" doc:"Only the chats about this task (display ID); an unknown one gives an empty list"`
 }
 
 type chatListOutput struct {
@@ -344,7 +346,7 @@ func (s *server) registerAgent(api huma.API) {
 				return nil, huma.Error503ServiceUnavailable(s.agentReason)
 			}
 			a, err := m.StartChat(ctx, actorFrom(in.Actor), in.Prefix, agent.ChatInput{
-				Prompt: in.Body.Prompt, Model: in.Body.Model, Effort: in.Body.Effort})
+				Prompt: in.Body.Prompt, Model: in.Body.Model, Effort: in.Body.Effort, Task: in.Body.Task})
 			if errors.Is(err, agent.ErrStartFailed) {
 				return nil, huma.Error502BadGateway(strings.TrimPrefix(err.Error(), agent.ErrStartFailed.Error()+": "))
 			}
@@ -358,7 +360,7 @@ func (s *server) registerAgent(api huma.API) {
 	huma.Register(api, huma.Operation{OperationID: "list-project-chats", Method: http.MethodGet,
 		Path: "/api/v1/projects/{prefix}/chats", Summary: "List the chats of a project, the most recently active first", Tags: tags},
 		func(ctx context.Context, in *chatListInput) (*chatListOutput, error) {
-			items, err := s.st.ListAgentChats(ctx, in.Prefix)
+			items, err := s.st.ListAgentChats(ctx, in.Prefix, in.Task)
 			if err != nil {
 				return nil, mapErr(err)
 			}

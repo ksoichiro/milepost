@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -42,7 +43,7 @@ func runCLIErr(t *testing.T, srv *httptest.Server, args ...string) (stdout, stde
 	t.Helper()
 	// Keep the developer's real config and environment out of the test.
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	for _, k := range []string{"FUDA_URL", "FUDA_ACTOR", "FUDA_TOKEN", "FUDA_LISTEN", "FUDA_DATA_DIR", "FUDA_BASE_PATH", "FUDA_INSTANCE_LABEL"} {
+	for _, k := range []string{"FUDA_URL", "FUDA_ACTOR", "FUDA_TOKEN", "FUDA_LISTEN", "FUDA_DATA_DIR", "FUDA_BASE_PATH", "FUDA_INSTANCE_LABEL", "FUDA_AGENT_ID"} {
 		t.Setenv(k, "")
 	}
 	cmd := NewRootCmd()
@@ -664,5 +665,37 @@ func TestPrintTaskDetailPullRequestStatus(t *testing.T) {
 	}
 	if strings.Count(out, "status:") != 1 {
 		t.Errorf("unchecked PR shows status:\n%s", out)
+	}
+}
+
+func TestCLISendsAgentHeader(t *testing.T) {
+	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "fuda.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	api := server.New(st, server.Options{Version: "test"})
+	var got string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPatch {
+			got = r.Header.Get("X-Fuda-Agent")
+		}
+		api.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
+	mustRun(t, srv, "task", "create", "one", "--project", "MOD")
+	// runCLIErr clears FUDA_AGENT_ID, so run the command directly.
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("FUDA_AGENT_ID", "sess-1")
+	cmd := NewRootCmd()
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SetErr(&bytes.Buffer{})
+	cmd.SetArgs([]string{"--url", srv.URL, "--actor", "test", "task", "update", "MOD-1", "--title", "two"})
+	if err := execute(cmd); err != nil {
+		t.Fatal(err)
+	}
+	if got != "sess-1" {
+		t.Errorf("X-Fuda-Agent = %q, want sess-1", got)
 	}
 }

@@ -8,6 +8,8 @@ and Web Push designs. Those documents still apply unless this one says
 otherwise. Section numbers such as "sessions 4.3" refer to the agent sessions
 design.
 
+Chats about a single task (`2026-11-03-fuda-task-ask-design.md`) extend this design.
+
 ## 1. Intent
 
 Every way to talk to an AI in fuda is tied to one task today. Refine rewrites

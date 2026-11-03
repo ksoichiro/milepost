@@ -290,3 +290,31 @@ test("a file added while a send is pending survives the send", async () => {
   );
   expect(screen.getByRole("img", { name: "second.png" })).toBeInTheDocument();
 });
+
+test("restoresAndClearsTheDraft", async () => {
+  const sent = capture();
+  localStorage.clear();
+  const first = renderWithProviders(<MessageBox sessionId="s1" finished={false} />);
+  await userEvent.type(screen.getByRole("textbox", { name: "Message to the agent" }), "draft");
+  first.unmount();
+
+  // Coming back to the session restores the unsent text.
+  renderWithProviders(<MessageBox sessionId="s1" finished={false} />);
+  const box = screen.getByRole("textbox", { name: "Message to the agent" });
+  expect(box).toHaveValue("draft");
+
+  fireEvent.keyDown(box, { key: "Enter", metaKey: true });
+  await waitFor(() => expect(sent).toEqual([{ text: "draft" }]));
+  await waitFor(() => expect(box).toHaveValue(""));
+  expect(localStorage.length).toBe(0);
+});
+
+test("keepsTheDraftOnFailure", async () => {
+  capture(503, { title: "Service Unavailable", status: 503, detail: "The agent is not reachable" });
+  localStorage.clear();
+  renderWithProviders(<MessageBox sessionId="s1" finished={false} />);
+  await userEvent.type(screen.getByRole("textbox", { name: "Message to the agent" }), "hello");
+  await userEvent.click(screen.getByRole("button", { name: "Send" }));
+  expect(await screen.findByText("The agent is not reachable")).toBeInTheDocument();
+  expect(localStorage.length).toBe(1);
+});

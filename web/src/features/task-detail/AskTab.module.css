@@ -1,0 +1,28 @@
+.tab {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* Like the Agent tab: on a wide screen the pane has a fixed height, so the
+   conversation fills what the header and the tabs leave. */
+@media (min-width: 1024px) {
+  .tab {
+    flex: 1;
+    min-height: 0;
+  }
+}
+
+.banner,
+.message {
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: calc(12px * var(--font-scale));
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

@@ -199,7 +199,12 @@ func (m *Manager) HostInfo(ctx context.Context, sessionID string) (*model.AgentH
 	if err != nil {
 		return nil, err
 	}
-	info.AppendSystemPrompt = ChatSystemPrompt(p, m.cfg.DefaultLanguage)
+	// Read on every start and resume, so a renamed task shows its new title.
+	subject, err := m.st.AgentChatSubject(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	info.AppendSystemPrompt = ChatSystemPrompt(p, m.cfg.DefaultLanguage, subject)
 	info.DisallowedTools = slices.Clone(ChatDisallowedTools)
 	return info, nil
 }
@@ -615,12 +620,6 @@ func (m *Manager) Send(ctx context.Context, sessionID, text string, imageIDs []s
 		}
 		refs[i] = stream.ImageRef{ID: id, MediaType: mt}
 	}
-	// A message to a done chat reopens it, whether or not it needs a new host.
-	if a.Done {
-		if err := m.st.SetAgentChatDone(ctx, sessionID, false); err != nil {
-			return err
-		}
-	}
 	if m.hostGone(a, time.Now()) && !m.hostAlive(sessionID) {
 		if err := m.resume(ctx, a); err != nil {
 			return err
@@ -630,7 +629,15 @@ func (m *Manager) Send(ctx context.Context, sessionID, text string, imageIDs []s
 	if len(refs) > 0 {
 		line = stream.UserMessageWithImages(text, refs)
 	}
-	return m.queue.Push(sessionID, Command{Kind: "message", Line: line})(ctx)
+	if err := m.queue.Push(sessionID, Command{Kind: "message", Line: line})(ctx); err != nil {
+		return err
+	}
+	// A message to a done chat reopens it, whether or not it needed a new
+	// host. Cleared once the message is taken, so a failed send leaves it done.
+	if a.Done {
+		return m.st.SetAgentChatDone(ctx, sessionID, false)
+	}
+	return nil
 }
 
 // MaxMessageImages is how many images one message may carry.

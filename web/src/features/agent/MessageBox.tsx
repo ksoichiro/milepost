@@ -9,6 +9,7 @@ import {
 } from "react";
 import { useSendAgentMessage, useUploadAgentImage } from "../../api/mutations";
 import { acceptedImageTypes, downscaleImage } from "../../lib/downscaleImage";
+import { useDraft } from "../../lib/drafts";
 import { isOnline, useOnline } from "../../lib/online";
 import styles from "./MessageBox.module.css";
 
@@ -33,7 +34,7 @@ type Attachment = {
 };
 
 export function MessageBox({ sessionId, finished, unavailable }: Props) {
-  const [text, setText] = useState("");
+  const [text, setText, clearText] = useDraft("message", sessionId);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const send = useSendAgentMessage(sessionId);
@@ -172,7 +173,7 @@ export function MessageBox({ sessionId, finished, unavailable }: Props) {
     const sentPreviews = attachments.map((item) => item.preview);
     try {
       await send.mutateAsync({ text: text.trim(), imageIds });
-      setText("");
+      clearText();
       for (const preview of sentPreviews) URL.revokeObjectURL(preview);
       setAttachments((list) => list.filter((item) => !sent.has(item.id)));
       setNotice(null);

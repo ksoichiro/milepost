@@ -75,11 +75,13 @@ type Props = {
   question: boolean;
   // Phones show the chat full screen, so the toolbar leads back to the list.
   back: boolean;
+  // Where Delete leads when not the chat list (the task's Ask tab stays put).
+  onDeleted?: () => void;
 };
 
 // A chat has no worktree, preview or pull requests, so none of the task
 // session's actions: only its title, its state and Delete.
-export function ChatToolbar({ prefix, session, title, done, question, back }: Props) {
+export function ChatToolbar({ prefix, session, title, done, question, back, onDeleted }: Props) {
   const online = useOnline();
   const [editing, setEditing] = useState(false);
   const rename = useRenameChat();
@@ -91,7 +93,12 @@ export function ChatToolbar({ prefix, session, title, done, question, back }: Pr
     if (!deleteChatConfirmed(title)) return;
     remove.mutate(
       { prefix, sessionId: session.id },
-      { onSuccess: () => void navigate({ to: "/p/$prefix/ask", params: { prefix } }) },
+      {
+        onSuccess: () => {
+          if (onDeleted) onDeleted();
+          else void navigate({ to: "/p/$prefix/ask", params: { prefix } });
+        },
+      },
     );
   }
 
