@@ -187,15 +187,11 @@ func (m *Manager) Notify(sessionID string) {
 // gets its own instructions and the tools it may not use, on every start and
 // resume.
 func (m *Manager) HostInfo(ctx context.Context, sessionID string) (*model.AgentHostInfo, error) {
-	a, err := m.st.GetAgentSession(ctx, sessionID)
-	if err != nil {
-		return nil, err
-	}
 	info, err := m.st.AgentHostInfo(ctx, sessionID)
 	if err != nil {
 		return info, err
 	}
-	if a.Kind != model.AgentKindChat {
+	if info.Kind != model.AgentKindChat {
 		info.AppendSystemPrompt = AskInstruction
 		return info, nil
 	}

@@ -534,14 +534,7 @@ func (s *server) registerAgent(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			// Checked here, not in the store: Manager.Interrupt clears the
-			// resume of a chat too.
-			if a, err := s.st.GetAgentSession(ctx, in.SID); err != nil {
-				return nil, mapAgentErr(err)
-			} else if a.Kind == model.AgentKindChat {
-				return nil, huma.Error422UnprocessableEntity("a chat has no automatic resume")
-			}
-			if err := s.st.ClearAgentResume(ctx, in.SID); err != nil {
+			if err := m.CancelAutoResume(ctx, in.SID); err != nil {
 				return nil, mapAgentErr(err)
 			}
 			m.Notify(in.SID)

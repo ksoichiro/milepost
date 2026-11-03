@@ -455,16 +455,15 @@ func TestHostInfoChatWithoutRepoPath(t *testing.T) {
 	}
 }
 
-// Between CreateAgentChat and the host's first poll a starting chat has no
-// host_seen_at, yet StartChat may be spawning its host right then.
+// A starting chat that no StartChat is spawning a host for has no host, however
+// young: it is deleted at once instead of failing with a retryable conflict.
 func TestDeleteChatStartingWithoutHostSeen(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		created time.Duration
-		deleted bool
 	}{
-		{"created just now", 0, false},
-		{"created before the stale window", -5 * time.Minute, true},
+		{"created just now", 0},
+		{"created before the stale window", -5 * time.Minute},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newStartEnv(t, time.Second, func(c *agent.ManagerConfig) { c.StopGrace = 300 * time.Millisecond }, nil)
@@ -480,17 +479,51 @@ func TestDeleteChatStartingWithoutHostSeen(t *testing.T) {
 				}
 			}
 			err = e.m.DeleteChat(ctx, a.ID)
-			_, getErr := e.st.GetAgentSession(ctx, a.ID)
-			if tc.deleted {
-				if err != nil || !errors.Is(getErr, store.ErrNotFound) {
-					t.Errorf("DeleteChat = %v, session after = %v, want deleted at once", err, getErr)
-				}
-				return
-			}
-			if !errors.Is(err, store.ErrConflict) || getErr != nil {
-				t.Errorf("DeleteChat = %v, session after = %v, want ErrConflict and the row kept", err, getErr)
+			if _, getErr := e.st.GetAgentSession(ctx, a.ID); err != nil || !errors.Is(getErr, store.ErrNotFound) {
+				t.Errorf("DeleteChat = %v, session after = %v, want deleted at once", err, getErr)
 			}
 		})
+	}
+}
+
+// A delete that arrives while StartChat is spawning the host waits for it, so
+// the host is neither left running nor does failStart meet a deleted row.
+func TestDeleteChatWaitsForStartChat(t *testing.T) {
+	spawning, proceed := make(chan struct{}), make(chan struct{})
+	e := newStartEnv(t, time.Second, nil, func(func() string) agent.Spawner {
+		return func(string) (agent.HostProcess, error) {
+			close(spawning)
+			<-proceed
+			return agent.HostProcess{}, errors.New("no host in this test")
+		}
+	})
+	ctx := t.Context()
+	startErr := make(chan error, 1)
+	go func() {
+		_, err := e.m.StartChat(ctx, "tester", "MOD", agent.ChatInput{Prompt: "hi"})
+		startErr <- err
+	}()
+	<-spawning
+	chats, err := e.st.ListAgentChats(ctx, "MOD", "")
+	if err != nil || len(chats) != 1 {
+		t.Fatalf("chats = %+v, %v", chats, err)
+	}
+	deleted := make(chan error, 1)
+	go func() { deleted <- e.m.DeleteChat(ctx, chats[0].ID) }()
+	select {
+	case err := <-deleted:
+		t.Fatalf("DeleteChat returned %v while the host was still starting", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	close(proceed)
+	if err := <-startErr; !errors.Is(err, agent.ErrStartFailed) {
+		t.Errorf("StartChat = %v, want ErrStartFailed", err)
+	}
+	if err := <-deleted; err != nil {
+		t.Errorf("DeleteChat = %v", err)
+	}
+	if _, err := e.st.GetAgentSession(ctx, chats[0].ID); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("session after delete: %v", err)
 	}
 }
 
@@ -709,5 +742,22 @@ func TestSendToDoneChatReopensIt(t *testing.T) {
 	}
 	if got, _ := e.st.GetAgentSession(ctx, a.ID); got.Done {
 		t.Error("chat is still done after a message")
+	}
+}
+
+// A chat has no automatic resume: the rule lives in the manager, not in the
+// HTTP handler.
+func TestCancelAutoResumeRejectsChat(t *testing.T) {
+	e := newStartEnv(t, time.Second, nil, nil)
+	ctx := t.Context()
+	a, err := e.st.CreateAgentChat(ctx, "tester", "MOD", model.NewAgentChat{ClaudeSessionID: newUUID("cancel"), Prompt: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.m.CancelAutoResume(ctx, a.ID); !errors.Is(err, store.ErrInvalid) {
+		t.Errorf("CancelAutoResume on a chat = %v, want ErrInvalid", err)
+	}
+	if err := e.m.CancelAutoResume(ctx, "nope"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("CancelAutoResume on an unknown session = %v, want ErrNotFound", err)
 	}
 }
