@@ -2,8 +2,11 @@ package agent_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
@@ -211,4 +214,57 @@ func TestSessionWithoutWorktreeIsReadable(t *testing.T) {
 	}
 	close(gate)
 	waitFor(t, "job succeeded", func() bool { return e.job(t, acc.Job.ID).State == model.AgentJobSucceeded })
+}
+
+func (e *startEnv) api(t *testing.T, method, path string, body any) (int, map[string]any) {
+	t.Helper()
+	var rd *strings.Reader
+	if body != nil {
+		b, _ := json.Marshal(body)
+		rd = strings.NewReader(string(b))
+	} else {
+		rd = strings.NewReader("")
+	}
+	req := httptest.NewRequest(method, path, rd)
+	req.Header.Set("Authorization", "Bearer "+testToken)
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	e.handler.ServeHTTP(rec, req)
+	var out map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &out)
+	return rec.Code, out
+}
+
+func TestStartEndpointAnswers202(t *testing.T) {
+	gate := make(chan struct{})
+	e := gatedEnv(t, gate)
+	status, out := e.api(t, http.MethodPost, "/api/v1/tasks/MOD-1/agent-sessions", map[string]any{"prompt": "hello"})
+	if status != http.StatusAccepted {
+		t.Fatalf("status = %d %v", status, out)
+	}
+	sess, _ := out["session"].(map[string]any)
+	job, _ := out["job"].(map[string]any)
+	if sess["state"] != "starting" || job["kind"] != "start" || job["session_id"] != sess["id"] {
+		t.Errorf("body = %v", out)
+	}
+	if status, _ := e.api(t, http.MethodPost, "/api/v1/tasks/MOD-1/agent-sessions", map[string]any{"prompt": "two"}); status != http.StatusConflict {
+		t.Errorf("second start = %d", status)
+	}
+	close(gate)
+	jobID, _ := job["id"].(string)
+	waitFor(t, "job succeeded", func() bool { return e.job(t, jobID).State == model.AgentJobSucceeded })
+}
+
+func TestStartEndpointFailureArrivesInJob(t *testing.T) {
+	e := newStartEnvWithHosts(t, 10*time.Second)
+	status, out := e.api(t, http.MethodPost, "/api/v1/tasks/MOD-1/agent-sessions", map[string]any{"prompt": "STUB-FAIL please"})
+	if status != http.StatusAccepted {
+		t.Fatalf("status = %d %v", status, out)
+	}
+	jobID, _ := out["job"].(map[string]any)["id"].(string)
+	waitFor(t, "job failed", func() bool { return e.job(t, jobID).State == model.AgentJobFailed })
+	status, got := e.api(t, http.MethodGet, "/api/v1/agent-jobs/"+jobID, nil)
+	if status != http.StatusOK || got["error"] == "" {
+		t.Errorf("job = %d %v", status, got)
+	}
 }

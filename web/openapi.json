@@ -3354,6 +3354,31 @@
         ],
         "type": "object"
       },
+      "StartAccepted": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/StartAccepted.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "job": {
+            "$ref": "#/components/schemas/AgentJob"
+          },
+          "session": {
+            "$ref": "#/components/schemas/AgentSession"
+          }
+        },
+        "required": [
+          "session",
+          "job"
+        ],
+        "type": "object"
+      },
       "Status": {
         "additionalProperties": false,
         "properties": {
@@ -7460,7 +7485,7 @@
     },
     "/api/v1/tasks/{id}/agent-sessions": {
       "post": {
-        "description": "Creates a worktree, starts the session's host and waits for claude to come up. Answers 502 with the reason when it does not.",
+        "description": "Checks the request, answers 202 with the session (state starting) and a running start job, and brings the session up in the background: creates a worktree, starts the host and waits for claude. Read the job from GET /api/v1/agent-jobs/{id} for a failure.",
         "operationId": "start-agent-session",
         "parameters": [
           {
@@ -7494,17 +7519,17 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "202": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AgentSession"
+                  "$ref": "#/components/schemas/StartAccepted"
                 }
               }
             },
-            "description": "OK"
+            "description": "Accepted"
           },
-          "422": {
+          "default": {
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7512,27 +7537,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
-          },
-          "500": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Internal Server Error"
-          },
-          "502": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Bad Gateway"
+            "description": "Error"
           }
         },
         "summary": "Start an agent session on a task",

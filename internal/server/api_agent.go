@@ -167,6 +167,8 @@ type finishInput struct {
 
 type finishOutput struct{ Body *model.AgentJob }
 
+type startAcceptedOutput struct{ Body *agent.StartAccepted }
+
 type mergeInput struct {
 	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
 	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
@@ -290,10 +292,11 @@ func (s *server) registerAgent(api huma.API) {
 
 	huma.Register(api, huma.Operation{OperationID: "start-agent-session", Method: http.MethodPost,
 		Path: "/api/v1/tasks/{id}/agent-sessions", Summary: "Start an agent session on a task", Tags: tags,
-		Description: "Creates a worktree, starts the session's host and waits for claude to come up. " +
-			"Answers 502 with the reason when it does not.",
-		Errors: []int{http.StatusBadGateway}},
-		func(ctx context.Context, in *agentStartInput) (*agentSessionOutput, error) {
+		DefaultStatus: http.StatusAccepted,
+		Description: "Checks the request, answers 202 with the session (state starting) and a running start job, and " +
+			"brings the session up in the background: creates a worktree, starts the host and waits for claude. " +
+			"Read the job from GET /api/v1/agent-jobs/{id} for a failure."},
+		func(ctx context.Context, in *agentStartInput) (*startAcceptedOutput, error) {
 			m, err := s.agentGate()
 			if err != nil {
 				return nil, err
@@ -305,15 +308,12 @@ func (s *server) registerAgent(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			a, err := m.Start(ctx, actorFrom(in.Actor), id, agent.StartInput{
+			acc, err := m.StartAsync(ctx, actorFrom(in.Actor), id, agent.StartInput{
 				Prompt: in.Body.Prompt, Model: in.Body.Model, Effort: in.Body.Effort, PermissionMode: in.Body.PermissionMode})
-			if errors.Is(err, agent.ErrStartFailed) {
-				return nil, huma.Error502BadGateway(strings.TrimPrefix(err.Error(), agent.ErrStartFailed.Error()+": "))
-			}
 			if err != nil {
 				return nil, mapErr(err)
 			}
-			return &agentSessionOutput{Body: a}, nil
+			return &startAcceptedOutput{Body: acc}, nil
 		})
 
 	huma.Register(api, huma.Operation{OperationID: "get-agent-session", Method: http.MethodGet,
