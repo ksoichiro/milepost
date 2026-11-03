@@ -22,6 +22,12 @@
   font-size: calc(15px * var(--font-scale));
 }
 
+/* ProjectSection already used this class, but it was never defined here. */
+.hint {
+  color: var(--fg-muted);
+  font-size: calc(12px * var(--font-scale));
+}
+
 .field {
   display: flex;
   flex-direction: column;
