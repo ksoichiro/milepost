@@ -86,9 +86,15 @@
 
 @media (max-width: 767px) {
   .control {
-    /* 16px keeps iOS from zooming the page on focus. */
     min-height: 44px;
-    font-size: calc(16px * var(--font-scale));
+    font-size: calc(13px * var(--font-scale));
+  }
+
+  /* Only iOS Safari zooms the page when a field under 16px gets focus. */
+  @supports (-webkit-touch-callout: none) {
+    .control {
+      font-size: calc(16px * var(--font-scale));
+    }
   }
 }
 

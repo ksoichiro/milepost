@@ -409,14 +409,25 @@
 }
 
 @media (max-width: 767px) {
-  /* 16px keeps iOS from zooming the page on focus. */
   .prompt,
   .control,
   .titleInput {
-    font-size: 16px;
+    font-size: 13px;
   }
 
   .control {
     min-height: 44px;
+  }
+}
+
+/* Only iOS Safari zooms the page when a field under 16px gets focus. Android
+ * and desktop keep the same 13px as the Description field. */
+@supports (-webkit-touch-callout: none) {
+  @media (max-width: 767px) {
+    .prompt,
+    .control,
+    .titleInput {
+      font-size: 16px;
+    }
   }
 }
