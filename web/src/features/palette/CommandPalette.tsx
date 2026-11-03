@@ -131,6 +131,8 @@ function PaletteBody({
       go(() => navigate({ to: "/p/$prefix/ask/$sessionId", params: { prefix, sessionId } }));
     } else if (command.id === "milestones") {
       go(() => navigate({ to: "/p/$prefix/milestones", params: { prefix } }));
+    } else if (command.id === "labels") {
+      go(() => navigate({ to: "/p/$prefix/labels", params: { prefix } }));
     } else if (command.id === "settings") {
       go(() => navigate({ to: "/p/$prefix/settings", params: { prefix } }));
     }

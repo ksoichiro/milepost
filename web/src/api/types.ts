@@ -11,6 +11,7 @@ export type TaskType = Schemas["TaskType"];
 // shape every screen works with.
 export type Milestone = Schemas["MilestoneSummary"];
 export type Label = Schemas["LabelSummary"];
+export type UpdateLabelInput = Schemas["UpdateLabelInput"];
 export type Project = Schemas["ProjectSummary"];
 export type SearchHit = Schemas["SearchHit"];
 export type UpdateTaskInput = Schemas["UpdateTaskInput"];

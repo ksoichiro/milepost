@@ -42,13 +42,13 @@ one commit per task.
 
 ## Task 5: Labels page
 
-- [ ] Route `/p/$prefix/labels` and a Rail entry after Milestones, with the
+- [x] Route `/p/$prefix/labels` and a Rail entry after Milestones, with the
   phone layout following Milestones.
-- [ ] `LabelsScreen`: list with name, description, color swatch, open and done
+- [x] `LabelsScreen`: list with name, description, color swatch, open and done
   counts. Rows link to the filtered task list. Inline rename, color choice
   (a fixed palette plus a hex input), description edit, delete with confirm
   text saying the label is removed from its tasks.
-- [ ] Add Labels to the command palette (go to Labels).
+- [x] Add Labels to the command palette (go to Labels).
 
 ## Task 6: Verify
 
