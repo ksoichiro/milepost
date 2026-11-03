@@ -193,6 +193,7 @@ func (m *Manager) HostInfo(ctx context.Context, sessionID string) (*model.AgentH
 	}
 	if info.Kind != model.AgentKindChat {
 		info.AppendSystemPrompt = AskInstruction
+		info.InjectPlugin = true
 		return info, nil
 	}
 	// An empty worktree would make the host run claude in its own working
@@ -1134,6 +1135,13 @@ func (m *Manager) removeSessionFiles(ctx context.Context, sessionID string, file
 		removed = true
 		if err := os.Remove(filepath.Join(m.cfg.LogDir, f.Name())); err != nil && !errors.Is(err, os.ErrNotExist) {
 			slog.Warn("remove agent session file", "session", sessionID, "file", f.Name(), "err", err)
+		}
+	}
+	// The plugin copy written for the session holds the server token in its
+	// wrapper script, so it goes with the spool.
+	if removed && m.cfg.LogDir != "" {
+		if err := os.RemoveAll(filepath.Join(m.cfg.LogDir, "plugin", sessionID)); err != nil {
+			slog.Warn("remove agent session plugin copy", "session", sessionID, "err", err)
 		}
 	}
 	// The attached images share the spool's lifetime: they only matter while

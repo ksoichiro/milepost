@@ -402,6 +402,10 @@
           "effort": {
             "type": "string"
           },
+          "inject_plugin": {
+            "description": "The host loads the embedded fuda plugin into claude (task sessions)",
+            "type": "boolean"
+          },
           "last_seq": {
             "description": "Highest stored event seq; the host numbers new events after it",
             "format": "int64",
@@ -435,7 +439,8 @@
           "prompt",
           "last_seq",
           "append_system_prompt",
-          "disallowed_tools"
+          "disallowed_tools",
+          "inject_plugin"
         ],
         "type": "object"
       },

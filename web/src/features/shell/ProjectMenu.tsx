@@ -48,6 +48,11 @@ export function ProjectMenu({ currentPrefix }: { currentPrefix?: string }) {
                 </Link>
               </DropdownMenu.Item>
               <DropdownMenu.Item className={styles.item} asChild>
+                <Link to="/p/$prefix/ask" params={{ prefix: currentPrefix }}>
+                  Ask
+                </Link>
+              </DropdownMenu.Item>
+              <DropdownMenu.Item className={styles.item} asChild>
                 <Link to="/p/$prefix/settings" params={{ prefix: currentPrefix }}>
                   Settings
                 </Link>

@@ -119,6 +119,9 @@ func TestStartChat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if info.InjectPlugin {
+		t.Error("a chat must not get the fuda plugin: its MCP tools can write tasks")
+	}
 	if info.Worktree != e.repo || info.PermissionMode != "manual" {
 		t.Errorf("host info = %+v", info)
 	}
