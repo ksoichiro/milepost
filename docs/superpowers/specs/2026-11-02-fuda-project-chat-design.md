@@ -333,6 +333,12 @@ Phone (under 768px):
   on Milestones the Ask button takes the bottom slot, 16px from the bottom
   and the right.
 
+- The rail is hidden on the phone, so the top bar's project menu (the phone
+  replacement for the rail) has an "Ask" item between Milestones and
+  Settings, like the rail. It opens the chat list (`/p/<prefix>/ask`), so
+  the history is one tap away from every page. The floating button stays as
+  it is: it starts a new chat, which is a different action.
+
 Other entries:
 
 - Command palette: "Ask about this project" (opens the new-chat form of the
