@@ -645,3 +645,88 @@ func TestStartChatAboutForeignTask(t *testing.T) {
 		t.Errorf("chats = %+v, %v", chats, err)
 	}
 }
+
+func TestSetChatDoneStopsIdleHost(t *testing.T) {
+	runs := &hostRuns{}
+	e := newStartEnv(t, 10*time.Second, nil, trackedHostSpawner(t, runs))
+	ctx := t.Context()
+	a, err := e.m.StartChat(ctx, "tester", "MOD", agent.ChatInput{Prompt: "hello"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "idle", func() bool { return e.state(t, a.ID) == model.AgentIdle })
+
+	if err := e.m.SetChatDone(ctx, a.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-runs.get(a.ID):
+	default:
+		t.Error("SetChatDone returned while the host still runs")
+	}
+	got, err := e.st.GetAgentSession(ctx, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Done {
+		t.Error("chat is not done")
+	}
+
+	if err := e.m.SetChatDone(ctx, a.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ = e.st.GetAgentSession(ctx, a.ID); got.Done {
+		t.Error("chat is still done after reopen")
+	}
+}
+
+func TestSetChatDoneRejectsTaskSession(t *testing.T) {
+	e := newStartEnv(t, time.Second, nil, nil)
+	if err := e.m.SetChatDone(t.Context(), "nope", true); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("unknown session = %v, want ErrNotFound", err)
+	}
+}
+
+func TestSendToDoneChatReopensIt(t *testing.T) {
+	runs := &hostRuns{}
+	e := newStartEnv(t, 10*time.Second, nil, trackedHostSpawner(t, runs))
+	ctx := t.Context()
+	a, err := e.m.StartChat(ctx, "tester", "MOD", agent.ChatInput{Prompt: "hello"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "idle", func() bool { return e.state(t, a.ID) == model.AgentIdle })
+	if err := e.m.SetChatDone(ctx, a.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	// A message that is refused leaves the chat done.
+	if err := e.m.Send(ctx, a.ID, " ", nil); !errors.Is(err, store.ErrInvalid) {
+		t.Fatalf("blank Send = %v, want ErrInvalid", err)
+	}
+	if got, _ := e.st.GetAgentSession(ctx, a.ID); !got.Done {
+		t.Error("a refused message reopened the chat")
+	}
+	if err := e.m.Send(ctx, a.ID, "one more thing", nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := e.st.GetAgentSession(ctx, a.ID); got.Done {
+		t.Error("chat is still done after a message")
+	}
+}
+
+// A chat has no automatic resume: the rule lives in the manager, not in the
+// HTTP handler.
+func TestCancelAutoResumeRejectsChat(t *testing.T) {
+	e := newStartEnv(t, time.Second, nil, nil)
+	ctx := t.Context()
+	a, err := e.st.CreateAgentChat(ctx, "tester", "MOD", model.NewAgentChat{ClaudeSessionID: newUUID("cancel"), Prompt: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.m.CancelAutoResume(ctx, a.ID); !errors.Is(err, store.ErrInvalid) {
+		t.Errorf("CancelAutoResume on a chat = %v, want ErrInvalid", err)
+	}
+	if err := e.m.CancelAutoResume(ctx, "nope"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("CancelAutoResume on an unknown session = %v, want ErrNotFound", err)
+	}
+}

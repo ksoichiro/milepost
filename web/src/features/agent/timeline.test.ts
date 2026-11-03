@@ -95,6 +95,30 @@ describe("buildTimeline", () => {
     ]);
   });
 
+  it("initShowsModelEffortAndMode", () => {
+    const items = buildTimeline([ev(1, "claude", "system/init", lines.init)], "running", wt, {
+      effort: "",
+      permissionMode: "auto",
+    });
+    expect(items).toEqual([
+      {
+        kind: "system",
+        key: "system-1",
+        seq: 1,
+        at: "2026-10-31T00:00:00Z",
+        text: "Model claude-haiku-5-5 · effort default · mode auto",
+      },
+    ]);
+  });
+
+  it("initUsesStoredEffort", () => {
+    const items = buildTimeline([ev(1, "claude", "system/init", lines.init)], "running", wt, {
+      effort: "high",
+      permissionMode: "plan",
+    });
+    expect(items[0]).toMatchObject({ text: "Model claude-haiku-5-5 · effort high · mode plan" });
+  });
+
   it("pendingCard", () => {
     const items = buildTimeline(
       [ev(1, "claude", "control_request/can_use_tool", lines.can_use_tool_ask)],

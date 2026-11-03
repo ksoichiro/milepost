@@ -399,7 +399,8 @@ requires_action) and no `result/*` came after the request.
 
 "Your turn" stays until the owner replies or finishes the session,
 whether or not the process is still alive: a stopped session resumes on
-the next message (4.7). A `requires_action` whose pending request is
+the next message (4.7). A project chat has no finish, so its owner marks
+it done instead (project chat 4.1). A `requires_action` whose pending request is
 AskUserQuestion is labeled "Question" in the tab, otherwise "Approval
 needed". The list shows one badge per task: the newest non-finished
 session.
@@ -510,7 +511,13 @@ only). In words:
     Expanding shows the input and the result.
   - Subagent output (events with `parent_tool_use_id`) folds under the
     tool call that started it.
-  - Thinking blocks and `system/init` are not shown.
+  - Thinking blocks are not shown. `system/init` is shown as one small
+    system line, `Model <id> · effort <effort> · mode <mode>`, where the
+    conversation (or a resumed process) starts. The model is the ID claude
+    reports in the event, so a session started with the default model shows
+    the real one. Effort and mode are the values stored on the session,
+    `default` when effort is empty. The toolbars do not show them, because
+    they cannot change after the start.
   - A thin divider after each `result`, with duration, and the error for
     `result/error_*`.
   - `host/*` events as small system lines (started, resumed, worktree

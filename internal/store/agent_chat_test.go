@@ -572,3 +572,55 @@ func TestAgentChatSubject(t *testing.T) {
 		t.Errorf("plain chat subject = %+v, %v", task, err)
 	}
 }
+
+func TestSetAgentChatDone(t *testing.T) {
+	s := newTestStore(t)
+	mustRepoProject(t, s, "AAA")
+	chat := newChat(t, s, "AAA", "question")
+	setState(t, s, chat.ID, model.AgentIdle)
+	badge := func() string {
+		list, err := s.ListAgentChats(t.Context(), "AAA", "")
+		if err != nil || len(list) != 1 {
+			t.Fatalf("list = %+v, %v", list, err)
+		}
+		return list[0].Badge
+	}
+	if got := badge(); got != "your_turn" {
+		t.Fatalf("badge before done = %q", got)
+	}
+
+	if err := s.SetAgentChatDone(t.Context(), chat.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if !sessionState(t, s, chat.ID).Done {
+		t.Error("session is not done")
+	}
+	if got := badge(); got != "" {
+		t.Errorf("badge of a done idle chat = %q, want none", got)
+	}
+	// Done hides only "Your turn": what is happening now still shows.
+	setState(t, s, chat.ID, model.AgentRunning)
+	if got := badge(); got != "working" {
+		t.Errorf("badge of a done chat that works = %q", got)
+	}
+	setState(t, s, chat.ID, model.AgentFailed)
+	if got := badge(); got != "failed" {
+		t.Errorf("badge of a done chat that failed = %q", got)
+	}
+
+	if err := s.SetAgentChatDone(t.Context(), chat.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if sessionState(t, s, chat.ID).Done {
+		t.Error("session is still done after reopen")
+	}
+
+	mustTask(t, s, "AAA", model.CreateTaskInput{Title: "task"})
+	task := newSession(t, s, "AAA-1")
+	if err := s.SetAgentChatDone(t.Context(), task.ID, true); !errors.Is(err, ErrInvalid) {
+		t.Errorf("done of a task session: %v", err)
+	}
+	if err := s.SetAgentChatDone(t.Context(), "nope", true); !errors.Is(err, ErrNotFound) {
+		t.Errorf("done of an unknown session: %v", err)
+	}
+}

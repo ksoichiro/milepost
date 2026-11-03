@@ -391,6 +391,19 @@ export function useRenameChat() {
   );
 }
 
+export function useSetChatDone() {
+  return useReportedMutation(
+    async ({ sessionId, done }: ChatRef & { done: boolean }) =>
+      expectData(
+        await api.PATCH("/api/v1/agent-sessions/{sid}", {
+          params: { path: { sid: sessionId } },
+          body: { done },
+        }),
+      ),
+    (qc, { prefix, sessionId }) => settleChat(qc, prefix, sessionId),
+  );
+}
+
 export function useDeleteChat() {
   return useReportedMutation(
     async ({ sessionId }: ChatRef) => {

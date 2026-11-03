@@ -110,6 +110,11 @@ func (m *Manager) StartChat(ctx context.Context, actor, prefix string, in ChatIn
 		return nil, err
 	}
 	defer release()
+	// The row is visible before the slot is taken, so a delete may have won the
+	// race. Starting a host for a deleted chat would leave it running.
+	if _, err := m.st.GetAgentSession(ctx, a.ID); err != nil {
+		return nil, err
+	}
 	// After the store has accepted the task, so a refused one costs no fetch.
 	// The chat is told to compare the task with origin, not with whatever
 	// the checkout last fetched.
@@ -175,6 +180,28 @@ func (m *Manager) CancelAutoResume(ctx context.Context, sessionID string) error 
 		return fmt.Errorf("%w: a chat has no automatic resume", store.ErrInvalid)
 	}
 	return m.st.ClearAgentResume(ctx, sessionID)
+}
+
+// SetChatDone marks a chat done or reopens it. Marking an idle chat done also
+// stops its host, since nobody is going to answer it: the next message resumes
+// the conversation like for any stopped chat. A chat that is working or waits
+// for an approval keeps its host. A task session is store.ErrInvalid.
+func (m *Manager) SetChatDone(ctx context.Context, sessionID string, done bool) error {
+	a, err := m.st.GetAgentSession(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+	if a.Kind != model.AgentKindChat {
+		return fmt.Errorf("%w: agent session %s is not a chat", store.ErrInvalid, sessionID)
+	}
+	if err := m.st.SetAgentChatDone(ctx, sessionID, done); err != nil {
+		return err
+	}
+	if done && a.State == model.AgentIdle && m.chatHostMayRun(a) && !m.stopAndWait(ctx, *a) {
+		return fmt.Errorf("%w: the chat is marked done but its agent did not stop", store.ErrConflict)
+	}
+	m.Notify(sessionID)
+	return nil
 }
 
 // chatHostMayRun reports whether a host may still be running for the chat: this

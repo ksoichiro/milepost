@@ -78,7 +78,8 @@ type chatListOutput struct {
 type chatRenameInput struct {
 	SID  string `path:"sid" doc:"Agent session ID of a chat"`
 	Body struct {
-		Title string `json:"title" doc:"The chat's new title; must not be blank"`
+		Title *string `json:"title,omitempty" doc:"The chat's new title; must not be blank"`
+		Done  *bool   `json:"done,omitempty" doc:"True marks the chat done (it stops showing Your turn and its idle agent is stopped), false reopens it"`
 	}
 }
 
@@ -369,15 +370,25 @@ func (s *server) registerAgent(api huma.API) {
 		})
 
 	huma.Register(api, huma.Operation{OperationID: "rename-agent-chat", Method: http.MethodPatch,
-		Path: agentSessionsBasePath, Summary: "Rename a chat", Tags: tags,
-		Description: "Answers 422 for a session of a task."},
+		Path: agentSessionsBasePath, Summary: "Rename a chat or mark it done", Tags: tags,
+		Description: "Sets the title and/or done. Answers 422 for a session of a task or when neither is given."},
 		func(ctx context.Context, in *chatRenameInput) (*agentSessionOutput, error) {
 			m, err := s.agentGate()
 			if err != nil {
 				return nil, err
 			}
-			if err := s.st.RenameAgentChat(ctx, in.SID, in.Body.Title); err != nil {
-				return nil, mapErr(err)
+			if in.Body.Title == nil && in.Body.Done == nil {
+				return nil, huma.Error422UnprocessableEntity("give a title or done")
+			}
+			if in.Body.Title != nil {
+				if err := s.st.RenameAgentChat(ctx, in.SID, *in.Body.Title); err != nil {
+					return nil, mapErr(err)
+				}
+			}
+			if in.Body.Done != nil {
+				if err := m.SetChatDone(ctx, in.SID, *in.Body.Done); err != nil {
+					return nil, mapErr(err)
+				}
 			}
 			a, err := m.Session(ctx, in.SID)
 			if err != nil {

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { appUrl } from "../../lib/base";
+import { webFontUrl } from "../../lib/fonts";
+import { useFontStatus, type FontSlot } from "../../lib/fontStatus";
 import { renderLaunchText } from "../../lib/launchText";
 import {
   defaultFontSize,
@@ -24,6 +26,19 @@ const pushHints: Partial<Record<PushState, string>> = {
   unsupported: "Needs HTTPS or localhost and the installed service worker.",
   blocked: "Notifications are blocked for this site. Allow them in the browser to turn this on.",
 };
+
+function FontUrlError({ slot, value }: { slot: FontSlot; value: string }) {
+  const status = useFontStatus(slot);
+  if (value.trim() !== "" && webFontUrl(value) === null) {
+    return <span className={styles.error}>Enter an https:// URL</span>;
+  }
+  if (status === "error") {
+    return (
+      <span className={styles.error}>Could not load this stylesheet. The system font is used.</span>
+    );
+  }
+  return null;
+}
 
 export function PreferencesScreen() {
   const preferences = usePreferences();
@@ -158,6 +173,15 @@ export function PreferencesScreen() {
             value={preferences.fontSans}
             onChange={(changed) => setPreferences({ fontSans: changed.target.value })}
           />
+          <label htmlFor="pref-font-sans-url">Text font stylesheet URL</label>
+          <input
+            id="pref-font-sans-url"
+            className={styles.input}
+            placeholder="https://fonts.googleapis.com/css2?family=..."
+            value={preferences.fontSansUrl}
+            onChange={(changed) => setPreferences({ fontSansUrl: changed.target.value })}
+          />
+          <FontUrlError slot="sans" value={preferences.fontSansUrl} />
           <label htmlFor="pref-font-mono">Monospace font</label>
           <input
             id="pref-font-mono"
@@ -166,9 +190,22 @@ export function PreferencesScreen() {
             value={preferences.fontMono}
             onChange={(changed) => setPreferences({ fontMono: changed.target.value })}
           />
+          <label htmlFor="pref-font-mono-url">Monospace font stylesheet URL</label>
+          <input
+            id="pref-font-mono-url"
+            className={styles.input}
+            placeholder="https://fonts.googleapis.com/css2?family=..."
+            value={preferences.fontMonoUrl}
+            onChange={(changed) => setPreferences({ fontMonoUrl: changed.target.value })}
+          />
+          <FontUrlError slot="mono" value={preferences.fontMonoUrl} />
           <span className={styles.hint}>
             Font family names separated by commas. The system fonts are used when a name is not
             installed.
+          </span>
+          <span className={styles.hint}>
+            Optional. Paste the stylesheet URL from the Google Fonts embed code (add display=swap),
+            then write the family name in the field above.
           </span>
           <label htmlFor="pref-font-size">Base font size (px)</label>
           <input

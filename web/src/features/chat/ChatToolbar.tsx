@@ -1,7 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { useDeleteChat, useRenameChat } from "../../api/mutations";
+import { useDeleteChat, useRenameChat, useSetChatDone } from "../../api/mutations";
 import type { AgentSession } from "../../api/types";
 import { useOnline } from "../../lib/online";
 import toolbarStyles from "../agent/AgentToolbar.module.css";
@@ -70,6 +70,8 @@ type Props = {
   // From the session query, which a rename refreshes; the stream's copy keeps
   // the title it connected with.
   title: string;
+  // From the session query too: the stream's copy does not follow Mark done.
+  done: boolean;
   question: boolean;
   // Phones show the chat full screen, so the toolbar leads back to the list.
   back: boolean;
@@ -79,11 +81,12 @@ type Props = {
 
 // A chat has no worktree, preview or pull requests, so none of the task
 // session's actions: only its title, its state and Delete.
-export function ChatToolbar({ prefix, session, title, question, back, onDeleted }: Props) {
+export function ChatToolbar({ prefix, session, title, done, question, back, onDeleted }: Props) {
   const online = useOnline();
   const [editing, setEditing] = useState(false);
   const rename = useRenameChat();
   const remove = useDeleteChat();
+  const setDone = useSetChatDone();
   const navigate = useNavigate();
 
   function onDelete() {
@@ -129,9 +132,19 @@ export function ChatToolbar({ prefix, session, title, question, back, onDeleted 
         </button>
       )}
       <span className={toolbarStyles.state}>
-        {stateLabel(session.state, question, session.attention)}
+        {done && session.state === "stopped"
+          ? "Done"
+          : stateLabel(session.state, question, session.attention)}
       </span>
       <span className={toolbarStyles.spacer} />
+      <button
+        type="button"
+        className={toolbarStyles.button}
+        disabled={!online || setDone.isPending}
+        onClick={() => setDone.mutate({ prefix, sessionId: session.id, done: !done })}
+      >
+        {done ? "Reopen" : "Mark done"}
+      </button>
       <button
         type="button"
         className={toolbarStyles.button}

@@ -126,8 +126,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Rename a chat
-         * @description Answers 422 for a session of a task.
+         * Rename a chat or mark it done
+         * @description Sets the title and/or done. Answers 422 for a session of a task or when neither is given.
          */
         patch: operations["rename-agent-chat"];
         trace?: never;
@@ -1181,10 +1181,11 @@ export interface components {
             changes: components["schemas"]["Change"][] | null;
         };
         AgentChat: {
-            /** @description working, needs_you, your_turn or failed; empty for a stopped chat */
+            /** @description working, needs_you, your_turn or failed; empty for a stopped chat, and for a done chat that would read your_turn */
             badge: string;
             /** Format: date-time */
             created_at: string;
+            done: boolean;
             id: string;
             state: string;
             /** @description Display ID of the task the chat asks about */
@@ -1376,6 +1377,8 @@ export interface components {
             claude_session_id: string;
             /** Format: date-time */
             created_at: string;
+            /** @description True when the owner marked the chat done; always false for a task session */
+            done: boolean;
             effort: string;
             /** Format: date-time */
             finished_at: string | null;
@@ -1519,8 +1522,10 @@ export interface components {
              * @example https://example.com/schemas/ChatRenameInputBody.json
              */
             readonly $schema?: string;
+            /** @description True marks the chat done (it stops showing Your turn and its idle agent is stopped), false reopens it */
+            done?: boolean;
             /** @description The chat's new title; must not be blank */
-            title: string;
+            title?: string;
         };
         ChatStartRequest: {
             /**
