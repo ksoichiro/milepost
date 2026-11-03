@@ -78,8 +78,8 @@ export function AppLayout() {
   }, [theme]);
 
   useEffect(() => {
-    applyFonts({ fontSans, fontMono, fontSize });
-  }, [fontSans, fontMono, fontSize]);
+    applyFonts({ fontSans, fontMono, fontSize, fontSansUrl, fontMonoUrl });
+  }, [fontSans, fontMono, fontSize, fontSansUrl, fontMonoUrl]);
 
   useFontStylesheets({ fontSansUrl, fontMonoUrl });
 
