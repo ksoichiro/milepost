@@ -1,7 +1,10 @@
-import { render, screen, within } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { expect, test, vi } from "vitest";
 import type { components } from "../../api/schema";
-import { activity, comments, tasks } from "../../test/handlers";
+import { setPreferences } from "../../lib/preferences";
+import { activity, comments, tasks, writes } from "../../test/handlers";
+import { renderWithProviders as render } from "../../test/render";
 import { Activity } from "./Activity";
 
 const base = tasks[0] as components["schemas"]["Task"];
@@ -175,4 +178,108 @@ test("refineReviewedRow", () => {
 
   const items = within(screen.getByRole("list", { name: "Activity" })).getAllByRole("listitem");
   expect(items[0]).toHaveTextContent("owner reviewed a refine proposal");
+});
+
+test("offersEditAndDeleteOnlyOnOwnComments", () => {
+  setPreferences({ actor: "someone-else" });
+  const { unmount } = render(
+    <Activity comments={[...comments]} activity={[]} refinements={[]} task={detail} />,
+  );
+  expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+  unmount();
+
+  setPreferences({ actor: "claude-code" });
+  render(<Activity comments={[...comments]} activity={[]} refinements={[]} task={detail} />);
+  expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Delete" })).toBeInTheDocument();
+});
+
+test("marksEditedComments", () => {
+  setPreferences({ actor: "someone-else" });
+  const edited = [
+    { ...comments[0], updated_at: "2026-10-24T10:05:00.000000000Z" },
+  ] as components["schemas"]["Comment"][];
+  render(<Activity comments={edited} activity={[]} refinements={[]} task={detail} />);
+  expect(screen.getByText("(edited)")).toBeInTheDocument();
+});
+
+test("noEditedMarkOnUntouchedComments", () => {
+  render(<Activity comments={[...comments]} activity={[]} refinements={[]} task={detail} />);
+  expect(screen.queryByText("(edited)")).not.toBeInTheDocument();
+});
+
+test("refineResultCommentsCannotBeEdited", () => {
+  setPreferences({ actor: "claude-code" });
+  const run = {
+    id: "01RUN1",
+    task_id: detail.id,
+    state: "applied",
+    comment_id: comments[0]?.id,
+  } as components["schemas"]["Refinement"];
+  render(<Activity comments={[...comments]} activity={[]} refinements={[run]} task={detail} />);
+  expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+});
+
+test("editsACommentInPlace", async () => {
+  setPreferences({ actor: "claude-code" });
+  const user = userEvent.setup();
+  render(<Activity comments={[...comments]} activity={[]} refinements={[]} task={detail} />);
+
+  await user.click(screen.getByRole("button", { name: "Edit" }));
+  const box = screen.getByRole("textbox", { name: "Edit comment" });
+  await user.clear(box);
+  await user.type(box, "Fixed text");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+
+  await waitFor(() =>
+    expect(writes).toContainEqual({
+      method: "PATCH",
+      id: "01CMT1",
+      body: { body: "Fixed text" },
+    }),
+  );
+  await waitFor(() =>
+    expect(screen.queryByRole("textbox", { name: "Edit comment" })).not.toBeInTheDocument(),
+  );
+});
+
+test("cancelLeavesTheCommentUntouched", async () => {
+  setPreferences({ actor: "claude-code" });
+  const user = userEvent.setup();
+  render(<Activity comments={[...comments]} activity={[]} refinements={[]} task={detail} />);
+
+  await user.click(screen.getByRole("button", { name: "Edit" }));
+  await user.type(screen.getByRole("textbox", { name: "Edit comment" }), " more");
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+  expect(writes).toHaveLength(0);
+  expect(screen.getByText("ore")).toBeInTheDocument();
+});
+
+test("deletesACommentAfterConfirmation", async () => {
+  setPreferences({ actor: "claude-code" });
+  const user = userEvent.setup();
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  render(<Activity comments={[...comments]} activity={[]} refinements={[]} task={detail} />);
+
+  await user.click(screen.getByRole("button", { name: "Delete" }));
+
+  expect(confirm).toHaveBeenCalled();
+  await waitFor(() =>
+    expect(writes).toContainEqual({ method: "DELETE", id: "01CMT1", body: null }),
+  );
+  confirm.mockRestore();
+});
+
+test("declinedDeleteSendsNothing", async () => {
+  setPreferences({ actor: "claude-code" });
+  const user = userEvent.setup();
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  render(<Activity comments={[...comments]} activity={[]} refinements={[]} task={detail} />);
+
+  await user.click(screen.getByRole("button", { name: "Delete" }));
+
+  expect(writes).toHaveLength(0);
+  confirm.mockRestore();
 });

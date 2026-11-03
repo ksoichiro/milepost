@@ -77,7 +77,7 @@ func renderTask(d *model.TaskDetail) string {
 	}
 	var log []entry
 	for _, c := range d.Comments {
-		log = append(log, entry{c.CreatedAt, fmt.Sprintf("### Comment by %s, %s\n\n%s\n", c.Actor, c.CreatedAt.Format(timeLayout), c.Body)})
+		log = append(log, entry{c.CreatedAt, fmt.Sprintf("### Comment by %s, %s (comment ID %s)\n\n%s\n", c.Actor, c.CreatedAt.Format(timeLayout), c.ID, c.Body)})
 	}
 	for _, a := range d.Activity {
 		// Body rows carry no values (the store does not copy the body into

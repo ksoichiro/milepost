@@ -58,14 +58,14 @@ func TestUpdateCommentSilent(t *testing.T) {
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
 	c, _ := s.AddComment(t.Context(), "a", mustDisplayID(t, "MOD-1"), model.CreateCommentInput{Body: "old"})
 	before := len(activityRows(t, s, "MOD-1"))
-	u, err := s.UpdateComment(t.Context(), "b", c.ID, "new")
+	u, err := s.UpdateComment(t.Context(), "a", c.ID, "new")
 	if err != nil || u.Body != "new" || u.Actor != "a" {
 		t.Fatalf("UpdateComment = %+v, %v", u, err)
 	}
 	if got := len(activityRows(t, s, "MOD-1")); got != before {
 		t.Errorf("activity rows %d -> %d, want unchanged", before, got)
 	}
-	if _, err := s.UpdateComment(t.Context(), "b", c.ID, " "); !errors.Is(err, ErrInvalid) {
+	if _, err := s.UpdateComment(t.Context(), "a", c.ID, " "); !errors.Is(err, ErrInvalid) {
 		t.Errorf("empty err = %v", err)
 	}
 	if _, err := s.UpdateComment(t.Context(), "b", "nope", "x"); !errors.Is(err, ErrNotFound) {
@@ -87,5 +87,41 @@ func TestDeleteCommentRemovesRow(t *testing.T) {
 	}
 	if err := s.DeleteComment(t.Context(), "a", c.ID); !errors.Is(err, ErrNotFound) {
 		t.Errorf("second delete err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestEditCommentByOtherActorForbidden(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	c, _ := s.AddComment(t.Context(), "a", mustDisplayID(t, "MOD-1"), model.CreateCommentInput{Body: "old"})
+	if _, err := s.UpdateComment(t.Context(), "b", c.ID, "new"); !errors.Is(err, ErrForbidden) {
+		t.Errorf("update err = %v, want ErrForbidden", err)
+	}
+	if err := s.DeleteComment(t.Context(), "b", c.ID); !errors.Is(err, ErrForbidden) {
+		t.Errorf("delete err = %v, want ErrForbidden", err)
+	}
+	list, _ := s.ListComments(t.Context(), mustDisplayID(t, "MOD-1"))
+	if len(list) != 1 || list[0].Body != "old" {
+		t.Errorf("comments = %+v, want the original untouched", list)
+	}
+}
+
+func TestEditRefineResultCommentRejected(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	c, _ := s.AddComment(t.Context(), "a", mustDisplayID(t, "MOD-1"), model.CreateCommentInput{Body: "proposal"})
+	now := nowString()
+	if _, err := s.DB().Exec(
+		`INSERT INTO refinements (id, task_id, state, actor, base_title, comment_id, started_at, created_at, updated_at)
+		 SELECT 'r1', id, 'succeeded', 'a', title, ?, ?, ?, ? FROM tasks`, c.ID, now, now, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpdateComment(t.Context(), "a", c.ID, "new"); !errors.Is(err, ErrInvalid) {
+		t.Errorf("update err = %v, want ErrInvalid", err)
+	}
+	if err := s.DeleteComment(t.Context(), "a", c.ID); !errors.Is(err, ErrInvalid) {
+		t.Errorf("delete err = %v, want ErrInvalid", err)
 	}
 }

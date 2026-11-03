@@ -204,6 +204,30 @@ func TestCommentActorRecorded(t *testing.T) {
 	}
 }
 
+func TestCommentEditOnlyByAuthor(t *testing.T) {
+	ts, _ := newTestServer(t)
+	author := client.New(ts.URL, "claude-code", "")
+	other := client.New(ts.URL, "someone-else", "")
+	ctx := context.Background()
+	setupProject(t, author)
+	mkTask(t, author, "A")
+	cm, err := author.AddComment(ctx, "mod-1", model.CreateCommentInput{Body: "hello"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ae *client.APIError
+	if _, err := other.UpdateComment(ctx, cm.ID, "hijack"); !errors.As(err, &ae) || ae.Status != http.StatusForbidden {
+		t.Errorf("update by other = %v, want 403", err)
+	}
+	if err := other.DeleteComment(ctx, cm.ID); !errors.As(err, &ae) || ae.Status != http.StatusForbidden {
+		t.Errorf("delete by other = %v, want 403", err)
+	}
+	list, err := author.ListComments(ctx, "MOD-1")
+	if err != nil || len(list) != 1 || list[0].Body != "hello" {
+		t.Fatalf("list = %+v, %v", list, err)
+	}
+}
+
 func TestMissingActorHeaderRecordsUnknown(t *testing.T) {
 	ts, c := newTestServer(t)
 	setupProject(t, c)

@@ -125,6 +125,15 @@ type commentIn struct {
 	Body string `json:"body" jsonschema:"Markdown comment"`
 }
 
+type updateCommentIn struct {
+	CommentID string `json:"comment_id" jsonschema:"comment ID, shown in get_task output"`
+	Body      string `json:"body" jsonschema:"new Markdown body, replaces the old one"`
+}
+
+type commentIDIn struct {
+	CommentID string `json:"comment_id" jsonschema:"comment ID, shown in get_task output"`
+}
+
 type linkIn struct {
 	A string `json:"a" jsonschema:"first task ID"`
 	B string `json:"b" jsonschema:"second task ID"`
@@ -271,6 +280,25 @@ func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext)
 				return result{}, err
 			}
 			return result{cm, fmt.Sprintf("Commented on %s as %s", in.ID, cm.Actor)}, nil
+		})
+
+	add(s, c, "update_comment", "Rewrite the body of a comment in place, for example to fix a wrong commit SHA. "+
+		"Only the actor that wrote the comment may do it, and refine proposal comments cannot be changed. "+
+		"Prefer this over adding a correcting comment.",
+		func(ctx context.Context, c *client.Client, in updateCommentIn) (result, error) {
+			cm, err := c.UpdateComment(ctx, in.CommentID, in.Body)
+			if err != nil {
+				return result{}, err
+			}
+			return result{cm, "Updated comment " + cm.ID}, nil
+		})
+
+	add(s, c, "delete_comment", "Permanently delete a comment. Only the actor that wrote it may do it, and refine proposal comments cannot be deleted.",
+		func(ctx context.Context, c *client.Client, in commentIDIn) (result, error) {
+			if err := c.DeleteComment(ctx, in.CommentID); err != nil {
+				return result{}, err
+			}
+			return result{map[string]any{"deleted": in.CommentID}, "Deleted comment " + in.CommentID}, nil
 		})
 
 	add(s, c, "link_tasks", "Link two tasks as related. "+idNote,
