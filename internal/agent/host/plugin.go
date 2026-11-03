@@ -1,0 +1,64 @@
+package host
+
+import (
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// WritePlugin writes the fuda Claude Code plugin from src to dir, replacing
+// whatever was there, so a session always runs the plugin that matches this
+// binary. scripts/fuda is replaced by a wrapper that carries the server URL,
+// the token and the absolute path of this binary: the plugin's MCP server and
+// hook both run that script, and claude's own environment has no token on
+// purpose (AgentEnv), so the wrapper is the only place that holds it. That is
+// also why every path here is 0700.
+func WritePlugin(src fs.FS, dir, binary, url, token string) error {
+	if err := os.RemoveAll(dir); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	err := fs.WalkDir(src, ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		dst := filepath.Join(dir, filepath.FromSlash(p))
+		if d.IsDir() {
+			return os.MkdirAll(dst, 0o700)
+		}
+		if p == "scripts/fuda" {
+			return nil
+		}
+		data, err := fs.ReadFile(src, p)
+		if err != nil {
+			return err
+		}
+		mode := os.FileMode(0o600)
+		if fi, err := d.Info(); err == nil && fi.Mode().Perm()&0o100 != 0 {
+			mode = 0o700
+		}
+		return os.WriteFile(dst, data, mode)
+	})
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "scripts"), 0o700); err != nil {
+		return err
+	}
+	env := "FUDA_URL=" + shellQuote(url)
+	if token != "" {
+		env += " FUDA_TOKEN=" + shellQuote(token)
+	}
+	script := fmt.Sprintf("#!/bin/sh\n%s exec %s \"$@\"\n", env, shellQuote(binary))
+	return os.WriteFile(filepath.Join(dir, "scripts", "fuda"), []byte(script), 0o700)
+}
+
+// shellQuote quotes s for /bin/sh. A single quote cannot appear inside single
+// quotes, so it closes the string, adds an escaped quote and reopens it.
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
