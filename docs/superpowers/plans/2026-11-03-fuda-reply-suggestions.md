@@ -100,14 +100,14 @@
 ### Task 4: End to end, documentation and final check
 
 **Files:**
-- Modify: `internal/agent/stubclaude/stub.go` (a `STUB-CHOICES` trigger next to `STUB-ASK` that ends a turn with a numbered list and a question as plain text), `internal/agent/stubclaude/stub_test.go`, `web/e2e/agent.spec.ts` (new flow), `AGENTS.md` (one status paragraph in the style of the others, pointing at the spec and this plan)
+- Modify: `internal/agent/stubclaude/stub.go` (a `STUB-CHOICES` trigger next to `STUB-ASK` that ends a turn with a numbered list and a question as plain text), `internal/agent/stubclaude/stub_test.go`, `web/e2e/agent.spec.ts` (new flow)
 
 - [ ] **Step 1: Write the failing stub test** that `STUB-CHOICES` produces an assistant text with "1. " and "2. " items and a question, and then a result (follow the `STUB-ASK` test).
 - [ ] **Step 2: Run** `go test ./internal/agent/stubclaude/ -v`. Expected: FAIL; implement the trigger; run again, PASS.
 - [ ] **Step 3: Write the e2e flow** `reply suggestions answer a plain-text question with one tap` in `agent.spec.ts`: start an agent with a prompt containing `STUB-CHOICES`, wait for the turn to end, tap the first button, and expect the owner message `1. ...` in the conversation and the strip gone.
 - [ ] **Step 4: Run** `make web-e2e`. Expected: PASS.
-- [ ] **Step 5: Add the AGENTS.md paragraph, then run `make ci`** and quote its result.
-- [ ] **Step 6: Commit** `test(web): cover reply suggestions end to end` (include the AGENTS.md change).
+- [ ] **Step 5: Run `make ci`** and quote its result. No AGENTS.md Status paragraph: Status no longer lists features (see AGENTS.md).
+- [ ] **Step 6: Commit** `test(web): cover reply suggestions end to end`.
 
 ---
 

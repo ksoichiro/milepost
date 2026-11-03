@@ -186,7 +186,6 @@ If the production worker intercepts and breaks `page.route` for these requests, 
 
 - [ ] **Step 2: Update docs**
   - Section 4.13 of the web design: extend the Fonts bullet with the two optional stylesheet URLs, the 500 ms wait before a typed URL is applied, and a pointer to `2026-11-03-fuda-web-fonts-design.md`.
-  - `AGENTS.md`: add the status paragraph.
 
 - [ ] **Step 3: Run the full check**
 
@@ -196,7 +195,7 @@ Expected: all pass. Quote the result lines when reporting.
 - [ ] **Step 4: Commit**
 
 ```bash
-git add web/e2e docs AGENTS.md
+git add web/e2e docs
 git commit -m "test(web): cover web font loading end to end" -m "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 ```
 

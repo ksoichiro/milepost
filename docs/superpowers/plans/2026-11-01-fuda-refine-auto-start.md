@@ -117,7 +117,7 @@
 - [ ] **Step 2: Run** `pnpm --dir web test` for those files and see them fail.
 - [ ] **Step 3: Implement** both controls following the auto-apply toggle and the check-model field patterns. Update MSW handlers with the new fields.
 - [ ] **Step 4: Run** `pnpm --dir web test` and `make web-size`; expect pass and under budget.
-- [ ] **Step 5:** Update `AGENTS.md` status paragraph and the refine design's non-goal line with a pointer to this spec. Run `make ci` and quote the result.
+- [ ] **Step 5:** Update the refine design's non-goal line (no `AGENTS.md` Status paragraph: Status no longer lists features) with a pointer to this spec. Run `make ci` and quote the result.
 - [ ] **Step 6: Commit** `feat(web): refine auto start controls`.
 
 ### Task 7: Per-tick start limit (added after review)
