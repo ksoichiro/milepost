@@ -16,10 +16,17 @@ import {
   type ComponentProps,
 } from "react";
 import type { Task } from "../../api/types";
-import { useDragSensors, useKeyGuard } from "../../components/dnd/reorder";
-import { scrollAboveActivator, sideOfPointer } from "../../components/dnd/side";
+import {
+  dropSide,
+  nextOver,
+  silentAccessibility,
+  useDragSensors,
+  useKeyGuard,
+  type Over,
+} from "../../components/dnd/reorder";
+import { scrollAboveActivator } from "../../components/dnd/side";
 import { finePointer } from "../../lib/pointer";
-import { planDrop, type DropRequest, type DropTarget, type Side } from "./dropPlan";
+import { planDrop, type DropRequest, type DropTarget } from "./dropPlan";
 import type { PopoverField, PopoverLookups } from "./FieldPopover";
 import { GroupHeader } from "./GroupHeader";
 import { flatten, isFinished, type Group } from "./grouping";
@@ -57,7 +64,8 @@ type Props = {
 const ROW = "row:";
 const GROUP = "group:";
 
-type Over = { overId: string; side: Side } | null;
+// The Task.id inside a draggable's id, the one place that knows its form.
+const taskIdOf = (id: string | number) => String(id).slice(ROW.length);
 
 // A fine pointer drags the whole row. A coarse one scrolls with that gesture,
 // so the row stays the drop target and a grip becomes the drag source.
@@ -142,7 +150,10 @@ export function TaskList({
   const sensors = useDragSensors();
   // Task.id of the dragged row, and the row or header under the pointer.
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [over, setOver] = useState<Over>(null);
+  const [over, setOver] = useState<Over | null>(null);
+  // The newest over, which a drag end reads: the render's `over` can be one
+  // dragmove behind it.
+  const latestOver = useRef<Over | null>(null);
   // The scroll above the dragged element when the drag started.
   const startScroll = useRef(0);
   const scrolled = (event: DragOverEvent | DragEndEvent) =>
@@ -262,24 +273,19 @@ export function TaskList({
   );
 
   function trackOver(event: DragOverEvent) {
-    const next: Over = event.over
-      ? {
-          overId: String(event.over.id),
-          side: sideOfPointer(event, scrolled(event)) ?? over?.side ?? "after",
-        }
-      : null;
-    setOver((prev) => (prev?.overId === next?.overId && prev?.side === next?.side ? prev : next));
+    const next = nextOver(latestOver.current, event, scrolled(event));
+    latestOver.current = next;
+    setOver(next);
   }
 
   function finish() {
+    latestOver.current = null;
     setActiveId(null);
     setOver(null);
   }
 
   function handleDragEnd(event: DragEndEvent) {
-    // A position can be missing when the pointer left before the last
-    // measure; the side from the last dragover is the best remaining guess.
-    const fallback = over?.side ?? "after";
+    const last = latestOver.current;
     finish();
     if (!event.over) return;
     const overId = String(event.over.id);
@@ -287,10 +293,10 @@ export function TaskList({
       ? { kind: "group", groupKey: overId.slice(GROUP.length) }
       : {
           kind: "row",
-          taskId: overId.slice(ROW.length),
-          side: sideOfPointer(event, scrolled(event)) ?? fallback,
+          taskId: taskIdOf(overId),
+          side: dropSide(event, last, scrolled(event)),
         };
-    const request = planDrop(groups, String(event.active.id).slice(ROW.length), target);
+    const request = planDrop(groups, taskIdOf(event.active.id), target);
     if (request) onDrop?.(request);
   }
 
@@ -299,8 +305,9 @@ export function TaskList({
       sensors={sensors}
       collisionDetection={pointerWithin}
       onDragStart={(event) => {
-        const id = String(event.active.id).slice(ROW.length);
+        const id = taskIdOf(event.active.id);
         startScroll.current = scrollAboveActivator(event);
+        latestOver.current = null;
         setActiveId(id);
         onDragStart?.(id);
       }}
@@ -310,17 +317,7 @@ export function TaskList({
       onDragMove={trackOver}
       onDragEnd={handleDragEnd}
       onDragCancel={finish}
-      // Drag is pointer-only, so dnd-kit's keyboard instructions and live
-      // announcements would describe controls that do not exist.
-      accessibility={{
-        screenReaderInstructions: { draggable: "" },
-        announcements: {
-          onDragStart: () => undefined,
-          onDragOver: () => undefined,
-          onDragEnd: () => undefined,
-          onDragCancel: () => undefined,
-        },
-      }}
+      accessibility={silentAccessibility}
     >
       {list}
       <DragOverlay

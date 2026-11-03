@@ -55,6 +55,7 @@ type chatStartRequest struct {
 	Prompt string `json:"prompt" doc:"First message to the agent; must not be blank"`
 	Model  string `json:"model,omitempty" doc:"Claude model; empty means the Claude Code default"`
 	Effort string `json:"effort,omitempty" doc:"Effort level; empty means the model's default"`
+	Task   string `json:"task,omitempty" doc:"Display ID of a task of this project the chat asks about; the chat then starts after a git fetch and carries instructions for checking the task"`
 }
 
 type chatStartInput struct {
@@ -65,6 +66,7 @@ type chatStartInput struct {
 
 type chatListInput struct {
 	Prefix string `path:"prefix" doc:"Project prefix (case-insensitive)"`
+	Task   string `query:"task" doc:"Only the chats about this task (display ID); an unknown one gives an empty list"`
 }
 
 type chatListOutput struct {
@@ -76,7 +78,8 @@ type chatListOutput struct {
 type chatRenameInput struct {
 	SID  string `path:"sid" doc:"Agent session ID of a chat"`
 	Body struct {
-		Title string `json:"title" doc:"The chat's new title; must not be blank"`
+		Title *string `json:"title,omitempty" doc:"The chat's new title; must not be blank"`
+		Done  *bool   `json:"done,omitempty" doc:"True marks the chat done (it stops showing Your turn and its idle agent is stopped), false reopens it"`
 	}
 }
 
@@ -343,7 +346,7 @@ func (s *server) registerAgent(api huma.API) {
 				return nil, huma.Error503ServiceUnavailable(s.agentReason)
 			}
 			a, err := m.StartChat(ctx, actorFrom(in.Actor), in.Prefix, agent.ChatInput{
-				Prompt: in.Body.Prompt, Model: in.Body.Model, Effort: in.Body.Effort})
+				Prompt: in.Body.Prompt, Model: in.Body.Model, Effort: in.Body.Effort, Task: in.Body.Task})
 			if errors.Is(err, agent.ErrStartFailed) {
 				return nil, huma.Error502BadGateway(strings.TrimPrefix(err.Error(), agent.ErrStartFailed.Error()+": "))
 			}
@@ -357,7 +360,7 @@ func (s *server) registerAgent(api huma.API) {
 	huma.Register(api, huma.Operation{OperationID: "list-project-chats", Method: http.MethodGet,
 		Path: "/api/v1/projects/{prefix}/chats", Summary: "List the chats of a project, the most recently active first", Tags: tags},
 		func(ctx context.Context, in *chatListInput) (*chatListOutput, error) {
-			items, err := s.st.ListAgentChats(ctx, in.Prefix)
+			items, err := s.st.ListAgentChats(ctx, in.Prefix, in.Task)
 			if err != nil {
 				return nil, mapErr(err)
 			}
@@ -367,15 +370,25 @@ func (s *server) registerAgent(api huma.API) {
 		})
 
 	huma.Register(api, huma.Operation{OperationID: "rename-agent-chat", Method: http.MethodPatch,
-		Path: agentSessionsBasePath, Summary: "Rename a chat", Tags: tags,
-		Description: "Answers 422 for a session of a task."},
+		Path: agentSessionsBasePath, Summary: "Rename a chat or mark it done", Tags: tags,
+		Description: "Sets the title and/or done. Answers 422 for a session of a task or when neither is given."},
 		func(ctx context.Context, in *chatRenameInput) (*agentSessionOutput, error) {
 			m, err := s.agentGate()
 			if err != nil {
 				return nil, err
 			}
-			if err := s.st.RenameAgentChat(ctx, in.SID, in.Body.Title); err != nil {
-				return nil, mapErr(err)
+			if in.Body.Title == nil && in.Body.Done == nil {
+				return nil, huma.Error422UnprocessableEntity("give a title or done")
+			}
+			if in.Body.Title != nil {
+				if err := s.st.RenameAgentChat(ctx, in.SID, *in.Body.Title); err != nil {
+					return nil, mapErr(err)
+				}
+			}
+			if in.Body.Done != nil {
+				if err := m.SetChatDone(ctx, in.SID, *in.Body.Done); err != nil {
+					return nil, mapErr(err)
+				}
 			}
 			a, err := m.Session(ctx, in.SID)
 			if err != nil {

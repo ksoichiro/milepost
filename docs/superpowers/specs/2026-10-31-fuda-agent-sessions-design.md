@@ -9,6 +9,8 @@ Extends the main design (`2026-10-24-fuda-design.md`), the web design
 (`2026-10-30-fuda-pull-requests-design.md`). Those documents still apply
 unless this one says otherwise.
 
+Chats about a single task are described in `2026-11-03-fuda-task-ask-design.md`.
+
 ## 1. Intent
 
 Today the owner hands a task to an agent with "Start in Paseo" and then
@@ -397,7 +399,8 @@ requires_action) and no `result/*` came after the request.
 
 "Your turn" stays until the owner replies or finishes the session,
 whether or not the process is still alive: a stopped session resumes on
-the next message (4.7). A `requires_action` whose pending request is
+the next message (4.7). A project chat has no finish, so its owner marks
+it done instead (project chat 4.1). A `requires_action` whose pending request is
 AskUserQuestion is labeled "Question" in the tab, otherwise "Approval
 needed". The list shows one badge per task: the newest non-finished
 session.
@@ -513,7 +516,13 @@ only). In words:
     Expanding shows the input and the result.
   - Subagent output (events with `parent_tool_use_id`) folds under the
     tool call that started it.
-  - Thinking blocks and `system/init` are not shown.
+  - Thinking blocks are not shown. `system/init` is shown as one small
+    system line, `Model <id> · effort <effort> · mode <mode>`, where the
+    conversation (or a resumed process) starts. The model is the ID claude
+    reports in the event, so a session started with the default model shows
+    the real one. Effort and mode are the values stored on the session,
+    `default` when effort is empty. The toolbars do not show them, because
+    they cannot change after the start.
   - A thin divider after each `result`, with duration, and the error for
     `result/error_*`.
   - `host/*` events as small system lines (started, resumed, worktree
@@ -587,7 +596,10 @@ feedback, 2026-10-31).
 Finishing works on the task, not on one session. A common case is one
 session opening the PR and a second one, started fresh, fixing review
 comments, and both must be cleaned up together. The button is in the
-toolbar whatever session is shown. Pressing it opens a small confirm
+toolbar whatever session is shown. It reads "Finish" while no PR recorded
+on the task is tied to a session (`agent_id` = a session ID, or the branch
+of a session), and "Merge and finish" once one is; a PR recorded only as a
+reference does not count (owner's note, 2026-11-03). Pressing it opens a small confirm
 view that lists the task's PRs that are open on GitHub and were recorded
 by any of the task's sessions (`agent_id` = a session ID, 4.11), plus
 the open PRs whose branch equals the branch of one of those sessions.
@@ -602,6 +614,12 @@ For each it shows title, number, and checks state from
   does not block finishing.
 - No open PR (already merged by hand, or no PR at all): the view offers
   "Finish without merging".
+- Finishing is refused (422, and the view disables the button) while a PR
+  that `gh pr view` confirmed OPEN stays unmerged, whether it was
+  unselected, unmergeable or failing checks. The state is read from GitHub
+  again, not from the one saved on the task. A PR `gh` could not check does
+  not block. Unmerged branches without a PR are not checked (a separate
+  question, since the default branch may be behind).
 - A "Move task to" select lists the project's statuses in order. Its
   initial value is the first `done` status by position. Finishing is not
   always the end of the task (owner's note, 2026-10-31): the owner may

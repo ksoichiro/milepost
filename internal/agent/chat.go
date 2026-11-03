@@ -29,10 +29,24 @@ var ChatDisallowedTools = []string{"Edit", "MultiEdit", "Write", "NotebookEdit"}
 // runs in the manual permission mode, so there is no mode to choose.
 type ChatInput struct {
 	Prompt, Model, Effort string
+	// Task is the display ID of the task the chat asks about; empty for a
+	// plain project chat.
+	Task string
 }
 
 //go:embed chat_prompt.tmpl
 var chatPromptTmpl string
+
+// AskInstruction tells claude to ask the owner with AskUserQuestion, which the
+// Agent tab shows as buttons. It is sent on every start and resume, to task
+// sessions and chats alike.
+//
+// The file ends with a newline; it is trimmed so joining it to the chat rules
+// does not leave a run of blank lines.
+var AskInstruction = strings.TrimRight(askInstructionText, "\n")
+
+//go:embed ask_prompt.txt
+var askInstructionText string
 
 // The project's name reaches the template as data, never as template source.
 var chatPrompt = template.Must(template.New("chat").Parse(chatPromptTmpl))
@@ -40,7 +54,9 @@ var chatPrompt = template.Must(template.New("chat").Parse(chatPromptTmpl))
 // ChatSystemPrompt is the text appended to claude's system prompt in a chat
 // about project p. Replies are in the project's refine language, or in
 // defaultLanguage when it has none, as the MCP instructions tell agents.
-func ChatSystemPrompt(p *model.Project, defaultLanguage string) string {
+// A non-nil subject is the task the chat asks about; it adds the rules for
+// checking and improving that task.
+func ChatSystemPrompt(p *model.Project, defaultLanguage string, subject *model.Task) string {
 	lang := defaultLanguage
 	if p.RefineLanguage != nil && *p.RefineLanguage != "" {
 		lang = *p.RefineLanguage
@@ -50,7 +66,10 @@ func ChatSystemPrompt(p *model.Project, defaultLanguage string) string {
 	}
 	var buf bytes.Buffer
 	// The template is fixed and its data are strings, so it cannot fail.
-	_ = chatPrompt.Execute(&buf, struct{ Name, Prefix, Language string }{p.Name, p.Prefix, lang})
+	_ = chatPrompt.Execute(&buf, struct {
+		Name, Prefix, Language string
+		Subject                *model.Task
+	}{p.Name, p.Prefix, lang, subject})
 	return buf.String()
 }
 
@@ -90,9 +109,15 @@ func (m *Manager) StartChat(ctx context.Context, actor, prefix string, in ChatIn
 		return nil, errors.New("agent sessions have no host spawner")
 	}
 	a, err := m.st.CreateAgentChat(ctx, actor, prefix, model.NewAgentChat{
-		ClaudeSessionID: newClaudeSessionID(), Model: in.Model, Effort: in.Effort, Prompt: in.Prompt})
+		ClaudeSessionID: newClaudeSessionID(), Model: in.Model, Effort: in.Effort, Prompt: in.Prompt, Task: in.Task})
 	if err != nil {
 		return nil, err
+	}
+	// After the store has accepted the task, so a refused one costs no fetch.
+	// The chat is told to compare the task with origin, not with whatever
+	// the checkout last fetched.
+	if in.Task != "" {
+		m.cfg.Worktrees.Fetch(ctx, repo)
 	}
 	if err := m.launch(ctx, a.ID, "", nil); err != nil {
 		return nil, err
@@ -129,6 +154,28 @@ func (m *Manager) DeleteChat(ctx context.Context, sessionID string) error {
 				slog.Warn("remove agent chat file", "session", sessionID, "file", sessionID+suffix, "err", err)
 			}
 		}
+	}
+	m.Notify(sessionID)
+	return nil
+}
+
+// SetChatDone marks a chat done or reopens it. Marking an idle chat done also
+// stops its host, since nobody is going to answer it: the next message resumes
+// the conversation like for any stopped chat. A chat that is working or waits
+// for an approval keeps its host. A task session is store.ErrInvalid.
+func (m *Manager) SetChatDone(ctx context.Context, sessionID string, done bool) error {
+	a, err := m.st.GetAgentSession(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+	if a.Kind != model.AgentKindChat {
+		return fmt.Errorf("%w: agent session %s is not a chat", store.ErrInvalid, sessionID)
+	}
+	if err := m.st.SetAgentChatDone(ctx, sessionID, done); err != nil {
+		return err
+	}
+	if done && a.State == model.AgentIdle && m.chatHostMayRun(a) && !m.stopAndWait(ctx, *a) {
+		return fmt.Errorf("%w: the chat is marked done but its agent did not stop", store.ErrConflict)
 	}
 	m.Notify(sessionID)
 	return nil

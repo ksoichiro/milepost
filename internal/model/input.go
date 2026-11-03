@@ -44,6 +44,13 @@ type CreateTaskInput struct {
 	Parent    *string `json:"parent,omitempty"`
 	Milestone *string `json:"milestone,omitempty"`
 	Position  string  `json:"position,omitempty"` // "top" or "bottom" (default)
+	// RelatedTo lists display IDs (same project) to link as related in the same
+	// transaction as the insert, so a derived task never exists unlinked.
+	RelatedTo []string `json:"related_to,omitempty"`
+	// AgentID is the fuda agent session of the caller (FUDA_AGENT_ID). When
+	// RelatedTo is empty, the task of that session is linked if it is in the
+	// same project. The caller's process fills it in, like a pull request's.
+	AgentID string `json:"agent_id,omitempty"`
 }
 
 // UpdateTaskInput is the request body for updating a task.

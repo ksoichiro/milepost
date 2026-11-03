@@ -54,7 +54,7 @@ test("agent: approve, answer a question, merge and finish", async ({ page, reque
   // The turn dividers come from the stored result events.
   await expect(page.getByText("Turn done").first()).toBeVisible(timeout);
 
-  await page.getByRole("button", { name: "Merge and finish" }).first().click();
+  await page.getByRole("button", { name: "Finish", exact: true }).click();
   await page.getByRole("button", { name: "Finish without merging" }).click();
   // The dialog closes when the server accepts the job, and the outcome arrives
   // later as a second toast.
@@ -87,7 +87,7 @@ test("agent: a reload mid-session shows the same timeline", async ({ page, reque
   await expect(page.getByText("Your turn").first()).toBeVisible(timeout);
 
   // Hosts outlive the server, so end the session instead of leaving it.
-  await page.getByRole("button", { name: "Merge and finish" }).first().click();
+  await page.getByRole("button", { name: "Finish", exact: true }).click();
   await page.getByRole("button", { name: "Finish without merging" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Finished" })).toBeVisible(timeout);
 });
@@ -117,7 +117,7 @@ test("agent: a long conversation opens at its end", async ({ page, request }, te
   await expect(page.getByText("Your turn").first()).toBeVisible(timeout);
 
   // Hosts outlive the server, so end the session instead of leaving it.
-  await page.getByRole("button", { name: "Merge and finish" }).first().click();
+  await page.getByRole("button", { name: "Finish", exact: true }).click();
   await page.getByRole("button", { name: "Finish without merging" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Finished" })).toBeVisible(timeout);
 });
@@ -141,7 +141,7 @@ test("agent: a usage limit shows the resume card and the list time until cancell
   await expect(page.getByText("Usage limit reached", { exact: true })).toHaveCount(0, timeout);
   await expect(page.getByText(/^⏱ /)).toHaveCount(0, timeout);
 
-  await page.getByRole("button", { name: "Merge and finish" }).first().click();
+  await page.getByRole("button", { name: "Finish", exact: true }).click();
   await page.getByRole("button", { name: "Finish without merging" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Finished" })).toBeVisible(timeout);
 });
@@ -154,7 +154,7 @@ const png = Buffer.from(
 
 async function finishAgent(page: Page): Promise<void> {
   // Hosts outlive the server, so end the session instead of leaving it.
-  await page.getByRole("button", { name: "Merge and finish" }).first().click();
+  await page.getByRole("button", { name: "Finish", exact: true }).click();
   await page.getByRole("button", { name: "Finish without merging" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Finished" })).toBeVisible(timeout);
 }
@@ -218,6 +218,27 @@ test("agent: an image dropped on the input box is sent without text", async ({
   await expect(page.getByRole("button", { name: "Open image" }).locator("img")).toBeVisible(
     timeout,
   );
+
+  await finishAgent(page);
+});
+
+test("agent: reply suggestions answer a plain-text question with one tap", async ({
+  page,
+  request,
+}, testInfo) => {
+  const id = await createTask(request, `agent suggestions ${Date.now()}-${testInfo.retry}`);
+  await startAgent(page, id, "STUB-CHOICES");
+  await expect(page.getByText("Which one do you prefer?")).toBeVisible(timeout);
+  await expect(page.getByText("Your turn").first()).toBeVisible(timeout);
+
+  const strip = page.getByRole("group", { name: "Reply options" });
+  await expect(strip.getByRole("button")).toHaveText(["Red", "Blue"]);
+  await strip.getByRole("button", { name: "Red", exact: true }).click();
+
+  // The stub echoes the owner's text, so the reply proves what was sent. Its
+  // answer has no list, so the strip is gone once the new turn ends.
+  await expect(page.getByText("Stub reply to: 1. Red")).toBeVisible(timeout);
+  await expect(strip).toHaveCount(0, timeout);
 
   await finishAgent(page);
 });

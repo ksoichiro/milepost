@@ -46,9 +46,11 @@ const (
 type AgentSession struct {
 	ID              string     `json:"id"`
 	TaskID          *string    `json:"task_id" doc:"The task of a task session; null for a chat"`
+	SubjectTaskID   *string    `json:"subject_task_id" doc:"The task a chat asks about; null for a task session and for a plain project chat"`
 	ProjectID       string     `json:"project_id"`
 	Kind            AgentKind  `json:"kind" enum:"task,chat"`
 	Title           string     `json:"title" doc:"The title of a chat; empty for a task session"`
+	Done            bool       `json:"done" doc:"True when the owner marked the chat done; always false for a task session"`
 	ClaudeSessionID string     `json:"claude_session_id"`
 	WorktreePath    string     `json:"worktree_path"`
 	Branch          string     `json:"branch"`
@@ -143,6 +145,9 @@ type NewAgentChat struct {
 	ClaudeSessionID string
 	Model           string
 	Effort          string
+	// Task is the display ID of the task the chat is about; empty for a plain
+	// project chat.
+	Task string
 	// Prompt is the first message. The host sends it when it starts the
 	// conversation, and the chat's title is cut from it.
 	Prompt string
@@ -152,8 +157,10 @@ type NewAgentChat struct {
 type AgentChat struct {
 	ID        string     `json:"id"`
 	Title     string     `json:"title"`
+	Task      string     `json:"task,omitempty" doc:"Display ID of the task the chat asks about"`
 	State     AgentState `json:"state"`
-	Badge     string     `json:"badge" doc:"working, needs_you, your_turn or failed; empty for a stopped chat"`
+	Badge     string     `json:"badge" doc:"working, needs_you, your_turn or failed; empty for a stopped chat, and for a done chat that would read your_turn"`
+	Done      bool       `json:"done"`
 	CreatedAt time.Time  `json:"created_at"`
 	UpdatedAt time.Time  `json:"updated_at" doc:"When the chat was last active: its newest event, or created_at before the first"`
 }
@@ -168,9 +175,11 @@ type AgentHostInfo struct {
 	Resume          bool   `json:"resume" doc:"Resume the conversation instead of starting it"`
 	Prompt          string `json:"prompt" doc:"First message of a new conversation; empty on resume"`
 	LastSeq         int64  `json:"last_seq" doc:"Highest stored event seq; the host numbers new events after it"`
-	// A chat's instructions and the write tools it may not use. Both are
-	// passed on every start and resume; empty for a task session.
-	AppendSystemPrompt string   `json:"append_system_prompt" doc:"Text appended to claude's system prompt; empty for a task session"`
+	// The instructions appended to claude's system prompt and the tools it may
+	// not use, both passed on every start and resume. A task session gets only
+	// the ask instruction and no disallowed tools. A chat also gets its rules
+	// and the write tools it may not use.
+	AppendSystemPrompt string   `json:"append_system_prompt" doc:"Text appended to claude's system prompt; the ask instruction, after the chat rules for a chat"`
 	DisallowedTools    []string `json:"disallowed_tools" doc:"Tools claude may not use; empty for a task session"`
 }
 

@@ -1,3 +1,4 @@
+import { setFontStatus, type FontSlot } from "./fontStatus";
 import { defaultFontSize, type Preferences } from "./preferences";
 
 const generic = new Set([
@@ -54,4 +55,50 @@ export function applyFonts(pref: Pick<Preferences, "fontSans" | "fontMono" | "fo
   } else {
     style.setProperty("--font-scale", String(pref.fontSize / defaultFontSize));
   }
+}
+
+const maxUrlLength = 2048;
+
+// Only https stylesheets are linked, so a typed value cannot become a
+// javascript: or data: URL or a mixed-content request. null means unusable.
+export function webFontUrl(input: string): string | null {
+  const url = input.trim();
+  if (url === "" || url.length > maxUrlLength) return null;
+  try {
+    return new URL(url).protocol === "https:" ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+function applySlot(slot: FontSlot, input: string): void {
+  const url = webFontUrl(input);
+  const existing = document.head.querySelector<HTMLLinkElement>(`link[data-fuda-font="${slot}"]`);
+  if (url === null) {
+    existing?.remove();
+    setFontStatus(slot, "idle");
+    return;
+  }
+  // getAttribute, not .href, which the browser resolves against the page.
+  if (existing?.getAttribute("href") === url) return;
+  existing?.remove();
+  const link = document.createElement("link");
+  link.rel = "stylesheet";
+  link.crossOrigin = "anonymous";
+  link.setAttribute("data-fuda-font", slot);
+  link.href = url;
+  // A replaced link can still fire load or error late, and that must not
+  // overwrite the status of the link that replaced it.
+  const settle = (status: "loaded" | "error") => () => {
+    if (link.isConnected) setFontStatus(slot, status);
+  };
+  link.addEventListener("load", settle("loaded"));
+  link.addEventListener("error", settle("error"));
+  setFontStatus(slot, "loading");
+  document.head.append(link);
+}
+
+export function applyFontStylesheets(pref: Pick<Preferences, "fontSansUrl" | "fontMonoUrl">): void {
+  applySlot("sans", pref.fontSansUrl);
+  applySlot("mono", pref.fontMonoUrl);
 }

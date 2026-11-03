@@ -1,9 +1,10 @@
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useUpdateTask } from "../../api/mutations";
-import { useLookups, useTask } from "../../api/queries";
+import { useLookups, useTask, useTaskChats } from "../../api/queries";
 import type { UpdateTaskInput } from "../../api/types";
 import { Skeleton } from "../../components/Skeleton";
+import { AgentBadge } from "../agent/AgentBadge";
 import { AgentTab } from "../agent/AgentTab";
 import type { DetailTab } from "../tasks/search";
 import { copyLaunchText, copyTaskId } from "../../lib/launchText";
@@ -12,6 +13,8 @@ import { useFinishJobWatch } from "../agent/useFinishJobWatch";
 import { usePaseoStart } from "../paseo/usePaseoStart";
 import { useShortcuts } from "../../lib/useShortcuts";
 import { Activity } from "./Activity";
+import { AskTab } from "./AskTab";
+import { askPrompt } from "./askPrompt";
 import { Children } from "./Children";
 import { CommentBox } from "./CommentBox";
 import { PullRequests } from "./PullRequests";
@@ -36,12 +39,27 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
   const agent = useAgentStart(prefix, task);
   // Keyed like the Agent tab and the finish dialog, whatever case the URL has.
   useFinishJobWatch(task?.display_id ?? "");
+  // Shares its query with the Ask tab; the tab label shows a chat that needs you.
+  const chats = useTaskChats(prefix, task?.display_id ?? "", task !== undefined);
+  const askNeedsYou = (chats.data ?? []).some((chat) => chat.badge === "needs_you");
   const { tab: requestedTab, session } = tasksRoute.useSearch();
   const hasSessions = (task?.agent_sessions ?? []).length > 0;
   // Without ?tab, a task with an unfinished session opens on Agent: that is
   // where approvals and the next instruction go. The URL is left alone, and
   // an explicit tab=detail (a hand-picked tab, a shared link) wins.
   const tab: DetailTab = requestedTab ?? (task?.agent_state != null ? "agent" : "detail");
+
+  // The Ask form's starting text when it was opened from a button. It lives
+  // here, not in the URL, so a shared or reloaded ?tab=ask shows the plain
+  // form; leaving the tab drops it so it is used once.
+  const [prefill, setPrefill] = useState<string | undefined>(undefined);
+  // Compared with the tab last rendered: the prefill is set a render before
+  // the URL moves to the Ask tab, so "not on Ask" alone would drop it too soon.
+  const [seenTab, setSeenTab] = useState(tab);
+  if (tab !== seenTab) {
+    setSeenTab(tab);
+    if (tab !== "ask") setPrefill(undefined);
+  }
 
   function selectTab(next: DetailTab | undefined) {
     void navigate({
@@ -52,7 +70,7 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
     });
   }
 
-  // A task without sessions has no tabs, so a stale ?tab=agent (a shared
+  // A task without sessions has no Agent tab, so a stale ?tab=agent (a shared
   // link, or j/k onto such a task) falls back to Detail and the pane narrows.
   // The tab is dropped rather than set to detail, which would pin it.
   useEffect(() => {
@@ -73,9 +91,16 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
       when: "global",
       handler: () => hasSessions && selectTab(tab === "agent" ? "detail" : "agent"),
     },
+    { keys: "q", when: "global", handler: () => selectTab(tab === "ask" ? "detail" : "ask") },
     { keys: "shift+s", when: "global", handler: paseo.request },
     { keys: "shift+a", when: "global", handler: agent.request },
   ]);
+
+  function ask(objection?: { kind: string; reason: string }) {
+    if (task === undefined) return;
+    setPrefill(askPrompt(task, objection));
+    selectTab("ask");
+  }
 
   if (task === undefined) {
     return (
@@ -94,7 +119,11 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
 
   return (
     <section
-      className={hasSessions && tab === "agent" ? `${styles.detail} ${styles.fill}` : styles.detail}
+      className={
+        (hasSessions && tab === "agent") || tab === "ask"
+          ? `${styles.detail} ${styles.fill}`
+          : styles.detail
+      }
       aria-label={`Task ${id}`}
     >
       <TaskHeader
@@ -103,15 +132,16 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
         onStart={paseo.request}
         agentReason={agent.reason}
         onStartAgent={agent.request}
+        onAsk={() => ask()}
         onSaveTitle={(title) => save({ title })}
         onClose={() =>
           // The list puts its own scroll back (see TaskListPage).
           void navigate({ to: "/p/$prefix", params: { prefix }, search: true, resetScroll: false })
         }
       />
-      {hasSessions && (
-        <div className={styles.tabs} role="tablist" aria-label="Task view">
-          {(["detail", "agent"] as const).map((name) => (
+      <div className={styles.tabs} role="tablist" aria-label="Task view">
+        {(hasSessions ? (["detail", "agent", "ask"] as const) : (["detail", "ask"] as const)).map(
+          (name) => (
             <button
               key={name}
               type="button"
@@ -120,13 +150,22 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
               className={styles.tab}
               onClick={() => selectTab(name)}
             >
-              {name === "detail" ? "Detail" : "Agent"}
+              {name === "detail" ? "Detail" : name === "agent" ? "Agent" : "Ask"}
+              {name === "ask" && askNeedsYou && <AgentBadge state="needs_you" />}
             </button>
-          ))}
-        </div>
-      )}
+          ),
+        )}
+      </div>
       {hasSessions && tab === "agent" ? (
         <AgentTab taskId={task.display_id} requested={session} />
+      ) : tab === "ask" ? (
+        <AskTab
+          key={prefill ?? ""}
+          prefix={prefix}
+          task={task}
+          requested={session}
+          prompt={prefill}
+        />
       ) : (
         <>
           {!lookups.isPending && (
@@ -154,6 +193,7 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
               activity={task.activity ?? []}
               refinements={task.refinements ?? []}
               task={task}
+              onAsk={ask}
             />
             <CommentBox id={task.display_id} />
           </section>

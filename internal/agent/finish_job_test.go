@@ -89,7 +89,9 @@ func TestStartFinishRejectsBeforeJob(t *testing.T) {
 	if len(jobs) != 0 {
 		t.Errorf("jobs = %+v", jobs)
 	}
-	// The failed checks must not leave the task locked.
+	// The failed checks must not leave the task locked. The pull request is
+	// closed now, as finishing without merging needs.
+	e.gh.set(1, agent.PRStatus{Number: 1, State: "CLOSED", Reason: agent.ReasonClosed})
 	job, err := e.m.StartFinish(t.Context(), "tester", e.id, nil, "")
 	if err != nil {
 		t.Fatalf("after rejection: %v", err)
@@ -122,7 +124,7 @@ func TestFinishJobMergeFailure(t *testing.T) {
 
 func TestFinishJobFailureComment(t *testing.T) {
 	e := partialEnv(t)
-	job, err := e.m.StartFinish(t.Context(), "tester", e.id, []string{prURLOf(2)}, "")
+	job, err := e.m.StartFinish(t.Context(), "tester", e.id, []string{prURLOf(2), prURLOf(1)}, "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -21,7 +21,7 @@ import (
 func TestChatSystemPrompt(t *testing.T) {
 	lang := "Japanese"
 	p := &model.Project{Prefix: "MOD", Name: "Module", RefineLanguage: &lang}
-	got := agent.ChatSystemPrompt(p, "English")
+	got := agent.ChatSystemPrompt(p, "English", nil)
 	for _, want := range []string{"Module", "MOD", "Japanese", "do not implement", "task IDs", "list_tasks",
 		"search_tasks", "get_task", "list_milestones", "fuda task list -p MOD"} {
 		if !strings.Contains(strings.ToLower(got), strings.ToLower(want)) {
@@ -34,7 +34,7 @@ func TestChatSystemPrompt(t *testing.T) {
 	empty := ""
 	for _, rl := range []*string{nil, &empty} {
 		p := &model.Project{Prefix: "MOD", Name: "Module", RefineLanguage: rl}
-		if got := agent.ChatSystemPrompt(p, "English"); !strings.Contains(got, "English") {
+		if got := agent.ChatSystemPrompt(p, "English", nil); !strings.Contains(got, "English") {
 			t.Errorf("prompt without a project language lacks the default:\n%s", got)
 		}
 	}
@@ -155,7 +155,7 @@ func TestStartChatNeedsRepoDirectory(t *testing.T) {
 		t.Fatalf("StartChat with a blank prompt = %v, want ErrInvalid", err)
 	}
 	for _, prefix := range []string{"CHT", "NOR", "MOD"} {
-		if chats, err := e.st.ListAgentChats(ctx, prefix); err != nil || len(chats) != 0 {
+		if chats, err := e.st.ListAgentChats(ctx, prefix, ""); err != nil || len(chats) != 0 {
 			t.Errorf("%s chats = %+v, %v", prefix, chats, err)
 		}
 	}
@@ -167,7 +167,7 @@ func TestStartChatFailureMarksFailed(t *testing.T) {
 	if !errors.Is(err, agent.ErrStartFailed) {
 		t.Fatalf("StartChat = %v, want ErrStartFailed", err)
 	}
-	chats, err := e.st.ListAgentChats(t.Context(), "MOD")
+	chats, err := e.st.ListAgentChats(t.Context(), "MOD", "")
 	if err != nil || len(chats) != 1 || chats[0].State != model.AgentFailed {
 		t.Fatalf("chats = %+v, %v", chats, err)
 	}
@@ -217,7 +217,7 @@ func TestResumeChatChecksRepoPath(t *testing.T) {
 	waitFor(t, "idle", func() bool { return e.state(t, a.ID) == model.AgentIdle })
 }
 
-func TestHostInfoTaskUnchanged(t *testing.T) {
+func TestHostInfoTaskSessionAsksWithAskUserQuestion(t *testing.T) {
 	e := newStartEnv(t, time.Second, nil, nil)
 	ctx := t.Context()
 	id, _ := model.ParseDisplayID("MOD-1")
@@ -230,9 +230,40 @@ func TestHostInfoTaskUnchanged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Worktree != "/tmp/x" || info.PermissionMode != "auto" || info.Prompt != "p" ||
-		info.AppendSystemPrompt != "" || info.DisallowedTools != nil {
+	if info.Worktree != "/tmp/x" || info.PermissionMode != "auto" || info.Prompt != "p" || info.DisallowedTools != nil {
 		t.Errorf("host info = %+v", info)
+	}
+	if info.AppendSystemPrompt != agent.AskInstruction || !strings.Contains(info.AppendSystemPrompt, "AskUserQuestion") {
+		t.Errorf("prompt = %q, want exactly the ask instruction", info.AppendSystemPrompt)
+	}
+	if strings.Contains(info.AppendSystemPrompt, "Do not implement anything") {
+		t.Errorf("prompt = %q, must not carry the chat rules", info.AppendSystemPrompt)
+	}
+}
+
+func TestHostInfoChatKeepsRulesAndAsksWithAskUserQuestion(t *testing.T) {
+	e := newStartEnvWithHosts(t, 10*time.Second)
+	ctx := t.Context()
+	addChatProject(t, e)
+	a, err := e.m.StartChat(ctx, "tester", "CHT", agent.ChatInput{Prompt: "hello"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := e.m.HostInfo(ctx, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(info.AppendSystemPrompt, "Do not implement anything") {
+		t.Errorf("prompt lost the chat rules: %q", info.AppendSystemPrompt)
+	}
+	if strings.Contains(info.AppendSystemPrompt, "\n\n\n") {
+		t.Errorf("prompt has a run of blank lines: %q", info.AppendSystemPrompt)
+	}
+	if !strings.HasSuffix(info.AppendSystemPrompt, "\n\n"+agent.AskInstruction) {
+		t.Errorf("prompt does not end with the ask instruction: %q", info.AppendSystemPrompt)
+	}
+	if !slices.Equal(info.DisallowedTools, agent.ChatDisallowedTools) {
+		t.Errorf("DisallowedTools = %v", info.DisallowedTools)
 	}
 }
 
@@ -460,5 +491,223 @@ func TestDeleteChatStartingWithoutHostSeen(t *testing.T) {
 				t.Errorf("DeleteChat = %v, session after = %v, want ErrConflict and the row kept", err, getErr)
 			}
 		})
+	}
+}
+
+func TestChatSystemPromptWithSubject(t *testing.T) {
+	p := &model.Project{Prefix: "MOD", Name: "Module"}
+	subject := &model.Task{DisplayID: "MOD-1", Title: "Tidy the header"}
+	got := agent.ChatSystemPrompt(p, "English", subject)
+	for _, want := range []string{"MOD-1", "Tidy the header", "get_task", "in_progress", "update_task", "start an agent session",
+		"whatever the fuda workflow skill says about starting work",
+		"refused because Refine is pending or running", "do not try clear_body", "leave the result as a comment only"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("prompt lacks %q:\n%s", want, got)
+		}
+	}
+	plain := agent.ChatSystemPrompt(p, "English", nil)
+	if strings.Contains(plain, "Tidy the header") || strings.Contains(plain, "in_progress") {
+		t.Errorf("a plain chat prompt carries the subject block:\n%s", plain)
+	}
+	if !strings.Contains(got, "list_tasks") {
+		t.Errorf("the subject prompt dropped the base rules:\n%s", got)
+	}
+	// Without a subject the prompt is the text it was before the feature: the
+	// base template with the subject block cut out.
+	tmpl, err := os.ReadFile("chat_prompt.tmpl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(tmpl)
+	start, end := strings.Index(src, "{{if .Subject}}"), strings.Index(src, "{{end}}")
+	if start < 0 || end < start {
+		t.Fatalf("template has no subject block:\n%s", src)
+	}
+	base := src[:start] + src[end+len("{{end}}"):]
+	base = strings.NewReplacer("{{.Name}}", "Module", "{{.Prefix}}", "MOD", "{{.Language}}", "English").Replace(base)
+	if plain != base {
+		t.Errorf("nil-subject prompt differs from the base template:\n%s\n---\n%s", plain, base)
+	}
+}
+
+// gitLog is a Worktrees.Git stub that records "git <args>" and "spawn" in
+// order, so a test can tell what happened before the host started.
+type gitLog struct {
+	mu    sync.Mutex
+	calls []string
+	dirs  []string
+}
+
+func (l *gitLog) add(dir, call string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.calls = append(l.calls, call)
+	l.dirs = append(l.dirs, dir)
+}
+
+func (l *gitLog) git(_ context.Context, dir string, args ...string) (string, error) {
+	l.add(dir, "git "+strings.Join(args, " "))
+	return "", nil
+}
+
+func (l *gitLog) snapshot() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return slices.Clone(l.calls)
+}
+
+func newTaskChatEnv(t *testing.T) (*startEnv, *gitLog) {
+	t.Helper()
+	log := &gitLog{}
+	inner := hostSpawner(t)
+	e := newStartEnv(t, 10*time.Second, func(c *agent.ManagerConfig) {
+		c.DefaultLanguage = "English"
+		c.Worktrees.Git = log.git
+	}, func(serverURL func() string) agent.Spawner {
+		spawn := inner(serverURL)
+		return func(sid string) (agent.HostProcess, error) {
+			log.add("", "spawn")
+			return spawn(sid)
+		}
+	})
+	return e, log
+}
+
+func TestStartChatAboutTask(t *testing.T) {
+	e, log := newTaskChatEnv(t)
+	ctx := t.Context()
+	a, err := e.m.StartChat(ctx, "tester", "MOD", agent.ChatInput{Prompt: "Is this still needed?", Task: "MOD-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.SubjectTaskID == nil {
+		t.Fatalf("session = %+v, want a subject task", a)
+	}
+	waitFor(t, "idle", func() bool { return e.state(t, a.ID) == model.AgentIdle })
+	calls := log.snapshot()
+	if len(calls) < 2 || calls[0] != "git fetch origin" || calls[1] != "spawn" {
+		t.Errorf("calls = %q, want the fetch before the spawn", calls)
+	}
+	log.mu.Lock()
+	if log.dirs[0] != e.repo {
+		t.Errorf("fetch ran in %q, want %q", log.dirs[0], e.repo)
+	}
+	log.mu.Unlock()
+	info, err := e.m.HostInfo(ctx, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(info.AppendSystemPrompt, "MOD-1") || !strings.Contains(info.AppendSystemPrompt, "This chat is about the task") {
+		t.Errorf("append_system_prompt = %q", info.AppendSystemPrompt)
+	}
+	id, _ := model.ParseDisplayID("MOD-1")
+	renamed := "Renamed title"
+	if _, err := e.st.UpdateTask(ctx, "tester", id, model.UpdateTaskInput{Title: &renamed}); err != nil {
+		t.Fatal(err)
+	}
+	info, err = e.m.HostInfo(ctx, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(info.AppendSystemPrompt, renamed) {
+		t.Errorf("append_system_prompt after a rename = %q", info.AppendSystemPrompt)
+	}
+}
+
+func TestStartChatWithoutTaskDoesNotFetch(t *testing.T) {
+	e, log := newTaskChatEnv(t)
+	a, err := e.m.StartChat(t.Context(), "tester", "MOD", agent.ChatInput{Prompt: "hello"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "idle", func() bool { return e.state(t, a.ID) == model.AgentIdle })
+	if calls := log.snapshot(); !slices.Equal(calls, []string{"spawn"}) {
+		t.Errorf("calls = %q, want only the spawn", calls)
+	}
+}
+
+func TestStartChatAboutForeignTask(t *testing.T) {
+	e, log := newTaskChatEnv(t)
+	ctx := t.Context()
+	addChatProject(t, e)
+	if _, err := e.st.CreateTask(ctx, "tester", "CHT", model.CreateTaskInput{Title: "other"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.m.StartChat(ctx, "tester", "MOD", agent.ChatInput{Prompt: "hi", Task: "CHT-1"}); !errors.Is(err, store.ErrInvalid) {
+		t.Fatalf("StartChat = %v, want ErrInvalid", err)
+	}
+	if calls := log.snapshot(); len(calls) != 0 {
+		t.Errorf("calls = %q, want none", calls)
+	}
+	if chats, err := e.st.ListAgentChats(ctx, "MOD", ""); err != nil || len(chats) != 0 {
+		t.Errorf("chats = %+v, %v", chats, err)
+	}
+}
+
+func TestSetChatDoneStopsIdleHost(t *testing.T) {
+	runs := &hostRuns{}
+	e := newStartEnv(t, 10*time.Second, nil, trackedHostSpawner(t, runs))
+	ctx := t.Context()
+	a, err := e.m.StartChat(ctx, "tester", "MOD", agent.ChatInput{Prompt: "hello"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "idle", func() bool { return e.state(t, a.ID) == model.AgentIdle })
+
+	if err := e.m.SetChatDone(ctx, a.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-runs.get(a.ID):
+	default:
+		t.Error("SetChatDone returned while the host still runs")
+	}
+	got, err := e.st.GetAgentSession(ctx, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Done {
+		t.Error("chat is not done")
+	}
+
+	if err := e.m.SetChatDone(ctx, a.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ = e.st.GetAgentSession(ctx, a.ID); got.Done {
+		t.Error("chat is still done after reopen")
+	}
+}
+
+func TestSetChatDoneRejectsTaskSession(t *testing.T) {
+	e := newStartEnv(t, time.Second, nil, nil)
+	if err := e.m.SetChatDone(t.Context(), "nope", true); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("unknown session = %v, want ErrNotFound", err)
+	}
+}
+
+func TestSendToDoneChatReopensIt(t *testing.T) {
+	runs := &hostRuns{}
+	e := newStartEnv(t, 10*time.Second, nil, trackedHostSpawner(t, runs))
+	ctx := t.Context()
+	a, err := e.m.StartChat(ctx, "tester", "MOD", agent.ChatInput{Prompt: "hello"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "idle", func() bool { return e.state(t, a.ID) == model.AgentIdle })
+	if err := e.m.SetChatDone(ctx, a.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	// A message that is refused leaves the chat done.
+	if err := e.m.Send(ctx, a.ID, " ", nil); !errors.Is(err, store.ErrInvalid) {
+		t.Fatalf("blank Send = %v, want ErrInvalid", err)
+	}
+	if got, _ := e.st.GetAgentSession(ctx, a.ID); !got.Done {
+		t.Error("a refused message reopened the chat")
+	}
+	if err := e.m.Send(ctx, a.ID, "one more thing", nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := e.st.GetAgentSession(ctx, a.ID); got.Done {
+		t.Error("chat is still done after a message")
 	}
 }

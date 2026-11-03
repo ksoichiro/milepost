@@ -5,6 +5,7 @@ import type { AgentEvent, AgentSession } from "../../api/types";
 import { ActivityBar } from "./ActivityBar";
 import { Timeline } from "./ConversationTimeline";
 import { MessageBox } from "./MessageBox";
+import { ReplySuggestions } from "./ReplySuggestions";
 import { ResumeCard } from "./ResumeCard";
 import { buildTimeline, type TimelineItem } from "./timeline";
 import { needsOlder } from "./needsOlder";
@@ -67,7 +68,11 @@ export function Conversation({
   const live = session ?? initial;
   const state = live.state;
   const worktree = live.worktree_path;
-  const items = useMemo(() => buildTimeline(events, state, worktree), [events, state, worktree]);
+  const { effort, permission_mode: permissionMode } = live;
+  const items = useMemo(
+    () => buildTimeline(events, state, worktree, { effort, permissionMode }),
+    [events, state, worktree, effort, permissionMode],
+  );
   useRefetchOnTurnEnd(initial.id, events);
   useStateChange(state, onStateChange);
   const status = useAgentStatus().data;
@@ -94,6 +99,9 @@ export function Conversation({
       />
       {live.resume_at != null && <ResumeCard session={live} />}
       <ActivityBar session={live} question={question} events={events} />
+      {unavailable === undefined && (
+        <ReplySuggestions sessionId={initial.id} items={items} sessionState={state} />
+      )}
       <MessageBox
         sessionId={initial.id}
         finished={state === "finished"}

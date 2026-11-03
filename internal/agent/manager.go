@@ -183,16 +183,21 @@ func (m *Manager) Notify(sessionID string) {
 }
 
 // HostInfo returns what the session's host needs to start claude.
-// A chat also gets its instructions and the tools it may not use, on every
-// start and resume.
+// Every session gets the instruction to ask with AskUserQuestion. A chat also
+// gets its own instructions and the tools it may not use, on every start and
+// resume.
 func (m *Manager) HostInfo(ctx context.Context, sessionID string) (*model.AgentHostInfo, error) {
 	a, err := m.st.GetAgentSession(ctx, sessionID)
 	if err != nil {
 		return nil, err
 	}
 	info, err := m.st.AgentHostInfo(ctx, sessionID)
-	if err != nil || a.Kind != model.AgentKindChat {
+	if err != nil {
 		return info, err
+	}
+	if a.Kind != model.AgentKindChat {
+		info.AppendSystemPrompt = AskInstruction
+		return info, nil
 	}
 	// An empty worktree would make the host run claude in its own working
 	// directory, outside the repository the chat is confined to.
@@ -203,7 +208,12 @@ func (m *Manager) HostInfo(ctx context.Context, sessionID string) (*model.AgentH
 	if err != nil {
 		return nil, err
 	}
-	info.AppendSystemPrompt = ChatSystemPrompt(p, m.cfg.DefaultLanguage)
+	// Read on every start and resume, so a renamed task shows its new title.
+	subject, err := m.st.AgentChatSubject(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	info.AppendSystemPrompt = strings.TrimRight(ChatSystemPrompt(p, m.cfg.DefaultLanguage, subject), "\n") + "\n\n" + AskInstruction
 	info.DisallowedTools = slices.Clone(ChatDisallowedTools)
 	return info, nil
 }
@@ -629,7 +639,15 @@ func (m *Manager) Send(ctx context.Context, sessionID, text string, imageIDs []s
 	if len(refs) > 0 {
 		line = stream.UserMessageWithImages(text, refs)
 	}
-	return m.queue.Push(sessionID, Command{Kind: "message", Line: line})(ctx)
+	if err := m.queue.Push(sessionID, Command{Kind: "message", Line: line})(ctx); err != nil {
+		return err
+	}
+	// A message to a done chat reopens it, whether or not it needed a new
+	// host. Cleared once the message is taken, so a failed send leaves it done.
+	if a.Done {
+		return m.st.SetAgentChatDone(ctx, sessionID, false)
+	}
+	return nil
 }
 
 // MaxMessageImages is how many images one message may carry.
@@ -1390,7 +1408,33 @@ func (m *Manager) prepareFinish(ctx context.Context, id model.DisplayID, merge [
 		unlock()
 		return nil, nil, nil, nil, err
 	}
+	if err := m.checkNoOpenLeft(ctx, d, toMerge); err != nil {
+		unlock()
+		return nil, nil, nil, nil, err
+	}
 	return d, toMerge, merged, unlock, nil
+}
+
+// checkNoOpenLeft rejects a finish that would leave a session pull request
+// open on GitHub: its work would be orphaned once the worktree is gone. Only a
+// pull request gh confirmed OPEN counts, so one gh could not check does not
+// block finishing (design 4.10). It reads GitHub again instead of trusting the
+// state saved on the task, which lags behind the watcher.
+func (m *Manager) checkNoOpenLeft(ctx context.Context, d *model.TaskDetail, toMerge []string) error {
+	cands, err := m.candidates(ctx, d)
+	if err != nil {
+		return err
+	}
+	var left []string
+	for _, c := range cands {
+		if c.State == "OPEN" && !slices.Contains(toMerge, c.URL) {
+			left = append(left, c.URL)
+		}
+	}
+	if len(left) > 0 {
+		return fmt.Errorf("%w: merge or close the open pull request(s) first: %s", store.ErrInvalid, strings.Join(left, ", "))
+	}
+	return nil
 }
 
 // checkMergeList checks that every URL in merge is a mergeable finish

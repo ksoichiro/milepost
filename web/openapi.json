@@ -195,17 +195,24 @@
         "additionalProperties": false,
         "properties": {
           "badge": {
-            "description": "working, needs_you, your_turn or failed; empty for a stopped chat",
+            "description": "working, needs_you, your_turn or failed; empty for a stopped chat, and for a done chat that would read your_turn",
             "type": "string"
           },
           "created_at": {
             "format": "date-time",
             "type": "string"
           },
+          "done": {
+            "type": "boolean"
+          },
           "id": {
             "type": "string"
           },
           "state": {
+            "type": "string"
+          },
+          "task": {
+            "description": "Display ID of the task the chat asks about",
             "type": "string"
           },
           "title": {
@@ -222,6 +229,7 @@
           "title",
           "state",
           "badge",
+          "done",
           "created_at",
           "updated_at"
         ],
@@ -375,7 +383,7 @@
             "type": "string"
           },
           "append_system_prompt": {
-            "description": "Text appended to claude's system prompt; empty for a task session",
+            "description": "Text appended to claude's system prompt; the ask instruction, after the chat rules for a chat",
             "type": "string"
           },
           "claude_session_id": {
@@ -767,6 +775,10 @@
             "format": "date-time",
             "type": "string"
           },
+          "done": {
+            "description": "True when the owner marked the chat done; always false for a task session",
+            "type": "boolean"
+          },
           "effort": {
             "type": "string"
           },
@@ -827,6 +839,13 @@
           "state_detail": {
             "type": "string"
           },
+          "subject_task_id": {
+            "description": "The task a chat asks about; null for a task session and for a plain project chat",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "task_id": {
             "description": "The task of a task session; null for a chat",
             "type": [
@@ -857,9 +876,11 @@
         "required": [
           "id",
           "task_id",
+          "subject_task_id",
           "project_id",
           "kind",
           "title",
+          "done",
           "claude_session_id",
           "worktree_path",
           "branch",
@@ -1211,14 +1232,15 @@
             "readOnly": true,
             "type": "string"
           },
+          "done": {
+            "description": "True marks the chat done (it stops showing Your turn and its idle agent is stopped), false reopens it",
+            "type": "boolean"
+          },
           "title": {
             "description": "The chat's new title; must not be blank",
             "type": "string"
           }
         },
-        "required": [
-          "title"
-        ],
         "type": "object"
       },
       "ChatStartRequest": {
@@ -1243,6 +1265,10 @@
           },
           "prompt": {
             "description": "First message to the agent; must not be blank",
+            "type": "string"
+          },
+          "task": {
+            "description": "Display ID of a task of this project the chat asks about; the chat then starts after a git fetch and carries instructions for checking the task",
             "type": "string"
           }
         },
@@ -1428,6 +1454,9 @@
             "readOnly": true,
             "type": "string"
           },
+          "agent_id": {
+            "type": "string"
+          },
           "body": {
             "type": "string"
           },
@@ -1442,6 +1471,15 @@
           },
           "priority": {
             "type": "string"
+          },
+          "related_to": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "status": {
             "type": "string"
@@ -4651,7 +4689,7 @@
         ]
       },
       "patch": {
-        "description": "Answers 422 for a session of a task.",
+        "description": "Sets the title and/or done. Answers 422 for a session of a task or when neither is given.",
         "operationId": "rename-agent-chat",
         "parameters": [
           {
@@ -4697,7 +4735,7 @@
             "description": "Error"
           }
         },
-        "summary": "Rename a chat",
+        "summary": "Rename a chat or mark it done",
         "tags": [
           "agent-sessions"
         ]
@@ -6198,6 +6236,16 @@
             "required": true,
             "schema": {
               "description": "Project prefix (case-insensitive)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only the chats about this task (display ID); an unknown one gives an empty list",
+            "explode": false,
+            "in": "query",
+            "name": "task",
+            "schema": {
+              "description": "Only the chats about this task (display ID); an unknown one gives an empty list",
               "type": "string"
             }
           }

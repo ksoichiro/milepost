@@ -109,3 +109,32 @@ func TestRestartAgentSession(t *testing.T) {
 		t.Errorf("request = %s %s %s", method, path, body)
 	}
 }
+
+func TestAgentHeader(t *testing.T) {
+	var got http.Header
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.Header.Clone()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"status":"ok","version":"v"}`))
+	})
+	ts := httptest.NewServer(h)
+	defer ts.Close()
+
+	if _, err := client.New(ts.URL, "bob", "").WithAgent("s1").Health(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got.Get("X-Fuda-Agent") != "s1" {
+		t.Errorf("do: headers = %v", got)
+	}
+	// The reply is not an image, so the call may fail. Only the request matters.
+	_, _, _ = client.New(ts.URL, "bob", "").WithAgent("s2").FetchAgentImage(context.Background(), "s", "i")
+	if got.Get("X-Fuda-Agent") != "s2" {
+		t.Errorf("doRaw: headers = %v", got)
+	}
+	if _, err := client.New(ts.URL, "bob", "").Health(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := got["X-Fuda-Agent"]; ok {
+		t.Error("agent header must be omitted when empty")
+	}
+}

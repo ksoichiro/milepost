@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/ksoichiro/fuda/internal/client"
 	"github.com/ksoichiro/fuda/internal/model"
 )
 
@@ -210,6 +211,7 @@ func ts(t time.Time) string { return t.Local().Format("2006-01-02 15:04") }
 func newTaskCreateCmd(a *app) *cobra.Command {
 	var project, typ, status, priority, parent, milestone, body, bodyFile string
 	var top bool
+	var relatedTo []string
 	cmd := &cobra.Command{
 		Use:   "create -p PREFIX <title>",
 		Short: "Create a task",
@@ -239,7 +241,8 @@ func newTaskCreateCmd(a *app) *cobra.Command {
 			if top {
 				in.Position = "top"
 			}
-			t, err := a.client.CreateTask(ctx(cmd), project, in)
+			in.RelatedTo = relatedTo
+			t, err := a.client.CreateTask(ctx(cmd), project, client.DefaultLocalPRContext().FillTask(in))
 			if err != nil {
 				return err
 			}
@@ -256,6 +259,7 @@ func newTaskCreateCmd(a *app) *cobra.Command {
 	f.StringVar(&priority, "priority", "", "priority P0-P3")
 	f.StringVar(&parent, "parent", "", "parent task ID")
 	f.StringVar(&milestone, "milestone", "", "milestone name")
+	f.StringSliceVar(&relatedTo, "related-to", nil, "link as related to this task ID (same project, repeatable)")
 	f.StringVar(&body, "body", "", "task body (Markdown)")
 	f.StringVar(&bodyFile, "body-file", "", "read the body from a file ('-' for stdin)")
 	f.BoolVar(&top, "top", false, "put the task at the top of the rank order")

@@ -362,6 +362,9 @@ func (s *Store) CreateTask(ctx context.Context, actor, prefix string, in model.C
 		if err := upsertFTS(tx, id); err != nil {
 			return err
 		}
+		if err := linkNewTask(tx, actor, p, id, in); err != nil {
+			return err
+		}
 		out, err = taskByID(tx, id)
 		return err
 	})
@@ -508,6 +511,9 @@ func (s *Store) UpdateTask(ctx context.Context, actor string, id model.DisplayID
 	}
 	var out *model.Task
 	err = s.withTx(ctx, func(tx *sql.Tx) error {
+		if err := guardChatEdit(ctx, tx, id, in); err != nil {
+			return err
+		}
 		out, err = updateTaskTx(tx, actor, id, in, prio, hasMove, target)
 		return err
 	})

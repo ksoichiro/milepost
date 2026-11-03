@@ -17,6 +17,7 @@ const chats: AgentChat[] = [
     title: "Older question",
     state: "idle",
     badge: "your_turn",
+    done: false,
     created_at: ago(300),
     updated_at: ago(120),
   },
@@ -25,6 +26,7 @@ const chats: AgentChat[] = [
     title: "Newer question",
     state: "running",
     badge: "working",
+    done: false,
     created_at: ago(10),
     updated_at: ago(5),
   },
@@ -94,6 +96,7 @@ test("showsNoBadgeForAStoppedChat", async () => {
             title: "Ended question",
             state: "stopped",
             badge: "",
+            done: false,
             created_at: ago(60),
             updated_at: ago(30),
           },
@@ -134,6 +137,24 @@ test("renamesFromTheRowMenu", async () => {
   await waitFor(() => expect(renames).toEqual([{ sid: "c1", title: "Renamed" }]));
 });
 
+test("marksAChatDoneAndReopensIt", async () => {
+  const user = userEvent.setup();
+  server.use(
+    http.get("*/api/v1/projects/MOD/chats", () =>
+      HttpResponse.json({
+        items: [{ ...chats[0]!, badge: "", done: true }, chats[1]],
+      }),
+    ),
+  );
+  renderPane();
+  await user.click(await screen.findByRole("button", { name: "Actions for Newer question" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Mark done" }));
+  await waitFor(() => expect(renames).toEqual([{ sid: "c2", done: true }]));
+  await user.click(await screen.findByRole("button", { name: "Actions for Older question" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Reopen" }));
+  await waitFor(() => expect(renames).toContainEqual({ sid: "c1", done: false }));
+});
+
 test("deleteConfirmsFirst", async () => {
   const user = userEvent.setup();
   const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
@@ -155,4 +176,24 @@ test("deletingTheOpenChatGoesBackToTheForm", async () => {
   await user.click(await screen.findByRole("button", { name: "Actions for Older question" }));
   await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
   await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/ask"));
+});
+
+test("taskChatRowLinksToTheTaskAskTab", async () => {
+  server.use(
+    http.get("*/api/v1/projects/MOD/chats", () =>
+      HttpResponse.json({
+        items: [{ ...chats[0], task: "MOD-1" }, chats[1]],
+      }),
+    ),
+  );
+  renderPane();
+  const list = await screen.findByRole("list", { name: "Chats" });
+  const rows = await within(list).findAllByRole("listitem");
+  const taskRow = rows.find((row) => within(row).queryByText("Older question"))!;
+  const plainRow = rows.find((row) => within(row).queryByText("Newer question"))!;
+
+  const link = within(taskRow).getByRole("link", { name: "MOD-1" });
+  expect(link.getAttribute("href")).toContain("tab=ask");
+  expect(link.getAttribute("href")).toContain(`session=${chats[0]!.id}`);
+  expect(within(plainRow).getAllByRole("link")).toHaveLength(1);
 });

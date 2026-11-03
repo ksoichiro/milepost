@@ -60,7 +60,7 @@ func TestAgentContextMainCheckout(t *testing.T) {
 	if !strings.Contains(out, "project MOD (Module)") {
 		t.Errorf("stdout = %q", out)
 	}
-	if !strings.Contains(out, "link_tasks") {
+	if !strings.Contains(out, "related_to") {
 		t.Errorf("stdout lacks the derived-task linking line: %q", out)
 	}
 }

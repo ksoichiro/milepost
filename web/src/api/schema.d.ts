@@ -126,8 +126,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Rename a chat
-         * @description Answers 422 for a session of a task.
+         * Rename a chat or mark it done
+         * @description Sets the title and/or done. Answers 422 for a session of a task or when neither is given.
          */
         patch: operations["rename-agent-chat"];
         trace?: never;
@@ -1201,12 +1201,15 @@ export interface components {
             changes: components["schemas"]["Change"][] | null;
         };
         AgentChat: {
-            /** @description working, needs_you, your_turn or failed; empty for a stopped chat */
+            /** @description working, needs_you, your_turn or failed; empty for a stopped chat, and for a done chat that would read your_turn */
             badge: string;
             /** Format: date-time */
             created_at: string;
+            done: boolean;
             id: string;
             state: string;
+            /** @description Display ID of the task the chat asks about */
+            task?: string;
             title: string;
             /**
              * Format: date-time
@@ -1267,7 +1270,7 @@ export interface components {
              * @example https://example.com/schemas/AgentHostInfo.json
              */
             readonly $schema?: string;
-            /** @description Text appended to claude's system prompt; empty for a task session */
+            /** @description Text appended to claude's system prompt; the ask instruction, after the chat rules for a chat */
             append_system_prompt: string;
             claude_session_id: string;
             /** @description Tools claude may not use; empty for a task session */
@@ -1404,6 +1407,8 @@ export interface components {
             claude_session_id: string;
             /** Format: date-time */
             created_at: string;
+            /** @description True when the owner marked the chat done; always false for a task session */
+            done: boolean;
             effort: string;
             /** Format: date-time */
             finished_at: string | null;
@@ -1425,6 +1430,8 @@ export interface components {
             resume_at: string | null;
             state: string;
             state_detail: string;
+            /** @description The task a chat asks about; null for a task session and for a plain project chat */
+            subject_task_id: string | null;
             /** @description The task of a task session; null for a chat */
             task_id: string | null;
             /** @description The title of a chat; empty for a task session */
@@ -1545,8 +1552,10 @@ export interface components {
              * @example https://example.com/schemas/ChatRenameInputBody.json
              */
             readonly $schema?: string;
+            /** @description True marks the chat done (it stops showing Your turn and its idle agent is stopped), false reopens it */
+            done?: boolean;
             /** @description The chat's new title; must not be blank */
-            title: string;
+            title?: string;
         };
         ChatStartRequest: {
             /**
@@ -1561,6 +1570,8 @@ export interface components {
             model?: string;
             /** @description First message to the agent; must not be blank */
             prompt: string;
+            /** @description Display ID of a task of this project the chat asks about; the chat then starts after a git fetch and carries instructions for checking the task */
+            task?: string;
         };
         Comment: {
             /**
@@ -1632,11 +1643,13 @@ export interface components {
              * @example https://example.com/schemas/CreateTaskInput.json
              */
             readonly $schema?: string;
+            agent_id?: string;
             body?: string;
             milestone?: string;
             parent?: string;
             position?: string;
             priority?: string;
+            related_to?: string[] | null;
             status?: string;
             title: string;
             type?: string;
@@ -3936,7 +3949,10 @@ export interface operations {
     };
     "list-project-chats": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only the chats about this task (display ID); an unknown one gives an empty list */
+                task?: string;
+            };
             header?: never;
             path: {
                 /** @description Project prefix (case-insensitive) */
