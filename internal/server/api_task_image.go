@@ -193,7 +193,8 @@ func checkImageData(snap *model.Snapshot) error {
 				continue
 			}
 			sum := sha256.Sum256(im.Data)
-			if len(im.ID) < 64 || im.ID[:64] != hex.EncodeToString(sum[:]) || len(im.Data) > images.MaxBytes {
+			if len(im.ID) < 64 || im.ID[:64] != hex.EncodeToString(sum[:]) || len(im.Data) > images.MaxBytes ||
+				images.MediaType(im.ID) == "" {
 				return mapErr(fmt.Errorf("%w: image %q does not match its data", store.ErrInvalid, im.ID))
 			}
 		}

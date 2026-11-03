@@ -118,6 +118,10 @@ func (s *Store) Save(sid string, data []byte) (Info, error) {
 	info := Info{ID: hex.EncodeToString(sum[:]) + ext, MediaType: mediaTypes[ext], Size: len(data)}
 	path := filepath.Join(dir, info.ID)
 	if _, err := os.Stat(path); err == nil {
+		// Refresh the age so a sweep of unowned files, which goes by it, cannot
+		// remove an image that was just uploaded again.
+		now := time.Now()
+		_ = os.Chtimes(path, now, now)
 		return info, nil
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
