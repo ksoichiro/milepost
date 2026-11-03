@@ -131,10 +131,15 @@ function hostText(event: AgentEvent): string | undefined {
 const liveSessionStates = new Set(["starting", "running", "requires_action"]);
 const refusedPromptMarker = "Original prompt:";
 
+// What the session was started with. The model is not here: claude reports the
+// one it really runs in its init event, which also covers a default (empty) model.
+export type StartSettings = { effort: string; permissionMode: string };
+
 export function buildTimeline(
   events: AgentEvent[],
   sessionState: string,
   worktree: string,
+  settings?: StartSettings,
 ): TimelineItem[] {
   const answers = collectAnswers(events);
   // A request is still open while the session is live and no turn ended
@@ -240,6 +245,19 @@ export function buildTimeline(
         input: request.input,
         answer,
         pending: answer === undefined && live && lastResultSeq < event.seq,
+      });
+    } else if (event.type === "system/init") {
+      // Shown where the conversation (or a resumed process) starts, since the
+      // settings cannot change afterwards. Without settings there is nothing to add.
+      if (settings === undefined) continue;
+      const model =
+        typeof payload.model === "string" && payload.model !== "" ? payload.model : "default";
+      items.push({
+        kind: "system",
+        key: `system-${event.seq}`,
+        seq: event.seq,
+        at: event.created_at,
+        text: `Model ${model} · effort ${settings.effort || "default"} · mode ${settings.permissionMode}`,
       });
     } else if (event.type === "system/informational") {
       // claude reports a refused prompt here, for example one a

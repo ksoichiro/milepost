@@ -67,7 +67,11 @@ export function Conversation({
   const live = session ?? initial;
   const state = live.state;
   const worktree = live.worktree_path;
-  const items = useMemo(() => buildTimeline(events, state, worktree), [events, state, worktree]);
+  const { effort, permission_mode: permissionMode } = live;
+  const items = useMemo(
+    () => buildTimeline(events, state, worktree, { effort, permissionMode }),
+    [events, state, worktree, effort, permissionMode],
+  );
   useRefetchOnTurnEnd(initial.id, events);
   useStateChange(state, onStateChange);
   const status = useAgentStatus().data;
