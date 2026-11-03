@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { webFontUrl } from "../../lib/fonts";
+import { retryFontStylesheet, webFontUrl } from "../../lib/fonts";
 import { useFontStatus, type FontSlot } from "../../lib/fontStatus";
 import { renderSampleLaunchText } from "../../lib/launchText";
 import {
@@ -32,7 +32,16 @@ function FontUrlError({ slot, value }: { slot: FontSlot; value: string }) {
   }
   if (status === "error") {
     return (
-      <span className={styles.error}>Could not load this stylesheet. The system font is used.</span>
+      <span className={styles.error}>
+        Could not load this stylesheet. The system font is used.{" "}
+        <button
+          type="button"
+          className={styles.button}
+          onClick={() => retryFontStylesheet(slot, value)}
+        >
+          Retry
+        </button>
+      </span>
     );
   }
   return null;

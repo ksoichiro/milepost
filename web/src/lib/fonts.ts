@@ -1,4 +1,4 @@
-import { setFontStatus, type FontSlot } from "./fontStatus";
+import { getFontStatus, setFontStatus, type FontSlot } from "./fontStatus";
 import { defaultFontSize, type Preferences } from "./preferences";
 
 const generic = new Set([
@@ -98,7 +98,8 @@ function applySlot(slot: FontSlot, input: string): void {
     return;
   }
   // getAttribute, not .href, which the browser resolves against the page.
-  if (existing?.getAttribute("href") === url) return;
+  // A failed link is replaced, because it never retries on its own.
+  if (existing?.getAttribute("href") === url && getFontStatus(slot) !== "error") return;
   existing?.remove();
   const link = document.createElement("link");
   link.rel = "stylesheet";
@@ -114,6 +115,11 @@ function applySlot(slot: FontSlot, input: string): void {
   link.addEventListener("error", settle("error"));
   setFontStatus(slot, "loading");
   document.head.append(link);
+}
+
+// Loads the stylesheet of a slot again, for the Retry button after an error.
+export function retryFontStylesheet(slot: FontSlot, url: string): void {
+  applySlot(slot, url);
 }
 
 export function applyFontStylesheets(pref: Pick<Preferences, "fontSansUrl" | "fontMonoUrl">): void {
