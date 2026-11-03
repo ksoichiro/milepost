@@ -530,6 +530,10 @@
               "null"
             ]
           },
+          "session_id": {
+            "description": "The session a start job brings up; empty for other kinds",
+            "type": "string"
+          },
           "state": {
             "type": "string"
           },
@@ -550,6 +554,7 @@
           "actor",
           "merge",
           "status",
+          "session_id",
           "merged",
           "kept_worktrees",
           "error",

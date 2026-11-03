@@ -1303,6 +1303,8 @@ export interface components {
             /** @description Pull request URLs to merge */
             merge: string[] | null;
             merged: string[] | null;
+            /** @description The session a start job brings up; empty for other kinds */
+            session_id: string;
             state: string;
             /** @description Status name to move the task to; empty for none */
             status: string;
