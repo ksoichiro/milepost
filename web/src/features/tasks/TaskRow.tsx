@@ -1,4 +1,4 @@
-import { Clock, GripVertical, Sparkles } from "lucide-react";
+import { Clock, GripVertical, Sparkles, TriangleAlert } from "lucide-react";
 import type { KeyboardEvent, ReactNode } from "react";
 import type { StatusCategory, Task } from "../../api/types";
 import type { Side } from "../../components/dnd/side";
@@ -209,25 +209,38 @@ export function TaskRow({
         >
           <Sparkles size={14} aria-hidden="true" />
         </span>
-      ) : (
-        // The pending marker wins over running: refine_pending is one boolean
-        // for both a proposal waiting for Apply and an auto-applied result
-        // waiting for review, and either is what the owner has to act on.
-        refine !== undefined && (
+      ) : // The pending marker wins over running: refine_pending is one boolean
+      // for both a proposal waiting for Apply and an auto-applied result
+      // waiting for review, and either is what the owner has to act on.
+      // A run in flight (or the next one queued) beats the failure mark: the
+      // retry is already under way, so the old failure is no longer what
+      // the owner can act on. The server clears refine_failed once the
+      // retry's row exists, this only covers the moments before the refetch.
+      refine === undefined ? (
+        task.refine_failed && (
           <span
-            className={styles.refinePending}
-            data-refine={refine}
-            title={`Refine ${refine}`}
-            aria-label={`Refine ${refine}`}
+            className={styles.refineFailed}
+            title="Refine failed"
+            aria-label="Refine failed"
             role="img"
           >
-            {refine === "running" ? (
-              <Sparkles size={14} aria-hidden="true" />
-            ) : (
-              <Clock size={14} aria-hidden="true" />
-            )}
+            <TriangleAlert size={14} aria-hidden="true" />
           </span>
         )
+      ) : (
+        <span
+          className={styles.refinePending}
+          data-refine={refine}
+          title={`Refine ${refine}`}
+          aria-label={`Refine ${refine}`}
+          role="img"
+        >
+          {refine === "running" ? (
+            <Sparkles size={14} aria-hidden="true" />
+          ) : (
+            <Clock size={14} aria-hidden="true" />
+          )}
+        </span>
       )}
       {task.agent_state != null && (
         <span className={styles.agentBadge}>

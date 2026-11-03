@@ -3500,6 +3500,9 @@
           "rank": {
             "type": "string"
           },
+          "refine_failed": {
+            "type": "boolean"
+          },
           "refine_pending": {
             "type": "boolean"
           },
@@ -3548,7 +3551,8 @@
           "completed_at",
           "created_at",
           "updated_at",
-          "refine_pending"
+          "refine_pending",
+          "refine_failed"
         ],
         "type": "object"
       },
@@ -3700,6 +3704,9 @@
           "rank": {
             "type": "string"
           },
+          "refine_failed": {
+            "type": "boolean"
+          },
           "refine_pending": {
             "type": "boolean"
           },
@@ -3774,7 +3781,8 @@
           "completed_at",
           "created_at",
           "updated_at",
-          "refine_pending"
+          "refine_pending",
+          "refine_failed"
         ],
         "type": "object"
       },
@@ -3896,6 +3904,9 @@
           "rank": {
             "type": "string"
           },
+          "refine_failed": {
+            "type": "boolean"
+          },
           "refine_pending": {
             "type": "boolean"
           },
@@ -3947,7 +3958,8 @@
           "completed_at",
           "created_at",
           "updated_at",
-          "refine_pending"
+          "refine_pending",
+          "refine_failed"
         ],
         "type": "object"
       },

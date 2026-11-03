@@ -175,6 +175,13 @@
   animation: refine-pulse 1.4s ease-in-out infinite;
 }
 
+.refineFailed {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: var(--danger);
+}
+
 .refinePending[data-refine="waiting"] {
   color: var(--fg-muted);
 }
@@ -314,6 +321,7 @@ button.chip:focus-visible {
 .row[data-layout="stacked"] .title,
 .row[data-layout="stacked"] .titleInput,
 .row[data-layout="stacked"] .refinePending,
+.row[data-layout="stacked"] .refineFailed,
 .row[data-layout="stacked"] .agentBadge {
   order: 1;
 }

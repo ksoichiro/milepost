@@ -1110,3 +1110,54 @@ func TestRefineNotifierInterrupted(t *testing.T) {
 		t.Errorf("notified %+v", *got)
 	}
 }
+
+func TestRefineFailed(t *testing.T) {
+	s := newTestStore(t)
+	manualProject(t, s, "MOD")
+	ctx := t.Context()
+	fail := func(id model.DisplayID) {
+		r, _, err := s.StartRefinement(ctx, "owner", id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.FailRefinement(ctx, r.ID, model.RefineErrorOther, "", "c"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cases := []struct {
+		name  string
+		setup func(id model.DisplayID)
+		want  bool
+	}{
+		{"no refinements", func(model.DisplayID) {}, false},
+		{"failed", fail, true},
+		// A newer run supersedes the failure, so the mark goes as soon as the
+		// next operation starts.
+		{"retry running", func(id model.DisplayID) {
+			fail(id)
+			if _, _, err := s.StartRefinement(ctx, "owner", id); err != nil {
+				t.Fatal(err)
+			}
+		}, false},
+		{"retry succeeded", func(id model.DisplayID) {
+			fail(id)
+			succeededRefinement(t, s, id)
+		}, false},
+		{"failed after succeeded", func(id model.DisplayID) {
+			succeededRefinement(t, s, id)
+			fail(id)
+		}, true},
+	}
+	for _, c := range cases {
+		task := mustTask(t, s, "MOD", model.CreateTaskInput{Title: c.name})
+		id := mustDisplayID(t, task.DisplayID)
+		c.setup(id)
+		d, err := s.GetTask(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d.RefineFailed != c.want {
+			t.Errorf("%s: refine_failed = %v, want %v", c.name, d.RefineFailed, c.want)
+		}
+	}
+}
