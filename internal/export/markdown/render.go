@@ -27,8 +27,9 @@ func timePtr(t *time.Time) *string {
 	return &s
 }
 
-// Render lays out the snapshot. prefixes nil means every project; otherwise
-// only the listed prefixes (case-insensitive). Unknown prefixes are an error.
+// Render lays out the snapshot. prefixes nil or empty means every project;
+// otherwise only the listed prefixes (case-insensitive). Unknown prefixes are
+// an error. Only the projects being exported are validated.
 func Render(snap *model.Snapshot, prefixes []string) ([]File, error) {
 	// The index spans every project so a relation to a task in a project that
 	// prefixes filtered out still resolves to its display ID.
@@ -36,12 +37,6 @@ func Render(snap *model.Snapshot, prefixes []string) ([]File, error) {
 	byPrefix := map[string]*model.ProjectSnapshot{}
 	for i := range snap.Projects {
 		p := &snap.Projects[i]
-		// The prefix becomes a directory name. The snapshot comes over HTTP,
-		// so a prefix like "../x" is refused here rather than trusted to have
-		// been validated by the server.
-		if !model.ValidPrefix(p.Prefix) {
-			return nil, fmt.Errorf("invalid project prefix %q", p.Prefix)
-		}
 		byPrefix[strings.ToUpper(p.Prefix)] = p
 		for j := range p.Tasks {
 			index[p.Tasks[j].ID] = &p.Tasks[j].Task
@@ -49,7 +44,7 @@ func Render(snap *model.Snapshot, prefixes []string) ([]File, error) {
 	}
 
 	var selected []*model.ProjectSnapshot
-	if prefixes == nil {
+	if len(prefixes) == 0 {
 		for i := range snap.Projects {
 			selected = append(selected, &snap.Projects[i])
 		}
@@ -65,6 +60,24 @@ func Render(snap *model.Snapshot, prefixes []string) ([]File, error) {
 				seen[name] = true
 				selected = append(selected, p)
 			}
+		}
+	}
+	// The prefix becomes a directory name. The snapshot comes over HTTP, so a
+	// prefix like "../x" is refused here rather than trusted to have been
+	// validated by the server. Projects that were filtered out are not checked,
+	// so one broken project does not fail an export that excludes it.
+	for _, p := range selected {
+		if !model.ValidPrefix(p.Prefix) {
+			return nil, fmt.Errorf("invalid project prefix %q", p.Prefix)
+		}
+	}
+	// The prefix becomes a directory name. The snapshot comes over HTTP, so a
+	// prefix like "../x" is refused here rather than trusted to have been
+	// validated by the server. Projects that were filtered out are not checked,
+	// so one broken project does not fail an export that excludes it.
+	for _, p := range selected {
+		if !model.ValidPrefix(p.Prefix) {
+			return nil, fmt.Errorf("invalid project prefix %q", p.Prefix)
 		}
 	}
 	sort.Slice(selected, func(i, j int) bool { return selected[i].Prefix < selected[j].Prefix })
@@ -92,20 +105,29 @@ func Render(snap *model.Snapshot, prefixes []string) ([]File, error) {
 			}
 		}
 		for _, t := range tasks {
-			files = append(files, File{
-				p.Prefix + "/" + t.DisplayID + ".md",
-				[]byte(renderTask(p, t, displayIDs(index, children[t.ID]), displayIDs(index, related[t.ID]))),
-			})
+			// The display ID becomes a file name, so it must be the project's
+			// prefix, a hyphen and a number, in canonical form.
+			if d, err := model.ParseDisplayID(t.DisplayID); err != nil || d.Prefix != p.Prefix || d.String() != t.DisplayID {
+				return nil, fmt.Errorf("invalid task display id %q in project %s", t.DisplayID, p.Prefix)
+			}
+			content, err := renderTask(p, t, displayIDs(index, children[t.ID]), displayIDs(index, related[t.ID]))
+			if err != nil {
+				return nil, err
+			}
+			files = append(files, File{p.Prefix + "/" + t.DisplayID + ".md", []byte(content)})
 		}
 	}
 	return files, nil
 }
 
-// displayIDs maps task IDs to display IDs, sorted by prefix then number.
+// displayIDs maps task IDs to display IDs, sorted by prefix then number, with
+// duplicates removed (a pair linked with two relation kinds appears twice).
 func displayIDs(index map[string]*model.Task, ids []string) []string {
 	ts := make([]*model.Task, 0, len(ids))
+	seen := map[string]bool{}
 	for _, id := range ids {
-		if t := index[id]; t != nil {
+		if t := index[id]; t != nil && !seen[id] {
+			seen[id] = true
 			ts = append(ts, t)
 		}
 	}
@@ -133,14 +155,14 @@ func TaskCount(files []File) int {
 	return n
 }
 
-func renderTask(p *model.ProjectSnapshot, t model.TaskSnapshot, children, related []string) string {
+func renderTask(p *model.ProjectSnapshot, t model.TaskSnapshot, children, related []string) (string, error) {
 	var priority *string
 	if t.Priority != nil {
 		s := string(*t.Priority)
 		priority = &s
 	}
 	var b strings.Builder
-	b.WriteString(frontMatter([]kv{
+	fm, err := frontMatter([]kv{
 		{"id", t.DisplayID},
 		{"project", p.Prefix},
 		{"title", t.Title},
@@ -155,8 +177,12 @@ func renderTask(p *model.ProjectSnapshot, t model.TaskSnapshot, children, relate
 		{"created_at", formatTime(t.CreatedAt)},
 		{"updated_at", formatTime(t.UpdatedAt)},
 		{"completed_at", timePtr(t.CompletedAt)},
-	}))
-	b.WriteString("\n# " + t.Title + "\n")
+	})
+	if err != nil {
+		return "", err
+	}
+	b.WriteString(fm)
+	b.WriteString("\n# " + heading(t.Title) + "\n")
 	if t.Body != nil && *t.Body != "" {
 		b.WriteString("\n" + withNewline(*t.Body))
 	}
@@ -176,7 +202,7 @@ func renderTask(p *model.ProjectSnapshot, t model.TaskSnapshot, children, relate
 			b.WriteString("\n### " + c.Actor + ", " + formatTime(c.CreatedAt) + "\n\n" + withNewline(c.Body))
 		}
 	}
-	return b.String()
+	return b.String(), nil
 }
 
 func withNewline(s string) string {
@@ -188,7 +214,7 @@ func withNewline(s string) string {
 
 func renderReadme(p *model.ProjectSnapshot) string {
 	var b strings.Builder
-	b.WriteString("# " + p.Name + "\n")
+	b.WriteString("# " + heading(p.Name) + "\n")
 	if p.Description != "" {
 		b.WriteString("\n" + withNewline(p.Description))
 	}
@@ -223,9 +249,17 @@ func renderReadme(p *model.ProjectSnapshot) string {
 	return b.String()
 }
 
+// heading flattens line breaks so a multi-line title cannot end its heading.
+func heading(s string) string {
+	return strings.NewReplacer("\r", " ", "\n", " ").Replace(s)
+}
+
 // cell escapes text for a Markdown table cell, where | would split the column
-// and a newline would end the row.
+// and a newline would end the row. The backslash is escaped first, otherwise
+// a title ending in \ before a | would turn the escaped pipe back into a
+// column separator.
 func cell(s string) string {
+	s = strings.ReplaceAll(s, `\`, `\\`)
 	s = strings.ReplaceAll(s, "|", `\|`)
-	return strings.ReplaceAll(s, "\n", " ")
+	return heading(s)
 }
