@@ -7,9 +7,19 @@ type Props = {
   onChange(text: string): void;
   // Present only while an auto-applied refine awaits the owner's review.
   review?: { onReview(): void; saved: boolean; busy: boolean };
+  // Opens the Ask tab about one question, given its plain text.
+  onAsk?(question: string): void;
 };
 
-function Row({ blank, onAnswer }: { blank: Blank; onAnswer(answer: string): void }) {
+function Row({
+  blank,
+  onAnswer,
+  onAsk,
+}: {
+  blank: Blank;
+  onAnswer(answer: string): void;
+  onAsk?(question: string): void;
+}) {
   const id = useId();
   const [answer, setAnswer] = useState("");
   const ready = answer.trim() !== "";
@@ -59,6 +69,16 @@ function Row({ blank, onAnswer }: { blank: Blank; onAnswer(answer: string): void
       >
         Answer
       </button>
+      {onAsk && (
+        <button
+          type="button"
+          className={styles.button}
+          aria-label={`Ask about ${plain}`}
+          onClick={() => onAsk(plain)}
+        >
+          Ask
+        </button>
+      )}
     </li>
   );
 }
@@ -66,7 +86,7 @@ function Row({ blank, onAnswer }: { blank: Blank; onAnswer(answer: string): void
 // The blanks refine left in the body, listed above it so they are seen
 // first. It works on the text being edited, so an answer is an ordinary
 // edit that autosave picks up and an unsaved edit is never lost.
-export function OpenQuestions({ text, onChange, review }: Props) {
+export function OpenQuestions({ text, onChange, review, onAsk }: Props) {
   const blanks = findBlanks(text);
   // Once the last blank is answered here, the box says so instead of
   // vanishing under the cursor.
@@ -123,6 +143,7 @@ export function OpenQuestions({ text, onChange, review }: Props) {
               <Row
                 key={key}
                 blank={blank}
+                onAsk={onAsk}
                 onAnswer={(answer) => {
                   setAnswered(true);
                   onChange(answerBlank(text, blank, answer));

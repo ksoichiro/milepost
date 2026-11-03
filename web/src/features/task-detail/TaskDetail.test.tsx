@@ -857,6 +857,34 @@ test("refineObjectionAskButtonOpensTheAskTabWithTheObjection", async () => {
   expect((box as HTMLTextAreaElement).value).toContain("Removed in web/src/x.tsx.");
 });
 
+test("openQuestionAskButtonOpensTheAskTabWithTheQuestion", async () => {
+  const user = userEvent.setup();
+  const base = tasks[0] as (typeof tasks)[number];
+  server.use(
+    http.get("*/api/v1/tasks/MOD-1", () =>
+      HttpResponse.json({
+        ...base,
+        body: "Intro.\n\n**[TBD: which version?]**",
+        parent: { ...base, id: "", display_id: "" },
+        children: [],
+        related: [],
+        comments: [],
+        activity: [],
+        refinements: [],
+        pull_requests: [],
+        agent_sessions: [],
+      }),
+    ),
+  );
+  const { router, detail } = await openDetail();
+
+  await user.click(await within(detail).findByRole("button", { name: "Ask about which version?" }));
+
+  await waitFor(() => expect(router.state.location.search).toMatchObject({ tab: "ask" }));
+  const box = await within(detail).findByRole("textbox", { name: "Question" });
+  expect((box as HTMLTextAreaElement).value).toContain("Open question: which version?");
+});
+
 test("labelChipsInTheDetailOpenTheFilteredList", async () => {
   const user = userEvent.setup();
   const first = tasks[0];
