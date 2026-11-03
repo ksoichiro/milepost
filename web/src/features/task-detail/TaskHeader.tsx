@@ -18,6 +18,8 @@ type Props = {
   // except for AGENT_BUSY, which shows it disabled.
   agentReason: string | null;
   onStartAgent(): void;
+  // Opens the Ask tab about this task.
+  onAsk(): void;
   onSaveTitle(title: string): Promise<void>;
   onClose(): void;
 };
@@ -28,6 +30,7 @@ export function TaskHeader({
   onStart,
   agentReason,
   onStartAgent,
+  onAsk,
   onSaveTitle,
   onClose,
 }: Props) {
@@ -83,6 +86,14 @@ export function TaskHeader({
           </button>
         )}
         <RefineButton task={task} />
+        <button
+          type="button"
+          className={styles.action}
+          onClick={onAsk}
+          title={`Ask about ${task.display_id} (q)`}
+        >
+          Ask about this
+        </button>
         <button
           type="button"
           className={styles.action}

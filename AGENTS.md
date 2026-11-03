@@ -161,6 +161,12 @@ project's tasks and repository, from the Rail, the phone button, the command
 palette or `Shift+Q`, kept in a list per project) are built from
 `docs/superpowers/specs/2026-11-02-fuda-project-chat-design.md` and
 `docs/superpowers/plans/2026-11-02-fuda-project-chat.md`.
+Asking about one task (an Ask tab in the task detail, `q`, entry buttons on
+the Refine objection and in the task header, chats that carry the task and
+cannot start it or overwrite its title or body while a Refine proposal is
+running or waiting to be applied) is built from
+`docs/superpowers/specs/2026-11-03-fuda-task-ask-design.md` and
+`docs/superpowers/plans/2026-11-03-fuda-task-ask.md`.
 Merging the pull requests of agent sessions without finishing them (a "Merge"
 button next to "Merge and finish", `POST /api/v1/tasks/{id}/merge`) is built
 from `docs/superpowers/specs/2026-11-02-fuda-agent-merge-only-design.md` and

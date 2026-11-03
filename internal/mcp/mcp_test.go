@@ -133,6 +133,23 @@ func TestCreateAndGetTaskTool(t *testing.T) {
 	}
 }
 
+func TestCreateTaskRelatedToTool(t *testing.T) {
+	cs, _ := newSession(t, "claude-code")
+	call(t, cs, "create_task", map[string]any{"project": "MOD", "title": "Source"})
+	res := call(t, cs, "create_task", map[string]any{"project": "MOD", "title": "Derived", "related_to": []string{"MOD-1"}})
+	if res.IsError {
+		t.Fatalf("create: %s", text(t, res))
+	}
+	res = call(t, cs, "get_task", map[string]any{"id": "MOD-2"})
+	if md := text(t, res); !strings.Contains(md, "MOD-1") {
+		t.Errorf("MOD-2 is not related to MOD-1:\n%s", md)
+	}
+	res = call(t, cs, "create_task", map[string]any{"project": "MOD", "title": "Bad", "related_to": []string{"MOD-99"}})
+	if !res.IsError || !strings.Contains(text(t, res), "422") {
+		t.Errorf("unknown related_to: IsError=%v %s", res.IsError, text(t, res))
+	}
+}
+
 func range3(s ...string) []string { return s }
 
 func TestListTasksToolCategoryQuery(t *testing.T) {
@@ -257,7 +274,7 @@ func TestSearchTasksTextHasNoControlCharacters(t *testing.T) {
 func TestServerAdvertisesInstructions(t *testing.T) {
 	cs, _ := newSession(t, "agent")
 	got := cs.InitializeResult().Instructions
-	for _, want := range []string{"repo_path", "refine_language", "commit", "task IDs", "search_tasks", "call link_pull_request", "link_tasks"} {
+	for _, want := range []string{"repo_path", "refine_language", "commit", "task IDs", "search_tasks", "call link_pull_request", "related_to"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("instructions missing %q:\n%s", want, got)
 		}
@@ -328,5 +345,45 @@ func TestLinkPullRequestWithoutLocalContext(t *testing.T) {
 	}
 	if len(d.PullRequests) != 1 || d.PullRequests[0].Branch != "given" || d.PullRequests[0].AgentID != "" {
 		t.Errorf("pull requests = %+v", d.PullRequests)
+	}
+}
+
+func TestUpdateTaskRefusalIsReadable(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "fuda.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	repo := t.TempDir()
+	if _, err := st.CreateProject(ctx, "tester", model.CreateProjectInput{Prefix: "MOD", Name: "Module", RepoPath: &repo}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateTask(ctx, "tester", "MOD", model.CreateTaskInput{Title: "one"}); err != nil {
+		t.Fatal(err)
+	}
+	chat, err := st.CreateAgentChat(ctx, "tester", "MOD", model.NewAgentChat{
+		ClaudeSessionID: "44444444-4444-4444-4444-444444444444", Prompt: "about MOD-1", Task: "MOD-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := client.NewInProcess(server.New(st, server.Options{Version: "test"}), "claude-code").WithAgent(chat.ID)
+	t1, t2 := mcp.NewInMemoryTransports()
+	ss, err := fudamcp.NewServer(c, "test").Connect(ctx, t1, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ss.Close() })
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "0"}, nil).Connect(ctx, t2, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cs.Close() })
+	res := call(t, cs, "update_task", map[string]any{"id": "MOD-1", "status": "In Progress"})
+	if !res.IsError {
+		t.Fatal("update_task should be refused")
+	}
+	if msg := text(t, res); !strings.Contains(msg, "422") || !strings.Contains(msg, "A chat about a task cannot start work on it") {
+		t.Errorf("message = %q", msg)
 	}
 }

@@ -11,8 +11,23 @@
   white-space: nowrap;
 }
 
+/* Pulses in brightness only, with the same timing as the conversation's
+   running tool call, so a list shows at a glance that an agent is working. */
 .badge[data-state="working"] {
   color: var(--accent);
+  animation: workingPulse 1.6s ease-in-out infinite;
+}
+
+@keyframes workingPulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .badge[data-state="working"] {
+    animation: none;
+  }
 }
 
 .badge[data-state="needs_you"] {

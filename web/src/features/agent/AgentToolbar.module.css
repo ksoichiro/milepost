@@ -21,6 +21,23 @@
   font-size: calc(12px * var(--font-scale));
 }
 
+/* Same pulse as the Working badge in the lists and the running tool call. */
+.state[data-working] {
+  animation: workingPulse 1.6s ease-in-out infinite;
+}
+
+@keyframes workingPulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .state[data-working] {
+    animation: none;
+  }
+}
+
 .button {
   display: inline-flex;
   align-items: center;

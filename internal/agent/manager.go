@@ -204,7 +204,12 @@ func (m *Manager) HostInfo(ctx context.Context, sessionID string) (*model.AgentH
 	if err != nil {
 		return nil, err
 	}
-	info.AppendSystemPrompt = strings.TrimRight(ChatSystemPrompt(p, m.cfg.DefaultLanguage), "\n") + "\n\n" + AskInstruction
+	// Read on every start and resume, so a renamed task shows its new title.
+	subject, err := m.st.AgentChatSubject(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	info.AppendSystemPrompt = strings.TrimRight(ChatSystemPrompt(p, m.cfg.DefaultLanguage, subject), "\n") + "\n\n" + AskInstruction
 	info.DisallowedTools = slices.Clone(ChatDisallowedTools)
 	return info, nil
 }

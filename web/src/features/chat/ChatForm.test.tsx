@@ -140,3 +140,31 @@ test("unavailableAgentSessionsShowTheReason", async () => {
   expect(await screen.findByText("claude not found")).toBeInTheDocument();
   expect(screen.getByPlaceholderText("Ask about this project")).toBeDisabled();
 });
+
+test("aTaskFormShowsThePrefillAndSendsTheTask", async () => {
+  const user = userEvent.setup();
+  const bodies = capture();
+  const started: string[] = [];
+  const view = withRouter(
+    renderWithProviders(
+      <ChatForm
+        prefix="MOD"
+        task={{ id: "MOD-1", title: "Fix it" }}
+        initialPrompt="What blocks this?"
+        onStarted={(id) => started.push(id)}
+      />,
+      { route: "/p/MOD/tasks/MOD-1" },
+    ),
+  );
+  expect(await screen.findByText("Ask about this task")).toBeInTheDocument();
+  expect(screen.getByText(/The agent reads the task and the repository/)).toBeInTheDocument();
+  expect(screen.getByText(/asks for approval/)).toBeInTheDocument();
+  const box = await screen.findByLabelText("Question");
+  expect(box).toHaveValue("What blocks this?");
+  await waitFor(() => expect(box).toBeEnabled());
+  await user.click(box);
+  await user.keyboard("{Meta>}{Enter}{/Meta}");
+  await waitFor(() => expect(bodies).toEqual([{ prompt: "What blocks this?", task: "MOD-1" }]));
+  await waitFor(() => expect(started).toEqual(["c9"]));
+  expect(view.router.state.location.pathname).toBe("/p/MOD/tasks/MOD-1");
+});
