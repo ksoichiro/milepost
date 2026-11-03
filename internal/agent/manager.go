@@ -1266,7 +1266,33 @@ func (m *Manager) prepareFinish(ctx context.Context, id model.DisplayID, merge [
 		unlock()
 		return nil, nil, nil, nil, err
 	}
+	if err := m.checkNoOpenLeft(ctx, d, toMerge); err != nil {
+		unlock()
+		return nil, nil, nil, nil, err
+	}
 	return d, toMerge, merged, unlock, nil
+}
+
+// checkNoOpenLeft rejects a finish that would leave a session pull request
+// open on GitHub: its work would be orphaned once the worktree is gone. Only a
+// pull request gh confirmed OPEN counts, so one gh could not check does not
+// block finishing (design 4.10). It reads GitHub again instead of trusting the
+// state saved on the task, which lags behind the watcher.
+func (m *Manager) checkNoOpenLeft(ctx context.Context, d *model.TaskDetail, toMerge []string) error {
+	cands, err := m.candidates(ctx, d)
+	if err != nil {
+		return err
+	}
+	var left []string
+	for _, c := range cands {
+		if c.State == "OPEN" && !slices.Contains(toMerge, c.URL) {
+			left = append(left, c.URL)
+		}
+	}
+	if len(left) > 0 {
+		return fmt.Errorf("%w: merge or close the open pull request(s) first: %s", store.ErrInvalid, strings.Join(left, ", "))
+	}
+	return nil
 }
 
 // checkMergeList checks that every URL in merge is a mergeable finish

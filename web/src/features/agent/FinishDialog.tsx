@@ -57,6 +57,10 @@ export function FinishDialog({ taskId, onClose }: Props) {
 
   // Nothing to merge: no candidates, or none that can be merged.
   const nothingToMerge = candidates !== undefined && mergeable.length === 0;
+  // The server refuses to finish while a pull request stays open (design
+  // 4.10), so the button waits instead of failing after the click. One gh
+  // could not check has no state and does not count.
+  const stillOpen = (candidates ?? []).some((c) => c.state === "OPEN" && !selected.includes(c.url));
 
   return (
     <Dialog.Root
@@ -118,6 +122,11 @@ export function FinishDialog({ taskId, onClose }: Props) {
                 ))}
               </select>
             </label>
+            {stillOpen && (
+              <p role="alert" className={styles.error}>
+                Merge or close every open pull request before finishing.
+              </p>
+            )}
             {failure !== null && (
               <p role="alert" className={styles.error}>
                 {failure}
@@ -131,7 +140,7 @@ export function FinishDialog({ taskId, onClose }: Props) {
                 <button
                   type="button"
                   className={styles.primary}
-                  disabled={pending || statusesLoading}
+                  disabled={pending || statusesLoading || stillOpen}
                   onClick={() => run([])}
                 >
                   {pending && <span className={styles.spinner} aria-hidden="true" />}
@@ -142,7 +151,11 @@ export function FinishDialog({ taskId, onClose }: Props) {
                   type="button"
                   className={styles.primary}
                   disabled={
-                    pending || statusesLoading || candidates === undefined || selected.length === 0
+                    pending ||
+                    statusesLoading ||
+                    candidates === undefined ||
+                    selected.length === 0 ||
+                    stillOpen
                   }
                   onClick={() => run(selected)}
                 >
