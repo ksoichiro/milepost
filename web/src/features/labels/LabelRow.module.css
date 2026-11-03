@@ -1,0 +1,215 @@
+.row {
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.swatchButton {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+
+.swatchButton:hover,
+.swatchButton[aria-expanded="true"] {
+  border-color: var(--border);
+}
+
+.swatchButton:focus-visible,
+.paletteButton:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+.main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.name {
+  color: var(--fg);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.name:hover {
+  text-decoration: underline;
+}
+
+.nameInput,
+.description,
+.hex {
+  min-width: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: calc(13px * var(--font-scale));
+}
+
+.nameInput {
+  flex: 1;
+  height: 24px;
+  padding: 0 6px;
+  border-color: var(--border);
+  background: var(--bg);
+  font-weight: 600;
+}
+
+.description {
+  height: 22px;
+  padding: 0 6px;
+  margin-left: -6px;
+  color: var(--fg-muted);
+}
+
+.description:hover {
+  border-color: var(--border);
+}
+
+.nameInput:focus-visible,
+.description:focus-visible,
+.hex:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.counts {
+  flex: none;
+  color: var(--fg-muted);
+  font-size: calc(12px * var(--font-scale));
+  font-variant-numeric: tabular-nums;
+}
+
+.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+
+.icon:hover {
+  color: var(--fg);
+}
+
+.icon:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+.colors {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 0 0 40px;
+}
+
+.paletteButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+/* The chosen color is marked with a ring, not by color alone. */
+.paletteButton[aria-pressed="true"] {
+  border-color: var(--fg);
+}
+
+.hex {
+  width: 9ch;
+  height: 24px;
+  padding: 0 6px;
+  border-color: var(--border);
+  background: var(--bg);
+  font-family: var(--font-mono);
+}
+
+.hex[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.button {
+  composes: button from "../settings/SettingsScreen.module.css";
+}
+
+.danger {
+  composes: danger from "../settings/SettingsScreen.module.css";
+}
+
+.overlay {
+  composes: overlay from "../settings/SettingsScreen.module.css";
+}
+
+.dialog {
+  composes: dialog from "../settings/SettingsScreen.module.css";
+}
+
+.dialogTitle {
+  composes: dialogTitle from "../settings/SettingsScreen.module.css";
+}
+
+.dialogText {
+  composes: dialogText from "../settings/SettingsScreen.module.css";
+}
+
+.dialogActions {
+  composes: dialogActions from "../settings/SettingsScreen.module.css";
+}
+
+/* A fingertip needs more than the desktop controls' 24px. */
+@media (max-width: 767px) {
+  .line {
+    flex-wrap: wrap;
+  }
+
+  .main {
+    flex-basis: calc(100% - 100px);
+  }
+
+  .colors {
+    padding-left: 0;
+  }
+
+  .swatchButton,
+  .icon,
+  .paletteButton {
+    min-width: 40px;
+    min-height: 40px;
+  }
+}

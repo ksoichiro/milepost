@@ -26,6 +26,10 @@ func dataFixture(t *testing.T) *Store {
 	parent := "AAA-1"
 	mustTask(t, s, "AAA", model.CreateTaskInput{Title: "child", Parent: &parent})
 	mustTask(t, s, "BBB", model.CreateTaskInput{Title: "other"})
+	if _, err := s.CreateLabel(ctx, "me", "AAA", model.CreateLabelInput{Name: "bug", Color: "#d73a4a", Description: "broken"}); err != nil {
+		t.Fatal(err)
+	}
+	mustUpdate(t, s, "AAA-1", model.UpdateTaskInput{Labels: &[]string{"bug"}})
 	if _, err := s.AddComment(ctx, "agent-1", mustDisplayID(t, "AAA-1"), model.CreateCommentInput{Body: "uniquecommentword"}); err != nil {
 		t.Fatal(err)
 	}
@@ -55,6 +59,9 @@ func TestExportImportRoundTrip(t *testing.T) {
 	}
 	if len(want.Projects) != 2 || len(want.Relations) != 1 || want.Projects[1].ArchivedAt == nil {
 		t.Fatalf("unexpected export: %d projects, %d relations", len(want.Projects), len(want.Relations))
+	}
+	if len(want.Projects[0].Labels) != 1 || len(want.Projects[0].Tasks[0].Labels) != 1 {
+		t.Fatal("export is missing labels")
 	}
 	if len(want.Projects[0].Tasks[0].Comments) != 1 || len(want.Projects[0].Tasks[1].Activity) == 0 {
 		t.Fatal("export is missing comments or activity")

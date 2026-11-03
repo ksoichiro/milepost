@@ -99,6 +99,7 @@ func buildWhere(f query.Filter, withIDs, withText bool) (string, []any) {
 	add(f.Type, "lower(ty.name) = lower(?)", same)
 	add(f.Priority, "t.priority = ?", upper)
 	add(f.Milestone, "lower(m.name) = lower(?)", same)
+	add(f.Label, "t.id IN (SELECT tl.task_id FROM task_labels tl JOIN labels l ON l.id = tl.label_id WHERE lower(l.name) = lower(?))", same)
 	add(f.Parent, "pp.prefix || '-' || pt.number = ?", upper)
 	// normalizePRFilterValue yields digits or a URL, so each term can use its
 	// own index (number or url) instead of a combined predicate that cannot.
@@ -271,7 +272,15 @@ func (s *Store) ListTasks(ctx context.Context, opts model.ListOptions) (*model.P
 		if err != nil {
 			return fmt.Errorf("load pull request badges: %w", err)
 		}
+		labels, err := loadTaskLabels(tx, ids)
+		if err != nil {
+			return fmt.Errorf("load labels: %w", err)
+		}
 		for i := range page.Items {
+			page.Items[i].Labels = labels[page.Items[i].ID]
+			if page.Items[i].Labels == nil {
+				page.Items[i].Labels = []model.TaskLabel{}
+			}
 			page.Items[i].PRBadges = badges[page.Items[i].ID]
 			if page.Items[i].PRBadges == nil {
 				page.Items[i].PRBadges = []model.PRBadge{}

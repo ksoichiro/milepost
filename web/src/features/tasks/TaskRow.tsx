@@ -3,6 +3,7 @@ import type { KeyboardEvent, ReactNode } from "react";
 import type { StatusCategory, Task } from "../../api/types";
 import type { Side } from "../../components/dnd/side";
 import { AgentBadge } from "../agent/AgentBadge";
+import { LabelChip } from "../labels/LabelChip";
 import { formatResumeTime } from "../../lib/resumeTime";
 import { checkMark, prWords } from "../pull-requests/prStatus";
 import { PRStatusIcon } from "../pull-requests/PRStatusIcon";
@@ -200,6 +201,13 @@ export function TaskRow({
         }}
         onCancel={() => onEdit(task.id, null)}
       />
+      {(task.labels ?? []).length > 0 && (
+        <span className={styles.labels}>
+          {(task.labels ?? []).map((label) => (
+            <LabelChip key={label.id} prefix={task.prefix} label={label} />
+          ))}
+        </span>
+      )}
       {task.refine_pending ? (
         <span
           className={styles.refinePending}

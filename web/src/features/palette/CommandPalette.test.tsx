@@ -107,6 +107,17 @@ test("commandSwitchProjectNavigates", async () => {
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 });
 
+test("goToLabelsCommandOpensTheLabelsPage", async () => {
+  const user = userEvent.setup();
+  const { router } = renderApp("/p/MOD");
+  await waitForRows();
+  const dialog = await openPalette(user);
+
+  await user.click(within(dialog).getByRole("option", { name: "Go to Labels" }));
+
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/labels"));
+});
+
 test("projectCommandsNeedAProjectInTheUrl", async () => {
   const user = userEvent.setup();
   renderApp("/preferences");
@@ -115,6 +126,7 @@ test("projectCommandsNeedAProjectInTheUrl", async () => {
 
   expect(within(dialog).queryByRole("option", { name: "New task" })).not.toBeInTheDocument();
   expect(within(dialog).queryByRole("option", { name: "Milestones" })).not.toBeInTheDocument();
+  expect(within(dialog).queryByRole("option", { name: "Go to Labels" })).not.toBeInTheDocument();
   expect(within(dialog).getByRole("option", { name: "Preferences" })).toBeInTheDocument();
 });
 

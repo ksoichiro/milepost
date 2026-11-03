@@ -18,6 +18,7 @@ type Term struct {
 // Filter is a parsed filter string.
 type Filter struct {
 	Project, Status, Category, Type, Priority, Milestone, Parent []Term
+	Label                                                        []Term
 	PR, Branch                                                   []Term
 	Open                                                         *bool
 	// OpenAll is set by open:all (or open:any): no open/finished restriction
@@ -124,6 +125,8 @@ func (f *Filter) addToken(raw string, text *[]string) error {
 		f.Milestone = append(f.Milestone, t)
 	case "parent":
 		f.Parent = append(f.Parent, t)
+	case "label":
+		f.Label = append(f.Label, t)
 	case "pr":
 		f.PR = append(f.PR, t)
 	case "branch":

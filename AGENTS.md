@@ -196,6 +196,10 @@ Preferences, loaded as a link in the head, with an error when it fails and the
 fonts cached for offline use) are built from
 `docs/superpowers/specs/2026-11-03-fuda-web-fonts-design.md` and
 `docs/superpowers/plans/2026-11-03-fuda-web-fonts.md`.
+Labels (project-scoped tags on tasks with a color and description, the `label:`
+filter, a Labels page and a picker in the task detail) are built from
+`docs/superpowers/specs/2026-11-03-fuda-labels-design.md` and
+`docs/superpowers/plans/2026-11-03-fuda-labels.md`.
 Start agent answering at once and bringing the session up in the background as
 a `start` job (the Agent tab opens on the `starting` session, a failure goes to
 the job history, a task comment and the failed badge, and the auto start

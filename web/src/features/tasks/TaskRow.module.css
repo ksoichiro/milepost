@@ -334,6 +334,7 @@ button.chip:focus-visible {
 }
 
 .row[data-layout="stacked"] .id,
+.row[data-layout="stacked"] .labels,
 .row[data-layout="stacked"] .richness,
 .row[data-layout="stacked"] .parent,
 .row[data-layout="stacked"] .prBadge,
@@ -388,4 +389,10 @@ button.chip:focus-visible {
   box-shadow:
     inset 2px 0 0 var(--accent),
     inset 0 -2px 0 var(--accent);
+}
+
+.labels {
+  display: inline-flex;
+  flex: none;
+  gap: 4px;
 }

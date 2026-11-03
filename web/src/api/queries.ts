@@ -11,6 +11,7 @@ export const queryKeys = {
   statuses: (prefix: string) => ["projects", prefix, "statuses"] as const,
   types: (prefix: string) => ["projects", prefix, "types"] as const,
   milestones: (prefix: string) => ["projects", prefix, "milestones"] as const,
+  labels: (prefix: string) => ["projects", prefix, "labels"] as const,
   // Matches every cached list of a project, whatever its filter.
   tasksPrefix: (prefix: string) => ["tasks", prefix] as const,
   tasks: (prefix: string, q: string, done: boolean) => ["tasks", prefix, { q, done }] as const,
@@ -68,6 +69,7 @@ type Lookups = {
   statuses: Schemas["Status"][] | undefined;
   types: Schemas["TaskType"][] | undefined;
   milestones: Schemas["MilestoneSummary"][] | undefined;
+  labels: Schemas["LabelSummary"][] | undefined;
   isPending: boolean;
   error: Error | null;
 };
@@ -97,13 +99,21 @@ export function useLookups(prefix: string): Lookups {
             await api.GET("/api/v1/projects/{prefix}/milestones", { params: { path }, signal }),
           ) ?? [],
       },
+      {
+        queryKey: queryKeys.labels(prefix),
+        queryFn: async ({ signal }) =>
+          expectData(
+            await api.GET("/api/v1/projects/{prefix}/labels", { params: { path }, signal }),
+          ) ?? [],
+      },
     ],
-    combine: ([statuses, types, milestones]) => ({
+    combine: ([statuses, types, milestones, labels]) => ({
       statuses: statuses.data,
       types: types.data,
       milestones: milestones.data,
-      isPending: statuses.isPending || types.isPending || milestones.isPending,
-      error: statuses.error ?? types.error ?? milestones.error,
+      labels: labels.data,
+      isPending: statuses.isPending || types.isPending || milestones.isPending || labels.isPending,
+      error: statuses.error ?? types.error ?? milestones.error ?? labels.error,
     }),
   });
 }

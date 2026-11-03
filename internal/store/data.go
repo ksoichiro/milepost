@@ -50,6 +50,10 @@ func exportAll(tx *sql.Tx, snap *model.Snapshot) error {
 	if err != nil {
 		return err
 	}
+	labels, err := queryAll(tx, `SELECT `+labelCols+` FROM labels ORDER BY lower(name), id`, scanLabel)
+	if err != nil {
+		return err
+	}
 	tasks, err := queryAll(tx, taskSelect+` ORDER BY p.prefix, t.number`, scanTask)
 	if err != nil {
 		return err
@@ -79,6 +83,7 @@ func exportAll(tx *sql.Tx, snap *model.Snapshot) error {
 			TaskTypes:  []model.TaskType{},
 			Statuses:   []model.Status{},
 			Milestones: []model.Milestone{},
+			Labels:     []model.Label{},
 			Tasks:      []model.TaskSnapshot{},
 		})
 	}
@@ -97,8 +102,20 @@ func exportAll(tx *sql.Tx, snap *model.Snapshot) error {
 		p := byProject[x.ProjectID]
 		p.Milestones = append(p.Milestones, x)
 	}
+	for _, x := range labels {
+		p := byProject[x.ProjectID]
+		p.Labels = append(p.Labels, x)
+	}
+	taskLabels, err := loadAllTaskLabels(tx)
+	if err != nil {
+		return err
+	}
 	byTask := map[string]*model.TaskSnapshot{}
 	for _, t := range tasks {
+		t.Labels = taskLabels[t.ID]
+		if t.Labels == nil {
+			t.Labels = []model.TaskLabel{}
+		}
 		p := byProject[t.ProjectID]
 		p.Tasks = append(p.Tasks, model.TaskSnapshot{Task: t, Comments: []model.Comment{}, Activity: []model.Activity{},
 			PullRequests: []model.PullRequestSnapshot{}})
@@ -289,6 +306,19 @@ func validateSnapshot(snap *model.Snapshot) error {
 			}
 			milestones[x.ID] = true
 		}
+		labelIDs := map[string]bool{}
+		for _, x := range p.Labels {
+			if err := claim("label", x.ID); err != nil {
+				return err
+			}
+			if x.ProjectID != p.ID {
+				return invalid("label %s belongs to another project", x.ID)
+			}
+			if err := validLabelColor(x.Color); err != nil {
+				return invalid("label %s: invalid color", x.ID)
+			}
+			labelIDs[x.ID] = true
+		}
 		inProject := map[string]bool{}
 		for _, t := range p.Tasks {
 			if err := claim("task", t.ID); err != nil {
@@ -311,6 +341,11 @@ func validateSnapshot(snap *model.Snapshot) error {
 				return invalid("task %s has unknown milestone %s", t.ID, *t.MilestoneID)
 			case t.ParentID != nil && !inProject[*t.ParentID]:
 				return invalid("task %s has unknown parent %s", t.ID, *t.ParentID)
+			}
+			for _, l := range t.Labels {
+				if !labelIDs[l.ID] {
+					return invalid("task %s has unknown label %s", t.ID, l.ID)
+				}
 			}
 			if t.Priority != nil {
 				if _, err := model.ParsePriority(string(*t.Priority)); err != nil {
@@ -399,6 +434,13 @@ func insertSnapshot(tx *sql.Tx, snap *model.Snapshot) error {
 				return fmt.Errorf("insert milestone %s: %w", x.ID, err)
 			}
 		}
+		for _, x := range p.Labels {
+			if _, err := tx.Exec(`INSERT INTO labels (`+labelCols+`) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+				x.ID, x.ProjectID, x.Name, x.Color, x.Description,
+				formatTime(x.CreatedAt), formatTime(x.UpdatedAt)); err != nil {
+				return fmt.Errorf("insert label %s: %w", x.ID, err)
+			}
+		}
 		for _, t := range p.Tasks {
 			if err := insertTask(tx, t); err != nil {
 				return err
@@ -426,6 +468,11 @@ func insertTask(tx *sql.Tx, t model.TaskSnapshot) error {
 		t.ID, t.ProjectID, t.Number, t.Title, derefStr(t.Body), t.TypeID, t.StatusID, priority, t.Rank,
 		t.ParentID, t.MilestoneID, optTime(t.CompletedAt), formatTime(t.CreatedAt), formatTime(t.UpdatedAt)); err != nil {
 		return fmt.Errorf("insert task %s: %w", t.DisplayID, err)
+	}
+	for _, l := range t.Labels {
+		if _, err := tx.Exec(`INSERT INTO task_labels (task_id, label_id) VALUES (?, ?)`, t.ID, l.ID); err != nil {
+			return fmt.Errorf("insert task label %s: %w", l.ID, err)
+		}
 	}
 	for _, c := range t.Comments {
 		if _, err := tx.Exec(`INSERT INTO comments (id, task_id, body, actor, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,

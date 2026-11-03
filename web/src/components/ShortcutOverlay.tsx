@@ -52,6 +52,10 @@ const rows: { keys: string[][]; action: string }[] = [
     keys: [["q"]],
     action: "With the detail open, switch between the Detail and Ask tabs (ask about the task).",
   },
+  {
+    keys: [["l"]],
+    action: "With the detail open, open the label picker (toggle labels, or type a new one).",
+  },
   { keys: [["Shift", "a"]], action: "Start an agent session on the selected task." },
   { keys: [["Shift", "q"]], action: "Ask about the current project (a new chat)." },
   { keys: [["/"]], action: "Focus the filter field." },
