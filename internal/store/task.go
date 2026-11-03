@@ -20,7 +20,8 @@ import (
 // The last column is refine_pending: the newest succeeded refinement is
 // waiting for Apply (neither applied nor dismissed) or was auto-applied and
 // not yet reviewed, the rule the detail's proposal card and Open questions
-// review box use.
+// review box use. Then comes refine_failed: the newest refinement of any
+// state failed.
 // After it comes agent_state: the badge of the newest session that is not
 // finished (design 4.6), or NULL. The last column is resume_at of that same
 // session ("" when none is pending).
@@ -40,6 +41,9 @@ const (
 		t.completed_at, t.created_at, t.updated_at,
 		COALESCE((SELECT r.dismissed_at IS NULL AND (r.applied_at IS NULL OR (r.auto_applied = 1 AND r.reviewed_at IS NULL)) FROM refinements r
 			WHERE r.task_id = t.id AND r.state = 'succeeded'
+			ORDER BY r.started_at DESC, r.id DESC LIMIT 1), 0),
+		COALESCE((SELECT r.state = 'failed' FROM refinements r
+			WHERE r.task_id = t.id
 			ORDER BY r.started_at DESC, r.id DESC LIMIT 1), 0),
 		(SELECT ` + agentBadge + `
 			FROM agent_sessions a WHERE a.task_id = t.id AND a.state <> 'finished'
@@ -68,7 +72,7 @@ func scanTask(r rowScanner) (*model.Task, error) {
 	if err := r.Scan(&t.ID, &t.ProjectID, &t.Prefix, &t.Number, &t.Title, &body,
 		&t.TypeID, &t.TypeName, &t.StatusID, &t.StatusName, &cat, &prio, &t.Rank,
 		&parentID, &parentPrefix, &parentNumber, &milestoneID, &milestoneName,
-		&completed, &created, &updated, &t.RefinePending, &agentState, &agentResume); err != nil {
+		&completed, &created, &updated, &t.RefinePending, &t.RefineFailed, &agentState, &agentResume); err != nil {
 		return nil, err
 	}
 	if agentState.Valid {

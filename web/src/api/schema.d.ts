@@ -2335,6 +2335,7 @@ export interface components {
             priority: string | null;
             project_id: string;
             rank: string;
+            refine_failed: boolean;
             refine_pending: boolean;
             status_category: string;
             status_id: string;
@@ -2379,6 +2380,7 @@ export interface components {
             project_id: string;
             pull_requests: components["schemas"]["PullRequest"][] | null;
             rank: string;
+            refine_failed: boolean;
             refine_pending: boolean;
             refinements: components["schemas"]["Refinement"][] | null;
             related: components["schemas"]["RelatedTask"][] | null;
@@ -2416,6 +2418,7 @@ export interface components {
             project_id: string;
             pull_requests: components["schemas"]["PullRequestSnapshot"][] | null;
             rank: string;
+            refine_failed: boolean;
             refine_pending: boolean;
             status_category: string;
             status_id: string;

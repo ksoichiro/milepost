@@ -174,6 +174,7 @@ function task(
     created_at: createdAt,
     updated_at: createdAt,
     refine_pending: false,
+    refine_failed: false,
     agent_state: null,
   };
 }
@@ -452,6 +453,7 @@ function createTask(prefix: string, input: CreateInput): Schemas["Task"] | strin
     created_at: createdAt,
     updated_at: createdAt,
     refine_pending: false,
+    refine_failed: false,
     agent_state: null,
   };
   tasks.push(created);
