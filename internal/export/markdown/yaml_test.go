@@ -19,7 +19,7 @@ func TestQuoteYAML(t *testing.T) {
 
 func TestFrontMatterValueKinds(t *testing.T) {
 	s := "x"
-	got := frontMatter([]kv{
+	got, err := frontMatter([]kv{
 		{"a", "one"},
 		{"b", &s},
 		{"c", (*string)(nil)},
@@ -27,6 +27,9 @@ func TestFrontMatterValueKinds(t *testing.T) {
 		{"e", []string{}},
 		{"f", []string{"X-1", "X-2"}},
 	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	want := "---\na: \"one\"\nb: \"x\"\nc: null\nd: null\ne: []\nf: [\"X-1\", \"X-2\"]\n---\n"
 	if got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
