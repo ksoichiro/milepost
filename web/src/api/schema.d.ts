@@ -1253,6 +1253,8 @@ export interface components {
             /** @description Tools claude may not use; empty for a task session */
             disallowed_tools: string[] | null;
             effort: string;
+            /** @description The host loads the embedded fuda plugin into claude (task sessions) */
+            inject_plugin: boolean;
             /**
              * Format: int64
              * @description Highest stored event seq; the host numbers new events after it

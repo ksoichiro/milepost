@@ -187,8 +187,12 @@ func (m *Manager) HostInfo(ctx context.Context, sessionID string) (*model.AgentH
 		return nil, err
 	}
 	info, err := m.st.AgentHostInfo(ctx, sessionID)
-	if err != nil || a.Kind != model.AgentKindChat {
+	if err != nil {
 		return info, err
+	}
+	if a.Kind != model.AgentKindChat {
+		info.InjectPlugin = true
+		return info, nil
 	}
 	// An empty worktree would make the host run claude in its own working
 	// directory, outside the repository the chat is confined to.

@@ -172,6 +172,9 @@ type AgentHostInfo struct {
 	// passed on every start and resume; empty for a task session.
 	AppendSystemPrompt string   `json:"append_system_prompt" doc:"Text appended to claude's system prompt; empty for a task session"`
 	DisallowedTools    []string `json:"disallowed_tools" doc:"Tools claude may not use; empty for a task session"`
+	// InjectPlugin is set by the server for task sessions only. A chat is
+	// read-only and the plugin's MCP tools can write tasks.
+	InjectPlugin bool `json:"inject_plugin" doc:"The host loads the embedded fuda plugin into claude (task sessions)"`
 }
 
 // AgentCommand is an instruction for a session's host. Kind is "message",
