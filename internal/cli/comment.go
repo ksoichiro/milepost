@@ -11,7 +11,7 @@ import (
 
 func newCommentCmd(a *app) *cobra.Command {
 	cmd := &cobra.Command{Use: "comment", Short: "Manage task comments"}
-	cmd.AddCommand(newCommentAddCmd(a), newCommentListCmd(a))
+	cmd.AddCommand(newCommentAddCmd(a), newCommentListCmd(a), newCommentEditCmd(a), newCommentDeleteCmd(a))
 	return cmd
 }
 
@@ -64,6 +64,70 @@ func newCommentAddCmd(a *app) *cobra.Command {
 	f.StringVarP(&message, "message", "m", "", "comment text (Markdown)")
 	f.StringVar(&file, "file", "", "read the comment from a file")
 	return cmd
+}
+
+func newCommentEditCmd(a *app) *cobra.Command {
+	var message, file string
+	cmd := &cobra.Command{
+		Use:   "edit <COMMENT-ID> (-m TEXT | --file PATH)",
+		Short: "Rewrite a comment you wrote (reads stdin when neither -m nor --file is given)",
+		Long: "Rewrite a comment in place. Only the actor that wrote the comment may do it, " +
+			"and refine proposal comments cannot be changed. Comment IDs are shown by `fuda comment list`.",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			f := cmd.Flags()
+			var body string
+			switch {
+			case f.Changed("message") && f.Changed("file"):
+				return fmt.Errorf("--message and --file are mutually exclusive")
+			case f.Changed("message"):
+				body = message
+			default:
+				path := "-"
+				if f.Changed("file") {
+					path = file
+				}
+				var err error
+				if body, err = readFileOrStdin(cmd, path); err != nil {
+					return err
+				}
+			}
+			if strings.TrimSpace(body) == "" {
+				return fmt.Errorf("comment body is empty")
+			}
+			c, err := a.client.UpdateComment(ctx(cmd), args[0], body)
+			if err != nil {
+				return err
+			}
+			if a.json {
+				return printJSON(cmd.OutOrStdout(), c)
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "updated comment %s\n", c.ID)
+			return err
+		},
+	}
+	f := cmd.Flags()
+	f.StringVarP(&message, "message", "m", "", "new comment text (Markdown)")
+	f.StringVar(&file, "file", "", "read the new comment from a file")
+	return cmd
+}
+
+func newCommentDeleteCmd(a *app) *cobra.Command {
+	return &cobra.Command{
+		Use:   "delete <COMMENT-ID>",
+		Short: "Delete a comment you wrote",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := a.client.DeleteComment(ctx(cmd), args[0]); err != nil {
+				return err
+			}
+			if a.json {
+				return printJSON(cmd.OutOrStdout(), map[string]any{"deleted": args[0]})
+			}
+			_, err := fmt.Fprintf(cmd.OutOrStdout(), "deleted comment %s\n", args[0])
+			return err
+		},
+	}
 }
 
 func newCommentListCmd(a *app) *cobra.Command {

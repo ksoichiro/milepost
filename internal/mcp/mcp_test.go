@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -93,7 +94,7 @@ func TestToolsListed(t *testing.T) {
 	}
 	want := []string{
 		"list_projects", "list_tasks", "search_tasks", "get_task", "create_task", "update_task",
-		"move_task", "delete_task", "add_comment", "link_tasks", "unlink_tasks", "link_pull_request", "list_milestones",
+		"move_task", "delete_task", "add_comment", "update_comment", "delete_comment", "link_tasks", "unlink_tasks", "link_pull_request", "list_milestones",
 		"create_milestone", "update_milestone", "list_statuses", "list_task_types",
 	}
 	for _, n := range want {
@@ -181,6 +182,31 @@ func TestAddCommentToolActor(t *testing.T) {
 	md := text(t, call(t, cs, "get_task", map[string]any{"id": "MOD-1"}))
 	if !strings.Contains(md, "claude-code") || !strings.Contains(md, "done in abc123") {
 		t.Errorf("markdown:\n%s", md)
+	}
+}
+
+func TestUpdateAndDeleteCommentTools(t *testing.T) {
+	cs, _ := newSession(t, "claude-code")
+	call(t, cs, "create_task", map[string]any{"project": "MOD", "title": "Commented"})
+	call(t, cs, "add_comment", map[string]any{"id": "MOD-1", "body": "merged as wrong1"})
+	md := text(t, call(t, cs, "get_task", map[string]any{"id": "MOD-1"}))
+	m := regexp.MustCompile(`comment ID (\w+)`).FindStringSubmatch(md)
+	if m == nil {
+		t.Fatalf("get_task shows no comment ID:\n%s", md)
+	}
+	if res := call(t, cs, "update_comment", map[string]any{"comment_id": m[1], "body": "merged as right2"}); res.IsError {
+		t.Fatalf("update_comment: %s", text(t, res))
+	}
+	md = text(t, call(t, cs, "get_task", map[string]any{"id": "MOD-1"}))
+	if !strings.Contains(md, "right2") || strings.Contains(md, "wrong1") {
+		t.Errorf("markdown:\n%s", md)
+	}
+	if res := call(t, cs, "delete_comment", map[string]any{"comment_id": m[1]}); res.IsError {
+		t.Fatalf("delete_comment: %s", text(t, res))
+	}
+	md = text(t, call(t, cs, "get_task", map[string]any{"id": "MOD-1"}))
+	if strings.Contains(md, "right2") {
+		t.Errorf("comment still shown:\n%s", md)
 	}
 }
 

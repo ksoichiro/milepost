@@ -105,23 +105,43 @@ func (s *Store) AddComment(ctx context.Context, actor string, id model.DisplayID
 	return out, nil
 }
 
-// UpdateComment rewrites a comment body. It is a correction of the log, so no
-// activity or event is recorded.
+// requireEditableComment loads a comment and checks that actor may change it.
+// Only the author may edit or delete a comment. A comment that holds a refine
+// result is also off limits: the web UI draws it as a proposal card from the
+// refinement, so a changed body would disagree with the card.
+func requireEditableComment(tx *sql.Tx, actor, commentID string) (*model.Comment, error) {
+	c, err := commentByID(tx, commentID)
+	if err != nil {
+		return nil, err
+	}
+	if c.Actor != actor {
+		return nil, fmt.Errorf("%w: comment %s was written by %s", ErrForbidden, commentID, c.Actor)
+	}
+	var n int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM refinements WHERE comment_id = ?`, commentID).Scan(&n); err != nil {
+		return nil, err
+	}
+	if n > 0 {
+		return nil, fmt.Errorf("%w: comment %s holds a refine result", ErrInvalid, commentID)
+	}
+	return c, nil
+}
+
+// UpdateComment rewrites a comment body. Only the author may do it. It is a
+// correction of the log, so no activity or event is recorded.
 func (s *Store) UpdateComment(ctx context.Context, actor, commentID, body string) (*model.Comment, error) {
 	if err := requireCommentBody(body); err != nil {
 		return nil, err
 	}
 	var out *model.Comment
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.Exec(`UPDATE comments SET body = ?, updated_at = ? WHERE id = ?`, body, nowString(), commentID)
-		if err != nil {
+		if _, err := requireEditableComment(tx, actor, commentID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`UPDATE comments SET body = ?, updated_at = ? WHERE id = ?`, body, nowString(), commentID); err != nil {
 			return fmt.Errorf("update comment: %w", err)
 		}
-		if n, err := res.RowsAffected(); err != nil {
-			return err
-		} else if n == 0 {
-			return fmt.Errorf("%w: comment %s", ErrNotFound, commentID)
-		}
+		var err error
 		if out, err = commentByID(tx, commentID); err != nil {
 			return err
 		}
@@ -133,21 +153,15 @@ func (s *Store) UpdateComment(ctx context.Context, actor, commentID, body string
 	return out, nil
 }
 
-// DeleteComment removes a comment row.
+// DeleteComment removes a comment row. Only the author may do it.
 func (s *Store) DeleteComment(ctx context.Context, actor, commentID string) error {
 	return s.withTx(ctx, func(tx *sql.Tx) error {
-		c, err := commentByID(tx, commentID)
+		c, err := requireEditableComment(tx, actor, commentID)
 		if err != nil {
 			return err
 		}
-		res, err := tx.Exec(`DELETE FROM comments WHERE id = ?`, commentID)
-		if err != nil {
+		if _, err := tx.Exec(`DELETE FROM comments WHERE id = ?`, commentID); err != nil {
 			return fmt.Errorf("delete comment: %w", err)
-		}
-		if n, err := res.RowsAffected(); err != nil {
-			return err
-		} else if n == 0 {
-			return fmt.Errorf("%w: comment %s", ErrNotFound, commentID)
 		}
 		return upsertFTS(tx, c.TaskID)
 	})

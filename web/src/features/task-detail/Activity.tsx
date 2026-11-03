@@ -1,7 +1,8 @@
 import type { components } from "../../api/schema";
 import { relativeTime } from "../../lib/relativeTime";
 import { RefineCard } from "../refine/RefineCard";
-import { Markdown } from "./Markdown";
+import { usePreferences } from "../../lib/preferences";
+import { CommentBody } from "./CommentActions";
 import styles from "./Activity.module.css";
 
 type Schemas = components["schemas"];
@@ -66,6 +67,11 @@ export function Activity({ comments, activity, refinements, task, onAsk }: Props
 
   // A refine run's result is a comment; the run it belongs to decides how it
   // is drawn.
+  const { actor } = usePreferences();
+  // The server refuses to change any comment a refine run points at, even a
+  // run that is not drawn as a card (applied or dismissed).
+  const holdsRefineResult = (commentId: string) =>
+    refinements.some((candidate) => candidate.comment_id === commentId);
   const renderBody = (comment: Schemas["Comment"]) => {
     const run = refinements.find(
       (candidate) =>
@@ -75,7 +81,11 @@ export function Activity({ comments, activity, refinements, task, onAsk }: Props
     return run ? (
       <RefineCard refinement={run} comment={comment} task={task} onAsk={onAsk} />
     ) : (
-      <Markdown>{comment.body}</Markdown>
+      <CommentBody
+        taskId={task.display_id}
+        comment={comment}
+        editable={comment.actor === actor && !holdsRefineResult(comment.id)}
+      />
     );
   };
 
@@ -88,6 +98,11 @@ export function Activity({ comments, activity, refinements, task, onAsk }: Props
           <li key={item.entry.id} className={styles.comment}>
             <div className={styles.meta}>
               <strong>{item.entry.actor}</strong> <Time iso={item.at} />
+              {item.entry.updated_at !== item.entry.created_at && (
+                <span className={styles.edited} title={item.entry.updated_at}>
+                  (edited)
+                </span>
+              )}
             </div>
             {renderBody(item.entry)}
           </li>

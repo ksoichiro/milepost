@@ -34,6 +34,10 @@ answer to a question or feedback from a user.
 
 - Record progress and decisions with `add_comment`: findings, the chosen
   approach, blockers, and anything a later reader would need.
+- Fix a wrong comment you wrote with `update_comment` (or delete it with
+  `delete_comment`) instead of adding a correcting comment. The comment ID is
+  shown in `get_task`. Only the author can change a comment, and refine
+  proposal comments cannot be changed.
 - Record commit SHAs as comments once they exist. Record each pull request
   with `link_pull_request` right after creating it, not as a comment.
 - When you find follow-up work, a known issue, or something the user said

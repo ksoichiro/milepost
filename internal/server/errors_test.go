@@ -20,6 +20,7 @@ func TestMapErrDropsSentinelPrefix(t *testing.T) {
 	}{
 		{"invalid", fmt.Errorf("%w: project name is required", store.ErrInvalid), 422, "project name is required"},
 		{"not found", fmt.Errorf("%w: task FUDA-1", store.ErrNotFound), 404, "task FUDA-1"},
+		{"forbidden", fmt.Errorf("%w: written by someone else", store.ErrForbidden), 403, "written by someone else"},
 		{"conflict", fmt.Errorf("%w: stale update", store.ErrConflict), 409, "stale update"},
 		{"parse error", fmt.Errorf("%w: %w", store.ErrInvalid, &query.ParseError{Token: "bogus:x"}), 400, "invalid filter token: bogus:x"},
 		{"bare sentinel", store.ErrInvalid, 422, "invalid"},

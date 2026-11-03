@@ -617,6 +617,22 @@ const lookupHandlers = [
     projects.push(created);
     return HttpResponse.json(created, { status: 201 });
   }),
+  http.patch("*/api/v1/comments/:id", async ({ params, request }) => {
+    const body = (await request.json()) as Schemas["UpdateCommentInput"];
+    writes.push({ method: "PATCH", id: String(params.id), body });
+    const target = comments.find((item) => item.id === params.id);
+    if (!target) return notFound("not found");
+    target.body = body.body;
+    target.updated_at = "2026-10-24T12:30:00.000000000Z";
+    return HttpResponse.json(target);
+  }),
+  http.delete("*/api/v1/comments/:id", ({ params }) => {
+    writes.push({ method: "DELETE", id: String(params.id), body: null });
+    const at = comments.findIndex((item) => item.id === params.id);
+    if (at < 0) return notFound("not found");
+    comments.splice(at, 1);
+    return new HttpResponse(null, { status: 204 });
+  }),
   http.patch("*/api/v1/projects/:prefix", async ({ params, request }) => {
     const body = (await request.json()) as Schemas["UpdateProjectInput"];
     writes.push({ method: "PATCH", id: String(params.prefix), body });
