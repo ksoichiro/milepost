@@ -15,6 +15,7 @@ import { MergeDialog } from "./MergeDialog";
 import { FINISH_RUNNING } from "./useAgentStart";
 import { stateLabel } from "./stateLabel";
 import styles from "./AgentToolbar.module.css";
+import { formatDateTime } from "../../lib/dateTime";
 
 type Props = {
   taskId: string;
@@ -30,12 +31,7 @@ type Props = {
 };
 
 function startedAt(session: AgentSession): string {
-  return new Date(session.created_at).toLocaleString([], {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return formatDateTime(new Date(session.created_at));
 }
 
 export function AgentToolbar({ taskId, sessions, session, question = false, onSelect }: Props) {

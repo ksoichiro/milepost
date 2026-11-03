@@ -3,6 +3,7 @@ import { useAgentJobs } from "../../api/queries";
 import type { AgentJob } from "../../api/types";
 import { copyText } from "../../lib/clipboard";
 import styles from "./AgentJobs.module.css";
+import { formatDateTime } from "../../lib/dateTime";
 
 function mergedText(job: AgentJob): string {
   const count = job.merged?.length ?? 0;
@@ -11,12 +12,7 @@ function mergedText(job: AgentJob): string {
 }
 
 function when(job: AgentJob): string {
-  return new Date(job.created_at).toLocaleString([], {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return formatDateTime(new Date(job.created_at));
 }
 
 // The background jobs of a task (finish and start), newest first. Hidden until
