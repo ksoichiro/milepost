@@ -882,6 +882,7 @@ export function agentJob(over: Partial<Schemas["AgentJob"]> = {}): Schemas["Agen
     kind: "finish",
     merge: null,
     merged: null,
+    session_id: "",
     state: "running",
     status: "",
     task_id: "01TASK",

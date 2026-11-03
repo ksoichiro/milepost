@@ -1,6 +1,7 @@
-import { waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { expect, test, vi } from "vitest";
+import { useRunningFinish } from "../../api/queries";
 import { toast } from "../../components/Toast";
 import { agentJob } from "../../test/handlers";
 import { renderWithProviders } from "../../test/render";
@@ -63,4 +64,48 @@ test("usesSingularAndOmitsTheCountWhenNothingMerged", async () => {
 test("fallsBackWhenAFailedJobHasNoError", async () => {
   const { error } = await run(agentJob(), agentJob({ state: "failed", error: "" }));
   await waitFor(() => expect(error).toHaveBeenCalledWith("Finish failed"));
+});
+
+test("toastsTheReasonWhenAStartJobFails", async () => {
+  const { error } = await run(
+    agentJob({ kind: "start" }),
+    agentJob({ kind: "start", state: "failed", error: "create worktree: boom" }),
+  );
+  await waitFor(() => expect(error).toHaveBeenCalledWith("create worktree: boom"));
+  expect(error).not.toHaveBeenCalledWith("Finish failed");
+});
+
+test("fallsBackWhenAFailedStartJobHasNoError", async () => {
+  const { error } = await run(
+    agentJob({ kind: "start" }),
+    agentJob({ kind: "start", state: "failed", error: "" }),
+  );
+  await waitFor(() => expect(error).toHaveBeenCalledWith("Start failed"));
+});
+
+test("saysNothingWhenAStartJobSucceeds", async () => {
+  const { info, error } = await run(
+    agentJob({ kind: "start" }),
+    agentJob({ kind: "start", state: "succeeded" }),
+  );
+  // Give the watch a chance to react to the refetch.
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(info).not.toHaveBeenCalled();
+  expect(error).not.toHaveBeenCalled();
+});
+
+function RunningProbe() {
+  return <span>{useRunningFinish("MOD-1") ? "finish running" : "no finish"}</span>;
+}
+
+test("aRunningStartJobIsNotARunningFinish", async () => {
+  serve(() => agentJob({ kind: "start" }));
+  renderWithProviders(<RunningProbe />);
+  expect(await screen.findByText("no finish")).toBeInTheDocument();
+});
+
+test("aRunningFinishJobIsARunningFinish", async () => {
+  serve(() => agentJob());
+  renderWithProviders(<RunningProbe />);
+  expect(await screen.findByText("finish running")).toBeInTheDocument();
 });

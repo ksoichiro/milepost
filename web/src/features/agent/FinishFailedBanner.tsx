@@ -16,7 +16,8 @@ export function FinishFailedBanner({
 }) {
   const jobs = useAgentJobs(taskId).data;
   const [open, setOpen] = useState(false);
-  const newest = jobs?.[0];
+  // A start job has its own outcome (toast, session state), not this banner.
+  const newest = jobs?.find((job) => job.kind === "finish");
   if (newest === undefined || newest.state !== "failed") return null;
   const endedAt = Date.parse(newest.finished_at ?? newest.created_at);
   if (sessions.some((session) => Date.parse(session.created_at) > endedAt)) return null;

@@ -313,7 +313,10 @@ export function useAgentJobs(taskId: string) {
 }
 
 export function useRunningFinish(taskId: string): boolean {
-  return useAgentJobs(taskId).data?.some((job) => job.state === "running") ?? false;
+  return (
+    useAgentJobs(taskId).data?.some((job) => job.kind === "finish" && job.state === "running") ??
+    false
+  );
 }
 
 // Asks GitHub about each pull request, so only the finish dialog enables it.

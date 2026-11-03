@@ -82,7 +82,7 @@ export function StartAgentDialog({ task, repoPath, onClose, onStarted }: Props) 
     start.mutate(
       { taskId: task.display_id, input },
       {
-        onSuccess: (session) => onStarted(session),
+        onSuccess: (accepted) => onStarted(accepted.session),
         onError: (failure) => setError(errorMessage(failure)),
       },
     );

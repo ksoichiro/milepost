@@ -63,3 +63,25 @@ test("showsKeptWorktreeAndCopiesItsPath", async () => {
   await user.click(screen.getByRole("button", { name: "Copy /w/one" }));
   expect(writeText).toHaveBeenCalledWith("/w/one");
 });
+
+test("listsStartJobsInTheJobHistory", async () => {
+  server.use(
+    http.get("*/api/v1/agent-jobs", () =>
+      HttpResponse.json({
+        items: [
+          agentJob({
+            kind: "start",
+            state: "failed",
+            session_id: "s1",
+            error: "create worktree: boom",
+          }),
+        ],
+      }),
+    ),
+  );
+  renderWithProviders(<AgentJobs taskId="MOD-1" />);
+  const row = await screen.findByRole("listitem");
+  expect(row).toHaveTextContent("start");
+  expect(row).toHaveTextContent("create worktree: boom");
+  expect(screen.getByText("Job history")).toBeInTheDocument();
+});

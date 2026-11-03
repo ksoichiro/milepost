@@ -275,7 +275,11 @@ export function useStartAgent() {
           body: input,
         }),
       ),
-    (qc, { taskId }) => settleAgent(qc, taskId, undefined),
+    (qc, { taskId }) => {
+      settleAgent(qc, taskId, undefined);
+      // The start job runs on the server: let the watch see it running.
+      void qc.invalidateQueries({ queryKey: queryKeys.agentJobs(taskId) });
+    },
     // The dialog shows the failure and must not offer a second start.
     () => true,
   );

@@ -54,3 +54,23 @@ test("hidesWhenANewerJobExists", async () => {
   await new Promise((resolve) => setTimeout(resolve, 100));
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
+
+test("ignoresAFailedStartJob", async () => {
+  jobs(agentJob({ id: "S", kind: "start", state: "failed", error: "create worktree: boom" }));
+  renderWithProviders(
+    <FinishFailedBanner taskId="MOD-1" sessions={[session("2026-11-02T09:00:00Z")]} />,
+  );
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+test("showsTheNewestFinishJobBehindAStartJob", async () => {
+  jobs(
+    agentJob({ id: "S", kind: "start", state: "succeeded", created_at: "2026-11-02T11:00:00Z" }),
+    failed,
+  );
+  renderWithProviders(
+    <FinishFailedBanner taskId="MOD-1" sessions={[session("2026-11-02T09:00:00Z")]} />,
+  );
+  expect(await screen.findByRole("alert")).toHaveTextContent("merge #2 failed");
+});

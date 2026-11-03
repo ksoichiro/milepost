@@ -5,6 +5,11 @@ import type { AgentJob } from "../../api/types";
 import { toast } from "../../components/Toast";
 
 function outcome(job: AgentJob): void {
+  if (job.kind === "start") {
+    // A start that worked is announced by the session coming up.
+    if (job.state === "failed") toast.error(job.error === "" ? "Start failed" : job.error);
+    return;
+  }
   if (job.state === "failed") {
     toast.error(job.error === "" ? "Finish failed" : job.error);
     return;
@@ -14,7 +19,7 @@ function outcome(job: AgentJob): void {
   toast.info(`Finished ${job.display_id}${merged}`);
 }
 
-// Tells the owner how a finish ended and refreshes what it changed. A job is
+// Tells the owner how a finish or start ended and refreshes what it changed. A job is
 // announced only when it was seen running and then ended: the first load is
 // history, and an older job that ended while the task was closed already
 // reached the owner as a push.
