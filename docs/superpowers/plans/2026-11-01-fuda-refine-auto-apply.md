@@ -149,6 +149,6 @@
 - [ ] **Step 1: Keep the Apply flow.** The existing "run, see the progress badge, apply the proposal" test creates its own project through the API with `refine_auto_apply: false` (a unique prefix per run, as tasks are unique today) and its task there; assertions unchanged.
 - [ ] **Step 2: Add** `refine: auto-applied result, mark reviewed`: task in `MOD` (auto-apply on), click Refine, wait for the title textbox to have the stub's title, the row marker `Refine waiting for review` visible in the list, the `Refine applied` box (or `Open questions` if the stub emits blanks: answer them first), click `Mark reviewed`, the box disappears and the marker is gone.
 - [ ] **Step 3: Run** `make web-e2e` → PASS.
-- [ ] **Step 4: Docs.** AGENTS.md Status: one sentence naming this spec and plan, in the style of the other entries. README only if it states that refine needs Apply.
+- [ ] **Step 4: Docs.** No AGENTS.md Status sentence (Status no longer lists features). README only if it states that refine needs Apply.
 - [ ] **Step 5: Run** `make ci` → PASS, quote the result.
 - [ ] **Step 6: Commit** `test(e2e): cover refine auto-apply and review` (docs in the same commit, or `docs:` separately)

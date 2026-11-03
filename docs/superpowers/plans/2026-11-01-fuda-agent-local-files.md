@@ -108,6 +108,6 @@
 - [ ] **Step 1: Write failing tests:** `shows the agent local files one per line` (project with two patterns renders a textarea whose value is the two lines), `saves one pattern per line` (edit and blur or submit as the neighbouring fields do, PATCH body has `agent_local_files: ["a","b"]`, blank lines dropped), `saves an empty list when cleared` (PATCH body `agent_local_files: []`). Add the field to the project fixtures in `handlers.ts`.
 - [ ] **Step 2: Run** `pnpm --dir web test -- SettingsScreen` and see them fail.
 - [ ] **Step 3: Implement** an "Agent local files" field in `ProjectSection.tsx` with the same save pattern as the neighbouring text fields, a hint saying the files are copied from the repository into each new agent worktree and must be git-ignored, and `?? []` for servers that predate the field.
-- [ ] **Step 4: Update `AGENTS.md`:** add a status paragraph for this feature pointing at the spec and this plan, in the style of the existing ones.
+- [ ] **Step 4: `AGENTS.md`:** nothing to add. Status no longer lists features, and `AGENTS.md` changes only when a rule or the structure does.
 - [ ] **Step 5: Run** `make ci` and see it pass; quote the result.
 - [ ] **Step 6: Commit** `feat(web): edit agent local files in project settings`.

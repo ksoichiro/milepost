@@ -134,6 +134,6 @@
 **Files:**
 - Modify: `AGENTS.md` (Status section), `docs/superpowers/specs/2026-11-02-fuda-async-finish-design.md` (non-goal "Starting an agent stays synchronous" gets a note pointing to the new spec)
 
-- [ ] **Step 1: Edit.** Add to the AGENTS.md Status list a paragraph: Start agent answering at once and running in the background as a `start` job (the scheduler still synchronous) is built from the new spec and plan. In the async finish spec's non-goals add one sentence: "Superseded: see `2026-11-03-fuda-async-start-design.md`."
+- [ ] **Step 1: Edit.** No AGENTS.md Status paragraph (Status no longer lists features). In the async finish spec's non-goals add one sentence: "Superseded: see `2026-11-03-fuda-async-start-design.md`."
 - [ ] **Step 2: Run** `make ci`. Expected: all green. Quote the result.
 - [ ] **Step 3: Commit** `docs: record async start`.
