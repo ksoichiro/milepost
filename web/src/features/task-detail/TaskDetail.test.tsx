@@ -856,3 +856,16 @@ test("refineObjectionAskButtonOpensTheAskTabWithTheObjection", async () => {
   const box = await within(detail).findByRole("textbox", { name: "Question" });
   expect((box as HTMLTextAreaElement).value).toContain("Removed in web/src/x.tsx.");
 });
+
+test("labelChipsInTheDetailOpenTheFilteredList", async () => {
+  const user = userEvent.setup();
+  const first = tasks[0];
+  if (!first) throw new Error("no fixture task");
+  first.labels = [{ id: "01LABEL0", name: "bug", color: "#d73a4a" }];
+  const { router, detail } = await openDetail();
+
+  await user.click(within(detail).getByRole("link", { name: "bug" }));
+
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD"));
+  expect(router.state.location.search).toMatchObject({ q: "label:bug" });
+});

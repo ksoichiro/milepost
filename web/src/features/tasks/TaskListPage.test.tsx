@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { expect, test, vi } from "vitest";
 import { lastProject, listState, rememberListState, rememberProject } from "../../lib/lastVisited";
+import { tasks } from "../../test/handlers";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/server";
 import { mockViewport } from "../../test/viewport";
@@ -225,4 +226,27 @@ test("phoneListStacksTheAskButtonAboveNewTask", async () => {
   expect(ask).toHaveAttribute("data-fab-stacked", "");
   // Rendered before the + so it comes first when tabbing, as it sits above it.
   expect(ask.compareDocumentPosition(newTask) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+test("labelChipsOnRowsOpenTheFilteredList", async () => {
+  const user = userEvent.setup();
+  const first = tasks[0];
+  if (!first) throw new Error("no fixture task");
+  first.labels = [
+    { id: "01LABEL0", name: "bug", color: "#d73a4a" },
+    { id: "01LABEL1", name: "needs design", color: "" },
+  ];
+  const { router } = renderApp("/p/MOD?q=priority%3AP0%20label%3Aold");
+
+  const chip = await within(await screen.findByRole("listbox", { name: "Tasks" })).findByRole(
+    "link",
+    { name: "needs design" },
+  );
+  await user.click(chip);
+
+  await waitFor(() =>
+    expect(router.state.location.search).toMatchObject({ q: 'priority:P0 label:"needs design"' }),
+  );
+  // The click only follows the link, it does not open the task.
+  expect(router.state.location.pathname).toBe("/p/MOD");
 });

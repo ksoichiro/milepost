@@ -26,10 +26,10 @@ one commit per task.
 
 ## Task 3: Chips and the filter link
 
-- [ ] `LabelChip` component (colored dot or tint from `color`, default when
+- [x] `LabelChip` component (colored dot or tint from `color`, default when
   empty, readable in light and dark). Used in `TaskRow` after the title and in
   the task detail.
-- [ ] Clicking a chip navigates to the task list with `label:<name>` (quoted
+- [x] Clicking a chip navigates to the task list with `label:<name>` (quoted
   when it has spaces) in the search, replacing a previous `label:` term.
 
 ## Task 4: Task detail label picker

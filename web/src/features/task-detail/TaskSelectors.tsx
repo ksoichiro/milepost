@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useOnline } from "../../lib/online";
 import type { TaskDetail, UpdateTaskInput } from "../../api/types";
 import { FieldPopover, type PopoverField, type PopoverLookups } from "../tasks/FieldPopover";
+import { LabelChip } from "../labels/LabelChip";
 import { StatusDot } from "../tasks/TaskRow";
 import { ParentPicker } from "./ParentPicker";
 import styles from "./TaskSelectors.module.css";
@@ -72,6 +73,9 @@ export function TaskSelectors({ task, lookups, onPatch }: Props) {
           </FieldPopover>
         );
       })}
+      {(task.labels ?? []).map((label) => (
+        <LabelChip key={label.id} prefix={task.prefix} label={label} />
+      ))}
       <ParentPicker task={task} onPatch={onPatch} />
     </div>
   );
