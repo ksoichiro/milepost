@@ -79,16 +79,16 @@ Files: `internal/server/api_agent.go`, `internal/server/api_agent_test.go`,
 Files: `internal/client`, `internal/mcp/tools.go`, `internal/mcp` tests,
 `plugins/fuda` usage text.
 
-- [ ] Tests: the client calls the route with `after_turn`; the stdio server
+- [x] Tests: the client calls the route with `after_turn`; the stdio server
   lists `restart_agent_session` and the HTTP server does not; without
   `FUDA_AGENT_ID` the tool returns an error naming the cause; with it, the tool
   calls the route for that ID with `after_turn` true.
-- [ ] Add a client method for the route. Add the tool through the existing `add`
+- [x] Add a client method for the route. Add the tool through the existing `add`
   helper, registered only where `WithLocalPRContext` applies (read how `local`
   is passed in `registerTools`).
-- [ ] Add one sentence to the plugin's MCP instructions and skill: after
+- [x] Add one sentence to the plugin's MCP instructions and skill: after
   changing MCP settings or `CLAUDE.md`, call the tool and end the turn.
-- [ ] Commit: `feat(mcp): let an agent restart its own session`.
+- [x] Commit: `feat(mcp): let an agent restart its own session`.
 
 ## Task 5: Web button
 

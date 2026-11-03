@@ -92,3 +92,20 @@ func TestAgentImageRequests(t *testing.T) {
 		t.Errorf("fetch request = %s %s", method, path)
 	}
 }
+
+func TestRestartAgentSession(t *testing.T) {
+	var method, path, body string
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		method, path, body = r.Method, r.URL.EscapedPath(), string(b)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer ts.Close()
+	c := client.New(ts.URL, "bob", "tok")
+	if err := c.RestartAgentSession(context.Background(), "S/1", true); err != nil {
+		t.Fatal(err)
+	}
+	if method != http.MethodPost || path != "/api/v1/agent-sessions/S%2F1/restart" || body != `{"after_turn":true}` {
+		t.Errorf("request = %s %s %s", method, path, body)
+	}
+}
