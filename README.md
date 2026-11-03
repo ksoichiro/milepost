@@ -60,12 +60,14 @@ with the environment variables:
 
 | Key | Environment | Default |
 | --- | --- | --- |
+| `backend` | `FUDA_REFINE_BACKEND` | `claude`. Set `codex` to run Refine with `codex exec` instead. Only Refine and its checks use it. Agent sessions and Ask still need Claude Code. |
+| `codex_path` | `FUDA_REFINE_CODEX_PATH` | `codex` from `PATH`, then `~/.local/bin/codex`, then `/opt/homebrew/bin/codex`. Used with `backend = "codex"` |
 | `claude_path` | `FUDA_REFINE_CLAUDE_PATH` | `claude` from `PATH`, then `~/.local/bin/claude`, then `/opt/homebrew/bin/claude` |
 | `timeout` | `FUDA_REFINE_TIMEOUT` | `5m` |
 | `max_concurrent` | `FUDA_REFINE_MAX_CONCURRENT` | `2` |
 | `language` | `FUDA_REFINE_LANGUAGE` | `Japanese` |
-| `model` | `FUDA_REFINE_MODEL` | none (Claude Code default). An alias such as `sonnet` or a model ID. The value set in Preferences wins. |
-| `check_model` | `FUDA_REFINE_CHECK_MODEL` | `haiku`. Model that checks each open question reads on its own. The value set in Preferences wins. |
+| `model` | `FUDA_REFINE_MODEL` | none (the CLI's own default). A Claude alias such as `sonnet` or a model ID, or a Codex model name with `backend = "codex"`. The value set in Preferences wins. |
+| `check_model` | `FUDA_REFINE_CHECK_MODEL` | `haiku` (none with `backend = "codex"`, so Codex picks). Model that checks each open question reads on its own. The value set in Preferences wins. |
 
 ## Agent sessions
 

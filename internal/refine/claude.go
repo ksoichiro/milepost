@@ -147,11 +147,17 @@ func refineModelReason(name string) string {
 // exec runs claude with the given arguments and stdin, and waits for it. A
 // failure to start, or a cancelled ctx, comes back as an *Error.
 func (r ClaudeRunner) exec(ctx context.Context, args []string, stdin, workDir string, timeout time.Duration, cancelReason string) (processResult, error) {
+	return execBinary(ctx, r.Path, "claude", args, stdin, workDir, timeout, cancelReason)
+}
+
+// execBinary runs the binary at path (called name in messages) with the given
+// arguments and stdin, and waits for it. Shared by the claude and codex runners.
+func execBinary(ctx context.Context, path, name string, args []string, stdin, workDir string, timeout time.Duration, cancelReason string) (processResult, error) {
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	var stdout, stderr capBuffer
-	cmd := exec.CommandContext(runCtx, r.Path, args...) //nolint:gosec // path comes from owner config
+	cmd := exec.CommandContext(runCtx, path, args...) //nolint:gosec // path comes from owner config
 	cmd.Dir = workDir
 	cmd.Stdin = strings.NewReader(stdin)
 	cmd.Stdout = &stdout
@@ -163,7 +169,7 @@ func (r ClaudeRunner) exec(ctx context.Context, args []string, stdin, workDir st
 	cmd.WaitDelay = killGrace
 
 	if err := cmd.Start(); err != nil {
-		return processResult{}, startError(err, r.Path, workDir)
+		return processResult{}, startError(err, name, path, workDir)
 	}
 	waitErr := cmd.Wait()
 
@@ -185,13 +191,13 @@ func (r ClaudeRunner) exec(ctx context.Context, args []string, stdin, workDir st
 	return p, nil
 }
 
-func startError(err error, path, workDir string) *Error {
+func startError(err error, name, path, workDir string) *Error {
 	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, exec.ErrNotFound) {
 		// exec reports a missing working directory the same way as a missing binary.
 		if _, statErr := os.Stat(workDir); statErr != nil {
 			return &Error{Kind: model.RefineErrorRepoMissing, Reason: "Repository path " + workDir + " does not exist."}
 		}
-		return &Error{Kind: model.RefineErrorNotFound, Reason: "claude not found at " + path + "."}
+		return &Error{Kind: model.RefineErrorNotFound, Reason: name + " not found at " + path + "."}
 	}
 	return &Error{Kind: model.RefineErrorOther, Reason: reasonOther, Detail: err.Error()}
 }
@@ -210,12 +216,18 @@ func parseResult(stdout []byte) (Output, error) {
 	if err := json.Unmarshal(stdout, &res); err != nil || res.StructuredOutput == nil {
 		return Output{}, invalid
 	}
+	return parseProposal(*res.StructuredOutput)
+}
+
+// parseProposal reads the proposal object the runner's schema asks for.
+func parseProposal(raw json.RawMessage) (Output, error) {
+	invalid := &Error{Kind: model.RefineErrorInvalidOutput, Reason: reasonInvalidOutput}
 	var out struct {
 		Title     string          `json:"title"`
 		Body      string          `json:"body"`
 		Objection json.RawMessage `json:"objection"`
 	}
-	if err := json.Unmarshal(*res.StructuredOutput, &out); err != nil {
+	if err := json.Unmarshal(raw, &out); err != nil {
 		return Output{}, invalid
 	}
 	if strings.TrimSpace(out.Title) == "" || strings.TrimSpace(out.Body) == "" {

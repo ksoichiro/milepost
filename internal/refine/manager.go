@@ -21,8 +21,12 @@ var ErrUnavailable = errors.New("refine unavailable")
 
 // Config is the refine configuration after defaults and lookup are applied.
 type Config struct {
-	// ClaudePath is already resolved. Empty means refine is unavailable.
-	ClaudePath    string
+	// ClaudePath is the already resolved path of the CLI the runner uses, claude
+	// or codex (the name is historical). Empty means refine is unavailable.
+	ClaudePath string
+	// Backend is model.RefineBackendClaude or RefineBackendCodex, empty for
+	// claude. It only decides the built-in blank-check model.
+	Backend       string
 	Timeout       time.Duration
 	MaxConcurrent int
 	// Language is used when a project has no refine language of its own.
@@ -232,7 +236,17 @@ func (m *Manager) checkModel(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return cmp.Or(stored, m.cfg.CheckModel, model.DefaultCheckModel), nil
+	return cmp.Or(stored, m.cfg.CheckModel, m.builtinCheckModel()), nil
+}
+
+// builtinCheckModel is the blank-check model when neither Preferences nor config
+// names one. The built-in default is a Claude alias, so codex gets an empty
+// model, which leaves the choice to Codex.
+func (m *Manager) builtinCheckModel() string {
+	if m.cfg.Backend == model.RefineBackendCodex {
+		return ""
+	}
+	return model.DefaultCheckModel
 }
 
 // checkBlanks returns out.Body with the blank labels that cannot stand alone
@@ -371,7 +385,7 @@ func (m *Manager) Settings(ctx context.Context) (*model.Settings, error) {
 	return &model.Settings{
 		AgentAutoResume: autoResume, AgentAutoResumeDefault: m.cfg.AgentAutoResume,
 		RefineModel: nonEmpty(stored), RefineModelDefault: nonEmpty(m.cfg.Model), PRWatchMinutes: watch,
-		RefineCheckModel: nonEmpty(storedCheck), RefineCheckModelDefault: cmp.Or(m.cfg.CheckModel, model.DefaultCheckModel),
+		RefineCheckModel: nonEmpty(storedCheck), RefineCheckModelDefault: cmp.Or(m.cfg.CheckModel, m.builtinCheckModel()),
 		RefineAutoStartDelay:        storedDelay,
 		RefineAutoStartDelayDefault: model.FormatRefineAutoStartDelay(cmp.Or(m.cfg.AutoStartDelay, model.DefaultRefineAutoStartDelay)),
 		RefineAutoStartLimit:        storedLimit,

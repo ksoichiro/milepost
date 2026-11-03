@@ -85,8 +85,13 @@ type Paseo struct {
 	Path string `toml:"path"`
 }
 
-// Refine configures the refine feature (claude -p runs on tasks).
+// Refine configures the refine feature (claude -p or codex exec runs on tasks).
 type Refine struct {
+	// Backend picks the CLI that runs refine: "claude" or "codex". Empty means
+	// claude. The model settings below are passed to whichever one runs.
+	Backend string `toml:"backend"`
+	// CodexPath is the codex binary. Empty means look it up at startup.
+	CodexPath string `toml:"codex_path"`
 	// ClaudePath is the claude binary. Empty means look it up at startup.
 	ClaudePath    string   `toml:"claude_path"`
 	Timeout       Duration `toml:"timeout"`
@@ -156,6 +161,8 @@ func Load() (Config, error) {
 		"FUDA_ACTOR":          &c.Actor,
 		"FUDA_TOKEN":          &c.Token,
 
+		"FUDA_REFINE_BACKEND":     &c.Refine.Backend,
+		"FUDA_REFINE_CODEX_PATH":  &c.Refine.CodexPath,
 		"FUDA_REFINE_CLAUDE_PATH": &c.Refine.ClaudePath,
 		"FUDA_REFINE_LANGUAGE":    &c.Refine.Language,
 		"FUDA_REFINE_MODEL":       &c.Refine.Model,
@@ -257,6 +264,11 @@ func Load() (Config, error) {
 	}
 	if err := model.ValidateRefineAutoStartLimit(c.Refine.AutoStartLimit); err != nil {
 		return Config{}, fmt.Errorf("refine auto_start_limit (config key refine.auto_start_limit or FUDA_REFINE_AUTO_START_LIMIT): %w", err)
+	}
+	switch c.Refine.Backend = strings.TrimSpace(c.Refine.Backend); c.Refine.Backend {
+	case "", model.RefineBackendClaude, model.RefineBackendCodex:
+	default:
+		return Config{}, fmt.Errorf("refine backend %q (config key refine.backend or FUDA_REFINE_BACKEND) must be %q or %q", c.Refine.Backend, model.RefineBackendClaude, model.RefineBackendCodex)
 	}
 	m, err := model.NormalizeRefineModel(c.Refine.Model)
 	if err != nil {

@@ -66,6 +66,12 @@ subscription sign-in from the keychain without extra setup, so
 `claude setup-token` is not needed. If Claude Code is not signed in, Refine
 fails with a comment that says so.
 
+To run Refine with Codex instead, set `backend = "codex"` under `[refine]`
+(or `FUDA_REFINE_BACKEND=codex`). The server then looks for `codex` the same
+way (`codex_path` / `FUDA_REFINE_CODEX_PATH` to override) and uses the ChatGPT
+sign-in that `codex login` stored in `~/.codex`. Agent sessions and Ask do not
+support Codex yet.
+
 ## Nightly backup
 
 `com.ksoichiro.fuda-backup.plist` runs `fuda data backup` every day at 03:30

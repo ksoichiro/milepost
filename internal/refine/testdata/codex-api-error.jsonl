@@ -1,0 +1,3 @@
+{"type":"thread.started","thread_id":"01a1a233-0d3d-73a3-b4d9-87b3534ae222"}
+{"type":"turn.started"}
+{"type":"turn.failed","error":{"message":"stream disconnected before completion"}}

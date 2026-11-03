@@ -209,20 +209,31 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	return nil
 }
 
-// newRefineManager builds the refine manager. A missing claude binary is not
+// newRefineManager builds the refine manager. A missing CLI binary is not
 // fatal: the manager reports the reason through the status endpoint instead.
 func newRefineManager(st *store.Store, rc config.Refine, ac config.Agent) *refine.Manager {
 	home, _ := os.UserHomeDir()
-	path, err := refine.Resolve(rc.ClaudePath, exec.LookPath, home)
+	timeout := time.Duration(rc.Timeout)
+	var (
+		path   string
+		err    error
+		runner refine.Runner
+	)
+	if rc.Backend == model.RefineBackendCodex {
+		path, err = refine.ResolveCodex(rc.CodexPath, exec.LookPath, home)
+		runner = &refine.CodexRunner{Path: path, Timeout: timeout}
+	} else {
+		path, err = refine.Resolve(rc.ClaudePath, exec.LookPath, home)
+		runner = &refine.ClaudeRunner{Path: path, Timeout: timeout}
+	}
 	reason := ""
 	if err != nil {
 		reason = err.Error()
 		path = ""
 		slog.Warn("refine is unavailable", "reason", reason)
 	}
-	return refine.NewManager(st,
-		&refine.ClaudeRunner{Path: path, Timeout: time.Duration(rc.Timeout)},
-		refine.Config{ClaudePath: path, Timeout: time.Duration(rc.Timeout), MaxConcurrent: rc.MaxConcurrent, Language: rc.Language, Model: rc.Model, CheckModel: rc.CheckModel, AutoStartDelay: time.Duration(rc.AutoStartDelay), AutoStartLimit: rc.AutoStartLimit,
+	return refine.NewManager(st, runner,
+		refine.Config{ClaudePath: path, Backend: rc.Backend, Timeout: timeout, MaxConcurrent: rc.MaxConcurrent, Language: rc.Language, Model: rc.Model, CheckModel: rc.CheckModel, AutoStartDelay: time.Duration(rc.AutoStartDelay), AutoStartLimit: rc.AutoStartLimit,
 			AgentDefaults: model.AgentDefaults{Model: ac.Model, Effort: ac.Effort, Mode: ac.Mode}, AgentAutoResume: ac.AutoResume},
 		reason)
 }
