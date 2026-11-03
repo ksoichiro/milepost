@@ -984,6 +984,13 @@ func (m *Manager) removeSessionFiles(ctx context.Context, sessionID string, file
 			slog.Warn("remove agent session file", "session", sessionID, "file", f.Name(), "err", err)
 		}
 	}
+	// The plugin copy written for the session holds the server token in its
+	// wrapper script, so it goes with the spool.
+	if removed && m.cfg.LogDir != "" {
+		if err := os.RemoveAll(filepath.Join(m.cfg.LogDir, "plugin", sessionID)); err != nil {
+			slog.Warn("remove agent session plugin copy", "session", sessionID, "err", err)
+		}
+	}
 	// The attached images share the spool's lifetime: they only matter while
 	// the conversation can still be shown or resumed.
 	if removed && m.cfg.Images != nil {
