@@ -181,6 +181,11 @@ agent's last message, one tap sends the choice, and the agent system prompt
 telling Claude Code to ask with AskUserQuestion) are built from
 `docs/superpowers/specs/2026-11-03-fuda-reply-suggestions-design.md` and
 `docs/superpowers/plans/2026-11-03-fuda-reply-suggestions.md`.
+Web fonts (an optional stylesheet URL for the text and monospace fonts in
+Preferences, loaded as a link in the head, with an error when it fails and the
+fonts cached for offline use) are built from
+`docs/superpowers/specs/2026-11-03-fuda-web-fonts-design.md` and
+`docs/superpowers/plans/2026-11-03-fuda-web-fonts.md`.
 
 ## Stack
 
