@@ -27,12 +27,17 @@ const tasks: Task[] = [
 ];
 
 function renderList(
-  props: { selectedId?: string | null; refining?: ReadonlyMap<string, boolean> } = {},
+  props: {
+    selectedId?: string | null;
+    refining?: ReadonlyMap<string, boolean>;
+    tasks?: Task[];
+  } = {},
 ) {
+  const list = props.tasks ?? tasks;
   const onSelect = vi.fn();
   const onOpen = vi.fn();
   const groups = groupTasks(
-    tasks,
+    list,
     "priority",
     { statuses, milestones: [] },
     { showDone: true, selectedId: null },
@@ -40,7 +45,7 @@ function renderList(
   render(
     <TaskList
       prefix="MOD"
-      tasks={tasks}
+      tasks={list}
       groups={groups}
       selectedId={props.selectedId ?? null}
       refining={props.refining}
@@ -123,6 +128,28 @@ test("pendingMarkerWinsOverRunningMarker", () => {
 
   expect(within(row("MOD-1")).getByLabelText("Refine waiting for review")).toBeInTheDocument();
   expect(within(row("MOD-1")).queryByLabelText("Refine running")).toBeNull();
+});
+
+test("failedRefineRowsShowFailureMarker", () => {
+  const failed: Task[] = [
+    { ...hammer, refine_failed: true },
+    ...tasks.filter((t) => t.id !== hammer.id),
+  ];
+  renderList({ tasks: failed });
+
+  expect(within(row("MOD-2")).getByLabelText("Refine failed")).toBeInTheDocument();
+  expect(within(row("MOD-3")).queryByLabelText("Refine failed")).toBeNull();
+});
+
+test("runningMarkerWinsOverFailureMarker", () => {
+  const failed: Task[] = [
+    { ...hammer, refine_failed: true },
+    ...tasks.filter((t) => t.id !== hammer.id),
+  ];
+  renderList({ tasks: failed, refining: new Map([["MOD-2", false]]) });
+
+  expect(within(row("MOD-2")).getByLabelText("Refine running")).toBeInTheDocument();
+  expect(within(row("MOD-2")).queryByLabelText("Refine failed")).toBeNull();
 });
 
 test("rowShowsAgentBadge", () => {

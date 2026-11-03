@@ -256,6 +256,7 @@ test("overlayListsAgentKeys", async () => {
   const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
   expect(within(dialog).getByText(/switch between the Detail and Agent tabs/)).toBeInTheDocument();
   expect(within(dialog).getByText(/Start an agent session/)).toBeInTheDocument();
+  expect(within(dialog).getByText(/switch between the Detail and Ask tabs/)).toBeInTheDocument();
 });
 
 test("shiftSOpensDialogForSelectedRow", async () => {

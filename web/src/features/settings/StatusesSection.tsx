@@ -47,6 +47,10 @@ export function StatusesSection({ prefix, statuses }: { prefix: string; statuses
       <h2 id="statuses-heading" className={styles.sectionHeading}>
         Statuses
       </h2>
+      <span className={styles.hint}>
+        Renames save by themselves after you stop typing. Setting the default, reordering and
+        deleting apply at once. A new status is added with the button.
+      </span>
       <RankedList
         label="Statuses"
         items={statuses}

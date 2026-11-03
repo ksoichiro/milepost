@@ -14,6 +14,7 @@ const chat = {
   task_id: null,
   project_id: "01PROJMOD",
   title: "How does refine start",
+  done: false,
   state: "requires_action",
   attention: "",
   worktree_path: "",
@@ -96,6 +97,26 @@ test("toolbarShowsTitleStateAndDeleteOnly", async () => {
     expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name })).not.toBeInTheDocument();
   }
+});
+
+test("markDoneSendsDone", async () => {
+  const user = userEvent.setup();
+  renderPage();
+  const toolbar = await screen.findByRole("toolbar", { name: "Chat" });
+  await user.click(within(toolbar).getByRole("button", { name: "Mark done" }));
+  await waitFor(() => expect(renames).toEqual([{ done: true }]));
+});
+
+test("aDoneChatOffersReopen", async () => {
+  server.use(
+    http.get("*/api/v1/agent-sessions/c1", () =>
+      HttpResponse.json({ ...chat, done: true, state: "stopped" }),
+    ),
+  );
+  renderPage();
+  const toolbar = await screen.findByRole("toolbar", { name: "Chat" });
+  expect(within(toolbar).getByRole("button", { name: "Reopen" })).toBeInTheDocument();
+  expect(within(toolbar).getByText("Done")).toBeInTheDocument();
 });
 
 test("clickingTheTitleRenames", async () => {

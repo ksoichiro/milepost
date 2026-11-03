@@ -4,6 +4,7 @@ import {
   useAgentSession,
   useAgentStatus,
   useRunningFinish,
+  useTask,
 } from "../../api/queries";
 import type { AgentSession } from "../../api/types";
 import { copyText } from "../../lib/clipboard";
@@ -55,6 +56,15 @@ export function AgentToolbar({ taskId, sessions, session, question = false, onSe
   const canMerge = online && status.data?.finish_available !== false;
   const finishRunning = useRunningFinish(taskId);
   const canFinish = sessions.some((candidate) => candidate.state !== "finished");
+  // Only pull requests tied to a session count (as in the server's finish
+  // candidates): one recorded as a reference does not turn Finish into Merge
+  // and finish.
+  const hasPullRequest = (useTask(taskId).data?.pull_requests ?? []).some((pr) =>
+    sessions.some(
+      (candidate) =>
+        pr.agent_id === candidate.id || (candidate.branch !== "" && pr.branch === candidate.branch),
+    ),
+  );
   const newestFirst = [...sessions].sort((a, b) => b.created_at.localeCompare(a.created_at));
 
   return (
@@ -73,7 +83,12 @@ export function AgentToolbar({ taskId, sessions, session, question = false, onSe
           ))}
         </select>
       )}
-      <span className={styles.state}>{stateLabel(session.state, question, session.attention)}</span>
+      <span
+        className={styles.state}
+        data-working={session.state === "running" && !session.attention ? "" : undefined}
+      >
+        {stateLabel(session.state, question, session.attention)}
+      </span>
       {previewUrl !== null && previewUrl !== undefined && (
         <a className={styles.button} href={previewUrl} target="_blank" rel="noopener">
           Preview
@@ -109,7 +124,7 @@ export function AgentToolbar({ taskId, sessions, session, question = false, onSe
           title={finishRunning ? FINISH_RUNNING : undefined}
           onClick={() => setFinishing(true)}
         >
-          Merge and finish
+          {hasPullRequest ? "Merge and finish" : "Finish"}
         </button>
       )}
       {merging && <MergeDialog taskId={taskId} onClose={() => setMerging(false)} />}

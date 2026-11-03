@@ -8,6 +8,8 @@ and Web Push designs. Those documents still apply unless this one says
 otherwise. Section numbers such as "sessions 4.3" refer to the agent sessions
 design.
 
+Chats about a single task (`2026-11-03-fuda-task-ask-design.md`) extend this design.
+
 ## 1. Intent
 
 Every way to talk to an AI in fuda is tied to one task today. Refine rewrites
@@ -120,6 +122,7 @@ SQLite cannot drop `NOT NULL` from `task_id` in place:
 | project_id | new, `NOT NULL`, `REFERENCES projects(id) ON DELETE CASCADE`. Backfilled from `tasks.project_id` for existing rows |
 | kind | new, `task` (default) or `chat` |
 | title | new, `TEXT NOT NULL DEFAULT ''`. Used by chats only |
+| done_at | added later by its own migration, `TEXT NOT NULL DEFAULT ''`. Set when the owner marks a chat done (see "Done" below). Chats only |
 
 A chat has `kind = 'chat'`, `task_id` NULL, `worktree_path`, `branch` and
 `base_commit` empty. Its working directory is not stored: the server reads
@@ -142,6 +145,17 @@ Chats are never `finished`: that state belongs to Merge and finish. A chat
 whose host ended is `stopped` (or `failed`), and the next message resumes it
 (sessions 4.3 and 4.7, without the worktree branch of resume).
 
+Done: since a chat is never finished, an `idle` chat would read "Your turn"
+until the idle timeout, long after the owner got their answer. The owner
+marks such a chat done, like answering "yes" to "did this solve it?". Done
+is a record on the chat, not a state: `done_at` is set, the host is stopped
+if it is live (the chat becomes `stopped`), and the list keeps the chat in
+place with no "Your turn" badge. Sending a message to a done chat resumes it
+as for any stopped chat and clears `done_at`. The owner can also reopen a
+done chat without a message, which clears `done_at` only. Done does not
+hide the other badges: Working, Needs you and Failed still show, since they
+describe something happening now.
+
 Activity rows are task rows, so a chat writes none. It does write the event
 `agent_session.started` (project id, no task) so that the existing event
 stream and its consumers stay in step. The builder checks that a null task
@@ -155,7 +169,7 @@ New:
 |---|---|
 | `POST /api/v1/projects/{prefix}/chats` | start a chat: `{"prompt", "model", "effort"}` returns the session |
 | `GET /api/v1/projects/{prefix}/chats` | the project's chats, newest activity first, each with `id`, `title`, `state`, `badge` (as the task list's `agent_state`, but empty for `stopped`), `created_at`, `updated_at` (the newest event's time, `created_at` before the first event, never a host heartbeat) |
-| `PATCH /api/v1/agent-sessions/{sid}` | rename: `{"title"}`. Chats only (422 for a task session) |
+| `PATCH /api/v1/agent-sessions/{sid}` | rename and/or mark done: `{"title"}` and/or `{"done": true\|false}`. Done stops a live host (4.1). A message to the chat clears done. Chats only (422 for a task session) |
 | `DELETE /api/v1/agent-sessions/{sid}` | delete a chat: stop its host if live, delete the row (events cascade) and its spool and log. Chats only |
 
 Start follows sessions 4.7: validate (prompt not blank, project has a
@@ -259,7 +273,8 @@ Chat sessions use the same states and the same `system/session_state_changed`
 handling (sessions 4.6) except that `finished` never occurs and a successful
 `result` while the chat has background work follows the same rule as task
 sessions. The chat list shows the badge: Working, Needs you, Your turn,
-Failed, or nothing for `stopped` after a normal end.
+Failed, or nothing for `stopped` after a normal end and for a chat marked
+done (4.1).
 
 The task list's `agent_state`, the tab default, the "Start agent" button
 state and the auto start scheduler (candidates and the limit on working
@@ -277,8 +292,8 @@ routes.
 Desktop (two panes inside the content area):
 
 - Left pane, about 240px: "New chat" button, then the chats newest first
-  with title, relative time and the state badge. A row's menu has Rename and
-  Delete (confirm). The selected chat is highlighted. The list refetches
+  with title, relative time and the state badge. A row's menu has Rename,
+  Mark done (Reopen for a done chat) and Delete (confirm). The selected chat is highlighted. The list refetches
   every 10 seconds while any chat is working or needs the owner, and when a
   turn ends, like the task list.
 - Right pane: the conversation of the selected chat, or the new-chat form
@@ -295,7 +310,8 @@ Desktop (two panes inside the content area):
   `AgentTab` into a component that takes a session and a toolbar slot, and
   `AgentTab` keeps its toolbar (Preview, Copy path, Changes, Merge and
   finish). The chat's toolbar shows the title (click to rename), the state
-  label and a Delete button. Actions that run commands are hidden offline
+  label ("Done" for a done chat that is not running), a Mark done / Reopen
+  button and a Delete button. Actions that run commands are hidden offline
   and when agent sessions are unavailable, as in the Agent tab.
 - Tool lines for MCP tools such as `mcp__fuda__create_task` read as a short
   summary (the builder extends `toolSummary.ts` for tools it does not know

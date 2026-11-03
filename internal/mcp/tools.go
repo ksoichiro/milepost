@@ -92,6 +92,9 @@ type createTaskIn struct {
 	Parent    string `json:"parent,omitempty" jsonschema:"parent task ID"`
 	Milestone string `json:"milestone,omitempty" jsonschema:"milestone name"`
 	Position  string `json:"position,omitempty" jsonschema:"top or bottom (default)"`
+	// RelatedTo links the new task as related to these tasks (same project) in
+	// the same call, so no separate link_tasks is needed.
+	RelatedTo []string `json:"related_to,omitempty" jsonschema:"IDs of tasks in the same project to link as related, e.g. the task this one came out of"`
 }
 
 type updateTaskIn struct {
@@ -207,12 +210,14 @@ func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext)
 			return result{d, renderTask(d)}, nil
 		})
 
-	add(s, c, "create_task", "Create a task in a project. "+idNote+nameNote+finishNote,
+	add(s, c, "create_task", "Create a task in a project. When the task came out of another task, pass that task in `related_to` "+
+		"to link them. Inside a fuda agent session the session's task is linked when `related_to` is empty. "+idNote+nameNote+finishNote,
 		func(ctx context.Context, c *client.Client, in createTaskIn) (result, error) {
-			t, err := c.CreateTask(ctx, in.Project, model.CreateTaskInput{
+			t, err := c.CreateTask(ctx, in.Project, local.FillTask(model.CreateTaskInput{
 				Title: in.Title, Body: opt(in.Body), Type: opt(in.Type), Status: opt(in.Status),
 				Priority: opt(in.Priority), Parent: opt(in.Parent), Milestone: opt(in.Milestone), Position: in.Position,
-			})
+				RelatedTo: in.RelatedTo,
+			}))
 			if err != nil {
 				return result{}, err
 			}
@@ -292,6 +297,26 @@ func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext)
 			}
 			return result{d.PullRequests, "Recorded pull request on " + in.ID + "\n" + renderPullRequests(d.PullRequests)}, nil
 		})
+
+	// Only the stdio server has the caller's environment; on the HTTP endpoint
+	// FUDA_AGENT_ID would describe the server process, not the caller.
+	if local.Getenv != nil {
+		add(s, c, "restart_agent_session",
+			"Restart your own fuda agent session so that MCP servers, CLAUDE.md, plugins and hooks changed since it started are read again. "+
+				"The conversation is kept. The restart happens after your current turn ends, so finish your reply promptly. "+
+				"Works only inside a session started from fuda.",
+			func(ctx context.Context, c *client.Client, _ none) (result, error) {
+				id := local.Getenv("FUDA_AGENT_ID")
+				if id == "" {
+					return result{}, errors.New("FUDA_AGENT_ID is not set: this tool works only inside an agent session started from fuda")
+				}
+				if err := c.RestartAgentSession(ctx, id, true); err != nil {
+					return result{}, err
+				}
+				msg := "Restart scheduled. It happens when this turn ends: end your turn now. The conversation continues in the new process."
+				return result{map[string]any{"scheduled": true}, msg}, nil
+			})
+	}
 
 	add(s, c, "list_milestones", "List a project's milestones (names are used in task `milestone` fields).",
 		func(ctx context.Context, c *client.Client, in projectArg) (result, error) {

@@ -165,6 +165,12 @@ project's tasks and repository, from the Rail, the phone button, the command
 palette or `Shift+Q`, kept in a list per project) are built from
 `docs/superpowers/specs/2026-11-02-fuda-project-chat-design.md` and
 `docs/superpowers/plans/2026-11-02-fuda-project-chat.md`.
+Asking about one task (an Ask tab in the task detail, `q`, entry buttons on
+the Refine objection and in the task header, chats that carry the task and
+cannot start it or overwrite its title or body while a Refine proposal is
+running or waiting to be applied) is built from
+`docs/superpowers/specs/2026-11-03-fuda-task-ask-design.md` and
+`docs/superpowers/plans/2026-11-03-fuda-task-ask.md`.
 Merging the pull requests of agent sessions without finishing them (a "Merge"
 button next to "Merge and finish", `POST /api/v1/tasks/{id}/merge`) is built
 from `docs/superpowers/specs/2026-11-02-fuda-agent-merge-only-design.md` and
@@ -174,6 +180,22 @@ box, downscaling in the browser, images stored as files under the data dir and
 shown in the conversation, images the agent prints shown too) are built from
 `docs/superpowers/specs/2026-11-02-fuda-agent-images-design.md` and
 `docs/superpowers/plans/2026-11-02-fuda-agent-images.md`.
+Restarting an idle agent session so claude reads its startup-only settings
+again (a "Restart" button in the activity bar, `POST
+/api/v1/agent-sessions/{sid}/restart`, and the `restart_agent_session` MCP tool
+that restarts after the current turn) is built from
+`docs/superpowers/specs/2026-11-03-fuda-agent-restart-design.md` and
+`docs/superpowers/plans/2026-11-03-fuda-agent-restart.md`.
+Reply suggestions (buttons above the message box for the numbered options in an
+agent's last message, one tap sends the choice, and the agent system prompt
+telling Claude Code to ask with AskUserQuestion) are built from
+`docs/superpowers/specs/2026-11-03-fuda-reply-suggestions-design.md` and
+`docs/superpowers/plans/2026-11-03-fuda-reply-suggestions.md`.
+Web fonts (an optional stylesheet URL for the text and monospace fonts in
+Preferences, loaded as a link in the head, with an error when it fails and the
+fonts cached for offline use) are built from
+`docs/superpowers/specs/2026-11-03-fuda-web-fonts-design.md` and
+`docs/superpowers/plans/2026-11-03-fuda-web-fonts.md`.
 
 ## Stack
 

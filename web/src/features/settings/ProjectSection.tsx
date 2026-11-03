@@ -58,6 +58,10 @@ export function ProjectSection({ project }: { project: Project }) {
       <h2 id="project-heading" className={styles.sectionHeading}>
         Project
       </h2>
+      <span className={styles.hint}>
+        Text fields save by themselves a moment after you stop typing, and checkboxes save as soon
+        as you change them. Changing the prefix and archiving ask you to confirm.
+      </span>
       <div className={styles.field}>
         <span>Name</span>
         <AutosaveInput

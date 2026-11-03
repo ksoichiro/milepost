@@ -46,6 +46,7 @@ export function ChatPage({ prefix, sessionId }: { prefix: string; sessionId: str
             prefix={prefix}
             session={live}
             title={data.title}
+            done={data.done}
             question={question}
             back={phone}
           />

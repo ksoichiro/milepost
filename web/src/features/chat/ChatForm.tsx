@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { useState, type FormEvent, type KeyboardEvent } from "react";
+import { useDraft } from "../../lib/drafts";
 import { useViewport } from "../../lib/useViewport";
 import { EFFORTS, MODELS, choiceLabel } from "../agent/choices";
 import styles from "./chat.module.css";
@@ -8,11 +9,31 @@ import { useChatStart } from "./useChatStart";
 
 // The new-chat form: one question, and the Model and Effort tucked under
 // Options since most questions take the defaults.
-export function ChatForm({ prefix }: { prefix: string }) {
+export function ChatForm({
+  prefix,
+  task,
+  initialPrompt,
+  onStarted,
+  heading,
+}: {
+  prefix: string;
+  task?: { id: string; title: string };
+  initialPrompt?: string;
+  onStarted?: (sessionId: string) => void;
+  heading?: string;
+}) {
   const phone = useViewport() === "phone";
-  const [prompt, setPrompt] = useState("");
-  const { choices, setChoices, blocked, noRepository, pending, error, submit } =
-    useChatStart(prefix);
+  // A question about a task starts from the given prompt and is not kept as a
+  // draft: the saved draft belongs to the project's own new-chat form.
+  const [savedPrompt, setSavedPrompt, clearSavedPrompt] = useDraft("chat", prefix);
+  const [taskPrompt, setTaskPrompt] = useState(initialPrompt ?? "");
+  const prompt = task ? taskPrompt : savedPrompt;
+  const setPrompt = task ? setTaskPrompt : setSavedPrompt;
+  const { choices, setChoices, blocked, noRepository, pending, error, submit } = useChatStart(
+    prefix,
+    { task: task?.id, onSent: task ? undefined : clearSavedPrompt, onStarted },
+  );
+  const title = heading ?? (task ? "Ask about this task" : "New chat");
   const disabled = pending || blocked !== null || noRepository;
 
   function onSubmit(formEvent: FormEvent<HTMLFormElement>) {
@@ -30,9 +51,9 @@ export function ChatForm({ prefix }: { prefix: string }) {
   }
 
   return (
-    <section className={styles.form} aria-label="New chat">
+    <section className={styles.form} aria-label={title}>
       <div className={styles.formHeader}>
-        {phone && (
+        {phone && !task && (
           <Link
             to="/p/$prefix/ask"
             params={{ prefix }}
@@ -42,8 +63,15 @@ export function ChatForm({ prefix }: { prefix: string }) {
             <ArrowLeft size={16} aria-hidden />
           </Link>
         )}
-        <h2 className={styles.formHeading}>New chat</h2>
+        <h2 className={styles.formHeading}>{title}</h2>
       </div>
+      {task && (
+        <p className={styles.hint}>
+          Ask questions about this task. The agent reads the task and the repository and can comment
+          on and update the task. It does not start work. Each comment or change asks for approval
+          first, unless your Claude Code settings allow it.
+        </p>
+      )}
       {noRepository && (
         <p className={styles.hint}>
           Set the repository path in Settings to ask about the repository.{" "}

@@ -41,6 +41,14 @@ type agentSessionInput struct {
 	SID string `path:"sid" doc:"Agent session ID"`
 }
 
+type agentRestartInput struct {
+	SID string `path:"sid" doc:"Agent session ID"`
+	// A pointer makes the body optional: an empty body means after_turn false.
+	Body *struct {
+		AfterTurn bool `json:"after_turn,omitempty" doc:"Wait for the current turn to end instead of requiring an idle session"`
+	}
+}
+
 type agentHostInfoOutput struct{ Body *model.AgentHostInfo }
 
 type agentEventUpload struct {

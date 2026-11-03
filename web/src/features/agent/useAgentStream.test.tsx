@@ -26,6 +26,7 @@ function session(state: string): AgentSession {
     project_id: "p1",
     kind: "task",
     title: "",
+    done: false,
     state,
     state_detail: "",
     attention: "",
@@ -43,6 +44,7 @@ function session(state: string): AgentSession {
     permission_mode: "",
     preview_url: null,
     resume_at: null,
+    subject_task_id: null,
     trigger: "manual",
     worktree_path: "/w",
   };

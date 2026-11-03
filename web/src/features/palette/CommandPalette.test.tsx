@@ -288,6 +288,7 @@ function chatsOf(titles: string[]): AgentChat[] {
     title,
     state: "idle",
     badge: "your_turn",
+    done: false,
     created_at: "2026-11-01T09:00:00Z",
     updated_at: `2026-11-01T1${9 - index}:00:00Z`,
   }));

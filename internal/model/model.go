@@ -190,6 +190,9 @@ type Task struct {
 	UpdatedAt       time.Time  `json:"updated_at"`
 	// RefinePending is computed: a refine proposal waits for Apply or Dismiss.
 	RefinePending bool `json:"refine_pending"`
+	// RefineFailed is computed: the newest refinement of any state failed, so
+	// a retry or a newer run clears it.
+	RefineFailed bool `json:"refine_failed"`
 	// AgentState is computed from the newest session that is not finished:
 	// working, needs_you, your_turn or failed. Null when there is none.
 	AgentState *string `json:"agent_state" required:"false"`
