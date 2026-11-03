@@ -870,6 +870,17 @@ test("labelChipsInTheDetailOpenTheFilteredList", async () => {
   expect(router.state.location.search).toMatchObject({ q: "label:bug" });
 });
 
+// The selector row sits next to 24px chips, so its label chips use the large
+// size. Layout is not computed in jsdom, so the test checks the size class.
+test("labelChipsInTheDetailUseTheLargeSize", async () => {
+  const first = tasks[0];
+  if (!first) throw new Error("no fixture task");
+  first.labels = [{ id: "01LABEL0", name: "bug", color: "#d73a4a" }];
+  const { detail } = await openDetail();
+
+  expect(within(detail).getByRole("link", { name: "bug" }).className).toMatch(/large/);
+});
+
 test("labelPickerTogglesExistingLabels", async () => {
   const user = userEvent.setup();
   seedLabels();

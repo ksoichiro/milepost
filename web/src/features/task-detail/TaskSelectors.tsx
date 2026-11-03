@@ -87,7 +87,7 @@ export function TaskSelectors({
         );
       })}
       {(task.labels ?? []).map((label) => (
-        <LabelChip key={label.id} prefix={task.prefix} label={label} />
+        <LabelChip key={label.id} prefix={task.prefix} label={label} size="large" />
       ))}
       <LabelPicker
         task={task}

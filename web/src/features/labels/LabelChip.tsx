@@ -6,6 +6,8 @@ import styles from "./LabelChip.module.css";
 type Props = {
   prefix: string;
   label: { name: string; color: string };
+  // "large" matches the 24px chips of the detail's selector row.
+  size?: "default" | "large";
 };
 
 export function LabelSwatch({ color }: { color: string }) {
@@ -14,10 +16,10 @@ export function LabelSwatch({ color }: { color: string }) {
 
 // Opens the task list filtered by the label. Used inside rows that select or
 // open on click, so the click stops here.
-export function LabelChip({ prefix, label }: Props) {
+export function LabelChip({ prefix, label, size = "default" }: Props) {
   return (
     <Link
-      className={styles.chip}
+      className={size === "large" ? `${styles.chip} ${styles.large}` : styles.chip}
       style={labelStyle(label.color)}
       to="/p/$prefix"
       params={{ prefix }}
