@@ -1250,7 +1250,7 @@ export interface components {
              * @example https://example.com/schemas/AgentHostInfo.json
              */
             readonly $schema?: string;
-            /** @description Text appended to claude's system prompt; empty for a task session */
+            /** @description Text appended to claude's system prompt; the ask instruction, after the chat rules for a chat */
             append_system_prompt: string;
             claude_session_id: string;
             /** @description Tools claude may not use; empty for a task session */

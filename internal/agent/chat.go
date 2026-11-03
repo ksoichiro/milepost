@@ -37,6 +37,17 @@ type ChatInput struct {
 //go:embed chat_prompt.tmpl
 var chatPromptTmpl string
 
+// AskInstruction tells claude to ask the owner with AskUserQuestion, which the
+// Agent tab shows as buttons. It is sent on every start and resume, to task
+// sessions and chats alike.
+//
+// The file ends with a newline; it is trimmed so joining it to the chat rules
+// does not leave a run of blank lines.
+var AskInstruction = strings.TrimRight(askInstructionText, "\n")
+
+//go:embed ask_prompt.txt
+var askInstructionText string
+
 // The project's name reaches the template as data, never as template source.
 var chatPrompt = template.Must(template.New("chat").Parse(chatPromptTmpl))
 

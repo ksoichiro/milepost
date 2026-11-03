@@ -178,9 +178,11 @@ type AgentHostInfo struct {
 	// Kind is for the manager, which adds a chat's instructions; the host does
 	// not need it.
 	Kind AgentKind `json:"-"`
-	// A chat's instructions and the write tools it may not use. Both are
-	// passed on every start and resume; empty for a task session.
-	AppendSystemPrompt string   `json:"append_system_prompt" doc:"Text appended to claude's system prompt; empty for a task session"`
+	// The instructions appended to claude's system prompt and the tools it may
+	// not use, both passed on every start and resume. A task session gets only
+	// the ask instruction and no disallowed tools. A chat also gets its rules
+	// and the write tools it may not use.
+	AppendSystemPrompt string   `json:"append_system_prompt" doc:"Text appended to claude's system prompt; the ask instruction, after the chat rules for a chat"`
 	DisallowedTools    []string `json:"disallowed_tools" doc:"Tools claude may not use; empty for a task session"`
 }
 

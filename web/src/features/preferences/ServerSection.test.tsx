@@ -601,3 +601,154 @@ test("autoResumeShowsTheEffectiveValueAndSavesTheChange", async () => {
   await userEvent.click(toggle);
   await waitFor(() => expect(sent).toEqual({ agent_auto_resume: false }));
 });
+
+// A stateful settings endpoint, so a save is followed by the refetch showing
+// the stored value as the real server would.
+function statefulSettings() {
+  let current: Schemas["Settings"] = {
+    refine_model: null,
+    refine_model_default: null,
+    refine_check_model: null,
+    refine_check_model_default: "haiku",
+    refine_auto_start_delay: null,
+    refine_auto_start_delay_default: "5m",
+    refine_auto_start_limit: null,
+    refine_auto_start_limit_default: 1,
+    pr_watch_minutes: 30,
+    ...autoStartFixture,
+    ...noAgentDefaults,
+  };
+  server.use(
+    http.get("*/api/v1/settings", () => HttpResponse.json(current)),
+    http.patch("*/api/v1/settings", async ({ request }) => {
+      current = { ...current, ...((await request.json()) as Partial<Schemas["Settings"]>) };
+      return HttpResponse.json(current);
+    }),
+  );
+}
+
+test("aChangedFieldSaysUnsavedChangesUntilSavedThenSaved", async () => {
+  const user = userEvent.setup();
+  statefulSettings();
+  renderWithProviders(<ServerSection />);
+
+  const input = await screen.findByLabelText("Refine model");
+  expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
+  await user.type(input, "opus");
+  expect(screen.getAllByText("Unsaved changes")).toHaveLength(1);
+
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  expect(await screen.findByText("Saved")).toBeInTheDocument();
+  expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
+});
+
+test("savedDisappearsAfterAWhileAndOnTheNextEdit", async () => {
+  const user = userEvent.setup();
+  statefulSettings();
+  renderWithProviders(<ServerSection />);
+
+  await user.type(await screen.findByLabelText("Refine model"), "opus");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  expect(await screen.findByText("Saved")).toBeInTheDocument();
+
+  await user.type(screen.getByLabelText("Refine model"), "x");
+  expect(screen.queryByText("Saved")).not.toBeInTheDocument();
+  expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+});
+
+test("savedGoesAwayOnItsOwn", async () => {
+  const user = userEvent.setup();
+  statefulSettings();
+  renderWithProviders(<ServerSection />);
+
+  await user.type(await screen.findByLabelText("Pull request watch"), "0");
+  await user.click(screen.getByRole("button", { name: "Save watch time" }));
+  expect(await screen.findByText("Saved")).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByText("Saved")).not.toBeInTheDocument(), {
+    timeout: 4000,
+  });
+});
+
+test("revertingAnEditClearsUnsavedChanges", async () => {
+  const user = userEvent.setup();
+  statefulSettings();
+  renderWithProviders(<ServerSection />);
+
+  const input = await screen.findByLabelText("Refine auto start delay");
+  await user.type(input, "10m");
+  expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+  await user.clear(input);
+  expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
+});
+
+test("aFailedSaveKeepsUnsavedChangesAndNeverSaysSaved", async () => {
+  const user = userEvent.setup();
+  statefulSettings();
+  server.use(
+    http.patch("*/api/v1/settings", () =>
+      HttpResponse.json(
+        { title: "Unprocessable Entity", status: 422, detail: "no" },
+        { status: 422 },
+      ),
+    ),
+  );
+  renderWithProviders(<ServerSection />);
+
+  await user.type(await screen.findByLabelText("Refine model"), "x");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  expect(await screen.findByText("no")).toBeInTheDocument();
+  expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+  expect(screen.queryByText("Saved")).not.toBeInTheDocument();
+});
+
+test("everySaveFormReportsUnsavedChangesAndSaved", async () => {
+  const user = userEvent.setup();
+  statefulSettings();
+  renderWithProviders(<ServerSection />);
+
+  await screen.findByLabelText("Refine model");
+  const edits: Array<[() => Promise<void>, string]> = [
+    [
+      () => user.type(screen.getByLabelText("Refine check model"), "haiku"),
+      "Save refine check model",
+    ],
+    [
+      () => user.type(screen.getByLabelText("Refine auto start limit"), "3"),
+      "Save refine auto start limit",
+    ],
+    [() => user.selectOptions(screen.getByLabelText("Agent effort"), "low"), "Save agent defaults"],
+    [() => user.type(screen.getByLabelText("Prompt"), " more"), "Save auto start"],
+  ];
+  for (const [edit, save] of edits) {
+    await edit();
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: save }));
+    expect(await screen.findByText("Saved")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument());
+  }
+});
+
+test("savedShowsWhenTheServerStoresATrimmedValue", async () => {
+  const user = userEvent.setup();
+  statefulSettings();
+  renderWithProviders(<ServerSection />);
+
+  await user.type(await screen.findByLabelText("Refine auto start delay"), "10m ");
+  await user.click(screen.getByRole("button", { name: "Save refine auto start delay" }));
+  expect(await screen.findByText("Saved")).toBeInTheDocument();
+});
+
+test("editingAfterASaveAndRevertingDoesNotShowSavedAgain", async () => {
+  const user = userEvent.setup();
+  statefulSettings();
+  renderWithProviders(<ServerSection />);
+
+  await user.type(await screen.findByLabelText("Refine model"), "opus");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  expect(await screen.findByText("Saved")).toBeInTheDocument();
+
+  await user.type(screen.getByLabelText("Refine model"), "x");
+  await user.type(screen.getByLabelText("Refine model"), "{Backspace}");
+  expect(screen.queryByText("Saved")).not.toBeInTheDocument();
+  expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
+});

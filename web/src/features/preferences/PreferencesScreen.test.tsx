@@ -5,6 +5,7 @@ import { setFontStatus } from "../../lib/fontStatus";
 import { getPreferences, setPreferences } from "../../lib/preferences";
 import * as push from "../../lib/push";
 import { renderApp } from "../../test/render";
+import { hasUnsavedServerChanges } from "./unsaved";
 
 // The real module needs a service worker; the screen only needs its answers.
 function stubPush(state: push.PushState) {
@@ -49,6 +50,18 @@ test("editsPersistToPreferences", async () => {
 
   await user.click(screen.getByRole("radio", { name: "Dark" }));
   expect(getPreferences().theme).toBe("dark");
+});
+
+test("launchTemplateTakesSeveralLinesAndSaysAutoStartHasItsOwnPrompt", async () => {
+  const user = userEvent.setup();
+  renderApp("/preferences");
+
+  const template = await screen.findByLabelText("Launch template");
+  expect(template.tagName).toBe("TEXTAREA");
+  await user.clear(template);
+  await user.type(template, "{{id}{Enter}{{title}");
+  expect(getPreferences().launchTemplate).toBe("{id}\n{title}");
+  expect(screen.getByText(/Automatic starts use the Prompt/)).toBeInTheDocument();
 });
 
 test("splitsBrowserAndServerSettingsIntoNamedSections", async () => {
@@ -338,4 +351,55 @@ test("aFailedStylesheetShowsTheErrorUntilTheUrlIsCleared", async () => {
   await waitFor(() => expect(screen.queryByText(message)).not.toBeInTheDocument(), {
     timeout: 2000,
   });
+});
+
+test("leavingWithUnsavedServerChangesAsksAndStayKeepsTheEdit", async () => {
+  const user = userEvent.setup();
+  const { router } = renderApp("/preferences");
+
+  await user.type(await screen.findByLabelText("Refine model"), "opus");
+  void router.navigate({ to: "/" });
+
+  const dialog = await screen.findByRole("alertdialog", { name: /unsaved changes/i });
+  await user.click(within(dialog).getByRole("button", { name: "Stay" }));
+  expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  expect(router.state.location.pathname).toBe("/preferences");
+  expect(screen.getByLabelText("Refine model")).toHaveValue("opus");
+});
+
+test("leavingWithUnsavedServerChangesProceedsOnLeave", async () => {
+  const user = userEvent.setup();
+  const { router } = renderApp("/preferences");
+
+  await user.type(await screen.findByLabelText("Refine model"), "opus");
+  void router.navigate({ to: "/" });
+
+  const dialog = await screen.findByRole("alertdialog");
+  await user.click(within(dialog).getByRole("button", { name: "Leave" }));
+  await waitFor(() => expect(router.state.location.pathname).not.toBe("/preferences"));
+});
+
+test("leavingWithoutUnsavedServerChangesDoesNotAsk", async () => {
+  const { router } = renderApp("/preferences");
+
+  await screen.findByLabelText("Refine model");
+  await router.navigate({ to: "/" });
+  expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  expect(router.state.location.pathname).not.toBe("/preferences");
+});
+
+// The tab-close prompt itself is the router's (browser history only, so a
+// memory history cannot show it). What this screen owes it is the answer.
+test("unsavedServerChangesAreReportedUntilTheScreenIsLeft", async () => {
+  const user = userEvent.setup();
+  const { router } = renderApp("/preferences");
+
+  await screen.findByLabelText("Refine model");
+  expect(hasUnsavedServerChanges()).toBe(false);
+  await user.type(screen.getByLabelText("Refine model"), "opus");
+  expect(hasUnsavedServerChanges()).toBe(true);
+
+  void router.navigate({ to: "/" });
+  await user.click(await screen.findByRole("button", { name: "Leave" }));
+  await waitFor(() => expect(hasUnsavedServerChanges()).toBe(false));
 });

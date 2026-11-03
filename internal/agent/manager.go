@@ -179,12 +179,17 @@ func (m *Manager) Notify(sessionID string) {
 }
 
 // HostInfo returns what the session's host needs to start claude.
-// A chat also gets its instructions and the tools it may not use, on every
-// start and resume.
+// Every session gets the instruction to ask with AskUserQuestion. A chat also
+// gets its own instructions and the tools it may not use, on every start and
+// resume.
 func (m *Manager) HostInfo(ctx context.Context, sessionID string) (*model.AgentHostInfo, error) {
 	info, err := m.st.AgentHostInfo(ctx, sessionID)
-	if err != nil || info.Kind != model.AgentKindChat {
+	if err != nil {
 		return info, err
+	}
+	if info.Kind != model.AgentKindChat {
+		info.AppendSystemPrompt = AskInstruction
+		return info, nil
 	}
 	// An empty worktree would make the host run claude in its own working
 	// directory, outside the repository the chat is confined to.
@@ -200,7 +205,7 @@ func (m *Manager) HostInfo(ctx context.Context, sessionID string) (*model.AgentH
 	if err != nil {
 		return nil, err
 	}
-	info.AppendSystemPrompt = ChatSystemPrompt(p, m.cfg.DefaultLanguage, subject)
+	info.AppendSystemPrompt = strings.TrimRight(ChatSystemPrompt(p, m.cfg.DefaultLanguage, subject), "\n") + "\n\n" + AskInstruction
 	info.DisallowedTools = slices.Clone(ChatDisallowedTools)
 	return info, nil
 }
