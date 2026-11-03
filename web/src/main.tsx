@@ -3,7 +3,7 @@ import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { instanceLabel, instanceTitle } from "./lib/base";
-import { applyFonts } from "./lib/fonts";
+import { applyFonts, applyFontStylesheets } from "./lib/fonts";
 import { getPreferences } from "./lib/preferences";
 import { createQueryClient } from "./lib/queryClient";
 import { applyTheme } from "./lib/theme";
@@ -21,6 +21,7 @@ if (!root) {
 // the default one while React mounts.
 applyTheme(getPreferences().theme);
 applyFonts(getPreferences());
+applyFontStylesheets(getPreferences());
 document.title = instanceTitle(instanceLabel);
 
 const queryClient = createQueryClient();

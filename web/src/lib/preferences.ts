@@ -31,6 +31,10 @@ export type Preferences = {
   // tokens.css. The size is the base in px that every font-size scales from.
   fontSans: string;
   fontMono: string;
+  // Stylesheet URLs (https) that provide the families named above; empty
+  // means none.
+  fontSansUrl: string;
+  fontMonoUrl: string;
   fontSize: number;
 };
 
@@ -57,6 +61,8 @@ const defaults: Preferences = {
   pushQuietEnd: "",
   fontSans: "",
   fontMono: "",
+  fontSansUrl: "",
+  fontMonoUrl: "",
   fontSize: defaultFontSize,
 };
 
@@ -112,6 +118,8 @@ function parse(raw: string | null): Preferences {
       typeof fields.pushQuietEnd === "string" ? fields.pushQuietEnd : defaults.pushQuietEnd,
     fontSans: typeof fields.fontSans === "string" ? fields.fontSans : defaults.fontSans,
     fontMono: typeof fields.fontMono === "string" ? fields.fontMono : defaults.fontMono,
+    fontSansUrl: typeof fields.fontSansUrl === "string" ? fields.fontSansUrl : defaults.fontSansUrl,
+    fontMonoUrl: typeof fields.fontMonoUrl === "string" ? fields.fontMonoUrl : defaults.fontMonoUrl,
     fontSize:
       typeof fields.fontSize === "number" &&
       fields.fontSize >= fontSizeRange.min &&
