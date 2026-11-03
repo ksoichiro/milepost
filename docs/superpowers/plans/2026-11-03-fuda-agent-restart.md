@@ -108,9 +108,9 @@ their tests.
 
 ## Task 6: Docs and wrap-up
 
-- [ ] Add the restart entry to the status list in `AGENTS.md` (spec and plan
+- [x] Add the restart entry to the status list in `AGENTS.md` (spec and plan
   paths, one sentence).
-- [ ] `make ci`; quote the result in the final report.
+- [x] `make ci`; quote the result in the final report.
 - [ ] Run `make preview TASK=<task ID>` and give the URL for the owner to try
   (button on an idle session, then check that the timeline shows "Agent
   exited" and "Agent resumed").

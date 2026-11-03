@@ -170,6 +170,12 @@ box, downscaling in the browser, images stored as files under the data dir and
 shown in the conversation, images the agent prints shown too) are built from
 `docs/superpowers/specs/2026-11-02-fuda-agent-images-design.md` and
 `docs/superpowers/plans/2026-11-02-fuda-agent-images.md`.
+Restarting an idle agent session so claude reads its startup-only settings
+again (a "Restart" button in the activity bar, `POST
+/api/v1/agent-sessions/{sid}/restart`, and the `restart_agent_session` MCP tool
+that restarts after the current turn) is built from
+`docs/superpowers/specs/2026-11-03-fuda-agent-restart-design.md` and
+`docs/superpowers/plans/2026-11-03-fuda-agent-restart.md`.
 
 ## Stack
 
