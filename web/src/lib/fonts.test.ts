@@ -132,6 +132,21 @@ test("applyFontStylesheetsReplacesAChangedUrl", () => {
   expect(getFontStatus("sans")).toBe("loading");
 });
 
+test("applyFontStylesheetsReloadsASameUrlThatFailed", () => {
+  applyFontStylesheets({ fontSansUrl: sansUrl, fontMonoUrl: "" });
+  const failed = slotLink("sans");
+  failed?.dispatchEvent(new Event("error"));
+  expect(getFontStatus("sans")).toBe("error");
+
+  applyFontStylesheets({ fontSansUrl: sansUrl, fontMonoUrl: "" });
+
+  expect(slotLink("sans")).not.toBe(failed);
+  expect(document.querySelectorAll("link[data-fuda-font]")).toHaveLength(1);
+  expect(getFontStatus("sans")).toBe("loading");
+  slotLink("sans")?.dispatchEvent(new Event("load"));
+  expect(getFontStatus("sans")).toBe("loaded");
+});
+
 test("applyFontStylesheetsRemovesEmptyAndUnusableUrls", () => {
   applyFontStylesheets({ fontSansUrl: sansUrl, fontMonoUrl: monoUrl });
 
