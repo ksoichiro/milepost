@@ -14,7 +14,7 @@ func isolate(t *testing.T) string {
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "cfg"))
 	t.Setenv("XDG_DATA_HOME", "")
-	for _, k := range []string{"FUDA_LISTEN", "FUDA_DATA_DIR", "FUDA_URL", "FUDA_ACTOR", "FUDA_TOKEN", "FUDA_MCP_REMOTE", "FUDA_BASE_PATH", "FUDA_INSTANCE_LABEL", "FUDA_REFINE_CLAUDE_PATH", "FUDA_REFINE_TIMEOUT", "FUDA_REFINE_MAX_CONCURRENT", "FUDA_REFINE_LANGUAGE", "FUDA_REFINE_MODEL", "FUDA_PASEO_PATH", "FUDA_AGENT_IDLE_TIMEOUT", "FUDA_AGENT_LOG_RETENTION", "FUDA_AGENT_WORKTREE_DIR", "FUDA_AGENT_STUB", "FUDA_AGENT_AUTO_RESUME", "FUDA_AGENT_MODEL", "FUDA_AGENT_EFFORT", "FUDA_AGENT_MODE", "FUDA_GH_PATH"} {
+	for _, k := range []string{"FUDA_LISTEN", "FUDA_DATA_DIR", "FUDA_URL", "FUDA_ACTOR", "FUDA_TOKEN", "FUDA_MCP_REMOTE", "FUDA_BASE_PATH", "FUDA_INSTANCE_LABEL", "FUDA_REFINE_CLAUDE_PATH", "FUDA_REFINE_BACKEND", "FUDA_REFINE_CODEX_PATH", "FUDA_REFINE_TIMEOUT", "FUDA_REFINE_MAX_CONCURRENT", "FUDA_REFINE_LANGUAGE", "FUDA_REFINE_MODEL", "FUDA_PASEO_PATH", "FUDA_AGENT_IDLE_TIMEOUT", "FUDA_AGENT_LOG_RETENTION", "FUDA_AGENT_WORKTREE_DIR", "FUDA_AGENT_STUB", "FUDA_AGENT_AUTO_RESUME", "FUDA_AGENT_MODEL", "FUDA_AGENT_EFFORT", "FUDA_AGENT_MODE", "FUDA_GH_PATH"} {
 		t.Setenv(k, "")
 	}
 	return home
@@ -549,5 +549,23 @@ func TestAgentAutoResumeConfig(t *testing.T) {
 	t.Setenv("FUDA_AGENT_AUTO_RESUME", "maybe")
 	if _, err = Load(); err == nil || !strings.Contains(err.Error(), "FUDA_AGENT_AUTO_RESUME") {
 		t.Fatalf("env maybe error = %v", err)
+	}
+}
+
+func TestLoadRefineBackend(t *testing.T) {
+	isolate(t)
+	c, err := Load()
+	if err != nil || c.Refine.Backend != "" || c.Refine.CodexPath != "" {
+		t.Fatalf("defaults = %+v, %v", c.Refine, err)
+	}
+	t.Setenv("FUDA_REFINE_BACKEND", " codex ")
+	t.Setenv("FUDA_REFINE_CODEX_PATH", "/x/codex")
+	c, err = Load()
+	if err != nil || c.Refine.Backend != "codex" || c.Refine.CodexPath != "/x/codex" {
+		t.Fatalf("env = %+v, %v", c.Refine, err)
+	}
+	t.Setenv("FUDA_REFINE_BACKEND", "gemini")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "refine.backend") {
+		t.Errorf("an unknown backend must be an error naming the key, got %v", err)
 	}
 }

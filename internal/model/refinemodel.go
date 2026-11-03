@@ -6,8 +6,16 @@ import (
 	"strings"
 )
 
+// The CLIs refine can run: refine.backend in config.toml. An empty value means claude.
+const (
+	RefineBackendClaude = "claude"
+	RefineBackendCodex  = "codex"
+)
+
 // DefaultCheckModel runs the blank-label check when neither Preferences nor
 // config names a model: the check is a short rewrite, so a small model is enough.
+// It is a Claude alias. The codex backend has no built-in default and leaves
+// the choice to Codex, because which models a ChatGPT plan offers changes.
 const DefaultCheckModel = "haiku"
 
 // refineModelRe is deliberately narrow: the value reaches `claude --model` as

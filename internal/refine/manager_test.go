@@ -1195,6 +1195,22 @@ func TestSettingsCheckModel(t *testing.T) {
 	}
 }
 
+func TestSettingsCheckModelCodexHasNoBuiltinDefault(t *testing.T) {
+	s := newStore(t)
+	m := newTestManager(t, s, newFakeRunner(), Config{Backend: model.RefineBackendCodex})
+	got, err := m.Settings(t.Context())
+	if err != nil || got.RefineCheckModelDefault != "" {
+		t.Errorf("settings = %+v, %v; want an empty default so codex picks its own", got, err)
+	}
+	if mdl, err := m.checkModel(t.Context()); err != nil || mdl != "" {
+		t.Errorf("checkModel = %q, %v; want empty", mdl, err)
+	}
+	m = newTestManager(t, s, newFakeRunner(), Config{Backend: model.RefineBackendCodex, CheckModel: "gpt-5.5"})
+	if mdl, err := m.checkModel(t.Context()); err != nil || mdl != "gpt-5.5" {
+		t.Errorf("checkModel = %q, %v; want the configured model", mdl, err)
+	}
+}
+
 func TestUpdateSettingsCheckModelProbes(t *testing.T) {
 	s := newStore(t)
 	f := newFakeRunner()

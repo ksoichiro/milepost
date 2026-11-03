@@ -1,0 +1,65 @@
+# fuda Codex backend
+
+Status: slice 1 decided 2026-11-04. Extends the "other AI backends" note in
+`2026-10-25-fuda-refine-design.md` and the "other agents" stage in
+`2026-10-31-fuda-agent-sessions-design.md`.
+
+## Intent
+
+fuda assumed Claude Code everywhere. An owner with only a Codex subscription,
+or one who wants both, should be able to run every place fuda starts an AI CLI
+with Codex. The work is large and spans separate protocols, so it is cut into
+slices, each shippable alone.
+
+## Decisions (from the task discussion)
+
+- The backend is chosen per start (Start agent dialog, a Refine run), not per
+  server or project. Claude Code stays the default.
+- Codex is used with the ChatGPT sign-in (the subscription), never an API key,
+  because the agent-sessions design says nothing is billed outside the
+  subscription.
+- Codex models and the Refine check model follow the Claude Code logic: the
+  owner-set value wins, then config, then a built-in default.
+- Effort and permission modes get Codex equivalents instead of being hidden.
+  The usage meters and auto resume show Codex data where Codex offers it.
+
+## Slices
+
+1. **Refine runner (this slice).** A `CodexRunner` next to `ClaudeRunner`,
+   chosen server-wide with `refine.backend` / `FUDA_REFINE_BACKEND`.
+2. Per-run backend choice for Refine, in the API and the web UI.
+3. Agent host and stream parser for `codex exec --json`, stored session id
+   (`claude_session_id` is Claude specific), Ask's write-tool ban.
+4. Start agent dialog: backend, models, effort and permission equivalents.
+5. Codex usage meter, auto resume and Web Push on a Codex limit.
+6. Docs rewrite and the plugin packaging for Codex.
+
+Slices 2 to 6 are fuda tasks, not part of this document's code.
+
+## Slice 1
+
+`codex exec` is run like `claude -p`: prompt on stdin, in the repository as the
+working directory, no session kept.
+
+```
+codex exec --ephemeral --skip-git-repo-check --ignore-user-config --ignore-rules \
+  -s read-only --json -C <dir> [--output-schema <file>] -o <file> [-m <model>] -
+```
+
+- The reply is read from the `-o` file, not from the event stream. The schema
+  and the file live in a temporary directory outside the repository.
+- `--ignore-user-config` keeps the owner's `config.toml` (MCP servers,
+  profiles) out. Auth still comes from `CODEX_HOME`.
+- The read-only sandbox forbids writes, but unlike `claude --restricted` it
+  does not confine reads to the working directory. This is accepted for now.
+- OpenAI structured outputs need strict schemas, so every property is required
+  and objects forbid extras. The objection is therefore required and nullable.
+- Failures come from the `turn.failed` event (`error.message`) on stdout:
+  401 or "unauthorized" is the sign-in error, "model ... not supported" an
+  unknown model, "limit" a usage limit, anything else an API error. These
+  patterns come from the recorded samples in `internal/refine/testdata`.
+- The blank-label check model has no built-in default for Codex (the default
+  `haiku` is a Claude alias), so Codex chooses.
+- The agent host, Ask and the 5h/7d meter still use Claude Code.
+- `FUDA_LIVE_CODEX=1 go test ./internal/refine -run TestCodexLive` runs the
+  real binary once. It is off by default because it spends the owner's plan.

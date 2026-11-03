@@ -86,13 +86,19 @@ func parseCheckResult(stdout []byte) (map[int]string, error) {
 	if err := json.Unmarshal(stdout, &res); err != nil || res.StructuredOutput == nil {
 		return nil, invalid
 	}
+	return parseRewrites(*res.StructuredOutput)
+}
+
+// parseRewrites reads the rewrites object the check schema asks for.
+func parseRewrites(raw json.RawMessage) (map[int]string, error) {
+	invalid := &Error{Kind: model.RefineErrorInvalidOutput, Reason: reasonInvalidOutput}
 	var out struct {
 		Rewrites []struct {
 			Index *int   `json:"index"`
 			Label string `json:"label"`
 		} `json:"rewrites"`
 	}
-	if err := json.Unmarshal(*res.StructuredOutput, &out); err != nil || out.Rewrites == nil {
+	if err := json.Unmarshal(raw, &out); err != nil || out.Rewrites == nil {
 		return nil, invalid
 	}
 	m := make(map[int]string, len(out.Rewrites))
