@@ -457,6 +457,11 @@ the next message continues at once (spike 1).
 finish, or task deletion. Deleting a task sends `stop` to its live
 hosts before the rows are removed.
 
+**Restart.** An `idle` session can be restarted from the Agent tab or by the
+agent's own MCP tool: the host stops and a new one starts with `--resume`, so
+settings read only at startup are read again. See
+`2026-11-03-fuda-agent-restart-design.md`.
+
 ### 4.8 Agent tab
 
 The input box can attach images (file picker, drop, paste), and the
@@ -591,7 +596,10 @@ feedback, 2026-10-31).
 Finishing works on the task, not on one session. A common case is one
 session opening the PR and a second one, started fresh, fixing review
 comments, and both must be cleaned up together. The button is in the
-toolbar whatever session is shown. Pressing it opens a small confirm
+toolbar whatever session is shown. It reads "Finish" while no PR recorded
+on the task is tied to a session (`agent_id` = a session ID, or the branch
+of a session), and "Merge and finish" once one is; a PR recorded only as a
+reference does not count (owner's note, 2026-11-03). Pressing it opens a small confirm
 view that lists the task's PRs that are open on GitHub and were recorded
 by any of the task's sessions (`agent_id` = a session ID, 4.11), plus
 the open PRs whose branch equals the branch of one of those sessions.
@@ -606,6 +614,12 @@ For each it shows title, number, and checks state from
   does not block finishing.
 - No open PR (already merged by hand, or no PR at all): the view offers
   "Finish without merging".
+- Finishing is refused (422, and the view disables the button) while a PR
+  that `gh pr view` confirmed OPEN stays unmerged, whether it was
+  unselected, unmergeable or failing checks. The state is read from GitHub
+  again, not from the one saved on the task. A PR `gh` could not check does
+  not block. Unmerged branches without a PR are not checked (a separate
+  question, since the default branch may be behind).
 - A "Move task to" select lists the project's statuses in order. Its
   initial value is the first `done` status by position. Finishing is not
   always the end of the task (owner's note, 2026-10-31): the owner may

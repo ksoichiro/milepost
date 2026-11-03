@@ -37,13 +37,18 @@ export function fontStack(input: string): string | null {
 // The user's list goes first and the stack from tokens.css stays behind it, so
 // a name that is not installed still falls back to the system fonts. Without a
 // choice the properties are removed and tokens.css applies as is.
-export function applyFonts(pref: Pick<Preferences, "fontSans" | "fontMono" | "fontSize">): void {
+export function applyFonts(
+  pref: Pick<Preferences, "fontSans" | "fontMono" | "fontSize"> &
+    Partial<Pick<Preferences, "fontSansUrl" | "fontMonoUrl">>,
+): void {
   const style = document.documentElement.style;
-  for (const [token, input] of [
-    ["sans", pref.fontSans],
-    ["mono", pref.fontMono],
+  for (const [token, input, url] of [
+    ["sans", pref.fontSans, pref.fontSansUrl ?? ""],
+    ["mono", pref.fontMono, pref.fontMonoUrl ?? ""],
   ] as const) {
-    const stack = fontStack(input);
+    // A stylesheet alone changes nothing, since the family has to be named.
+    // Google Fonts URLs say which family they carry, so an empty name takes it.
+    const stack = fontStack(input) ?? fontStack(googleFontFamily(url) ?? "");
     if (stack === null) {
       style.removeProperty(`--font-${token}`);
     } else {
@@ -58,6 +63,19 @@ export function applyFonts(pref: Pick<Preferences, "fontSans" | "fontMono" | "fo
 }
 
 const maxUrlLength = 2048;
+
+// The first family of a Google Fonts css or css2 URL, or null for any other
+// host or a URL without one.
+export function googleFontFamily(input: string): string | null {
+  const url = webFontUrl(input);
+  if (url === null) return null;
+  const parsed = new URL(url);
+  if (parsed.hostname !== "fonts.googleapis.com") return null;
+  // css uses family=A|B and css2 repeats family=A:wght@400&family=B.
+  const value = parsed.searchParams.get("family");
+  const name = value?.split("|")[0]?.split(":")[0]?.trim();
+  return name ? name : null;
+}
 
 // Only https stylesheets are linked, so a typed value cannot become a
 // javascript: or data: URL or a mixed-content request. null means unusable.

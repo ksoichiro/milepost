@@ -116,7 +116,7 @@ func (m *Manager) StartChat(ctx context.Context, actor, prefix string, in ChatIn
 	// Held while the host starts so a delete waits for it instead of racing it:
 	// it then finds the host tracked, or the chat failed, never a row that
 	// failStart is about to update.
-	release, err := m.acquireResuming(context.WithoutCancel(ctx), a.ID)
+	release, err := m.lockResume(context.WithoutCancel(ctx), a.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -143,7 +143,7 @@ func (m *Manager) StartChat(ctx context.Context, actor, prefix string, in ChatIn
 func (m *Manager) DeleteChat(ctx context.Context, sessionID string) error {
 	// Held to the end: a message sent meanwhile waits, then finds no chat
 	// instead of starting a host and a spool for one being removed.
-	release, err := m.acquireResuming(ctx, sessionID)
+	release, err := m.lockResume(ctx, sessionID)
 	if err != nil {
 		return err
 	}

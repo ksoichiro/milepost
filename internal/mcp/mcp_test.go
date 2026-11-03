@@ -3,7 +3,10 @@ package mcp_test
 import (
 	"context"
 	"encoding/json"
+	"io"
+	"net/http"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -385,5 +388,94 @@ func TestUpdateTaskRefusalIsReadable(t *testing.T) {
 	}
 	if msg := text(t, res); !strings.Contains(msg, "422") || !strings.Contains(msg, "A chat about a task cannot start work on it") {
 		t.Errorf("message = %q", msg)
+	}
+}
+
+// restartSession is newSession over a handler that records the restart call.
+func restartSession(t *testing.T, opts ...fudamcp.Option) (*mcp.ClientSession, *[]string) {
+	t.Helper()
+	var calls []string
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		calls = append(calls, r.Method+" "+r.URL.Path+" "+string(b))
+		if r.URL.Path == "/api/v1/agent-sessions/missing/restart" {
+			w.Header().Set("Content-Type", "application/problem+json")
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"title":"Not Found","status":404,"detail":"no such session"}`))
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	t1, t2 := mcp.NewInMemoryTransports()
+	ss, err := fudamcp.NewServer(client.NewInProcess(h, "agent"), "test", opts...).Connect(context.Background(), t1, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ss.Close() })
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "0"}, nil).Connect(context.Background(), t2, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cs.Close() })
+	return cs, &calls
+}
+
+func hasTool(t *testing.T, cs *mcp.ClientSession, name string) bool {
+	t.Helper()
+	res, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range res.Tools {
+		if tool.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+func TestRestartToolOnlyOnStdioServer(t *testing.T) {
+	cs, _ := newSession(t, "agent")
+	if hasTool(t, cs, "restart_agent_session") {
+		t.Error("the HTTP server must not offer restart_agent_session")
+	}
+	cs, _ = restartSession(t, fudamcp.WithLocalPRContext(client.LocalPRContext{Getenv: func(string) string { return "" }}))
+	if !hasTool(t, cs, "restart_agent_session") {
+		t.Error("the stdio server lacks restart_agent_session")
+	}
+}
+
+func TestRestartToolNeedsAgentSession(t *testing.T) {
+	cs, calls := restartSession(t, fudamcp.WithLocalPRContext(client.LocalPRContext{Getenv: func(string) string { return "" }}))
+	res := call(t, cs, "restart_agent_session", nil)
+	if !res.IsError || !strings.Contains(text(t, res), "FUDA_AGENT_ID") {
+		t.Errorf("result = %v %q", res.IsError, text(t, res))
+	}
+	if len(*calls) != 0 {
+		t.Errorf("calls = %v", *calls)
+	}
+}
+
+func TestRestartToolRestartsOwnSessionAfterTheTurn(t *testing.T) {
+	env := map[string]string{"FUDA_AGENT_ID": "SESS1", "PASEO_AGENT_ID": "paseo-must-not-be-used"}
+	cs, calls := restartSession(t, fudamcp.WithLocalPRContext(client.LocalPRContext{Getenv: func(k string) string { return env[k] }}))
+	res := call(t, cs, "restart_agent_session", nil)
+	if res.IsError {
+		t.Fatalf("error: %s", text(t, res))
+	}
+	if want := []string{`POST /api/v1/agent-sessions/SESS1/restart {"after_turn":true}`}; !slices.Equal(*calls, want) {
+		t.Errorf("calls = %q, want %q", *calls, want)
+	}
+	if !strings.Contains(text(t, res), "end your turn") {
+		t.Errorf("text = %q", text(t, res))
+	}
+}
+
+func TestRestartToolReportsAPIError(t *testing.T) {
+	env := map[string]string{"FUDA_AGENT_ID": "missing"}
+	cs, _ := restartSession(t, fudamcp.WithLocalPRContext(client.LocalPRContext{Getenv: func(k string) string { return env[k] }}))
+	res := call(t, cs, "restart_agent_session", nil)
+	if !res.IsError || !strings.Contains(text(t, res), "404") {
+		t.Errorf("result = %v %q", res.IsError, text(t, res))
 	}
 }

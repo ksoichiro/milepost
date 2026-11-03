@@ -1,4 +1,4 @@
-import { useInterruptAgent } from "../../api/mutations";
+import { useInterruptAgent, useRestartAgent } from "../../api/mutations";
 import { useAgentStatus } from "../../api/queries";
 import type { AgentEvent, AgentSession } from "../../api/types";
 import { useOnline } from "../../lib/online";
@@ -33,6 +33,7 @@ export function ActivityBar({
   const online = useOnline();
   const status = useAgentStatus();
   const interrupt = useInterruptAgent(session.id);
+  const restart = useRestartAgent(session.id);
   const text = barText(session.state, question);
   // Interrupt runs a command on the host, so it follows the toolbar's rule.
   const canRun = online && status.data?.available !== false;
@@ -54,6 +55,18 @@ export function ActivityBar({
             </button>
           )}
         </>
+      )}
+      {/* Only an idle session has a host and no turn to cut off. */}
+      {session.state === "idle" && canRun && (
+        <button
+          type="button"
+          className={styles.button}
+          disabled={restart.isPending}
+          title="Stop the agent and start it again with the same conversation, so changed MCP settings, CLAUDE.md, plugins and hooks are read"
+          onClick={() => restart.mutate()}
+        >
+          Restart
+        </button>
       )}
       <UsageMeters events={events} />
     </div>

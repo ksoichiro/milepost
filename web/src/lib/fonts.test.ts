@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "vitest";
-import { applyFonts, applyFontStylesheets, fontStack, webFontUrl } from "./fonts";
+import { applyFonts, applyFontStylesheets, fontStack, googleFontFamily, webFontUrl } from "./fonts";
 import { getFontStatus, resetFontStatus } from "./fontStatus";
 
 afterEach(() => {
@@ -38,6 +38,34 @@ test("applyFontsRemovesTokensForDefaults", () => {
   expect(style.getPropertyValue("--font-sans")).toBe("");
   expect(style.getPropertyValue("--font-mono")).toBe("");
   expect(style.getPropertyValue("--font-scale")).toBe("");
+});
+
+test("googleFontFamilyReadsTheFirstFamilyOfAGoogleFontsUrl", () => {
+  expect(googleFontFamily("https://fonts.googleapis.com/css2?family=M+PLUS+1p&display=swap")).toBe(
+    "M PLUS 1p",
+  );
+  expect(
+    googleFontFamily(
+      "https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700&family=Inter",
+    ),
+  ).toBe("Noto Sans JP");
+  expect(googleFontFamily("https://fonts.googleapis.com/css?family=Roboto%7CInter")).toBe("Roboto");
+  expect(googleFontFamily("https://fonts.example/sans.css?family=Inter")).toBeNull();
+  expect(googleFontFamily("https://fonts.googleapis.com/css2?display=swap")).toBeNull();
+  expect(googleFontFamily("")).toBeNull();
+});
+
+test("applyFontsUsesTheFamilyOfAGoogleFontsUrlWhenTheNameIsEmpty", () => {
+  const style = document.documentElement.style;
+  const url = "https://fonts.googleapis.com/css2?family=M+PLUS+1p&display=swap";
+
+  applyFonts({ fontSans: "", fontMono: "", fontSize: 14, fontSansUrl: url, fontMonoUrl: "" });
+  expect(style.getPropertyValue("--font-sans")).toBe('"M PLUS 1p", var(--font-sans-default)');
+  expect(style.getPropertyValue("--font-mono")).toBe("");
+
+  // A typed name wins over the URL.
+  applyFonts({ fontSans: "Inter", fontMono: "", fontSize: 14, fontSansUrl: url, fontMonoUrl: "" });
+  expect(style.getPropertyValue("--font-sans")).toBe('"Inter", var(--font-sans-default)');
 });
 
 const sansUrl = "https://fonts.example/sans.css";
