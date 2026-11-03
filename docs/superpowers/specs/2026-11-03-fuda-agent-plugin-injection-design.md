@@ -1,0 +1,119 @@
+# Agent plugin injection: design
+
+Status: approved in conversation 2026-11-03, plan in
+`docs/superpowers/plans/2026-11-03-fuda-agent-plugin-injection.md`.
+It refines section 4.4 of
+`docs/superpowers/specs/2026-10-31-fuda-agent-sessions-design.md` and builds
+on the plugin in `docs/superpowers/specs/2026-10-29-fuda-agent-plugin-design.md`.
+
+## 1. Intent
+
+An agent session started by fuda (Start agent, auto start, auto resume) must
+be able to read and write fuda tasks and must get fuda's usage instructions,
+whatever the owner's own `claude` setup contains. Today it works only when
+the owner installed the `fuda` plugin or registered the MCP server by hand.
+Changing that setup, using another machine, or running a preview server
+silently takes the tools away, and plugin updates reach a session only when
+the owner updates the installed copy.
+
+## 2. Decisions
+
+- Scope: MCP tools, the `fuda-workflow` skill and the SessionStart hook. All
+  three come from one mechanism, the `plugins/fuda` plugin.
+- The plugin travels inside the fuda binary (`go:embed`). The host writes it
+  to disk when a session starts or resumes and passes `--plugin-dir`. The
+  plugin therefore always matches the server's version.
+- The owner's installed `fuda@fuda` plugin needs no handling. A spike
+  (2026-11-03, real claude, `system/init` event) showed that a plugin given by
+  `--plugin-dir` replaces an installed plugin of the same name. Only one
+  `fuda` plugin and one `plugin:fuda:fuda` MCP server remain, so the order
+  is not undefined. `enabledPlugins` in `--settings` is not needed and not
+  used.
+- No setting to turn the injection off. Add one when someone needs it.
+- Only task sessions get the plugin. A project chat is read-only, and its
+  `--disallowedTools` list names claude's own write tools, not fuda's MCP
+  tools. Injecting the plugin would let a chat create and edit tasks.
+  Chats keep loading the owner's setup as before.
+- The session design's rule "load the owner's setup like a terminal
+  session" stays. The injection adds to it. It does not use
+  `--strict-mcp-config` or `--safe-mode`.
+
+## 3. Design
+
+### 3.1 Embedding
+
+A Go package `plugins` (file `plugins/embed.go`) embeds `all:fuda`, the
+`plugins/fuda` tree, including the hidden `.claude-plugin` directory. It
+exposes an `fs.FS` rooted at that tree.
+
+### 3.2 Writing the plugin
+
+`host.Run` calls a new function that writes the plugin to
+`<SpoolDir>/plugin/<session id>/` on every start and resume. The directory
+is removed first, so a new binary never leaves stale files. Mode `0700` for
+directories. Files copy the embedded modes, except that `scripts/fuda` is
+replaced:
+
+```sh
+#!/bin/sh
+FUDA_URL='<server URL>' FUDA_TOKEN='<token>' exec '<absolute path of this fuda binary>' "$@"
+```
+
+Mode `0700`. Values are single-quote escaped. The token is omitted when the
+host has none. This one file is the only place with the token and the binary
+path. The plugin's `.mcp.json` and `hooks.json` already run `scripts/fuda`,
+so the MCP server (`mcp stdio --actor claude-code`) and the hook
+(`agent context`) get the URL, the token and the right binary without
+`PATH` lookups, `~/go/bin` or the `fuda_path` plugin option. `AgentEnv`
+removes `FUDA_TOKEN` from claude's environment on purpose, and that stays:
+the token reaches only the plugin's processes, not claude's Bash tool.
+
+The binary path is `os.Executable()` of the host, which is the same binary
+as the server (the host is `fuda agent host`).
+
+### 3.3 Claude arguments
+
+`ClaudeArgs` appends `--plugin-dir <dir>` when the session is a task session
+and the plugin was written. Resume passes it too. If writing fails, the host
+records a `host/warning` event ("fuda plugin not injected: ...") and starts
+claude without it.
+
+### 3.4 Cleanup
+
+The spool cleanup (session design 4.3) also removes `plugin/<session id>` for
+the sessions whose spool it removes.
+
+### 3.5 Stub claude
+
+`fuda agent stub-claude` must accept and ignore `--plugin-dir <dir>`, so
+previews and `make web-e2e` keep working.
+
+## 4. Not done
+
+- Handling a hand-registered MCP server named `fuda`. Its name differs from
+  `plugin:fuda:fuda`, so both would show. The plan checks this once with a
+  temporary registration and records the result here. If both do show, the
+  owner removes the hand-registered one, as the plugin design already asks.
+- A switch to disable the injection (see section 2).
+- Chats (see section 2).
+
+## 5. Testing
+
+- Unit: the plugin writer produces the tree, the replaced `scripts/fuda`
+  (quoting of a URL or token with a single quote, no token), `0700` modes, and
+  removes stale files. `ClaudeArgs` adds `--plugin-dir` for a task session
+  and not for a chat or when none was written. The stub accepts the flag.
+- Embedded tree equals `plugins/fuda` (a test walks both), so the embed
+  cannot go stale.
+- Real claude (owner or an unsandboxed run): a session with
+  `--plugin-dir` shows `fuda@inline` and one `plugin:fuda:fuda` server in
+  `system/init`, and a task can be read from it.
+- Do not run the real-claude check against production data in tests.
+
+## 6. Documentation
+
+- Session design 4.4: one bullet pointing here.
+- `AGENTS.md` status paragraph and `deploy/README.md` (the plugin is no
+  longer required for agent sessions, still needed for terminal sessions).
+- Plugin design: one line saying fuda-started sessions get the plugin
+  without installing it.
