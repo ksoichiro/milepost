@@ -1,5 +1,6 @@
 import { QueryClient } from "@tanstack/react-query";
 import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { AgentEvent, AgentSession } from "../../api/types";
@@ -197,6 +198,35 @@ test("startingBarHasNoInterrupt", () => {
   state.value = "starting";
   renderWithProviders(<AgentTab taskId="T-1" />);
   expect(screen.queryByRole("button", { name: "Interrupt" })).not.toBeInTheDocument();
+});
+
+test.each([
+  ["idle", true],
+  ["running", false],
+  ["requires_action", false],
+  ["starting", false],
+  ["stopped", false],
+  ["failed", false],
+  ["finished", false],
+])("restartVisibleOnlyWhenIdle %s", (value, visible) => {
+  state.value = value;
+  renderWithProviders(<AgentTab taskId="T-1" />);
+  const bar = screen.getByRole("status", { name: "Agent activity" });
+  expect(within(bar).queryByRole("button", { name: "Restart" }) !== null).toBe(visible);
+});
+
+test("restartPostsWithoutWaitingForTheTurn", async () => {
+  state.value = "idle";
+  const bodies: unknown[] = [];
+  server.use(
+    http.post("*/api/v1/agent-sessions/s1/restart", async ({ request }) => {
+      bodies.push(await request.json());
+      return new HttpResponse(null, { status: 204 });
+    }),
+  );
+  renderWithProviders(<AgentTab taskId="T-1" />);
+  await userEvent.click(screen.getByRole("button", { name: "Restart" }));
+  await waitFor(() => expect(bodies).toEqual([{ after_turn: false }]));
 });
 
 const pendingCard = {

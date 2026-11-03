@@ -3,7 +3,11 @@ package mcp_test
 import (
 	"context"
 	"encoding/json"
+	"io"
+	"net/http"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -90,7 +94,7 @@ func TestToolsListed(t *testing.T) {
 	}
 	want := []string{
 		"list_projects", "list_tasks", "search_tasks", "get_task", "create_task", "update_task",
-		"move_task", "delete_task", "add_comment", "link_tasks", "unlink_tasks", "link_pull_request", "list_milestones",
+		"move_task", "delete_task", "add_comment", "update_comment", "delete_comment", "link_tasks", "unlink_tasks", "link_pull_request", "list_milestones",
 		"create_milestone", "update_milestone", "list_statuses", "list_task_types",
 	}
 	for _, n := range want {
@@ -133,6 +137,23 @@ func TestCreateAndGetTaskTool(t *testing.T) {
 	}
 }
 
+func TestCreateTaskRelatedToTool(t *testing.T) {
+	cs, _ := newSession(t, "claude-code")
+	call(t, cs, "create_task", map[string]any{"project": "MOD", "title": "Source"})
+	res := call(t, cs, "create_task", map[string]any{"project": "MOD", "title": "Derived", "related_to": []string{"MOD-1"}})
+	if res.IsError {
+		t.Fatalf("create: %s", text(t, res))
+	}
+	res = call(t, cs, "get_task", map[string]any{"id": "MOD-2"})
+	if md := text(t, res); !strings.Contains(md, "MOD-1") {
+		t.Errorf("MOD-2 is not related to MOD-1:\n%s", md)
+	}
+	res = call(t, cs, "create_task", map[string]any{"project": "MOD", "title": "Bad", "related_to": []string{"MOD-99"}})
+	if !res.IsError || !strings.Contains(text(t, res), "422") {
+		t.Errorf("unknown related_to: IsError=%v %s", res.IsError, text(t, res))
+	}
+}
+
 func range3(s ...string) []string { return s }
 
 func TestListTasksToolCategoryQuery(t *testing.T) {
@@ -161,6 +182,31 @@ func TestAddCommentToolActor(t *testing.T) {
 	md := text(t, call(t, cs, "get_task", map[string]any{"id": "MOD-1"}))
 	if !strings.Contains(md, "claude-code") || !strings.Contains(md, "done in abc123") {
 		t.Errorf("markdown:\n%s", md)
+	}
+}
+
+func TestUpdateAndDeleteCommentTools(t *testing.T) {
+	cs, _ := newSession(t, "claude-code")
+	call(t, cs, "create_task", map[string]any{"project": "MOD", "title": "Commented"})
+	call(t, cs, "add_comment", map[string]any{"id": "MOD-1", "body": "merged as wrong1"})
+	md := text(t, call(t, cs, "get_task", map[string]any{"id": "MOD-1"}))
+	m := regexp.MustCompile(`comment ID (\w+)`).FindStringSubmatch(md)
+	if m == nil {
+		t.Fatalf("get_task shows no comment ID:\n%s", md)
+	}
+	if res := call(t, cs, "update_comment", map[string]any{"comment_id": m[1], "body": "merged as right2"}); res.IsError {
+		t.Fatalf("update_comment: %s", text(t, res))
+	}
+	md = text(t, call(t, cs, "get_task", map[string]any{"id": "MOD-1"}))
+	if !strings.Contains(md, "right2") || strings.Contains(md, "wrong1") {
+		t.Errorf("markdown:\n%s", md)
+	}
+	if res := call(t, cs, "delete_comment", map[string]any{"comment_id": m[1]}); res.IsError {
+		t.Fatalf("delete_comment: %s", text(t, res))
+	}
+	md = text(t, call(t, cs, "get_task", map[string]any{"id": "MOD-1"}))
+	if strings.Contains(md, "right2") {
+		t.Errorf("comment still shown:\n%s", md)
 	}
 }
 
@@ -257,7 +303,7 @@ func TestSearchTasksTextHasNoControlCharacters(t *testing.T) {
 func TestServerAdvertisesInstructions(t *testing.T) {
 	cs, _ := newSession(t, "agent")
 	got := cs.InitializeResult().Instructions
-	for _, want := range []string{"repo_path", "refine_language", "commit", "task IDs", "search_tasks", "call link_pull_request", "link_tasks"} {
+	for _, want := range []string{"repo_path", "refine_language", "commit", "task IDs", "search_tasks", "call link_pull_request", "related_to"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("instructions missing %q:\n%s", want, got)
 		}
@@ -328,5 +374,134 @@ func TestLinkPullRequestWithoutLocalContext(t *testing.T) {
 	}
 	if len(d.PullRequests) != 1 || d.PullRequests[0].Branch != "given" || d.PullRequests[0].AgentID != "" {
 		t.Errorf("pull requests = %+v", d.PullRequests)
+	}
+}
+
+func TestUpdateTaskRefusalIsReadable(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "fuda.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	repo := t.TempDir()
+	if _, err := st.CreateProject(ctx, "tester", model.CreateProjectInput{Prefix: "MOD", Name: "Module", RepoPath: &repo}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateTask(ctx, "tester", "MOD", model.CreateTaskInput{Title: "one"}); err != nil {
+		t.Fatal(err)
+	}
+	chat, err := st.CreateAgentChat(ctx, "tester", "MOD", model.NewAgentChat{
+		ClaudeSessionID: "44444444-4444-4444-4444-444444444444", Prompt: "about MOD-1", Task: "MOD-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := client.NewInProcess(server.New(st, server.Options{Version: "test"}), "claude-code").WithAgent(chat.ID)
+	t1, t2 := mcp.NewInMemoryTransports()
+	ss, err := fudamcp.NewServer(c, "test").Connect(ctx, t1, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ss.Close() })
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "0"}, nil).Connect(ctx, t2, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cs.Close() })
+	res := call(t, cs, "update_task", map[string]any{"id": "MOD-1", "status": "In Progress"})
+	if !res.IsError {
+		t.Fatal("update_task should be refused")
+	}
+	if msg := text(t, res); !strings.Contains(msg, "422") || !strings.Contains(msg, "A chat about a task cannot start work on it") {
+		t.Errorf("message = %q", msg)
+	}
+}
+
+// restartSession is newSession over a handler that records the restart call.
+func restartSession(t *testing.T, opts ...fudamcp.Option) (*mcp.ClientSession, *[]string) {
+	t.Helper()
+	var calls []string
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		calls = append(calls, r.Method+" "+r.URL.Path+" "+string(b))
+		if r.URL.Path == "/api/v1/agent-sessions/missing/restart" {
+			w.Header().Set("Content-Type", "application/problem+json")
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"title":"Not Found","status":404,"detail":"no such session"}`))
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	t1, t2 := mcp.NewInMemoryTransports()
+	ss, err := fudamcp.NewServer(client.NewInProcess(h, "agent"), "test", opts...).Connect(context.Background(), t1, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ss.Close() })
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "0"}, nil).Connect(context.Background(), t2, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cs.Close() })
+	return cs, &calls
+}
+
+func hasTool(t *testing.T, cs *mcp.ClientSession, name string) bool {
+	t.Helper()
+	res, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range res.Tools {
+		if tool.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+func TestRestartToolOnlyOnStdioServer(t *testing.T) {
+	cs, _ := newSession(t, "agent")
+	if hasTool(t, cs, "restart_agent_session") {
+		t.Error("the HTTP server must not offer restart_agent_session")
+	}
+	cs, _ = restartSession(t, fudamcp.WithLocalPRContext(client.LocalPRContext{Getenv: func(string) string { return "" }}))
+	if !hasTool(t, cs, "restart_agent_session") {
+		t.Error("the stdio server lacks restart_agent_session")
+	}
+}
+
+func TestRestartToolNeedsAgentSession(t *testing.T) {
+	cs, calls := restartSession(t, fudamcp.WithLocalPRContext(client.LocalPRContext{Getenv: func(string) string { return "" }}))
+	res := call(t, cs, "restart_agent_session", nil)
+	if !res.IsError || !strings.Contains(text(t, res), "FUDA_AGENT_ID") {
+		t.Errorf("result = %v %q", res.IsError, text(t, res))
+	}
+	if len(*calls) != 0 {
+		t.Errorf("calls = %v", *calls)
+	}
+}
+
+func TestRestartToolRestartsOwnSessionAfterTheTurn(t *testing.T) {
+	env := map[string]string{"FUDA_AGENT_ID": "SESS1", "PASEO_AGENT_ID": "paseo-must-not-be-used"}
+	cs, calls := restartSession(t, fudamcp.WithLocalPRContext(client.LocalPRContext{Getenv: func(k string) string { return env[k] }}))
+	res := call(t, cs, "restart_agent_session", nil)
+	if res.IsError {
+		t.Fatalf("error: %s", text(t, res))
+	}
+	if want := []string{`POST /api/v1/agent-sessions/SESS1/restart {"after_turn":true}`}; !slices.Equal(*calls, want) {
+		t.Errorf("calls = %q, want %q", *calls, want)
+	}
+	if !strings.Contains(text(t, res), "end your turn") {
+		t.Errorf("text = %q", text(t, res))
+	}
+}
+
+func TestRestartToolReportsAPIError(t *testing.T) {
+	env := map[string]string{"FUDA_AGENT_ID": "missing"}
+	cs, _ := restartSession(t, fudamcp.WithLocalPRContext(client.LocalPRContext{Getenv: func(k string) string { return env[k] }}))
+	res := call(t, cs, "restart_agent_session", nil)
+	if !res.IsError || !strings.Contains(text(t, res), "404") {
+		t.Errorf("result = %v %q", res.IsError, text(t, res))
 	}
 }

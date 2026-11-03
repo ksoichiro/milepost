@@ -293,6 +293,24 @@ export function useProjectChats(prefix: string, enabled = true) {
   });
 }
 
+// The chats about one task (a filter on the project's chat list). Its key
+// sits under projectChats so settleChat refreshes it with the list.
+export function useTaskChats(prefix: string, task: string, enabled = true) {
+  return useQuery({
+    enabled,
+    queryKey: [...queryKeys.projectChats(prefix), "task", task] as const,
+    queryFn: async ({ signal }) =>
+      expectData(
+        await api.GET("/api/v1/projects/{prefix}/chats", {
+          params: { path: { prefix }, query: { task } },
+          signal,
+        }),
+      ).items ?? [],
+    refetchInterval: (query) => chatRefetchInterval(query.state.data),
+    refetchIntervalInBackground: false,
+  });
+}
+
 const jobPollMs = 2000;
 
 // The background jobs of a task, newest first. Polled while one runs so the

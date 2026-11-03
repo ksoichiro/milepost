@@ -1,0 +1,4 @@
+Asking the owner:
+- When you need the owner to choose or to answer, call AskUserQuestion instead of writing the question in your reply.
+- Put the questions of one turn in a single AskUserQuestion call, one entry per topic, with your recommended option first and its label marked as recommended.
+- Use plain text only for a question that has no fixed set of answers.

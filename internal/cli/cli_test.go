@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -42,7 +43,7 @@ func runCLIErr(t *testing.T, srv *httptest.Server, args ...string) (stdout, stde
 	t.Helper()
 	// Keep the developer's real config and environment out of the test.
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	for _, k := range []string{"FUDA_URL", "FUDA_ACTOR", "FUDA_TOKEN", "FUDA_LISTEN", "FUDA_DATA_DIR", "FUDA_BASE_PATH", "FUDA_INSTANCE_LABEL"} {
+	for _, k := range []string{"FUDA_URL", "FUDA_ACTOR", "FUDA_TOKEN", "FUDA_LISTEN", "FUDA_DATA_DIR", "FUDA_BASE_PATH", "FUDA_INSTANCE_LABEL", "FUDA_AGENT_ID"} {
 		t.Setenv(k, "")
 	}
 	cmd := NewRootCmd()
@@ -386,6 +387,43 @@ func TestCommentAddFromStdin(t *testing.T) {
 	}
 }
 
+func TestCommentEditAndDelete(t *testing.T) {
+	srv := newTestServer(t)
+	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
+	mustRun(t, srv, "task", "create", "-p", "MOD", "one")
+	out := mustRun(t, srv, "--json", "comment", "add", "MOD-1", "-m", "wrong sha")
+	var added struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal([]byte(out), &added); err != nil || added.ID == "" {
+		t.Fatalf("add output = %q, %v", out, err)
+	}
+	mustRun(t, srv, "comment", "edit", added.ID, "-m", "right sha")
+	if list := mustRun(t, srv, "comment", "list", "MOD-1"); !strings.Contains(list, "right sha") || strings.Contains(list, "wrong sha") {
+		t.Errorf("list after edit:\n%s", list)
+	}
+	if _, err := runCLI(t, srv, "comment", "edit", added.ID, "-m", "x", "--file", "y"); err == nil {
+		t.Error("-m with --file should fail")
+	}
+	if _, err := runCLI(t, srv, "comment", "edit", added.ID, "-m", " "); err == nil || !strings.Contains(err.Error(), "comment body is empty") {
+		t.Errorf("empty body err = %v", err)
+	}
+	// Another actor cannot touch the comment.
+	other := NewRootCmd()
+	var buf bytes.Buffer
+	other.SetOut(&buf)
+	other.SetErr(&buf)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	other.SetArgs([]string{"--url", srv.URL, "--actor", "intruder", "comment", "delete", added.ID})
+	if err := execute(other); err == nil || !strings.Contains(err.Error(), "403") {
+		t.Errorf("delete by other actor err = %v, want 403", err)
+	}
+	mustRun(t, srv, "comment", "delete", added.ID)
+	if list := mustRun(t, srv, "comment", "list", "MOD-1"); strings.Contains(list, "right sha") {
+		t.Errorf("list after delete:\n%s", list)
+	}
+}
+
 func TestLinkAddAndShow(t *testing.T) {
 	srv := newTestServer(t)
 	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
@@ -664,5 +702,37 @@ func TestPrintTaskDetailPullRequestStatus(t *testing.T) {
 	}
 	if strings.Count(out, "status:") != 1 {
 		t.Errorf("unchecked PR shows status:\n%s", out)
+	}
+}
+
+func TestCLISendsAgentHeader(t *testing.T) {
+	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "fuda.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	api := server.New(st, server.Options{Version: "test"})
+	var got string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPatch {
+			got = r.Header.Get("X-Fuda-Agent")
+		}
+		api.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
+	mustRun(t, srv, "task", "create", "one", "--project", "MOD")
+	// runCLIErr clears FUDA_AGENT_ID, so run the command directly.
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("FUDA_AGENT_ID", "sess-1")
+	cmd := NewRootCmd()
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SetErr(&bytes.Buffer{})
+	cmd.SetArgs([]string{"--url", srv.URL, "--actor", "test", "task", "update", "MOD-1", "--title", "two"})
+	if err := execute(cmd); err != nil {
+		t.Fatal(err)
+	}
+	if got != "sess-1" {
+		t.Errorf("X-Fuda-Agent = %q, want sess-1", got)
 	}
 }

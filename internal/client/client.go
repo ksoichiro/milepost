@@ -42,12 +42,22 @@ type Client struct {
 	base  string
 	actor string
 	token string
+	// agent is the agent session this client writes for, sent as X-Fuda-Agent.
+	agent string
 	http  *http.Client
 }
 
 // New returns a client for the server at baseURL. Empty actor or token omit the header.
 func New(baseURL, actor, token string) *Client {
 	return &Client{base: strings.TrimRight(baseURL, "/"), actor: actor, token: token, http: &http.Client{}}
+}
+
+// WithAgent returns a copy of the client that names the agent session it
+// writes for, so the server can apply the rules of that session's kind.
+func (c *Client) WithAgent(id string) *Client {
+	cp := *c
+	cp.agent = id
+	return &cp
 }
 
 // NewInProcess returns a client that serves requests through h without a network.
@@ -90,6 +100,9 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 	}
 	if c.actor != "" {
 		req.Header.Set("X-Fuda-Actor", c.actor)
+	}
+	if c.agent != "" {
+		req.Header.Set("X-Fuda-Agent", c.agent)
 	}
 	if c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)
@@ -564,6 +577,16 @@ func agentSessionPath(sessionID string) string {
 	return "/api/v1/agent-sessions/" + url.PathEscape(sessionID)
 }
 
+// RestartAgentSession asks the server to restart the host of an agent session
+// so claude reads its settings again. With afterTurn the server waits for the
+// current turn to end; without it the session must be idle.
+func (c *Client) RestartAgentSession(ctx context.Context, sessionID string, afterTurn bool) error {
+	in := struct {
+		AfterTurn bool `json:"after_turn"`
+	}{afterTurn}
+	return c.do(ctx, http.MethodPost, agentSessionPath(sessionID)+"/restart", nil, in, nil)
+}
+
 // AgentHostInfo returns the session's start parameters.
 func (c *Client) AgentHostInfo(ctx context.Context, sessionID string) (*AgentHostInfo, error) {
 	var out AgentHostInfo
@@ -664,6 +687,9 @@ func (c *Client) doRaw(ctx context.Context, method, path, contentType string, bo
 	}
 	if c.actor != "" {
 		req.Header.Set("X-Fuda-Actor", c.actor)
+	}
+	if c.agent != "" {
+		req.Header.Set("X-Fuda-Agent", c.agent)
 	}
 	if c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)

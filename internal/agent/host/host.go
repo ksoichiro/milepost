@@ -27,6 +27,7 @@ import (
 	"github.com/ksoichiro/fuda/internal/agent/stream"
 	"github.com/ksoichiro/fuda/internal/client"
 	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/fuda/plugins"
 )
 
 // backoffStart is the first retry delay after a failed request, and
@@ -79,10 +80,17 @@ type Config struct {
 	// EnvWarning, when set, is recorded as a host/warning event. The CLI sets
 	// it when it fell back to its own environment.
 	EnvWarning string
+	// Binary, URL and Token go into the injected plugin's wrapper script
+	// (WritePlugin). Binary is this fuda executable.
+	Binary, URL, Token string
 }
 
 // ClaudeArgs returns claude's flags for the session (design 4.4).
-func ClaudeArgs(info client.AgentHostInfo) []string {
+//
+// pluginDir, when set, is the fuda plugin written for this session. It is
+// passed on every start and resume, and replaces an installed plugin of the
+// same name, so the owner's own copy never competes with it.
+func ClaudeArgs(info client.AgentHostInfo, pluginDir string) []string {
 	args := []string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
 		"--replay-user-messages", "--permission-prompts", "host", "--permission-prompt-tool", "stdio"}
 	if info.PermissionMode != "" {
@@ -104,6 +112,9 @@ func ClaudeArgs(info client.AgentHostInfo) []string {
 	}
 	if len(info.DisallowedTools) > 0 {
 		args = append(args, "--disallowedTools", strings.Join(info.DisallowedTools, ","))
+	}
+	if pluginDir != "" {
+		args = append(args, "--plugin-dir", pluginDir)
 	}
 	return args
 }
@@ -195,10 +206,20 @@ func Run(ctx context.Context, cfg Config) error {
 		<-upDone
 	}
 
-	argv := append(slices.Clone(cfg.ClaudeArgv), ClaudeArgs(*info)...)
+	pluginDir, pluginErr := "", error(nil)
+	if info.InjectPlugin && cfg.SpoolDir != "" {
+		pluginDir = filepath.Join(cfg.SpoolDir, "plugin", cfg.SessionID)
+		if pluginErr = WritePlugin(plugins.FS(), pluginDir, cfg.Binary, cfg.URL, cfg.Token); pluginErr != nil {
+			pluginDir = ""
+		}
+	}
+	argv := append(slices.Clone(cfg.ClaudeArgv), ClaudeArgs(*info, pluginDir)...)
 	h.record("host", "host/start", mustJSON(map[string]any{"argv": argv}))
 	if cfg.EnvWarning != "" {
 		h.record("host", "host/warning", mustJSON(map[string]string{"message": cfg.EnvWarning}))
+	}
+	if pluginErr != nil {
+		h.record("host", "host/warning", mustJSON(map[string]string{"message": "fuda plugin not injected: " + pluginErr.Error()}))
 	}
 
 	cmd, stdout, stderr, err := startClaude(argv, info.Worktree, cfg.Env)

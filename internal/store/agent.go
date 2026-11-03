@@ -21,7 +21,7 @@ import (
 const (
 	agentSessionCols = `id, task_id, claude_session_id, worktree_path, branch, base_commit, model, effort,
 		permission_mode, state, state_detail, host_pid, host_seen_at, actor, start_trigger, created_at, updated_at, finished_at, resume_at, attention,
-		project_id, kind, title`
+		project_id, kind, title, subject_task_id, done_at <> ''`
 	// liveStates are the states in which a task may not get another session.
 	liveStates = `('starting', 'running', 'requires_action', 'idle')`
 
@@ -36,7 +36,7 @@ func scanAgentSession(r rowScanner) (*model.AgentSession, error) {
 	var created, updated string
 	if err := r.Scan(&a.ID, &a.TaskID, &a.ClaudeSessionID, &a.WorktreePath, &a.Branch, &a.BaseCommit,
 		&a.Model, &a.Effort, &a.PermissionMode, &state, &a.StateDetail, &a.HostPID, &seen, &a.Actor,
-		&a.Trigger, &created, &updated, &finished, &resume, &a.Attention, &a.ProjectID, &kind, &a.Title); err != nil {
+		&a.Trigger, &created, &updated, &finished, &resume, &a.Attention, &a.ProjectID, &kind, &a.Title, &a.SubjectTaskID, &a.Done); err != nil {
 		return nil, err
 	}
 	a.State = model.AgentState(state)
@@ -202,7 +202,7 @@ func (s *Store) AgentHostInfo(ctx context.Context, sessionID string) (*model.Age
 			 FROM agent_sessions s WHERE id = ?`, sessionID).Scan(&prompt, &hasClaude, &out.LastSeq); err != nil {
 			return err
 		}
-		out.Worktree, out.ClaudeSessionID = a.WorktreePath, a.ClaudeSessionID
+		out.Worktree, out.ClaudeSessionID, out.Kind = a.WorktreePath, a.ClaudeSessionID, a.Kind
 		if a.Kind == model.AgentKindChat {
 			// A chat runs in the project's repository, read now rather than
 			// stored, so a moved repository is followed on the next resume.
@@ -250,7 +250,7 @@ func (s *Store) LiveAgentSessions(ctx context.Context) ([]model.AgentSession, er
 
 // AgentAttention returns the newest session that is not finished of every
 // task, the one the list badge describes, ordered by task, followed by every
-// chat that is not finished. Question is true
+// chat that is neither finished nor stopped. Question is true
 // when such a session waits for the owner and its newest permission request
 // is an AskUserQuestion.
 func (s *Store) AgentAttention(ctx context.Context) ([]model.AgentAttention, error) {
@@ -259,7 +259,10 @@ func (s *Store) AgentAttention(ctx context.Context) ([]model.AgentAttention, err
 		if out, err = queryAttention(tx, ""); err != nil {
 			return err
 		}
-		chats, err := queryChatAttention(tx, "")
+		// A stopped chat has nothing to tell the owner, and chats never end, so
+		// listing them would grow this answer with every chat ever made. Push
+		// reads a single chat through queryChatAttention and is not affected.
+		chats, err := queryChatAttention(tx, `AND a.state <> 'stopped'`)
 		if err != nil {
 			return err
 		}

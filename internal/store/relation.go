@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 
 	"github.com/ksoichiro/fuda/internal/model"
@@ -73,6 +74,75 @@ func recordRelationChange(tx *sql.Tx, actor, eventType string, x, y *model.Task,
 	}
 	return appendEvent(tx, actor, eventType, x.ProjectID, &x.ID,
 		map[string]any{"display_id": x.DisplayID, "other_display_id": y.DisplayID, "kind": relationRelated})
+}
+
+// linkNewTask relates the task just inserted to the tasks named in
+// in.RelatedTo, inside the creating transaction. Without RelatedTo, the task of
+// the caller's agent session (in.AgentID) is used when it is in the same
+// project, so an agent that forgets related_to still leaves a trail. An unknown
+// or foreign session is skipped, never an error: the ID comes from the caller's
+// environment, not from what the caller asked for.
+func linkNewTask(tx *sql.Tx, actor string, p *model.Project, id string, in model.CreateTaskInput) error {
+	var others []*model.Task
+	for _, raw := range in.RelatedTo {
+		did, err := model.ParseDisplayID(raw)
+		if err != nil {
+			return fmt.Errorf("%w: related_to: %v", ErrInvalid, err)
+		}
+		if did.Prefix != p.Prefix {
+			return fmt.Errorf("%w: related_to %s belongs to another project", ErrInvalid, did)
+		}
+		o, err := taskByDisplayID(tx, did)
+		if err != nil {
+			return invalidIfNotFound(err)
+		}
+		others = append(others, o)
+	}
+	if len(in.RelatedTo) == 0 && in.AgentID != "" {
+		var taskID sql.NullString
+		err := tx.QueryRow(`SELECT task_id FROM agent_sessions WHERE id = ?`, in.AgentID).Scan(&taskID)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("look up agent session: %w", err)
+		}
+		if taskID.Valid {
+			o, err := taskByID(tx, taskID.String)
+			if err != nil {
+				return err
+			}
+			if o.ProjectID == p.ID {
+				others = append(others, o)
+			}
+		}
+	}
+	if len(others) == 0 {
+		return nil
+	}
+	self, err := taskByID(tx, id)
+	if err != nil {
+		return err
+	}
+	for _, o := range others {
+		lo, hi := self, o
+		if lo.ID > hi.ID {
+			lo, hi = hi, lo
+		}
+		res, err := tx.Exec(
+			`INSERT INTO relations (task_a_id, task_b_id, kind, created_at) VALUES (?, ?, ?, ?)
+			 ON CONFLICT (task_a_id, task_b_id, kind) DO NOTHING`, lo.ID, hi.ID, relationRelated, nowString())
+		if err != nil {
+			return fmt.Errorf("insert relation: %w", err)
+		}
+		// A repeated ID in related_to is a no-op, like LinkTasks.
+		if n, err := res.RowsAffected(); err != nil {
+			return err
+		} else if n == 0 {
+			continue
+		}
+		if err := recordRelationChange(tx, actor, "relation.added", lo, hi, true); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // LinkTasks links two tasks. Linking an existing pair again is a no-op.

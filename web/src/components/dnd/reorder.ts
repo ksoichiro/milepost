@@ -1,7 +1,16 @@
-import { PointerSensor, useDraggable, useDroppable, useSensor, useSensors } from "@dnd-kit/core";
+import {
+  PointerSensor,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type DndContextProps,
+  type DragEndEvent,
+  type DragOverEvent,
+} from "@dnd-kit/core";
 import { createContext, useCallback, useContext, useEffect } from "react";
 import type { MoveInput } from "../../api/types";
-import type { Side } from "./side";
+import { sideOfPointer, type Side } from "./side";
 
 // ids is the list order. A drop next to the row's current neighbour on the
 // side facing it leaves the order unchanged, so it sends no move.
@@ -47,6 +56,41 @@ export function useKeyGuard(dragging: boolean): void {
 
 export type Over = { overId: string; side: Side };
 export type State = { activeId: string | null; over: Over | null };
+
+// The target under the pointer after a dragover or dragmove. The side falls
+// back from the pointer to the side tracked last, then to "after". Returns
+// prev itself when nothing changed, so that setting it again re-renders nothing.
+export function nextOver(
+  prev: Over | null,
+  event: DragOverEvent,
+  scrollSinceStart: number,
+): Over | null {
+  const next: Over | null = event.over
+    ? {
+        overId: String(event.over.id),
+        side: sideOfPointer(event, scrollSinceStart) ?? prev?.side ?? "after",
+      }
+    : null;
+  return prev?.overId === next?.overId && prev?.side === next?.side ? prev : next;
+}
+
+// A position can be missing when the pointer left before the last measure;
+// the side from the last dragover is the best remaining guess.
+export function dropSide(event: DragEndEvent, last: Over | null, scrollSinceStart: number): Side {
+  return sideOfPointer(event, scrollSinceStart) ?? last?.side ?? "after";
+}
+
+// Drag is pointer-only, so dnd-kit's keyboard instructions and live
+// announcements would describe controls that do not exist.
+export const silentAccessibility: DndContextProps["accessibility"] = {
+  screenReaderInstructions: { draggable: "" },
+  announcements: {
+    onDragStart: () => undefined,
+    onDragOver: () => undefined,
+    onDragEnd: () => undefined,
+    onDragCancel: () => undefined,
+  },
+};
 
 // Null outside a ReorderList, which makes useReorderRow inert.
 export const ReorderContext = createContext<State | null>(null);

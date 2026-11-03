@@ -204,6 +204,30 @@ func TestCommentActorRecorded(t *testing.T) {
 	}
 }
 
+func TestCommentEditOnlyByAuthor(t *testing.T) {
+	ts, _ := newTestServer(t)
+	author := client.New(ts.URL, "claude-code", "")
+	other := client.New(ts.URL, "someone-else", "")
+	ctx := context.Background()
+	setupProject(t, author)
+	mkTask(t, author, "A")
+	cm, err := author.AddComment(ctx, "mod-1", model.CreateCommentInput{Body: "hello"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ae *client.APIError
+	if _, err := other.UpdateComment(ctx, cm.ID, "hijack"); !errors.As(err, &ae) || ae.Status != http.StatusForbidden {
+		t.Errorf("update by other = %v, want 403", err)
+	}
+	if err := other.DeleteComment(ctx, cm.ID); !errors.As(err, &ae) || ae.Status != http.StatusForbidden {
+		t.Errorf("delete by other = %v, want 403", err)
+	}
+	list, err := author.ListComments(ctx, "MOD-1")
+	if err != nil || len(list) != 1 || list[0].Body != "hello" {
+		t.Fatalf("list = %+v, %v", list, err)
+	}
+}
+
 func TestMissingActorHeaderRecordsUnknown(t *testing.T) {
 	ts, c := newTestServer(t)
 	setupProject(t, c)
@@ -486,5 +510,46 @@ func TestGetTaskRunsNoCheck(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 	if got := chk.seen(); len(got) != 0 {
 		t.Errorf("GET called the checker: %v", got)
+	}
+}
+
+func TestAgentHeaderReachesStore(t *testing.T) {
+	e := newAgentAPI(t, nil)
+	chat, err := e.st.CreateAgentChat(t.Context(), "owner", "MOD", model.NewAgentChat{
+		ClaudeSessionID: "44444444-4444-4444-4444-444444444444", Prompt: "about MOD-1", Task: "MOD-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	patch := func(agentID string) (int, string) {
+		req, err := http.NewRequest(http.MethodPatch, e.url+"/api/v1/tasks/MOD-1", strings.NewReader(`{"status":"In Progress"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+agentToken)
+		if agentID != "" {
+			req.Header.Set("X-Fuda-Agent", agentID)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		var b strings.Builder
+		buf := make([]byte, 4096)
+		for {
+			n, err := resp.Body.Read(buf)
+			b.Write(buf[:n])
+			if err != nil {
+				break
+			}
+		}
+		return resp.StatusCode, b.String()
+	}
+	if status, body := patch(chat.ID); status != http.StatusUnprocessableEntity || !strings.Contains(body, "A chat about a task cannot start work on it") {
+		t.Errorf("with the header = %d %s, want 422 with the rule text", status, body)
+	}
+	if status, body := patch(""); status != http.StatusOK {
+		t.Errorf("without the header = %d %s, want 200", status, body)
 	}
 }

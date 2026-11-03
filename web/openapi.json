@@ -195,17 +195,24 @@
         "additionalProperties": false,
         "properties": {
           "badge": {
-            "description": "working, needs_you, your_turn or failed; empty for a stopped chat",
+            "description": "working, needs_you, your_turn or failed; empty for a stopped chat, and for a done chat that would read your_turn",
             "type": "string"
           },
           "created_at": {
             "format": "date-time",
             "type": "string"
           },
+          "done": {
+            "type": "boolean"
+          },
           "id": {
             "type": "string"
           },
           "state": {
+            "type": "string"
+          },
+          "task": {
+            "description": "Display ID of the task the chat asks about",
             "type": "string"
           },
           "title": {
@@ -222,6 +229,7 @@
           "title",
           "state",
           "badge",
+          "done",
           "created_at",
           "updated_at"
         ],
@@ -375,7 +383,7 @@
             "type": "string"
           },
           "append_system_prompt": {
-            "description": "Text appended to claude's system prompt; empty for a task session",
+            "description": "Text appended to claude's system prompt; the ask instruction, after the chat rules for a chat",
             "type": "string"
           },
           "claude_session_id": {
@@ -393,6 +401,10 @@
           },
           "effort": {
             "type": "string"
+          },
+          "inject_plugin": {
+            "description": "The host loads the embedded fuda plugin into claude (task sessions)",
+            "type": "boolean"
           },
           "last_seq": {
             "description": "Highest stored event seq; the host numbers new events after it",
@@ -427,7 +439,8 @@
           "prompt",
           "last_seq",
           "append_system_prompt",
-          "disallowed_tools"
+          "disallowed_tools",
+          "inject_plugin"
         ],
         "type": "object"
       },
@@ -721,6 +734,25 @@
         ],
         "type": "object"
       },
+      "AgentRestartInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AgentRestartInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "after_turn": {
+            "description": "Wait for the current turn to end instead of requiring an idle session",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "AgentSession": {
         "additionalProperties": false,
         "properties": {
@@ -752,6 +784,10 @@
           "created_at": {
             "format": "date-time",
             "type": "string"
+          },
+          "done": {
+            "description": "True when the owner marked the chat done; always false for a task session",
+            "type": "boolean"
           },
           "effort": {
             "type": "string"
@@ -813,6 +849,13 @@
           "state_detail": {
             "type": "string"
           },
+          "subject_task_id": {
+            "description": "The task a chat asks about; null for a task session and for a plain project chat",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "task_id": {
             "description": "The task of a task session; null for a chat",
             "type": [
@@ -843,9 +886,11 @@
         "required": [
           "id",
           "task_id",
+          "subject_task_id",
           "project_id",
           "kind",
           "title",
+          "done",
           "claude_session_id",
           "worktree_path",
           "branch",
@@ -1197,14 +1242,15 @@
             "readOnly": true,
             "type": "string"
           },
+          "done": {
+            "description": "True marks the chat done (it stops showing Your turn and its idle agent is stopped), false reopens it",
+            "type": "boolean"
+          },
           "title": {
             "description": "The chat's new title; must not be blank",
             "type": "string"
           }
         },
-        "required": [
-          "title"
-        ],
         "type": "object"
       },
       "ChatStartRequest": {
@@ -1229,6 +1275,10 @@
           },
           "prompt": {
             "description": "First message to the agent; must not be blank",
+            "type": "string"
+          },
+          "task": {
+            "description": "Display ID of a task of this project the chat asks about; the chat then starts after a git fetch and carries instructions for checking the task",
             "type": "string"
           }
         },
@@ -1414,6 +1464,9 @@
             "readOnly": true,
             "type": "string"
           },
+          "agent_id": {
+            "type": "string"
+          },
           "body": {
             "type": "string"
           },
@@ -1428,6 +1481,15 @@
           },
           "priority": {
             "type": "string"
+          },
+          "related_to": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "status": {
             "type": "string"
@@ -3530,6 +3592,9 @@
           "rank": {
             "type": "string"
           },
+          "refine_failed": {
+            "type": "boolean"
+          },
           "refine_pending": {
             "type": "boolean"
           },
@@ -3578,7 +3643,8 @@
           "completed_at",
           "created_at",
           "updated_at",
-          "refine_pending"
+          "refine_pending",
+          "refine_failed"
         ],
         "type": "object"
       },
@@ -3730,6 +3796,9 @@
           "rank": {
             "type": "string"
           },
+          "refine_failed": {
+            "type": "boolean"
+          },
           "refine_pending": {
             "type": "boolean"
           },
@@ -3804,7 +3873,8 @@
           "completed_at",
           "created_at",
           "updated_at",
-          "refine_pending"
+          "refine_pending",
+          "refine_failed"
         ],
         "type": "object"
       },
@@ -3926,6 +3996,9 @@
           "rank": {
             "type": "string"
           },
+          "refine_failed": {
+            "type": "boolean"
+          },
           "refine_pending": {
             "type": "boolean"
           },
@@ -3977,7 +4050,8 @@
           "completed_at",
           "created_at",
           "updated_at",
-          "refine_pending"
+          "refine_pending",
+          "refine_failed"
         ],
         "type": "object"
       },
@@ -4662,7 +4736,7 @@
         ]
       },
       "patch": {
-        "description": "Answers 422 for a session of a task.",
+        "description": "Sets the title and/or done. Answers 422 for a session of a task or when neither is given.",
         "operationId": "rename-agent-chat",
         "parameters": [
           {
@@ -4708,7 +4782,7 @@
             "description": "Error"
           }
         },
-        "summary": "Rename a chat",
+        "summary": "Rename a chat or mark it done",
         "tags": [
           "agent-sessions"
         ]
@@ -5425,6 +5499,82 @@
         ]
       }
     },
+    "/api/v1/agent-sessions/{sid}/restart": {
+      "post": {
+        "description": "Stops the host of an idle session and starts a new one that resumes the conversation. Answers 409 unless the session is idle. With after_turn the restart waits for the current turn to end instead, and any session that has a host is accepted.",
+        "operationId": "restart-agent-session",
+        "parameters": [
+          {
+            "description": "Agent session ID",
+            "in": "path",
+            "name": "sid",
+            "required": true,
+            "schema": {
+              "description": "Agent session ID",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentRestartInputBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Restart the agent so it reads its settings again",
+        "tags": [
+          "agent-sessions"
+        ]
+      }
+    },
     "/api/v1/comments/{id}": {
       "delete": {
         "operationId": "delete-comment",
@@ -6133,6 +6283,16 @@
             "required": true,
             "schema": {
               "description": "Project prefix (case-insensitive)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only the chats about this task (display ID); an unknown one gives an empty list",
+            "explode": false,
+            "in": "query",
+            "name": "task",
+            "schema": {
+              "description": "Only the chats about this task (display ID); an unknown one gives an empty list",
               "type": "string"
             }
           }

@@ -837,6 +837,26 @@ func TestRenameAgentChat(t *testing.T) {
 	}
 }
 
+func TestMarkAgentChatDone(t *testing.T) {
+	e := newAgentAPI(t, nil)
+	chat := e.chatSession(t, "q")
+	task := e.liveSession(t)
+	path := "/api/v1/agent-sessions/"
+	status, out := e.do(t, http.MethodPatch, path+chat.ID, agentToken, map[string]any{"done": true})
+	if status != http.StatusOK || out["done"] != true {
+		t.Errorf("done = %d %v", status, out)
+	}
+	if status, out = e.do(t, http.MethodPatch, path+chat.ID, agentToken, map[string]any{"done": false}); status != http.StatusOK || out["done"] != false {
+		t.Errorf("reopen = %d %v", status, out)
+	}
+	if status, _ = e.do(t, http.MethodPatch, path+chat.ID, agentToken, map[string]any{}); status != http.StatusUnprocessableEntity {
+		t.Errorf("empty patch = %d, want 422", status)
+	}
+	if status, _ = e.do(t, http.MethodPatch, path+task.ID, agentToken, map[string]any{"done": true}); status != http.StatusUnprocessableEntity {
+		t.Errorf("done of a task session = %d, want 422", status)
+	}
+}
+
 func TestDeleteAgentChat(t *testing.T) {
 	q := agent.NewQueue()
 	e := newAgentAPIQueue(t, nil, q)
@@ -1163,5 +1183,133 @@ func TestMergeRefusedWhileAnotherRuns(t *testing.T) {
 	close(gh.release)
 	if status := <-done; status != http.StatusOK {
 		t.Errorf("first merge = %d", status)
+	}
+}
+
+// sessionWithState is a task session of the task with number n (created when
+// missing) with a worktree that exists, in state s, whose host was heard just
+// now. A task has one live session at a time, so each case uses its own task.
+func (e *agentAPIEnv) sessionWithState(t *testing.T, n int, s model.AgentState) *model.AgentSession {
+	t.Helper()
+	display := "MOD-" + strconv.Itoa(n)
+	id, _ := model.ParseDisplayID(display)
+	if _, err := e.st.GetTask(t.Context(), id); err != nil {
+		if _, err := e.st.CreateTask(t.Context(), "tester", "MOD", model.CreateTaskInput{Title: display}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, err := e.st.CreateAgentSession(t.Context(), "owner", id, model.NewAgentSession{
+		ClaudeSessionID: "55555555-5555-4555-8555-55555555555" + strconv.Itoa(n%10), WorktreePath: t.TempDir(), Branch: "b", Prompt: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	if err := e.st.UpdateAgentSession(t.Context(), a.ID, model.AgentSessionUpdate{State: &s, HostSeenAt: &now}); err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
+func TestRestartAgentSession(t *testing.T) {
+	q := agent.NewQueue()
+	e := newAgentAPIQueue(t, nil, q)
+	base := "/api/v1/agent-sessions/"
+
+	t.Run("a running session conflicts", func(t *testing.T) {
+		running := e.sessionWithState(t, 1, model.AgentRunning)
+		if status, out := e.do(t, http.MethodPost, base+running.ID+"/restart", agentToken, nil); status != http.StatusConflict {
+			t.Errorf("restart = %d %v, want 409", status, out)
+		}
+	})
+	t.Run("unknown session", func(t *testing.T) {
+		if status, _ := e.do(t, http.MethodPost, base+"nope/restart", agentToken, nil); status != http.StatusNotFound {
+			t.Errorf("restart = %d, want 404", status)
+		}
+	})
+	t.Run("needs the token", func(t *testing.T) {
+		idle := e.sessionWithState(t, 2, model.AgentIdle)
+		if status, _ := e.do(t, http.MethodPost, base+idle.ID+"/restart", "", nil); status != http.StatusUnauthorized && status != http.StatusForbidden {
+			t.Errorf("restart without a token = %d", status)
+		}
+	})
+	t.Run("a host that does not stop is 503", func(t *testing.T) {
+		// Nobody plays the host, so the stop is never answered.
+		idle := e.sessionWithState(t, 3, model.AgentIdle)
+		if status, out := e.do(t, http.MethodPost, base+idle.ID+"/restart", agentToken, nil); status != http.StatusServiceUnavailable {
+			t.Errorf("restart = %d %v, want 503", status, out)
+		}
+	})
+	t.Run("after_turn accepts a running session", func(t *testing.T) {
+		running := e.sessionWithState(t, 4, model.AgentRunning)
+		status, out := e.do(t, http.MethodPost, base+running.ID+"/restart", agentToken, map[string]any{"after_turn": true})
+		if status != http.StatusNoContent {
+			t.Errorf("restart = %d %v, want 204", status, out)
+		}
+	})
+	t.Run("an idle session restarts", func(t *testing.T) {
+		idle := e.sessionWithState(t, 5, model.AgentIdle)
+		e.playHost(t, q, idle.ID, nil, nil)
+		if status, out := e.do(t, http.MethodPost, base+idle.ID+"/restart", agentToken, map[string]any{"after_turn": false}); status != http.StatusNoContent {
+			t.Errorf("restart = %d %v, want 204", status, out)
+		}
+		got, err := e.st.GetAgentSession(t.Context(), idle.ID)
+		if err != nil || got.State != model.AgentStarting {
+			t.Errorf("session = %+v, %v; want starting", got, err)
+		}
+	})
+}
+
+// initHost plays the host: claude's system/init arrives right after the spawn.
+func initHost(m *agent.Manager, sid string) (agent.HostProcess, error) {
+	go func() {
+		_, _ = m.AppendEvents(context.Background(), sid, []model.AgentEvent{
+			{Seq: 1, Source: "claude", Type: "system/init", Payload: json.RawMessage(`{"type":"system"}`)}})
+	}()
+	return agent.HostProcess{}, nil
+}
+
+func chatServerWithTask(t *testing.T) *agentAPIEnv {
+	t.Helper()
+	e := chatServer(t, initHost)
+	if _, err := e.st.CreateTask(t.Context(), "tester", "MOD", model.CreateTaskInput{Title: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+func TestStartProjectChatWithTask(t *testing.T) {
+	e := chatServerWithTask(t)
+	status, out := e.do(t, http.MethodPost, "/api/v1/projects/MOD/chats", agentToken, map[string]any{"prompt": "x", "task": "MOD-1"})
+	if status != http.StatusOK || out["subject_task_id"] == nil {
+		t.Fatalf("start = %d %v", status, out)
+	}
+}
+
+func TestStartProjectChatWithUnknownTask(t *testing.T) {
+	e := chatServerWithTask(t)
+	for _, task := range []string{"MOD-99", "nonsense"} {
+		if status, out := e.do(t, http.MethodPost, "/api/v1/projects/MOD/chats", agentToken, map[string]any{"prompt": "x", "task": task}); status != http.StatusUnprocessableEntity {
+			t.Errorf("task %q = %d %v, want 422", task, status, out)
+		}
+	}
+}
+
+func TestListProjectChatsFilterByTask(t *testing.T) {
+	e := chatServerWithTask(t)
+	for _, body := range []map[string]any{{"prompt": "plain"}, {"prompt": "about", "task": "MOD-1"}} {
+		if status, out := e.do(t, http.MethodPost, "/api/v1/projects/MOD/chats", agentToken, body); status != http.StatusOK {
+			t.Fatalf("start = %d %v", status, out)
+		}
+	}
+	status, out := e.do(t, http.MethodGet, "/api/v1/projects/MOD/chats?task=MOD-1", agentToken, nil)
+	items, _ := out["items"].([]any)
+	if status != http.StatusOK || len(items) != 1 {
+		t.Fatalf("list = %d %v", status, out)
+	}
+	if got := items[0].(map[string]any)["task"]; got != "MOD-1" {
+		t.Errorf("task = %v, want MOD-1", got)
+	}
+	if _, out := e.do(t, http.MethodGet, "/api/v1/projects/MOD/chats", agentToken, nil); len(out["items"].([]any)) != 2 {
+		t.Errorf("unfiltered list = %v", out)
 	}
 }

@@ -27,6 +27,8 @@ func mapErr(err error) error {
 	// ParseError is checked before ErrInvalid because filter errors may wrap both.
 	case errors.As(err, &pe):
 		return huma.Error400BadRequest(detail(err, store.ErrInvalid))
+	case errors.Is(err, store.ErrForbidden):
+		return huma.Error403Forbidden(detail(err, store.ErrForbidden))
 	case errors.Is(err, store.ErrNotFound):
 		return huma.Error404NotFound(detail(err, store.ErrNotFound))
 	case errors.Is(err, store.ErrConflict):

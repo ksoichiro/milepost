@@ -577,7 +577,7 @@ func TestAgentHostInfo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := model.AgentHostInfo{Worktree: "/tmp/wt", ClaudeSessionID: "c1", Model: "opus", PermissionMode: "auto", Prompt: "Go"}
+	want := model.AgentHostInfo{Worktree: "/tmp/wt", ClaudeSessionID: "c1", Model: "opus", PermissionMode: "auto", Prompt: "Go", Kind: model.AgentKindTask}
 	if !reflect.DeepEqual(*info, want) {
 		t.Errorf("info = %+v", info)
 	}

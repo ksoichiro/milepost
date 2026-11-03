@@ -4,6 +4,7 @@ import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 import { cachedApiRequest } from "./src/sw/apiCacheRoute.ts";
 import { apiFallbackPlugin } from "./src/sw/apiFallback.ts";
+import { cachedFontFile, cachedFontStylesheet } from "./src/sw/fontCacheRoute.ts";
 
 export default defineConfig({
   // Relative URLs: one dist works under any base path chosen at run time. The
@@ -78,6 +79,30 @@ export default defineConfig({
               // Marks cache fallbacks and reports late network answers;
               // see src/sw/apiFallback.ts.
               plugins: [apiFallbackPlugin],
+            },
+          },
+          {
+            // Stylesheets of web fonts linked in Preferences. They are small
+            // and a day-old copy is fine, so stale-while-revalidate keeps
+            // text styled offline. Only 200: an opaque or failed response
+            // must not stick. See src/sw/fontCacheRoute.ts.
+            urlPattern: cachedFontStylesheet,
+            handler: "StaleWhileRevalidate",
+            options: {
+              cacheName: "fuda-font-css",
+              cacheableResponse: { statuses: [200] },
+              expiration: { maxEntries: 10 },
+            },
+          },
+          {
+            // Font files. A face never changes under its URL, so cache-first
+            // is safe and avoids a network round trip on every load.
+            urlPattern: cachedFontFile,
+            handler: "CacheFirst",
+            options: {
+              cacheName: "fuda-font-files",
+              cacheableResponse: { statuses: [200] },
+              expiration: { maxEntries: 400, maxAgeSeconds: 31536000 },
             },
           },
         ],

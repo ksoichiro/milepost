@@ -34,17 +34,29 @@ answer to a question or feedback from a user.
 
 - Record progress and decisions with `add_comment`: findings, the chosen
   approach, blockers, and anything a later reader would need.
+- Fix a wrong comment you wrote with `update_comment` (or delete it with
+  `delete_comment`) instead of adding a correcting comment. The comment ID is
+  shown in `get_task`. Only the author can change a comment, and refine
+  proposal comments cannot be changed.
 - Record commit SHAs as comments once they exist. Record each pull request
   with `link_pull_request` right after creating it, not as a comment.
 - When you find follow-up work, a known issue, or something the user said
   to do later, run `search_tasks` first. If a task already covers it, add
   a comment there. Otherwise call `create_task` in the project for the
   current repository. When the new task came out of the task you are
-  working on, call `link_tasks` with both IDs right after creating it and
-  name the source task in the new task's body. A reader of the new task
-  (the owner triaging, or refine) cannot see where it came from otherwise.
+  working on, pass the source task's ID in `related_to` of `create_task`
+  (several IDs are allowed, all in the same project) and name the source
+  task in the new task's body. A reader of the new task (the owner
+  triaging, or refine) cannot see where it came from otherwise. Use
+  `link_tasks` only to relate tasks that already exist or sit in another
+  project.
 - Use `update_task` for title, body, priority, or status changes the
   user asked for.
+- MCP servers, `CLAUDE.md`, plugins and hooks are read only when the
+  session starts. In a session started from fuda, after you or the owner
+  changed one of them, call `restart_agent_session` and end your turn. The
+  session restarts when the turn ends and keeps the conversation. The tool
+  is missing or fails outside such a session.
 - When the work cannot go on until someone outside answers, and the user
   agrees to wait, move the task to a `waiting` status and comment what it
   waits for.

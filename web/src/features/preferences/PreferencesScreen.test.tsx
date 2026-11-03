@@ -1,9 +1,11 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { setFontStatus } from "../../lib/fontStatus";
 import { getPreferences, setPreferences } from "../../lib/preferences";
 import * as push from "../../lib/push";
 import { renderApp } from "../../test/render";
+import { hasUnsavedServerChanges } from "./unsaved";
 
 // The real module needs a service worker; the screen only needs its answers.
 function stubPush(state: push.PushState) {
@@ -48,6 +50,18 @@ test("editsPersistToPreferences", async () => {
 
   await user.click(screen.getByRole("radio", { name: "Dark" }));
   expect(getPreferences().theme).toBe("dark");
+});
+
+test("launchTemplateTakesSeveralLinesAndSaysAutoStartHasItsOwnPrompt", async () => {
+  const user = userEvent.setup();
+  renderApp("/preferences");
+
+  const template = await screen.findByLabelText("Launch template");
+  expect(template.tagName).toBe("TEXTAREA");
+  await user.clear(template);
+  await user.type(template, "{{id}{Enter}{{title}");
+  expect(getPreferences().launchTemplate).toBe("{id}\n{title}");
+  expect(screen.getByText(/Automatic starts use the Prompt/)).toBeInTheDocument();
 });
 
 test("splitsBrowserAndServerSettingsIntoNamedSections", async () => {
@@ -288,4 +302,126 @@ test("fontEditsPersistAndApplyToRoot", async () => {
   await user.clear(size);
   await user.type(size, "99");
   expect(getPreferences().fontSize).toBe(16);
+});
+
+test("fontStylesheetUrlsPersist", async () => {
+  const user = userEvent.setup();
+  renderApp("/preferences");
+
+  await user.type(
+    await screen.findByLabelText("Text font stylesheet URL"),
+    "https://fonts.test/sans.css",
+  );
+  expect(getPreferences().fontSansUrl).toBe("https://fonts.test/sans.css");
+
+  await user.type(
+    screen.getByLabelText("Monospace font stylesheet URL"),
+    "https://fonts.test/mono.css",
+  );
+  expect(getPreferences().fontMonoUrl).toBe("https://fonts.test/mono.css");
+});
+
+test("anUnusableStylesheetUrlShowsTheFormatMessage", async () => {
+  const user = userEvent.setup();
+  renderApp("/preferences");
+
+  const input = await screen.findByLabelText("Text font stylesheet URL");
+  await user.type(input, "http://x.test/a.css");
+  expect(screen.getByText("Enter an https:// URL")).toBeInTheDocument();
+
+  await user.clear(input);
+  await user.type(input, "https://x.test/a.css");
+  expect(screen.queryByText("Enter an https:// URL")).not.toBeInTheDocument();
+});
+
+test("aFailedStylesheetShowsTheErrorUntilTheUrlIsCleared", async () => {
+  const user = userEvent.setup();
+  renderApp("/preferences");
+  const message = "Could not load this stylesheet. The system font is used.";
+
+  const input = await screen.findByLabelText("Text font stylesheet URL");
+  await user.type(input, "https://x.test/a.css");
+  act(() => {
+    setFontStatus("sans", "error");
+  });
+  expect(screen.getByText(message)).toBeInTheDocument();
+
+  await user.clear(input);
+  // The layout applies the empty URL after its debounce, which resets the status.
+  await waitFor(() => expect(screen.queryByText(message)).not.toBeInTheDocument(), {
+    timeout: 2000,
+  });
+});
+
+test("retryReloadsAStylesheetThatFailedAndClearsTheError", async () => {
+  const user = userEvent.setup();
+  renderApp("/preferences");
+  const message = "Could not load this stylesheet. The system font is used.";
+
+  await user.type(await screen.findByLabelText("Text font stylesheet URL"), "https://x.test/a.css");
+  await waitFor(() => expect(document.querySelector('link[data-fuda-font="sans"]')).not.toBeNull());
+  const failed = document.querySelector('link[data-fuda-font="sans"]');
+  act(() => {
+    failed?.dispatchEvent(new Event("error"));
+  });
+  expect(screen.getByText(message)).toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "Retry" }));
+  const retried = document.querySelector('link[data-fuda-font="sans"]');
+  expect(retried).not.toBe(failed);
+  act(() => {
+    retried?.dispatchEvent(new Event("load"));
+  });
+  expect(screen.queryByText(message)).not.toBeInTheDocument();
+});
+
+test("leavingWithUnsavedServerChangesAsksAndStayKeepsTheEdit", async () => {
+  const user = userEvent.setup();
+  const { router } = renderApp("/preferences");
+
+  await user.type(await screen.findByLabelText("Refine model"), "opus");
+  void router.navigate({ to: "/" });
+
+  const dialog = await screen.findByRole("alertdialog", { name: /unsaved changes/i });
+  await user.click(within(dialog).getByRole("button", { name: "Stay" }));
+  expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  expect(router.state.location.pathname).toBe("/preferences");
+  expect(screen.getByLabelText("Refine model")).toHaveValue("opus");
+});
+
+test("leavingWithUnsavedServerChangesProceedsOnLeave", async () => {
+  const user = userEvent.setup();
+  const { router } = renderApp("/preferences");
+
+  await user.type(await screen.findByLabelText("Refine model"), "opus");
+  void router.navigate({ to: "/" });
+
+  const dialog = await screen.findByRole("alertdialog");
+  await user.click(within(dialog).getByRole("button", { name: "Leave" }));
+  await waitFor(() => expect(router.state.location.pathname).not.toBe("/preferences"));
+});
+
+test("leavingWithoutUnsavedServerChangesDoesNotAsk", async () => {
+  const { router } = renderApp("/preferences");
+
+  await screen.findByLabelText("Refine model");
+  await router.navigate({ to: "/" });
+  expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  expect(router.state.location.pathname).not.toBe("/preferences");
+});
+
+// The tab-close prompt itself is the router's (browser history only, so a
+// memory history cannot show it). What this screen owes it is the answer.
+test("unsavedServerChangesAreReportedUntilTheScreenIsLeft", async () => {
+  const user = userEvent.setup();
+  const { router } = renderApp("/preferences");
+
+  await screen.findByLabelText("Refine model");
+  expect(hasUnsavedServerChanges()).toBe(false);
+  await user.type(screen.getByLabelText("Refine model"), "opus");
+  expect(hasUnsavedServerChanges()).toBe(true);
+
+  void router.navigate({ to: "/" });
+  await user.click(await screen.findByRole("button", { name: "Leave" }));
+  await waitFor(() => expect(hasUnsavedServerChanges()).toBe(false));
 });

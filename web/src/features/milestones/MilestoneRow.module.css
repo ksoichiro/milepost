@@ -35,17 +35,8 @@
   }
 }
 
-.row[data-dragging] {
-  opacity: 0.4;
-}
-
-/* The drop line sits inside the row's box so that rows do not shift. */
-.row[data-drop-side="before"] {
-  box-shadow: inset 0 2px 0 var(--accent);
-}
-
-.row[data-drop-side="after"] {
-  box-shadow: inset 0 -2px 0 var(--accent);
+.row {
+  composes: reorderable from "../../components/dnd/dnd.module.css";
 }
 
 .main {

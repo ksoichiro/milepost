@@ -260,8 +260,17 @@ func TestStartCancelledDuringHealthWaitCleansUp(t *testing.T) {
 	pidfile := filepath.Join(t.TempDir(), "pid")
 	t.Setenv("FUDA_PREVIEW_PIDFILE", pidfile)
 	ctx, cancel := context.WithCancel(context.Background())
+	// Cancel only once the child has written its pid file. Before that Start may
+	// still be running the demo repo's git commands (slow with commit signing
+	// or under -race), and cancelling then means no child is ever started.
 	go func() {
-		time.Sleep(300 * time.Millisecond)
+		deadline := time.Now().Add(30 * time.Second)
+		for time.Now().Before(deadline) {
+			if _, err := os.Stat(pidfile); err == nil {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
 		cancel()
 	}()
 	if _, err := Start(ctx, o); err == nil {

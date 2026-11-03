@@ -235,3 +235,70 @@ func TestTaskCount(t *testing.T) {
 		t.Errorf("TaskCount = %d, want 3", n)
 	}
 }
+
+func TestHeadingsFlattenNewlines(t *testing.T) {
+	snap := fixture()
+	snap.Projects[1].Name = "Mod\nules"
+	snap.Projects[1].Tasks[1].Title = "Par\nent\r\nx"
+	m := render(t, snap, nil)
+	if !strings.Contains(m["MOD/MOD-1.md"], "\n# Par ent  x\n") {
+		t.Errorf("task heading not flattened:\n%s", m["MOD/MOD-1.md"])
+	}
+	if !strings.HasPrefix(m["MOD/README.md"], "# Mod ules\n") {
+		t.Errorf("project heading not flattened:\n%s", m["MOD/README.md"])
+	}
+}
+
+func TestCellEscapesBackslash(t *testing.T) {
+	if got := cell(`a\|b`); got != `a\\\|b` {
+		t.Errorf("cell = %q, want %q", got, `a\\\|b`)
+	}
+}
+
+func TestRenderRejectsInvalidDisplayID(t *testing.T) {
+	for _, id := range []string{"../../x", "MOD-1/../x", "mod-2", "WEB-2"} {
+		snap := fixture()
+		snap.Projects[1].Tasks[0].DisplayID = id
+		if _, err := Render(snap, nil); err == nil || !strings.Contains(err.Error(), id) {
+			t.Errorf("DisplayID %q: err = %v, want mention of it", id, err)
+		}
+	}
+}
+
+func TestRelatedDeduplicatesKinds(t *testing.T) {
+	snap := fixture()
+	snap.Relations = append(snap.Relations, model.Relation{TaskAID: "t-web-1", TaskBID: "t-mod-2", Kind: "other"})
+	m := render(t, snap, nil)
+	if !strings.Contains(m["MOD/MOD-2.md"], `related: ["WEB-1"]`+"\n") {
+		t.Errorf("related not deduplicated:\n%s", m["MOD/MOD-2.md"])
+	}
+}
+
+func TestFrontMatterRejectsUnsupportedType(t *testing.T) {
+	if _, err := frontMatter([]kv{{"n", 1}}); err == nil || !strings.Contains(err.Error(), "n") {
+		t.Errorf("err = %v, want mention of key n", err)
+	}
+}
+
+func TestRenderEmptyPrefixesMeansAll(t *testing.T) {
+	files, err := Render(fixture(), []string{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	all, _ := Render(fixture(), nil)
+	if len(files) == 0 || len(files) != len(all) {
+		t.Errorf("empty prefixes gave %d files, nil gave %d", len(files), len(all))
+	}
+}
+
+// A broken project the caller did not ask for must not fail a filtered export.
+func TestRenderValidatesOnlySelectedProjects(t *testing.T) {
+	snap := fixture()
+	snap.Projects[0].Prefix = "../x"
+	if _, err := Render(snap, []string{"MOD"}); err != nil {
+		t.Fatalf("filtered export failed: %v", err)
+	}
+	if _, err := Render(snap, nil); err == nil {
+		t.Error("unfiltered export accepted an invalid prefix")
+	}
+}

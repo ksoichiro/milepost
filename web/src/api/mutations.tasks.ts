@@ -326,6 +326,28 @@ export function useAddComment(id: string) {
   );
 }
 
+export function useUpdateComment(id: string) {
+  return useReportedMutation(
+    async ({ commentId, body }: { commentId: string; body: string }) =>
+      expectData(
+        await api.PATCH("/api/v1/comments/{id}", {
+          params: { path: { id: commentId } },
+          body: { body },
+        }),
+      ),
+    (qc) => void qc.invalidateQueries({ queryKey: queryKeys.task(id) }),
+  );
+}
+
+export function useDeleteComment(id: string) {
+  return useReportedMutation(
+    async (commentId: string) => {
+      await api.DELETE("/api/v1/comments/{id}", { params: { path: { id: commentId } } });
+    },
+    (qc) => void qc.invalidateQueries({ queryKey: queryKeys.task(id) }),
+  );
+}
+
 export function useStartRefine(id: string) {
   return useReportedMutation(
     async () => {

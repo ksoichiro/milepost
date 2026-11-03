@@ -24,6 +24,8 @@ describe("preferences", () => {
       pushQuietEnd: "",
       fontSans: "",
       fontMono: "",
+      fontSansUrl: "",
+      fontMonoUrl: "",
       fontSize: 14,
     });
   });
@@ -49,6 +51,8 @@ describe("preferences", () => {
       pushQuietEnd: "",
       fontSans: "",
       fontMono: "",
+      fontSansUrl: "",
+      fontMonoUrl: "",
       fontSize: 14,
     });
     expect(JSON.parse(localStorage.getItem(storageKey) ?? "null")).toMatchObject({
@@ -78,6 +82,8 @@ describe("preferences", () => {
       pushQuietEnd: "",
       fontSans: "",
       fontMono: "",
+      fontSansUrl: "",
+      fontMonoUrl: "",
       fontSize: 14,
     });
   });
@@ -162,6 +168,20 @@ describe("preferences", () => {
 
     localStorage.setItem(storageKey, JSON.stringify({ fontSize: 16 }));
     expect(getPreferences().fontSize).toBe(16);
+  });
+
+  it("fontUrlsRoundTripAndDefaultToEmpty", () => {
+    setPreferences({
+      fontSansUrl: "https://fonts.example/sans.css",
+      fontMonoUrl: "https://fonts.example/mono.css",
+    });
+    expect(getPreferences()).toMatchObject({
+      fontSansUrl: "https://fonts.example/sans.css",
+      fontMonoUrl: "https://fonts.example/mono.css",
+    });
+
+    localStorage.setItem(storageKey, JSON.stringify({ fontSansUrl: 3 }));
+    expect(getPreferences()).toMatchObject({ fontSansUrl: "", fontMonoUrl: "" });
   });
 
   it("re-renders subscribers when preferences change", () => {

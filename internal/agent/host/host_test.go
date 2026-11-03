@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -335,15 +336,27 @@ func checkContiguous(t *testing.T, evs []model.AgentEvent) {
 func TestClaudeArgs(t *testing.T) {
 	base := []string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
 		"--replay-user-messages", "--permission-prompts", "host", "--permission-prompt-tool", "stdio"}
-	got := ClaudeArgs(client.AgentHostInfo{ClaudeSessionID: "u1", PermissionMode: "auto"})
+	got := ClaudeArgs(client.AgentHostInfo{ClaudeSessionID: "u1", PermissionMode: "auto"}, "")
 	want := append(slices.Clone(base), "--permission-mode", "auto", "--session-id", "u1")
 	if !slices.Equal(got, want) {
 		t.Errorf("new session args = %q", got)
 	}
-	got = ClaudeArgs(client.AgentHostInfo{ClaudeSessionID: "u1", Resume: true, Model: "opus", Effort: "high"})
+	got = ClaudeArgs(client.AgentHostInfo{ClaudeSessionID: "u1", Resume: true, Model: "opus", Effort: "high"}, "")
 	want = append(slices.Clone(base), "--resume", "u1", "--model", "opus", "--effort", "high")
 	if !slices.Equal(got, want) {
 		t.Errorf("resume args = %q", got)
+	}
+}
+
+func TestClaudeArgsPluginDir(t *testing.T) {
+	for _, resume := range []bool{false, true} {
+		got := ClaudeArgs(client.AgentHostInfo{ClaudeSessionID: "u1", Resume: resume}, "/spool/plugin/s1")
+		if !strings.Contains(strings.Join(got, "\x00"), "--plugin-dir\x00/spool/plugin/s1") {
+			t.Errorf("resume=%v: args lack --plugin-dir: %q", resume, got)
+		}
+	}
+	if got := ClaudeArgs(client.AgentHostInfo{ClaudeSessionID: "u1"}, ""); slices.Contains(got, "--plugin-dir") {
+		t.Errorf("no plugin dir, args = %q", got)
 	}
 }
 
@@ -351,7 +364,7 @@ func TestClaudeArgsChat(t *testing.T) {
 	tools := []string{"Edit", "Write", "NotebookEdit"}
 	for _, resume := range []bool{false, true} {
 		got := ClaudeArgs(client.AgentHostInfo{ClaudeSessionID: "u1", Resume: resume, PermissionMode: "manual",
-			AppendSystemPrompt: "P", DisallowedTools: tools})
+			AppendSystemPrompt: "P", DisallowedTools: tools}, "")
 		joined := strings.Join(got, "\x00")
 		if !strings.Contains(joined, "--append-system-prompt\x00P") {
 			t.Errorf("resume=%v: args lack --append-system-prompt P: %q", resume, got)
@@ -360,9 +373,48 @@ func TestClaudeArgsChat(t *testing.T) {
 			t.Errorf("resume=%v: args lack --disallowedTools: %q", resume, got)
 		}
 	}
-	got := ClaudeArgs(client.AgentHostInfo{ClaudeSessionID: "u1", PermissionMode: "manual"})
+	got := ClaudeArgs(client.AgentHostInfo{ClaudeSessionID: "u1", PermissionMode: "manual"}, "")
 	if slices.Contains(got, "--append-system-prompt") || slices.Contains(got, "--disallowedTools") {
 		t.Errorf("task session args = %q", got)
+	}
+}
+
+func TestHostInjectsPlugin(t *testing.T) {
+	for _, inject := range []bool{true, false} {
+		info := newInfo("hello")
+		info.InjectPlugin = inject
+		f, c := newFakeServer(t, info)
+		dir := t.TempDir()
+		r := startHost(t, c, func(cfg *Config) {
+			cfg.SpoolDir = dir
+			cfg.Binary, cfg.URL, cfg.Token = "/bin/fuda", "http://srv", "tok"
+		})
+		f.waitEvent(isType("claude", "system/init"))
+		f.push("stop", nil)
+		if err := r.wait(t, 15*time.Second); err != nil {
+			t.Fatal(err)
+		}
+		var argv []string
+		for _, e := range f.sorted() {
+			if e.Type == "host/start" {
+				var p struct{ Argv []string }
+				if err := json.Unmarshal(e.Payload, &p); err != nil {
+					t.Fatal(err)
+				}
+				argv = p.Argv
+			}
+		}
+		want := filepath.Join(dir, "plugin", "S1")
+		if got := slices.Contains(argv, "--plugin-dir"); got != inject {
+			t.Errorf("inject=%v: argv = %q", inject, argv)
+		}
+		_, err := os.Stat(filepath.Join(want, "scripts", "fuda"))
+		if (err == nil) != inject {
+			t.Errorf("inject=%v: wrapper stat = %v", inject, err)
+		}
+		if inject && !slices.Contains(argv, want) {
+			t.Errorf("argv lacks plugin dir %s: %q", want, argv)
+		}
 	}
 }
 

@@ -126,8 +126,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Rename a chat
-         * @description Answers 422 for a session of a task.
+         * Rename a chat or mark it done
+         * @description Sets the title and/or done. Answers 422 for a session of a task or when neither is given.
          */
         patch: operations["rename-agent-chat"];
         trace?: never;
@@ -332,6 +332,26 @@ export interface paths {
          * @description Starts a host that resumes the conversation when the session has none. Answers 503 when the agent does not take the message in time.
          */
         post: operations["send-agent-message"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent-sessions/{sid}/restart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restart the agent so it reads its settings again
+         * @description Stops the host of an idle session and starts a new one that resumes the conversation. Answers 409 unless the session is idle. With after_turn the restart waits for the current turn to end instead, and any session that has a host is accepted.
+         */
+        post: operations["restart-agent-session"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1181,12 +1201,15 @@ export interface components {
             changes: components["schemas"]["Change"][] | null;
         };
         AgentChat: {
-            /** @description working, needs_you, your_turn or failed; empty for a stopped chat */
+            /** @description working, needs_you, your_turn or failed; empty for a stopped chat, and for a done chat that would read your_turn */
             badge: string;
             /** Format: date-time */
             created_at: string;
+            done: boolean;
             id: string;
             state: string;
+            /** @description Display ID of the task the chat asks about */
+            task?: string;
             title: string;
             /**
              * Format: date-time
@@ -1247,12 +1270,14 @@ export interface components {
              * @example https://example.com/schemas/AgentHostInfo.json
              */
             readonly $schema?: string;
-            /** @description Text appended to claude's system prompt; empty for a task session */
+            /** @description Text appended to claude's system prompt; the ask instruction, after the chat rules for a chat */
             append_system_prompt: string;
             claude_session_id: string;
             /** @description Tools claude may not use; empty for a task session */
             disallowed_tools: string[] | null;
             effort: string;
+            /** @description The host loads the embedded fuda plugin into claude (task sessions) */
+            inject_plugin: boolean;
             /**
              * Format: int64
              * @description Highest stored event seq; the host numbers new events after it
@@ -1361,6 +1386,16 @@ export interface components {
             received_at: string | null;
             seven_day: components["schemas"]["RateLimitWindow"] | null;
         };
+        AgentRestartInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AgentRestartInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Wait for the current turn to end instead of requiring an idle session */
+            after_turn?: boolean;
+        };
         AgentSession: {
             /**
              * Format: uri
@@ -1376,6 +1411,8 @@ export interface components {
             claude_session_id: string;
             /** Format: date-time */
             created_at: string;
+            /** @description True when the owner marked the chat done; always false for a task session */
+            done: boolean;
             effort: string;
             /** Format: date-time */
             finished_at: string | null;
@@ -1397,6 +1434,8 @@ export interface components {
             resume_at: string | null;
             state: string;
             state_detail: string;
+            /** @description The task a chat asks about; null for a task session and for a plain project chat */
+            subject_task_id: string | null;
             /** @description The task of a task session; null for a chat */
             task_id: string | null;
             /** @description The title of a chat; empty for a task session */
@@ -1517,8 +1556,10 @@ export interface components {
              * @example https://example.com/schemas/ChatRenameInputBody.json
              */
             readonly $schema?: string;
+            /** @description True marks the chat done (it stops showing Your turn and its idle agent is stopped), false reopens it */
+            done?: boolean;
             /** @description The chat's new title; must not be blank */
-            title: string;
+            title?: string;
         };
         ChatStartRequest: {
             /**
@@ -1533,6 +1574,8 @@ export interface components {
             model?: string;
             /** @description First message to the agent; must not be blank */
             prompt: string;
+            /** @description Display ID of a task of this project the chat asks about; the chat then starts after a git fetch and carries instructions for checking the task */
+            task?: string;
         };
         Comment: {
             /**
@@ -1604,11 +1647,13 @@ export interface components {
              * @example https://example.com/schemas/CreateTaskInput.json
              */
             readonly $schema?: string;
+            agent_id?: string;
             body?: string;
             milestone?: string;
             parent?: string;
             position?: string;
             priority?: string;
+            related_to?: string[] | null;
             status?: string;
             title: string;
             type?: string;
@@ -2304,6 +2349,7 @@ export interface components {
             priority: string | null;
             project_id: string;
             rank: string;
+            refine_failed: boolean;
             refine_pending: boolean;
             status_category: string;
             status_id: string;
@@ -2348,6 +2394,7 @@ export interface components {
             project_id: string;
             pull_requests: components["schemas"]["PullRequest"][] | null;
             rank: string;
+            refine_failed: boolean;
             refine_pending: boolean;
             refinements: components["schemas"]["Refinement"][] | null;
             related: components["schemas"]["RelatedTask"][] | null;
@@ -2385,6 +2432,7 @@ export interface components {
             project_id: string;
             pull_requests: components["schemas"]["PullRequestSnapshot"][] | null;
             rank: string;
+            refine_failed: boolean;
             refine_pending: boolean;
             status_category: string;
             status_id: string;
@@ -3331,6 +3379,67 @@ export interface operations {
             };
         };
     };
+    "restart-agent-session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Agent session ID */
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AgentRestartInputBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "delete-comment": {
         parameters: {
             query?: never;
@@ -3857,7 +3966,10 @@ export interface operations {
     };
     "list-project-chats": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only the chats about this task (display ID); an unknown one gives an empty list */
+                task?: string;
+            };
             header?: never;
             path: {
                 /** @description Project prefix (case-insensitive) */

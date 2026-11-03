@@ -3,6 +3,7 @@
 package markdown
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 )
@@ -19,14 +20,18 @@ type kv struct {
 func quoteYAML(s string) string { return strconv.Quote(s) }
 
 // frontMatter emits the pairs in the given order between "---" fences. Order
-// is the caller's, so files diff cleanly between exports.
-func frontMatter(pairs []kv) string {
+// is the caller's, so files diff cleanly between exports. A value of an
+// unsupported type is a programming mistake and returns an error rather than
+// being written as null.
+func frontMatter(pairs []kv) (string, error) {
 	var b strings.Builder
 	b.WriteString("---\n")
 	for _, pair := range pairs {
 		b.WriteString(pair.key)
 		b.WriteString(": ")
 		switch v := pair.value.(type) {
+		case nil:
+			b.WriteString("null")
 		case string:
 			b.WriteString(quoteYAML(v))
 		case *string:
@@ -45,10 +50,10 @@ func frontMatter(pairs []kv) string {
 			}
 			b.WriteString("]")
 		default:
-			b.WriteString("null")
+			return "", fmt.Errorf("front matter %q: unsupported value type %T", pair.key, pair.value)
 		}
 		b.WriteString("\n")
 	}
 	b.WriteString("---\n")
-	return b.String()
+	return b.String(), nil
 }

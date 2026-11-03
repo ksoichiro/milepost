@@ -13,6 +13,12 @@ export function renderLaunchText(
   return template.replace(/\{(id|title|url)\}/g, (_match, name: string) => values[name] ?? "");
 }
 
+// The example task both template previews in Preferences are filled with.
+export function renderSampleLaunchText(template: string): string {
+  const sample = { display_id: "MOD-42", title: "Example task" };
+  return renderLaunchText(template, sample, appUrl(`/p/MOD/tasks/${sample.display_id}`));
+}
+
 export function taskUrl(prefix: string, displayId: string): string {
   return appUrl(`/p/${prefix}/tasks/${displayId}`);
 }
