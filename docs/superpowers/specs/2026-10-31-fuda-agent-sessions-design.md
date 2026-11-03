@@ -399,7 +399,8 @@ requires_action) and no `result/*` came after the request.
 
 "Your turn" stays until the owner replies or finishes the session,
 whether or not the process is still alive: a stopped session resumes on
-the next message (4.7). A `requires_action` whose pending request is
+the next message (4.7). A project chat has no finish, so its owner marks
+it done instead (project chat 4.1). A `requires_action` whose pending request is
 AskUserQuestion is labeled "Question" in the tab, otherwise "Approval
 needed". The list shows one badge per task: the newest non-finished
 session.

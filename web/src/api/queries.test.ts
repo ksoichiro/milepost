@@ -175,6 +175,7 @@ describe("chatRefetchInterval", () => {
     title: "t",
     state: "idle",
     badge: "your_turn",
+    done: false,
     created_at: "2026-11-01T00:00:00Z",
     updated_at: "2026-11-01T00:00:00Z",
   };

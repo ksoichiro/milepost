@@ -131,11 +131,15 @@ func (s *Store) ListAgentChats(ctx context.Context, prefix, task string) ([]mode
 			}
 			where, args = " AND a.subject_task_id = ?", append(args, t.ID)
 		}
-		rows, err := tx.Query(`SELECT id, title, task, state, badge, created_at, active_at FROM (
+		// A done chat has no "Your turn" either, but keeps the badges of
+		// something happening now (project chat design 4.1).
+		rows, err := tx.Query(`SELECT id, title, task, state, badge, done, created_at, active_at FROM (
 			SELECT a.id, a.title, a.state,
 				COALESCE((SELECT sp.prefix || '-' || st.number FROM tasks st JOIN projects sp ON sp.id = st.project_id
 				  WHERE st.id = a.subject_task_id), '') AS task,
-				CASE WHEN a.state = 'stopped' THEN '' ELSE `+agentBadge+` END AS badge,
+				CASE WHEN a.state = 'stopped' OR (a.done_at <> '' AND `+agentBadge+` = 'your_turn') THEN ''
+					ELSE `+agentBadge+` END AS badge,
+				a.done_at <> '' AS done,
 				a.created_at,
 				COALESCE((SELECT MAX(e.created_at) FROM agent_events e WHERE e.session_id = a.id), a.created_at) AS active_at
 			FROM agent_sessions a WHERE a.project_id = ? AND a.kind = 'chat'`+where+`)
@@ -147,7 +151,7 @@ func (s *Store) ListAgentChats(ctx context.Context, prefix, task string) ([]mode
 		for rows.Next() {
 			var c model.AgentChat
 			var state, created, updated string
-			if err := rows.Scan(&c.ID, &c.Title, &c.Task, &state, &c.Badge, &created, &updated); err != nil {
+			if err := rows.Scan(&c.ID, &c.Title, &c.Task, &state, &c.Badge, &c.Done, &created, &updated); err != nil {
 				return err
 			}
 			c.State = model.AgentState(state)
@@ -202,6 +206,22 @@ func (s *Store) RenameAgentChat(ctx context.Context, sessionID, title string) er
 		// updated_at is left alone: the list is ordered by activity and a
 		// rename is not activity.
 		_, err := tx.Exec(`UPDATE agent_sessions SET title = ? WHERE id = ?`, title, sessionID)
+		return err
+	})
+}
+
+// SetAgentChatDone marks a chat done or reopens it. It is not activity, so
+// updated_at is left alone. Stopping a live host is the caller's job.
+func (s *Store) SetAgentChatDone(ctx context.Context, sessionID string, done bool) error {
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		if _, err := chatByID(tx, sessionID); err != nil {
+			return err
+		}
+		doneAt := ""
+		if done {
+			doneAt = nowString()
+		}
+		_, err := tx.Exec(`UPDATE agent_sessions SET done_at = ? WHERE id = ?`, doneAt, sessionID)
 		return err
 	})
 }

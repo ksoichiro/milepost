@@ -79,6 +79,7 @@ function ChatView({
             prefix={prefix}
             session={live}
             title={data.title}
+            done={data.done}
             question={question}
             back={false}
             onDeleted={onDeleted}

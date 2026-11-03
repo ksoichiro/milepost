@@ -629,7 +629,15 @@ func (m *Manager) Send(ctx context.Context, sessionID, text string, imageIDs []s
 	if len(refs) > 0 {
 		line = stream.UserMessageWithImages(text, refs)
 	}
-	return m.queue.Push(sessionID, Command{Kind: "message", Line: line})(ctx)
+	if err := m.queue.Push(sessionID, Command{Kind: "message", Line: line})(ctx); err != nil {
+		return err
+	}
+	// A message to a done chat reopens it, whether or not it needed a new
+	// host. Cleared once the message is taken, so a failed send leaves it done.
+	if a.Done {
+		return m.st.SetAgentChatDone(ctx, sessionID, false)
+	}
+	return nil
 }
 
 // MaxMessageImages is how many images one message may carry.
