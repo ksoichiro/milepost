@@ -19,3 +19,11 @@ test("askPromptWithObjectionAddsLabelAndReason", () => {
 test("askPromptKeepsAnUnknownKindAsIs", () => {
   expect(askPrompt(task, { kind: "odd", reason: "why" })).toContain("Refine objection (odd): why");
 });
+
+test("askPromptWithQuestionAsksOnlyForAnExplanation", () => {
+  const prompt = askPrompt(task, undefined, "Which version?");
+  expect(prompt).toContain("Please check MOD-1 (Add the ore generation config)");
+  expect(prompt).toContain("Open question: Which version?");
+  expect(prompt).toMatch(/explain/i);
+  expect(prompt).toMatch(/do not (answer|fill)/i);
+});

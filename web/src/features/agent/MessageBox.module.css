@@ -4,7 +4,6 @@
   align-items: flex-end;
   gap: 6px;
   padding-top: 8px;
-  border-top: 1px solid var(--border);
 }
 
 .textarea {
@@ -12,8 +11,10 @@
   width: 100%;
   max-height: 200px;
   padding: 8px;
-  border: 1px solid var(--border);
-  border-radius: 4px;
+  /* The dock behind it is --bg-raised, so the field is the one light (or dark)
+     slab with a visible edge. A phone user otherwise taps the empty space. */
+  border: 1px solid var(--fg-muted);
+  border-radius: 6px;
   background: var(--bg);
   color: var(--fg);
   font: inherit;

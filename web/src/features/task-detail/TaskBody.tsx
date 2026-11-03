@@ -15,6 +15,7 @@ type Props = {
   // Replaces the description's images. Saved at once, not with the text:
   // an image is a deliberate act, and the text may be unchanged.
   onSaveImages(imageIds: string[]): Promise<void>;
+  onAsk?(question: string): void;
 };
 
 const statusLabels: Record<AutosaveStatus, string> = {
@@ -25,7 +26,7 @@ const statusLabels: Record<AutosaveStatus, string> = {
   failed: "Save failed",
 };
 
-export function TaskBody({ task, onSave, onSaveImages }: Props) {
+export function TaskBody({ task, onSave, onSaveImages, onAsk }: Props) {
   const serverBody = task.body ?? "";
   const [text, setText] = useState(serverBody);
   const [preview, setPreview] = useState(false);
@@ -93,6 +94,7 @@ export function TaskBody({ task, onSave, onSaveImages }: Props) {
       <OpenQuestions
         text={text}
         onChange={setText}
+        onAsk={onAsk}
         review={
           pending
             ? {

@@ -106,9 +106,9 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
     { keys: "shift+a", when: "global", handler: agent.request },
   ]);
 
-  function ask(objection?: { kind: string; reason: string }) {
+  function ask(objection?: { kind: string; reason: string }, question?: string) {
     if (task === undefined) return;
-    setPrefill(askPrompt(task, objection));
+    setPrefill(askPrompt(task, objection, question));
     selectTab("ask");
   }
 
@@ -196,6 +196,7 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
             task={task}
             onSave={(body) => save(body === "" ? { clear_body: true } : { body })}
             onSaveImages={(imageIds) => save({ image_ids: imageIds })}
+            onAsk={(question) => ask(undefined, question)}
           />
           <Children task={task} />
           <Related task={task} />
