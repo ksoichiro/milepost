@@ -9,14 +9,10 @@ import toolbarStyles from "../agent/AgentToolbar.module.css";
 import { ChatForm } from "../chat/ChatForm";
 import { ChatToolbar } from "../chat/ChatToolbar";
 import styles from "./AskTab.module.css";
+import { formatDateTime } from "../../lib/dateTime";
 
 function startedAt(chat: AgentChat): string {
-  return new Date(chat.created_at).toLocaleString([], {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return formatDateTime(new Date(chat.created_at));
 }
 
 function ChatView({
