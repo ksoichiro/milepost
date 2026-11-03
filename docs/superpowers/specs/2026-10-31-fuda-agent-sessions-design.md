@@ -552,7 +552,10 @@ only). In words:
   pending even when a resumed claude reuses an earlier request ID. The
   server's "already answered" check (409) follows the same rule against
   the newest request with that ID.
-- Input box fixed at the bottom of the tab. `Cmd+Enter` sends. Enabled in
+- Input box fixed at the bottom of the tab. The activity bar, the reply
+  suggestions and the input box sit in one raised dock, and the field has a
+  visible edge. Below 1024px the page scrolls, so the dock sticks to the
+  bottom of the window. `Cmd+Enter` sends. Enabled in
   every state but `finished` (sending to a finished session continues it,
   4.7, and the button reads "Continue"). While a card is pending, the
   input stays enabled, and its message goes to claude as a normal user

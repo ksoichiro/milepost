@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, type JSX, type ReactNode } from "react";
 import { queryKeys, useAgentStatus } from "../../api/queries";
 import type { AgentEvent, AgentSession } from "../../api/types";
+import styles from "./Conversation.module.css";
 import { ActivityBar } from "./ActivityBar";
 import { Timeline } from "./ConversationTimeline";
 import { MessageBox } from "./MessageBox";
@@ -98,15 +99,17 @@ export function Conversation({
         onNeedOlder={loadOlder}
       />
       {live.resume_at != null && <ResumeCard session={live} />}
-      <ActivityBar session={live} question={question} events={events} />
-      {unavailable === undefined && (
-        <ReplySuggestions sessionId={initial.id} items={items} sessionState={state} />
-      )}
-      <MessageBox
-        sessionId={initial.id}
-        finished={state === "finished"}
-        unavailable={unavailable}
-      />
+      <div className={styles.dock}>
+        <ActivityBar session={live} question={question} events={events} />
+        {unavailable === undefined && (
+          <ReplySuggestions sessionId={initial.id} items={items} sessionState={state} />
+        )}
+        <MessageBox
+          sessionId={initial.id}
+          finished={state === "finished"}
+          unavailable={unavailable}
+        />
+      </div>
     </>
   );
 }
