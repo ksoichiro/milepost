@@ -28,13 +28,21 @@ func TestSetRefineModelRoundTrip(t *testing.T) {
 	if err := s.SetRefineModel(ctx, "alice", " opus "); err != nil {
 		t.Fatalf("SetRefineModel: %v", err)
 	}
-	if got, _ := s.RefineModel(ctx); got != "opus" {
+	got, err := s.RefineModel(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != "opus" {
 		t.Fatalf("RefineModel = %q, want opus", got)
 	}
 	if err := s.SetRefineModel(ctx, "bob", "sonnet"); err != nil {
 		t.Fatalf("SetRefineModel: %v", err)
 	}
-	if got, _ := s.RefineModel(ctx); got != "sonnet" {
+	got, err = s.RefineModel(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != "sonnet" {
 		t.Fatalf("RefineModel = %q, want sonnet", got)
 	}
 	var by string
@@ -62,7 +70,11 @@ func TestSetRefineModelEmptyDeletes(t *testing.T) {
 	if n != 0 {
 		t.Fatalf("settings rows = %d, want 0", n)
 	}
-	if got, _ := s.RefineModel(ctx); got != "" {
+	got, err := s.RefineModel(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != "" {
 		t.Fatalf("RefineModel = %q, want empty", got)
 	}
 }
@@ -77,7 +89,11 @@ func TestSetRefineModelInvalid(t *testing.T) {
 	if !errors.Is(err, ErrInvalid) {
 		t.Fatalf("err = %v, want ErrInvalid", err)
 	}
-	if got, _ := s.RefineModel(ctx); got != "opus" {
+	got, err := s.RefineModel(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != "opus" {
 		t.Fatalf("RefineModel = %q, want opus kept", got)
 	}
 }
@@ -176,7 +192,11 @@ func TestRefineCheckModel(t *testing.T) {
 		t.Fatalf("got %q, want haiku", got)
 	}
 	// The refine model is a separate key.
-	if got, _ := s.RefineModel(ctx); got != "" {
+	got, err := s.RefineModel(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != "" {
 		t.Fatalf("RefineModel = %q, want empty", got)
 	}
 	if err := s.SetRefineCheckModel(ctx, "alice", "  "); err != nil {

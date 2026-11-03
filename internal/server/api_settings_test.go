@@ -54,6 +54,13 @@ func TestUpdateSettingsProbeFailureIs422(t *testing.T) {
 	if !strings.Contains(err.Error(), "model nope is not available") {
 		t.Errorf("err = %v, want the runner reason", err)
 	}
+	after, err := c.Settings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.RefineModel != nil && *after.RefineModel == "nope" {
+		t.Errorf("refine model saved as nope despite the 422")
+	}
 }
 
 func TestUpdateSettingsLeadingDashIs422(t *testing.T) {

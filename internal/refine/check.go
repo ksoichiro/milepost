@@ -70,11 +70,11 @@ func (r ClaudeRunner) CheckBlanks(ctx context.Context, in CheckInput) (map[int]s
 		return nil, &Error{Kind: model.RefineErrorOther, Reason: reasonOther, Detail: err.Error()}
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
-	p, err := r.exec(ctx, r.checkArgv(in.Model), text, dir, checkTimeout)
+	p, err := r.exec(ctx, r.checkArgv(in.Model), text, dir, checkTimeout, cancelledRefine)
 	if err != nil {
 		return nil, err
 	}
-	if e := classify(p.exit, p.stdout, p.stderr, p.timedOut, checkTimeout, in.Model); e != nil {
+	if e := classify(p.exit, p.stdout, p.stderr, p.timedOut, checkTimeout, refineModelReason(in.Model)); e != nil {
 		return nil, e
 	}
 	return parseCheckResult(p.stdout)
