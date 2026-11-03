@@ -21,6 +21,8 @@ const (
 type agentJobRequest struct {
 	Merge  []string `json:"merge"`
 	Status string   `json:"status"`
+	// SessionID is the session of a start job.
+	SessionID string `json:"session_id"`
 }
 
 type agentJobResult struct {
@@ -52,7 +54,7 @@ func scanAgentJob(r rowScanner) (*model.AgentJob, error) {
 	if err := json.Unmarshal([]byte(res), &rs); err != nil {
 		return nil, fmt.Errorf("decode agent job result: %w", err)
 	}
-	j.Merge, j.Status = nonNil(rq.Merge), rq.Status
+	j.Merge, j.Status, j.SessionID = nonNil(rq.Merge), rq.Status, rq.SessionID
 	j.Merged, j.KeptWorktrees, j.Error = nonNil(rs.Merged), nonNil(rs.KeptWorktrees), rs.Error
 	var err error
 	if j.CreatedAt, err = parseTime(created); err != nil {
@@ -78,13 +80,22 @@ func agentJobByID(tx *sql.Tx, id string) (*model.AgentJob, error) {
 
 // CreateAgentJob records a job in the running state.
 func (s *Store) CreateAgentJob(ctx context.Context, actor string, id model.DisplayID, kind string, merge []string, status string) (*model.AgentJob, error) {
+	return s.createAgentJob(ctx, actor, id, kind, agentJobRequest{Merge: nonNil(merge), Status: status})
+}
+
+// CreateStartJob records a running job that brings up the session.
+func (s *Store) CreateStartJob(ctx context.Context, actor string, id model.DisplayID, sessionID string) (*model.AgentJob, error) {
+	return s.createAgentJob(ctx, actor, id, model.AgentJobStart, agentJobRequest{Merge: []string{}, SessionID: sessionID})
+}
+
+func (s *Store) createAgentJob(ctx context.Context, actor string, id model.DisplayID, kind string, rq agentJobRequest) (*model.AgentJob, error) {
 	var out *model.AgentJob
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
 		t, err := taskByDisplayID(tx, id)
 		if err != nil {
 			return err
 		}
-		req, err := json.Marshal(agentJobRequest{Merge: nonNil(merge), Status: status})
+		req, err := json.Marshal(rq)
 		if err != nil {
 			return err
 		}
