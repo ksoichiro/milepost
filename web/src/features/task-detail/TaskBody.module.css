@@ -58,3 +58,13 @@
   outline: 1px solid var(--accent);
   outline-offset: -1px;
 }
+
+.attachRow {
+  display: flex;
+}
+
+.imageError {
+  margin: 0;
+  color: var(--danger, var(--fg));
+  font-size: calc(12px * var(--font-scale));
+}

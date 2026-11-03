@@ -69,7 +69,7 @@ func TestTaskImageLifecycle(t *testing.T) {
 	if err != nil || len(d.Images) != 1 || len(d.Comments[0].Images) != 1 || len(d.Images[0].Data) != 0 {
 		t.Fatalf("detail: %+v %v", d, err)
 	}
-	file := filepath.Join(dir, "task-images", d.Task.ID, info.ID)
+	file := filepath.Join(dir, "task-images", d.ID, info.ID)
 
 	// Still owned by the comment after the description lets go.
 	none := []string{}
@@ -118,7 +118,7 @@ func TestDeleteTaskRemovesImageDirectory(t *testing.T) {
 	if err := c.DeleteTask(ctx, id); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "task-images", d.Task.ID)); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(dir, "task-images", d.ID)); !os.IsNotExist(err) {
 		t.Errorf("directory kept: %v", err)
 	}
 }

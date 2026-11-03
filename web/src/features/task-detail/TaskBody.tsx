@@ -1,15 +1,20 @@
-import { useState } from "react";
-import { useReviewRefinement } from "../../api/mutations";
+import { useEffect, useRef, useState } from "react";
+import { useReviewRefinement, useUploadTaskImage } from "../../api/mutations";
 import type { TaskDetail } from "../../api/types";
 import { useAutosave, type AutosaveStatus } from "../../lib/useAutosave";
+import { AttachControls, AttachErrors, AttachmentList } from "./AttachmentList";
 import { Markdown } from "./Markdown";
 import { OpenQuestions } from "./OpenQuestions";
 import { reviewPendingRefinement } from "./reviewPending";
 import styles from "./TaskBody.module.css";
+import { useImageAttach } from "./useImageAttach";
 
 type Props = {
   task: TaskDetail;
   onSave(body: string): Promise<void>;
+  // Replaces the description's images. Saved at once, not with the text:
+  // an image is a deliberate act, and the text may be unchanged.
+  onSaveImages(imageIds: string[]): Promise<void>;
 };
 
 const statusLabels: Record<AutosaveStatus, string> = {
@@ -20,7 +25,7 @@ const statusLabels: Record<AutosaveStatus, string> = {
   failed: "Save failed",
 };
 
-export function TaskBody({ task, onSave }: Props) {
+export function TaskBody({ task, onSave, onSaveImages }: Props) {
   const serverBody = task.body ?? "";
   const [text, setText] = useState(serverBody);
   const [preview, setPreview] = useState(false);
@@ -40,8 +45,51 @@ export function TaskBody({ task, onSave }: Props) {
 
   const pending = reviewPendingRefinement(task);
 
+  const images = task.images ?? [];
+  const serverIds = images.map((image) => image.id);
+  const serverKey = serverIds.join(",");
+  // The ids the next write starts from: uploads that finish together and
+  // quick removals must not overwrite each other with a stale list.
+  const idsRef = useRef(serverIds);
+  const [imageError, setImageError] = useState<string | null>(null);
+  useEffect(() => {
+    idsRef.current = serverKey === "" ? [] : serverKey.split(",");
+  }, [serverKey]);
+
+  function saveImages(ids: string[]) {
+    idsRef.current = ids;
+    setImageError(null);
+    onSaveImages(ids).catch((error: unknown) => {
+      idsRef.current = serverKey === "" ? [] : serverKey.split(",");
+      setImageError(error instanceof Error ? error.message : "Could not save the images");
+    });
+  }
+
+  const upload = useUploadTaskImage(task.display_id);
+  const attach = useImageAttach({
+    upload: (file) => upload.mutateAsync(file),
+    taken: images.length,
+    onUploaded: (imageId) => saveImages([...idsRef.current, imageId]),
+  });
+  // An uploaded file moves from the attach list to the saved list once the
+  // server reports it, so it is not drawn twice.
+  const shown = new Set(serverIds);
+  const { items, remove } = attach;
+  useEffect(() => {
+    for (const item of items) {
+      if (item.imageId !== undefined && shown.has(item.imageId)) remove(item.id);
+    }
+    // `shown` is derived from serverKey.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, serverKey, remove]);
+
   return (
-    <section className={styles.body} aria-label="Description">
+    <section
+      className={styles.body}
+      aria-label="Description"
+      onDragOver={attach.onDragOver}
+      onDrop={attach.onDrop}
+    >
       <OpenQuestions
         text={text}
         onChange={setText}
@@ -82,6 +130,7 @@ export function TaskBody({ task, onSave }: Props) {
           rows={Math.max(4, text.split("\n").length + 1)}
           data-shortcut="body"
           onChange={(event) => setText(event.target.value)}
+          onPaste={attach.onPaste}
           onKeyDown={(event) => {
             // Escape during IME composition cancels the conversion.
             if (event.nativeEvent.isComposing || event.key !== "Escape") return;
@@ -91,6 +140,22 @@ export function TaskBody({ task, onSave }: Props) {
             event.currentTarget.blur();
           }}
         />
+      )}
+      <AttachmentList
+        taskId={task.display_id}
+        images={images}
+        onRemoveImage={(id) => saveImages(idsRef.current.filter((kept) => kept !== id))}
+        attach={attach}
+        hidden={shown}
+      />
+      <div className={styles.attachRow}>
+        <AttachControls attach={attach} label="the description" />
+      </div>
+      <AttachErrors attach={attach} />
+      {imageError !== null && (
+        <p className={styles.imageError} role="alert">
+          {imageError}
+        </p>
       )}
     </section>
   );

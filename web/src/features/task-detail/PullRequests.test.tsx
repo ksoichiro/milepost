@@ -51,6 +51,7 @@ function detail(pull_requests: Schemas["PullRequest"][]): Schemas["TaskDetail"] 
     refinements: [],
     pull_requests,
     agent_sessions: [],
+    images: [],
   };
 }
 

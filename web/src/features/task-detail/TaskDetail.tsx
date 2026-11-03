@@ -195,6 +195,7 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
           <TaskBody
             task={task}
             onSave={(body) => save(body === "" ? { clear_body: true } : { body })}
+            onSaveImages={(imageIds) => save({ image_ids: imageIds })}
           />
           <Children task={task} />
           <Related task={task} />
