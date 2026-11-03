@@ -327,6 +327,10 @@ func (s *stub) turn(ctx context.Context, text string) (code int, done bool) {
 			s.toolResult(id, "Answered")
 			s.text("Chosen: " + chosen(resp.UpdatedInput, "Which color?"))
 		}
+	case strings.Contains(text, "STUB-CHOICES"):
+		// A question with numbered options as plain text and no
+		// AskUserQuestion call, the shape the web UI turns into reply buttons.
+		s.text("There are two colors to pick from.\n\n1. Red\n2. Blue\n\nWhich one do you prefer?")
 	case strings.Contains(text, "STUB-HUGE"):
 		// One 5 MiB tool result line, for the host's long line handling.
 		id := s.toolUse("Bash", map[string]any{"command": "cat huge.log"})

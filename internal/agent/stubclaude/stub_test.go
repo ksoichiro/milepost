@@ -243,6 +243,26 @@ func TestStubAskUsesAnswer(t *testing.T) {
 	s.until("system/session_state_changed:idle")
 }
 
+func TestStubChoicesEndsWithNumberedListAsText(t *testing.T) {
+	s := start(t)
+	s.until("system/init")
+	s.send(stream.UserMessage("STUB-CHOICES"))
+	s.until("assistant")
+	raw := string(s.last.Raw)
+	for _, want := range []string{"1. Red", "2. Blue", "Which one do you prefer?"} {
+		if !strings.Contains(raw, want) {
+			t.Fatalf("assistant lacks %q: %s", want, raw)
+		}
+	}
+	if strings.Contains(raw, "AskUserQuestion") {
+		t.Fatalf("assistant used a tool: %s", raw)
+	}
+	got := s.until("system/session_state_changed:idle")
+	if !strings.Contains(strings.Join(got, ","), "result/success") {
+		t.Fatalf("got %v, want a success result", got)
+	}
+}
+
 func TestStubInterrupt(t *testing.T) {
 	s := start(t)
 	s.until("system/init")
