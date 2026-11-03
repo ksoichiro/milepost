@@ -46,10 +46,10 @@ export function AgentTab({ taskId, requested }: { taskId: string; requested?: st
               onSelect={setPicked}
             />
           )}
+          aboveDock={<AgentJobs taskId={taskId} />}
           onStateChange={refreshTasks}
         />
       )}
-      <AgentJobs taskId={taskId} />
     </section>
   );
 }
