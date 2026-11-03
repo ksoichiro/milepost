@@ -170,6 +170,12 @@ box, downscaling in the browser, images stored as files under the data dir and
 shown in the conversation, images the agent prints shown too) are built from
 `docs/superpowers/specs/2026-11-02-fuda-agent-images-design.md` and
 `docs/superpowers/plans/2026-11-02-fuda-agent-images.md`.
+Start agent answering at once and bringing the session up in the background as
+a `start` job (the Agent tab opens on the `starting` session, a failure goes to
+the job history, a task comment and the failed badge, and the auto start
+scheduler stays synchronous) is built from
+`docs/superpowers/specs/2026-11-03-fuda-async-start-design.md` and
+`docs/superpowers/plans/2026-11-03-fuda-async-start.md`.
 
 ## Stack
 
