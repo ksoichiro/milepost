@@ -3,6 +3,7 @@ import { useUpdateSettings } from "../../api/mutations";
 import { useProjects, useSettings } from "../../api/queries";
 import type { components } from "../../api/schema";
 import { appUrl } from "../../lib/base";
+import { renderSampleLaunchText } from "../../lib/launchText";
 import { EFFORTS, MODELS, MODES, choiceLabel } from "../agent/choices";
 import { OverrideControls } from "./AutoStartOverride";
 import { SaveButton } from "./SaveButton";
@@ -86,7 +87,7 @@ function statusText(status: Schemas["AutoStartStatus"] | undefined): string {
   }
 }
 
-const promptHint = `Placeholders: {id}, {title}, {url}.`;
+const promptHint = `Placeholders: {id}, {title}, {url}. This is separate from the Launch template under This browser, which automatic starts do not use.`;
 
 // Its own form and mutation like the watch time: saving it never runs the
 // refine model probe.
@@ -258,6 +259,9 @@ export function AutoStartSection() {
           onChange={(changed) => change({ prompt: changed.target.value })}
         />
         <span className={styles.hint}>{promptHint}</span>
+        <output className={styles.preview} data-testid="auto-prompt-preview">
+          {renderSampleLaunchText(draft.prompt)}
+        </output>
       </div>
       {(
         [

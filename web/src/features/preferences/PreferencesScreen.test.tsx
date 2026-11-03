@@ -52,6 +52,18 @@ test("editsPersistToPreferences", async () => {
   expect(getPreferences().theme).toBe("dark");
 });
 
+test("launchTemplateTakesSeveralLinesAndSaysAutoStartHasItsOwnPrompt", async () => {
+  const user = userEvent.setup();
+  renderApp("/preferences");
+
+  const template = await screen.findByLabelText("Launch template");
+  expect(template.tagName).toBe("TEXTAREA");
+  await user.clear(template);
+  await user.type(template, "{{id}{Enter}{{title}");
+  expect(getPreferences().launchTemplate).toBe("{id}\n{title}");
+  expect(screen.getByText(/Automatic starts use the Prompt/)).toBeInTheDocument();
+});
+
 test("splitsBrowserAndServerSettingsIntoNamedSections", async () => {
   renderApp("/preferences");
 

@@ -323,3 +323,18 @@ test("hoursInputDoesNotSubmitTheSettingsForm", async () => {
   await user.type(hours, "{Enter}");
   expect(patched).toBe(0);
 });
+
+test("previewsThePromptWithTheSampleTaskAndNamesTheLaunchTemplate", async () => {
+  const user = userEvent.setup();
+  stored({ prompt: "{id} をやって" });
+  renderWithProviders(<AutoStartSection />);
+
+  const prompt = await screen.findByLabelText("Prompt");
+  expect(prompt.tagName).toBe("TEXTAREA");
+  expect(screen.getByTestId("auto-prompt-preview")).toHaveTextContent("MOD-42 をやって");
+  expect(screen.getByText(/separate from the Launch template/)).toBeInTheDocument();
+
+  await user.clear(prompt);
+  await user.type(prompt, "Do {{title}");
+  expect(screen.getByTestId("auto-prompt-preview")).toHaveTextContent("Do Example task");
+});

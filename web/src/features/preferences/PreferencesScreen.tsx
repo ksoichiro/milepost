@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { appUrl } from "../../lib/base";
 import { webFontUrl } from "../../lib/fonts";
 import { useFontStatus, type FontSlot } from "../../lib/fontStatus";
-import { renderLaunchText } from "../../lib/launchText";
+import { renderSampleLaunchText } from "../../lib/launchText";
 import {
   defaultFontSize,
   fontSizeRange,
@@ -20,8 +19,6 @@ const themes: { value: Theme; label: string }[] = [
   { value: "light", label: "Light" },
   { value: "dark", label: "Dark" },
 ];
-
-const sample = { display_id: "MOD-42", title: "Example task" };
 
 const pushHints: Partial<Record<PushState, string>> = {
   unsupported: "Needs HTTPS or localhost and the installed service worker.",
@@ -133,21 +130,20 @@ export function PreferencesScreen() {
         </div>
         <div className={styles.field}>
           <label htmlFor="pref-template">Launch template</label>
-          <input
+          <textarea
             id="pref-template"
             className={styles.input}
+            rows={3}
             value={preferences.launchTemplate}
             onChange={(changed) => setPreferences({ launchTemplate: changed.target.value })}
           />
           <span className={styles.hint}>
-            Placeholders: {"{id}"}, {"{title}"}, {"{url}"}.
+            Placeholders: {"{id}"}, {"{title}"}, {"{url}"}. Used by Copy launch text and as the
+            first prompt of Start agent. Automatic starts use the Prompt under Server, Agent auto
+            start instead.
           </span>
           <output className={styles.preview} data-testid="launch-preview">
-            {renderLaunchText(
-              preferences.launchTemplate,
-              sample,
-              appUrl(`/p/MOD/tasks/${sample.display_id}`),
-            )}
+            {renderSampleLaunchText(preferences.launchTemplate)}
           </output>
         </div>
         <fieldset className={styles.fieldset}>
