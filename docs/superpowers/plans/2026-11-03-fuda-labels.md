@@ -52,6 +52,6 @@ one commit per task.
 
 ## Task 6: Verify
 
-- [ ] `make ci`, `make web-e2e`, one Playwright flow: create a label from the
+- [x] `make ci`, `make web-e2e`, one Playwright flow: create a label from the
   picker, see the chip, open the Labels page, click through to the filtered
   list, delete the label.
