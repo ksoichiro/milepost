@@ -510,7 +510,13 @@ only). In words:
     Expanding shows the input and the result.
   - Subagent output (events with `parent_tool_use_id`) folds under the
     tool call that started it.
-  - Thinking blocks and `system/init` are not shown.
+  - Thinking blocks are not shown. `system/init` is shown as one small
+    system line, `Model <id> · effort <effort> · mode <mode>`, where the
+    conversation (or a resumed process) starts. The model is the ID claude
+    reports in the event, so a session started with the default model shows
+    the real one. Effort and mode are the values stored on the session,
+    `default` when effort is empty. The toolbars do not show them, because
+    they cannot change after the start.
   - A thin divider after each `result`, with duration, and the error for
     `result/error_*`.
   - `host/*` events as small system lines (started, resumed, worktree
