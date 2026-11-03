@@ -13,6 +13,7 @@ import { queryKeys } from "./queries";
 import { rankBetween } from "./rank";
 import type {
   CreateTaskInput,
+  Label,
   Milestone,
   MoveInput,
   PaseoStartInput,
@@ -190,6 +191,17 @@ function changesFor(
       Object.assign(changes, { milestone_id: milestone.id, milestone_name: milestone.name });
   }
   if (patch.clear_milestone) Object.assign(changes, { milestone_id: null, milestone_name: null });
+  if (patch.labels != null) {
+    const known = qc.getQueryData<Label[]>(queryKeys.labels(prefix)) ?? [];
+    const chosen = patch.labels
+      .map((name) => named(name, known))
+      .filter((label) => label !== undefined)
+      .map(({ id, name, color }) => ({ id, name, color }))
+      .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+    // A name the cache does not know yet (just created) keeps the old chips
+    // until the server answers rather than showing a partial list.
+    if (chosen.length === patch.labels.length) changes.labels = chosen;
+  }
   if (patch.parent !== undefined) {
     const parent = tasks.find((t) => sameTask(t, patch.parent ?? ""));
     if (parent)

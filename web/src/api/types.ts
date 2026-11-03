@@ -10,6 +10,7 @@ export type TaskType = Schemas["TaskType"];
 // The milestones endpoint lists summaries (with task counts), and that is the
 // shape every screen works with.
 export type Milestone = Schemas["MilestoneSummary"];
+export type Label = Schemas["LabelSummary"];
 export type Project = Schemas["ProjectSummary"];
 export type SearchHit = Schemas["SearchHit"];
 export type UpdateTaskInput = Schemas["UpdateTaskInput"];

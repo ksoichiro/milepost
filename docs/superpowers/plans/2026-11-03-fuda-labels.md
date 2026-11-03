@@ -15,14 +15,14 @@ one commit per task.
 
 ## Task 2: Web data layer
 
-- [ ] `useLookups` also returns `labels` (summaries) from
+- [x] `useLookups` also returns `labels` (summaries) from
   `GET /api/v1/projects/{prefix}/labels`, key `queryKeys.labels(prefix)`.
-- [ ] `useCreateLabel`, `useUpdateLabel`, `useDeleteLabel` next to the
+- [x] `useCreateLabel`, `useUpdateLabel`, `useDeleteLabel` next to the
   milestone mutations. Deleting or renaming a label also invalidates the task
   list and task detail queries, because the labels are denormalized into rows.
-- [ ] Task patch `labels: string[]` works through the optimistic task update:
+- [x] Task patch `labels: string[]` works through the optimistic task update:
   the cached rows get `labels` rebuilt from the label lookup.
-- [ ] MSW handlers in `web/src/test/handlers.ts` for the new endpoints.
+- [x] MSW handlers in `web/src/test/handlers.ts` for the new endpoints.
 
 ## Task 3: Chips and the filter link
 
