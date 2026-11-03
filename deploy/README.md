@@ -251,8 +251,16 @@ database is `fuda.db` in that directory and backups go to its `backups`
 subdirectory.
 
 - `fuda data backup` writes a database backup on the server and prints its path.
-- `fuda data export --out fuda.json` writes a JSON snapshot of everything.
-- `fuda data import fuda.json` loads a snapshot into an empty database.
+  It copies the database only. Images attached to task descriptions and
+  comments are files in `task-images` under the data directory (and agent
+  message images in `agent-images`), so copy those directories too when you
+  restore from a backup.
+- `fuda data export --out fuda.json` writes a JSON snapshot of everything,
+  including the bytes of task images (base64, so the file can be large).
+- `fuda data export --format markdown --out DIR` writes the task images to
+  `images/<task ID>/` next to each task file.
+- `fuda data import fuda.json` loads a snapshot into an empty database and
+  writes its task images back.
 
 To restore, start a server on an empty data directory, then run
 `fuda data import` with the snapshot.

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ksoichiro/fuda/internal/agent/images"
 	"github.com/ksoichiro/fuda/internal/model"
 )
 
@@ -115,6 +116,11 @@ func Render(snap *model.Snapshot, prefixes []string) ([]File, error) {
 				return nil, err
 			}
 			files = append(files, File{p.Prefix + "/" + t.DisplayID + ".md", []byte(content)})
+			imgFiles, err := imageFiles(p, t)
+			if err != nil {
+				return nil, err
+			}
+			files = append(files, imgFiles...)
 		}
 	}
 	return files, nil
@@ -144,11 +150,12 @@ func displayIDs(index map[string]*model.Task, ids []string) []string {
 	return out
 }
 
-// TaskCount is the number of task files in files (README.md files excluded).
+// TaskCount is the number of task files in files (README.md files and image
+// files excluded).
 func TaskCount(files []File) int {
 	n := 0
 	for _, f := range files {
-		if !strings.HasSuffix(f.Path, "/README.md") {
+		if strings.HasSuffix(f.Path, ".md") && !strings.HasSuffix(f.Path, "/README.md") {
 			n++
 		}
 	}
@@ -186,6 +193,7 @@ func renderTask(p *model.ProjectSnapshot, t model.TaskSnapshot, children, relate
 	if t.Body != nil && *t.Body != "" {
 		b.WriteString("\n" + withNewline(*t.Body))
 	}
+	b.WriteString(imageLinks(t.DisplayID, t.Images, "## Images"))
 	if len(t.PullRequests) > 0 {
 		b.WriteString("\n## Pull requests\n\n")
 		for _, pr := range t.PullRequests {
@@ -200,9 +208,66 @@ func renderTask(p *model.ProjectSnapshot, t model.TaskSnapshot, children, relate
 		b.WriteString("\n## Comments\n")
 		for _, c := range t.Comments {
 			b.WriteString("\n### " + c.Actor + ", " + formatTime(c.CreatedAt) + "\n\n" + withNewline(c.Body))
+			b.WriteString(imageLinks(t.DisplayID, c.Images, ""))
 		}
 	}
 	return b.String(), nil
+}
+
+// imagePath is where an image file of a task is written, relative to the
+// project directory.
+func imagePath(displayID, imageID string) string {
+	return "images/" + displayID + "/" + imageID
+}
+
+// imageLinks lists the images that have data as Markdown images, with a
+// heading when one is given. Images without data (the file was gone at export)
+// are left out, because nothing would be written for the link.
+func imageLinks(displayID string, imgs []model.Image, heading string) string {
+	var b strings.Builder
+	for _, im := range imgs {
+		if len(im.Data) == 0 {
+			continue
+		}
+		if b.Len() == 0 {
+			b.WriteString("\n")
+			if heading != "" {
+				b.WriteString(heading + "\n\n")
+			}
+		}
+		b.WriteString("![" + im.ID + "](" + imagePath(displayID, im.ID) + ")\n")
+	}
+	return b.String()
+}
+
+// imageFiles returns the files for the images of a task and its comments. The
+// image ID becomes a file name and comes over HTTP, so only the canonical shape
+// is accepted.
+func imageFiles(p *model.ProjectSnapshot, t model.TaskSnapshot) ([]File, error) {
+	var out []File
+	seen := map[string]bool{}
+	add := func(imgs []model.Image) error {
+		for _, im := range imgs {
+			if len(im.Data) == 0 || seen[im.ID] {
+				continue
+			}
+			if images.MediaType(im.ID) == "" {
+				return fmt.Errorf("invalid image id %q on task %s", im.ID, t.DisplayID)
+			}
+			seen[im.ID] = true
+			out = append(out, File{p.Prefix + "/" + imagePath(t.DisplayID, im.ID), im.Data})
+		}
+		return nil
+	}
+	if err := add(t.Images); err != nil {
+		return nil, err
+	}
+	for _, c := range t.Comments {
+		if err := add(c.Images); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 func withNewline(s string) string {

@@ -133,6 +133,13 @@ func (s *Store) StartRefinement(ctx context.Context, actor string, id model.Disp
 		if err != nil {
 			return err
 		}
+		descImages, byComment, err := loadTaskImages(tx, t.ID)
+		if err != nil {
+			return err
+		}
+		for i := range comments {
+			comments[i].Images = len(byComment[comments[i].ID])
+		}
 		related, err := refineRelated(tx, t)
 		if err != nil {
 			return err
@@ -140,7 +147,7 @@ func (s *Store) StartRefinement(ctx context.Context, actor string, id model.Disp
 		rc = &model.RefineContext{
 			RefinementID: rid, DisplayID: t.DisplayID, Title: t.Title, Body: derefStr(t.Body),
 			ProjectName: projectName, ProjectDescription: desc,
-			RepoPath: repoPath.String, Language: lang.String, Comments: comments, Related: related,
+			RepoPath: repoPath.String, Language: lang.String, Images: len(descImages), Comments: comments, Related: related,
 		}
 		return nil
 	})
@@ -168,7 +175,7 @@ func refineComments(tx *sql.Tx, taskID string) ([]model.RefineComment, error) {
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, model.RefineComment{Actor: c.Actor, CreatedAt: c.CreatedAt, Body: c.Body})
+		out = append(out, model.RefineComment{ID: c.ID, Actor: c.Actor, CreatedAt: c.CreatedAt, Body: c.Body})
 	}
 	return out, rows.Err()
 }

@@ -158,3 +158,21 @@ func TestSnapshotCarriesImages(t *testing.T) {
 		t.Errorf("imported images = %v / %v, %v", d.Images, d.Comments, err)
 	}
 }
+
+func TestRefineContextCountsImages(t *testing.T) {
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	ids := []string{imgA}
+	mustUpdate(t, s, "MOD-1", model.UpdateTaskInput{ImageIDs: &ids})
+	if _, err := s.AddComment(t.Context(), "a", mustDisplayID(t, "MOD-1"), model.CreateCommentInput{Body: "c", ImageIDs: []string{imgB, imgC}}); err != nil {
+		t.Fatal(err)
+	}
+	_, rc, err := s.StartRefinement(t.Context(), "a", mustDisplayID(t, "MOD-1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rc.Images != 1 || len(rc.Comments) != 1 || rc.Comments[0].Images != 2 {
+		t.Errorf("context images = %d, comments = %+v", rc.Images, rc.Comments)
+	}
+}

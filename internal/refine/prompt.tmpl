@@ -38,6 +38,9 @@ Task body:
 <task_text>
 {{.Body}}
 </task_text>
+{{- if .Images}}
+The body has {{.Images}} attached image(s) that you cannot see. Do not guess what they show.
+{{- end}}
 {{if .Comments}}
 Comments, oldest first:
 {{- if .Omitted}}
@@ -48,6 +51,9 @@ Comment by {{.Actor}}, {{.At}}:
 <task_text>
 {{.Body}}
 </task_text>
+{{- if .Images}}
+This comment has {{.Images}} attached image(s) that you cannot see. Do not guess what they show.
+{{- end}}
 {{end}}
 {{- else}}
 Comments: none

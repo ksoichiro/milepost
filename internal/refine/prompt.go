@@ -21,9 +21,10 @@ var prompt = template.Must(template.New("prompt").Parse(promptTmpl))
 const maxCommentBytes = 64 << 10
 
 type promptComment struct {
-	Actor string
-	At    string
-	Body  string
+	Actor  string
+	At     string
+	Body   string
+	Images int
 }
 
 // promptData shadows Input.Comments with the comments that fit the budget.
@@ -65,11 +66,11 @@ func newestComments(in Input) ([]promptComment, int) {
 	if len(kept) == 0 && i > 0 {
 		c := in.Comments[i-1]
 		c.Body = truncateUTF8(c.Body, maxCommentBytes)
-		out = append(out, promptComment{Actor: c.Actor, At: c.CreatedAt.UTC().Format(time.RFC3339), Body: c.Body})
+		out = append(out, promptComment{Actor: c.Actor, At: c.CreatedAt.UTC().Format(time.RFC3339), Body: c.Body, Images: c.Images})
 		i--
 	}
 	for _, c := range kept {
-		out = append(out, promptComment{Actor: c.Actor, At: c.CreatedAt.UTC().Format(time.RFC3339), Body: c.Body})
+		out = append(out, promptComment{Actor: c.Actor, At: c.CreatedAt.UTC().Format(time.RFC3339), Body: c.Body, Images: c.Images})
 	}
 	return out, i
 }

@@ -194,3 +194,25 @@ func TestPromptRelatedRuleNeedsRepository(t *testing.T) {
 		t.Errorf("repository rule shown without a repository")
 	}
 }
+
+func TestPromptSaysHowManyImagesItCannotSee(t *testing.T) {
+	in := testInput()
+	in.Images = 2
+	in.Comments = []model.RefineComment{{Actor: "owner", CreatedAt: time.Now(), Body: "see this", Images: 1}}
+	got, err := Prompt(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"The body has 2 attached image(s) that you cannot see", "This comment has 1 attached image(s) that you cannot see"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("prompt missing %q:\n%s", want, got)
+		}
+	}
+	plain, err := Prompt(testInput())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(plain, "cannot see") {
+		t.Errorf("a task without images mentions images:\n%s", plain)
+	}
+}

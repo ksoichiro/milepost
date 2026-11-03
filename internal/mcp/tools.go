@@ -33,13 +33,22 @@ type result struct {
 
 // add registers a tool. Handler errors become tool errors (IsError), never transport errors.
 func add[In any](s *mcp.Server, c *client.Client, name, desc string, fn func(context.Context, *client.Client, In) (result, error)) {
+	addRich(s, c, name, desc, func(ctx context.Context, c *client.Client, in In) (result, []mcp.Content, error) {
+		r, err := fn(ctx, c, in)
+		return r, nil, err
+	})
+}
+
+// addRich is add for a tool whose result carries more content after the text,
+// such as images.
+func addRich[In any](s *mcp.Server, c *client.Client, name, desc string, fn func(context.Context, *client.Client, In) (result, []mcp.Content, error)) {
 	mcp.AddTool(s, &mcp.Tool{Name: name, Description: desc},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
-			r, err := fn(ctx, c, in)
+			r, extra, err := fn(ctx, c, in)
 			if err != nil {
 				return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: errorText(err)}}}, nil, nil
 			}
-			return &mcp.CallToolResult{StructuredContent: r.data, Content: []mcp.Content{&mcp.TextContent{Text: r.text}}}, nil, nil
+			return &mcp.CallToolResult{StructuredContent: r.data, Content: append([]mcp.Content{&mcp.TextContent{Text: r.text}}, extra...)}, nil, nil
 		})
 }
 
@@ -210,13 +219,15 @@ func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext)
 			return result{map[string]any{"hits": hits}, orNone(b.String())}, nil
 		})
 
-	add(s, c, "get_task", "Get one task with its fields, body, children, related tasks, pull requests, comments and activity. "+idNote,
-		func(ctx context.Context, c *client.Client, in idArg) (result, error) {
+	addRich(s, c, "get_task", "Get one task with its fields, body, children, related tasks, pull requests, comments and activity. "+
+		"Images attached to the description or comments follow the text as image content. "+idNote,
+		func(ctx context.Context, c *client.Client, in idArg) (result, []mcp.Content, error) {
 			d, err := c.GetTask(ctx, in.ID)
 			if err != nil {
-				return result{}, err
+				return result{}, nil, err
 			}
-			return result{d, renderTask(d)}, nil
+			imgs, note := taskImages(ctx, c, d)
+			return result{d, renderTask(d) + note}, imgs, nil
 		})
 
 	add(s, c, "create_task", "Create a task in a project. When the task came out of another task, pass that task in `related_to` "+
