@@ -114,6 +114,35 @@ function milestone(
 // tests call seedMilestones().
 export const milestones: Schemas["MilestoneSummary"][] = [];
 
+function label(
+  index: number,
+  fields: { name: string; color?: string; description?: string; open?: number; done?: number },
+): Schemas["LabelSummary"] {
+  return {
+    id: `01LABEL${index}`,
+    project_id: "01PROJMOD",
+    name: fields.name,
+    color: fields.color ?? "",
+    description: fields.description ?? "",
+    open_task_count: fields.open ?? 0,
+    done_task_count: fields.done ?? 0,
+    created_at: createdAt,
+    updated_at: createdAt,
+  };
+}
+
+// Empty by default, like milestones: tests that need labels call seedLabels().
+export const labels: Schemas["LabelSummary"][] = [];
+
+export function seedLabels(): void {
+  labels.splice(
+    0,
+    labels.length,
+    label(0, { name: "bug", color: "#d73a4a", description: "Something is broken", open: 2 }),
+    label(1, { name: "needs design", open: 1, done: 3 }),
+  );
+}
+
 // The agent fields of Settings, all unset.
 export const noAgentDefaults = {
   agent_model: null,
@@ -170,6 +199,7 @@ function task(
     parent_display_id: null,
     milestone_id: null,
     milestone_name: null,
+    labels: [],
     completed_at: fields.status.category === "done" ? createdAt : null,
     created_at: createdAt,
     updated_at: createdAt,
@@ -267,6 +297,7 @@ export function resetFixtures(): void {
   statuses.splice(0, statuses.length, ...structuredClone(pristineStatuses));
   taskTypes.splice(0, taskTypes.length, ...structuredClone(pristineTaskTypes));
   milestones.length = 0;
+  labels.length = 0;
   relations.length = 0;
   writes.length = 0;
   hold = null;
@@ -354,6 +385,17 @@ function applyPatch(target: Schemas["Task"], patch: Patch): string | null {
   if (patch.clear_milestone) {
     target.milestone_id = null;
     target.milestone_name = null;
+  }
+  if (patch.labels !== undefined) {
+    const chosen: Schemas["LabelSummary"][] = [];
+    for (const wanted of patch.labels ?? []) {
+      const found = named(labels, wanted);
+      if (!found) return `unknown label ${wanted}`;
+      chosen.push(found);
+    }
+    target.labels = chosen
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map(({ id, name, color }) => ({ id, name, color }));
   }
   if (patch.parent !== undefined) {
     const parent = findTask(patch.parent);
@@ -449,6 +491,7 @@ function createTask(prefix: string, input: CreateInput): Schemas["Task"] | strin
     parent_display_id: null,
     milestone_id: milestone?.id ?? null,
     milestone_name: milestone?.name ?? null,
+    labels: [],
     completed_at: null,
     created_at: createdAt,
     updated_at: createdAt,
@@ -787,6 +830,41 @@ export const handlers = [
     const index = milestones.findIndex((candidate) => candidate.id === params.id);
     if (index === -1) return notFound("milestone not found");
     milestones.splice(index, 1);
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.get("*/api/v1/projects/:prefix/labels", ({ params }) =>
+    knownProject(params.prefix) ? HttpResponse.json(labels) : notFound("project not found"),
+  ),
+  http.post("*/api/v1/projects/:prefix/labels", async ({ params, request }) => {
+    const body = (await request.json()) as Schemas["CreateLabelInput"];
+    writes.push({ method: "POST", id: `${String(params.prefix)}/labels`, body });
+    if (named(labels, body.name)) return conflict(`label ${body.name} exists`);
+    createSeq += 1;
+    const created = label(100 + createSeq, {
+      name: body.name,
+      color: body.color,
+      description: body.description,
+    });
+    labels.push(created);
+    labels.sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+    await hold;
+    return HttpResponse.json(created);
+  }),
+  http.patch("*/api/v1/labels/:id", async ({ params, request }) => {
+    const body = (await request.json()) as Schemas["UpdateLabelInput"];
+    writes.push({ method: "PATCH", id: String(params.id), body });
+    const target = labels.find((candidate) => candidate.id === params.id);
+    if (!target) return notFound("label not found");
+    if (body.name !== undefined) target.name = body.name;
+    if (body.color !== undefined) target.color = body.color;
+    if (body.description !== undefined) target.description = body.description;
+    return HttpResponse.json(target);
+  }),
+  http.delete("*/api/v1/labels/:id", ({ params }) => {
+    writes.push({ method: "DELETE", id: String(params.id), body: null });
+    const index = labels.findIndex((candidate) => candidate.id === params.id);
+    if (index === -1) return notFound("label not found");
+    labels.splice(index, 1);
     return new HttpResponse(null, { status: 204 });
   }),
   http.post("*/api/v1/projects/:prefix/tasks", async ({ params, request }) => {

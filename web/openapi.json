@@ -1346,6 +1346,34 @@
         ],
         "type": "object"
       },
+      "CreateLabelInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/CreateLabelInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "color": {
+            "description": "#rrggbb, empty for the default color",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
       "CreateMilestoneInput": {
         "additionalProperties": false,
         "properties": {
@@ -1684,6 +1712,101 @@
         "required": [
           "status",
           "version"
+        ],
+        "type": "object"
+      },
+      "Label": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/Label.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "color": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "name",
+          "color",
+          "description",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "LabelSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "color": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "done_task_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "open_task_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "open_task_count",
+          "done_task_count",
+          "id",
+          "project_id",
+          "name",
+          "color",
+          "description",
+          "created_at",
+          "updated_at"
         ],
         "type": "object"
       },
@@ -2435,6 +2558,15 @@
           "id": {
             "type": "string"
           },
+          "labels": {
+            "items": {
+              "$ref": "#/components/schemas/Label"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "milestones": {
             "items": {
               "$ref": "#/components/schemas/Milestone"
@@ -2508,6 +2640,7 @@
           "task_types",
           "statuses",
           "milestones",
+          "labels",
           "tasks",
           "id",
           "prefix",
@@ -3510,6 +3643,15 @@
           "id": {
             "type": "string"
           },
+          "labels": {
+            "items": {
+              "$ref": "#/components/schemas/TaskLabel"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "milestone_id": {
             "type": [
               "string",
@@ -3613,6 +3755,7 @@
           "completed_at",
           "created_at",
           "updated_at",
+          "labels",
           "refine_pending",
           "refine_failed"
         ],
@@ -3701,6 +3844,15 @@
           },
           "id": {
             "type": "string"
+          },
+          "labels": {
+            "items": {
+              "$ref": "#/components/schemas/TaskLabel"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "milestone_id": {
             "type": [
@@ -3843,8 +3995,29 @@
           "completed_at",
           "created_at",
           "updated_at",
+          "labels",
           "refine_pending",
           "refine_failed"
+        ],
+        "type": "object"
+      },
+      "TaskLabel": {
+        "additionalProperties": false,
+        "properties": {
+          "color": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "color"
         ],
         "type": "object"
       },
@@ -3904,6 +4077,15 @@
           },
           "id": {
             "type": "string"
+          },
+          "labels": {
+            "items": {
+              "$ref": "#/components/schemas/TaskLabel"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "milestone_id": {
             "type": [
@@ -4020,6 +4202,7 @@
           "completed_at",
           "created_at",
           "updated_at",
+          "labels",
           "refine_pending",
           "refine_failed"
         ],
@@ -4091,6 +4274,31 @@
         "required": [
           "body"
         ],
+        "type": "object"
+      },
+      "UpdateLabelInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/UpdateLabelInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "color": {
+            "description": "#rrggbb, empty clears the color",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "UpdateMilestoneInput": {
@@ -4282,6 +4490,12 @@
           "expected_updated_at": {
             "format": "date-time",
             "type": "string"
+          },
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "milestone": {
             "type": "string"
@@ -5777,6 +5991,107 @@
         ]
       }
     },
+    "/api/v1/labels/{id}": {
+      "delete": {
+        "operationId": "delete-label",
+        "parameters": [
+          {
+            "description": "Who is making the change; defaults to unknown",
+            "in": "header",
+            "name": "X-Fuda-Actor",
+            "schema": {
+              "description": "Who is making the change; defaults to unknown",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete a label and remove it from its tasks",
+        "tags": [
+          "labels"
+        ]
+      },
+      "patch": {
+        "operationId": "update-label",
+        "parameters": [
+          {
+            "description": "Who is making the change; defaults to unknown",
+            "in": "header",
+            "name": "X-Fuda-Actor",
+            "schema": {
+              "description": "Who is making the change; defaults to unknown",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateLabelInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Label"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Update a label",
+        "tags": [
+          "labels"
+        ]
+      }
+    },
     "/api/v1/milestones/{id}": {
       "delete": {
         "operationId": "delete-milestone",
@@ -6373,6 +6688,115 @@
         "summary": "Start a chat about a project",
         "tags": [
           "agent-sessions"
+        ]
+      }
+    },
+    "/api/v1/projects/{prefix}/labels": {
+      "get": {
+        "operationId": "list-labels",
+        "parameters": [
+          {
+            "description": "Project prefix (case-insensitive)",
+            "in": "path",
+            "name": "prefix",
+            "required": true,
+            "schema": {
+              "description": "Project prefix (case-insensitive)",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LabelSummary"
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List labels",
+        "tags": [
+          "labels"
+        ]
+      },
+      "post": {
+        "operationId": "create-label",
+        "parameters": [
+          {
+            "description": "Who is making the change; defaults to unknown",
+            "in": "header",
+            "name": "X-Fuda-Actor",
+            "schema": {
+              "description": "Who is making the change; defaults to unknown",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project prefix (case-insensitive)",
+            "in": "path",
+            "name": "prefix",
+            "required": true,
+            "schema": {
+              "description": "Project prefix (case-insensitive)",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateLabelInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Label"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Create a label",
+        "tags": [
+          "labels"
         ]
       }
     },

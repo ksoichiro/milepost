@@ -11,6 +11,7 @@ import { copyLaunchText, copyTaskId } from "../../lib/launchText";
 import { useAgentStart } from "../agent/useAgentStart";
 import { useFinishJobWatch } from "../agent/useFinishJobWatch";
 import { usePaseoStart } from "../paseo/usePaseoStart";
+import { isOnline } from "../../lib/online";
 import { useShortcuts } from "../../lib/useShortcuts";
 import { Activity } from "./Activity";
 import { AskTab } from "./AskTab";
@@ -61,6 +62,9 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
     if (tab !== "ask") setPrefill(undefined);
   }
 
+  const [labelsOpen, setLabelsOpen] = useState(false);
+  const selectorsShown = task !== undefined && !(hasSessions && tab === "agent") && tab !== "ask";
+
   function selectTab(next: DetailTab | undefined) {
     void navigate({
       to: ".",
@@ -92,6 +96,12 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
       handler: () => hasSessions && selectTab(tab === "agent" ? "detail" : "agent"),
     },
     { keys: "q", when: "global", handler: () => selectTab(tab === "ask" ? "detail" : "ask") },
+    {
+      keys: "l",
+      when: "global",
+      // The picker sits with the selectors, which only the Detail tab shows.
+      handler: () => selectorsShown && isOnline() && setLabelsOpen(true),
+    },
     { keys: "shift+s", when: "global", handler: paseo.request },
     { keys: "shift+a", when: "global", handler: agent.request },
   ]);
@@ -176,6 +186,9 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
                 types: lookups.types ?? [],
                 milestones: lookups.milestones ?? [],
               }}
+              labels={lookups.labels ?? []}
+              labelsOpen={labelsOpen}
+              onLabelsOpenChange={setLabelsOpen}
               onPatch={(patch) => updateTask.mutate({ id: task.display_id, patch })}
             />
           )}

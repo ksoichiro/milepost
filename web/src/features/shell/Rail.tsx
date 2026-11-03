@@ -8,6 +8,7 @@ import {
   Search,
   Settings,
   SlidersHorizontal,
+  Tag,
 } from "lucide-react";
 import type { ReactElement } from "react";
 import { useProjects } from "../../api/queries";
@@ -15,14 +16,17 @@ import { openPalette } from "../palette/paletteState";
 import { RefineIndicator } from "../refine/RefineIndicator";
 import styles from "./Rail.module.css";
 
-type Section = "tasks" | "milestones" | "ask" | "settings";
+type Section = "tasks" | "milestones" | "labels" | "ask" | "settings";
 
 // The detail route lives under the list (/p/MOD/tasks/MOD-1), so anything
-// that is not milestones, ask or settings belongs to Tasks. A chat
+// that is not milestones, labels, ask or settings belongs to Tasks. A chat
 // (/p/MOD/ask/<id>) belongs to Ask.
 function sectionOf(pathname: string): Section {
   const segment = pathname.split("/")[3];
-  return segment === "milestones" || segment === "ask" || segment === "settings"
+  return segment === "milestones" ||
+    segment === "labels" ||
+    segment === "ask" ||
+    segment === "settings"
     ? segment
     : "tasks";
 }
@@ -127,6 +131,19 @@ export function Rail({
                   >
                     <Flag size={16} aria-hidden className={styles.icon} />
                     <span className={styles.label}>Milestones</span>
+                  </Link>
+                </RailTip>
+              </li>
+              <li>
+                <RailTip label="Labels">
+                  <Link
+                    to="/p/$prefix/labels"
+                    params={{ prefix: currentPrefix }}
+                    className={styles.item}
+                    aria-current={current("labels")}
+                  >
+                    <Tag size={16} aria-hidden className={styles.icon} />
+                    <span className={styles.label}>Labels</span>
                   </Link>
                 </RailTip>
               </li>

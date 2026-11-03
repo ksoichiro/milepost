@@ -1,0 +1,29 @@
+.screen {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.heading {
+  margin: 0;
+  font-size: calc(18px * var(--font-scale));
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--border);
+}
+
+.empty {
+  color: var(--fg-muted);
+  font-size: calc(13px * var(--font-scale));
+}

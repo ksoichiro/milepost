@@ -1,0 +1,49 @@
+/* The tint is mixed from the label color over the page, so one rule reads in
+   both themes. Text stays the normal foreground. */
+.chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  max-width: 16ch;
+  height: 18px;
+  padding: 0 6px;
+  border: 1px solid color-mix(in srgb, var(--label-color, var(--fg-muted)) 50%, transparent);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--label-color, var(--fg-muted)) 14%, transparent);
+  color: var(--fg);
+  font-size: calc(11px * var(--font-scale));
+  line-height: 1;
+  text-decoration: none;
+}
+
+.chip:hover {
+  border-color: var(--label-color, var(--fg-muted));
+}
+
+.chip:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--label-color, var(--fg-muted));
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Used where a label is shown without being a link (swatches in the picker). */
+.swatch {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--label-color, var(--fg-muted));
+}

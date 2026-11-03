@@ -29,14 +29,14 @@ test("marksCurrentProject", async () => {
   );
 });
 
-test("placesAskBetweenMilestonesAndSettings", async () => {
+test("placesLabelsAfterMilestonesAndAskBeforeSettings", async () => {
   renderWithProviders(<Rail currentPrefix="MOD" />, { route: "/p/MOD" });
 
   const sections = await screen.findByRole("navigation", { name: "Project sections" });
   const labels = within(sections)
     .getAllByRole("link")
     .map((link) => link.textContent);
-  expect(labels).toEqual(["Tasks", "Milestones", "Ask", "Settings"]);
+  expect(labels).toEqual(["Tasks", "Milestones", "Labels", "Ask", "Settings"]);
   expect(within(sections).getByRole("link", { name: "Ask" })).toHaveAttribute("href", "/p/MOD/ask");
 });
 

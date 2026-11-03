@@ -444,6 +444,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/labels/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a label and remove it from its tasks */
+        delete: operations["delete-label"];
+        options?: never;
+        head?: never;
+        /** Update a label */
+        patch: operations["update-label"];
+        trace?: never;
+    };
     "/api/v1/milestones/{id}": {
         parameters: {
             query?: never;
@@ -581,6 +599,24 @@ export interface paths {
          * @description Starts claude in the project's repository, with no task and no worktree, and waits for it to come up. Answers 502 with the reason when it does not.
          */
         post: operations["start-project-chat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{prefix}/labels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List labels */
+        get: operations["list-labels"];
+        put?: never;
+        /** Create a label */
+        post: operations["create-label"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1600,6 +1636,18 @@ export interface components {
             readonly $schema?: string;
             body: string;
         };
+        CreateLabelInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/CreateLabelInput.json
+             */
+            readonly $schema?: string;
+            /** @description #rrggbb, empty for the default color */
+            color?: string;
+            description?: string;
+            name: string;
+        };
         CreateMilestoneInput: {
             /**
              * Format: uri
@@ -1743,6 +1791,38 @@ export interface components {
             readonly $schema?: string;
             status: string;
             version: string;
+        };
+        Label: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/Label.json
+             */
+            readonly $schema?: string;
+            color: string;
+            /** Format: date-time */
+            created_at: string;
+            description: string;
+            id: string;
+            name: string;
+            project_id: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        LabelSummary: {
+            color: string;
+            /** Format: date-time */
+            created_at: string;
+            description: string;
+            /** Format: int64 */
+            done_task_count: number;
+            id: string;
+            name: string;
+            /** Format: int64 */
+            open_task_count: number;
+            project_id: string;
+            /** Format: date-time */
+            updated_at: string;
         };
         LinkPullRequestInput: {
             /**
@@ -2021,6 +2101,7 @@ export interface components {
             created_at: string;
             description: string;
             id: string;
+            labels: components["schemas"]["Label"][] | null;
             milestones: components["schemas"]["Milestone"][] | null;
             name: string;
             /** Format: int64 */
@@ -2326,6 +2407,7 @@ export interface components {
             created_at: string;
             display_id: string;
             id: string;
+            labels: components["schemas"]["TaskLabel"][] | null;
             milestone_id: string | null;
             milestone_name: string | null;
             /** Format: int64 */
@@ -2369,6 +2451,7 @@ export interface components {
             created_at: string;
             display_id: string;
             id: string;
+            labels: components["schemas"]["TaskLabel"][] | null;
             milestone_id: string | null;
             milestone_name: string | null;
             /** Format: int64 */
@@ -2395,6 +2478,11 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        TaskLabel: {
+            color: string;
+            id: string;
+            name: string;
+        };
         TaskSnapshot: {
             activity: components["schemas"]["Activity"][] | null;
             /** Format: date-time */
@@ -2408,6 +2496,7 @@ export interface components {
             created_at: string;
             display_id: string;
             id: string;
+            labels: components["schemas"]["TaskLabel"][] | null;
             milestone_id: string | null;
             milestone_name: string | null;
             /** Format: int64 */
@@ -2456,6 +2545,18 @@ export interface components {
              */
             readonly $schema?: string;
             body: string;
+        };
+        UpdateLabelInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/UpdateLabelInput.json
+             */
+            readonly $schema?: string;
+            /** @description #rrggbb, empty clears the color */
+            color?: string;
+            description?: string;
+            name?: string;
         };
         UpdateMilestoneInput: {
             /**
@@ -2543,6 +2644,7 @@ export interface components {
             clear_priority?: boolean;
             /** Format: date-time */
             expected_updated_at?: string;
+            labels?: string[];
             milestone?: string;
             parent?: string;
             position?: string;
@@ -3618,6 +3720,76 @@ export interface operations {
             };
         };
     };
+    "delete-label": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Fuda-Actor"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "update-label": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Fuda-Actor"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateLabelInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Label"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "delete-milestone": {
         parameters: {
             query?: never;
@@ -4035,6 +4207,77 @@ export interface operations {
             };
             /** @description Bad Gateway */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-labels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project prefix (case-insensitive) */
+                prefix: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabelSummary"][] | null;
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "create-label": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Fuda-Actor"?: string;
+            };
+            path: {
+                /** @description Project prefix (case-insensitive) */
+                prefix: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateLabelInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Label"];
+                };
+            };
+            /** @description Error */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };

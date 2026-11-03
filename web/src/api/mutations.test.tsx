@@ -3,10 +3,18 @@ import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { markNetworkError, markNetworkOk } from "../lib/online";
 import { toast } from "../components/Toast";
-import { failWith500, holdWrites, tasks, writes } from "../test/handlers";
+import { failWith500, holdWrites, seedLabels, tasks, writes } from "../test/handlers";
 import { server } from "../test/server";
 import { createTestQueryClient, createWrapper } from "../test/render";
-import { useCreateTask, useMoveTask, useStartPaseo, useUpdateTask } from "./mutations";
+import {
+  useCreateLabel,
+  useCreateTask,
+  useDeleteLabel,
+  useMoveTask,
+  useStartPaseo,
+  useUpdateLabel,
+  useUpdateTask,
+} from "./mutations";
 import { ApiError } from "./client";
 import type { Task } from "./types";
 import { queryKeys, useLookups, useTask, useTasks } from "./queries";
@@ -318,4 +326,62 @@ test("startPaseoErrorKeepsAgentId", async () => {
   expect(keys).toContainEqual(queryKeys.task("MOD-1"));
   // The dialog shows the error inline.
   expect(toastError).not.toHaveBeenCalled();
+});
+
+test("updateTaskLabelsRebuildsChipsFromTheLabelLookup", async () => {
+  seedLabels();
+  const view = setup();
+  await loaded(view);
+  const release = holdWrites();
+
+  view.result.current.update.mutate({ id: "MOD-2", patch: { labels: ["needs design", "bug"] } });
+
+  await waitFor(() => {
+    const row = view.result.current.list.data?.find((task) => task.display_id === "MOD-2");
+    expect(row?.labels?.map((label) => label.name)).toEqual(["bug", "needs design"]);
+  });
+  release();
+  await waitFor(() => expect(view.result.current.update.isSuccess).toBe(true));
+});
+
+test("useLookupsReturnsLabels", async () => {
+  seedLabels();
+  const view = setup();
+  await loaded(view);
+  expect(view.result.current.lookups.labels?.map((label) => label.name)).toEqual([
+    "bug",
+    "needs design",
+  ]);
+});
+
+test("labelWritesRefreshLabelsAndTaskQueries", async () => {
+  seedLabels();
+  const queryClient = createTestQueryClient();
+  const view = renderHook(
+    () => ({
+      lookups: useLookups("MOD"),
+      create: useCreateLabel("MOD"),
+      update: useUpdateLabel("MOD"),
+      remove: useDeleteLabel("MOD"),
+    }),
+    { wrapper: createWrapper(queryClient) },
+  );
+  await waitFor(() => expect(view.result.current.lookups.isPending).toBe(false));
+  const invalidated = vi.spyOn(queryClient, "invalidateQueries");
+
+  view.result.current.create.mutate({ name: "fresh" });
+  await waitFor(() => expect(view.result.current.create.isSuccess).toBe(true));
+  await waitFor(() =>
+    expect(view.result.current.lookups.labels?.map((label) => label.name)).toContain("fresh"),
+  );
+
+  view.result.current.update.mutate({ id: "01LABEL0", patch: { name: "defect" } });
+  await waitFor(() => expect(view.result.current.update.isSuccess).toBe(true));
+  view.result.current.remove.mutate("01LABEL1");
+  await waitFor(() => expect(view.result.current.remove.isSuccess).toBe(true));
+
+  const keys = invalidated.mock.calls.map((call) => JSON.stringify(call[0]?.queryKey));
+  expect(keys).toContain(JSON.stringify(["tasks", "MOD"]));
+  expect(keys).toContain(JSON.stringify(["task"]));
+  expect(keys).toContain(JSON.stringify(["projects", "MOD", "labels"]));
 });

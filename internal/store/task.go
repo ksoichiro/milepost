@@ -369,7 +369,7 @@ func (s *Store) CreateTask(ctx context.Context, actor, prefix string, in model.C
 		if err := linkNewTask(tx, actor, p, id, in); err != nil {
 			return err
 		}
-		out, err = taskByID(tx, id)
+		out, err = taskWithLabels(tx, id)
 		return err
 	})
 	if err != nil {
@@ -399,6 +399,9 @@ func (s *Store) GetTask(ctx context.Context, id model.DisplayID) (*model.TaskDet
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
 		t, err := taskByDisplayID(tx, id)
 		if err != nil {
+			return err
+		}
+		if err := fillLabels(tx, t); err != nil {
 			return err
 		}
 		d := &model.TaskDetail{Task: *t, Children: []model.Task{}, Related: []model.RelatedTask{},
@@ -611,6 +614,18 @@ func updateTaskTx(tx *sql.Tx, actor string, id model.DisplayID, in model.UpdateT
 	if bodyChanged {
 		changes = append(changes, fieldChange{"body", nil, nil})
 	}
+	if err := fillLabels(tx, cur); err != nil {
+		return nil, err
+	}
+	if in.Labels != nil {
+		c, err := setTaskLabels(tx, cur, *in.Labels)
+		if err != nil {
+			return nil, err
+		}
+		if c != nil {
+			changes = append(changes, *c)
+		}
+	}
 	if len(changes) == 0 && !hasMove {
 		return cur, nil
 	}
@@ -650,7 +665,19 @@ func updateTaskTx(tx *sql.Tx, actor string, id model.DisplayID, in model.UpdateT
 	if err := upsertFTS(tx, cur.ID); err != nil {
 		return nil, err
 	}
-	return taskByID(tx, cur.ID)
+	return taskWithLabels(tx, cur.ID)
+}
+
+// taskWithLabels is taskByID plus the task's labels.
+func taskWithLabels(tx *sql.Tx, id string) (*model.Task, error) {
+	t, err := taskByID(tx, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := fillLabels(tx, t); err != nil {
+		return nil, err
+	}
+	return t, nil
 }
 
 func derefPriority(p *model.Priority) model.Priority {

@@ -100,6 +100,49 @@ export function useDeleteMilestone(prefix: string) {
   );
 }
 
+// Labels
+//
+// Task rows carry their labels (id, name, color), so every label write also
+// refreshes the lists and the open task detail through settleLookup and the
+// detail invalidation below.
+
+function settleLabel(qc: QueryClient, prefix: string) {
+  settleLookup(queryKeys.labels)(qc, prefix);
+  void qc.invalidateQueries({ queryKey: ["task"] });
+}
+
+export function useCreateLabel(prefix: string) {
+  return useReportedMutation(
+    async (input: Schemas["CreateLabelInput"]) =>
+      expectData(
+        await api.POST("/api/v1/projects/{prefix}/labels", {
+          params: { path: { prefix } },
+          body: input,
+        }),
+      ),
+    (qc) => settleLabel(qc, prefix),
+  );
+}
+
+export function useUpdateLabel(prefix: string, opts: WriteOptions = {}) {
+  return useReportedMutation(
+    async ({ id, patch }: { id: string; patch: Schemas["UpdateLabelInput"] }) =>
+      expectData(await api.PATCH("/api/v1/labels/{id}", { params: { path: { id } }, body: patch })),
+    (qc) => settleLabel(qc, prefix),
+    undefined,
+    opts,
+  );
+}
+
+export function useDeleteLabel(prefix: string) {
+  return useReportedMutation(
+    async (id: string) => {
+      await api.DELETE("/api/v1/labels/{id}", { params: { path: { id } } });
+    },
+    (qc) => settleLabel(qc, prefix),
+  );
+}
+
 // Statuses
 
 export function useCreateStatus(prefix: string) {

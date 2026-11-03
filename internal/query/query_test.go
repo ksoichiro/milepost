@@ -173,3 +173,14 @@ func TestParsePullRequestTokens(t *testing.T) {
 		t.Errorf("Words = %v", f.Words)
 	}
 }
+
+func TestParseLabel(t *testing.T) {
+	f, err := Parse(`label:bug -label:"needs design" label:ui`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Term{{Value: "bug"}, {Value: "needs design", Negated: true}, {Value: "ui"}}
+	if !reflect.DeepEqual(f.Label, want) {
+		t.Errorf("Label = %+v, want %+v", f.Label, want)
+	}
+}
