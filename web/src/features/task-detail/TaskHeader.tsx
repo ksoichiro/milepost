@@ -5,9 +5,9 @@ import { copyLaunchText, copyTaskId } from "../../lib/launchText";
 import { useAutosave } from "../../lib/useAutosave";
 import { AGENT_BUSY, FINISH_RUNNING } from "../agent/useAgentStart";
 import { RefineButton } from "../refine/RefineButton";
+import { TitleMarquee } from "../../components/TitleMarquee";
+import { useTitleOverflow } from "../../lib/marquee";
 import styles from "./TaskHeader.module.css";
-import { useTitleOverflow } from "./marquee";
-import { TitleMarquee } from "./TitleMarquee";
 
 type Props = {
   task: TaskDetail;
@@ -149,7 +149,7 @@ export function TaskHeader({
             }
           }}
         />
-        {marquee && <TitleMarquee text={title} shift={shift} />}
+        {marquee && <TitleMarquee text={title} shift={shift} className={styles.marquee} />}
       </div>
     </header>
   );
