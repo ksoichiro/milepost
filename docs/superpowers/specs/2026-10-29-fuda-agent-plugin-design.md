@@ -194,6 +194,11 @@ plugins/fuda/skills/fuda-workflow/SKILL.md
 The plugin version follows the fuda release version when one exists;
 until then `0.1.0`, bumped by hand when the plugin changes.
 
+Agent sessions started by fuda load this plugin from a copy embedded in the
+binary, without an installation (see
+`docs/superpowers/specs/2026-11-03-fuda-agent-plugin-injection-design.md`).
+The installation is for terminal sessions.
+
 ### 4.5 Docs
 
 - README "For AI agents": the two install commands, and a note that the

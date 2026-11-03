@@ -42,9 +42,9 @@
 
 **Files:** `plugins/embed.go`, `plugins/embed_test.go`
 
-- [ ] Write `TestEmbeddedMatchesDisk`: walk `plugins/fuda` on disk (`os.DirFS("fuda")`) and the embedded FS, compare the file lists and bytes. Run it, see it fail (package missing).
-- [ ] Create `plugins/embed.go`: `package plugins`, `//go:embed all:fuda` into `var files embed.FS`, `func FS() fs.FS` returning `fs.Sub(files, "fuda")`.
-- [ ] Run the test, see it pass. Commit `feat(plugins): embed the fuda Claude Code plugin`.
+- [x] Write `TestEmbeddedMatchesDisk`: walk `plugins/fuda` on disk (`os.DirFS("fuda")`) and the embedded FS, compare the file lists and bytes. Run it, see it fail (package missing).
+- [x] Create `plugins/embed.go`: `package plugins`, `//go:embed all:fuda` into `var files embed.FS`, `func FS() fs.FS` returning `fs.Sub(files, "fuda")`.
+- [x] Run the test, see it pass. Commit `feat(plugins): embed the fuda Claude Code plugin`.
 
 ## Task 2: Write the plugin for a session
 
@@ -52,37 +52,37 @@
 
 `func WritePlugin(src fs.FS, dir, binary, url, token string) error`
 
-- [ ] Tests first, with a small fake `fs.FS` (`fstest.MapFS`) that includes `.claude-plugin/plugin.json`, `scripts/fuda` and `hooks/hooks.json`:
+- [x] Tests first, with a small fake `fs.FS` (`fstest.MapFS`) that includes `.claude-plugin/plugin.json`, `scripts/fuda` and `hooks/hooks.json`:
   - writes every file with its content except `scripts/fuda`, and the hidden directory too
   - `scripts/fuda` is the wrapper: starts with `#!/bin/sh`, contains `exec '<binary>' "$@"`, `FUDA_URL='<url>'`, and `FUDA_TOKEN='<token>'`, mode `0700`
   - empty token: no `FUDA_TOKEN` in the script
   - a URL or token containing `'` is escaped as `'\''` (run the script with `/bin/sh` against a stub binary that prints its env to prove the value round-trips)
   - a stale file in `dir` from an earlier write is gone afterwards
   - directories are `0700`
-- [ ] See them fail, implement (`os.RemoveAll(dir)`, `os.MkdirAll(dir, 0o700)`, `fs.WalkDir`), see them pass.
-- [ ] Commit `feat(agent): write the embedded fuda plugin for a session`.
+- [x] See them fail, implement (`os.RemoveAll(dir)`, `os.MkdirAll(dir, 0o700)`, `fs.WalkDir`), see them pass.
+- [x] Commit `feat(agent): write the embedded fuda plugin for a session`.
 
 ## Task 3: Pass --plugin-dir
 
 **Files:** `internal/model/agent.go`, `internal/agent/manager.go`, `internal/agent/host/host.go`, `internal/agent/host/host_test.go`, `internal/cli/agent_host.go`
 
-- [ ] Tests first: `ClaudeArgs(info, pluginDir)` adds `--plugin-dir <dir>` only when the dir is non-empty (extend `TestClaudeArgs`, and assert a chat call with an empty dir has no flag). Manager test: the host info of a task session has `InjectPlugin` true, of a chat false.
-- [ ] Add `InjectPlugin bool` (`json:"inject_plugin"`, with a `doc:`) to `AgentHostInfo`. Set it in the manager's host-info function for task sessions (the chat branch returns before, so leave it false there).
-- [ ] `host.Config` gets `Binary string`, `URL string`, `Token string`, filled by `hostConfig` (`os.Executable()`, `FUDA_URL`, `FUDA_TOKEN`). Remember `Client` is built from the same values.
-- [ ] In `Run`, before building argv: if `info.InjectPlugin && cfg.SpoolDir != ""`, call `WritePlugin(plugins.FS(), filepath.Join(cfg.SpoolDir, "plugin", cfg.SessionID), ...)`. On error record `host/warning` with `fuda plugin not injected: <err>` and use an empty dir. Without a spool dir (tests, memory only) skip silently.
-- [ ] Update every `ClaudeArgs` caller. Verify `fuda agent stub-claude` accepts `--plugin-dir` (add a test in the existing stub test if there is one, else a short one).
-- [ ] Regenerate OpenAPI and the web schema, run `make ci`. Commit `feat(agent): inject the fuda plugin into task sessions`.
+- [x] Tests first: `ClaudeArgs(info, pluginDir)` adds `--plugin-dir <dir>` only when the dir is non-empty (extend `TestClaudeArgs`, and assert a chat call with an empty dir has no flag). Manager test: the host info of a task session has `InjectPlugin` true, of a chat false.
+- [x] Add `InjectPlugin bool` (`json:"inject_plugin"`, with a `doc:`) to `AgentHostInfo`. Set it in the manager's host-info function for task sessions (the chat branch returns before, so leave it false there).
+- [x] `host.Config` gets `Binary string`, `URL string`, `Token string`, filled by `hostConfig` (`os.Executable()`, `FUDA_URL`, `FUDA_TOKEN`). Remember `Client` is built from the same values.
+- [x] In `Run`, before building argv: if `info.InjectPlugin && cfg.SpoolDir != ""`, call `WritePlugin(plugins.FS(), filepath.Join(cfg.SpoolDir, "plugin", cfg.SessionID), ...)`. On error record `host/warning` with `fuda plugin not injected: <err>` and use an empty dir. Without a spool dir (tests, memory only) skip silently.
+- [x] Update every `ClaudeArgs` caller. Verify `fuda agent stub-claude` accepts `--plugin-dir` (add a test in the existing stub test if there is one, else a short one).
+- [x] Regenerate OpenAPI and the web schema, run `make ci`. Commit `feat(agent): inject the fuda plugin into task sessions`.
 
 ## Task 4: Clean up
 
 **Files:** `internal/agent/manager.go`, its test
 
-- [ ] Test first: `RemoveOldFiles` also removes `plugin/<session>` for a session it removes the spool of, and keeps it for newer ones.
-- [ ] Implement next to the spool removal. Commit `fix(agent): remove a finished session's plugin copy with its spool`.
+- [x] Test first: `RemoveOldFiles` also removes `plugin/<session>` for a session it removes the spool of, and keeps it for newer ones.
+- [x] Implement next to the spool removal. Commit `fix(agent): remove a finished session's plugin copy with its spool`.
 
 ## Task 5: Check with real claude, then docs
 
-- [ ] Build `bin/fuda`, start a throwaway server (`FUDA_DATA_DIR=$(mktemp -d)`, a token, `[agent]` defaults) on a spare port, and run `fuda agent host` through a real session as in the session design section 7 spikes, or use the stand-in: run `claude -p --plugin-dir <dir written by WritePlugin> --output-format stream-json --verbose` and read `system/init` (plugins show `fuda@inline`, one `plugin:fuda:fuda` server `connected`). Needs `dangerouslyDisableSandbox: true` (the sandbox cannot run claude). Never point it at the production data.
-- [ ] Temporarily register `claude mcp add fuda -- <binary> mcp stdio` in a throwaway scope, run the same check, record whether `mcp__fuda__*` and `mcp__plugin_fuda_fuda__*` both appear, then remove the registration. Write the result into spec section 4.
-- [ ] Docs per spec section 6, including the `AGENTS.md` status paragraph. Commit `docs: describe fuda plugin injection into agent sessions`.
-- [ ] `make ci`, quote the result.
+- [x] Build `bin/fuda`, start a throwaway server (`FUDA_DATA_DIR=$(mktemp -d)`, a token, `[agent]` defaults) on a spare port, and run `fuda agent host` through a real session as in the session design section 7 spikes, or use the stand-in: run `claude -p --plugin-dir <dir written by WritePlugin> --output-format stream-json --verbose` and read `system/init` (plugins show `fuda@inline`, one `plugin:fuda:fuda` server `connected`). Needs `dangerouslyDisableSandbox: true` (the sandbox cannot run claude). Never point it at the production data.
+- [x] Temporarily register `claude mcp add fuda -- <binary> mcp stdio` in a throwaway scope, run the same check, record whether `mcp__fuda__*` and `mcp__plugin_fuda_fuda__*` both appear, then remove the registration. Write the result into spec section 4.
+- [x] Docs per spec section 6, including the `AGENTS.md` status paragraph. Commit `docs: describe fuda plugin injection into agent sessions`.
+- [x] `make ci`, quote the result.

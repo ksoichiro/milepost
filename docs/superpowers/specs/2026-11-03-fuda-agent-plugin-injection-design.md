@@ -90,10 +90,12 @@ previews and `make web-e2e` keep working.
 
 ## 4. Not done
 
-- Handling a hand-registered MCP server named `fuda`. Its name differs from
-  `plugin:fuda:fuda`, so both would show. The plan checks this once with a
-  temporary registration and records the result here. If both do show, the
-  owner removes the hand-registered one, as the plugin design already asks.
+- Handling a hand-registered MCP server named `fuda`. Checked on
+  2026-11-03 with a real claude and `--mcp-config` standing in for the
+  registration: `plugin:fuda:fuda` and `fuda` are both connected, so the
+  tools show twice (`mcp__plugin_fuda_fuda__*` and `mcp__fuda__*`). The
+  owner removes the hand-registered one, as the plugin design already
+  asks. The injection does not try to detect it.
 - A switch to disable the injection (see section 2).
 - Chats (see section 2).
 
@@ -105,9 +107,10 @@ previews and `make web-e2e` keep working.
   and not for a chat or when none was written. The stub accepts the flag.
 - Embedded tree equals `plugins/fuda` (a test walks both), so the embed
   cannot go stale.
-- Real claude (owner or an unsandboxed run): a session with
-  `--plugin-dir` shows `fuda@inline` and one `plugin:fuda:fuda` server in
-  `system/init`, and a task can be read from it.
+- Real claude (checked 2026-11-03, unsandboxed, throwaway server with a
+  token): with the written plugin `system/init` shows `fuda@inline` and one
+  connected `plugin:fuda:fuda` server, and `list_projects` returns the
+  server's data through the wrapper.
 - Do not run the real-claude check against production data in tests.
 
 ## 6. Documentation
