@@ -119,6 +119,9 @@ type Manager struct {
 	// quick answers cannot both reach claude before the host's owner event is
 	// stored. A newer request with the same ID (after a resume) supersedes it.
 	answering map[string]int64
+	// restartAfter holds the sessions asked to restart when their turn ends
+	// (RestartAfterTurn). It is not stored: a server restart drops it.
+	restartAfter map[string]struct{}
 	// finishHook is called after a finish job is completed.
 	finishHook func(job model.AgentJob)
 }
@@ -142,7 +145,8 @@ func NewManager(st *store.Store, cfg ManagerConfig) *Manager {
 		cfg.StartWait = DefaultStartWait
 	}
 	return &Manager{st: st, queue: q, cfg: cfg, starting: map[string]struct{}{}, subs: map[string]map[chan struct{}]struct{}{},
-		started: cfg.StartedAt, resuming: map[string]chan struct{}{}, procs: map[string]HostProcess{}, answering: map[string]int64{}}
+		started: cfg.StartedAt, resuming: map[string]chan struct{}{}, procs: map[string]HostProcess{}, answering: map[string]int64{},
+		restartAfter: map[string]struct{}{}}
 }
 
 // Subscribe returns a channel that gets a signal after events were stored for
@@ -221,6 +225,7 @@ func (m *Manager) AppendEvents(ctx context.Context, sessionID string, evs []mode
 		return 0, err
 	}
 	m.Notify(sessionID)
+	m.runPendingRestart(sessionID)
 	return n, nil
 }
 
@@ -695,39 +700,54 @@ func (m *Manager) resume(ctx context.Context, a *model.AgentSession) error {
 		return errors.New("agent sessions have no host spawner")
 	}
 	// A second message waits for the resume in flight and then goes to its host.
+	release, err := m.lockResume(ctx, a.ID)
+	if err != nil {
+		return err
+	}
+	defer release()
+	// Whatever happens next must not be cut off by the client leaving.
+	bg := context.WithoutCancel(ctx)
+	// Another request may have resumed it while this one waited for the lock.
+	cur, err := m.st.GetAgentSession(bg, a.ID)
+	if err != nil {
+		return err
+	}
+	if !m.hostGone(cur, time.Now()) || m.hostAlive(a.ID) {
+		return nil
+	}
+	return m.resumeLocked(bg, cur)
+}
+
+// lockResume waits until no resume or restart of the session is in flight and
+// then claims it. The returned function releases the claim.
+func (m *Manager) lockResume(ctx context.Context, sessionID string) (func(), error) {
 	for {
 		m.mu.Lock()
-		ch, busy := m.resuming[a.ID]
+		ch, busy := m.resuming[sessionID]
 		if !busy {
 			ch = make(chan struct{})
-			m.resuming[a.ID] = ch
+			m.resuming[sessionID] = ch
 		}
 		m.mu.Unlock()
 		if !busy {
-			defer func() {
+			return func() {
 				m.mu.Lock()
-				delete(m.resuming, a.ID)
+				delete(m.resuming, sessionID)
 				m.mu.Unlock()
 				close(ch)
-			}()
-			break
+			}, nil
 		}
 		select {
 		case <-ch:
 		case <-ctx.Done():
-			return ctx.Err()
+			return nil, ctx.Err()
 		}
 	}
-	// Whatever happens next must not be cut off by the client leaving.
-	bg := context.WithoutCancel(ctx)
-	// Another request may have resumed it while this one waited for the lock.
-	if cur, err := m.st.GetAgentSession(bg, a.ID); err != nil {
-		return err
-	} else if !m.hostGone(cur, time.Now()) || m.hostAlive(a.ID) {
-		return nil
-	} else {
-		a = cur
-	}
+}
+
+// resumeLocked starts the host that resumes session a. The caller holds the
+// resume claim (lockResume) and has checked that the session has no host.
+func (m *Manager) resumeLocked(bg context.Context, a *model.AgentSession) error {
 	upd := model.AgentSessionUpdate{}
 	var recreated *Worktree
 	var warnings []string
@@ -881,6 +901,128 @@ func (m *Manager) Interrupt(ctx context.Context, sessionID string) error {
 // gone already, and the command then expires in the queue.
 func (m *Manager) Stop(sessionID string) {
 	m.queue.Push(sessionID, Command{Kind: "stop"})
+}
+
+// errHostWillNotStop is returned by Restart when the old host did not exit, so
+// no second host was started beside it. It counts as not reachable (503).
+var errHostWillNotStop = fmt.Errorf("%w: the agent host did not stop", ErrNotReachable)
+
+// restartable reports whether a session may be restarted: its host is up and
+// the agent waits for the owner (idle), so no turn is cut off.
+func (m *Manager) restartable(a *model.AgentSession) error {
+	if a.State != model.AgentIdle {
+		return fmt.Errorf("%w: only an idle session can be restarted (it is %s)", store.ErrConflict, a.State)
+	}
+	if m.hostGone(a, time.Now()) && !m.hostAlive(a.ID) {
+		return fmt.Errorf("%w: the session has no host to restart", store.ErrConflict)
+	}
+	return nil
+}
+
+// Restart stops the host of an idle session and starts a new one that resumes
+// the same conversation, so settings claude reads only at startup are read
+// again (restart design 3.1). It returns once the new host is spawned.
+func (m *Manager) Restart(ctx context.Context, sessionID string) error {
+	if m.cfg.Spawn == nil {
+		return errors.New("agent sessions have no host spawner")
+	}
+	a, err := m.st.GetAgentSession(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+	if err := m.restartable(a); err != nil {
+		return err
+	}
+	// A Send or another Restart meanwhile waits here instead of starting a
+	// second host.
+	release, err := m.lockResume(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+	defer release()
+	// Whatever happens next must not be cut off by the client leaving: half a
+	// restart would leave the session without a host.
+	bg := context.WithoutCancel(ctx)
+	cur, err := m.st.GetAgentSession(bg, sessionID)
+	if err != nil {
+		return err
+	}
+	// Another restart may have finished while this one waited for the claim.
+	if err := m.restartable(cur); err != nil {
+		return err
+	}
+	// A late host/exit after the new host/start would mark the new run failed,
+	// so the old host must be gone, in the store too, before the new one starts.
+	if !m.stopAndWait(bg, *cur) || !m.waitHostGone(bg, sessionID, nil) {
+		slog.Warn("agent host did not stop at restart", "session", sessionID)
+		return errHostWillNotStop
+	}
+	// The owner took the session over: a pending auto resume would otherwise
+	// send a message into whatever they do next.
+	if err := m.st.ClearAgentResume(bg, sessionID); err != nil {
+		return err
+	}
+	cur, err = m.st.GetAgentSession(bg, sessionID)
+	if err != nil {
+		return err
+	}
+	return m.resumeLocked(bg, cur)
+}
+
+// RestartAfterTurn restarts the session once its turn is over (restart design
+// 3.2): at once when it is idle, else when it next becomes idle. The request is
+// kept in memory only, so a server restart drops it. A session without a host
+// is store.ErrConflict.
+func (m *Manager) RestartAfterTurn(ctx context.Context, sessionID string) error {
+	a, err := m.st.GetAgentSession(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+	switch a.State {
+	case model.AgentIdle:
+		return m.Restart(ctx, sessionID)
+	case model.AgentStopped, model.AgentFailed, model.AgentFinished:
+		return fmt.Errorf("%w: the session has no host to restart (it is %s)", store.ErrConflict, a.State)
+	}
+	m.mu.Lock()
+	m.restartAfter[sessionID] = struct{}{}
+	m.mu.Unlock()
+	return nil
+}
+
+// runPendingRestart carries out a restart requested with RestartAfterTurn once
+// the session is idle, and drops it when the session ended without a host. It
+// runs after the host's events were stored, which is where the state changes.
+func (m *Manager) runPendingRestart(sessionID string) {
+	m.mu.Lock()
+	_, pending := m.restartAfter[sessionID]
+	m.mu.Unlock()
+	if !pending {
+		return
+	}
+	a, err := m.st.GetAgentSession(context.Background(), sessionID)
+	if err != nil {
+		return
+	}
+	switch a.State {
+	case model.AgentIdle, model.AgentStopped, model.AgentFailed, model.AgentFinished:
+	default:
+		return
+	}
+	// Two stored batches may both see the idle state; only one takes the request.
+	m.mu.Lock()
+	_, taken := m.restartAfter[sessionID]
+	delete(m.restartAfter, sessionID)
+	m.mu.Unlock()
+	if !taken || a.State != model.AgentIdle {
+		return
+	}
+	// Not tied to the host's upload request, which the restart ends.
+	go func() {
+		if err := m.Restart(context.Background(), sessionID); err != nil {
+			slog.Warn("restart after turn", "session", sessionID, "err", err)
+		}
+	}()
 }
 
 // Sweep marks the sessions whose host vanished without a host/exit event

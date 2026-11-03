@@ -577,6 +577,16 @@ func agentSessionPath(sessionID string) string {
 	return "/api/v1/agent-sessions/" + url.PathEscape(sessionID)
 }
 
+// RestartAgentSession asks the server to restart the host of an agent session
+// so claude reads its settings again. With afterTurn the server waits for the
+// current turn to end; without it the session must be idle.
+func (c *Client) RestartAgentSession(ctx context.Context, sessionID string, afterTurn bool) error {
+	in := struct {
+		AfterTurn bool `json:"after_turn"`
+	}{afterTurn}
+	return c.do(ctx, http.MethodPost, agentSessionPath(sessionID)+"/restart", nil, in, nil)
+}
+
 // AgentHostInfo returns the session's start parameters.
 func (c *Client) AgentHostInfo(ctx context.Context, sessionID string) (*AgentHostInfo, error) {
 	var out AgentHostInfo

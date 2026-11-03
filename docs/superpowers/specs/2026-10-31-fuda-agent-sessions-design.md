@@ -457,6 +457,11 @@ the next message continues at once (spike 1).
 finish, or task deletion. Deleting a task sends `stop` to its live
 hosts before the rows are removed.
 
+**Restart.** An `idle` session can be restarted from the Agent tab or by the
+agent's own MCP tool: the host stops and a new one starts with `--resume`, so
+settings read only at startup are read again. See
+`2026-11-03-fuda-agent-restart-design.md`.
+
 ### 4.8 Agent tab
 
 The input box can attach images (file picker, drop, paste), and the
