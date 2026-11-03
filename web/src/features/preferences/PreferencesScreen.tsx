@@ -11,6 +11,7 @@ import {
   type Theme,
 } from "../../lib/preferences";
 import { disablePush, enablePush, getPushState, syncPush, type PushState } from "../../lib/push";
+import { LeaveGuard } from "./LeaveGuard";
 import styles from "./PreferencesScreen.module.css";
 import { ServerSection } from "./ServerSection";
 
@@ -281,6 +282,7 @@ export function PreferencesScreen() {
         )}
       </section>
       <ServerSection />
+      <LeaveGuard />
     </div>
   );
 }
