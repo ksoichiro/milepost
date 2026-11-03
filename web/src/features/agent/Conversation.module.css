@@ -1,0 +1,26 @@
+/* The controls that belong to typing: activity bar, reply suggestions and the
+   message box. A raised background sets them apart from the timeline. */
+.dock {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px;
+  border-top: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-raised);
+}
+
+/* Below 1024px the page scrolls, so the dock sticks to the bottom of the
+   window and the field stays where the thumb expects it. On wide screens the
+   pane already ends at the dock. */
+@media (max-width: 1023px) {
+  .dock {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    padding-bottom: calc(8px + env(safe-area-inset-bottom));
+    border-radius: 6px 6px 0 0;
+    box-shadow: 0 -4px 8px rgb(0 0 0 / 8%);
+  }
+}
