@@ -80,9 +80,16 @@ func hostConfig(sessionID string) (host.Config, error) {
 		base = os.Environ()
 		warning = fmt.Sprintf("Using the host's own environment: %v", err)
 	}
+	exe, err := os.Executable()
+	if err != nil {
+		return host.Config{}, fmt.Errorf("find own executable: %w", err)
+	}
 	return host.Config{
 		SessionID:   sessionID,
 		Client:      client.New(url, hostActor, os.Getenv("FUDA_TOKEN")),
+		Binary:      exe,
+		URL:         url,
+		Token:       os.Getenv("FUDA_TOKEN"),
 		ClaudeArgv:  argv,
 		Env:         host.AgentEnv(base, sessionID),
 		SpoolDir:    os.Getenv("FUDA_AGENT_SPOOL"),

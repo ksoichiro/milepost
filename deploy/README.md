@@ -307,6 +307,12 @@ per process, so every change is attributed to `claude-code`. Other MCP clients
 can use the HTTP endpoint at `/mcp` instead. There the actor comes from the
 `X-Fuda-Actor` header, and defaults to `agent` when the header is absent.
 
+Agent sessions that fuda starts (Start agent, auto start, auto resume) do not
+need the installation. The server carries the plugin and loads it into each
+task session, so those sessions have the tools, the skill and the hook whatever
+your own `claude` setup contains. A plugin you installed yourself is replaced
+by it inside those sessions.
+
 ### Migrating from `claude mcp add`
 
 After installing the plugin, run `claude mcp remove fuda` so the tools are not

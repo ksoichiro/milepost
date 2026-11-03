@@ -179,3 +179,43 @@ func TestImagesRemovedWithSessionCleanup(t *testing.T) {
 		t.Error("image kept after the session's spool was removed")
 	}
 }
+
+// The injected plugin copy holds the server token, so it must not outlive the
+// session's other files.
+func TestPluginCopyRemovedWithSessionCleanup(t *testing.T) {
+	logDir := t.TempDir()
+	e := newStartEnv(t, time.Second, func(c *agent.ManagerConfig) {
+		c.LogDir, c.LogRetention = logDir, time.Hour
+	}, nil)
+	ctx := t.Context()
+	old := time.Now().Add(-2 * time.Hour)
+	id, _ := model.ParseDisplayID("MOD-1")
+	a, err := e.st.CreateAgentSession(ctx, "tester", id, model.NewAgentSession{
+		ClaudeSessionID: newUUID("MOD-1"), WorktreePath: "/tmp/x", Branch: "b", Prompt: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fin := model.AgentFinished
+	if err := e.st.UpdateAgentSession(ctx, a.ID, model.AgentSessionUpdate{State: &fin, FinishedAt: &old}); err != nil {
+		t.Fatal(err)
+	}
+	plug := filepath.Join(logDir, "plugin", a.ID)
+	other := filepath.Join(logDir, "plugin", "OTHER")
+	for _, d := range []string{plug, other} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(logDir, a.ID+".jsonl"), []byte("x\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.m.RemoveOldFiles(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(plug); !os.IsNotExist(err) {
+		t.Errorf("plugin copy kept: %v", err)
+	}
+	if _, err := os.Stat(other); err != nil {
+		t.Errorf("another session's plugin copy was touched: %v", err)
+	}
+}

@@ -317,6 +317,10 @@ claude -p
   local settings, plugins, MCP servers and hooks, like an agent started
   in a terminal. (A spike found that `--safe-mode` also drops MCP servers
   given with `--mcp-config`.)
+- Task sessions also get `--plugin-dir` with the fuda plugin embedded in
+  the binary, so the tools, skill and hook do not depend on the owner's
+  setup. It adds to the owner's setup and does not restrict it. See
+  `docs/superpowers/specs/2026-11-03-fuda-agent-plugin-injection-design.md`.
 - No `--no-session-persistence`: Claude Code keeps its own transcript, so
   `--resume` works.
 - The prompt is not an argument. The host writes it to stdin as the
