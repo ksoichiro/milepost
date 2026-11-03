@@ -10,6 +10,7 @@ import styles from "./TaskBody.module.css";
 type Props = {
   task: TaskDetail;
   onSave(body: string): Promise<void>;
+  onAsk?(question: string): void;
 };
 
 const statusLabels: Record<AutosaveStatus, string> = {
@@ -20,7 +21,7 @@ const statusLabels: Record<AutosaveStatus, string> = {
   failed: "Save failed",
 };
 
-export function TaskBody({ task, onSave }: Props) {
+export function TaskBody({ task, onSave, onAsk }: Props) {
   const serverBody = task.body ?? "";
   const [text, setText] = useState(serverBody);
   const [preview, setPreview] = useState(false);
@@ -45,6 +46,7 @@ export function TaskBody({ task, onSave }: Props) {
       <OpenQuestions
         text={text}
         onChange={setText}
+        onAsk={onAsk}
         review={
           pending
             ? {

@@ -151,3 +151,21 @@ test("reviewPendingIgnoresManualApply", () => {
   const manual = refinement({ applied_at: "2026-10-24T11:02:00.000000000Z" });
   expect(reviewPendingRefinement(detail([manual]))).toBeUndefined();
 });
+
+test("askButtonPassesThePlainQuestionText", async () => {
+  const onAsk = vi.fn();
+  render(
+    <OpenQuestions
+      text={"Intro.\n\n**[TBD: which `version`?]**"}
+      onChange={() => {}}
+      onAsk={onAsk}
+    />,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Ask about which version?" }));
+  expect(onAsk).toHaveBeenCalledWith("which version?");
+});
+
+test("noAskButtonWithoutOnAsk", () => {
+  render(<OpenQuestions text={blank} onChange={() => {}} />);
+  expect(screen.queryByRole("button", { name: /^Ask about/ })).not.toBeInTheDocument();
+});
