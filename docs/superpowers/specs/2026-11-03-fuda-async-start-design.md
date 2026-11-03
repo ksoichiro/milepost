@@ -87,10 +87,9 @@ and `Start` becomes check, create the session, run, return the session.
   comment "Start failed: <reason>" is added to the task. A failure before the
   worktree exists has nothing to remove.
 - The server restarting during a start: on startup `running` jobs are failed
-  with "interrupted by a server restart", as for finish. A session of such a
-  job still in `starting` is failed with the same reason. Its worktree, if
-  one was recorded, is kept for the owner and named in the detail, since the
-  host may have written into it.
+  with "interrupted by a server restart", as for finish. The session left in
+  `starting` is failed by the existing sweep once its host is gone, with the
+  sweep's own detail. A worktree already recorded on it is kept for the owner.
 
 ### 3.4 Telling the owner
 

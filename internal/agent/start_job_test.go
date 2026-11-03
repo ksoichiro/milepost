@@ -182,6 +182,9 @@ func TestStartAsyncHostFailure(t *testing.T) {
 	if s.State != model.AgentFailed || j.Error == "" {
 		t.Errorf("session = %+v, job = %+v", s, j)
 	}
+	if s.WorktreePath == "" {
+		t.Error("the worktree was never recorded")
+	}
 	if _, err := os.Stat(s.WorktreePath); !os.IsNotExist(err) {
 		t.Errorf("worktree %s remains: %v", s.WorktreePath, err)
 	}
@@ -266,5 +269,28 @@ func TestStartEndpointFailureArrivesInJob(t *testing.T) {
 	status, got := e.api(t, http.MethodGet, "/api/v1/agent-jobs/"+jobID, nil)
 	if status != http.StatusOK || got["error"] == "" {
 		t.Errorf("job = %d %v", status, got)
+	}
+}
+
+func TestStartAsyncFailureWakesSessionSubscribers(t *testing.T) {
+	release := make(chan struct{})
+	e := newStartEnv(t, time.Second, func(c *agent.ManagerConfig) {
+		c.Worktrees.Git = func(context.Context, string, ...string) (string, error) {
+			<-release
+			return "", fmt.Errorf("no git today")
+		}
+	}, hostSpawner(t))
+	acc, err := startAsync(t, e, agent.StartInput{Prompt: "hello"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// An open Agent tab streams the session: the failure has to wake it.
+	wake, unsub := e.m.Subscribe(acc.Session.ID)
+	defer unsub()
+	close(release)
+	select {
+	case <-wake:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the failed start did not notify the session's subscribers")
 	}
 }

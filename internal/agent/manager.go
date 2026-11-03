@@ -414,6 +414,8 @@ func (m *Manager) failBeforeWorktree(ctx context.Context, sessionID, reason stri
 	if err := m.st.UpdateAgentSession(ctx, sessionID, model.AgentSessionUpdate{State: &failed, StateDetail: &reason}); err != nil {
 		slog.Error("mark agent session failed", "session", sessionID, "err", err)
 	}
+	// An Agent tab opened right after the 202 streams this session.
+	m.Notify(sessionID)
 }
 
 // runStartJob is the running part of StartAsync. The session fails with the
@@ -530,6 +532,7 @@ func (m *Manager) failStart(ctx context.Context, repo string, wt *Worktree, sess
 	if err := m.st.UpdateAgentSession(ctx, sessionID, model.AgentSessionUpdate{State: &failed, StateDetail: &reason}); err != nil {
 		slog.Error("mark agent session failed", "session", sessionID, "err", err)
 	}
+	m.Notify(sessionID)
 	// The host (and a claude it has not yet stopped) may still write into the
 	// tree, so it has to be gone before the tree is removed.
 	stopped := m.stopHost(proc)
