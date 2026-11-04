@@ -56,6 +56,7 @@ func renderTask(d *model.TaskDetail) string {
 	if d.Body != nil && *d.Body != "" {
 		fmt.Fprintf(&b, "\n%s\n", *d.Body)
 	}
+	b.WriteString(renderImages(d.Images))
 	if len(d.Children) > 0 {
 		b.WriteString("\n## Children\n\n")
 		b.WriteString(taskLines(d.Children))
@@ -77,13 +78,18 @@ func renderTask(d *model.TaskDetail) string {
 	}
 	var log []entry
 	for _, c := range d.Comments {
-		log = append(log, entry{c.CreatedAt, fmt.Sprintf("### Comment by %s, %s (comment ID %s)\n\n%s\n", c.Actor, c.CreatedAt.Format(timeLayout), c.ID, c.Body)})
+		log = append(log, entry{c.CreatedAt, fmt.Sprintf("### Comment by %s, %s (comment ID %s)\n\n%s\n", c.Actor, c.CreatedAt.Format(timeLayout), c.ID, c.Body+renderImages(c.Images))})
 	}
 	for _, a := range d.Activity {
 		// Body rows carry no values (the store does not copy the body into
 		// activity), so "from (none) to (none)" would be misleading.
 		if a.Field == "body" {
 			log = append(log, entry{a.At, fmt.Sprintf("- Activity: %s changed description, %s\n",
+				a.Actor, a.At.Format(timeLayout))})
+			continue
+		}
+		if a.Field == "images" {
+			log = append(log, entry{a.At, fmt.Sprintf("- Activity: %s changed the description images, %s\n",
 				a.Actor, a.At.Format(timeLayout))})
 			continue
 		}

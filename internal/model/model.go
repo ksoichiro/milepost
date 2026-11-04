@@ -245,6 +245,15 @@ type PRBadge struct {
 	Watching  bool       `json:"watching"`
 }
 
+// Image is an image attached to a task description or a comment. The file is
+// stored outside the database and the ID (SHA-256 plus extension) names it.
+type Image struct {
+	ID        string `json:"id"`
+	MediaType string `json:"media_type"`
+	// Data is the file, base64 in JSON. Only snapshots carry it.
+	Data []byte `json:"data,omitempty"`
+}
+
 // Comment is a note attached to a task.
 type Comment struct {
 	ID        string    `json:"id"`
@@ -253,6 +262,7 @@ type Comment struct {
 	Actor     string    `json:"actor"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+	Images    []Image   `json:"images"`
 }
 
 // PullRequest is a pull request recorded on a task.
@@ -406,6 +416,8 @@ type Event struct {
 // TaskDetail is a task with its related data.
 type TaskDetail struct {
 	Task
+	// Images are the images attached to the description.
+	Images   []Image       `json:"images"`
 	Parent   *Task         `json:"parent"`
 	Children []Task        `json:"children"`
 	Related  []RelatedTask `json:"related"`
@@ -493,6 +505,7 @@ func (p *ProjectSnapshot) UnmarshalJSON(b []byte) error {
 // TaskSnapshot is a task with its comments, activity and pull requests.
 type TaskSnapshot struct {
 	Task
+	Images       []Image               `json:"images"`
 	Comments     []Comment             `json:"comments"`
 	Activity     []Activity            `json:"activity"`
 	PullRequests []PullRequestSnapshot `json:"pull_requests"`

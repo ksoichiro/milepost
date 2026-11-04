@@ -70,6 +70,10 @@ func exportAll(tx *sql.Tx, snap *model.Snapshot) error {
 	if err != nil {
 		return err
 	}
+	imgRows, err := queryAll(tx, `SELECT task_id, comment_id, image_id FROM task_images ORDER BY position`, scanImageRow)
+	if err != nil {
+		return err
+	}
 	relations, err := queryAll(tx,
 		`SELECT task_a_id, task_b_id, kind, created_at FROM relations ORDER BY task_a_id, task_b_id, kind`, scanRelation)
 	if err != nil {
@@ -117,7 +121,7 @@ func exportAll(tx *sql.Tx, snap *model.Snapshot) error {
 			t.Labels = []model.TaskLabel{}
 		}
 		p := byProject[t.ProjectID]
-		p.Tasks = append(p.Tasks, model.TaskSnapshot{Task: t, Comments: []model.Comment{}, Activity: []model.Activity{},
+		p.Tasks = append(p.Tasks, model.TaskSnapshot{Task: t, Images: []model.Image{}, Comments: []model.Comment{}, Activity: []model.Activity{},
 			PullRequests: []model.PullRequestSnapshot{}})
 	}
 	for _, p := range byProject {
@@ -125,8 +129,20 @@ func exportAll(tx *sql.Tx, snap *model.Snapshot) error {
 			byTask[p.Tasks[i].ID] = &p.Tasks[i]
 		}
 	}
+	commentImages := map[string][]model.Image{}
+	for _, r := range imgRows {
+		if r.commentID == "" {
+			t := byTask[r.taskID]
+			t.Images = append(t.Images, newImage(r.imageID))
+		} else {
+			commentImages[r.commentID] = append(commentImages[r.commentID], newImage(r.imageID))
+		}
+	}
 	for _, c := range comments {
 		t := byTask[c.TaskID]
+		if imgs, ok := commentImages[c.ID]; ok {
+			c.Images = imgs
+		}
 		t.Comments = append(t.Comments, c)
 	}
 	for _, a := range activity {
@@ -157,6 +173,16 @@ func queryAll[T any](tx *sql.Tx, q string, scan func(rowScanner) (*T, error)) ([
 		out = append(out, *v)
 	}
 	return out, rows.Err()
+}
+
+type imageRow struct{ taskID, commentID, imageID string }
+
+func scanImageRow(r rowScanner) (*imageRow, error) {
+	var x imageRow
+	if err := r.Scan(&x.taskID, &x.commentID, &x.imageID); err != nil {
+		return nil, err
+	}
+	return &x, nil
 }
 
 const activitySelect = `SELECT id, task_id, actor, at, field, old_value, new_value FROM activity`
@@ -480,6 +506,14 @@ func insertTask(tx *sql.Tx, t model.TaskSnapshot) error {
 			return fmt.Errorf("insert comment %s: %w", c.ID, err)
 		}
 	}
+	if _, err := setImages(tx, t.ID, "", imageIDs(t.Images)); err != nil {
+		return fmt.Errorf("insert images of %s: %w", t.DisplayID, err)
+	}
+	for _, c := range t.Comments {
+		if _, err := setImages(tx, t.ID, c.ID, imageIDs(c.Images)); err != nil {
+			return fmt.Errorf("insert images of comment %s: %w", c.ID, err)
+		}
+	}
 	for _, a := range t.Activity {
 		at := formatTime(a.At)
 		if _, err := tx.Exec(
@@ -520,4 +554,12 @@ func (s *Store) Backup(ctx context.Context, dir string) (string, error) {
 		return "", fmt.Errorf("backup: %w", err)
 	}
 	return path, nil
+}
+
+func imageIDs(imgs []model.Image) []string {
+	ids := make([]string, len(imgs))
+	for i, im := range imgs {
+		ids[i] = im.ID
+	}
+	return ids
 }

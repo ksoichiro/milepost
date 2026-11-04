@@ -29,6 +29,7 @@ function detail(overrides: Partial<Schemas["TaskDetail"]> = {}): Schemas["TaskDe
     refinements: [],
     pull_requests: [],
     agent_sessions: [],
+    images: [],
     ...overrides,
   };
 }
@@ -41,6 +42,7 @@ function comment(body: string): Schemas["Comment"] {
     actor: "claude-code",
     created_at: "2026-10-24T11:01:00.000000000Z",
     updated_at: "2026-10-24T11:01:00.000000000Z",
+    images: [],
   };
 }
 

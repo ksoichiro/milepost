@@ -51,6 +51,7 @@ func (s *server) registerData(api huma.API, version string) {
 			if err != nil {
 				return nil, mapErr(err)
 			}
+			s.attachImageData(snap)
 			return &exportOutput{Body: snap}, nil
 		})
 	huma.Register(api, huma.Operation{OperationID: "import-data", Method: http.MethodPost,
@@ -60,7 +61,13 @@ func (s *server) registerData(api huma.API, version string) {
 		// Huma's 1 MiB default body limit.
 		MaxBodyBytes: 256 << 20},
 		func(ctx context.Context, in *importInput) (*noContent, error) {
+			if err := checkImageData(&in.Body); err != nil {
+				return nil, err
+			}
 			if err := s.st.Import(ctx, &in.Body); err != nil {
+				return nil, mapErr(err)
+			}
+			if err := s.writeImageData(&in.Body); err != nil {
 				return nil, mapErr(err)
 			}
 			return &noContent{}, nil

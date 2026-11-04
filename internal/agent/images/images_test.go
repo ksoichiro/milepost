@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 var (
@@ -134,5 +135,61 @@ func TestRemoveSession(t *testing.T) {
 	}
 	if err := s.RemoveSession("A"); err != nil {
 		t.Fatalf("removing twice: %v", err)
+	}
+}
+
+func TestTaskStoreRemoveAndList(t *testing.T) {
+	dir := t.TempDir()
+	s := NewTaskStore(dir)
+	a, err := s.Save("t1", pngHead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := s.Save("t1", jpgHead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "task-images", "t1", a.ID)); err != nil {
+		t.Fatalf("file is not under task-images: %v", err)
+	}
+	files, err := s.List("t1")
+	if err != nil || len(files) != 2 {
+		t.Fatalf("List = %+v, %v", files, err)
+	}
+	if err := s.Remove("t1", a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Remove("t1", a.ID); err != nil {
+		t.Errorf("removing a missing image: %v", err)
+	}
+	if s.Has("t1", a.ID) || !s.Has("t1", b.ID) {
+		t.Error("Remove took the wrong file")
+	}
+	if err := s.Remove("t1", "../x"); !errors.Is(err, ErrInvalidID) {
+		t.Errorf("Remove with a bad id: %v", err)
+	}
+	if files, err := s.List("none"); err != nil || len(files) != 0 {
+		t.Errorf("List of a missing task = %+v, %v", files, err)
+	}
+}
+
+func TestSaveAgainRefreshesAge(t *testing.T) {
+	dir := t.TempDir()
+	s := NewTaskStore(dir)
+	info, err := s.Save("t1", pngHead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-2 * time.Hour)
+	path := filepath.Join(dir, "task-images", "t1", info.ID)
+	if err := os.Chtimes(path, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Save("t1", pngHead); err != nil {
+		t.Fatal(err)
+	}
+	files, _ := s.List("t1")
+	if len(files) != 1 || time.Since(files[0].ModTime) > time.Minute {
+		t.Errorf("mod time not refreshed: %+v", files)
 	}
 }

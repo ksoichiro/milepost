@@ -51,6 +51,7 @@ function serve(list: () => Schemas["RunningRefinement"][], newest: Schemas["Refi
         refinements: [newest],
         pull_requests: [],
         agent_sessions: [],
+        images: [],
       } satisfies Schemas["TaskDetail"]),
     ),
   );

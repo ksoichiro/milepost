@@ -302,3 +302,42 @@ func TestRenderValidatesOnlySelectedProjects(t *testing.T) {
 		t.Error("unfiltered export accepted an invalid prefix")
 	}
 }
+
+func TestImagesAreWrittenNextToTheTask(t *testing.T) {
+	snap := fixture()
+	a := strings.Repeat("a", 64) + ".png"
+	b := strings.Repeat("b", 64) + ".jpg"
+	task := &snap.Projects[1].Tasks[1]                               // MOD-1
+	task.Images = []model.Image{{ID: a, Data: []byte("A")}, {ID: b}} // b has no data
+	task.Comments = []model.Comment{{Actor: "me", Body: "c", Images: []model.Image{{ID: a, Data: []byte("A")}}}}
+	files, err := Render(snap, []string{"MOD"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, f := range files {
+		got[f.Path] = string(f.Content)
+	}
+	if got["MOD/images/MOD-1/"+a] != "A" {
+		t.Errorf("image file missing or wrong: %v", paths(files))
+	}
+	if _, ok := got["MOD/images/MOD-1/"+b]; ok {
+		t.Error("an image without data was written")
+	}
+	md := got["MOD/MOD-1.md"]
+	link := "![" + a + "](images/MOD-1/" + a + ")"
+	if strings.Count(md, link) != 2 || !strings.Contains(md, "## Images") || strings.Contains(md, b) {
+		t.Errorf("task file:\n%s", md)
+	}
+	if n := TaskCount(files); n != 2 {
+		t.Errorf("TaskCount = %d, want 2 (images are not tasks)", n)
+	}
+}
+
+func TestImageIDWithPathIsRefused(t *testing.T) {
+	snap := fixture()
+	snap.Projects[1].Tasks[1].Images = []model.Image{{ID: "../../x.png", Data: []byte("A")}}
+	if _, err := Render(snap, nil); err == nil {
+		t.Error("a path in an image id was accepted")
+	}
+}

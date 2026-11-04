@@ -325,12 +325,31 @@ export function useCreateTask(prefix: string) {
   );
 }
 
+// Uploads one image for the description or a comment. Not reported as a
+// toast: the editor shows the failure on the thumbnail that failed.
+export function useUploadTaskImage(id: string) {
+  return useReportedMutation(
+    async (file: File) =>
+      expectData(
+        await api.POST("/api/v1/tasks/{id}/images", {
+          params: { path: { id } },
+          // The body is the raw bytes, so the JSON serializer is bypassed.
+          body: file as unknown as string,
+          bodySerializer: (body) => body as unknown as BodyInit,
+          headers: { "Content-Type": "application/octet-stream" },
+        }),
+      ),
+    () => {},
+    () => true,
+  );
+}
+
 export function useAddComment(id: string) {
   return useReportedMutation(
-    async (body: string) => {
+    async ({ body, imageIds }: { body: string; imageIds?: string[] }) => {
       const result = await api.POST("/api/v1/tasks/{id}/comments", {
         params: { path: { id } },
-        body: { body },
+        body: { body, image_ids: imageIds },
       });
       return expectData(result);
     },
@@ -340,11 +359,19 @@ export function useAddComment(id: string) {
 
 export function useUpdateComment(id: string) {
   return useReportedMutation(
-    async ({ commentId, body }: { commentId: string; body: string }) =>
+    async ({
+      commentId,
+      body,
+      imageIds,
+    }: {
+      commentId: string;
+      body: string;
+      imageIds?: string[];
+    }) =>
       expectData(
         await api.PATCH("/api/v1/comments/{id}", {
           params: { path: { id: commentId } },
-          body: { body },
+          body: { body, image_ids: imageIds },
         }),
       ),
     (qc) => void qc.invalidateQueries({ queryKey: queryKeys.task(id) }),

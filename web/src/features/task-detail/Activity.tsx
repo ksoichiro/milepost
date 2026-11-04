@@ -45,6 +45,9 @@ function describe(change: Schemas["Activity"]): string {
   if (change.field === "body") {
     return `${change.actor} changed description`;
   }
+  if (change.field === "images") {
+    return `${change.actor} changed the images`;
+  }
   if (change.field === "agent_auto_start") {
     return `${change.actor} auto-started an agent session`;
   }

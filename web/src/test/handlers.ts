@@ -254,6 +254,7 @@ export const comments: Schemas["Comment"][] = [
     actor: "claude-code",
     created_at: "2026-10-24T10:00:00.000000000Z",
     updated_at: "2026-10-24T10:00:00.000000000Z",
+    images: [],
   },
 ];
 
@@ -521,6 +522,7 @@ function detailOf(target: Schemas["Task"]): Schemas["TaskDetail"] {
     refinements: [],
     pull_requests: [],
     agent_sessions: [],
+    images: [],
   };
 }
 
@@ -913,6 +915,7 @@ export const handlers = [
       actor: "owner",
       created_at: at,
       updated_at: at,
+      images: [],
     };
     comments.push(created);
     return HttpResponse.json(created);

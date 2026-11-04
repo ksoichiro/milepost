@@ -1,7 +1,9 @@
 import { useState, type KeyboardEvent } from "react";
-import { useDeleteComment, useUpdateComment } from "../../api/mutations";
+import { useDeleteComment, useUpdateComment, useUploadTaskImage } from "../../api/mutations";
 import type { components } from "../../api/schema";
 import { isOnline, useOnline } from "../../lib/online";
+import { AttachControls, AttachErrors, AttachmentList } from "./AttachmentList";
+import { useImageAttach } from "./useImageAttach";
 import { Markdown } from "./Markdown";
 import styles from "./CommentActions.module.css";
 
@@ -21,16 +23,38 @@ export function CommentBody({ taskId, comment, editable }: Props) {
   const update = useUpdateComment(taskId);
   const remove = useDeleteComment(taskId);
   const online = useOnline();
+  const saved = comment.images ?? [];
+  // Ids of saved images the owner has not removed in the open editor.
+  const [kept, setKept] = useState(saved.map((image) => image.id));
+  const upload = useUploadTaskImage(taskId);
+  const attach = useImageAttach({
+    upload: (file) => upload.mutateAsync(file),
+    taken: kept.length,
+  });
+  const imageIds = [...kept, ...attach.imageIds];
+  const imagesChanged =
+    imageIds.length !== saved.length || imageIds.some((id, i) => id !== saved[i]?.id);
+  const canSave =
+    (text.trim() !== "" || imageIds.length > 0) &&
+    !attach.uploading &&
+    !attach.failed &&
+    !update.isPending;
 
   async function save() {
     const body = text.trim();
-    if (body === "" || update.isPending || !isOnline()) return;
-    if (body === comment.body.trim()) {
+    if (!canSave || !isOnline()) return;
+    if (body === comment.body.trim() && !imagesChanged) {
       setEditing(false);
       return;
     }
     try {
-      await update.mutateAsync({ commentId: comment.id, body });
+      await update.mutateAsync({
+        commentId: comment.id,
+        body,
+        // Absent leaves the images as they are.
+        imageIds: imagesChanged ? imageIds : undefined,
+      });
+      attach.reset();
       setEditing(false);
     } catch {
       // Already reported; the editor stays open with the text.
@@ -45,13 +69,14 @@ export function CommentBody({ taskId, comment, editable }: Props) {
       // Escape closes the editor instead of the detail.
       ev.preventDefault();
       ev.stopPropagation();
+      attach.reset();
       setEditing(false);
     }
   }
 
   if (editing) {
     return (
-      <div className={styles.editor}>
+      <div className={styles.editor} onDragOver={attach.onDragOver} onDrop={attach.onDrop}>
         <textarea
           className={styles.textarea}
           aria-label="Edit comment"
@@ -60,15 +85,31 @@ export function CommentBody({ taskId, comment, editable }: Props) {
           autoFocus
           onChange={(ev) => setText(ev.target.value)}
           onKeyDown={onKeyDown}
+          onPaste={attach.onPaste}
         />
+        <AttachmentList
+          taskId={taskId}
+          images={saved.filter((image) => kept.includes(image.id))}
+          onRemoveImage={(id) => setKept((list) => list.filter((keptId) => keptId !== id))}
+          attach={attach}
+        />
+        <AttachErrors attach={attach} />
         <div className={styles.buttons}>
-          <button type="button" className={styles.button} onClick={() => setEditing(false)}>
+          <AttachControls attach={attach} label="the comment" />
+          <button
+            type="button"
+            className={styles.button}
+            onClick={() => {
+              attach.reset();
+              setEditing(false);
+            }}
+          >
             Cancel
           </button>
           <button
             type="button"
             className={styles.button}
-            disabled={text.trim() === "" || update.isPending || !online}
+            disabled={!canSave || !online}
             title={online ? undefined : "offline"}
             onClick={() => void save()}
           >
@@ -82,6 +123,7 @@ export function CommentBody({ taskId, comment, editable }: Props) {
   return (
     <>
       <Markdown>{comment.body}</Markdown>
+      <AttachmentList taskId={taskId} images={saved} />
       {editable && (
         <div className={styles.buttons}>
           <button
@@ -89,6 +131,8 @@ export function CommentBody({ taskId, comment, editable }: Props) {
             className={styles.link}
             onClick={() => {
               setText(comment.body);
+              setKept(saved.map((image) => image.id));
+              attach.reset();
               setEditing(true);
             }}
           >

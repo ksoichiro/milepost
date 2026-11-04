@@ -1,8 +1,9 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useState, type RefObject } from "react";
 import dialogStyles from "../paseo/StartPaseoDialog.module.css";
 import styles from "./AgentImage.module.css";
 import { useAgentImage } from "./useAgentImage";
+import { useNearViewport } from "./useNearViewport";
 
 type Props = {
   sessionId: string;
@@ -14,32 +15,24 @@ type Props = {
   size: "message" | "reply";
 };
 
-// Rows far above or below the view do not fetch. Without IntersectionObserver
-// (old browsers, jsdom) the image loads at once.
-function useNearViewport(): [RefObject<HTMLDivElement | null>, boolean] {
-  const ref = useRef<HTMLDivElement>(null);
-  const [near, setNear] = useState(typeof IntersectionObserver === "undefined");
-  useEffect(() => {
-    const el = ref.current;
-    if (near || el === null) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setNear(true);
-          observer.disconnect();
-        }
-      },
-      { rootMargin: "200px" },
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [near]);
-  return [ref, near];
-}
-
 export function AgentImage({ sessionId, id, size }: Props) {
   const [ref, near] = useNearViewport();
   const { url, error } = useAgentImage(sessionId, id, near);
+  return <ImageThumb boxRef={ref} url={url} error={error} size={size} />;
+}
+
+// The thumbnail and its enlarge dialog, for any source of image bytes.
+export function ImageThumb({
+  boxRef: ref,
+  url,
+  error,
+  size,
+}: {
+  boxRef: RefObject<HTMLDivElement | null>;
+  url?: string;
+  error?: boolean;
+  size: "message" | "reply";
+}) {
   const [open, setOpen] = useState(false);
 
   if (error) {

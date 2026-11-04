@@ -123,6 +123,7 @@ function detail(refinements: TaskDetail["refinements"]): TaskDetail {
     refinements,
     pull_requests: [],
     agent_sessions: [],
+    images: [],
   };
 }
 

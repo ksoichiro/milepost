@@ -518,7 +518,7 @@ func (s *Store) SetAgentAttention(ctx context.Context, sessionID, reason, commen
 		if err != nil {
 			return err
 		}
-		_, err = insertComment(tx, t, "fuda", comment)
+		_, err = insertComment(tx, t, "fuda", comment, nil)
 		return err
 	})
 }
@@ -1015,7 +1015,7 @@ func (s *Store) RecordAgentFinish(ctx context.Context, actor string, id model.Di
 				return err
 			}
 		}
-		if _, err := insertComment(tx, t, actor, comment); err != nil {
+		if _, err := insertComment(tx, t, actor, comment, nil); err != nil {
 			return err
 		}
 		sessions, err := queryAgentSessions(tx, `WHERE task_id = ? AND state <> ? ORDER BY created_at, id`,

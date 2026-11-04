@@ -39,3 +39,10 @@
   opacity: 0.5;
   cursor: default;
 }
+
+.actions {
+  display: flex;
+  align-self: stretch;
+  justify-content: space-between;
+  gap: 6px;
+}

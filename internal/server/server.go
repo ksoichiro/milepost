@@ -18,6 +18,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/ksoichiro/fuda/internal/agent"
+	"github.com/ksoichiro/fuda/internal/agent/images"
 	"github.com/ksoichiro/fuda/internal/client"
 	fudamcp "github.com/ksoichiro/fuda/internal/mcp"
 	"github.com/ksoichiro/fuda/internal/model"
@@ -84,6 +85,12 @@ type Options struct {
 	BasePath string
 	// InstanceLabel names this server in the web UI. Consumed by the index page.
 	InstanceLabel string
+	// TaskImages stores the images attached to task descriptions and comments.
+	// When nil, the image endpoints answer 503 and writes that name images fail.
+	TaskImages *images.Store
+	// TaskImageGrace is how long an image that nothing owns is kept before a
+	// sweep removes it. Zero means one hour; tests shorten it.
+	TaskImageGrace time.Duration
 }
 
 // AutoStartScheduler is what the settings endpoints need from the agent auto
@@ -107,6 +114,8 @@ type server struct {
 	agentReason string
 	hasToken    bool
 	autoStart   AutoStartScheduler
+	taskImages  *images.Store
+	imageGrace  time.Duration
 }
 
 // New builds the HTTP handler: logging, optional token auth, then the API.
@@ -207,10 +216,12 @@ func registerAPI(r chi.Router, st *store.Store, opts Options) huma.API {
 
 	s := &server{st: st, backupDir: opts.BackupDir, refine: opts.Refine,
 		paseo: newPaseoState(opts.Paseo, opts.PaseoReason, opts.Token != ""),
-		agent: opts.Agent, agentStub: opts.AgentStub, agentReason: opts.AgentReason, prwatch: opts.PRWatch, pushPublicKey: opts.PushPublicKey, hasToken: opts.Token != "", autoStart: opts.AutoStart}
+		agent: opts.Agent, agentStub: opts.AgentStub, agentReason: opts.AgentReason, prwatch: opts.PRWatch, pushPublicKey: opts.PushPublicKey, hasToken: opts.Token != "", autoStart: opts.AutoStart,
+		taskImages: opts.TaskImages, imageGrace: opts.TaskImageGrace}
 	s.registerData(api, opts.Version)
 	s.registerProjects(api)
 	s.registerTasks(api)
+	s.registerTaskImages(api)
 	s.registerMilestones(api)
 	s.registerLabels(api)
 	s.registerList(api)

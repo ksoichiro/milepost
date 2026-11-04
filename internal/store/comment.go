@@ -23,6 +23,7 @@ func scanComment(r rowScanner) (*model.Comment, error) {
 	if c.CreatedAt, c.UpdatedAt, err = parseTimes(created, updated); err != nil {
 		return nil, err
 	}
+	c.Images = []model.Image{}
 	return &c, nil
 }
 
@@ -41,7 +42,19 @@ func loadComments(tx *sql.Tx, taskID string) ([]model.Comment, error) {
 		}
 		out = append(out, *c)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	_, byComment, err := loadTaskImages(tx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		if imgs, ok := byComment[out[i].ID]; ok {
+			out[i].Images = imgs
+		}
+	}
+	return out, nil
 }
 
 func commentByID(tx *sql.Tx, id string) (*model.Comment, error) {
@@ -49,11 +62,15 @@ func commentByID(tx *sql.Tx, id string) (*model.Comment, error) {
 	if err != nil {
 		return nil, notFoundIfNoRows(err, "comment "+id)
 	}
+	if c.Images, err = partImages(tx, c.TaskID, c.ID); err != nil {
+		return nil, err
+	}
 	return c, nil
 }
 
-func requireCommentBody(body string) error {
-	if strings.TrimSpace(body) == "" {
+// requireCommentBody rejects a blank body unless the comment has an image.
+func requireCommentBody(body string, images int) error {
+	if strings.TrimSpace(body) == "" && images == 0 {
 		return fmt.Errorf("%w: comment body is required", ErrInvalid)
 	}
 	return nil
@@ -61,12 +78,15 @@ func requireCommentBody(body string) error {
 
 // insertComment inserts a comment, refreshes the search index, and records the
 // comment activity and comment.added event. It returns the new comment ID.
-func insertComment(tx *sql.Tx, t *model.Task, actor, body string) (string, error) {
+func insertComment(tx *sql.Tx, t *model.Task, actor, body string, imageIDs []string) (string, error) {
 	cid, now := ulid.Make().String(), nowString()
 	if _, err := tx.Exec(
 		`INSERT INTO comments (id, task_id, body, actor, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
 		cid, t.ID, body, actor, now, now); err != nil {
 		return "", fmt.Errorf("insert comment: %w", err)
+	}
+	if _, err := setImages(tx, t.ID, cid, imageIDs); err != nil {
+		return "", err
 	}
 	if err := upsertFTS(tx, t.ID); err != nil {
 		return "", err
@@ -83,7 +103,7 @@ func insertComment(tx *sql.Tx, t *model.Task, actor, body string) (string, error
 
 // AddComment appends a comment to a task, records activity and emits comment.added.
 func (s *Store) AddComment(ctx context.Context, actor string, id model.DisplayID, in model.CreateCommentInput) (*model.Comment, error) {
-	if err := requireCommentBody(in.Body); err != nil {
+	if err := requireCommentBody(in.Body, len(in.ImageIDs)); err != nil {
 		return nil, err
 	}
 	var out *model.Comment
@@ -92,7 +112,7 @@ func (s *Store) AddComment(ctx context.Context, actor string, id model.DisplayID
 		if err != nil {
 			return err
 		}
-		cid, err := insertComment(tx, t, actor, in.Body)
+		cid, err := insertComment(tx, t, actor, in.Body, in.ImageIDs)
 		if err != nil {
 			return err
 		}
@@ -130,18 +150,33 @@ func requireEditableComment(tx *sql.Tx, actor, commentID string) (*model.Comment
 // UpdateComment rewrites a comment body. Only the author may do it. It is a
 // correction of the log, so no activity or event is recorded.
 func (s *Store) UpdateComment(ctx context.Context, actor, commentID, body string) (*model.Comment, error) {
-	if err := requireCommentBody(body); err != nil {
-		return nil, err
-	}
+	return s.EditComment(ctx, actor, commentID, model.UpdateCommentInput{Body: body})
+}
+
+// EditComment rewrites a comment body and, when in.ImageIDs is set, replaces
+// its images. The same rules as UpdateComment apply.
+func (s *Store) EditComment(ctx context.Context, actor, commentID string, in model.UpdateCommentInput) (*model.Comment, error) {
 	var out *model.Comment
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
-		if _, err := requireEditableComment(tx, actor, commentID); err != nil {
+		c, err := requireEditableComment(tx, actor, commentID)
+		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(`UPDATE comments SET body = ?, updated_at = ? WHERE id = ?`, body, nowString(), commentID); err != nil {
+		n := len(c.Images)
+		if in.ImageIDs != nil {
+			n = len(*in.ImageIDs)
+		}
+		if err := requireCommentBody(in.Body, n); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`UPDATE comments SET body = ?, updated_at = ? WHERE id = ?`, in.Body, nowString(), commentID); err != nil {
 			return fmt.Errorf("update comment: %w", err)
 		}
-		var err error
+		if in.ImageIDs != nil {
+			if _, err := setImages(tx, c.TaskID, commentID, *in.ImageIDs); err != nil {
+				return err
+			}
+		}
 		if out, err = commentByID(tx, commentID); err != nil {
 			return err
 		}
@@ -162,6 +197,9 @@ func (s *Store) DeleteComment(ctx context.Context, actor, commentID string) erro
 		}
 		if _, err := tx.Exec(`DELETE FROM comments WHERE id = ?`, commentID); err != nil {
 			return fmt.Errorf("delete comment: %w", err)
+		}
+		if _, err := tx.Exec(`DELETE FROM task_images WHERE task_id = ? AND comment_id = ?`, c.TaskID, commentID); err != nil {
+			return fmt.Errorf("delete comment images: %w", err)
 		}
 		return upsertFTS(tx, c.TaskID)
 	})
