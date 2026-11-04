@@ -121,6 +121,36 @@ FUDA_DATA_DIR=$(mktemp -d) ./bin/fuda server run   # throwaway database
 - Do not start the next plan task, commit, or push without being asked,
   unless the operator has explicitly delegated a run of tasks.
 
+## Temporary workflow: no CI, no pull requests
+
+GitHub Actions is disabled in the repository settings because the account hit
+its Actions usage limit. The repository cannot be made public yet (a rename is
+pending), so until it can, work without CI and pull requests. This overrides
+the PR-related rules above and the PR steps in `CLAUDE.md`.
+
+- Do not open pull requests. Work on a branch or worktree, and merge into
+  `main` locally (`git merge --no-ff`) once the checks below pass. The owner
+  may also merge. Pushing `main` still needs the owner's go-ahead.
+- Before merging or pushing, run both `make ci` and `make web-e2e` and quote
+  the results. They replace the GitHub Actions jobs (`go-lint`, `go-test`,
+  `web`, `e2e`). Do not weaken this: it is the only quality gate.
+- Skip `link_pull_request`. Comment the commit SHAs and the branch on the fuda
+  task instead.
+- fuda's "Merge and finish" button is not used. Ask the agent to merge locally,
+  or merge yourself. fuda itself is not changed for this.
+- Dependabot keeps opening weekly update PRs. They get no checks. Run
+  `make ci` and `make web-e2e` on the PR branch before merging one, or close it.
+
+### Returning to CI and PRs
+
+Restore the normal flow when the repository is ready to go public (renamed,
+and Actions has quota or runs for free on a public repository):
+
+1. Re-enable Actions in the repository settings.
+2. Check that the four jobs in `.github/workflows/ci.yml` pass on `main`.
+3. Delete this section and go back to one PR per task with
+   `link_pull_request`.
+
 ## Decisions not to reopen
 
 These were settled in the design conversation; see the spec for the

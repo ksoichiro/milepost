@@ -8,7 +8,8 @@
   `superpowers:executing-plans`; both read
   `docs/superpowers/plans/2026-10-24-fuda-web.md` and tick its checkboxes.
 - Before claiming a task is done, run `make ci` and quote the result
-  (`superpowers:verification-before-completion`).
+  (`superpowers:verification-before-completion`). While CI is off, also run
+  `make web-e2e` (see "Temporary workflow" in `AGENTS.md`).
 - Design changes go through the spec first
   (`docs/superpowers/specs/2026-10-24-fuda-design.md`), then the plan,
   then the code.
