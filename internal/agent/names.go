@@ -2,7 +2,7 @@ package agent
 
 import "math/rand/v2"
 
-// Worktree and branch names are "<adjective>-<animal>", as Paseo's are. They
+// Worktree and branch names are "<adjective>-<animal>". They
 // carry no task ID (main design 4.12) and no digits, so a name is also a
 // valid preview host label.
 var adjectives = []string{

@@ -3,8 +3,7 @@
 Date: 2026-10-31. Status: implemented (approved by the owner on 2026-10-31).
 
 Extends the main design (`2026-10-24-fuda-design.md`), the web design
-(`2026-10-24-fuda-web-design.md`), the Paseo launch design
-(`2026-10-25-fuda-paseo-launch-design.md`), the preview design
+(`2026-10-24-fuda-web-design.md`), the preview design
 (`2026-10-25-fuda-preview-design.md`) and the pull requests design
 (`2026-10-30-fuda-pull-requests-design.md`). Those documents still apply
 unless this one says otherwise.
@@ -90,8 +89,10 @@ Feasibility was checked with throwaway spikes on 2026-10-30 and
 
 ### Non-goals
 
-- Replacing Paseo now. "Start in Paseo" stays next to the new action
-  until the owner decides to remove it.
+- Replacing Paseo now. This was the stage 1 stance. The owner later decided
+  to remove the Paseo integration ("Start in Paseo", its API, settings and
+  the `PASEO_AGENT_ID` handling), and it is gone. The Paseo launch design and
+  plan were deleted with it. Git history has them if they are ever needed.
 - Running agents on other machines.
 - Editing or deleting past messages.
 - Deploying (`make deploy`) from fuda.
@@ -331,7 +332,7 @@ claude -p
 - Environment: the host builds the environment of the owner's login
   shell (run `$SHELL -l -c 'env -0'` once per host start and use its
   output), then sets `FUDA_AGENT_ID=<session id>` and removes
-  `PASEO_AGENT_ID`, `PASEO_AGENT_CWD`, and variables Claude Code sets for
+  variables Claude Code sets for
   its own children (`CLAUDECODE` and those starting with `CLAUDE_CODE_`)
   so a server started from inside an agent (previews) does not leak them.
   It then sets `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1` again on purpose:
@@ -585,8 +586,9 @@ needs). Effort: default, `low`, `medium`, `high`, `xhigh`, `max`. Mode:
 that prefill these selects, and how they combine with the remembered
 choices, are in `2026-11-01-fuda-agent-defaults-design.md`.
 
-The task header gets "Start agent" next to "Start in Paseo", with the
-same visibility rules except that finished tasks may be started. While
+The task header gets "Start agent" (it had "Start in Paseo" next to it
+until that was removed), with the same visibility rules as the Paseo start had
+except that finished tasks may be started. While
 the task has a session in `starting`, `running`, `requires_action` or
 `idle` (the states the server rejects a second start for with 409), the
 button is disabled with the title "An agent is already working on this
@@ -669,11 +671,10 @@ of the response. See `2026-11-02-fuda-async-finish-design.md`.
 
 ### 4.11 Recording PRs from fuda agents
 
-The stdio MCP server and the CLI fill `agent_id` from `PASEO_AGENT_ID`
-today (pull requests design 3.3). They also read `FUDA_AGENT_ID` when
-`PASEO_AGENT_ID` is unset. The column stays one "agent ID". The task
-detail's PR list links an ID that matches a fuda session to that
-session's tab instead of offering "Show in Paseo".
+The stdio MCP server and the CLI fill `agent_id` from `FUDA_AGENT_ID`
+(pull requests design 3.3 used `PASEO_AGENT_ID`, which is no longer read).
+The column stays one "agent ID". The task detail's PR list links an ID that
+matches a fuda session to that session's tab.
 
 ### 4.12 Preview link
 
@@ -732,12 +733,12 @@ out, as for Paseo.
   without a token when the claude path is the stub. Previews never start
   a real claude.
 - The owner tries real agents after merge and `make deploy` (owner's
-  decision). "Start in Paseo" stays as the fallback.
+  decision). "Start in Paseo" stayed as the fallback until the owner removed
+  it.
 
 ### 4.17 Documentation
 
 - Main design: section 5 and the agent launching non-goal point here.
-- Paseo launch design: one line saying agent sessions run next to it.
 - `AGENTS.md` status and `README.md` when merged.
 - `deploy/README.md`: the `gh` and login shell requirements.
 
@@ -752,7 +753,7 @@ out, as for Paseo.
   one. Start fresh begins a new one.
 - Merge and finish removes the worktree at once. Continue recreates it
   at the same path and resumes the conversation.
-- Claude Code only in stage 1. "Start in Paseo" stays.
+- Claude Code only in stage 1. "Start in Paseo" stayed until removed.
 - Agents start with the owner's normal setup and auto mode by default.
 - Previews exercise the feature with a stub claude only. Real agents are
   tried after merge and deploy, with Paseo as the fallback.

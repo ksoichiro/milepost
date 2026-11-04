@@ -1,5 +1,5 @@
 #!/bin/sh
-# Claude Code started from a GUI or Paseo may not have the login shell's PATH,
+# Claude Code started from a GUI may not have the login shell's PATH,
 # so fall back to where `go install` puts the binary.
 bin=${CLAUDE_PLUGIN_OPTION_FUDA_PATH:-}
 if [ -z "$bin" ]; then

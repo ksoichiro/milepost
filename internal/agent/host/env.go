@@ -49,8 +49,7 @@ func validEntry(kv string) bool {
 }
 
 // AgentEnv returns base with FUDA_AGENT_ID set to the session and without the
-// variables that belong to whoever started the server: Paseo's agent
-// identity, Claude Code's markers for its own children (a server started
+// variables that belong to whoever started the server: Claude Code's markers for its own children (a server started
 // from inside an agent, as previews are, would pass them on), the server
 // token, and the Anthropic API credentials and endpoint. Without the latter
 // claude uses the owner's claude.ai sign-in, so an agent never bills beyond
@@ -60,7 +59,7 @@ func AgentEnv(base []string, sessionID string) []string {
 	for _, kv := range base {
 		k, _, _ := strings.Cut(kv, "=")
 		switch {
-		case k == "PASEO_AGENT_ID", k == "PASEO_AGENT_CWD", k == "CLAUDECODE", k == "FUDA_TOKEN", k == "FUDA_AGENT_ID",
+		case k == "CLAUDECODE", k == "FUDA_TOKEN", k == "FUDA_AGENT_ID",
 			k == "ANTHROPIC_API_KEY", k == "ANTHROPIC_AUTH_TOKEN", k == "ANTHROPIC_BASE_URL",
 			strings.HasPrefix(k, "CLAUDE_CODE_"):
 			continue

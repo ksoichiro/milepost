@@ -326,10 +326,6 @@ Three sections, all edited in place:
   name and category.
 - **Task types**: same shape as statuses without categories.
 
-The local repository path field also shows why "Start in Paseo" is
-unavailable, when it is (see
-[the Paseo launch design](2026-10-25-fuda-paseo-launch-design.md)).
-
 Project creation (prefix, name) and archiving live on this screen too;
 "New project" is reachable from the rail and the palette.
 

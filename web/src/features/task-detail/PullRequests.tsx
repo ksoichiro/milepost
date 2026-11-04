@@ -1,15 +1,9 @@
 import { useEffect } from "react";
 import { Link } from "@tanstack/react-router";
 import { X } from "lucide-react";
-import {
-  useOpenPaseoAgent,
-  useRefreshPullRequests,
-  useUnlinkPullRequest,
-} from "../../api/mutations";
-import { usePaseoStatus } from "../../api/queries";
+import { useRefreshPullRequests, useUnlinkPullRequest } from "../../api/mutations";
 import type { TaskDetail } from "../../api/types";
 import { relativeTime } from "../../lib/relativeTime";
-import { useViewport } from "../../lib/useViewport";
 import { PRStatusIcon } from "../pull-requests/PRStatusIcon";
 import { prWords } from "../pull-requests/prStatus";
 import styles from "./Section.module.css";
@@ -28,10 +22,6 @@ function repoOf(url: string): string {
 
 export function PullRequests({ task }: { task: TaskDetail }) {
   const unlink = useUnlinkPullRequest();
-  const openAgent = useOpenPaseoAgent();
-  const paseo = usePaseoStatus();
-  // The dialog hides its open button on a phone too: Paseo Desktop is not there.
-  const phone = useViewport() === "phone";
   const pullRequests = task.pull_requests ?? [];
   const refresh = useRefreshPullRequests();
   const refreshPullRequests = refresh.mutate;
@@ -44,7 +34,6 @@ export function PullRequests({ task }: { task: TaskDetail }) {
   if (pullRequests.length === 0) return null;
   // A fuda agent records its session ID as the agent; those open the Agent tab.
   const sessionIds = new Set((task.agent_sessions ?? []).map((session) => session.id));
-  const canOpen = paseo.data?.available === true && !phone;
 
   return (
     <section className={styles.section} aria-label="Pull requests">
@@ -86,16 +75,6 @@ export function PullRequests({ task }: { task: TaskDetail }) {
               >
                 Open agent session
               </Link>
-            )}
-            {pr.agent_id && !sessionIds.has(pr.agent_id) && canOpen && (
-              <button
-                type="button"
-                className={styles.link}
-                disabled={openAgent.isPending}
-                onClick={() => openAgent.mutate(pr.agent_id)}
-              >
-                Open in Paseo Desktop
-              </button>
             )}
             <button
               type="button"

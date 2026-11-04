@@ -8,11 +8,6 @@ export type Preferences = {
   launchTemplate: string;
   theme: Theme;
   token: string | null;
-  // Last choices in the Start in Paseo dialog; null means Paseo's default.
-  paseoProvider: string | null;
-  paseoModel: string | null;
-  paseoThinking: string | null;
-  paseoMode: string | null;
   // Last choices in the Start agent dialog; null means the default.
   agentModel: string | null;
   agentEffort: string | null;
@@ -48,10 +43,6 @@ const defaults: Preferences = {
   launchTemplate: "{id} をやって",
   theme: "system",
   token: null,
-  paseoProvider: null,
-  paseoModel: null,
-  paseoThinking: null,
-  paseoMode: null,
   agentModel: null,
   agentEffort: null,
   agentMode: null,
@@ -102,10 +93,6 @@ function parse(raw: string | null): Preferences {
         ? (fields.theme as Theme)
         : defaults.theme,
     token: optionalString(fields.token),
-    paseoProvider: optionalString(fields.paseoProvider),
-    paseoModel: optionalString(fields.paseoModel),
-    paseoThinking: optionalString(fields.paseoThinking),
-    paseoMode: optionalString(fields.paseoMode),
     agentModel: optionalString(fields.agentModel),
     agentEffort: optionalString(fields.agentEffort),
     agentMode: optionalString(fields.agentMode),

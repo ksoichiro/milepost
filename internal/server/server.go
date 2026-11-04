@@ -22,7 +22,6 @@ import (
 	"github.com/ksoichiro/fuda/internal/client"
 	fudamcp "github.com/ksoichiro/fuda/internal/mcp"
 	"github.com/ksoichiro/fuda/internal/model"
-	"github.com/ksoichiro/fuda/internal/paseo"
 	"github.com/ksoichiro/fuda/internal/prwatch"
 	"github.com/ksoichiro/fuda/internal/refine"
 	"github.com/ksoichiro/fuda/internal/store"
@@ -57,10 +56,6 @@ type Options struct {
 	// Refine runs claude to refine tasks. When nil the refine endpoints answer
 	// 503, so callers that never refine (most tests) need no manager.
 	Refine *refine.Manager
-	// Paseo starts coding agents on tasks. When nil the Paseo endpoints answer
-	// 503 with PaseoReason, which says why no paseo binary was resolved.
-	Paseo       paseo.Runner
-	PaseoReason string
 	// Agent runs agent sessions. When nil the agent endpoints answer 503.
 	Agent *agent.Manager
 	// AgentReason, when set, says why agent sessions cannot be started (claude
@@ -104,7 +99,6 @@ type server struct {
 	st        *store.Store
 	backupDir string
 	refine    *refine.Manager
-	paseo     *paseoState
 	agent     *agent.Manager
 	agentStub bool
 	prwatch   *prwatch.Watcher
@@ -215,7 +209,6 @@ func registerAPI(r chi.Router, st *store.Store, opts Options) huma.API {
 	api := humachi.New(r, cfg)
 
 	s := &server{st: st, backupDir: opts.BackupDir, refine: opts.Refine,
-		paseo: newPaseoState(opts.Paseo, opts.PaseoReason, opts.Token != ""),
 		agent: opts.Agent, agentStub: opts.AgentStub, agentReason: opts.AgentReason, prwatch: opts.PRWatch, pushPublicKey: opts.PushPublicKey, hasToken: opts.Token != "", autoStart: opts.AutoStart,
 		taskImages: opts.TaskImages, imageGrace: opts.TaskImageGrace}
 	s.registerData(api, opts.Version)
@@ -228,7 +221,6 @@ func registerAPI(r chi.Router, st *store.Store, opts Options) huma.API {
 	s.registerRefine(api)
 	s.registerSettings(api)
 	s.registerAutoStartOverride(api)
-	s.registerPaseo(api)
 	s.registerPush(api)
 	s.registerAgentHost(api)
 	s.registerAgent(api)

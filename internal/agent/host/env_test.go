@@ -10,8 +10,6 @@ func TestAgentEnvSetsIDAndDrops(t *testing.T) {
 	base := []string{
 		"PATH=/usr/bin",
 		"HOME=/Users/me",
-		"PASEO_AGENT_ID=p1",
-		"PASEO_AGENT_CWD=/tmp/x",
 		"CLAUDECODE=1",
 		"CLAUDE_CODE_ENTRYPOINT=cli",
 		"CLAUDE_CODE_SSE_PORT=1234",
@@ -23,7 +21,7 @@ func TestAgentEnvSetsIDAndDrops(t *testing.T) {
 		"ANTHROPIC_BASE_URL=https://proxy.example",
 	}
 	got := AgentEnv(base, "S1")
-	for _, gone := range []string{"PASEO_AGENT_ID", "PASEO_AGENT_CWD", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT",
+	for _, gone := range []string{"CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT",
 		"CLAUDE_CODE_SSE_PORT", "FUDA_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"} {
 		for _, kv := range got {
 			if strings.HasPrefix(kv, gone+"=") {

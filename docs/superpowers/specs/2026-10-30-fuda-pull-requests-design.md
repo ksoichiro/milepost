@@ -2,8 +2,7 @@
 
 Status: approved in conversation on 2026-10-30. Extends the main design
 (`2026-10-24-fuda-design.md`, 4.4 domain model, 4.5 search, 4.7 MCP,
-4.8 CLI, 4.9 web UI, 4.11 export) and the Paseo launch design
-(`2026-10-25-fuda-paseo-launch-design.md`), which win where this document
+4.8 CLI, 4.9 web UI, 4.11 export), which win where this document
 is silent.
 
 ## 1. Intent

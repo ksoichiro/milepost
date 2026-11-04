@@ -23,7 +23,7 @@ func newPRAddCmd(a *app) *cobra.Command {
 		Short: "Record a pull request on a task",
 		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			// The branch and Paseo agent come from this process, which the server cannot see.
+			// The branch and agent session come from this process, which the server cannot see.
 			in := client.DefaultLocalPRContext().Fill(model.LinkPullRequestInput{URL: args[1], Branch: branch})
 			d, err := a.client.LinkPullRequest(ctx(cmd), args[0], in)
 			if err != nil {
