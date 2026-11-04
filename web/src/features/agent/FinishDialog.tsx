@@ -4,7 +4,7 @@ import { errorMessage, useFinishTask } from "../../api/mutations";
 import { useFinishCandidates, useLookups } from "../../api/queries";
 import { toast } from "../../components/Toast";
 import { useViewport } from "../../lib/useViewport";
-import styles from "../paseo/StartPaseoDialog.module.css";
+import styles from "./StartDialog.module.css";
 import local from "./FinishDialog.module.css";
 
 type Props = { taskId: string; onClose(): void };

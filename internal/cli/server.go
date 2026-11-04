@@ -21,7 +21,6 @@ import (
 	"github.com/ksoichiro/fuda/internal/autostart"
 	"github.com/ksoichiro/fuda/internal/config"
 	"github.com/ksoichiro/fuda/internal/model"
-	"github.com/ksoichiro/fuda/internal/paseo"
 	"github.com/ksoichiro/fuda/internal/prwatch"
 	"github.com/ksoichiro/fuda/internal/push"
 	"github.com/ksoichiro/fuda/internal/refine"
@@ -120,7 +119,6 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 
 	// One client for finishing tasks and, from the watcher, checking PRs.
 	gh := newGitHub(cfg)
-	runner, paseoReason := newPaseoRunner(cfg.Paseo)
 	agentMgr, agentReason, err := newAgentManager(st, cfg, gh)
 	if err != nil {
 		return err
@@ -169,8 +167,6 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 		BackupDir:      filepath.Join(cfg.DataDir, "backups"),
 		MCPAllowRemote: cfg.MCPRemote,
 		Refine:         manager,
-		Paseo:          runner,
-		PaseoReason:    paseoReason,
 		Agent:          agentMgr,
 		AgentReason:    agentReason,
 		AgentStub:      cfg.Agent.Stub,
@@ -238,18 +234,6 @@ func newRefineManager(st *store.Store, rc config.Refine, ac config.Agent) *refin
 		refine.Config{ClaudePath: path, Backend: rc.Backend, Timeout: timeout, MaxConcurrent: rc.MaxConcurrent, Language: rc.Language, Model: rc.Model, CheckModel: rc.CheckModel, AutoStartDelay: time.Duration(rc.AutoStartDelay), AutoStartLimit: rc.AutoStartLimit,
 			AgentDefaults: model.AgentDefaults{Model: ac.Model, Effort: ac.Effort, Mode: ac.Mode}, AgentAutoResume: ac.AutoResume},
 		reason)
-}
-
-// newPaseoRunner resolves the paseo binary. A missing binary is not fatal: the
-// runner is nil and the reason is reported through the status endpoint.
-func newPaseoRunner(pc config.Paseo) (paseo.Runner, string) {
-	path, err := paseo.Resolve(pc.Path, exec.LookPath)
-	if err != nil {
-		slog.Warn("paseo is unavailable", "reason", err.Error())
-		// A nil interface, not a nil *paseo.CLI, so the server sees no runner.
-		return nil, err.Error()
-	}
-	return paseo.NewCLI(path), ""
 }
 
 func newServerStatusCmd(a *app) *cobra.Command {

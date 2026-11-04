@@ -7,7 +7,7 @@ import { renderLaunchTextFromPreferences, taskUrl } from "../../lib/launchText";
 import { getPreferences, setPreferences } from "../../lib/preferences";
 import { useViewport } from "../../lib/useViewport";
 import { findBlanks } from "../refine/blanks";
-import styles from "../paseo/StartPaseoDialog.module.css";
+import styles from "./StartDialog.module.css";
 import {
   EFFORTS,
   MODELS,

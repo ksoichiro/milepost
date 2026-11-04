@@ -32,10 +32,6 @@ const rows: { keys: string[][]; action: string }[] = [
     action: "Copy the selected task's display ID. Shift+y copies the launch text.",
   },
   {
-    keys: [["Shift", "s"]],
-    action: "Start the selected task in Paseo (a new agent in a new worktree of the repository).",
-  },
-  {
     keys: [
       ["Alt", "↑"],
       ["Alt", "↓"],

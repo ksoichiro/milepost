@@ -24,7 +24,7 @@ const (
 )
 
 // agentGate returns the manager, or the error that keeps agent endpoints
-// off. As for Paseo, the token check comes first: these endpoints run
+// off. The token check comes first: these endpoints run
 // commands on the machine. Stub mode never runs a real agent, so previews
 // without a token may use it.
 func (s *server) agentGate() (*agent.Manager, error) {

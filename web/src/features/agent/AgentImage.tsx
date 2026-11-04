@@ -1,6 +1,6 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { useState, type RefObject } from "react";
-import dialogStyles from "../paseo/StartPaseoDialog.module.css";
+import dialogStyles from "./StartDialog.module.css";
 import styles from "./AgentImage.module.css";
 import { useAgentImage } from "./useAgentImage";
 import { useNearViewport } from "./useNearViewport";

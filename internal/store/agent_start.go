@@ -9,26 +9,13 @@ import (
 	"github.com/ksoichiro/fuda/internal/model"
 )
 
-// StartableTask returns the task and its project when an agent may be started
-// on it. It is a pre-check: the handler runs it before launching Paseo so that
-// no agent is started for a task that could not be recorded afterwards.
-func (s *Store) StartableTask(ctx context.Context, id model.DisplayID) (*model.TaskDetail, *model.Project, error) {
-	return s.startableTask(ctx, id, false)
-}
-
-// AgentStartableTask is StartableTask for agent sessions, which may also be
-// started on a finished task (a follow-up after the task was closed).
+// AgentStartableTask returns the task and its project when an agent session
+// may be started on it. A finished task qualifies too (a follow-up after the
+// task was closed); a project without a repository path does not.
 func (s *Store) AgentStartableTask(ctx context.Context, id model.DisplayID) (*model.TaskDetail, *model.Project, error) {
-	return s.startableTask(ctx, id, true)
-}
-
-func (s *Store) startableTask(ctx context.Context, id model.DisplayID, allowFinished bool) (*model.TaskDetail, *model.Project, error) {
 	d, err := s.GetTask(ctx, id)
 	if err != nil {
 		return nil, nil, err
-	}
-	if !allowFinished && d.StatusCategory.IsFinished() {
-		return nil, nil, fmt.Errorf("%w: finished tasks cannot be started", ErrInvalid)
 	}
 	p, err := s.GetProject(ctx, d.Prefix)
 	if err != nil {

@@ -132,9 +132,6 @@ func TestCreateAgentSessionOnFinishedTask(t *testing.T) {
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x", Status: ptr("Done")})
-	if _, _, err := s.StartableTask(t.Context(), mustDisplayID(t, "MOD-1")); !errors.Is(err, ErrInvalid) {
-		t.Fatalf("StartableTask err = %v, want ErrInvalid", err)
-	}
 	a := newSession(t, s, "MOD-1")
 	if a.State != model.AgentStarting {
 		t.Errorf("state = %s", a.State)

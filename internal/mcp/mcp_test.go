@@ -483,7 +483,7 @@ func TestRestartToolNeedsAgentSession(t *testing.T) {
 }
 
 func TestRestartToolRestartsOwnSessionAfterTheTurn(t *testing.T) {
-	env := map[string]string{"FUDA_AGENT_ID": "SESS1", "PASEO_AGENT_ID": "paseo-must-not-be-used"}
+	env := map[string]string{"FUDA_AGENT_ID": "SESS1"}
 	cs, calls := restartSession(t, fudamcp.WithLocalPRContext(client.LocalPRContext{Getenv: func(k string) string { return env[k] }}))
 	res := call(t, cs, "restart_agent_session", nil)
 	if res.IsError {

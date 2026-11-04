@@ -761,9 +761,6 @@ export const handlers = [
   ),
   // No background job unless a test says so.
   http.get("*/api/v1/agent-jobs", () => HttpResponse.json({ items: [] })),
-  http.get("*/api/v1/paseo/status", () =>
-    HttpResponse.json({ available: true, reason: "" } satisfies Schemas["PaseoStatus"]),
-  ),
   http.get("*/api/v1/projects", () =>
     HttpResponse.json(projects.filter((candidate) => candidate.archived_at === null)),
   ),

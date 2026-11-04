@@ -55,14 +55,6 @@ function detail(pull_requests: Schemas["PullRequest"][]): Schemas["TaskDetail"] 
   };
 }
 
-function paseo(available: boolean) {
-  server.use(
-    http.get("*/api/v1/paseo/status", () =>
-      HttpResponse.json({ available, reason: available ? "" : "off" }),
-    ),
-  );
-}
-
 test("rendersNothingWithoutPullRequests", () => {
   renderWithProviders(<PullRequests task={detail([])} />);
   expect(screen.queryByText("Pull requests")).not.toBeInTheDocument();
@@ -78,38 +70,6 @@ test("showsPullRequestDetails", () => {
   expect(screen.getByText("o/r")).toBeInTheDocument();
   expect(screen.getByText("feat/x")).toBeInTheDocument();
   expect(screen.getByText(agentId)).toHaveAttribute("title", agentId);
-});
-
-test("opensAgentInPaseoWhenEnabled", async () => {
-  const user = userEvent.setup();
-  paseo(true);
-  let opened = "";
-  server.use(
-    http.post("*/api/v1/paseo/agents/:id/open", ({ params }) => {
-      opened = String(params.id);
-      return new HttpResponse(null, { status: 204 });
-    }),
-  );
-  renderWithProviders(<PullRequests task={detail([pullRequest()])} />);
-
-  await user.click(await screen.findByRole("button", { name: "Open in Paseo Desktop" }));
-  await waitFor(() => expect(opened).toBe(agentId));
-});
-
-test("hidesOpenButtonWhenPaseoUnavailable", async () => {
-  paseo(false);
-  renderWithProviders(<PullRequests task={detail([pullRequest()])} />);
-  await screen.findByRole("link", { name: "#33" });
-  await new Promise((resolve) => setTimeout(resolve, 50));
-  expect(screen.queryByRole("button", { name: "Open in Paseo Desktop" })).not.toBeInTheDocument();
-});
-
-test("hidesOpenButtonWithoutAgent", async () => {
-  paseo(true);
-  renderWithProviders(<PullRequests task={detail([pullRequest({ agent_id: "" })])} />);
-  await screen.findByRole("link", { name: "#33" });
-  await new Promise((resolve) => setTimeout(resolve, 50));
-  expect(screen.queryByRole("button", { name: "Open in Paseo Desktop" })).not.toBeInTheDocument();
 });
 
 test("removeAsksThenDeletes", async () => {
@@ -152,12 +112,10 @@ test("prLinksToSession", async () => {
     ...detail([pullRequest({ agent_id: "s1" })]),
     agent_sessions: [{ id: "s1" } as Schemas["AgentSession"]],
   };
-  paseo(true);
   renderWithProviders(<PullRequests task={withSession} />, { route: "/p/MOD/tasks/MOD-1" });
   const link = await screen.findByRole("link", { name: "Open agent session" });
   expect(link.getAttribute("href")).toContain("tab=agent");
   expect(link.getAttribute("href")).toContain("session=s1");
-  expect(screen.queryByRole("button", { name: "Open in Paseo Desktop" })).not.toBeInTheDocument();
 });
 
 function ago(ms: number): string {

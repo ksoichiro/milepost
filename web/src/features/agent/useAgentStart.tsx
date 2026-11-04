@@ -11,7 +11,7 @@ import {
 import type { AgentSession, AgentStatus, Project, StatusCategory } from "../../api/types";
 import { toast } from "../../components/Toast";
 import { useOnline } from "../../lib/online";
-import { confirmStart } from "../paseo/startability";
+import { confirmStart } from "./startability";
 import { StartAgentDialog } from "./StartAgentDialog";
 
 type StartableTask = {
@@ -34,8 +34,8 @@ const busyStates: ReadonlyArray<AgentSession["state"]> = [
   "idle",
 ];
 
-// Why an agent cannot be started right now, or null. Like the Paseo start
-// except that finished tasks are allowed: a follow-up (docs PR, related tasks)
+// Why an agent cannot be started right now, or null. Finished tasks are
+// allowed: a follow-up (docs PR, related tasks)
 // can start fresh after a finish. While the status loads nothing blocks; the
 // server refuses an unavailable start anyway.
 export function agentStartBlockReason(

@@ -162,9 +162,9 @@ value on the server and on every machine that runs the CLI.
 
 ## Starting agents from fuda
 
-The web UI can start a Paseo agent on a task ("Start in Paseo"). This runs
-commands on the Mac, so the server enables it only when it has a token.
-Without one the button stays hidden and the API answers 403.
+The web UI can start an agent session on a task. This runs commands on the
+Mac, so the server enables it only when it has a token. Without one the button
+stays hidden and the API answers 403.
 
 Put the token in `~/.config/fuda/config.toml` as a real file, not a link into
 your dotfiles, and keep it private:
@@ -182,20 +182,7 @@ token, each browser and installed web app asks for it once.
 
 The same file serves the server, the CLI and `fuda mcp stdio`, so on this Mac
 the token lives in one place. Other machines that run the CLI need the same
-value (see [Optional bearer token](#optional-bearer-token)). The server finds
-the CLI bundled with the Paseo app
-(`/Applications/Paseo.app/Contents/Resources/bin/paseo`) without any config.
-The `paseo` on your shell `PATH` is usually a shim that launchd cannot run,
-so to use another binary set `path` under `[paseo]` (or `FUDA_PASEO_PATH`):
-
-```toml
-[paseo]
-path = "/path/to/paseo"
-```
-
-Restart the server with `make restart` after changing the file. If Paseo
-cannot be found, the server logs `paseo is unavailable` at startup and the
-web UI shows the reason.
+value (see [Optional bearer token](#optional-bearer-token)).
 
 ## Agent sessions
 
@@ -299,7 +286,7 @@ Requirements:
 
 The plugin finds the binary through the plugin option `fuda_path`, then `fuda`
 on `PATH`, then `$GOBIN/fuda`, then `~/go/bin/fuda`. Claude Code started from
-a GUI or Paseo may not have your shell's `PATH`, so set the option when the
+a GUI may not have your shell's `PATH`, so set the option when the
 binary is elsewhere:
 
 ```sh

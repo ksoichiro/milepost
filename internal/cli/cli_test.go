@@ -441,12 +441,21 @@ func TestLinkAddAndShow(t *testing.T) {
 }
 
 func TestPullRequestAddAndRemove(t *testing.T) {
-	t.Setenv("PASEO_AGENT_ID", "")
 	srv := newTestServer(t)
 	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
 	mustRun(t, srv, "task", "create", "-p", "MOD", "one")
-	t.Setenv("PASEO_AGENT_ID", "agent-xyz")
-	if out := mustRun(t, srv, "pr", "add", "MOD-1", "https://GitHub.com/o/r/pull/33/files", "--branch", "feat-x"); !strings.Contains(out, "recorded https://github.com/o/r/pull/33 on MOD-1") {
+	// runCLIErr clears FUDA_AGENT_ID, so run pr add directly to keep it.
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("FUDA_AGENT_ID", "agent-xyz")
+	cmd := NewRootCmd()
+	var added bytes.Buffer
+	cmd.SetOut(&added)
+	cmd.SetErr(&bytes.Buffer{})
+	cmd.SetArgs([]string{"--url", srv.URL, "--actor", "test", "pr", "add", "MOD-1", "https://GitHub.com/o/r/pull/33/files", "--branch", "feat-x"})
+	if err := execute(cmd); err != nil {
+		t.Fatal(err)
+	}
+	if out := added.String(); !strings.Contains(out, "recorded https://github.com/o/r/pull/33 on MOD-1") {
 		t.Errorf("pr add output = %q, want normalized URL", out)
 	}
 	show := mustRun(t, srv, "task", "show", "MOD-1")

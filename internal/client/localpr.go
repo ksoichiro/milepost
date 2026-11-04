@@ -9,7 +9,7 @@ import (
 )
 
 // LocalPRContext fills a pull request link with facts only the caller's own
-// process knows: its git branch and its Paseo agent ID. The server cannot see
+// process knows: its git branch and its agent session ID. The server cannot see
 // either, so the stdio MCP server and the CLI fill them in before sending.
 // The URL is left alone because the server normalizes and validates it.
 type LocalPRContext struct {
@@ -31,7 +31,7 @@ func DefaultLocalPRContext() LocalPRContext {
 
 // FillTask sets the agent session of a new task from FUDA_AGENT_ID, so the
 // server can relate the task to the one the session works on. Only fuda
-// sessions count: the server cannot map a Paseo agent ID to a task.
+// sessions count.
 func (l LocalPRContext) FillTask(in model.CreateTaskInput) model.CreateTaskInput {
 	if l.Getenv != nil {
 		in.AgentID = l.Getenv("FUDA_AGENT_ID")
@@ -40,7 +40,7 @@ func (l LocalPRContext) FillTask(in model.CreateTaskInput) model.CreateTaskInput
 }
 
 // Fill sets the branch from git when in has none, and the agent ID from
-// PASEO_AGENT_ID, else FUDA_AGENT_ID. A zero LocalPRContext leaves in unchanged.
+// FUDA_AGENT_ID. A zero LocalPRContext leaves in unchanged.
 func (l LocalPRContext) Fill(in model.LinkPullRequestInput) model.LinkPullRequestInput {
 	if in.Branch == "" && l.GitBranch != nil {
 		// A detached HEAD or a default branch names no feature branch, so it
@@ -54,12 +54,8 @@ func (l LocalPRContext) Fill(in model.LinkPullRequestInput) model.LinkPullReques
 		}
 	}
 	if l.Getenv != nil {
-		// A fuda agent session sets FUDA_AGENT_ID; Paseo wins when both are set.
-		for _, k := range []string{"PASEO_AGENT_ID", "FUDA_AGENT_ID"} {
-			if id := l.Getenv(k); id != "" {
-				in.AgentID = id
-				break
-			}
+		if id := l.Getenv("FUDA_AGENT_ID"); id != "" {
+			in.AgentID = id
 		}
 	}
 	return in
