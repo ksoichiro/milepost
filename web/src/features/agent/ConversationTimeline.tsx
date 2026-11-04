@@ -147,13 +147,19 @@ function CardRow({
       </>
     );
   }
-  // Answered or void: one line.
+  // Answered or void: one line. A question's answer is sent as an "allow"
+  // response, but it is an answer, not a permission grant, so it is not
+  // labeled "allowed".
+  const verb =
+    item.answer?.behavior === "deny"
+      ? "denied"
+      : item.toolName === "AskUserQuestion"
+        ? "answered"
+        : "allowed";
   const label =
     item.answer === undefined
       ? "void"
-      : item.answer.behavior === "deny"
-        ? `denied${item.answer.text !== "" ? `: ${item.answer.text}` : ""}`
-        : `allowed${item.answer.text !== "" ? `: ${item.answer.text}` : ""}`;
+      : `${verb}${item.answer.text !== "" ? `: ${item.answer.text}` : ""}`;
   return (
     <div className={styles.card} data-state={item.answer === undefined ? "void" : "answered"}>
       <span className={styles.toolName}>{item.toolName}</span>

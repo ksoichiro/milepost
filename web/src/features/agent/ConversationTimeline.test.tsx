@@ -221,6 +221,29 @@ test("answeredCardCollapsesToOneLine", () => {
   expect(screen.queryByRole("button", { name: "Allow" })).not.toBeInTheDocument();
 });
 
+test("answeredQuestionIsLabeledAnsweredNotAllowed", () => {
+  render(
+    <T
+      items={[
+        {
+          kind: "card",
+          key: "card-r2",
+          seq: 1,
+          requestId: "r2",
+          toolName: "AskUserQuestion",
+          input: {},
+          pending: false,
+          answer: { behavior: "allow", text: "Blue" },
+        },
+      ]}
+      sessionState="running"
+      sessionId="s1"
+    />,
+  );
+  expect(screen.getByText("answered: Blue")).toBeInTheDocument();
+  expect(screen.queryByText(/allowed/)).not.toBeInTheDocument();
+});
+
 test("showsLoadingBeforeFirstPage", () => {
   render(<T items={[first]} loaded={false} />);
   expect(screen.getByText("Loading conversation…")).toBeInTheDocument();
