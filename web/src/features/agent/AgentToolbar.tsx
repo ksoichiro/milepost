@@ -9,6 +9,7 @@ import {
 import type { AgentSession } from "../../api/types";
 import { copyText } from "../../lib/clipboard";
 import { useOnline } from "../../lib/online";
+import { AgentJobs } from "./AgentJobs";
 import { ChangesPopover } from "./ChangesPopover";
 import { FinishDialog } from "./FinishDialog";
 import { MergeDialog } from "./MergeDialog";
@@ -100,6 +101,7 @@ export function AgentToolbar({ taskId, sessions, session, question = false, onSe
         </button>
       )}
       {!finished && canRun && <ChangesPopover changes={changes.data ?? []} />}
+      <AgentJobs taskId={taskId} />
       <span className={styles.spacer} />
       {canFinish && canMerge && (
         <button

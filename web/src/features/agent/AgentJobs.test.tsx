@@ -30,6 +30,7 @@ test("listsNewestFirstWithStateMergedPullRequestsAndError", async () => {
     ),
   );
   renderWithProviders(<AgentJobs taskId="MOD-1" />);
+  await userEvent.setup().click(await screen.findByRole("button", { name: /Job history/ }));
 
   const rows = await screen.findAllByRole("listitem");
   expect(rows).toHaveLength(2);
@@ -58,6 +59,7 @@ test("showsKeptWorktreeAndCopiesItsPath", async () => {
   const writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
   renderWithProviders(<AgentJobs taskId="MOD-1" />);
+  await user.click(await screen.findByRole("button", { name: /Job history/ }));
   expect(await screen.findByText("/w/one")).toBeInTheDocument();
   expect(screen.getByText("Kept worktrees")).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Copy /w/one" }));
@@ -80,8 +82,8 @@ test("listsStartJobsInTheJobHistory", async () => {
     ),
   );
   renderWithProviders(<AgentJobs taskId="MOD-1" />);
+  await userEvent.setup().click(await screen.findByRole("button", { name: /Job history/ }));
   const row = await screen.findByRole("listitem");
   expect(row).toHaveTextContent("start");
   expect(row).toHaveTextContent("create worktree: boom");
-  expect(screen.getByText("Job history")).toBeInTheDocument();
 });

@@ -1,7 +1,9 @@
+import * as Popover from "@radix-ui/react-popover";
 import { Copy } from "lucide-react";
 import { useAgentJobs } from "../../api/queries";
 import type { AgentJob } from "../../api/types";
 import { copyText } from "../../lib/clipboard";
+import toolbar from "./AgentToolbar.module.css";
 import styles from "./AgentJobs.module.css";
 import { formatDateTime } from "../../lib/dateTime";
 
@@ -15,45 +17,51 @@ function when(job: AgentJob): string {
   return formatDateTime(new Date(job.created_at));
 }
 
-// The background jobs of a task (finish and start), newest first. Hidden until
-// one has run.
+// The background jobs of a task (finish and start), newest first, in a popover
+// opened from the toolbar. Hidden until one has run. It is a popover rather
+// than a block below the conversation because the message dock sticks to the
+// window bottom and would cover such a block.
 export function AgentJobs({ taskId }: { taskId: string }) {
   const jobs = useAgentJobs(taskId).data ?? [];
   if (jobs.length === 0) return null;
   return (
-    <details className={styles.history}>
-      <summary>Job history</summary>
-      <ul className={styles.list}>
-        {jobs.map((job) => (
-          <li key={job.id} className={styles.row}>
-            <span className={styles.kind}>{job.kind}</span>
-            <span className={`${styles.state} ${job.state === "failed" ? styles.failed : ""}`}>
-              {job.state}
-            </span>
-            <time dateTime={job.created_at}>{when(job)}</time>
-            {mergedText(job) !== "" && <span>{mergedText(job)}</span>}
-            {job.error !== "" && <span className={styles.error}>{job.error}</span>}
-            {(job.kept_worktrees ?? []).length > 0 && (
-              <div className={styles.kept}>
-                <span>Kept worktrees</span>
-                {(job.kept_worktrees ?? []).map((path) => (
-                  <span key={path} className={styles.path}>
-                    <code>{path}</code>
-                    <button
-                      type="button"
-                      className={styles.copy}
-                      aria-label={`Copy ${path}`}
-                      onClick={() => void copyText(path)}
-                    >
-                      <Copy size={14} aria-hidden />
-                    </button>
-                  </span>
-                ))}
-              </div>
-            )}
-          </li>
-        ))}
-      </ul>
-    </details>
+    <Popover.Root>
+      <Popover.Trigger className={toolbar.button}>Job history ({jobs.length})</Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content className={toolbar.popover} align="start" sideOffset={4}>
+          <ul className={styles.list}>
+            {jobs.map((job) => (
+              <li key={job.id} className={styles.row}>
+                <span className={styles.kind}>{job.kind}</span>
+                <span className={`${styles.state} ${job.state === "failed" ? styles.failed : ""}`}>
+                  {job.state}
+                </span>
+                <time dateTime={job.created_at}>{when(job)}</time>
+                {mergedText(job) !== "" && <span>{mergedText(job)}</span>}
+                {job.error !== "" && <span className={styles.error}>{job.error}</span>}
+                {(job.kept_worktrees ?? []).length > 0 && (
+                  <div className={styles.kept}>
+                    <span>Kept worktrees</span>
+                    {(job.kept_worktrees ?? []).map((path) => (
+                      <span key={path} className={styles.path}>
+                        <code>{path}</code>
+                        <button
+                          type="button"
+                          className={styles.copy}
+                          aria-label={`Copy ${path}`}
+                          onClick={() => void copyText(path)}
+                        >
+                          <Copy size={14} aria-hidden />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
   );
 }
