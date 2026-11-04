@@ -18,7 +18,7 @@ import (
 	"github.com/ksoichiro/fuda/internal/model"
 	"github.com/ksoichiro/fuda/internal/refine"
 	"github.com/ksoichiro/fuda/internal/server"
-	"github.com/ksoichiro/fuda/internal/store"
+	"github.com/ksoichiro/fuda/internal/store/storetest"
 )
 
 // gateRunner blocks every run until release is closed or the run is cancelled.
@@ -92,7 +92,7 @@ func (b *syncBuffer) String() string {
 func newRefineServer(t *testing.T, g *gateRunner, claudePath, reason string) *client.Client {
 	t.Helper()
 	captureLogs(t)
-	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "fuda.db"))
+	st, err := storetest.Open(context.Background(), filepath.Join(t.TempDir(), "fuda.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

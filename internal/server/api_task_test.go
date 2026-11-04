@@ -17,6 +17,7 @@ import (
 	"github.com/ksoichiro/fuda/internal/prwatch"
 	"github.com/ksoichiro/fuda/internal/server"
 	"github.com/ksoichiro/fuda/internal/store"
+	"github.com/ksoichiro/fuda/internal/store/storetest"
 )
 
 func setupProject(t *testing.T, c *client.Client) {
@@ -395,7 +396,7 @@ func (f *fakePRChecker) seen() []string {
 func newWatchedServer(t *testing.T, chk *fakePRChecker) (*client.Client, *store.Store) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "fuda.db"))
+	st, err := storetest.Open(ctx, filepath.Join(t.TempDir(), "fuda.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

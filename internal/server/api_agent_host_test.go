@@ -16,6 +16,7 @@ import (
 	"github.com/ksoichiro/fuda/internal/model"
 	"github.com/ksoichiro/fuda/internal/server"
 	"github.com/ksoichiro/fuda/internal/store"
+	"github.com/ksoichiro/fuda/internal/store/storetest"
 )
 
 const agentToken = "secret"
@@ -32,7 +33,7 @@ type hostEnv struct {
 // task MOD-1 whose first prompt is "Do the thing".
 func agentHostServer(t *testing.T, opts ...func(*server.Options)) hostEnv {
 	t.Helper()
-	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "fuda.db"))
+	st, err := storetest.Open(context.Background(), filepath.Join(t.TempDir(), "fuda.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

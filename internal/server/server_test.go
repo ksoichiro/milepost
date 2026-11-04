@@ -15,14 +15,14 @@ import (
 	"github.com/ksoichiro/fuda/internal/client"
 	"github.com/ksoichiro/fuda/internal/model"
 	"github.com/ksoichiro/fuda/internal/server"
-	"github.com/ksoichiro/fuda/internal/store"
+	"github.com/ksoichiro/fuda/internal/store/storetest"
 )
 
 // newTestServer starts the real server on a temp-file store and returns it
 // with a client pointed at it. A token set via opts is also given to the client.
 func newTestServer(t *testing.T, opts ...func(*server.Options)) (*httptest.Server, *client.Client) {
 	t.Helper()
-	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "fuda.db"))
+	st, err := storetest.Open(context.Background(), filepath.Join(t.TempDir(), "fuda.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

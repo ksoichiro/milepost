@@ -25,6 +25,7 @@ import (
 	"github.com/ksoichiro/fuda/internal/model"
 	"github.com/ksoichiro/fuda/internal/server"
 	"github.com/ksoichiro/fuda/internal/store"
+	"github.com/ksoichiro/fuda/internal/store/storetest"
 )
 
 // stubEnv switches the test binary into stub claude, so the hosts started by
@@ -35,7 +36,7 @@ func TestMain(m *testing.M) {
 	if os.Getenv(stubEnv) == "1" {
 		os.Exit(stubclaude.Run(context.Background(), os.Args[1:], os.Stdin, os.Stdout))
 	}
-	os.Exit(m.Run())
+	os.Exit(storetest.Main(m.Run))
 }
 
 const testToken = "secret"
@@ -55,7 +56,7 @@ type startEnv struct {
 func newStartEnv(t *testing.T, startWait time.Duration, tune func(*agent.ManagerConfig), spawn func(serverURL func() string) agent.Spawner) *startEnv {
 	t.Helper()
 	ctx := t.Context()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "fuda.db"))
+	st, err := storetest.Open(ctx, filepath.Join(t.TempDir(), "fuda.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
