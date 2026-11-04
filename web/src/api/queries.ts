@@ -1,7 +1,6 @@
 import { queryOptions, useQueries, useQuery } from "@tanstack/react-query";
 import { api, expectData } from "./client";
 import type { components } from "./schema";
-import type { PaseoProvider } from "./types";
 
 type Schemas = components["schemas"];
 
@@ -19,8 +18,6 @@ export const queryKeys = {
   search: (q: string) => ["search", q] as const,
   refineStatus: ["refine-status"] as const,
   settings: ["settings"] as const,
-  paseoStatus: ["paseo-status"] as const,
-  paseoProviders: ["paseo-providers"] as const,
   agentStatus: ["agent-status"] as const,
   agentRateLimit: ["agent-rate-limit"] as const,
   agentSession: (id: string) => ["agent-session", id] as const,
@@ -222,27 +219,6 @@ export function useSettings() {
   return useQuery({
     queryKey: queryKeys.settings,
     queryFn: async ({ signal }) => expectData(await api.GET("/api/v1/settings", { signal })),
-  });
-}
-
-export function usePaseoStatus() {
-  return useQuery({
-    queryKey: queryKeys.paseoStatus,
-    queryFn: async ({ signal }) => expectData(await api.GET("/api/v1/paseo/status", { signal })),
-    staleTime: 60_000,
-  });
-}
-
-// Asking Paseo for its providers spawns the CLI, so the dialog enables this
-// only while it is open.
-export function usePaseoProviders(enabled: boolean) {
-  return useQuery({
-    queryKey: queryKeys.paseoProviders,
-    queryFn: async ({ signal }) =>
-      (expectData(await api.GET("/api/v1/paseo/providers", { signal })) as
-        PaseoProvider[] | null) ?? [],
-    enabled,
-    staleTime: 60_000,
   });
 }
 

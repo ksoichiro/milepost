@@ -10,18 +10,14 @@ const cachedHeader = "X-Fuda-Cached";
 export class ApiError extends Error {
   readonly status: number;
   readonly detail: string;
-  // Set when Paseo started an agent but the request failed afterwards, so the
-  // caller can still point at the running agent.
-  readonly agentId?: string;
   // Set when a finish merged some pull requests before it failed.
   readonly merged?: string[];
 
-  constructor(status: number, detail: string, agentId?: string, merged?: string[]) {
+  constructor(status: number, detail: string, merged?: string[]) {
     super(detail);
     this.name = "ApiError";
     this.status = status;
     this.detail = detail;
-    if (agentId !== undefined) this.agentId = agentId;
     if (merged !== undefined) this.merged = merged;
   }
 }
@@ -32,7 +28,6 @@ export const authEvents = new EventTarget();
 
 async function toApiError(response: Response): Promise<ApiError> {
   let detail = "";
-  let agentId: string | undefined;
   let merged: string[] | undefined;
   try {
     const problem: unknown = JSON.parse(await response.clone().text());
@@ -40,13 +35,11 @@ async function toApiError(response: Response): Promise<ApiError> {
       const {
         detail: problemDetail,
         title,
-        agent_id: problemAgentId,
         merged: problemMerged,
-      } = problem as { detail?: unknown; title?: unknown; agent_id?: unknown; merged?: unknown };
+      } = problem as { detail?: unknown; title?: unknown; merged?: unknown };
       if (Array.isArray(problemMerged) && problemMerged.length > 0) {
         merged = problemMerged.filter((url): url is string => typeof url === "string");
       }
-      if (typeof problemAgentId === "string" && problemAgentId !== "") agentId = problemAgentId;
       if (typeof problemDetail === "string" && problemDetail !== "") detail = problemDetail;
       else if (typeof title === "string") detail = title;
     }
@@ -56,7 +49,6 @@ async function toApiError(response: Response): Promise<ApiError> {
   return new ApiError(
     response.status,
     detail || response.statusText || `HTTP ${response.status}`,
-    agentId,
     merged,
   );
 }

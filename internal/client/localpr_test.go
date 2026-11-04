@@ -23,7 +23,7 @@ func TestLocalPRFill(t *testing.T) {
 		wantBranch string
 		wantAgent  string
 	}{
-		{"git branch and agent", client.LocalPRContext{Getenv: env(map[string]string{"PASEO_AGENT_ID": "a1"}), GitBranch: git("b1\n", nil)}, model.LinkPullRequestInput{URL: url}, "b1", "a1"},
+		{"git branch and agent", client.LocalPRContext{Getenv: env(map[string]string{"FUDA_AGENT_ID": "a1"}), GitBranch: git("b1\n", nil)}, model.LinkPullRequestInput{URL: url}, "b1", "a1"},
 		{"input branch kept", client.LocalPRContext{Getenv: env(nil), GitBranch: git("b1", nil)}, model.LinkPullRequestInput{URL: url, Branch: "x"}, "x", ""},
 		{"main ignored", client.LocalPRContext{Getenv: env(nil), GitBranch: git("main", nil)}, model.LinkPullRequestInput{URL: url}, "", ""},
 		{"master ignored", client.LocalPRContext{Getenv: env(nil), GitBranch: git("master", nil)}, model.LinkPullRequestInput{URL: url}, "", ""},
@@ -44,15 +44,6 @@ func TestLocalPRFill(t *testing.T) {
 func TestFillUsesFudaAgentID(t *testing.T) {
 	l := client.LocalPRContext{Getenv: func(k string) string { return map[string]string{"FUDA_AGENT_ID": "f1"}[k] }}
 	if got := l.Fill(model.LinkPullRequestInput{URL: "u"}); got.AgentID != "f1" {
-		t.Errorf("AgentID = %q", got.AgentID)
-	}
-}
-
-func TestFillPrefersPaseo(t *testing.T) {
-	l := client.LocalPRContext{Getenv: func(k string) string {
-		return map[string]string{"FUDA_AGENT_ID": "f1", "PASEO_AGENT_ID": "p1"}[k]
-	}}
-	if got := l.Fill(model.LinkPullRequestInput{URL: "u"}); got.AgentID != "p1" {
 		t.Errorf("AgentID = %q", got.AgentID)
 	}
 }

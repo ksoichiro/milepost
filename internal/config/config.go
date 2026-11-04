@@ -37,7 +37,6 @@ type Config struct {
 	// InstanceLabel names this server in the web UI (shown by preview servers).
 	InstanceLabel string `toml:"instance_label"`
 	Refine        Refine `toml:"refine"`
-	Paseo         Paseo  `toml:"paseo"`
 	Agent         Agent  `toml:"agent"`
 	GitHub        GitHub `toml:"github"`
 	Push          Push   `toml:"push"`
@@ -77,12 +76,6 @@ type Agent struct {
 type GitHub struct {
 	// GhPath is the gh binary. Empty means look it up at startup.
 	GhPath string `toml:"gh_path"`
-}
-
-// Paseo configures starting Paseo agents on tasks.
-type Paseo struct {
-	// Path is the paseo binary. Empty means look it up at startup.
-	Path string `toml:"path"`
 }
 
 // Refine configures the refine feature (claude -p or codex exec runs on tasks).
@@ -167,8 +160,6 @@ func Load() (Config, error) {
 		"FUDA_REFINE_LANGUAGE":    &c.Refine.Language,
 		"FUDA_REFINE_MODEL":       &c.Refine.Model,
 		"FUDA_REFINE_CHECK_MODEL": &c.Refine.CheckModel,
-
-		"FUDA_PASEO_PATH": &c.Paseo.Path,
 
 		"FUDA_AGENT_WORKTREE_DIR": &c.Agent.WorktreeDir,
 		"FUDA_AGENT_MODEL":        &c.Agent.Model,

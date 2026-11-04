@@ -11,9 +11,6 @@ import styles from "./TaskHeader.module.css";
 
 type Props = {
   task: TaskDetail;
-  // Why the task cannot be started in Paseo (the button is hidden), or null.
-  startReason: string | null;
-  onStart(): void;
   // Why an agent session cannot be started, or null. The button is hidden,
   // except for AGENT_BUSY, which shows it disabled.
   agentReason: string | null;
@@ -26,8 +23,6 @@ type Props = {
 
 export function TaskHeader({
   task,
-  startReason,
-  onStart,
   agentReason,
   onStartAgent,
   onAsk,
@@ -73,16 +68,6 @@ export function TaskHeader({
             title={agentReason ?? `Start an agent on ${task.display_id} (shift+a)`}
           >
             Start agent
-          </button>
-        )}
-        {startReason === null && (
-          <button
-            type="button"
-            className={styles.action}
-            onClick={onStart}
-            title={`Start ${task.display_id} in Paseo`}
-          >
-            Start in Paseo
           </button>
         )}
         <RefineButton task={task} />

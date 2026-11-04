@@ -11,7 +11,6 @@ import { rememberListState } from "../../lib/lastVisited";
 import { isOnline, useOnline } from "../../lib/online";
 import { useAgentStart } from "../agent/useAgentStart";
 import { AskFab } from "../chat/AskFab";
-import { usePaseoStart } from "../paseo/usePaseoStart";
 import { useViewport } from "../../lib/useViewport";
 import { useShortcuts } from "../../lib/useShortcuts";
 import type { PopoverField } from "./FieldPopover";
@@ -242,7 +241,6 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
   }
 
   const selectedTask = flat.find((task) => task.id === selectedId);
-  const paseo = usePaseoStart(prefix, selectedTask);
   const agent = useAgentStart(prefix, selectedTask);
 
   function startEdit(field: RowEdit) {
@@ -382,7 +380,6 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
               if (selectedTask) void copyText(selectedTask.display_id);
             },
           },
-          { keys: "shift+s", when: "global" as const, handler: paseo.request },
           { keys: "shift+a", when: "global" as const, handler: agent.request },
         ]),
   ]);
@@ -465,7 +462,6 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
           {detail}
         </div>
       )}
-      {paseo.dialog}
       {agent.dialog}
     </div>
   );

@@ -497,57 +497,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/paseo/agents/{agent_id}/open": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Show an agent in Paseo Desktop on the server's machine */
-        post: operations["paseo-open-agent"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/paseo/providers": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List the available Paseo providers and models */
-        get: operations["paseo-providers"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/paseo/status": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Report whether agents can be started in Paseo */
-        get: operations["get-paseo-status"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/projects": {
         parameters: {
             query?: never;
@@ -1033,23 +982,6 @@ export interface paths {
         put?: never;
         /** Reposition a task */
         post: operations["move-task"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/tasks/{id}/paseo-start": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Start a Paseo agent on a task */
-        post: operations["paseo-start"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1981,16 +1913,6 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
-        Mode: {
-            id: string;
-            label: string;
-        };
-        Model: {
-            default_thinking: string;
-            id: string;
-            label: string;
-            thinking: string[] | null;
-        };
         MoveInput: {
             /**
              * Format: uri
@@ -2034,86 +1956,6 @@ export interface components {
             readonly $schema?: string;
             items: components["schemas"]["Task"][] | null;
             next_cursor: string;
-        };
-        PaseoStartRequest: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example https://example.com/schemas/PaseoStartRequest.json
-             */
-            readonly $schema?: string;
-            /** @description Permission mode ID; empty means the provider's default */
-            mode?: string;
-            /** @description Model ID; empty means the provider's default */
-            model?: string;
-            /** @description First message to the agent; must not be blank */
-            prompt: string;
-            /** @description Paseo provider ID; empty means Paseo's default */
-            provider?: string;
-            /** @description Thinking option ID; empty means the model's default */
-            thinking?: string;
-        };
-        PaseoStartResult: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example https://example.com/schemas/PaseoStartResult.json
-             */
-            readonly $schema?: string;
-            agent_id: string;
-            task: components["schemas"]["TaskDetail"];
-        };
-        PaseoStartedError: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example https://example.com/schemas/PaseoStartedError.json
-             */
-            readonly $schema?: string;
-            /** @description The agent that was started */
-            agent_id: string;
-            /**
-             * @description A human-readable explanation specific to this occurrence of the problem.
-             * @example Property foo is required but is missing.
-             */
-            detail?: string;
-            /** @description Optional list of individual error details */
-            errors?: components["schemas"]["ErrorDetail"][] | null;
-            /**
-             * Format: uri
-             * @description A URI reference that identifies the specific occurrence of the problem.
-             * @example https://example.com/error-log/abc123
-             */
-            instance?: string;
-            /**
-             * Format: int64
-             * @description HTTP status code
-             * @example 400
-             */
-            status?: number;
-            /**
-             * @description A short, human-readable summary of the problem type. This value should not change between occurrences of the error.
-             * @example Bad Request
-             */
-            title?: string;
-            /**
-             * Format: uri
-             * @description A URI reference to human-readable documentation for the error.
-             * @default about:blank
-             * @example https://example.com/errors/example
-             */
-            type: string;
-        };
-        PaseoStatus: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example https://example.com/schemas/PaseoStatus.json
-             */
-            readonly $schema?: string;
-            available: boolean;
-            /** @description Why starting agents is unavailable; empty when available */
-            reason: string;
         };
         Project: {
             /**
@@ -2184,13 +2026,6 @@ export interface components {
             repo_path?: string | null;
             /** Format: date-time */
             updated_at: string;
-        };
-        Provider: {
-            default_mode: string;
-            id: string;
-            label: string;
-            models: components["schemas"]["Model"][] | null;
-            modes: components["schemas"]["Mode"][] | null;
         };
         PullRequest: {
             actor: string;
@@ -3959,94 +3794,6 @@ export interface operations {
             };
         };
     };
-    "paseo-open-agent": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Paseo agent ID */
-                agent_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
-    "paseo-providers": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Provider"][] | null;
-                };
-            };
-            /** @description Error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
-    "get-paseo-status": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PaseoStatus"];
-                };
-            };
-            /** @description Error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
     "list-projects": {
         parameters: {
             query?: {
@@ -5537,54 +5284,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Task"];
-                };
-            };
-            /** @description Error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
-    "paseo-start": {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Who is making the change; defaults to unknown */
-                "X-Fuda-Actor"?: string;
-            };
-            path: {
-                /** @description Task display ID (case-insensitive) */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PaseoStartRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PaseoStartResult"];
-                };
-            };
-            /** @description The agent started, but the task was not updated */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["PaseoStartedError"];
                 };
             };
             /** @description Error */

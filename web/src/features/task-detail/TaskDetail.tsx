@@ -10,7 +10,6 @@ import type { DetailTab } from "../tasks/search";
 import { copyLaunchText, copyTaskId } from "../../lib/launchText";
 import { useAgentStart } from "../agent/useAgentStart";
 import { useFinishJobWatch } from "../agent/useFinishJobWatch";
-import { usePaseoStart } from "../paseo/usePaseoStart";
 import { isOnline } from "../../lib/online";
 import { useShortcuts } from "../../lib/useShortcuts";
 import { Activity } from "./Activity";
@@ -36,7 +35,6 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
   // Autosave reports its own failures (see useAutosave).
   const autosaveTask = useUpdateTask(prefix, { quiet: true });
   const task = taskQuery.data;
-  const paseo = usePaseoStart(prefix, task);
   const agent = useAgentStart(prefix, task);
   // Keyed like the Agent tab and the finish dialog, whatever case the URL has.
   useFinishJobWatch(task?.display_id ?? "");
@@ -102,7 +100,6 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
       // The picker sits with the selectors, which only the Detail tab shows.
       handler: () => selectorsShown && isOnline() && setLabelsOpen(true),
     },
-    { keys: "shift+s", when: "global", handler: paseo.request },
     { keys: "shift+a", when: "global", handler: agent.request },
   ]);
 
@@ -138,8 +135,6 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
     >
       <TaskHeader
         task={task}
-        startReason={paseo.reason}
-        onStart={paseo.request}
         agentReason={agent.reason}
         onStartAgent={agent.request}
         onAsk={() => ask()}
@@ -214,7 +209,6 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
           </section>
         </>
       )}
-      {paseo.dialog}
       {agent.dialog}
     </section>
   );

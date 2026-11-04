@@ -64,7 +64,7 @@ func agentHostServer(t *testing.T, opts ...func(*server.Options)) hostEnv {
 
 func TestHostEndpointsRequireToken(t *testing.T) {
 	ctx := t.Context()
-	// Without a server token the endpoints are off, as Paseo's are.
+	// Without a server token the endpoints are off.
 	e := agentHostServer(t, func(o *server.Options) { o.Token = "" })
 	_, err := e.c.AgentHostInfo(ctx, e.a.ID)
 	if s := apiStatus(t, err); s != http.StatusForbidden {

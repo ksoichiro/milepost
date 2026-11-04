@@ -6,8 +6,8 @@ person triages tasks and AI agents do most of the writing. It is meant to run
 on an always-on Mac behind Tailscale.
 
 Status: slices 1 to 3 are done (API, CLI, MCP, the web UI, drag and drop,
-Markdown export), plus Refine, per-worktree previews, "Start in Paseo" and
-agent sessions.
+Markdown export), plus Refine, per-worktree previews and agent
+sessions.
 The remaining roadmap items are tracked as backlog tasks in fuda itself.
 
 ## Quickstart
@@ -90,7 +90,6 @@ to its first done status, removes the worktrees and comments the PR URLs.
 sessions, the worktrees and the task status stay, so you can deploy and check
 before finishing with "Finish without merging" (or "Merge and finish" if PRs
 are still open).
-"Start in Paseo" stays available next to it.
 
 While a recorded pull request of an agent session is watched, fuda also reacts
 on its own. When CI fails it reruns the failed GitHub Actions jobs once per
@@ -190,7 +189,6 @@ the browser or "Add to Home Screen" on a phone.
 | `h` | Show or hide finished tasks |
 | `/` | Focus the filter |
 | `y` / `Shift+Y` | Copy the task ID / launch text |
-| `Shift+S` | Start the task in Paseo |
 | `Shift+A` | Start an agent on the task |
 | `a` | Switch between the Detail and Agent tabs of the open task |
 | `q` | Switch between the Detail and Ask tabs of the open task |
@@ -233,8 +231,6 @@ are working on fuda itself.
 - [Refine auto start plan](docs/superpowers/plans/2026-11-01-fuda-refine-auto-start.md)
 - [Preview design](docs/superpowers/specs/2026-10-25-fuda-preview-design.md)
 - [Preview plan](docs/superpowers/plans/2026-10-25-fuda-preview.md)
-- [Paseo launch design](docs/superpowers/specs/2026-10-25-fuda-paseo-launch-design.md)
-- [Paseo launch plan](docs/superpowers/plans/2026-10-25-fuda-paseo-launch.md)
 - [Agent sessions design](docs/superpowers/specs/2026-10-31-fuda-agent-sessions-design.md)
 - [Agent sessions plan](docs/superpowers/plans/2026-10-31-fuda-agent-sessions.md)
 

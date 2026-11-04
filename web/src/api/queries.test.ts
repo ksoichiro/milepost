@@ -9,7 +9,6 @@ import {
   queryTouchesFinished,
   queryKeys,
   taskRefetchInterval,
-  usePaseoStatus,
   useTaskChats,
   useTasks,
 } from "./queries";
@@ -107,24 +106,6 @@ describe("queryTouchesFinished", () => {
     ["subcategory:x", false],
   ])("%j -> %s", (q, expected) => {
     expect(queryTouchesFinished(q)).toBe(expected);
-  });
-});
-
-describe("usePaseoStatus", () => {
-  it("paseoStatusParses", async () => {
-    server.use(
-      http.get("*/api/v1/paseo/status", () =>
-        HttpResponse.json({ available: false, reason: "Starting agents requires a server token" }),
-      ),
-    );
-
-    const { result } = renderHook(() => usePaseoStatus(), { wrapper: createWrapper() });
-
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(result.current.data).toEqual({
-      available: false,
-      reason: "Starting agents requires a server token",
-    });
   });
 });
 

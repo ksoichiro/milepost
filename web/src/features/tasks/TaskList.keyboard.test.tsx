@@ -1,11 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { http, HttpResponse } from "msw";
 import { expect, test, vi } from "vitest";
-import { toast } from "../../components/Toast";
-import { projects } from "../../test/handlers";
 import { renderApp } from "../../test/render";
-import { server } from "../../test/server";
 
 async function waitForRows() {
   const list = await screen.findByRole("listbox", { name: "Tasks" });
@@ -257,40 +253,6 @@ test("overlayListsAgentKeys", async () => {
   expect(within(dialog).getByText(/switch between the Detail and Agent tabs/)).toBeInTheDocument();
   expect(within(dialog).getByText(/Start an agent session/)).toBeInTheDocument();
   expect(within(dialog).getByText(/switch between the Detail and Ask tabs/)).toBeInTheDocument();
-});
-
-test("shiftSOpensDialogForSelectedRow", async () => {
-  const user = userEvent.setup();
-  (projects[0] as { repo_path: string | null }).repo_path = "/src/mod";
-  server.use(http.get("*/api/v1/paseo/providers", () => HttpResponse.json([])));
-  renderApp("/p/MOD");
-  await waitForRows();
-
-  await user.keyboard("jjj");
-  await user.keyboard("{Shift>}S{/Shift}");
-
-  expect(await screen.findByRole("dialog", { name: "Start MOD-3 in Paseo" })).toBeInTheDocument();
-});
-
-test("shiftSWithoutTokenToastsReason", async () => {
-  const user = userEvent.setup();
-  const info = vi.spyOn(toast, "info");
-  (projects[0] as { repo_path: string | null }).repo_path = "/src/mod";
-  server.use(
-    http.get("*/api/v1/paseo/status", () =>
-      HttpResponse.json({ available: false, reason: "Starting agents requires a server token" }),
-    ),
-  );
-  renderApp("/p/MOD");
-  await waitForRows();
-
-  await user.keyboard("j");
-  // The status loads in the background, so wait until the key reports it.
-  await waitFor(async () => {
-    await user.keyboard("{Shift>}S{/Shift}");
-    expect(info).toHaveBeenCalledWith("Starting agents requires a server token");
-  });
-  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 
 test("shiftQOpensTheNewChatForm", async () => {

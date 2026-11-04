@@ -7,7 +7,7 @@ import (
 	"github.com/ksoichiro/fuda/internal/model"
 )
 
-const agentStartComment = "Started in Paseo: agent `abc123` (default / default / default), new worktree of `/tmp/repo`."
+const agentStartComment = "Auto-started agent session `abc123`, new worktree of `/tmp/repo`."
 
 func TestRecordAgentStartMovesBacklogTodoAndWaiting(t *testing.T) {
 	for _, from := range []string{"Backlog", "Todo", "Waiting"} {
@@ -105,15 +105,15 @@ func TestRecordAgentStartWithoutInProgressStatus(t *testing.T) {
 	}
 }
 
-func TestStartableTask(t *testing.T) {
+func TestAgentStartableTask(t *testing.T) {
 	tests := []struct {
 		name    string
 		status  string
 		repo    *string
 		invalid bool
 	}{
-		{"done", "Done", ptr("/tmp/repo"), true},
-		{"canceled", "Canceled", ptr("/tmp/repo"), true},
+		{"done", "Done", ptr("/tmp/repo"), false},
+		{"canceled", "Canceled", ptr("/tmp/repo"), false},
 		{"nil repo path", "Todo", nil, true},
 		{"empty repo path", "Todo", ptr(""), true},
 		{"ok", "Todo", ptr("/tmp/repo"), false},
@@ -127,7 +127,7 @@ func TestStartableTask(t *testing.T) {
 				t.Fatal(err)
 			}
 			mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x", Status: ptr(tc.status)})
-			d, p, err := s.StartableTask(t.Context(), mustDisplayID(t, "MOD-1"))
+			d, p, err := s.AgentStartableTask(t.Context(), mustDisplayID(t, "MOD-1"))
 			if tc.invalid {
 				if !errors.Is(err, ErrInvalid) {
 					t.Fatalf("err = %v, want ErrInvalid", err)
