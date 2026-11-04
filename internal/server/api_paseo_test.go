@@ -18,6 +18,7 @@ import (
 	"github.com/ksoichiro/fuda/internal/paseo"
 	"github.com/ksoichiro/fuda/internal/server"
 	"github.com/ksoichiro/fuda/internal/store"
+	"github.com/ksoichiro/fuda/internal/store/storetest"
 )
 
 const paseoToken = "secret"
@@ -115,7 +116,7 @@ type paseoEnv struct {
 func newPaseoServer(t *testing.T, opts server.Options) *paseoEnv {
 	t.Helper()
 	captureLogs(t)
-	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "fuda.db"))
+	st, err := storetest.Open(context.Background(), filepath.Join(t.TempDir(), "fuda.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

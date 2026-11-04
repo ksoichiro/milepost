@@ -15,6 +15,7 @@ import (
 	"github.com/ksoichiro/fuda/internal/refine"
 	"github.com/ksoichiro/fuda/internal/server"
 	"github.com/ksoichiro/fuda/internal/store"
+	"github.com/ksoichiro/fuda/internal/store/storetest"
 )
 
 func TestSettingsRoundTrip(t *testing.T) {
@@ -168,7 +169,7 @@ func (f *fakeAutoStart) Wake() { f.wakes.Add(1) }
 func newAutoStartServer(t *testing.T, g *gateRunner, as server.AutoStartScheduler) *client.Client {
 	t.Helper()
 	captureLogs(t)
-	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "fuda.db"))
+	st, err := storetest.Open(context.Background(), filepath.Join(t.TempDir(), "fuda.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -269,7 +270,7 @@ func TestUpdateSettingsAutoStartInvalidChangesNothing(t *testing.T) {
 func newAutoResumeServer(t *testing.T, def bool) (*client.Client, *store.Store) {
 	t.Helper()
 	captureLogs(t)
-	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "fuda.db"))
+	st, err := storetest.Open(context.Background(), filepath.Join(t.TempDir(), "fuda.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

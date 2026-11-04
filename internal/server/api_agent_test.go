@@ -23,6 +23,7 @@ import (
 	"github.com/ksoichiro/fuda/internal/prwatch"
 	"github.com/ksoichiro/fuda/internal/server"
 	"github.com/ksoichiro/fuda/internal/store"
+	"github.com/ksoichiro/fuda/internal/store/storetest"
 )
 
 type agentAPIEnv struct {
@@ -42,7 +43,7 @@ func newAgentAPI(t *testing.T, mod func(*server.Options)) *agentAPIEnv {
 // play the host.
 func newAgentAPIQueue(t *testing.T, mod func(*server.Options), q *agent.Queue) *agentAPIEnv {
 	t.Helper()
-	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "fuda.db"))
+	st, err := storetest.Open(context.Background(), filepath.Join(t.TempDir(), "fuda.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -531,7 +532,7 @@ func (fakeMergeGitHub) Merge(context.Context, string) error { return nil }
 // server must check it once to record that it is merged.
 func TestFinishChecksMergedPullRequests(t *testing.T) {
 	ctx := t.Context()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "fuda.db"))
+	st, err := storetest.Open(ctx, filepath.Join(t.TempDir(), "fuda.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -996,7 +997,7 @@ func TestChatSessionEndpoints(t *testing.T) {
 // chatServer is a server whose manager spawns with spawn, over project MOD.
 func chatServer(t *testing.T, spawn func(*agent.Manager, string) (agent.HostProcess, error)) *agentAPIEnv {
 	t.Helper()
-	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "fuda.db"))
+	st, err := storetest.Open(context.Background(), filepath.Join(t.TempDir(), "fuda.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1096,7 +1097,7 @@ func (b blockingMergeGitHub) Merge(context.Context, string) error {
 func mergeOnlyEnv(t *testing.T, gh agent.GitHub, watch func(*store.Store) *prwatch.Watcher) (*agentAPIEnv, string) {
 	t.Helper()
 	ctx := t.Context()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "fuda.db"))
+	st, err := storetest.Open(ctx, filepath.Join(t.TempDir(), "fuda.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
