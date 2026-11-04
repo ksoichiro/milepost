@@ -323,7 +323,7 @@ test("loadsOlderUntilPendingCardFound", async () => {
   if (scrollTop) Object.defineProperty(Element.prototype, "scrollTop", scrollTop);
 });
 
-test("jobHistorySitsAboveTheMessageBox", async () => {
+test("jobHistoryOpensFromTheToolbar", async () => {
   state.value = "idle";
   server.use(
     http.get("*/api/v1/agent-jobs", () =>
@@ -333,7 +333,7 @@ test("jobHistorySitsAboveTheMessageBox", async () => {
             id: "j1",
             task_id: "T-1",
             kind: "finish",
-            state: "done",
+            state: "succeeded",
             error: "",
             created_at: "2026-10-31T00:00:00Z",
           },
@@ -341,10 +341,9 @@ test("jobHistorySitsAboveTheMessageBox", async () => {
       }),
     ),
   );
+  const user = userEvent.setup();
   renderWithProviders(<AgentTab taskId="T-1" />);
-  const history = await screen.findByText("Job history");
-  const box = screen.getByRole("textbox", { name: "Message to the agent" });
-  // The dock sticks to the window bottom below 1024px, so a history rendered
-  // after it would sit behind it.
-  expect(history.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const toolbar = screen.getByRole("toolbar", { name: "Agent session" });
+  await user.click(await within(toolbar).findByRole("button", { name: "Job history (1)" }));
+  expect(await screen.findByRole("listitem")).toHaveTextContent("finish");
 });

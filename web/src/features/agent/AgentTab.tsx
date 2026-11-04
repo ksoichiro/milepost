@@ -2,7 +2,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { queryKeys, useTask } from "../../api/queries";
 import styles from "./AgentTab.module.css";
-import { AgentJobs } from "./AgentJobs";
 import { AgentToolbar } from "./AgentToolbar";
 import { Conversation } from "./Conversation";
 import { FinishFailedBanner } from "./FinishFailedBanner";
@@ -46,7 +45,6 @@ export function AgentTab({ taskId, requested }: { taskId: string; requested?: st
               onSelect={setPicked}
             />
           )}
-          aboveDock={<AgentJobs taskId={taskId} />}
           onStateChange={refreshTasks}
         />
       )}
