@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { useState, type FormEvent, type KeyboardEvent } from "react";
+import { useProjects } from "../../api/queries";
 import { useDraft } from "../../lib/drafts";
 import { useViewport } from "../../lib/useViewport";
 import { EFFORTS, MODELS, choiceLabel } from "../agent/choices";
@@ -33,7 +34,16 @@ export function ChatForm({
     prefix,
     { task: task?.id, onSent: task ? undefined : clearSavedPrompt, onStarted },
   );
-  const title = heading ?? (task ? "Ask about this task" : "New chat");
+  // Name the project so the owner sees what the question is about. Until the
+  // project list arrives the heading stays generic instead of showing the prefix.
+  const projectName = useProjects().data?.find((candidate) => candidate.prefix === prefix)?.name;
+  const title =
+    heading ??
+    (task
+      ? "Ask about this task"
+      : projectName
+        ? `Ask about ${projectName} project`
+        : "Ask about this project");
   const disabled = pending || blocked !== null || noRepository;
 
   function onSubmit(formEvent: FormEvent<HTMLFormElement>) {

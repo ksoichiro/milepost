@@ -297,7 +297,7 @@ Desktop (two panes inside the content area):
   every 10 seconds while any chat is working or needs the owner, and when a
   turn ends, like the task list.
 - Right pane: the conversation of the selected chat, or the new-chat form
-  when none is selected ("New chat" or an empty project): a large text area
+  when none is selected ("New chat" or an empty project), headed "Ask about <project name> project": a large text area
   ("Ask about this project"), `Cmd+Enter` to send, and a collapsed
   "Options" row with Model and Effort selects. Their choices are remembered
   per device with the existing helpers in `choices.ts`, separately from the
