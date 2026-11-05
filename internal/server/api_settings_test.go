@@ -19,6 +19,7 @@ import (
 )
 
 func TestSettingsRoundTrip(t *testing.T) {
+	t.Parallel()
 	c := newRefineServer(t, newGateRunner(), "/usr/bin/claude", "")
 	ctx := context.Background()
 	got, err := c.UpdateSettings(ctx, model.UpdateSettingsInput{RefineModel: new("opus")})
@@ -45,6 +46,7 @@ func TestSettingsRoundTrip(t *testing.T) {
 }
 
 func TestUpdateSettingsProbeFailureIs422(t *testing.T) {
+	t.Parallel()
 	g := newGateRunner()
 	g.checkErr = &refine.Error{Kind: model.RefineErrorOther, Reason: "model nope is not available"}
 	c := newRefineServer(t, g, "/usr/bin/claude", "")
@@ -65,6 +67,7 @@ func TestUpdateSettingsProbeFailureIs422(t *testing.T) {
 }
 
 func TestUpdateSettingsLeadingDashIs422(t *testing.T) {
+	t.Parallel()
 	c := newRefineServer(t, newGateRunner(), "/usr/bin/claude", "")
 	_, err := c.UpdateSettings(context.Background(), model.UpdateSettingsInput{RefineModel: new("--help")})
 	if got := apiStatus(t, err); got != http.StatusUnprocessableEntity {
@@ -73,6 +76,7 @@ func TestUpdateSettingsLeadingDashIs422(t *testing.T) {
 }
 
 func TestUpdateSettingsUnavailableIs503(t *testing.T) {
+	t.Parallel()
 	c := newRefineServer(t, newGateRunner(), "", "claude is not installed")
 	ctx := context.Background()
 	_, err := c.UpdateSettings(ctx, model.UpdateSettingsInput{RefineModel: new("opus")})
@@ -90,6 +94,7 @@ func TestUpdateSettingsUnavailableIs503(t *testing.T) {
 }
 
 func TestUpdateSettingsWatchOutOfRangeIs422(t *testing.T) {
+	t.Parallel()
 	c := newRefineServer(t, newGateRunner(), "/usr/bin/claude", "")
 	_, err := c.UpdateSettings(context.Background(), model.UpdateSettingsInput{PRWatchMinutes: new(241)})
 	if got := apiStatus(t, err); got != http.StatusUnprocessableEntity {
@@ -98,6 +103,7 @@ func TestUpdateSettingsWatchOutOfRangeIs422(t *testing.T) {
 }
 
 func TestUpdateSettingsWatchOnlyKeepsModel(t *testing.T) {
+	t.Parallel()
 	c := newRefineServer(t, newGateRunner(), "/usr/bin/claude", "")
 	ctx := context.Background()
 	if _, err := c.UpdateSettings(ctx, model.UpdateSettingsInput{RefineModel: new("opus")}); err != nil {
@@ -113,6 +119,7 @@ func TestUpdateSettingsWatchOnlyKeepsModel(t *testing.T) {
 }
 
 func TestSettingsAgentDefaultsRoundTrip(t *testing.T) {
+	t.Parallel()
 	c := newRefineServer(t, newGateRunner(), "/usr/bin/claude", "")
 	ctx := context.Background()
 	got, err := c.UpdateSettings(ctx, model.UpdateSettingsInput{AgentModel: new("sonnet"), AgentEffort: new("high"), AgentMode: new("plan")})
@@ -130,6 +137,7 @@ func TestSettingsAgentDefaultsRoundTrip(t *testing.T) {
 }
 
 func TestUpdateSettingsAgentEffortInvalidIs422(t *testing.T) {
+	t.Parallel()
 	c := newRefineServer(t, newGateRunner(), "/usr/bin/claude", "")
 	_, err := c.UpdateSettings(context.Background(), model.UpdateSettingsInput{AgentEffort: new("huge")})
 	if got := apiStatus(t, err); got != http.StatusUnprocessableEntity {
@@ -138,6 +146,7 @@ func TestUpdateSettingsAgentEffortInvalidIs422(t *testing.T) {
 }
 
 func TestSettingsCheckModelRoundTrip(t *testing.T) {
+	t.Parallel()
 	c := newRefineServer(t, newGateRunner(), "/usr/bin/claude", "")
 	ctx := context.Background()
 	got, err := c.UpdateSettings(ctx, model.UpdateSettingsInput{RefineCheckModel: new("haiku")})
@@ -186,6 +195,7 @@ func newAutoStartServer(t *testing.T, g *gateRunner, as server.AutoStartSchedule
 }
 
 func TestSettingsAutoStartDefaultAndStatus(t *testing.T) {
+	t.Parallel()
 	c := newAutoStartServer(t, newGateRunner(), &fakeAutoStart{})
 	got, err := c.Settings(context.Background())
 	if err != nil {
@@ -200,6 +210,7 @@ func TestSettingsAutoStartDefaultAndStatus(t *testing.T) {
 }
 
 func TestSettingsAutoStartWithoutSchedulerIsOff(t *testing.T) {
+	t.Parallel()
 	c := newAutoStartServer(t, newGateRunner(), nil)
 	got, err := c.Settings(context.Background())
 	if err != nil {
@@ -214,6 +225,7 @@ func TestSettingsAutoStartWithoutSchedulerIsOff(t *testing.T) {
 }
 
 func TestUpdateSettingsAutoStartOnlySavesWakesAndSkipsProbe(t *testing.T) {
+	t.Parallel()
 	g := newGateRunner()
 	fake := &fakeAutoStart{}
 	c := newAutoStartServer(t, g, fake)
@@ -244,6 +256,7 @@ func TestUpdateSettingsAutoStartOnlySavesWakesAndSkipsProbe(t *testing.T) {
 }
 
 func TestUpdateSettingsAutoStartInvalidChangesNothing(t *testing.T) {
+	t.Parallel()
 	fake := &fakeAutoStart{}
 	c := newAutoStartServer(t, newGateRunner(), fake)
 	ctx := context.Background()
@@ -286,6 +299,7 @@ func newAutoResumeServer(t *testing.T, def bool) (*client.Client, *store.Store) 
 }
 
 func TestSettingsAgentAutoResumeRoundTrip(t *testing.T) {
+	t.Parallel()
 	c, st := newAutoResumeServer(t, true)
 	ctx := context.Background()
 	got, err := c.Settings(ctx)
@@ -316,6 +330,7 @@ func TestSettingsAgentAutoResumeRoundTrip(t *testing.T) {
 }
 
 func TestAutoStartOverrideSetAndClearWakeTheScheduler(t *testing.T) {
+	t.Parallel()
 	fake := &fakeAutoStart{}
 	c := newAutoStartServer(t, newGateRunner(), fake)
 	ctx := context.Background()
@@ -343,6 +358,7 @@ func TestAutoStartOverrideSetAndClearWakeTheScheduler(t *testing.T) {
 }
 
 func TestAutoStartOverrideRefusesBadInput(t *testing.T) {
+	t.Parallel()
 	fake := &fakeAutoStart{}
 	c := newAutoStartServer(t, newGateRunner(), fake)
 	for _, in := range []model.SetAutoStartOverrideInput{

@@ -58,6 +58,7 @@ func strVal(p *string) string {
 }
 
 func TestCreateTaskDefaultsAndNumbering(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	a := mustTask(t, s, "MOD", model.CreateTaskInput{Title: "first"})
@@ -88,6 +89,7 @@ func TestCreateTaskDefaultsAndNumbering(t *testing.T) {
 }
 
 func TestCreateTaskNumbersNotReused(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "a"})
@@ -100,6 +102,7 @@ func TestCreateTaskNumbersNotReused(t *testing.T) {
 }
 
 func TestCreateTaskInvalidInputs(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustProject(t, s, "OTH")
@@ -130,6 +133,7 @@ func TestCreateTaskInvalidInputs(t *testing.T) {
 }
 
 func TestCreateTaskPositionTop(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	a := mustTask(t, s, "MOD", model.CreateTaskInput{Title: "a"})
@@ -145,6 +149,7 @@ func TestCreateTaskPositionTop(t *testing.T) {
 }
 
 func TestCreateTaskUnknownStatusName(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	_, err := s.CreateTask(t.Context(), "tester", "MOD", model.CreateTaskInput{Title: "x", Status: ptr("Nope")})
@@ -154,6 +159,7 @@ func TestCreateTaskUnknownStatusName(t *testing.T) {
 }
 
 func TestCreateTaskInFinishedStatusSetsCompletedAt(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	task := mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x", Status: ptr("done"), Priority: ptr("P1"), Body: ptr("text")})
@@ -166,6 +172,7 @@ func TestCreateTaskInFinishedStatusSetsCompletedAt(t *testing.T) {
 }
 
 func TestUpdateTaskStatusSetsCompletedAt(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x", Status: ptr("Todo")})
@@ -197,6 +204,7 @@ func TestUpdateTaskStatusSetsCompletedAt(t *testing.T) {
 }
 
 func TestUpdateTaskActivityValuesAndEvent(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "parent"})
@@ -256,6 +264,7 @@ func TestUpdateTaskActivityValuesAndEvent(t *testing.T) {
 }
 
 func TestUpdateTaskNoChangeWritesNothing(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	a := mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -266,6 +275,7 @@ func TestUpdateTaskNoChangeWritesNothing(t *testing.T) {
 }
 
 func TestUpdateTaskMilestoneAndClear(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	p := mustProject(t, s, "MOD")
 	now := nowString()
@@ -291,6 +301,7 @@ func TestUpdateTaskMilestoneAndClear(t *testing.T) {
 }
 
 func TestUpdateTaskInvalidInputs(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -317,6 +328,7 @@ func TestUpdateTaskInvalidInputs(t *testing.T) {
 }
 
 func TestUpdateTaskParentCycleRejected(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "A"})
@@ -337,6 +349,7 @@ func TestUpdateTaskParentCycleRejected(t *testing.T) {
 }
 
 func TestUpdateTaskParentOtherProjectRejected(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustProject(t, s, "OTH")
@@ -349,6 +362,7 @@ func TestUpdateTaskParentOtherProjectRejected(t *testing.T) {
 }
 
 func TestUpdateTaskExpectedUpdatedAtConflict(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	task := mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -366,6 +380,7 @@ func TestUpdateTaskExpectedUpdatedAtConflict(t *testing.T) {
 }
 
 func TestUpdateTaskBodyActivity(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -391,6 +406,7 @@ func TestUpdateTaskBodyActivity(t *testing.T) {
 }
 
 func TestDeleteTaskWithChildrenRejected(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "parent"})
@@ -410,6 +426,7 @@ func TestDeleteTaskWithChildrenRejected(t *testing.T) {
 }
 
 func TestDeleteTaskRemovesActivity(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	task := mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -429,6 +446,7 @@ func TestDeleteTaskRemovesActivity(t *testing.T) {
 }
 
 func TestGetTaskDetailIncludesParentAndChildren(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "root"})
@@ -455,6 +473,7 @@ func TestGetTaskDetailIncludesParentAndChildren(t *testing.T) {
 }
 
 func TestDeleteTaskRemovesComments(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	task := mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -481,6 +500,7 @@ func eventRow(t *testing.T, s *Store, typ string) (actor, payload string) {
 }
 
 func TestEventsCarryActor(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := t.Context()
 	p, err := s.CreateProject(ctx, "owner", model.CreateProjectInput{Prefix: "MOD", Name: "Mod"})
@@ -568,6 +588,7 @@ func eventTypes(t *testing.T, s *Store, taskID string) []string {
 }
 
 func TestUpdateTaskWithBeforeMovesAndChangesField(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedTasks(t, s, "MOD", 3)
 	got := mustUpdate(t, s, "MOD-3", model.UpdateTaskInput{Priority: ptr("P0"), Before: ptr("MOD-1")})
@@ -588,6 +609,7 @@ func TestUpdateTaskWithBeforeMovesAndChangesField(t *testing.T) {
 }
 
 func TestUpdateTaskPositionOnlyMoves(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedTasks(t, s, "MOD", 3)
 	before, err := s.GetTask(t.Context(), mustDisplayID(t, "MOD-1"))
@@ -607,6 +629,7 @@ func TestUpdateTaskPositionOnlyMoves(t *testing.T) {
 }
 
 func TestUpdateTaskMoveValidation(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedTasks(t, s, "MOD", 3)
 	seedTasks(t, s, "OTH", 1)
@@ -630,6 +653,7 @@ func TestUpdateTaskMoveValidation(t *testing.T) {
 }
 
 func TestUpdateTaskInvalidFieldLeavesRankUnchanged(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedTasks(t, s, "MOD", 3)
 	ranks := taskRanks(t, s, "MOD")
@@ -644,6 +668,7 @@ func TestUpdateTaskInvalidFieldLeavesRankUnchanged(t *testing.T) {
 }
 
 func TestUpdateTaskConflictWithMoveLeavesRank(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedTasks(t, s, "MOD", 3)
 	ranks := taskRanks(t, s, "MOD")
@@ -661,6 +686,7 @@ func TestUpdateTaskConflictWithMoveLeavesRank(t *testing.T) {
 // The anchor is resolved after the field UPDATE, so a bad anchor has to roll
 // that UPDATE back too.
 func TestUpdateTaskBadAnchorRollsBackField(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedTasks(t, s, "MOD", 3)
 	ranks := taskRanks(t, s, "MOD")
@@ -693,6 +719,7 @@ func fieldRows(t *testing.T, s *Store, id, field string) []model.Activity {
 }
 
 func TestUpdateTaskFoldsRapidTitleEdits(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "a"})
@@ -709,6 +736,7 @@ func TestUpdateTaskFoldsRapidTitleEdits(t *testing.T) {
 }
 
 func TestUpdateTaskFoldedTitleRevertLeavesNoRow(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "a"})
@@ -720,6 +748,7 @@ func TestUpdateTaskFoldedTitleRevertLeavesNoRow(t *testing.T) {
 }
 
 func TestUpdateTaskFoldsRapidBodyEdits(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -731,6 +760,9 @@ func TestUpdateTaskFoldsRapidBodyEdits(t *testing.T) {
 	}
 }
 
+// Not parallel: it rewrites the package variable activityMergeWindow, which
+// every parallel test reads through UpdateTask. Serial tests finish before
+// paused parallel ones resume, so the rewrite never overlaps them.
 func TestUpdateTaskDoesNotFoldAcrossOtherChangesActorsOrWindow(t *testing.T) {
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")

@@ -14,6 +14,7 @@ import (
 func withBase(o *server.Options) { o.BasePath = "/pv/" }
 
 func TestBasePathServesAPI(t *testing.T) {
+	t.Parallel()
 	ts, _ := newTestServer(t, withBase)
 	resp, err := http.Get(ts.URL + "/pv/api/v1/health")
 	if err != nil {
@@ -31,6 +32,7 @@ func TestBasePathServesAPI(t *testing.T) {
 }
 
 func TestBasePathRejectsOutsidePaths(t *testing.T) {
+	t.Parallel()
 	ts, _ := newTestServer(t, withBase)
 	for _, p := range []string{"/api/v1/health", "/"} {
 		resp, err := http.Get(ts.URL + p)
@@ -48,6 +50,7 @@ func TestBasePathRejectsOutsidePaths(t *testing.T) {
 }
 
 func TestBasePathRedirectsBareBase(t *testing.T) {
+	t.Parallel()
 	ts, _ := newTestServer(t, withBase)
 	hc := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := hc.Get(ts.URL + "/pv?x=1")
@@ -64,6 +67,7 @@ func TestBasePathRedirectsBareBase(t *testing.T) {
 }
 
 func TestBasePathServesMCP(t *testing.T) {
+	t.Parallel()
 	ts, _ := newTestServer(t, withBase)
 	if got := postInitializeAt(t, ts, "", "/pv/mcp"); got != http.StatusOK {
 		t.Errorf("status = %d, want 200", got)
@@ -71,6 +75,7 @@ func TestBasePathServesMCP(t *testing.T) {
 }
 
 func TestBasePathDocsUsePrefix(t *testing.T) {
+	t.Parallel()
 	ts, _ := newTestServer(t, withBase)
 	resp, err := http.Get(ts.URL + "/pv/api/docs")
 	if err != nil {
@@ -84,6 +89,7 @@ func TestBasePathDocsUsePrefix(t *testing.T) {
 }
 
 func TestRootBaseUnchanged(t *testing.T) {
+	t.Parallel()
 	ts, _ := newTestServer(t)
 	resp, err := http.Get(ts.URL + "/api/v1/health")
 	if err != nil {

@@ -30,6 +30,7 @@ func milestoneNames(t *testing.T, s *Store, prefix string) []string {
 }
 
 func TestCreateMilestoneAppendsInOrder(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedTasks(t, s, "MS", 0)
 	a, b, c := mustMilestone(t, s, "MS", "v1"), mustMilestone(t, s, "MS", "v2"), mustMilestone(t, s, "MS", "v3")
@@ -43,6 +44,7 @@ func TestCreateMilestoneAppendsInOrder(t *testing.T) {
 }
 
 func TestMilestoneComplete(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedTasks(t, s, "MS", 0)
 	m := mustMilestone(t, s, "MS", "v1")
@@ -68,6 +70,7 @@ func TestMilestoneComplete(t *testing.T) {
 }
 
 func TestMilestoneBadDate(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedTasks(t, s, "MS", 0)
 	if _, err := s.CreateMilestone(t.Context(), "tester", "MS", model.CreateMilestoneInput{Name: "x", TargetDate: ptr("2026-13-01")}); !errors.Is(err, ErrInvalid) {
@@ -94,6 +97,7 @@ func TestMilestoneBadDate(t *testing.T) {
 }
 
 func TestDeleteMilestoneDetachesTasks(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedTasks(t, s, "MS", 0)
 	m := mustMilestone(t, s, "MS", "v1")
@@ -121,6 +125,7 @@ func TestDeleteMilestoneDetachesTasks(t *testing.T) {
 }
 
 func TestMoveMilestone(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedTasks(t, s, "MS", 0)
 	a, b, c := mustMilestone(t, s, "MS", "a"), mustMilestone(t, s, "MS", "b"), mustMilestone(t, s, "MS", "c")
@@ -153,6 +158,7 @@ func TestMoveMilestone(t *testing.T) {
 }
 
 func TestUpdateMilestoneNoChangeWritesNoEvent(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedTasks(t, s, "MS", 0)
 	m := mustMilestone(t, s, "MS", "v1")
@@ -176,6 +182,7 @@ func TestUpdateMilestoneNoChangeWritesNoEvent(t *testing.T) {
 }
 
 func TestListMilestoneSummariesCounts(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedTasks(t, s, "MS", 0)
 	m := mustMilestone(t, s, "MS", "v1")
@@ -205,6 +212,7 @@ func TestListMilestoneSummariesCounts(t *testing.T) {
 }
 
 func TestListMilestoneSummariesEmptyProjectIsEmptySlice(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedTasks(t, s, "MS", 0)
 	got, err := s.ListMilestoneSummaries(t.Context(), "MS")

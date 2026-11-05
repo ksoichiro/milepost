@@ -8,6 +8,7 @@ import (
 )
 
 func TestAddCommentRecordsActorAndActivity(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	task := mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -38,6 +39,7 @@ func TestAddCommentRecordsActorAndActivity(t *testing.T) {
 }
 
 func TestAddCommentEmptyBodyRejected(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -53,6 +55,7 @@ func TestAddCommentEmptyBodyRejected(t *testing.T) {
 }
 
 func TestUpdateCommentSilent(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -74,6 +77,7 @@ func TestUpdateCommentSilent(t *testing.T) {
 }
 
 func TestDeleteCommentRemovesRow(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -91,6 +95,7 @@ func TestDeleteCommentRemovesRow(t *testing.T) {
 }
 
 func TestEditCommentByOtherActorForbidden(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -108,6 +113,7 @@ func TestEditCommentByOtherActorForbidden(t *testing.T) {
 }
 
 func TestEditRefineResultCommentRejected(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})

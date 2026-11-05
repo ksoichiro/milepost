@@ -36,6 +36,7 @@ func newTestServer(t *testing.T, opts ...func(*server.Options)) (*httptest.Serve
 }
 
 func TestHealth(t *testing.T) {
+	t.Parallel()
 	_, c := newTestServer(t)
 	h, err := c.Health(context.Background())
 	if err != nil {
@@ -47,6 +48,7 @@ func TestHealth(t *testing.T) {
 }
 
 func TestTokenRequiredWhenConfigured(t *testing.T) {
+	t.Parallel()
 	ts, c := newTestServer(t, func(o *server.Options) { o.Token = "secret" })
 
 	if _, err := client.New(ts.URL, "", "").ListProjects(context.Background(), false); err == nil {
@@ -66,6 +68,7 @@ func TestTokenRequiredWhenConfigured(t *testing.T) {
 }
 
 func TestOpenAPIServed(t *testing.T) {
+	t.Parallel()
 	ts, _ := newTestServer(t)
 	resp, err := http.Get(ts.URL + "/api/openapi.json")
 	if err != nil {
@@ -84,6 +87,7 @@ func TestOpenAPIServed(t *testing.T) {
 }
 
 func TestRootWithoutStatic(t *testing.T) {
+	t.Parallel()
 	ts, _ := newTestServer(t)
 	resp, err := http.Get(ts.URL + "/")
 	if err != nil {
@@ -96,6 +100,7 @@ func TestRootWithoutStatic(t *testing.T) {
 }
 
 func TestHTTPMCPEndpointServesInitialize(t *testing.T) {
+	t.Parallel()
 	ts, _ := newTestServer(t)
 	body := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"t","version":"0"}}}`
 	req, err := http.NewRequest(http.MethodPost, ts.URL+"/mcp", strings.NewReader(body))
@@ -140,6 +145,7 @@ func postInitializeAt(t *testing.T, ts *httptest.Server, host, path string) int 
 }
 
 func TestHTTPMCPRejectsNonLoopbackHostByDefault(t *testing.T) {
+	t.Parallel()
 	ts, _ := newTestServer(t)
 	if got := postInitializeWithHost(t, ts, "fuda.example.ts.net"); got != http.StatusForbidden {
 		t.Errorf("status = %d, want 403", got)
@@ -147,6 +153,7 @@ func TestHTTPMCPRejectsNonLoopbackHostByDefault(t *testing.T) {
 }
 
 func TestHTTPMCPAllowsNonLoopbackHostWhenRemoteEnabled(t *testing.T) {
+	t.Parallel()
 	ts, _ := newTestServer(t, func(o *server.Options) { o.MCPAllowRemote = true })
 	if got := postInitializeWithHost(t, ts, "fuda.example.ts.net"); got != http.StatusOK {
 		t.Errorf("status = %d, want 200", got)
@@ -154,6 +161,7 @@ func TestHTTPMCPAllowsNonLoopbackHostWhenRemoteEnabled(t *testing.T) {
 }
 
 func TestHTTPMCPEndpointRequiresToken(t *testing.T) {
+	t.Parallel()
 	ts, _ := newTestServer(t, func(o *server.Options) { o.Token = "secret" })
 	resp, err := http.Post(ts.URL+"/mcp", "application/json", strings.NewReader("{}"))
 	if err != nil {
@@ -176,6 +184,7 @@ func (h headerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 func TestHTTPMCPSessionUsesActorHeaderAndToken(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	ts, c := newTestServer(t, func(o *server.Options) { o.Token = "secret" })
 	if _, err := c.CreateProject(ctx, model.CreateProjectInput{Prefix: "MOD", Name: "Module"}); err != nil {

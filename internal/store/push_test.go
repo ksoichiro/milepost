@@ -19,6 +19,7 @@ func validSub() model.PushSubscription {
 }
 
 func TestPutPushSubscriptionRoundTrip(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := t.Context()
 	in := validSub()
@@ -43,6 +44,7 @@ func TestPutPushSubscriptionRoundTrip(t *testing.T) {
 }
 
 func TestPutPushSubscriptionReplaces(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := t.Context()
 	if err := s.PutPushSubscription(ctx, validSub()); err != nil {
@@ -66,6 +68,7 @@ func TestPutPushSubscriptionReplaces(t *testing.T) {
 }
 
 func TestPutPushSubscriptionInvalid(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		mod  func(*model.PushSubscription)
@@ -95,6 +98,7 @@ func TestPutPushSubscriptionInvalid(t *testing.T) {
 }
 
 func TestDeletePushSubscriptionMissing(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := t.Context()
 	if err := s.DeletePushSubscription(ctx, "https://nope.example.com/x"); err != nil {
@@ -113,6 +117,7 @@ func TestDeletePushSubscriptionMissing(t *testing.T) {
 }
 
 func TestEnsurePushKeysOnce(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := t.Context()
 	calls := 0
@@ -139,6 +144,7 @@ func TestEnsurePushKeysOnce(t *testing.T) {
 }
 
 func TestPutPushSubscriptionIgnoresZoneWithoutWindow(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	sub := validSub()
 	sub.QuietStart, sub.QuietEnd, sub.QuietTZ = "", "", "Asia/Tokyo"

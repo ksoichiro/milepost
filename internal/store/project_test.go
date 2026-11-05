@@ -53,6 +53,7 @@ func typeByName(t *testing.T, s *Store, prefix, name string) model.TaskType {
 }
 
 func TestCreateProjectDefaults(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	p := mustProject(t, s, "MOD")
 	if p.NextTaskNumber != 1 {
@@ -119,6 +120,7 @@ func TestCreateProjectDefaults(t *testing.T) {
 }
 
 func TestCreateProjectInvalidPrefix(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	_, err := s.CreateProject(t.Context(), "tester", model.CreateProjectInput{Prefix: "mod", Name: "x"})
 	if !errors.Is(err, ErrInvalid) {
@@ -127,6 +129,7 @@ func TestCreateProjectInvalidPrefix(t *testing.T) {
 }
 
 func TestCreateProjectDuplicatePrefix(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	_, err := s.CreateProject(t.Context(), "tester", model.CreateProjectInput{Prefix: "MOD", Name: "again"})
@@ -136,6 +139,7 @@ func TestCreateProjectDuplicatePrefix(t *testing.T) {
 }
 
 func TestGetProjectNotFound(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	if _, err := s.GetProject(t.Context(), "NOPE"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("err = %v, want ErrNotFound", err)
@@ -143,6 +147,7 @@ func TestGetProjectNotFound(t *testing.T) {
 }
 
 func TestUpdateProjectPrefix(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	np := "NEW"
@@ -166,6 +171,7 @@ func TestUpdateProjectPrefix(t *testing.T) {
 }
 
 func TestUpdateProjectArchive(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	yes, no := true, false
@@ -192,6 +198,7 @@ func TestUpdateProjectArchive(t *testing.T) {
 }
 
 func TestDeleteStatusInUseRequiresReplacement(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	todo := statusByName(t, s, "MOD", "Todo")
@@ -214,6 +221,7 @@ func TestDeleteStatusInUseRequiresReplacement(t *testing.T) {
 }
 
 func TestDeleteLastDoneStatusRejected(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	done := statusByName(t, s, "MOD", "Done")
@@ -235,6 +243,7 @@ func TestDeleteLastDoneStatusRejected(t *testing.T) {
 }
 
 func TestDeleteDefaultStatusRejected(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	backlog := statusByName(t, s, "MOD", "Backlog")
@@ -244,6 +253,7 @@ func TestDeleteDefaultStatusRejected(t *testing.T) {
 }
 
 func TestReplaceWithFromOtherProjectRejected(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustProject(t, s, "OTH")
@@ -266,6 +276,7 @@ func TestReplaceWithFromOtherProjectRejected(t *testing.T) {
 }
 
 func TestDeleteTypeInUseRequiresReplacement(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	step := typeByName(t, s, "MOD", "Step")
@@ -288,6 +299,7 @@ func TestDeleteTypeInUseRequiresReplacement(t *testing.T) {
 }
 
 func TestSetDefaultTypeMovesFlag(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	feature := typeByName(t, s, "MOD", "Feature")
@@ -331,6 +343,7 @@ func TestSetDefaultTypeMovesFlag(t *testing.T) {
 }
 
 func TestSetDefaultStatusMovesFlag(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	todo := statusByName(t, s, "MOD", "Todo")
@@ -361,6 +374,7 @@ func TestSetDefaultStatusMovesFlag(t *testing.T) {
 }
 
 func TestResolvers(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	p := mustProject(t, s, "MOD")
 	err := s.readTx(t.Context(), func(tx *sql.Tx) error {
@@ -399,6 +413,7 @@ func TestResolvers(t *testing.T) {
 }
 
 func TestDeleteStatusReassignRecomputesCompletedAt(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	todo := statusByName(t, s, "MOD", "Todo")
@@ -420,6 +435,7 @@ func TestDeleteStatusReassignRecomputesCompletedAt(t *testing.T) {
 }
 
 func TestDeleteStatusReassignClearsCompletedAt(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	shipped, err := s.CreateStatus(t.Context(), "tester", "MOD", model.CreateStatusInput{Name: "Shipped", Category: model.CategoryDone})
@@ -450,6 +466,7 @@ func completedAtValid(t *testing.T, s *Store, taskID string) bool {
 }
 
 func TestUpdateStatusCategoryChangeRecomputesCompletedAt(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	review, err := s.CreateStatus(t.Context(), "tester", "MOD", model.CreateStatusInput{Name: "Review", Category: model.CategoryInProgress})
@@ -503,6 +520,7 @@ func reassignEvents(t *testing.T, s *Store, taskIDs ...string) map[string][]stri
 }
 
 func TestDeleteStatusReassignRecordsActivity(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	todo := statusByName(t, s, "MOD", "Todo")
@@ -536,6 +554,7 @@ func TestDeleteStatusReassignRecordsActivity(t *testing.T) {
 }
 
 func TestDeleteTaskTypeReassignRecordsActivity(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	step := typeByName(t, s, "MOD", "Step")
@@ -557,6 +576,7 @@ func TestDeleteTaskTypeReassignRecordsActivity(t *testing.T) {
 }
 
 func TestListProjectSummariesCountsOpenTasks(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedTasks(t, s, "AA", 0)
 	seedTasks(t, s, "BB", 0)
@@ -576,6 +596,7 @@ func TestListProjectSummariesCountsOpenTasks(t *testing.T) {
 }
 
 func TestProjectRepoPathRoundTrip(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	dir := t.TempDir()
 	p, err := s.CreateProject(t.Context(), "tester", model.CreateProjectInput{
@@ -622,6 +643,7 @@ func TestProjectRepoPathRoundTrip(t *testing.T) {
 }
 
 func TestProjectRepoPathValidation(t *testing.T) {
+	t.Parallel()
 	file := filepath.Join(t.TempDir(), "f")
 	if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
@@ -651,6 +673,7 @@ func TestProjectRepoPathValidation(t *testing.T) {
 }
 
 func TestProjectRefineAutoApplyDefaultsOn(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	p := mustProject(t, s, "AAA")
 	if !p.RefineAutoApply {
@@ -666,6 +689,7 @@ func TestProjectRefineAutoApplyDefaultsOn(t *testing.T) {
 }
 
 func TestUpdateProjectRefineAutoApply(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "AAA")
 	p, err := s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{RefineAutoApply: ptr(false)})
@@ -690,6 +714,7 @@ func TestUpdateProjectRefineAutoApply(t *testing.T) {
 }
 
 func TestProjectRefineAutoStartDefaultsOff(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	p := mustProject(t, s, "AAA")
 	if p.RefineAutoStart {
@@ -713,6 +738,7 @@ func TestProjectRefineAutoStartDefaultsOff(t *testing.T) {
 }
 
 func TestProjectRefineAutoStartNeedsRepoPath(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	_, err := s.CreateProject(t.Context(), "tester", model.CreateProjectInput{Prefix: "AAA", Name: "A", RefineAutoStart: ptr(true)})
 	if !errors.Is(err, ErrInvalid) {
@@ -732,6 +758,7 @@ func TestProjectRefineAutoStartNeedsRepoPath(t *testing.T) {
 }
 
 func TestClearRepoPathWithAutoStartRejected(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	if _, err := s.CreateProject(t.Context(), "tester", model.CreateProjectInput{
 		Prefix: "AAA", Name: "A", RepoPath: ptr(t.TempDir()), RefineAutoStart: ptr(true),
@@ -751,6 +778,7 @@ func TestClearRepoPathWithAutoStartRejected(t *testing.T) {
 }
 
 func TestProjectAgentLocalFilesDefault(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	p := mustProject(t, s, "AAA")
 	want := []string{"CLAUDE.local.md", ".claude/settings.local.json"}
@@ -760,6 +788,7 @@ func TestProjectAgentLocalFilesDefault(t *testing.T) {
 }
 
 func TestProjectAgentLocalFilesReplaceAndClear(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "AAA")
 	p, err := s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{AgentLocalFiles: &[]string{"a.md"}})
@@ -792,6 +821,7 @@ func TestProjectAgentLocalFilesReplaceAndClear(t *testing.T) {
 }
 
 func TestProjectAgentLocalFilesInvalid(t *testing.T) {
+	t.Parallel()
 	many := make([]string, 51)
 	for i := range many {
 		many[i] = fmt.Sprintf("f%d.md", i)
@@ -823,6 +853,7 @@ func TestProjectAgentLocalFilesInvalid(t *testing.T) {
 }
 
 func TestProjectAgentLocalFilesTrimsAndDedups(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	p, err := s.CreateProject(t.Context(), "tester", model.CreateProjectInput{Prefix: "AAA", Name: "A", AgentLocalFiles: &[]string{" a ", " a"}})
 	if err != nil {

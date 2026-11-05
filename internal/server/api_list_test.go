@@ -13,6 +13,7 @@ import (
 )
 
 func TestListTasksQueryAndPaging(t *testing.T) {
+	t.Parallel()
 	_, c := newTestServer(t)
 	ctx := context.Background()
 	setupProject(t, c)
@@ -51,6 +52,7 @@ func TestListTasksQueryAndPaging(t *testing.T) {
 }
 
 func TestListBadQueryIs400(t *testing.T) {
+	t.Parallel()
 	_, c := newTestServer(t)
 	setupProject(t, c)
 	_, err := c.ListTasks(context.Background(), model.ListOptions{Query: "bogus:x"})
@@ -64,6 +66,7 @@ func TestListBadQueryIs400(t *testing.T) {
 }
 
 func TestSearchHitsIncludeSnippet(t *testing.T) {
+	t.Parallel()
 	_, c := newTestServer(t)
 	ctx := context.Background()
 	setupProject(t, c)

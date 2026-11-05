@@ -26,6 +26,7 @@ func linkedPR(t *testing.T, s *Store) (model.DisplayID, model.PullRequest) {
 }
 
 func TestLinkPullRequestStartsWatch(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	_, pr := linkedPR(t, s)
 	want := time.Now().Add(30 * time.Minute)
@@ -38,6 +39,7 @@ func TestLinkPullRequestStartsWatch(t *testing.T) {
 }
 
 func TestLinkPullRequestAgainRestartsWatch(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	id, pr := linkedPR(t, s)
 	past := formatTime(time.Now().Add(-time.Hour))
@@ -57,6 +59,7 @@ func TestLinkPullRequestAgainRestartsWatch(t *testing.T) {
 }
 
 func TestLinkPullRequestWatchOff(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	if err := s.SetPRWatchMinutes(t.Context(), "me", 0); err != nil {
 		t.Fatal(err)
@@ -68,6 +71,7 @@ func TestLinkPullRequestWatchOff(t *testing.T) {
 }
 
 func TestRecordPullRequestCheck(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	id, pr := linkedPR(t, s)
 	before, _ := s.GetTask(t.Context(), id)
@@ -106,6 +110,7 @@ func TestRecordPullRequestCheck(t *testing.T) {
 }
 
 func TestRecordPullRequestCheckMergedStopsWatch(t *testing.T) {
+	t.Parallel()
 	for _, state := range []string{"MERGED", "CLOSED"} {
 		s := newTestStore(t)
 		_, pr := linkedPR(t, s)
@@ -120,6 +125,7 @@ func TestRecordPullRequestCheckMergedStopsWatch(t *testing.T) {
 }
 
 func TestRecordPullRequestCheckMissingRow(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	if err := s.RecordPullRequestCheck(t.Context(), "nope", model.PRCheck{State: "OPEN"}, time.Now()); err != nil {
 		t.Fatal(err)
@@ -130,6 +136,7 @@ func TestRecordPullRequestCheckMissingRow(t *testing.T) {
 }
 
 func TestListWatchedPullRequests(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	id, first := linkedPR(t, s)
 	if _, err := s.LinkPullRequest(t.Context(), "me", id, model.LinkPullRequestInput{URL: "https://github.com/o/r/pull/34"}); err != nil {
@@ -158,6 +165,7 @@ func TestListWatchedPullRequests(t *testing.T) {
 }
 
 func TestListTasksPRBadges(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	for _, title := range []string{"a", "b", "c"} {
@@ -206,6 +214,7 @@ func TestListTasksPRBadges(t *testing.T) {
 }
 
 func TestRecordCheckStoresHead(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	_, pr := linkedPR(t, s)
 	if err := s.RecordPullRequestCheck(t.Context(), pr.ID, model.PRCheck{State: "OPEN", HeadSHA: "h1"}, time.Now()); err != nil {
@@ -218,6 +227,7 @@ func TestRecordCheckStoresHead(t *testing.T) {
 }
 
 func TestSaveReactionRoundTrip(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	_, pr := linkedPR(t, s)
 	asked := time.Now().Add(-time.Minute).UTC().Truncate(time.Millisecond)
@@ -237,6 +247,7 @@ func TestSaveReactionRoundTrip(t *testing.T) {
 }
 
 func TestHoldKeepsWatched(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	_, pr := linkedPR(t, s)
 	hold := time.Now().Add(time.Hour)
@@ -264,6 +275,7 @@ func TestHoldKeepsWatched(t *testing.T) {
 }
 
 func TestRestartWatchNoopWhenOff(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	_, pr := linkedPR(t, s)
 	if err := s.SetPRWatchMinutes(t.Context(), "me", 0); err != nil {
@@ -335,6 +347,7 @@ func newReactionFixture(t *testing.T, s *Store) reactionFixture {
 }
 
 func TestRestartSiblings(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	f := newReactionFixture(t, s)
 	a1, err := s.GetPullRequest(t.Context(), f.a1)
@@ -356,6 +369,7 @@ func TestRestartSiblings(t *testing.T) {
 }
 
 func TestPullRequestOwner(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	f := newReactionFixture(t, s)
 
@@ -389,6 +403,7 @@ func TestPullRequestOwner(t *testing.T) {
 }
 
 func TestAgentTurnEndedAfter(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -421,6 +436,7 @@ func TestAgentTurnEndedAfter(t *testing.T) {
 // background wait and then carries on. Giving up on that reading would mark
 // a working agent as needing the owner.
 func TestAgentTurnEndedAfterWhileRunning(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})

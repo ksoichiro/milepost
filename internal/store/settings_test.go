@@ -12,6 +12,7 @@ import (
 )
 
 func TestRefineModelUnsetIsEmpty(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	got, err := s.RefineModel(t.Context())
 	if err != nil {
@@ -23,6 +24,7 @@ func TestRefineModelUnsetIsEmpty(t *testing.T) {
 }
 
 func TestSetRefineModelRoundTrip(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := t.Context()
 	if err := s.SetRefineModel(ctx, "alice", " opus "); err != nil {
@@ -55,6 +57,7 @@ func TestSetRefineModelRoundTrip(t *testing.T) {
 }
 
 func TestSetRefineModelEmptyDeletes(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := t.Context()
 	if err := s.SetRefineModel(ctx, "alice", "opus"); err != nil {
@@ -80,6 +83,7 @@ func TestSetRefineModelEmptyDeletes(t *testing.T) {
 }
 
 func TestSetRefineModelInvalid(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := t.Context()
 	if err := s.SetRefineModel(ctx, "alice", "opus"); err != nil {
@@ -99,6 +103,7 @@ func TestSetRefineModelInvalid(t *testing.T) {
 }
 
 func TestExportOmitsSettings(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := t.Context()
 	if err := s.SetRefineModel(ctx, "alice", "opus"); err != nil {
@@ -118,6 +123,7 @@ func TestExportOmitsSettings(t *testing.T) {
 }
 
 func TestPRWatchMinutes(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := t.Context()
 	if got, err := s.PRWatchMinutes(ctx); err != nil || got != 30 {
@@ -139,6 +145,7 @@ func TestPRWatchMinutes(t *testing.T) {
 }
 
 func TestAgentDefaultsRoundTrip(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := t.Context()
 	got, err := s.AgentDefaults(ctx)
@@ -167,6 +174,7 @@ func TestAgentDefaultsRoundTrip(t *testing.T) {
 }
 
 func TestSetAgentDefaultsInvalidWritesNothing(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := t.Context()
 	sonnet, bad := "sonnet", "huge"
@@ -180,6 +188,7 @@ func TestSetAgentDefaultsInvalidWritesNothing(t *testing.T) {
 }
 
 func TestRefineCheckModel(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := t.Context()
 	if got, err := s.RefineCheckModel(ctx); err != nil || got != "" {
@@ -212,6 +221,7 @@ func TestRefineCheckModel(t *testing.T) {
 }
 
 func TestAutoStartSettingsRoundTrip(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := t.Context()
 
@@ -274,6 +284,7 @@ func TestAutoStartSettingsRoundTrip(t *testing.T) {
 }
 
 func TestRefineAutoStartDelayRoundTrip(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	if got, err := s.RefineAutoStartDelay(t.Context()); err != nil || got != 0 {
 		t.Fatalf("unset = %v, %v; want 0", got, err)
@@ -296,6 +307,7 @@ func TestRefineAutoStartDelayRoundTrip(t *testing.T) {
 }
 
 func TestRefineAutoStartLimitRoundTrip(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	if got, err := s.RefineAutoStartLimit(t.Context()); err != nil || got != 0 {
 		t.Fatalf("unset = %v, %v; want 0", got, err)
@@ -320,6 +332,7 @@ func TestRefineAutoStartLimitRoundTrip(t *testing.T) {
 }
 
 func TestAutoStartOverrideRoundTrip(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := t.Context()
 
@@ -376,6 +389,7 @@ func TestAutoStartOverrideRoundTrip(t *testing.T) {
 }
 
 func TestExpireAutoStartOverrideKeepsAReplacement(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := t.Context()
 	now := time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)

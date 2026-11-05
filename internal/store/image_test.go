@@ -24,6 +24,7 @@ func imageIDList(imgs []model.Image) []string {
 }
 
 func TestDescriptionImagesReplaceInOrder(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -57,6 +58,7 @@ func TestDescriptionImagesReplaceInOrder(t *testing.T) {
 }
 
 func TestImageIDsAreValidated(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -74,6 +76,7 @@ func TestImageIDsAreValidated(t *testing.T) {
 }
 
 func TestCommentImages(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	task := mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -118,6 +121,7 @@ func TestCommentImages(t *testing.T) {
 }
 
 func TestDeleteTaskDropsImageRows(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	task := mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -133,6 +137,7 @@ func TestDeleteTaskDropsImageRows(t *testing.T) {
 }
 
 func TestSnapshotCarriesImages(t *testing.T) {
+	t.Parallel()
 	src := newTestStore(t)
 	mustProject(t, src, "MOD")
 	mustTask(t, src, "MOD", model.CreateTaskInput{Title: "x"})
@@ -160,6 +165,7 @@ func TestSnapshotCarriesImages(t *testing.T) {
 }
 
 func TestRefineContextCountsImages(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})

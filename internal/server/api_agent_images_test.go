@@ -37,6 +37,7 @@ func (e *agentAPIEnv) raw(t *testing.T, method, path, token, contentType string,
 }
 
 func TestUploadImage(t *testing.T) {
+	t.Parallel()
 	e := newAgentAPI(t, nil)
 	a := e.liveSession(t)
 	path := "/api/v1/agent-sessions/" + a.ID + "/images"
@@ -74,6 +75,7 @@ func TestUploadImage(t *testing.T) {
 }
 
 func TestGetImage(t *testing.T) {
+	t.Parallel()
 	e := newAgentAPI(t, nil)
 	a := e.liveSession(t)
 	base := "/api/v1/agent-sessions/" + a.ID + "/images"
@@ -109,6 +111,7 @@ func TestGetImage(t *testing.T) {
 }
 
 func TestMessageWithImageIDs(t *testing.T) {
+	t.Parallel()
 	q := agent.NewQueue()
 	e := newAgentAPIQueue(t, nil, q)
 	a := e.liveSession(t)
@@ -138,6 +141,7 @@ func TestMessageWithImageIDs(t *testing.T) {
 }
 
 func TestClientImageRoundTrip(t *testing.T) {
+	t.Parallel()
 	e := newAgentAPI(t, nil)
 	a := e.liveSession(t)
 	c := client.New(e.url, "tester", agentToken)

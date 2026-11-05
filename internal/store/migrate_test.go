@@ -12,6 +12,7 @@ import (
 // status in front of the finished ones, without touching a project that
 // already uses the name.
 func TestMigrationAddsWaitingStatus(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "fuda.db")
 	db, err := openDB(t.Context(), path)
 	if err != nil {
@@ -93,6 +94,7 @@ func TestMigrationAddsWaitingStatus(t *testing.T) {
 // goose then refuses to start the server. Keep this test fast and
 // self-contained: it runs on every deploy.
 func TestMigrationsApplyToFreshDatabase(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "fuda.db")
 	s, err := Open(t.Context(), path)
 	if err != nil {

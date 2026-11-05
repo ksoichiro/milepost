@@ -42,6 +42,7 @@ func setStatus(t *testing.T, s *Store, id, status string) {
 }
 
 func TestListHidesFinishedByDefault(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "a"})
@@ -58,6 +59,7 @@ func TestListHidesFinishedByDefault(t *testing.T) {
 }
 
 func TestListCategoryFilterShowsFinished(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "a"})
@@ -72,6 +74,7 @@ func TestListCategoryFilterShowsFinished(t *testing.T) {
 }
 
 func TestListStatusNameShowsFinished(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "a"})
@@ -87,6 +90,7 @@ func TestListStatusNameShowsFinished(t *testing.T) {
 }
 
 func TestListOpenAllShowsEverything(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "a"})
@@ -102,6 +106,7 @@ func TestListOpenAllShowsEverything(t *testing.T) {
 }
 
 func TestListNegation(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "a", Type: ptr("Step")})
@@ -116,6 +121,7 @@ func TestListNegation(t *testing.T) {
 }
 
 func TestListFilterKeys(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustProject(t, s, "WEB")
@@ -150,6 +156,7 @@ func TestListFilterKeys(t *testing.T) {
 }
 
 func TestListTextRestrictsToFTS(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "portal lighting"})
@@ -164,6 +171,7 @@ func TestListTextRestrictsToFTS(t *testing.T) {
 }
 
 func TestListSortPriority(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "none"})
@@ -179,6 +187,7 @@ func TestListSortPriority(t *testing.T) {
 }
 
 func TestListSortUpdatedAndCreated(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "a"})
@@ -197,6 +206,7 @@ func TestListSortUpdatedAndCreated(t *testing.T) {
 }
 
 func TestListPagination(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	for _, n := range []string{"a", "b", "c", "d", "e"} {
@@ -229,6 +239,7 @@ func TestListPagination(t *testing.T) {
 }
 
 func TestListLimitAndCursorValidation(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "a"})
@@ -250,6 +261,7 @@ func TestListLimitAndCursorValidation(t *testing.T) {
 }
 
 func TestListBadQueryReturnsErrInvalid(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	_, err := s.ListTasks(t.Context(), model.ListOptions{Query: "foo:bar"})
 	var pe *query.ParseError
@@ -275,6 +287,7 @@ func prFixture(t *testing.T) *Store {
 }
 
 func TestListFilterPullRequest(t *testing.T) {
+	t.Parallel()
 	s := prFixture(t)
 	for q, want := range map[string][]string{
 		"pr:33":  {"MOD-1"},
@@ -296,6 +309,7 @@ func TestListFilterPullRequest(t *testing.T) {
 }
 
 func TestListBarePullRequestRefs(t *testing.T) {
+	t.Parallel()
 	s := prFixture(t)
 	mustProject(t, s, "OTH")
 	mustTask(t, s, "OTH", model.CreateTaskInput{Title: "d"})

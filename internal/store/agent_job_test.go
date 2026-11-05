@@ -10,6 +10,7 @@ import (
 )
 
 func TestAgentJobCreateComplete(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedTasks(t, s, "AJ", 1)
 	id := mustDisplayID(t, "AJ-1")
@@ -66,6 +67,7 @@ func TestAgentJobCreateComplete(t *testing.T) {
 }
 
 func TestAgentJobList(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedTasks(t, s, "AL", 2)
 	a, b := mustDisplayID(t, "AL-1"), mustDisplayID(t, "AL-2")
@@ -110,6 +112,7 @@ func TestAgentJobList(t *testing.T) {
 }
 
 func TestFailRunningAgentJobs(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedTasks(t, s, "AF", 1)
 	id := mustDisplayID(t, "AF-1")
@@ -139,6 +142,7 @@ func TestFailRunningAgentJobs(t *testing.T) {
 }
 
 func TestAgentJobUnknownTask(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedTasks(t, s, "AU", 1)
 	if _, err := s.CreateAgentJob(t.Context(), "owner", mustDisplayID(t, "AU-9"), "finish", nil, ""); !errors.Is(err, ErrNotFound) {
@@ -151,6 +155,7 @@ func TestAgentJobUnknownTask(t *testing.T) {
 }
 
 func TestCreateStartJob(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedTasks(t, s, "SJ", 1)
 	id := mustDisplayID(t, "SJ-1")
@@ -173,6 +178,7 @@ func TestCreateStartJob(t *testing.T) {
 }
 
 func TestCompleteStartJobFailed(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedTasks(t, s, "SK", 1)
 	j, err := s.CreateStartJob(t.Context(), "owner", mustDisplayID(t, "SK-1"), "sess-1")

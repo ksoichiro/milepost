@@ -28,6 +28,7 @@ func newChat(t *testing.T, s *Store, prefix, prompt string) *model.AgentSession 
 const chatMigration = 21
 
 func TestMigrationAgentChatKeepsTaskSessions(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "fuda.db")
 	db, err := openDB(t.Context(), path)
 	if err != nil {
@@ -100,6 +101,7 @@ func TestMigrationAgentChatKeepsTaskSessions(t *testing.T) {
 }
 
 func TestChatTitle(t *testing.T) {
+	t.Parallel()
 	if got := chatTitle("  \n\nHow far is feature X?\nmore"); got != "How far is feature X?" {
 		t.Errorf("title = %q", got)
 	}
@@ -123,6 +125,7 @@ func TestChatTitle(t *testing.T) {
 // No space in the last chatTitleWordWindow runes: the title is cut at the
 // limit instead of at an earlier space.
 func TestChatTitleLongASCIIWithoutNearSpace(t *testing.T) {
+	t.Parallel()
 	line := "short " + strings.Repeat("x", 100)
 	if got := chatTitle(line); got != line[:chatTitleMax] {
 		t.Errorf("title = %q, want the first %d runes", got, chatTitleMax)
@@ -131,6 +134,7 @@ func TestChatTitleLongASCIIWithoutNearSpace(t *testing.T) {
 
 // Full-width spaces and tabs end a word like a half-width space.
 func TestChatTitleCutsOnAnyWhiteSpace(t *testing.T) {
+	t.Parallel()
 	for name, sep := range map[string]string{"full-width space": "\u3000", "tab": "\t"} {
 		line := strings.Repeat("あ", 70) + sep + strings.Repeat("い", 30)
 		want := strings.Repeat("あ", 70)
@@ -141,6 +145,7 @@ func TestChatTitleCutsOnAnyWhiteSpace(t *testing.T) {
 }
 
 func TestLiveAgentSessionsIncludesChats(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustRepoProject(t, s, "AAA")
 	live := newChat(t, s, "AAA", "live")
@@ -153,6 +158,7 @@ func TestLiveAgentSessionsIncludesChats(t *testing.T) {
 }
 
 func TestAgentAttentionHidesStoppedChats(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustRepoProject(t, s, "AAA")
 	idle := newChat(t, s, "AAA", "idle")
@@ -166,6 +172,7 @@ func TestAgentAttentionHidesStoppedChats(t *testing.T) {
 }
 
 func TestCreateListRenameDeleteAgentChat(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustRepoProject(t, s, "AAA")
 	mustRepoProject(t, s, "BBB")
@@ -242,6 +249,7 @@ func TestCreateListRenameDeleteAgentChat(t *testing.T) {
 }
 
 func TestChatDoesNotTouchTaskViews(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	p := mustRepoProject(t, s, "AAA")
 	mustTask(t, s, "AAA", model.CreateTaskInput{Title: "work", Status: ptr("Todo")})
@@ -296,6 +304,7 @@ func TestChatDoesNotTouchTaskViews(t *testing.T) {
 }
 
 func TestCreateAgentChatNeedsRepoPath(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "NOR")
 	_, err := s.CreateAgentChat(t.Context(), "owner", "NOR", model.NewAgentChat{ClaudeSessionID: "c", Prompt: "hi"})
@@ -305,6 +314,7 @@ func TestCreateAgentChatNeedsRepoPath(t *testing.T) {
 }
 
 func TestAgentHostInfoChatUsesRepoPath(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	p := mustRepoProject(t, s, "AAA")
 	a := newChat(t, s, "AAA", "hi")
@@ -327,6 +337,7 @@ func TestAgentHostInfoChatUsesRepoPath(t *testing.T) {
 }
 
 func TestChatNeverRecordsResume(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustRepoProject(t, s, "AAA")
 	mustTask(t, s, "AAA", model.CreateTaskInput{Title: "task"})
@@ -347,6 +358,7 @@ func TestChatNeverRecordsResume(t *testing.T) {
 }
 
 func TestChatListOrderFollowsEventsNotHeartbeats(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustRepoProject(t, s, "AAA")
 	older := newChat(t, s, "AAA", "older")
@@ -376,6 +388,7 @@ func TestChatListOrderFollowsEventsNotHeartbeats(t *testing.T) {
 }
 
 func TestChatListBadges(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustRepoProject(t, s, "AAA")
 	chat := newChat(t, s, "AAA", "question")
@@ -415,6 +428,7 @@ func newTaskChat(t *testing.T, s *Store, prefix, task string) *model.AgentSessio
 const subjectMigration = 22
 
 func TestSubjectMigration(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "fuda.db")
 	db, err := openDB(t.Context(), path)
 	if err != nil {
@@ -466,6 +480,7 @@ func TestSubjectMigration(t *testing.T) {
 }
 
 func TestCreateTaskChat(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustRepoProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "one"})
@@ -476,6 +491,7 @@ func TestCreateTaskChat(t *testing.T) {
 }
 
 func TestCreateTaskChatRejectsForeignTask(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustRepoProject(t, s, "MOD")
 	mustProject(t, s, "OTH")
@@ -492,6 +508,7 @@ func TestCreateTaskChatRejectsForeignTask(t *testing.T) {
 }
 
 func TestListAgentChatsByTask(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustRepoProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "one"})
@@ -520,6 +537,7 @@ func TestListAgentChatsByTask(t *testing.T) {
 }
 
 func TestTaskChatInvisibleToTaskViews(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	p := mustRepoProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "one", Status: ptr("Todo")})
@@ -541,6 +559,7 @@ func TestTaskChatInvisibleToTaskViews(t *testing.T) {
 }
 
 func TestDeleteSubjectTaskKeepsChat(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustRepoProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "one"})
@@ -560,6 +579,7 @@ func TestDeleteSubjectTaskKeepsChat(t *testing.T) {
 }
 
 func TestAgentChatSubject(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustRepoProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "one"})
@@ -574,6 +594,7 @@ func TestAgentChatSubject(t *testing.T) {
 }
 
 func TestSetAgentChatDone(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustRepoProject(t, s, "AAA")
 	chat := newChat(t, s, "AAA", "question")

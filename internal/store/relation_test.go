@@ -28,6 +28,7 @@ func countEvents(t *testing.T, s *Store, typ string) int {
 }
 
 func TestLinkTasksIsSymmetric(t *testing.T) {
+	t.Parallel()
 	s := relSetup(t)
 	a, b := mustDisplayID(t, "AAA-1"), mustDisplayID(t, "AAA-2")
 	if err := s.LinkTasks(t.Context(), "me", a, b, "related"); err != nil {
@@ -59,6 +60,7 @@ func TestLinkTasksIsSymmetric(t *testing.T) {
 }
 
 func TestLinkTasksSelfRejected(t *testing.T) {
+	t.Parallel()
 	s := relSetup(t)
 	a := mustDisplayID(t, "AAA-1")
 	if err := s.LinkTasks(t.Context(), "me", a, a, "related"); !errors.Is(err, ErrInvalid) {
@@ -67,6 +69,7 @@ func TestLinkTasksSelfRejected(t *testing.T) {
 }
 
 func TestLinkTasksKindRejected(t *testing.T) {
+	t.Parallel()
 	s := relSetup(t)
 	err := s.LinkTasks(t.Context(), "me", mustDisplayID(t, "AAA-1"), mustDisplayID(t, "AAA-2"), "blocks")
 	if !errors.Is(err, ErrInvalid) {
@@ -75,6 +78,7 @@ func TestLinkTasksKindRejected(t *testing.T) {
 }
 
 func TestLinkTasksDuplicateNoop(t *testing.T) {
+	t.Parallel()
 	s := relSetup(t)
 	a, b := mustDisplayID(t, "AAA-1"), mustDisplayID(t, "AAA-2")
 	for _, pair := range [][2]model.DisplayID{{a, b}, {a, b}, {b, a}} {
@@ -94,6 +98,7 @@ func TestLinkTasksDuplicateNoop(t *testing.T) {
 }
 
 func TestLinkTasksAcrossProjects(t *testing.T) {
+	t.Parallel()
 	s := relSetup(t)
 	a, b := mustDisplayID(t, "AAA-1"), mustDisplayID(t, "BBB-1")
 	if err := s.LinkTasks(t.Context(), "me", a, b, "related"); err != nil {
@@ -112,6 +117,7 @@ func TestLinkTasksAcrossProjects(t *testing.T) {
 }
 
 func TestUnlinkMissingNotFound(t *testing.T) {
+	t.Parallel()
 	s := relSetup(t)
 	err := s.UnlinkTasks(t.Context(), "me", mustDisplayID(t, "AAA-1"), mustDisplayID(t, "AAA-2"), "related")
 	if !errors.Is(err, ErrNotFound) {
@@ -120,6 +126,7 @@ func TestUnlinkMissingNotFound(t *testing.T) {
 }
 
 func TestUnlinkTasksRecordsActivityAndEvent(t *testing.T) {
+	t.Parallel()
 	s := relSetup(t)
 	a, b := mustDisplayID(t, "AAA-1"), mustDisplayID(t, "BBB-1")
 	if err := s.LinkTasks(t.Context(), "me", a, b, "related"); err != nil {

@@ -17,6 +17,7 @@ import (
 )
 
 func TestExportImportThroughAPI(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, src := newTestServer(t)
 	setupProject(t, src)
@@ -39,6 +40,7 @@ func TestExportImportThroughAPI(t *testing.T) {
 }
 
 func TestImportNonEmptyIs409(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, src := newTestServer(t)
 	setupProject(t, src)
@@ -56,6 +58,7 @@ func TestImportNonEmptyIs409(t *testing.T) {
 }
 
 func TestImportBadVersionIs422(t *testing.T) {
+	t.Parallel()
 	_, c := newTestServer(t)
 	err := c.Import(context.Background(), &model.Snapshot{Version: 4, Projects: []model.ProjectSnapshot{}, Relations: []model.Relation{}})
 	if apiStatus(t, err) != http.StatusUnprocessableEntity {
@@ -64,6 +67,7 @@ func TestImportBadVersionIs422(t *testing.T) {
 }
 
 func TestBackupReturnsPath(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "backups")
 	_, c := newTestServer(t, func(o *server.Options) { o.BackupDir = dir })
 	setupProject(t, c)
@@ -80,6 +84,7 @@ func TestBackupReturnsPath(t *testing.T) {
 }
 
 func TestBackupWithoutDirIs500(t *testing.T) {
+	t.Parallel()
 	_, c := newTestServer(t)
 	if _, err := c.Backup(context.Background()); apiStatus(t, err) != http.StatusInternalServerError {
 		t.Errorf("err = %v", err)
@@ -87,6 +92,7 @@ func TestBackupWithoutDirIs500(t *testing.T) {
 }
 
 func TestImportLargeSnapshotAccepted(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, src := newTestServer(t)
 	setupProject(t, src)
@@ -116,6 +122,7 @@ func TestImportLargeSnapshotAccepted(t *testing.T) {
 // agent_state on its tasks.
 // The request schema must not require them.
 func TestImportVersion1SnapshotWithoutRefineFields(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, src := newTestServer(t)
 	setupProject(t, src)
@@ -177,6 +184,7 @@ func TestImportVersion1SnapshotWithoutRefineFields(t *testing.T) {
 // A snapshot exported before refine_auto_apply existed must import with the
 // setting on. The request schema must not require the key.
 func TestImportSnapshotWithoutRefineAutoApply(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, src := newTestServer(t)
 	setupProject(t, src)
@@ -230,6 +238,7 @@ var prStatusKeys = []string{"state", "is_draft", "checks", "mergeable", "checked
 // refetched from GitHub, never exported). The request schema must not require
 // them.
 func TestImportSnapshotWithPullRequestsWithoutStatusKeys(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, src := newTestServer(t)
 	setupProject(t, src)
@@ -297,6 +306,7 @@ func TestImportSnapshotWithPullRequestsWithoutStatusKeys(t *testing.T) {
 }
 
 func TestImportSnapshotWithoutAgentLocalFiles(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, src := newTestServer(t)
 	setupProject(t, src)

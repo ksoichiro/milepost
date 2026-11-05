@@ -10,6 +10,7 @@ import (
 )
 
 func TestMilestoneLifecycle(t *testing.T) {
+	t.Parallel()
 	_, c := newTestServer(t)
 	ctx := context.Background()
 	setupProject(t, c)
@@ -49,6 +50,7 @@ func TestMilestoneLifecycle(t *testing.T) {
 }
 
 func TestListMilestonesIncludesCounts(t *testing.T) {
+	t.Parallel()
 	ts, c := newTestServer(t)
 	setupProject(t, c)
 	m, err := c.CreateMilestone(context.Background(), "MOD", model.CreateMilestoneInput{Name: "v1"})

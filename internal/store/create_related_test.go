@@ -8,6 +8,7 @@ import (
 )
 
 func TestCreateTaskRelatedTo(t *testing.T) {
+	t.Parallel()
 	s := relSetup(t)
 	got, err := s.CreateTask(t.Context(), "me", "AAA", model.CreateTaskInput{
 		Title: "derived", RelatedTo: []string{"AAA-1", "AAA-2", "AAA-1"}})
@@ -38,6 +39,7 @@ func TestCreateTaskRelatedTo(t *testing.T) {
 }
 
 func TestCreateTaskRelatedToRejectedCreatesNothing(t *testing.T) {
+	t.Parallel()
 	s := relSetup(t)
 	for _, bad := range []string{"AAA-99", "BBB-1", "nope"} {
 		_, err := s.CreateTask(t.Context(), "me", "AAA", model.CreateTaskInput{Title: "x", RelatedTo: []string{"AAA-1", bad}})
@@ -54,6 +56,7 @@ func TestCreateTaskRelatedToRejectedCreatesNothing(t *testing.T) {
 }
 
 func TestCreateTaskLinksAgentSessionTask(t *testing.T) {
+	t.Parallel()
 	s := relSetup(t)
 	a, err := s.CreateAgentSession(t.Context(), "owner", mustDisplayID(t, "AAA-1"), model.NewAgentSession{ClaudeSessionID: "c1"})
 	if err != nil {

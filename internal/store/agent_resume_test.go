@@ -11,6 +11,7 @@ import (
 )
 
 func TestParseLimitReset(t *testing.T) {
+	t.Parallel()
 	at := time.Date(2026, 11, 1, 13, 0, 0, 0, time.FixedZone("JST", 9*3600))
 	tokyo, err := time.LoadLocation("Asia/Tokyo")
 	if err != nil {
@@ -81,6 +82,7 @@ func nearTime(t *testing.T, got *time.Time, want time.Time, tol time.Duration) {
 }
 
 func TestAppendRejectedRateLimitSetsResume(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	a := nextSession(t, s)
 	reset := time.Now().Add(time.Hour).Truncate(time.Second)
@@ -98,6 +100,7 @@ func TestAppendRejectedRateLimitSetsResume(t *testing.T) {
 }
 
 func TestAppendLimitResultSetsResumeWhenUnset(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	a := nextSession(t, s)
 	text := "Claude usage limit reached|resets at 3pm (Asia/Tokyo)"
@@ -122,6 +125,7 @@ func TestAppendLimitResultSetsResumeWhenUnset(t *testing.T) {
 }
 
 func TestAppendClearsResume(t *testing.T) {
+	t.Parallel()
 	reset := time.Now().Add(time.Hour).Truncate(time.Second)
 	tests := []struct {
 		name  string
@@ -156,6 +160,7 @@ func TestAppendClearsResume(t *testing.T) {
 }
 
 func TestAppendResentEventDoesNotReviveResume(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	a := nextSession(t, s)
 	rej := rateEvent(5, "rejected", float64(time.Now().Add(time.Hour).Unix()))
@@ -168,6 +173,7 @@ func TestAppendResentEventDoesNotReviveResume(t *testing.T) {
 }
 
 func TestResumeCountResets(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	a := nextSession(t, s)
 	count := func() int {
@@ -191,6 +197,7 @@ func TestResumeCountResets(t *testing.T) {
 }
 
 func TestFinishedClearsResume(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	a := nextSession(t, s)
 	mustAppend(t, s, a.ID, rateEvent(1, "rejected", float64(time.Now().Add(time.Hour).Unix())))
@@ -204,6 +211,7 @@ func TestFinishedClearsResume(t *testing.T) {
 }
 
 func TestAutoResumeOff(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	a := nextSession(t, s)
 	if err := s.SetAgentAutoResume(t.Context(), "owner", false); err != nil {
@@ -245,6 +253,7 @@ func TestAutoResumeOff(t *testing.T) {
 }
 
 func TestAgentAutoResumeSetting(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	stored, eff, err := s.AgentAutoResume(t.Context())
 	if err != nil || stored != nil || !eff {
@@ -281,6 +290,7 @@ func nextSession(t *testing.T, s *Store) *model.AgentSession {
 }
 
 func TestTaskDetailHidesResumeWhileOff(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	a := nextSession(t, s)
 	mustAppend(t, s, a.ID, rateEvent(1, "rejected", float64(time.Now().Add(time.Hour).Unix())))
@@ -336,6 +346,7 @@ func rawResume(t *testing.T, s *Store, id string) (string, int) {
 }
 
 func TestDueAgentResumesOrder(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mk := func(prio string) *model.AgentSession {
@@ -378,6 +389,7 @@ func TestDueAgentResumesOrder(t *testing.T) {
 }
 
 func TestTakeAgentResume(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	now := time.Now()
 	take := func(a *model.AgentSession, max int) ResumeOutcome {
@@ -435,6 +447,7 @@ func TestTakeAgentResume(t *testing.T) {
 }
 
 func TestTakeAgentResumeGoneWhenNotNewest(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	now := time.Now()
 	old := nextSession(t, s)
@@ -458,6 +471,7 @@ func TestTakeAgentResumeGoneWhenNotNewest(t *testing.T) {
 }
 
 func TestCreateAgentSessionClearsOthersResume(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	old := nextSession(t, s)
 	setState(t, s, old.ID, model.AgentStopped)
@@ -469,6 +483,7 @@ func TestCreateAgentSessionClearsOthersResume(t *testing.T) {
 }
 
 func TestRestoreAgentResume(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	a := nextSession(t, s)
 	setState(t, s, a.ID, model.AgentIdle)
@@ -494,6 +509,7 @@ func TestRestoreAgentResume(t *testing.T) {
 
 // A resume the owner took over while the message was in flight must stay gone.
 func TestRestoreAgentResumeKeepsOwnerChanges(t *testing.T) {
+	t.Parallel()
 	now := time.Now().Truncate(time.Second)
 	at := now.Add(-time.Minute)
 	for name, takeover := range map[string]func(*testing.T, *Store, string){
@@ -532,6 +548,7 @@ func TestRestoreAgentResumeKeepsOwnerChanges(t *testing.T) {
 }
 
 func TestClearAgentResume(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	a := nextSession(t, s)
 	putResume(t, s, a.ID, time.Now().Add(time.Hour), 2)
@@ -547,6 +564,7 @@ func TestClearAgentResume(t *testing.T) {
 }
 
 func TestAttentionAndTaskListResumeAt(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	a := nextSession(t, s)
 	setState(t, s, a.ID, model.AgentIdle)
@@ -576,6 +594,7 @@ func TestAttentionAndTaskListResumeAt(t *testing.T) {
 }
 
 func TestTaskReadsHideResumeWhileOff(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	parent := mustTask(t, s, "MOD", model.CreateTaskInput{Title: "parent"})

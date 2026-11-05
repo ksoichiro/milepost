@@ -60,6 +60,7 @@ func subBody(endpoint, quietStart string) string {
 }
 
 func TestPushPublicKey(t *testing.T) {
+	t.Parallel()
 	ts, _ := pushServer(t, testPushPublic)
 	code, body := pushDo(t, http.MethodGet, ts.URL+"/api/v1/push/public-key", "")
 	if code != http.StatusOK || !strings.Contains(body, `"public_key":"`+testPushPublic+`"`) {
@@ -68,6 +69,7 @@ func TestPushPublicKey(t *testing.T) {
 }
 
 func TestPushPublicKeyUnavailable(t *testing.T) {
+	t.Parallel()
 	ts, _ := pushServer(t, "")
 	code, _ := pushDo(t, http.MethodGet, ts.URL+"/api/v1/push/public-key", "")
 	if code != http.StatusServiceUnavailable {
@@ -76,6 +78,7 @@ func TestPushPublicKeyUnavailable(t *testing.T) {
 }
 
 func TestPutSubscriptionStoresAndReplaces(t *testing.T) {
+	t.Parallel()
 	ts, st := pushServer(t, testPushPublic)
 	url := ts.URL + "/api/v1/push/subscription"
 	ep := "https://push.example/abc"
@@ -95,6 +98,7 @@ func TestPutSubscriptionStoresAndReplaces(t *testing.T) {
 }
 
 func TestPutSubscriptionInvalid422(t *testing.T) {
+	t.Parallel()
 	ts, _ := pushServer(t, testPushPublic)
 	code, _ := pushDo(t, http.MethodPut, ts.URL+"/api/v1/push/subscription", subBody("not a url", ""))
 	if code != http.StatusUnprocessableEntity {
@@ -103,6 +107,7 @@ func TestPutSubscriptionInvalid422(t *testing.T) {
 }
 
 func TestDeleteSubscriptionMissing204(t *testing.T) {
+	t.Parallel()
 	ts, _ := pushServer(t, testPushPublic)
 	code, _ := pushDo(t, http.MethodDelete, ts.URL+"/api/v1/push/subscription?endpoint=https://push.example/none", "")
 	if code != http.StatusNoContent {
@@ -111,6 +116,7 @@ func TestDeleteSubscriptionMissing204(t *testing.T) {
 }
 
 func TestPrivateKeyNeverExposed(t *testing.T) {
+	t.Parallel()
 	ts, st := pushServer(t, testPushPublic)
 	if _, _, err := st.EnsurePushKeys(context.Background(), func() (string, string, error) {
 		return testPushPrivate, testPushPublic, nil
@@ -132,6 +138,7 @@ func TestPrivateKeyNeverExposed(t *testing.T) {
 
 // The exact body the web client sends when no quiet hours are set.
 func TestPutSubscriptionEmptyWindowAsSentByTheClient(t *testing.T) {
+	t.Parallel()
 	ts, st := pushServer(t, testPushPublic)
 	body := `{"endpoint":"https://push.example/abc","p256dh":"pk","auth":"au","quiet_start":"","quiet_end":"","quiet_tz":""}`
 	if code, b := pushDo(t, http.MethodPut, ts.URL+"/api/v1/push/subscription", body); code != http.StatusNoContent {

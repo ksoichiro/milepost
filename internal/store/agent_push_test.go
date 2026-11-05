@@ -38,6 +38,7 @@ func notifierStore(t *testing.T) (*Store, *recorder, *model.AgentSession) {
 }
 
 func TestNotifierWorkingToNeedsYou(t *testing.T) {
+	t.Parallel()
 	s, r, a := notifierStore(t)
 	mustAppend(t, s, a.ID, claudeEvent(1, "control_request/can_use_tool", `{"request":{"tool_name":"AskUserQuestion"}}`))
 	got := r.items()
@@ -52,6 +53,7 @@ func TestNotifierWorkingToNeedsYou(t *testing.T) {
 }
 
 func TestNotifierRunningToFailedByUpdate(t *testing.T) {
+	t.Parallel()
 	s, r, a := notifierStore(t)
 	setState(t, s, a.ID, model.AgentRunning)
 	if n := len(r.items()); n != 0 {
@@ -65,6 +67,7 @@ func TestNotifierRunningToFailedByUpdate(t *testing.T) {
 }
 
 func TestNotifierIdleToStoppedIsQuiet(t *testing.T) {
+	t.Parallel()
 	s, r, a := notifierStore(t)
 	setState(t, s, a.ID, model.AgentIdle)
 	if n := len(r.items()); n != 1 {
@@ -77,6 +80,7 @@ func TestNotifierIdleToStoppedIsQuiet(t *testing.T) {
 }
 
 func TestNotifierRepeatedBadgeIsQuiet(t *testing.T) {
+	t.Parallel()
 	s, r, a := notifierStore(t)
 	mustAppend(t, s, a.ID, claudeEvent(1, "control_request/can_use_tool", `{"request":{"tool_name":"Bash"}}`))
 	mustAppend(t, s, a.ID, claudeEvent(2, "control_request/can_use_tool", `{"request":{"tool_name":"Bash"}}`))
@@ -86,6 +90,7 @@ func TestNotifierRepeatedBadgeIsQuiet(t *testing.T) {
 }
 
 func TestNotifierFinishIsQuiet(t *testing.T) {
+	t.Parallel()
 	s, r, a := notifierStore(t)
 	setState(t, s, a.ID, model.AgentIdle)
 	before := len(r.items())
@@ -96,6 +101,7 @@ func TestNotifierFinishIsQuiet(t *testing.T) {
 }
 
 func TestNotifierNewSessionAfterFinishedIsQuiet(t *testing.T) {
+	t.Parallel()
 	s, r, a := notifierStore(t)
 	setState(t, s, a.ID, model.AgentFinished)
 	b := newSession(t, s, "MOD-1")
@@ -106,6 +112,7 @@ func TestNotifierNewSessionAfterFinishedIsQuiet(t *testing.T) {
 }
 
 func TestNotifierNotCalledOnFailedTransaction(t *testing.T) {
+	t.Parallel()
 	s, r, _ := notifierStore(t)
 	st := model.AgentFailed
 	if err := s.UpdateAgentSession(t.Context(), "nope", model.AgentSessionUpdate{State: &st}); !errors.Is(err, ErrNotFound) {
@@ -120,6 +127,7 @@ func TestNotifierNotCalledOnFailedTransaction(t *testing.T) {
 }
 
 func TestNotifierRunsAfterCommit(t *testing.T) {
+	t.Parallel()
 	s, _, a := notifierStore(t)
 	var seen model.AgentState
 	s.SetAgentNotifier(func(n model.AgentAttention) {
@@ -141,6 +149,7 @@ func TestNotifierRunsAfterCommit(t *testing.T) {
 }
 
 func TestNotifierNeedsYouToYourTurn(t *testing.T) {
+	t.Parallel()
 	s, r, a := notifierStore(t)
 	mustAppend(t, s, a.ID, claudeEvent(1, "control_request/can_use_tool", `{"request":{"tool_name":"Bash"}}`))
 	setState(t, s, a.ID, model.AgentIdle)
@@ -151,6 +160,7 @@ func TestNotifierNeedsYouToYourTurn(t *testing.T) {
 }
 
 func TestNotifierYourTurnToFailed(t *testing.T) {
+	t.Parallel()
 	s, r, a := notifierStore(t)
 	setState(t, s, a.ID, model.AgentIdle)
 	setState(t, s, a.ID, model.AgentFailed)
@@ -161,6 +171,7 @@ func TestNotifierYourTurnToFailed(t *testing.T) {
 }
 
 func TestNotifierYourTurnByResultEvent(t *testing.T) {
+	t.Parallel()
 	s, r, a := notifierStore(t)
 	setState(t, s, a.ID, model.AgentRunning)
 	mustAppend(t, s, a.ID, claudeEvent(1, "result", `{"type":"result"}`))
@@ -171,6 +182,7 @@ func TestNotifierYourTurnByResultEvent(t *testing.T) {
 }
 
 func TestNotifierFirstBadgeOfATaskWithNoEarlierSession(t *testing.T) {
+	t.Parallel()
 	s, r, a := notifierStore(t)
 	// The fixture session is the task's first, so before is nil.
 	setState(t, s, a.ID, model.AgentFailed)
@@ -182,6 +194,7 @@ func TestNotifierFirstBadgeOfATaskWithNoEarlierSession(t *testing.T) {
 // An older failed session stays next to a newer one. Finishing the newer one
 // makes the older one the badge again, which must not read as news.
 func TestNotifierFinishingNewerSessionDoesNotSurfaceOlder(t *testing.T) {
+	t.Parallel()
 	s, r, a := notifierStore(t)
 	setState(t, s, a.ID, model.AgentFailed)
 	before := len(r.items())
@@ -193,6 +206,7 @@ func TestNotifierFinishingNewerSessionDoesNotSurfaceOlder(t *testing.T) {
 }
 
 func TestPushDueResumeAt(t *testing.T) {
+	t.Parallel()
 	t1 := time.Date(2026, 11, 1, 6, 0, 0, 0, time.UTC)
 	t2 := t1.Add(time.Hour)
 	turn := func(at *time.Time) *model.AgentAttention {
@@ -216,6 +230,7 @@ func TestPushDueResumeAt(t *testing.T) {
 }
 
 func TestNotifierLimitPushesOnceWithResumeAt(t *testing.T) {
+	t.Parallel()
 	s, r, a := notifierStore(t)
 	setState(t, s, a.ID, model.AgentRunning)
 	reset := time.Now().Add(time.Hour).Truncate(time.Second)
@@ -230,6 +245,7 @@ func TestNotifierLimitPushesOnceWithResumeAt(t *testing.T) {
 }
 
 func TestNotifierLimitWithAutoResumeOffIsPlain(t *testing.T) {
+	t.Parallel()
 	s, r, a := notifierStore(t)
 	if err := s.SetAgentAutoResume(t.Context(), "owner", false); err != nil {
 		t.Fatal(err)
@@ -245,6 +261,7 @@ func TestNotifierLimitWithAutoResumeOffIsPlain(t *testing.T) {
 }
 
 func TestNotifierResumeTimeOnOtherBadgesStaysQuiet(t *testing.T) {
+	t.Parallel()
 	s, r, a := notifierStore(t)
 	setState(t, s, a.ID, model.AgentFailed)
 	n := len(r.items())
@@ -255,6 +272,7 @@ func TestNotifierResumeTimeOnOtherBadgesStaysQuiet(t *testing.T) {
 }
 
 func TestNotifierTakeAgentResume(t *testing.T) {
+	t.Parallel()
 	s, r, a := notifierStore(t)
 	now := time.Now()
 	setState(t, s, a.ID, model.AgentIdle)
@@ -292,6 +310,7 @@ func TestNotifierTakeAgentResume(t *testing.T) {
 }
 
 func TestPushDueChat(t *testing.T) {
+	t.Parallel()
 	at := time.Date(2026, 11, 1, 6, 0, 0, 0, time.UTC)
 	chat := func(badge string, resume *time.Time) *model.AgentAttention {
 		return &model.AgentAttention{SessionID: "c", Kind: "chat", Badge: badge, ResumeAt: resume}

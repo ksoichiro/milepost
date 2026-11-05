@@ -32,6 +32,7 @@ func imageServer(t *testing.T, dir string) (*client.Client, string) {
 }
 
 func TestTaskImageLifecycle(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	c, id := imageServer(t, dir)
 	ctx := context.Background()
@@ -89,6 +90,7 @@ func TestTaskImageLifecycle(t *testing.T) {
 }
 
 func TestTaskImageGraceKeepsUnattachedUploads(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	_, c := newTestServer(t, func(o *server.Options) { o.TaskImages = images.NewTaskStore(dir) }) // default grace
 	ctx := context.Background()
@@ -108,6 +110,7 @@ func TestTaskImageGraceKeepsUnattachedUploads(t *testing.T) {
 }
 
 func TestDeleteTaskRemovesImageDirectory(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	c, id := imageServer(t, dir)
 	ctx := context.Background()
@@ -124,6 +127,7 @@ func TestDeleteTaskRemovesImageDirectory(t *testing.T) {
 }
 
 func TestTaskImagesWithoutStoreAre503(t *testing.T) {
+	t.Parallel()
 	_, c := newTestServer(t)
 	ctx := context.Background()
 	_, _ = c.CreateProject(ctx, model.CreateProjectInput{Prefix: "MOD", Name: "Module"})
@@ -134,6 +138,7 @@ func TestTaskImagesWithoutStoreAre503(t *testing.T) {
 }
 
 func TestSnapshotRoundTripCarriesImageBytes(t *testing.T) {
+	t.Parallel()
 	c, id := imageServer(t, t.TempDir())
 	ctx := context.Background()
 	info, err := c.UploadTaskImage(ctx, id, testPNG)

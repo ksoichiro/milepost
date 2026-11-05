@@ -19,6 +19,7 @@ func agentStateOf(t *testing.T, s *Store, display string) string {
 }
 
 func TestAttentionMakesNeedsYou(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -57,6 +58,7 @@ func TestAttentionMakesNeedsYou(t *testing.T) {
 }
 
 func TestSetAttentionNotifies(t *testing.T) {
+	t.Parallel()
 	s, r, a := notifierStore(t)
 	setState(t, s, a.ID, model.AgentIdle)
 	before := len(r.items())
@@ -77,6 +79,7 @@ func TestSetAttentionNotifies(t *testing.T) {
 }
 
 func TestBadgeFailedWinsOverAttention(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -92,6 +95,7 @@ func TestBadgeFailedWinsOverAttention(t *testing.T) {
 }
 
 func TestClearAttentionResetsCounters(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -178,6 +182,7 @@ func chatStore(t *testing.T) (*Store, *recorder, *model.AgentSession) {
 }
 
 func TestAgentAttentionIncludesChats(t *testing.T) {
+	t.Parallel()
 	s, _, c := chatStore(t)
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "Fix the thing"})
 	a := newSession(t, s, "MOD-1")
@@ -201,6 +206,7 @@ func TestAgentAttentionIncludesChats(t *testing.T) {
 }
 
 func TestAgentAttentionEachChatOnItsOwn(t *testing.T) {
+	t.Parallel()
 	s, _, c := chatStore(t)
 	c2 := newChat(t, s, "MOD", "Second question")
 	setState(t, s, c.ID, model.AgentIdle)
@@ -215,6 +221,7 @@ func TestAgentAttentionEachChatOnItsOwn(t *testing.T) {
 }
 
 func TestChatPushOnStateChange(t *testing.T) {
+	t.Parallel()
 	s, r, c := chatStore(t)
 	setState(t, s, c.ID, model.AgentRequiresAction)
 	got := r.items()

@@ -97,6 +97,7 @@ func (e *agentAPIEnv) do(t *testing.T, method, path, token string, body any) (in
 }
 
 func TestAgentStatusNeedsToken(t *testing.T) {
+	t.Parallel()
 	e := newAgentAPI(t, func(o *server.Options) { o.Token = "" })
 	status, out := e.do(t, http.MethodGet, "/api/v1/agent-sessions/status", "", nil)
 	if status != http.StatusOK || out["available"] != false || out["reason"] != "Agent sessions require a server token" ||
@@ -123,6 +124,7 @@ func TestAgentStatusNeedsToken(t *testing.T) {
 }
 
 func TestAgentStatusStubWithoutToken(t *testing.T) {
+	t.Parallel()
 	e := newAgentAPI(t, func(o *server.Options) { o.Token = ""; o.AgentStub = true })
 	status, out := e.do(t, http.MethodGet, "/api/v1/agent-sessions/status", "", nil)
 	if status != http.StatusOK || out["available"] != true || out["reason"] != "" {
@@ -131,6 +133,7 @@ func TestAgentStatusStubWithoutToken(t *testing.T) {
 }
 
 func TestStartRejectsBadMode(t *testing.T) {
+	t.Parallel()
 	e := newAgentAPI(t, nil)
 	status, _ := e.do(t, http.MethodPost, "/api/v1/tasks/MOD-1/agent-sessions", agentToken,
 		map[string]any{"prompt": "x", "permission_mode": "yolo"})
@@ -150,6 +153,7 @@ func TestStartRejectsBadMode(t *testing.T) {
 }
 
 func TestStartConflictWhileLive(t *testing.T) {
+	t.Parallel()
 	e := newAgentAPI(t, nil)
 	id, _ := model.ParseDisplayID("MOD-1")
 	a, err := e.st.CreateAgentSession(t.Context(), "owner", id, model.NewAgentSession{
@@ -188,6 +192,7 @@ func (e *agentAPIEnv) liveSession(t *testing.T) *model.AgentSession {
 }
 
 func TestAgentEventsList(t *testing.T) {
+	t.Parallel()
 	e := newAgentAPI(t, nil)
 	a := e.liveSession(t)
 	evs := []model.AgentEvent{
@@ -208,6 +213,7 @@ func TestAgentEventsList(t *testing.T) {
 }
 
 func TestAgentEventsListLatest(t *testing.T) {
+	t.Parallel()
 	e := newAgentAPI(t, nil)
 	a := e.liveSession(t)
 	var evs []model.AgentEvent
@@ -235,6 +241,7 @@ func TestAgentEventsListLatest(t *testing.T) {
 }
 
 func TestAgentCommandsOnSessionWithoutHost(t *testing.T) {
+	t.Parallel()
 	e := newAgentAPI(t, nil)
 	a := e.liveSession(t)
 	stopped, old := model.AgentStopped, time.Now().Add(-5*time.Minute)
@@ -255,6 +262,7 @@ func TestAgentCommandsOnSessionWithoutHost(t *testing.T) {
 }
 
 func TestStreamSendsNewEvents(t *testing.T) {
+	t.Parallel()
 	e := newAgentAPI(t, nil)
 	a := e.liveSession(t)
 	req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, e.url+"/api/v1/agent-sessions/"+a.ID+"/stream?after=0", nil)
@@ -316,6 +324,7 @@ func TestStreamSendsNewEvents(t *testing.T) {
 }
 
 func TestDeleteTaskStopsHost(t *testing.T) {
+	t.Parallel()
 	q := agent.NewQueue()
 	e := newAgentAPIQueue(t, nil, q)
 	a := e.liveSession(t)
@@ -329,6 +338,7 @@ func TestDeleteTaskStopsHost(t *testing.T) {
 }
 
 func TestStreamEndsWithBaseContext(t *testing.T) {
+	t.Parallel()
 	e := newAgentAPI(t, nil)
 	a := e.liveSession(t)
 	base, cancel := context.WithCancel(context.Background())
@@ -356,6 +366,7 @@ func TestStreamEndsWithBaseContext(t *testing.T) {
 }
 
 func TestFinishEndpoints(t *testing.T) {
+	t.Parallel()
 	e := newAgentAPI(t, nil)
 	a := e.liveSession(t)
 
@@ -422,6 +433,7 @@ func waitJob(t *testing.T, e *agentAPIEnv, id, state string) map[string]any {
 }
 
 func TestFinishAccepted(t *testing.T) {
+	t.Parallel()
 	e := newAgentAPI(t, nil)
 	e.liveSession(t)
 	status, out := e.do(t, http.MethodPost, "/api/v1/tasks/MOD-1/finish", agentToken, map[string]any{"merge": []string{}})
@@ -435,6 +447,7 @@ func TestFinishAccepted(t *testing.T) {
 }
 
 func TestFinishStillRejects(t *testing.T) {
+	t.Parallel()
 	e := newAgentAPI(t, nil)
 	e.liveSession(t)
 	if status, _ := e.do(t, http.MethodPost, "/api/v1/tasks/MOD-1/finish", agentToken, map[string]any{"merge": []string{}, "status": "Nope"}); status != http.StatusUnprocessableEntity {
@@ -455,6 +468,7 @@ func TestFinishStillRejects(t *testing.T) {
 }
 
 func TestListAgentJobs(t *testing.T) {
+	t.Parallel()
 	// No token: the job endpoints are read-only and never gated.
 	e := newAgentAPI(t, func(o *server.Options) { o.Token = ""; o.Agent = nil })
 	ctx := t.Context()
@@ -513,6 +527,7 @@ func TestListAgentJobs(t *testing.T) {
 }
 
 func TestGetAgentJobNotFound(t *testing.T) {
+	t.Parallel()
 	e := newAgentAPI(t, nil)
 	if status, _ := e.do(t, http.MethodGet, "/api/v1/agent-jobs/nope", agentToken, nil); status != http.StatusNotFound {
 		t.Errorf("status = %d", status)
@@ -531,6 +546,7 @@ func (fakeMergeGitHub) Merge(context.Context, string) error { return nil }
 // A merge through Merge and finish leaves the pull request unwatched, so the
 // server must check it once to record that it is merged.
 func TestFinishChecksMergedPullRequests(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	st, err := storetest.Open(ctx, filepath.Join(t.TempDir(), "fuda.db"))
 	if err != nil {
@@ -575,6 +591,7 @@ func TestFinishChecksMergedPullRequests(t *testing.T) {
 }
 
 func TestAgentAttentionList(t *testing.T) {
+	t.Parallel()
 	e := newAgentAPI(t, func(o *server.Options) { o.Token = "" })
 	status, out := e.do(t, http.MethodGet, "/api/v1/agent-sessions/attention", "", nil)
 	if items, ok := out["items"].([]any); status != http.StatusOK || !ok || len(items) != 0 {
@@ -594,6 +611,7 @@ func TestAgentAttentionList(t *testing.T) {
 }
 
 func TestAgentRateLimitEndpoint(t *testing.T) {
+	t.Parallel()
 	e := newAgentAPI(t, nil)
 	status, out := e.do(t, http.MethodGet, "/api/v1/agent-sessions/rate-limit", agentToken, nil)
 	if status != http.StatusOK {
@@ -629,6 +647,7 @@ func TestAgentRateLimitEndpoint(t *testing.T) {
 }
 
 func TestCancelAgentAutoResume(t *testing.T) {
+	t.Parallel()
 	e := newAgentAPI(t, nil)
 	id, _ := model.ParseDisplayID("MOD-1")
 	a, err := e.st.CreateAgentSession(t.Context(), "owner", id, model.NewAgentSession{
@@ -689,6 +708,7 @@ func (e *agentAPIEnv) attention(t *testing.T, id string) string {
 }
 
 func TestSendClearsAttentionOnlyFromAPI(t *testing.T) {
+	t.Parallel()
 	var mgr *agent.Manager
 	e := newAgentAPI(t, func(o *server.Options) { mgr = o.Agent })
 	a := e.markedSession(t)
@@ -708,6 +728,7 @@ func TestSendClearsAttentionOnlyFromAPI(t *testing.T) {
 }
 
 func TestAnswerClearsAttention(t *testing.T) {
+	t.Parallel()
 	e := newAgentAPI(t, nil)
 	a := e.markedSession(t)
 	e.do(t, http.MethodPost, "/api/v1/agent-sessions/"+a.ID+"/answers", agentToken,
@@ -756,6 +777,7 @@ func (e *agentAPIEnv) chatSession(t *testing.T, prompt string) *model.AgentSessi
 }
 
 func TestStartProjectChat(t *testing.T) {
+	t.Parallel()
 	const path = "/api/v1/projects/MOD/chats"
 	e := newAgentAPI(t, nil)
 	// Without a token (and not in stub mode) the endpoint is off.
@@ -778,6 +800,7 @@ func TestStartProjectChat(t *testing.T) {
 }
 
 func TestListProjectChats(t *testing.T) {
+	t.Parallel()
 	e := newAgentAPI(t, nil)
 	first := e.chatSession(t, "first question")
 	second := e.chatSession(t, "second question")
@@ -815,6 +838,7 @@ func TestListProjectChats(t *testing.T) {
 }
 
 func TestRenameAgentChat(t *testing.T) {
+	t.Parallel()
 	e := newAgentAPI(t, nil)
 	chat := e.chatSession(t, "old")
 	task := e.liveSession(t)
@@ -839,6 +863,7 @@ func TestRenameAgentChat(t *testing.T) {
 }
 
 func TestMarkAgentChatDone(t *testing.T) {
+	t.Parallel()
 	e := newAgentAPI(t, nil)
 	chat := e.chatSession(t, "q")
 	task := e.liveSession(t)
@@ -859,6 +884,7 @@ func TestMarkAgentChatDone(t *testing.T) {
 }
 
 func TestDeleteAgentChat(t *testing.T) {
+	t.Parallel()
 	q := agent.NewQueue()
 	e := newAgentAPIQueue(t, nil, q)
 	chat := e.chatSession(t, "bye")
@@ -894,6 +920,7 @@ func TestDeleteAgentChat(t *testing.T) {
 }
 
 func TestDeleteChatEndsStream(t *testing.T) {
+	t.Parallel()
 	q := agent.NewQueue()
 	e := newAgentAPIQueue(t, nil, q)
 	chat := e.chatSession(t, "stream")
@@ -925,6 +952,7 @@ func TestDeleteChatEndsStream(t *testing.T) {
 // A chat has no task, worktree or branch, so the endpoints built on those
 // answer 422 and the rest of /agent-sessions/{sid} works as for a task session.
 func TestChatSessionEndpoints(t *testing.T) {
+	t.Parallel()
 	q := agent.NewQueue()
 	e := newAgentAPIQueue(t, nil, q)
 	chat := e.chatSession(t, "ask")
@@ -1016,6 +1044,7 @@ func chatServer(t *testing.T, spawn func(*agent.Manager, string) (agent.HostProc
 }
 
 func TestStartProjectChatFailsWith502(t *testing.T) {
+	t.Parallel()
 	e := chatServer(t, func(*agent.Manager, string) (agent.HostProcess, error) {
 		return agent.HostProcess{}, io.ErrClosedPipe
 	})
@@ -1026,6 +1055,7 @@ func TestStartProjectChatFailsWith502(t *testing.T) {
 }
 
 func TestStartProjectChatSucceeds(t *testing.T) {
+	t.Parallel()
 	e := chatServer(t, func(m *agent.Manager, sid string) (agent.HostProcess, error) {
 		// Play the host: claude's system/init arrives right after the spawn.
 		go func() {
@@ -1042,6 +1072,7 @@ func TestStartProjectChatSucceeds(t *testing.T) {
 }
 
 func TestDeleteAgentChatWithoutHost(t *testing.T) {
+	t.Parallel()
 	e := newAgentAPI(t, nil)
 	stale := time.Now().Add(-5 * time.Minute)
 	for name, state := range map[string]model.AgentState{"stopped": model.AgentStopped, "failed": model.AgentFailed, "running": model.AgentRunning} {
@@ -1060,6 +1091,7 @@ func TestDeleteAgentChatWithoutHost(t *testing.T) {
 }
 
 func TestMergeEndpointRejects(t *testing.T) {
+	t.Parallel()
 	e := newAgentAPI(t, nil)
 	a := e.liveSession(t)
 	body := func(urls ...string) map[string]any { return map[string]any{"merge": urls} }
@@ -1131,6 +1163,7 @@ func mergeOnlyEnv(t *testing.T, gh agent.GitHub, watch func(*store.Store) *prwat
 // Merging leaves the pull request unwatched like finishing does, so the server
 // checks it once; the session and the task status stay as they were.
 func TestMergeChecksMergedPullRequestsAndKeepsSession(t *testing.T) {
+	t.Parallel()
 	chk := &fakePRChecker{c: model.PRCheck{State: "MERGED", Checks: "passing", Mergeable: "UNKNOWN"}}
 	e, pr := mergeOnlyEnv(t, fakeMergeGitHub{}, func(st *store.Store) *prwatch.Watcher {
 		return prwatch.New(t.Context(), st, chk, time.Now)
@@ -1163,6 +1196,7 @@ func TestMergeChecksMergedPullRequestsAndKeepsSession(t *testing.T) {
 }
 
 func TestMergeRefusedWhileAnotherRuns(t *testing.T) {
+	t.Parallel()
 	gh := blockingMergeGitHub{entered: make(chan struct{}, 1), release: make(chan struct{})}
 	e, pr := mergeOnlyEnv(t, gh, nil)
 	done := make(chan int, 1)
@@ -1212,6 +1246,7 @@ func (e *agentAPIEnv) sessionWithState(t *testing.T, n int, s model.AgentState) 
 }
 
 func TestRestartAgentSession(t *testing.T) {
+	t.Parallel()
 	q := agent.NewQueue()
 	e := newAgentAPIQueue(t, nil, q)
 	base := "/api/v1/agent-sessions/"
@@ -1279,6 +1314,7 @@ func chatServerWithTask(t *testing.T) *agentAPIEnv {
 }
 
 func TestStartProjectChatWithTask(t *testing.T) {
+	t.Parallel()
 	e := chatServerWithTask(t)
 	status, out := e.do(t, http.MethodPost, "/api/v1/projects/MOD/chats", agentToken, map[string]any{"prompt": "x", "task": "MOD-1"})
 	if status != http.StatusOK || out["subject_task_id"] == nil {
@@ -1287,6 +1323,7 @@ func TestStartProjectChatWithTask(t *testing.T) {
 }
 
 func TestStartProjectChatWithUnknownTask(t *testing.T) {
+	t.Parallel()
 	e := chatServerWithTask(t)
 	for _, task := range []string{"MOD-99", "nonsense"} {
 		if status, out := e.do(t, http.MethodPost, "/api/v1/projects/MOD/chats", agentToken, map[string]any{"prompt": "x", "task": task}); status != http.StatusUnprocessableEntity {
@@ -1296,6 +1333,7 @@ func TestStartProjectChatWithUnknownTask(t *testing.T) {
 }
 
 func TestListProjectChatsFilterByTask(t *testing.T) {
+	t.Parallel()
 	e := chatServerWithTask(t)
 	for _, body := range []map[string]any{{"prompt": "plain"}, {"prompt": "about", "task": "MOD-1"}} {
 		if status, out := e.do(t, http.MethodPost, "/api/v1/projects/MOD/chats", agentToken, body); status != http.StatusOK {

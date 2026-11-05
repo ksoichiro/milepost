@@ -52,6 +52,7 @@ func dataFixture(t *testing.T) *Store {
 }
 
 func TestExportImportRoundTrip(t *testing.T) {
+	t.Parallel()
 	src := dataFixture(t)
 	want, err := src.Export(t.Context())
 	if err != nil {
@@ -104,6 +105,7 @@ func TestExportImportRoundTrip(t *testing.T) {
 }
 
 func TestImportNonEmptyRejected(t *testing.T) {
+	t.Parallel()
 	src := dataFixture(t)
 	snap, err := src.Export(t.Context())
 	if err != nil {
@@ -121,6 +123,7 @@ func TestImportNonEmptyRejected(t *testing.T) {
 }
 
 func TestImportInvalidSnapshots(t *testing.T) {
+	t.Parallel()
 	src := dataFixture(t)
 	cases := map[string]func(s *model.Snapshot){
 		"version":          func(s *model.Snapshot) { s.Version = 4 },
@@ -175,6 +178,7 @@ func TestImportInvalidSnapshots(t *testing.T) {
 }
 
 func TestExportEmptyHasNonNilSlices(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	snap, err := s.Export(t.Context())
 	if err != nil {
@@ -187,6 +191,7 @@ func TestExportEmptyHasNonNilSlices(t *testing.T) {
 }
 
 func TestBackupCreatesReadableCopy(t *testing.T) {
+	t.Parallel()
 	s := dataFixture(t)
 	dir := t.TempDir() + "/nested/backups"
 	path, err := s.Backup(t.Context(), dir)
@@ -210,6 +215,7 @@ func TestBackupCreatesReadableCopy(t *testing.T) {
 // A prefix becomes a directory name in the Markdown export, so an import must
 // not let one in that the API would have refused.
 func TestImportRejectsInvalidPrefix(t *testing.T) {
+	t.Parallel()
 	src := dataFixture(t)
 	snap, err := src.Export(t.Context())
 	if err != nil {
@@ -231,6 +237,7 @@ func TestImportRejectsInvalidPrefix(t *testing.T) {
 }
 
 func TestExportImportCarriesRefineFields(t *testing.T) {
+	t.Parallel()
 	src := newTestStore(t)
 	dir := t.TempDir()
 	if _, err := src.CreateProject(t.Context(), "me", model.CreateProjectInput{
@@ -267,6 +274,7 @@ func TestExportImportCarriesRefineFields(t *testing.T) {
 }
 
 func TestImportVersion1Snapshot(t *testing.T) {
+	t.Parallel()
 	src := dataFixture(t)
 	snap, err := src.Export(t.Context())
 	if err != nil {
@@ -307,6 +315,7 @@ func TestImportVersion1Snapshot(t *testing.T) {
 }
 
 func TestImportDoesNotCheckRepoPath(t *testing.T) {
+	t.Parallel()
 	src := dataFixture(t)
 	snap, err := src.Export(t.Context())
 	if err != nil {
@@ -327,6 +336,7 @@ func TestImportDoesNotCheckRepoPath(t *testing.T) {
 }
 
 func TestExportImportCarriesPullRequests(t *testing.T) {
+	t.Parallel()
 	src := dataFixture(t)
 	snap, err := src.Export(t.Context())
 	if err != nil {
@@ -350,6 +360,7 @@ func TestExportImportCarriesPullRequests(t *testing.T) {
 }
 
 func TestImportVersion2SnapshotWithoutPullRequests(t *testing.T) {
+	t.Parallel()
 	src := dataFixture(t)
 	snap, err := src.Export(t.Context())
 	if err != nil {
@@ -387,6 +398,7 @@ func TestImportVersion2SnapshotWithoutPullRequests(t *testing.T) {
 }
 
 func TestImportWithoutRefineAutoApply(t *testing.T) {
+	t.Parallel()
 	src := dataFixture(t)
 	snap, err := src.Export(t.Context())
 	if err != nil {
@@ -424,6 +436,7 @@ func TestImportWithoutRefineAutoApply(t *testing.T) {
 }
 
 func TestRoundTripKeepsRefineAutoApplyFalse(t *testing.T) {
+	t.Parallel()
 	src := dataFixture(t)
 	if _, err := src.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{RefineAutoApply: ptr(false)}); err != nil {
 		t.Fatal(err)
@@ -454,6 +467,7 @@ func TestRoundTripKeepsRefineAutoApplyFalse(t *testing.T) {
 }
 
 func TestExportImportKeepsRefineAutoStart(t *testing.T) {
+	t.Parallel()
 	src := newTestStore(t)
 	if _, err := src.CreateProject(t.Context(), "me", model.CreateProjectInput{
 		Prefix: "AAA", Name: "a", RepoPath: ptr(t.TempDir()), RefineAutoStart: ptr(true),
@@ -486,6 +500,7 @@ func TestExportImportKeepsRefineAutoStart(t *testing.T) {
 }
 
 func TestExportImportKeepsAgentLocalFiles(t *testing.T) {
+	t.Parallel()
 	for name, list := range map[string][]string{"custom": {"x.md", "dir/*.json"}, "empty": {}} {
 		t.Run(name, func(t *testing.T) {
 			src := dataFixture(t)
@@ -520,6 +535,7 @@ func TestExportImportKeepsAgentLocalFiles(t *testing.T) {
 }
 
 func TestImportWithoutAgentLocalFilesGetsDefault(t *testing.T) {
+	t.Parallel()
 	src := dataFixture(t)
 	snap, err := src.Export(t.Context())
 	if err != nil {

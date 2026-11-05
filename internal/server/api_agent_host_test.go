@@ -63,6 +63,7 @@ func agentHostServer(t *testing.T, opts ...func(*server.Options)) hostEnv {
 }
 
 func TestHostEndpointsRequireToken(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	// Without a server token the endpoints are off.
 	e := agentHostServer(t, func(o *server.Options) { o.Token = "" })
@@ -108,6 +109,7 @@ func TestHostEndpointsRequireToken(t *testing.T) {
 }
 
 func TestHostInfoResumeFlag(t *testing.T) {
+	t.Parallel()
 	e := agentHostServer(t)
 	ctx := t.Context()
 	info, err := e.c.AgentHostInfo(ctx, e.a.ID)
@@ -152,6 +154,7 @@ func TestHostInfoResumeFlag(t *testing.T) {
 }
 
 func TestPostEventsUnknownSession404(t *testing.T) {
+	t.Parallel()
 	e := agentHostServer(t)
 	_, err := e.c.PostAgentEvents(t.Context(), "NOPE", []model.AgentEvent{
 		{Seq: 1, Source: "host", Type: "host/start", Payload: json.RawMessage(`{}`)},
@@ -170,6 +173,7 @@ func TestPostEventsUnknownSession404(t *testing.T) {
 }
 
 func TestPollFinished410(t *testing.T) {
+	t.Parallel()
 	e := agentHostServer(t)
 	finished := model.AgentFinished
 	if err := e.st.UpdateAgentSession(t.Context(), e.a.ID, model.AgentSessionUpdate{State: &finished}); err != nil {
@@ -182,6 +186,7 @@ func TestPollFinished410(t *testing.T) {
 }
 
 func TestPollDeliversAndAcks(t *testing.T) {
+	t.Parallel()
 	e := agentHostServer(t)
 	ctx := t.Context()
 	wait := e.q.Push(e.a.ID, agent.Command{Kind: "message", Line: json.RawMessage(`{"type":"user"}`)})
@@ -205,6 +210,7 @@ func TestPollDeliversAndAcks(t *testing.T) {
 }
 
 func TestPollMarksHostSeen(t *testing.T) {
+	t.Parallel()
 	e := agentHostServer(t)
 	start := time.Now()
 	cmds, err := e.c.PollAgentCommands(t.Context(), e.a.ID, 50*time.Millisecond)

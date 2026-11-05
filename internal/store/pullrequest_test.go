@@ -8,6 +8,7 @@ import (
 )
 
 func TestNormalizePRURL(t *testing.T) {
+	t.Parallel()
 	const canon = "https://github.com/o/r/pull/33"
 	ok := map[string]int64{
 		canon:                            33,
@@ -52,6 +53,7 @@ func countRows(t *testing.T, s *Store, q string, args ...any) int {
 }
 
 func TestLinkPullRequest(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	task := mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -85,6 +87,7 @@ func TestLinkPullRequest(t *testing.T) {
 }
 
 func TestLinkPullRequestAgainUpdates(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	task := mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -112,6 +115,7 @@ func TestLinkPullRequestAgainUpdates(t *testing.T) {
 }
 
 func TestLinkPullRequestSameURLTwoTasks(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -128,6 +132,7 @@ func TestLinkPullRequestSameURLTwoTasks(t *testing.T) {
 }
 
 func TestUnlinkPullRequest(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	task := mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -160,6 +165,7 @@ func TestUnlinkPullRequest(t *testing.T) {
 }
 
 func TestDeleteTaskRemovesPullRequests(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})

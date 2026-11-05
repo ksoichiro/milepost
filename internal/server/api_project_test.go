@@ -21,6 +21,7 @@ func apiStatus(t *testing.T, err error) int {
 }
 
 func TestCreateAndGetProject(t *testing.T) {
+	t.Parallel()
 	_, c := newTestServer(t)
 	ctx := context.Background()
 	p, err := c.CreateProject(ctx, model.CreateProjectInput{Prefix: "MOD", Name: "Mod"})
@@ -49,6 +50,7 @@ func TestCreateAndGetProject(t *testing.T) {
 }
 
 func TestCreateProjectInvalidPrefixIs422(t *testing.T) {
+	t.Parallel()
 	_, c := newTestServer(t)
 	_, err := c.CreateProject(context.Background(), model.CreateProjectInput{Prefix: "bad", Name: "x"})
 	if got := apiStatus(t, err); got != http.StatusUnprocessableEntity {
@@ -57,6 +59,7 @@ func TestCreateProjectInvalidPrefixIs422(t *testing.T) {
 }
 
 func TestUnknownProjectIs404(t *testing.T) {
+	t.Parallel()
 	_, c := newTestServer(t)
 	_, err := c.GetProject(context.Background(), "NOPE")
 	if got := apiStatus(t, err); got != http.StatusNotFound {
@@ -65,6 +68,7 @@ func TestUnknownProjectIs404(t *testing.T) {
 }
 
 func TestDuplicateProjectIs409(t *testing.T) {
+	t.Parallel()
 	_, c := newTestServer(t)
 	ctx := context.Background()
 	in := model.CreateProjectInput{Prefix: "DUP", Name: "x"}
@@ -78,6 +82,7 @@ func TestDuplicateProjectIs409(t *testing.T) {
 }
 
 func TestTaskTypeLifecycle(t *testing.T) {
+	t.Parallel()
 	_, c := newTestServer(t)
 	ctx := context.Background()
 	if _, err := c.CreateProject(ctx, model.CreateProjectInput{Prefix: "MOD", Name: "Mod"}); err != nil {
@@ -106,6 +111,7 @@ func TestTaskTypeLifecycle(t *testing.T) {
 }
 
 func TestStatusLifecycle(t *testing.T) {
+	t.Parallel()
 	_, c := newTestServer(t)
 	ctx := context.Background()
 	if _, err := c.CreateProject(ctx, model.CreateProjectInput{Prefix: "MOD", Name: "Mod"}); err != nil {
@@ -126,6 +132,7 @@ func TestStatusLifecycle(t *testing.T) {
 }
 
 func TestDeleteStatusInUseIs409(t *testing.T) {
+	t.Parallel()
 	_, c := newTestServer(t)
 	ctx := context.Background()
 	if _, err := c.CreateProject(ctx, model.CreateProjectInput{Prefix: "MOD", Name: "Mod"}); err != nil {
@@ -152,6 +159,7 @@ func TestDeleteStatusInUseIs409(t *testing.T) {
 }
 
 func TestMoveStatusEndpoint(t *testing.T) {
+	t.Parallel()
 	_, c := newTestServer(t)
 	ctx := context.Background()
 	if _, err := c.CreateProject(ctx, model.CreateProjectInput{Prefix: "MOD", Name: "Mod"}); err != nil {
@@ -174,6 +182,7 @@ func TestMoveStatusEndpoint(t *testing.T) {
 }
 
 func TestMoveTaskTypeEndpointUnknownIDIs404(t *testing.T) {
+	t.Parallel()
 	_, c := newTestServer(t)
 	top := "top"
 	_, err := c.MoveTaskType(context.Background(), "nope", model.MoveInput{Position: &top})
@@ -183,6 +192,7 @@ func TestMoveTaskTypeEndpointUnknownIDIs404(t *testing.T) {
 }
 
 func TestMoveStatusTwoAnchorsIs422(t *testing.T) {
+	t.Parallel()
 	_, c := newTestServer(t)
 	ctx := context.Background()
 	if _, err := c.CreateProject(ctx, model.CreateProjectInput{Prefix: "MOD", Name: "Mod"}); err != nil {
@@ -199,6 +209,7 @@ func TestMoveStatusTwoAnchorsIs422(t *testing.T) {
 }
 
 func TestListProjectsIncludesOpenTaskCount(t *testing.T) {
+	t.Parallel()
 	ts, c := newTestServer(t)
 	setupProject(t, c)
 	mkTask(t, c, "open")
@@ -218,6 +229,7 @@ func TestListProjectsIncludesOpenTaskCount(t *testing.T) {
 }
 
 func TestProjectRepoPathOverHTTP(t *testing.T) {
+	t.Parallel()
 	_, c := newTestServer(t)
 	ctx := context.Background()
 	dir := t.TempDir()
@@ -250,6 +262,7 @@ func TestProjectRepoPathOverHTTP(t *testing.T) {
 }
 
 func TestProjectAgentLocalFilesOverHTTP(t *testing.T) {
+	t.Parallel()
 	_, c := newTestServer(t)
 	ctx := context.Background()
 	p, err := c.CreateProject(ctx, model.CreateProjectInput{Prefix: "MOD", Name: "Mod"})

@@ -10,6 +10,7 @@ import (
 const agentStartComment = "Auto-started agent session `abc123`, new worktree of `/tmp/repo`."
 
 func TestRecordAgentStartMovesBacklogTodoAndWaiting(t *testing.T) {
+	t.Parallel()
 	for _, from := range []string{"Backlog", "Todo", "Waiting"} {
 		t.Run(from, func(t *testing.T) {
 			s := newTestStore(t)
@@ -48,6 +49,7 @@ func TestRecordAgentStartMovesBacklogTodoAndWaiting(t *testing.T) {
 }
 
 func TestRecordAgentStartKeepsInProgress(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	if _, err := s.CreateStatus(t.Context(), "owner", "MOD", model.CreateStatusInput{Name: "Review", Category: model.CategoryInProgress}); err != nil {
@@ -67,6 +69,7 @@ func TestRecordAgentStartKeepsInProgress(t *testing.T) {
 }
 
 func TestRecordAgentStartPicksFirstInProgressByRank(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	review, err := s.CreateStatus(t.Context(), "owner", "MOD", model.CreateStatusInput{Name: "Review", Category: model.CategoryInProgress})
@@ -87,6 +90,7 @@ func TestRecordAgentStartPicksFirstInProgressByRank(t *testing.T) {
 }
 
 func TestRecordAgentStartWithoutInProgressStatus(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x", Status: ptr("Backlog")})
@@ -106,6 +110,7 @@ func TestRecordAgentStartWithoutInProgressStatus(t *testing.T) {
 }
 
 func TestAgentStartableTask(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		status  string

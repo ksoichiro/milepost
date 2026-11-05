@@ -136,6 +136,7 @@ func waitStarted(t *testing.T, g *gateRunner) {
 }
 
 func TestStartRefinementReturns202(t *testing.T) {
+	t.Parallel()
 	g := newGateRunner()
 	c := newRefineServer(t, g, "/usr/bin/claude", "")
 	id := seedTask(t, c, "")
@@ -150,6 +151,7 @@ func TestStartRefinementReturns202(t *testing.T) {
 }
 
 func TestStartRefinementTwiceIs409(t *testing.T) {
+	t.Parallel()
 	g := newGateRunner()
 	c := newRefineServer(t, g, "/usr/bin/claude", "")
 	id := seedTask(t, c, "")
@@ -164,6 +166,7 @@ func TestStartRefinementTwiceIs409(t *testing.T) {
 }
 
 func TestStartRefinementUnavailableIs503(t *testing.T) {
+	t.Parallel()
 	c := newRefineServer(t, newGateRunner(), "", "claude not found: tried PATH")
 	id := seedTask(t, c, "")
 	_, err := c.StartRefinement(context.Background(), id)
@@ -176,6 +179,7 @@ func TestStartRefinementUnavailableIs503(t *testing.T) {
 }
 
 func TestRefineStatusListsRunning(t *testing.T) {
+	t.Parallel()
 	g := newGateRunner()
 	c := newRefineServer(t, g, "/usr/bin/claude", "")
 	ctx := context.Background()
@@ -203,6 +207,7 @@ func TestRefineStatusListsRunning(t *testing.T) {
 }
 
 func TestRefineStatusUnavailableReportsReason(t *testing.T) {
+	t.Parallel()
 	c := newRefineServer(t, newGateRunner(), "", "claude not found")
 	s, err := c.RefineStatus(context.Background())
 	if err != nil {
@@ -214,6 +219,7 @@ func TestRefineStatusUnavailableReportsReason(t *testing.T) {
 }
 
 func TestApplyRefinementOverHTTP(t *testing.T) {
+	t.Parallel()
 	g := newGateRunner()
 	c := newRefineServer(t, g, "/usr/bin/claude", "")
 	ctx := context.Background()
@@ -253,6 +259,7 @@ func TestApplyRefinementOverHTTP(t *testing.T) {
 }
 
 func TestDismissRefinementOverHTTP(t *testing.T) {
+	t.Parallel()
 	g := newGateRunner()
 	c := newRefineServer(t, g, "/usr/bin/claude", "")
 	ctx := context.Background()
@@ -295,6 +302,7 @@ func TestDismissRefinementOverHTTP(t *testing.T) {
 }
 
 func TestAutoApplyAndReviewOverHTTP(t *testing.T) {
+	t.Parallel()
 	g := newGateRunner()
 	c := newRefineServer(t, g, "/usr/bin/claude", "")
 	ctx := context.Background()
@@ -345,6 +353,8 @@ func TestAutoApplyAndReviewOverHTTP(t *testing.T) {
 	}
 }
 
+// Not parallel: it counts the WARN lines written to the process-wide slog
+// default, which parallel tests would also write to.
 func TestRefineEndpointsWithoutManagerAre503(t *testing.T) {
 	logs := captureLogs(t)
 	_, c := newTestServer(t)
@@ -384,6 +394,7 @@ func TestRefineEndpointsWithoutManagerAre503(t *testing.T) {
 }
 
 func TestStartRefinementRepoMissingIs422(t *testing.T) {
+	t.Parallel()
 	c := newRefineServer(t, newGateRunner(), "/usr/bin/claude", "")
 	// The project API only accepts an existing directory, so remove it afterwards.
 	repo := filepath.Join(t.TempDir(), "gone")

@@ -38,6 +38,7 @@ func newChatRulesEnv(t *testing.T) *chatRulesEnv {
 }
 
 func TestChatCannotStartSubjectTask(t *testing.T) {
+	t.Parallel()
 	e := newChatRulesEnv(t)
 	inProgress := model.UpdateTaskInput{Status: ptr("In Progress")}
 	_, err := e.s.UpdateTask(WithAgentSession(t.Context(), e.about.ID), "agent", mustDisplayID(t, "MOD-1"), inProgress)
@@ -65,6 +66,7 @@ func TestChatCannotStartSubjectTask(t *testing.T) {
 }
 
 func TestChatMayChangeOtherStatus(t *testing.T) {
+	t.Parallel()
 	e := newChatRulesEnv(t)
 	ctx := WithAgentSession(t.Context(), e.about.ID)
 	for _, st := range []string{"Waiting", "Done"} {
@@ -75,6 +77,7 @@ func TestChatMayChangeOtherStatus(t *testing.T) {
 }
 
 func TestChatBodyRuleByRefineState(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		setup   string // SQL run against the refinements of the task; empty for none
@@ -130,6 +133,7 @@ func TestChatBodyRuleByRefineState(t *testing.T) {
 }
 
 func TestChatBodyRuleUsesNewestRefinement(t *testing.T) {
+	t.Parallel()
 	e := newChatRulesEnv(t)
 	if _, err := e.s.DB().Exec(`INSERT INTO refinements (id, task_id, state, actor, base_title, started_at, created_at, updated_at)
 		SELECT 'r1', id, 'succeeded', 'o', title, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z' FROM tasks WHERE number = 1`); err != nil {
@@ -146,6 +150,7 @@ func TestChatBodyRuleUsesNewestRefinement(t *testing.T) {
 }
 
 func TestApplyRefinementIgnoresChatRule(t *testing.T) {
+	t.Parallel()
 	e := newChatRulesEnv(t)
 	if _, err := e.s.DB().Exec(`INSERT INTO refinements (id, task_id, state, actor, base_title, proposed_title, proposed_body, started_at, created_at, updated_at)
 		SELECT 'r1', id, 'succeeded', 'o', title, 'refined', 'refined body', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z' FROM tasks WHERE number = 1`); err != nil {

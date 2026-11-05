@@ -66,6 +66,7 @@ func eachBase(t *testing.T, f func(t *testing.T, ts *httptest.Server, prefix str
 }
 
 func TestStaticServesIndexForAppRoutes(t *testing.T) {
+	t.Parallel()
 	eachBase(t, func(t *testing.T, ts *httptest.Server, prefix string) {
 		resp, body := get(t, ts.URL+prefix+"/p/MOD/tasks/MOD-1")
 		if resp.StatusCode != http.StatusOK || !strings.Contains(body, "<title>fuda</title>") {
@@ -78,6 +79,7 @@ func TestStaticServesIndexForAppRoutes(t *testing.T) {
 }
 
 func TestStaticServesAssetWithImmutableCache(t *testing.T) {
+	t.Parallel()
 	eachBase(t, func(t *testing.T, ts *httptest.Server, prefix string) {
 		resp, body := get(t, ts.URL+prefix+"/assets/app-abc123.js")
 		if resp.StatusCode != http.StatusOK || !strings.Contains(body, "console.log") {
@@ -90,6 +92,7 @@ func TestStaticServesAssetWithImmutableCache(t *testing.T) {
 }
 
 func TestStaticManifestContentType(t *testing.T) {
+	t.Parallel()
 	eachBase(t, func(t *testing.T, ts *httptest.Server, prefix string) {
 		resp, _ := get(t, ts.URL+prefix+"/manifest.webmanifest")
 		if got := resp.Header.Get("Content-Type"); !strings.HasPrefix(got, "application/manifest+json") {
@@ -99,6 +102,7 @@ func TestStaticManifestContentType(t *testing.T) {
 }
 
 func TestStaticIndexAndSWAreNoCache(t *testing.T) {
+	t.Parallel()
 	eachBase(t, func(t *testing.T, ts *httptest.Server, prefix string) {
 		for _, p := range []string{"/", "/sw.js", "/push-sw.js", "/manifest.webmanifest"} {
 			resp, _ := get(t, ts.URL+prefix+p)
@@ -113,6 +117,7 @@ func TestStaticIndexAndSWAreNoCache(t *testing.T) {
 }
 
 func TestStaticNeverShadowsAPI404(t *testing.T) {
+	t.Parallel()
 	eachBase(t, func(t *testing.T, ts *httptest.Server, prefix string) {
 		resp, _ := get(t, ts.URL+prefix+"/api/v1/nope")
 		if resp.StatusCode != http.StatusNotFound {
@@ -128,6 +133,7 @@ func TestStaticNeverShadowsAPI404(t *testing.T) {
 // older build importing a hashed chunk would get HTML with a 200 and fail to
 // parse it, instead of a 404 it can recover from by reloading.
 func TestStaticMissingAssetIs404(t *testing.T) {
+	t.Parallel()
 	eachBase(t, func(t *testing.T, ts *httptest.Server, prefix string) {
 		for _, p := range []string{"/assets/app-old999.js", "/assets/nested/gone.css", "/icons/missing.png", "/favicon.ico"} {
 			resp, body := get(t, ts.URL+prefix+p)
@@ -142,6 +148,7 @@ func TestStaticMissingAssetIs404(t *testing.T) {
 }
 
 func TestIndexInjectsRootBase(t *testing.T) {
+	t.Parallel()
 	ts := staticServer(t, func(o *server.Options) { o.Version = "" })
 	resp, body := get(t, ts.URL+"/")
 	if resp.StatusCode != http.StatusOK {
@@ -166,6 +173,7 @@ func TestIndexInjectsRootBase(t *testing.T) {
 }
 
 func TestIndexInjectsBaseAndLabel(t *testing.T) {
+	t.Parallel()
 	ts := staticServer(t, func(o *server.Options) {
 		o.BasePath = "/pv/"
 		o.InstanceLabel = "a<b"
@@ -187,6 +195,7 @@ func TestIndexInjectsBaseAndLabel(t *testing.T) {
 }
 
 func TestIndexWithoutHead(t *testing.T) {
+	t.Parallel()
 	ts := staticServerWith(t, "<!doctype html><title>fuda</title>", func(o *server.Options) { o.Version = "" })
 	_, body := get(t, ts.URL+"/")
 	const want = `<base href="/"><meta name="fuda-base" content="/"><!doctype html><title>fuda</title>`

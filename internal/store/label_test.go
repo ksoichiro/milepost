@@ -36,6 +36,7 @@ func labelNamesOf(tk *model.Task) []string {
 }
 
 func TestLabelCreateValidatesAndRejectsDuplicates(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedTasks(t, s, "LB", 0)
 	l, err := s.CreateLabel(t.Context(), "tester", "LB", model.CreateLabelInput{Name: " bug ", Color: "#ff0000", Description: "broken"})
@@ -60,6 +61,7 @@ func TestLabelCreateValidatesAndRejectsDuplicates(t *testing.T) {
 }
 
 func TestLabelUpdate(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedTasks(t, s, "LB", 0)
 	a := mustLabel(t, s, "LB", "a")
@@ -84,6 +86,7 @@ func TestLabelUpdate(t *testing.T) {
 }
 
 func TestTaskLabelsSetListAndActivity(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedTasks(t, s, "LB", 2)
 	mustLabel(t, s, "LB", "bug")
@@ -139,6 +142,7 @@ func TestTaskLabelsSetListAndActivity(t *testing.T) {
 }
 
 func TestTaskLabelsRejectUnknownAndOtherProject(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedTasks(t, s, "LB", 1)
 	seedTasks(t, s, "LC", 0)
@@ -152,6 +156,7 @@ func TestTaskLabelsRejectUnknownAndOtherProject(t *testing.T) {
 }
 
 func TestDeleteLabelDetachesTasks(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedTasks(t, s, "LB", 1)
 	bug := mustLabel(t, s, "LB", "bug")

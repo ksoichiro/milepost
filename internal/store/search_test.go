@@ -27,6 +27,7 @@ func hitIDs(hits []model.SearchHit) []string {
 }
 
 func TestSearchFindsBodyAndComments(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "alpha", Body: ptr("needs a dragonfruit patch")})
@@ -63,6 +64,7 @@ func TestSearchFindsBodyAndComments(t *testing.T) {
 }
 
 func TestSearchDisplayIDFirst(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "mentions MOD-2 in passing portal"})
@@ -78,6 +80,7 @@ func TestSearchDisplayIDFirst(t *testing.T) {
 }
 
 func TestSearchAfterTaskUpdateReflectsNewTitle(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "old marmot"})
@@ -106,6 +109,7 @@ func TestSearchAfterTaskUpdateReflectsNewTitle(t *testing.T) {
 }
 
 func TestSearchIncludesFinishedAndAppliesFilters(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "portal one"})
@@ -120,6 +124,7 @@ func TestSearchIncludesFinishedAndAppliesFilters(t *testing.T) {
 }
 
 func TestSearchSpecialCharactersDoNotError(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "the nether-portal fix"})
@@ -134,6 +139,7 @@ func TestSearchSpecialCharactersDoNotError(t *testing.T) {
 }
 
 func TestSearchBadQueryAndLimit(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	_, err := s.SearchTasks(t.Context(), "foo:bar", 10)
@@ -154,6 +160,7 @@ func TestSearchBadQueryAndLimit(t *testing.T) {
 }
 
 func TestSearchSnippetUsesControlMarkers(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "lighting", Body: ptr("see [WIP] portal lighting")})
@@ -171,6 +178,7 @@ func TestSearchSnippetUsesControlMarkers(t *testing.T) {
 }
 
 func TestSearchPullRequestRefs(t *testing.T) {
+	t.Parallel()
 	s := prFixture(t)
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "d", Body: ptr("mentions b-a and 33")})
 	for _, q := range []string{"#33", prURL, prURL + "/files"} {
@@ -190,6 +198,7 @@ func TestSearchPullRequestRefs(t *testing.T) {
 }
 
 func TestSearchInvalidPullRequestFilter(t *testing.T) {
+	t.Parallel()
 	s := prFixture(t)
 	if _, err := s.SearchTasks(t.Context(), "pr:abc", 0); !errors.Is(err, ErrInvalid) {
 		t.Errorf("err = %v, want ErrInvalid", err)

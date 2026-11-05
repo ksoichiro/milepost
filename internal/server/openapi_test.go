@@ -13,6 +13,7 @@ import (
 )
 
 func TestOpenAPIJSONListsAllRoutes(t *testing.T) {
+	t.Parallel()
 	b, err := server.OpenAPIJSON("test")
 	if err != nil {
 		t.Fatal(err)
@@ -31,6 +32,7 @@ func TestOpenAPIJSONListsAllRoutes(t *testing.T) {
 }
 
 func TestOpenAPIJSONMatchesServedDocument(t *testing.T) {
+	t.Parallel()
 	ts, _ := newTestServer(t)
 	resp, err := http.Get(ts.URL + "/api/openapi.json")
 	if err != nil {
@@ -58,6 +60,7 @@ func TestOpenAPIJSONMatchesServedDocument(t *testing.T) {
 }
 
 func TestCommittedOpenAPIIsCurrent(t *testing.T) {
+	t.Parallel()
 	committed, err := os.ReadFile("../../web/openapi.json")
 	if err != nil {
 		t.Fatalf("read committed document (run make openapi): %v", err)

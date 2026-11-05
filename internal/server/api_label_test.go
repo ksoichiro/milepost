@@ -26,6 +26,7 @@ func doJSON(t *testing.T, method, url, body string) (int, []byte) {
 }
 
 func TestLabelEndpoints(t *testing.T) {
+	t.Parallel()
 	ts, c := newTestServer(t)
 	setupProject(t, c)
 

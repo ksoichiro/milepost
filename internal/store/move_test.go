@@ -64,6 +64,7 @@ func assertOrder(t *testing.T, got []string, want ...string) {
 }
 
 func TestMoveTaskAfter(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedTasks(t, s, "MV", 3)
 	if _, err := s.MoveTask(t.Context(), "tester", mustDisplayID(t, "MV-1"), model.MoveInput{After: ptr("MV-3")}); err != nil {
@@ -73,6 +74,7 @@ func TestMoveTaskAfter(t *testing.T) {
 }
 
 func TestMoveTaskBefore(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedTasks(t, s, "MV", 3)
 	if _, err := s.MoveTask(t.Context(), "tester", mustDisplayID(t, "MV-3"), model.MoveInput{Before: ptr("MV-1")}); err != nil {
@@ -87,6 +89,7 @@ func TestMoveTaskBefore(t *testing.T) {
 }
 
 func TestMoveTaskTop(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedTasks(t, s, "MV", 3)
 	if _, err := s.MoveTask(t.Context(), "tester", mustDisplayID(t, "MV-3"), model.MoveInput{Position: ptr("top")}); err != nil {
@@ -96,6 +99,7 @@ func TestMoveTaskTop(t *testing.T) {
 }
 
 func TestMoveTaskBottom(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedTasks(t, s, "MV", 3)
 	if _, err := s.MoveTask(t.Context(), "tester", mustDisplayID(t, "MV-1"), model.MoveInput{Position: ptr("bottom")}); err != nil {
@@ -105,6 +109,7 @@ func TestMoveTaskBottom(t *testing.T) {
 }
 
 func TestMoveTaskRejectsTwoAnchors(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedTasks(t, s, "MV", 3)
 	cases := map[string]model.MoveInput{
@@ -127,6 +132,7 @@ func TestMoveTaskRejectsTwoAnchors(t *testing.T) {
 }
 
 func TestMoveTaskAcrossProjectsRejected(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedTasks(t, s, "MV", 2)
 	seedTasks(t, s, "OT", 1)
@@ -137,6 +143,7 @@ func TestMoveTaskAcrossProjectsRejected(t *testing.T) {
 }
 
 func TestMoveTaskUnknownTask(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedTasks(t, s, "MV", 1)
 	_, err := s.MoveTask(t.Context(), "tester", mustDisplayID(t, "MV-9"), model.MoveInput{Position: ptr("top")})
@@ -146,6 +153,7 @@ func TestMoveTaskUnknownTask(t *testing.T) {
 }
 
 func TestMoveTaskOnlyChangesOneRow(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedTasks(t, s, "MV", 5)
 	seedTasks(t, s, "OT", 2)
@@ -207,6 +215,7 @@ func seedProject(t *testing.T, s *Store, prefix string) {
 }
 
 func TestMoveStatusBeforeAndAfter(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedProject(t, s, "MS")
 	done := statusIDByName(t, s, "MS", "Done")
@@ -222,6 +231,7 @@ func TestMoveStatusBeforeAndAfter(t *testing.T) {
 }
 
 func TestMoveStatusTopBottom(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedProject(t, s, "MS")
 	canceled := statusIDByName(t, s, "MS", "Canceled")
@@ -237,6 +247,7 @@ func TestMoveStatusTopBottom(t *testing.T) {
 }
 
 func TestMoveStatusRejectsSelfAnchor(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedProject(t, s, "MS")
 	todo := statusIDByName(t, s, "MS", "Todo")
@@ -247,6 +258,7 @@ func TestMoveStatusRejectsSelfAnchor(t *testing.T) {
 }
 
 func TestMoveStatusAnchorFromOtherProjectIsInvalid(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedProject(t, s, "MS")
 	seedProject(t, s, "OT")
@@ -259,6 +271,7 @@ func TestMoveStatusAnchorFromOtherProjectIsInvalid(t *testing.T) {
 }
 
 func TestMoveTaskTypeAfter(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedProject(t, s, "MT")
 	ts, err := s.ListTaskTypes(t.Context(), "MT")

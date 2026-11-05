@@ -36,6 +36,7 @@ func eventCount(t *testing.T, s *Store, typ string) int {
 }
 
 func TestStartRefinementRecordsActivityAndEvent(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	id := refineSetup(t, s, "MOD")
 	if _, err := s.DB().Exec(`UPDATE projects SET repo_path = '/tmp/repo', refine_language = 'English' WHERE prefix = 'MOD'`); err != nil {
@@ -67,6 +68,7 @@ func TestStartRefinementRecordsActivityAndEvent(t *testing.T) {
 }
 
 func TestStartRefinementNullFieldsAreEmpty(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -80,6 +82,7 @@ func TestStartRefinementNullFieldsAreEmpty(t *testing.T) {
 }
 
 func TestStartRefinementTwiceConflicts(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	id := refineSetup(t, s, "MOD")
 	r, _, err := s.StartRefinement(t.Context(), "owner", id)
@@ -98,6 +101,7 @@ func TestStartRefinementTwiceConflicts(t *testing.T) {
 }
 
 func TestSucceedRefinementWritesProposalComment(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	id := refineSetup(t, s, "MOD")
 	r, _, _ := s.StartRefinement(t.Context(), "owner", id)
@@ -131,6 +135,7 @@ func TestSucceedRefinementWritesProposalComment(t *testing.T) {
 }
 
 func TestFailRefinementWritesFailureComment(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	id := refineSetup(t, s, "MOD")
 	r, _, _ := s.StartRefinement(t.Context(), "owner", id)
@@ -152,6 +157,7 @@ func TestFailRefinementWritesFailureComment(t *testing.T) {
 }
 
 func TestFinishMissingRefinementIsNotFound(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	id := refineSetup(t, s, "MOD")
 	r, _, _ := s.StartRefinement(t.Context(), "owner", id)
@@ -171,6 +177,7 @@ func TestFinishMissingRefinementIsNotFound(t *testing.T) {
 }
 
 func TestInterruptRefinements(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "a"})
@@ -209,6 +216,7 @@ func TestInterruptRefinements(t *testing.T) {
 }
 
 func TestListRunningRefinements(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	for _, title := range []string{"first", "second", "third"} {
@@ -242,6 +250,7 @@ func TestListRunningRefinements(t *testing.T) {
 }
 
 func TestGetTaskIncludesRefinementsNewestFirst(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	id := refineSetup(t, s, "MOD")
 	d, err := s.GetTask(t.Context(), id)
@@ -275,6 +284,7 @@ func succeededRefinement(t *testing.T, s *Store, id model.DisplayID) *model.Refi
 }
 
 func TestApplyRefinementReplacesTitleAndBody(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	id := refineSetup(t, s, "MOD")
 	r := succeededRefinement(t, s, id)
@@ -314,6 +324,7 @@ func TestApplyRefinementReplacesTitleAndBody(t *testing.T) {
 }
 
 func TestApplyUsesBodyAtApplyTime(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	id := refineSetup(t, s, "MOD")
 	r := succeededRefinement(t, s, id)
@@ -333,6 +344,7 @@ func TestApplyUsesBodyAtApplyTime(t *testing.T) {
 }
 
 func TestAppliedBodyOmitsEmptyOriginal(t *testing.T) {
+	t.Parallel()
 	if got := appliedBody("new", nil); got != "new" {
 		t.Errorf("nil original = %q", got)
 	}
@@ -346,6 +358,7 @@ func TestAppliedBodyOmitsEmptyOriginal(t *testing.T) {
 }
 
 func TestApplyRefinementConflicts(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	manualProject(t, s, "MOD")
 	for _, title := range []string{"running", "failed", "applied"} {
@@ -370,6 +383,7 @@ func TestApplyRefinementConflicts(t *testing.T) {
 }
 
 func TestApplyRefinementWrongTask(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	id := refineSetup(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "other"})
@@ -383,6 +397,7 @@ func TestApplyRefinementWrongTask(t *testing.T) {
 }
 
 func TestStartRefinementPassesCommentsWithoutRefineOutput(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	id := refineSetup(t, s, "MOD")
 	if _, err := s.AddComment(t.Context(), "owner", id, model.CreateCommentInput{Body: "first"}); err != nil {
@@ -427,6 +442,7 @@ func TestStartRefinementPassesCommentsWithoutRefineOutput(t *testing.T) {
 }
 
 func TestDismissRefinementMarksDismissed(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	id := refineSetup(t, s, "MOD")
 	r := succeededRefinement(t, s, id)
@@ -462,6 +478,7 @@ func TestDismissRefinementMarksDismissed(t *testing.T) {
 }
 
 func TestDismissRefinementConflicts(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	manualProject(t, s, "MOD")
 	for _, title := range []string{"running", "failed", "applied", "dismissed"} {
@@ -491,6 +508,7 @@ func TestDismissRefinementConflicts(t *testing.T) {
 }
 
 func TestApplyDismissedRefinementConflicts(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	id := refineSetup(t, s, "MOD")
 	r := succeededRefinement(t, s, id)
@@ -503,6 +521,7 @@ func TestApplyDismissedRefinementConflicts(t *testing.T) {
 }
 
 func TestDismissRefinementWrongTask(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	id := refineSetup(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "other"})
@@ -516,6 +535,7 @@ func TestDismissRefinementWrongTask(t *testing.T) {
 }
 
 func TestRefinePending(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	manualProject(t, s, "MOD")
 	mustProject(t, s, "AUT")
@@ -629,6 +649,7 @@ func TestRefinePending(t *testing.T) {
 }
 
 func TestSucceedRefinementStoresObjection(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	id := refineSetup(t, s, "MOD")
 	r, _, _ := s.StartRefinement(t.Context(), "owner", id)
@@ -648,6 +669,7 @@ func TestSucceedRefinementStoresObjection(t *testing.T) {
 }
 
 func TestSucceedRefinementWithoutObjection(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	id := refineSetup(t, s, "MOD")
 	r, _, _ := s.StartRefinement(t.Context(), "owner", id)
@@ -672,6 +694,7 @@ func autoSetup(t *testing.T, s *Store, prefix string, body *string) model.Displa
 }
 
 func TestAutoApplyOnSuccess(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	id := autoSetup(t, s, "AUT", ptr("some body"))
 	succeededRefinement(t, s, id)
@@ -707,6 +730,7 @@ func TestAutoApplyOnSuccess(t *testing.T) {
 }
 
 func TestAutoApplySkippedWithObjection(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	id := autoSetup(t, s, "AUT", ptr("some body"))
 	r, _, _ := s.StartRefinement(t.Context(), "owner", id)
@@ -735,6 +759,7 @@ func assertNotAutoApplied(t *testing.T, s *Store, id model.DisplayID) {
 }
 
 func TestAutoApplySkippedWhenEdited(t *testing.T) {
+	t.Parallel()
 	for name, in := range map[string]model.UpdateTaskInput{
 		"title": {Title: ptr("edited title")},
 		"body":  {Body: ptr("edited body")},
@@ -767,6 +792,7 @@ func TestAutoApplySkippedWhenEdited(t *testing.T) {
 }
 
 func TestAutoApplySkippedWhenProjectOff(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	id := refineSetup(t, s, "MOD")
 	succeededRefinement(t, s, id)
@@ -774,6 +800,7 @@ func TestAutoApplySkippedWhenProjectOff(t *testing.T) {
 }
 
 func TestAutoApplyNullBody(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	id := autoSetup(t, s, "AUT", nil)
 	succeededRefinement(t, s, id)
@@ -787,6 +814,7 @@ func TestAutoApplyNullBody(t *testing.T) {
 }
 
 func TestReviewRefinement(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	id := autoSetup(t, s, "AUT", ptr("some body"))
 	r := succeededRefinement(t, s, id)
@@ -821,6 +849,7 @@ func TestReviewRefinement(t *testing.T) {
 }
 
 func TestReviewRefinementConflicts(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := t.Context()
 	id := autoSetup(t, s, "AUT", ptr("some body"))
@@ -882,6 +911,7 @@ func autoStartDue(t *testing.T, s *Store) []model.DisplayID {
 }
 
 func TestRefineAutoStartCandidates(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	id := autoStartTask(t, s, "AAA")
 	if got := autoStartDue(t, s); len(got) != 1 || got[0] != id {
@@ -928,6 +958,7 @@ func TestRefineAutoStartCandidates(t *testing.T) {
 }
 
 func TestRefineAutoStartWaitRestartsOnTitleOrBodyEdit(t *testing.T) {
+	t.Parallel()
 	for _, in := range []model.UpdateTaskInput{{Title: ptr("sharper idea")}, {Body: ptr("details")}} {
 		s := newTestStore(t)
 		id := autoStartTask(t, s, "AAA")
@@ -949,6 +980,7 @@ func TestRefineAutoStartWaitRestartsOnTitleOrBodyEdit(t *testing.T) {
 }
 
 func TestRefineAutoStartWaitIgnoresOtherUpdates(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	id := autoStartTask(t, s, "AAA")
 	if _, err := s.AddComment(t.Context(), "tester", id, model.CreateCommentInput{Body: "note"}); err != nil {
@@ -969,6 +1001,7 @@ func TestRefineAutoStartWaitIgnoresOtherUpdates(t *testing.T) {
 }
 
 func TestRefineAutoStartCandidatesHonoursLimitOldestFirst(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	autoStartTask(t, s, "AAA")
 	for i := 0; i < 2; i++ {
@@ -995,6 +1028,7 @@ func TestRefineAutoStartCandidatesHonoursLimitOldestFirst(t *testing.T) {
 }
 
 func TestStartRefinementCarriesRelatedTasks(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	id := refineSetup(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "linked work", Parent: ptr("MOD-1")})
@@ -1028,6 +1062,7 @@ func TestStartRefinementCarriesRelatedTasks(t *testing.T) {
 }
 
 func TestStartRefinementRelatedIsCapped(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	id := refineSetup(t, s, "MOD")
 	for i := range model.RefineMaxRelated + 3 {
@@ -1049,6 +1084,7 @@ func recordRefineFinished(s *Store) *[]model.RefineFinished {
 }
 
 func TestRefineNotifierOutcomes(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	id := refineSetup(t, s, "MOD")
 	got := recordRefineFinished(s)
@@ -1081,6 +1117,7 @@ func TestRefineNotifierOutcomes(t *testing.T) {
 }
 
 func TestRefineNotifierAutoApplied(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	id := autoSetup(t, s, "AUT", ptr("some body"))
 	got := recordRefineFinished(s)
@@ -1092,6 +1129,7 @@ func TestRefineNotifierAutoApplied(t *testing.T) {
 }
 
 func TestRefineNotifierInterrupted(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "a"})
@@ -1112,6 +1150,7 @@ func TestRefineNotifierInterrupted(t *testing.T) {
 }
 
 func TestRefineFailed(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	manualProject(t, s, "MOD")
 	ctx := t.Context()

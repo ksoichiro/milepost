@@ -60,6 +60,7 @@ func sessionState(t *testing.T, s *Store, id string) *model.AgentSession {
 }
 
 func TestCreateAgentSessionConflictsWhileLive(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -90,6 +91,7 @@ func TestCreateAgentSessionConflictsWhileLive(t *testing.T) {
 }
 
 func TestCreateAgentSessionScheduleTrigger(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -113,6 +115,7 @@ func TestCreateAgentSessionScheduleTrigger(t *testing.T) {
 }
 
 func TestCreateAgentSessionManualTriggerByDefault(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -129,6 +132,7 @@ func TestCreateAgentSessionManualTriggerByDefault(t *testing.T) {
 }
 
 func TestCreateAgentSessionOnFinishedTask(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x", Status: ptr("Done")})
@@ -139,6 +143,7 @@ func TestCreateAgentSessionOnFinishedTask(t *testing.T) {
 }
 
 func TestAppendAgentEventsDedupes(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -164,6 +169,7 @@ func TestAppendAgentEventsDedupes(t *testing.T) {
 }
 
 func TestAgentEventsRange(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -201,6 +207,7 @@ func TestAgentEventsRange(t *testing.T) {
 }
 
 func TestAppendDerivesState(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -226,6 +233,7 @@ func TestAppendDerivesState(t *testing.T) {
 // CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS set, so the other events must move the
 // state on their own.
 func TestAppendDerivesStateWithoutStateEvents(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -252,6 +260,7 @@ func TestAppendDerivesStateWithoutStateEvents(t *testing.T) {
 // approval is still unanswered. That must not turn the session back to running,
 // or the owner is never told to answer.
 func TestAppendAssistantKeepsPendingApproval(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -279,6 +288,7 @@ func TestAppendAssistantKeepsPendingApproval(t *testing.T) {
 // session has sent those, they decide; a successful result alone must not
 // make the owner's turn.
 func TestAppendSuccessResultWithStateEventsKeepsRunning(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -302,6 +312,7 @@ func TestAppendSuccessResultWithStateEventsKeepsRunning(t *testing.T) {
 // An error result (a usage limit, an interrupt) still ends the turn, so a
 // limit is not missed if claude sends no idle after it.
 func TestAppendErrorResultWithStateEventsIdles(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -314,6 +325,7 @@ func TestAppendErrorResultWithStateEventsIdles(t *testing.T) {
 }
 
 func TestAppendResendDoesNotRewindState(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -327,6 +339,7 @@ func TestAppendResendDoesNotRewindState(t *testing.T) {
 }
 
 func TestHostExitAfterIdleStops(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -338,6 +351,7 @@ func TestHostExitAfterIdleStops(t *testing.T) {
 }
 
 func TestHostExitMidTurnFails(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -354,6 +368,7 @@ func TestHostExitMidTurnFails(t *testing.T) {
 }
 
 func TestFinishedSessionKeepsState(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -368,6 +383,7 @@ func TestFinishedSessionKeepsState(t *testing.T) {
 }
 
 func TestAgentStateOnTaskRow(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	want := map[model.AgentState]string{
@@ -423,6 +439,7 @@ func TestAgentStateOnTaskRow(t *testing.T) {
 }
 
 func TestRecordAgentFinish(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	task := mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x", Status: ptr("In Progress")})
@@ -465,6 +482,7 @@ func TestRecordAgentFinish(t *testing.T) {
 }
 
 func TestRecordAgentFinishStatusChoice(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	for i := 0; i < 3; i++ {
@@ -491,6 +509,7 @@ func TestRecordAgentFinishStatusChoice(t *testing.T) {
 }
 
 func TestPendingAnswerExists(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -507,6 +526,7 @@ func TestPendingAnswerExists(t *testing.T) {
 }
 
 func TestPendingAnswerExistsReusedRequestID(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -531,6 +551,7 @@ func TestPendingAnswerExistsReusedRequestID(t *testing.T) {
 }
 
 func TestLiveAgentSessions(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -545,6 +566,7 @@ func TestLiveAgentSessions(t *testing.T) {
 }
 
 func TestAppendForDeletedTask(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -562,6 +584,7 @@ func TestAppendForDeletedTask(t *testing.T) {
 }
 
 func TestAgentHostInfo(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -611,6 +634,7 @@ func latestRateLimit(t *testing.T, s *Store) model.AgentRateLimit {
 }
 
 func TestAppendRateLimitAllowed(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -637,6 +661,7 @@ func TestAppendRateLimitAllowed(t *testing.T) {
 }
 
 func TestLatestAgentRateLimitToleratesUnexpectedWindows(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -658,6 +683,7 @@ func TestLatestAgentRateLimitToleratesUnexpectedWindows(t *testing.T) {
 }
 
 func TestAppendRateLimitRejectedIsAlsoStored(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -675,6 +701,7 @@ func TestAppendRateLimitRejectedIsAlsoStored(t *testing.T) {
 }
 
 func TestAppendRateLimitWithoutWindowsKeepsValue(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -690,6 +717,7 @@ func TestAppendRateLimitWithoutWindowsKeepsValue(t *testing.T) {
 }
 
 func TestAppendRateLimitResendKeepsReceivedAt(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -708,6 +736,7 @@ func TestAppendRateLimitResendKeepsReceivedAt(t *testing.T) {
 }
 
 func TestLatestAgentRateLimitAcrossSessions(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "a"})
@@ -731,6 +760,7 @@ func TestLatestAgentRateLimitAcrossSessions(t *testing.T) {
 }
 
 func TestAgentAttention(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	for _, title := range []string{"working", "question", "approval", "old", "fin", "none"} {
@@ -806,6 +836,7 @@ func candidateIDs(t *testing.T, s *Store, projectIDs []string, triedSince time.T
 }
 
 func TestAutoStartCandidates(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	a := mustRepoProject(t, s, "AAA")
 	b := mustRepoProject(t, s, "BBB")
@@ -875,6 +906,7 @@ func TestAutoStartCandidates(t *testing.T) {
 }
 
 func TestWorkingAgentSessions(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	states := []model.AgentState{model.AgentStarting, model.AgentRunning, model.AgentRequiresAction,
@@ -896,6 +928,7 @@ func TestWorkingAgentSessions(t *testing.T) {
 }
 
 func TestAgentRateLimitRejectedSince(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
@@ -926,6 +959,7 @@ func TestAgentRateLimitRejectedSince(t *testing.T) {
 }
 
 func TestAgentFirstResult(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	check := func(id string, wantFound, wantErr bool, wantDetail string) {
@@ -964,6 +998,7 @@ func TestAgentFirstResult(t *testing.T) {
 }
 
 func TestAgentSessionLocalFiles(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})

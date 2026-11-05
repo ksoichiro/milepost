@@ -17,6 +17,7 @@ func rawClient() *http.Client {
 }
 
 func TestJSONResponsesAreGzipped(t *testing.T) {
+	t.Parallel()
 	e := newAgentAPI(t, nil)
 	a := e.liveSession(t)
 	req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, e.url+"/api/v1/agent-sessions/"+a.ID+"/events", nil)
@@ -44,6 +45,7 @@ func TestJSONResponsesAreGzipped(t *testing.T) {
 }
 
 func TestStreamIsNotCompressed(t *testing.T) {
+	t.Parallel()
 	e := newAgentAPI(t, nil)
 	a := e.liveSession(t)
 	req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, e.url+"/api/v1/agent-sessions/"+a.ID+"/stream?after=0", nil)

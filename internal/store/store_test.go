@@ -7,6 +7,7 @@ import (
 )
 
 func TestOpenCreatesSchema(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	names := []string{
 		"projects", "task_types", "statuses", "milestones", "tasks",
@@ -23,6 +24,7 @@ func TestOpenCreatesSchema(t *testing.T) {
 }
 
 func TestOpenPragmas(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	var mode string
 	if err := s.DB().QueryRowContext(t.Context(), `PRAGMA journal_mode`).Scan(&mode); err != nil {
@@ -41,6 +43,7 @@ func TestOpenPragmas(t *testing.T) {
 }
 
 func TestOpenIsIdempotent(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "sub", "fuda.db")
 	s, err := Open(t.Context(), path)
 	if err != nil {
@@ -59,6 +62,7 @@ func TestOpenIsIdempotent(t *testing.T) {
 }
 
 func TestTimestampStringsSortChronologically(t *testing.T) {
+	t.Parallel()
 	// Nanoseconds ending in zeros are trimmed by RFC3339Nano, which would make
 	// the earlier string sort after the later one ("Z" sorts after digits).
 	base := time.Date(2026, 1, 2, 3, 4, 5, 500_000_000, time.UTC)

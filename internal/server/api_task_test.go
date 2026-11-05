@@ -43,6 +43,7 @@ func mkTask(t *testing.T, c *client.Client, title string, mut ...func(*model.Cre
 func sp(s string) *string { return &s }
 
 func TestTaskCrudThroughClient(t *testing.T) {
+	t.Parallel()
 	_, c := newTestServer(t)
 	ctx := context.Background()
 	setupProject(t, c)
@@ -70,6 +71,7 @@ func TestTaskCrudThroughClient(t *testing.T) {
 }
 
 func TestLowercaseDisplayIDResolves(t *testing.T) {
+	t.Parallel()
 	_, c := newTestServer(t)
 	setupProject(t, c)
 	mkTask(t, c, "First")
@@ -86,6 +88,7 @@ func TestLowercaseDisplayIDResolves(t *testing.T) {
 }
 
 func TestPatchParentCycleIs422(t *testing.T) {
+	t.Parallel()
 	_, c := newTestServer(t)
 	setupProject(t, c)
 	a := mkTask(t, c, "A")
@@ -97,6 +100,7 @@ func TestPatchParentCycleIs422(t *testing.T) {
 }
 
 func TestPatchWithBeforeMovesAndChangesPriority(t *testing.T) {
+	t.Parallel()
 	_, c := newTestServer(t)
 	setupProject(t, c)
 	a := mkTask(t, c, "A")
@@ -115,6 +119,7 @@ func TestPatchWithBeforeMovesAndChangesPriority(t *testing.T) {
 }
 
 func TestPatchTwoAnchorsIs422(t *testing.T) {
+	t.Parallel()
 	_, c := newTestServer(t)
 	setupProject(t, c)
 	a := mkTask(t, c, "A")
@@ -127,6 +132,7 @@ func TestPatchTwoAnchorsIs422(t *testing.T) {
 }
 
 func TestPatchExpectedUpdatedAtConflictIs409(t *testing.T) {
+	t.Parallel()
 	_, c := newTestServer(t)
 	setupProject(t, c)
 	tk := mkTask(t, c, "A")
@@ -138,6 +144,7 @@ func TestPatchExpectedUpdatedAtConflictIs409(t *testing.T) {
 }
 
 func TestDeleteTaskWithChildrenIs409(t *testing.T) {
+	t.Parallel()
 	_, c := newTestServer(t)
 	setupProject(t, c)
 	a := mkTask(t, c, "A")
@@ -148,6 +155,7 @@ func TestDeleteTaskWithChildrenIs409(t *testing.T) {
 }
 
 func TestMoveTaskAfter(t *testing.T) {
+	t.Parallel()
 	_, c := newTestServer(t)
 	setupProject(t, c)
 	a := mkTask(t, c, "A")
@@ -163,6 +171,7 @@ func TestMoveTaskAfter(t *testing.T) {
 }
 
 func TestCommentActorRecorded(t *testing.T) {
+	t.Parallel()
 	ts, _ := newTestServer(t)
 	c := client.New(ts.URL, "claude-code", "")
 	ctx := context.Background()
@@ -206,6 +215,7 @@ func TestCommentActorRecorded(t *testing.T) {
 }
 
 func TestCommentEditOnlyByAuthor(t *testing.T) {
+	t.Parallel()
 	ts, _ := newTestServer(t)
 	author := client.New(ts.URL, "claude-code", "")
 	other := client.New(ts.URL, "someone-else", "")
@@ -230,6 +240,7 @@ func TestCommentEditOnlyByAuthor(t *testing.T) {
 }
 
 func TestMissingActorHeaderRecordsUnknown(t *testing.T) {
+	t.Parallel()
 	ts, c := newTestServer(t)
 	setupProject(t, c)
 	mkTask(t, c, "A")
@@ -248,6 +259,7 @@ func TestMissingActorHeaderRecordsUnknown(t *testing.T) {
 }
 
 func TestLinkAndUnlink(t *testing.T) {
+	t.Parallel()
 	_, c := newTestServer(t)
 	ctx := context.Background()
 	setupProject(t, c)
@@ -276,6 +288,7 @@ func TestLinkAndUnlink(t *testing.T) {
 }
 
 func TestParallelPatchesSucceed(t *testing.T) {
+	t.Parallel()
 	_, c := newTestServer(t)
 	ctx := context.Background()
 	setupProject(t, c)
@@ -309,6 +322,7 @@ func TestParallelPatchesSucceed(t *testing.T) {
 }
 
 func TestLinkPullRequestStatusAndActor(t *testing.T) {
+	t.Parallel()
 	ts, c := newTestServer(t)
 	ctx := context.Background()
 	setupProject(t, c)
@@ -345,6 +359,7 @@ func TestLinkPullRequestStatusAndActor(t *testing.T) {
 }
 
 func TestPullRequestErrorsAndUnlink(t *testing.T) {
+	t.Parallel()
 	_, c := newTestServer(t)
 	ctx := context.Background()
 	setupProject(t, c)
@@ -422,6 +437,7 @@ func linkDirect(t *testing.T, st *store.Store) {
 }
 
 func TestLinkPullRequestChecksSoon(t *testing.T) {
+	t.Parallel()
 	chk := &fakePRChecker{c: model.PRCheck{State: "OPEN", Checks: "passing", Mergeable: "MERGEABLE"}}
 	c, _ := newWatchedServer(t, chk)
 	setupProject(t, c)
@@ -440,6 +456,7 @@ func TestLinkPullRequestChecksSoon(t *testing.T) {
 }
 
 func TestRefreshPullRequests(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	chk := &fakePRChecker{c: model.PRCheck{State: "OPEN", Checks: "passing", Mergeable: "MERGEABLE"}}
 	c, st := newWatchedServer(t, chk)
@@ -462,6 +479,7 @@ func TestRefreshPullRequests(t *testing.T) {
 }
 
 func TestRefreshPullRequestsCheckerError(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	chk := &fakePRChecker{err: errors.New("gh down")}
 	c, st := newWatchedServer(t, chk)
@@ -481,6 +499,7 @@ func TestRefreshPullRequestsCheckerError(t *testing.T) {
 }
 
 func TestRefreshWithoutWatcherReturnsDetail(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, c := newTestServer(t)
 	setupProject(t, c)
@@ -495,6 +514,7 @@ func TestRefreshWithoutWatcherReturnsDetail(t *testing.T) {
 }
 
 func TestGetTaskRunsNoCheck(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	chk := &fakePRChecker{}
 	c, st := newWatchedServer(t, chk)
@@ -515,6 +535,7 @@ func TestGetTaskRunsNoCheck(t *testing.T) {
 }
 
 func TestAgentHeaderReachesStore(t *testing.T) {
+	t.Parallel()
 	e := newAgentAPI(t, nil)
 	chat, err := e.st.CreateAgentChat(t.Context(), "owner", "MOD", model.NewAgentChat{
 		ClaudeSessionID: "44444444-4444-4444-4444-444444444444", Prompt: "about MOD-1", Task: "MOD-1"})
