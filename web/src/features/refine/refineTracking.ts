@@ -2,15 +2,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { taskQueryOptions, useRefineStatus } from "../../api/queries";
+import { trackedRuns, trackStarted, untrackRun } from "../../api/refineRuns";
 import type { components } from "../../api/schema";
 import { toast } from "../../components/Toast";
 
 type Running = components["schemas"]["RunningRefinement"];
-
-// Display IDs of runs started from this tab. Only these raise a completion
-// toast: a run started elsewhere would otherwise interrupt work here. Every
-// run, wherever it started, is announced by the server's Web Push instead.
-const tracked = new Set<string>();
+type Refinement = components["schemas"]["Refinement"];
 
 const key = (id: string) => id.toUpperCase();
 
@@ -19,14 +16,14 @@ const key = (id: string) => id.toUpperCase();
 // have timed out by then, which dismissing tolerates.
 const unattended = new Map<string, number>();
 
-export function trackStarted(id: string): void {
-  tracked.add(key(id));
-}
-
 export function useRefineCompletionAlerts(): void {
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const running = useRefineStatus().data?.running;
+  const status = useRefineStatus();
+  const running = status.data?.running;
+  // Each poll, even one whose list is unchanged: a run that ended before the
+  // first poll listed it never shows up as a change in the list.
+  const polledAt = status.dataUpdatedAt;
   const previous = useRef<Running[]>([]);
   // From the path: the layout this runs in only sees params down to the
   // project prefix, not the task route's id below it.
@@ -55,31 +52,46 @@ export function useRefineCompletionAlerts(): void {
     // A finished run may leave a proposal waiting, which task rows mark. Every
     // tab refreshes its lists, not only the one that raises the toast.
     if (gone.length > 0) void qc.invalidateQueries({ queryKey: ["tasks"] });
-    for (const run of gone) {
-      if (tracked.delete(key(run.display_id))) void announce(run);
+    // Settle every run this tab started that the list no longer holds,
+    // including one that ended before any poll listed it.
+    for (const id of trackedRuns()) {
+      if (!current.some((c) => key(c.display_id) === id)) void settle(id);
     }
 
-    async function announce(run: Running) {
+    async function settle(id: string) {
+      // One settling per run, however many polls arrive meanwhile.
+      if (!untrackRun(id)) return;
       // The run is gone from the status list, so the detail's newest
       // refinement tells whether it worked.
       const detail = await qc
-        .fetchQuery({ ...taskQueryOptions(run.display_id), staleTime: 0 })
+        .fetchQuery({ ...taskQueryOptions(id), staleTime: 0 })
         .catch(() => undefined);
       if (detail === undefined) return;
       const newest = [...(detail.refinements ?? [])].sort((a, b) =>
         b.started_at.localeCompare(a.started_at),
       )[0];
+      // The list and the task are read separately, so the list can lag behind
+      // the task. The run is not over: look again at the next poll.
+      if (newest?.state === "running") {
+        trackStarted(id);
+        return;
+      }
+      if (newest === undefined) return;
+      announce(id, detail.prefix, newest);
+    }
+
+    function announce(displayId: string, prefix: string, newest: Refinement) {
       const outcome =
-        newest?.state === "succeeded"
+        newest.state === "succeeded"
           ? newest.auto_applied
             ? "refined and applied"
             : "refined"
           : "refine failed";
-      const text = `${run.display_id} ${outcome}`;
+      const text = `${displayId} ${outcome}`;
       const open = () =>
         void navigate({
           to: "/p/$prefix/tasks/$id",
-          params: { prefix: run.project_prefix, id: run.display_id },
+          params: { prefix, id: displayId },
           search: true,
         });
       // The owner is already looking at the task, so the toast has nothing
@@ -87,14 +99,13 @@ export function useRefineCompletionAlerts(): void {
       // the task row's Sparkle marker keeps showing that a result waits for
       // review. A failure has no marker in the list, so its toast stays until
       // the owner acts.
-      const attended =
-        openRef.current !== undefined && key(openRef.current) === key(run.display_id);
+      const attended = openRef.current !== undefined && key(openRef.current) === key(displayId);
       const failed = outcome === "refine failed";
       const toastId = toast.info(text, {
         sticky: !attended && failed,
         action: { label: "Open", onClick: open },
       });
-      if (!attended) unattended.set(key(run.display_id), toastId);
+      if (!attended) unattended.set(key(displayId), toastId);
     }
-  }, [running, qc, navigate]);
+  }, [running, polledAt, qc, navigate]);
 }

@@ -76,6 +76,23 @@ test("flushSavesImmediately", async () => {
   expect(result.current.status).toBe("saved");
 });
 
+test("flushReportsWhetherEverythingIsSaved", async () => {
+  const save = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("down"));
+  const { result, rerender } = setup("a", save);
+  rerender({ value: "ab" });
+  let saved = false;
+  await act(async () => {
+    saved = await result.current.flush();
+  });
+  expect(saved).toBe(true);
+
+  rerender({ value: "abc" });
+  await act(async () => {
+    saved = await result.current.flush();
+  });
+  expect(saved).toBe(false);
+});
+
 test("beforeunloadFlushesPending", () => {
   const save = vi.fn().mockResolvedValue(undefined);
   const { rerender } = setup("a", save);

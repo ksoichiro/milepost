@@ -6,6 +6,10 @@ import (
 	"path/filepath"
 )
 
+// homebrewBin is where Homebrew puts binaries on Apple silicon. A variable so
+// a test can point it at a temporary directory.
+var homebrewBin = "/opt/homebrew/bin"
+
 // Resolve finds the claude binary: the configured path, then PATH, then
 // ~/.local/bin/claude, then /opt/homebrew/bin/claude. A configured path that
 // does not exist is an error rather than a silent fallback, so a typo in the
@@ -31,7 +35,7 @@ func resolveBinary(name, configured string, lookPath func(string) (string, error
 		return p, nil
 	}
 	local := filepath.Join(home, ".local", "bin", name)
-	homebrew := "/opt/homebrew/bin/" + name
+	homebrew := filepath.Join(homebrewBin, name)
 	for _, p := range []string{local, homebrew} {
 		if isFile(p) {
 			return p, nil

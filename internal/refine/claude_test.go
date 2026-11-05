@@ -371,6 +371,54 @@ func testClaudeRunnerTimeoutKillsProcessGroup(t *testing.T, timeout time.Duratio
 	}
 }
 
+// waitUntilGone reports whether pid is gone within a second.
+func waitUntilGone(pid int) bool {
+	deadline := time.Now().Add(time.Second)
+	for syscall.Kill(pid, 0) == nil && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	return syscall.Kill(pid, 0) != nil
+}
+
+// A run that succeeds can still leave children behind. The second stub's
+// child keeps the output pipes open, so Wait gives up with ErrWaitDelay even
+// though claude itself exited 0: that is still a success.
+func TestClaudeRunnerSuccessKillsLeftoverChildren(t *testing.T) {
+	for _, stub := range []string{"stub-orphan.sh", "stub-orphan-pipe.sh"} {
+		t.Run(stub, func(t *testing.T) {
+			r, stubDir := stubRunner(t, stub, time.Minute)
+			out, err := r.Run(context.Background(), testInput(), t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if out.Title != "INSIDE-OK-4711" {
+				t.Errorf("got %+v", out)
+			}
+			raw, err := os.ReadFile(filepath.Join(stubDir, "pid"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			pid, _ := strconv.Atoi(strings.TrimSpace(string(raw)))
+			if !waitUntilGone(pid) {
+				t.Errorf("child %d still alive", pid)
+			}
+		})
+	}
+}
+
+// Cancelled before the process could start: the reason is the cancellation,
+// not a failed start.
+func TestClaudeRunnerCancelledBeforeStart(t *testing.T) {
+	r, _ := stubRunner(t, "stub-ok.sh", time.Minute)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := r.Run(ctx, testInput(), t.TempDir())
+	var e *Error
+	if !errors.As(err, &e) || e.Kind != model.RefineErrorOther || e.Reason != "Refine was cancelled." {
+		t.Fatalf("got %v", err)
+	}
+}
+
 func TestClaudeRunnerCancelled(t *testing.T) {
 	r, _ := stubRunner(t, "stub-hang.sh", time.Minute)
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)

@@ -2,6 +2,7 @@ import { act, screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, expect, type MockInstance, test, vi } from "vitest";
 import { queryKeys } from "../../api/queries";
+import { trackStarted } from "../../api/refineRuns";
 import type { components } from "../../api/schema";
 import { toast, ToastHost } from "../../components/Toast";
 import { tasks } from "../../test/handlers";
@@ -9,7 +10,7 @@ import { FakeNotification, stubNotifications } from "../../test/notifications";
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
 import { refinement } from "./fixtures";
-import { trackStarted, useRefineCompletionAlerts } from "./refineTracking";
+import { useRefineCompletionAlerts } from "./refineTracking";
 
 type Schemas = components["schemas"];
 
@@ -64,12 +65,14 @@ beforeEach(() => {
 });
 
 // Failure toasts are sticky and live in a module-level store, so one
-// left behind would show up in the next test.
+// left behind would show up in the next test. Only those need closing: the
+// others time out or were already closed by the test.
 afterEach(() => {
   act(() => {
-    for (const result of infoSpy.mock.results) {
-      if (result.type === "return") toast.dismiss(result.value);
-    }
+    infoSpy.mock.calls.forEach(([, options], index) => {
+      const result = infoSpy.mock.results[index];
+      if (options?.sticky && result?.type === "return") toast.dismiss(result.value);
+    });
   });
   infoSpy.mockRestore();
   vi.unstubAllGlobals();
@@ -224,4 +227,72 @@ test("finishedRunRefreshesTaskLists", async () => {
   await queryClient.refetchQueries({ queryKey: queryKeys.refineStatus });
 
   await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["tasks"] }));
+});
+
+// A run that fails at once (claude missing, say) is gone before the first
+// status poll can list it, so the tab never sees it disappear.
+test("completionToastWhenRunEndedBeforeFirstStatus", async () => {
+  serve(() => [], refinement({ state: "failed" }));
+  trackStarted("MOD-6");
+  const { queryClient } = renderWithProviders(<Harness />, { route: "/p/MOD" });
+
+  expect(await screen.findByText("MOD-6 refine failed")).toBeInTheDocument();
+  expect(queryClient).toBeDefined();
+});
+
+test("noSecondToastAfterAnEarlyFinishWasAnnounced", async () => {
+  let current: Schemas["RunningRefinement"][] = [];
+  serve(() => current, refinement({ state: "failed" }));
+  trackStarted("MOD-7");
+  const { queryClient } = renderWithProviders(<Harness />, { route: "/p/MOD" });
+  expect(await screen.findByText("MOD-7 refine failed")).toBeInTheDocument();
+  infoSpy.mockClear();
+
+  // Another device runs the same task later. This tab did not start it.
+  current = [runningEntry("MOD-7")];
+  await queryClient.refetchQueries({ queryKey: queryKeys.refineStatus });
+  current = [];
+  await queryClient.refetchQueries({ queryKey: queryKeys.refineStatus });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+
+  expect(infoSpy).not.toHaveBeenCalled();
+});
+
+// The status list and the task are read separately, so the list can lack a
+// run that the task still shows as running. That is not a failure.
+test("noFailureToastWhileNewestRunIsStillRunning", async () => {
+  let newest = refinement({ state: "running", process_started_at: null, comment_id: null });
+  let current = [runningEntry("MOD-8")];
+  const base = tasks[0] as Schemas["Task"];
+  const detail = () =>
+    ({
+      ...base,
+      parent: { ...base, id: "", display_id: "" },
+      children: [],
+      related: [],
+      comments: [],
+      activity: [],
+      refinements: [newest],
+      pull_requests: [],
+      agent_sessions: [],
+      images: [],
+    }) satisfies Schemas["TaskDetail"];
+  serve(() => current, newest);
+  server.use(http.get("*/api/v1/tasks/:id", () => HttpResponse.json(detail())));
+  trackStarted("MOD-8");
+  const { queryClient } = renderWithProviders(<Harness />, { route: "/p/MOD" });
+  await waitFor(() =>
+    expect(
+      queryClient.getQueryData<Schemas["RefineStatus"]>(queryKeys.refineStatus)?.running,
+    ).toHaveLength(1),
+  );
+
+  current = [];
+  await queryClient.refetchQueries({ queryKey: queryKeys.refineStatus });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(screen.queryByText(/MOD-8/)).toBeNull();
+
+  newest = refinement({ state: "succeeded" });
+  await queryClient.refetchQueries({ queryKey: queryKeys.refineStatus });
+  expect(await screen.findByText("MOD-8 refined")).toBeInTheDocument();
 });

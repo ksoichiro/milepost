@@ -169,9 +169,18 @@ func execBinary(ctx context.Context, path, name string, args []string, stdin, wo
 	cmd.WaitDelay = killGrace
 
 	if err := cmd.Start(); err != nil {
+		// Start also fails with the context's error when ctx was cancelled
+		// before the process began, which is a cancellation, not a failed start.
+		if ctx.Err() != nil {
+			return processResult{}, &Error{Kind: model.RefineErrorOther, Reason: cancelReason}
+		}
 		return processResult{}, startError(err, name, path, workDir)
 	}
 	waitErr := cmd.Wait()
+	// Wait only kills the group when the context ends. After a normal exit the
+	// process may still have left children behind. ESRCH (none left) is the
+	// usual case and not an error.
+	_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 
 	if ctx.Err() != nil {
 		return processResult{}, &Error{Kind: model.RefineErrorOther, Reason: cancelReason}
@@ -181,7 +190,9 @@ func execBinary(ctx context.Context, path, name string, args []string, stdin, wo
 		stderr:   stderr.Bytes(),
 		timedOut: errors.Is(runCtx.Err(), context.DeadlineExceeded),
 	}
-	if waitErr != nil {
+	// ErrWaitDelay means the process itself exited 0 but a child kept the
+	// output pipes open past WaitDelay; the output read so far is complete.
+	if waitErr != nil && !errors.Is(waitErr, exec.ErrWaitDelay) {
 		p.exit = -1
 		var ee *exec.ExitError
 		if errors.As(waitErr, &ee) {

@@ -1,5 +1,5 @@
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useUpdateTask } from "../../api/mutations";
 import { useLookups, useTask, useTaskChats } from "../../api/queries";
 import type { UpdateTaskInput } from "../../api/types";
@@ -35,6 +35,8 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
   // Autosave reports its own failures (see useAutosave).
   const autosaveTask = useUpdateTask(prefix, { quiet: true });
   const task = taskQuery.data;
+  // The description's autosave flush, for Apply to save a pending edit first.
+  const flushBody = useRef<(() => Promise<boolean>) | null>(null);
   const agent = useAgentStart(prefix, task);
   // Keyed like the Agent tab and the finish dialog, whatever case the URL has.
   useFinishJobWatch(task?.display_id ?? "");
@@ -192,6 +194,7 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
             onSave={(body) => save(body === "" ? { clear_body: true } : { body })}
             onSaveImages={(imageIds) => save({ image_ids: imageIds })}
             onAsk={(question) => ask(undefined, question)}
+            flushRef={flushBody}
           />
           <Children task={task} />
           <Related task={task} />
@@ -204,6 +207,7 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
               refinements={task.refinements ?? []}
               task={task}
               onAsk={ask}
+              beforeApply={() => flushBody.current?.() ?? Promise.resolve(true)}
             />
             <CommentBox id={task.display_id} />
           </section>

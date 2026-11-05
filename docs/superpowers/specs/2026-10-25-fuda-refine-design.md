@@ -174,6 +174,12 @@ New migration (do not edit `00001_init.sql`).
 | `comment_id` | the proposal or failure comment, FK, set null on delete |
 | `started_at`, `finished_at`, `applied_at` | timestamps |
 
+The task detail (and so the MCP `get_task`) lists every run, but only the
+proposal still waiting for a decision (the condition of `refine_pending`) keeps
+`base_body` and `proposed_body`. The others have them empty, so the response
+does not grow with each run. The proposal text also stays in the
+`Refine proposal` comment.
+
 At most one `running` row per task (partial unique index). On server
 start, rows still `running` are marked `failed` with kind `interrupted`
 and get a failure comment, because their process died with the old
