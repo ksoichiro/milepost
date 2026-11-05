@@ -125,9 +125,23 @@ func TestPatchTwoAnchorsIs422(t *testing.T) {
 	a := mkTask(t, c, "A")
 	b := mkTask(t, c, "B")
 	cc := mkTask(t, c, "C")
-	_, err := c.UpdateTask(context.Background(), cc.DisplayID, model.UpdateTaskInput{After: &a.DisplayID, Before: &b.DisplayID})
+	before, err := c.GetTask(context.Background(), cc.DisplayID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = c.UpdateTask(context.Background(), cc.DisplayID, model.UpdateTaskInput{Priority: sp("P0"), After: &a.DisplayID, Before: &b.DisplayID})
 	if apiStatus(t, err) != http.StatusUnprocessableEntity {
 		t.Errorf("err = %v", err)
+	}
+	// A rejected request must not leave a partial write behind, including the
+	// field change that rode along with the bad anchors.
+	after, err := c.GetTask(context.Background(), cc.DisplayID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Rank != before.Rank || after.Priority != nil || !after.UpdatedAt.Equal(before.UpdatedAt) {
+		t.Errorf("task changed after rejected update: rank %q -> %q, priority %v, updated_at %v -> %v",
+			before.Rank, after.Rank, after.Priority, before.UpdatedAt, after.UpdatedAt)
 	}
 }
 

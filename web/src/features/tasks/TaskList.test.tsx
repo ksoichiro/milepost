@@ -60,6 +60,8 @@ function renderList(
       onAdd={vi.fn()}
       onCreate={vi.fn()}
       onCancelCreate={vi.fn()}
+      onDragStart={vi.fn()}
+      onDrop={vi.fn()}
     />,
   );
   return { onSelect, onOpen };

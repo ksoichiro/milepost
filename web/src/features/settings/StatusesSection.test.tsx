@@ -1,9 +1,9 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 // Installs the @dnd-kit/core mock, so it comes before anything that imports it.
 import { mockDndKit } from "../../test/dnd";
-import { statuses, writes } from "../../test/handlers";
+import { statuses, taskTypes, writes } from "../../test/handlers";
 import { renderApp } from "../../test/render";
 import { mockViewport } from "../../test/viewport";
 
@@ -166,4 +166,39 @@ test("coarsePointerActivatesHandleAndKeepsButtons", async () => {
       body: { after: idOfStatus("Todo") },
     }),
   );
+});
+
+test("dragStateShowsOnRows", async () => {
+  mockViewport(1280);
+  const dnd = mockDndKit();
+  renderApp("/p/MOD/settings");
+  await rowOf("Done");
+
+  // The mock keeps the handlers of the DndContext that rendered last, which on
+  // this screen is the task types list. It uses the same RankedList rows.
+  const rowOfType = (name: string) => {
+    const item = screen.getByDisplayValue(name).closest("li");
+    if (!item) throw new Error(`no row for ${name}`);
+    return item;
+  };
+  const typeId = (name: string) => {
+    const found = taskTypes.find((type) => type.name === name);
+    if (!found) throw new Error(`no type ${name}`);
+    return found.id;
+  };
+
+  act(() => dnd.start(typeId("Step")));
+  // The pointer is in the lower half of Task, so the drop lands after it.
+  act(() =>
+    dnd.move(typeId("Step"), typeId("Task"), {
+      clientY: 20,
+      deltaY: 60,
+      over: { top: 0, height: 100 },
+    }),
+  );
+
+  expect(rowOfType("Step")).toHaveAttribute("data-dragging", "true");
+  expect(rowOfType("Task")).not.toHaveAttribute("data-dragging");
+  expect(rowOfType("Task")).toHaveAttribute("data-drop-side", "after");
+  expect(rowOfType("Step")).not.toHaveAttribute("data-drop-side");
 });

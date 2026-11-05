@@ -54,9 +54,8 @@ type Props = {
   onAdd(group: Group): void;
   onCreate(group: Group, title: string): Promise<void>;
   onCancelCreate(): void;
-  // Optional so that a list without drag handling still type-checks.
-  onDragStart?(id: string): void;
-  onDrop?(request: Exclude<DropRequest, null>): void;
+  onDragStart(id: string): void;
+  onDrop(request: Exclude<DropRequest, null>): void;
 };
 
 // Droppable and draggable ids carry their kind so that a row and a header
@@ -297,7 +296,7 @@ export function TaskList({
           side: dropSide(event, last, scrolled(event)),
         };
     const request = planDrop(groups, taskIdOf(event.active.id), target);
-    if (request) onDrop?.(request);
+    if (request) onDrop(request);
   }
 
   return (
@@ -309,7 +308,7 @@ export function TaskList({
         startScroll.current = scrollAboveActivator(event);
         latestOver.current = null;
         setActiveId(id);
-        onDragStart?.(id);
+        onDragStart(id);
       }}
       // dragover fires only when the target changes, so the side is tracked
       // on move too: the line must match where handleDragEnd will land.

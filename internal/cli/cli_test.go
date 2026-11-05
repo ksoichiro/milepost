@@ -653,8 +653,8 @@ func TestDataExportMarkdown(t *testing.T) {
 	if _, err := runCLI(t, srv, "data", "export", "--format", "markdown", "--out", "-"); err == nil || !strings.Contains(err.Error(), "directory") {
 		t.Errorf("stdout markdown err = %v", err)
 	}
-	if _, err := runCLI(t, srv, "data", "export", "--format", "json", "--project", "MOD", "--out", filepath.Join(t.TempDir(), "x.json")); err == nil {
-		t.Error("--project with json should fail")
+	if _, err := runCLI(t, srv, "data", "export", "--format", "json", "--project", "MOD", "--out", filepath.Join(t.TempDir(), "x.json")); err == nil || !strings.Contains(err.Error(), "--project is only valid with --format markdown") {
+		t.Errorf("--project with json err = %v", err)
 	}
 }
 
