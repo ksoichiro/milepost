@@ -47,7 +47,8 @@ The purpose is tracing, not PR management.
 - Recording PRs automatically (a hook on `gh pr create`). The owner chose
   the explicit MCP call.
 - Guessing a task from a worktree or branch name.
-- Recording branches that never got a PR.
+- Recording branches that never got a PR (later built, see
+  `2026-11-06-fuda-branch-tracking-design.md`).
 - Hosts other than GitHub-style `/pull/<n>` URLs.
 
 ### Anti-goals

@@ -134,10 +134,13 @@ the PR-related rules above and the PR steps in `CLAUDE.md`.
 - Before merging or pushing, run both `make ci` and `make web-e2e` and quote
   the results. They replace the GitHub Actions jobs (`go-lint`, `go-test`,
   `web`, `e2e`). Do not weaken this: it is the only quality gate.
-- Skip `link_pull_request`. Comment the commit SHAs and the branch on the fuda
-  task instead.
-- fuda's "Merge and finish" button is not used. Ask the agent to merge locally,
-  or merge yourself. fuda itself is not changed for this.
+- Skip `link_pull_request`. Record the branch with `record_branch` (or
+  `fuda branch add`) and comment the commit SHAs on the fuda task instead.
+  fuda shows whether the branch reached `main` and `origin/main` from git.
+- Set the project's `integration` to `local-merge` (project settings) to use
+  fuda's "Merge and finish": it runs `git merge --no-ff` in the project's
+  `repo_path` (must be on `main` and clean) and never pushes. See
+  `docs/superpowers/specs/2026-11-06-fuda-branch-tracking-design.md`.
 - Dependabot keeps opening weekly update PRs. They get no checks. Run
   `make ci` and `make web-e2e` on the PR branch before merging one, or close it.
 

@@ -18,4 +18,4 @@ Test first, one commit per task, `make ci` before the last commit.
       local-merge` (spec 3.5), `prMerged` treats merged branches as merged.
 - [x] 5. Web: Branches section in task detail, integration select in project
       settings, branch candidates in the finish dialog, e2e/unit tests.
-- [ ] 6. Docs: AGENTS.md temporary workflow, PR design non-goal pointer.
+- [x] 6. Docs: AGENTS.md temporary workflow, PR design non-goal pointer.
