@@ -14,7 +14,7 @@ Test first, one commit per task, `make ci` before the last commit.
 - [x] 3. Client, CLI (`fuda branch`), MCP `record_branch`, local filling, plugin
       skill and `finishNote` text, session auto-record (start and before
       worktree removal).
-- [ ] 4. Local merge: finish candidates and merge for `integration:
+- [x] 4. Local merge: finish candidates and merge for `integration:
       local-merge` (spec 3.5), `prMerged` treats merged branches as merged.
 - [ ] 5. Web: Branches section in task detail, integration select in project
       settings, branch candidates in the finish dialog, e2e/unit tests.

@@ -87,6 +87,9 @@ type ManagerConfig struct {
 	LogRetention time.Duration
 	// GitHub views and merges pull requests; nil means gh is not available.
 	GitHub GitHub
+	// LocalGit merges branches for projects with local-merge integration; nil
+	// means GitMerger.
+	LocalGit LocalGit
 	// Previews is where per-worktree previews are registered; a zero Root
 	// means preview.DefaultRegistry().
 	Previews preview.Registry
@@ -1381,6 +1384,13 @@ func (m *Manager) FinishCandidates(ctx context.Context, id model.DisplayID) ([]P
 }
 
 func (m *Manager) candidates(ctx context.Context, d *model.TaskDetail) ([]PRStatus, error) {
+	repo, err := m.localRepo(ctx, d)
+	if err != nil {
+		return nil, err
+	}
+	if repo != "" {
+		return m.branchCandidates(ctx, d, repo), nil
+	}
 	out := []PRStatus{}
 	// In the order the PRs were recorded, whichever session found them.
 	for _, pr := range d.PullRequests {
@@ -1595,7 +1605,13 @@ func (m *Manager) checkMergeList(ctx context.Context, d *model.TaskDetail, merge
 func (m *Manager) mergeLoop(bg context.Context, actor string, id model.DisplayID, d *model.TaskDetail, toMerge, merged []string, stopped string) ([]string, error) {
 	mergedNow := 0
 	for _, u := range toMerge {
-		if err := m.github().Merge(bg, u); err != nil {
+		var err error
+		if strings.HasPrefix(u, BranchURLPrefix) {
+			err = m.mergeBranch(bg, d, u)
+		} else {
+			err = m.github().Merge(bg, u)
+		}
+		if err != nil {
 			if mergedNow > 0 {
 				note := fmt.Sprintf("%s: merged %s, then merging %s failed.", stopped, strings.Join(merged, ", "), u)
 				if _, cerr := m.st.AddComment(bg, actor, id, model.CreateCommentInput{Body: note}); cerr != nil {
@@ -1720,6 +1736,10 @@ func (m *Manager) restartSiblingWatches(ctx context.Context, d *model.TaskDetail
 // isMergedSessionPR reports whether u is a PR of one of the task's sessions
 // that GitHub says is merged.
 func (m *Manager) isMergedSessionPR(ctx context.Context, d *model.TaskDetail, u string) bool {
+	if repo, err := m.localRepo(ctx, d); err == nil && repo != "" {
+		b, ok := sessionBranch(d, strings.TrimPrefix(u, BranchURLPrefix))
+		return ok && strings.HasPrefix(u, BranchURLPrefix) && branchIsMerged(b)
+	}
 	for _, pr := range d.PullRequests {
 		if pr.URL != u || !slices.ContainsFunc(d.AgentSessions, func(a model.AgentSession) bool { return belongsTo(pr, a) }) {
 			continue
@@ -1849,6 +1869,11 @@ func (m *Manager) waitHostGone(ctx context.Context, sessionID string, wake <-cha
 // or already is on GitHub, which is the only time the local branch may go.
 // A pull request GitHub cannot report counts as not merged.
 func (m *Manager) prMerged(ctx context.Context, d *model.TaskDetail, a model.AgentSession, mergedNow []string) bool {
+	for _, b := range d.Branches {
+		if branchBelongs(b, a) && (branchIsMerged(b) || slices.Contains(mergedNow, BranchURLPrefix+b.Branch)) {
+			return true
+		}
+	}
 	for _, pr := range sessionPRs(d, a) {
 		if slices.Contains(mergedNow, pr.URL) {
 			return true
