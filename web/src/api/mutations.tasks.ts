@@ -488,3 +488,14 @@ export function useUnlinkPullRequest() {
     (qc, { id }) => void qc.invalidateQueries({ queryKey: queryKeys.task(id) }),
   );
 }
+
+export function useRemoveBranch() {
+  return useReportedMutation(
+    async ({ id, branchId }: { id: string; branchId: string }) => {
+      await api.DELETE("/api/v1/tasks/{id}/branches/{branch_id}", {
+        params: { path: { id, branch_id: branchId } },
+      });
+    },
+    (qc, { id }) => void qc.invalidateQueries({ queryKey: queryKeys.task(id) }),
+  );
+}

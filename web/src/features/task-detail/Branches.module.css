@@ -1,0 +1,41 @@
+.name {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-size: calc(12px * var(--font-scale));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sha {
+  flex: none;
+  font-family: var(--font-mono);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.badge {
+  flex: none;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: calc(12px * var(--font-scale));
+}
+
+.badge[data-stage="merged"],
+.badge[data-stage="pushed"] {
+  color: var(--fg);
+}
+
+.hint {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--muted);
+  font-size: calc(12px * var(--font-scale));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
