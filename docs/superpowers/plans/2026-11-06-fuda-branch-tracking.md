@@ -3,7 +3,7 @@
 Spec: `docs/superpowers/specs/2026-11-06-fuda-branch-tracking-design.md`.
 Test first, one commit per task, `make ci` before the last commit.
 
-- [ ] 1. `internal/gitstate`: merge-state evaluation (spec 3.3) against real
+- [x] 1. `internal/gitstate`: merge-state evaluation (spec 3.3) against real
       temporary git repos (merged via `--no-ff`, unmerged, fresh branch,
       deleted branch with SHA, squash stays `branch`, origin/main missing,
       timeout and error paths).
