@@ -343,6 +343,13 @@ display and filtering only.
 - `label:` matches a label name (case-insensitive, per project). See
   `2026-11-03-fuda-labels-design.md`.
 - Searching by display ID (`MOD-42`) returns that task first.
+- A bare number (`42`) also matches the tasks whose number starts with it
+  (`MOD-42`, `MOD-420`), in every project unless `project:` narrows it. They
+  come right after the exact display ID and pull request matches. The
+  free-text part also matches substrings of the title, body and comments (a
+  fragment of a Japanese sentence, a word middle), after the full-text
+  matches and without a snippet. The same text rule applies to the list
+  filter.
 - Pull requests recorded on tasks add the `pr:` and `branch:` filters and
   exact PR and branch lookups in search. See
   `2026-10-30-fuda-pull-requests-design.md`.
