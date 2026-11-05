@@ -20,27 +20,35 @@ function renderScreen(composing: boolean, sessionId?: string) {
 test("desktopShowsTheListBesideTheForm", async () => {
   renderScreen(false);
   expect(await screen.findByRole("button", { name: "New chat" })).toBeInTheDocument();
-  expect(screen.getByRole("region", { name: "New chat" })).toBeInTheDocument();
+  expect(
+    await screen.findByRole("region", { name: "Ask about Minecraft mod project" }),
+  ).toBeInTheDocument();
 });
 
 test("desktopShowsTheOpenChatBesideTheList", async () => {
   renderScreen(false, "c1");
   expect(await screen.findByRole("button", { name: "New chat" })).toBeInTheDocument();
   expect(screen.getByText("the chat")).toBeInTheDocument();
-  expect(screen.queryByRole("region", { name: "New chat" })).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("region", { name: "Ask about Minecraft mod project" }),
+  ).not.toBeInTheDocument();
 });
 
 test("phoneShowsTheListAlone", async () => {
   mockViewport(390);
   renderScreen(false);
   expect(await screen.findByRole("button", { name: "New chat" })).toBeInTheDocument();
-  expect(screen.queryByRole("region", { name: "New chat" })).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("region", { name: "Ask about Minecraft mod project" }),
+  ).not.toBeInTheDocument();
 });
 
 test("phoneShowsTheFormAlone", async () => {
   mockViewport(390);
   renderScreen(true);
-  expect(await screen.findByRole("region", { name: "New chat" })).toBeInTheDocument();
+  expect(
+    await screen.findByRole("region", { name: "Ask about Minecraft mod project" }),
+  ).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "New chat" })).not.toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Back to chats" })).toHaveAttribute("href", "/p/MOD/ask");
 });
@@ -73,7 +81,9 @@ test("routesOpenTheFormAndAChat", async () => {
     ),
   );
   const { router } = renderApp("/p/MOD/ask");
-  expect(await screen.findByRole("region", { name: "New chat" })).toBeInTheDocument();
+  expect(
+    await screen.findByRole("region", { name: "Ask about Minecraft mod project" }),
+  ).toBeInTheDocument();
 
   await router.navigate({
     to: "/p/$prefix/ask/$sessionId",
