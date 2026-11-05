@@ -71,6 +71,10 @@ func renderTask(d *model.TaskDetail) string {
 		b.WriteString("\n## Pull requests\n\n")
 		b.WriteString(renderPullRequests(d.PullRequests))
 	}
+	if len(d.Branches) > 0 {
+		b.WriteString("\n## Branches\n\n")
+		b.WriteString(renderBranches(d.Branches))
+	}
 
 	type entry struct {
 		at   time.Time
@@ -127,6 +131,18 @@ func renderPullRequests(prs []model.PullRequest) string {
 			fmt.Fprintf(&b, ": %s", t)
 		}
 		b.WriteString("\n")
+	}
+	return b.String()
+}
+
+func renderBranches(bs []model.TaskBranch) string {
+	var b strings.Builder
+	for _, br := range bs {
+		fmt.Fprintf(&b, "- %s (id %s)", br.Branch, br.ID)
+		if br.AgentID != "" {
+			fmt.Fprintf(&b, ", agent %s", br.AgentID)
+		}
+		fmt.Fprintf(&b, ": %s\n", model.BranchStatusText(br))
 	}
 	return b.String()
 }

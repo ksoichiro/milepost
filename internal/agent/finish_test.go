@@ -749,3 +749,50 @@ func TestFinishAfterMergeOnlyFinishesWithoutMerging(t *testing.T) {
 		t.Errorf("category %s, state %s", res.Task.StatusCategory, e.state(t, e.a.ID))
 	}
 }
+
+func TestStartRecordsSessionBranchWithoutTip(t *testing.T) {
+	e := newFinishEnv(t)
+	d, err := e.st.GetTask(t.Context(), e.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Branches) != 2 {
+		t.Fatalf("branches = %+v", d.Branches)
+	}
+	for i, s := range []*model.AgentSession{e.a, e.b} {
+		b := d.Branches[i]
+		if b.Branch != s.Branch || b.HeadSHA != "" || b.AgentID != s.ID {
+			t.Errorf("branch %d = %+v, want %s of session %s with no tip", i, b, s.Branch, s.ID)
+		}
+	}
+}
+
+func TestFinishRecordsBranchTipBeforeRemoval(t *testing.T) {
+	e := newFinishEnv(t)
+	tip, err := exec.Command("git", "-C", e.b.WorktreePath, "rev-parse", "HEAD").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.m.Finish(t.Context(), "tester", e.id, nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(e.b.WorktreePath); !os.IsNotExist(err) {
+		t.Fatalf("worktree still there: %v", err)
+	}
+	d, err := e.st.GetTask(t.Context(), e.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, b := range d.Branches {
+		if b.Branch == e.b.Branch {
+			found = true
+			if b.HeadSHA != strings.TrimSpace(string(tip)) {
+				t.Errorf("head sha = %q, want %q", b.HeadSHA, strings.TrimSpace(string(tip)))
+			}
+		}
+	}
+	if !found {
+		t.Errorf("branch %s not recorded: %+v", e.b.Branch, d.Branches)
+	}
+}

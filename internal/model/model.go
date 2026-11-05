@@ -112,6 +112,9 @@ type Project struct {
 	// AgentLocalFiles are glob patterns, relative to the repository root, of
 	// untracked files copied into an agent session's worktree. Never null.
 	AgentLocalFiles []string `json:"agent_local_files" required:"false"`
+	// Integration is how finished work reaches main: "pr" (default) or
+	// "local-merge".
+	Integration string `json:"integration" required:"false"`
 }
 
 // ProjectSummary is a Project with its open task count, for list responses.
@@ -326,6 +329,69 @@ type PullRequestSnapshot struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
+// Stages of a recorded branch, derived from git (see internal/gitstate).
+const (
+	BranchStageBranch = "branch" // exists or recorded, not merged into main
+	BranchStageMerged = "merged" // merged into the local main
+	BranchStagePushed = "pushed" // the merge is in origin/main
+)
+
+// BranchMerge is how far a recorded branch got. It is computed on read, never
+// from the client. Error is set when git could not tell, and the stage is then
+// "branch".
+type BranchMerge struct {
+	Stage       string `json:"stage"`
+	MergeCommit string `json:"merge_commit"`
+	Tip         string `json:"tip"`
+	// Known is false when neither the branch nor a recorded SHA could be found.
+	Known bool   `json:"known"`
+	Error string `json:"error,omitempty"`
+}
+
+// TaskBranch is a branch recorded on a task.
+type TaskBranch struct {
+	ID        string      `json:"id"`
+	TaskID    string      `json:"task_id"`
+	Branch    string      `json:"branch"`
+	HeadSHA   string      `json:"head_sha"`
+	AgentID   string      `json:"agent_id"`
+	Actor     string      `json:"actor"`
+	CreatedAt time.Time   `json:"created_at"`
+	UpdatedAt time.Time   `json:"updated_at"`
+	Merge     BranchMerge `json:"merge"`
+}
+
+// TaskBranchSnapshot is a branch as exported and imported. The merge state is
+// recomputed from git after a restore, except for the final merge commit.
+type TaskBranchSnapshot struct {
+	ID          string    `json:"id"`
+	TaskID      string    `json:"task_id"`
+	Branch      string    `json:"branch"`
+	HeadSHA     string    `json:"head_sha"`
+	AgentID     string    `json:"agent_id"`
+	Actor       string    `json:"actor"`
+	MergeCommit string    `json:"merge_commit"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+// RecordBranchInput records a branch on a task. An empty HeadSHA or AgentID
+// keeps the stored value when the same branch is recorded again.
+type RecordBranchInput struct {
+	Branch  string `json:"branch"`
+	HeadSHA string `json:"head_sha,omitempty"`
+	AgentID string `json:"agent_id,omitempty"`
+}
+
+// Project integration modes.
+const (
+	IntegrationPR         = "pr"
+	IntegrationLocalMerge = "local-merge"
+)
+
+// ValidIntegration reports whether s is a known integration mode.
+func ValidIntegration(s string) bool { return s == IntegrationPR || s == IntegrationLocalMerge }
+
 // PRCheck is one GitHub status reading of a pull request.
 type PRCheck struct {
 	State     string
@@ -427,6 +493,9 @@ type TaskDetail struct {
 	Refinements []Refinement `json:"refinements"`
 	// PullRequests are the pull requests recorded on the task, oldest first.
 	PullRequests []PullRequest `json:"pull_requests"`
+	// Branches are the branches recorded on the task, oldest first, each with
+	// its merge state computed on read.
+	Branches []TaskBranch `json:"branches"`
 	// AgentSessions are the task's agent sessions without events, newest first.
 	AgentSessions []AgentSession `json:"agent_sessions"`
 }
@@ -494,7 +563,7 @@ type ProjectSnapshot struct {
 // the settings existed import the same as a migrated project.
 func (p *ProjectSnapshot) UnmarshalJSON(b []byte) error {
 	type plain ProjectSnapshot // drops this method to avoid recursion
-	v := plain{Project: Project{RefineAutoApply: true, AgentLocalFiles: slices.Clone(DefaultAgentLocalFiles)}}
+	v := plain{Project: Project{RefineAutoApply: true, AgentLocalFiles: slices.Clone(DefaultAgentLocalFiles), Integration: IntegrationPR}}
 	if err := json.Unmarshal(b, &v); err != nil {
 		return err
 	}
@@ -509,6 +578,7 @@ type TaskSnapshot struct {
 	Comments     []Comment             `json:"comments"`
 	Activity     []Activity            `json:"activity"`
 	PullRequests []PullRequestSnapshot `json:"pull_requests"`
+	Branches     []TaskBranchSnapshot  `json:"branches"`
 }
 
 // PRStatusText describes the last GitHub status seen for a pull request, for
@@ -548,4 +618,35 @@ func PRStatusText(p PullRequest, loc *time.Location) string {
 		return at
 	}
 	return fmt.Sprintf("%s (%s)", strings.Join(parts, ", "), at)
+}
+
+// BranchStatusText describes how far a recorded branch got, for text output
+// (CLI, MCP): the merge stage, the merge commit when there is one, and why git
+// could not tell when that is the case.
+func BranchStatusText(b TaskBranch) string {
+	m := b.Merge
+	switch {
+	case m.Error != "":
+		return "unknown (" + m.Error + ")"
+	case !m.Known:
+		return "not found in the repository"
+	}
+	short := func(s string) string {
+		if len(s) > 7 {
+			return s[:7]
+		}
+		return s
+	}
+	switch m.Stage {
+	case BranchStageMerged, BranchStagePushed:
+		out := m.Stage
+		if m.MergeCommit != "" {
+			out += " (" + short(m.MergeCommit) + ")"
+		}
+		return out
+	}
+	if m.Tip != "" {
+		return "not merged (tip " + short(m.Tip) + ")"
+	}
+	return "not merged"
 }

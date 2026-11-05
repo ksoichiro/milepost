@@ -51,6 +51,7 @@ function serve(list: () => Schemas["RunningRefinement"][], newest: Schemas["Refi
         activity: [],
         refinements: [newest],
         pull_requests: [],
+        branches: [],
         agent_sessions: [],
         images: [],
       } satisfies Schemas["TaskDetail"]),
@@ -274,6 +275,7 @@ test("noFailureToastWhileNewestRunIsStillRunning", async () => {
       activity: [],
       refinements: [newest],
       pull_requests: [],
+      branches: [],
       agent_sessions: [],
       images: [],
     }) satisfies Schemas["TaskDetail"];

@@ -5,12 +5,13 @@ import { errorMessage, useMergeTask } from "../../api/mutations";
 import { useFinishCandidates } from "../../api/queries";
 import type { MergeResult } from "../../api/types";
 import { useViewport } from "../../lib/useViewport";
+import { candidateLabel } from "./candidateLabel";
 import styles from "./StartDialog.module.css";
 import local from "./FinishDialog.module.css";
 
 type Props = { taskId: string; onClose(): void };
 
-// Merges pull requests and nothing else: the sessions, their worktrees and the
+// Merges pull requests (or branches, with the local-merge integration) and nothing else: the sessions, their worktrees and the
 // task status stay, so the owner can deploy and check before finishing.
 export function MergeDialog({ taskId, onClose }: Props) {
   const phone = useViewport() === "phone";
@@ -55,6 +56,9 @@ export function MergeDialog({ taskId, onClose }: Props) {
   }
 
   const mergedCount = result?.merged?.length ?? 0;
+  const noun = (result?.merged ?? []).every((url) => url.startsWith("branch:"))
+    ? "branch"
+    : "pull request";
 
   return (
     <Dialog.Root
@@ -73,8 +77,8 @@ export function MergeDialog({ taskId, onClose }: Props) {
           {result ? (
             <div className={styles.result}>
               <p role="status">
-                Merged {mergedCount} pull request{mergedCount === 1 ? "" : "s"}. The agent sessions
-                are kept.
+                Merged {mergedCount} {noun}
+                {mergedCount === 1 ? "" : "s"}. The agent sessions are kept.
               </p>
               <div className={styles.actions}>
                 <Dialog.Close className={styles.primary}>Close</Dialog.Close>
@@ -101,9 +105,7 @@ export function MergeDialog({ taskId, onClose }: Props) {
                           disabled={!pr.mergeable || pending}
                           onChange={() => toggle(pr.url)}
                         />
-                        <span>
-                          #{pr.number} {pr.title}
-                        </span>
+                        <span>{candidateLabel(pr)}</span>
                       </label>
                       {!pr.mergeable && pr.reason !== "" && (
                         <span className={styles.error}>{pr.reason}</span>

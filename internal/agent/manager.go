@@ -87,6 +87,9 @@ type ManagerConfig struct {
 	LogRetention time.Duration
 	// GitHub views and merges pull requests; nil means gh is not available.
 	GitHub GitHub
+	// LocalGit merges branches for projects with local-merge integration; nil
+	// means GitMerger.
+	LocalGit LocalGit
 	// Previews is where per-worktree previews are registered; a zero Root
 	// means preview.DefaultRegistry().
 	Previews preview.Registry
@@ -365,6 +368,11 @@ func (m *Manager) bringUp(ctx context.Context, actor string, id model.DisplayID,
 	m.appendWarnings(bg, a.ID, warnings)
 	if err := m.launch(ctx, a.ID, repo, &wt); err != nil {
 		return err
+	}
+	// The tip is unknown yet, so it is recorded at finish. A failure only
+	// costs the branch row: the session runs and the owner can add it by hand.
+	if _, err := m.st.RecordBranch(bg, actor, id, model.RecordBranchInput{Branch: wt.Branch, AgentID: a.ID}); err != nil {
+		slog.Warn("record branch of agent session", "task", display, "session", a.ID, "branch", wt.Branch, "err", err)
 	}
 	verb := "Started"
 	if in.Trigger == model.AgentTriggerSchedule {
@@ -1376,6 +1384,13 @@ func (m *Manager) FinishCandidates(ctx context.Context, id model.DisplayID) ([]P
 }
 
 func (m *Manager) candidates(ctx context.Context, d *model.TaskDetail) ([]PRStatus, error) {
+	repo, err := m.localRepo(ctx, d)
+	if err != nil {
+		return nil, err
+	}
+	if repo != "" {
+		return m.branchCandidates(ctx, d, repo), nil
+	}
 	out := []PRStatus{}
 	// In the order the PRs were recorded, whichever session found them.
 	for _, pr := range d.PullRequests {
@@ -1590,7 +1605,13 @@ func (m *Manager) checkMergeList(ctx context.Context, d *model.TaskDetail, merge
 func (m *Manager) mergeLoop(bg context.Context, actor string, id model.DisplayID, d *model.TaskDetail, toMerge, merged []string, stopped string) ([]string, error) {
 	mergedNow := 0
 	for _, u := range toMerge {
-		if err := m.github().Merge(bg, u); err != nil {
+		var err error
+		if strings.HasPrefix(u, BranchURLPrefix) {
+			err = m.mergeBranch(bg, d, u)
+		} else {
+			err = m.github().Merge(bg, u)
+		}
+		if err != nil {
 			if mergedNow > 0 {
 				note := fmt.Sprintf("%s: merged %s, then merging %s failed.", stopped, strings.Join(merged, ", "), u)
 				if _, cerr := m.st.AddComment(bg, actor, id, model.CreateCommentInput{Body: note}); cerr != nil {
@@ -1625,7 +1646,7 @@ func (m *Manager) runFinish(ctx context.Context, actor string, id model.DisplayI
 		if a.State == model.AgentFinished {
 			continue
 		}
-		if m.finishSession(bg, d, a, merged) {
+		if m.finishSession(bg, id, d, a, merged) {
 			continue
 		}
 		if a.WorktreePath != "" {
@@ -1715,6 +1736,10 @@ func (m *Manager) restartSiblingWatches(ctx context.Context, d *model.TaskDetail
 // isMergedSessionPR reports whether u is a PR of one of the task's sessions
 // that GitHub says is merged.
 func (m *Manager) isMergedSessionPR(ctx context.Context, d *model.TaskDetail, u string) bool {
+	if repo, err := m.localRepo(ctx, d); err == nil && repo != "" {
+		b, ok := sessionBranch(d, strings.TrimPrefix(u, BranchURLPrefix))
+		return ok && strings.HasPrefix(u, BranchURLPrefix) && branchIsMerged(b)
+	}
 	for _, pr := range d.PullRequests {
 		if pr.URL != u || !slices.ContainsFunc(d.AgentSessions, func(a model.AgentSession) bool { return belongsTo(pr, a) }) {
 			continue
@@ -1727,7 +1752,7 @@ func (m *Manager) isMergedSessionPR(ctx context.Context, d *model.TaskDetail, u 
 
 // finishSession stops the session's host and removes its worktree. It reports
 // false when the worktree stays.
-func (m *Manager) finishSession(ctx context.Context, d *model.TaskDetail, a model.AgentSession, mergedNow []string) bool {
+func (m *Manager) finishSession(ctx context.Context, id model.DisplayID, d *model.TaskDetail, a model.AgentSession, mergedNow []string) bool {
 	if !m.stopAndWait(ctx, a) {
 		// A live writer may still be in the tree.
 		slog.Warn("agent host did not exit at finish", "session", a.ID)
@@ -1738,7 +1763,13 @@ func (m *Manager) finishSession(ctx context.Context, d *model.TaskDetail, a mode
 		slog.Warn("find repository of agent session", "session", a.ID, "err", err)
 		return false
 	}
-	err = m.cfg.Worktrees.Remove(ctx, repo, a.WorktreePath, a.Branch, m.prMerged(ctx, d, a, mergedNow))
+	m.recordBranchTip(ctx, id, a)
+	if m.branchMergedLocally(d, a, mergedNow) {
+		// Commits made after the merge must survive the removal.
+		err = m.cfg.Worktrees.RemoveMerged(ctx, repo, a.WorktreePath, a.Branch, "main")
+	} else {
+		err = m.cfg.Worktrees.Remove(ctx, repo, a.WorktreePath, a.Branch, m.prMerged(ctx, d, a, mergedNow))
+	}
 	switch {
 	case err == nil:
 		return true
@@ -1747,6 +1778,28 @@ func (m *Manager) finishSession(ctx context.Context, d *model.TaskDetail, a mode
 		slog.Warn("remove worktree of agent session", "session", a.ID, "path", a.WorktreePath, "err", err)
 	}
 	return false
+}
+
+// recordBranchTip records the session's branch with its current tip. Removing
+// the worktree may delete the branch, and the tip is then the only way to tell
+// later whether it was merged. A failure only logs: finishing goes on.
+func (m *Manager) recordBranchTip(ctx context.Context, id model.DisplayID, a model.AgentSession) {
+	if a.Branch == "" {
+		return
+	}
+	// The worktree is gone for a session whose directory was removed by hand.
+	if !exists(a.WorktreePath) {
+		return
+	}
+	out, err := m.cfg.Worktrees.git(ctx, a.WorktreePath, "rev-parse", "refs/heads/"+a.Branch)
+	if err != nil {
+		slog.Warn("read tip of agent session branch", "session", a.ID, "branch", a.Branch, "err", err)
+		return
+	}
+	in := model.RecordBranchInput{Branch: a.Branch, HeadSHA: strings.TrimSpace(out), AgentID: a.ID}
+	if _, err := m.st.RecordBranch(ctx, a.Actor, id, in); err != nil {
+		slog.Warn("record branch tip of agent session", "session", a.ID, "branch", a.Branch, "err", err)
+	}
 }
 
 // stopAndWait tells the host of a live session to stop and waits up to
@@ -1817,10 +1870,26 @@ func (m *Manager) waitHostGone(ctx context.Context, sessionID string, wake <-cha
 	}
 }
 
+// branchMergedLocally reports whether the session's branch was merged by a
+// local merge (recorded as merged, or merged by this finish).
+func (m *Manager) branchMergedLocally(d *model.TaskDetail, a model.AgentSession, mergedNow []string) bool {
+	for _, b := range d.Branches {
+		if branchBelongs(b, a) && (branchIsMerged(b) || slices.Contains(mergedNow, BranchURLPrefix+b.Branch)) {
+			return true
+		}
+	}
+	return false
+}
+
 // prMerged reports whether one of the session's pull requests was merged now
 // or already is on GitHub, which is the only time the local branch may go.
 // A pull request GitHub cannot report counts as not merged.
 func (m *Manager) prMerged(ctx context.Context, d *model.TaskDetail, a model.AgentSession, mergedNow []string) bool {
+	for _, b := range d.Branches {
+		if branchBelongs(b, a) && (branchIsMerged(b) || slices.Contains(mergedNow, BranchURLPrefix+b.Branch)) {
+			return true
+		}
+	}
 	for _, pr := range sessionPRs(d, a) {
 		if slices.Contains(mergedNow, pr.URL) {
 			return true

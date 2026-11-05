@@ -33,6 +33,7 @@ function detailWith(refinements: Schemas["Refinement"][]): Schemas["TaskDetail"]
     activity: [],
     refinements,
     pull_requests: [],
+    branches: [],
     agent_sessions: [],
     images: [],
   };

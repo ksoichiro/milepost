@@ -4,6 +4,7 @@ import { errorMessage, useFinishTask } from "../../api/mutations";
 import { useFinishCandidates, useLookups } from "../../api/queries";
 import { toast } from "../../components/Toast";
 import { useViewport } from "../../lib/useViewport";
+import { candidateLabel } from "./candidateLabel";
 import styles from "./StartDialog.module.css";
 import local from "./FinishDialog.module.css";
 
@@ -96,9 +97,7 @@ export function FinishDialog({ taskId, onClose }: Props) {
                         disabled={!pr.mergeable || pending}
                         onChange={() => toggle(pr.url)}
                       />
-                      <span>
-                        #{pr.number} {pr.title}
-                      </span>
+                      <span>{candidateLabel(pr)}</span>
                     </label>
                     {!pr.mergeable && pr.reason !== "" && (
                       <span className={styles.error}>{pr.reason}</span>

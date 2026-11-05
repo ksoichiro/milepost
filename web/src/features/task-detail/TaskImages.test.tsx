@@ -46,6 +46,7 @@ function detail(images: Schemas["Image"][]): TaskDetail {
     activity: [],
     refinements: [],
     pull_requests: [],
+    branches: [],
     agent_sessions: [],
     images,
   };

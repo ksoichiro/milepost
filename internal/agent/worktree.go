@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -162,6 +163,17 @@ func (w Worktrees) Recreate(ctx context.Context, repo, path, branch string) (Wor
 // untracked changes stays, with its branch, and gives ErrWorktreeDirty. With
 // deleteBranch the local branch is deleted too (git branch -D).
 func (w Worktrees) Remove(ctx context.Context, repo, path, branch string, deleteBranch bool) error {
+	return w.remove(ctx, repo, path, branch, deleteBranch, "")
+}
+
+// RemoveMerged is Remove for a branch that was merged locally into into. The
+// branch is deleted only while its current tip is contained in into: commits
+// made after the merge are kept with the branch, and the worktree still goes.
+func (w Worktrees) RemoveMerged(ctx context.Context, repo, path, branch, into string) error {
+	return w.remove(ctx, repo, path, branch, true, into)
+}
+
+func (w Worktrees) remove(ctx context.Context, repo, path, branch string, deleteBranch bool, into string) error {
 	if exists(path) {
 		out, err := w.git(ctx, path, "status", "--porcelain")
 		if err != nil {
@@ -177,6 +189,12 @@ func (w Worktrees) Remove(ctx context.Context, repo, path, branch string, delete
 		return err
 	}
 	if deleteBranch && w.branchExists(ctx, repo, branch) {
+		if into != "" {
+			if _, err := w.git(ctx, repo, "merge-base", "--is-ancestor", "refs/heads/"+branch, "refs/heads/"+into); err != nil {
+				slog.Warn("keep branch with commits not in "+into, "branch", branch)
+				return nil
+			}
+		}
 		if _, err := w.git(ctx, repo, "branch", "-D", branch); err != nil {
 			return err
 		}

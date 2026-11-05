@@ -70,6 +70,10 @@ func exportAll(tx *sql.Tx, snap *model.Snapshot) error {
 	if err != nil {
 		return err
 	}
+	branches, err := queryAll(tx, `SELECT `+branchCols+` FROM task_branches ORDER BY created_at, id`, scanBranchSnapshot)
+	if err != nil {
+		return err
+	}
 	imgRows, err := queryAll(tx, `SELECT task_id, comment_id, image_id FROM task_images ORDER BY position`, scanImageRow)
 	if err != nil {
 		return err
@@ -122,7 +126,7 @@ func exportAll(tx *sql.Tx, snap *model.Snapshot) error {
 		}
 		p := byProject[t.ProjectID]
 		p.Tasks = append(p.Tasks, model.TaskSnapshot{Task: t, Images: []model.Image{}, Comments: []model.Comment{}, Activity: []model.Activity{},
-			PullRequests: []model.PullRequestSnapshot{}})
+			PullRequests: []model.PullRequestSnapshot{}, Branches: []model.TaskBranchSnapshot{}})
 	}
 	for _, p := range byProject {
 		for i := range p.Tasks {
@@ -152,6 +156,10 @@ func exportAll(tx *sql.Tx, snap *model.Snapshot) error {
 	for _, pr := range prs {
 		t := byTask[pr.TaskID]
 		t.PullRequests = append(t.PullRequests, pr)
+	}
+	for _, b := range branches {
+		t := byTask[b.TaskID]
+		t.Branches = append(t.Branches, b)
 	}
 	snap.Relations = append(snap.Relations, relations...)
 	return nil
@@ -215,6 +223,21 @@ func scanPullRequest(r rowScanner) (*model.PullRequestSnapshot, error) {
 		return nil, err
 	}
 	return &p, nil
+}
+
+const branchCols = `id, task_id, branch, head_sha, agent_id, actor, merge_commit, created_at, updated_at`
+
+func scanBranchSnapshot(r rowScanner) (*model.TaskBranchSnapshot, error) {
+	var b model.TaskBranchSnapshot
+	var created, updated string
+	if err := r.Scan(&b.ID, &b.TaskID, &b.Branch, &b.HeadSHA, &b.AgentID, &b.Actor, &b.MergeCommit, &created, &updated); err != nil {
+		return nil, err
+	}
+	var err error
+	if b.CreatedAt, b.UpdatedAt, err = parseTimes(created, updated); err != nil {
+		return nil, err
+	}
+	return &b, nil
 }
 
 func scanRelation(r rowScanner) (*model.Relation, error) {
@@ -301,6 +324,9 @@ func validateSnapshot(snap *model.Snapshot) error {
 			return invalid("duplicate project prefix %s", p.Prefix)
 		}
 		prefixes[p.Prefix] = true
+		if p.Integration != "" && !model.ValidIntegration(p.Integration) {
+			return invalid("project %s has unknown integration %q", p.Prefix, p.Integration)
+		}
 		types, statuses, milestones := map[string]bool{}, map[string]bool{}, map[string]bool{}
 		for _, x := range p.TaskTypes {
 			if err := claim("task type", x.ID); err != nil {
@@ -404,6 +430,28 @@ func validateSnapshot(snap *model.Snapshot) error {
 				}
 				prURLs[pr.URL] = true
 			}
+			branchNames := map[string]bool{}
+			for _, b := range t.Branches {
+				if err := claim("branch", b.ID); err != nil {
+					return err
+				}
+				if b.TaskID != t.ID {
+					return invalid("branch %s belongs to another task", b.ID)
+				}
+				// Imported rows bypass RecordBranch, so enforce its invariants here.
+				name, nameErr := normalizeBranch(b.Branch)
+				sha, shaErr := normalizeHeadSHA(b.HeadSHA)
+				if nameErr != nil || shaErr != nil || name != b.Branch || sha != b.HeadSHA {
+					return invalid("branch %s has a malformed name or head_sha", b.ID)
+				}
+				if b.MergeCommit != "" && !shaPattern.MatchString(b.MergeCommit) {
+					return invalid("branch %s has a malformed merge_commit", b.ID)
+				}
+				if branchNames[b.Branch] {
+					return invalid("branch %s duplicates name %s on task %s", b.ID, b.Branch, t.ID)
+				}
+				branchNames[b.Branch] = true
+			}
 			for _, a := range t.Activity {
 				if err := claim("activity", a.ID); err != nil {
 					return err
@@ -435,9 +483,13 @@ func insertSnapshot(tx *sql.Tx, snap *model.Snapshot) error {
 		if err != nil {
 			return fmt.Errorf("encode agent_local_files of %s: %w", p.Prefix, err)
 		}
-		if _, err := tx.Exec(`INSERT INTO projects (`+projectCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		integration := p.Integration
+		if integration == "" {
+			integration = model.IntegrationPR
+		}
+		if _, err := tx.Exec(`INSERT INTO projects (`+projectCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			p.ID, p.Prefix, p.Name, p.Description, p.NextTaskNumber, optTime(p.ArchivedAt),
-			formatTime(p.CreatedAt), formatTime(p.UpdatedAt), p.RepoPath, p.RefineLanguage, p.RefineAutoApply, p.RefineAutoStart, string(localFiles)); err != nil {
+			formatTime(p.CreatedAt), formatTime(p.UpdatedAt), p.RepoPath, p.RefineLanguage, p.RefineAutoApply, p.RefineAutoStart, string(localFiles), integration); err != nil {
 			return fmt.Errorf("insert project %s: %w", p.Prefix, err)
 		}
 		for _, x := range p.TaskTypes {
@@ -528,6 +580,13 @@ func insertTask(tx *sql.Tx, t model.TaskSnapshot) error {
 			pr.ID, pr.TaskID, pr.URL, pr.Number, pr.Branch, pr.AgentID, pr.Actor,
 			formatTime(pr.CreatedAt), formatTime(pr.UpdatedAt)); err != nil {
 			return fmt.Errorf("insert pull request %s: %w", pr.ID, err)
+		}
+	}
+	for _, b := range t.Branches {
+		if _, err := tx.Exec(`INSERT INTO task_branches (`+branchCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			b.ID, b.TaskID, b.Branch, b.HeadSHA, b.AgentID, b.Actor, b.MergeCommit,
+			formatTime(b.CreatedAt), formatTime(b.UpdatedAt)); err != nil {
+			return fmt.Errorf("insert branch %s: %w", b.ID, err)
 		}
 	}
 	return nil

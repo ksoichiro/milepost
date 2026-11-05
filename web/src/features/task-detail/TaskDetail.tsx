@@ -17,6 +17,7 @@ import { AskTab } from "./AskTab";
 import { askPrompt } from "./askPrompt";
 import { Children } from "./Children";
 import { CommentBox } from "./CommentBox";
+import { Branches } from "./Branches";
 import { PullRequests } from "./PullRequests";
 import { Related } from "./Related";
 import { TaskBody } from "./TaskBody";
@@ -199,6 +200,7 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
           <Children task={task} />
           <Related task={task} />
           <PullRequests task={task} />
+          <Branches task={task} />
           <section className={styles.activity} aria-label="Activity">
             <h3 className={styles.heading}>Activity</h3>
             <Activity

@@ -209,3 +209,58 @@ func TestChangesIncludesUntracked(t *testing.T) {
 		}
 	}
 }
+
+func TestRemoveMergedKeepsBranchWithCommitsAfterMerge(t *testing.T) {
+	repo := newRepo(t)
+	w := Worktrees{Root: t.TempDir()}
+	ctx := context.Background()
+	wt, err := w.Create(ctx, repo, "mod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wt.Path, "f.txt"), []byte("f\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, wt.Path, "add", ".")
+	gitIn(t, wt.Path, "commit", "-q", "-m", "work")
+	gitIn(t, repo, "merge", "-q", "--no-ff", "-m", "merge", wt.Branch)
+	// A commit that lands after the merge is not in main.
+	if err := os.WriteFile(filepath.Join(wt.Path, "late.txt"), []byte("l\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, wt.Path, "add", ".")
+	gitIn(t, wt.Path, "commit", "-q", "-m", "late")
+
+	if err := w.RemoveMerged(ctx, repo, wt.Path, wt.Branch, "main"); err != nil {
+		t.Fatal(err)
+	}
+	if exists(wt.Path) {
+		t.Error("worktree was not removed")
+	}
+	if !w.branchExists(ctx, repo, wt.Branch) {
+		t.Error("branch with a commit after the merge was deleted")
+	}
+}
+
+func TestRemoveMergedDeletesContainedBranch(t *testing.T) {
+	repo := newRepo(t)
+	w := Worktrees{Root: t.TempDir()}
+	ctx := context.Background()
+	wt, err := w.Create(ctx, repo, "mod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wt.Path, "f.txt"), []byte("f\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, wt.Path, "add", ".")
+	gitIn(t, wt.Path, "commit", "-q", "-m", "work")
+	gitIn(t, repo, "merge", "-q", "--no-ff", "-m", "merge", wt.Branch)
+
+	if err := w.RemoveMerged(ctx, repo, wt.Path, wt.Branch, "main"); err != nil {
+		t.Fatal(err)
+	}
+	if w.branchExists(ctx, repo, wt.Branch) {
+		t.Error("merged branch was kept")
+	}
+}

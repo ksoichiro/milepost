@@ -856,6 +856,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{id}/branches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record a branch on a task */
+        post: operations["record-branch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{id}/branches/{branch_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a recorded branch from a task */
+        delete: operations["remove-branch"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{id}/comments": {
         parameters: {
             query?: never;
@@ -1540,6 +1574,13 @@ export interface components {
             readonly $schema?: string;
             path: string;
         };
+        BranchMerge: {
+            error?: string;
+            known: boolean;
+            merge_commit: string;
+            stage: string;
+            tip: string;
+        };
         Change: {
             path: string;
             /** @description A, M, D, R or ? (untracked) */
@@ -1642,6 +1683,7 @@ export interface components {
             readonly $schema?: string;
             agent_local_files?: string[];
             description?: string;
+            integration?: string;
             name: string;
             prefix: string;
             refine_auto_apply?: boolean;
@@ -1971,6 +2013,7 @@ export interface components {
             created_at: string;
             description: string;
             id: string;
+            integration?: string;
             name: string;
             /** Format: int64 */
             next_task_number: number;
@@ -1990,6 +2033,7 @@ export interface components {
             created_at: string;
             description: string;
             id: string;
+            integration?: string;
             labels: components["schemas"]["Label"][] | null;
             milestones: components["schemas"]["Milestone"][] | null;
             name: string;
@@ -2014,6 +2058,7 @@ export interface components {
             created_at: string;
             description: string;
             id: string;
+            integration?: string;
             name: string;
             /** Format: int64 */
             next_task_number: number;
@@ -2103,6 +2148,17 @@ export interface components {
              * @description Fraction of the window used, 0.08 = 8%
              */
             utilization: number;
+        };
+        RecordBranchInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/RecordBranchInput.json
+             */
+            readonly $schema?: string;
+            agent_id?: string;
+            branch: string;
+            head_sha?: string;
         };
         RefineStatus: {
             /**
@@ -2322,6 +2378,32 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        TaskBranch: {
+            actor: string;
+            agent_id: string;
+            branch: string;
+            /** Format: date-time */
+            created_at: string;
+            head_sha: string;
+            id: string;
+            merge: components["schemas"]["BranchMerge"];
+            task_id: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        TaskBranchSnapshot: {
+            actor: string;
+            agent_id: string;
+            branch: string;
+            /** Format: date-time */
+            created_at: string;
+            head_sha: string;
+            id: string;
+            merge_commit: string;
+            task_id: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
         TaskDetail: {
             /**
              * Format: uri
@@ -2335,6 +2417,7 @@ export interface components {
             agent_sessions: components["schemas"]["AgentSession"][] | null;
             agent_state?: string | null;
             body: string | null;
+            branches: components["schemas"]["TaskBranch"][] | null;
             children: components["schemas"]["Task"][] | null;
             comments: components["schemas"]["Comment"][] | null;
             /** Format: date-time */
@@ -2382,6 +2465,7 @@ export interface components {
             agent_resume_at?: string | null;
             agent_state?: string | null;
             body: string | null;
+            branches: components["schemas"]["TaskBranchSnapshot"][] | null;
             comments: components["schemas"]["Comment"][] | null;
             /** Format: date-time */
             completed_at: string | null;
@@ -2476,6 +2560,7 @@ export interface components {
             agent_local_files?: string[];
             archived?: boolean;
             description?: string;
+            integration?: string;
             name?: string;
             prefix?: string;
             refine_auto_apply?: boolean;
@@ -4974,6 +5059,80 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["StartAccepted"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "record-branch": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Fuda-Actor"?: string;
+            };
+            path: {
+                /** @description Task display ID (case-insensitive) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordBranchInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDetail"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "remove-branch": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Fuda-Actor"?: string;
+            };
+            path: {
+                /** @description Task display ID (case-insensitive) */
+                id: string;
+                /** @description Recorded branch ID */
+                branch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {

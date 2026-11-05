@@ -15,6 +15,8 @@ import (
 type LocalPRContext struct {
 	Getenv    func(string) string
 	GitBranch func() (string, error)
+	// GitHead returns the commit at HEAD of the current directory.
+	GitHead func() (string, error)
 }
 
 // DefaultLocalPRContext reads the real environment and the git branch of the
@@ -24,6 +26,10 @@ func DefaultLocalPRContext() LocalPRContext {
 		Getenv: os.Getenv,
 		GitBranch: func() (string, error) {
 			out, err := exec.Command("git", "rev-parse", "--abbrev-ref", "HEAD").Output()
+			return string(out), err
+		},
+		GitHead: func() (string, error) {
+			out, err := exec.Command("git", "rev-parse", "HEAD").Output()
 			return string(out), err
 		},
 	}
@@ -50,6 +56,34 @@ func (l LocalPRContext) Fill(in model.LinkPullRequestInput) model.LinkPullReques
 			case "HEAD", "main", "master":
 			default:
 				in.Branch = b
+			}
+		}
+	}
+	if l.Getenv != nil {
+		if id := l.Getenv("FUDA_AGENT_ID"); id != "" {
+			in.AgentID = id
+		}
+	}
+	return in
+}
+
+// FillBranch sets the branch from git when in has none, the head SHA from HEAD
+// when the branch was taken from git, and the agent ID from FUDA_AGENT_ID. A
+// branch the caller named keeps its own head SHA (empty means unknown), since
+// HEAD may belong to another branch.
+func (l LocalPRContext) FillBranch(in model.RecordBranchInput) model.RecordBranchInput {
+	if in.Branch == "" && l.GitBranch != nil {
+		// Same reasoning as Fill: no feature branch, nothing to record.
+		if b, err := l.GitBranch(); err == nil {
+			switch b = strings.TrimSpace(b); b {
+			case "HEAD", "main", "master":
+			default:
+				in.Branch = b
+				if in.HeadSHA == "" && l.GitHead != nil {
+					if sha, err := l.GitHead(); err == nil {
+						in.HeadSHA = strings.TrimSpace(sha)
+					}
+				}
 			}
 		}
 	}

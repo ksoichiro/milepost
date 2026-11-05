@@ -94,7 +94,7 @@ func TestToolsListed(t *testing.T) {
 	}
 	want := []string{
 		"list_projects", "list_tasks", "search_tasks", "get_task", "create_task", "update_task",
-		"move_task", "delete_task", "add_comment", "update_comment", "delete_comment", "link_tasks", "unlink_tasks", "link_pull_request", "list_milestones",
+		"move_task", "delete_task", "add_comment", "update_comment", "delete_comment", "link_tasks", "unlink_tasks", "link_pull_request", "record_branch", "list_milestones",
 		"create_milestone", "update_milestone", "list_statuses", "list_task_types",
 	}
 	for _, n := range want {
@@ -374,6 +374,44 @@ func TestLinkPullRequestWithoutLocalContext(t *testing.T) {
 	}
 	if len(d.PullRequests) != 1 || d.PullRequests[0].Branch != "given" || d.PullRequests[0].AgentID != "" {
 		t.Errorf("pull requests = %+v", d.PullRequests)
+	}
+}
+
+func TestRecordBranchFillsLocalContext(t *testing.T) {
+	ctx := context.Background()
+	local := client.LocalPRContext{
+		Getenv:    func(string) string { return "agent-1" },
+		GitBranch: func() (string, error) { return "feat-x", nil },
+		GitHead:   func() (string, error) { return "0123abc\n", nil },
+	}
+	cs, c := newSession(t, "agent", fudamcp.WithLocalPRContext(local))
+	if _, err := c.CreateTask(ctx, "MOD", model.CreateTaskInput{Title: "one"}); err != nil {
+		t.Fatal(err)
+	}
+	res := call(t, cs, "record_branch", map[string]any{"id": "MOD-1"})
+	if res.IsError {
+		t.Fatalf("error: %s", text(t, res))
+	}
+	d, err := c.GetTask(ctx, "MOD-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Branches) != 1 || d.Branches[0].Branch != "feat-x" || d.Branches[0].HeadSHA != "0123abc" || d.Branches[0].AgentID != "agent-1" {
+		t.Errorf("branches = %+v", d.Branches)
+	}
+}
+
+func TestRecordBranchWithoutBranchIsAnError(t *testing.T) {
+	ctx := context.Background()
+	cs, c := newSession(t, "agent")
+	if _, err := c.CreateTask(ctx, "MOD", model.CreateTaskInput{Title: "one"}); err != nil {
+		t.Fatal(err)
+	}
+	if res := call(t, cs, "record_branch", map[string]any{"id": "MOD-1"}); !res.IsError {
+		t.Errorf("want an error, got %s", text(t, res))
+	}
+	if res := call(t, cs, "record_branch", map[string]any{"id": "MOD-1", "branch": "given"}); res.IsError {
+		t.Errorf("error: %s", text(t, res))
 	}
 }
 

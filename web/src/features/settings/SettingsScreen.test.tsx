@@ -200,6 +200,23 @@ test("saves an empty list when cleared", async () => {
   );
 });
 
+test("integrationSelectDefaultsToPullRequestsAndSavesLocalMerge", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD/settings");
+
+  const select = await screen.findByLabelText("Integration");
+  expect(select).toHaveValue("pr");
+  await user.selectOptions(select, "local-merge");
+
+  await waitFor(() =>
+    expect(writes).toContainEqual({
+      method: "PATCH",
+      id: "MOD",
+      body: { integration: "local-merge" },
+    }),
+  );
+});
+
 test("refineLanguagePlaceholderShowsDefault", async () => {
   renderApp("/p/MOD/settings");
 

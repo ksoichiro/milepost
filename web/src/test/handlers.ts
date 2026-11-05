@@ -521,6 +521,7 @@ function detailOf(target: Schemas["Task"]): Schemas["TaskDetail"] {
     activity: activity.filter((entry) => entry.task_id === target.id),
     refinements: [],
     pull_requests: [],
+    branches: [],
     agent_sessions: [],
     images: [],
   };
@@ -690,6 +691,7 @@ const lookupHandlers = [
     if (body.repo_path !== undefined) target.repo_path = body.repo_path || null;
     if (body.refine_language !== undefined) target.refine_language = body.refine_language || null;
     if (body.agent_local_files !== undefined) target.agent_local_files = body.agent_local_files;
+    if (body.integration !== undefined) target.integration = body.integration;
     if (body.archived !== undefined) target.archived_at = body.archived ? createdAt : null;
     return HttpResponse.json(target);
   }),

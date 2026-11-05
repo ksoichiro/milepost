@@ -16,6 +16,8 @@ type CreateProjectInput struct {
 	RefineAutoStart *bool `json:"refine_auto_start,omitempty" required:"false"`
 	// AgentLocalFiles defaults to DefaultAgentLocalFiles when omitted.
 	AgentLocalFiles *[]string `json:"agent_local_files,omitempty" required:"false"`
+	// Integration is "pr" (default) or "local-merge".
+	Integration *string `json:"integration,omitempty" required:"false"`
 }
 
 // UpdateProjectInput is the request body for updating a project.
@@ -31,6 +33,8 @@ type UpdateProjectInput struct {
 	RefineAutoStart *bool   `json:"refine_auto_start,omitempty" required:"false"`
 	// AgentLocalFiles replaces the list when set (an empty array clears it).
 	AgentLocalFiles *[]string `json:"agent_local_files,omitempty" required:"false"`
+	// Integration is "pr" or "local-merge".
+	Integration *string `json:"integration,omitempty" required:"false"`
 }
 
 // CreateTaskInput is the request body for creating a task.

@@ -104,3 +104,27 @@ test("mergeFailureListsMergedPullRequests", async () => {
   expect(alert).toHaveTextContent("merge #2 failed");
   expect(alert).toHaveTextContent("Already merged: https://github.com/o/r/pull/1");
 });
+
+test("mergeShowsBranchCandidatesAsBranches", async () => {
+  const user = userEvent.setup();
+  candidates([
+    pr(0, { url: "branch:feat/x", number: 0, title: "feat/x" }),
+    pr(0, {
+      url: "branch:feat/y",
+      number: 0,
+      title: "feat/y",
+      mergeable: false,
+      reason: "Main checkout is not on main",
+    }),
+  ]);
+  const bodies = mergeWith(["branch:feat/x"]);
+  renderDialog();
+  const box = await screen.findByRole("checkbox", { name: "Branch feat/x" });
+  expect(box).toBeChecked();
+  expect(screen.queryByText(/#0/)).not.toBeInTheDocument();
+  expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  expect(screen.getByText("Main checkout is not on main")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Merge" }));
+  await waitFor(() => expect(bodies).toEqual([{ merge: ["branch:feat/x"] }]));
+  expect(await screen.findByRole("status")).toHaveTextContent("Merged 1 branch.");
+});

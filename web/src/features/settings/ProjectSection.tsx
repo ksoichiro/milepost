@@ -122,6 +122,24 @@ export function ProjectSection({ project }: { project: Project }) {
         </small>
       </div>
       <div className={styles.field}>
+        <label htmlFor="project-integration">Integration</label>
+        <select
+          id="project-integration"
+          className={styles.select}
+          // Servers that predate the setting omit it, and the default is pull requests.
+          value={project.integration ?? "pr"}
+          disabled={update.isPending}
+          onChange={(changed) => update.mutate({ integration: changed.target.value })}
+        >
+          <option value="pr">Pull requests</option>
+          <option value="local-merge">Local merge</option>
+        </select>
+        <small className={styles.hint}>
+          Local merge finishes a task by merging its recorded branch into main in the local
+          repository. fuda never pushes.
+        </small>
+      </div>
+      <div className={styles.field}>
         <label className={styles.inline}>
           <input
             type="checkbox"

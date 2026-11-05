@@ -21,7 +21,8 @@ const (
 		"(backlog, todo, in_progress, waiting, done, canceled). `open:true` hides done and canceled, `open:false` shows only " +
 		"those, and `open:all` shows both. `open:true` is the default, and any `status:`, `category:` or `open:` " +
 		"term disables it. "
-	finishNote = "When finishing work, record commit SHAs and branches as a comment on the task, and pull requests with link_pull_request. " +
+	finishNote = "When finishing work, record commit SHAs as a comment on the task. Record a pull request with link_pull_request, " +
+		"or, when pull requests are not used (the project merges locally, or there is no PR), the branch with record_branch. " +
 		"Never write fuda IDs into the tracked repository (code, docs, commit messages, branch names, PR titles or bodies). "
 )
 
@@ -152,6 +153,12 @@ type linkPullRequestIn struct {
 	ID     string `json:"id" jsonschema:"task ID such as MOD-42"`
 	URL    string `json:"url" jsonschema:"pull request URL"`
 	Branch string `json:"branch,omitempty" jsonschema:"head branch; defaults to the current git branch"`
+}
+
+type recordBranchIn struct {
+	ID      string `json:"id" jsonschema:"task ID such as MOD-42"`
+	Branch  string `json:"branch,omitempty" jsonschema:"branch name; defaults to the current git branch"`
+	HeadSHA string `json:"head_sha,omitempty" jsonschema:"tip commit of the branch; defaults to HEAD when the branch is the current one"`
 }
 
 type createMilestoneIn struct {
@@ -335,6 +342,20 @@ func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext)
 				return result{}, err
 			}
 			return result{d.PullRequests, "Recorded pull request on " + in.ID + "\n" + renderPullRequests(d.PullRequests)}, nil
+		})
+
+	add(s, c, "record_branch", "Record a branch worked on for a task when pull requests are not used (the project merges locally, or there is no PR). "+
+		"Call it once the work is committed; the branch and tip default to the current git branch. fuda shows whether the branch is merged. "+idNote,
+		func(ctx context.Context, c *client.Client, in recordBranchIn) (result, error) {
+			filled := local.FillBranch(model.RecordBranchInput{Branch: in.Branch, HeadSHA: in.HeadSHA})
+			if filled.Branch == "" {
+				return result{}, fmt.Errorf("no branch to record: pass branch (the current git branch is main, master or detached)")
+			}
+			d, err := c.RecordBranch(ctx, in.ID, filled)
+			if err != nil {
+				return result{}, err
+			}
+			return result{d.Branches, "Recorded branch on " + in.ID + "\n" + renderBranches(d.Branches)}, nil
 		})
 
 	// Only the stdio server has the caller's environment; on the HTTP endpoint

@@ -11,7 +11,7 @@ Language: write task titles, descriptions and comments in the project's refine_l
 
 Duplicates: run search_tasks or list_tasks before creating a task. If a matching task exists, add a comment instead of creating another.
 
-Finishing work: after creating a pull request for a task, call link_pull_request with its URL. Comment the commit SHAs on the task.
+Finishing work: after creating a pull request for a task, call link_pull_request with its URL. When pull requests are not used (the project merges locally, or there is no PR), call record_branch instead. Comment the commit SHAs on the task in both cases.
 
 Task IDs such as ABC-12 belong to fuda only. Never write task IDs into files, commit messages (merge commits included), branch names, or PR titles and bodies of the tracked repository.
 

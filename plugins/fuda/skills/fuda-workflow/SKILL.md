@@ -40,6 +40,9 @@ answer to a question or feedback from a user.
   proposal comments cannot be changed.
 - Record commit SHAs as comments once they exist. Record each pull request
   with `link_pull_request` right after creating it, not as a comment.
+  When pull requests are not used (the project merges locally, or there is
+  no PR), call `record_branch` for your branch instead, once the work is
+  committed. Still comment the commit SHAs.
 - When you find follow-up work, a known issue, or something the user said
   to do later, run `search_tasks` first. If a task already covers it, add
   a comment there. Otherwise call `create_task` in the project for the
@@ -63,7 +66,8 @@ answer to a question or feedback from a user.
 
 ## Finishing
 
-- Make sure every pull request is recorded with `link_pull_request`, then
+- Make sure every pull request is recorded with `link_pull_request` (or, when
+  pull requests are not used, the branch with `record_branch`), then
   add a final comment summarizing what was done, with commit SHAs.
 - Move the task to a `done` category status only when the user says the
   work is done. A merged PR or passing tests alone is not enough. When the

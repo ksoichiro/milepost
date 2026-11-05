@@ -396,6 +396,7 @@ func newTaskRank(tx *sql.Tx, projectID string, top bool) (string, error) {
 // GetTask returns a task with its parent, children, relations, comments and activity.
 func (s *Store) GetTask(ctx context.Context, id model.DisplayID) (*model.TaskDetail, error) {
 	var out *model.TaskDetail
+	var repoPath string
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
 		t, err := taskByDisplayID(tx, id)
 		if err != nil {
@@ -406,7 +407,7 @@ func (s *Store) GetTask(ctx context.Context, id model.DisplayID) (*model.TaskDet
 		}
 		d := &model.TaskDetail{Task: *t, Children: []model.Task{}, Related: []model.RelatedTask{},
 			Images: []model.Image{}, Comments: []model.Comment{}, Activity: []model.Activity{}, Refinements: []model.Refinement{},
-			PullRequests: []model.PullRequest{}, AgentSessions: []model.AgentSession{}}
+			PullRequests: []model.PullRequest{}, Branches: []model.TaskBranch{}, AgentSessions: []model.AgentSession{}}
 		if t.ParentID != nil {
 			if d.Parent, err = taskByID(tx, *t.ParentID); err != nil {
 				return err
@@ -433,6 +434,14 @@ func (s *Store) GetTask(ctx context.Context, id model.DisplayID) (*model.TaskDet
 		if d.PullRequests, err = loadPullRequests(tx, t.ID); err != nil {
 			return err
 		}
+		if d.Branches, err = loadBranches(tx, t.ID); err != nil {
+			return err
+		}
+		if len(d.Branches) > 0 {
+			if repoPath, err = projectRepoPath(tx, t.ProjectID); err != nil {
+				return err
+			}
+		}
 		if d.AgentSessions, err = s.loadAgentSessions(tx, t.ID); err != nil {
 			return err
 		}
@@ -442,6 +451,7 @@ func (s *Store) GetTask(ctx context.Context, id model.DisplayID) (*model.TaskDet
 	if err != nil {
 		return nil, err
 	}
+	s.fillBranchMerge(ctx, repoPath, out.Branches)
 	return out, nil
 }
 
