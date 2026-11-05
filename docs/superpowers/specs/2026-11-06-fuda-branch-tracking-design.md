@@ -139,6 +139,10 @@ fuda's Merge and finish is usable and `record_branch` replaces
 
 ## 5. Left to the builder
 
+- Merge commits are created by the git of the server process. A
+  `commit.gpgsign` setting or a hook that needs a TTY or a passphrase prompt
+  can make the merge hang until the 2 minute timeout. The error then says the
+  server's git may be waiting for a GPG passphrase or a terminal.
 - Migration numbers, file and type names, exact CSS.
 - Test strategy: real temporary git repositories for `gitstate`, fakes above it.
 - Whether the web dialog shares components with the PR candidate list.

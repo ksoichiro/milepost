@@ -1764,7 +1764,12 @@ func (m *Manager) finishSession(ctx context.Context, id model.DisplayID, d *mode
 		return false
 	}
 	m.recordBranchTip(ctx, id, a)
-	err = m.cfg.Worktrees.Remove(ctx, repo, a.WorktreePath, a.Branch, m.prMerged(ctx, d, a, mergedNow))
+	if m.branchMergedLocally(d, a, mergedNow) {
+		// Commits made after the merge must survive the removal.
+		err = m.cfg.Worktrees.RemoveMerged(ctx, repo, a.WorktreePath, a.Branch, "main")
+	} else {
+		err = m.cfg.Worktrees.Remove(ctx, repo, a.WorktreePath, a.Branch, m.prMerged(ctx, d, a, mergedNow))
+	}
 	switch {
 	case err == nil:
 		return true
@@ -1863,6 +1868,17 @@ func (m *Manager) waitHostGone(ctx context.Context, sessionID string, wake <-cha
 			return false
 		}
 	}
+}
+
+// branchMergedLocally reports whether the session's branch was merged by a
+// local merge (recorded as merged, or merged by this finish).
+func (m *Manager) branchMergedLocally(d *model.TaskDetail, a model.AgentSession, mergedNow []string) bool {
+	for _, b := range d.Branches {
+		if branchBelongs(b, a) && (branchIsMerged(b) || slices.Contains(mergedNow, BranchURLPrefix+b.Branch)) {
+			return true
+		}
+	}
+	return false
 }
 
 // prMerged reports whether one of the session's pull requests was merged now

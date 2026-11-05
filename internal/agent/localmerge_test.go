@@ -301,3 +301,84 @@ func TestGitMergerAbortsOnConflict(t *testing.T) {
 		t.Errorf("merge not aborted: %v", err)
 	}
 }
+
+func gitEnv(t *testing.T) {
+	t.Helper()
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_SYSTEM", os.DevNull)
+	t.Setenv("GIT_AUTHOR_NAME", "t")
+	t.Setenv("GIT_AUTHOR_EMAIL", "t@example.com")
+	t.Setenv("GIT_COMMITTER_NAME", "t")
+	t.Setenv("GIT_COMMITTER_EMAIL", "t@example.com")
+}
+
+func TestGitMergerSerializesConcurrentMerges(t *testing.T) {
+	gitEnv(t)
+	repo := newGitRepo(t)
+	names := []string{"f1", "f2", "f3", "f4"}
+	for _, n := range names {
+		gitIn(t, repo, "checkout", "-q", "-b", n, "main")
+		commitFile(t, repo, n+".txt")
+	}
+	gitIn(t, repo, "checkout", "-q", "main")
+
+	var g agent.GitMerger
+	errs := make([]error, len(names))
+	var wg sync.WaitGroup
+	for i, n := range names {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs[i] = g.Merge(t.Context(), repo, n)
+		}()
+	}
+	wg.Wait()
+	for i, err := range errs {
+		if err != nil {
+			t.Errorf("merge %s: %v", names[i], err)
+		}
+	}
+	if n := strings.Fields(gitIn(t, repo, "rev-list", "--merges", "--count", "main")); n[0] != "4" {
+		t.Errorf("merge commits = %v, want 4", n)
+	}
+	if out := gitIn(t, repo, "status", "--porcelain"); out != "" {
+		t.Errorf("checkout left dirty: %q", out)
+	}
+}
+
+func TestGitMergerRefusesWhileMergeInProgress(t *testing.T) {
+	gitEnv(t)
+	repo := newGitRepo(t)
+	gitIn(t, repo, "checkout", "-q", "-b", "feat")
+	if err := os.WriteFile(filepath.Join(repo, "base.txt"), []byte("feat\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, repo, "commit", "-q", "-am", "feat change")
+	gitIn(t, repo, "branch", "other")
+	gitIn(t, repo, "checkout", "-q", "main")
+	if err := os.WriteFile(filepath.Join(repo, "base.txt"), []byte("main\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, repo, "commit", "-q", "-am", "main change")
+	// Leave a conflicted merge in progress, as someone working by hand would.
+	cmd := exec.Command("git", "-C", repo, "merge", "--no-edit", "feat")
+	_ = cmd.Run()
+	if _, err := os.Stat(filepath.Join(repo, ".git", "MERGE_HEAD")); err != nil {
+		t.Fatalf("setup: no merge in progress: %v", err)
+	}
+
+	var g agent.GitMerger
+	r, err := g.Reason(t.Context(), repo, "other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r != agent.ReasonMergeInProgress {
+		t.Errorf("reason = %q", r)
+	}
+	if err := g.Merge(t.Context(), repo, "other"); err == nil {
+		t.Error("merged while a merge was in progress")
+	}
+	if _, err := os.Stat(filepath.Join(repo, ".git", "MERGE_HEAD")); err != nil {
+		t.Errorf("the merge in progress was aborted: %v", err)
+	}
+}

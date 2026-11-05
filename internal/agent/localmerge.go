@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ksoichiro/fuda/internal/model"
@@ -23,6 +24,9 @@ const (
 	ReasonNotOnMain = "Main checkout is not on main"
 	ReasonDirtyMain = "Main checkout has uncommitted changes"
 	ReasonNoBranch  = "Branch not found"
+	// ReasonMergeInProgress: a merge is already under way in the checkout
+	// (MERGE_HEAD exists), started by hand or by something else.
+	ReasonMergeInProgress = "Main checkout has a merge in progress"
 )
 
 // localMergeTimeout bounds one git command; a signing prompt or a hook may
@@ -40,8 +44,29 @@ type LocalGit interface {
 	Merge(ctx context.Context, repo, branch string) error
 }
 
-// GitMerger runs git. It never pushes.
+// GitMerger runs git. It never pushes. The merge commit is made by the git of
+// the server process, so commit.gpgsign or a hook that needs a TTY or a
+// passphrase prompt can keep it waiting until localMergeTimeout.
 type GitMerger struct{}
+
+// repoLocks serializes merges per checkout: two merges into one working tree
+// would trip over each other's index and MERGE_HEAD.
+var repoLocks sync.Map // cleaned repo path -> *sync.Mutex
+
+func lockRepo(repo string) func() {
+	v, _ := repoLocks.LoadOrStore(canonical(repo), &sync.Mutex{})
+	mu := v.(*sync.Mutex)
+	mu.Lock()
+	return mu.Unlock
+}
+
+func (g GitMerger) mergeInProgress(ctx context.Context, repo string) (bool, error) {
+	_, code, err := g.run(ctx, repo, "rev-parse", "-q", "--verify", "MERGE_HEAD")
+	if err != nil {
+		return false, err
+	}
+	return code == 0, nil
+}
 
 var _ LocalGit = GitMerger{}
 
@@ -75,6 +100,12 @@ func (g GitMerger) Reason(ctx context.Context, repo, branch string) (string, err
 	if code != 0 || strings.TrimSpace(out) != "main" {
 		return ReasonNotOnMain, nil
 	}
+	// Before the dirty check: an unfinished merge also leaves the tree dirty.
+	if busy, err := g.mergeInProgress(ctx, repo); err != nil {
+		return "", err
+	} else if busy {
+		return ReasonMergeInProgress, nil
+	}
 	out, code, err = g.run(ctx, repo, "status", "--porcelain")
 	if err != nil {
 		return "", err
@@ -96,6 +127,8 @@ func (g GitMerger) Reason(ctx context.Context, repo, branch string) (string, err
 }
 
 func (g GitMerger) Merge(ctx context.Context, repo, branch string) error {
+	defer lockRepo(repo)()
+	// Checked inside the lock: a merge that ran meanwhile changes the answer.
 	reason, err := g.Reason(ctx, repo, branch)
 	if err != nil {
 		return err
@@ -107,9 +140,16 @@ func (g GitMerger) Merge(ctx context.Context, repo, branch string) error {
 	if err == nil && code == 0 {
 		return nil
 	}
-	// Best effort: nothing to abort when git failed before it started merging.
-	_, _, _ = g.run(context.WithoutCancel(ctx), repo, "merge", "--abort")
+	// Abort only a merge this call started. Without MERGE_HEAD git failed
+	// before merging, and aborting would be wrong or fail.
+	bg := context.WithoutCancel(ctx)
+	if busy, herr := g.mergeInProgress(bg, repo); herr == nil && busy {
+		_, _, _ = g.run(bg, repo, "merge", "--abort")
+	}
 	if err != nil {
+		if strings.Contains(err.Error(), "timed out") {
+			return fmt.Errorf("%w (the server's git may be waiting for a GPG passphrase or a hook that needs a terminal)", err)
+		}
 		return err
 	}
 	lines := strings.Split(strings.TrimSpace(out), "\n")
