@@ -204,3 +204,69 @@ func TestSearchInvalidPullRequestFilter(t *testing.T) {
 		t.Errorf("err = %v, want ErrInvalid", err)
 	}
 }
+
+func TestSearchNumberOnlyMatchesNumberPrefix(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustProject(t, s, "OTH")
+	for i := 0; i < 12; i++ {
+		mustTask(t, s, "MOD", model.CreateTaskInput{Title: "plain task"})
+	}
+	mustTask(t, s, "OTH", model.CreateTaskInput{Title: "other"})
+	// MOD-13 mentions 2 in its body: the number match must still come first.
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "mentions two", Body: ptr("see 2 here")})
+	got := hitIDs(searchIDs(t, s, "1"))
+	want := []string{"MOD-1", "MOD-10", "MOD-11", "MOD-12", "MOD-13", "OTH-1"}
+	if !sameIDs(got, want) {
+		t.Errorf("1 = %v, want %v", got, want)
+	}
+	got = hitIDs(searchIDs(t, s, "project:MOD 1"))
+	if !sameIDs(got, []string{"MOD-1", "MOD-10", "MOD-11", "MOD-12", "MOD-13"}) {
+		t.Errorf("project:MOD 1 = %v", got)
+	}
+	got = hitIDs(searchIDs(t, s, "2"))
+	if len(got) == 0 || got[0] != "MOD-13" && got[0] != "MOD-2" {
+		t.Errorf("2 = %v", got)
+	}
+}
+
+func TestSearchSubstringOfWords(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "検索を部分一致にする"})
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "dragonfruit", Body: ptr("a_b 100% sure")})
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "other"})
+	for q, want := range map[string]string{"部分一致": "MOD-1", "分一": "MOD-1", "ragonfru": "MOD-2", "a_b": "MOD-2", "100%": "MOD-2"} {
+		if got := hitIDs(searchIDs(t, s, q)); !sameIDs(got, []string{want}) {
+			t.Errorf("%q = %v, want [%s]", q, got, want)
+		}
+	}
+	if got := searchIDs(t, s, "dragon%uit"); len(got) != 0 {
+		t.Errorf("wildcard leaked: %v", hitIDs(got))
+	}
+}
+
+func TestListFilterNumberAndSubstring(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	for i := 0; i < 11; i++ {
+		mustTask(t, s, "MOD", model.CreateTaskInput{Title: "task 日本語の文章"})
+	}
+	page, err := s.ListTasks(t.Context(), model.ListOptions{Query: "10"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Items) != 1 || page.Items[0].DisplayID != "MOD-10" {
+		t.Errorf("10 = %v", page.Items)
+	}
+	page, err = s.ListTasks(t.Context(), model.ListOptions{Query: "本語の"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Items) != 11 {
+		t.Errorf("substring list = %d items", len(page.Items))
+	}
+}

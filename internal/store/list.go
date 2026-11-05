@@ -153,14 +153,46 @@ func buildWhere(f query.Filter, withIDs, withText bool) (string, []any) {
 		conds = append(conds, "("+strings.Join(ors, " OR ")+")")
 	}
 	if withText && f.Text != "" {
-		conds = append(conds, "t.id IN (SELECT task_id FROM tasks_fts WHERE tasks_fts MATCH ?)")
-		args = append(args, ftsMatch(f.Text))
+		c, a := textCond(f.Text)
+		conds = append(conds, c)
+		args = append(args, a...)
 	}
 	if len(conds) == 0 {
 		return "1 = 1", nil
 	}
 	return strings.Join(conds, " AND "), args
 }
+
+// textCond builds the condition of the free-text part. Every whitespace
+// separated term must match, either as an FTS5 token or as a substring of the
+// title, body or comments (so a fragment of a Japanese sentence or a word
+// middle matches too). A term made only of digits also matches the tasks whose
+// number starts with it, so "19" finds MOD-19 and MOD-190 without the prefix.
+func textCond(text string) (string, []any) {
+	var conds []string
+	var args []any
+	for _, w := range strings.Fields(text) {
+		parts := []string{
+			"t.id IN (SELECT task_id FROM tasks_fts WHERE tasks_fts MATCH ?)",
+			`t.id IN (SELECT task_id FROM tasks_fts WHERE title LIKE ? ESCAPE '\' OR body LIKE ? ESCAPE '\' OR comments LIKE ? ESCAPE '\')`,
+		}
+		like := "%" + likeEscape(w) + "%"
+		args = append(args, ftsMatch(w), like, like, like)
+		if isDigits(w) {
+			parts = append(parts, `CAST(t.number AS TEXT) LIKE ? ESCAPE '\'`)
+			args = append(args, w+"%")
+		}
+		conds = append(conds, "("+strings.Join(parts, " OR ")+")")
+	}
+	return strings.Join(conds, " AND "), args
+}
+
+// likeEscape escapes the LIKE wildcards of s for use with ESCAPE '\'.
+func likeEscape(s string) string {
+	return strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(s)
+}
+
+func isDigits(s string) bool { return s != "" && strings.Trim(s, "0123456789") == "" }
 
 // ftsMatch quotes every whitespace-separated term so that characters such as
 // '-', ':' or '"' reach FTS5 as plain text instead of query syntax. The terms

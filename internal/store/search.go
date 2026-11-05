@@ -100,7 +100,7 @@ func (s *Store) SearchTasks(ctx context.Context, q string, limit int) ([]model.S
 			rows, err := tx.Query(taskSelect+` WHERE (`+where+`) AND (`+cond+`) ORDER BY p.prefix, t.number LIMIT ?`,
 				append(append(append([]any{}, args...), condArgs...), limit+len(seen))...)
 			if err != nil {
-				return fmt.Errorf("search by pull request: %w", err)
+				return fmt.Errorf("search stage: %w", err)
 			}
 			defer func() { _ = rows.Close() }()
 			for rows.Next() && len(hits) < limit {
@@ -141,6 +141,22 @@ func (s *Store) SearchTasks(ctx context.Context, q string, limit int) ([]model.S
 				return err
 			}
 		}
+		textC, textArgs := textCond(f.Text)
+		// A digits-only term that is the start of a task number comes right
+		// after the exact references: the owner types "198" to find FUDA-198.
+		var numConds []string
+		var numArgs []any
+		for _, w := range strings.Fields(f.Text) {
+			if isDigits(w) {
+				numConds = append(numConds, `CAST(t.number AS TEXT) LIKE ? ESCAPE '\'`)
+				numArgs = append(numArgs, w+"%")
+			}
+		}
+		if len(numConds) > 0 {
+			if err := stage("("+strings.Join(numConds, " OR ")+") AND "+textC, append(numArgs, textArgs...)); err != nil {
+				return err
+			}
+		}
 		if f.Text == "" {
 			if len(f.IDs) == 0 && len(f.PRRefs) == 0 {
 				return searchByFilterOnly(tx, where, args, limit, &hits)
@@ -166,9 +182,18 @@ func (s *Store) SearchTasks(ctx context.Context, q string, limit int) ([]model.S
 			if seen[t.ID] {
 				continue
 			}
+			seen[t.ID] = true
 			hits = append(hits, model.SearchHit{Task: *t, Snippet: sc.snippet})
 		}
-		return rows.Err()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		// Substring matches that FTS5 tokens cannot express come last, without
+		// a snippet.
+		if len(hits) < limit {
+			return stage(textC, textArgs)
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err
