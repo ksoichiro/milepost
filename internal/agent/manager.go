@@ -366,6 +366,11 @@ func (m *Manager) bringUp(ctx context.Context, actor string, id model.DisplayID,
 	if err := m.launch(ctx, a.ID, repo, &wt); err != nil {
 		return err
 	}
+	// The tip is unknown yet, so it is recorded at finish. A failure only
+	// costs the branch row: the session runs and the owner can add it by hand.
+	if _, err := m.st.RecordBranch(bg, actor, id, model.RecordBranchInput{Branch: wt.Branch, AgentID: a.ID}); err != nil {
+		slog.Warn("record branch of agent session", "task", display, "session", a.ID, "branch", wt.Branch, "err", err)
+	}
 	verb := "Started"
 	if in.Trigger == model.AgentTriggerSchedule {
 		verb = "Auto-started"
@@ -1625,7 +1630,7 @@ func (m *Manager) runFinish(ctx context.Context, actor string, id model.DisplayI
 		if a.State == model.AgentFinished {
 			continue
 		}
-		if m.finishSession(bg, d, a, merged) {
+		if m.finishSession(bg, id, d, a, merged) {
 			continue
 		}
 		if a.WorktreePath != "" {
@@ -1727,7 +1732,7 @@ func (m *Manager) isMergedSessionPR(ctx context.Context, d *model.TaskDetail, u 
 
 // finishSession stops the session's host and removes its worktree. It reports
 // false when the worktree stays.
-func (m *Manager) finishSession(ctx context.Context, d *model.TaskDetail, a model.AgentSession, mergedNow []string) bool {
+func (m *Manager) finishSession(ctx context.Context, id model.DisplayID, d *model.TaskDetail, a model.AgentSession, mergedNow []string) bool {
 	if !m.stopAndWait(ctx, a) {
 		// A live writer may still be in the tree.
 		slog.Warn("agent host did not exit at finish", "session", a.ID)
@@ -1738,6 +1743,7 @@ func (m *Manager) finishSession(ctx context.Context, d *model.TaskDetail, a mode
 		slog.Warn("find repository of agent session", "session", a.ID, "err", err)
 		return false
 	}
+	m.recordBranchTip(ctx, id, a)
 	err = m.cfg.Worktrees.Remove(ctx, repo, a.WorktreePath, a.Branch, m.prMerged(ctx, d, a, mergedNow))
 	switch {
 	case err == nil:
@@ -1747,6 +1753,28 @@ func (m *Manager) finishSession(ctx context.Context, d *model.TaskDetail, a mode
 		slog.Warn("remove worktree of agent session", "session", a.ID, "path", a.WorktreePath, "err", err)
 	}
 	return false
+}
+
+// recordBranchTip records the session's branch with its current tip. Removing
+// the worktree may delete the branch, and the tip is then the only way to tell
+// later whether it was merged. A failure only logs: finishing goes on.
+func (m *Manager) recordBranchTip(ctx context.Context, id model.DisplayID, a model.AgentSession) {
+	if a.Branch == "" {
+		return
+	}
+	// The worktree is gone for a session whose directory was removed by hand.
+	if !exists(a.WorktreePath) {
+		return
+	}
+	out, err := m.cfg.Worktrees.git(ctx, a.WorktreePath, "rev-parse", "refs/heads/"+a.Branch)
+	if err != nil {
+		slog.Warn("read tip of agent session branch", "session", a.ID, "branch", a.Branch, "err", err)
+		return
+	}
+	in := model.RecordBranchInput{Branch: a.Branch, HeadSHA: strings.TrimSpace(out), AgentID: a.ID}
+	if _, err := m.st.RecordBranch(ctx, a.Actor, id, in); err != nil {
+		slog.Warn("record branch tip of agent session", "session", a.ID, "branch", a.Branch, "err", err)
+	}
 }
 
 // stopAndWait tells the host of a live session to stop and waits up to

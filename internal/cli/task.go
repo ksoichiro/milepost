@@ -182,6 +182,16 @@ func printTaskDetail(w io.Writer, d *model.TaskDetail) {
 			}
 		}
 	}
+	if len(d.Branches) > 0 {
+		p("\nBranches:\n")
+		for _, b := range d.Branches {
+			p("  %s  %s\n", b.Branch, b.ID)
+			p("      status: %s\n", model.BranchStatusText(b))
+			if b.AgentID != "" {
+				p("      agent: %s\n", b.AgentID)
+			}
+		}
+	}
 
 	var tl []timelineEntry
 	for _, c := range d.Comments {

@@ -11,7 +11,7 @@ Test first, one commit per task, `make ci` before the last commit.
       `RecordBranch`/`RemoveBranch`, `TaskDetail.branches` with merge state
       (gitstate injected), export/import, REST endpoints, OpenAPI regenerated
       (`make ci` openapi-check), `integration` on the project API with 422.
-- [ ] 3. Client, CLI (`fuda branch`), MCP `record_branch`, local filling, plugin
+- [x] 3. Client, CLI (`fuda branch`), MCP `record_branch`, local filling, plugin
       skill and `finishNote` text, session auto-record (start and before
       worktree removal).
 - [ ] 4. Local merge: finish candidates and merge for `integration:

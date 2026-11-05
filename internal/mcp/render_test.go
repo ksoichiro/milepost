@@ -52,3 +52,18 @@ func TestRenderTaskPullRequestStatus(t *testing.T) {
 		t.Errorf("unchecked line changed:\n%s", out)
 	}
 }
+
+func TestRenderTaskBranches(t *testing.T) {
+	d := &model.TaskDetail{}
+	d.DisplayID = "MOD-1"
+	d.Branches = []model.TaskBranch{
+		{ID: "br-1", Branch: "feat-x", AgentID: "agent-9", Merge: model.BranchMerge{Stage: model.BranchStageMerged, MergeCommit: "0123456789", Known: true}},
+		{ID: "br-2", Branch: "feat-y", Merge: model.BranchMerge{Stage: model.BranchStageBranch, Known: true}},
+	}
+	out := renderTask(d)
+	for _, want := range []string{"## Branches", "- feat-x (id br-1), agent agent-9: merged (0123456)", "- feat-y (id br-2): not merged"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+}

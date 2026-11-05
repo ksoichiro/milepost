@@ -745,3 +745,27 @@ func TestCLISendsAgentHeader(t *testing.T) {
 		t.Errorf("X-Fuda-Agent = %q, want sess-1", got)
 	}
 }
+
+func TestBranchAddAndRemove(t *testing.T) {
+	srv := newTestServer(t)
+	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
+	mustRun(t, srv, "task", "create", "-p", "MOD", "one")
+	out := mustRun(t, srv, "branch", "add", "MOD-1", "--branch", "feat-x", "--sha", "0123abc")
+	if !strings.Contains(out, "recorded branch feat-x on MOD-1") {
+		t.Errorf("branch add output = %q", out)
+	}
+	show := mustRun(t, srv, "task", "show", "MOD-1")
+	for _, want := range []string{"Branches:", "feat-x", "status: "} {
+		if !strings.Contains(show, want) {
+			t.Fatalf("show missing %q:\n%s", want, show)
+		}
+	}
+	var d model.TaskDetail
+	if err := json.Unmarshal([]byte(mustRun(t, srv, "--json", "task", "show", "MOD-1")), &d); err != nil || len(d.Branches) != 1 {
+		t.Fatalf("branches = %+v, err %v", d.Branches, err)
+	}
+	mustRun(t, srv, "branch", "remove", "MOD-1", d.Branches[0].ID)
+	if show := mustRun(t, srv, "task", "show", "MOD-1"); strings.Contains(show, "Branches:") {
+		t.Errorf("branch not removed:\n%s", show)
+	}
+}

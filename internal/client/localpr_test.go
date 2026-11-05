@@ -47,3 +47,35 @@ func TestFillUsesFudaAgentID(t *testing.T) {
 		t.Errorf("AgentID = %q", got.AgentID)
 	}
 }
+
+func TestLocalFillBranch(t *testing.T) {
+	str := func(s string, err error) func() (string, error) {
+		return func() (string, error) { return s, err }
+	}
+	env := func(m map[string]string) func(string) string {
+		return func(k string) string { return m[k] }
+	}
+	cases := []struct {
+		name                string
+		ctx                 client.LocalPRContext
+		in                  model.RecordBranchInput
+		wantBranch, wantSHA string
+		wantAgent           string
+	}{
+		{"git branch, head and agent", client.LocalPRContext{Getenv: env(map[string]string{"FUDA_AGENT_ID": "a1"}), GitBranch: str("b1\n", nil), GitHead: str("abc123\n", nil)}, model.RecordBranchInput{}, "b1", "abc123", "a1"},
+		{"named branch keeps its own sha", client.LocalPRContext{GitBranch: str("b1", nil), GitHead: str("abc123", nil)}, model.RecordBranchInput{Branch: "x"}, "x", "", ""},
+		{"given sha kept", client.LocalPRContext{GitBranch: str("b1", nil), GitHead: str("abc123", nil)}, model.RecordBranchInput{HeadSHA: "def456"}, "b1", "def456", ""},
+		{"main ignored", client.LocalPRContext{GitBranch: str("main", nil), GitHead: str("abc123", nil)}, model.RecordBranchInput{}, "", "", ""},
+		{"HEAD ignored", client.LocalPRContext{GitBranch: str("HEAD", nil), GitHead: str("abc123", nil)}, model.RecordBranchInput{}, "", "", ""},
+		{"head error", client.LocalPRContext{GitBranch: str("b1", nil), GitHead: str("", errors.New("x"))}, model.RecordBranchInput{}, "b1", "", ""},
+		{"zero value", client.LocalPRContext{}, model.RecordBranchInput{Branch: "x", AgentID: "y"}, "x", "", "y"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := tc.ctx.FillBranch(tc.in)
+			if got.Branch != tc.wantBranch || got.HeadSHA != tc.wantSHA || got.AgentID != tc.wantAgent {
+				t.Errorf("FillBranch = %+v, want %q %q %q", got, tc.wantBranch, tc.wantSHA, tc.wantAgent)
+			}
+		})
+	}
+}

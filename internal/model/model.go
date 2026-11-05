@@ -619,3 +619,34 @@ func PRStatusText(p PullRequest, loc *time.Location) string {
 	}
 	return fmt.Sprintf("%s (%s)", strings.Join(parts, ", "), at)
 }
+
+// BranchStatusText describes how far a recorded branch got, for text output
+// (CLI, MCP): the merge stage, the merge commit when there is one, and why git
+// could not tell when that is the case.
+func BranchStatusText(b TaskBranch) string {
+	m := b.Merge
+	switch {
+	case m.Error != "":
+		return "unknown (" + m.Error + ")"
+	case !m.Known:
+		return "not found in the repository"
+	}
+	short := func(s string) string {
+		if len(s) > 7 {
+			return s[:7]
+		}
+		return s
+	}
+	switch m.Stage {
+	case BranchStageMerged, BranchStagePushed:
+		out := m.Stage
+		if m.MergeCommit != "" {
+			out += " (" + short(m.MergeCommit) + ")"
+		}
+		return out
+	}
+	if m.Tip != "" {
+		return "not merged (tip " + short(m.Tip) + ")"
+	}
+	return "not merged"
+}
