@@ -204,8 +204,9 @@ test("headerDropPatchesFieldOnly", async () => {
   renderApp("/p/MOD?group=status");
   await waitForRows();
   const canceled = statuses.find((status) => status.name === "Canceled");
+  if (!canceled) throw new Error("no Canceled status in the fixture");
 
-  act(() => dnd.end(`row:${idOf("MOD-2")}`, `group:${canceled?.id}`));
+  act(() => dnd.end(`row:${idOf("MOD-2")}`, `group:${canceled.id}`));
 
   await waitFor(() =>
     expect(writes).toEqual([{ method: "PATCH", id: "MOD-2", body: { status: "Canceled" } }]),

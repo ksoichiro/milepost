@@ -341,3 +341,46 @@ func TestImageIDWithPathIsRefused(t *testing.T) {
 		t.Error("a path in an image id was accepted")
 	}
 }
+
+func TestRelatedSeenFromTaskASide(t *testing.T) {
+	m := render(t, fixture(), nil)
+	if !strings.Contains(m["WEB/WEB-1.md"], `related: ["MOD-2"]`+"\n") {
+		t.Errorf("task_a side not rendered:\n%s", m["WEB/WEB-1.md"])
+	}
+}
+
+func TestChildrenAndRelatedAreSortedByPrefixThenNumber(t *testing.T) {
+	t0 := time.Date(2026, 10, 24, 9, 0, 0, 0, time.UTC)
+	mk := func(prefix string, n int64, parent *string) model.TaskSnapshot {
+		id := "t-" + strings.ToLower(prefix) + "-" + string(rune(48+n))
+		return model.TaskSnapshot{Task: model.Task{
+			ID: id, Prefix: prefix, Number: n, DisplayID: prefix + "-" + string(rune(48+n)), Title: id,
+			TypeName: "task", StatusName: "Todo", StatusCategory: model.CategoryTodo, Rank: "a0",
+			ParentID: parent, CreatedAt: t0, UpdatedAt: t0,
+		}}
+	}
+	parent := "t-mod-1"
+	// Children and relations are deliberately listed out of order, with
+	// numbers above 9 avoided so single-digit IDs sort the same as numerically.
+	mod := model.ProjectSnapshot{
+		Project: model.Project{ID: "p-mod", Prefix: "MOD", Name: "Modules"},
+		Tasks:   []model.TaskSnapshot{mk("MOD", 1, nil), mk("MOD", 5, &parent), mk("MOD", 2, &parent), mk("MOD", 4, &parent)},
+	}
+	web := model.ProjectSnapshot{
+		Project: model.Project{ID: "p-web", Prefix: "WEB", Name: "Web"},
+		Tasks:   []model.TaskSnapshot{mk("WEB", 3, nil), mk("WEB", 1, nil)},
+	}
+	snap := &model.Snapshot{Version: 1, Projects: []model.ProjectSnapshot{web, mod}, Relations: []model.Relation{
+		{TaskAID: "t-mod-1", TaskBID: "t-web-3", Kind: "related"},
+		{TaskAID: "t-web-1", TaskBID: "t-mod-1", Kind: "related"},
+		{TaskAID: "t-mod-1", TaskBID: "t-mod-4", Kind: "related"},
+		{TaskAID: "t-mod-2", TaskBID: "t-mod-1", Kind: "related"},
+	}}
+	got := render(t, snap, nil)["MOD/MOD-1.md"]
+	if !strings.Contains(got, `children: ["MOD-2", "MOD-4", "MOD-5"]`+"\n") {
+		t.Errorf("children not sorted:\n%s", got)
+	}
+	if !strings.Contains(got, `related: ["MOD-2", "MOD-4", "WEB-1", "WEB-3"]`+"\n") {
+		t.Errorf("related not sorted by prefix then number:\n%s", got)
+	}
+}

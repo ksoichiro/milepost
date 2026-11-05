@@ -1,8 +1,8 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test } from "vitest";
 // Installs the @dnd-kit/core mock, so it comes before anything that imports it.
-import { mockDndKit } from "../../test/dnd";
+import { droppableOptions, mockDndKit } from "../../test/dnd";
 import { renderApp } from "../../test/render";
 import { holdWrites, milestones, seedMilestones, writes } from "../../test/handlers";
 import { mockViewport } from "../../test/viewport";
@@ -324,4 +324,38 @@ test("phoneShowsTheAskButtonInTheBottomSlot", async () => {
   expect(ask).toHaveAttribute("href", "/p/MOD/ask?new=true");
   // No "New task" button here, so it takes the bottom slot itself.
   expect(ask).not.toHaveAttribute("data-fab-stacked");
+});
+
+test("dragStateShowsOnRows", async () => {
+  mockViewport(1280);
+  const dnd = mockDndKit();
+  renderApp("/p/MOD/milestones");
+  await screen.findByRole("list", { name: "Open milestones" });
+
+  act(() => dnd.start(idOfMilestone("0.3.0")));
+  // The pointer is in the upper half of 0.2.0, so the drop lands before it.
+  act(() =>
+    dnd.move(idOfMilestone("0.3.0"), idOfMilestone("0.2.0"), {
+      clientY: 80,
+      deltaY: -60,
+      over: { top: 0, height: 100 },
+    }),
+  );
+
+  expect(rowOf("0.3.0")).toHaveAttribute("data-dragging", "true");
+  expect(rowOf("0.2.0")).not.toHaveAttribute("data-dragging");
+  expect(rowOf("0.2.0")).toHaveAttribute("data-drop-side", "before");
+  // The dragged row is not a drop target for itself.
+  expect(rowOf("0.3.0")).not.toHaveAttribute("data-drop-side");
+});
+
+test("completedMilestonesAreNotDropTargets", async () => {
+  mockViewport(1280);
+  mockDndKit();
+  renderApp("/p/MOD/milestones");
+  await screen.findByRole("list", { name: "Open milestones" });
+
+  // Completed rows sit outside the ReorderList, so they must stay inert.
+  expect(droppableOptions(idOfMilestone("0.1.0"))?.disabled).toBe(true);
+  expect(droppableOptions(idOfMilestone("0.2.0"))?.disabled).toBe(false);
 });

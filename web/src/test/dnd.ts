@@ -1,5 +1,5 @@
-import { createElement, type ReactNode } from "react";
-import { vi } from "vitest";
+import { createElement, Fragment, type ReactNode } from "react";
+import { afterEach, vi } from "vitest";
 
 type Rect = { top: number; height: number; left?: number; width?: number };
 type Handler = (event: unknown) => void;
@@ -30,7 +30,7 @@ vi.mock("@dnd-kit/core", async (importOriginal) => {
       state.handlers.onDragCancel = props.onDragCancel;
       state.handlers.onDragOver = props.onDragOver;
       state.handlers.onDragMove = props.onDragMove;
-      return createElement("div", null, props.children);
+      return createElement(Fragment, null, props.children);
     },
     DragOverlay: () => null,
     useDraggable: () => ({
@@ -46,6 +46,10 @@ vi.mock("@dnd-kit/core", async (importOriginal) => {
     },
   };
 });
+
+// A test that never calls mockDndKit() must not see rows registered by an
+// earlier test in the same file.
+afterEach(() => state.droppables.clear());
 
 // Where the pointer is: it went down at clientY and has moved deltaY since,
 // over a target with the rect `over`.

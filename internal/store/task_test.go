@@ -612,11 +612,16 @@ func TestUpdateTaskPositionOnlyMoves(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	seedTasks(t, s, "MOD", 3)
+	// Backdate the stored value instead of sleeping: the store has no clock to
+	// inject, and a stored past value makes the comparison deterministic.
+	past := formatTime(time.Now().Add(-time.Hour))
+	if _, err := s.db.ExecContext(t.Context(), `UPDATE tasks SET updated_at = ? WHERE id = (SELECT t.id FROM tasks t JOIN projects p ON p.id = t.project_id WHERE p.prefix = 'MOD' AND t.number = 1)`, past); err != nil {
+		t.Fatal(err)
+	}
 	before, err := s.GetTask(t.Context(), mustDisplayID(t, "MOD-1"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(5 * time.Millisecond)
 	got := mustUpdate(t, s, "MOD-1", model.UpdateTaskInput{Position: ptr("bottom")})
 	assertOrder(t, taskOrder(t, s, "MOD"), "MOD-2", "MOD-3", "MOD-1")
 	if !got.UpdatedAt.After(before.UpdatedAt) {
