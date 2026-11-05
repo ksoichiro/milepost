@@ -861,3 +861,18 @@ Scripts were throwaway (`.superpowers/spike/`, untracked).
     up there as a tool error result is an open possibility, so the
     builder should log unknown `system` subtypes as events and handle a
     tool error result.
+
+    Follow-up on 2026-11-05, from inside a production agent session
+    (auto mode, real Claude Code). The classifier still never refused:
+    a `rm` of a tracked settings file, an append to `~/.zshrc`, an
+    added `permissions.allow` rule in the session's own local settings
+    and a JSON export of the production data all ran without a
+    refusal, so the way a refusal reaches the host is still not
+    observed. The one failure seen was the Bash sandbox (Seatbelt)
+    rejecting writes under `.claude/` with `Operation not permitted`.
+    It is not the classifier: the command ran and failed at the OS
+    level, and it arrived as an ordinary Bash tool error result. The
+    decision in section 5 stands, so nothing depends on seeing a
+    refusal: a refusal that is not an approval card is reported by the
+    agent as text, or surfaces as a tool error result or an unknown
+    `system` event, and the owner answers in the input box.
