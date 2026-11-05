@@ -444,6 +444,9 @@ func validateSnapshot(snap *model.Snapshot) error {
 				if nameErr != nil || shaErr != nil || name != b.Branch || sha != b.HeadSHA {
 					return invalid("branch %s has a malformed name or head_sha", b.ID)
 				}
+				if b.MergeCommit != "" && !shaPattern.MatchString(b.MergeCommit) {
+					return invalid("branch %s has a malformed merge_commit", b.ID)
+				}
 				if branchNames[b.Branch] {
 					return invalid("branch %s duplicates name %s on task %s", b.ID, b.Branch, t.ID)
 				}

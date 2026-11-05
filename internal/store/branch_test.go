@@ -187,6 +187,56 @@ func TestExportImportCarriesBranches(t *testing.T) {
 	if err := newTestStore(t).Import(t.Context(), bad); !errors.Is(err, ErrInvalid) {
 		t.Errorf("bad branch import err = %v, want ErrInvalid", err)
 	}
+
+	// merge_commit must be empty or 7 to 40 hex characters.
+	for _, mc := range []string{"zzzzzzz", "abc", strings.Repeat("a", 41), "ABCDEF1"} {
+		bad, _ = src.Export(t.Context())
+		bad.Projects[0].Tasks[0].Branches[0].MergeCommit = mc
+		if err := newTestStore(t).Import(t.Context(), bad); !errors.Is(err, ErrInvalid) {
+			t.Errorf("merge_commit %q import err = %v, want ErrInvalid", mc, err)
+		}
+	}
+	ok, _ := src.Export(t.Context())
+	ok.Projects[0].Tasks[0].Branches[0].MergeCommit = "abcdef12"
+	if err := newTestStore(t).Import(t.Context(), ok); err != nil {
+		t.Errorf("valid merge_commit import: %v", err)
+	}
+}
+
+func TestRecordBranchNewSHAResetsFinalMerge(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	fake := &fakeGit{res: model.BranchMerge{Stage: model.BranchStagePushed, MergeCommit: "abcdef1", Tip: "t1", Known: true}}
+	s.SetGitState(fake)
+	repo := t.TempDir()
+	if _, err := s.CreateProject(t.Context(), "me", model.CreateProjectInput{Prefix: "MOD", Name: "m", RepoPath: &repo}); err != nil {
+		t.Fatal(err)
+	}
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	id := mustDisplayID(t, "MOD-1")
+	if _, err := s.RecordBranch(t.Context(), "me", id, model.RecordBranchInput{Branch: "feat", HeadSHA: "1111111"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.GetTask(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	// The same SHA keeps the cached final state and skips git.
+	calls := fake.calls
+	if _, err := s.RecordBranch(t.Context(), "me", id, model.RecordBranchInput{Branch: "feat", HeadSHA: "1111111"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.GetTask(t.Context(), id); err != nil || fake.calls != calls {
+		t.Fatalf("same sha: calls %d -> %d, %v", calls, fake.calls, err)
+	}
+	// A different SHA drops it, so git is asked again.
+	fake.res = model.BranchMerge{Stage: model.BranchStageBranch, Tip: "t2", Known: true}
+	if _, err := s.RecordBranch(t.Context(), "me", id, model.RecordBranchInput{Branch: "feat", HeadSHA: "2222222"}); err != nil {
+		t.Fatal(err)
+	}
+	d, err := s.GetTask(t.Context(), id)
+	if err != nil || fake.calls != calls+1 || d.Branches[0].Merge.Stage != model.BranchStageBranch {
+		t.Fatalf("new sha: calls %d -> %d, merge %+v, %v", calls, fake.calls, d.Branches[0].Merge, err)
+	}
 }
 
 func TestProjectIntegration(t *testing.T) {

@@ -129,10 +129,13 @@ func (s *Store) RecordBranch(ctx context.Context, actor string, id model.Display
 		}
 		created = n == 0
 		now := nowString()
+		// merge_commit is only final for the SHA it was computed from, so a new
+		// SHA must clear it (the SET list reads the old head_sha).
 		if _, err := tx.Exec(
 			`INSERT INTO task_branches (id, task_id, branch, head_sha, agent_id, actor, created_at, updated_at)
 			 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 			 ON CONFLICT (task_id, branch) DO UPDATE SET
+			   merge_commit = CASE WHEN excluded.head_sha <> '' AND excluded.head_sha <> task_branches.head_sha THEN '' ELSE task_branches.merge_commit END,
 			   head_sha = CASE WHEN excluded.head_sha <> '' THEN excluded.head_sha ELSE task_branches.head_sha END,
 			   agent_id = CASE WHEN excluded.agent_id <> '' THEN excluded.agent_id ELSE task_branches.agent_id END,
 			   updated_at = excluded.updated_at`,

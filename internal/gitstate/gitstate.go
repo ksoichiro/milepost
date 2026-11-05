@@ -18,7 +18,10 @@ import (
 const DefaultTimeout = 5 * time.Second
 
 // maxMerges caps how many merge commits on main are inspected for one branch.
-const maxMerges = 500
+const maxMerges = 100
+
+// DefaultDeadline bounds one whole Evaluate call across all its git commands.
+const DefaultDeadline = 15 * time.Second
 
 // Evaluator reports the merge state of a branch. The store depends on this
 // interface so tests above it can use a fake.
@@ -30,6 +33,8 @@ type Evaluator interface {
 type Git struct {
 	// Timeout applies to each git command. Zero means DefaultTimeout.
 	Timeout time.Duration
+	// Deadline bounds a whole Evaluate call. Zero means DefaultDeadline.
+	Deadline time.Duration
 }
 
 var _ Evaluator = Git{}
@@ -38,6 +43,12 @@ var _ Evaluator = Git{}
 // so reading a task cannot break because of a broken checkout.
 func (g Git) Evaluate(ctx context.Context, repoPath, branch, headSHA string) model.BranchMerge {
 	res := model.BranchMerge{Stage: model.BranchStageBranch}
+	deadline := g.Deadline
+	if deadline <= 0 {
+		deadline = DefaultDeadline
+	}
+	ctx, cancel := context.WithTimeout(ctx, deadline)
+	defer cancel()
 	if repoPath == "" {
 		res.Error = "project has no repo_path"
 		return res
@@ -117,32 +128,36 @@ func (g Git) tip(ctx context.Context, repo, branch, headSHA string) (string, err
 // findMerge returns the first merge commit on main whose second parent holds
 // tip and whose first parent does not, which is the merge of this branch.
 // Fast-forward and squash merges leave no such commit (a documented limit).
+//
+// One rev-list lists every commit on main that descends from tip, with its
+// parents. A parent "holds tip" exactly when it is tip or in that list, so
+// the check needs no further git calls.
 func (g Git) findMerge(ctx context.Context, repo, tip string) (string, error) {
-	out, code, err := g.run(ctx, repo, "rev-list", "--merges", "--ancestry-path", "--reverse", tip+"..refs/heads/main")
+	out, code, err := g.run(ctx, repo, "rev-list", "--parents", "--ancestry-path", "--reverse", tip+"..refs/heads/main")
 	if err != nil {
 		return "", err
 	}
 	if code != 0 {
 		return "", fmt.Errorf("git rev-list failed (exit %d)", code)
 	}
-	commits := strings.Fields(out)
-	if len(commits) > maxMerges {
-		commits = commits[:maxMerges]
-	}
-	for _, m := range commits {
-		inSecond, err := g.isAncestor(ctx, repo, tip, m+"^2")
-		if err != nil {
-			return "", err
-		}
-		if !inSecond {
+	holds := map[string]bool{tip: true}
+	var merges [][]string
+	for _, line := range strings.Split(out, "\n") {
+		f := strings.Fields(line)
+		if len(f) == 0 {
 			continue
 		}
-		inFirst, err := g.isAncestor(ctx, repo, tip, m+"^1")
-		if err != nil {
-			return "", err
+		holds[f[0]] = true
+		if len(f) >= 3 {
+			merges = append(merges, f)
 		}
-		if !inFirst {
-			return m, nil
+	}
+	for i, f := range merges {
+		if i >= maxMerges {
+			return "", fmt.Errorf("gave up after checking %d merge commits on main", maxMerges)
+		}
+		if holds[f[2]] && !holds[f[1]] {
+			return f[0], nil
 		}
 	}
 	return "", nil
@@ -188,7 +203,7 @@ func (g Git) run(ctx context.Context, repo string, args ...string) (string, int,
 		return stdout.String(), 0, nil
 	}
 	if ctx.Err() != nil {
-		return "", -1, fmt.Errorf("git %s timed out after %s", args[0], timeout)
+		return "", -1, fmt.Errorf("git %s timed out (limit %s per command)", args[0], timeout)
 	}
 	var ee *exec.ExitError
 	if errors.As(err, &ee) {

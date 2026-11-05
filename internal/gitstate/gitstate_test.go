@@ -195,3 +195,48 @@ func TestErrorPaths(t *testing.T) {
 		}
 	})
 }
+
+// sideMerges adds n merges of throwaway side commits to main without checkouts.
+func (r *repo) sideMerges(n int) {
+	r.t.Helper()
+	tree := r.git("rev-parse", "HEAD^{tree}")
+	base := r.git("rev-parse", "HEAD")
+	for i := 0; i < n; i++ {
+		side := r.git("commit-tree", tree, "-p", base, "-m", "side")
+		head := r.git("rev-parse", "main")
+		merge := r.git("commit-tree", tree, "-p", head, "-p", side, "-m", "merge")
+		r.git("update-ref", "refs/heads/main", merge)
+	}
+}
+
+func TestMergeAmongManyOtherMerges(t *testing.T) {
+	r := newRepo(t)
+	tip := r.feature("feat")
+	r.git("merge", "-q", "--no-ff", "--no-edit", "feat")
+	merge := r.git("rev-parse", "HEAD")
+	r.sideMerges(maxMerges - 1)
+	got := r.eval("feat", "")
+	if got.Stage != model.BranchStageMerged || got.MergeCommit != merge || got.Tip != tip || got.Error != "" {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestTooManyMergesGivesUp(t *testing.T) {
+	r := newRepo(t)
+	r.git("branch", "fresh")
+	// Every merge descends from the base that fresh points at, none merges it.
+	r.sideMerges(maxMerges + 1)
+	got := r.eval("fresh", "")
+	if got.Stage != model.BranchStageBranch || !strings.Contains(got.Error, "gave up") {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestOverallDeadline(t *testing.T) {
+	r := newRepo(t)
+	r.feature("feat")
+	got := Git{Deadline: time.Nanosecond}.Evaluate(context.Background(), r.dir, "feat", "")
+	if got.Stage != model.BranchStageBranch || !strings.Contains(got.Error, "timed out") {
+		t.Fatalf("got %+v", got)
+	}
+}
