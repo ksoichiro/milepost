@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	projectCols = `id, prefix, name, description, next_task_number, archived_at, created_at, updated_at, repo_path, refine_language, refine_auto_apply, refine_auto_start, agent_local_files`
+	projectCols = `id, prefix, name, description, next_task_number, archived_at, created_at, updated_at, repo_path, refine_language, refine_auto_apply, refine_auto_start, agent_local_files, integration`
 	typeCols    = `id, project_id, name, rank, is_default, created_at, updated_at`
 	statusCols  = `id, project_id, name, category, rank, is_default, created_at, updated_at`
 )
@@ -65,7 +65,7 @@ func scanProject(r rowScanner) (*model.Project, error) {
 	var archived, repoPath, refineLang sql.NullString
 	var autoApply, autoStart int
 	var created, updated, localFiles string
-	if err := r.Scan(&p.ID, &p.Prefix, &p.Name, &p.Description, &p.NextTaskNumber, &archived, &created, &updated, &repoPath, &refineLang, &autoApply, &autoStart, &localFiles); err != nil {
+	if err := r.Scan(&p.ID, &p.Prefix, &p.Name, &p.Description, &p.NextTaskNumber, &archived, &created, &updated, &repoPath, &refineLang, &autoApply, &autoStart, &localFiles, &p.Integration); err != nil {
 		return nil, err
 	}
 	if err := json.Unmarshal([]byte(localFiles), &p.AgentLocalFiles); err != nil {
@@ -163,6 +163,14 @@ func normalizeLocalFiles(in []string) ([]string, error) {
 		return nil, fmt.Errorf("%w: %s", ErrInvalid, err)
 	}
 	return out, nil
+}
+
+// normalizeIntegration maps an unknown integration mode to ErrInvalid.
+func normalizeIntegration(s string) (string, error) {
+	if !model.ValidIntegration(s) {
+		return "", fmt.Errorf("%w: integration %q must be %q or %q", ErrInvalid, s, model.IntegrationPR, model.IntegrationLocalMerge)
+	}
+	return s, nil
 }
 
 // nullIfEmpty maps nil and "" to SQL NULL.
@@ -308,14 +316,20 @@ func (s *Store) CreateProject(ctx context.Context, actor string, in model.Create
 	if err != nil {
 		return nil, fmt.Errorf("encode agent_local_files: %w", err)
 	}
+	integration := model.IntegrationPR
+	if in.Integration != nil {
+		if integration, err = normalizeIntegration(*in.Integration); err != nil {
+			return nil, err
+		}
+	}
 	var out *model.Project
 	err = s.withTx(ctx, func(tx *sql.Tx) error {
 		now := nowString()
 		id := ulid.Make().String()
 		_, err := tx.Exec(
-			`INSERT INTO projects (id, prefix, name, description, next_task_number, created_at, updated_at, repo_path, refine_language, refine_auto_apply, refine_auto_start, agent_local_files)
-			 VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)`, id, in.Prefix, name, in.Description, now, now,
-			nullIfEmpty(in.RepoPath), nullIfEmpty(in.RefineLanguage), autoApply, autoStart, string(localFilesJSON))
+			`INSERT INTO projects (id, prefix, name, description, next_task_number, created_at, updated_at, repo_path, refine_language, refine_auto_apply, refine_auto_start, agent_local_files, integration)
+			 VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?)`, id, in.Prefix, name, in.Description, now, now,
+			nullIfEmpty(in.RepoPath), nullIfEmpty(in.RefineLanguage), autoApply, autoStart, string(localFilesJSON), integration)
 		if err != nil {
 			if isUniqueViolation(err) {
 				return fmt.Errorf("%w: project prefix %s already exists", ErrConflict, in.Prefix)
@@ -465,6 +479,11 @@ func (s *Store) UpdateProject(ctx context.Context, actor, prefix string, in mode
 			return nil, err
 		}
 	}
+	if in.Integration != nil {
+		if _, err := normalizeIntegration(*in.Integration); err != nil {
+			return nil, err
+		}
+	}
 	var out *model.Project
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
 		p, err := projectByPrefix(tx, prefix)
@@ -516,6 +535,10 @@ func (s *Store) UpdateProject(ctx context.Context, actor, prefix string, in mode
 		if err != nil {
 			return fmt.Errorf("encode agent_local_files: %w", err)
 		}
+		integration := p.Integration
+		if in.Integration != nil {
+			integration = *in.Integration
+		}
 		var archived any
 		if p.ArchivedAt != nil {
 			archived = formatTime(*p.ArchivedAt)
@@ -528,8 +551,8 @@ func (s *Store) UpdateProject(ctx context.Context, actor, prefix string, in mode
 				archived = nowString()
 			}
 		}
-		_, err = tx.Exec(`UPDATE projects SET prefix = ?, name = ?, description = ?, archived_at = ?, repo_path = ?, refine_language = ?, refine_auto_apply = ?, refine_auto_start = ?, agent_local_files = ?, updated_at = ? WHERE id = ?`,
-			newPrefix, name, desc, archived, repoPath, refineLang, autoApply, autoStart, string(localFilesJSON), nowString(), p.ID)
+		_, err = tx.Exec(`UPDATE projects SET prefix = ?, name = ?, description = ?, archived_at = ?, repo_path = ?, refine_language = ?, refine_auto_apply = ?, refine_auto_start = ?, agent_local_files = ?, integration = ?, updated_at = ? WHERE id = ?`,
+			newPrefix, name, desc, archived, repoPath, refineLang, autoApply, autoStart, string(localFilesJSON), integration, nowString(), p.ID)
 		if err != nil {
 			if isUniqueViolation(err) {
 				return fmt.Errorf("%w: project prefix %s already exists", ErrConflict, newPrefix)

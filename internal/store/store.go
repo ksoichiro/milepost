@@ -16,6 +16,7 @@ import (
 	"github.com/pressly/goose/v3"
 	_ "modernc.org/sqlite" // registers the "sqlite" driver
 
+	"github.com/ksoichiro/fuda/internal/gitstate"
 	"github.com/ksoichiro/fuda/internal/model"
 )
 
@@ -42,7 +43,13 @@ type Store struct {
 	notifier func(model.AgentAttention)
 	// refineNotifier is called after a write commits that ends a refinement.
 	refineNotifier func(model.RefineFinished)
+	// git computes the merge state of recorded branches when a task is read.
+	git gitstate.Evaluator
 }
+
+// SetGitState replaces the evaluator that reads the merge state of recorded
+// branches. Tests use it to avoid running git. Set it before serving requests.
+func (s *Store) SetGitState(e gitstate.Evaluator) { s.git = e }
 
 // SetAgentNotifier registers fn to be called once per badge transition to
 // needs_you, your_turn or failed, and for events sent with NotifyAgent such as
@@ -91,7 +98,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
-	return &Store{db: db}, nil
+	return &Store{db: db, git: gitstate.Git{}}, nil
 }
 
 func newMigrationProvider(db *sql.DB) (*goose.Provider, error) {

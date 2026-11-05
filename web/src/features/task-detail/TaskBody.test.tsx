@@ -33,6 +33,7 @@ function detail(body: string | null): TaskDetail {
     activity: [],
     refinements: [],
     pull_requests: [],
+    branches: [],
     agent_sessions: [],
     images: [],
   };

@@ -85,6 +85,18 @@ type unlinkPullRequestInput struct {
 	PRID  string `path:"pr_id" doc:"Pull request ID"`
 }
 
+type recordBranchInput struct {
+	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
+	Body  model.RecordBranchInput
+}
+
+type removeBranchInput struct {
+	Actor    string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	ID       string `path:"id" doc:"Task display ID (case-insensitive)"`
+	BranchID string `path:"branch_id" doc:"Recorded branch ID"`
+}
+
 // linkPullRequestOutput carries a per-call status because the same operation
 // answers 201 when the pull request is new and 200 when it was updated.
 type linkPullRequestOutput struct {
@@ -192,6 +204,7 @@ func (s *server) registerTasks(api huma.API) {
 	s.registerComments(api)
 	s.registerRelations(api)
 	s.registerPullRequests(api)
+	s.registerBranches(api)
 }
 
 func (s *server) registerComments(api huma.API) {
@@ -390,6 +403,46 @@ func (s *server) registerPullRequests(api huma.API) {
 				return nil, err
 			}
 			if err := s.st.UnlinkPullRequest(ctx, actorFrom(in.Actor), id, in.PRID); err != nil {
+				return nil, mapErr(err)
+			}
+			return &noContent{}, nil
+		})
+}
+
+func (s *server) registerBranches(api huma.API) {
+	tags := []string{"branches"}
+	huma.Register(api, huma.Operation{OperationID: "record-branch", Method: http.MethodPost,
+		Path: "/api/v1/tasks/{id}/branches", Summary: "Record a branch on a task", Tags: tags,
+		DefaultStatus: http.StatusCreated},
+		func(ctx context.Context, in *recordBranchInput) (*linkPullRequestOutput, error) {
+			id, err := parseID(in.ID)
+			if err != nil {
+				return nil, err
+			}
+			created, err := s.st.RecordBranch(ctx, actorFrom(in.Actor), id, in.Body)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			d, err := s.st.GetTask(ctx, id)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			// Like pull requests: 201 for a new record, 200 when it was updated.
+			status := http.StatusOK
+			if created {
+				status = http.StatusCreated
+			}
+			return &linkPullRequestOutput{Status: status, Body: d}, nil
+		})
+	huma.Register(api, huma.Operation{OperationID: "remove-branch", Method: http.MethodDelete,
+		Path: "/api/v1/tasks/{id}/branches/{branch_id}", Summary: "Remove a recorded branch from a task", Tags: tags,
+		DefaultStatus: http.StatusNoContent},
+		func(ctx context.Context, in *removeBranchInput) (*noContent, error) {
+			id, err := parseID(in.ID)
+			if err != nil {
+				return nil, err
+			}
+			if err := s.st.RemoveBranch(ctx, actorFrom(in.Actor), id, in.BranchID); err != nil {
 				return nil, mapErr(err)
 			}
 			return &noContent{}, nil

@@ -7,7 +7,7 @@ Test first, one commit per task, `make ci` before the last commit.
       temporary git repos (merged via `--no-ff`, unmerged, fresh branch,
       deleted branch with SHA, squash stays `branch`, origin/main missing,
       timeout and error paths).
-- [ ] 2. Store and API: migration `task_branches` and `projects.integration`,
+- [x] 2. Store and API: migration `task_branches` and `projects.integration`,
       `RecordBranch`/`RemoveBranch`, `TaskDetail.branches` with merge state
       (gitstate injected), export/import, REST endpoints, OpenAPI regenerated
       (`make ci` openapi-check), `integration` on the project API with 422.

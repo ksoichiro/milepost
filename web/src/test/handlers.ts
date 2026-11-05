@@ -521,6 +521,7 @@ function detailOf(target: Schemas["Task"]): Schemas["TaskDetail"] {
     activity: activity.filter((entry) => entry.task_id === target.id),
     refinements: [],
     pull_requests: [],
+    branches: [],
     agent_sessions: [],
     images: [],
   };

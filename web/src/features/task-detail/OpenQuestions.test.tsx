@@ -122,6 +122,7 @@ function detail(refinements: TaskDetail["refinements"]): TaskDetail {
     activity: [],
     refinements,
     pull_requests: [],
+    branches: [],
     agent_sessions: [],
     images: [],
   };

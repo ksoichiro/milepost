@@ -1186,6 +1186,33 @@
         ],
         "type": "object"
       },
+      "BranchMerge": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "known": {
+            "type": "boolean"
+          },
+          "merge_commit": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string"
+          },
+          "tip": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "stage",
+          "merge_commit",
+          "tip",
+          "known"
+        ],
+        "type": "object"
+      },
       "Change": {
         "additionalProperties": false,
         "properties": {
@@ -1446,6 +1473,9 @@
             "type": "array"
           },
           "description": {
+            "type": "string"
+          },
+          "integration": {
             "type": "string"
           },
           "name": {
@@ -2324,6 +2354,9 @@
           "id": {
             "type": "string"
           },
+          "integration": {
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
@@ -2396,6 +2429,9 @@
             "type": "string"
           },
           "id": {
+            "type": "string"
+          },
+          "integration": {
             "type": "string"
           },
           "labels": {
@@ -2520,6 +2556,9 @@
             "type": "string"
           },
           "id": {
+            "type": "string"
+          },
+          "integration": {
             "type": "string"
           },
           "name": {
@@ -2797,6 +2836,33 @@
           "utilization",
           "resets_at",
           "status"
+        ],
+        "type": "object"
+      },
+      "RecordBranchInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/RecordBranchInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "agent_id": {
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "head_sha": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "branch"
         ],
         "type": "object"
       },
@@ -3586,6 +3652,98 @@
         ],
         "type": "object"
       },
+      "TaskBranch": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "type": "string"
+          },
+          "agent_id": {
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "head_sha": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "merge": {
+            "$ref": "#/components/schemas/BranchMerge"
+          },
+          "task_id": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "task_id",
+          "branch",
+          "head_sha",
+          "agent_id",
+          "actor",
+          "created_at",
+          "updated_at",
+          "merge"
+        ],
+        "type": "object"
+      },
+      "TaskBranchSnapshot": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "type": "string"
+          },
+          "agent_id": {
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "head_sha": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "merge_commit": {
+            "type": "string"
+          },
+          "task_id": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "task_id",
+          "branch",
+          "head_sha",
+          "agent_id",
+          "actor",
+          "merge_commit",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
       "TaskDetail": {
         "additionalProperties": false,
         "properties": {
@@ -3632,6 +3790,15 @@
           "body": {
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "branches": {
+            "items": {
+              "$ref": "#/components/schemas/TaskBranch"
+            },
+            "type": [
+              "array",
               "null"
             ]
           },
@@ -3808,6 +3975,7 @@
           "activity",
           "refinements",
           "pull_requests",
+          "branches",
           "agent_sessions",
           "id",
           "project_id",
@@ -3884,6 +4052,15 @@
           "body": {
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "branches": {
+            "items": {
+              "$ref": "#/components/schemas/TaskBranchSnapshot"
+            },
+            "type": [
+              "array",
               "null"
             ]
           },
@@ -4026,6 +4203,7 @@
           "comments",
           "activity",
           "pull_requests",
+          "branches",
           "id",
           "project_id",
           "prefix",
@@ -4205,6 +4383,9 @@
             "type": "boolean"
           },
           "description": {
+            "type": "string"
+          },
+          "integration": {
             "type": "string"
           },
           "name": {
@@ -7852,6 +8033,123 @@
         "summary": "Start an agent session on a task",
         "tags": [
           "agent-sessions"
+        ]
+      }
+    },
+    "/api/v1/tasks/{id}/branches": {
+      "post": {
+        "operationId": "record-branch",
+        "parameters": [
+          {
+            "description": "Who is making the change; defaults to unknown",
+            "in": "header",
+            "name": "X-Fuda-Actor",
+            "schema": {
+              "description": "Who is making the change; defaults to unknown",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Task display ID (case-insensitive)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Task display ID (case-insensitive)",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordBranchInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskDetail"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Record a branch on a task",
+        "tags": [
+          "branches"
+        ]
+      }
+    },
+    "/api/v1/tasks/{id}/branches/{branch_id}": {
+      "delete": {
+        "operationId": "remove-branch",
+        "parameters": [
+          {
+            "description": "Who is making the change; defaults to unknown",
+            "in": "header",
+            "name": "X-Fuda-Actor",
+            "schema": {
+              "description": "Who is making the change; defaults to unknown",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Task display ID (case-insensitive)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Task display ID (case-insensitive)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Recorded branch ID",
+            "in": "path",
+            "name": "branch_id",
+            "required": true,
+            "schema": {
+              "description": "Recorded branch ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Remove a recorded branch from a task",
+        "tags": [
+          "branches"
         ]
       }
     },

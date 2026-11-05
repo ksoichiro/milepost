@@ -497,6 +497,7 @@ function withSessions(count: number, agentState: string | null = "working") {
         activity: [],
         refinements: [],
         pull_requests: [],
+        branches: [],
         agent_state: count > 0 ? agentState : null,
         agent_sessions: Array.from({ length: count }, (_, i) => ({
           id: `01SESSION${i}`,
@@ -753,6 +754,7 @@ test("applyWithAnUnsavedBodyEditSavesItAndAsksForConfirmation", async () => {
         activity: [],
         refinements: [run],
         pull_requests: [],
+        branches: [],
         agent_sessions: [],
       }),
     ),
@@ -796,6 +798,7 @@ test("refineObjectionAskButtonOpensTheAskTabWithTheObjection", async () => {
         activity: [],
         refinements: [run],
         pull_requests: [],
+        branches: [],
         agent_sessions: [],
       });
     }),
@@ -824,6 +827,7 @@ test("openQuestionAskButtonOpensTheAskTabWithTheQuestion", async () => {
         activity: [],
         refinements: [],
         pull_requests: [],
+        branches: [],
         agent_sessions: [],
       }),
     ),
