@@ -32,7 +32,7 @@ export function useAutosave<T>(
   value: T,
   save: (value: T) => Promise<void>,
   opts: Options<T> = {},
-): { status: AutosaveStatus; flush(): Promise<void>; retry(): void } {
+): { status: AutosaveStatus; flush(): Promise<boolean>; retry(): void } {
   const { debounceMs = 800, enabled = true, baseline, showsFailure = false } = opts;
   const [status, setStatus] = useState<AutosaveStatus>("idle");
   const statusRef = useRef<AutosaveStatus>("idle");
@@ -91,8 +91,11 @@ export function useAutosave<T>(
     }
   }, [clearTimer, update]);
 
+  // True when nothing is left unsaved afterwards, so a caller that must not
+  // go on with unsaved text (see Apply) can tell a failed save.
   const flush = useCallback(async () => {
     await run();
+    return Object.is(valueRef.current, savedRef.current);
   }, [run]);
 
   const retry = useCallback(() => {

@@ -65,7 +65,10 @@ func scanRefinement(r rowScanner) (*model.Refinement, error) {
 	return &x, nil
 }
 
-// loadRefinements returns the refinements of a task, newest first.
+// loadRefinements returns the refinements of a task, newest first. Only the
+// proposal still waiting for a decision keeps its base and proposed bodies:
+// the rest of the history would grow every task response (and the MCP
+// get_task result) with each run, and the UI folds those runs to a label.
 func loadRefinements(tx *sql.Tx, taskID string) ([]model.Refinement, error) {
 	rows, err := tx.Query(`SELECT `+refinementCols+` FROM refinements WHERE task_id = ? ORDER BY started_at DESC, id DESC`, taskID)
 	if err != nil {
@@ -80,7 +83,34 @@ func loadRefinements(tx *sql.Tx, taskID string) ([]model.Refinement, error) {
 		}
 		out = append(out, *x)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	omitDecidedBodies(out)
+	return out, nil
+}
+
+// omitDecidedBodies clears the bodies of every refinement except the one
+// refine_pending is about (see taskCols): the newest succeeded run, if it is
+// neither dismissed nor applied, or auto-applied and not yet reviewed. runs is
+// newest first. The titles and the comment link stay, since the activity feed
+// ties history to comments through them.
+func omitDecidedBodies(runs []model.Refinement) {
+	keep := -1
+	for i := range runs {
+		if runs[i].State == model.RefinementSucceeded {
+			r := runs[i]
+			if r.DismissedAt == nil && (r.AppliedAt == nil || (r.AutoApplied && r.ReviewedAt == nil)) {
+				keep = i
+			}
+			break
+		}
+	}
+	for i := range runs {
+		if i != keep {
+			runs[i].BaseBody, runs[i].ProposedBody = nil, nil
+		}
+	}
 }
 
 func refinementEvent(tx *sql.Tx, actor, typ string, t *model.Task, rid string) error {

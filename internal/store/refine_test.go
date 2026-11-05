@@ -1200,3 +1200,52 @@ func TestRefineFailed(t *testing.T) {
 		}
 	}
 }
+
+// A long history must not make every task response carry every old proposal.
+// Only the proposal still waiting for a decision keeps its bodies.
+func TestGetTaskOmitsBodiesOfDecidedRefinements(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	id := refineSetup(t, s, "MOD")
+	finish := func(title string) *model.Refinement {
+		t.Helper()
+		r, _, err := s.StartRefinement(t.Context(), "owner", id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.SucceedRefinement(t.Context(), r.ID, title, title+" body", nil, "proposal"); err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	dismissed := finish("dismissed")
+	if _, err := s.DismissRefinement(t.Context(), "owner", id, dismissed.ID); err != nil {
+		t.Fatal(err)
+	}
+	superseded := finish("superseded")
+	pending := finish("pending")
+
+	d, err := s.GetTask(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Refinements) != 3 {
+		t.Fatalf("refinements = %d, want all 3", len(d.Refinements))
+	}
+	for _, got := range d.Refinements {
+		switch got.ID {
+		case pending.ID:
+			if strVal(got.BaseBody) != "some body" || strVal(got.ProposedBody) != "pending body" {
+				t.Errorf("pending lost its bodies: base %q proposed %q", strVal(got.BaseBody), strVal(got.ProposedBody))
+			}
+		case dismissed.ID, superseded.ID:
+			if got.BaseBody != nil || got.ProposedBody != nil {
+				t.Errorf("%s kept bodies: base %q proposed %q", got.ID, strVal(got.BaseBody), strVal(got.ProposedBody))
+			}
+			// The rest of the history stays, since the activity feed links to it.
+			if strVal(got.ProposedTitle) == "" || got.CommentID == nil {
+				t.Errorf("%s lost its title or comment link: %+v", got.ID, got)
+			}
+		}
+	}
+}

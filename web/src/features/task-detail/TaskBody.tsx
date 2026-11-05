@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { useReviewRefinement, useUploadTaskImage } from "../../api/mutations";
 import type { TaskDetail } from "../../api/types";
 import { useAutosave, type AutosaveStatus } from "../../lib/useAutosave";
@@ -16,6 +16,9 @@ type Props = {
   // an image is a deliberate act, and the text may be unchanged.
   onSaveImages(imageIds: string[]): Promise<void>;
   onAsk?(question: string): void;
+  // Filled with the autosave's flush while the editor is mounted, so another
+  // part of the detail can save a pending edit before it acts on the body.
+  flushRef?: RefObject<(() => Promise<boolean>) | null>;
 };
 
 const statusLabels: Record<AutosaveStatus, string> = {
@@ -26,15 +29,22 @@ const statusLabels: Record<AutosaveStatus, string> = {
   failed: "Save failed",
 };
 
-export function TaskBody({ task, onSave, onSaveImages, onAsk }: Props) {
+export function TaskBody({ task, onSave, onSaveImages, onAsk, flushRef }: Props) {
   const serverBody = task.body ?? "";
   const [text, setText] = useState(serverBody);
   const [preview, setPreview] = useState(false);
   const review = useReviewRefinement(task.display_id, task.prefix);
-  const { status, retry } = useAutosave(text, onSave, {
+  const { status, retry, flush } = useAutosave(text, onSave, {
     baseline: serverBody,
     showsFailure: true,
   });
+  useEffect(() => {
+    if (!flushRef) return;
+    flushRef.current = flush;
+    return () => {
+      flushRef.current = null;
+    };
+  }, [flush, flushRef]);
 
   // A background refresh brings in what an agent wrote meanwhile. It replaces
   // the text only when there is no unsaved edit to lose.

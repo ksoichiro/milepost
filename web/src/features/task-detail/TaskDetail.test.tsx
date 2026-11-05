@@ -725,6 +725,50 @@ test("headerAskButtonOpensTheAskTabWithAPrompt", async () => {
   ).toBeInTheDocument();
 });
 
+// An edit still waiting for the autosave debounce is part of the task, so
+// Apply must save it first and then warn that the proposal lacks it. Otherwise
+// the autosave would land after the apply and overwrite the applied body.
+test("applyWithAnUnsavedBodyEditSavesItAndAsksForConfirmation", async () => {
+  const user = userEvent.setup();
+  const base = tasks[0] as (typeof tasks)[number];
+  const run = refinement({ base_title: base.title, base_body: base.body ?? "" });
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  server.use(
+    http.get("*/api/v1/tasks/MOD-1", () =>
+      HttpResponse.json({
+        ...base,
+        parent: { ...base, id: "", display_id: "" },
+        children: [],
+        related: [],
+        comments: [
+          {
+            id: run.comment_id,
+            task_id: base.id,
+            body: "Refine proposal\n\n**Title:** x\n\ny",
+            actor: "claude-code",
+            created_at: "2026-10-24T11:01:00.000000000Z",
+            updated_at: "2026-10-24T11:01:00.000000000Z",
+          },
+        ],
+        activity: [],
+        refinements: [run],
+        pull_requests: [],
+        agent_sessions: [],
+      }),
+    ),
+  );
+  const { detail } = await openDetail();
+  await user.type(within(detail).getByRole("textbox", { name: "Body" }), " more");
+  expect(writes).toEqual([]);
+
+  await user.click(await within(detail).findByRole("button", { name: "Apply" }));
+
+  // Well inside the 800 ms debounce: Apply flushed the edit itself.
+  await waitFor(() => expect(confirm).toHaveBeenCalled(), { timeout: 500 });
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({ method: "PATCH", id: "MOD-1" });
+});
+
 test("refineObjectionAskButtonOpensTheAskTabWithTheObjection", async () => {
   const user = userEvent.setup();
   const run = refinement({

@@ -1,5 +1,7 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { Children, type ReactNode } from "react";
 import { useApplyRefinement, useDismissRefinement, useStartRefine } from "../../api/mutations";
+import { queryKeys } from "../../api/queries";
 import type { components } from "../../api/schema";
 import { Markdown } from "../task-detail/Markdown";
 import { objectionLabels } from "./objectionLabels";
@@ -13,6 +15,9 @@ type Props = {
   task: Schemas["TaskDetail"];
   // Opens the task's Ask tab about the objection; the button needs it.
   onAsk?(objection: { kind: string; reason: string }): void;
+  // Saves an edit that autosave has not sent yet. False means it could not be
+  // saved, and Apply must not go on over text that is only in the editor.
+  beforeApply?(): Promise<boolean>;
 };
 
 const editedWarning =
@@ -31,7 +36,8 @@ function Strong({ children }: { children?: ReactNode }) {
   return <strong className={blank ? styles.blank : undefined}>{children}</strong>;
 }
 
-export function RefineCard({ refinement, comment, task, onAsk }: Props) {
+export function RefineCard({ refinement, comment, task, onAsk, beforeApply }: Props) {
+  const qc = useQueryClient();
   const apply = useApplyRefinement(task.display_id, task.prefix);
   const dismiss = useDismissRefinement(task.display_id, task.prefix);
   const start = useStartRefine(task.display_id);
@@ -61,11 +67,18 @@ export function RefineCard({ refinement, comment, task, onAsk }: Props) {
   const applied = refinement.applied_at !== null;
   const dismissed = refinement.dismissed_at !== null;
   const deciding = apply.isPending || dismiss.isPending;
-  const edited =
-    task.title !== refinement.base_title || (task.body ?? "") !== (refinement.base_body ?? "");
+  const isEdited = (current: Schemas["TaskDetail"]) =>
+    current.title !== refinement.base_title ||
+    (current.body ?? "") !== (refinement.base_body ?? "");
 
-  const onApply = () => {
-    if (edited && !window.confirm(editedWarning)) return;
+  const onApply = async () => {
+    let current = task;
+    if (beforeApply) {
+      if (!(await beforeApply())) return;
+      // The save changed the task after this render's copy was taken.
+      current = qc.getQueryData<Schemas["TaskDetail"]>(queryKeys.task(task.display_id)) ?? task;
+    }
+    if (isEdited(current) && !window.confirm(editedWarning)) return;
     apply.mutate(refinement.id);
   };
 
@@ -124,7 +137,7 @@ export function RefineCard({ refinement, comment, task, onAsk }: Props) {
           type="button"
           className={styles.button}
           disabled={applied || dismissed || deciding}
-          onClick={onApply}
+          onClick={() => void onApply()}
         >
           {applied ? "Applied" : dismissed ? "Dismissed" : "Apply"}
         </button>

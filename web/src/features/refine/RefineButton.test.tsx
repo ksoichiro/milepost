@@ -66,7 +66,12 @@ test("refineButtonShowsElapsedTime", async () => {
     http.get("*/api/v1/tasks/MOD-1", () =>
       HttpResponse.json(
         detailWith([
-          refinement({ state: "running", process_started_at: startedAt, comment_id: null }),
+          refinement({
+            state: "running",
+            started_at: startedAt,
+            process_started_at: startedAt,
+            comment_id: null,
+          }),
         ]),
       ),
     ),
@@ -76,6 +81,58 @@ test("refineButtonShowsElapsedTime", async () => {
   expect(await screen.findByRole("button", { name: /^Refining\.\.\. 0:0[5-6]$/ })).toBeDisabled();
   await vi.advanceTimersByTimeAsync(5000);
   expect(await screen.findByRole("button", { name: /^Refining\.\.\. 0:1[0-1]$/ })).toBeDisabled();
+});
+
+// The indicator counts from started_at, which includes the wait for a free
+// slot, so the button must too or the two clocks disagree.
+test("refineButtonCountsFromStartNotFromProcessStart", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const startedAt = new Date(Date.now() - 20_000).toISOString();
+  const processStartedAt = new Date(Date.now() - 5000).toISOString();
+  server.use(
+    http.get("*/api/v1/tasks/MOD-1", () =>
+      HttpResponse.json(
+        detailWith([
+          refinement({
+            state: "running",
+            started_at: startedAt,
+            process_started_at: processStartedAt,
+            comment_id: null,
+          }),
+        ]),
+      ),
+    ),
+  );
+  renderWithProviders(<Harness />);
+
+  expect(
+    await screen.findByRole("button", { name: /^Refining\.\.\. 0:(19|20|21)$/ }),
+  ).toBeDisabled();
+});
+
+// While the run waits for a slot no timer runs, so the clock is stale when the
+// process starts. The label must be current at once, not up to a second old.
+test("refineButtonShowsCurrentTimeWhenProcessStarts", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const queued = refinement({
+    state: "running",
+    started_at: new Date().toISOString(),
+    process_started_at: null,
+    comment_id: null,
+  });
+  const { rerender } = renderWithProviders(<RefineButton task={detailWith([queued])} />);
+  expect(screen.getByRole("button", { name: "Waiting..." })).toBeDisabled();
+
+  await vi.advanceTimersByTimeAsync(30_000);
+  const started = {
+    ...queued,
+    started_at: new Date(Date.now() - 3000).toISOString(),
+    process_started_at: new Date().toISOString(),
+  };
+  rerender(<RefineButton task={detailWith([started])} />);
+  await vi.advanceTimersByTimeAsync(0);
+
+  expect(await screen.findByRole("button", { name: /^Refining\.\.\. 0:0[3-4]$/ })).toBeDisabled();
 });
 
 test("refineButtonDisabledWhenUnavailable", async () => {

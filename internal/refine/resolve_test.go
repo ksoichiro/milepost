@@ -42,6 +42,31 @@ func TestResolve(t *testing.T) {
 	}
 }
 
+// Not parallel: it swaps the package-level Homebrew directory.
+func TestResolveHomebrewFallback(t *testing.T) {
+	notOnPath := func(string) (string, error) { return "", errors.New("not found") }
+	brew := t.TempDir()
+	old := homebrewBin
+	homebrewBin = brew
+	t.Cleanup(func() { homebrewBin = old })
+	want := filepath.Join(brew, "claude")
+	touch(t, want)
+
+	got, err := Resolve("", notOnPath, t.TempDir())
+	if err != nil || got != want {
+		t.Errorf("homebrew: got %q, %v", got, err)
+	}
+
+	// ~/.local/bin wins over Homebrew.
+	home := t.TempDir()
+	local := filepath.Join(home, ".local", "bin", "claude")
+	touch(t, local)
+	got, err = Resolve("", notOnPath, home)
+	if err != nil || got != local {
+		t.Errorf("local before homebrew: got %q, %v", got, err)
+	}
+}
+
 func TestResolveNothingFound(t *testing.T) {
 	notOnPath := func(string) (string, error) { return "", errors.New("not found") }
 	if _, err := os.Stat("/opt/homebrew/bin/claude"); err == nil {
