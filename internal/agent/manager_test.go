@@ -32,6 +32,13 @@ import (
 // these tests run a real child process without building fuda first.
 const stubEnv = "FUDA_MANAGER_TEST_STUB_CLAUDE"
 
+// stubClaudeEnv is the environment of the stub claude. Under -race the Go
+// runtime sleeps 1s (atexit_sleep_ms) before a process exits, which made every
+// Stop wait that long for the stub to end. Zero skips the sleep.
+func stubClaudeEnv() []string {
+	return append(os.Environ(), stubEnv+"=1", "GORACE=atexit_sleep_ms=0")
+}
+
 func TestMain(m *testing.M) {
 	if os.Getenv(stubEnv) == "1" {
 		os.Exit(stubclaude.Run(context.Background(), os.Args[1:], os.Stdin, os.Stdout))
@@ -124,7 +131,7 @@ func hostSpawner(t *testing.T) func(serverURL func() string) agent.Spawner {
 					SessionID:   sessionID,
 					Client:      c,
 					ClaudeArgv:  []string{exe, "--init-after-first-message"},
-					Env:         append(os.Environ(), stubEnv+"=1"),
+					Env:         stubClaudeEnv(),
 					IdleTimeout: time.Minute,
 				})
 			}()
