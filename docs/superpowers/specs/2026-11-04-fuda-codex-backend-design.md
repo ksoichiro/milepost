@@ -34,6 +34,48 @@ slices, each shippable alone.
 5. Codex usage meter, auto resume and Web Push on a Codex limit.
 6. Docs rewrite and the plugin packaging for Codex.
 
+Slice 4 decisions:
+
+- The dialog and Preferences get a Backend select (Claude Code default). The
+  default backend also comes from `[agent] backend` / `FUDA_AGENT_BACKEND`.
+- Model, Effort and Mode are stored per backend: Claude's keep their keys,
+  Codex's are `agent_codex_model`, `agent_codex_effort`, `agent_codex_mode`
+  (`[agent] codex_*`, `FUDA_AGENT_CODEX_*`). Each follows the agent defaults
+  rule (stored, then config, then Codex's own default).
+- The lists are fixed in code like Claude's (`internal/model/agentdefaults.go`
+  and `web/src/features/agent/choices.ts`), from the visible entries of
+  `codex debug models`. The effort list is the union over models.
+- Codex modes replace Claude's four: `workspace-write` (default) and
+  `read-only` are `-s <mode>` with approvals asked in the Agent tab,
+  `auto-review` adds `--approve-for-me`, `full-access` is
+  `danger-full-access` with approvals off. Passing them to `codex exec` is
+  slice 3.
+- `POST .../agent-sessions` takes `backend`. Until slice 3 lands, a valid
+  Codex start is refused with 422 before any worktree exists.
+
+Slice 3 decisions:
+
+- The host runs `codex app-server` (JSON-RPC over stdio), not `codex exec`:
+  only the app-server can ask for approvals and interrupt a turn, and one
+  process serves every turn of a session. `internal/agent/codex` wraps it so
+  it reads and prints Claude stream-json lines; the host, the store and the
+  web UI keep one event format, and Codex events are stored with source
+  `claude`.
+- Approvals for commands and file changes appear as `can_use_tool` cards in the
+  Agent tab. Allow is `accept`, anything else `decline`. Requests fuda cannot
+  show are declined so Codex never waits. Stop interrupts the running turn.
+- The conversation ID column stays `claude_session_id` and holds the thread ID
+  for Codex. A new `backend` column says which CLI runs the session. The
+  thread ID is only known after `thread/start`, so the first `system/init`
+  event fills it in and a later one never replaces it. Renaming the column is
+  a separate task.
+- Ask runs Codex in a read-only sandbox with approvals off. Codex sessions use
+  the actor `codex`, run without the fuda plugin, and never see OpenAI API
+  keys. `FUDA_AGENT_CODEX` carries the codex argv to the host like
+  `FUDA_AGENT_CLAUDE`; the path is `refine.codex_path`.
+- Auto start has a backend setting, with Model, Effort and Mode validated
+  against it.
+
 Slices 2 to 6 are fuda tasks, not part of this document's code.
 
 ## Slice 1
@@ -63,3 +105,29 @@ codex exec --ephemeral --skip-git-repo-check --ignore-user-config --ignore-rules
 - The agent host, Ask and the 5h/7d meter still use Claude Code.
 - `FUDA_LIVE_CODEX=1 go test ./internal/refine -run TestCodexLive` runs the
   real binary once. It is off by default because it spends the owner's plan.
+
+## Slice 2
+
+The backend is chosen per Refine run. Both CLIs are resolved at startup and
+the manager keeps one runner per backend.
+
+- `refine.backend` is now the default only. A start without a choice uses it.
+- `POST /api/v1/tasks/{id}/refinements` takes an optional body
+  `{"backend": "claude" | "codex"}`. An unknown name is 422, a CLI that was not
+  found is 503 with its reason. `GET /api/v1/refine/status` lists both
+  backends with their availability and the default.
+- Automatic refine uses the project's `refine_auto_backend` ("claude",
+  "codex", or empty for the server default).
+- The Refine button runs the default with one click, so the common path has no
+  extra step. When both CLIs exist, a small menu next to it starts the other.
+  If the default CLI is missing, the click uses the one that was found.
+- Models are kept per backend, because a Claude alias means nothing to Codex.
+  The Claude settings keep their keys (`refine_model`, `refine_check_model`,
+  `refine.model`, `refine.check_model`). Codex has `refine_codex_model`,
+  `refine_codex_check_model`, `refine.codex_model` and `refine.codex_check_model`.
+  A model is probed with the CLI it belongs to. `refine.model` used to apply to
+  codex too when `refine.backend` was `codex`. It is now Claude only, so move
+  such a value to `refine.codex_model`.
+- Each refinement stores its `backend`. Proposal and failure comments are
+  written by actor `claude-code` or `codex`, and the card says which CLI ran.
+  Retry runs on the same CLI.

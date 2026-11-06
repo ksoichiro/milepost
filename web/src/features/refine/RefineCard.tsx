@@ -4,6 +4,7 @@ import { useApplyRefinement, useDismissRefinement, useStartRefine } from "../../
 import { queryKeys } from "../../api/queries";
 import type { components } from "../../api/schema";
 import { Markdown } from "../task-detail/Markdown";
+import { BACKEND_LABELS, isBackend } from "./backends";
 import { objectionLabels } from "./objectionLabels";
 import styles from "./RefineCard.module.css";
 
@@ -36,6 +37,13 @@ function Strong({ children }: { children?: ReactNode }) {
   return <strong className={blank ? styles.blank : undefined}>{children}</strong>;
 }
 
+// Which CLI produced the run, kept in the history so a failure or a odd
+// proposal can be traced to Claude Code or Codex.
+function RanWith({ backend }: { backend: string }) {
+  if (!isBackend(backend)) return null;
+  return <small className={styles.backend}>Ran with {BACKEND_LABELS[backend]}</small>;
+}
+
 export function RefineCard({ refinement, comment, task, onAsk, beforeApply }: Props) {
   const qc = useQueryClient();
   const apply = useApplyRefinement(task.display_id, task.prefix);
@@ -49,13 +57,18 @@ export function RefineCard({ refinement, comment, task, onAsk, beforeApply }: Pr
     return (
       <div className={`${styles.card} ${styles.failed}`}>
         <h4 className={styles.heading}>Refine failed</h4>
+        <RanWith backend={refinement.backend} />
         <Markdown>{reason}</Markdown>
         <div className={styles.actions}>
           <button
             type="button"
             className={styles.button}
             disabled={running || start.isPending}
-            onClick={() => start.mutate()}
+            // The same CLI as the run that failed, so a retry does not silently
+            // switch between Claude Code and Codex.
+            onClick={() =>
+              start.mutate(isBackend(refinement.backend) ? refinement.backend : undefined)
+            }
           >
             Retry
           </button>
@@ -169,6 +182,7 @@ export function RefineCard({ refinement, comment, task, onAsk, beforeApply }: Pr
   return (
     <div className={styles.card}>
       <h4 className={styles.heading}>Refine proposal</h4>
+      <RanWith backend={refinement.backend} />
       {content}
     </div>
   );

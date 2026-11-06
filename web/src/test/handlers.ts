@@ -10,6 +10,7 @@ const createdAt = "2026-10-24T09:00:00.000000000Z";
 export const autoStartFixture = {
   agent_auto_start: {
     app_url: "",
+    backend: "",
     effort: "",
     enabled: false,
     max_working: 1,
@@ -151,6 +152,14 @@ export const noAgentDefaults = {
   agent_effort_default: null,
   agent_mode: null,
   agent_mode_default: null,
+  agent_backend: null,
+  agent_backend_default: null,
+  agent_codex_model: null,
+  agent_codex_model_default: null,
+  agent_codex_effort: null,
+  agent_codex_effort_default: null,
+  agent_codex_mode: null,
+  agent_codex_mode_default: null,
   agent_auto_resume: null,
   agent_auto_resume_default: true,
 } satisfies Partial<Schemas["Settings"]>;
@@ -699,10 +708,16 @@ const lookupHandlers = [
 
 export const handlers = [
   ...lookupHandlers,
+  http.get("*/api/v1/health", () => HttpResponse.json({ status: "ok", version: "5d3ae9e" })),
   http.get("*/api/v1/refine/status", () =>
     HttpResponse.json({
       available: true,
       default_language: "Japanese",
+      default_backend: "claude",
+      backends: [
+        { name: "claude", available: true },
+        { name: "codex", available: true },
+      ],
       model: null,
       running: [],
     } satisfies Schemas["RefineStatus"]),
@@ -713,6 +728,10 @@ export const handlers = [
       refine_model_default: null,
       refine_check_model: null,
       refine_check_model_default: "haiku",
+      refine_codex_model: null,
+      refine_codex_model_default: null,
+      refine_codex_check_model: null,
+      refine_codex_check_model_default: null,
       refine_auto_start_delay: null,
       refine_auto_start_delay_default: "5m",
       refine_auto_start_limit: null,
@@ -729,6 +748,10 @@ export const handlers = [
       refine_model_default: null,
       refine_check_model: body.refine_check_model || null,
       refine_check_model_default: "haiku",
+      refine_codex_model: null,
+      refine_codex_model_default: null,
+      refine_codex_check_model: null,
+      refine_codex_check_model_default: null,
       refine_auto_start_delay: body.refine_auto_start_delay || null,
       refine_auto_start_delay_default: "5m",
       refine_auto_start_limit: body.refine_auto_start_limit || null,
@@ -739,6 +762,10 @@ export const handlers = [
       agent_model: body.agent_model || null,
       agent_effort: body.agent_effort || null,
       agent_mode: body.agent_mode || null,
+      agent_backend: body.agent_backend || null,
+      agent_codex_model: body.agent_codex_model || null,
+      agent_codex_effort: body.agent_codex_effort || null,
+      agent_codex_mode: body.agent_codex_mode || null,
       agent_auto_resume: body.agent_auto_resume ?? null,
     } satisfies Schemas["Settings"]);
   }),

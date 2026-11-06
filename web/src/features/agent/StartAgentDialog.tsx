@@ -9,14 +9,18 @@ import { useViewport } from "../../lib/useViewport";
 import { findBlanks } from "../refine/blanks";
 import styles from "./StartDialog.module.css";
 import {
-  EFFORTS,
-  MODELS,
-  MODES,
+  BACKENDS,
+  BACKEND_CHOICES,
+  backendLabel,
   choiceLabel,
+  effectiveAgentBackend,
   effectiveAgentDefaults,
+  effectiveCodexDefaults,
   pickAgentChoices,
   resolveAgentChoices,
+  resolveBackend,
   type AgentChoices,
+  type Backend,
 } from "./choices";
 
 type Props = {
@@ -35,21 +39,49 @@ export function StartAgentDialog({ task, repoPath, onClose, onStarted }: Props) 
   );
   const [saved] = useState(() => getPreferences());
   const settings = useSettings();
-  const defaults = settings.data ? effectiveAgentDefaults(settings.data) : null;
+  const backendDefault = settings.data ? effectiveAgentBackend(settings.data) : null;
+  // Each backend has its own defaults, since its choices differ.
+  const claudeDefaults = settings.data ? effectiveAgentDefaults(settings.data) : null;
+  const codexDefaults = settings.data ? effectiveCodexDefaults(settings.data) : null;
   // null until the owner changes a select, so the fields follow the settings
   // when they arrive after the dialog opened (design: agent defaults 4.5).
-  const [edited, setEdited] = useState<AgentChoices | null>(null);
+  const [editedBackend, setEditedBackend] = useState<Backend | null>(null);
+  const backend =
+    editedBackend ?? resolveBackend(saved.agentBackend, saved.agentBackendDefault, backendDefault);
+  const [edited, setEdited] = useState<Record<Backend, AgentChoices | null>>({
+    claude: null,
+    codex: null,
+  });
+  const defaults = backend === "codex" ? codexDefaults : claudeDefaults;
+  const options = BACKEND_CHOICES[backend];
   const choices =
-    edited ??
-    resolveAgentChoices(
-      pickAgentChoices({
-        model: saved.agentModel,
-        effort: saved.agentEffort,
-        mode: saved.agentMode,
-      }),
-      saved.agentChoiceDefaults,
-      defaults,
-    );
+    edited[backend] ??
+    (backend === "codex"
+      ? resolveAgentChoices(
+          pickAgentChoices(
+            {
+              model: saved.agentCodexModel,
+              effort: saved.agentCodexEffort,
+              mode: saved.agentCodexMode,
+            },
+            "codex",
+          ),
+          saved.agentCodexChoiceDefaults,
+          codexDefaults,
+          "codex",
+        )
+      : resolveAgentChoices(
+          pickAgentChoices({
+            model: saved.agentModel,
+            effort: saved.agentEffort,
+            mode: saved.agentMode,
+          }),
+          saved.agentChoiceDefaults,
+          claudeDefaults,
+        ));
+  function edit(next: AgentChoices) {
+    setEdited({ ...edited, [backend]: next });
+  }
   const [error, setError] = useState<string | null>(null);
 
   const pending = start.isPending;
@@ -64,19 +96,34 @@ export function StartAgentDialog({ task, repoPath, onClose, onStarted }: Props) 
 
   function submit() {
     if (!canStart) return;
-    // Empty values are left out so claude uses its own defaults.
+    // Empty values are left out so the CLI uses its own defaults. The backend
+    // is left out for Claude Code, which is what a request without one means.
     const input: AgentStartInput = {
       prompt,
+      ...(backend === "codex" && { backend }),
       ...(choices.model !== "" && { model: choices.model }),
       ...(choices.effort !== "" && { effort: choices.effort }),
       permission_mode: choices.mode,
     };
+    // Only the chosen backend's fields are written; the other one keeps what
+    // this device remembered for it.
     setPreferences({
-      agentModel: choices.model || null,
-      agentEffort: choices.effort || null,
-      agentMode: choices.mode,
+      agentBackend: backend,
       // Without settings the defaults are unknown; keep the recorded ones.
-      ...(defaults !== null && { agentChoiceDefaults: defaults }),
+      ...(backendDefault !== null && { agentBackendDefault: backendDefault }),
+      ...(backend === "codex"
+        ? {
+            agentCodexModel: choices.model || null,
+            agentCodexEffort: choices.effort || null,
+            agentCodexMode: choices.mode,
+            ...(defaults !== null && { agentCodexChoiceDefaults: defaults }),
+          }
+        : {
+            agentModel: choices.model || null,
+            agentEffort: choices.effort || null,
+            agentMode: choices.mode,
+            ...(defaults !== null && { agentChoiceDefaults: defaults }),
+          }),
     });
     setError(null);
     start.mutate(
@@ -136,16 +183,29 @@ export function StartAgentDialog({ task, repoPath, onClose, onStarted }: Props) 
             </label>
             <div className={styles.selects}>
               <label className={styles.field}>
+                Backend
+                <select
+                  className={styles.control}
+                  value={backend}
+                  disabled={pending}
+                  onChange={(changeEvent) => setEditedBackend(changeEvent.target.value as Backend)}
+                >
+                  {BACKENDS.map((value) => (
+                    <option key={value} value={value}>
+                      {backendLabel(value)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className={styles.field}>
                 Model
                 <select
                   className={styles.control}
                   value={choices.model}
                   disabled={pending}
-                  onChange={(changeEvent) =>
-                    setEdited({ ...choices, model: changeEvent.target.value })
-                  }
+                  onChange={(changeEvent) => edit({ ...choices, model: changeEvent.target.value })}
                 >
-                  {MODELS.map((value) => (
+                  {options.models.map((value) => (
                     <option key={value} value={value}>
                       {choiceLabel(value)}
                     </option>
@@ -158,11 +218,9 @@ export function StartAgentDialog({ task, repoPath, onClose, onStarted }: Props) 
                   className={styles.control}
                   value={choices.effort}
                   disabled={pending}
-                  onChange={(changeEvent) =>
-                    setEdited({ ...choices, effort: changeEvent.target.value })
-                  }
+                  onChange={(changeEvent) => edit({ ...choices, effort: changeEvent.target.value })}
                 >
-                  {EFFORTS.map((value) => (
+                  {options.efforts.map((value) => (
                     <option key={value} value={value}>
                       {choiceLabel(value)}
                     </option>
@@ -175,11 +233,9 @@ export function StartAgentDialog({ task, repoPath, onClose, onStarted }: Props) 
                   className={styles.control}
                   value={choices.mode}
                   disabled={pending}
-                  onChange={(changeEvent) =>
-                    setEdited({ ...choices, mode: changeEvent.target.value })
-                  }
+                  onChange={(changeEvent) => edit({ ...choices, mode: changeEvent.target.value })}
                 >
-                  {MODES.map((value) => (
+                  {options.modes.map((value) => (
                     <option key={value} value={value}>
                       {value}
                     </option>

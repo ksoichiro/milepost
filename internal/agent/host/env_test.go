@@ -7,6 +7,7 @@ import (
 )
 
 func TestAgentEnvSetsIDAndDrops(t *testing.T) {
+	t.Parallel()
 	base := []string{
 		"PATH=/usr/bin",
 		"HOME=/Users/me",
@@ -47,6 +48,7 @@ func TestAgentEnvSetsIDAndDrops(t *testing.T) {
 }
 
 func TestLoginEnvReadsShell(t *testing.T) {
+	t.Parallel()
 	env, err := LoginEnv("/bin/sh")
 	if err != nil {
 		t.Fatal(err)
@@ -57,6 +59,7 @@ func TestLoginEnvReadsShell(t *testing.T) {
 }
 
 func TestLoginEnvMissingShell(t *testing.T) {
+	t.Parallel()
 	if _, err := LoginEnv("/nonexistent/shell"); err == nil {
 		t.Fatal("want an error")
 	}

@@ -318,6 +318,7 @@ func (s *Scheduler) next(ctx context.Context, cfg model.AutoStartSettings, start
 func (s *Scheduler) startOne(ctx context.Context, cfg model.AutoStartSettings, c model.AutoStartCandidate) bool {
 	in := agent.StartInput{
 		Prompt:         renderPrompt(cfg.Prompt, c, cfg.AppURL),
+		Backend:        cfg.Backend,
 		Model:          cfg.Model,
 		Effort:         cfg.Effort,
 		PermissionMode: cfg.PermissionMode,

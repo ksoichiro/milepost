@@ -19,6 +19,7 @@ func pluginFS() fstest.MapFS {
 }
 
 func TestWritePluginCopiesFilesAndReplacesWrapper(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "plugin", "s1")
 	if err := WritePlugin(pluginFS(), dir, "/opt/fuda/bin/fuda", "http://127.0.0.1:3832", "tok"); err != nil {
 		t.Fatal(err)
@@ -58,6 +59,7 @@ func TestWritePluginCopiesFilesAndReplacesWrapper(t *testing.T) {
 }
 
 func TestWritePluginNoToken(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := WritePlugin(pluginFS(), dir, "/b/fuda", "http://x", ""); err != nil {
 		t.Fatal(err)
@@ -69,6 +71,7 @@ func TestWritePluginNoToken(t *testing.T) {
 }
 
 func TestWritePluginRemovesStaleFiles(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "stale"), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
@@ -84,6 +87,7 @@ func TestWritePluginRemovesStaleFiles(t *testing.T) {
 // A quote in a value must not end the shell string. Run the wrapper against a
 // stub binary that prints what it received.
 func TestWritePluginQuotesValues(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	stub := filepath.Join(tmp, "it's fuda")
 	if err := os.WriteFile(stub, []byte("#!/bin/sh\nprintf '%s|%s|%s' \"$FUDA_URL\" \"$FUDA_TOKEN\" \"$1\"\n"), 0o700); err != nil {

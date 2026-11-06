@@ -57,6 +57,10 @@ var PermissionModes = model.AgentPermissionModes
 // Effort and PermissionMode mean claude's defaults.
 type StartInput struct {
 	Prompt, Model, Effort, PermissionMode string
+	// Backend is model.AgentBackendClaude or model.AgentBackendCodex; empty
+	// means Claude Code. Model, Effort and PermissionMode are checked against
+	// the choices of this backend.
+	Backend string
 	// Trigger is model.AgentTriggerSchedule for the scheduler; empty means manual.
 	Trigger string
 }
@@ -215,6 +219,7 @@ func (m *Manager) HostInfo(ctx context.Context, sessionID string) (*model.AgentH
 	}
 	info.AppendSystemPrompt = strings.TrimRight(ChatSystemPrompt(p, m.cfg.DefaultLanguage, subject), "\n") + "\n\n" + AskInstruction
 	info.DisallowedTools = slices.Clone(ChatDisallowedTools)
+	info.ReadOnly = true
 	return info, nil
 }
 
@@ -256,6 +261,16 @@ func (m *Manager) AckCommand(sessionID, commandID string) error {
 	return nil
 }
 
+// newConversationID is the ID a new session starts its conversation with.
+// Claude Code takes the ID from fuda; Codex chooses its thread ID itself, and
+// the first init event reports it.
+func newConversationID(backend string) string {
+	if strings.TrimSpace(backend) == model.AgentBackendCodex {
+		return ""
+	}
+	return newClaudeSessionID()
+}
+
 func newClaudeSessionID() string {
 	var b [16]byte
 	_, _ = rand.Read(b[:])
@@ -287,6 +302,32 @@ func (m *Manager) lockStart(taskID string) (unlock func(), ok bool) {
 	}, true
 }
 
+// checkBackendChoices checks the backend and, for Codex, its Model, Effort and
+// Mode. Claude's Model and Effort are passed through to claude as before, only
+// its permission mode is checked.
+func checkBackendChoices(in StartInput) error {
+	backend, err := model.NormalizeAgentBackend(in.Backend)
+	if err != nil {
+		return err
+	}
+	if backend != model.AgentBackendCodex {
+		if in.PermissionMode != "" && !slices.Contains(PermissionModes, in.PermissionMode) {
+			return fmt.Errorf("permission_mode must be one of %s", strings.Join(PermissionModes, ", "))
+		}
+		return nil
+	}
+	c := model.AgentChoicesFor(backend)
+	for _, f := range []struct {
+		name, v string
+		choices []string
+	}{{"model", in.Model, c.Models}, {"effort", in.Effort, c.Efforts}, {"permission_mode", in.PermissionMode, c.Modes}} {
+		if f.v != "" && !slices.Contains(f.choices, f.v) {
+			return fmt.Errorf("%s must be one of %s for codex", f.name, strings.Join(f.choices, ", "))
+		}
+	}
+	return nil
+}
+
 // prepareStart is the checking part of Start: everything that is rejected
 // before any side effect. On success the caller holds the task lock and must
 // call unlock.
@@ -294,8 +335,8 @@ func (m *Manager) prepareStart(ctx context.Context, id model.DisplayID, in Start
 	if strings.TrimSpace(in.Prompt) == "" {
 		return nil, nil, "", nil, fmt.Errorf("%w: prompt must not be blank", store.ErrInvalid)
 	}
-	if in.PermissionMode != "" && !slices.Contains(PermissionModes, in.PermissionMode) {
-		return nil, nil, "", nil, fmt.Errorf("%w: permission_mode must be one of %s", store.ErrInvalid, strings.Join(PermissionModes, ", "))
+	if err := checkBackendChoices(in); err != nil {
+		return nil, nil, "", nil, fmt.Errorf("%w: %v", store.ErrInvalid, err)
 	}
 	d, p, err = m.st.AgentStartableTask(ctx, id)
 	if err != nil {
@@ -346,7 +387,7 @@ func (m *Manager) Start(ctx context.Context, actor string, id model.DisplayID, i
 	bg := context.WithoutCancel(ctx)
 	warnings := m.cfg.Worktrees.CopyLocalFiles(bg, repo, wt.Path, p.AgentLocalFiles)
 	a, err := m.st.CreateAgentSession(ctx, actor, id, model.NewAgentSession{
-		ClaudeSessionID: newClaudeSessionID(), WorktreePath: wt.Path, Branch: wt.Branch, BaseCommit: wt.BaseCommit,
+		Backend: in.Backend, ClaudeSessionID: newConversationID(in.Backend), WorktreePath: wt.Path, Branch: wt.Branch, BaseCommit: wt.BaseCommit,
 		Model: in.Model, Effort: in.Effort, PermissionMode: in.PermissionMode, Prompt: in.Prompt,
 		Trigger: in.Trigger})
 	if err != nil {
@@ -409,8 +450,8 @@ func (m *Manager) StartAsync(ctx context.Context, actor string, id model.Display
 	// The request may end any moment after this returns.
 	bg := context.WithoutCancel(ctx)
 	a, err := m.st.CreateAgentSession(bg, actor, id, model.NewAgentSession{
-		ClaudeSessionID: newClaudeSessionID(),
-		Model:           in.Model, Effort: in.Effort, PermissionMode: in.PermissionMode, Prompt: in.Prompt,
+		Backend: in.Backend, ClaudeSessionID: newConversationID(in.Backend),
+		Model: in.Model, Effort: in.Effort, PermissionMode: in.PermissionMode, Prompt: in.Prompt,
 		Trigger: in.Trigger})
 	if err != nil {
 		unlock()
@@ -1706,10 +1747,14 @@ func (m *Manager) Merge(ctx context.Context, actor string, id model.DisplayID, m
 	if err != nil {
 		return nil, err
 	}
-	comment := "Merged " + strings.Join(merged, ", ") + " from agent sessions."
-	if _, err := m.st.AddComment(bg, actor, id, model.CreateCommentInput{Body: comment}); err != nil {
-		slog.Error("record merge", "task", d.DisplayID, "merged", merged, "err", err)
-		return nil, &FinishError{Err: fmt.Errorf("%w%s", err, mergedNote(merged)), Merged: merged}
+	// A retry whose pull requests were all merged already merged nothing now,
+	// and the earlier call commented on them.
+	if len(toMerge) > 0 {
+		comment := "Merged " + strings.Join(merged, ", ") + " from agent sessions."
+		if _, err := m.st.AddComment(bg, actor, id, model.CreateCommentInput{Body: comment}); err != nil {
+			slog.Error("record merge", "task", d.DisplayID, "merged", merged, "err", err)
+			return nil, &FinishError{Err: fmt.Errorf("%w%s", err, mergedNote(merged)), Merged: merged}
+		}
 	}
 	t, err := m.st.GetTask(bg, id)
 	if err != nil {

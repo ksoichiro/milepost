@@ -44,6 +44,14 @@ func newAgentManager(st *store.Store, cfg config.Config, gh agent.GitHub) (*agen
 			claudeArgv = []string{path}
 		}
 	}
+	// Codex is optional: a missing binary only matters to a session of backend
+	// codex, whose host then fails to start with the reason.
+	codexArgv := []string{"codex"}
+	if home, _ := os.UserHomeDir(); !cfg.Agent.Stub {
+		if path, err := refine.ResolveCodex(cfg.Refine.CodexPath, exec.LookPath, home); err == nil {
+			codexArgv = []string{path}
+		}
+	}
 	if _, err := lookGit(); err != nil {
 		reasons = append(reasons, err.Error())
 	}
@@ -58,7 +66,7 @@ func newAgentManager(st *store.Store, cfg config.Config, gh agent.GitHub) (*agen
 	return agent.NewManager(st, agent.ManagerConfig{
 		Worktrees:       agent.Worktrees{Root: cfg.Agent.WorktreeDir},
 		GitHub:          gh,
-		Spawn:           agentSpawner(exe, spoolDir, claudeArgv, cfg),
+		Spawn:           agentSpawner(exe, spoolDir, claudeArgv, codexArgv, cfg),
 		LogDir:          spoolDir,
 		LogRetention:    time.Duration(cfg.Agent.LogRetention),
 		DefaultLanguage: cfg.Refine.Language,
@@ -81,8 +89,9 @@ func lookGit() (string, error) {
 // agentSpawner starts `fuda agent host --session <id>` detached (its own
 // session, so it outlives the server) with its output in <spool>/<id>.log.
 // The host reads everything it needs from the variables set here.
-func agentSpawner(exe, spoolDir string, claudeArgv []string, cfg config.Config) agent.Spawner {
+func agentSpawner(exe, spoolDir string, claudeArgv, codexArgv []string, cfg config.Config) agent.Spawner {
 	argv, _ := json.Marshal(claudeArgv)
+	codexJSON, _ := json.Marshal(codexArgv)
 	return func(sessionID string) (agent.HostProcess, error) {
 		logFile, err := os.OpenFile(filepath.Join(spoolDir, sessionID+".log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
 		if err != nil {
@@ -95,6 +104,7 @@ func agentSpawner(exe, spoolDir string, claudeArgv []string, cfg config.Config) 
 			"FUDA_URL="+hostServerURL(cfg),
 			"FUDA_TOKEN="+cfg.Token,
 			"FUDA_AGENT_CLAUDE="+string(argv),
+			"FUDA_AGENT_CODEX="+string(codexJSON),
 			"FUDA_AGENT_SPOOL="+spoolDir,
 			"FUDA_AGENT_IDLE_TIMEOUT="+time.Duration(cfg.Agent.IdleTimeout).String(),
 		)

@@ -104,10 +104,12 @@ On wide screens (at and above 1024px) the app is a three-pane layout:
    task count, then the current project's sections (Tasks, Milestones,
    Settings), then a search affordance that opens the command palette.
    The bottom of the rail shows the running server's version (the commit
-   hash for untagged builds) in small muted text. The server injects it
-   into `index.html` as a `fuda-version` meta tag, like the instance
-   label, so it needs no request and matches the server that served the
-   page. It is hidden on the icon rail and absent under `pnpm dev`.
+   hash for untagged builds) in small muted text. The page reads it from
+   `GET /api/v1/health`, not from a tag in `index.html`: the service worker
+   serves a precached `index.html` that a deploy changing only the Go side
+   never invalidates, while `/api/v1/` reads are network-first and fall back
+   to the cached value only offline. It is hidden on the icon rail and
+   hidden while the version is unknown.
 2. **Main pane**: the current screen (task list, milestones, settings).
 3. **Detail pane** (half of the window, at least 560px, only on the task
    list screen, see section 4.8 of the agent sessions design): the

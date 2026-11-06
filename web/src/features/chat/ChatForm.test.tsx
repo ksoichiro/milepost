@@ -168,3 +168,41 @@ test("aTaskFormShowsThePrefillAndSendsTheTask", async () => {
   await waitFor(() => expect(started).toEqual(["c9"]));
   expect(view.router.state.location.pathname).toBe("/p/MOD/tasks/MOD-1");
 });
+
+test("codexHasItsOwnChoicesAndSendsTheBackend", async () => {
+  const user = userEvent.setup();
+  const bodies = capture();
+  const first = renderForm();
+  const box = await screen.findByPlaceholderText("Ask about this project");
+  await waitFor(() => expect(box).toBeEnabled());
+  await user.click(screen.getByText("Options"));
+  expect(screen.getByLabelText("Backend")).toHaveValue("claude");
+  await user.selectOptions(screen.getByLabelText("Backend"), "codex");
+  expect(screen.queryByRole("option", { name: "opus" })).toBeNull();
+  await user.selectOptions(screen.getByLabelText("Model"), "gpt-5.5");
+  await user.selectOptions(screen.getByLabelText("Effort"), "ultra");
+  await user.type(box, "Q");
+  await user.click(screen.getByRole("button", { name: "Send" }));
+  await waitFor(() =>
+    expect(bodies).toEqual([{ prompt: "Q", backend: "codex", model: "gpt-5.5", effort: "ultra" }]),
+  );
+  first.unmount();
+
+  renderForm();
+  await screen.findByPlaceholderText("Ask about this project");
+  await waitFor(() => expect(screen.getByLabelText("Backend")).toHaveValue("codex"));
+  expect(screen.getByLabelText("Model")).toHaveValue("gpt-5.5");
+  expect(screen.getByLabelText("Effort")).toHaveValue("ultra");
+});
+
+test("aClaudeQuestionLeavesTheBackendOut", async () => {
+  const user = userEvent.setup();
+  const bodies = capture();
+  renderForm();
+  const box = await screen.findByPlaceholderText("Ask about this project");
+  await waitFor(() => expect(box).toBeEnabled());
+  await user.type(box, "Q");
+  await user.click(screen.getByRole("button", { name: "Send" }));
+  await waitFor(() => expect(bodies).toHaveLength(1));
+  expect(bodies[0]).not.toHaveProperty("backend");
+});

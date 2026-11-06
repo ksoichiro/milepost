@@ -1,8 +1,12 @@
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import { ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useStartRefine } from "../../api/mutations";
 import { useRefineStatus } from "../../api/queries";
 import type { TaskDetail } from "../../api/types";
 import styles from "../task-detail/TaskHeader.module.css";
+import { BACKEND_LABELS, isBackend, type Backend } from "./backends";
+import menu from "./RefineButton.module.css";
 
 function elapsed(since: string, now: number): string {
   const seconds = Math.max(0, Math.floor((now - new Date(since).getTime()) / 1000));
@@ -36,21 +40,64 @@ export function RefineButton({ task }: { task: TaskDetail }) {
   // While the status is loading the button stays enabled; the server refuses
   // an unavailable start anyway.
   const unavailable = status.data?.available === false;
+  const backends = (status.data?.backends ?? []).flatMap((entry) =>
+    isBackend(entry.name) ? [{ ...entry, name: entry.name }] : [],
+  );
+  const usable = backends.filter((entry) => entry.available);
+  // One click keeps the old behavior: the server default runs. When that CLI
+  // is missing the click names the one that was found instead of failing. The
+  // menu is only for the occasional run on the other CLI.
+  const defaultName = status.data?.default_backend;
+  const primary: Backend | undefined =
+    usable.find((entry) => entry.name === defaultName)?.name ?? usable[0]?.name;
   const label = !busy
     ? "Refine"
     : !processStarted || startedAt === null
       ? "Waiting..."
       : `Refining... ${elapsed(startedAt, now)}`;
+  const choosable = backends.length > 1;
+  const primaryTitle =
+    unavailable || primary === undefined || !choosable
+      ? undefined
+      : `Refine with ${BACKEND_LABELS[primary]}`;
 
   return (
-    <button
-      type="button"
-      className={styles.action}
-      disabled={busy || unavailable}
-      title={unavailable ? status.data?.reason : undefined}
-      onClick={() => start.mutate()}
-    >
-      {label}
-    </button>
+    <span className={menu.group}>
+      <button
+        type="button"
+        className={styles.action}
+        disabled={busy || unavailable}
+        title={unavailable ? status.data?.reason : primaryTitle}
+        onClick={() => start.mutate(primary)}
+      >
+        {label}
+      </button>
+      {choosable && (
+        <DropdownMenu.Root>
+          <DropdownMenu.Trigger
+            className={styles.action}
+            aria-label="Choose what refines"
+            disabled={busy || unavailable}
+          >
+            <ChevronDown size={12} aria-hidden />
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content className={menu.content} align="end" sideOffset={4}>
+              {backends.map((entry) => (
+                <DropdownMenu.Item
+                  key={entry.name}
+                  className={menu.item}
+                  disabled={!entry.available}
+                  title={entry.available ? undefined : entry.reason}
+                  onSelect={() => start.mutate(entry.name)}
+                >
+                  Refine with {BACKEND_LABELS[entry.name]}
+                </DropdownMenu.Item>
+              ))}
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>
+      )}
+    </span>
   );
 }

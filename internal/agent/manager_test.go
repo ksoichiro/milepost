@@ -32,6 +32,22 @@ import (
 // these tests run a real child process without building fuda first.
 const stubEnv = "FUDA_MANAGER_TEST_STUB_CLAUDE"
 
+// stubClaudeEnv is the environment of the stub claude. Under -race the Go
+// runtime sleeps 1s (atexit_sleep_ms) before a process exits, which made every
+// Stop wait that long for the stub to end. Zero skips the sleep.
+func stubClaudeEnv() []string {
+	return append(os.Environ(), stubEnv+"=1", "GORACE=atexit_sleep_ms=0")
+}
+
+// Most tests in this package stay serial on purpose: they start git or a stub
+// claude (a copy of this test binary), and under `go test -race` on macOS a
+// fork from a busy, race-instrumented process sometimes crashes the child
+// with SIGSEGV before it execs (an agent.test crash report each time). The
+// symptoms are "git: signal: segmentation fault", "claude exited with code -1"
+// and a repository that "has no commits". Only tests that start no process
+// (none of newStartEnv, stubGH, hostSpawner or exec.Command, directly or
+// through a helper) call t.Parallel. Capping the parallel tests to 3 or 4
+// slots made the crashes rarer but did not remove them.
 func TestMain(m *testing.M) {
 	if os.Getenv(stubEnv) == "1" {
 		os.Exit(stubclaude.Run(context.Background(), os.Args[1:], os.Stdin, os.Stdout))
@@ -84,7 +100,10 @@ func newStartEnv(t *testing.T, startWait time.Duration, tune func(*agent.Manager
 	var handler http.Handler
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { handler.ServeHTTP(w, r) }))
 	t.Cleanup(ts.Close)
-	cfg := agent.ManagerConfig{Worktrees: agent.Worktrees{Root: e.root}, StartWait: startWait}
+	// Starting a race-instrumented test binary can be delayed substantially by
+	// unrelated machine load. Keep the production reachability deadline under
+	// test elsewhere while giving integration hosts time to start.
+	cfg := agent.ManagerConfig{Queue: agent.NewQueueWithAckTimeout(time.Minute), Worktrees: agent.Worktrees{Root: e.root}, StartWait: startWait}
 	if tune != nil {
 		tune(&cfg)
 	}
@@ -124,7 +143,7 @@ func hostSpawner(t *testing.T) func(serverURL func() string) agent.Spawner {
 					SessionID:   sessionID,
 					Client:      c,
 					ClaudeArgv:  []string{exe, "--init-after-first-message"},
-					Env:         append(os.Environ(), stubEnv+"=1"),
+					Env:         stubClaudeEnv(),
 					IdleTimeout: time.Minute,
 				})
 			}()
@@ -208,10 +227,26 @@ func TestStartRejectsBadInput(t *testing.T) {
 	for name, in := range map[string]agent.StartInput{
 		"blank prompt": {Prompt: "  "},
 		"bad mode":     {Prompt: "x", PermissionMode: "yolo"},
+		"bad backend":  {Prompt: "x", Backend: "gemini"},
+		// Codex has its own choices: Claude's are refused.
+		"codex with claude model":  {Prompt: "x", Backend: "codex", Model: "opus"},
+		"codex with claude mode":   {Prompt: "x", Backend: "codex", PermissionMode: "auto"},
+		"codex with claude effort": {Prompt: "x", Backend: "codex", Effort: "bogus"},
 	} {
 		if _, err := startTask(t, e, in); !errors.Is(err, store.ErrInvalid) {
 			t.Errorf("%s: Start = %v, want ErrInvalid", name, err)
 		}
+	}
+}
+
+func TestStartCodexStoresBackend(t *testing.T) {
+	e := newStartEnvWithHosts(t, 10*time.Second)
+	a, err := startTask(t, e, agent.StartInput{Prompt: "hello", Backend: "codex", Model: "gpt-5.5", PermissionMode: "read-only"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Backend != model.AgentBackendCodex {
+		t.Errorf("backend = %q", a.Backend)
 	}
 }
 
@@ -377,6 +412,7 @@ func TestStartFailureSkipsKillForExitedHost(t *testing.T) {
 }
 
 func TestStopGraceExceedsHostGrace(t *testing.T) {
+	t.Parallel()
 	// A host gets host.StopGrace to stop claude; killing it earlier orphans
 	// claude's process group.
 	if agent.DefaultStopGrace <= host.StopGrace {

@@ -18,6 +18,8 @@ import { stateLabel } from "./stateLabel";
 import styles from "./AgentToolbar.module.css";
 import { formatDateTime } from "../../lib/dateTime";
 
+const MERGE_HINT = "Merge pull requests (keep sessions)";
+
 type Props = {
   taskId: string;
   // Every session of the task: the select lists them, and Merge and finish
@@ -108,7 +110,9 @@ export function AgentToolbar({ taskId, sessions, session, question = false, onSe
           type="button"
           className={styles.button}
           disabled={finishRunning}
-          title={finishRunning ? FINISH_RUNNING : undefined}
+          // title, not aria-label: it becomes the accessible description and keeps
+          // the accessible name "Merge" that the visible label promises.
+          title={finishRunning ? FINISH_RUNNING : MERGE_HINT}
           onClick={() => setMerging(true)}
         >
           Merge

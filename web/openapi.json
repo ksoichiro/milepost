@@ -386,6 +386,14 @@
             "description": "Text appended to claude's system prompt; the ask instruction, after the chat rules for a chat",
             "type": "string"
           },
+          "backend": {
+            "description": "The CLI the host runs",
+            "enum": [
+              "claude",
+              "codex"
+            ],
+            "type": "string"
+          },
           "claude_session_id": {
             "type": "string"
           },
@@ -421,6 +429,10 @@
             "description": "First message of a new conversation; empty on resume",
             "type": "string"
           },
+          "read_only": {
+            "description": "The session may not write (chats); a Codex host runs it in a read-only sandbox",
+            "type": "boolean"
+          },
           "resume": {
             "description": "Resume the conversation instead of starting it",
             "type": "boolean"
@@ -430,6 +442,7 @@
           }
         },
         "required": [
+          "backend",
           "worktree",
           "claude_session_id",
           "model",
@@ -440,7 +453,8 @@
           "last_seq",
           "append_system_prompt",
           "disallowed_tools",
-          "inject_plugin"
+          "inject_plugin",
+          "read_only"
         ],
         "type": "object"
       },
@@ -772,6 +786,14 @@
             "description": "Why fuda stopped reacting and waits for the owner: CI failing or Conflict; empty otherwise",
             "type": "string"
           },
+          "backend": {
+            "description": "The CLI that runs the session",
+            "enum": [
+              "claude",
+              "codex"
+            ],
+            "type": "string"
+          },
           "base_commit": {
             "type": "string"
           },
@@ -779,6 +801,7 @@
             "type": "string"
           },
           "claude_session_id": {
+            "description": "The conversation ID of the backend's CLI (a Codex thread ID for backend codex, empty until the thread started)",
             "type": "string"
           },
           "created_at": {
@@ -892,6 +915,7 @@
           "title",
           "done",
           "claude_session_id",
+          "backend",
           "worktree_path",
           "branch",
           "base_commit",
@@ -925,6 +949,10 @@
             "readOnly": true,
             "type": "string"
           },
+          "backend": {
+            "description": "claude or codex; empty means claude",
+            "type": "string"
+          },
           "effort": {
             "description": "Effort level; empty means the model's default",
             "type": "string"
@@ -934,7 +962,7 @@
             "type": "string"
           },
           "permission_mode": {
-            "description": "auto, acceptEdits, manual or plan; empty means the Claude Code default",
+            "description": "Claude Code: auto, acceptEdits, manual or plan. Codex: workspace-write, read-only, auto-review or full-access. Empty means the backend's default",
             "type": "string"
           },
           "prompt": {
@@ -1019,6 +1047,15 @@
           "app_url": {
             "type": "string"
           },
+          "backend": {
+            "description": "The CLI that runs the sessions; empty means claude",
+            "enum": [
+              "",
+              "claude",
+              "codex"
+            ],
+            "type": "string"
+          },
           "effort": {
             "type": "string"
           },
@@ -1063,6 +1100,7 @@
           "max_working",
           "project_ids",
           "prompt",
+          "backend",
           "model",
           "effort",
           "permission_mode",
@@ -1292,6 +1330,10 @@
             "readOnly": true,
             "type": "string"
           },
+          "backend": {
+            "description": "claude or codex; empty means claude",
+            "type": "string"
+          },
           "effort": {
             "description": "Effort level; empty means the model's default",
             "type": "string"
@@ -1486,6 +1528,9 @@
           },
           "refine_auto_apply": {
             "type": "boolean"
+          },
+          "refine_auto_backend": {
+            "type": "string"
           },
           "refine_auto_start": {
             "type": "boolean"
@@ -2370,6 +2415,9 @@
           "refine_auto_apply": {
             "type": "boolean"
           },
+          "refine_auto_backend": {
+            "type": "string"
+          },
           "refine_auto_start": {
             "type": "boolean"
           },
@@ -2464,6 +2512,9 @@
           },
           "refine_auto_apply": {
             "type": "boolean"
+          },
+          "refine_auto_backend": {
+            "type": "string"
           },
           "refine_auto_start": {
             "type": "boolean"
@@ -2577,6 +2628,9 @@
           },
           "refine_auto_apply": {
             "type": "boolean"
+          },
+          "refine_auto_backend": {
+            "type": "string"
           },
           "refine_auto_start": {
             "type": "boolean"
@@ -2866,6 +2920,25 @@
         ],
         "type": "object"
       },
+      "RefineBackendStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "available"
+        ],
+        "type": "object"
+      },
       "RefineStatus": {
         "additionalProperties": false,
         "properties": {
@@ -2880,6 +2953,18 @@
           },
           "available": {
             "type": "boolean"
+          },
+          "backends": {
+            "items": {
+              "$ref": "#/components/schemas/RefineBackendStatus"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "default_backend": {
+            "type": "string"
           },
           "default_language": {
             "type": "string"
@@ -2907,6 +2992,8 @@
           "available",
           "default_language",
           "model",
+          "default_backend",
+          "backends",
           "running"
         ],
         "type": "object"
@@ -2935,6 +3022,9 @@
           },
           "auto_applied": {
             "type": "boolean"
+          },
+          "backend": {
+            "type": "string"
           },
           "base_body": {
             "type": [
@@ -3034,6 +3124,7 @@
           "task_id",
           "state",
           "actor",
+          "backend",
           "base_title",
           "base_body",
           "proposed_title",
@@ -3258,6 +3349,54 @@
           "agent_auto_start_status": {
             "$ref": "#/components/schemas/AutoStartStatus"
           },
+          "agent_backend": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "agent_backend_default": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "agent_codex_effort": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "agent_codex_effort_default": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "agent_codex_mode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "agent_codex_mode_default": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "agent_codex_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "agent_codex_model_default": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "agent_effort": {
             "type": [
               "string",
@@ -3327,6 +3466,30 @@
           "refine_check_model_default": {
             "type": "string"
           },
+          "refine_codex_check_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "refine_codex_check_model_default": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "refine_codex_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "refine_codex_model_default": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "refine_model": {
             "type": [
               "string",
@@ -3345,6 +3508,10 @@
           "refine_model_default",
           "refine_check_model",
           "refine_check_model_default",
+          "refine_codex_model",
+          "refine_codex_model_default",
+          "refine_codex_check_model",
+          "refine_codex_check_model_default",
           "pr_watch_minutes",
           "refine_auto_start_delay",
           "refine_auto_start_delay_default",
@@ -3356,6 +3523,14 @@
           "agent_effort_default",
           "agent_mode",
           "agent_mode_default",
+          "agent_backend",
+          "agent_backend_default",
+          "agent_codex_model",
+          "agent_codex_model_default",
+          "agent_codex_effort",
+          "agent_codex_effort_default",
+          "agent_codex_mode",
+          "agent_codex_mode_default",
           "agent_auto_resume",
           "agent_auto_resume_default",
           "agent_auto_start",
@@ -3433,6 +3608,29 @@
           "session",
           "job"
         ],
+        "type": "object"
+      },
+      "StartRefinementBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/StartRefinementBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "backend": {
+            "description": "CLI that runs the refinement; omitted uses the server default (refine.backend)",
+            "enum": [
+              "claude",
+              "codex"
+            ],
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "Status": {
@@ -4397,6 +4595,9 @@
           "refine_auto_apply": {
             "type": "boolean"
           },
+          "refine_auto_backend": {
+            "type": "string"
+          },
           "refine_auto_start": {
             "type": "boolean"
           },
@@ -4428,6 +4629,22 @@
           "agent_auto_start": {
             "$ref": "#/components/schemas/AutoStartSettings"
           },
+          "agent_backend": {
+            "description": "claude or codex; empty clears",
+            "type": "string"
+          },
+          "agent_codex_effort": {
+            "description": "low, medium, high, xhigh, max or ultra; empty clears",
+            "type": "string"
+          },
+          "agent_codex_mode": {
+            "description": "workspace-write, read-only, auto-review or full-access; empty clears",
+            "type": "string"
+          },
+          "agent_codex_model": {
+            "description": "a Codex model of the Start agent dialog; empty clears",
+            "type": "string"
+          },
           "agent_effort": {
             "description": "low, medium, high, xhigh or max; empty clears",
             "type": "string"
@@ -4454,10 +4671,19 @@
             "type": "integer"
           },
           "refine_check_model": {
-            "description": "model alias or ID; empty clears",
+            "description": "claude model alias or ID; empty clears",
+            "type": "string"
+          },
+          "refine_codex_check_model": {
+            "description": "codex model; empty clears",
+            "type": "string"
+          },
+          "refine_codex_model": {
+            "description": "codex model; empty clears",
             "type": "string"
           },
           "refine_model": {
+            "description": "claude model alias or ID; empty clears",
             "type": "string"
           }
         },
@@ -8826,6 +9052,15 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartRefinementBody"
+              }
+            }
+          }
+        },
         "responses": {
           "202": {
             "content": {
@@ -8848,7 +9083,7 @@
             "description": "Error"
           }
         },
-        "summary": "Start refining a task with claude",
+        "summary": "Start refining a task with claude or codex",
         "tags": [
           "refine"
         ]

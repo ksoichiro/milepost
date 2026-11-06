@@ -4,7 +4,14 @@ import { useProjects, useSettings } from "../../api/queries";
 import type { components } from "../../api/schema";
 import { appUrl } from "../../lib/base";
 import { renderSampleLaunchText } from "../../lib/launchText";
-import { EFFORTS, MODELS, MODES, choiceLabel } from "../agent/choices";
+import {
+  BACKENDS,
+  BACKEND_CHOICES,
+  asBackend,
+  backendLabel,
+  choiceLabel,
+  type Backend,
+} from "../agent/choices";
 import { OverrideControls } from "./AutoStartOverride";
 import { SaveButton } from "./SaveButton";
 import styles from "./PreferencesScreen.module.css";
@@ -23,8 +30,10 @@ const DAYS = [
   ["sun", "Sun"],
 ] as const;
 
-// "" is the Claude Code default, which the server accepts for the mode too.
-const MODE_CHOICES = ["", ...MODES];
+// "" is the backend default, which the server accepts for the mode too.
+function modeChoices(backend: Backend): readonly string[] {
+  return ["", ...BACKEND_CHOICES[backend].modes];
+}
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -111,6 +120,20 @@ export function AutoStartSection() {
 
   function change(patch: Partial<Draft>) {
     setDraft((current) => (current === undefined ? current : { ...current, ...patch }));
+  }
+
+  // "" in a saved setting is Claude Code. The other backend's model, effort
+  // and mode are not valid here, so a switch starts them over.
+  const backend = asBackend(draft.backend) ?? "claude";
+
+  function changeBackend(next: Backend) {
+    if (next === backend) return;
+    change({
+      backend: next,
+      model: "",
+      effort: "",
+      permission_mode: next === "codex" ? "workspace-write" : "auto",
+    });
   }
 
   function changeWindow(index: number, patch: Partial<Window>) {
@@ -263,11 +286,26 @@ export function AutoStartSection() {
           {renderSampleLaunchText(draft.prompt)}
         </output>
       </div>
+      <div className={styles.field}>
+        <label htmlFor="pref-auto-backend">Backend</label>
+        <select
+          id="pref-auto-backend"
+          className={styles.input}
+          value={backend}
+          onChange={(changed) => changeBackend(changed.target.value as Backend)}
+        >
+          {BACKENDS.map((choice) => (
+            <option key={choice} value={choice}>
+              {backendLabel(choice)}
+            </option>
+          ))}
+        </select>
+      </div>
       {(
         [
-          ["Model", "model", MODELS],
-          ["Effort", "effort", EFFORTS],
-          ["Mode", "permission_mode", MODE_CHOICES],
+          ["Model", "model", BACKEND_CHOICES[backend].models],
+          ["Effort", "effort", BACKEND_CHOICES[backend].efforts],
+          ["Mode", "permission_mode", modeChoices(backend)],
         ] as const
       ).map(([label, key, choices]) => (
         <div key={key} className={styles.field}>

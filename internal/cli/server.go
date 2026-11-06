@@ -106,7 +106,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	st.SetRefineNotifier(notifier.EnqueueRefine)
 	go notifier.Run(sigCtx)
 
-	manager := newRefineManager(st, cfg.Refine, cfg.Agent)
+	manager := newRefineManager(st, cfg.Refine, cfg.Agent, images.NewTaskStore(cfg.DataDir))
 	defer manager.Close()
 	if err := manager.Recover(sigCtx); err != nil {
 		return fmt.Errorf("recover refinements: %w", err)
@@ -207,33 +207,45 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	return nil
 }
 
-// newRefineManager builds the refine manager. A missing CLI binary is not
-// fatal: the manager reports the reason through the status endpoint instead.
-func newRefineManager(st *store.Store, rc config.Refine, ac config.Agent) *refine.Manager {
+// newRefineManager builds the refine manager. It resolves both CLIs so each
+// run can pick one. A missing binary is not fatal: the manager reports the
+// reason through the status endpoint and refuses runs on that backend.
+func newRefineManager(st *store.Store, rc config.Refine, ac config.Agent, taskImages *images.Store) *refine.Manager {
 	home, _ := os.UserHomeDir()
 	timeout := time.Duration(rc.Timeout)
-	var (
-		path   string
-		err    error
+	type cli struct {
 		runner refine.Runner
-	)
+		path   string
+		reason string
+	}
+	resolve := func(name string, find func() (string, error), mk func(path string) refine.Runner) cli {
+		path, err := find()
+		c := cli{path: path, runner: mk(path)}
+		if err != nil {
+			c.path, c.reason = "", err.Error()
+			slog.Warn("refine backend is unavailable", "backend", name, "reason", c.reason)
+		}
+		return c
+	}
+	claude := resolve(model.RefineBackendClaude,
+		func() (string, error) { return refine.Resolve(rc.ClaudePath, exec.LookPath, home) },
+		func(p string) refine.Runner { return &refine.ClaudeRunner{Path: p, Timeout: timeout} })
+	codex := resolve(model.RefineBackendCodex,
+		func() (string, error) { return refine.ResolveCodex(rc.CodexPath, exec.LookPath, home) },
+		func(p string) refine.Runner { return &refine.CodexRunner{Path: p, Timeout: timeout} })
+	def, other, otherName := claude, codex, model.RefineBackendCodex
 	if rc.Backend == model.RefineBackendCodex {
-		path, err = refine.ResolveCodex(rc.CodexPath, exec.LookPath, home)
-		runner = &refine.CodexRunner{Path: path, Timeout: timeout}
-	} else {
-		path, err = refine.Resolve(rc.ClaudePath, exec.LookPath, home)
-		runner = &refine.ClaudeRunner{Path: path, Timeout: timeout}
+		def, other, otherName = codex, claude, model.RefineBackendClaude
 	}
-	reason := ""
-	if err != nil {
-		reason = err.Error()
-		path = ""
-		slog.Warn("refine is unavailable", "reason", reason)
-	}
-	return refine.NewManager(st, runner,
-		refine.Config{ClaudePath: path, Backend: rc.Backend, Timeout: timeout, MaxConcurrent: rc.MaxConcurrent, Language: rc.Language, Model: rc.Model, CheckModel: rc.CheckModel, AutoStartDelay: time.Duration(rc.AutoStartDelay), AutoStartLimit: rc.AutoStartLimit,
+	m := refine.NewManager(st, def.runner,
+		refine.Config{ClaudePath: def.path, Backend: rc.Backend, Timeout: timeout, MaxConcurrent: rc.MaxConcurrent, Language: rc.Language,
+			Model: rc.Model, CheckModel: rc.CheckModel, CodexModel: rc.CodexModel, CodexCheckModel: rc.CodexCheckModel,
+			AutoStartDelay: time.Duration(rc.AutoStartDelay), AutoStartLimit: rc.AutoStartLimit,
 			AgentDefaults: model.AgentDefaults{Model: ac.Model, Effort: ac.Effort, Mode: ac.Mode}, AgentAutoResume: ac.AutoResume},
-		reason)
+		def.reason)
+	m.AddBackend(otherName, other.runner, other.path, other.reason)
+	m.SetImageLoader(taskImages.Open)
+	return m
 }
 
 func newServerStatusCmd(a *app) *cobra.Command {

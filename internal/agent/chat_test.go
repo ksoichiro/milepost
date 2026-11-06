@@ -19,6 +19,7 @@ import (
 )
 
 func TestChatSystemPrompt(t *testing.T) {
+	t.Parallel()
 	lang := "Japanese"
 	p := &model.Project{Prefix: "MOD", Name: "Module", RefineLanguage: &lang}
 	got := agent.ChatSystemPrompt(p, "English", nil)
@@ -78,7 +79,7 @@ func trackedHostSpawner(t *testing.T, runs *hostRuns) func(serverURL func() stri
 					SessionID:   sessionID,
 					Client:      c,
 					ClaudeArgv:  []string{exe, "--init-after-first-message"},
-					Env:         append(os.Environ(), stubEnv+"=1"),
+					Env:         stubClaudeEnv(),
 					IdleTimeout: time.Minute,
 				})
 			}()
@@ -531,6 +532,7 @@ func TestDeleteChatWaitsForStartChat(t *testing.T) {
 }
 
 func TestChatSystemPromptWithSubject(t *testing.T) {
+	t.Parallel()
 	p := &model.Project{Prefix: "MOD", Name: "Module"}
 	subject := &model.Task{DisplayID: "MOD-1", Title: "Tidy the header"}
 	got := agent.ChatSystemPrompt(p, "English", subject)

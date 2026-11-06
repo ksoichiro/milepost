@@ -43,7 +43,17 @@ type Queue struct {
 
 // NewQueue returns an empty queue.
 func NewQueue() *Queue {
-	return &Queue{ackTimeout: defaultAckTimeout, sessions: map[string][]*queued{}, wake: map[string]chan struct{}{}}
+	return NewQueueWithAckTimeout(defaultAckTimeout)
+}
+
+// NewQueueWithAckTimeout returns an empty queue that waits up to ackTimeout
+// for a host to acknowledge a command. A non-positive timeout uses the
+// production default.
+func NewQueueWithAckTimeout(ackTimeout time.Duration) *Queue {
+	if ackTimeout <= 0 {
+		ackTimeout = defaultAckTimeout
+	}
+	return &Queue{ackTimeout: ackTimeout, sessions: map[string][]*queued{}, wake: map[string]chan struct{}{}}
 }
 
 // Push queues c for the session's host, giving it an ID when it has none.

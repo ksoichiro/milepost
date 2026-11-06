@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "fuda": {
+      "command": "${PLUGIN_ROOT}/scripts/fuda",
+      "args": [
+        "mcp",
+        "stdio",
+        "--actor",
+        "codex"
+      ]
+    }
+  }
+}

@@ -8,7 +8,18 @@ import (
 	"time"
 )
 
+func TestNewQueueWithAckTimeout(t *testing.T) {
+	t.Parallel()
+	if got := NewQueueWithAckTimeout(time.Minute).ackTimeout; got != time.Minute {
+		t.Errorf("ack timeout = %v, want %v", got, time.Minute)
+	}
+	if got := NewQueueWithAckTimeout(0).ackTimeout; got != defaultAckTimeout {
+		t.Errorf("default ack timeout = %v, want %v", got, defaultAckTimeout)
+	}
+}
+
 func TestPushWaitsForAck(t *testing.T) {
+	t.Parallel()
 	q := NewQueue()
 	wait := q.Push("s1", Command{Kind: "message", Line: json.RawMessage(`{"type":"user"}`)})
 	done := make(chan error, 1)
@@ -40,6 +51,7 @@ func TestPushWaitsForAck(t *testing.T) {
 }
 
 func TestPushTimesOut(t *testing.T) {
+	t.Parallel()
 	q := NewQueue()
 	q.ackTimeout = 50 * time.Millisecond
 	wait := q.Push("s1", Command{Kind: "message"})
@@ -53,6 +65,7 @@ func TestPushTimesOut(t *testing.T) {
 }
 
 func TestPollReturnsQueued(t *testing.T) {
+	t.Parallel()
 	q := NewQueue()
 	q.Push("s1", Command{Kind: "message", Line: json.RawMessage(`1`)})
 	q.Push("s1", Command{Kind: "interrupt", Line: json.RawMessage(`2`)})
@@ -72,6 +85,7 @@ func TestPollReturnsQueued(t *testing.T) {
 }
 
 func TestPollWaits(t *testing.T) {
+	t.Parallel()
 	q := NewQueue()
 	go func() {
 		time.Sleep(50 * time.Millisecond)

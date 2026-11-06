@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -21,21 +22,26 @@ var ErrUnavailable = errors.New("refine unavailable")
 
 // Config is the refine configuration after defaults and lookup are applied.
 type Config struct {
-	// ClaudePath is the already resolved path of the CLI the runner uses, claude
-	// or codex (the name is historical). Empty means refine is unavailable.
+	// ClaudePath is the already resolved path of the CLI of the default backend,
+	// claude or codex (the name is historical). Empty means that backend is
+	// unavailable. The other backend is added with Manager.AddBackend.
 	ClaudePath string
-	// Backend is model.RefineBackendClaude or RefineBackendCodex, empty for
-	// claude. It only decides the built-in blank-check model.
+	// Backend is the default backend: model.RefineBackendClaude or
+	// RefineBackendCodex, empty for claude. A start that names none uses it.
 	Backend       string
 	Timeout       time.Duration
 	MaxConcurrent int
 	// Language is used when a project has no refine language of its own.
 	Language string
-	// Model is the config or environment value, used when no model is stored.
+	// Model is the config or environment value for claude, used when no model
+	// is stored.
 	Model string
-	// CheckModel is the config or environment model of the blank-label check,
-	// used when none is stored. Empty falls back to model.DefaultCheckModel.
+	// CheckModel is the config or environment model of the blank-label check for
+	// claude, used when none is stored. Empty falls back to model.DefaultCheckModel.
 	CheckModel string
+	// CodexModel and CodexCheckModel are the same for codex. Empty leaves the
+	// choice to Codex, because a Claude alias means nothing to it.
+	CodexModel, CodexCheckModel string
 	// AutoStartDelay is the config or environment wait before automatic
 	// refine, used when none is stored. Zero falls back to
 	// model.DefaultRefineAutoStartDelay.
@@ -53,12 +59,35 @@ type Config struct {
 	AgentAutoResume bool
 }
 
+// Limits on the images one run carries. Each image is already bounded by the
+// attachment limits (images.MaxBytes, store.MaxPartImages per description or
+// comment). These bound the sum, so a task with many commented screenshots
+// stays under the API's request size.
+const (
+	maxRunImages     = 20
+	maxRunImageBytes = 16 << 20
+)
+
+// ImageLoader reads the bytes and media type of a task's image. taskID is the
+// task's internal ID.
+type ImageLoader func(taskID, imageID string) (data []byte, mediaType string, err error)
+
+// backend is one refine CLI: its runner, resolved path and, when the path is
+// empty, why the CLI cannot run.
+type backend struct {
+	runner Runner
+	path   string
+	reason string
+}
+
 // Manager queues refine runs and records their outcome through the store.
 type Manager struct {
-	st          *store.Store
-	runner      Runner
-	cfg         Config
-	unavailable string
+	st  *store.Store
+	cfg Config
+	// backends holds claude and codex when both were added. defaultBackend is
+	// the one a start without a choice uses.
+	backends       map[string]*backend
+	defaultBackend string
 
 	// ctx outlives the HTTP request that started a run (the request returns
 	// 202 at once) and is cancelled by Close.
@@ -75,6 +104,9 @@ type Manager struct {
 	mu     sync.Mutex
 	closed bool
 
+	// images loads the task images a run shows to claude. Nil means none.
+	images ImageLoader
+
 	// Store writes that end a run, replaceable so tests can force failures.
 	// snapshot takes the tree a run reads (refine origin design 2.1).
 	snapshot    func(ctx context.Context, repo string) Snapshot
@@ -86,9 +118,11 @@ type Manager struct {
 // ErrUnavailable when cfg.ClaudePath is empty.
 func NewManager(st *store.Store, r Runner, cfg Config, unavailableReason string) *Manager {
 	ctx, cancel := context.WithCancel(context.Background())
+	def := cmp.Or(cfg.Backend, model.RefineBackendClaude)
 	return &Manager{
-		st: st, runner: r, cfg: cfg, unavailable: unavailableReason,
-		ctx: ctx, cancel: cancel, writeCtx: context.WithoutCancel(ctx),
+		st: st, cfg: cfg, defaultBackend: def,
+		backends: map[string]*backend{def: {runner: r, path: cfg.ClaudePath, reason: unavailableReason}},
+		ctx:      ctx, cancel: cancel, writeCtx: context.WithoutCancel(ctx),
 		sem:         make(chan struct{}, max(cfg.MaxConcurrent, 1)),
 		snapshot:    (&snapshotter{}).Take,
 		markStarted: st.MarkRefinementProcessStarted,
@@ -96,11 +130,89 @@ func NewManager(st *store.Store, r Runner, cfg Config, unavailableReason string)
 	}
 }
 
-func (m *Manager) unavailableError() error {
-	if m.unavailable == "" {
+// SetImageLoader makes runs show the images attached to a task's description
+// and comments to the runner. Call it before Start.
+func (m *Manager) SetImageLoader(l ImageLoader) { m.images = l }
+
+// attachImages loads the images the run can see into rc.Attached and returns a
+// warning for the owner when some could not be loaded. A run that cannot show
+// an image still goes on, text only: a missing file must not cost the owner
+// the proposal. The description's images come first, then the comments' from
+// the newest, which is the order of value when the limits cut the rest.
+func (m *Manager) attachImages(rc *model.RefineContext, backendName string) string {
+	// codex has no image input; the prompt says it cannot see them.
+	if m.images == nil || backendName == model.RefineBackendCodex {
+		return ""
+	}
+	ids := slices.Clone(rc.ImageIDs)
+	for i := len(rc.Comments) - 1; i >= 0; i-- {
+		ids = append(ids, rc.Comments[i].ImageIDs...)
+	}
+	rc.Attached = map[string]model.RefineImage{}
+	var failed, over, size int
+	for _, id := range ids {
+		if _, ok := rc.Attached[id]; ok {
+			continue
+		}
+		if len(rc.Attached) >= maxRunImages {
+			over++
+			continue
+		}
+		data, mt, err := m.images(rc.TaskID, id)
+		if err != nil {
+			slog.Warn("refine image not loaded", "refinement", rc.RefinementID, "image", id, "err", err)
+			failed++
+			continue
+		}
+		if size+len(data) > maxRunImageBytes {
+			over++
+			continue
+		}
+		size += len(data)
+		rc.Attached[id] = model.RefineImage{MediaType: mt, Data: data}
+	}
+	var parts []string
+	if failed > 0 {
+		parts = append(parts, fmt.Sprintf("%d could not be read", failed))
+	}
+	if over > 0 {
+		parts = append(parts, fmt.Sprintf("%d were over the limit of %d images or %d MB per run", over, maxRunImages, maxRunImageBytes>>20))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("Some attached images were not shown to the AI (%s), so the proposal was written without seeing them.", strings.Join(parts, ", "))
+}
+
+// AddBackend registers the runner of the other backend, with the path it was
+// resolved to (empty when the CLI was not found, reason then says why). It must
+// be called before the manager is used.
+func (m *Manager) AddBackend(name string, r Runner, path, reason string) {
+	m.backends[name] = &backend{runner: r, path: path, reason: reason}
+}
+
+func (b *backend) unavailableError() error {
+	if b.reason == "" {
 		return ErrUnavailable
 	}
-	return fmt.Errorf("%w: %s", ErrUnavailable, m.unavailable)
+	return fmt.Errorf("%w: %s", ErrUnavailable, b.reason)
+}
+
+// pick returns the backend a start uses: name, or the default when it is empty.
+// An unknown name is ErrInvalid, a CLI that was not found ErrUnavailable.
+func (m *Manager) pick(name string) (*backend, string, error) {
+	name = cmp.Or(name, m.defaultBackend)
+	if !model.ValidRefineBackend(name) {
+		return nil, "", fmt.Errorf("%w: refine backend %q must be %q or %q", store.ErrInvalid, name, model.RefineBackendClaude, model.RefineBackendCodex)
+	}
+	b := m.backends[name]
+	if b == nil {
+		return nil, "", fmt.Errorf("%w: refine backend %s is not configured", ErrUnavailable, name)
+	}
+	if b.path == "" {
+		return nil, "", b.unavailableError()
+	}
+	return b, name, nil
 }
 
 // checkRepo reports a repo_path that is set but is not a directory.
@@ -118,15 +230,40 @@ func checkRepo(path string) error {
 	return nil
 }
 
-// Start records a running refinement and runs it in the background.
+// Start records a running refinement on the default backend and runs it in the
+// background.
 func (m *Manager) Start(ctx context.Context, actor string, id model.DisplayID) (*model.Refinement, error) {
-	if m.cfg.ClaudePath == "" {
-		return nil, m.unavailableError()
+	return m.StartOn(ctx, actor, id, "")
+}
+
+// StartAuto starts a refinement for automatic refine, on the backend the
+// project chose, else the default one.
+func (m *Manager) StartAuto(ctx context.Context, id model.DisplayID) (*model.Refinement, error) {
+	return m.start(ctx, AutoActor, id, "", true)
+}
+
+// StartOn is Start on the named backend, which is the default when empty.
+func (m *Manager) StartOn(ctx context.Context, actor string, id model.DisplayID, name string) (*model.Refinement, error) {
+	return m.start(ctx, actor, id, name, false)
+}
+
+func (m *Manager) start(ctx context.Context, actor string, id model.DisplayID, name string, auto bool) (*model.Refinement, error) {
+	var b *backend
+	var err error
+	if !auto {
+		if b, name, err = m.pick(name); err != nil {
+			return nil, err
+		}
 	}
 	// Looked up before StartRefinement so a bad path leaves no row behind.
 	p, err := m.st.GetProject(ctx, id.Prefix)
 	if err != nil {
 		return nil, err
+	}
+	if auto {
+		if b, name, err = m.pick(p.RefineAutoBackend); err != nil {
+			return nil, err
+		}
 	}
 	if p.RepoPath != nil {
 		if err := checkRepo(*p.RepoPath); err != nil {
@@ -139,16 +276,16 @@ func (m *Manager) Start(ctx context.Context, actor string, id model.DisplayID) (
 	if m.closed {
 		return nil, fmt.Errorf("%w: refine is shutting down", ErrUnavailable)
 	}
-	r, rc, err := m.st.StartRefinement(ctx, actor, id)
+	r, rc, err := m.st.StartRefinementOn(ctx, actor, name, id)
 	if err != nil {
 		return nil, err
 	}
 	m.wg.Add(1)
-	go m.run(*rc)
+	go m.run(*rc, b, name)
 	return r, nil
 }
 
-func (m *Manager) run(rc model.RefineContext) {
+func (m *Manager) run(rc model.RefineContext, b *backend, name string) {
 	defer m.wg.Done()
 	select {
 	case m.sem <- struct{}{}:
@@ -191,14 +328,15 @@ func (m *Manager) run(rc model.RefineContext) {
 
 	// Read per run so a change applies to the next run without a restart.
 	// Runs already started keep the value they read.
-	stored, err := m.st.RefineModel(m.writeCtx)
+	stored, err := m.refineModel(m.writeCtx, name)
 	if err != nil {
 		m.finishFailed(rc.RefinementID, err)
 		return
 	}
-	rc.Model = cmp.Or(stored, m.cfg.Model)
+	rc.Model = cmp.Or(stored, m.configModel(name))
+	imageWarning := m.attachImages(&rc, name)
 
-	out, err := m.runner.Run(m.ctx, rc, workDir)
+	out, err := b.runner.Run(m.ctx, rc, workDir)
 	if err != nil {
 		if m.ctx.Err() != nil {
 			// Close cancelled the run, whatever the runner called it.
@@ -223,41 +361,58 @@ func (m *Manager) run(rc model.RefineContext) {
 			o.Reason = strings.TrimSpace(o.Reason + " " + snap.Checked())
 		}
 	}
-	out.Body = m.checkBlanks(rc, out)
+	out.Note = strings.TrimSpace(out.Note + " " + imageWarning)
+	out.Body = m.checkBlanks(rc, out, b, name)
 	if err := m.succeed(m.writeCtx, rc.RefinementID, out.Title, out.Body, out.Objection, ProposalComment(out)); err != nil {
 		m.finishFailed(rc.RefinementID, err)
 	}
 }
 
+// refineModel is the model stored from Preferences for the backend, "" if none.
+// Each backend has its own: a Claude alias must never reach codex.
+func (m *Manager) refineModel(ctx context.Context, name string) (string, error) {
+	if name == model.RefineBackendCodex {
+		return m.st.RefineCodexModel(ctx)
+	}
+	return m.st.RefineModel(ctx)
+}
+
+// configModel is the config or environment refine model of the backend.
+func (m *Manager) configModel(name string) string {
+	if name == model.RefineBackendCodex {
+		return m.cfg.CodexModel
+	}
+	return m.cfg.Model
+}
+
 // checkModel resolves the model of the blank-label check at call time, like
 // the refine model, so a change applies to the next run.
-func (m *Manager) checkModel(ctx context.Context) (string, error) {
+func (m *Manager) checkModel(ctx context.Context, name string) (string, error) {
+	if name == model.RefineBackendCodex {
+		stored, err := m.st.RefineCodexCheckModel(ctx)
+		if err != nil {
+			return "", err
+		}
+		// No built-in default: which models a ChatGPT plan offers changes, so
+		// an empty model leaves the choice to Codex.
+		return cmp.Or(stored, m.cfg.CodexCheckModel), nil
+	}
 	stored, err := m.st.RefineCheckModel(ctx)
 	if err != nil {
 		return "", err
 	}
-	return cmp.Or(stored, m.cfg.CheckModel, m.builtinCheckModel()), nil
-}
-
-// builtinCheckModel is the blank-check model when neither Preferences nor config
-// names one. The built-in default is a Claude alias, so codex gets an empty
-// model, which leaves the choice to Codex.
-func (m *Manager) builtinCheckModel() string {
-	if m.cfg.Backend == model.RefineBackendCodex {
-		return ""
-	}
-	return model.DefaultCheckModel
+	return cmp.Or(stored, m.cfg.CheckModel, model.DefaultCheckModel), nil
 }
 
 // checkBlanks returns out.Body with the blank labels that cannot stand alone
 // rewritten. Any failure, including Close cancelling the call, returns the body
 // unchanged: the proposal is already good and must not be lost over a polish step.
-func (m *Manager) checkBlanks(rc model.RefineContext, out Output) string {
+func (m *Manager) checkBlanks(rc model.RefineContext, out Output, b *backend, name string) string {
 	blanks := FindBlanks(out.Body)
 	if len(blanks) == 0 || m.ctx.Err() != nil {
 		return out.Body
 	}
-	mdl, err := m.checkModel(m.writeCtx)
+	mdl, err := m.checkModel(m.writeCtx, name)
 	if err != nil {
 		slog.Warn("refine blank check failed", "refinement", rc.RefinementID, "err", err)
 		return out.Body
@@ -266,7 +421,7 @@ func (m *Manager) checkBlanks(rc model.RefineContext, out Output) string {
 	for i, b := range blanks {
 		labels[i] = b.Label
 	}
-	rewrites, err := m.runner.CheckBlanks(m.ctx, CheckInput{
+	rewrites, err := b.runner.CheckBlanks(m.ctx, CheckInput{
 		Language: rc.Language, Title: out.Title, Body: out.Body, Model: mdl, Labels: labels,
 	})
 	if err != nil {
@@ -318,16 +473,29 @@ func (m *Manager) Status(ctx context.Context) (*model.RefineStatus, error) {
 	if running == nil {
 		running = []model.RunningRefinement{}
 	}
-	stored, err := m.st.RefineModel(ctx)
+	stored, err := m.refineModel(ctx, m.defaultBackend)
 	if err != nil {
 		return nil, err
 	}
 	s := &model.RefineStatus{
-		Available: m.cfg.ClaudePath != "", DefaultLanguage: m.cfg.Language, Running: running,
-		Model: nonEmpty(cmp.Or(stored, m.cfg.Model)),
+		DefaultLanguage: m.cfg.Language, Running: running, DefaultBackend: m.defaultBackend,
+		Model:    nonEmpty(cmp.Or(stored, m.configModel(m.defaultBackend))),
+		Backends: []model.RefineBackendStatus{},
+	}
+	for _, name := range []string{model.RefineBackendClaude, model.RefineBackendCodex} {
+		b := m.backends[name]
+		if b == nil {
+			continue
+		}
+		st := model.RefineBackendStatus{Name: name, Available: b.path != ""}
+		if !st.Available {
+			st.Reason = b.reason
+		}
+		s.Backends = append(s.Backends, st)
+		s.Available = s.Available || st.Available
 	}
 	if !s.Available {
-		s.Reason = m.unavailable
+		s.Reason = m.backends[m.defaultBackend].reason
 	}
 	return s, nil
 }
@@ -349,6 +517,14 @@ func (m *Manager) Settings(ctx context.Context) (*model.Settings, error) {
 		return nil, err
 	}
 	storedCheck, err := m.st.RefineCheckModel(ctx)
+	if err != nil {
+		return nil, err
+	}
+	storedCodex, err := m.st.RefineCodexModel(ctx)
+	if err != nil {
+		return nil, err
+	}
+	storedCodexCheck, err := m.st.RefineCodexCheckModel(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -385,7 +561,9 @@ func (m *Manager) Settings(ctx context.Context) (*model.Settings, error) {
 	return &model.Settings{
 		AgentAutoResume: autoResume, AgentAutoResumeDefault: m.cfg.AgentAutoResume,
 		RefineModel: nonEmpty(stored), RefineModelDefault: nonEmpty(m.cfg.Model), PRWatchMinutes: watch,
-		RefineCheckModel: nonEmpty(storedCheck), RefineCheckModelDefault: cmp.Or(m.cfg.CheckModel, m.builtinCheckModel()),
+		RefineCheckModel: nonEmpty(storedCheck), RefineCheckModelDefault: cmp.Or(m.cfg.CheckModel, model.DefaultCheckModel),
+		RefineCodexModel: nonEmpty(storedCodex), RefineCodexModelDefault: nonEmpty(m.cfg.CodexModel),
+		RefineCodexCheckModel: nonEmpty(storedCodexCheck), RefineCodexCheckModelDefault: nonEmpty(m.cfg.CodexCheckModel),
 		RefineAutoStartDelay:        storedDelay,
 		RefineAutoStartDelayDefault: model.FormatRefineAutoStartDelay(cmp.Or(m.cfg.AutoStartDelay, model.DefaultRefineAutoStartDelay)),
 		RefineAutoStartLimit:        storedLimit,
@@ -393,6 +571,10 @@ func (m *Manager) Settings(ctx context.Context) (*model.Settings, error) {
 		AgentModel:                  nonEmpty(agent.Model), AgentModelDefault: nonEmpty(cfg.Model),
 		AgentEffort: nonEmpty(agent.Effort), AgentEffortDefault: nonEmpty(cfg.Effort),
 		AgentMode: nonEmpty(agent.Mode), AgentModeDefault: nonEmpty(cfg.Mode),
+		AgentBackend: nonEmpty(agent.Backend), AgentBackendDefault: nonEmpty(cfg.Backend),
+		AgentCodexModel: nonEmpty(agent.CodexModel), AgentCodexModelDefault: nonEmpty(cfg.CodexModel),
+		AgentCodexEffort: nonEmpty(agent.CodexEffort), AgentCodexEffortDefault: nonEmpty(cfg.CodexEffort),
+		AgentCodexMode: nonEmpty(agent.CodexMode), AgentCodexModeDefault: nonEmpty(cfg.CodexMode),
 	}, nil
 }
 
@@ -422,6 +604,21 @@ func (m *Manager) UpdateSettings(ctx context.Context, actor string, in model.Upd
 			return nil, fmt.Errorf("%w: %v", store.ErrInvalid, err)
 		}
 	}
+	var codexModel, codexCheckModel string
+	if in.RefineCodexModel != nil {
+		var err error
+		codexModel, err = model.NormalizeRefineModel(*in.RefineCodexModel)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %v", store.ErrInvalid, err)
+		}
+	}
+	if in.RefineCodexCheckModel != nil {
+		var err error
+		codexCheckModel, err = model.NormalizeRefineModel(*in.RefineCodexCheckModel)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %v", store.ErrInvalid, err)
+		}
+	}
 	var autoStartDelay time.Duration
 	if in.RefineAutoStartDelay != nil && *in.RefineAutoStartDelay != "" {
 		var err error
@@ -435,17 +632,23 @@ func (m *Manager) UpdateSettings(ctx context.Context, actor string, in model.Upd
 			return nil, fmt.Errorf("%w: %v", store.ErrInvalid, err)
 		}
 	}
-	agent, err := model.AgentDefaultsPatch{Model: in.AgentModel, Effort: in.AgentEffort, Mode: in.AgentMode}.Normalize()
+	agent, err := model.AgentDefaultsPatch{
+		Model: in.AgentModel, Effort: in.AgentEffort, Mode: in.AgentMode,
+		Backend: in.AgentBackend, CodexModel: in.AgentCodexModel, CodexEffort: in.AgentCodexEffort, CodexMode: in.AgentCodexMode,
+	}.Normalize()
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", store.ErrInvalid, err)
 	}
-	if refineModel != "" {
-		if err := m.probe(ctx, refineModel); err != nil {
-			return nil, err
+	// The agent model and the claude models are Claude aliases, so they are
+	// probed with claude, and the codex models with codex.
+	for _, c := range []struct{ backend, value string }{
+		{model.RefineBackendClaude, refineModel}, {model.RefineBackendClaude, checkModel},
+		{model.RefineBackendCodex, codexModel}, {model.RefineBackendCodex, codexCheckModel},
+	} {
+		if c.value == "" {
+			continue
 		}
-	}
-	if checkModel != "" {
-		if err := m.probe(ctx, checkModel); err != nil {
+		if err := m.probe(ctx, c.backend, c.value); err != nil {
 			return nil, err
 		}
 	}
@@ -455,7 +658,7 @@ func (m *Manager) UpdateSettings(ctx context.Context, actor string, in model.Upd
 			return nil, err
 		}
 		if *agent.Model != stored.Model {
-			if err := m.probe(ctx, *agent.Model); err != nil {
+			if err := m.probe(ctx, model.RefineBackendClaude, *agent.Model); err != nil {
 				return nil, err
 			}
 		}
@@ -467,6 +670,16 @@ func (m *Manager) UpdateSettings(ctx context.Context, actor string, in model.Upd
 	}
 	if in.RefineCheckModel != nil {
 		if err := m.st.SetRefineCheckModel(ctx, actor, checkModel); err != nil {
+			return nil, err
+		}
+	}
+	if in.RefineCodexModel != nil {
+		if err := m.st.SetRefineCodexModel(ctx, actor, codexModel); err != nil {
+			return nil, err
+		}
+	}
+	if in.RefineCodexCheckModel != nil {
+		if err := m.st.SetRefineCodexCheckModel(ctx, actor, codexCheckModel); err != nil {
 			return nil, err
 		}
 	}
@@ -517,13 +730,17 @@ func (m *Manager) AutoStartLimit(ctx context.Context) (int, error) {
 	return cmp.Or(stored, m.cfg.AutoStartLimit, model.DefaultRefineAutoStartLimit), nil
 }
 
-// probe checks that claude can use value, reporting a refusal as ErrInvalid
-// with refine's reason.
-func (m *Manager) probe(ctx context.Context, value string) error {
-	if m.cfg.ClaudePath == "" {
-		return m.unavailableError()
+// probe checks that the backend's CLI can use value, reporting a refusal as
+// ErrInvalid with refine's reason.
+func (m *Manager) probe(ctx context.Context, name, value string) error {
+	b := m.backends[name]
+	if b == nil {
+		return fmt.Errorf("%w: refine backend %s is not configured", ErrUnavailable, name)
 	}
-	if err := m.runner.CheckModel(ctx, value); err != nil {
+	if b.path == "" {
+		return b.unavailableError()
+	}
+	if err := b.runner.CheckModel(ctx, value); err != nil {
 		var re *Error
 		if errors.As(err, &re) {
 			return fmt.Errorf("%w: %s", store.ErrInvalid, re.Reason)

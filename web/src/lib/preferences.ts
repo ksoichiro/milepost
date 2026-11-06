@@ -16,6 +16,14 @@ export type Preferences = {
   // the dialog can tell whether the default changed since. null means none
   // recorded (choices from before the defaults existed).
   agentChoiceDefaults: { model: string; effort: string; mode: string } | null;
+  // The same for the backend and for Codex, whose choices differ from Claude's.
+  // agentBackendDefault null means the Claude Code default.
+  agentBackend: string | null;
+  agentBackendDefault: string | null;
+  agentCodexModel: string | null;
+  agentCodexEffort: string | null;
+  agentCodexMode: string | null;
+  agentCodexChoiceDefaults: { model: string; effort: string; mode: string } | null;
   // The left rail is hidden on wide screens (Cmd+B or the rail's button).
   railCollapsed: boolean;
   // Quiet hours for push notifications (HH:MM in the browser's time zone).
@@ -47,6 +55,12 @@ const defaults: Preferences = {
   agentEffort: null,
   agentMode: null,
   agentChoiceDefaults: null,
+  agentBackend: null,
+  agentBackendDefault: null,
+  agentCodexModel: null,
+  agentCodexEffort: null,
+  agentCodexMode: null,
+  agentCodexChoiceDefaults: null,
   railCollapsed: false,
   pushQuietStart: "",
   pushQuietEnd: "",
@@ -97,6 +111,12 @@ function parse(raw: string | null): Preferences {
     agentEffort: optionalString(fields.agentEffort),
     agentMode: optionalString(fields.agentMode),
     agentChoiceDefaults: choiceDefaults(fields.agentChoiceDefaults),
+    agentBackend: optionalString(fields.agentBackend),
+    agentBackendDefault: optionalString(fields.agentBackendDefault),
+    agentCodexModel: optionalString(fields.agentCodexModel),
+    agentCodexEffort: optionalString(fields.agentCodexEffort),
+    agentCodexMode: optionalString(fields.agentCodexMode),
+    agentCodexChoiceDefaults: choiceDefaults(fields.agentCodexChoiceDefaults),
     railCollapsed:
       typeof fields.railCollapsed === "boolean" ? fields.railCollapsed : defaults.railCollapsed,
     pushQuietStart:

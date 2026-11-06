@@ -1,8 +1,10 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
 import { expect, test } from "vitest";
 import { getPreferences, setPreferences } from "../../lib/preferences";
 import { renderApp } from "../../test/render";
+import { server } from "../../test/server";
 
 async function waitForRows() {
   const list = await screen.findByRole("listbox", { name: "Tasks" });
@@ -45,4 +47,21 @@ test("startsHiddenWhenStoredSo", async () => {
 
   expect(screen.getByRole("button", { name: "Show sidebar" })).toBeInTheDocument();
   expect(screen.queryByRole("navigation", { name: "Projects" })).toBeNull();
+});
+
+test("showsTheVersionTheHealthEndpointReports", async () => {
+  server.use(
+    http.get("*/api/v1/health", () => HttpResponse.json({ status: "ok", version: "c627798" })),
+  );
+  renderApp("/");
+
+  expect(await screen.findByTestId("server-version")).toHaveTextContent("c627798");
+});
+
+test("omitsTheVersionWhenHealthFails", async () => {
+  server.use(http.get("*/api/v1/health", () => HttpResponse.error()));
+  renderApp("/");
+
+  await waitForRows();
+  expect(screen.queryByTestId("server-version")).toBeNull();
 });
