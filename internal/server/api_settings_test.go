@@ -136,6 +136,30 @@ func TestSettingsAgentDefaultsRoundTrip(t *testing.T) {
 	}
 }
 
+func TestSettingsAgentBackendRoundTrip(t *testing.T) {
+	t.Parallel()
+	c := newRefineServer(t, newGateRunner(), "/usr/bin/claude", "")
+	ctx := context.Background()
+	got, err := c.UpdateSettings(ctx, model.UpdateSettingsInput{
+		AgentBackend: new("codex"), AgentCodexModel: new("gpt-5.5"), AgentCodexEffort: new("ultra"), AgentCodexMode: new("auto-review")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.AgentBackend == nil || *got.AgentBackend != "codex" || *got.AgentCodexModel != "gpt-5.5" ||
+		*got.AgentCodexEffort != "ultra" || *got.AgentCodexMode != "auto-review" || got.AgentModel != nil {
+		t.Fatalf("patch = %+v", got)
+	}
+	// A Claude value is not a Codex value, and nothing is written on refusal.
+	_, err = c.UpdateSettings(ctx, model.UpdateSettingsInput{AgentBackend: new("claude"), AgentCodexMode: new("plan")})
+	if st := apiStatus(t, err); st != http.StatusUnprocessableEntity {
+		t.Fatalf("status = %d (%v), want 422", st, err)
+	}
+	got, _ = c.Settings(ctx)
+	if *got.AgentBackend != "codex" {
+		t.Errorf("backend changed by a refused request: %v", *got.AgentBackend)
+	}
+}
+
 func TestUpdateSettingsAgentEffortInvalidIs422(t *testing.T) {
 	t.Parallel()
 	c := newRefineServer(t, newGateRunner(), "/usr/bin/claude", "")

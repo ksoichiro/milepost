@@ -208,6 +208,13 @@ func TestStartRejectsBadInput(t *testing.T) {
 	for name, in := range map[string]agent.StartInput{
 		"blank prompt": {Prompt: "  "},
 		"bad mode":     {Prompt: "x", PermissionMode: "yolo"},
+		"bad backend":  {Prompt: "x", Backend: "gemini"},
+		// Codex has its own choices: Claude's are refused.
+		"codex with claude model": {Prompt: "x", Backend: "codex", Model: "opus"},
+		"codex with claude mode":  {Prompt: "x", Backend: "codex", PermissionMode: "auto"},
+		// The host cannot run Codex yet, so a valid Codex start is refused
+		// before any worktree exists.
+		"codex not runnable": {Prompt: "x", Backend: "codex", Model: "gpt-5.5", PermissionMode: "read-only"},
 	} {
 		if _, err := startTask(t, e, in); !errors.Is(err, store.ErrInvalid) {
 			t.Errorf("%s: Start = %v, want ErrInvalid", name, err)

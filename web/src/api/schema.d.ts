@@ -1495,11 +1495,13 @@ export interface components {
              * @example https://example.com/schemas/AgentStartRequest.json
              */
             readonly $schema?: string;
+            /** @description claude or codex; empty means claude */
+            backend?: string;
             /** @description Effort level; empty means the model's default */
             effort?: string;
             /** @description Claude model; empty means the Claude Code default */
             model?: string;
-            /** @description auto, acceptEdits, manual or plan; empty means the Claude Code default */
+            /** @description Claude Code: auto, acceptEdits, manual or plan. Codex: workspace-write, read-only, auto-review or full-access. Empty means the backend's default */
             permission_mode?: string;
             /** @description First message to the agent; must not be blank */
             prompt: string;
@@ -2277,6 +2279,14 @@ export interface components {
             agent_auto_resume_default: boolean;
             agent_auto_start: components["schemas"]["AutoStartSettings"];
             agent_auto_start_status: components["schemas"]["AutoStartStatus"];
+            agent_backend: string | null;
+            agent_backend_default: string | null;
+            agent_codex_effort: string | null;
+            agent_codex_effort_default: string | null;
+            agent_codex_mode: string | null;
+            agent_codex_mode_default: string | null;
+            agent_codex_model: string | null;
+            agent_codex_model_default: string | null;
             agent_effort: string | null;
             agent_effort_default: string | null;
             agent_mode: string | null;
@@ -2578,6 +2588,14 @@ export interface components {
             /** @description resume sessions stopped by the usage limit after it resets */
             agent_auto_resume?: boolean;
             agent_auto_start?: components["schemas"]["AutoStartSettings"];
+            /** @description claude or codex; empty clears */
+            agent_backend?: string;
+            /** @description low, medium, high, xhigh, max or ultra; empty clears */
+            agent_codex_effort?: string;
+            /** @description workspace-write, read-only, auto-review or full-access; empty clears */
+            agent_codex_mode?: string;
+            /** @description a Codex model of the Start agent dialog; empty clears */
+            agent_codex_model?: string;
             /** @description low, medium, high, xhigh or max; empty clears */
             agent_effort?: string;
             /** @description auto, acceptEdits, manual or plan; empty clears */

@@ -2,11 +2,14 @@ import { expect, test } from "vitest";
 import { getPreferences } from "../../lib/preferences";
 import {
   choiceLabel,
+  effectiveAgentBackend,
   effectiveAgentDefaults,
+  effectiveCodexDefaults,
   pickAgentChoices,
   rememberChatChoices,
   rememberedChatChoices,
   resolveAgentChoices,
+  resolveBackend,
 } from "./choices";
 
 test("pickAgentChoices defaults to the default model and effort with auto mode", () => {
@@ -48,6 +51,62 @@ test("effectiveAgentDefaults prefers the stored value, then the config value", (
       agent_mode_default: null,
     }),
   ).toEqual({ model: "opus", effort: "high", mode: "auto" });
+});
+
+test("pickAgentChoices uses the Codex lists for codex", () => {
+  expect(pickAgentChoices({ model: null, effort: null, mode: null }, "codex")).toEqual({
+    model: "",
+    effort: "",
+    mode: "workspace-write",
+  });
+  expect(
+    pickAgentChoices({ model: "gpt-5.5", effort: "ultra", mode: "read-only" }, "codex"),
+  ).toEqual({
+    model: "gpt-5.5",
+    effort: "ultra",
+    mode: "read-only",
+  });
+  // A Claude value is not offered for Codex, and the other way round.
+  expect(pickAgentChoices({ model: "opus", effort: "ultra", mode: "plan" }, "codex")).toEqual({
+    model: "",
+    effort: "ultra",
+    mode: "workspace-write",
+  });
+  expect(pickAgentChoices({ model: "gpt-5.5", effort: "ultra", mode: "read-only" })).toEqual({
+    model: "",
+    effort: "",
+    mode: "auto",
+  });
+});
+
+test("effectiveCodexDefaults and effectiveAgentBackend follow stored, then config", () => {
+  expect(
+    effectiveCodexDefaults({
+      agent_codex_model: null,
+      agent_codex_model_default: "gpt-5.5",
+      agent_codex_effort: "high",
+      agent_codex_effort_default: "low",
+      agent_codex_mode: null,
+      agent_codex_mode_default: null,
+    }),
+  ).toEqual({ model: "gpt-5.5", effort: "high", mode: "workspace-write" });
+  expect(effectiveAgentBackend({ agent_backend: null, agent_backend_default: null })).toBe(
+    "claude",
+  );
+  expect(effectiveAgentBackend({ agent_backend: null, agent_backend_default: "codex" })).toBe(
+    "codex",
+  );
+  expect(effectiveAgentBackend({ agent_backend: "claude", agent_backend_default: "codex" })).toBe(
+    "claude",
+  );
+});
+
+test("resolveBackend keeps a choice made against the current default", () => {
+  expect(resolveBackend("codex", null, "claude")).toBe("codex");
+  expect(resolveBackend("codex", "claude", "codex")).toBe("codex");
+  expect(resolveBackend("claude", "claude", "codex")).toBe("codex");
+  expect(resolveBackend("codex", null, null)).toBe("codex");
+  expect(resolveBackend(null, null, null)).toBe("claude");
 });
 
 test("resolveAgentChoices keeps a choice made against the current default", () => {

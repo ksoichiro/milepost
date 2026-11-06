@@ -201,3 +201,60 @@ test("aChangeMadeBeforeTheSettingsArriveIsKept", async () => {
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(screen.getByLabelText("Model")).toHaveValue("haiku");
 });
+
+test("codexHasItsOwnChoicesAndSendsTheBackend", async () => {
+  const user = userEvent.setup();
+  setPreferences({ agentModel: "opus", agentBackend: null, agentCodexModel: null });
+  const bodies = capture();
+  const { onStarted } = renderDialog();
+  expect(screen.getByLabelText("Backend")).toHaveValue("claude");
+  await user.selectOptions(screen.getByLabelText("Backend"), "codex");
+  // Claude's choices are gone, Codex's are offered with its own default mode.
+  expect(screen.queryByRole("option", { name: "opus" })).toBeNull();
+  expect(screen.getByLabelText("Mode")).toHaveValue("workspace-write");
+  await user.selectOptions(screen.getByLabelText("Model"), "gpt-5.5");
+  await user.selectOptions(screen.getByLabelText("Effort"), "ultra");
+  await user.selectOptions(screen.getByLabelText("Mode"), "read-only");
+  await user.click(screen.getByRole("button", { name: "Start" }));
+  await waitFor(() => expect(onStarted).toHaveBeenCalled());
+  expect(bodies).toEqual([
+    {
+      prompt: expect.any(String),
+      backend: "codex",
+      model: "gpt-5.5",
+      effort: "ultra",
+      permission_mode: "read-only",
+    },
+  ]);
+  // Codex's choices are remembered apart from Claude's.
+  expect(getPreferences()).toMatchObject({
+    agentBackend: "codex",
+    agentCodexModel: "gpt-5.5",
+    agentCodexEffort: "ultra",
+    agentCodexMode: "read-only",
+    agentModel: "opus",
+  });
+});
+
+test("opensWithTheCodexBackendAndItsDefaultsFromTheServer", async () => {
+  setPreferences({ agentBackend: null, agentBackendDefault: null, agentCodexChoiceDefaults: null });
+  agentSettings({
+    agent_backend_default: "codex",
+    agent_codex_model: "gpt-5.6-luna",
+    agent_codex_mode_default: "auto-review",
+  });
+  renderDialog();
+  await waitFor(() => expect(screen.getByLabelText("Backend")).toHaveValue("codex"));
+  expect(screen.getByLabelText("Model")).toHaveValue("gpt-5.6-luna");
+  expect(screen.getByLabelText("Mode")).toHaveValue("auto-review");
+});
+
+test("aClaudeStartLeavesTheBackendOut", async () => {
+  const user = userEvent.setup();
+  setPreferences({ agentBackend: null });
+  const bodies = capture();
+  renderDialog();
+  await user.click(screen.getByRole("button", { name: "Start" }));
+  await waitFor(() => expect(bodies).toHaveLength(1));
+  expect(bodies[0]).not.toHaveProperty("backend");
+});

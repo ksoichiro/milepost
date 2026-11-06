@@ -15,6 +15,12 @@ describe("preferences", () => {
       agentEffort: null,
       agentMode: null,
       agentChoiceDefaults: null,
+      agentBackend: null,
+      agentBackendDefault: null,
+      agentCodexModel: null,
+      agentCodexEffort: null,
+      agentCodexMode: null,
+      agentCodexChoiceDefaults: null,
       railCollapsed: false,
       pushQuietStart: "",
       pushQuietEnd: "",
@@ -38,6 +44,12 @@ describe("preferences", () => {
       agentEffort: null,
       agentMode: null,
       agentChoiceDefaults: null,
+      agentBackend: null,
+      agentBackendDefault: null,
+      agentCodexModel: null,
+      agentCodexEffort: null,
+      agentCodexMode: null,
+      agentCodexChoiceDefaults: null,
       railCollapsed: false,
       pushQuietStart: "",
       pushQuietEnd: "",
@@ -65,6 +77,12 @@ describe("preferences", () => {
       agentEffort: null,
       agentMode: null,
       agentChoiceDefaults: null,
+      agentBackend: null,
+      agentBackendDefault: null,
+      agentCodexModel: null,
+      agentCodexEffort: null,
+      agentCodexMode: null,
+      agentCodexChoiceDefaults: null,
       railCollapsed: false,
       pushQuietStart: "",
       pushQuietEnd: "",
@@ -153,5 +171,22 @@ describe("storage key under the root base", () => {
   it("rootBaseKeepsLegacyKeys", () => {
     setPreferences({ actor: "kept" });
     expect(localStorage.getItem("fuda.preferences.v1")).not.toBeNull();
+  });
+});
+
+describe("codex choices", () => {
+  it("roundTripsTheBackendAndCodexChoices", () => {
+    setPreferences({
+      agentBackend: "codex",
+      agentBackendDefault: "claude",
+      agentCodexModel: "gpt-5.5",
+      agentCodexChoiceDefaults: { model: "", effort: "", mode: "workspace-write" },
+    });
+    expect(getPreferences()).toMatchObject({
+      agentBackend: "codex",
+      agentBackendDefault: "claude",
+      agentCodexModel: "gpt-5.5",
+      agentCodexChoiceDefaults: { model: "", effort: "", mode: "workspace-write" },
+    });
   });
 });

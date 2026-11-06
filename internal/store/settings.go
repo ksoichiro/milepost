@@ -192,14 +192,20 @@ const (
 	settingAgentModel  = "agent_model"
 	settingAgentEffort = "agent_effort"
 	settingAgentMode   = "agent_mode"
+
+	settingAgentBackend     = "agent_backend"
+	settingAgentCodexModel  = "agent_codex_model"
+	settingAgentCodexEffort = "agent_codex_effort"
+	settingAgentCodexMode   = "agent_codex_mode"
 )
 
 // AgentDefaults returns the agent defaults stored from Preferences.
 func (s *Store) AgentDefaults(ctx context.Context) (model.AgentDefaults, error) {
 	var out model.AgentDefaults
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.Query(`SELECT key, value FROM settings WHERE key IN (?, ?, ?)`,
-			settingAgentModel, settingAgentEffort, settingAgentMode)
+		rows, err := tx.Query(`SELECT key, value FROM settings WHERE key IN (?, ?, ?, ?, ?, ?, ?)`,
+			settingAgentModel, settingAgentEffort, settingAgentMode,
+			settingAgentBackend, settingAgentCodexModel, settingAgentCodexEffort, settingAgentCodexMode)
 		if err != nil {
 			return err
 		}
@@ -216,6 +222,14 @@ func (s *Store) AgentDefaults(ctx context.Context) (model.AgentDefaults, error) 
 				out.Effort = value
 			case settingAgentMode:
 				out.Mode = value
+			case settingAgentBackend:
+				out.Backend = value
+			case settingAgentCodexModel:
+				out.CodexModel = value
+			case settingAgentCodexEffort:
+				out.CodexEffort = value
+			case settingAgentCodexMode:
+				out.CodexMode = value
 			}
 		}
 		return rows.Err()
@@ -234,7 +248,11 @@ func (s *Store) SetAgentDefaults(ctx context.Context, actor string, p model.Agen
 		return fmt.Errorf("%w: %s", ErrInvalid, err.Error())
 	}
 	return s.withTx(ctx, func(tx *sql.Tx) error {
-		for key, v := range map[string]*string{settingAgentModel: p.Model, settingAgentEffort: p.Effort, settingAgentMode: p.Mode} {
+		for key, v := range map[string]*string{
+			settingAgentModel: p.Model, settingAgentEffort: p.Effort, settingAgentMode: p.Mode,
+			settingAgentBackend: p.Backend, settingAgentCodexModel: p.CodexModel,
+			settingAgentCodexEffort: p.CodexEffort, settingAgentCodexMode: p.CodexMode,
+		} {
 			if v == nil {
 				continue
 			}
