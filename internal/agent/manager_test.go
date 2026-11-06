@@ -888,3 +888,50 @@ func TestRemoveOldFiles(t *testing.T) {
 		}
 	}
 }
+
+func TestAbandonStartRemovesEverythingAndFreesTheTask(t *testing.T) {
+	e := newStartEnvWithHosts(t, 10*time.Second)
+	id, _ := model.ParseDisplayID("MOD-1")
+	a, err := e.m.Start(t.Context(), "fuda-auto-start", id, agent.StartInput{Prompt: "x", Trigger: model.AgentTriggerSchedule})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(a.WorktreePath); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := e.m.AbandonStart(t.Context(), "fuda-auto-start", a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(a.WorktreePath); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("worktree still there: %v", err)
+	}
+	if _, err := e.st.GetAgentSession(t.Context(), a.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("session err = %v, want ErrNotFound", err)
+	}
+	d, err := e.st.GetTask(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Comments) != 0 || len(d.Branches) != 0 || len(d.AgentSessions) != 0 {
+		t.Errorf("comments = %+v, branches = %+v, sessions = %+v", d.Comments, d.Branches, d.AgentSessions)
+	}
+	// The task starts again, as the scheduler does on the next backend.
+	if _, err := e.m.Start(t.Context(), "fuda-auto-start", id, agent.StartInput{Prompt: "x", Trigger: model.AgentTriggerSchedule}); err != nil {
+		t.Fatalf("second start: %v", err)
+	}
+}
+
+func TestAbandonStartRefusesAManualSession(t *testing.T) {
+	e := newStartEnvWithHosts(t, 10*time.Second)
+	a, err := startTask(t, e, agent.StartInput{Prompt: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.m.AbandonStart(t.Context(), "fuda-auto-start", a.ID); !errors.Is(err, store.ErrInvalid) {
+		t.Errorf("err = %v, want ErrInvalid", err)
+	}
+	if _, err := os.Stat(a.WorktreePath); err != nil {
+		t.Errorf("worktree was touched: %v", err)
+	}
+}

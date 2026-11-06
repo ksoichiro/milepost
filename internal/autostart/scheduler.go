@@ -34,7 +34,8 @@ type Store interface {
 	ExpireAutoStartOverride(ctx context.Context, until time.Time) error
 	WorkingAgentSessions(ctx context.Context) (int, error)
 	AutoStartCandidates(ctx context.Context, projectIDs []string, triedSince time.Time) ([]model.AutoStartCandidate, error)
-	AgentRateLimitRejectedSince(ctx context.Context, since time.Time, backend string) (bool, error)
+	AgentRateLimitRejectedUntil(ctx context.Context, since time.Time, backend string) (bool, time.Time, error)
+	LatestAgentRateLimit(ctx context.Context, backend string) (model.AgentRateLimit, error)
 	AddComment(ctx context.Context, actor string, id model.DisplayID, in model.CreateCommentInput) (*model.Comment, error)
 	AgentFirstResult(ctx context.Context, sessionID string) (found, isError bool, detail string, err error)
 	GetAgentSession(ctx context.Context, sessionID string) (*model.AgentSession, error)
@@ -43,6 +44,9 @@ type Store interface {
 // Starter starts an agent session, as agent.Manager does.
 type Starter interface {
 	Start(ctx context.Context, actor string, id model.DisplayID, in agent.StartInput) (*model.AgentSession, error)
+	// AbandonStart removes a session that hit the usage limit on its first
+	// turn, with its worktree, so the task can start on another backend.
+	AbandonStart(ctx context.Context, actor, sessionID string) error
 }
 
 var (
@@ -58,6 +62,8 @@ type Scheduler struct {
 	unavailable func() string
 	now         func() time.Time
 	wake        chan struct{}
+	// onSwitch is told about each start on a backend other than the first.
+	onSwitch func(model.AutoStartSwitch)
 
 	// tick serializes Tick, which may wait for a start for half a minute;
 	// mu guards the period state below so Status does not wait for it.
@@ -71,6 +77,12 @@ type Scheduler struct {
 	missing  map[model.DisplayID]bool
 	failures int
 	stopped  string
+	// limited holds the backends whose start was abandoned in the period, with
+	// the time their limit ends (zero: the period's end), because the
+	// rejection that proved it went with the deleted session. abandoned
+	// counts the abandons per task, which bounds the retries.
+	limited   map[string]time.Time
+	abandoned map[model.DisplayID]int
 	// last is the session started most recently in the period, whose first
 	// turn is checked on the next tick before it counts as a success.
 	last *started
@@ -79,6 +91,7 @@ type Scheduler struct {
 type started struct {
 	sessionID string
 	task      model.DisplayID
+	backend   string
 }
 
 // New returns a scheduler. unavailable returns "" when agent sessions can be
@@ -89,6 +102,10 @@ func New(st Store, starter Starter, unavailable func() string, now func() time.T
 		wake: make(chan struct{}, 1),
 	}
 }
+
+// SetSwitchNotifier sets the function called when a session starts on a
+// backend after the first one. Call it before Run.
+func (s *Scheduler) SetSwitchNotifier(f func(model.AutoStartSwitch)) { s.onSwitch = f }
 
 // Wake asks Run for a tick now, for example after the settings changed. It
 // never blocks: a wake already pending covers this one.
@@ -125,6 +142,8 @@ func (s *Scheduler) enter(start time.Time) string {
 		s.missing = map[model.DisplayID]bool{}
 		s.failures = 0
 		s.stopped = ""
+		s.limited = map[string]time.Time{}
+		s.abandoned = map[model.DisplayID]int{}
 		s.last = nil
 	}
 	return s.stopped
@@ -184,7 +203,7 @@ func (s *Scheduler) Tick(ctx context.Context) {
 			slog.Error("auto start: read settings", "err", err)
 			return
 		}
-		start, _, ok, _, err := s.governing(ctx, cfg, s.now(), true)
+		start, end, ok, _, err := s.governing(ctx, cfg, s.now(), true)
 		if err != nil {
 			slog.Error("auto start: read override", "err", err)
 			return
@@ -192,13 +211,17 @@ func (s *Scheduler) Tick(ctx context.Context) {
 		if !ok || s.unavailable() != "" || s.enter(start) != "" {
 			return
 		}
-		rejected, err := s.st.AgentRateLimitRejectedSince(ctx, start, cfg.Backend)
+		chain := cfg.Chain()
+		lim, err := s.limits(ctx, chain, start, end)
 		if err != nil {
 			slog.Error("auto start: read rate limit", "err", err)
 			return
 		}
-		if rejected {
-			s.stop(reasonUsageLimit)
+		pick := firstFree(chain, lim)
+		if pick < 0 {
+			// Not sticky: a limit that resets inside the period frees its
+			// backend again, which the next tick sees.
+			slog.Info("auto start: every backend is at its usage limit")
 			return
 		}
 		working, err := s.st.WorkingAgentSessions(ctx)
@@ -209,14 +232,22 @@ func (s *Scheduler) Tick(ctx context.Context) {
 		if working >= cfg.MaxWorking {
 			return
 		}
-		if !s.checkLast(ctx) {
+		if !s.checkLast(ctx, chain, start, end) {
+			return
+		}
+		// A last start that was abandoned changes which backend is free.
+		if lim, err = s.limits(ctx, chain, start, end); err != nil {
+			slog.Error("auto start: read rate limit", "err", err)
+			return
+		}
+		if pick = firstFree(chain, lim); pick < 0 {
 			return
 		}
 		c, ok := s.next(ctx, cfg, start)
 		if !ok {
 			return
 		}
-		if s.startOne(ctx, cfg, c) {
+		if s.startOne(ctx, cfg, chain, pick, c) {
 			return
 		}
 	}
@@ -227,7 +258,7 @@ func (s *Scheduler) Tick(ctx context.Context) {
 // system/init), counts as a failed start. One that succeeded or is still
 // going resets the count. It returns false when the tick should end (a store error, or
 // the failure stopped the period).
-func (s *Scheduler) checkLast(ctx context.Context) bool {
+func (s *Scheduler) checkLast(ctx context.Context, chain []model.AutoStartBackend, start, end time.Time) bool {
 	s.mu.Lock()
 	last := s.last
 	s.mu.Unlock()
@@ -256,12 +287,117 @@ func (s *Scheduler) checkLast(ctx context.Context) bool {
 	s.mu.Unlock()
 	if isError {
 		slog.Info("auto start: first turn failed", "task", last.task.String(), "session", last.sessionID, "detail", detail)
+		if s.abandon(ctx, chain, start, end, *last, detail) {
+			return true
+		}
 		return !s.fail(ctx, last.task, detail)
 	}
 	s.mu.Lock()
 	s.failures = 0
 	s.mu.Unlock()
 	return true
+}
+
+// usageLimitText matches how the backends word a first turn that ended in the
+// usage limit ("Claude usage limit reached|resets at 3pm", a Codex message).
+var usageLimitText = regexp.MustCompile(`(?i)usage limit|rate limit|limit reached`)
+
+// abandon undoes a start whose first turn hit the usage limit when another
+// backend can take the task over, marks its backend limited and lets the task
+// be tried again. It reports whether it did; false leaves the start to count
+// as a failed one. Each task is abandoned at most once per extra backend.
+func (s *Scheduler) abandon(ctx context.Context, chain []model.AutoStartBackend, start, end time.Time, last started, detail string) bool {
+	s.mu.Lock()
+	n := s.abandoned[last.task]
+	s.mu.Unlock()
+	if len(chain) < 2 || n >= len(chain)-1 {
+		return false
+	}
+	found, until, err := s.st.AgentRateLimitRejectedUntil(ctx, start, last.backend)
+	if err != nil {
+		slog.Error("auto start: read rate limit", "err", err)
+		return false
+	}
+	if !found && !usageLimitText.MatchString(detail) {
+		return false
+	}
+	// The comment is written before the session goes: nothing else says why
+	// the task was started twice.
+	body := "Auto start on " + backendLabel(last.backend) + " hit its usage limit, so the session was removed and the task is started again on the next backend."
+	if _, err := s.st.AddComment(context.WithoutCancel(ctx), Actor, last.task, model.CreateCommentInput{Body: body}); err != nil {
+		slog.Error("auto start: add abandon comment", "task", last.task.String(), "err", err)
+	}
+	if err := s.starter.AbandonStart(context.WithoutCancel(ctx), Actor, last.sessionID); err != nil {
+		slog.Warn("auto start: could not abandon the session", "task", last.task.String(), "session", last.sessionID, "err", err)
+		return false
+	}
+	s.mu.Lock()
+	s.limited[last.backend] = until
+	s.abandoned[last.task]++
+	delete(s.tried, last.task)
+	s.mu.Unlock()
+	slog.Info("auto start: abandoned a start at the usage limit", "task", last.task.String(), "backend", last.backend)
+	return true
+}
+
+// limits returns, for each backend of the chain that is at its usage limit,
+// the time the limit ends. The sources: a rejected rate_limit_event since the
+// period began, the latest plan usage with a window used up, and a start
+// abandoned in this period. A limit without a known end lasts to the period's
+// end, and one that has ended is no limit.
+func (s *Scheduler) limits(ctx context.Context, chain []model.AutoStartBackend, start, end time.Time) (map[string]time.Time, error) {
+	now := s.now()
+	out := map[string]time.Time{}
+	note := func(b string, until time.Time) {
+		if until.IsZero() {
+			until = end
+		}
+		if until.After(now) && until.After(out[b]) {
+			out[b] = until
+		}
+	}
+	for _, c := range chain {
+		found, until, err := s.st.AgentRateLimitRejectedUntil(ctx, start, c.Backend)
+		if err != nil {
+			return nil, err
+		}
+		if found {
+			note(c.Backend, until)
+		}
+		rl, err := s.st.LatestAgentRateLimit(ctx, c.Backend)
+		if err != nil {
+			return nil, err
+		}
+		for _, w := range []*model.RateLimitWindow{rl.FiveHour, rl.SevenDay} {
+			if w != nil && w.Utilization >= 1 && w.ResetsAt.After(now) {
+				note(c.Backend, w.ResetsAt)
+			}
+		}
+		s.mu.Lock()
+		if until, ok := s.limited[c.Backend]; ok {
+			note(c.Backend, until)
+		}
+		s.mu.Unlock()
+	}
+	return out, nil
+}
+
+// firstFree returns the index of the first backend of the chain that is not
+// at its limit, or -1.
+func firstFree(chain []model.AutoStartBackend, limited map[string]time.Time) int {
+	for i, c := range chain {
+		if _, ok := limited[c.Backend]; !ok {
+			return i
+		}
+	}
+	return -1
+}
+
+func backendLabel(b string) string {
+	if b == model.AgentBackendCodex {
+		return "Codex"
+	}
+	return "Claude Code"
 }
 
 // fail records a failed auto start on the task and counts it. It reports
@@ -315,22 +451,26 @@ func (s *Scheduler) next(ctx context.Context, cfg model.AutoStartSettings, start
 }
 
 // startOne starts the candidate and reports whether a session was started.
-func (s *Scheduler) startOne(ctx context.Context, cfg model.AutoStartSettings, c model.AutoStartCandidate) bool {
+func (s *Scheduler) startOne(ctx context.Context, cfg model.AutoStartSettings, chain []model.AutoStartBackend, pick int, c model.AutoStartCandidate) bool {
+	b := chain[pick]
 	in := agent.StartInput{
 		Prompt:         renderPrompt(cfg.Prompt, c, cfg.AppURL),
-		Backend:        cfg.Backend,
-		Model:          cfg.Model,
-		Effort:         cfg.Effort,
-		PermissionMode: cfg.PermissionMode,
+		Backend:        b.Backend,
+		Model:          b.Model,
+		Effort:         b.Effort,
+		PermissionMode: b.PermissionMode,
 		Trigger:        model.AgentTriggerSchedule,
 	}
 	sess, err := s.starter.Start(ctx, Actor, c.DisplayID, in)
 	switch {
 	case err == nil:
 		s.mu.Lock()
-		s.last = &started{sessionID: sess.ID, task: c.DisplayID}
+		s.last = &started{sessionID: sess.ID, task: c.DisplayID, backend: b.Backend}
 		s.mu.Unlock()
-		slog.Info("auto start: started agent session", "task", c.DisplayID.String(), "session", sess.ID)
+		slog.Info("auto start: started agent session", "task", c.DisplayID.String(), "session", sess.ID, "backend", b.Backend)
+		if pick > 0 {
+			s.announceSwitch(ctx, c, chain[0].Backend, b.Backend)
+		}
 		return true
 	case ctx.Err() != nil:
 		// The server is shutting down; the task did nothing wrong.
@@ -343,6 +483,18 @@ func (s *Scheduler) startOne(ctx context.Context, cfg model.AutoStartSettings, c
 		s.fail(ctx, c.DisplayID, err.Error())
 	}
 	return false
+}
+
+// announceSwitch comments on the task and notifies the owner that a session
+// started on a lower priority backend.
+func (s *Scheduler) announceSwitch(ctx context.Context, c model.AutoStartCandidate, from, to string) {
+	body := "Auto start used " + backendLabel(to) + " because " + backendLabel(from) + " is at its usage limit."
+	if _, err := s.st.AddComment(context.WithoutCancel(ctx), Actor, c.DisplayID, model.CreateCommentInput{Body: body}); err != nil {
+		slog.Error("auto start: add switch comment", "task", c.DisplayID.String(), "err", err)
+	}
+	if s.onSwitch != nil {
+		s.onSwitch(model.AutoStartSwitch{DisplayID: c.DisplayID.String(), ProjectPrefix: c.Prefix, Title: c.Title, From: from, To: to})
+	}
 }
 
 var placeholder = regexp.MustCompile(`\{(id|title|url)\}`)
@@ -405,13 +557,28 @@ func (s *Scheduler) Status(ctx context.Context) (model.AutoStartStatus, error) {
 	}
 	s.mu.Unlock()
 	if stopped == "" {
-		// A rejection since the last tick shows before the next one runs.
-		rejected, err := s.st.AgentRateLimitRejectedSince(ctx, start, cfg.Backend)
+		// A limit hit since the last tick shows before the next one runs.
+		chain := cfg.Chain()
+		lim, err := s.limits(ctx, chain, start, end)
 		if err != nil {
 			return model.AutoStartStatus{}, err
 		}
-		if rejected {
+		switch pick := firstFree(chain, lim); {
+		case pick < 0:
 			stopped = reasonUsageLimit
+			// The earliest reset is when a start can happen again.
+			first := end
+			for _, t := range lim {
+				if t.Before(first) {
+					first = t
+				}
+			}
+			out.Until = &first
+		case pick > 0:
+			out.Backend = chain[pick].Backend
+			out.Reason = backendLabel(chain[0].Backend) + " " + reasonUsageLimit + ", using " + backendLabel(out.Backend)
+		default:
+			out.Backend = chain[0].Backend
 		}
 	}
 	out.State = model.AutoStartActive

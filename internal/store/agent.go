@@ -1119,25 +1119,6 @@ func (s *Store) AutoStartCandidates(ctx context.Context, projectIDs []string, tr
 	return out, err
 }
 
-// AgentRateLimitRejectedSince reports whether any session of the backend
-// (empty means claude) stored a rejected rate_limit_event at or after since.
-// Each backend has its own limit, so a Codex rejection must not stop sessions
-// that start on Claude.
-func (s *Store) AgentRateLimitRejectedSince(ctx context.Context, since time.Time, backend string) (bool, error) {
-	if backend == "" {
-		backend = model.AgentBackendClaude
-	}
-	var found bool
-	err := s.readTx(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM agent_events e
-			JOIN agent_sessions a ON a.id = e.session_id
-			WHERE e.type = 'rate_limit_event' AND a.backend = ?
-			  AND json_extract(e.payload, '$.rate_limit_info.status') = 'rejected'
-			  AND e.created_at >= ?)`, backend, formatTime(since)).Scan(&found)
-	})
-	return found, err
-}
-
 // AgentFirstResult returns the first result event of a session. isError is
 // true when it has is_error set or a subtype other than success; detail is
 // its result text, or the subtype when there is no text.

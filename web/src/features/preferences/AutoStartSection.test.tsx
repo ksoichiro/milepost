@@ -399,3 +399,53 @@ test("switchingToCodexOffersItsChoicesAndResetsTheRest", async () => {
   expect(screen.getByLabelText("Mode")).toHaveValue("auto");
   expect(screen.getByLabelText("Model")).toHaveValue("");
 });
+
+test("addsEditsAndRemovesAFallbackBackend", async () => {
+  const user = userEvent.setup();
+  let body: Schemas["UpdateSettingsInput"] = {};
+  server.use(
+    http.patch("*/api/v1/settings", async ({ request }) => {
+      body = (await request.json()) as Schemas["UpdateSettingsInput"];
+      return HttpResponse.json({ ...autoStartFixture, ...noAgentDefaults } as never);
+    }),
+  );
+  renderWithProviders(<AutoStartSection />);
+
+  await user.click(await screen.findByRole("button", { name: "Add fallback backend" }));
+  const row = screen.getByRole("group", { name: "Fallback 1" });
+  // Claude Code is the first backend, so Codex is the one on offer.
+  expect(within(row).getByLabelText("Fallback 1 backend")).toHaveValue("codex");
+  expect(within(row).getByLabelText("Fallback 1 mode")).toHaveValue("workspace-write");
+  // Both backends are in use now.
+  expect(screen.queryByRole("button", { name: "Add fallback backend" })).toBeNull();
+
+  await user.selectOptions(within(row).getByLabelText("Fallback 1 model"), "gpt-5.5");
+  await user.click(screen.getByRole("button", { name: "Save auto start" }));
+  await waitFor(() => expect(body.agent_auto_start).toBeDefined());
+  expect(body.agent_auto_start?.fallbacks).toEqual([
+    { backend: "codex", model: "gpt-5.5", effort: "", permission_mode: "workspace-write" },
+  ]);
+
+  await user.click(within(row).getByRole("button", { name: "Remove fallback 1" }));
+  expect(screen.queryByRole("group", { name: "Fallback 1" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Add fallback backend" })).toBeInTheDocument();
+});
+
+test("showsTheBackendInUseWhileTheFirstIsAtItsLimit", async () => {
+  stored(
+    { enabled: true, windows: [{ days: ["mon"], start: "01:00", end: "06:00" }] },
+    {
+      state: "active",
+      until: at(6, 0),
+      working: 0,
+      backend: "codex",
+      reason: "Claude Code usage limit reached, using Codex",
+    },
+  );
+  renderWithProviders(<AutoStartSection />);
+  expect(
+    await screen.findByText(
+      "Active until 06:00, 0 of 1 working, Claude Code usage limit reached, using Codex",
+    ),
+  ).toBeInTheDocument();
+});

@@ -19,6 +19,7 @@ import styles from "./PreferencesScreen.module.css";
 type Schemas = components["schemas"];
 type Draft = Schemas["AutoStartSettings"];
 type Window = Schemas["AutoStartWindow"];
+type Fallback = Schemas["AutoStartBackend"];
 
 const DAYS = [
   ["mon", "Mon"],
@@ -62,6 +63,12 @@ function zoneNote(status: Schemas["AutoStartStatus"] | undefined): string {
   return `Times are in the server's time zone: ${zone}.`;
 }
 
+// An active scheduler has a reason only while it runs on a lower priority
+// backend because the first one is at its usage limit.
+function reasonSuffix(status: Schemas["AutoStartStatus"]): string {
+  return status.reason === "" ? "" : `, ${status.reason}`;
+}
+
 function statusText(status: Schemas["AutoStartStatus"] | undefined): string {
   if (status === undefined) return "";
   const offset = status.utc_offset_minutes;
@@ -71,7 +78,7 @@ function statusText(status: Schemas["AutoStartStatus"] | undefined): string {
     const ends = clock(serverTime(status.override.until, offset));
     const head = `Manually ${status.override.mode} until ${ends}`;
     if (status.state === "active")
-      return `${head}, ${status.working} of ${status.max_working} working`;
+      return `${head}, ${status.working} of ${status.max_working} working${reasonSuffix(status)}`;
     if (status.state === "stopped") return `${head}, stopped: ${status.reason}`;
     if (status.state === "unavailable")
       return `${head}, agent sessions are not available: ${status.reason}`;
@@ -79,7 +86,7 @@ function statusText(status: Schemas["AutoStartStatus"] | undefined): string {
   }
   switch (status.state) {
     case "active":
-      return `Active until ${until}, ${status.working} of ${status.max_working} working`;
+      return `Active until ${until}, ${status.working} of ${status.max_working} working${reasonSuffix(status)}`;
     case "stopped":
       return until === ""
         ? `Stopped: ${status.reason}`
@@ -133,6 +140,34 @@ export function AutoStartSection() {
       model: "",
       effort: "",
       permission_mode: next === "codex" ? "workspace-write" : "auto",
+    });
+  }
+
+  const fallbacks = draft.fallbacks ?? [];
+  const used = [backend, ...fallbacks.map((fallback) => asBackend(fallback.backend))];
+  const unused = BACKENDS.filter((choice) => !used.includes(choice));
+
+  function changeFallback(index: number, patch: Partial<Fallback>) {
+    change({
+      fallbacks: fallbacks.map((fallback, at) =>
+        at === index ? { ...fallback, ...patch } : fallback,
+      ),
+    });
+  }
+
+  function addFallback() {
+    const next = unused[0];
+    if (next === undefined) return;
+    change({
+      fallbacks: [
+        ...fallbacks,
+        {
+          backend: next,
+          model: "",
+          effort: "",
+          permission_mode: next === "codex" ? "workspace-write" : "auto",
+        },
+      ],
     });
   }
 
@@ -324,6 +359,80 @@ export function AutoStartSection() {
           </select>
         </div>
       ))}
+      {fallbacks.map((fallback, index) => {
+        const fallbackBackend = asBackend(fallback.backend) ?? "claude";
+        const name = `Fallback ${index + 1}`;
+        return (
+          <fieldset
+            // Rows have no identity of their own, so the index is the key.
+            key={index}
+            className={styles.fieldset}
+            aria-label={name}
+          >
+            <legend>{name}, used while the ones above are at their usage limit</legend>
+            <label>
+              {name} backend{" "}
+              <select
+                className={styles.input}
+                value={fallbackBackend}
+                onChange={(changed) => {
+                  const next = changed.target.value as Backend;
+                  changeFallback(index, {
+                    backend: next,
+                    model: "",
+                    effort: "",
+                    permission_mode: next === "codex" ? "workspace-write" : "auto",
+                  });
+                }}
+              >
+                {BACKENDS.filter(
+                  (choice) => choice === fallbackBackend || !used.includes(choice),
+                ).map((choice) => (
+                  <option key={choice} value={choice}>
+                    {backendLabel(choice)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {(
+              [
+                ["model", "model", BACKEND_CHOICES[fallbackBackend].models],
+                ["effort", "effort", BACKEND_CHOICES[fallbackBackend].efforts],
+                ["mode", "permission_mode", modeChoices(fallbackBackend)],
+              ] as const
+            ).map(([label, key, choices]) => (
+              <label key={key}>
+                {name} {label}{" "}
+                <select
+                  className={styles.input}
+                  value={fallback[key]}
+                  onChange={(changed) => changeFallback(index, { [key]: changed.target.value })}
+                >
+                  {choices.map((choice) => (
+                    <option key={choice} value={choice}>
+                      {choiceLabel(choice)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
+            <button
+              type="button"
+              className={styles.button}
+              onClick={() => change({ fallbacks: fallbacks.filter((_, at) => at !== index) })}
+            >
+              Remove {name.toLowerCase()}
+            </button>
+          </fieldset>
+        );
+      })}
+      {unused.length > 0 && (
+        <div>
+          <button type="button" className={styles.button} onClick={addFallback}>
+            Add fallback backend
+          </button>
+        </div>
+      )}
       {update.error && (
         <span className={styles.error} role="alert">
           {update.error.message}

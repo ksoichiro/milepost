@@ -170,20 +170,26 @@ func (m *Manager) DeleteChat(ctx context.Context, sessionID string) error {
 	if err := m.st.DeleteAgentChat(ctx, sessionID); err != nil {
 		return err
 	}
+	m.forgetSession(sessionID)
+	m.Notify(sessionID)
+	return nil
+}
+
+// forgetSession drops the in-memory host of a session that was deleted and
+// removes its spool and log. The row is gone already, so a file left behind is
+// only logged; RemoveOldFiles takes it once it is as old as the retention.
+func (m *Manager) forgetSession(sessionID string) {
 	m.mu.Lock()
 	delete(m.procs, sessionID)
 	m.mu.Unlock()
-	if m.cfg.LogDir != "" {
-		for _, suffix := range sessionFileSuffixes {
-			// The chat is gone already, so a file left behind is only logged;
-			// RemoveOldFiles takes it once it is as old as the retention.
-			if err := os.Remove(filepath.Join(m.cfg.LogDir, sessionID+suffix)); err != nil && !errors.Is(err, os.ErrNotExist) {
-				slog.Warn("remove agent chat file", "session", sessionID, "file", sessionID+suffix, "err", err)
-			}
+	if m.cfg.LogDir == "" {
+		return
+	}
+	for _, suffix := range sessionFileSuffixes {
+		if err := os.Remove(filepath.Join(m.cfg.LogDir, sessionID+suffix)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			slog.Warn("remove agent session file", "session", sessionID, "file", sessionID+suffix, "err", err)
 		}
 	}
-	m.Notify(sessionID)
-	return nil
 }
 
 // CancelAutoResume clears the resume time of a task session. A chat has no

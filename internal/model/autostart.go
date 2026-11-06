@@ -41,7 +41,29 @@ type AutoStartSettings struct {
 	Model          string            `json:"model"`
 	Effort         string            `json:"effort"`
 	PermissionMode string            `json:"permission_mode"`
-	AppURL         string            `json:"app_url"`
+	// Fallbacks are the Backends to use, in order, while the ones before them
+	// have hit their usage limit. The flat fields above are the first one.
+	Fallbacks []AutoStartBackend `json:"fallbacks"`
+	AppURL    string             `json:"app_url"`
+}
+
+// AutoStartBackend is one Backend of the priority list with its own choices,
+// which differ per Backend.
+type AutoStartBackend struct {
+	Backend        string `json:"backend" enum:"claude,codex"`
+	Model          string `json:"model"`
+	Effort         string `json:"effort"`
+	PermissionMode string `json:"permission_mode"`
+}
+
+// Chain returns the Backends in priority order, the first one from the flat
+// fields. An empty Backend is named claude.
+func (s AutoStartSettings) Chain() []AutoStartBackend {
+	first := AutoStartBackend{Backend: s.Backend, Model: s.Model, Effort: s.Effort, PermissionMode: s.PermissionMode}
+	if first.Backend == "" {
+		first.Backend = AgentBackendClaude
+	}
+	return append([]AutoStartBackend{first}, s.Fallbacks...)
 }
 
 // DefaultAutoStartSettings is what is used until the owner saves a value.
@@ -52,6 +74,7 @@ func DefaultAutoStartSettings() AutoStartSettings {
 		ProjectIDs:     []string{},
 		Prompt:         DefaultAutoStartPrompt,
 		PermissionMode: DefaultAutoStartPermissionMode,
+		Fallbacks:      []AutoStartBackend{},
 	}
 }
 
@@ -84,18 +107,43 @@ func (s AutoStartSettings) Validate() error {
 	if _, err := NormalizeAgentBackend(s.Backend); err != nil {
 		return err
 	}
-	c := AgentChoicesFor(s.Backend)
-	if s.Model != "" && !slices.Contains(c.Models, s.Model) {
-		return fmt.Errorf("model must be one of %s", strings.Join(c.Models, ", "))
-	}
-	if s.Effort != "" && !slices.Contains(c.Efforts, s.Effort) {
-		return fmt.Errorf("effort must be one of %s", strings.Join(c.Efforts, ", "))
-	}
-	if s.PermissionMode != "" && !slices.Contains(c.Modes, s.PermissionMode) {
-		return fmt.Errorf("permission_mode must be one of %s", strings.Join(c.Modes, ", "))
+	seen := map[string]bool{}
+	for i, b := range s.Chain() {
+		if i > 0 {
+			if b.Backend == "" {
+				return fmt.Errorf("fallback %d: backend is required", i)
+			}
+			if _, err := NormalizeAgentBackend(b.Backend); err != nil {
+				return fmt.Errorf("fallback %d: %w", i, err)
+			}
+		}
+		if seen[b.Backend] {
+			return fmt.Errorf("backend %s is listed twice", b.Backend)
+		}
+		seen[b.Backend] = true
+		if err := b.validateChoices(); err != nil {
+			if i > 0 {
+				return fmt.Errorf("fallback %d: %w", i, err)
+			}
+			return err
+		}
 	}
 	if s.Enabled && strings.TrimSpace(s.Prompt) == "" {
 		return errors.New("prompt must not be blank when enabled")
+	}
+	return nil
+}
+
+func (b AutoStartBackend) validateChoices() error {
+	c := AgentChoicesFor(b.Backend)
+	if b.Model != "" && !slices.Contains(c.Models, b.Model) {
+		return fmt.Errorf("model must be one of %s", strings.Join(c.Models, ", "))
+	}
+	if b.Effort != "" && !slices.Contains(c.Efforts, b.Effort) {
+		return fmt.Errorf("effort must be one of %s", strings.Join(c.Efforts, ", "))
+	}
+	if b.PermissionMode != "" && !slices.Contains(c.Modes, b.PermissionMode) {
+		return fmt.Errorf("permission_mode must be one of %s", strings.Join(c.Modes, ", "))
 	}
 	return nil
 }
@@ -171,6 +219,8 @@ type AutoStartStatus struct {
 	Working    int        `json:"working"`
 	MaxWorking int        `json:"max_working"`
 	Reason     string     `json:"reason"`
+	// Backend is the one the next start would use, empty when none can start.
+	Backend string `json:"backend"`
 	// Override is the manual on or off in force, or nil.
 	Override *AutoStartOverride `json:"override"`
 	// The zone the windows are evaluated in, so the form can name it and show
@@ -191,6 +241,16 @@ func (AutoStartStatus) TransformSchema(r huma.Registry, s *huma.Schema) *huma.Sc
 		target.Properties["override"] = &huma.Schema{OneOf: []*huma.Schema{p, {Type: "null"}}}
 	}
 	return s
+}
+
+// AutoStartSwitch says an auto start used a backend after the first one in the
+// priority list, because the ones before it were at their usage limit.
+type AutoStartSwitch struct {
+	DisplayID     string
+	ProjectPrefix string
+	Title         string
+	From          string
+	To            string
 }
 
 // ZoneOf returns the zone abbreviation and UTC offset in minutes at t.

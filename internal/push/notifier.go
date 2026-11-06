@@ -27,6 +27,7 @@ const (
 type event struct {
 	agent  *model.AgentAttention
 	refine *model.RefineFinished
+	swtch  *model.AutoStartSwitch
 }
 
 // Notifier turns agent attention and refine completion events into Web Push
@@ -76,6 +77,11 @@ func (n *Notifier) EnqueueRefine(f model.RefineFinished) {
 	n.enqueue(event{refine: &f}, "refinement", f.RefinementID)
 }
 
+// EnqueueSwitch is Enqueue for an auto start that moved to another backend.
+func (n *Notifier) EnqueueSwitch(w model.AutoStartSwitch) {
+	n.enqueue(event{swtch: &w}, "task", w.DisplayID)
+}
+
 func (n *Notifier) enqueue(e event, key, id string) {
 	select {
 	case n.queue <- e:
@@ -107,6 +113,8 @@ func (n *Notifier) handle(ctx context.Context, e event) {
 		}
 	case e.refine != nil:
 		p = NewRefinePayload(*e.refine)
+	case e.swtch != nil:
+		p = NewSwitchPayload(*e.swtch)
 	default:
 		return
 	}
