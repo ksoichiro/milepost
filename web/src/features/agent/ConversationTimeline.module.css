@@ -16,6 +16,14 @@
   }
 }
 
+@media (max-width: 767px) {
+  .timeline {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+  }
+}
+
 .owner {
   align-self: flex-end;
   max-width: 85%;
