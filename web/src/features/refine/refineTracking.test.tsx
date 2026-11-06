@@ -37,6 +37,11 @@ function serve(list: () => Schemas["RunningRefinement"][], newest: Schemas["Refi
       HttpResponse.json({
         available: true,
         default_language: "Japanese",
+        default_backend: "claude",
+        backends: [
+          { name: "claude", available: true },
+          { name: "codex", available: true },
+        ],
         model: null,
         running: list(),
       } satisfies Schemas["RefineStatus"]),

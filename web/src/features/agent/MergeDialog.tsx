@@ -5,9 +5,9 @@ import { errorMessage, useMergeTask } from "../../api/mutations";
 import { useFinishCandidates } from "../../api/queries";
 import type { MergeResult } from "../../api/types";
 import { useViewport } from "../../lib/useViewport";
-import { candidateLabel } from "./candidateLabel";
+import { CandidateList } from "./CandidateList";
 import styles from "./StartDialog.module.css";
-import local from "./FinishDialog.module.css";
+import { useCandidateSelection } from "./useCandidateSelection";
 
 type Props = { taskId: string; onClose(): void };
 
@@ -17,25 +17,12 @@ export function MergeDialog({ taskId, onClose }: Props) {
   const phone = useViewport() === "phone";
   const candidatesQuery = useFinishCandidates(taskId, true);
   const merge = useMergeTask(taskId);
-  // Every mergeable pull request starts selected; only the boxes the user
-  // cleared are remembered.
-  const [cleared, setCleared] = useState<Set<string>>(new Set());
   const [result, setResult] = useState<MergeResult | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
 
   const candidates = candidatesQuery.data;
-  const selected = (candidates ?? [])
-    .filter((c) => c.mergeable && !cleared.has(c.url))
-    .map((c) => c.url);
+  const { cleared, selected, toggle } = useCandidateSelection(candidates);
   const pending = merge.isPending;
-
-  function toggle(url: string) {
-    setCleared((current) => {
-      const next = new Set(current);
-      if (!next.delete(url)) next.add(url);
-      return next;
-    });
-  }
 
   function run() {
     setFailure(null);
@@ -95,24 +82,12 @@ export function MergeDialog({ taskId, onClose }: Props) {
               ) : candidates.length === 0 ? (
                 <p className={styles.muted}>No open pull request on this task.</p>
               ) : (
-                <ul className={local.list}>
-                  {candidates.map((pr) => (
-                    <li key={pr.url} className={local.row}>
-                      <label className={local.label}>
-                        <input
-                          type="checkbox"
-                          checked={pr.mergeable && !cleared.has(pr.url)}
-                          disabled={!pr.mergeable || pending}
-                          onChange={() => toggle(pr.url)}
-                        />
-                        <span>{candidateLabel(pr)}</span>
-                      </label>
-                      {!pr.mergeable && pr.reason !== "" && (
-                        <span className={styles.error}>{pr.reason}</span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
+                <CandidateList
+                  candidates={candidates}
+                  cleared={cleared}
+                  disabled={pending}
+                  onToggle={toggle}
+                />
               )}
               {failure !== null && (
                 <p role="alert" className={styles.error}>

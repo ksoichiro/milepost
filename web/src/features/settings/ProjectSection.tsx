@@ -176,6 +176,24 @@ export function ProjectSection({ project }: { project: Project }) {
         </small>
       </div>
       <div className={styles.field}>
+        <label htmlFor="project-refine-auto-backend">Automatic refine runs on</label>
+        <select
+          id="project-refine-auto-backend"
+          className={styles.select}
+          value={project.refine_auto_backend ?? ""}
+          disabled={update.isPending}
+          onChange={(changed) => update.mutate({ refine_auto_backend: changed.target.value })}
+        >
+          <option value="">Server default</option>
+          <option value="claude">Claude Code</option>
+          <option value="codex">Codex</option>
+        </select>
+        <small className={styles.hint}>
+          The CLI automatic refine uses for this project. The server default is refine.backend,
+          Claude Code unless configured otherwise.
+        </small>
+      </div>
+      <div className={styles.field}>
         <label htmlFor="project-prefix">Prefix</label>
         <div className={styles.inline}>
           <input

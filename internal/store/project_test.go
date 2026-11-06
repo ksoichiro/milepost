@@ -863,3 +863,29 @@ func TestProjectAgentLocalFilesTrimsAndDedups(t *testing.T) {
 		t.Fatalf("AgentLocalFiles = %v, want [a]", p.AgentLocalFiles)
 	}
 }
+
+func TestProjectRefineAutoBackend(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	p := mustProject(t, s, "AAA")
+	if p.RefineAutoBackend != "" {
+		t.Fatalf("RefineAutoBackend = %q, want empty (follow the server default)", p.RefineAutoBackend)
+	}
+	p, err := s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{RefineAutoBackend: ptr(model.RefineBackendCodex)})
+	if err != nil || p.RefineAutoBackend != model.RefineBackendCodex {
+		t.Fatalf("update = %+v, %v; want codex", p, err)
+	}
+	if p, err = s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{Name: ptr("Renamed")}); err != nil || p.RefineAutoBackend != model.RefineBackendCodex {
+		t.Fatalf("an update without the field must keep codex, got %+v, %v", p, err)
+	}
+	if p, err = s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{RefineAutoBackend: ptr("")}); err != nil || p.RefineAutoBackend != "" {
+		t.Fatalf("empty must clear, got %+v, %v", p, err)
+	}
+	if _, err = s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{RefineAutoBackend: ptr("gemini")}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("unknown backend: err = %v, want ErrInvalid", err)
+	}
+	c, err := s.CreateProject(t.Context(), "tester", model.CreateProjectInput{Prefix: "BBB", Name: "B", RefineAutoBackend: ptr(model.RefineBackendClaude)})
+	if err != nil || c.RefineAutoBackend != model.RefineBackendClaude {
+		t.Fatalf("create = %+v, %v; want claude", c, err)
+	}
+}

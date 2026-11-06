@@ -6,7 +6,8 @@ import { SaveButton } from "./SaveButton";
 import { BACKENDS, BACKEND_CHOICES, backendLabel, type Backend } from "../agent/choices";
 import styles from "./PreferencesScreen.module.css";
 
-const modelHint = "An alias such as sonnet or opus, or a model ID such as claude-sonnet-5-5.";
+const modelHint =
+  "Claude Code only. An alias such as sonnet or opus, or a model ID such as claude-sonnet-5-5.";
 
 const checkModelHint =
   "Checks that each open question reads on its own. A small model such as haiku is enough.";
@@ -404,6 +405,72 @@ function RefineCheckModelField() {
   );
 }
 
+const codexModelHint =
+  "A Codex model such as gpt-5.5. Empty lets Codex choose. Claude aliases such as sonnet do not apply.";
+
+// The Codex counterparts of the two Claude model fields. They are kept apart
+// because a Claude alias means nothing to Codex.
+function CodexModelField({
+  field,
+  label,
+  id,
+}: {
+  field: "refine_codex_model" | "refine_codex_check_model";
+  label: string;
+  id: string;
+}) {
+  const settings = useSettings();
+  const refine = useRefineStatus();
+  const update = useUpdateSettings();
+  const stored = settings.data?.[field] ?? "";
+  const [draft, setDraft] = useState(stored);
+  const [synced, setSynced] = useState(stored);
+  if (stored !== synced && !update.isPending) {
+    setSynced(stored);
+    setDraft(stored);
+  }
+
+  const codex = refine.data?.backends?.find((entry) => entry.name === "codex");
+  const unavailable = codex?.available === false;
+  const modelDefault = settings.data?.[`${field}_default`];
+  const placeholder = modelDefault ? `${modelDefault} (default)` : "Codex default";
+
+  function submit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    update.mutate({ [field]: draft.trim() });
+  }
+
+  return (
+    <form className={styles.section} onSubmit={submit}>
+      <div className={styles.field}>
+        <label htmlFor={id}>{label}</label>
+        <input
+          id={id}
+          className={styles.input}
+          value={draft}
+          placeholder={placeholder}
+          disabled={unavailable}
+          onChange={(changed) => setDraft(changed.target.value)}
+        />
+        <span className={styles.hint}>{unavailable ? codex?.reason : codexModelHint}</span>
+        {update.error && (
+          <span className={styles.error} role="alert">
+            {update.error.message}
+          </span>
+        )}
+      </div>
+      <SaveButton
+        dirty={draft.trim() !== stored}
+        draftKey={draft}
+        update={update}
+        ariaLabel={`Save ${label.toLowerCase()}`}
+        disabled={unavailable}
+        pendingLabel="Checking…"
+      />
+    </form>
+  );
+}
+
 export function ServerSection() {
   const settings = useSettings();
   const refine = useRefineStatus();
@@ -464,6 +531,16 @@ export function ServerSection() {
         />
       </form>
       <RefineCheckModelField />
+      <CodexModelField
+        field="refine_codex_model"
+        label="Codex refine model"
+        id="pref-refine-codex-model"
+      />
+      <CodexModelField
+        field="refine_codex_check_model"
+        label="Codex refine check model"
+        id="pref-refine-codex-check-model"
+      />
       <RefineAutoStartDelayField />
       <RefineAutoStartLimitField />
       <h3 className={styles.subheading}>Agent</h3>

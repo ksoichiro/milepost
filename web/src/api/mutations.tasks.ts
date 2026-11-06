@@ -388,9 +388,13 @@ export function useDeleteComment(id: string) {
 
 export function useStartRefine(id: string) {
   return useReportedMutation(
-    async () => {
+    // The backend is "claude" or "codex"; without one the server default runs.
+    async (backend?: "claude" | "codex") => {
       const run = expectData(
-        await api.POST("/api/v1/tasks/{id}/refinements", { params: { path: { id } } }),
+        await api.POST("/api/v1/tasks/{id}/refinements", {
+          params: { path: { id } },
+          body: backend === undefined ? undefined : { backend },
+        }),
       );
       // Only this tab's own starts toast on completion. Tracked here rather
       // than in settle, which also runs for a refused start.

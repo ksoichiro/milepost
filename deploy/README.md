@@ -66,10 +66,13 @@ subscription sign-in from the keychain without extra setup, so
 `claude setup-token` is not needed. If Claude Code is not signed in, Refine
 fails with a comment that says so.
 
-To run Refine with Codex instead, set `backend = "codex"` under `[refine]`
-(or `FUDA_REFINE_BACKEND=codex`). The server then looks for `codex` the same
-way (`codex_path` / `FUDA_REFINE_CODEX_PATH` to override) and uses the ChatGPT
-sign-in that `codex login` stored in `~/.codex`.
+Refine can also run with Codex. The server looks for `codex` the same way
+(`codex_path` / `FUDA_REFINE_CODEX_PATH` to override) and uses the ChatGPT
+sign-in that `codex login` stored in `~/.codex`. Each run picks its CLI: the
+Refine button runs the default, set with `backend` under `[refine]` (or
+`FUDA_REFINE_BACKEND`, `claude` unless changed), and its menu offers the other.
+A project can choose the CLI for automatic refine in its settings. If only one
+CLI is found, only that one can run.
 
 Agent sessions and Ask can also run on Codex: pick the Codex backend in the
 Start agent dialog, the Ask form, or the auto start setting. The host runs

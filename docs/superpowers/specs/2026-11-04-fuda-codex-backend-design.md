@@ -105,3 +105,29 @@ codex exec --ephemeral --skip-git-repo-check --ignore-user-config --ignore-rules
 - The agent host, Ask and the 5h/7d meter still use Claude Code.
 - `FUDA_LIVE_CODEX=1 go test ./internal/refine -run TestCodexLive` runs the
   real binary once. It is off by default because it spends the owner's plan.
+
+## Slice 2
+
+The backend is chosen per Refine run. Both CLIs are resolved at startup and
+the manager keeps one runner per backend.
+
+- `refine.backend` is now the default only. A start without a choice uses it.
+- `POST /api/v1/tasks/{id}/refinements` takes an optional body
+  `{"backend": "claude" | "codex"}`. An unknown name is 422, a CLI that was not
+  found is 503 with its reason. `GET /api/v1/refine/status` lists both
+  backends with their availability and the default.
+- Automatic refine uses the project's `refine_auto_backend` ("claude",
+  "codex", or empty for the server default).
+- The Refine button runs the default with one click, so the common path has no
+  extra step. When both CLIs exist, a small menu next to it starts the other.
+  If the default CLI is missing, the click uses the one that was found.
+- Models are kept per backend, because a Claude alias means nothing to Codex.
+  The Claude settings keep their keys (`refine_model`, `refine_check_model`,
+  `refine.model`, `refine.check_model`). Codex has `refine_codex_model`,
+  `refine_codex_check_model`, `refine.codex_model` and `refine.codex_check_model`.
+  A model is probed with the CLI it belongs to. `refine.model` used to apply to
+  codex too when `refine.backend` was `codex`. It is now Claude only, so move
+  such a value to `refine.codex_model`.
+- Each refinement stores its `backend`. Proposal and failure comments are
+  written by actor `claude-code` or `codex`, and the card says which CLI ran.
+  Retry runs on the same CLI.

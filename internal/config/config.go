@@ -87,8 +87,9 @@ type GitHub struct {
 
 // Refine configures the refine feature (claude -p or codex exec runs on tasks).
 type Refine struct {
-	// Backend picks the CLI that runs refine: "claude" or "codex". Empty means
-	// claude. The model settings below are passed to whichever one runs.
+	// Backend is the CLI a refine run uses when the start does not name one:
+	// "claude" or "codex". Empty means claude. The server resolves both CLIs and
+	// each run picks one, so the model settings are per CLI.
 	Backend string `toml:"backend"`
 	// CodexPath is the codex binary. Empty means look it up at startup.
 	CodexPath string `toml:"codex_path"`
@@ -101,9 +102,13 @@ type Refine struct {
 	// Model is passed to claude --model when no model is set in Preferences
 	// (the web UI value wins). Empty means the Claude Code default.
 	Model string `toml:"model"`
-	// CheckModel runs the blank-label check when no model is set in
-	// Preferences. Empty means the built-in default.
+	// CheckModel runs the blank-label check of a claude run when no model is set
+	// in Preferences. Empty means the built-in default.
 	CheckModel string `toml:"check_model"`
+	// CodexModel and CodexCheckModel are the same for codex runs. Empty leaves
+	// the choice to Codex, as Claude aliases such as sonnet mean nothing to it.
+	CodexModel      string `toml:"codex_model"`
+	CodexCheckModel string `toml:"codex_check_model"`
 	// AutoStartDelay is how long a task must stay unedited before automatic
 	// refine starts on it, when no delay is set in Preferences.
 	AutoStartDelay Duration `toml:"auto_start_delay"`
@@ -167,6 +172,9 @@ func Load() (Config, error) {
 		"FUDA_REFINE_LANGUAGE":    &c.Refine.Language,
 		"FUDA_REFINE_MODEL":       &c.Refine.Model,
 		"FUDA_REFINE_CHECK_MODEL": &c.Refine.CheckModel,
+
+		"FUDA_REFINE_CODEX_MODEL":       &c.Refine.CodexModel,
+		"FUDA_REFINE_CODEX_CHECK_MODEL": &c.Refine.CodexCheckModel,
 
 		"FUDA_AGENT_WORKTREE_DIR": &c.Agent.WorktreeDir,
 		"FUDA_AGENT_MODEL":        &c.Agent.Model,
