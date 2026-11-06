@@ -15,6 +15,16 @@
   }
 }
 
+@media (max-width: 767px) {
+  .tab {
+    flex: 1;
+    min-height: 0;
+    /* The start form can be taller than what is left; it scrolls here rather
+       than moving the page. */
+    overflow-y: auto;
+  }
+}
+
 .message {
   margin: 0;
   color: var(--fg-muted);

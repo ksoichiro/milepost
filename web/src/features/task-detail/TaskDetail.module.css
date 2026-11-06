@@ -12,6 +12,16 @@
   }
 }
 
+/* On a phone the conversation tabs are chat-like: the detail fills the window
+   below the top bar (less the main area's 12px padding), the header and the
+   dock stay put and only the timeline scrolls. The page itself then has
+   nothing to scroll, so there is a single scroller. */
+@media (max-width: 767px) {
+  .fill {
+    height: calc(100dvh - var(--topbar-height, 0px) - 24px);
+  }
+}
+
 .activity {
   display: flex;
   flex-direction: column;

@@ -76,3 +76,18 @@ test("phone: the detail header stays below the top bar while scrolling", async (
   expect(topbar).not.toBeNull();
   await expectHeaderPinned(page, topbar!.height);
 });
+
+test("phone: the Ask tab has no page scroll, only the timeline scrolls", async ({ page }) => {
+  await openProject(page);
+  await rows(page).first().click();
+  await expect(page).toHaveURL(/\/tasks\//);
+  await page.getByRole("tab", { name: "Ask" }).click();
+
+  const question = page.getByRole("textbox", { name: "Question" });
+  await expect(question).toBeInViewport();
+  // The page fits the window, so a swipe cannot move the header or the dock.
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollHeight - window.innerHeight,
+  );
+  expect(overflow).toBeLessThanOrEqual(1);
+});

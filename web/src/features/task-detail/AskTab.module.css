@@ -14,6 +14,17 @@
   }
 }
 
+/* On a phone the detail has a fixed height too (see TaskDetail), so only the
+   timeline scrolls. The start form scrolls here if it is taller than what is
+   left, rather than moving the page. */
+@media (max-width: 767px) {
+  .tab {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+}
+
 .banner,
 .message {
   margin: 0;
