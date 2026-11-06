@@ -43,6 +43,9 @@ test("touch: drag a task by its grip within a group and keep it after reload", a
   expect(taskId).toBeTruthy();
   const target = open.first();
   await target.scrollIntoViewIfNeeded();
+  // The source is the row below the target; scrolling only to the target can
+  // leave it under the bottom edge of the screen, out of reach of the finger.
+  await source.scrollIntoViewIfNeeded();
 
   const finger = await touchscreen(page);
   const start = await center(grip(source));

@@ -734,6 +734,28 @@ func TestMergeRetryAfterPartialMergeSkipsMerged(t *testing.T) {
 	}
 }
 
+func TestMergeRetryWithEverythingMergedAddsNoComment(t *testing.T) {
+	e := newFinishEnv(t)
+	e.link(t, 1, "", e.a.ID)
+	e.gh.set(1, open(1, true))
+	list := []string{prURLOf(1)}
+	if _, err := e.m.Merge(t.Context(), "tester", e.id, list); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := e.st.GetTask(t.Context(), e.id)
+
+	res, err := e.m.Merge(t.Context(), "tester", e.id, list)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(res.Merged, list) || !slices.Equal(e.gh.merged, list) {
+		t.Errorf("merged = %v, gh merged %v", res.Merged, e.gh.merged)
+	}
+	if len(res.Task.Comments) != len(before.Comments) {
+		t.Errorf("comments %d -> %d, want no new comment", len(before.Comments), len(res.Task.Comments))
+	}
+}
+
 func TestFinishAfterMergeOnlyFinishesWithoutMerging(t *testing.T) {
 	e := newFinishEnv(t)
 	e.link(t, 1, "", e.a.ID)

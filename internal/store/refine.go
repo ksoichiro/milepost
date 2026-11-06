@@ -12,7 +12,7 @@ import (
 	"github.com/ksoichiro/fuda/internal/model"
 )
 
-const refinementCols = `id, task_id, state, actor, base_title, base_body, proposed_title, proposed_body,
+const refinementCols = `id, task_id, state, actor, backend, base_title, base_body, proposed_title, proposed_body,
 	objection_kind, objection_reason, error_kind, error_detail, comment_id, started_at, process_started_at,
 	finished_at, applied_at, dismissed_at, auto_applied, reviewed_at`
 
@@ -22,7 +22,7 @@ func scanRefinement(r rowScanner) (*model.Refinement, error) {
 		dismissed, reviewed sql.NullString
 	var autoApplied int
 	var started string
-	if err := r.Scan(&x.ID, &x.TaskID, &x.State, &x.Actor, &x.BaseTitle, &baseBody, &propTitle, &propBody,
+	if err := r.Scan(&x.ID, &x.TaskID, &x.State, &x.Actor, &x.Backend, &x.BaseTitle, &baseBody, &propTitle, &propBody,
 		&objKind, &objReason, &kind, &detail, &commentID, &started, &processStarted, &finished, &applied, &dismissed, &autoApplied, &reviewed); err != nil {
 		return nil, err
 	}
@@ -122,6 +122,15 @@ func refinementEvent(tx *sql.Tx, actor, typ string, t *model.Task, rid string) e
 // manager needs to build the prompt. A second start while one is running is
 // ErrConflict.
 func (s *Store) StartRefinement(ctx context.Context, actor string, id model.DisplayID) (*model.Refinement, *model.RefineContext, error) {
+	return s.StartRefinementOn(ctx, actor, model.RefineBackendClaude, id)
+}
+
+// StartRefinementOn is StartRefinement for a run on the given backend, which the
+// refinement keeps so its comments and history show which CLI ran it.
+func (s *Store) StartRefinementOn(ctx context.Context, actor, backend string, id model.DisplayID) (*model.Refinement, *model.RefineContext, error) {
+	if !model.ValidRefineBackend(backend) {
+		return nil, nil, fmt.Errorf("%w: refine backend %q must be %q or %q", ErrInvalid, backend, model.RefineBackendClaude, model.RefineBackendCodex)
+	}
 	var r *model.Refinement
 	var rc *model.RefineContext
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
@@ -137,9 +146,9 @@ func (s *Store) StartRefinement(ctx context.Context, actor string, id model.Disp
 		}
 		rid, now := ulid.Make().String(), nowString()
 		if _, err := tx.Exec(
-			`INSERT INTO refinements (id, task_id, state, actor, base_title, base_body, started_at, created_at, updated_at)
-			 VALUES (?, ?, 'running', ?, ?, ?, ?, ?, ?)`,
-			rid, t.ID, actor, t.Title, t.Body, now, now, now); err != nil {
+			`INSERT INTO refinements (id, task_id, state, actor, backend, base_title, base_body, started_at, created_at, updated_at)
+			 VALUES (?, ?, 'running', ?, ?, ?, ?, ?, ?, ?)`,
+			rid, t.ID, actor, backend, t.Title, t.Body, now, now, now); err != nil {
 			if isUniqueViolation(err) {
 				return fmt.Errorf("%w: %s already has a running refinement", ErrConflict, t.DisplayID)
 			}
@@ -232,8 +241,8 @@ func (s *Store) MarkRefinementProcessStarted(ctx context.Context, rid string) er
 // finishRefinement moves a running refinement to its final state and writes the
 // proposal or failure comment. set holds the extra column assignments.
 func finishRefinement(tx *sql.Tx, rid, state, eventType, comment string, set map[string]any) error {
-	var taskID, cur string
-	if err := tx.QueryRow(`SELECT task_id, state FROM refinements WHERE id = ?`, rid).Scan(&taskID, &cur); err != nil {
+	var taskID, cur, backend string
+	if err := tx.QueryRow(`SELECT task_id, state, backend FROM refinements WHERE id = ?`, rid).Scan(&taskID, &cur, &backend); err != nil {
 		return notFoundIfNoRows(err, "refinement "+rid)
 	}
 	if cur != string(model.RefinementRunning) {
@@ -243,7 +252,7 @@ func finishRefinement(tx *sql.Tx, rid, state, eventType, comment string, set map
 	if err != nil {
 		return err
 	}
-	cid, err := insertComment(tx, t, model.RefineActor, comment, nil)
+	cid, err := insertComment(tx, t, model.RefineActorFor(backend), comment, nil)
 	if err != nil {
 		return err
 	}
@@ -257,7 +266,7 @@ func finishRefinement(tx *sql.Tx, rid, state, eventType, comment string, set map
 		set["error_kind"], set["error_detail"], rid); err != nil {
 		return fmt.Errorf("finish refinement: %w", err)
 	}
-	return refinementEvent(tx, model.RefineActor, eventType, t, rid)
+	return refinementEvent(tx, model.RefineActorFor(backend), eventType, t, rid)
 }
 
 // SucceedRefinement stores the proposal and writes it as a comment. When the
@@ -340,10 +349,10 @@ func autoApplyTx(tx *sql.Tx, rid, title, body string, obj *model.Objection) erro
 	if obj != nil {
 		return nil
 	}
-	var taskID, baseTitle string
+	var taskID, baseTitle, backend string
 	var baseBody sql.NullString
-	if err := tx.QueryRow(`SELECT task_id, base_title, base_body FROM refinements WHERE id = ?`, rid).
-		Scan(&taskID, &baseTitle, &baseBody); err != nil {
+	if err := tx.QueryRow(`SELECT task_id, base_title, base_body, backend FROM refinements WHERE id = ?`, rid).
+		Scan(&taskID, &baseTitle, &baseBody, &backend); err != nil {
 		return err
 	}
 	t, err := taskByID(tx, taskID)
@@ -362,7 +371,7 @@ func autoApplyTx(tx *sql.Tx, rid, title, body string, obj *model.Objection) erro
 	if err != nil {
 		return err
 	}
-	_, err = applyProposalTx(tx, model.RefineActor, t, id, rid, title, body, true)
+	_, err = applyProposalTx(tx, model.RefineActorFor(backend), t, id, rid, title, body, true)
 	return err
 }
 

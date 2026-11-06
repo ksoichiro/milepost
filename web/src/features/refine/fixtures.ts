@@ -7,6 +7,7 @@ export function refinement(overrides: Partial<Schemas["Refinement"]> = {}): Sche
     id: "01REF1",
     task_id: "01TASKMOD1",
     actor: "owner",
+    backend: "claude",
     state: "succeeded",
     base_title: "Add the ore generation config",
     base_body: "Ore veins should be configurable per biome.",

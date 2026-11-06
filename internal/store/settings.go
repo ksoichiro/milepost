@@ -16,11 +16,14 @@ import (
 const (
 	settingRefineModel      = "refine_model"
 	settingRefineCheckModel = "refine_check_model"
-	settingPRWatchMinute    = "pr_watch_minutes"
-	settingAutoStart        = "agent_auto_start"
-	settingAutoStartOver    = "agent_auto_start_override"
-	settingRefineAutoStart  = "refine_auto_start_delay"
-	settingRefineAutoLimit  = "refine_auto_start_limit"
+	// The codex backend keeps its own models: a Claude alias means nothing to it.
+	settingRefineCodexModel      = "refine_codex_model"
+	settingRefineCodexCheckModel = "refine_codex_check_model"
+	settingPRWatchMinute         = "pr_watch_minutes"
+	settingAutoStart             = "agent_auto_start"
+	settingAutoStartOver         = "agent_auto_start_override"
+	settingRefineAutoStart       = "refine_auto_start_delay"
+	settingRefineAutoLimit       = "refine_auto_start_limit"
 )
 
 // RefineModel returns the server-wide refine model, or "" when none is set
@@ -39,6 +42,27 @@ func (s *Store) SetRefineModel(ctx context.Context, actor, value string) error {
 // is set and the config or built-in default applies.
 func (s *Store) RefineCheckModel(ctx context.Context) (string, error) {
 	return s.modelSetting(ctx, settingRefineCheckModel, "refine check model")
+}
+
+// RefineCodexModel returns the refine model for the codex backend, or "" when
+// Codex chooses.
+func (s *Store) RefineCodexModel(ctx context.Context) (string, error) {
+	return s.modelSetting(ctx, settingRefineCodexModel, "refine codex model")
+}
+
+// SetRefineCodexModel stores the codex refine model, like SetRefineModel.
+func (s *Store) SetRefineCodexModel(ctx context.Context, actor, value string) error {
+	return s.setModelSetting(ctx, actor, settingRefineCodexModel, value)
+}
+
+// RefineCodexCheckModel returns the codex model of the blank-label check.
+func (s *Store) RefineCodexCheckModel(ctx context.Context) (string, error) {
+	return s.modelSetting(ctx, settingRefineCodexCheckModel, "refine codex check model")
+}
+
+// SetRefineCodexCheckModel stores the codex blank-label check model.
+func (s *Store) SetRefineCodexCheckModel(ctx context.Context, actor, value string) error {
+	return s.setModelSetting(ctx, actor, settingRefineCodexCheckModel, value)
 }
 
 // SetRefineCheckModel stores the blank-label check model, like SetRefineModel.
@@ -192,14 +216,20 @@ const (
 	settingAgentModel  = "agent_model"
 	settingAgentEffort = "agent_effort"
 	settingAgentMode   = "agent_mode"
+
+	settingAgentBackend     = "agent_backend"
+	settingAgentCodexModel  = "agent_codex_model"
+	settingAgentCodexEffort = "agent_codex_effort"
+	settingAgentCodexMode   = "agent_codex_mode"
 )
 
 // AgentDefaults returns the agent defaults stored from Preferences.
 func (s *Store) AgentDefaults(ctx context.Context) (model.AgentDefaults, error) {
 	var out model.AgentDefaults
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.Query(`SELECT key, value FROM settings WHERE key IN (?, ?, ?)`,
-			settingAgentModel, settingAgentEffort, settingAgentMode)
+		rows, err := tx.Query(`SELECT key, value FROM settings WHERE key IN (?, ?, ?, ?, ?, ?, ?)`,
+			settingAgentModel, settingAgentEffort, settingAgentMode,
+			settingAgentBackend, settingAgentCodexModel, settingAgentCodexEffort, settingAgentCodexMode)
 		if err != nil {
 			return err
 		}
@@ -216,6 +246,14 @@ func (s *Store) AgentDefaults(ctx context.Context) (model.AgentDefaults, error) 
 				out.Effort = value
 			case settingAgentMode:
 				out.Mode = value
+			case settingAgentBackend:
+				out.Backend = value
+			case settingAgentCodexModel:
+				out.CodexModel = value
+			case settingAgentCodexEffort:
+				out.CodexEffort = value
+			case settingAgentCodexMode:
+				out.CodexMode = value
 			}
 		}
 		return rows.Err()
@@ -234,7 +272,11 @@ func (s *Store) SetAgentDefaults(ctx context.Context, actor string, p model.Agen
 		return fmt.Errorf("%w: %s", ErrInvalid, err.Error())
 	}
 	return s.withTx(ctx, func(tx *sql.Tx) error {
-		for key, v := range map[string]*string{settingAgentModel: p.Model, settingAgentEffort: p.Effort, settingAgentMode: p.Mode} {
+		for key, v := range map[string]*string{
+			settingAgentModel: p.Model, settingAgentEffort: p.Effort, settingAgentMode: p.Mode,
+			settingAgentBackend: p.Backend, settingAgentCodexModel: p.CodexModel,
+			settingAgentCodexEffort: p.CodexEffort, settingAgentCodexMode: p.CodexMode,
+		} {
 			if v == nil {
 				continue
 			}

@@ -12,6 +12,10 @@ const (
 	RefineBackendCodex  = "codex"
 )
 
+// ValidRefineBackend reports whether s is a backend name. The empty string is
+// not one: callers decide what it means.
+func ValidRefineBackend(s string) bool { return s == RefineBackendClaude || s == RefineBackendCodex }
+
 // DefaultCheckModel runs the blank-label check when neither Preferences nor
 // config names a model: the check is a short rewrite, so a small model is enough.
 // It is a Claude alias. The codex backend has no built-in default and leaves
