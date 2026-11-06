@@ -394,7 +394,7 @@
             ],
             "type": "string"
           },
-          "claude_session_id": {
+          "conversation_id": {
             "type": "string"
           },
           "disallowed_tools": {
@@ -444,7 +444,7 @@
         "required": [
           "backend",
           "worktree",
-          "claude_session_id",
+          "conversation_id",
           "model",
           "effort",
           "permission_mode",
@@ -800,7 +800,7 @@
           "branch": {
             "type": "string"
           },
-          "claude_session_id": {
+          "conversation_id": {
             "description": "The conversation ID of the backend's CLI (a Codex thread ID for backend codex, empty until the thread started)",
             "type": "string"
           },
@@ -914,7 +914,7 @@
           "kind",
           "title",
           "done",
-          "claude_session_id",
+          "conversation_id",
           "backend",
           "worktree_path",
           "branch",

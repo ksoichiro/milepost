@@ -34,7 +34,7 @@ function session(state: string): AgentSession {
     actor: "claude-code",
     base_commit: "",
     branch: "b",
-    claude_session_id: "",
+    conversation_id: "",
     created_at: "2026-10-31T00:00:00Z",
     updated_at: "2026-10-31T00:00:00Z",
     effort: "",

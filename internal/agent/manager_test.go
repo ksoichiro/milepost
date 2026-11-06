@@ -500,7 +500,7 @@ func TestSendResumesStoppedSession(t *testing.T) {
 	if err := e.m.Send(t.Context(), a.ID, "again", nil); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "resumed reply", func() bool { return e.hasEvent(t, a.ID, "Resumed "+a.ClaudeSessionID) })
+	waitFor(t, "resumed reply", func() bool { return e.hasEvent(t, a.ID, "Resumed "+a.ConversationID) })
 	waitFor(t, "idle", func() bool { return e.state(t, a.ID) == model.AgentIdle })
 }
 
@@ -567,7 +567,7 @@ func TestSendContinuesFinishedSession(t *testing.T) {
 	if after.StatusName != before.StatusName {
 		t.Errorf("status %s -> %s", before.StatusName, after.StatusName)
 	}
-	waitFor(t, "resumed reply", func() bool { return e.hasEvent(t, a.ID, "Resumed "+a.ClaudeSessionID) })
+	waitFor(t, "resumed reply", func() bool { return e.hasEvent(t, a.ID, "Resumed "+a.ConversationID) })
 }
 
 // requestID waits for the stub's can_use_tool request and returns its id.
@@ -715,7 +715,7 @@ func TestSweepMarksVanishedHosts(t *testing.T) {
 	mk := func(display string, state model.AgentState, seen time.Duration) string {
 		id, _ := model.ParseDisplayID(display)
 		a, err := e.st.CreateAgentSession(ctx, "tester", id, model.NewAgentSession{
-			ClaudeSessionID: newUUID(display), WorktreePath: "/tmp/x", Branch: "b", Prompt: "p"})
+			ConversationID: newUUID(display), WorktreePath: "/tmp/x", Branch: "b", Prompt: "p"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -753,7 +753,7 @@ func TestSweepSparesHostsRightAfterRestart(t *testing.T) {
 	ctx := t.Context()
 	id, _ := model.ParseDisplayID("MOD-1")
 	a, err := e.st.CreateAgentSession(ctx, "tester", id, model.NewAgentSession{
-		ClaudeSessionID: newUUID("MOD-1"), WorktreePath: "/tmp/x", Branch: "b", Prompt: "p"})
+		ConversationID: newUUID("MOD-1"), WorktreePath: "/tmp/x", Branch: "b", Prompt: "p"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -780,7 +780,7 @@ func TestResumeSpawnsDespiteRecycledPid(t *testing.T) {
 	ctx := t.Context()
 	id, _ := model.ParseDisplayID("MOD-1")
 	a, err := e.st.CreateAgentSession(ctx, "tester", id, model.NewAgentSession{
-		ClaudeSessionID: newUUID("MOD-1"), WorktreePath: e.repo, Branch: "b", Prompt: "p"})
+		ConversationID: newUUID("MOD-1"), WorktreePath: e.repo, Branch: "b", Prompt: "p"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -835,7 +835,7 @@ func TestRemoveOldFiles(t *testing.T) {
 	mk := func(display string, state model.AgentState, finished *time.Time) string {
 		id, _ := model.ParseDisplayID(display)
 		a, err := e.st.CreateAgentSession(ctx, "tester", id, model.NewAgentSession{
-			ClaudeSessionID: newUUID(display), WorktreePath: "/tmp/x", Branch: "b", Prompt: "p"})
+			ConversationID: newUUID(display), WorktreePath: "/tmp/x", Branch: "b", Prompt: "p"})
 		if err != nil {
 			t.Fatal(err)
 		}

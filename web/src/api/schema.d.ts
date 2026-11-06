@@ -1316,7 +1316,7 @@ export interface components {
              * @enum {string}
              */
             backend: "claude" | "codex";
-            claude_session_id: string;
+            conversation_id: string;
             /** @description Tools claude may not use; empty for a task session */
             disallowed_tools: string[] | null;
             effort: string;
@@ -1460,7 +1460,7 @@ export interface components {
             base_commit: string;
             branch: string;
             /** @description The conversation ID of the backend's CLI (a Codex thread ID for backend codex, empty until the thread started) */
-            claude_session_id: string;
+            conversation_id: string;
             /** Format: date-time */
             created_at: string;
             /** @description True when the owner marked the chat done; always false for a task session */

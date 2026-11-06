@@ -58,7 +58,7 @@ func TestCreateTaskRelatedToRejectedCreatesNothing(t *testing.T) {
 func TestCreateTaskLinksAgentSessionTask(t *testing.T) {
 	t.Parallel()
 	s := relSetup(t)
-	a, err := s.CreateAgentSession(t.Context(), "owner", mustDisplayID(t, "AAA-1"), model.NewAgentSession{ClaudeSessionID: "c1"})
+	a, err := s.CreateAgentSession(t.Context(), "owner", mustDisplayID(t, "AAA-1"), model.NewAgentSession{ConversationID: "c1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +86,7 @@ func TestCreateTaskLinksAgentSessionTask(t *testing.T) {
 		t.Errorf("unknown session: related = %+v", rel)
 	}
 	// A session on a task of another project is ignored.
-	b, err := s.CreateAgentSession(t.Context(), "owner", mustDisplayID(t, "BBB-1"), model.NewAgentSession{ClaudeSessionID: "c2"})
+	b, err := s.CreateAgentSession(t.Context(), "owner", mustDisplayID(t, "BBB-1"), model.NewAgentSession{ConversationID: "c2"})
 	if err != nil {
 		t.Fatal(err)
 	}

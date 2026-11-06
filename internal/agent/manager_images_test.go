@@ -40,7 +40,7 @@ func (e *imageEnv) session(t *testing.T, display string) *model.AgentSession {
 	t.Helper()
 	id, _ := model.ParseDisplayID(display)
 	a, err := e.st.CreateAgentSession(t.Context(), "tester", id, model.NewAgentSession{
-		ClaudeSessionID: newUUID(display), WorktreePath: "/tmp/x", Branch: "b", Prompt: "p"})
+		ConversationID: newUUID(display), WorktreePath: "/tmp/x", Branch: "b", Prompt: "p"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +157,7 @@ func TestImagesRemovedWithSessionCleanup(t *testing.T) {
 	old := time.Now().Add(-2 * time.Hour)
 	id, _ := model.ParseDisplayID("MOD-1")
 	a, err := e.st.CreateAgentSession(ctx, "tester", id, model.NewAgentSession{
-		ClaudeSessionID: newUUID("MOD-1"), WorktreePath: "/tmp/x", Branch: "b", Prompt: "p"})
+		ConversationID: newUUID("MOD-1"), WorktreePath: "/tmp/x", Branch: "b", Prompt: "p"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +191,7 @@ func TestPluginCopyRemovedWithSessionCleanup(t *testing.T) {
 	old := time.Now().Add(-2 * time.Hour)
 	id, _ := model.ParseDisplayID("MOD-1")
 	a, err := e.st.CreateAgentSession(ctx, "tester", id, model.NewAgentSession{
-		ClaudeSessionID: newUUID("MOD-1"), WorktreePath: "/tmp/x", Branch: "b", Prompt: "p"})
+		ConversationID: newUUID("MOD-1"), WorktreePath: "/tmp/x", Branch: "b", Prompt: "p"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -116,7 +116,7 @@ func (m *Manager) StartChat(ctx context.Context, actor, prefix string, in ChatIn
 		return nil, errors.New("agent sessions have no host spawner")
 	}
 	a, err := m.st.CreateAgentChat(ctx, actor, prefix, model.NewAgentChat{
-		Backend: in.Backend, ClaudeSessionID: newConversationID(in.Backend), Model: in.Model, Effort: in.Effort, Prompt: in.Prompt, Task: in.Task})
+		Backend: in.Backend, ConversationID: newConversationID(in.Backend), Model: in.Model, Effort: in.Effort, Prompt: in.Prompt, Task: in.Task})
 	if err != nil {
 		return nil, err
 	}

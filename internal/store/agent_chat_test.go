@@ -15,7 +15,7 @@ import (
 func newChat(t *testing.T, s *Store, prefix, prompt string) *model.AgentSession {
 	t.Helper()
 	a, err := s.CreateAgentChat(t.Context(), "owner", prefix, model.NewAgentChat{
-		ClaudeSessionID: "33333333-3333-3333-3333-333333333333", Prompt: prompt})
+		ConversationID: "33333333-3333-3333-3333-333333333333", Prompt: prompt})
 	if err != nil {
 		t.Fatalf("CreateAgentChat: %v", err)
 	}
@@ -289,13 +289,13 @@ func TestChatDoesNotTouchTaskViews(t *testing.T) {
 		items[1].SessionID != chat.ID || items[1].Kind != "chat" {
 		t.Errorf("attention = %+v, %v", items, err)
 	}
-	if _, err := s.CreateAgentSession(t.Context(), "owner", mustDisplayID(t, "AAA-1"), model.NewAgentSession{ClaudeSessionID: "x"}); !errors.Is(err, ErrConflict) {
+	if _, err := s.CreateAgentSession(t.Context(), "owner", mustDisplayID(t, "AAA-1"), model.NewAgentSession{ConversationID: "x"}); !errors.Is(err, ErrConflict) {
 		t.Errorf("second task session: %v", err)
 	}
 	setState(t, s, task.ID, model.AgentStopped)
 	setState(t, s, task.ID, model.AgentFinished)
 	// A live chat does not block a new task session.
-	if _, err := s.CreateAgentSession(t.Context(), "owner", mustDisplayID(t, "AAA-1"), model.NewAgentSession{ClaudeSessionID: "y"}); err != nil {
+	if _, err := s.CreateAgentSession(t.Context(), "owner", mustDisplayID(t, "AAA-1"), model.NewAgentSession{ConversationID: "y"}); err != nil {
 		t.Errorf("task session next to a live chat: %v", err)
 	}
 	if repo, err := s.AgentSessionRepo(t.Context(), chat.ID); err != nil || repo != *p.RepoPath {
@@ -307,7 +307,7 @@ func TestCreateAgentChatNeedsRepoPath(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "NOR")
-	_, err := s.CreateAgentChat(t.Context(), "owner", "NOR", model.NewAgentChat{ClaudeSessionID: "c", Prompt: "hi"})
+	_, err := s.CreateAgentChat(t.Context(), "owner", "NOR", model.NewAgentChat{ConversationID: "c", Prompt: "hi"})
 	if !errors.Is(err, ErrInvalid) {
 		t.Errorf("err = %v, want ErrInvalid", err)
 	}
@@ -417,7 +417,7 @@ func TestChatListBadges(t *testing.T) {
 func newTaskChat(t *testing.T, s *Store, prefix, task string) *model.AgentSession {
 	t.Helper()
 	a, err := s.CreateAgentChat(t.Context(), "owner", prefix, model.NewAgentChat{
-		ClaudeSessionID: "44444444-4444-4444-4444-444444444444", Prompt: "about " + task, Task: task})
+		ConversationID: "44444444-4444-4444-4444-444444444444", Prompt: "about " + task, Task: task})
 	if err != nil {
 		t.Fatalf("CreateAgentChat(%s): %v", task, err)
 	}
@@ -497,7 +497,7 @@ func TestCreateTaskChatRejectsForeignTask(t *testing.T) {
 	mustProject(t, s, "OTH")
 	mustTask(t, s, "OTH", model.CreateTaskInput{Title: "other"})
 	for _, task := range []string{"OTH-1", "MOD-999"} {
-		_, err := s.CreateAgentChat(t.Context(), "owner", "MOD", model.NewAgentChat{ClaudeSessionID: "c", Prompt: "hi", Task: task})
+		_, err := s.CreateAgentChat(t.Context(), "owner", "MOD", model.NewAgentChat{ConversationID: "c", Prompt: "hi", Task: task})
 		if !errors.Is(err, ErrInvalid) {
 			t.Errorf("task %s: err = %v, want ErrInvalid", task, err)
 		}

@@ -82,7 +82,7 @@ func newReactEnv(t *testing.T, ns ...int) *reactEnv {
 	}
 	id, _ := model.ParseDisplayID("MOD-1")
 	a, err := st.CreateAgentSession(t.Context(), "tester", id, model.NewAgentSession{
-		ClaudeSessionID: "11111111-1111-1111-1111-111111111111", Branch: "fuda/mod-1"})
+		ConversationID: "11111111-1111-1111-1111-111111111111", Branch: "fuda/mod-1"})
 	if err != nil {
 		t.Fatal(err)
 	}
