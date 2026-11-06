@@ -708,6 +708,7 @@ const lookupHandlers = [
 
 export const handlers = [
   ...lookupHandlers,
+  http.get("*/api/v1/health", () => HttpResponse.json({ status: "ok", version: "5d3ae9e" })),
   http.get("*/api/v1/refine/status", () =>
     HttpResponse.json({
       available: true,
