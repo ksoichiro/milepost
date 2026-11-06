@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -1409,5 +1410,134 @@ func TestManagerWarnsWhenFetchFails(t *testing.T) {
 	waitState(t, s, id, model.RefinementSucceeded)
 	if body := lastComment(t, s, id).Body; !strings.HasSuffix(body, "\n\n> Note: Could not fetch origin, so the local HEAD was read instead of the latest remote default branch.") {
 		t.Errorf("comment = %q", body)
+	}
+}
+
+func imageID(c byte) string { return strings.Repeat(string(c), 64) + ".png" }
+
+// imageTask is a task with one image on the description and one on each of two
+// comments.
+func imageTask(t *testing.T, s *store.Store) model.DisplayID {
+	t.Helper()
+	newProject(t, s, "IMG", model.CreateProjectInput{})
+	task, err := s.CreateTask(t.Context(), "tester", "IMG", model.CreateTaskInput{Title: "see the shot", Body: ptr("b")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := model.ParseDisplayID(task.DisplayID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpdateTask(t.Context(), "tester", id, model.UpdateTaskInput{ImageIDs: &[]string{imageID('a')}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []byte{'b', 'c'} {
+		if _, err := s.AddComment(t.Context(), "tester", id, model.CreateCommentInput{Body: "c", ImageIDs: []string{imageID(c)}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return id
+}
+
+func fakeLoader(missing ...string) ImageLoader {
+	return func(taskID, id string) ([]byte, string, error) {
+		if taskID == "" {
+			return nil, "", errors.New("no task id")
+		}
+		if slices.Contains(missing, id) {
+			return nil, "", errors.New("not found")
+		}
+		return []byte(id), "image/png", nil
+	}
+}
+
+func runImageTask(t *testing.T, cfg Config, l ImageLoader) (*call, *store.Store, model.DisplayID, *fakeRunner) {
+	t.Helper()
+	s := newStore(t)
+	id := imageTask(t, s)
+	f := newFakeRunner()
+	cfg.MaxConcurrent = 1
+	m := newTestManager(t, s, f, cfg)
+	m.SetImageLoader(l)
+	if _, err := m.Start(t.Context(), "owner", id); err != nil {
+		t.Fatal(err)
+	}
+	return f.next(t), s, id, f
+}
+
+func TestManagerAttachesTaskImages(t *testing.T) {
+	c, s, id, _ := runImageTask(t, Config{}, fakeLoader())
+	if len(c.in.Attached) != 3 || c.in.Attached[imageID('a')].MediaType != "image/png" {
+		t.Errorf("Attached = %v", c.in.Attached)
+	}
+	c.reply <- result{out: Output{Title: "t", Body: "b"}}
+	waitState(t, s, id, model.RefinementSucceeded)
+	if body := lastComment(t, s, id).Body; strings.Contains(body, "> Note:") {
+		t.Errorf("a clean run has a note: %s", body)
+	}
+}
+
+func TestManagerGoesOnTextOnlyWhenAnImageCannotBeRead(t *testing.T) {
+	c, s, id, _ := runImageTask(t, Config{}, fakeLoader(imageID('b')))
+	if _, ok := c.in.Attached[imageID('b')]; ok || len(c.in.Attached) != 2 {
+		t.Errorf("Attached = %v", c.in.Attached)
+	}
+	c.reply <- result{out: Output{Title: "t", Body: "b"}}
+	waitState(t, s, id, model.RefinementSucceeded)
+	if body := lastComment(t, s, id).Body; !strings.Contains(body, "> Note: Some attached images were not shown to the AI (1 could not be read)") {
+		t.Errorf("comment = %s", body)
+	}
+}
+
+func TestManagerKeepsAnImageWarningNextToTheRepositoryNote(t *testing.T) {
+	// The Note the manager adds for the repository and the image warning both show.
+	c, s, id, _ := runImageTask(t, Config{}, fakeLoader(imageID('b')))
+	c.reply <- result{out: Output{Title: "t", Body: "b", Note: "earlier note."}}
+	waitState(t, s, id, model.RefinementSucceeded)
+	if body := lastComment(t, s, id).Body; !strings.Contains(body, "> Note: earlier note. Some attached images") {
+		t.Errorf("comment = %s", body)
+	}
+}
+
+func TestManagerLimitsImagesPerRun(t *testing.T) {
+	var loaded int
+	l := func(taskID, id string) ([]byte, string, error) {
+		loaded++
+		return make([]byte, maxRunImageBytes/2), "image/png", nil
+	}
+	c, s, id, _ := runImageTask(t, Config{}, l)
+	// The description's image and the newest comment's fit in 16 MB, the third does not.
+	if len(c.in.Attached) != 2 || loaded != 3 {
+		t.Errorf("Attached = %d images after %d loads", len(c.in.Attached), loaded)
+	}
+	if _, ok := c.in.Attached[imageID('b')]; ok {
+		t.Errorf("the oldest comment's image was kept over a newer one")
+	}
+	c.reply <- result{out: Output{Title: "t", Body: "b"}}
+	waitState(t, s, id, model.RefinementSucceeded)
+	if body := lastComment(t, s, id).Body; !strings.Contains(body, "1 were over the limit") {
+		t.Errorf("comment = %s", body)
+	}
+}
+
+func TestManagerSkipsImagesForCodexAndWithoutLoader(t *testing.T) {
+	for name, tc := range map[string]struct {
+		cfg Config
+		l   ImageLoader
+	}{
+		"codex":     {Config{Backend: model.RefineBackendCodex}, fakeLoader()},
+		"no loader": {Config{}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, s, id, _ := runImageTask(t, tc.cfg, tc.l)
+			if len(c.in.Attached) != 0 {
+				t.Errorf("Attached = %v", c.in.Attached)
+			}
+			c.reply <- result{out: Output{Title: "t", Body: "b"}}
+			waitState(t, s, id, model.RefinementSucceeded)
+			if body := lastComment(t, s, id).Body; strings.Contains(body, "> Note:") {
+				t.Errorf("comment = %s", body)
+			}
+		})
 	}
 }

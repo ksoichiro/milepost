@@ -1,6 +1,7 @@
 package refine
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -214,5 +215,70 @@ func TestPromptSaysHowManyImagesItCannotSee(t *testing.T) {
 	}
 	if strings.Contains(plain, "cannot see") {
 		t.Errorf("a task without images mentions images:\n%s", plain)
+	}
+}
+
+func attachedInput() Input {
+	in := testInput()
+	in.Images = 2
+	in.ImageIDs = []string{"a.png", "b.png"}
+	in.Comments = []model.RefineComment{
+		{Actor: "owner", CreatedAt: time.Now(), Body: "first", Images: 1, ImageIDs: []string{"c.png"}},
+		{Actor: "owner", CreatedAt: time.Now(), Body: "second", Images: 2, ImageIDs: []string{"d.png", "e.png"}},
+	}
+	in.Attached = map[string]model.RefineImage{
+		"a.png": {MediaType: "image/png", Data: []byte("a")},
+		"b.png": {MediaType: "image/png", Data: []byte("b")},
+		"c.png": {MediaType: "image/png", Data: []byte("c")},
+		"d.png": {MediaType: "image/png", Data: []byte("d")},
+	}
+	return in
+}
+
+func TestPromptImagesListsAttachedInOrderAndNamesWhatIsHidden(t *testing.T) {
+	got, ids, err := promptImages(attachedInput())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"a.png", "b.png", "c.png", "d.png"}; !reflect.DeepEqual(ids, want) {
+		t.Errorf("ids = %q, want %q", ids, want)
+	}
+	for _, want := range []string{
+		"The body has 2 attached image(s), sent with this message as images 1 to 2",
+		"This comment has 1 attached image(s), sent with this message as image 3",
+		"This comment has 2 attached image(s). Sent with this message: image 4",
+		"The other 1 cannot be seen. Do not guess what they show.",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("prompt missing %q:\n%s", want, got)
+		}
+	}
+}
+
+func TestPromptWithoutAttachedKeepsCannotSeeWording(t *testing.T) {
+	in := attachedInput()
+	got, err := Prompt(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Prompt is for runners that cannot send images, whatever is loaded.
+	for _, want := range []string{"The body has 2 attached image(s) that you cannot see", "This comment has 1 attached image(s) that you cannot see", "This comment has 2 attached image(s) that you cannot see"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("prompt missing %q:\n%s", want, got)
+		}
+	}
+}
+
+func TestPromptImagesSkipsImagesOfOmittedComments(t *testing.T) {
+	in := attachedInput()
+	in.Comments[0].Body = strings.Repeat("x", maxCommentBytes)
+	in.Comments[1].Body = strings.Repeat("y", maxCommentBytes)
+	_, ids, err := promptImages(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Only the newest comment fits, so the older comment's image is not sent.
+	if want := []string{"a.png", "b.png", "d.png"}; !reflect.DeepEqual(ids, want) {
+		t.Errorf("ids = %q, want %q", ids, want)
 	}
 }

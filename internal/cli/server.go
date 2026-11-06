@@ -106,7 +106,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	st.SetRefineNotifier(notifier.EnqueueRefine)
 	go notifier.Run(sigCtx)
 
-	manager := newRefineManager(st, cfg.Refine, cfg.Agent)
+	manager := newRefineManager(st, cfg.Refine, cfg.Agent, images.NewTaskStore(cfg.DataDir))
 	defer manager.Close()
 	if err := manager.Recover(sigCtx); err != nil {
 		return fmt.Errorf("recover refinements: %w", err)
@@ -209,7 +209,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 
 // newRefineManager builds the refine manager. A missing CLI binary is not
 // fatal: the manager reports the reason through the status endpoint instead.
-func newRefineManager(st *store.Store, rc config.Refine, ac config.Agent) *refine.Manager {
+func newRefineManager(st *store.Store, rc config.Refine, ac config.Agent, taskImages *images.Store) *refine.Manager {
 	home, _ := os.UserHomeDir()
 	timeout := time.Duration(rc.Timeout)
 	var (
@@ -230,10 +230,12 @@ func newRefineManager(st *store.Store, rc config.Refine, ac config.Agent) *refin
 		path = ""
 		slog.Warn("refine is unavailable", "reason", reason)
 	}
-	return refine.NewManager(st, runner,
+	m := refine.NewManager(st, runner,
 		refine.Config{ClaudePath: path, Backend: rc.Backend, Timeout: timeout, MaxConcurrent: rc.MaxConcurrent, Language: rc.Language, Model: rc.Model, CheckModel: rc.CheckModel, AutoStartDelay: time.Duration(rc.AutoStartDelay), AutoStartLimit: rc.AutoStartLimit,
 			AgentDefaults: model.AgentDefaults{Model: ac.Model, Effort: ac.Effort, Mode: ac.Mode}, AgentAutoResume: ac.AutoResume},
 		reason)
+	m.SetImageLoader(taskImages.Open)
+	return m
 }
 
 func newServerStatusCmd(a *app) *cobra.Command {

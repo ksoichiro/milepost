@@ -122,7 +122,7 @@ func (r CodexRunner) exec(ctx context.Context, name, workDir, schema, stdin stri
 		}
 	}
 	outPath := filepath.Join(tmp, "last-message.txt")
-	p, err := execBinary(ctx, r.Path, "codex", r.argv(name, workDir, schemaPath, outPath), stdin, workDir, timeout, cancelReason)
+	p, err := execBinary(ctx, r.Path, "codex", r.argv(name, workDir, schemaPath, outPath), stdin, workDir, timeout, cancelReason, &capBuffer{})
 	if err != nil {
 		return nil, err
 	}

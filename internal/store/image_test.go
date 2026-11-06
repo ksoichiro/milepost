@@ -181,4 +181,9 @@ func TestRefineContextCountsImages(t *testing.T) {
 	if rc.Images != 1 || len(rc.Comments) != 1 || rc.Comments[0].Images != 2 {
 		t.Errorf("context images = %d, comments = %+v", rc.Images, rc.Comments)
 	}
+	// The ids and the task's internal ID let the refine manager load the files.
+	if rc.TaskID == "" || len(rc.ImageIDs) != 1 || rc.ImageIDs[0] != imgA ||
+		len(rc.Comments[0].ImageIDs) != 2 || rc.Comments[0].ImageIDs[0] != imgB || rc.Comments[0].ImageIDs[1] != imgC {
+		t.Errorf("context image ids = %q %q, task id %q", rc.ImageIDs, rc.Comments[0].ImageIDs, rc.TaskID)
+	}
 }

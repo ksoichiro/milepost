@@ -1,0 +1,4 @@
+{"type":"system","subtype":"init","session_id":"s1","tools":["Read","Grep","Glob"]}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"working"}]},"session_id":"s1"}
+{"type":"result","subtype":"success","is_error":false,"result":"{\"title\":\"FROM-STREAM\",\"body\":\"saw the image\"}","structured_output":{"title":"FROM-STREAM","body":"saw the image"},"session_id":"s1","permission_denials":[]}
+{"type":"system","subtype":"session_state_changed","state":"idle","session_id":"s1"}

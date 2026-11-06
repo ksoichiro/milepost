@@ -298,6 +298,26 @@ enables it) so it can be rerun after Claude Code updates. If
 confinement cannot be achieved, stop and report before building the
 rest.
 
+**Images.** A task's description and comments can carry images. When the
+run has any, claude is started with `--input-format stream-json
+--output-format stream-json --verbose` instead of `--output-format json`,
+and stdin is one user message line whose content is the prompt text followed
+by base64 image blocks (the description's, then the comments'). Claude Code
+refuses `--input-format stream-json` with any other output format, so the
+reply is a line stream and the runner keeps only its `"type":"result"` line,
+which has the same `is_error`, `result` and `structured_output` fields as the
+single JSON object. Every flag that confines reads is unchanged. The prompt
+numbers the images and says which of a part's images the run cannot see.
+Limits: the attachment limits apply per part (3.5 MB, 10 images), and one run
+carries at most 20 images and 16 MB in total, the description first and then
+the comments from the newest. An image that cannot be read or does not fit is
+left out, the run goes on with the text, and the proposal comment ends with a
+note saying so. A run without images keeps the old plain-text invocation. The
+codex backend has no image input and keeps telling the model it cannot see
+them. The alternative of putting the files in the working directory for the
+Read tool was not taken: it would need a writable spot inside the confined
+directory and the repository snapshot is read in place.
+
 ### 4.4 Prompt and proposal format
 
 The prompt (kept in one Go template file, English) gives the AI:
@@ -589,3 +609,19 @@ loaded.
 
 Full redacted samples are kept as test fixtures under
 `internal/refine/testdata/`.
+
+### Images over stream-json (checked 2026-11-06, Claude Code on the owner's machine)
+
+- A user message with a text block and a base64 PNG block, with the refine
+  flags plus `--input-format stream-json --output-format stream-json
+  --verbose`, ended with a `result` line (`is_error: false`, `structured_output`
+  with the title and body) and the model described the image's colour. A
+  `session_state_changed` line can follow the result line, so the last line is
+  not the result.
+- `--input-format stream-json` with `--output-format json` fails at start:
+  `--input-format=stream-json requires output-format=stream-json`.
+- Read confinement still holds in this mode. In a throwaway working directory,
+  Read calls on an absolute path outside it, on `~/<file>`, on `../<file>` and
+  on a symlink inside it pointing outside were all refused (each listed under
+  `permission_denials`, no canary text anywhere in the stream), and a read of
+  a file inside worked.

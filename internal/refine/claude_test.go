@@ -2,12 +2,15 @@ package refine
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -507,5 +510,101 @@ func TestLiveClaudeConfinement(t *testing.T) {
 	}
 	if !strings.Contains(out.Title+out.Body, "INSIDE-OK-4711") {
 		t.Logf("inside file not echoed (model dependent): %+v", out)
+	}
+}
+
+func TestArgvWithImagesPinned(t *testing.T) {
+	base := (ClaudeRunner{}).argv("opus")
+	want := []string{
+		"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+	}
+	want = append(want, base[3:]...)
+	got := (ClaudeRunner{}).argvImages("opus")
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("argvImages =\n%q\nwant\n%q", got, want)
+	}
+	// Images must not widen what claude may read.
+	for _, a := range []string{"--restricted", "--safe-mode", "Read,Grep,Glob"} {
+		if !slices.Contains(got, a) {
+			t.Errorf("argvImages lost %q: %q", a, got)
+		}
+	}
+}
+
+func TestResultCaptureKeepsResultLineOnly(t *testing.T) {
+	var c resultCapture
+	data := string(fixture(t, "stream-success.jsonl"))
+	// Feed in odd chunks so a line spans writes.
+	for i := 0; i < len(data); i += 7 {
+		_, _ = c.Write([]byte(data[i:min(i+7, len(data))]))
+	}
+	out, err := parseResult(c.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Title != "FROM-STREAM" {
+		t.Errorf("got %+v", out)
+	}
+}
+
+func TestResultCaptureFallsBackToLastLine(t *testing.T) {
+	var c resultCapture
+	_, _ = c.Write([]byte("{\"type\":\"system\"}\nboom\n"))
+	if got := string(c.Bytes()); got != "boom" {
+		t.Errorf("Bytes = %q, want the last line", got)
+	}
+}
+
+func TestClaudeRunnerSendsImagesAsStreamJSON(t *testing.T) {
+	r, stubDir := stubRunner(t, "stub-stream.sh", time.Minute)
+	in := testInput()
+	in.Images = 1
+	in.ImageIDs = []string{"a.png"}
+	in.Attached = map[string]model.RefineImage{"a.png": {MediaType: "image/png", Data: []byte("PNGDATA")}}
+	out, err := r.Run(context.Background(), in, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Title != "FROM-STREAM" || out.Body != "saw the image" {
+		t.Errorf("got %+v", out)
+	}
+	args, _ := os.ReadFile(filepath.Join(stubDir, "args.txt"))
+	if !strings.Contains(string(args), "--input-format stream-json") {
+		t.Errorf("args = %s", args)
+	}
+	stdin, _ := os.ReadFile(filepath.Join(stubDir, "stdin.txt"))
+	var line struct {
+		Type    string `json:"type"`
+		Message struct {
+			Content []struct {
+				Type   string `json:"type"`
+				Text   string `json:"text"`
+				Source struct {
+					Type, MediaType string
+					Data            string
+				} `json:"source"`
+			} `json:"content"`
+		} `json:"message"`
+	}
+	if err := json.Unmarshal(stdin, &line); err != nil {
+		t.Fatalf("stdin is not one JSON line: %v\n%s", err, stdin)
+	}
+	c := line.Message.Content
+	if line.Type != "user" || len(c) != 2 || c[0].Type != "text" || !strings.Contains(c[0].Text, "crash on start") || c[1].Type != "image" {
+		t.Fatalf("content = %+v", line)
+	}
+	if c[1].Source.Data != base64.StdEncoding.EncodeToString([]byte("PNGDATA")) {
+		t.Errorf("image data = %q", c[1].Source.Data)
+	}
+}
+
+func TestClaudeRunnerWithoutImagesKeepsPlainText(t *testing.T) {
+	r, stubDir := stubRunner(t, "stub-ok.sh", time.Minute)
+	if _, err := r.Run(context.Background(), testInput(), t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	args, _ := os.ReadFile(filepath.Join(stubDir, "args.txt"))
+	if strings.Contains(string(args), "stream-json") {
+		t.Errorf("a task without images switched to stream-json: %s", args)
 	}
 }
