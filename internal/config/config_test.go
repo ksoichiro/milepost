@@ -14,7 +14,7 @@ func isolate(t *testing.T) string {
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "cfg"))
 	t.Setenv("XDG_DATA_HOME", "")
-	for _, k := range []string{"FUDA_LISTEN", "FUDA_DATA_DIR", "FUDA_URL", "FUDA_ACTOR", "FUDA_TOKEN", "FUDA_MCP_REMOTE", "FUDA_BASE_PATH", "FUDA_INSTANCE_LABEL", "FUDA_REFINE_CLAUDE_PATH", "FUDA_REFINE_BACKEND", "FUDA_REFINE_CODEX_PATH", "FUDA_REFINE_TIMEOUT", "FUDA_REFINE_MAX_CONCURRENT", "FUDA_REFINE_LANGUAGE", "FUDA_REFINE_MODEL", "FUDA_AGENT_IDLE_TIMEOUT", "FUDA_AGENT_LOG_RETENTION", "FUDA_AGENT_WORKTREE_DIR", "FUDA_AGENT_STUB", "FUDA_AGENT_AUTO_RESUME", "FUDA_AGENT_MODEL", "FUDA_AGENT_EFFORT", "FUDA_AGENT_MODE", "FUDA_GH_PATH"} {
+	for _, k := range []string{"FUDA_LISTEN", "FUDA_DATA_DIR", "FUDA_URL", "FUDA_ACTOR", "FUDA_TOKEN", "FUDA_MCP_REMOTE", "FUDA_BASE_PATH", "FUDA_INSTANCE_LABEL", "FUDA_REFINE_CLAUDE_PATH", "FUDA_REFINE_BACKEND", "FUDA_REFINE_CODEX_PATH", "FUDA_REFINE_TIMEOUT", "FUDA_REFINE_MAX_CONCURRENT", "FUDA_REFINE_LANGUAGE", "FUDA_REFINE_MODEL", "FUDA_AGENT_IDLE_TIMEOUT", "FUDA_AGENT_LOG_RETENTION", "FUDA_AGENT_WORKTREE_DIR", "FUDA_AGENT_STUB", "FUDA_AGENT_AUTO_RESUME", "FUDA_AGENT_MODEL", "FUDA_AGENT_EFFORT", "FUDA_AGENT_MODE", "FUDA_AGENT_BACKEND", "FUDA_AGENT_CODEX_MODEL", "FUDA_AGENT_CODEX_EFFORT", "FUDA_AGENT_CODEX_MODE", "FUDA_GH_PATH"} {
 		t.Setenv(k, "")
 	}
 	return home
@@ -318,11 +318,29 @@ func TestLoadAgentChoiceDefaults(t *testing.T) {
 	}
 }
 
+func TestLoadAgentBackendAndCodexChoices(t *testing.T) {
+	home := isolate(t)
+	writeConfig(t, home, "[agent]\nbackend = \"codex\"\ncodex_model = \"gpt-5.5\"\ncodex_effort = \"high\"\ncodex_mode = \"read-only\"\n")
+	c, err := Load()
+	if err != nil || c.Agent.Backend != "codex" || c.Agent.CodexModel != "gpt-5.5" || c.Agent.CodexEffort != "high" || c.Agent.CodexMode != "read-only" {
+		t.Fatalf("file = %+v, %v", c.Agent, err)
+	}
+	t.Setenv("FUDA_AGENT_BACKEND", "claude")
+	t.Setenv("FUDA_AGENT_CODEX_MODE", "full-access")
+	if c, err = Load(); err != nil || c.Agent.Backend != "claude" || c.Agent.CodexMode != "full-access" || c.Agent.CodexModel != "gpt-5.5" {
+		t.Fatalf("env = %+v, %v", c.Agent, err)
+	}
+}
+
 func TestLoadAgentChoiceInvalidIsError(t *testing.T) {
 	for _, tc := range []struct{ name, env string }{
 		{"model", "FUDA_AGENT_MODEL"},
 		{"effort", "FUDA_AGENT_EFFORT"},
 		{"mode", "FUDA_AGENT_MODE"},
+		{"backend", "FUDA_AGENT_BACKEND"},
+		{"codex_model", "FUDA_AGENT_CODEX_MODEL"},
+		{"codex_effort", "FUDA_AGENT_CODEX_EFFORT"},
+		{"codex_mode", "FUDA_AGENT_CODEX_MODE"},
 	} {
 		home := isolate(t)
 		writeConfig(t, home, "[agent]\n"+tc.name+" = \"nope\"\n")

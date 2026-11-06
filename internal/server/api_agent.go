@@ -40,7 +40,8 @@ type agentStartRequest struct {
 	Prompt         string `json:"prompt" doc:"First message to the agent; must not be blank"`
 	Model          string `json:"model,omitempty" doc:"Claude model; empty means the Claude Code default"`
 	Effort         string `json:"effort,omitempty" doc:"Effort level; empty means the model's default"`
-	PermissionMode string `json:"permission_mode,omitempty" doc:"auto, acceptEdits, manual or plan; empty means the Claude Code default"`
+	PermissionMode string `json:"permission_mode,omitempty" doc:"Claude Code: auto, acceptEdits, manual or plan. Codex: workspace-write, read-only, auto-review or full-access. Empty means the backend's default"`
+	Backend        string `json:"backend,omitempty" doc:"claude or codex; empty means claude"`
 }
 
 type agentStartInput struct {
@@ -312,7 +313,8 @@ func (s *server) registerAgent(api huma.API) {
 				return nil, err
 			}
 			acc, err := m.StartAsync(ctx, actorFrom(in.Actor), id, agent.StartInput{
-				Prompt: in.Body.Prompt, Model: in.Body.Model, Effort: in.Body.Effort, PermissionMode: in.Body.PermissionMode})
+				Prompt: in.Body.Prompt, Model: in.Body.Model, Effort: in.Body.Effort, PermissionMode: in.Body.PermissionMode,
+				Backend: in.Body.Backend})
 			if err != nil {
 				return nil, mapErr(err)
 			}

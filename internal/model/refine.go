@@ -205,6 +205,16 @@ type Settings struct {
 	AgentEffortDefault *string `json:"agent_effort_default"`
 	AgentMode          *string `json:"agent_mode"`
 	AgentModeDefault   *string `json:"agent_mode_default"`
+	// The backend of the dialog, and the Codex Model, Effort and Mode, which
+	// are kept apart from the Claude ones above (the choices differ).
+	AgentBackend            *string `json:"agent_backend"`
+	AgentBackendDefault     *string `json:"agent_backend_default"`
+	AgentCodexModel         *string `json:"agent_codex_model"`
+	AgentCodexModelDefault  *string `json:"agent_codex_model_default"`
+	AgentCodexEffort        *string `json:"agent_codex_effort"`
+	AgentCodexEffortDefault *string `json:"agent_codex_effort_default"`
+	AgentCodexMode          *string `json:"agent_codex_mode"`
+	AgentCodexModeDefault   *string `json:"agent_codex_mode_default"`
 	// AgentAutoResume is the stored choice to resume sessions stopped by the
 	// usage limit (null while none is stored), and the config value used then.
 	AgentAutoResume        *bool `json:"agent_auto_resume"`
@@ -226,10 +236,14 @@ type UpdateSettingsInput struct {
 	// RefineAutoStartLimit is 1 to 20; 0 clears.
 	RefineAutoStartLimit *int `json:"refine_auto_start_limit,omitempty" doc:"runs one tick may start, 1 to 20; 0 clears"`
 	// AgentAutoStart replaces the whole auto start setting.
-	AgentAutoStart *AutoStartSettings `json:"agent_auto_start,omitempty"`
-	AgentModel     *string            `json:"agent_model,omitempty" doc:"fable, opus, sonnet or haiku; empty clears"`
-	AgentEffort    *string            `json:"agent_effort,omitempty" doc:"low, medium, high, xhigh or max; empty clears"`
-	AgentMode      *string            `json:"agent_mode,omitempty" doc:"auto, acceptEdits, manual or plan; empty clears"`
+	AgentAutoStart   *AutoStartSettings `json:"agent_auto_start,omitempty"`
+	AgentModel       *string            `json:"agent_model,omitempty" doc:"fable, opus, sonnet or haiku; empty clears"`
+	AgentEffort      *string            `json:"agent_effort,omitempty" doc:"low, medium, high, xhigh or max; empty clears"`
+	AgentMode        *string            `json:"agent_mode,omitempty" doc:"auto, acceptEdits, manual or plan; empty clears"`
+	AgentBackend     *string            `json:"agent_backend,omitempty" doc:"claude or codex; empty clears"`
+	AgentCodexModel  *string            `json:"agent_codex_model,omitempty" doc:"a Codex model of the Start agent dialog; empty clears"`
+	AgentCodexEffort *string            `json:"agent_codex_effort,omitempty" doc:"low, medium, high, xhigh, max or ultra; empty clears"`
+	AgentCodexMode   *string            `json:"agent_codex_mode,omitempty" doc:"workspace-write, read-only, auto-review or full-access; empty clears"`
 	// AgentAutoResume cannot be cleared once stored, only changed.
 	AgentAutoResume *bool `json:"agent_auto_resume,omitempty" doc:"resume sessions stopped by the usage limit after it resets"`
 }

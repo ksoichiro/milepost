@@ -393,6 +393,10 @@ func (m *Manager) Settings(ctx context.Context) (*model.Settings, error) {
 		AgentModel:                  nonEmpty(agent.Model), AgentModelDefault: nonEmpty(cfg.Model),
 		AgentEffort: nonEmpty(agent.Effort), AgentEffortDefault: nonEmpty(cfg.Effort),
 		AgentMode: nonEmpty(agent.Mode), AgentModeDefault: nonEmpty(cfg.Mode),
+		AgentBackend: nonEmpty(agent.Backend), AgentBackendDefault: nonEmpty(cfg.Backend),
+		AgentCodexModel: nonEmpty(agent.CodexModel), AgentCodexModelDefault: nonEmpty(cfg.CodexModel),
+		AgentCodexEffort: nonEmpty(agent.CodexEffort), AgentCodexEffortDefault: nonEmpty(cfg.CodexEffort),
+		AgentCodexMode: nonEmpty(agent.CodexMode), AgentCodexModeDefault: nonEmpty(cfg.CodexMode),
 	}, nil
 }
 
@@ -435,7 +439,10 @@ func (m *Manager) UpdateSettings(ctx context.Context, actor string, in model.Upd
 			return nil, fmt.Errorf("%w: %v", store.ErrInvalid, err)
 		}
 	}
-	agent, err := model.AgentDefaultsPatch{Model: in.AgentModel, Effort: in.AgentEffort, Mode: in.AgentMode}.Normalize()
+	agent, err := model.AgentDefaultsPatch{
+		Model: in.AgentModel, Effort: in.AgentEffort, Mode: in.AgentMode,
+		Backend: in.AgentBackend, CodexModel: in.AgentCodexModel, CodexEffort: in.AgentCodexEffort, CodexMode: in.AgentCodexMode,
+	}.Normalize()
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", store.ErrInvalid, err)
 	}

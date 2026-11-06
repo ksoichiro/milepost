@@ -3,7 +3,7 @@ import { useUpdateSettings } from "../../api/mutations";
 import { useRefineStatus, useSettings } from "../../api/queries";
 import { AutoStartSection } from "./AutoStartSection";
 import { SaveButton } from "./SaveButton";
-import { EFFORTS, MODELS, MODES } from "../agent/choices";
+import { BACKENDS, BACKEND_CHOICES, backendLabel, type Backend } from "../agent/choices";
 import styles from "./PreferencesScreen.module.css";
 
 const modelHint = "An alias such as sonnet or opus, or a model ID such as claude-sonnet-5-5.";
@@ -68,7 +68,15 @@ function WatchField() {
   );
 }
 
-type AgentDraft = { model: string; effort: string; mode: string };
+type AgentDraft = {
+  backend: string;
+  model: string;
+  effort: string;
+  mode: string;
+  codexModel: string;
+  codexEffort: string;
+  codexMode: string;
+};
 
 // The unset option falls back to the config value, else to what the dialog
 // does without one.
@@ -83,11 +91,15 @@ function AgentDefaultsField() {
   const update = useUpdateSettings();
   const data = settings.data;
   const stored: AgentDraft = {
+    backend: data?.agent_backend ?? "",
     model: data?.agent_model ?? "",
     effort: data?.agent_effort ?? "",
     mode: data?.agent_mode ?? "",
+    codexModel: data?.agent_codex_model ?? "",
+    codexEffort: data?.agent_codex_effort ?? "",
+    codexMode: data?.agent_codex_mode ?? "",
   };
-  const storedKey = `${stored.model}/${stored.effort}/${stored.mode}`;
+  const storedKey = JSON.stringify(stored);
   const [draft, setDraft] = useState(stored);
   const [synced, setSynced] = useState(storedKey);
   if (storedKey !== synced && !update.isPending) {
@@ -97,27 +109,65 @@ function AgentDefaultsField() {
 
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    update.mutate({ agent_model: draft.model, agent_effort: draft.effort, agent_mode: draft.mode });
+    update.mutate({
+      agent_backend: draft.backend,
+      agent_model: draft.model,
+      agent_effort: draft.effort,
+      agent_mode: draft.mode,
+      agent_codex_model: draft.codexModel,
+      agent_codex_effort: draft.codexEffort,
+      agent_codex_mode: draft.codexMode,
+    });
   }
 
+  const claude = BACKEND_CHOICES.claude;
+  const codex = BACKEND_CHOICES.codex;
+
+  // A Claude Code field and a Codex field are separate settings, because the
+  // two backends offer different choices.
   const fields = [
+    {
+      key: "backend",
+      label: "Agent backend",
+      options: BACKENDS,
+      optionLabel: backendLabel,
+      unset: unsetLabel(data?.agent_backend_default, "Claude Code (default)"),
+    },
     {
       key: "model",
       label: "Agent model",
-      options: MODELS.slice(1),
+      options: claude.models.slice(1),
       unset: unsetLabel(data?.agent_model_default, "Default"),
     },
     {
       key: "effort",
       label: "Agent effort",
-      options: EFFORTS.slice(1),
+      options: claude.efforts.slice(1),
       unset: unsetLabel(data?.agent_effort_default, "Default"),
     },
     {
       key: "mode",
       label: "Agent mode",
-      options: MODES,
-      unset: unsetLabel(data?.agent_mode_default, `${MODES[0]} (default)`),
+      options: claude.modes,
+      unset: unsetLabel(data?.agent_mode_default, `${claude.modes[0]} (default)`),
+    },
+    {
+      key: "codexModel",
+      label: "Codex model",
+      options: codex.models.slice(1),
+      unset: unsetLabel(data?.agent_codex_model_default, "Default"),
+    },
+    {
+      key: "codexEffort",
+      label: "Codex effort",
+      options: codex.efforts.slice(1),
+      unset: unsetLabel(data?.agent_codex_effort_default, "Default"),
+    },
+    {
+      key: "codexMode",
+      label: "Codex mode",
+      options: codex.modes,
+      unset: unsetLabel(data?.agent_codex_mode_default, `${codex.modes[0]} (default)`),
     },
   ] as const;
 
@@ -136,7 +186,7 @@ function AgentDefaultsField() {
             <option value="">{field.unset}</option>
             {field.options.map((value) => (
               <option key={value} value={value}>
-                {value}
+                {"optionLabel" in field ? field.optionLabel(value as Backend) : value}
               </option>
             ))}
           </select>

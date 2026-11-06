@@ -173,6 +173,28 @@ func TestAgentDefaultsRoundTrip(t *testing.T) {
 	}
 }
 
+func TestAgentDefaultsCodexRoundTrip(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := t.Context()
+	opus, codexModel, backend, mode := "opus", "gpt-5.5", "codex", "read-only"
+	if err := s.SetAgentDefaults(ctx, "alice", model.AgentDefaultsPatch{Model: &opus, Backend: &backend, CodexModel: &codexModel, CodexMode: &mode}); err != nil {
+		t.Fatalf("SetAgentDefaults: %v", err)
+	}
+	want := model.AgentDefaults{Backend: "codex", Model: "opus", CodexModel: "gpt-5.5", CodexMode: "read-only"}
+	if got, _ := s.AgentDefaults(ctx); got != want {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+	empty := ""
+	if err := s.SetAgentDefaults(ctx, "alice", model.AgentDefaultsPatch{Backend: &empty}); err != nil {
+		t.Fatal(err)
+	}
+	want.Backend = ""
+	if got, _ := s.AgentDefaults(ctx); got != want {
+		t.Fatalf("after clear got %+v, want %+v", got, want)
+	}
+}
+
 func TestSetAgentDefaultsInvalidWritesNothing(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)

@@ -310,7 +310,17 @@ test("savingAgentDefaultsSendsAllThreeAndShowsChecking", async () => {
   expect(await screen.findByRole("button", { name: "Save agent defaults" })).toHaveTextContent(
     "Checking…",
   );
-  expect(bodies).toEqual([{ agent_model: "opus", agent_effort: "low", agent_mode: "" }]);
+  expect(bodies).toEqual([
+    {
+      agent_backend: "",
+      agent_model: "opus",
+      agent_effort: "low",
+      agent_mode: "",
+      agent_codex_model: "",
+      agent_codex_effort: "",
+      agent_codex_mode: "",
+    },
+  ]);
   release();
   await waitFor(() =>
     expect(screen.getByRole("button", { name: "Save agent defaults" })).toHaveTextContent("Save"),
@@ -751,4 +761,48 @@ test("editingAfterASaveAndRevertingDoesNotShowSavedAgain", async () => {
   await user.type(screen.getByLabelText("Refine model"), "{Backspace}");
   expect(screen.queryByText("Saved")).not.toBeInTheDocument();
   expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
+});
+
+test("theBackendAndCodexDefaultsAreSavedApartFromClaudes", async () => {
+  const user = userEvent.setup();
+  const bodies: unknown[] = [];
+  server.use(
+    http.patch("*/api/v1/settings", async ({ request }) => {
+      bodies.push(await request.json());
+      return HttpResponse.json({
+        refine_model: null,
+        refine_model_default: null,
+        refine_check_model: null,
+        refine_check_model_default: "haiku",
+        refine_auto_start_delay: null,
+        refine_auto_start_delay_default: "5m",
+        refine_auto_start_limit: null,
+        refine_auto_start_limit_default: 1,
+        pr_watch_minutes: 30,
+        ...noAgentDefaults,
+        ...autoStartFixture,
+        agent_backend: "codex",
+        agent_codex_model: "gpt-5.5",
+        agent_codex_mode: "read-only",
+      } satisfies Schemas["Settings"]);
+    }),
+  );
+  renderWithProviders(<ServerSection />);
+
+  const backend = await screen.findByLabelText("Agent backend");
+  expect(screen.getByLabelText("Codex mode")).toHaveDisplayValue("workspace-write (default)");
+  await user.selectOptions(backend, "Codex");
+  await user.selectOptions(screen.getByLabelText("Codex model"), "gpt-5.5");
+  await user.selectOptions(screen.getByLabelText("Codex mode"), "read-only");
+  await user.click(screen.getByRole("button", { name: "Save agent defaults" }));
+
+  await waitFor(() => expect(bodies).toHaveLength(1));
+  expect(bodies[0]).toMatchObject({
+    agent_backend: "codex",
+    agent_codex_model: "gpt-5.5",
+    agent_codex_effort: "",
+    agent_codex_mode: "read-only",
+    agent_model: "",
+  });
+  await waitFor(() => expect(screen.getByLabelText("Codex mode")).toHaveValue("read-only"));
 });

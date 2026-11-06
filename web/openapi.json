@@ -925,6 +925,10 @@
             "readOnly": true,
             "type": "string"
           },
+          "backend": {
+            "description": "claude or codex; empty means claude",
+            "type": "string"
+          },
           "effort": {
             "description": "Effort level; empty means the model's default",
             "type": "string"
@@ -934,7 +938,7 @@
             "type": "string"
           },
           "permission_mode": {
-            "description": "auto, acceptEdits, manual or plan; empty means the Claude Code default",
+            "description": "Claude Code: auto, acceptEdits, manual or plan. Codex: workspace-write, read-only, auto-review or full-access. Empty means the backend's default",
             "type": "string"
           },
           "prompt": {
@@ -3258,6 +3262,54 @@
           "agent_auto_start_status": {
             "$ref": "#/components/schemas/AutoStartStatus"
           },
+          "agent_backend": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "agent_backend_default": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "agent_codex_effort": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "agent_codex_effort_default": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "agent_codex_mode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "agent_codex_mode_default": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "agent_codex_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "agent_codex_model_default": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "agent_effort": {
             "type": [
               "string",
@@ -3356,6 +3408,14 @@
           "agent_effort_default",
           "agent_mode",
           "agent_mode_default",
+          "agent_backend",
+          "agent_backend_default",
+          "agent_codex_model",
+          "agent_codex_model_default",
+          "agent_codex_effort",
+          "agent_codex_effort_default",
+          "agent_codex_mode",
+          "agent_codex_mode_default",
           "agent_auto_resume",
           "agent_auto_resume_default",
           "agent_auto_start",
@@ -4427,6 +4487,22 @@
           },
           "agent_auto_start": {
             "$ref": "#/components/schemas/AutoStartSettings"
+          },
+          "agent_backend": {
+            "description": "claude or codex; empty clears",
+            "type": "string"
+          },
+          "agent_codex_effort": {
+            "description": "low, medium, high, xhigh, max or ultra; empty clears",
+            "type": "string"
+          },
+          "agent_codex_mode": {
+            "description": "workspace-write, read-only, auto-review or full-access; empty clears",
+            "type": "string"
+          },
+          "agent_codex_model": {
+            "description": "a Codex model of the Start agent dialog; empty clears",
+            "type": "string"
           },
           "agent_effort": {
             "description": "low, medium, high, xhigh or max; empty clears",

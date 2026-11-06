@@ -34,6 +34,25 @@ slices, each shippable alone.
 5. Codex usage meter, auto resume and Web Push on a Codex limit.
 6. Docs rewrite and the plugin packaging for Codex.
 
+Slice 4 decisions:
+
+- The dialog and Preferences get a Backend select (Claude Code default). The
+  default backend also comes from `[agent] backend` / `FUDA_AGENT_BACKEND`.
+- Model, Effort and Mode are stored per backend: Claude's keep their keys,
+  Codex's are `agent_codex_model`, `agent_codex_effort`, `agent_codex_mode`
+  (`[agent] codex_*`, `FUDA_AGENT_CODEX_*`). Each follows the agent defaults
+  rule (stored, then config, then Codex's own default).
+- The lists are fixed in code like Claude's (`internal/model/agentdefaults.go`
+  and `web/src/features/agent/choices.ts`), from the visible entries of
+  `codex debug models`. The effort list is the union over models.
+- Codex modes replace Claude's four: `workspace-write` (default) and
+  `read-only` are `-s <mode>` with approvals asked in the Agent tab,
+  `auto-review` adds `--approve-for-me`, `full-access` is
+  `danger-full-access` with approvals off. Passing them to `codex exec` is
+  slice 3.
+- `POST .../agent-sessions` takes `backend`. Until slice 3 lands, a valid
+  Codex start is refused with 422 before any worktree exists.
+
 Slices 2 to 6 are fuda tasks, not part of this document's code.
 
 ## Slice 1

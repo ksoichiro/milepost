@@ -70,6 +70,13 @@ type Agent struct {
 	Model  string `toml:"model"`
 	Effort string `toml:"effort"`
 	Mode   string `toml:"mode"`
+	// Backend ("claude" or "codex") and the CodexModel, CodexEffort and
+	// CodexMode choices prefill the dialog the same way, apart from the
+	// Claude ones because the choices differ.
+	Backend     string `toml:"backend"`
+	CodexModel  string `toml:"codex_model"`
+	CodexEffort string `toml:"codex_effort"`
+	CodexMode   string `toml:"codex_mode"`
 }
 
 // GitHub configures the gh CLI used for pull request status.
@@ -165,6 +172,10 @@ func Load() (Config, error) {
 		"FUDA_AGENT_MODEL":        &c.Agent.Model,
 		"FUDA_AGENT_EFFORT":       &c.Agent.Effort,
 		"FUDA_AGENT_MODE":         &c.Agent.Mode,
+		"FUDA_AGENT_BACKEND":      &c.Agent.Backend,
+		"FUDA_AGENT_CODEX_MODEL":  &c.Agent.CodexModel,
+		"FUDA_AGENT_CODEX_EFFORT": &c.Agent.CodexEffort,
+		"FUDA_AGENT_CODEX_MODE":   &c.Agent.CodexMode,
 		"FUDA_GH_PATH":            &c.GitHub.GhPath,
 		"FUDA_PUSH_SUBJECT":       &c.Push.Subject,
 	} {
@@ -279,6 +290,10 @@ func Load() (Config, error) {
 		{"model", "FUDA_AGENT_MODEL", &c.Agent.Model, model.NormalizeAgentModel},
 		{"effort", "FUDA_AGENT_EFFORT", &c.Agent.Effort, model.NormalizeAgentEffort},
 		{"mode", "FUDA_AGENT_MODE", &c.Agent.Mode, model.NormalizeAgentMode},
+		{"backend", "FUDA_AGENT_BACKEND", &c.Agent.Backend, model.NormalizeAgentBackend},
+		{"codex_model", "FUDA_AGENT_CODEX_MODEL", &c.Agent.CodexModel, model.NormalizeCodexModel},
+		{"codex_effort", "FUDA_AGENT_CODEX_EFFORT", &c.Agent.CodexEffort, model.NormalizeCodexEffort},
+		{"codex_mode", "FUDA_AGENT_CODEX_MODE", &c.Agent.CodexMode, model.NormalizeCodexMode},
 	} {
 		v, err := f.norm(*f.dst)
 		if err != nil {
