@@ -320,6 +320,20 @@ func (c *Client) StartRefinement(ctx context.Context, id string) (*model.Refinem
 	return &out, nil
 }
 
+// StartRefinementOn is StartRefinement on the named backend, "claude" or
+// "codex". An empty backend uses the server default.
+func (c *Client) StartRefinementOn(ctx context.Context, id, backend string) (*model.Refinement, error) {
+	var body any
+	if backend != "" {
+		body = map[string]string{"backend": backend}
+	}
+	var out model.Refinement
+	if err := c.do(ctx, http.MethodPost, "/api/v1/tasks/"+url.PathEscape(id)+"/refinements", nil, body, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // ApplyRefinement writes a succeeded refinement's proposal into the task.
 func (c *Client) ApplyRefinement(ctx context.Context, id, rid string) (*model.Task, error) {
 	var out model.Task

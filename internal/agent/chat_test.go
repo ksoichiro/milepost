@@ -79,7 +79,7 @@ func trackedHostSpawner(t *testing.T, runs *hostRuns) func(serverURL func() stri
 					SessionID:   sessionID,
 					Client:      c,
 					ClaudeArgv:  []string{exe, "--init-after-first-message"},
-					Env:         append(os.Environ(), stubEnv+"=1"),
+					Env:         stubClaudeEnv(),
 					IdleTimeout: time.Minute,
 				})
 			}()

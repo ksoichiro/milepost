@@ -70,6 +70,13 @@ type Agent struct {
 	Model  string `toml:"model"`
 	Effort string `toml:"effort"`
 	Mode   string `toml:"mode"`
+	// Backend ("claude" or "codex") and the CodexModel, CodexEffort and
+	// CodexMode choices prefill the dialog the same way, apart from the
+	// Claude ones because the choices differ.
+	Backend     string `toml:"backend"`
+	CodexModel  string `toml:"codex_model"`
+	CodexEffort string `toml:"codex_effort"`
+	CodexMode   string `toml:"codex_mode"`
 }
 
 // GitHub configures the gh CLI used for pull request status.
@@ -80,8 +87,9 @@ type GitHub struct {
 
 // Refine configures the refine feature (claude -p or codex exec runs on tasks).
 type Refine struct {
-	// Backend picks the CLI that runs refine: "claude" or "codex". Empty means
-	// claude. The model settings below are passed to whichever one runs.
+	// Backend is the CLI a refine run uses when the start does not name one:
+	// "claude" or "codex". Empty means claude. The server resolves both CLIs and
+	// each run picks one, so the model settings are per CLI.
 	Backend string `toml:"backend"`
 	// CodexPath is the codex binary. Empty means look it up at startup.
 	CodexPath string `toml:"codex_path"`
@@ -94,9 +102,13 @@ type Refine struct {
 	// Model is passed to claude --model when no model is set in Preferences
 	// (the web UI value wins). Empty means the Claude Code default.
 	Model string `toml:"model"`
-	// CheckModel runs the blank-label check when no model is set in
-	// Preferences. Empty means the built-in default.
+	// CheckModel runs the blank-label check of a claude run when no model is set
+	// in Preferences. Empty means the built-in default.
 	CheckModel string `toml:"check_model"`
+	// CodexModel and CodexCheckModel are the same for codex runs. Empty leaves
+	// the choice to Codex, as Claude aliases such as sonnet mean nothing to it.
+	CodexModel      string `toml:"codex_model"`
+	CodexCheckModel string `toml:"codex_check_model"`
 	// AutoStartDelay is how long a task must stay unedited before automatic
 	// refine starts on it, when no delay is set in Preferences.
 	AutoStartDelay Duration `toml:"auto_start_delay"`
@@ -161,10 +173,17 @@ func Load() (Config, error) {
 		"FUDA_REFINE_MODEL":       &c.Refine.Model,
 		"FUDA_REFINE_CHECK_MODEL": &c.Refine.CheckModel,
 
+		"FUDA_REFINE_CODEX_MODEL":       &c.Refine.CodexModel,
+		"FUDA_REFINE_CODEX_CHECK_MODEL": &c.Refine.CodexCheckModel,
+
 		"FUDA_AGENT_WORKTREE_DIR": &c.Agent.WorktreeDir,
 		"FUDA_AGENT_MODEL":        &c.Agent.Model,
 		"FUDA_AGENT_EFFORT":       &c.Agent.Effort,
 		"FUDA_AGENT_MODE":         &c.Agent.Mode,
+		"FUDA_AGENT_BACKEND":      &c.Agent.Backend,
+		"FUDA_AGENT_CODEX_MODEL":  &c.Agent.CodexModel,
+		"FUDA_AGENT_CODEX_EFFORT": &c.Agent.CodexEffort,
+		"FUDA_AGENT_CODEX_MODE":   &c.Agent.CodexMode,
 		"FUDA_GH_PATH":            &c.GitHub.GhPath,
 		"FUDA_PUSH_SUBJECT":       &c.Push.Subject,
 	} {
@@ -279,6 +298,10 @@ func Load() (Config, error) {
 		{"model", "FUDA_AGENT_MODEL", &c.Agent.Model, model.NormalizeAgentModel},
 		{"effort", "FUDA_AGENT_EFFORT", &c.Agent.Effort, model.NormalizeAgentEffort},
 		{"mode", "FUDA_AGENT_MODE", &c.Agent.Mode, model.NormalizeAgentMode},
+		{"backend", "FUDA_AGENT_BACKEND", &c.Agent.Backend, model.NormalizeAgentBackend},
+		{"codex_model", "FUDA_AGENT_CODEX_MODEL", &c.Agent.CodexModel, model.NormalizeCodexModel},
+		{"codex_effort", "FUDA_AGENT_CODEX_EFFORT", &c.Agent.CodexEffort, model.NormalizeCodexEffort},
+		{"codex_mode", "FUDA_AGENT_CODEX_MODE", &c.Agent.CodexMode, model.NormalizeCodexMode},
 	} {
 		v, err := f.norm(*f.dst)
 		if err != nil {

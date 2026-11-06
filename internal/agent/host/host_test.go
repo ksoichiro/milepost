@@ -292,7 +292,7 @@ func startHost(t *testing.T, c *client.Client, mod func(*Config)) *running {
 		ClaudeArgv: []string{exe},
 		// Production hosts set the state variable through AgentEnv. Tests of
 		// the fallback without it remove it in mod.
-		Env:         append(os.Environ(), stubEnv+"=1", stateEventsEnv+"=1"),
+		Env:         append(os.Environ(), stubEnv+"=1", stateEventsEnv+"=1", "GORACE=atexit_sleep_ms=0"), // -race exit sleeps 1s otherwise
 		SpoolDir:    t.TempDir(),
 		IdleTimeout: time.Hour,
 		Logf:        t.Logf,

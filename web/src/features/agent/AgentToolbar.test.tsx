@@ -243,6 +243,14 @@ test("mergeIsOfferedNextToMergeAndFinish", async () => {
   expect(await screen.findByText("Merge pull requests of MOD-1")).toBeInTheDocument();
 });
 
+test("mergeExplainsThatSessionsAreKept", async () => {
+  serve({ pullRequests: [{ agent_id: "s1" }] });
+  renderToolbar();
+  const button = await screen.findByRole("button", { name: "Merge" });
+  expect(button).toHaveAttribute("title", "Merge pull requests (keep sessions)");
+  expect(button).toHaveAccessibleDescription("Merge pull requests (keep sessions)");
+});
+
 test("mergeHiddenWithoutToken", async () => {
   serve({
     status: {

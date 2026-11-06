@@ -150,6 +150,75 @@ func TestStartRefinementReturns202(t *testing.T) {
 	waitStarted(t, g)
 }
 
+// newTwoBackendServer is newRefineServer with a codex runner next to claude.
+func newTwoBackendServer(t *testing.T, claude, codex *gateRunner, codexPath, codexReason string) *client.Client {
+	t.Helper()
+	captureLogs(t)
+	st, err := storetest.Open(context.Background(), filepath.Join(t.TempDir(), "fuda.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	m := refine.NewManager(st, claude, refine.Config{ClaudePath: "/usr/bin/claude", MaxConcurrent: 2, Language: "Japanese"}, "")
+	m.AddBackend(model.RefineBackendCodex, codex, codexPath, codexReason)
+	ts := httptest.NewServer(server.New(st, server.Options{Version: "test", Refine: m}))
+	t.Cleanup(ts.Close)
+	t.Cleanup(m.Close)
+	return client.New(ts.URL, "tester", "")
+}
+
+func TestStartRefinementChoosesTheBackend(t *testing.T) {
+	t.Parallel()
+	claude, codex := newGateRunner(), newGateRunner()
+	c := newTwoBackendServer(t, claude, codex, "/usr/bin/codex", "")
+	id := seedTask(t, c, "")
+	r, err := c.StartRefinementOn(context.Background(), id, model.RefineBackendCodex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Backend != model.RefineBackendCodex {
+		t.Errorf("backend = %q, want codex", r.Backend)
+	}
+	waitStarted(t, codex)
+	select {
+	case <-claude.started:
+		t.Error("claude ran a codex refinement")
+	default:
+	}
+}
+
+func TestStartRefinementWithoutBodyUsesTheDefaultBackend(t *testing.T) {
+	t.Parallel()
+	g := newGateRunner()
+	c := newRefineServer(t, g, "/usr/bin/claude", "")
+	id := seedTask(t, c, "")
+	r, err := c.StartRefinement(context.Background(), id)
+	if err != nil || r.Backend != model.RefineBackendClaude {
+		t.Fatalf("refinement = %+v, %v; want a claude run", r, err)
+	}
+	waitStarted(t, g)
+}
+
+func TestStartRefinementUnknownBackendIs422(t *testing.T) {
+	t.Parallel()
+	c := newTwoBackendServer(t, newGateRunner(), newGateRunner(), "/usr/bin/codex", "")
+	id := seedTask(t, c, "")
+	_, err := c.StartRefinementOn(context.Background(), id, "gemini")
+	if got := apiStatus(t, err); got != http.StatusUnprocessableEntity {
+		t.Errorf("status = %d (%v), want 422", got, err)
+	}
+}
+
+func TestStartRefinementUnavailableBackendIs503(t *testing.T) {
+	t.Parallel()
+	c := newTwoBackendServer(t, newGateRunner(), newGateRunner(), "", "codex not found: tried PATH")
+	id := seedTask(t, c, "")
+	_, err := c.StartRefinementOn(context.Background(), id, model.RefineBackendCodex)
+	if got := apiStatus(t, err); got != http.StatusServiceUnavailable || !strings.Contains(err.Error(), "codex not found") {
+		t.Errorf("status = %d (%v), want 503 with the codex reason", got, err)
+	}
+}
+
 func TestStartRefinementTwiceIs409(t *testing.T) {
 	t.Parallel()
 	g := newGateRunner()

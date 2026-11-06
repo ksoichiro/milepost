@@ -1,0 +1,32 @@
+.group {
+  display: inline-flex;
+  align-items: center;
+}
+
+.content {
+  z-index: 40;
+  min-width: 180px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-raised);
+  color: var(--fg);
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  outline: none;
+  font-size: calc(13px * var(--font-scale));
+}
+
+.item[data-highlighted] {
+  background: var(--bg);
+}
+
+.item[data-disabled] {
+  color: var(--fg-muted);
+}

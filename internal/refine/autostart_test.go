@@ -31,10 +31,10 @@ type fakeAutoRunner struct {
 	errs    map[string]error
 }
 
-func (f *fakeAutoRunner) Start(_ context.Context, actor string, id model.DisplayID) (*model.Refinement, error) {
+func (f *fakeAutoRunner) StartAuto(_ context.Context, id model.DisplayID) (*model.Refinement, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.started = append(f.started, actor+" "+id.String())
+	f.started = append(f.started, AutoActor+" "+id.String())
 	return &model.Refinement{}, f.errs[id.String()]
 }
 

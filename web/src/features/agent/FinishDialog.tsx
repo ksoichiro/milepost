@@ -4,9 +4,9 @@ import { errorMessage, useFinishTask } from "../../api/mutations";
 import { useFinishCandidates, useLookups } from "../../api/queries";
 import { toast } from "../../components/Toast";
 import { useViewport } from "../../lib/useViewport";
-import { candidateLabel } from "./candidateLabel";
+import { CandidateList } from "./CandidateList";
 import styles from "./StartDialog.module.css";
-import local from "./FinishDialog.module.css";
+import { useCandidateSelection } from "./useCandidateSelection";
 
 type Props = { taskId: string; onClose(): void };
 
@@ -20,26 +20,14 @@ export function FinishDialog({ taskId, onClose }: Props) {
   // status by rank (the list comes in rank order).
   const [chosen, setChosen] = useState<string | null>(null);
   const status = chosen ?? statuses.find((s) => s.category === "done")?.name ?? "";
-  // Every mergeable pull request starts selected (which also preselects a
-  // single one); only the boxes the user cleared are remembered.
-  const [cleared, setCleared] = useState<Set<string>>(new Set());
   const [failure, setFailure] = useState<string | null>(null);
 
   const candidates = candidatesQuery.data;
-  const mergeable = (candidates ?? []).filter((c) => c.mergeable);
-  const selected = mergeable.filter((c) => !cleared.has(c.url)).map((c) => c.url);
+  const { cleared, mergeable, selected, toggle } = useCandidateSelection(candidates);
   // Waits for the statuses so the request carries the one on display. A
   // failed lookup must not block finishing.
   const pending = finish.isPending;
   const statusesLoading = lookups.isPending && lookups.error === null;
-
-  function toggle(url: string) {
-    setCleared((current) => {
-      const next = new Set(current);
-      if (!next.delete(url)) next.add(url);
-      return next;
-    });
-  }
 
   function run(merge: string[]) {
     setFailure(null);
@@ -87,24 +75,12 @@ export function FinishDialog({ taskId, onClose }: Props) {
             ) : candidates.length === 0 ? (
               <p className={styles.muted}>No open pull request on this task.</p>
             ) : (
-              <ul className={local.list}>
-                {candidates.map((pr) => (
-                  <li key={pr.url} className={local.row}>
-                    <label className={local.label}>
-                      <input
-                        type="checkbox"
-                        checked={pr.mergeable && !cleared.has(pr.url)}
-                        disabled={!pr.mergeable || pending}
-                        onChange={() => toggle(pr.url)}
-                      />
-                      <span>{candidateLabel(pr)}</span>
-                    </label>
-                    {!pr.mergeable && pr.reason !== "" && (
-                      <span className={styles.error}>{pr.reason}</span>
-                    )}
-                  </li>
-                ))}
-              </ul>
+              <CandidateList
+                candidates={candidates}
+                cleared={cleared}
+                disabled={pending}
+                onToggle={toggle}
+              />
             )}
             <label className={styles.field}>
               Move task to

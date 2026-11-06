@@ -109,6 +109,9 @@ type Project struct {
 	// RefineAutoStart refines backlog tasks on its own once they have not been
 	// edited for a while. It needs RepoPath.
 	RefineAutoStart bool `json:"refine_auto_start" required:"false"`
+	// RefineAutoBackend is the CLI automatic refine uses: "claude", "codex", or
+	// empty to follow the server default.
+	RefineAutoBackend string `json:"refine_auto_backend" required:"false"`
 	// AgentLocalFiles are glob patterns, relative to the repository root, of
 	// untracked files copied into an agent session's worktree. Never null.
 	AgentLocalFiles []string `json:"agent_local_files" required:"false"`

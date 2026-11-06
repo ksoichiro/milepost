@@ -14,6 +14,8 @@ type CreateProjectInput struct {
 	RefineAutoApply *bool `json:"refine_auto_apply,omitempty" required:"false"`
 	// RefineAutoStart defaults to false when omitted and needs RepoPath.
 	RefineAutoStart *bool `json:"refine_auto_start,omitempty" required:"false"`
+	// RefineAutoBackend is "claude", "codex" or empty (the server default).
+	RefineAutoBackend *string `json:"refine_auto_backend,omitempty" required:"false"`
 	// AgentLocalFiles defaults to DefaultAgentLocalFiles when omitted.
 	AgentLocalFiles *[]string `json:"agent_local_files,omitempty" required:"false"`
 	// Integration is "pr" (default) or "local-merge".
@@ -31,6 +33,8 @@ type UpdateProjectInput struct {
 	RefineLanguage  *string `json:"refine_language,omitempty"`
 	RefineAutoApply *bool   `json:"refine_auto_apply,omitempty" required:"false"`
 	RefineAutoStart *bool   `json:"refine_auto_start,omitempty" required:"false"`
+	// RefineAutoBackend is "claude", "codex"; empty clears (the server default).
+	RefineAutoBackend *string `json:"refine_auto_backend,omitempty" required:"false"`
 	// AgentLocalFiles replaces the list when set (an empty array clears it).
 	AgentLocalFiles *[]string `json:"agent_local_files,omitempty" required:"false"`
 	// Integration is "pr" or "local-merge".
