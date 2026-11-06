@@ -53,6 +53,11 @@ func TestUploadImage(t *testing.T) {
 	if resp, _ := e.raw(t, http.MethodPost, path, agentToken, "image/svg+xml", []byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`)); resp.StatusCode != http.StatusUnprocessableEntity {
 		t.Errorf("svg = %d, want 422", resp.StatusCode)
 	}
+	if resp, _ := e.raw(t, http.MethodPost, path, agentToken, "image/png", nil); resp.StatusCode != http.StatusBadRequest {
+		// Huma refuses a missing RawBody before the handler runs, so an empty
+		// upload is a 400 rather than the 422 of a non-image.
+		t.Errorf("empty body = %d, want 400", resp.StatusCode)
+	}
 	big := append(append([]byte{}, testPNG...), make([]byte, 4<<20)...)
 	if resp, _ := e.raw(t, http.MethodPost, path, agentToken, "image/png", big); resp.StatusCode != http.StatusRequestEntityTooLarge {
 		t.Errorf("over 4 MiB = %d, want 413", resp.StatusCode)

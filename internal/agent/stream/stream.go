@@ -383,15 +383,11 @@ func rewriteImages(line []byte, fn func(block map[string]json.RawMessage) (json.
 	if !bytes.Contains(line, []byte(`"image"`)) {
 		return line, nil
 	}
-	var l struct {
-		Message struct {
-			Content json.RawMessage `json:"content"`
-		} `json:"message"`
-	}
-	if json.Unmarshal(line, &l) != nil {
+	start, end, ok := contentSpan(line)
+	if !ok {
 		return line, nil
 	}
-	content := l.Message.Content
+	content := line[start:end]
 	next, changed, err := rewriteValue(content, fn)
 	if err != nil {
 		return nil, err
@@ -399,14 +395,57 @@ func rewriteImages(line []byte, fn func(block map[string]json.RawMessage) (json.
 	if !changed {
 		return line, nil
 	}
-	i := bytes.Index(line, content)
-	if i < 0 {
-		return line, nil
-	}
 	out := make([]byte, 0, len(line)-len(content)+len(next))
-	out = append(out, line[:i]...)
+	out = append(out, line[:start]...)
 	out = append(out, next...)
-	return append(out, line[i+len(content):]...), nil
+	return append(out, line[end:]...), nil
+}
+
+// contentSpan returns the byte range of the top-level message.content value.
+// It goes by decoder offsets, not by searching for the bytes, so an identical
+// structure earlier in the line cannot be mistaken for it. Like
+// json.Unmarshal, the last duplicate key wins.
+func contentSpan(line []byte) (start, end int, ok bool) {
+	dec := json.NewDecoder(bytes.NewReader(line))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return 0, 0, false
+	}
+	for dec.More() {
+		kt, err := dec.Token()
+		if err != nil {
+			return 0, 0, false
+		}
+		if kt != "message" {
+			var skip json.RawMessage
+			if dec.Decode(&skip) != nil {
+				return 0, 0, false
+			}
+			continue
+		}
+		if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+			// Not an object (Unmarshal would fail too); skip the rest.
+			return 0, 0, false
+		}
+		for dec.More() {
+			ik, err := dec.Token()
+			if err != nil {
+				return 0, 0, false
+			}
+			var raw json.RawMessage
+			if dec.Decode(&raw) != nil {
+				return 0, 0, false
+			}
+			if ik == "content" {
+				end = int(dec.InputOffset())
+				start = end - len(raw)
+				ok = true
+			}
+		}
+		if _, err := dec.Token(); err != nil {
+			return 0, 0, false
+		}
+	}
+	return start, end, ok
 }
 
 func rewriteValue(raw json.RawMessage, fn func(map[string]json.RawMessage) (json.RawMessage, bool, error)) (json.RawMessage, bool, error) {

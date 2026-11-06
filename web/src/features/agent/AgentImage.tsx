@@ -8,9 +8,6 @@ import { useNearViewport } from "./useNearViewport";
 type Props = {
   sessionId: string;
   id: string;
-  // Kept with the stored reference; the server derives the type of the bytes
-  // from the id, so fetching does not need it.
-  mediaType: string;
   // "message": inside an owner bubble. "reply": in an assistant reply.
   size: "message" | "reply";
 };

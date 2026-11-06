@@ -23,13 +23,18 @@ function load(cacheKey: string, fetchBlob: () => Promise<unknown>): Promise<stri
   return pending;
 }
 
+// Releases every cached object URL. Also lets tests start from an empty cache.
+export function clearImageCache(): void {
+  for (const pending of urls.values()) void pending.then((url) => URL.revokeObjectURL(url));
+  urls.clear();
+}
+
 // Object URLs hold the bytes until the document goes away; release them
 // explicitly when the page is hidden for good.
 if (typeof window !== "undefined") {
   window.addEventListener("pagehide", (event) => {
     if (event.persisted) return;
-    for (const pending of urls.values()) void pending.then((url) => URL.revokeObjectURL(url));
-    urls.clear();
+    clearImageCache();
   });
 }
 

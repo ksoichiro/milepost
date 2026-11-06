@@ -189,7 +189,6 @@ const Item = memo(
                 key={`${index}-${image.id}`}
                 sessionId={sessionId}
                 id={image.id}
-                mediaType={image.mediaType}
                 size="message"
               />
             ))}
@@ -198,9 +197,7 @@ const Item = memo(
           </div>
         );
       case "image":
-        return (
-          <AgentImage sessionId={sessionId} id={item.id} mediaType={item.mediaType} size="reply" />
-        );
+        return <AgentImage sessionId={sessionId} id={item.id} size="reply" />;
       case "text":
         return (
           <div className={styles.text}>
