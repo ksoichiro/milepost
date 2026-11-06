@@ -60,14 +60,16 @@ with the environment variables:
 
 | Key | Environment | Default |
 | --- | --- | --- |
-| `backend` | `FUDA_REFINE_BACKEND` | `claude`. Set `codex` to run Refine with `codex exec` instead. Only Refine and its checks use it. Agent sessions and Ask still need Claude Code. |
-| `codex_path` | `FUDA_REFINE_CODEX_PATH` | `codex` from `PATH`, then `~/.local/bin/codex`, then `/opt/homebrew/bin/codex`. Used with `backend = "codex"` |
+| `backend` | `FUDA_REFINE_BACKEND` | `claude`. The CLI a Refine run uses when the start does not name one (`codex` runs `codex exec`). The server looks for both CLIs, and each run can pick one: the Refine button's menu, the `backend` field of the start request, and the project's "Automatic refine runs on" setting. Only Refine and its checks use Codex. Agent sessions and Ask still need Claude Code. |
+| `codex_path` | `FUDA_REFINE_CODEX_PATH` | `codex` from `PATH`, then `~/.local/bin/codex`, then `/opt/homebrew/bin/codex` |
 | `claude_path` | `FUDA_REFINE_CLAUDE_PATH` | `claude` from `PATH`, then `~/.local/bin/claude`, then `/opt/homebrew/bin/claude` |
 | `timeout` | `FUDA_REFINE_TIMEOUT` | `5m` |
 | `max_concurrent` | `FUDA_REFINE_MAX_CONCURRENT` | `2` |
 | `language` | `FUDA_REFINE_LANGUAGE` | `Japanese` |
-| `model` | `FUDA_REFINE_MODEL` | none (the CLI's own default). A Claude alias such as `sonnet` or a model ID, or a Codex model name with `backend = "codex"`. The value set in Preferences wins. |
-| `check_model` | `FUDA_REFINE_CHECK_MODEL` | `haiku` (none with `backend = "codex"`, so Codex picks). Model that checks each open question reads on its own. The value set in Preferences wins. |
+| `model` | `FUDA_REFINE_MODEL` | none (the CLI's own default). A Claude alias such as `sonnet` or a model ID, for Claude Code runs. The value set in Preferences wins. |
+| `codex_model` | `FUDA_REFINE_CODEX_MODEL` | none (Codex chooses). The model of Codex runs. The value set in Preferences wins. |
+| `check_model` | `FUDA_REFINE_CHECK_MODEL` | `haiku`. Model that checks each open question reads on its own, for Claude Code runs. The value set in Preferences wins. |
+| `codex_check_model` | `FUDA_REFINE_CODEX_CHECK_MODEL` | none (Codex chooses). The same check for Codex runs. The value set in Preferences wins. |
 
 ## Agent sessions
 

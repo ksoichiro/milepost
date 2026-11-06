@@ -2,8 +2,20 @@ package model
 
 import "time"
 
-// RefineActor writes refine proposal and failure comments.
+// RefineActor writes the refine proposal and failure comments of a claude run.
 const RefineActor = "claude-code"
+
+// RefineCodexActor writes those of a codex run.
+const RefineCodexActor = "codex"
+
+// RefineActorFor is the actor of the comments a run on the backend writes, so
+// the task shows which CLI produced them. An empty backend is claude.
+func RefineActorFor(backend string) string {
+	if backend == RefineBackendCodex {
+		return RefineCodexActor
+	}
+	return RefineActor
+}
 
 // RefinementState is the lifecycle state of a refinement run.
 type RefinementState string
@@ -56,10 +68,12 @@ type Objection struct {
 
 // Refinement is one refine run on a task. It is output only.
 type Refinement struct {
-	ID               string           `json:"id"`
-	TaskID           string           `json:"task_id"`
-	State            RefinementState  `json:"state"`
-	Actor            string           `json:"actor"`
+	ID     string          `json:"id"`
+	TaskID string          `json:"task_id"`
+	State  RefinementState `json:"state"`
+	Actor  string          `json:"actor"`
+	// Backend is the CLI that ran it: "claude" or "codex".
+	Backend          string           `json:"backend"`
 	BaseTitle        string           `json:"base_title"`
 	BaseBody         *string          `json:"base_body"`
 	ProposedTitle    *string          `json:"proposed_title"`
@@ -174,9 +188,22 @@ type RefineStatus struct {
 	Available       bool   `json:"available"`
 	Reason          string `json:"reason,omitempty"`
 	DefaultLanguage string `json:"default_language"`
-	// Model is the effective model, nil when Claude Code's default applies.
-	Model   *string             `json:"model"`
-	Running []RunningRefinement `json:"running"`
+	// Model is the effective model of the default backend, nil when the CLI's
+	// own default applies.
+	Model *string `json:"model"`
+	// DefaultBackend is the backend a start without a choice uses.
+	DefaultBackend string `json:"default_backend"`
+	// Backends lists claude and codex with whether each CLI was found.
+	Backends []RefineBackendStatus `json:"backends"`
+	Running  []RunningRefinement   `json:"running"`
+}
+
+// RefineBackendStatus says whether one refine CLI can run.
+type RefineBackendStatus struct {
+	Name      string `json:"name"`
+	Available bool   `json:"available"`
+	// Reason says why the CLI cannot run, empty when it can.
+	Reason string `json:"reason,omitempty"`
 }
 
 // Settings holds the server-wide settings. Nil means unset.
@@ -187,7 +214,13 @@ type Settings struct {
 	// default is never null: the config value, else DefaultCheckModel.
 	RefineCheckModel        *string `json:"refine_check_model"`
 	RefineCheckModelDefault string  `json:"refine_check_model_default"`
-	PRWatchMinutes          int     `json:"pr_watch_minutes"`
+	// The same two settings for the codex backend. Their defaults are nil
+	// when Codex chooses.
+	RefineCodexModel             *string `json:"refine_codex_model"`
+	RefineCodexModelDefault      *string `json:"refine_codex_model_default"`
+	RefineCodexCheckModel        *string `json:"refine_codex_check_model"`
+	RefineCodexCheckModelDefault *string `json:"refine_codex_check_model_default"`
+	PRWatchMinutes               int     `json:"pr_watch_minutes"`
 	// RefineAutoStartDelay is the stored wait before automatic refine as a
 	// duration such as "5m". The default is never null: the config value,
 	// else DefaultRefineAutoStartDelay.
@@ -228,9 +261,12 @@ type Settings struct {
 // UpdateSettingsInput is the PATCH /settings body. Absent fields stay as they
 // are. An empty RefineModel or agent value clears the stored value.
 type UpdateSettingsInput struct {
-	RefineModel      *string `json:"refine_model,omitempty"`
-	RefineCheckModel *string `json:"refine_check_model,omitempty" doc:"model alias or ID; empty clears"`
-	PRWatchMinutes   *int    `json:"pr_watch_minutes,omitempty"`
+	RefineModel      *string `json:"refine_model,omitempty" doc:"claude model alias or ID; empty clears"`
+	RefineCheckModel *string `json:"refine_check_model,omitempty" doc:"claude model alias or ID; empty clears"`
+	// The same for the codex backend.
+	RefineCodexModel      *string `json:"refine_codex_model,omitempty" doc:"codex model; empty clears"`
+	RefineCodexCheckModel *string `json:"refine_codex_check_model,omitempty" doc:"codex model; empty clears"`
+	PRWatchMinutes        *int    `json:"pr_watch_minutes,omitempty"`
 	// RefineAutoStartDelay is a duration of at least 1m, such as "10m"; empty clears.
 	RefineAutoStartDelay *string `json:"refine_auto_start_delay,omitempty" doc:"duration such as 10m, at least 1m; empty clears"`
 	// RefineAutoStartLimit is 1 to 20; 0 clears.

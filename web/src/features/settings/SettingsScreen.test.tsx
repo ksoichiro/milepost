@@ -217,6 +217,23 @@ test("integrationSelectDefaultsToPullRequestsAndSavesLocalMerge", async () => {
   );
 });
 
+test("refineAutoBackendSelectDefaultsToServerDefaultAndSavesCodex", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD/settings");
+
+  const select = await screen.findByLabelText("Automatic refine runs on");
+  expect(select).toHaveValue("");
+  await user.selectOptions(select, "codex");
+
+  await waitFor(() =>
+    expect(writes).toContainEqual({
+      method: "PATCH",
+      id: "MOD",
+      body: { refine_auto_backend: "codex" },
+    }),
+  );
+});
+
 test("refineLanguagePlaceholderShowsDefault", async () => {
   renderApp("/p/MOD/settings");
 

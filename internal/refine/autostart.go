@@ -18,9 +18,10 @@ type AutoStore interface {
 	RefineAutoStartCandidates(ctx context.Context, before time.Time, limit int) ([]model.DisplayID, error)
 }
 
-// AutoStartRunner starts a refinement, as Manager does.
+// AutoStartRunner starts a refinement on the backend the project chose for
+// automatic refine, as Manager does.
 type AutoStartRunner interface {
-	Start(ctx context.Context, actor string, id model.DisplayID) (*model.Refinement, error)
+	StartAuto(ctx context.Context, id model.DisplayID) (*model.Refinement, error)
 }
 
 var (
@@ -80,7 +81,7 @@ func (a *AutoStarter) Tick(ctx context.Context) {
 		return
 	}
 	for _, id := range ids {
-		_, err := a.start.Start(ctx, AutoActor, id)
+		_, err := a.start.StartAuto(ctx, id)
 		switch {
 		case err == nil:
 			slog.Info("refine auto start: started", "task", id.String())

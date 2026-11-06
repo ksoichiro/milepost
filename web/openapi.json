@@ -1491,6 +1491,9 @@
           "refine_auto_apply": {
             "type": "boolean"
           },
+          "refine_auto_backend": {
+            "type": "string"
+          },
           "refine_auto_start": {
             "type": "boolean"
           },
@@ -2374,6 +2377,9 @@
           "refine_auto_apply": {
             "type": "boolean"
           },
+          "refine_auto_backend": {
+            "type": "string"
+          },
           "refine_auto_start": {
             "type": "boolean"
           },
@@ -2468,6 +2474,9 @@
           },
           "refine_auto_apply": {
             "type": "boolean"
+          },
+          "refine_auto_backend": {
+            "type": "string"
           },
           "refine_auto_start": {
             "type": "boolean"
@@ -2581,6 +2590,9 @@
           },
           "refine_auto_apply": {
             "type": "boolean"
+          },
+          "refine_auto_backend": {
+            "type": "string"
           },
           "refine_auto_start": {
             "type": "boolean"
@@ -2870,6 +2882,25 @@
         ],
         "type": "object"
       },
+      "RefineBackendStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "available"
+        ],
+        "type": "object"
+      },
       "RefineStatus": {
         "additionalProperties": false,
         "properties": {
@@ -2884,6 +2915,18 @@
           },
           "available": {
             "type": "boolean"
+          },
+          "backends": {
+            "items": {
+              "$ref": "#/components/schemas/RefineBackendStatus"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "default_backend": {
+            "type": "string"
           },
           "default_language": {
             "type": "string"
@@ -2911,6 +2954,8 @@
           "available",
           "default_language",
           "model",
+          "default_backend",
+          "backends",
           "running"
         ],
         "type": "object"
@@ -2939,6 +2984,9 @@
           },
           "auto_applied": {
             "type": "boolean"
+          },
+          "backend": {
+            "type": "string"
           },
           "base_body": {
             "type": [
@@ -3038,6 +3086,7 @@
           "task_id",
           "state",
           "actor",
+          "backend",
           "base_title",
           "base_body",
           "proposed_title",
@@ -3379,6 +3428,30 @@
           "refine_check_model_default": {
             "type": "string"
           },
+          "refine_codex_check_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "refine_codex_check_model_default": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "refine_codex_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "refine_codex_model_default": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "refine_model": {
             "type": [
               "string",
@@ -3397,6 +3470,10 @@
           "refine_model_default",
           "refine_check_model",
           "refine_check_model_default",
+          "refine_codex_model",
+          "refine_codex_model_default",
+          "refine_codex_check_model",
+          "refine_codex_check_model_default",
           "pr_watch_minutes",
           "refine_auto_start_delay",
           "refine_auto_start_delay_default",
@@ -3493,6 +3570,29 @@
           "session",
           "job"
         ],
+        "type": "object"
+      },
+      "StartRefinementBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/StartRefinementBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "backend": {
+            "description": "CLI that runs the refinement; omitted uses the server default (refine.backend)",
+            "enum": [
+              "claude",
+              "codex"
+            ],
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "Status": {
@@ -4457,6 +4557,9 @@
           "refine_auto_apply": {
             "type": "boolean"
           },
+          "refine_auto_backend": {
+            "type": "string"
+          },
           "refine_auto_start": {
             "type": "boolean"
           },
@@ -4530,10 +4633,19 @@
             "type": "integer"
           },
           "refine_check_model": {
-            "description": "model alias or ID; empty clears",
+            "description": "claude model alias or ID; empty clears",
+            "type": "string"
+          },
+          "refine_codex_check_model": {
+            "description": "codex model; empty clears",
+            "type": "string"
+          },
+          "refine_codex_model": {
+            "description": "codex model; empty clears",
             "type": "string"
           },
           "refine_model": {
+            "description": "claude model alias or ID; empty clears",
             "type": "string"
           }
         },
@@ -8902,6 +9014,15 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartRefinementBody"
+              }
+            }
+          }
+        },
         "responses": {
           "202": {
             "content": {
@@ -8924,7 +9045,7 @@
             "description": "Error"
           }
         },
-        "summary": "Start refining a task with claude",
+        "summary": "Start refining a task with claude or codex",
         "tags": [
           "refine"
         ]

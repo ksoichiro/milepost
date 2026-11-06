@@ -17,6 +17,12 @@ type refineStatusOutput struct{ Body *model.RefineStatus }
 type startRefinementInput struct {
 	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
 	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
+	// Body is optional. Without it the run uses the server's default backend.
+	Body *startRefinementBody
+}
+
+type startRefinementBody struct {
+	Backend string `json:"backend,omitempty" required:"false" enum:"claude,codex" doc:"CLI that runs the refinement; omitted uses the server default (refine.backend)"`
 }
 
 type applyRefinementInput struct {
@@ -43,7 +49,7 @@ func mapRefineErr(err error) error {
 func (s *server) registerRefine(api huma.API) {
 	tags := []string{"refine"}
 	huma.Register(api, huma.Operation{OperationID: "start-refinement", Method: http.MethodPost,
-		Path: "/api/v1/tasks/{id}/refinements", Summary: "Start refining a task with claude", Tags: tags,
+		Path: "/api/v1/tasks/{id}/refinements", Summary: "Start refining a task with claude or codex", Tags: tags,
 		DefaultStatus: http.StatusAccepted},
 		func(ctx context.Context, in *startRefinementInput) (*refinementOutput, error) {
 			if s.refine == nil {
@@ -53,7 +59,11 @@ func (s *server) registerRefine(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			r, err := s.refine.Start(ctx, actorFrom(in.Actor), id)
+			backend := ""
+			if in.Body != nil {
+				backend = in.Body.Backend
+			}
+			r, err := s.refine.StartOn(ctx, actorFrom(in.Actor), id, backend)
 			if err != nil {
 				return nil, mapRefineErr(err)
 			}
