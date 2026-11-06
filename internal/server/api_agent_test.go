@@ -48,10 +48,17 @@ func newAgentAPIQueue(t *testing.T, mod func(*server.Options), q *agent.Queue) *
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	// No host answers a stop here, so finishing a live session gives up on it
-	// after StopGrace; keep that short.
+	// Without a queue no host answers a stop, so finishing a live session gives
+	// up on it after StopGrace; keep that short. Tests that pass a queue mostly
+	// play the host, whose answer (poll, HTTP round trip, DB write) can take
+	// longer than 200ms when `go test -race ./...` loads every core, so allow
+	// more time. Those that do not play it only wait longer for the timeout.
+	grace := 200 * time.Millisecond
+	if q != nil {
+		grace = 3 * time.Second
+	}
 	o := server.Options{Version: "test", Token: agentToken,
-		Agent: agent.NewManager(st, agent.ManagerConfig{Queue: q, StopGrace: 200 * time.Millisecond, Images: images.New(t.TempDir()),
+		Agent: agent.NewManager(st, agent.ManagerConfig{Queue: q, StopGrace: grace, Images: images.New(t.TempDir()),
 			Spawn: func(string) (agent.HostProcess, error) { return agent.HostProcess{}, nil }})}
 	if mod != nil {
 		mod(&o)
