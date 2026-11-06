@@ -100,7 +100,10 @@ func newStartEnv(t *testing.T, startWait time.Duration, tune func(*agent.Manager
 	var handler http.Handler
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { handler.ServeHTTP(w, r) }))
 	t.Cleanup(ts.Close)
-	cfg := agent.ManagerConfig{Worktrees: agent.Worktrees{Root: e.root}, StartWait: startWait}
+	// Starting a race-instrumented test binary can be delayed substantially by
+	// unrelated machine load. Keep the production reachability deadline under
+	// test elsewhere while giving integration hosts time to start.
+	cfg := agent.ManagerConfig{Queue: agent.NewQueueWithAckTimeout(time.Minute), Worktrees: agent.Worktrees{Root: e.root}, StartWait: startWait}
 	if tune != nil {
 		tune(&cfg)
 	}
