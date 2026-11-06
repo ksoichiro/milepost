@@ -1,9 +1,10 @@
 import { Outlet, useNavigate, useParams } from "@tanstack/react-router";
 import { PanelLeftOpen, Search } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useServerVersion } from "../../api/queries";
 import { InstanceBadge } from "../../components/InstanceBadge";
 import { OfflineBadge } from "../../components/OfflineBadge";
-import { instanceLabel, serverVersion } from "../../lib/base";
+import { instanceLabel } from "../../lib/base";
 import { ShortcutOverlay } from "../../components/ShortcutOverlay";
 import { ToastHost } from "../../components/Toast";
 import { TokenPrompt } from "../../components/TokenPrompt";
@@ -69,6 +70,7 @@ export function AppLayout() {
     usePreferences();
   const { prefix } = useParams({ strict: false });
   const wide = useViewport() === "desktop";
+  const serverVersion = useServerVersion();
   const railHidden = wide && railCollapsed;
   useRefineCompletionAlerts();
   useAgentPushAlerts();

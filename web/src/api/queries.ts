@@ -18,6 +18,7 @@ export const queryKeys = {
   search: (q: string) => ["search", q] as const,
   refineStatus: ["refine-status"] as const,
   settings: ["settings"] as const,
+  serverVersion: ["server-version"] as const,
   agentStatus: ["agent-status"] as const,
   agentRateLimit: ["agent-rate-limit"] as const,
   agentSession: (id: string) => ["agent-session", id] as const,
@@ -229,6 +230,19 @@ export function useAgentStatus() {
       expectData(await api.GET("/api/v1/agent-sessions/status", { signal })),
     staleTime: 60_000,
   });
+}
+
+// The running server's version. It comes from the health endpoint rather than
+// a tag in index.html: the service worker serves a precached index.html that a
+// Go-only deploy never invalidates, whereas /api/v1/ reads go network-first
+// and fall back to the cached value only offline.
+export function useServerVersion(): string | null {
+  const { data } = useQuery({
+    queryKey: queryKeys.serverVersion,
+    queryFn: async ({ signal }) => expectData(await api.GET("/api/v1/health", { signal })),
+    select: (health) => (health.version === "" ? null : health.version),
+  });
+  return data ?? null;
 }
 
 export function useAgentSession(id: string) {
