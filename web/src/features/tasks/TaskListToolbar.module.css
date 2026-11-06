@@ -1,15 +1,18 @@
+/* One line at every width: wrapping made the toolbar taller beside the detail
+   pane and pushed the rows down. What does not fit scrolls sideways. */
 .toolbar {
   display: flex;
-  flex-wrap: wrap;
   align-items: flex-start;
   gap: 8px 12px;
   padding: 0 0 8px;
+  overflow-x: auto;
+  scrollbar-width: thin;
   font-size: calc(13px * var(--font-scale));
 }
 
 .filter {
   display: flex;
-  flex: 1 1 280px;
+  flex: 1 0 200px;
   flex-direction: column;
   gap: 4px;
   min-width: 0;

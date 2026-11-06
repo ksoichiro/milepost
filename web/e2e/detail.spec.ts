@@ -52,6 +52,28 @@ test("detail: the header stays in view while the detail scrolls", async ({ page 
   await expectHeaderPinned(page, 0);
 });
 
+test("detail: the list toolbar stays on one line beside the detail", async ({ page }) => {
+  // Narrow enough that the filter, the grouping and the toggle cannot fit
+  // side by side in the list column once the detail is open, on any font.
+  await page.setViewportSize({ width: 1100, height: 600 });
+  await openProject(page);
+  const filter = page.getByRole("searchbox", { name: "Filter" });
+  const grouping = page.getByRole("group", { name: "Group by" });
+  const firstRow = rows(page).first();
+  const rowTop = async () => (await firstRow.boundingBox())!.y;
+  const before = await rowTop();
+
+  await page.keyboard.press("j");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/tasks\//);
+  await expect(page.getByRole("textbox", { name: "Task title" })).toBeVisible();
+
+  expect((await grouping.boundingBox())!.y).toBeLessThan(
+    (await filter.boundingBox())!.y + (await filter.boundingBox())!.height,
+  );
+  expect(await rowTop()).toBe(before);
+});
+
 test("detail: opening and closing a task leaves the list where it was scrolled", async ({
   page,
 }) => {
