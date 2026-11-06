@@ -6,15 +6,17 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
 
 var (
-	pngHead  = []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
-	jpgHead  = []byte("\xff\xd8\xff\xe0\x00\x10JFIF\x00")
-	gifHead  = []byte("GIF89a\x01\x00\x01\x00")
-	webpHead = []byte("RIFF\x24\x00\x00\x00WEBPVP8 ")
+	pngHead   = []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
+	jpgHead   = []byte("\xff\xd8\xff\xe0\x00\x10JFIF\x00")
+	gifHead   = []byte("GIF89a\x01\x00\x01\x00")
+	gif87Head = []byte("GIF87a\x01\x00\x01\x00")
+	webpHead  = []byte("RIFF\x24\x00\x00\x00WEBPVP8 ")
 )
 
 func TestSaveDetectsTypeFromBytes(t *testing.T) {
@@ -26,6 +28,7 @@ func TestSaveDetectsTypeFromBytes(t *testing.T) {
 		{"png", ".png", "image/png", pngHead},
 		{"jpg", ".jpg", "image/jpeg", jpgHead},
 		{"gif", ".gif", "image/gif", gifHead},
+		{"gif87a", ".gif", "image/gif", gif87Head},
 		{"webp", ".webp", "image/webp", webpHead},
 	}
 	for _, c := range cases {
@@ -191,5 +194,46 @@ func TestSaveAgainRefreshesAge(t *testing.T) {
 	files, _ := s.List("t1")
 	if len(files) != 1 || time.Since(files[0].ModTime) > time.Minute {
 		t.Errorf("mod time not refreshed: %+v", files)
+	}
+}
+
+func TestSessionIDGuard(t *testing.T) {
+	s := New(t.TempDir())
+	for _, sid := range []string{"", ".", "..", "a/b", `a\b`} {
+		if _, err := s.Save(sid, pngHead); !errors.Is(err, ErrInvalidID) {
+			t.Errorf("Save(%q): got %v", sid, err)
+		}
+	}
+}
+
+func TestSaveSameBytesConcurrently(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	s := New(dir)
+	const n = 16
+	infos := make([]Info, n)
+	errs := make([]error, n)
+	var wg sync.WaitGroup
+	for i := range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			infos[i], errs[i] = s.Save("s1", pngHead)
+		}()
+	}
+	wg.Wait()
+	for i := range n {
+		if errs[i] != nil || infos[i] != infos[0] {
+			t.Fatalf("save %d: %+v %v", i, infos[i], errs[i])
+		}
+	}
+	// No temp file may be left behind.
+	entries, err := os.ReadDir(filepath.Join(dir, "agent-images", "s1"))
+	if err != nil || len(entries) != 1 || entries[0].Name() != infos[0].ID {
+		t.Fatalf("entries %v %v", entries, err)
+	}
+	got, _, err := s.Open("s1", infos[0].ID)
+	if err != nil || !bytes.Equal(got, pngHead) {
+		t.Fatalf("open: %v", err)
 	}
 }

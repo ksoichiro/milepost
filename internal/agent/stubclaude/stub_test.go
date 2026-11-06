@@ -462,3 +462,30 @@ func TestStubInterruptEndsPendingRequest(t *testing.T) {
 		t.Fatalf("got %v, want %s", got, want)
 	}
 }
+
+func TestUserMessage(t *testing.T) {
+	cases := []struct {
+		name, line string
+		text       string
+		images     int
+		ok         bool
+	}{
+		{"string content", `{"type":"user","message":{"role":"user","content":"hi"}}`, "hi", 0, true},
+		{"text blocks joined", `{"type":"user","message":{"content":[{"type":"text","text":"a"},{"type":"text","text":"b"}]}}`, "a\nb", 0, true},
+		{"images counted", `{"type":"user","message":{"content":[{"type":"image","source":{}},{"type":"text","text":"x"},{"type":"image","source":{}}]}}`, "x", 2, true},
+		{"images only", `{"type":"user","message":{"content":[{"type":"image","source":{}}]}}`, "", 1, true},
+		{"other block ignored", `{"type":"user","message":{"content":[{"type":"tool_result"}]}}`, "", 0, true},
+		{"not a user line", `{"type":"assistant","message":{"content":"hi"}}`, "", 0, false},
+		{"no content", `{"type":"user","message":{}}`, "", 0, false},
+	}
+	for _, c := range cases {
+		var l inLine
+		if err := json.Unmarshal([]byte(c.line), &l); err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		text, images, ok := userMessage(l)
+		if text != c.text || images != c.images || ok != c.ok {
+			t.Errorf("%s: got (%q, %d, %v), want (%q, %d, %v)", c.name, text, images, ok, c.text, c.images, c.ok)
+		}
+	}
+}

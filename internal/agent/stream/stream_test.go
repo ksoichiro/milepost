@@ -377,9 +377,7 @@ func TestInlineImagesRoundTrip(t *testing.T) {
 		strings.Contains(string(inlined), "fuda_ref") {
 		t.Fatalf("not inlined: %s", inlined)
 	}
-	next := 0
 	back := ExtractImages(inlined, func(d []byte) (ImageRef, error) {
-		next++
 		for id, v := range data {
 			if bytes.Equal(v, d) {
 				mt := "image/png"
@@ -455,5 +453,54 @@ func TestExtractThenTruncateStaysValidJSON(t *testing.T) {
 	}
 	if len(out) > truncateOver || strings.Contains(string(out), "omitted") {
 		t.Fatalf("image data reached Truncate: %d bytes", len(out))
+	}
+}
+
+const pngB64 = "UE5H"
+
+func extractAs(id string) func([]byte) (ImageRef, error) {
+	return func([]byte) (ImageRef, error) { return ImageRef{id, "image/png"}, nil }
+}
+
+func TestExtractImagesLineShapes(t *testing.T) {
+	img := `{"type":"image","source":{"type":"base64","media_type":"image/png","data":"` + pngB64 + `"}}`
+	ref := `{"type":"image","source":{"type":"fuda_ref","id":"z9","media_type":"image/png"}}`
+	cases := []struct{ name, line, want string }{
+		{"string content", `{"type":"user","message":{"role":"user","content":"hi"}}`, ""},
+		{"no content", `{"type":"user","message":{"role":"user"}}`, ""},
+		{"not a user line", `{"type":"assistant","message":{"role":"assistant","content":[` + img + `]}}`,
+			`{"type":"assistant","message":{"role":"assistant","content":[` + ref + `]}}`},
+		{"two images", `{"type":"user","message":{"content":[` + img + `,{"type":"text","text":"x"},` + img + `]}}`,
+			`{"type":"user","message":{"content":[` + ref + `,{"type":"text","text":"x"},` + ref + `]}}`},
+		{"already a reference", `{"type":"user","message":{"content":[` + ref + `]}}`, ""},
+		{"unknown fields", `{"type":"user","extra":{"a":[1,2]},"message":{"role":"user","id":"m1","content":[` +
+			`{"type":"image","cache_control":{"type":"ephemeral"},"source":{"type":"base64","media_type":"image/png","data":"` + pngB64 + `"}}]},"uuid":"u1"}`,
+			`{"type":"user","extra":{"a":[1,2]},"message":{"role":"user","id":"m1","content":[` + ref + `]},"uuid":"u1"}`},
+	}
+	for _, c := range cases {
+		want := c.want
+		if want == "" {
+			want = c.line
+		}
+		out := ExtractImages([]byte(c.line), extractAs("z9"))
+		if string(out) != want {
+			t.Errorf("%s:\ngot  %s\nwant %s", c.name, out, want)
+		}
+		if !json.Valid(out) {
+			t.Errorf("%s: invalid JSON %s", c.name, out)
+		}
+	}
+}
+
+// The same bytes as message.content appear earlier in the line. Only the real
+// message.content may be replaced.
+func TestExtractImagesIgnoresEarlierIdenticalContent(t *testing.T) {
+	content := `[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"` + pngB64 + `"}}]`
+	line := `{"type":"user","echo":{"content":` + content + `},"message":{"role":"user","content":` + content + `}}`
+	out := string(ExtractImages([]byte(line), extractAs("z9")))
+	want := `{"type":"user","echo":{"content":` + content + `},"message":{"role":"user","content":` +
+		`[{"type":"image","source":{"type":"fuda_ref","id":"z9","media_type":"image/png"}}]}}`
+	if out != want {
+		t.Fatalf("got  %s\nwant %s", out, want)
 	}
 }
