@@ -74,3 +74,8 @@
   color: var(--fg-muted);
   cursor: pointer;
 }
+
+.backend {
+  color: var(--fg-muted);
+  font-size: calc(11px * var(--font-scale));
+}

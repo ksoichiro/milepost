@@ -538,6 +538,12 @@ func TestLoadRefineBackend(t *testing.T) {
 	if err != nil || c.Refine.Backend != "codex" || c.Refine.CodexPath != "/x/codex" {
 		t.Fatalf("env = %+v, %v", c.Refine, err)
 	}
+	t.Setenv("FUDA_REFINE_CODEX_MODEL", "gpt-5.5")
+	t.Setenv("FUDA_REFINE_CODEX_CHECK_MODEL", "gpt-5.4-mini")
+	c, err = Load()
+	if err != nil || c.Refine.CodexModel != "gpt-5.5" || c.Refine.CodexCheckModel != "gpt-5.4-mini" || c.Refine.Model != "" {
+		t.Fatalf("codex models = %+v, %v", c.Refine, err)
+	}
 	t.Setenv("FUDA_REFINE_BACKEND", "gemini")
 	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "refine.backend") {
 		t.Errorf("an unknown backend must be an error naming the key, got %v", err)

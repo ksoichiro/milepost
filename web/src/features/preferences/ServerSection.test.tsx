@@ -23,6 +23,10 @@ function settings(model: string | null, modelDefault: string | null) {
         refine_model_default: modelDefault,
         refine_check_model: null,
         refine_check_model_default: "haiku",
+        refine_codex_model: null,
+        refine_codex_model_default: null,
+        refine_codex_check_model: null,
+        refine_codex_check_model_default: null,
         refine_auto_start_delay: null,
         refine_auto_start_delay_default: "5m",
         refine_auto_start_limit: null,
@@ -170,6 +174,10 @@ test("savingTheWatchTimeSendsOnlyThatFieldAndNeverShowsChecking", async () => {
         refine_model_default: null,
         refine_check_model: null,
         refine_check_model_default: "haiku",
+        refine_codex_model: null,
+        refine_codex_model_default: null,
+        refine_codex_check_model: null,
+        refine_codex_check_model_default: null,
         refine_auto_start_delay: null,
         refine_auto_start_delay_default: "5m",
         refine_auto_start_limit: null,
@@ -218,6 +226,11 @@ test("unavailableRefineDisablesTheFormAndShowsTheReason", async () => {
         available: false,
         reason: "claude not found at /x.",
         default_language: "Japanese",
+        default_backend: "claude",
+        backends: [
+          { name: "claude", available: true },
+          { name: "codex", available: true },
+        ],
         model: null,
         running: [],
       } satisfies Schemas["RefineStatus"]),
@@ -239,6 +252,10 @@ function agentSettings(fields: Partial<Schemas["Settings"]>) {
         refine_model_default: null,
         refine_check_model: null,
         refine_check_model_default: "haiku",
+        refine_codex_model: null,
+        refine_codex_model_default: null,
+        refine_codex_check_model: null,
+        refine_codex_check_model_default: null,
         refine_auto_start_delay: null,
         refine_auto_start_delay_default: "5m",
         refine_auto_start_limit: null,
@@ -289,6 +306,10 @@ test("savingAgentDefaultsSendsAllThreeAndShowsChecking", async () => {
         refine_model_default: null,
         refine_check_model: null,
         refine_check_model_default: "haiku",
+        refine_codex_model: null,
+        refine_codex_model_default: null,
+        refine_codex_check_model: null,
+        refine_codex_check_model_default: null,
         refine_auto_start_delay: null,
         refine_auto_start_delay_default: "5m",
         refine_auto_start_limit: null,
@@ -360,6 +381,10 @@ test("savingTheRefineCheckModelSendsOnlyThatField", async () => {
         refine_model_default: null,
         refine_check_model: "sonnet",
         refine_check_model_default: "haiku",
+        refine_codex_model: null,
+        refine_codex_model_default: null,
+        refine_codex_check_model: null,
+        refine_codex_check_model_default: null,
         refine_auto_start_delay: null,
         refine_auto_start_delay_default: "5m",
         refine_auto_start_limit: null,
@@ -376,6 +401,53 @@ test("savingTheRefineCheckModelSendsOnlyThatField", async () => {
   await user.click(screen.getByRole("button", { name: "Save refine check model" }));
 
   await waitFor(() => expect(bodies).toEqual([{ refine_check_model: "sonnet" }]));
+});
+
+test("codexModelFieldsSaveTheirOwnKeys", async () => {
+  const user = userEvent.setup();
+  const bodies: unknown[] = [];
+  server.use(
+    http.patch("*/api/v1/settings", async ({ request }) => {
+      bodies.push(await request.json());
+      return HttpResponse.json({ title: "stop", status: 500 }, { status: 500 });
+    }),
+  );
+  renderWithProviders(<ServerSection />);
+
+  await user.type(await screen.findByLabelText("Codex refine model"), "gpt-5.5");
+  await user.click(screen.getByRole("button", { name: "Save codex refine model" }));
+  await waitFor(() => expect(bodies).toEqual([{ refine_codex_model: "gpt-5.5" }]));
+
+  await user.type(screen.getByLabelText("Codex refine check model"), "gpt-5.4-mini");
+  await user.click(screen.getByRole("button", { name: "Save codex refine check model" }));
+  await waitFor(() =>
+    expect(bodies).toEqual([
+      { refine_codex_model: "gpt-5.5" },
+      { refine_codex_check_model: "gpt-5.4-mini" },
+    ]),
+  );
+});
+
+test("codexModelFieldsAreDisabledWhenCodexIsMissing", async () => {
+  server.use(
+    http.get("*/api/v1/refine/status", () =>
+      HttpResponse.json({
+        available: true,
+        default_language: "Japanese",
+        default_backend: "claude",
+        backends: [
+          { name: "claude", available: true },
+          { name: "codex", available: false, reason: "codex not found" },
+        ],
+        model: null,
+        running: [],
+      } satisfies Schemas["RefineStatus"]),
+    ),
+  );
+  renderWithProviders(<ServerSection />);
+
+  await waitFor(() => expect(screen.getByLabelText("Codex refine model")).toBeDisabled());
+  expect(screen.getByLabelText("Refine model")).toBeEnabled();
 });
 
 test("rejectedCheckModelShowsTheMessageUnderItsFieldOnly", async () => {
@@ -404,6 +476,11 @@ test("unavailableRefineDisablesTheCheckModelField", async () => {
         available: false,
         reason: "claude not found at /x.",
         default_language: "Japanese",
+        default_backend: "claude",
+        backends: [
+          { name: "claude", available: true },
+          { name: "codex", available: true },
+        ],
         model: null,
         running: [],
       } satisfies Schemas["RefineStatus"]),
@@ -437,6 +514,10 @@ test("savingTheAutoStartDelaySendsOnlyThatFieldAndNeverShowsChecking", async () 
         refine_model_default: null,
         refine_check_model: null,
         refine_check_model_default: "haiku",
+        refine_codex_model: null,
+        refine_codex_model_default: null,
+        refine_codex_check_model: null,
+        refine_codex_check_model_default: null,
         refine_auto_start_delay: "10m",
         refine_auto_start_delay_default: "5m",
         refine_auto_start_limit: null,
@@ -497,6 +578,10 @@ test("savingTheAutoStartLimitSendsOnlyThatFieldAsANumber", async () => {
         refine_model_default: null,
         refine_check_model: null,
         refine_check_model_default: "haiku",
+        refine_codex_model: null,
+        refine_codex_model_default: null,
+        refine_codex_check_model: null,
+        refine_codex_check_model_default: null,
         refine_auto_start_delay: null,
         refine_auto_start_delay_default: "5m",
         refine_auto_start_limit: 3,
@@ -526,6 +611,10 @@ test("clearingTheAutoStartLimitSendsZero", async () => {
         refine_model_default: null,
         refine_check_model: null,
         refine_check_model_default: "haiku",
+        refine_codex_model: null,
+        refine_codex_model_default: null,
+        refine_codex_check_model: null,
+        refine_codex_check_model_default: null,
         refine_auto_start_delay: null,
         refine_auto_start_delay_default: "5m",
         refine_auto_start_limit: 4,
@@ -582,6 +671,10 @@ test("autoResumeShowsTheEffectiveValueAndSavesTheChange", async () => {
         refine_model_default: null,
         refine_check_model: null,
         refine_check_model_default: "haiku",
+        refine_codex_model: null,
+        refine_codex_model_default: null,
+        refine_codex_check_model: null,
+        refine_codex_check_model_default: null,
         refine_auto_start_delay: null,
         refine_auto_start_delay_default: "5m",
         refine_auto_start_limit: null,
@@ -610,6 +703,10 @@ function statefulSettings() {
     refine_model_default: null,
     refine_check_model: null,
     refine_check_model_default: "haiku",
+    refine_codex_model: null,
+    refine_codex_model_default: null,
+    refine_codex_check_model: null,
+    refine_codex_check_model_default: null,
     refine_auto_start_delay: null,
     refine_auto_start_delay_default: "5m",
     refine_auto_start_limit: null,

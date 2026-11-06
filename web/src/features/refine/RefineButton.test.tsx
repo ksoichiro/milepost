@@ -60,6 +60,88 @@ test("refineButtonStartsRun", async () => {
   expect(started).toHaveLength(1);
 });
 
+function statusWith(backends: { name: string; available: boolean; reason?: string }[]) {
+  return http.get("*/api/v1/refine/status", () =>
+    HttpResponse.json({
+      available: backends.some((entry) => entry.available),
+      default_language: "Japanese",
+      default_backend: "claude",
+      backends,
+      model: null,
+      running: [],
+    } satisfies Schemas["RefineStatus"]),
+  );
+}
+
+test("refineButtonMenuStartsTheChosenBackend", async () => {
+  const user = userEvent.setup();
+  const bodies: unknown[] = [];
+  server.use(
+    http.get("*/api/v1/tasks/MOD-1", () => HttpResponse.json(detailWith([]))),
+    http.post("*/api/v1/tasks/MOD-1/refinements", async ({ request }) => {
+      bodies.push(await request.json());
+      return HttpResponse.json(refinement({ state: "running" }), { status: 202 });
+    }),
+  );
+  renderWithProviders(<Harness />);
+
+  await user.click(await screen.findByRole("button", { name: "Choose what refines" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Refine with Codex" }));
+
+  await waitFor(() => expect(bodies).toEqual([{ backend: "codex" }]));
+});
+
+test("refineButtonClickUsesTheDefaultBackend", async () => {
+  const user = userEvent.setup();
+  const bodies: unknown[] = [];
+  server.use(
+    http.get("*/api/v1/tasks/MOD-1", () => HttpResponse.json(detailWith([]))),
+    http.post("*/api/v1/tasks/MOD-1/refinements", async ({ request }) => {
+      bodies.push(await request.json());
+      return HttpResponse.json(refinement({ state: "running" }), { status: 202 });
+    }),
+  );
+  renderWithProviders(<Harness />);
+
+  await user.click(await screen.findByRole("button", { name: "Refine" }));
+
+  await waitFor(() => expect(bodies).toEqual([{ backend: "claude" }]));
+});
+
+test("refineButtonClickFallsBackToTheCliThatWasFound", async () => {
+  const user = userEvent.setup();
+  const bodies: unknown[] = [];
+  server.use(
+    statusWith([
+      { name: "claude", available: false, reason: "claude not found" },
+      { name: "codex", available: true },
+    ]),
+    http.get("*/api/v1/tasks/MOD-1", () => HttpResponse.json(detailWith([]))),
+    http.post("*/api/v1/tasks/MOD-1/refinements", async ({ request }) => {
+      bodies.push(await request.json());
+      return HttpResponse.json(refinement({ state: "running" }), { status: 202 });
+    }),
+  );
+  renderWithProviders(<Harness />);
+
+  const button = await screen.findByRole("button", { name: "Refine" });
+  await waitFor(() => expect(button).toHaveAttribute("title", "Refine with Codex"));
+  await user.click(button);
+
+  await waitFor(() => expect(bodies).toEqual([{ backend: "codex" }]));
+});
+
+test("refineButtonHasNoMenuWithOneBackend", async () => {
+  server.use(
+    statusWith([{ name: "claude", available: true }]),
+    http.get("*/api/v1/tasks/MOD-1", () => HttpResponse.json(detailWith([]))),
+  );
+  renderWithProviders(<Harness />);
+
+  await screen.findByRole("button", { name: "Refine" });
+  expect(screen.queryByRole("button", { name: "Choose what refines" })).toBeNull();
+});
+
 test("refineButtonShowsElapsedTime", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   const startedAt = new Date(Date.now() - 5000).toISOString();
@@ -143,6 +225,11 @@ test("refineButtonDisabledWhenUnavailable", async () => {
         available: false,
         reason: "claude not found at /x.",
         default_language: "Japanese",
+        default_backend: "claude",
+        backends: [
+          { name: "claude", available: true },
+          { name: "codex", available: true },
+        ],
         model: null,
         running: [],
       } satisfies Schemas["RefineStatus"]),

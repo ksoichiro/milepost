@@ -1082,7 +1082,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Start refining a task with claude */
+        /** Start refining a task with claude or codex */
         post: operations["start-refinement"];
         delete?: never;
         options?: never;
@@ -1687,6 +1687,7 @@ export interface components {
             name: string;
             prefix: string;
             refine_auto_apply?: boolean;
+            refine_auto_backend?: string;
             refine_auto_start?: boolean;
             refine_language?: string;
             repo_path?: string;
@@ -2019,6 +2020,7 @@ export interface components {
             next_task_number: number;
             prefix: string;
             refine_auto_apply?: boolean;
+            refine_auto_backend?: string;
             refine_auto_start?: boolean;
             refine_language?: string | null;
             repo_path?: string | null;
@@ -2041,6 +2043,7 @@ export interface components {
             next_task_number: number;
             prefix: string;
             refine_auto_apply?: boolean;
+            refine_auto_backend?: string;
             refine_auto_start?: boolean;
             refine_language?: string | null;
             repo_path?: string | null;
@@ -2066,6 +2069,7 @@ export interface components {
             open_task_count: number;
             prefix: string;
             refine_auto_apply?: boolean;
+            refine_auto_backend?: string;
             refine_auto_start?: boolean;
             refine_language?: string | null;
             repo_path?: string | null;
@@ -2160,6 +2164,11 @@ export interface components {
             branch: string;
             head_sha?: string;
         };
+        RefineBackendStatus: {
+            available: boolean;
+            name: string;
+            reason?: string;
+        };
         RefineStatus: {
             /**
              * Format: uri
@@ -2168,6 +2177,8 @@ export interface components {
              */
             readonly $schema?: string;
             available: boolean;
+            backends: components["schemas"]["RefineBackendStatus"][] | null;
+            default_backend: string;
             default_language: string;
             model: string | null;
             reason?: string;
@@ -2184,6 +2195,7 @@ export interface components {
             /** Format: date-time */
             applied_at: string | null;
             auto_applied: boolean;
+            backend: string;
             base_body: string | null;
             base_title: string;
             comment_id: string | null;
@@ -2293,6 +2305,10 @@ export interface components {
             refine_auto_start_limit_default: number;
             refine_check_model: string | null;
             refine_check_model_default: string;
+            refine_codex_check_model: string | null;
+            refine_codex_check_model_default: string | null;
+            refine_codex_model: string | null;
+            refine_codex_model_default: string | null;
             refine_model: string | null;
             refine_model_default: string | null;
         };
@@ -2319,6 +2335,19 @@ export interface components {
             readonly $schema?: string;
             job: components["schemas"]["AgentJob"];
             session: components["schemas"]["AgentSession"];
+        };
+        StartRefinementBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/StartRefinementBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description CLI that runs the refinement; omitted uses the server default (refine.backend)
+             * @enum {string}
+             */
+            backend?: "claude" | "codex";
         };
         Status: {
             /**
@@ -2564,6 +2593,7 @@ export interface components {
             name?: string;
             prefix?: string;
             refine_auto_apply?: boolean;
+            refine_auto_backend?: string;
             refine_auto_start?: boolean;
             refine_language?: string;
             repo_path?: string;
@@ -2593,8 +2623,13 @@ export interface components {
              * @description runs one tick may start, 1 to 20; 0 clears
              */
             refine_auto_start_limit?: number;
-            /** @description model alias or ID; empty clears */
+            /** @description claude model alias or ID; empty clears */
             refine_check_model?: string;
+            /** @description codex model; empty clears */
+            refine_codex_check_model?: string;
+            /** @description codex model; empty clears */
+            refine_codex_model?: string;
+            /** @description claude model alias or ID; empty clears */
             refine_model?: string;
         };
         UpdateStatusInput: {
@@ -5575,7 +5610,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["StartRefinementBody"];
+            };
+        };
         responses: {
             /** @description Accepted */
             202: {

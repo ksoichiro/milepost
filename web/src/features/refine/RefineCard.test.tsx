@@ -154,6 +154,29 @@ test("applyTreatsNullAndEmptyBodyAsEqual", async () => {
   await waitFor(() => expect(applied).toHaveLength(1));
 });
 
+test("failureCardRetriesOnTheBackendThatFailed", async () => {
+  const user = userEvent.setup();
+  const run = refinement({ state: "failed", backend: "codex", comment_id: "01CMTREF" });
+  const bodies: unknown[] = [];
+  server.use(
+    http.post("*/api/v1/tasks/MOD-1/refinements", async ({ request }) => {
+      bodies.push(await request.json());
+      return HttpResponse.json(refinement({ id: "01REF2", state: "running" }), { status: 202 });
+    }),
+  );
+  renderWithProviders(
+    <RefineCard
+      refinement={run}
+      comment={comment("Refine failed: Codex is not signed in.")}
+      task={detail({ refinements: [run] })}
+    />,
+  );
+
+  expect(screen.getByText("Ran with Codex")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Retry" }));
+  await waitFor(() => expect(bodies).toEqual([{ backend: "codex" }]));
+});
+
 test("failureCardRetries", async () => {
   const user = userEvent.setup();
   const run = refinement({ state: "failed", comment_id: "01CMTREF", error_kind: "timeout" });

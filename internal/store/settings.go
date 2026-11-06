@@ -16,11 +16,14 @@ import (
 const (
 	settingRefineModel      = "refine_model"
 	settingRefineCheckModel = "refine_check_model"
-	settingPRWatchMinute    = "pr_watch_minutes"
-	settingAutoStart        = "agent_auto_start"
-	settingAutoStartOver    = "agent_auto_start_override"
-	settingRefineAutoStart  = "refine_auto_start_delay"
-	settingRefineAutoLimit  = "refine_auto_start_limit"
+	// The codex backend keeps its own models: a Claude alias means nothing to it.
+	settingRefineCodexModel      = "refine_codex_model"
+	settingRefineCodexCheckModel = "refine_codex_check_model"
+	settingPRWatchMinute         = "pr_watch_minutes"
+	settingAutoStart             = "agent_auto_start"
+	settingAutoStartOver         = "agent_auto_start_override"
+	settingRefineAutoStart       = "refine_auto_start_delay"
+	settingRefineAutoLimit       = "refine_auto_start_limit"
 )
 
 // RefineModel returns the server-wide refine model, or "" when none is set
@@ -39,6 +42,27 @@ func (s *Store) SetRefineModel(ctx context.Context, actor, value string) error {
 // is set and the config or built-in default applies.
 func (s *Store) RefineCheckModel(ctx context.Context) (string, error) {
 	return s.modelSetting(ctx, settingRefineCheckModel, "refine check model")
+}
+
+// RefineCodexModel returns the refine model for the codex backend, or "" when
+// Codex chooses.
+func (s *Store) RefineCodexModel(ctx context.Context) (string, error) {
+	return s.modelSetting(ctx, settingRefineCodexModel, "refine codex model")
+}
+
+// SetRefineCodexModel stores the codex refine model, like SetRefineModel.
+func (s *Store) SetRefineCodexModel(ctx context.Context, actor, value string) error {
+	return s.setModelSetting(ctx, actor, settingRefineCodexModel, value)
+}
+
+// RefineCodexCheckModel returns the codex model of the blank-label check.
+func (s *Store) RefineCodexCheckModel(ctx context.Context) (string, error) {
+	return s.modelSetting(ctx, settingRefineCodexCheckModel, "refine codex check model")
+}
+
+// SetRefineCodexCheckModel stores the codex blank-label check model.
+func (s *Store) SetRefineCodexCheckModel(ctx context.Context, actor, value string) error {
+	return s.setModelSetting(ctx, actor, settingRefineCodexCheckModel, value)
 }
 
 // SetRefineCheckModel stores the blank-label check model, like SetRefineModel.
