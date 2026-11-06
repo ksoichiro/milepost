@@ -15,6 +15,12 @@ const (
 	kindTurn      = "turn/start"
 	kindSteer     = "turn/steer"
 	kindInterrupt = "turn/interrupt"
+	kindRateLimit = "account/rateLimits/read" // method name, not a pendingReq kind
+
+	// rateLimitIDPrefix marks the ids of rate limit reads. They are strings
+	// so that they do not share the numbering of the requests that drive the
+	// conversation.
+	rateLimitIDPrefix = "rl-"
 )
 
 type rpcError struct {
@@ -50,6 +56,7 @@ type translator struct {
 
 	mu     sync.Mutex
 	nextID int64
+	nextRL int64
 	reqs   map[int64]pendingReq
 
 	failed   bool // the handshake or thread setup failed; nothing more will run
@@ -68,6 +75,8 @@ type translator struct {
 
 	approvals map[string]approval
 	nextAppr  int64
+
+	limits limitState // newest plan usage, merged from sparse updates
 
 	started map[string]bool            // item ids whose tool_use was emitted
 	changes map[string]json.RawMessage // fileChange item id -> changes, for approvals
@@ -170,7 +179,24 @@ func (t *translator) fromServer(line []byte) (out, send [][]byte) {
 	return b.out, b.send
 }
 
+// readRateLimits asks for the current plan usage.
+func (t *translator) readRateLimits(b *batch) {
+	t.nextRL++
+	b.sendRaw(marshal(obj{"id": fmt.Sprintf("%s%d", rateLimitIDPrefix, t.nextRL), "method": kindRateLimit}))
+}
+
 func (t *translator) response(b *batch, m rpcMsg) {
+	var sid string
+	if json.Unmarshal(m.ID, &sid) == nil && strings.HasPrefix(sid, rateLimitIDPrefix) {
+		var r struct {
+			RateLimits json.RawMessage `json:"rateLimits"`
+		}
+		if m.Error == nil && json.Unmarshal(m.Result, &r) == nil {
+			t.limits.merge(r.RateLimits)
+			t.emitRateLimit(b)
+		}
+		return
+	}
 	var id int64
 	if json.Unmarshal(m.ID, &id) != nil {
 		return
@@ -211,6 +237,9 @@ func (t *translator) response(b *batch, m rpcMsg) {
 			t.cwd = t.opt.Cwd
 		}
 		b.emit(obj{"type": "system", "subtype": "init", "session_id": t.threadID, "cwd": t.cwd, "model": t.model})
+		// The app-server only pushes plan usage when it changes, so ask once
+		// to have a value before the first turn ends.
+		t.readRateLimits(b)
 		t.startNext(b)
 	case kindTurn:
 		var r struct {
@@ -539,6 +568,7 @@ func (t *translator) notification(b *batch, m rpcMsg) {
 				Status string `json:"status"`
 				Error  *struct {
 					Message string `json:"message"`
+					Info    any    `json:"codexErrorInfo"`
 				} `json:"error"`
 			} `json:"turn"`
 		}
@@ -552,15 +582,16 @@ func (t *translator) notification(b *batch, m rpcMsg) {
 		if p.Turn.ID != "" && t.turnID != "" && p.Turn.ID != t.turnID {
 			return
 		}
-		msg := ""
+		msg, info := "", any(nil)
 		if p.Turn.Error != nil {
-			msg = p.Turn.Error.Message
+			msg, info = p.Turn.Error.Message, p.Turn.Error.Info
 		}
-		t.endTurn(b, p.Turn.ID, p.Turn.Status, msg)
+		t.endTurn(b, p.Turn.ID, p.Turn.Status, msg, info)
 	case "error":
 		var p struct {
 			Error struct {
 				Message string `json:"message"`
+				Info    any    `json:"codexErrorInfo"`
 			} `json:"error"`
 			TurnID    string `json:"turnId"`
 			WillRetry bool   `json:"willRetry"`
@@ -568,13 +599,21 @@ func (t *translator) notification(b *batch, m rpcMsg) {
 		if json.Unmarshal(m.Params, &p) != nil || p.WillRetry || !t.turnActive {
 			return
 		}
-		t.endTurn(b, p.TurnID, "failed", p.Error.Message)
+		t.endTurn(b, p.TurnID, "failed", p.Error.Message, p.Error.Info)
+	case "account/rateLimits/updated":
+		var p struct {
+			RateLimits json.RawMessage `json:"rateLimits"`
+		}
+		if json.Unmarshal(m.Params, &p) == nil {
+			t.limits.merge(p.RateLimits)
+			t.emitRateLimit(b)
+		}
 	}
 }
 
 // endTurn emits the result of a turn. Whichever of turn/completed and a final
 // error notification comes first ends it; the other is ignored.
-func (t *translator) endTurn(b *batch, id, status, errMsg string) {
+func (t *translator) endTurn(b *batch, id, status, errMsg string, errInfo any) {
 	if id == "" {
 		id = t.turnID
 	}
@@ -592,6 +631,11 @@ func (t *translator) endTurn(b *batch, id, status, errMsg string) {
 		t.result(b, "error_during_execution", true, "The turn "+status)
 	}
 	t.turnActive, t.turnID, t.interruptIt, t.lastText = false, "", false, ""
+	if errInfo == "usageLimitExceeded" {
+		// The update that says the limit was reached may not have arrived
+		// yet, and the reset time comes from it.
+		t.readRateLimits(b)
+	}
 	t.startNext(b)
 }
 

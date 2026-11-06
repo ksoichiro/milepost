@@ -1,5 +1,5 @@
-// Package autoresume resumes agent sessions that stopped on the Claude usage
-// limit once the limit has reset (design 4.3).
+// Package autoresume resumes agent sessions that stopped on the Claude or Codex
+// usage limit once the limit has reset (design 4.3).
 package autoresume
 
 import (

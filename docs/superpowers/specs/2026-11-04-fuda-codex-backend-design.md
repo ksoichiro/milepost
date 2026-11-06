@@ -131,3 +131,29 @@ the manager keeps one runner per backend.
 - Each refinement stores its `backend`. Proposal and failure comments are
   written by actor `claude-code` or `codex`, and the card says which CLI ran.
   Retry runs on the same CLI.
+
+## Slice 5
+
+Plan usage, auto resume and Web Push work for Codex sessions.
+
+- The Codex translator turns `account/rateLimits/read` (asked once the thread
+  is ready, and again after a `usageLimitExceeded` error) and the sparse
+  `account/rateLimits/updated` into the same `rate_limit_event` Claude prints.
+  The store, the resume time and the push therefore need no Codex branch.
+  The reads use string ids (`rl-N`) so the numbering of the conversation's
+  requests is unchanged.
+- Codex has a primary and a secondary window with their length in minutes. A
+  window of 300 minutes is filed as `five_hour` and one of 10080 minutes as
+  `seven_day`, which is what ChatGPT Plus reports. Windows of other lengths are
+  not shown rather than shown under a wrong name.
+- Plan usage is per backend. `GET /api/v1/agent-sessions/rate-limit` takes
+  `backend` (default `claude`), the meters of a session ask for its backend,
+  and the automatic start only stops on a rejection of its own backend.
+- A window at 100% with a reset time is `rejected` and sets the resume time
+  (the later reset when both are used up). Without a reset time the event stays
+  `allowed`: the session is not resumed automatically, as decided.
+- The text of the Codex limit error ("You've hit your usage limit ...") names
+  no parsable reset time, so it never sets a resume time by itself.
+- The fixture `internal/agent/codex/testdata/rate_limits_read.json` is a real
+  answer. A real rejected update has not been captured (it needs a used-up
+  plan), so that shape is built from the schema in the unit tests.

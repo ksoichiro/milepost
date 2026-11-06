@@ -626,7 +626,7 @@ func rateLimit(status string, five, seven float64, resets int64) string {
 
 func latestRateLimit(t *testing.T, s *Store) model.AgentRateLimit {
 	t.Helper()
-	rl, err := s.LatestAgentRateLimit(t.Context())
+	rl, err := s.LatestAgentRateLimit(t.Context(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -756,6 +756,49 @@ func TestLatestAgentRateLimitAcrossSessions(t *testing.T) {
 	mustAppend(t, s, a.ID, claudeEvent(2, "rate_limit_event", rateLimit("allowed", 0.4, 0.5, 1793422800)))
 	if rl := latestRateLimit(t, s); rl.FiveHour.Utilization != 0.4 {
 		t.Errorf("newest = %v, want 0.4", rl.FiveHour.Utilization)
+	}
+}
+
+func TestAgentRateLimitIsPerBackend(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "claude"})
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "codex"})
+	cl := newSession(t, s, "MOD-1")
+	cx, err := s.CreateAgentSession(t.Context(), "owner", mustDisplayID(t, "MOD-2"), model.NewAgentSession{
+		Backend: model.AgentBackendCodex, WorktreePath: "/tmp/wt2", Prompt: "Go"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 11, 2, 2, 0, 0, 0, time.UTC)
+	mustAppend(t, s, cl.ID, claudeEvent(1, "rate_limit_event", rateLimit("allowed", 0.1, 0.5, 1793422800)))
+	time.Sleep(2 * time.Millisecond)
+	// The Codex report is the newest, but the Claude meters must not show it.
+	mustAppend(t, s, cx.ID, claudeEvent(1, "rate_limit_event", rateLimit("allowed", 0.7, 0.2, 1793422800)))
+	if rl := latestRateLimit(t, s); rl.FiveHour.Utilization != 0.1 {
+		t.Errorf("claude = %v, want 0.1", rl.FiveHour.Utilization)
+	}
+	rl, err := s.LatestAgentRateLimit(t.Context(), model.AgentBackendCodex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rl.FiveHour == nil || rl.FiveHour.Utilization != 0.7 || rl.SevenDay.Utilization != 0.2 {
+		t.Errorf("codex = %+v", rl)
+	}
+
+	// A Codex rejection does not stop work on Claude, and the other way round.
+	rej := claudeEvent(2, "rate_limit_event", rateLimit("rejected", 1, 0.2, 1793422800))
+	rej.CreatedAt = at
+	mustAppend(t, s, cx.ID, rej)
+	for backend, want := range map[string]bool{"": false, model.AgentBackendClaude: false, model.AgentBackendCodex: true} {
+		got, err := s.AgentRateLimitRejectedSince(t.Context(), at.Add(-time.Hour), backend)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("rejected for %q = %v, want %v", backend, got, want)
+		}
 	}
 }
 
@@ -943,7 +986,7 @@ func TestAgentRateLimitRejectedSince(t *testing.T) {
 	mustAppend(t, s, a.ID, ev(1, "allowed"))
 	check := func(since time.Time, want bool) {
 		t.Helper()
-		got, err := s.AgentRateLimitRejectedSince(t.Context(), since)
+		got, err := s.AgentRateLimitRejectedSince(t.Context(), since, "")
 		if err != nil {
 			t.Fatal(err)
 		}

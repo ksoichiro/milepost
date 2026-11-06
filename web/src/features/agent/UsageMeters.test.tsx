@@ -46,7 +46,7 @@ afterEach(() => {
 test("showsThreeMeters", async () => {
   const now = new Date();
   reply(new Date(now.getTime() + 3_600_000));
-  renderWithProviders(<UsageMeters events={events} />);
+  renderWithProviders(<UsageMeters events={events} backend="claude" />);
   expect(await screen.findByText("5h 92%")).toBeInTheDocument();
   expect(screen.getByText("Ctx 4%")).toBeInTheDocument();
   expect(screen.getByText("7d 41%")).toBeInTheDocument();
@@ -59,14 +59,14 @@ test("contextMeterLevelFollowsPercent", () => {
     { ...events[0], payload: { message: { model: "m", usage: { input_tokens: 750_000 } } } },
     events[1],
   ] as AgentEvent[];
-  renderWithProviders(<UsageMeters events={big} />);
+  renderWithProviders(<UsageMeters events={big} backend="claude" />);
   expect(screen.getByRole("button", { name: /Ctx 75%/ })).toHaveAttribute("data-level", "warn");
 });
 
 test("clickingAMeterOpensItsDetail", async () => {
   vi.setSystemTime(new Date(2026, 10, 1, 12, 0));
   reply(new Date(2026, 10, 1, 14, 0));
-  renderWithProviders(<UsageMeters events={events} />);
+  renderWithProviders(<UsageMeters events={events} backend="claude" />);
   const meter = await screen.findByRole("button", { name: /5h 92%/ });
   await userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) }).click(meter);
   expect(await screen.findByText(/Resets 14:00/)).toBeInTheDocument();
@@ -87,10 +87,30 @@ test("planMeterGoesStaleWithoutARefetch", async () => {
       });
     }),
   );
-  renderWithProviders(<UsageMeters events={events} />);
+  renderWithProviders(<UsageMeters events={events} backend="claude" />);
   expect(await screen.findByText("5h 92%")).toBeInTheDocument();
   act(() => {
     vi.advanceTimersByTime(61_000);
   });
   await waitFor(() => expect(screen.getByText("5h —")).toBeInTheDocument());
+});
+
+test("asksForTheBackendOfItsSession", async () => {
+  const seen: (string | null)[] = [];
+  server.use(
+    http.get("*/api/v1/agent-sessions/rate-limit", ({ request }) => {
+      const backend = new URL(request.url).searchParams.get("backend");
+      seen.push(backend);
+      const used = backend === "codex" ? 0.19 : 0.92;
+      const at = new Date(Date.now() + 3_600_000).toISOString();
+      return HttpResponse.json({
+        five_hour: { utilization: used, resets_at: at },
+        seven_day: { utilization: 0.04, resets_at: at },
+        received_at: new Date().toISOString(),
+      });
+    }),
+  );
+  renderWithProviders(<UsageMeters events={events} backend="codex" />);
+  expect(await screen.findByText("5h 19%")).toBeInTheDocument();
+  expect(seen).toEqual(["codex"]);
 });

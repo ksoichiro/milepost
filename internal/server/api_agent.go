@@ -286,9 +286,11 @@ func (s *server) registerAgent(api huma.API) {
 	// token still applies): the web client shows the plan usage the sessions
 	// last reported.
 	huma.Register(api, huma.Operation{OperationID: "get-agent-rate-limit", Method: http.MethodGet,
-		Path: "/api/v1/agent-sessions/rate-limit", Summary: "Get the newest Claude plan usage an agent session reported", Tags: tags},
-		func(ctx context.Context, _ *struct{}) (*agentRateLimitOutput, error) {
-			rl, err := s.st.LatestAgentRateLimit(ctx)
+		Path: "/api/v1/agent-sessions/rate-limit", Summary: "Get the newest plan usage an agent session of a backend reported", Tags: tags},
+		func(ctx context.Context, in *struct {
+			Backend string `query:"backend" enum:"claude,codex" default:"claude" doc:"The CLI whose plan usage to return"`
+		}) (*agentRateLimitOutput, error) {
+			rl, err := s.st.LatestAgentRateLimit(ctx, in.Backend)
 			if err != nil {
 				return nil, mapErr(err)
 			}

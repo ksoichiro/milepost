@@ -638,3 +638,26 @@ func TestTaskReadsHideResumeWhileOff(t *testing.T) {
 		}
 	}
 }
+
+// The store does not care which CLI wrote the events: the Codex translator
+// emits the same rate_limit_event, so a rejected one sets the resume time, and
+// the text of a Codex limit error, which names no reset time, sets none.
+func TestAppendCodexRateLimitSetsResumeOnlyWithResetTime(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a, err := s.CreateAgentSession(t.Context(), "owner", mustDisplayID(t, "MOD-1"), model.NewAgentSession{
+		Backend: model.AgentBackendCodex, WorktreePath: "/tmp/wt", Prompt: "Go"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 11, 1, 13, 0, 0, 0, time.UTC)
+	mustAppend(t, s, a.ID, limitResult(1, at, "You've hit your usage limit. Try again later."))
+	if got := sessionState(t, s, a.ID).ResumeAt; got != nil {
+		t.Fatalf("limit text without a reset time set %v", got)
+	}
+	reset := time.Now().Add(time.Hour).Truncate(time.Second)
+	mustAppend(t, s, a.ID, rateEvent(2, "rejected", float64(reset.Unix())))
+	nearTime(t, sessionState(t, s, a.ID).ResumeAt, reset.Add(AgentResumeMargin), time.Second)
+}

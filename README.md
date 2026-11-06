@@ -121,7 +121,7 @@ a signed-in `gh`. Configure it in the `[agent]` and `[github]` sections of
 | `[agent] mode` | `FUDA_AGENT_MODE` | none (`auto`). `auto`, `acceptEdits`, `manual` or `plan`, like `model`. |
 | `[agent] backend` | `FUDA_AGENT_BACKEND` | none (`claude`). `claude` or `codex`, the backend the Start agent dialog opens with. The value set in Preferences wins. |
 | `[agent] codex_model`, `codex_effort`, `codex_mode` | `FUDA_AGENT_CODEX_MODEL`, `FUDA_AGENT_CODEX_EFFORT`, `FUDA_AGENT_CODEX_MODE` | none (Codex chooses, mode `workspace-write`). The Codex counterparts of `model`, `effort` and `mode`, kept apart because the choices differ. Modes: `workspace-write`, `read-only`, `auto-review`, `full-access`. |
-| `[agent] auto_resume` | `FUDA_AGENT_AUTO_RESUME` | on. Resumes a session that stopped on the Claude usage limit once the limit resets. The value set in Preferences wins. |
+| `[agent] auto_resume` | `FUDA_AGENT_AUTO_RESUME` | on. Resumes a session that stopped on the Claude or Codex usage limit once the limit resets. A Codex session is resumed only when Codex reported when its limit resets. The value set in Preferences wins. |
 | `[github] gh_path` | `FUDA_GH_PATH` | `gh` from `PATH`, then `/opt/homebrew/bin/gh` |
 
 ### Notifications
@@ -129,8 +129,8 @@ a signed-in `gh`. Configure it in the `[agent]` and `[github]` sections of
 The server sends a Web Push notification when an agent session's badge becomes
 Needs you, Your turn or Failed, and when a refine finishes ("refined", "refined
 and applied" or "refine failed"), so it arrives with every fuda tab closed. A
-session that stops on the Claude usage limit is announced as "Usage limit" with
-the time it resumes, and "Resumed" follows when auto resume has sent its
+session that stops on the Claude or Codex usage limit is announced as "Usage limit" with
+the time it resumes (a Codex session whose reset time is unknown is not resumed and gets the usual notification), and "Resumed" follows when auto resume has sent its
 message. Turn it on per browser with "Notify when an agent needs you or a
 refine finishes" in Preferences. Quiet hours in the same place make notifications arrive without
 sound. Web Push needs HTTPS (the Tailscale URL) or `localhost`, and the

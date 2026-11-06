@@ -207,11 +207,18 @@ export function useRefineStatus() {
 
 // The server keeps only the newest value, so a minute is fresh enough; turn
 // ends invalidate it sooner.
-export function useAgentRateLimit() {
+// Claude and Codex each have their own plan windows, so the meters ask for the
+// backend of the session they sit in.
+export function useAgentRateLimit(backend: "claude" | "codex") {
   return useQuery({
-    queryKey: queryKeys.agentRateLimit,
+    queryKey: [...queryKeys.agentRateLimit, backend],
     queryFn: async ({ signal }) =>
-      expectData(await api.GET("/api/v1/agent-sessions/rate-limit", { signal })),
+      expectData(
+        await api.GET("/api/v1/agent-sessions/rate-limit", {
+          params: { query: { backend } },
+          signal,
+        }),
+      ),
     refetchInterval: 60_000,
   });
 }

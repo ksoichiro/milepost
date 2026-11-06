@@ -2,6 +2,7 @@ package codex
 
 import (
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 )
@@ -398,5 +399,101 @@ func TestMessageAfterFailedStart(t *testing.T) {
 	out, send := tr.fromClient([]byte(`{"type":"user","message":{"role":"user","content":"hi"}}`))
 	if len(send) != 0 || decode(t, out)[0]["is_error"] != true {
 		t.Fatalf("%s %s", out, send)
+	}
+}
+
+func rateLimitInfo(t *testing.T, lines [][]byte) map[string]any {
+	t.Helper()
+	for _, m := range decode(t, lines) {
+		if m["type"] == "rate_limit_event" {
+			return m["rate_limit_info"].(map[string]any)
+		}
+	}
+	t.Fatalf("no rate_limit_event in %s", lines)
+	return nil
+}
+
+func TestRateLimitsAreReadOnceTheThreadIsReady(t *testing.T) {
+	tr := newTranslator(Options{})
+	tr.start()
+	tr.fromServer([]byte(`{"id":1,"result":{}}`))
+	_, send := tr.fromServer([]byte(`{"id":2,"result":{"thread":{"id":"th1"}}}`))
+	m := decode(t, send)
+	if len(m) != 1 || m[0]["method"] != "account/rateLimits/read" || m[0]["id"] != "rl-1" {
+		t.Fatalf("read request: %v", m)
+	}
+}
+
+// testdata/rate_limits_read.json is a real account/rateLimits/read answer
+// (codex-cli 0.167.0, ChatGPT Plus) without the account fields.
+func TestRateLimitsReadBecomesRateLimitEvent(t *testing.T) {
+	tr := readyTranslator(t, Options{})
+	raw, err := os.ReadFile("testdata/rate_limits_read.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, _ := tr.fromServer(raw)
+	info := rateLimitInfo(t, out)
+	w := info["unifiedWindows"].(map[string]any)
+	five, seven := w["five_hour"].(map[string]any), w["seven_day"].(map[string]any)
+	if info["status"] != "allowed" || five["utilization"] != 0.19 || five["resetsAt"] != 1793988653.0 ||
+		seven["utilization"] != 0.04 || seven["resetsAt"] != 1794407669.0 || five["status"] != "allowed" {
+		t.Fatalf("info: %v", info)
+	}
+}
+
+func TestRateLimitsUpdateMergesSparseWindows(t *testing.T) {
+	tr := readyTranslator(t, Options{})
+	raw, _ := os.ReadFile("testdata/rate_limits_read.json")
+	tr.fromServer(raw)
+	out, _ := tr.fromServer([]byte(`{"method":"account/rateLimits/updated","params":{"rateLimits":{"primary":{"usedPercent":25,"windowDurationMins":300,"resetsAt":1793988653},"secondary":null}}}`))
+	w := rateLimitInfo(t, out)["unifiedWindows"].(map[string]any)
+	if w["five_hour"].(map[string]any)["utilization"] != 0.25 || w["seven_day"].(map[string]any)["utilization"] != 0.04 {
+		t.Fatalf("windows: %v", w)
+	}
+}
+
+// The rejected shape follows the Claude fixture rate_limit_rejected.jsonl.
+// It was built from the schema: a real limit hit has not been captured.
+func TestUsedUpWindowIsRejectedWithItsResetTime(t *testing.T) {
+	tr := readyTranslator(t, Options{})
+	out, _ := tr.fromServer([]byte(`{"method":"account/rateLimits/updated","params":{"rateLimits":{"primary":{"usedPercent":100,"windowDurationMins":300,"resetsAt":1793990000},"secondary":{"usedPercent":100,"windowDurationMins":10080,"resetsAt":1794400000},"rateLimitReachedType":"rate_limit_reached"}}}`))
+	info := rateLimitInfo(t, out)
+	// With both windows used up the later reset ends the limit.
+	if info["status"] != "rejected" || info["resetsAt"] != 1794400000.0 || info["rateLimitType"] != "seven_day" {
+		t.Fatalf("info: %v", info)
+	}
+}
+
+func TestUsedUpWindowWithoutResetTimeIsNotRejected(t *testing.T) {
+	tr := readyTranslator(t, Options{})
+	out, _ := tr.fromServer([]byte(`{"method":"account/rateLimits/updated","params":{"rateLimits":{"primary":{"usedPercent":100,"windowDurationMins":300,"resetsAt":null}}}}`))
+	if info := rateLimitInfo(t, out); info["status"] != "allowed" {
+		t.Fatalf("info: %v", info)
+	}
+}
+
+func TestWindowsOfOtherLengthsAreNotShown(t *testing.T) {
+	tr := readyTranslator(t, Options{})
+	out, _ := tr.fromServer([]byte(`{"method":"account/rateLimits/updated","params":{"rateLimits":{"primary":{"usedPercent":50,"windowDurationMins":60,"resetsAt":1793988653}}}}`))
+	for _, m := range decode(t, out) {
+		if m["type"] == "rate_limit_event" {
+			t.Fatalf("unexpected event: %v", m)
+		}
+	}
+}
+
+func TestUsageLimitErrorReadsRateLimitsAgain(t *testing.T) {
+	tr := readyTranslator(t, Options{})
+	tr.fromClient([]byte(`{"type":"user","message":{"role":"user","content":"go"}}`))
+	tr.fromServer([]byte(`{"id":3,"result":{"turn":{"id":"tu1"}}}`))
+	out, send := tr.fromServer([]byte(`{"method":"turn/completed","params":{"turn":{"id":"tu1","status":"failed","error":{"message":"You've hit your usage limit.","codexErrorInfo":"usageLimitExceeded"}}}}`))
+	res := decode(t, out)
+	if res[0]["type"] != "result" || res[0]["is_error"] != true || !strings.Contains(res[0]["result"].(string), "usage limit") {
+		t.Fatalf("result: %v", res)
+	}
+	m := decode(t, send)
+	if len(m) != 1 || m[0]["method"] != "account/rateLimits/read" {
+		t.Fatalf("send: %v", m)
 	}
 }

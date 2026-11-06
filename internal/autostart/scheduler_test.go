@@ -105,7 +105,7 @@ func (f *fakeStore) AutoStartCandidates(_ context.Context, _ []string, triedSinc
 	return append([]model.AutoStartCandidate(nil), f.candidates...), nil
 }
 
-func (f *fakeStore) AgentRateLimitRejectedSince(_ context.Context, since time.Time) (bool, error) {
+func (f *fakeStore) AgentRateLimitRejectedSince(_ context.Context, since time.Time, _ string) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.since = append(f.since, since)
