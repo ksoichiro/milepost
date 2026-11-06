@@ -651,13 +651,18 @@ func derivedState(cur model.AgentState, ev model.AgentEvent, stateEvents bool) (
 			if cur == model.AgentStopped || cur == model.AgentFailed {
 				return "", "", false
 			}
-			if cur == model.AgentIdle {
-				return model.AgentStopped, "", true
-			}
 			var p struct {
 				Message string `json:"message"`
+				Reason  string `json:"reason"`
 			}
 			_ = json.Unmarshal(ev.Payload, &p)
+			// The host starts its idle timer at a successful result, but a
+			// session that sends state events stays running here until its
+			// idle event, so the timeout can arrive in any state. Waiting
+			// for the owner is not a failure.
+			if cur == model.AgentIdle || p.Reason == "idle_timeout" {
+				return model.AgentStopped, "", true
+			}
 			if p.Message == "" {
 				p.Message = hostExitDefaultDetail
 			}

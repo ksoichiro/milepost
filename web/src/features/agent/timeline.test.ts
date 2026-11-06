@@ -278,6 +278,9 @@ describe("buildTimeline", () => {
         ev(2, "host", "host/start", { argv: ["claude", "--resume", "abc"] }),
         ev(3, "host", "host/worktree", { worktree: "/w/new", branch: "b" }),
         ev(4, "host", "host/exit", { code: 2 }),
+        ev(5, "host", "host/exit", { code: -1, reason: "idle_timeout" }),
+        ev(6, "host", "host/exit", { code: 0, reason: "stop" }),
+        ev(7, "host", "host/exit", { code: -1, reason: "something_new" }),
       ],
       "stopped",
       wt,
@@ -287,6 +290,9 @@ describe("buildTimeline", () => {
       "Agent resumed",
       "Worktree recreated: /w/new",
       "Agent exited (code 2)",
+      "Agent exited (code -1), idle timeout",
+      "Agent exited (code 0), stop",
+      "Agent exited (code -1), something new",
     ]);
   });
 

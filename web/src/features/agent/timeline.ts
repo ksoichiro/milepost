@@ -113,8 +113,14 @@ function hostText(event: AgentEvent): string | undefined {
       const argv = payload.argv;
       return Array.isArray(argv) && argv.includes("--resume") ? "Agent resumed" : "Agent started";
     }
-    case "host/exit":
-      return `Agent exited (code ${String(payload.code ?? "?")})`;
+    case "host/exit": {
+      // The host's reasons are snake_case identifiers (idle_timeout, stop, ...).
+      const reason =
+        typeof payload.reason === "string" && payload.reason !== ""
+          ? `, ${payload.reason.replaceAll("_", " ")}`
+          : "";
+      return `Agent exited (code ${String(payload.code ?? "?")})${reason}`;
+    }
     case "host/worktree":
       return `Worktree recreated: ${String(payload.worktree ?? payload.path ?? "")}`;
     case "host/warning":

@@ -398,7 +398,7 @@ requires_action) and no `result/*` came after the request.
 | running | `session_state_changed: running` | Working | Working |
 | requires_action | `session_state_changed: requires_action` | Needs you (amber) | Approval needed / Question |
 | idle | `session_state_changed: idle` | Your turn (green) | Your turn |
-| stopped | host exited after `idle`, by `stop`, or by idle timeout | Your turn when the last turn ended normally, none otherwise | Stopped |
+| stopped | host exited after `idle`, by `stop`, or by idle timeout (`host/exit` with reason `idle_timeout`, in any state, since the host starts its timer at a successful `result` while the store may still say running) | Your turn when the last turn ended normally, none otherwise | Stopped |
 | failed | host could not start claude, or claude exited mid-turn | Failed (red) | Failed |
 | finished | Merge and finish, or Finish without merging | none | Finished |
 
