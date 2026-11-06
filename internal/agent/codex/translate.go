@@ -41,6 +41,13 @@ type pendingReq struct {
 	input json.RawMessage // the user message content a turn/start or turn/steer carries
 }
 
+// queued is a user message waiting for a turn. replayed is set for a message
+// that was already recorded, so running it later does not record it twice.
+type queued struct {
+	content  json.RawMessage
+	replayed bool
+}
+
 type approval struct {
 	rpcID     json.RawMessage
 	method    string
@@ -71,7 +78,7 @@ type translator struct {
 	lastText    string // last agent message of the turn, the result text
 	turnEnded   map[string]bool
 
-	queue []json.RawMessage // user message contents waiting for a turn
+	queue []queued // user messages waiting for a turn
 
 	approvals map[string]approval
 	nextAppr  int64
@@ -266,7 +273,7 @@ func (t *translator) requestFailed(b *batch, p pendingReq, msg string) {
 	case kindSteer:
 		// Not steerable right now: run it as the next turn instead.
 		t.logf("codex: turn/steer failed, queueing: %s", msg)
-		t.queue = append(t.queue, p.input)
+		t.queue = append(t.queue, queued{content: p.input, replayed: true})
 		if !t.turnActive {
 			t.startNext(b)
 		}
@@ -295,7 +302,7 @@ func (t *translator) setTurnID(b *batch, id string) {
 	q := t.queue
 	t.queue = nil
 	for _, c := range q {
-		t.userMessage(b, c)
+		t.userMessage(b, c.content, c.replayed)
 	}
 }
 
@@ -305,7 +312,7 @@ func (t *translator) startNext(b *batch) {
 	}
 	c := t.queue[0]
 	t.queue = t.queue[1:]
-	t.userMessage(b, c)
+	t.userMessage(b, c.content, c.replayed)
 }
 
 // fromClient handles one line the host wrote to stdin.
@@ -335,7 +342,7 @@ func (t *translator) fromClient(line []byte) (out, send [][]byte) {
 	var b batch
 	switch l.Type {
 	case "user":
-		t.userMessage(&b, l.Message.Content)
+		t.userMessage(&b, l.Message.Content, false)
 	case "control_request":
 		if l.Request.Subtype == "interrupt" {
 			t.interrupt(&b)
@@ -347,7 +354,7 @@ func (t *translator) fromClient(line []byte) (out, send [][]byte) {
 	return b.out, b.send
 }
 
-func (t *translator) userMessage(b *batch, content json.RawMessage) {
+func (t *translator) userMessage(b *batch, content json.RawMessage, replayed bool) {
 	if t.failed {
 		t.result(b, "error_during_execution", true, "codex is not available: the session failed to start")
 		return
@@ -355,11 +362,13 @@ func (t *translator) userMessage(b *batch, content json.RawMessage) {
 	// Before the thread exists, or while a turn is starting and its id is
 	// unknown, the message waits.
 	if !t.ready || (t.turnActive && t.turnID == "") {
-		t.queue = append(t.queue, content)
+		t.queue = append(t.queue, queued{content: content, replayed: replayed})
 		return
 	}
 	input := userInput(content)
-	b.emit(obj{"type": "user", "message": obj{"role": "user", "content": content}, "isReplay": true, "session_id": t.threadID})
+	if !replayed {
+		b.emit(obj{"type": "user", "message": obj{"role": "user", "content": content}, "isReplay": true, "session_id": t.threadID})
+	}
 	if t.turnActive {
 		t.request(b, "turn/steer", obj{"threadId": t.threadID, "expectedTurnId": t.turnID, "input": input},
 			pendingReq{kind: kindSteer, input: content})
@@ -542,11 +551,14 @@ func (t *translator) notification(b *batch, m rpcMsg) {
 	switch m.Method {
 	case "turn/started":
 		var p struct {
-			Turn struct {
+			ThreadID string `json:"threadId"`
+			Turn     struct {
 				ID string `json:"id"`
 			} `json:"turn"`
 		}
-		if json.Unmarshal(m.Params, &p) == nil {
+		// The app-server may announce turns of other threads; adopting one of
+		// those ids would stall this thread's turn.
+		if json.Unmarshal(m.Params, &p) == nil && t.ownThread(p.ThreadID) {
 			t.setTurnID(b, p.Turn.ID)
 		}
 	case "item/started", "item/completed":
@@ -593,10 +605,16 @@ func (t *translator) notification(b *batch, m rpcMsg) {
 				Message string `json:"message"`
 				Info    any    `json:"codexErrorInfo"`
 			} `json:"error"`
+			ThreadID  string `json:"threadId"`
 			TurnID    string `json:"turnId"`
 			WillRetry bool   `json:"willRetry"`
 		}
-		if json.Unmarshal(m.Params, &p) != nil || p.WillRetry || !t.turnActive {
+		if json.Unmarshal(m.Params, &p) != nil || p.WillRetry || !t.turnActive || !t.ownThread(p.ThreadID) {
+			return
+		}
+		// Like turn/completed: an error of an earlier turn must not end the
+		// one running now.
+		if p.TurnID != "" && (t.turnEnded[p.TurnID] || (t.turnID != "" && p.TurnID != t.turnID)) {
 			return
 		}
 		t.endTurn(b, p.TurnID, "failed", p.Error.Message, p.Error.Info)
@@ -609,6 +627,12 @@ func (t *translator) notification(b *batch, m rpcMsg) {
 			t.emitRateLimit(b)
 		}
 	}
+}
+
+// ownThread reports whether a notification belongs to this session's thread.
+// A missing id is accepted, as older notifications may not carry one.
+func (t *translator) ownThread(id string) bool {
+	return id == "" || t.threadID == "" || id == t.threadID
 }
 
 // endTurn emits the result of a turn. Whichever of turn/completed and a final
@@ -631,6 +655,10 @@ func (t *translator) endTurn(b *batch, id, status, errMsg string, errInfo any) {
 		t.result(b, "error_during_execution", true, "The turn "+status)
 	}
 	t.turnActive, t.turnID, t.interruptIt, t.lastText = false, "", false, ""
+	// Approvals the turn left unanswered cannot be answered any more: the
+	// app-server dropped them with the turn. The cards stay in the timeline
+	// (a result after them makes them non-pending), but an answer sends nothing.
+	clear(t.approvals)
 	if errInfo == "usageLimitExceeded" {
 		// The update that says the limit was reached may not have arrived
 		// yet, and the reset time comes from it.

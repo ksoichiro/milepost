@@ -1054,3 +1054,30 @@ func TestExtractFailureDropsImage(t *testing.T) {
 		}
 	}
 }
+
+// The exit event of a Codex session names codex, not claude.
+func TestHostCodexExitNamesCodex(t *testing.T) {
+	t.Parallel()
+	script := filepath.Join(t.TempDir(), "codex")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\nexit 3\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	info := newInfo("hello")
+	info.Backend = model.AgentBackendCodex
+	f, c := newFakeServer(t, info)
+	r := startHost(t, c, func(cfg *Config) { cfg.CodexArgv = []string{script} })
+	if err := r.wait(t, 15*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	_, evs := f.waitEvent(isType("host", "host/exit"))
+	var p struct {
+		Reason  string `json:"reason"`
+		Message string `json:"message"`
+	}
+	if err := json.Unmarshal(evs[len(evs)-1].Payload, &p); err != nil {
+		t.Fatal(err)
+	}
+	if p.Reason != "codex_exited" || p.Message != "codex exited with code 3" {
+		t.Errorf("host/exit = %+v", p)
+	}
+}
