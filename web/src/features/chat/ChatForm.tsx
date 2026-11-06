@@ -4,11 +4,17 @@ import { useState, type FormEvent, type KeyboardEvent } from "react";
 import { useProjects } from "../../api/queries";
 import { useDraft } from "../../lib/drafts";
 import { useViewport } from "../../lib/useViewport";
-import { EFFORTS, MODELS, choiceLabel } from "../agent/choices";
+import {
+  BACKENDS,
+  BACKEND_CHOICES,
+  backendLabel,
+  choiceLabel,
+  type Backend,
+} from "../agent/choices";
 import styles from "./chat.module.css";
 import { useChatStart } from "./useChatStart";
 
-// The new-chat form: one question, and the Model and Effort tucked under
+// The new-chat form: one question, and the Backend, Model and Effort tucked under
 // Options since most questions take the defaults.
 export function ChatForm({
   prefix,
@@ -30,10 +36,21 @@ export function ChatForm({
   const [taskPrompt, setTaskPrompt] = useState(initialPrompt ?? "");
   const prompt = task ? taskPrompt : savedPrompt;
   const setPrompt = task ? setTaskPrompt : setSavedPrompt;
-  const { choices, setChoices, blocked, noRepository, pending, error, submit } = useChatStart(
-    prefix,
-    { task: task?.id, onSent: task ? undefined : clearSavedPrompt, onStarted },
-  );
+  const {
+    backend,
+    setBackend,
+    choices,
+    setChoices,
+    blocked,
+    noRepository,
+    pending,
+    error,
+    submit,
+  } = useChatStart(prefix, {
+    task: task?.id,
+    onSent: task ? undefined : clearSavedPrompt,
+    onStarted,
+  });
   // Name the project so the owner sees what the question is about. Until the
   // project list arrives the heading stays generic instead of showing the prefix.
   const projectName = useProjects().data?.find((candidate) => candidate.prefix === prefix)?.name;
@@ -105,6 +122,21 @@ export function ChatForm({
           <summary>Options</summary>
           <div className={styles.selects}>
             <label className={styles.field}>
+              Backend
+              <select
+                className={styles.control}
+                value={backend}
+                disabled={disabled}
+                onChange={(changeEvent) => setBackend(changeEvent.target.value as Backend)}
+              >
+                {BACKENDS.map((value) => (
+                  <option key={value} value={value}>
+                    {backendLabel(value)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className={styles.field}>
               Model
               <select
                 className={styles.control}
@@ -114,7 +146,7 @@ export function ChatForm({
                   setChoices({ ...choices, model: changeEvent.target.value })
                 }
               >
-                {MODELS.map((value) => (
+                {BACKEND_CHOICES[backend].models.map((value) => (
                   <option key={value} value={value}>
                     {choiceLabel(value)}
                   </option>
@@ -131,7 +163,7 @@ export function ChatForm({
                   setChoices({ ...choices, effort: changeEvent.target.value })
                 }
               >
-                {EFFORTS.map((value) => (
+                {BACKEND_CHOICES[backend].efforts.map((value) => (
                   <option key={value} value={value}>
                     {choiceLabel(value)}
                   </option>

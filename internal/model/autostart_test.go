@@ -25,6 +25,10 @@ func TestAutoStartSettingsValidate(t *testing.T) {
 		{"unknown model", func(s *AutoStartSettings) { s.Model = "gpt" }, "model"},
 		{"unknown effort", func(s *AutoStartSettings) { s.Effort = "extreme" }, "effort"},
 		{"unknown mode", func(s *AutoStartSettings) { s.PermissionMode = "yolo" }, "permission_mode"},
+		{"unknown backend", func(s *AutoStartSettings) { s.Backend = "gemini" }, "backend"},
+		{"claude model with codex", func(s *AutoStartSettings) { s.Backend = "codex"; s.Model = "opus" }, "model"},
+		{"claude mode with codex", func(s *AutoStartSettings) { s.Backend = "codex"; s.PermissionMode = "auto" }, "permission_mode"},
+		{"codex model with claude", func(s *AutoStartSettings) { s.Model = "gpt-5.5" }, "model"},
 		{"blank prompt enabled", func(s *AutoStartSettings) { s.Enabled = true; s.Prompt = "  " }, "prompt"},
 	}
 	for _, c := range cases {
@@ -89,5 +93,13 @@ func TestNewAutoStartOverride(t *testing.T) {
 		if _, err := NewAutoStartOverride("off", hours, now); err != nil {
 			t.Errorf("hours %d: %v", hours, err)
 		}
+	}
+}
+
+func TestAutoStartSettingsValidateAcceptsCodexChoices(t *testing.T) {
+	s := DefaultAutoStartSettings()
+	s.Backend, s.Model, s.Effort, s.PermissionMode = AgentBackendCodex, "gpt-5.5", "high", "read-only"
+	if err := s.Validate(); err != nil {
+		t.Fatal(err)
 	}
 }

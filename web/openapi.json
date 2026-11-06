@@ -386,6 +386,14 @@
             "description": "Text appended to claude's system prompt; the ask instruction, after the chat rules for a chat",
             "type": "string"
           },
+          "backend": {
+            "description": "The CLI the host runs",
+            "enum": [
+              "claude",
+              "codex"
+            ],
+            "type": "string"
+          },
           "claude_session_id": {
             "type": "string"
           },
@@ -421,6 +429,10 @@
             "description": "First message of a new conversation; empty on resume",
             "type": "string"
           },
+          "read_only": {
+            "description": "The session may not write (chats); a Codex host runs it in a read-only sandbox",
+            "type": "boolean"
+          },
           "resume": {
             "description": "Resume the conversation instead of starting it",
             "type": "boolean"
@@ -430,6 +442,7 @@
           }
         },
         "required": [
+          "backend",
           "worktree",
           "claude_session_id",
           "model",
@@ -440,7 +453,8 @@
           "last_seq",
           "append_system_prompt",
           "disallowed_tools",
-          "inject_plugin"
+          "inject_plugin",
+          "read_only"
         ],
         "type": "object"
       },
@@ -772,6 +786,14 @@
             "description": "Why fuda stopped reacting and waits for the owner: CI failing or Conflict; empty otherwise",
             "type": "string"
           },
+          "backend": {
+            "description": "The CLI that runs the session",
+            "enum": [
+              "claude",
+              "codex"
+            ],
+            "type": "string"
+          },
           "base_commit": {
             "type": "string"
           },
@@ -779,6 +801,7 @@
             "type": "string"
           },
           "claude_session_id": {
+            "description": "The conversation ID of the backend's CLI (a Codex thread ID for backend codex, empty until the thread started)",
             "type": "string"
           },
           "created_at": {
@@ -892,6 +915,7 @@
           "title",
           "done",
           "claude_session_id",
+          "backend",
           "worktree_path",
           "branch",
           "base_commit",
@@ -1023,6 +1047,15 @@
           "app_url": {
             "type": "string"
           },
+          "backend": {
+            "description": "The CLI that runs the sessions; empty means claude",
+            "enum": [
+              "",
+              "claude",
+              "codex"
+            ],
+            "type": "string"
+          },
           "effort": {
             "type": "string"
           },
@@ -1067,6 +1100,7 @@
           "max_working",
           "project_ids",
           "prompt",
+          "backend",
           "model",
           "effort",
           "permission_mode",
@@ -1294,6 +1328,10 @@
             ],
             "format": "uri",
             "readOnly": true,
+            "type": "string"
+          },
+          "backend": {
+            "description": "claude or codex; empty means claude",
             "type": "string"
           },
           "effort": {

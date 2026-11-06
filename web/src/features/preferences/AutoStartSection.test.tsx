@@ -346,3 +346,52 @@ test("previewsThePromptWithTheSampleTaskAndNamesTheLaunchTemplate", async () => 
   await user.type(prompt, "Do {{title}");
   expect(screen.getByTestId("auto-prompt-preview")).toHaveTextContent("Do Example task");
 });
+
+test("switchingToCodexOffersItsChoicesAndResetsTheRest", async () => {
+  const user = userEvent.setup();
+  stored({ model: "opus", effort: "high", permission_mode: "plan" });
+  let body: { agent_auto_start?: Schemas["AutoStartSettings"] } = {};
+  server.use(
+    http.patch("*/api/v1/settings", async ({ request }) => {
+      body = (await request.json()) as typeof body;
+      return HttpResponse.json({
+        refine_model: null,
+        refine_model_default: null,
+        refine_check_model: null,
+        refine_check_model_default: "haiku",
+        refine_auto_start_delay: null,
+        refine_auto_start_delay_default: "5m",
+        refine_auto_start_limit: null,
+        refine_auto_start_limit_default: 1,
+        pr_watch_minutes: 30,
+        ...noAgentDefaults,
+        ...autoStartFixture,
+      } satisfies Schemas["Settings"]);
+    }),
+  );
+  renderWithProviders(<AutoStartSection />);
+
+  const backend = await screen.findByLabelText("Backend");
+  expect(backend).toHaveValue("claude");
+  expect(screen.getByLabelText("Model")).toHaveValue("opus");
+  await user.selectOptions(backend, "codex");
+
+  expect(screen.getByLabelText("Model")).toHaveValue("");
+  expect(screen.getByLabelText("Effort")).toHaveValue("");
+  expect(screen.getByLabelText("Mode")).toHaveValue("workspace-write");
+  expect(screen.queryByRole("option", { name: "opus" })).toBeNull();
+  await user.selectOptions(screen.getByLabelText("Model"), "gpt-5.5");
+  await user.click(screen.getByRole("button", { name: "Save auto start" }));
+
+  await waitFor(() => expect(body.agent_auto_start).toBeDefined());
+  expect(body.agent_auto_start).toMatchObject({
+    backend: "codex",
+    model: "gpt-5.5",
+    effort: "",
+    permission_mode: "workspace-write",
+  });
+
+  await user.selectOptions(screen.getByLabelText("Backend"), "claude");
+  expect(screen.getByLabelText("Mode")).toHaveValue("auto");
+  expect(screen.getByLabelText("Model")).toHaveValue("");
+});

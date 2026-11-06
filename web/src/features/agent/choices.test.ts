@@ -7,6 +7,7 @@ import {
   effectiveCodexDefaults,
   pickAgentChoices,
   rememberChatChoices,
+  rememberedChatBackend,
   rememberedChatChoices,
   resolveAgentChoices,
   resolveBackend,
@@ -160,4 +161,20 @@ test("chat choices are kept apart from the start dialog's", () => {
 test("rememberedChatChoices drops values no longer offered", () => {
   rememberChatChoices({ model: "gpt", effort: "huge", mode: "auto" }, null);
   expect(rememberedChatChoices().choices).toEqual({ model: "", effort: "", mode: "auto" });
+});
+
+test("chat choices and backend are remembered apart per backend", () => {
+  rememberChatChoices({ model: "opus", effort: "high", mode: "auto" }, null);
+  rememberChatChoices(
+    { model: "gpt-5.5", effort: "ultra", mode: "workspace-write" },
+    null,
+    "codex",
+    "codex",
+  );
+  expect(rememberedChatChoices("claude").choices).toMatchObject({ model: "opus", effort: "high" });
+  expect(rememberedChatChoices("codex").choices).toMatchObject({
+    model: "gpt-5.5",
+    effort: "ultra",
+  });
+  expect(rememberedChatBackend()).toEqual({ backend: "codex", backendDefault: "codex" });
 });

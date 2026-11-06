@@ -24,6 +24,7 @@ function session(state: string): AgentSession {
     id: "s1",
     task_id: "t1",
     project_id: "p1",
+    backend: "claude",
     kind: "task",
     title: "",
     done: false,

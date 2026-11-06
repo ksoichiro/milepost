@@ -37,6 +37,7 @@ type AutoStartSettings struct {
 	MaxWorking     int               `json:"max_working"`
 	ProjectIDs     []string          `json:"project_ids"`
 	Prompt         string            `json:"prompt"`
+	Backend        string            `json:"backend" enum:",claude,codex" doc:"The CLI that runs the sessions; empty means claude"`
 	Model          string            `json:"model"`
 	Effort         string            `json:"effort"`
 	PermissionMode string            `json:"permission_mode"`
@@ -79,16 +80,19 @@ func (s AutoStartSettings) Validate() error {
 	if s.MaxWorking < MinAutoStartMaxWorking || s.MaxWorking > MaxAutoStartMaxWorking {
 		return fmt.Errorf("max_working must be between %d and %d", MinAutoStartMaxWorking, MaxAutoStartMaxWorking)
 	}
-	// The option lists live in agentdefaults.go; "" is the Claude Code default.
-	if s.Model != "" && !slices.Contains(AgentModels, s.Model) {
-		return fmt.Errorf("model must be one of %s", strings.Join(AgentModels, ", "))
+	// The option lists live in agentdefaults.go; "" is the backend's default.
+	if _, err := NormalizeAgentBackend(s.Backend); err != nil {
+		return err
 	}
-	if s.Effort != "" && !slices.Contains(AgentEfforts, s.Effort) {
-		return fmt.Errorf("effort must be one of %s", strings.Join(AgentEfforts, ", "))
+	c := AgentChoicesFor(s.Backend)
+	if s.Model != "" && !slices.Contains(c.Models, s.Model) {
+		return fmt.Errorf("model must be one of %s", strings.Join(c.Models, ", "))
 	}
-	// "" is accepted like agent.Start does (Claude Code default).
-	if s.PermissionMode != "" && !slices.Contains(AgentPermissionModes, s.PermissionMode) {
-		return fmt.Errorf("permission_mode must be one of %s", strings.Join(AgentPermissionModes, ", "))
+	if s.Effort != "" && !slices.Contains(c.Efforts, s.Effort) {
+		return fmt.Errorf("effort must be one of %s", strings.Join(c.Efforts, ", "))
+	}
+	if s.PermissionMode != "" && !slices.Contains(c.Modes, s.PermissionMode) {
+		return fmt.Errorf("permission_mode must be one of %s", strings.Join(c.Modes, ", "))
 	}
 	if s.Enabled && strings.TrimSpace(s.Prompt) == "" {
 		return errors.New("prompt must not be blank when enabled")

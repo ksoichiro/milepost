@@ -597,7 +597,7 @@ func TestAgentHostInfo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := model.AgentHostInfo{Worktree: "/tmp/wt", ClaudeSessionID: "c1", Model: "opus", PermissionMode: "auto", Prompt: "Go", Kind: model.AgentKindTask}
+	want := model.AgentHostInfo{Backend: model.AgentBackendClaude, Worktree: "/tmp/wt", ClaudeSessionID: "c1", Model: "opus", PermissionMode: "auto", Prompt: "Go", Kind: model.AgentKindTask}
 	if !reflect.DeepEqual(*info, want) {
 		t.Errorf("info = %+v", info)
 	}
@@ -1017,5 +1017,69 @@ func TestAgentSessionLocalFiles(t *testing.T) {
 	}
 	if _, err := s.AgentSessionLocalFiles(t.Context(), "nope"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown session: %v, want ErrNotFound", err)
+	}
+}
+
+func TestCodexSessionLearnsThreadIDFromInit(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a, err := s.CreateAgentSession(t.Context(), "owner", mustDisplayID(t, "MOD-1"), model.NewAgentSession{
+		Backend: model.AgentBackendCodex, WorktreePath: "/tmp/wt", Prompt: "Go"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Backend != model.AgentBackendCodex || a.ClaudeSessionID != "" {
+		t.Fatalf("new codex session = backend %q, conversation %q", a.Backend, a.ClaudeSessionID)
+	}
+	mustAppend(t, s, a.ID, claudeEvent(1, "system/init", `{"type":"system","subtype":"init","session_id":"thread-1"}`))
+	if got := sessionState(t, s, a.ID); got.ClaudeSessionID != "thread-1" {
+		t.Errorf("conversation ID = %q", got.ClaudeSessionID)
+	}
+	info, err := s.AgentHostInfo(t.Context(), a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Backend != model.AgentBackendCodex || info.ClaudeSessionID != "thread-1" || !info.Resume {
+		t.Errorf("host info = %+v", info)
+	}
+}
+
+func TestClaudeSessionKeepsItsIDOnInit(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a := newSession(t, s, "MOD-1")
+	mustAppend(t, s, a.ID, claudeEvent(1, "system/init", `{"type":"system","subtype":"init","session_id":"other"}`))
+	if got := sessionState(t, s, a.ID); got.ClaudeSessionID != "11111111-1111-1111-1111-111111111111" || got.Backend != model.AgentBackendClaude {
+		t.Errorf("session = %q / %q", got.ClaudeSessionID, got.Backend)
+	}
+}
+
+func TestCodexSessionWithoutThreadIDStartsOver(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a, err := s.CreateAgentSession(t.Context(), "owner", mustDisplayID(t, "MOD-1"), model.NewAgentSession{
+		Backend: model.AgentBackendCodex, WorktreePath: "/tmp/wt", Prompt: "Go"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// An init event without a session_id leaves nothing to resume.
+	mustAppend(t, s, a.ID, claudeEvent(1, "system/init", `{"type":"system","subtype":"init"}`))
+	info, err := s.AgentHostInfo(t.Context(), a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Resume || info.Prompt != "Go" {
+		t.Errorf("host info = %+v", info)
+	}
+	mustAppend(t, s, a.ID, claudeEvent(2, "system/init", `{"type":"system","subtype":"init","session_id":"t1"}`),
+		claudeEvent(3, "system/init", `{"type":"system","subtype":"init","session_id":"t2"}`))
+	if got := sessionState(t, s, a.ID); got.ClaudeSessionID != "t1" {
+		t.Errorf("a later init replaced the thread ID: %q", got.ClaudeSessionID)
 	}
 }

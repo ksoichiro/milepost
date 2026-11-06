@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -69,4 +70,27 @@ func AgentEnv(base []string, sessionID string) []string {
 	// claude emits session_state_changed only with this set. It is dropped with
 	// the other CLAUDE_CODE_ variables above, so set it again on purpose.
 	return append(out, "FUDA_AGENT_ID="+sessionID, "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1")
+}
+
+// CodexActor is the actor of writes a Codex session makes through the fuda CLI.
+const CodexActor = "codex"
+
+// CodexEnv returns base for a Codex process: without the OpenAI credentials
+// and endpoint, so Codex uses the owner's ChatGPT sign-in and never bills an
+// API key (design section 2, anti-goals), and with FUDA_ACTOR naming Codex.
+// A nil base means the host's own environment.
+func CodexEnv(base []string) []string {
+	if base == nil {
+		base = os.Environ()
+	}
+	out := make([]string, 0, len(base)+1)
+	for _, kv := range base {
+		k, _, _ := strings.Cut(kv, "=")
+		switch k {
+		case "OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL", "OPENAI_ORG_ID", "OPENAI_PROJECT_ID", "FUDA_ACTOR", "FUDA_TOKEN":
+			continue
+		}
+		out = append(out, kv)
+	}
+	return append(out, "FUDA_ACTOR="+CodexActor)
 }

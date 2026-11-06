@@ -219,6 +219,7 @@ func (m *Manager) HostInfo(ctx context.Context, sessionID string) (*model.AgentH
 	}
 	info.AppendSystemPrompt = strings.TrimRight(ChatSystemPrompt(p, m.cfg.DefaultLanguage, subject), "\n") + "\n\n" + AskInstruction
 	info.DisallowedTools = slices.Clone(ChatDisallowedTools)
+	info.ReadOnly = true
 	return info, nil
 }
 
@@ -258,6 +259,16 @@ func (m *Manager) AckCommand(sessionID, commandID string) error {
 		return fmt.Errorf("%w: command %s", store.ErrNotFound, commandID)
 	}
 	return nil
+}
+
+// newConversationID is the ID a new session starts its conversation with.
+// Claude Code takes the ID from fuda; Codex chooses its thread ID itself, and
+// the first init event reports it.
+func newConversationID(backend string) string {
+	if strings.TrimSpace(backend) == model.AgentBackendCodex {
+		return ""
+	}
+	return newClaudeSessionID()
 }
 
 func newClaudeSessionID() string {
@@ -314,8 +325,7 @@ func checkBackendChoices(in StartInput) error {
 			return fmt.Errorf("%s must be one of %s for codex", f.name, strings.Join(f.choices, ", "))
 		}
 	}
-	// The Codex host and stream parser are a later slice of the Codex backend.
-	return errors.New("codex agent sessions cannot run yet")
+	return nil
 }
 
 // prepareStart is the checking part of Start: everything that is rejected
@@ -377,7 +387,7 @@ func (m *Manager) Start(ctx context.Context, actor string, id model.DisplayID, i
 	bg := context.WithoutCancel(ctx)
 	warnings := m.cfg.Worktrees.CopyLocalFiles(bg, repo, wt.Path, p.AgentLocalFiles)
 	a, err := m.st.CreateAgentSession(ctx, actor, id, model.NewAgentSession{
-		ClaudeSessionID: newClaudeSessionID(), WorktreePath: wt.Path, Branch: wt.Branch, BaseCommit: wt.BaseCommit,
+		Backend: in.Backend, ClaudeSessionID: newConversationID(in.Backend), WorktreePath: wt.Path, Branch: wt.Branch, BaseCommit: wt.BaseCommit,
 		Model: in.Model, Effort: in.Effort, PermissionMode: in.PermissionMode, Prompt: in.Prompt,
 		Trigger: in.Trigger})
 	if err != nil {
@@ -440,8 +450,8 @@ func (m *Manager) StartAsync(ctx context.Context, actor string, id model.Display
 	// The request may end any moment after this returns.
 	bg := context.WithoutCancel(ctx)
 	a, err := m.st.CreateAgentSession(bg, actor, id, model.NewAgentSession{
-		ClaudeSessionID: newClaudeSessionID(),
-		Model:           in.Model, Effort: in.Effort, PermissionMode: in.PermissionMode, Prompt: in.Prompt,
+		Backend: in.Backend, ClaudeSessionID: newConversationID(in.Backend),
+		Model: in.Model, Effort: in.Effort, PermissionMode: in.PermissionMode, Prompt: in.Prompt,
 		Trigger: in.Trigger})
 	if err != nil {
 		unlock()

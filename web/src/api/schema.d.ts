@@ -1311,6 +1311,11 @@ export interface components {
             readonly $schema?: string;
             /** @description Text appended to claude's system prompt; the ask instruction, after the chat rules for a chat */
             append_system_prompt: string;
+            /**
+             * @description The CLI the host runs
+             * @enum {string}
+             */
+            backend: "claude" | "codex";
             claude_session_id: string;
             /** @description Tools claude may not use; empty for a task session */
             disallowed_tools: string[] | null;
@@ -1326,6 +1331,8 @@ export interface components {
             permission_mode: string;
             /** @description First message of a new conversation; empty on resume */
             prompt: string;
+            /** @description The session may not write (chats); a Codex host runs it in a read-only sandbox */
+            read_only: boolean;
             /** @description Resume the conversation instead of starting it */
             resume: boolean;
             worktree: string;
@@ -1445,8 +1452,14 @@ export interface components {
             actor: string;
             /** @description Why fuda stopped reacting and waits for the owner: CI failing or Conflict; empty otherwise */
             attention: string;
+            /**
+             * @description The CLI that runs the session
+             * @enum {string}
+             */
+            backend: "claude" | "codex";
             base_commit: string;
             branch: string;
+            /** @description The conversation ID of the backend's CLI (a Codex thread ID for backend codex, empty until the thread started) */
             claude_session_id: string;
             /** Format: date-time */
             created_at: string;
@@ -1535,6 +1548,11 @@ export interface components {
         };
         AutoStartSettings: {
             app_url: string;
+            /**
+             * @description The CLI that runs the sessions; empty means claude
+             * @enum {string}
+             */
+            backend: "" | "claude" | "codex";
             effort: string;
             enabled: boolean;
             /** Format: int64 */
@@ -1616,6 +1634,8 @@ export interface components {
              * @example https://example.com/schemas/ChatStartRequest.json
              */
             readonly $schema?: string;
+            /** @description claude or codex; empty means claude */
+            backend?: string;
             /** @description Effort level; empty means the model's default */
             effort?: string;
             /** @description Claude model; empty means the Claude Code default */

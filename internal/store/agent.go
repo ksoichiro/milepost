@@ -21,7 +21,7 @@ import (
 const (
 	agentSessionCols = `id, task_id, claude_session_id, worktree_path, branch, base_commit, model, effort,
 		permission_mode, state, state_detail, host_pid, host_seen_at, actor, start_trigger, created_at, updated_at, finished_at, resume_at, attention,
-		project_id, kind, title, subject_task_id, done_at <> ''`
+		project_id, kind, title, subject_task_id, done_at <> '', backend`
 	// liveStates are the states in which a task may not get another session.
 	liveStates = `('starting', 'running', 'requires_action', 'idle')`
 
@@ -36,7 +36,7 @@ func scanAgentSession(r rowScanner) (*model.AgentSession, error) {
 	var created, updated string
 	if err := r.Scan(&a.ID, &a.TaskID, &a.ClaudeSessionID, &a.WorktreePath, &a.Branch, &a.BaseCommit,
 		&a.Model, &a.Effort, &a.PermissionMode, &state, &a.StateDetail, &a.HostPID, &seen, &a.Actor,
-		&a.Trigger, &created, &updated, &finished, &resume, &a.Attention, &a.ProjectID, &kind, &a.Title, &a.SubjectTaskID, &a.Done); err != nil {
+		&a.Trigger, &created, &updated, &finished, &resume, &a.Attention, &a.ProjectID, &kind, &a.Title, &a.SubjectTaskID, &a.Done, &a.Backend); err != nil {
 		return nil, err
 	}
 	a.State = model.AgentState(state)
@@ -142,10 +142,10 @@ func (s *Store) CreateAgentSession(ctx context.Context, actor string, id model.D
 		now := nowString()
 		if _, err := tx.Exec(
 			`INSERT INTO agent_sessions (id, task_id, project_id, claude_session_id, worktree_path, branch, base_commit, model, effort,
-			   permission_mode, state, actor, prompt, start_trigger, created_at, updated_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			   permission_mode, state, actor, prompt, start_trigger, created_at, updated_at, backend)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			sid, t.ID, t.ProjectID, in.ClaudeSessionID, in.WorktreePath, in.Branch, in.BaseCommit, in.Model, in.Effort,
-			in.PermissionMode, string(model.AgentStarting), actor, in.Prompt, trigger, now, now); err != nil {
+			in.PermissionMode, string(model.AgentStarting), actor, in.Prompt, trigger, now, now, backendOrClaude(in.Backend)); err != nil {
 			return fmt.Errorf("insert agent session: %w", err)
 		}
 		// The scheduler's start gets its own field so the activity can say so.
@@ -202,7 +202,7 @@ func (s *Store) AgentHostInfo(ctx context.Context, sessionID string) (*model.Age
 			 FROM agent_sessions s WHERE id = ?`, sessionID).Scan(&prompt, &hasClaude, &out.LastSeq); err != nil {
 			return err
 		}
-		out.Worktree, out.ClaudeSessionID, out.Kind = a.WorktreePath, a.ClaudeSessionID, a.Kind
+		out.Worktree, out.ClaudeSessionID, out.Kind, out.Backend = a.WorktreePath, a.ClaudeSessionID, a.Kind, a.Backend
 		if a.Kind == model.AgentKindChat {
 			// A chat runs in the project's repository, read now rather than
 			// stored, so a moved repository is followed on the next resume.
@@ -213,7 +213,9 @@ func (s *Store) AgentHostInfo(ctx context.Context, sessionID string) (*model.Age
 			out.Worktree = repo.String
 		}
 		out.Model, out.Effort, out.PermissionMode = a.Model, a.Effort, a.PermissionMode
-		out.Resume = hasClaude
+		// A Codex session whose thread ID never arrived has nothing to resume:
+		// it starts over with its prompt instead of losing the history later.
+		out.Resume = hasClaude && (a.Backend != model.AgentBackendCodex || a.ClaudeSessionID != "")
 		if !out.Resume {
 			out.Prompt = prompt
 		}
@@ -801,6 +803,13 @@ func (s *Store) AppendAgentEvents(ctx context.Context, sessionID string, evs []m
 				continue
 			}
 			inserted++
+			if a.Backend == model.AgentBackendCodex && ev.Source == "claude" && ev.Type == "system/init" {
+				// Codex picks the thread ID itself, so the first init event is
+				// where the session learns the ID it resumes with.
+				if err := storeConversationID(tx, sessionID, ev.Payload); err != nil {
+					return err
+				}
+			}
 			if state == model.AgentFinished {
 				continue
 			}
@@ -1145,4 +1154,26 @@ func (s *Store) AgentFirstResult(ctx context.Context, sessionID string) (found, 
 		return nil
 	})
 	return found, isError, detail, err
+}
+
+// backendOrClaude is the stored backend: an empty request means Claude Code.
+func backendOrClaude(b string) string {
+	if b = strings.TrimSpace(b); b == "" {
+		return model.AgentBackendClaude
+	}
+	return b
+}
+
+// storeConversationID saves the session_id of an init event as the session's
+// conversation ID, only while none is stored: a resumed thread keeps its ID.
+// An init event without one leaves the stored value alone.
+func storeConversationID(tx *sql.Tx, sessionID string, payload []byte) error {
+	var p struct {
+		SessionID string `json:"session_id"`
+	}
+	if json.Unmarshal(payload, &p) != nil || p.SessionID == "" {
+		return nil
+	}
+	_, err := tx.Exec(`UPDATE agent_sessions SET claude_session_id = ? WHERE id = ? AND claude_session_id = ''`, p.SessionID, sessionID)
+	return err
 }

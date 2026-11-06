@@ -10,6 +10,7 @@ const createdAt = "2026-10-24T09:00:00.000000000Z";
 export const autoStartFixture = {
   agent_auto_start: {
     app_url: "",
+    backend: "",
     effort: "",
     enabled: false,
     max_working: 1,

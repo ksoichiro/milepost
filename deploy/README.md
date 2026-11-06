@@ -72,8 +72,18 @@ sign-in that `codex login` stored in `~/.codex`. Each run picks its CLI: the
 Refine button runs the default, set with `backend` under `[refine]` (or
 `FUDA_REFINE_BACKEND`, `claude` unless changed), and its menu offers the other.
 A project can choose the CLI for automatic refine in its settings. If only one
-CLI is found, only that one can run. Agent sessions and Ask do not support
-Codex yet.
+CLI is found, only that one can run.
+
+Agent sessions and Ask can also run on Codex: pick the Codex backend in the
+Start agent dialog, the Ask form, or the auto start setting. The host runs
+`codex app-server` (the same `codex` binary, found as above) and turns its
+events into the ones Claude Code produces, so the Agent tab looks the same.
+Command and file change approvals appear in the Agent tab, and Stop
+interrupts the running turn. Ask runs Codex in a read-only sandbox. The host
+removes `OPENAI_API_KEY` and `CODEX_API_KEY` from Codex's environment, so
+only the ChatGPT sign-in is used. Sessions run by Codex write as the actor
+`codex`. The fuda plugin (MCP tools) is a Claude Code plugin and is not
+loaded into Codex sessions.
 
 ## Nightly backup
 

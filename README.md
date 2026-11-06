@@ -60,7 +60,7 @@ with the environment variables:
 
 | Key | Environment | Default |
 | --- | --- | --- |
-| `backend` | `FUDA_REFINE_BACKEND` | `claude`. The CLI a Refine run uses when the start does not name one (`codex` runs `codex exec`). The server looks for both CLIs, and each run can pick one: the Refine button's menu, the `backend` field of the start request, and the project's "Automatic refine runs on" setting. Only Refine and its checks use Codex. Agent sessions and Ask still need Claude Code. |
+| `backend` | `FUDA_REFINE_BACKEND` | `claude`. The CLI a Refine run uses when the start does not name one (`codex` runs `codex exec`). The server looks for both CLIs, and each run can pick one: the Refine button's menu, the `backend` field of the start request, and the project's "Automatic refine runs on" setting. Agent sessions and Ask choose their backend per start. |
 | `codex_path` | `FUDA_REFINE_CODEX_PATH` | `codex` from `PATH`, then `~/.local/bin/codex`, then `/opt/homebrew/bin/codex` |
 | `claude_path` | `FUDA_REFINE_CLAUDE_PATH` | `claude` from `PATH`, then `~/.local/bin/claude`, then `/opt/homebrew/bin/claude` |
 | `timeout` | `FUDA_REFINE_TIMEOUT` | `5m` |
@@ -119,7 +119,7 @@ a signed-in `gh`. Configure it in the `[agent]` and `[github]` sections of
 | `[agent] model` | `FUDA_AGENT_MODEL` | none. `fable`, `opus`, `sonnet` or `haiku`, the model the Start agent dialog opens with. The value set in Preferences wins. |
 | `[agent] effort` | `FUDA_AGENT_EFFORT` | none. `low`, `medium`, `high`, `xhigh` or `max`, like `model`. |
 | `[agent] mode` | `FUDA_AGENT_MODE` | none (`auto`). `auto`, `acceptEdits`, `manual` or `plan`, like `model`. |
-| `[agent] backend` | `FUDA_AGENT_BACKEND` | none (`claude`). `claude` or `codex`, the backend the Start agent dialog opens with. The value set in Preferences wins. A Codex session cannot run yet. |
+| `[agent] backend` | `FUDA_AGENT_BACKEND` | none (`claude`). `claude` or `codex`, the backend the Start agent dialog opens with. The value set in Preferences wins. |
 | `[agent] codex_model`, `codex_effort`, `codex_mode` | `FUDA_AGENT_CODEX_MODEL`, `FUDA_AGENT_CODEX_EFFORT`, `FUDA_AGENT_CODEX_MODE` | none (Codex chooses, mode `workspace-write`). The Codex counterparts of `model`, `effort` and `mode`, kept apart because the choices differ. Modes: `workspace-write`, `read-only`, `auto-review`, `full-access`. |
 | `[agent] auto_resume` | `FUDA_AGENT_AUTO_RESUME` | on. Resumes a session that stopped on the Claude usage limit once the limit resets. The value set in Preferences wins. |
 | `[github] gh_path` | `FUDA_GH_PATH` | `gh` from `PATH`, then `/opt/homebrew/bin/gh` |
@@ -149,7 +149,7 @@ speech bubble button on the phone's Tasks and Milestones pages, "Ask about this
 project" in the command palette, or `Shift+Q`. The agent runs in the project's
 repository and cannot edit files (Edit, Write, NotebookEdit and MultiEdit are
 removed). Reading is free, and Bash and the fuda tools that write show approval
-cards. It reads and writes tasks through the fuda MCP tools. Chats are kept in
+cards. It reads and writes tasks through the fuda MCP tools. A Codex chat runs in a read-only sandbox and asks for nothing, and has no fuda tools. Chats are kept in
 the list: you can rename or delete them, and a message to a stopped chat
 resumes it. The conversation, approvals, usage meters and notifications work as
 in the Agent tab. It needs the same setup as agent sessions.

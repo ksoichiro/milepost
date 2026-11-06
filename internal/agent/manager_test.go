@@ -226,15 +226,24 @@ func TestStartRejectsBadInput(t *testing.T) {
 		"bad mode":     {Prompt: "x", PermissionMode: "yolo"},
 		"bad backend":  {Prompt: "x", Backend: "gemini"},
 		// Codex has its own choices: Claude's are refused.
-		"codex with claude model": {Prompt: "x", Backend: "codex", Model: "opus"},
-		"codex with claude mode":  {Prompt: "x", Backend: "codex", PermissionMode: "auto"},
-		// The host cannot run Codex yet, so a valid Codex start is refused
-		// before any worktree exists.
-		"codex not runnable": {Prompt: "x", Backend: "codex", Model: "gpt-5.5", PermissionMode: "read-only"},
+		"codex with claude model":  {Prompt: "x", Backend: "codex", Model: "opus"},
+		"codex with claude mode":   {Prompt: "x", Backend: "codex", PermissionMode: "auto"},
+		"codex with claude effort": {Prompt: "x", Backend: "codex", Effort: "bogus"},
 	} {
 		if _, err := startTask(t, e, in); !errors.Is(err, store.ErrInvalid) {
 			t.Errorf("%s: Start = %v, want ErrInvalid", name, err)
 		}
+	}
+}
+
+func TestStartCodexStoresBackend(t *testing.T) {
+	e := newStartEnvWithHosts(t, 10*time.Second)
+	a, err := startTask(t, e, agent.StartInput{Prompt: "hello", Backend: "codex", Model: "gpt-5.5", PermissionMode: "read-only"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Backend != model.AgentBackendCodex {
+		t.Errorf("backend = %q", a.Backend)
 	}
 }
 
