@@ -543,3 +543,18 @@ func TestRestartToolReportsAPIError(t *testing.T) {
 		t.Errorf("result = %v %q", res.IsError, text(t, res))
 	}
 }
+
+func TestListProjectsShowsLanguage(t *testing.T) {
+	cs, c := newSession(t, "codex")
+	lang := "ja"
+	if _, err := c.UpdateProject(context.Background(), "MOD", model.UpdateProjectInput{RefineLanguage: &lang}); err != nil {
+		t.Fatal(err)
+	}
+	res := call(t, cs, "list_projects", map[string]any{})
+	if res.IsError {
+		t.Fatal(text(t, res))
+	}
+	if got := text(t, res); !strings.Contains(got, "language: ja") {
+		t.Errorf("list_projects text lacks the project language: %q", got)
+	}
+}

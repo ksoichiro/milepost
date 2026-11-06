@@ -276,7 +276,6 @@ While the repository is private, add a local clone instead:
 The plugin registers the MCP server `fuda` (stdio, actor `claude-code`), a
 SessionStart hook that tells the agent which project the current repository
 belongs to and which language to write in, and the skill `fuda:fuda-workflow`.
-It does not cover Codex yet.
 
 Requirements:
 
@@ -339,6 +338,29 @@ token = "..."
 `FUDA_MCP_REMOTE=1` does the same. Set `token` alongside it so that only
 clients holding the token can reach the API and MCP. stdio needs none of this
 because `fuda mcp stdio` talks to the server over the API.
+
+## Connect Codex
+
+Install the same plugin from Codex:
+
+```sh
+codex plugin marketplace add ksoichiro/fuda
+codex plugin add fuda@fuda
+```
+
+While the repository is private, add a local clone instead:
+`codex plugin marketplace add /path/to/fuda`.
+
+Codex reads `plugins/fuda/.codex-plugin/plugin.json`. It registers the MCP
+server `fuda` (stdio, actor `codex`), the skill `fuda:fuda-workflow` and a
+SessionStart hook. The `instructions` rules arrive through MCP. Codex does not
+trust plugin hooks until you approve them with `/hooks`, so the hook may stay
+off. Without it, `list_projects` still tells the agent which language to write
+in for each project.
+
+Codex plugins have no options, so the binary is found through `FUDA_PATH`
+(absolute path, set it in the environment Codex starts in), then `fuda` on
+`PATH`, then `$GOBIN/fuda`, then `~/go/bin/fuda`. The requirements above apply.
 
 ## Instructions for tracked repositories
 

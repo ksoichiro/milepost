@@ -1,7 +1,8 @@
 #!/bin/sh
 # Claude Code started from a GUI may not have the login shell's PATH,
 # so fall back to where `go install` puts the binary.
-bin=${CLAUDE_PLUGIN_OPTION_FUDA_PATH:-}
+# FUDA_PATH is the same override for Codex, whose plugins have no options.
+bin=${CLAUDE_PLUGIN_OPTION_FUDA_PATH:-${FUDA_PATH:-}}
 if [ -z "$bin" ]; then
 	if command -v fuda >/dev/null 2>&1; then
 		bin=fuda
