@@ -3,6 +3,7 @@ package refine
 import (
 	"bytes"
 	_ "embed"
+	"fmt"
 	"text/template"
 	"time"
 
@@ -25,6 +26,9 @@ type promptComment struct {
 	At     string
 	Body   string
 	Images int
+	ids    []string
+	// ImageNote says what the run can see of the comment's images ("" for none).
+	ImageNote string
 }
 
 // promptData shadows Input.Comments with the comments that fit the budget.
@@ -34,12 +38,45 @@ type promptData struct {
 	Omitted  int
 	// Related has the titles cut to model.RefineMaxRelatedTitle.
 	Related []model.RefineRelated
+	// BodyImageNote is promptComment.ImageNote for the body.
+	BodyImageNote string
 }
 
-// Prompt renders the instructions and the task text that go to claude on stdin.
+// Prompt renders the instructions and the task text for a runner that cannot
+// send images, so every image is reported as not visible.
 func Prompt(in Input) (string, error) {
+	text, _, err := render(in, false)
+	return text, err
+}
+
+// promptImages renders the prompt for a runner that sends the loaded images
+// along with the text. ids are those images in the order the prompt numbers
+// them: the body's, then the shown comments'.
+func promptImages(in Input) (string, []string, error) {
+	return render(in, true)
+}
+
+func render(in Input, attach bool) (string, []string, error) {
 	d := promptData{Input: in}
 	d.Comments, d.Omitted = newestComments(in)
+	var ids []string
+	note := func(subject string, total int, want []string) string {
+		var shown []string
+		if attach {
+			for _, id := range want {
+				if _, ok := in.Attached[id]; ok {
+					shown = append(shown, id)
+				}
+			}
+		}
+		from := len(ids) + 1
+		ids = append(ids, shown...)
+		return imageNote(subject, len(shown), total-len(shown), from)
+	}
+	d.BodyImageNote = note("The body", in.Images, in.ImageIDs)
+	for i := range d.Comments {
+		d.Comments[i].ImageNote = note("This comment", d.Comments[i].Images, d.Comments[i].ids)
+	}
 	d.Related = make([]model.RefineRelated, len(in.Related))
 	for i, r := range in.Related {
 		r.Title = truncateUTF8(r.Title, model.RefineMaxRelatedTitle)
@@ -47,9 +84,29 @@ func Prompt(in Input) (string, error) {
 	}
 	var buf bytes.Buffer
 	if err := prompt.Execute(&buf, d); err != nil {
-		return "", err
+		return "", nil, err
 	}
-	return buf.String(), nil
+	return buf.String(), ids, nil
+}
+
+// imageNote says how many of a part's images the run can see. shown images
+// travel with the message as images from, from+1, ...; hidden ones cannot be
+// seen. It returns "" for a part without images.
+func imageNote(subject string, shown, hidden, from int) string {
+	switch {
+	case shown == 0 && hidden == 0:
+		return ""
+	case shown == 0:
+		return fmt.Sprintf("%s has %d attached image(s) that you cannot see. Do not guess what they show.", subject, hidden)
+	}
+	r := fmt.Sprintf("image %d", from)
+	if shown > 1 {
+		r = fmt.Sprintf("images %d to %d", from, from+shown-1)
+	}
+	if hidden == 0 {
+		return fmt.Sprintf("%s has %d attached image(s), sent with this message as %s, in order.", subject, shown, r)
+	}
+	return fmt.Sprintf("%s has %d attached image(s). Sent with this message: %s. The other %d cannot be seen. Do not guess what they show.", subject, shown+hidden, r, hidden)
 }
 
 // newestComments keeps the newest comments that fit maxCommentBytes, oldest
@@ -66,11 +123,11 @@ func newestComments(in Input) ([]promptComment, int) {
 	if len(kept) == 0 && i > 0 {
 		c := in.Comments[i-1]
 		c.Body = truncateUTF8(c.Body, maxCommentBytes)
-		out = append(out, promptComment{Actor: c.Actor, At: c.CreatedAt.UTC().Format(time.RFC3339), Body: c.Body, Images: c.Images})
+		out = append(out, promptComment{Actor: c.Actor, At: c.CreatedAt.UTC().Format(time.RFC3339), Body: c.Body, Images: c.Images, ids: c.ImageIDs})
 		i--
 	}
 	for _, c := range kept {
-		out = append(out, promptComment{Actor: c.Actor, At: c.CreatedAt.UTC().Format(time.RFC3339), Body: c.Body, Images: c.Images})
+		out = append(out, promptComment{Actor: c.Actor, At: c.CreatedAt.UTC().Format(time.RFC3339), Body: c.Body, Images: c.Images, ids: c.ImageIDs})
 	}
 	return out, i
 }

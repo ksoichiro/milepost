@@ -106,7 +106,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	st.SetRefineNotifier(notifier.EnqueueRefine)
 	go notifier.Run(sigCtx)
 
-	manager := newRefineManager(st, cfg.Refine, cfg.Agent)
+	manager := newRefineManager(st, cfg.Refine, cfg.Agent, images.NewTaskStore(cfg.DataDir))
 	defer manager.Close()
 	if err := manager.Recover(sigCtx); err != nil {
 		return fmt.Errorf("recover refinements: %w", err)
@@ -210,7 +210,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 // newRefineManager builds the refine manager. It resolves both CLIs so each
 // run can pick one. A missing binary is not fatal: the manager reports the
 // reason through the status endpoint and refuses runs on that backend.
-func newRefineManager(st *store.Store, rc config.Refine, ac config.Agent) *refine.Manager {
+func newRefineManager(st *store.Store, rc config.Refine, ac config.Agent, taskImages *images.Store) *refine.Manager {
 	home, _ := os.UserHomeDir()
 	timeout := time.Duration(rc.Timeout)
 	type cli struct {
@@ -244,6 +244,7 @@ func newRefineManager(st *store.Store, rc config.Refine, ac config.Agent) *refin
 			AgentDefaults: model.AgentDefaults{Model: ac.Model, Effort: ac.Effort, Mode: ac.Mode}, AgentAutoResume: ac.AutoResume},
 		def.reason)
 	m.AddBackend(otherName, other.runner, other.path, other.reason)
+	m.SetImageLoader(taskImages.Open)
 	return m
 }
 

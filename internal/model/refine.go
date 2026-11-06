@@ -105,9 +105,17 @@ type RefineContext struct {
 	RepoPath           string `json:"repo_path"`
 	Language           string `json:"language"`
 	Model              string `json:"model"`
-	// Images is how many images the body has. The prompt only counts them:
-	// the refine run has no way to look at them.
+	// Images is how many images the body has.
 	Images int `json:"images"`
+	// TaskID is the task's internal ID, which names its image directory. The
+	// manager resolves ImageIDs against it.
+	TaskID string `json:"-"`
+	// ImageIDs are the body's image ids, in order.
+	ImageIDs []string `json:"-"`
+	// Attached holds the bytes of the images the run can actually see, by
+	// image id. The manager fills it. An image of the task that is missing
+	// here is counted but not shown (a runner without image input shows none).
+	Attached map[string]RefineImage `json:"-"`
 	// Comments are oldest first, without the output of earlier runs.
 	Comments []RefineComment `json:"comments"`
 	// Related are the tasks linked to the task (related links, parent and
@@ -148,6 +156,14 @@ type RefineComment struct {
 	Body      string    `json:"body"`
 	// Images is how many images the comment has.
 	Images int `json:"images"`
+	// ImageIDs are the comment's image ids, in order.
+	ImageIDs []string `json:"-"`
+}
+
+// RefineImage is an image file loaded for a refine run.
+type RefineImage struct {
+	MediaType string
+	Data      []byte
 }
 
 // RunningRefinement is one in-progress run shown in the refine status.

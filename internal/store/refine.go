@@ -178,6 +178,7 @@ func (s *Store) StartRefinementOn(ctx context.Context, actor, backend string, id
 		}
 		for i := range comments {
 			comments[i].Images = len(byComment[comments[i].ID])
+			comments[i].ImageIDs = imageIDs(byComment[comments[i].ID])
 		}
 		related, err := refineRelated(tx, t)
 		if err != nil {
@@ -186,7 +187,7 @@ func (s *Store) StartRefinementOn(ctx context.Context, actor, backend string, id
 		rc = &model.RefineContext{
 			RefinementID: rid, DisplayID: t.DisplayID, Title: t.Title, Body: derefStr(t.Body),
 			ProjectName: projectName, ProjectDescription: desc,
-			RepoPath: repoPath.String, Language: lang.String, Images: len(descImages), Comments: comments, Related: related,
+			RepoPath: repoPath.String, Language: lang.String, Images: len(descImages), TaskID: t.ID, ImageIDs: imageIDs(descImages), Comments: comments, Related: related,
 		}
 		return nil
 	})

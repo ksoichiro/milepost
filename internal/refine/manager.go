@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -58,6 +59,19 @@ type Config struct {
 	AgentAutoResume bool
 }
 
+// Limits on the images one run carries. Each image is already bounded by the
+// attachment limits (images.MaxBytes, store.MaxPartImages per description or
+// comment). These bound the sum, so a task with many commented screenshots
+// stays under the API's request size.
+const (
+	maxRunImages     = 20
+	maxRunImageBytes = 16 << 20
+)
+
+// ImageLoader reads the bytes and media type of a task's image. taskID is the
+// task's internal ID.
+type ImageLoader func(taskID, imageID string) (data []byte, mediaType string, err error)
+
 // backend is one refine CLI: its runner, resolved path and, when the path is
 // empty, why the CLI cannot run.
 type backend struct {
@@ -90,6 +104,9 @@ type Manager struct {
 	mu     sync.Mutex
 	closed bool
 
+	// images loads the task images a run shows to claude. Nil means none.
+	images ImageLoader
+
 	// Store writes that end a run, replaceable so tests can force failures.
 	// snapshot takes the tree a run reads (refine origin design 2.1).
 	snapshot    func(ctx context.Context, repo string) Snapshot
@@ -111,6 +128,60 @@ func NewManager(st *store.Store, r Runner, cfg Config, unavailableReason string)
 		markStarted: st.MarkRefinementProcessStarted,
 		succeed:     st.SucceedRefinement,
 	}
+}
+
+// SetImageLoader makes runs show the images attached to a task's description
+// and comments to the runner. Call it before Start.
+func (m *Manager) SetImageLoader(l ImageLoader) { m.images = l }
+
+// attachImages loads the images the run can see into rc.Attached and returns a
+// warning for the owner when some could not be loaded. A run that cannot show
+// an image still goes on, text only: a missing file must not cost the owner
+// the proposal. The description's images come first, then the comments' from
+// the newest, which is the order of value when the limits cut the rest.
+func (m *Manager) attachImages(rc *model.RefineContext, backendName string) string {
+	// codex has no image input; the prompt says it cannot see them.
+	if m.images == nil || backendName == model.RefineBackendCodex {
+		return ""
+	}
+	ids := slices.Clone(rc.ImageIDs)
+	for i := len(rc.Comments) - 1; i >= 0; i-- {
+		ids = append(ids, rc.Comments[i].ImageIDs...)
+	}
+	rc.Attached = map[string]model.RefineImage{}
+	var failed, over, size int
+	for _, id := range ids {
+		if _, ok := rc.Attached[id]; ok {
+			continue
+		}
+		if len(rc.Attached) >= maxRunImages {
+			over++
+			continue
+		}
+		data, mt, err := m.images(rc.TaskID, id)
+		if err != nil {
+			slog.Warn("refine image not loaded", "refinement", rc.RefinementID, "image", id, "err", err)
+			failed++
+			continue
+		}
+		if size+len(data) > maxRunImageBytes {
+			over++
+			continue
+		}
+		size += len(data)
+		rc.Attached[id] = model.RefineImage{MediaType: mt, Data: data}
+	}
+	var parts []string
+	if failed > 0 {
+		parts = append(parts, fmt.Sprintf("%d could not be read", failed))
+	}
+	if over > 0 {
+		parts = append(parts, fmt.Sprintf("%d were over the limit of %d images or %d MB per run", over, maxRunImages, maxRunImageBytes>>20))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("Some attached images were not shown to the AI (%s), so the proposal was written without seeing them.", strings.Join(parts, ", "))
 }
 
 // AddBackend registers the runner of the other backend, with the path it was
@@ -263,6 +334,7 @@ func (m *Manager) run(rc model.RefineContext, b *backend, name string) {
 		return
 	}
 	rc.Model = cmp.Or(stored, m.configModel(name))
+	imageWarning := m.attachImages(&rc, name)
 
 	out, err := b.runner.Run(m.ctx, rc, workDir)
 	if err != nil {
@@ -289,6 +361,7 @@ func (m *Manager) run(rc model.RefineContext, b *backend, name string) {
 			o.Reason = strings.TrimSpace(o.Reason + " " + snap.Checked())
 		}
 	}
+	out.Note = strings.TrimSpace(out.Note + " " + imageWarning)
 	out.Body = m.checkBlanks(rc, out, b, name)
 	if err := m.succeed(m.writeCtx, rc.RefinementID, out.Title, out.Body, out.Objection, ProposalComment(out)); err != nil {
 		m.finishFailed(rc.RefinementID, err)

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -13,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ksoichiro/fuda/internal/agent/stream"
 	"github.com/ksoichiro/fuda/internal/model"
 )
 
@@ -69,6 +71,15 @@ func (r ClaudeRunner) argv(model string) []string {
 	return args
 }
 
+// argvImages is argv for a run that sends images. claude takes image blocks
+// only as stream-json input, and then insists on stream-json output too (with
+// --verbose), so the reply is a line stream whose "result" line resultCapture
+// extracts. Every flag that confines reads stays the same as in argv.
+func (r ClaudeRunner) argvImages(model string) []string {
+	args := r.argv(model)
+	return append([]string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"}, args[3:]...)
+}
+
 // probeArgv keeps refine's confinement but grants no tools and no schema, so
 // the probe cannot touch files and costs almost nothing.
 func (r ClaudeRunner) probeArgv(model string) []string {
@@ -85,11 +96,26 @@ func (r ClaudeRunner) probeArgv(model string) []string {
 
 // Run executes claude in workDir with the prompt on stdin.
 func (r ClaudeRunner) Run(ctx context.Context, in Input, workDir string) (Output, error) {
-	text, err := Prompt(in)
+	text, ids, err := promptImages(in)
 	if err != nil {
 		return Output{}, &Error{Kind: model.RefineErrorOther, Reason: reasonOther, Detail: err.Error()}
 	}
-	p, err := r.exec(ctx, r.argv(in.Model), text, workDir, r.Timeout, cancelledRefine)
+	args, stdin, stdout := r.argv(in.Model), text, outCapture(&capBuffer{})
+	if len(ids) > 0 {
+		refs := make([]stream.ImageRef, len(ids))
+		for i, id := range ids {
+			refs[i] = stream.ImageRef{ID: id, MediaType: in.Attached[id].MediaType}
+		}
+		line, err := stream.InlineImages(stream.UserMessageWithImages(text, refs), func(id string) ([]byte, string, error) {
+			im := in.Attached[id]
+			return im.Data, im.MediaType, nil
+		})
+		if err != nil {
+			return Output{}, &Error{Kind: model.RefineErrorOther, Reason: reasonOther, Detail: err.Error()}
+		}
+		args, stdin, stdout = r.argvImages(in.Model), string(line)+"\n", &resultCapture{}
+	}
+	p, err := execBinary(ctx, r.Path, "claude", args, stdin, workDir, r.Timeout, cancelledRefine, stdout)
 	if err != nil {
 		return Output{}, err
 	}
@@ -147,20 +173,21 @@ func refineModelReason(name string) string {
 // exec runs claude with the given arguments and stdin, and waits for it. A
 // failure to start, or a cancelled ctx, comes back as an *Error.
 func (r ClaudeRunner) exec(ctx context.Context, args []string, stdin, workDir string, timeout time.Duration, cancelReason string) (processResult, error) {
-	return execBinary(ctx, r.Path, "claude", args, stdin, workDir, timeout, cancelReason)
+	return execBinary(ctx, r.Path, "claude", args, stdin, workDir, timeout, cancelReason, &capBuffer{})
 }
 
 // execBinary runs the binary at path (called name in messages) with the given
 // arguments and stdin, and waits for it. Shared by the claude and codex runners.
-func execBinary(ctx context.Context, path, name string, args []string, stdin, workDir string, timeout time.Duration, cancelReason string) (processResult, error) {
+// stdout is what collects the standard output.
+func execBinary(ctx context.Context, path, name string, args []string, stdin, workDir string, timeout time.Duration, cancelReason string, stdout outCapture) (processResult, error) {
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	var stdout, stderr capBuffer
+	var stderr capBuffer
 	cmd := exec.CommandContext(runCtx, path, args...) //nolint:gosec // path comes from owner config
 	cmd.Dir = workDir
 	cmd.Stdin = strings.NewReader(stdin)
-	cmd.Stdout = &stdout
+	cmd.Stdout = stdout
 	cmd.Stderr = &stderr
 	// A new process group lets us kill claude and anything it spawned; the
 	// default CommandContext kill only reaches the direct child.
@@ -321,3 +348,64 @@ func (c *capBuffer) Write(p []byte) (int, error) {
 }
 
 func (c *capBuffer) Bytes() []byte { return c.buf.Bytes() }
+
+// outCapture collects a process's standard output.
+type outCapture interface {
+	io.Writer
+	Bytes() []byte
+}
+
+// resultCapture keeps only the "result" line of claude's stream-json output,
+// which holds the verdict. The rest (tool calls, file contents the model read)
+// can exceed maxCapture and would push the result out of a plain capture. With
+// no result line, the last line is kept so a failure still has a detail.
+type resultCapture struct {
+	partial []byte
+	result  []byte
+	last    []byte
+}
+
+func (c *resultCapture) Write(p []byte) (int, error) {
+	for rest := p; len(rest) > 0; {
+		i := bytes.IndexByte(rest, '\n')
+		if i < 0 {
+			if room := maxCapture - len(c.partial); room > 0 {
+				c.partial = append(c.partial, rest[:min(room, len(rest))]...)
+			}
+			break
+		}
+		if room := maxCapture - len(c.partial); room > 0 {
+			c.partial = append(c.partial, rest[:min(room, i)]...)
+		}
+		c.line()
+		rest = rest[i+1:]
+	}
+	return len(p), nil
+}
+
+func (c *resultCapture) line() {
+	line := bytes.TrimSpace(c.partial)
+	c.partial = c.partial[:0]
+	if len(line) == 0 {
+		return
+	}
+	c.last = append(c.last[:0], line...)
+	if bytes.Contains(line, []byte(`"type":"result"`)) {
+		var head struct {
+			Type string `json:"type"`
+		}
+		if json.Unmarshal(line, &head) == nil && head.Type == "result" {
+			c.result = append(c.result[:0], line...)
+		}
+	}
+}
+
+func (c *resultCapture) Bytes() []byte {
+	if len(bytes.TrimSpace(c.partial)) > 0 {
+		c.line()
+	}
+	if c.result != nil {
+		return c.result
+	}
+	return c.last
+}
