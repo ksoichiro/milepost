@@ -30,13 +30,9 @@ import (
 	"github.com/ksoichiro/fuda/plugins"
 )
 
-// backoffStart is the first retry delay after a failed request, and
-// stopGrace how long claude gets to exit after its stdin closed before its
-// process group is killed. Variables so tests can shorten them.
-var (
-	backoffStart = time.Second
-	stopGrace    = StopGrace
-)
+// backoffStart is the first retry delay after a failed request. A variable so
+// TestMain can shorten it before any test starts.
+var backoffStart = time.Second
 
 // StopGrace is how long the host gives claude to exit after its stdin closed,
 // before it kills claude's process group. Whoever stops a host must wait
@@ -75,6 +71,10 @@ type Config struct {
 	SpoolDir string
 	// IdleTimeout ends claude after this long in the idle state (default 12h).
 	IdleTimeout time.Duration
+	// StopGrace is how long claude gets to exit after its stdin closed before
+	// its process group is killed (default StopGrace). A field, not a package
+	// variable, so parallel tests can each shorten it.
+	StopGrace time.Duration
 	// Logf writes the host's log; nil discards it.
 	Logf func(string, ...any)
 	// EnvWarning, when set, is recorded as a host/warning event. The CLI sets
@@ -174,6 +174,9 @@ func Run(ctx context.Context, cfg Config) error {
 	h := &host{cfg: cfg, logf: cfg.Logf, kick: make(chan struct{}, 1), cmdKick: make(chan struct{}, 1)}
 	if h.logf == nil {
 		h.logf = func(string, ...any) {}
+	}
+	if h.cfg.StopGrace <= 0 {
+		h.cfg.StopGrace = StopGrace
 	}
 	if h.cfg.IdleTimeout <= 0 {
 		h.cfg.IdleTimeout = defaultIdleTimeout
@@ -326,7 +329,7 @@ func startClaude(argv []string, dir string, env []string) (*claudeCmd, io.Reader
 }
 
 // end closes claude's stdin, which makes claude exit, and kills its process
-// group if it is still there after stopGrace.
+// group if it is still there after the grace period.
 func (h *host) end(reason string) {
 	h.endOnce.Do(func() {
 		h.ending.Store(true)
@@ -334,7 +337,7 @@ func (h *host) end(reason string) {
 		pid := h.pid
 		h.endMu.Lock()
 		h.endReason = reason
-		h.killTimer = time.AfterFunc(stopGrace, func() { _ = syscall.Kill(-pid, syscall.SIGKILL) })
+		h.killTimer = time.AfterFunc(h.cfg.StopGrace, func() { _ = syscall.Kill(-pid, syscall.SIGKILL) })
 		h.endMu.Unlock()
 		// Closing also fails a write that is blocked on a full pipe, which
 		// releases mu.

@@ -76,6 +76,7 @@ func TestMergeArgs(t *testing.T) {
 }
 
 func TestResolveGH(t *testing.T) {
+	t.Parallel()
 	look := func(string) (string, error) { return "/usr/bin/gh", nil }
 	if p, err := agent.ResolveGH("", look); err != nil || p != "/usr/bin/gh" {
 		t.Errorf("ResolveGH = %q, %v", p, err)
@@ -117,6 +118,7 @@ func TestCheckParses(t *testing.T) {
 }
 
 func TestStubCheck(t *testing.T) {
+	t.Parallel()
 	var gh agent.StubGitHub
 	url := func(n string) string { return "https://github.com/o/r/pull/" + n }
 	cases := []struct {

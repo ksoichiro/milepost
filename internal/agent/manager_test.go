@@ -32,6 +32,15 @@ import (
 // these tests run a real child process without building fuda first.
 const stubEnv = "FUDA_MANAGER_TEST_STUB_CLAUDE"
 
+// Most tests in this package stay serial on purpose: they start git or a stub
+// claude (a copy of this test binary), and under `go test -race` on macOS a
+// fork from a busy, race-instrumented process sometimes crashes the child
+// with SIGSEGV before it execs (an agent.test crash report each time). The
+// symptoms are "git: signal: segmentation fault", "claude exited with code -1"
+// and a repository that "has no commits". Only tests that start no process
+// (none of newStartEnv, stubGH, hostSpawner or exec.Command, directly or
+// through a helper) call t.Parallel. Capping the parallel tests to 3 or 4
+// slots made the crashes rarer but did not remove them.
 func TestMain(m *testing.M) {
 	if os.Getenv(stubEnv) == "1" {
 		os.Exit(stubclaude.Run(context.Background(), os.Args[1:], os.Stdin, os.Stdout))
@@ -377,6 +386,7 @@ func TestStartFailureSkipsKillForExitedHost(t *testing.T) {
 }
 
 func TestStopGraceExceedsHostGrace(t *testing.T) {
+	t.Parallel()
 	// A host gets host.StopGrace to stop claude; killing it earlier orphans
 	// claude's process group.
 	if agent.DefaultStopGrace <= host.StopGrace {
