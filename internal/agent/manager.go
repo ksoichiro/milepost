@@ -1706,10 +1706,14 @@ func (m *Manager) Merge(ctx context.Context, actor string, id model.DisplayID, m
 	if err != nil {
 		return nil, err
 	}
-	comment := "Merged " + strings.Join(merged, ", ") + " from agent sessions."
-	if _, err := m.st.AddComment(bg, actor, id, model.CreateCommentInput{Body: comment}); err != nil {
-		slog.Error("record merge", "task", d.DisplayID, "merged", merged, "err", err)
-		return nil, &FinishError{Err: fmt.Errorf("%w%s", err, mergedNote(merged)), Merged: merged}
+	// A retry whose pull requests were all merged already merged nothing now,
+	// and the earlier call commented on them.
+	if len(toMerge) > 0 {
+		comment := "Merged " + strings.Join(merged, ", ") + " from agent sessions."
+		if _, err := m.st.AddComment(bg, actor, id, model.CreateCommentInput{Body: comment}); err != nil {
+			slog.Error("record merge", "task", d.DisplayID, "merged", merged, "err", err)
+			return nil, &FinishError{Err: fmt.Errorf("%w%s", err, mergedNote(merged)), Merged: merged}
+		}
 	}
 	t, err := m.st.GetTask(bg, id)
 	if err != nil {
