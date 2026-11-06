@@ -331,8 +331,35 @@ type claudeCmd struct {
 	stdin io.WriteCloser
 }
 
+// lookPathIn resolves a bare command name against the PATH of env, the
+// owner's login shell environment, instead of the host's own PATH. The server
+// runs under launchd with a minimal PATH, so a CLI installed by mise or npm
+// is only found this way. A name with a slash, an empty env or no match is
+// returned as is, and exec then reports the failure.
+func lookPathIn(name string, env []string) string {
+	if strings.Contains(name, "/") {
+		return name
+	}
+	for _, kv := range env {
+		path, ok := strings.CutPrefix(kv, "PATH=")
+		if !ok {
+			continue
+		}
+		for _, dir := range filepath.SplitList(path) {
+			if dir == "" {
+				continue
+			}
+			p := filepath.Join(dir, name)
+			if fi, err := os.Stat(p); err == nil && !fi.IsDir() && fi.Mode().Perm()&0o111 != 0 {
+				return p
+			}
+		}
+	}
+	return name
+}
+
 func startClaude(argv []string, dir string, env []string) (*claudeCmd, io.Reader, io.Reader, error) {
-	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd := exec.Command(lookPathIn(argv[0], env), argv[1:]...)
 	cmd.Dir = dir
 	cmd.Env = env
 	// Its own process group, so ending claude also ends the tools it runs.
