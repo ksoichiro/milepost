@@ -58,8 +58,9 @@ func (s *server) registerData(api huma.API, version string) {
 		Path: "/api/v1/data/import", Summary: "Import a snapshot into an empty database", Tags: tags,
 		DefaultStatus: http.StatusNoContent,
 		// A snapshot holds every task, comment and activity row, far beyond
-		// Huma's 1 MiB default body limit.
-		MaxBodyBytes: 256 << 20},
+		// Huma's 1 MiB default body limit. Task images travel inside it as
+		// base64, so an export of many images must still fit.
+		MaxBodyBytes: 2 << 30},
 		func(ctx context.Context, in *importInput) (*noContent, error) {
 			if err := checkImageData(&in.Body); err != nil {
 				return nil, err

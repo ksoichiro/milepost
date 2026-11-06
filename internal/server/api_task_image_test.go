@@ -109,6 +109,37 @@ func TestTaskImageGraceKeepsUnattachedUploads(t *testing.T) {
 	}
 }
 
+func TestDeleteCommentRemovesItsFreshImages(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	_, c := newTestServer(t, func(o *server.Options) { o.TaskImages = images.NewTaskStore(dir) }) // default grace
+	ctx := context.Background()
+	_, _ = c.CreateProject(ctx, model.CreateProjectInput{Prefix: "MOD", Name: "Module"})
+	task, _ := c.CreateTask(ctx, "MOD", model.CreateTaskInput{Title: "x"})
+	info, err := c.UploadTaskImage(ctx, "MOD-1", testPNG)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cm, err := c.AddComment(ctx, "MOD-1", model.CreateCommentInput{Body: "see", ImageIDs: []string{info.ID}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// An upload nobody owns yet stays through the grace period.
+	other, err := c.UploadTaskImage(ctx, "MOD-1", append(append([]byte{}, testPNG...), 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.DeleteComment(ctx, cm.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "task-images", task.ID, info.ID)); !os.IsNotExist(err) {
+		t.Errorf("a deleted comment's image was kept within the grace period: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "task-images", task.ID, other.ID)); err != nil {
+		t.Errorf("an unrelated fresh upload was swept: %v", err)
+	}
+}
+
 func TestDeleteTaskRemovesImageDirectory(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -180,4 +211,49 @@ func imageServer2(t *testing.T, dir string) (*client.Client, string) {
 	t.Helper()
 	_, c := newTestServer(t, func(o *server.Options) { o.TaskImages = images.NewTaskStore(dir) })
 	return c, dir
+}
+
+func TestImportRemovesImageDirectoriesOfReplacedTasks(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	src, id := imageServer(t, t.TempDir())
+	info, err := src.UploadTaskImage(ctx, id, testPNG)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := []string{info.ID}
+	if _, err := src.UpdateTask(ctx, id, model.UpdateTaskInput{ImageIDs: &ids}); err != nil {
+		t.Fatal(err)
+	}
+	snap, err := src.Export(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	taskID := snap.Projects[0].Tasks[0].ID
+
+	// A data directory that still holds images of tasks the empty database no
+	// longer has: one with the id of a task the snapshot brings back, one not.
+	dir := t.TempDir()
+	stale := filepath.Join(dir, "task-images", taskID, "0000000000000000000000000000000000000000000000000000000000000000.png")
+	lost := filepath.Join(dir, "task-images", "01LOSTTASK", "0000000000000000000000000000000000000000000000000000000000000000.png")
+	for _, f := range []string{stale, lost} {
+		if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(f, testPNG, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dst, _ := imageServer2(t, dir)
+	if err := dst.Import(ctx, snap); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{stale, lost} {
+		if _, err := os.Stat(f); !os.IsNotExist(err) {
+			t.Errorf("%s kept after the import: %v", f, err)
+		}
+	}
+	if data, _, err := dst.FetchTaskImage(ctx, id, info.ID); err != nil || !bytes.Equal(data, testPNG) {
+		t.Errorf("imported image: %v", err)
+	}
 }

@@ -28,6 +28,27 @@ type Options = {
   onUploaded?(imageId: string, itemId: number): void;
 };
 
+// A screenshot dropped a few pixels outside the box would make the browser
+// open the file and lose the typed text, so file drags are claimed for the
+// whole window while an editor is mounted. The editor's handlers still run.
+// Only editors call this: a hook per comment would register two window
+// listeners for every comment on the page.
+export function useFileDragGuard() {
+  useEffect(() => {
+    function guard(event: globalThis.DragEvent) {
+      if (event.dataTransfer !== null && Array.from(event.dataTransfer.types).includes("Files")) {
+        event.preventDefault();
+      }
+    }
+    window.addEventListener("dragover", guard);
+    window.addEventListener("drop", guard);
+    return () => {
+      window.removeEventListener("dragover", guard);
+      window.removeEventListener("drop", guard);
+    };
+  }, []);
+}
+
 // Drop, picker and paste for one image list. The files are downscaled and
 // uploaded at once, and the server only keeps one that a write then names.
 export function useImageAttach({ upload, taken = 0, onUploaded }: Options) {
@@ -49,23 +70,6 @@ export function useImageAttach({ upload, taken = 0, onUploaded }: Options) {
     },
     [],
   );
-
-  // A screenshot dropped a few pixels outside the box would make the browser
-  // open the file and lose the typed text, so file drags are claimed for the
-  // whole window while an editor is mounted. The editor's handlers still run.
-  useEffect(() => {
-    function guard(event: globalThis.DragEvent) {
-      if (event.dataTransfer !== null && Array.from(event.dataTransfer.types).includes("Files")) {
-        event.preventDefault();
-      }
-    }
-    window.addEventListener("dragover", guard);
-    window.addEventListener("drop", guard);
-    return () => {
-      window.removeEventListener("dragover", guard);
-      window.removeEventListener("drop", guard);
-    };
-  }, []);
 
   const patch = useCallback((id: number, change: Partial<Attachment>) => {
     // A removed item is not found, so its late result is dropped.

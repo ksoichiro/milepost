@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -71,9 +72,11 @@ func (s *server) requireImages(taskID string, ids []string) error {
 }
 
 // sweepTaskImages removes the task's image files that no description or
-// comment owns and that are older than the grace period. A failure is logged,
-// because the write that called it has already succeeded.
-func (s *server) sweepTaskImages(ctx context.Context, taskID string) {
+// comment owns and that are older than the grace period. The grace protects
+// uploads that no write has named yet, so files in released (images a write
+// has just let go of) are removed at once. A failure is logged, because the
+// write that called it has already succeeded.
+func (s *server) sweepTaskImages(ctx context.Context, taskID string, released ...string) {
 	if s.taskImages == nil {
 		return
 	}
@@ -95,7 +98,7 @@ func (s *server) sweepTaskImages(ctx context.Context, taskID string) {
 		grace = defaultImageGrace
 	}
 	for _, f := range files {
-		if ref[f.ID] || time.Since(f.ModTime) < grace {
+		if ref[f.ID] || (time.Since(f.ModTime) < grace && !slices.Contains(released, f.ID)) {
 			continue
 		}
 		if err := s.taskImages.Remove(taskID, f.ID); err != nil {
@@ -215,10 +218,22 @@ func checkImageData(snap *model.Snapshot) error {
 	return nil
 }
 
-// writeImageData stores the image files of an imported snapshot.
+// writeImageData stores the image files of an imported snapshot. Import only
+// runs on an empty database, so any image directory already on disk belongs
+// to a task that is gone or replaced by one of the snapshot. They are removed
+// first, or they would stay for good.
 func (s *server) writeImageData(snap *model.Snapshot) error {
 	if s.taskImages == nil {
 		return nil
+	}
+	stale, err := s.taskImages.Sessions()
+	if err != nil {
+		return fmt.Errorf("list task image directories: %w", err)
+	}
+	for _, sid := range stale {
+		if err := s.taskImages.RemoveSession(sid); err != nil {
+			return fmt.Errorf("remove task images %s: %w", sid, err)
+		}
 	}
 	save := func(taskID string, imgs []model.Image) error {
 		for _, im := range imgs {

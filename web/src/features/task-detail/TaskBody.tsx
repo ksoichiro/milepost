@@ -7,7 +7,7 @@ import { Markdown } from "./Markdown";
 import { OpenQuestions } from "./OpenQuestions";
 import { reviewPendingRefinement } from "./reviewPending";
 import styles from "./TaskBody.module.css";
-import { useImageAttach } from "./useImageAttach";
+import { useFileDragGuard, useImageAttach, type ImageAttach } from "./useImageAttach";
 
 type Props = {
   task: TaskDetail;
@@ -55,6 +55,7 @@ export function TaskBody({ task, onSave, onSaveImages, onAsk, flushRef }: Props)
   }
 
   const pending = reviewPendingRefinement(task);
+  useFileDragGuard();
 
   const images = task.images ?? [];
   const serverIds = images.map((image) => image.id);
@@ -62,25 +63,78 @@ export function TaskBody({ task, onSave, onSaveImages, onAsk, flushRef }: Props)
   // The ids the next write starts from: uploads that finish together and
   // quick removals must not overwrite each other with a stale list.
   const idsRef = useRef(serverIds);
+  // Writes go out one at a time. Concurrent PATCHes can reach the server out
+  // of order, and then an older list would replace a newer one.
+  const queueRef = useRef<Promise<void>>(Promise.resolve());
+  const inFlightRef = useRef(0);
   const [imageError, setImageError] = useState<string | null>(null);
+  const serverKeyRef = useRef(serverKey);
+  const skippedSyncRef = useRef(false);
   useEffect(() => {
+    serverKeyRef.current = serverKey;
+    // While writes are queued, idsRef holds the list they will leave behind.
+    // The queue syncs it again once it is empty.
+    if (inFlightRef.current > 0) {
+      skippedSyncRef.current = true;
+      return;
+    }
     idsRef.current = serverKey === "" ? [] : serverKey.split(",");
   }, [serverKey]);
 
-  function saveImages(ids: string[]) {
-    idsRef.current = ids;
+  // `undo` turns the list back when the write fails, touching only the id it
+  // changed so other queued writes keep theirs.
+  function saveImages(next: (ids: string[]) => string[], undo: (ids: string[]) => string[]) {
+    idsRef.current = next(idsRef.current);
     setImageError(null);
-    onSaveImages(ids).catch((error: unknown) => {
-      idsRef.current = serverKey === "" ? [] : serverKey.split(",");
-      setImageError(error instanceof Error ? error.message : "Could not save the images");
-    });
+    inFlightRef.current += 1;
+    const run = queueRef.current.then(() => onSaveImages(idsRef.current));
+    queueRef.current = run
+      .catch((error: unknown) => {
+        idsRef.current = undo(idsRef.current);
+        setImageError(error instanceof Error ? error.message : "Could not save the images");
+        throw error;
+      })
+      .then(
+        () => undefined,
+        () => undefined,
+      )
+      .finally(() => {
+        inFlightRef.current -= 1;
+        // Only a refresh that was skipped is applied: right after a write the
+        // server list may still be the old one.
+        if (inFlightRef.current === 0 && skippedSyncRef.current) {
+          skippedSyncRef.current = false;
+          const latest = serverKeyRef.current;
+          idsRef.current = latest === "" ? [] : latest.split(",");
+        }
+      });
+    return run;
   }
+
+  const removeSaved = (id: string) =>
+    saveImages(
+      (ids) => ids.filter((kept) => kept !== id),
+      (ids) => (ids.includes(id) ? ids : [...ids, id]),
+    ).catch(() => undefined);
 
   const upload = useUploadTaskImage(task.display_id);
   const attach = useImageAttach({
     upload: (file) => upload.mutateAsync(file),
     taken: images.length,
-    onUploaded: (imageId) => saveImages([...idsRef.current, imageId]),
+    onUploaded: (imageId, itemId) => {
+      saveImages(
+        (ids) => [...ids, imageId],
+        (ids) => ids.filter((kept) => kept !== imageId),
+      ).catch(() => {
+        // The image is not in the description, so its thumbnail goes too
+        // instead of staying until a reload.
+        attachRef.current?.remove(itemId);
+      });
+    },
+  });
+  const attachRef = useRef<ImageAttach | null>(null);
+  useEffect(() => {
+    attachRef.current = attach;
   });
   // An uploaded file moves from the attach list to the saved list once the
   // server reports it, so it is not drawn twice.
@@ -156,7 +210,7 @@ export function TaskBody({ task, onSave, onSaveImages, onAsk, flushRef }: Props)
       <AttachmentList
         taskId={task.display_id}
         images={images}
-        onRemoveImage={(id) => saveImages(idsRef.current.filter((kept) => kept !== id))}
+        onRemoveImage={(id) => void removeSaved(id)}
         attach={attach}
         hidden={shown}
       />
