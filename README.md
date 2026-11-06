@@ -211,6 +211,13 @@ claude plugin marketplace add ksoichiro/fuda
 claude plugin install fuda@fuda
 ```
 
+For Codex, add the same marketplace and install the plugin:
+
+```sh
+codex plugin marketplace add ksoichiro/fuda
+codex plugin add fuda@fuda
+```
+
 See [deploy/README.md](deploy/README.md) for requirements, the manual
 `claude mcp add` alternative and migration. See [AGENTS.md](AGENTS.md) if you
 are working on fuda itself.

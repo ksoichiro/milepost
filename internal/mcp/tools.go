@@ -179,19 +179,33 @@ type updateMilestoneIn struct {
 type none struct{}
 
 func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext) {
-	add(s, c, "list_projects", "List all projects with their prefixes. "+idNote,
+	add(s, c, "list_projects", "List all projects with their prefixes and the language to write in. "+idNote,
 		func(ctx context.Context, c *client.Client, _ none) (result, error) {
 			ps, err := c.ListProjects(ctx, false)
 			if err != nil {
 				return result{}, err
 			}
+			// Clients without the SessionStart hook (Codex, plain HTTP) learn the
+			// language to write in from here. The server default is best effort:
+			// refine status answers 503 when refine is not configured.
+			defaultLang := ""
+			if st, err := c.RefineStatus(ctx); err == nil {
+				defaultLang = st.DefaultLanguage
+			}
 			var b strings.Builder
 			for _, p := range ps {
+				fmt.Fprintf(&b, "- %s: %s", p.Prefix, p.Name)
 				if p.RepoPath != nil && *p.RepoPath != "" {
-					fmt.Fprintf(&b, "- %s: %s (%s)\n", p.Prefix, p.Name, *p.RepoPath)
-					continue
+					fmt.Fprintf(&b, " (%s)", *p.RepoPath)
 				}
-				fmt.Fprintf(&b, "- %s: %s\n", p.Prefix, p.Name)
+				lang := defaultLang
+				if p.RefineLanguage != nil && *p.RefineLanguage != "" {
+					lang = *p.RefineLanguage
+				}
+				if lang != "" {
+					fmt.Fprintf(&b, " [language: %s]", lang)
+				}
+				b.WriteString("\n")
 			}
 			return result{items(ps), orNone(b.String())}, nil
 		})
