@@ -865,14 +865,18 @@ func (s *Store) AppendAgentEvents(ctx context.Context, sessionID string, evs []m
 }
 
 // LatestAgentRateLimit returns the plan usage most recently stored on any
-// session. Plan usage is per account, so which session reported it does not
-// matter. A missing window stays nil.
-func (s *Store) LatestAgentRateLimit(ctx context.Context) (model.AgentRateLimit, error) {
+// session of the backend (empty means claude). Plan usage is per account, so
+// which session reported it does not matter, but each backend has its own
+// account and windows. A missing window stays nil.
+func (s *Store) LatestAgentRateLimit(ctx context.Context, backend string) (model.AgentRateLimit, error) {
+	if backend == "" {
+		backend = model.AgentBackendClaude
+	}
 	var out model.AgentRateLimit
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
 		var raw, at string
-		err := tx.QueryRow(`SELECT rate_limit, rate_limit_at FROM agent_sessions WHERE rate_limit <> ''
-			ORDER BY rate_limit_at DESC, id DESC LIMIT 1`).Scan(&raw, &at)
+		err := tx.QueryRow(`SELECT rate_limit, rate_limit_at FROM agent_sessions WHERE rate_limit <> '' AND backend = ?
+			ORDER BY rate_limit_at DESC, id DESC LIMIT 1`, backend).Scan(&raw, &at)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
@@ -1115,15 +1119,21 @@ func (s *Store) AutoStartCandidates(ctx context.Context, projectIDs []string, tr
 	return out, err
 }
 
-// AgentRateLimitRejectedSince reports whether any session stored a rejected
-// rate_limit_event at or after since.
-func (s *Store) AgentRateLimitRejectedSince(ctx context.Context, since time.Time) (bool, error) {
+// AgentRateLimitRejectedSince reports whether any session of the backend
+// (empty means claude) stored a rejected rate_limit_event at or after since.
+// Each backend has its own limit, so a Codex rejection must not stop sessions
+// that start on Claude.
+func (s *Store) AgentRateLimitRejectedSince(ctx context.Context, since time.Time, backend string) (bool, error) {
+	if backend == "" {
+		backend = model.AgentBackendClaude
+	}
 	var found bool
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM agent_events
-			WHERE type = 'rate_limit_event'
-			  AND json_extract(payload, '$.rate_limit_info.status') = 'rejected'
-			  AND created_at >= ?)`, formatTime(since)).Scan(&found)
+		return tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM agent_events e
+			JOIN agent_sessions a ON a.id = e.session_id
+			WHERE e.type = 'rate_limit_event' AND a.backend = ?
+			  AND json_extract(e.payload, '$.rate_limit_info.status') = 'rejected'
+			  AND e.created_at >= ?)`, backend, formatTime(since)).Scan(&found)
 	})
 	return found, err
 }

@@ -80,7 +80,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get the newest Claude plan usage an agent session reported */
+        /** Get the newest plan usage an agent session of a backend reported */
         get: operations["get-agent-rate-limit"];
         put?: never;
         post?: never;
@@ -2891,7 +2891,10 @@ export interface operations {
     };
     "get-agent-rate-limit": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The CLI whose plan usage to return */
+                backend?: "claude" | "codex";
+            };
             header?: never;
             path?: never;
             cookie?: never;

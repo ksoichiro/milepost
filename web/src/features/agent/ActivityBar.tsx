@@ -68,7 +68,7 @@ export function ActivityBar({
           Restart
         </button>
       )}
-      <UsageMeters events={events} />
+      <UsageMeters events={events} backend={session.backend} />
     </div>
   );
 }

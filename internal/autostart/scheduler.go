@@ -34,7 +34,7 @@ type Store interface {
 	ExpireAutoStartOverride(ctx context.Context, until time.Time) error
 	WorkingAgentSessions(ctx context.Context) (int, error)
 	AutoStartCandidates(ctx context.Context, projectIDs []string, triedSince time.Time) ([]model.AutoStartCandidate, error)
-	AgentRateLimitRejectedSince(ctx context.Context, since time.Time) (bool, error)
+	AgentRateLimitRejectedSince(ctx context.Context, since time.Time, backend string) (bool, error)
 	AddComment(ctx context.Context, actor string, id model.DisplayID, in model.CreateCommentInput) (*model.Comment, error)
 	AgentFirstResult(ctx context.Context, sessionID string) (found, isError bool, detail string, err error)
 	GetAgentSession(ctx context.Context, sessionID string) (*model.AgentSession, error)
@@ -192,7 +192,7 @@ func (s *Scheduler) Tick(ctx context.Context) {
 		if !ok || s.unavailable() != "" || s.enter(start) != "" {
 			return
 		}
-		rejected, err := s.st.AgentRateLimitRejectedSince(ctx, start)
+		rejected, err := s.st.AgentRateLimitRejectedSince(ctx, start, cfg.Backend)
 		if err != nil {
 			slog.Error("auto start: read rate limit", "err", err)
 			return
@@ -406,7 +406,7 @@ func (s *Scheduler) Status(ctx context.Context) (model.AutoStartStatus, error) {
 	s.mu.Unlock()
 	if stopped == "" {
 		// A rejection since the last tick shows before the next one runs.
-		rejected, err := s.st.AgentRateLimitRejectedSince(ctx, start)
+		rejected, err := s.st.AgentRateLimitRejectedSince(ctx, start, cfg.Backend)
 		if err != nil {
 			return model.AutoStartStatus{}, err
 		}

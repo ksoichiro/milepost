@@ -56,9 +56,15 @@ function contextDetail(tokens: number | null, window: number | null): string {
   return window === null ? `${used} tokens` : `${used} / ${window.toLocaleString("en-US")} tokens`;
 }
 
-export function UsageMeters({ events }: { events: AgentEvent[] }) {
+export function UsageMeters({
+  events,
+  backend,
+}: {
+  events: AgentEvent[];
+  backend: "claude" | "codex";
+}) {
   const now = useNow();
-  const limit = useAgentRateLimit().data;
+  const limit = useAgentRateLimit(backend).data;
   const ctx = contextUsage(events);
   const five = planMeter(limit?.five_hour, limit?.received_at, now);
   const seven = planMeter(limit?.seven_day, limit?.received_at, now);

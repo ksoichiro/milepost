@@ -222,14 +222,14 @@ type AgentSessionUpdate struct {
 	ClearFinishedAt bool
 }
 
-// RateLimitWindow is how much of one Claude plan window has been used.
+// RateLimitWindow is how much of one plan window (Claude or Codex) has been used.
 type RateLimitWindow struct {
 	Utilization float64   `json:"utilization" doc:"Fraction of the window used, 0.08 = 8%"`
 	ResetsAt    time.Time `json:"resets_at"`
 	Status      string    `json:"status"`
 }
 
-// AgentRateLimit is the newest plan usage any agent session reported. All
+// AgentRateLimit is the newest plan usage an agent session of one backend reported. All
 // fields are nil until a session has reported one.
 type AgentRateLimit struct {
 	ReceivedAt *time.Time       `json:"received_at"`

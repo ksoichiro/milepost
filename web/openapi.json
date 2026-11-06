@@ -5049,6 +5049,23 @@
     "/api/v1/agent-sessions/rate-limit": {
       "get": {
         "operationId": "get-agent-rate-limit",
+        "parameters": [
+          {
+            "description": "The CLI whose plan usage to return",
+            "explode": false,
+            "in": "query",
+            "name": "backend",
+            "schema": {
+              "default": "claude",
+              "description": "The CLI whose plan usage to return",
+              "enum": [
+                "claude",
+                "codex"
+              ],
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -5071,7 +5088,7 @@
             "description": "Error"
           }
         },
-        "summary": "Get the newest Claude plan usage an agent session reported",
+        "summary": "Get the newest plan usage an agent session of a backend reported",
         "tags": [
           "agent-sessions"
         ]

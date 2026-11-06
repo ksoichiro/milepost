@@ -18,12 +18,15 @@ type fakeServer struct {
 	toSrv *io.PipeReader // what fuda wrote
 	fromW *io.PipeWriter // what the server prints
 	lines chan map[string]any
+	// reads holds the account/rateLimits/read requests. The server answers
+	// them with no usage, so tests of the conversation need not expect them.
+	reads chan map[string]any
 }
 
 func newFake(t *testing.T) (*fakeServer, io.WriteCloser, io.Reader) {
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
-	f := &fakeServer{t: t, toSrv: inR, fromW: outW, lines: make(chan map[string]any, 100)}
+	f := &fakeServer{t: t, toSrv: inR, fromW: outW, lines: make(chan map[string]any, 100), reads: make(chan map[string]any, 100)}
 	go func() {
 		sc := bufio.NewScanner(inR)
 		sc.Buffer(nil, 1<<20)
@@ -31,6 +34,11 @@ func newFake(t *testing.T) (*fakeServer, io.WriteCloser, io.Reader) {
 			var m map[string]any
 			if err := json.Unmarshal(sc.Bytes(), &m); err != nil {
 				t.Errorf("fuda wrote bad json: %s", sc.Bytes())
+				continue
+			}
+			if m["method"] == "account/rateLimits/read" {
+				f.reads <- m
+				go func() { _, _ = io.WriteString(outW, `{"id":`+idOf(m)+`,"result":{"rateLimits":{}}}`+"\n") }()
 				continue
 			}
 			f.lines <- m
