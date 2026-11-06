@@ -138,48 +138,80 @@ export function resolveBackend(
 // and only keeps the shape resolveAgentChoices works with.
 const chatChoicesKey = storageKey("fuda.chatChoices.v1");
 
-export function rememberedChatChoices(): {
-  choices: AgentChoices;
-  defaults: AgentChoices | null;
-} {
+type ChatStore = Record<string, unknown>;
+
+function readChatStore(): ChatStore {
   let stored: unknown = null;
   try {
     stored = JSON.parse(localStorage.getItem(chatChoicesKey) ?? "null");
   } catch {
     // A broken value is as good as none.
   }
-  const fields = typeof stored === "object" && stored !== null ? stored : {};
-  const { model, effort, defaults } = fields as Record<string, unknown>;
+  return typeof stored === "object" && stored !== null ? (stored as ChatStore) : {};
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : null;
+}
+
+// Claude's fields sit at the top level, as before Codex existed, and Codex's
+// under "codex", so an older stored value still reads back unchanged.
+function chatPart(store: ChatStore, backend: Backend): Record<string, unknown> {
+  return backend === "codex" ? (asRecord(store.codex) ?? {}) : store;
+}
+
+export function rememberedChatChoices(backend: Backend = "claude"): {
+  choices: AgentChoices;
+  defaults: AgentChoices | null;
+} {
+  const { model, effort, defaults } = chatPart(readChatStore(), backend);
   const text = (value: unknown) => (typeof value === "string" ? value : null);
-  const recorded =
-    typeof defaults === "object" && defaults !== null
-      ? (defaults as Record<string, unknown>)
-      : null;
+  const recorded = asRecord(defaults);
   return {
-    choices: pickAgentChoices({ model: text(model), effort: text(effort), mode: null }),
+    choices: pickAgentChoices({ model: text(model), effort: text(effort), mode: null }, backend),
     defaults:
       recorded === null
         ? null
-        : pickAgentChoices({
-            model: text(recorded.model),
-            effort: text(recorded.effort),
-            mode: null,
-          }),
+        : pickAgentChoices(
+            { model: text(recorded.model), effort: text(recorded.effort), mode: null },
+            backend,
+          ),
   };
 }
 
-export function rememberChatChoices(choices: AgentChoices, defaults: AgentChoices | null): void {
+// The backend the chat form was last used with and the default it was made
+// against, for resolveBackend.
+export function rememberedChatBackend(): { backend: string | null; backendDefault: string | null } {
+  const { backend, backendDefault } = readChatStore();
+  const text = (value: unknown) => (typeof value === "string" ? value : null);
+  return { backend: text(backend), backendDefault: text(backendDefault) };
+}
+
+// Only the chosen backend's fields are written; the other one keeps what this
+// device remembered for it.
+export function rememberChatChoices(
+  choices: AgentChoices,
+  defaults: AgentChoices | null,
+  backend: Backend = "claude",
+  backendDefault: Backend | null = null,
+): void {
+  const store = readChatStore();
   // Without settings the defaults are unknown; keep the recorded ones.
-  const keep = defaults ?? rememberedChatChoices().defaults;
+  const keep = defaults ?? rememberedChatChoices(backend).defaults;
+  const part = {
+    model: choices.model,
+    effort: choices.effort,
+    ...(keep !== null && { defaults: { model: keep.model, effort: keep.effort } }),
+  };
+  const next: ChatStore = {
+    ...store,
+    backend,
+    ...(backendDefault !== null && { backendDefault }),
+    ...(backend === "codex" ? { codex: part } : part),
+  };
+  if (backend !== "codex" && keep === null) delete next.defaults;
   try {
-    localStorage.setItem(
-      chatChoicesKey,
-      JSON.stringify({
-        model: choices.model,
-        effort: choices.effort,
-        ...(keep !== null && { defaults: { model: keep.model, effort: keep.effort } }),
-      }),
-    );
+    localStorage.setItem(chatChoicesKey, JSON.stringify(next));
   } catch {
     // Storage can be disabled or full; the form then starts at the defaults.
   }

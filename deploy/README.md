@@ -69,8 +69,18 @@ fails with a comment that says so.
 To run Refine with Codex instead, set `backend = "codex"` under `[refine]`
 (or `FUDA_REFINE_BACKEND=codex`). The server then looks for `codex` the same
 way (`codex_path` / `FUDA_REFINE_CODEX_PATH` to override) and uses the ChatGPT
-sign-in that `codex login` stored in `~/.codex`. Agent sessions and Ask do not
-support Codex yet.
+sign-in that `codex login` stored in `~/.codex`.
+
+Agent sessions and Ask can also run on Codex: pick the Codex backend in the
+Start agent dialog, the Ask form, or the auto start setting. The host runs
+`codex app-server` (the same `codex` binary, found as above) and turns its
+events into the ones Claude Code produces, so the Agent tab looks the same.
+Command and file change approvals appear in the Agent tab, and Stop
+interrupts the running turn. Ask runs Codex in a read-only sandbox. The host
+removes `OPENAI_API_KEY` and `CODEX_API_KEY` from Codex's environment, so
+only the ChatGPT sign-in is used. Sessions run by Codex write as the actor
+`codex`. The fuda plugin (MCP tools) is a Claude Code plugin and is not
+loaded into Codex sessions.
 
 ## Nightly backup
 

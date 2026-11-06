@@ -51,7 +51,8 @@ type AgentSession struct {
 	Kind            AgentKind  `json:"kind" enum:"task,chat"`
 	Title           string     `json:"title" doc:"The title of a chat; empty for a task session"`
 	Done            bool       `json:"done" doc:"True when the owner marked the chat done; always false for a task session"`
-	ClaudeSessionID string     `json:"claude_session_id"`
+	ClaudeSessionID string     `json:"claude_session_id" doc:"The conversation ID of the backend's CLI (a Codex thread ID for backend codex, empty until the thread started)"`
+	Backend         string     `json:"backend" enum:"claude,codex" doc:"The CLI that runs the session"`
 	WorktreePath    string     `json:"worktree_path"`
 	Branch          string     `json:"branch"`
 	BaseCommit      string     `json:"base_commit"`
@@ -126,6 +127,8 @@ type AgentEventRange struct {
 
 // NewAgentSession holds the values chosen when a session is created.
 type NewAgentSession struct {
+	// Backend is AgentBackendClaude or AgentBackendCodex; empty means claude.
+	Backend         string
 	ClaudeSessionID string
 	WorktreePath    string
 	Branch          string
@@ -142,6 +145,8 @@ type NewAgentSession struct {
 
 // NewAgentChat holds the values chosen when a chat is created.
 type NewAgentChat struct {
+	// Backend is AgentBackendClaude or AgentBackendCodex; empty means claude.
+	Backend         string
 	ClaudeSessionID string
 	Model           string
 	Effort          string
@@ -167,6 +172,7 @@ type AgentChat struct {
 
 // AgentHostInfo is what a host needs to start claude for a session.
 type AgentHostInfo struct {
+	Backend         string `json:"backend" enum:"claude,codex" doc:"The CLI the host runs"`
 	Worktree        string `json:"worktree"`
 	ClaudeSessionID string `json:"claude_session_id"`
 	Model           string `json:"model"`
@@ -187,6 +193,9 @@ type AgentHostInfo struct {
 	// InjectPlugin is set by the server for task sessions only. A chat is
 	// read-only and the plugin's MCP tools can write tasks.
 	InjectPlugin bool `json:"inject_plugin" doc:"The host loads the embedded fuda plugin into claude (task sessions)"`
+	// ReadOnly is set for a chat. Claude Code is kept from writing by
+	// DisallowedTools, Codex by a read-only sandbox.
+	ReadOnly bool `json:"read_only" doc:"The session may not write (chats); a Codex host runs it in a read-only sandbox"`
 }
 
 // AgentCommand is an instruction for a session's host. Kind is "message",

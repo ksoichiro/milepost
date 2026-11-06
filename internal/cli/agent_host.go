@@ -21,7 +21,8 @@ const hostActor = "fuda-agent-host"
 
 // newAgentHostCmd runs one agent session's claude (design 4.3). The server
 // starts it detached and passes everything through the environment:
-// FUDA_URL, FUDA_TOKEN, FUDA_AGENT_CLAUDE (the claude argv as a JSON array),
+// FUDA_URL, FUDA_TOKEN, FUDA_AGENT_CLAUDE and FUDA_AGENT_CODEX (the claude and codex argv as JSON
+// arrays),
 // FUDA_AGENT_SPOOL and FUDA_AGENT_IDLE_TIMEOUT.
 func newAgentHostCmd() *cobra.Command {
 	var sessionID string
@@ -65,6 +66,11 @@ func hostConfig(sessionID string) (host.Config, error) {
 	if len(argv) == 0 {
 		argv = []string{"claude"}
 	}
+	var codexArgv []string
+	if raw := os.Getenv("FUDA_AGENT_CODEX"); raw != "" {
+		// A bad value must not stop Claude sessions; Codex falls back to "codex".
+		_ = json.Unmarshal([]byte(raw), &codexArgv)
+	}
 	var idle time.Duration
 	if raw := os.Getenv("FUDA_AGENT_IDLE_TIMEOUT"); raw != "" {
 		d, err := time.ParseDuration(raw)
@@ -91,6 +97,7 @@ func hostConfig(sessionID string) (host.Config, error) {
 		URL:         url,
 		Token:       os.Getenv("FUDA_TOKEN"),
 		ClaudeArgv:  argv,
+		CodexArgv:   codexArgv,
 		Env:         host.AgentEnv(base, sessionID),
 		SpoolDir:    os.Getenv("FUDA_AGENT_SPOOL"),
 		IdleTimeout: idle,

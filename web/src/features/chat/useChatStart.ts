@@ -6,14 +6,19 @@ import { queryKeys, useAgentStatus, useProjects, useSettings } from "../../api/q
 import type { ChatStartInput } from "../../api/types";
 import { useOnline } from "../../lib/online";
 import {
+  effectiveAgentBackend,
   effectiveAgentDefaults,
+  effectiveCodexDefaults,
   rememberChatChoices,
+  rememberedChatBackend,
   rememberedChatChoices,
   resolveAgentChoices,
+  resolveBackend,
   type AgentChoices,
+  type Backend,
 } from "../agent/choices";
 
-// Owns what starting a chat needs: whether it can start, the Model and Effort
+// Owns what starting a chat needs: whether it can start, the Backend, Model and Effort
 // choices (remembered per device apart from the task start dialog, prefilled
 // by the server-wide agent defaults), the request and the move to the chat.
 export function useChatStart(
@@ -29,12 +34,34 @@ export function useChatStart(
   const status = useAgentStatus().data;
   const project = useProjects().data?.find((candidate) => candidate.prefix === prefix);
   const settings = useSettings();
-  const defaults = settings.data ? effectiveAgentDefaults(settings.data) : null;
-  const [remembered] = useState(rememberedChatChoices);
+  const backendDefault = settings.data ? effectiveAgentBackend(settings.data) : null;
+  // Each backend has its own defaults, since its choices differ.
+  const claudeDefaults = settings.data ? effectiveAgentDefaults(settings.data) : null;
+  const codexDefaults = settings.data ? effectiveCodexDefaults(settings.data) : null;
+  const [rememberedBackend] = useState(rememberedChatBackend);
+  const [remembered] = useState(() => ({
+    claude: rememberedChatChoices("claude"),
+    codex: rememberedChatChoices("codex"),
+  }));
   // null until the owner changes a select, so the fields follow the settings
   // when they arrive after the form opened (design: agent defaults 4.5).
-  const [edited, setEdited] = useState<AgentChoices | null>(null);
-  const choices = edited ?? resolveAgentChoices(remembered.choices, remembered.defaults, defaults);
+  const [editedBackend, setEditedBackend] = useState<Backend | null>(null);
+  const backend =
+    editedBackend ??
+    resolveBackend(rememberedBackend.backend, rememberedBackend.backendDefault, backendDefault);
+  const [edited, setEdited] = useState<Record<Backend, AgentChoices | null>>({
+    claude: null,
+    codex: null,
+  });
+  const defaults = backend === "codex" ? codexDefaults : claudeDefaults;
+  const choices =
+    edited[backend] ??
+    resolveAgentChoices(
+      remembered[backend].choices,
+      remembered[backend].defaults,
+      defaults,
+      backend,
+    );
   const [error, setError] = useState<string | null>(null);
   const start = useStartChat();
   const navigate = useNavigate();
@@ -50,14 +77,16 @@ export function useChatStart(
   function submit(prompt: string) {
     const text = prompt.trim();
     if (text === "" || start.isPending || blocked !== null || noRepository) return;
-    // Empty values are left out so claude uses its own defaults.
+    // Empty values are left out so the CLI uses its own defaults, and the
+    // backend is left out for Claude Code, which a request without one means.
     const input: ChatStartInput = {
       prompt: text,
+      ...(backend === "codex" && { backend }),
       ...(opts.task !== undefined && { task: opts.task }),
       ...(choices.model !== "" && { model: choices.model }),
       ...(choices.effort !== "" && { effort: choices.effort }),
     };
-    rememberChatChoices(choices, defaults);
+    rememberChatChoices(choices, defaults, backend, backendDefault);
     setError(null);
     start.mutate(
       { prefix, input },
@@ -83,8 +112,10 @@ export function useChatStart(
   }
 
   return {
+    backend,
+    setBackend: setEditedBackend,
     choices,
-    setChoices: setEdited,
+    setChoices: (next: AgentChoices) => setEdited({ ...edited, [backend]: next }),
     blocked,
     noRepository,
     pending: start.isPending,

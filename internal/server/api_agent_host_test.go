@@ -116,7 +116,7 @@ func TestHostInfoResumeFlag(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := client.AgentHostInfo{Worktree: "/tmp/wt", ClaudeSessionID: e.a.ClaudeSessionID, Model: "opus", Effort: "high",
+	want := client.AgentHostInfo{Backend: "claude", Worktree: "/tmp/wt", ClaudeSessionID: e.a.ClaudeSessionID, Model: "opus", Effort: "high",
 		PermissionMode: "auto", Resume: false, Prompt: "Do the thing", LastSeq: 0,
 		AppendSystemPrompt: agent.AskInstruction, InjectPlugin: true}
 	if !reflect.DeepEqual(*info, want) {

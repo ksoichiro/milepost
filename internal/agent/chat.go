@@ -29,6 +29,9 @@ var ChatDisallowedTools = []string{"Edit", "MultiEdit", "Write", "NotebookEdit"}
 // runs in the manual permission mode, so there is no mode to choose.
 type ChatInput struct {
 	Prompt, Model, Effort string
+	// Backend is model.AgentBackendClaude or model.AgentBackendCodex; empty
+	// means Claude Code.
+	Backend string
 	// Task is the display ID of the task the chat asks about; empty for a
 	// plain project chat.
 	Task string
@@ -94,6 +97,10 @@ func (m *Manager) StartChat(ctx context.Context, actor, prefix string, in ChatIn
 	if strings.TrimSpace(in.Prompt) == "" {
 		return nil, fmt.Errorf("%w: prompt must not be blank", store.ErrInvalid)
 	}
+	// A chat has no permission mode: Codex runs it in a read-only sandbox.
+	if err := checkBackendChoices(StartInput{Backend: in.Backend, Model: in.Model, Effort: in.Effort}); err != nil {
+		return nil, fmt.Errorf("%w: %v", store.ErrInvalid, err)
+	}
 	p, err := m.st.GetProject(ctx, prefix)
 	if err != nil {
 		return nil, err
@@ -109,7 +116,7 @@ func (m *Manager) StartChat(ctx context.Context, actor, prefix string, in ChatIn
 		return nil, errors.New("agent sessions have no host spawner")
 	}
 	a, err := m.st.CreateAgentChat(ctx, actor, prefix, model.NewAgentChat{
-		ClaudeSessionID: newClaudeSessionID(), Model: in.Model, Effort: in.Effort, Prompt: in.Prompt, Task: in.Task})
+		Backend: in.Backend, ClaudeSessionID: newConversationID(in.Backend), Model: in.Model, Effort: in.Effort, Prompt: in.Prompt, Task: in.Task})
 	if err != nil {
 		return nil, err
 	}

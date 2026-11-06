@@ -53,6 +53,29 @@ Slice 4 decisions:
 - `POST .../agent-sessions` takes `backend`. Until slice 3 lands, a valid
   Codex start is refused with 422 before any worktree exists.
 
+Slice 3 decisions:
+
+- The host runs `codex app-server` (JSON-RPC over stdio), not `codex exec`:
+  only the app-server can ask for approvals and interrupt a turn, and one
+  process serves every turn of a session. `internal/agent/codex` wraps it so
+  it reads and prints Claude stream-json lines; the host, the store and the
+  web UI keep one event format, and Codex events are stored with source
+  `claude`.
+- Approvals for commands and file changes appear as `can_use_tool` cards in the
+  Agent tab. Allow is `accept`, anything else `decline`. Requests fuda cannot
+  show are declined so Codex never waits. Stop interrupts the running turn.
+- The conversation ID column stays `claude_session_id` and holds the thread ID
+  for Codex. A new `backend` column says which CLI runs the session. The
+  thread ID is only known after `thread/start`, so the first `system/init`
+  event fills it in and a later one never replaces it. Renaming the column is
+  a separate task.
+- Ask runs Codex in a read-only sandbox with approvals off. Codex sessions use
+  the actor `codex`, run without the fuda plugin, and never see OpenAI API
+  keys. `FUDA_AGENT_CODEX` carries the codex argv to the host like
+  `FUDA_AGENT_CLAUDE`; the path is `refine.codex_path`.
+- Auto start has a backend setting, with Model, Effort and Mode validated
+  against it.
+
 Slices 2 to 6 are fuda tasks, not part of this document's code.
 
 ## Slice 1

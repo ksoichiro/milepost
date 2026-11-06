@@ -1,0 +1,402 @@
+package codex
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+)
+
+func decode(t *testing.T, lines [][]byte) []map[string]any {
+	t.Helper()
+	var ms []map[string]any
+	for _, l := range lines {
+		var m map[string]any
+		if err := json.Unmarshal(l, &m); err != nil {
+			t.Fatalf("bad json %s: %v", l, err)
+		}
+		ms = append(ms, m)
+	}
+	return ms
+}
+
+// readyTranslator runs the handshake against canned answers.
+func readyTranslator(t *testing.T, opt Options) *translator {
+	t.Helper()
+	tr := newTranslator(opt)
+	tr.start()
+	tr.fromServer([]byte(`{"id":1,"result":{}}`))
+	tr.fromServer([]byte(`{"id":2,"result":{"thread":{"id":"th1"},"model":"gpt-x","cwd":"/w"}}`))
+	return tr
+}
+
+func TestHandshakeAndInit(t *testing.T) {
+	tr := newTranslator(Options{Cwd: "/w", DeveloperInstructions: "be brief"})
+	_, send := tr.start()
+	m := decode(t, send)
+	if m[0]["method"] != "initialize" || m[0]["params"].(map[string]any)["clientInfo"].(map[string]any)["name"] != "fuda" {
+		t.Fatalf("initialize: %v", m)
+	}
+	out, send := tr.fromServer([]byte(`{"id":1,"result":{}}`))
+	m = decode(t, send)
+	if len(out) != 0 || m[0]["method"] != "initialized" || m[1]["method"] != "thread/start" {
+		t.Fatalf("after initialize: %v", m)
+	}
+	p := m[1]["params"].(map[string]any)
+	if p["sandbox"] != "workspace-write" || p["approvalPolicy"] != "on-request" || p["cwd"] != "/w" || p["developerInstructions"] != "be brief" {
+		t.Fatalf("thread params: %v", p)
+	}
+	out, _ = tr.fromServer([]byte(`{"id":2,"result":{"thread":{"id":"th1"},"model":"gpt-x","cwd":"/w"}}`))
+	got := decode(t, out)[0]
+	if got["type"] != "system" || got["subtype"] != "init" || got["session_id"] != "th1" || got["model"] != "gpt-x" {
+		t.Fatalf("init line: %v", got)
+	}
+}
+
+func TestModeSettings(t *testing.T) {
+	cases := []struct {
+		name     string
+		opt      Options
+		sandbox  string
+		approval string
+		reviewer any
+	}{
+		{"default", Options{}, "workspace-write", "on-request", nil},
+		{"read-only", Options{Mode: "read-only"}, "read-only", "on-request", nil},
+		{"auto-review", Options{Mode: "auto-review"}, "workspace-write", "on-request", "auto_review"},
+		{"full-access", Options{Mode: "full-access"}, "danger-full-access", "never", nil},
+		{"ask chat", Options{Mode: "full-access", ReadOnlyChat: true}, "read-only", "never", nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			tr := newTranslator(c.opt)
+			p := tr.threadSettings()
+			if p["sandbox"] != c.sandbox || p["approvalPolicy"] != c.approval {
+				t.Fatalf("got %v", p)
+			}
+			if r, ok := p["approvalsReviewer"]; c.reviewer == nil && ok || c.reviewer != nil && r != c.reviewer {
+				t.Fatalf("reviewer %v", p)
+			}
+		})
+	}
+}
+
+func TestResumeUsesThreadResume(t *testing.T) {
+	tr := newTranslator(Options{Resume: true, ThreadID: "old"})
+	tr.start()
+	_, send := tr.fromServer([]byte(`{"id":1,"result":{}}`))
+	m := decode(t, send)
+	if m[1]["method"] != "thread/resume" || m[1]["params"].(map[string]any)["threadId"] != "old" {
+		t.Fatalf("got %v", m)
+	}
+}
+
+func TestUserInput(t *testing.T) {
+	cases := map[string]string{
+		`"hi"`: `[{"text":"hi","text_elements":[],"type":"text"}]`,
+		`[{"type":"text","text":"a"},{"type":"image","source":{"type":"base64","media_type":"image/png","data":"QUJD"}}]`: `[{"text":"a","text_elements":[],"type":"text"},{"type":"image","url":"data:image/png;base64,QUJD"}]`,
+	}
+	for in, want := range cases {
+		if got := string(marshal(userInput(json.RawMessage(in)))); got != want {
+			t.Errorf("%s:\n got %s\nwant %s", in, got, want)
+		}
+	}
+}
+
+func TestUserMessageStartsTurnThenSteers(t *testing.T) {
+	tr := readyTranslator(t, Options{Effort: "high"})
+	out, send := tr.fromClient([]byte(`{"type":"user","message":{"role":"user","content":"go"}}`))
+	o, s := decode(t, out), decode(t, send)
+	if o[0]["type"] != "user" || o[0]["isReplay"] != true {
+		t.Fatalf("replay: %v", o)
+	}
+	p := s[0]["params"].(map[string]any)
+	if s[0]["method"] != "turn/start" || p["threadId"] != "th1" || p["effort"] != "high" {
+		t.Fatalf("turn/start: %v", s)
+	}
+	// While the id is unknown a second message waits.
+	out, send = tr.fromClient([]byte(`{"type":"user","message":{"role":"user","content":"more"}}`))
+	if len(out) != 0 || len(send) != 0 {
+		t.Fatalf("expected queued, got %s %s", out, send)
+	}
+	// The turn id arrives: the queued message steers it.
+	_, send = tr.fromServer([]byte(`{"id":3,"result":{"turn":{"id":"tu1","status":"inProgress","items":[]}}}`))
+	s = decode(t, send)
+	if len(s) != 1 || s[0]["method"] != "turn/steer" || s[0]["params"].(map[string]any)["expectedTurnId"] != "tu1" {
+		t.Fatalf("steer: %v", s)
+	}
+}
+
+func TestSteerFailureQueuesForNextTurn(t *testing.T) {
+	tr := readyTranslator(t, Options{})
+	tr.fromClient([]byte(`{"type":"user","message":{"role":"user","content":"go"}}`))
+	tr.fromServer([]byte(`{"id":3,"result":{"turn":{"id":"tu1","items":[],"status":"inProgress"}}}`))
+	tr.fromClient([]byte(`{"type":"user","message":{"role":"user","content":"x"}}`))
+	tr.fromServer([]byte(`{"id":4,"error":{"code":-32600,"message":"not steerable"}}`))
+	_, send := tr.fromServer([]byte(`{"method":"turn/completed","params":{"threadId":"th1","turn":{"id":"tu1","status":"completed","items":[]}}}`))
+	s := decode(t, send)
+	if len(s) != 1 || s[0]["method"] != "turn/start" {
+		t.Fatalf("expected the queued message to start a turn, got %v", s)
+	}
+}
+
+func TestItemMapping(t *testing.T) {
+	tr := readyTranslator(t, Options{})
+	feed := func(method, item string) []map[string]any {
+		out, _ := tr.fromServer([]byte(`{"method":"` + method + `","params":{"threadId":"th1","turnId":"tu1","item":` + item + `}}`))
+		return decode(t, out)
+	}
+	cases := []struct {
+		name, method, item string
+		check              func(t *testing.T, got []map[string]any)
+	}{
+		{"agent text", "item/completed", `{"id":"a","type":"agentMessage","text":"hello"}`, func(t *testing.T, g []map[string]any) {
+			c := g[0]["message"].(map[string]any)["content"].([]any)[0].(map[string]any)
+			if g[0]["type"] != "assistant" || c["type"] != "text" || c["text"] != "hello" {
+				t.Fatalf("%v", g)
+			}
+		}},
+		{"agent started ignored", "item/started", `{"id":"a","type":"agentMessage","text":""}`, func(t *testing.T, g []map[string]any) {
+			if len(g) != 0 {
+				t.Fatalf("%v", g)
+			}
+		}},
+		{"empty reasoning dropped", "item/completed", `{"id":"r","type":"reasoning","summary":[],"content":[]}`, func(t *testing.T, g []map[string]any) {
+			if len(g) != 0 {
+				t.Fatalf("%v", g)
+			}
+		}},
+		{"reasoning", "item/completed", `{"id":"r","type":"reasoning","summary":["thinking hard"]}`, func(t *testing.T, g []map[string]any) {
+			c := g[0]["message"].(map[string]any)["content"].([]any)[0].(map[string]any)
+			if c["type"] != "thinking" || c["thinking"] != "thinking hard" {
+				t.Fatalf("%v", g)
+			}
+		}},
+		{"command start", "item/started", `{"id":"c1","type":"commandExecution","command":"ls","cwd":"/w","status":"inProgress","commandActions":[]}`, func(t *testing.T, g []map[string]any) {
+			c := g[0]["message"].(map[string]any)["content"].([]any)[0].(map[string]any)
+			if c["type"] != "tool_use" || c["name"] != "Bash" || c["id"] != "c1" || c["input"].(map[string]any)["command"] != "ls" {
+				t.Fatalf("%v", g)
+			}
+		}},
+		{"command done", "item/completed", `{"id":"c1","type":"commandExecution","command":"ls","cwd":"/w","status":"failed","exitCode":2,"aggregatedOutput":"boom","commandActions":[]}`, func(t *testing.T, g []map[string]any) {
+			if len(g) != 1 {
+				t.Fatalf("tool_use must not repeat: %v", g)
+			}
+			c := g[0]["message"].(map[string]any)["content"].([]any)[0].(map[string]any)
+			if g[0]["type"] != "user" || c["type"] != "tool_result" || c["tool_use_id"] != "c1" || c["content"] != "boom" || c["is_error"] != true {
+				t.Fatalf("%v", g)
+			}
+		}},
+		{"file change without start", "item/completed", `{"id":"f1","type":"fileChange","status":"completed","changes":[{"path":"a.go","kind":{"type":"update"},"diff":"x"}]}`, func(t *testing.T, g []map[string]any) {
+			if len(g) != 2 {
+				t.Fatalf("want tool_use and tool_result: %v", g)
+			}
+			use := g[0]["message"].(map[string]any)["content"].([]any)[0].(map[string]any)
+			res := g[1]["message"].(map[string]any)["content"].([]any)[0].(map[string]any)
+			if use["name"] != "Edit" || use["input"].(map[string]any)["file_path"] != "a.go" || res["content"] != "update a.go" || res["is_error"] != false {
+				t.Fatalf("%v", g)
+			}
+		}},
+		{"mcp", "item/completed", `{"id":"m1","type":"mcpToolCall","server":"fuda","tool":"get_task","status":"completed","arguments":{"id":"X-1"},"result":{"content":[{"type":"text","text":"done"}]}}`, func(t *testing.T, g []map[string]any) {
+			use := g[0]["message"].(map[string]any)["content"].([]any)[0].(map[string]any)
+			res := g[1]["message"].(map[string]any)["content"].([]any)[0].(map[string]any)
+			if use["name"] != "mcp__fuda__get_task" || res["content"] != "done" {
+				t.Fatalf("%v", g)
+			}
+		}},
+		{"web search", "item/started", `{"id":"w1","type":"webSearch","query":"go"}`, func(t *testing.T, g []map[string]any) {
+			use := g[0]["message"].(map[string]any)["content"].([]any)[0].(map[string]any)
+			if use["name"] != "WebSearch" {
+				t.Fatalf("%v", g)
+			}
+		}},
+		{"unknown item", "item/completed", `{"id":"z","type":"somethingNew","extra":1}`, func(t *testing.T, g []map[string]any) {
+			if len(g) != 0 {
+				t.Fatalf("%v", g)
+			}
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) { c.check(t, feed(c.method, c.item)) })
+	}
+}
+
+func TestIgnoresUnknownAndMalformed(t *testing.T) {
+	var logged []string
+	tr := readyTranslator(t, Options{Logf: func(f string, a ...any) { logged = append(logged, f) }})
+	for _, l := range []string{
+		`{"method":"item/agentMessage/delta","params":{"delta":"x"}}`,
+		`{"method":"brand/new","params":{"x":1}}`,
+		`{"method":"thread/tokenUsage/updated","params":{}}`,
+		`not json`,
+	} {
+		if out, send := tr.fromServer([]byte(l)); len(out)+len(send) != 0 {
+			t.Fatalf("%s produced output", l)
+		}
+	}
+	if len(logged) != 1 {
+		t.Fatalf("malformed line should be logged once: %v", logged)
+	}
+}
+
+func TestTurnResults(t *testing.T) {
+	cases := []struct {
+		name, completed, subtype, text string
+		isErr                          bool
+	}{
+		{"completed", `{"id":"tu1","status":"completed","items":[]}`, "success", "the answer", false},
+		{"failed", `{"id":"tu1","status":"failed","items":[],"error":{"message":"rate limited"}}`, "error_during_execution", "rate limited", true},
+		{"interrupted", `{"id":"tu1","status":"interrupted","items":[]}`, "error_during_execution", "Interrupted", true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			tr := readyTranslator(t, Options{})
+			tr.fromClient([]byte(`{"type":"user","message":{"role":"user","content":"go"}}`))
+			tr.fromServer([]byte(`{"method":"item/completed","params":{"item":{"id":"a","type":"agentMessage","text":"the answer"}}}`))
+			out, _ := tr.fromServer([]byte(`{"method":"turn/completed","params":{"threadId":"th1","turn":` + c.completed + `}}`))
+			r := decode(t, out)[0]
+			want := c.text
+			if r["type"] != "result" || r["subtype"] != c.subtype || r["is_error"] != c.isErr || r["result"] != want || r["session_id"] != "th1" {
+				t.Fatalf("%v", r)
+			}
+		})
+	}
+}
+
+func TestFinalErrorNotificationEndsTurnOnce(t *testing.T) {
+	tr := readyTranslator(t, Options{})
+	tr.fromClient([]byte(`{"type":"user","message":{"role":"user","content":"go"}}`))
+	tr.fromServer([]byte(`{"method":"turn/started","params":{"threadId":"th1","turn":{"id":"tu1","status":"inProgress","items":[]}}}`))
+	if out, _ := tr.fromServer([]byte(`{"method":"error","params":{"threadId":"th1","turnId":"tu1","willRetry":true,"error":{"message":"hiccup"}}}`)); len(out) != 0 {
+		t.Fatalf("a retried error must not end the turn: %s", out)
+	}
+	out, _ := tr.fromServer([]byte(`{"method":"error","params":{"threadId":"th1","turnId":"tu1","willRetry":false,"error":{"message":"fatal"}}}`))
+	if r := decode(t, out); len(r) != 1 || r[0]["result"] != "fatal" || r[0]["is_error"] != true {
+		t.Fatalf("%v", r)
+	}
+	out, _ = tr.fromServer([]byte(`{"method":"turn/completed","params":{"threadId":"th1","turn":{"id":"tu1","status":"failed","items":[]}}}`))
+	if len(out) != 0 {
+		t.Fatalf("second result for the same turn: %s", out)
+	}
+}
+
+func TestApprovals(t *testing.T) {
+	tr := readyTranslator(t, Options{})
+	tr.fromServer([]byte(`{"method":"item/started","params":{"item":{"id":"f1","type":"fileChange","status":"inProgress","changes":[{"path":"a.go","kind":{"type":"add"},"diff":"+x"}]}}}`))
+	req := func(id, method, params string) map[string]any {
+		out, _ := tr.fromServer([]byte(`{"id":` + id + `,"method":"` + method + `","params":` + params + `}`))
+		return decode(t, out)[0]
+	}
+	cmd := req("7", "item/commandExecution/requestApproval", `{"itemId":"c1","threadId":"th1","turnId":"tu1","command":"rm x","cwd":"/w","reason":"cleanup"}`)
+	r := cmd["request"].(map[string]any)
+	if cmd["type"] != "control_request" || r["subtype"] != "can_use_tool" || r["tool_name"] != "Bash" || r["input"].(map[string]any)["command"] != "rm x" {
+		t.Fatalf("%v", cmd)
+	}
+	file := req(`"s-8"`, "item/fileChange/requestApproval", `{"itemId":"f1","threadId":"th1","turnId":"tu1","reason":"r"}`)
+	if file["request"].(map[string]any)["tool_name"] != "Edit" || file["request"].(map[string]any)["input"].(map[string]any)["file_path"] != "a.go" {
+		t.Fatalf("%v", file)
+	}
+	perm := req("9", "item/permissions/requestApproval", `{"itemId":"p","threadId":"th1","turnId":"tu1","cwd":"/w","permissions":{"network":{"enabled":true}}}`)
+
+	answer := func(m map[string]any, behavior string) map[string]any {
+		_, send := tr.fromClient([]byte(`{"type":"control_response","response":{"subtype":"success","request_id":"` + m["request_id"].(string) + `","response":{"behavior":"` + behavior + `"}}}`))
+		return decode(t, send)[0]
+	}
+	if s := answer(cmd, "allow"); s["id"] != float64(7) || s["result"].(map[string]any)["decision"] != "accept" {
+		t.Fatalf("%v", s)
+	}
+	if s := answer(file, "deny"); s["id"] != "s-8" || s["result"].(map[string]any)["decision"] != "decline" {
+		t.Fatalf("%v", s)
+	}
+	if s := answer(perm, "allow"); s["result"].(map[string]any)["permissions"].(map[string]any)["network"] == nil {
+		t.Fatalf("%v", s)
+	}
+	// An answer to nothing, or a second answer, sends nothing.
+	if _, send := tr.fromClient([]byte(`{"type":"control_response","response":{"request_id":"nope","response":{"behavior":"allow"}}}`)); len(send) != 0 {
+		t.Fatalf("%s", send)
+	}
+}
+
+func TestUnsupportedServerRequestsAreAnswered(t *testing.T) {
+	tr := readyTranslator(t, Options{})
+	for method, key := range map[string]string{
+		"item/tool/requestUserInput":        "result",
+		"mcpServer/elicitation/request":     "result",
+		"item/tool/call":                    "result",
+		"account/chatgptAuthTokens/refresh": "error",
+		"something/new":                     "error",
+	} {
+		out, send := tr.fromServer([]byte(`{"id":11,"method":"` + method + `","params":{}}`))
+		s := decode(t, send)
+		if len(out) != 0 || len(s) != 1 || s[0]["id"] != float64(11) || s[0][key] == nil {
+			t.Errorf("%s: %v %s", method, s, out)
+		}
+	}
+}
+
+func TestInterrupt(t *testing.T) {
+	tr := readyTranslator(t, Options{})
+	line := []byte(`{"type":"control_request","request_id":"i1","request":{"subtype":"interrupt"}}`)
+	out, send := tr.fromClient(line)
+	if len(send) != 0 || decode(t, out)[0]["type"] != "control_response" {
+		t.Fatalf("no turn: want only an ack, got %s %s", out, send)
+	}
+	tr.fromClient([]byte(`{"type":"user","message":{"role":"user","content":"go"}}`))
+	// The interrupt arrives before the turn id: it waits for it.
+	if _, send = tr.fromClient(line); len(send) != 0 {
+		t.Fatalf("%s", send)
+	}
+	_, send = tr.fromServer([]byte(`{"id":3,"result":{"turn":{"id":"tu1","items":[],"status":"inProgress"}}}`))
+	s := decode(t, send)
+	if len(s) != 1 || s[0]["method"] != "turn/interrupt" || s[0]["params"].(map[string]any)["turnId"] != "tu1" {
+		t.Fatalf("%v", s)
+	}
+	_, send = tr.fromClient(line)
+	if s := decode(t, send); s[0]["method"] != "turn/interrupt" {
+		t.Fatalf("%v", s)
+	}
+}
+
+func TestRequestErrorsSurface(t *testing.T) {
+	cases := []struct {
+		name string
+		run  func(*translator) [][]byte
+	}{
+		{"initialize", func(tr *translator) [][]byte {
+			tr.start()
+			out, _ := tr.fromServer([]byte(`{"id":1,"error":{"code":-1,"message":"bad init"}}`))
+			return out
+		}},
+		{"thread", func(tr *translator) [][]byte {
+			tr.start()
+			tr.fromServer([]byte(`{"id":1,"result":{}}`))
+			out, _ := tr.fromServer([]byte(`{"id":2,"error":{"code":-1,"message":"no such thread"}}`))
+			return out
+		}},
+		{"turn/start", func(tr *translator) [][]byte {
+			tr.start()
+			tr.fromServer([]byte(`{"id":1,"result":{}}`))
+			tr.fromServer([]byte(`{"id":2,"result":{"thread":{"id":"th1"}}}`))
+			tr.fromClient([]byte(`{"type":"user","message":{"role":"user","content":"go"}}`))
+			out, _ := tr.fromServer([]byte(`{"id":3,"error":{"code":-1,"message":"model not found"}}`))
+			return out
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			out := decode(t, c.run(newTranslator(Options{})))
+			if len(out) != 1 || out[0]["type"] != "result" || out[0]["is_error"] != true || !strings.Contains(out[0]["result"].(string), "codex") {
+				t.Fatalf("%v", out)
+			}
+		})
+	}
+}
+
+func TestMessageAfterFailedStart(t *testing.T) {
+	tr := newTranslator(Options{})
+	tr.start()
+	tr.fromServer([]byte(`{"id":1,"error":{"code":-1,"message":"x"}}`))
+	out, send := tr.fromClient([]byte(`{"type":"user","message":{"role":"user","content":"hi"}}`))
+	if len(send) != 0 || decode(t, out)[0]["is_error"] != true {
+		t.Fatalf("%s %s", out, send)
+	}
+}

@@ -53,10 +53,11 @@ type agentStartInput struct {
 type agentSessionOutput struct{ Body *model.AgentSession }
 
 type chatStartRequest struct {
-	Prompt string `json:"prompt" doc:"First message to the agent; must not be blank"`
-	Model  string `json:"model,omitempty" doc:"Claude model; empty means the Claude Code default"`
-	Effort string `json:"effort,omitempty" doc:"Effort level; empty means the model's default"`
-	Task   string `json:"task,omitempty" doc:"Display ID of a task of this project the chat asks about; the chat then starts after a git fetch and carries instructions for checking the task"`
+	Prompt  string `json:"prompt" doc:"First message to the agent; must not be blank"`
+	Model   string `json:"model,omitempty" doc:"Claude model; empty means the Claude Code default"`
+	Effort  string `json:"effort,omitempty" doc:"Effort level; empty means the model's default"`
+	Backend string `json:"backend,omitempty" doc:"claude or codex; empty means claude"`
+	Task    string `json:"task,omitempty" doc:"Display ID of a task of this project the chat asks about; the chat then starts after a git fetch and carries instructions for checking the task"`
 }
 
 type chatStartInput struct {
@@ -348,7 +349,7 @@ func (s *server) registerAgent(api huma.API) {
 				return nil, huma.Error503ServiceUnavailable(s.agentReason)
 			}
 			a, err := m.StartChat(ctx, actorFrom(in.Actor), in.Prefix, agent.ChatInput{
-				Prompt: in.Body.Prompt, Model: in.Body.Model, Effort: in.Body.Effort, Task: in.Body.Task})
+				Prompt: in.Body.Prompt, Model: in.Body.Model, Effort: in.Body.Effort, Backend: in.Body.Backend, Task: in.Body.Task})
 			if errors.Is(err, agent.ErrStartFailed) {
 				return nil, huma.Error502BadGateway(strings.TrimPrefix(err.Error(), agent.ErrStartFailed.Error()+": "))
 			}

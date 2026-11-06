@@ -24,6 +24,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ksoichiro/fuda/internal/agent/codex"
 	"github.com/ksoichiro/fuda/internal/agent/stream"
 	"github.com/ksoichiro/fuda/internal/client"
 	"github.com/ksoichiro/fuda/internal/model"
@@ -68,6 +69,9 @@ type Config struct {
 	Client    *client.Client
 	// ClaudeArgv is the claude command; Run appends ClaudeArgs to it.
 	ClaudeArgv []string
+	// CodexArgv is the codex command for sessions of backend codex; Run appends
+	// the app-server subcommand to it. Empty means "codex".
+	CodexArgv []string
 	// Env is claude's environment; nil means the host's own.
 	Env []string
 	// SpoolDir holds <session>.jsonl, every event until the server has it.
@@ -185,6 +189,7 @@ func Run(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return fmt.Errorf("fetch session %s: %w", cfg.SessionID, err)
 	}
+	isCodex := info.Backend == model.AgentBackendCodex
 	if err := h.openSpool(info.LastSeq); err != nil {
 		// Without a spool the events still go up from memory.
 		h.logf("spool: %v", err)
@@ -193,8 +198,15 @@ func Run(ctx context.Context, cfg Config) error {
 	if h.spoolClaude && !info.Resume {
 		// An earlier host started claude, which printed events the server
 		// never got. claude already knows the session ID, so resume it.
-		h.logf("the spool has claude events the server lacks; resuming")
-		info.Resume, info.Prompt = true, ""
+		id := info.ClaudeSessionID
+		if isCodex && id == "" {
+			// The thread ID was in the init event the server never got.
+			id = h.spooledConversationID()
+		}
+		if id != "" {
+			h.logf("the spool has claude events the server lacks; resuming")
+			info.Resume, info.Prompt, info.ClaudeSessionID = true, "", id
+		}
 	}
 
 	upCtx, stopUploads := context.WithCancel(context.Background())
@@ -207,13 +219,23 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 
 	pluginDir, pluginErr := "", error(nil)
-	if info.InjectPlugin && cfg.SpoolDir != "" {
+	// The plugin is a Claude Code plugin; Codex sessions run without it.
+	if info.InjectPlugin && !isCodex && cfg.SpoolDir != "" {
 		pluginDir = filepath.Join(cfg.SpoolDir, "plugin", cfg.SessionID)
 		if pluginErr = WritePlugin(plugins.FS(), pluginDir, cfg.Binary, cfg.URL, cfg.Token); pluginErr != nil {
 			pluginDir = ""
 		}
 	}
 	argv := append(slices.Clone(cfg.ClaudeArgv), ClaudeArgs(*info, pluginDir)...)
+	procEnv := cfg.Env
+	if isCodex {
+		codexArgv := cfg.CodexArgv
+		if len(codexArgv) == 0 {
+			codexArgv = []string{"codex"}
+		}
+		argv = append(slices.Clone(codexArgv), codex.Args()...)
+		procEnv = CodexEnv(cfg.Env)
+	}
 	h.record("host", "host/start", mustJSON(map[string]any{"argv": argv}))
 	if cfg.EnvWarning != "" {
 		h.record("host", "host/warning", mustJSON(map[string]string{"message": cfg.EnvWarning}))
@@ -222,16 +244,24 @@ func Run(ctx context.Context, cfg Config) error {
 		h.record("host", "host/warning", mustJSON(map[string]string{"message": "fuda plugin not injected: " + pluginErr.Error()}))
 	}
 
-	cmd, stdout, stderr, err := startClaude(argv, info.Worktree, cfg.Env)
+	cmd, stdout, stderr, err := startClaude(argv, info.Worktree, procEnv)
 	if err != nil {
-		msg := fmt.Sprintf("Could not start claude: %v", err)
+		msg := fmt.Sprintf("Could not start %s: %v", filepath.Base(argv[0]), err)
 		h.logf("%s", msg)
 		h.record("host", "host/exit", mustJSON(exitPayload{Code: -1, Reason: "start_failed", Message: msg}))
 		flush()
 		return errors.New(msg)
 	}
 	h.stdin, h.pid = cmd.stdin, cmd.Process.Pid
-	h.logf("claude started (pid %d): %q", h.pid, argv)
+	if isCodex {
+		// The bridge makes the app-server look like a claude stream-json
+		// process, so everything below stays the same for both backends.
+		h.stdin, stdout = codex.Wrap(cmd.stdin, stdout, codex.Options{
+			Cwd: info.Worktree, Model: info.Model, Effort: info.Effort, Mode: info.PermissionMode,
+			ReadOnlyChat: info.ReadOnly, ThreadID: info.ClaudeSessionID, Resume: info.Resume,
+			DeveloperInstructions: info.AppendSystemPrompt, Logf: h.logf})
+	}
+	h.logf("%s started (pid %d): %q", filepath.Base(argv[0]), h.pid, argv)
 
 	readDone := make(chan struct{})
 	go func() { defer close(readDone); h.readStdout(stdout) }()
@@ -444,6 +474,25 @@ func (h *host) rewriteSpool() (*os.File, error) {
 		return nil, err
 	}
 	return t, nil
+}
+
+// spooledConversationID is the session_id of the init event in the spool, the
+// conversation ID of a Codex thread the server was never told about.
+func (h *host) spooledConversationID() string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, ev := range h.pending {
+		if ev.Source != "claude" || ev.Type != "system/init" {
+			continue
+		}
+		var p struct {
+			SessionID string `json:"session_id"`
+		}
+		if json.Unmarshal(ev.Payload, &p) == nil && p.SessionID != "" {
+			return p.SessionID
+		}
+	}
+	return ""
 }
 
 func (h *host) closeSpool() {
