@@ -334,6 +334,7 @@ func checkContiguous(t *testing.T, evs []model.AgentEvent) {
 }
 
 func TestClaudeArgs(t *testing.T) {
+	t.Parallel()
 	base := []string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
 		"--replay-user-messages", "--permission-prompts", "host", "--permission-prompt-tool", "stdio"}
 	got := ClaudeArgs(client.AgentHostInfo{ClaudeSessionID: "u1", PermissionMode: "auto"}, "")
@@ -349,6 +350,7 @@ func TestClaudeArgs(t *testing.T) {
 }
 
 func TestClaudeArgsPluginDir(t *testing.T) {
+	t.Parallel()
 	for _, resume := range []bool{false, true} {
 		got := ClaudeArgs(client.AgentHostInfo{ClaudeSessionID: "u1", Resume: resume}, "/spool/plugin/s1")
 		if !strings.Contains(strings.Join(got, "\x00"), "--plugin-dir\x00/spool/plugin/s1") {
@@ -361,6 +363,7 @@ func TestClaudeArgsPluginDir(t *testing.T) {
 }
 
 func TestClaudeArgsChat(t *testing.T) {
+	t.Parallel()
 	tools := []string{"Edit", "Write", "NotebookEdit"}
 	for _, resume := range []bool{false, true} {
 		got := ClaudeArgs(client.AgentHostInfo{ClaudeSessionID: "u1", Resume: resume, PermissionMode: "manual",
@@ -380,6 +383,7 @@ func TestClaudeArgsChat(t *testing.T) {
 }
 
 func TestHostInjectsPlugin(t *testing.T) {
+	t.Parallel()
 	for _, inject := range []bool{true, false} {
 		info := newInfo("hello")
 		info.InjectPlugin = inject
@@ -419,6 +423,7 @@ func TestHostInjectsPlugin(t *testing.T) {
 }
 
 func TestHostUploadsEventsInOrder(t *testing.T) {
+	t.Parallel()
 	f, c := newFakeServer(t, newInfo("hello"))
 	r := startHost(t, c, nil)
 	f.waitEvent(isState("idle"))
@@ -452,6 +457,7 @@ func TestHostUploadsEventsInOrder(t *testing.T) {
 }
 
 func TestHostRecordsOwnerEvents(t *testing.T) {
+	t.Parallel()
 	f, c := newFakeServer(t, newInfo("hello"))
 	r := startHost(t, c, nil)
 	f.waitEvent(isState("idle"))
@@ -490,6 +496,7 @@ func TestHostRecordsOwnerEvents(t *testing.T) {
 }
 
 func TestHostResendsAfterServerFailure(t *testing.T) {
+	t.Parallel()
 	f, c := newFakeServer(t, newInfo("hello"))
 	f.failUploads = 3
 	r := startHost(t, c, nil)
@@ -506,6 +513,7 @@ func TestHostResendsAfterServerFailure(t *testing.T) {
 }
 
 func TestHostExitsWhenSessionGone(t *testing.T) {
+	t.Parallel()
 	f, c := newFakeServer(t, newInfo("hello"))
 	r := startHost(t, c, nil)
 	f.waitEvent(isState("idle"))
@@ -516,6 +524,7 @@ func TestHostExitsWhenSessionGone(t *testing.T) {
 }
 
 func TestHostStopCommand(t *testing.T) {
+	t.Parallel()
 	f, c := newFakeServer(t, newInfo("hello"))
 	r := startHost(t, c, nil)
 	f.waitEvent(isState("idle"))
@@ -537,6 +546,7 @@ func TestHostStopCommand(t *testing.T) {
 }
 
 func TestHostIdleTimeout(t *testing.T) {
+	t.Parallel()
 	f, c := newFakeServer(t, newInfo("hello"))
 	r := startHost(t, c, func(cfg *Config) { cfg.IdleTimeout = 200 * time.Millisecond })
 	if err := r.wait(t, 15*time.Second); err != nil {
@@ -551,6 +561,7 @@ func TestHostIdleTimeout(t *testing.T) {
 // Without session_state_changed events the idle timeout starts on the result
 // that ends a turn.
 func TestHostIdleTimeoutWithoutStateEvents(t *testing.T) {
+	t.Parallel()
 	f, c := newFakeServer(t, newInfo("hello"))
 	r := startHost(t, c, func(cfg *Config) {
 		cfg.IdleTimeout = 200 * time.Millisecond
@@ -568,6 +579,7 @@ func TestHostIdleTimeoutWithoutStateEvents(t *testing.T) {
 }
 
 func TestHostHandlesHugeLine(t *testing.T) {
+	t.Parallel()
 	f, c := newFakeServer(t, newInfo("STUB-HUGE"))
 	r := startHost(t, c, nil)
 	_, evs := f.waitEvent(isState("idle"))
@@ -592,6 +604,7 @@ func TestHostHandlesHugeLine(t *testing.T) {
 }
 
 func TestHostStartFailure(t *testing.T) {
+	t.Parallel()
 	f, c := newFakeServer(t, newInfo("hello"))
 	r := startHost(t, c, func(cfg *Config) { cfg.ClaudeArgv = []string{"/nonexistent/claude"} })
 	if err := r.wait(t, 15*time.Second); err == nil {
@@ -608,6 +621,7 @@ func TestHostStartFailure(t *testing.T) {
 }
 
 func TestHostResumeContinuesSeq(t *testing.T) {
+	t.Parallel()
 	info := newInfo("must not be sent")
 	info.Resume = true
 	info.LastSeq = 7
@@ -633,6 +647,7 @@ func TestHostResumeContinuesSeq(t *testing.T) {
 }
 
 func TestHostUploadsSpoolLeftovers(t *testing.T) {
+	t.Parallel()
 	// An earlier host recorded seq 1 to 3 but the server only got 1.
 	info := newInfo("")
 	info.Resume = true
@@ -661,6 +676,7 @@ func TestHostUploadsSpoolLeftovers(t *testing.T) {
 }
 
 func TestHostDropsAcknowledgedSpoolLines(t *testing.T) {
+	t.Parallel()
 	// The server has seq 1 and 2; the spool also holds 3, which it lacks.
 	info := newInfo("")
 	info.Resume = true
@@ -707,12 +723,9 @@ func TestHostDropsAcknowledgedSpoolLines(t *testing.T) {
 }
 
 func TestHostStopWhileStdinBlocked(t *testing.T) {
-	old := stopGrace
-	stopGrace = 300 * time.Millisecond
-	t.Cleanup(func() { stopGrace = old })
-
+	t.Parallel()
 	f, c := newFakeServer(t, newInfo("STUB-DEAF"))
-	r := startHost(t, c, nil)
+	r := startHost(t, c, func(cfg *Config) { cfg.StopGrace = 300 * time.Millisecond })
 	f.waitEvent(isState("running"))
 	// The stub takes one more line, then its stdin fills up and the host's
 	// write of the big message blocks.
@@ -741,6 +754,7 @@ func TestHostStopWhileStdinBlocked(t *testing.T) {
 }
 
 func TestHostResumesFromSpooledClaudeEvent(t *testing.T) {
+	t.Parallel()
 	// The last host saw claude's system/init but died before uploading it:
 	// claude knows the session ID, so the new host must resume.
 	info := newInfo("send me once")
@@ -773,6 +787,7 @@ func TestHostResumesFromSpooledClaudeEvent(t *testing.T) {
 }
 
 func TestHostRepairsTornSpool(t *testing.T) {
+	t.Parallel()
 	info := newInfo("")
 	info.Resume = true
 	f, c := newFakeServer(t, info)
@@ -813,12 +828,9 @@ func TestHostRepairsTornSpool(t *testing.T) {
 }
 
 func TestHostSessionGoneWhileStdinBlocked(t *testing.T) {
-	old := stopGrace
-	stopGrace = 300 * time.Millisecond
-	t.Cleanup(func() { stopGrace = old })
-
+	t.Parallel()
 	f, c := newFakeServer(t, newInfo("STUB-DEAF"))
-	r := startHost(t, c, nil)
+	r := startHost(t, c, func(cfg *Config) { cfg.StopGrace = 300 * time.Millisecond })
 	f.waitEvent(isState("running"))
 	one := f.push("message", stream.UserMessage("one"))
 	for !slices.Contains(f.ackedIDs(), one) {
@@ -835,6 +847,7 @@ func TestHostSessionGoneWhileStdinBlocked(t *testing.T) {
 }
 
 func TestHostKillsLeftoverProcessGroup(t *testing.T) {
+	t.Parallel()
 	f, c := newFakeServer(t, newInfo("STUB-BG start a server"))
 	r := startHost(t, c, nil)
 	i, evs := f.waitEvent(func(e model.AgentEvent) bool {
@@ -890,6 +903,7 @@ func refLine(ids ...string) []byte {
 }
 
 func TestMessageWithRefsIsInlinedForClaude(t *testing.T) {
+	t.Parallel()
 	f, c := newFakeServer(t, newInfo(""))
 	raw, _ := base64.StdEncoding.DecodeString(pngB64)
 	f.images["a.png"] = raw
@@ -924,6 +938,7 @@ func TestMessageWithRefsIsInlinedForClaude(t *testing.T) {
 }
 
 func TestMessageWithMissingImageIsNotWritten(t *testing.T) {
+	t.Parallel()
 	f, c := newFakeServer(t, newInfo(""))
 	mod, out := shellClaude(t, "")
 	r := startHost(t, c, mod)
@@ -966,6 +981,7 @@ func assistantImageLine(b64 string) string {
 }
 
 func TestClaudeImageBlockBecomesRefBeforeTruncate(t *testing.T) {
+	t.Parallel()
 	f, c := newFakeServer(t, newInfo(""))
 	big := make([]byte, 150<<10) // 200 KB of base64, over Truncate's 64 KiB
 	for i := range big {
@@ -997,6 +1013,7 @@ func TestClaudeImageBlockBecomesRefBeforeTruncate(t *testing.T) {
 // is hand made and unverified: the behavior relied on is only that any base64
 // image block under message.content becomes a reference.
 func TestEchoedUserImageBecomesRef(t *testing.T) {
+	t.Parallel()
 	f, c := newFakeServer(t, newInfo(""))
 	fixture := `{"type":"user","message":{"role":"user","content":[{"type":"text","text":"hi"},` +
 		`{"type":"image","source":{"type":"base64","media_type":"image/png","data":"` + pngB64 + `"}}]},` +
@@ -1018,6 +1035,7 @@ func TestEchoedUserImageBecomesRef(t *testing.T) {
 }
 
 func TestExtractFailureDropsImage(t *testing.T) {
+	t.Parallel()
 	f, c := newFakeServer(t, newInfo(""))
 	f.failImages = true
 	mod, _ := shellClaude(t, assistantImageLine(pngB64))
