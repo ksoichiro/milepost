@@ -34,6 +34,8 @@ type fakeGitHub struct {
 	merged   []string
 	// block, when set, holds every Merge until it is closed.
 	block chan struct{}
+	// mergePanic, when set, makes Merge of that URL panic.
+	mergePanic string
 }
 
 func (f *fakeGitHub) View(_ context.Context, u string) (agent.PRStatus, error) {
@@ -55,6 +57,9 @@ func (f *fakeGitHub) Merge(_ context.Context, u string) error {
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if u == f.mergePanic {
+		panic("merge exploded")
+	}
 	if err := f.mergeErr[u]; err != nil {
 		return err
 	}

@@ -16,6 +16,7 @@ import { ShortcutProvider, useShortcuts } from "../../lib/useShortcuts";
 import { useViewport } from "../../lib/useViewport";
 import { useAgentPushAlerts } from "../agent/agentPushAlerts";
 import { CommandPalette } from "../palette/CommandPalette";
+import { useFinishJobAlerts } from "../agent/useFinishJobAlerts";
 import { RefineIndicator } from "../refine/RefineIndicator";
 import { useRefineCompletionAlerts } from "../refine/refineTracking";
 import { closePalette, openPalette, usePaletteOpen } from "../palette/paletteState";
@@ -75,6 +76,7 @@ export function AppLayout() {
   const serverVersion = useServerVersion();
   const railHidden = wide && railCollapsed;
   useRefineCompletionAlerts();
+  useFinishJobAlerts();
   useAgentPushAlerts();
 
   useEffect(() => {

@@ -248,3 +248,48 @@ func TestFinishJobNotifies(t *testing.T) {
 		t.Errorf("first job notified %d times", n)
 	}
 }
+
+func TestFinishJobFailsWhenTheMergePanics(t *testing.T) {
+	e := newFinishEnv(t)
+	e.link(t, 1, "", e.a.ID)
+	e.gh.set(1, open(1, true))
+	e.gh.mergePanic = prURLOf(1)
+
+	job, err := e.m.StartFinish(t.Context(), "tester", e.id, []string{prURLOf(1)}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "job failed", func() bool { return e.job(t, job.ID).State == model.AgentJobFailed })
+	if got := e.job(t, job.ID); !strings.Contains(got.Error, "merge exploded") {
+		t.Errorf("job = %+v", got)
+	}
+	// The lock is released, so the task can be finished again.
+	e.gh.mu.Lock()
+	e.gh.mergePanic = ""
+	e.gh.mu.Unlock()
+	if _, err := e.m.StartFinish(t.Context(), "tester", e.id, []string{prURLOf(1)}, ""); err != nil {
+		t.Errorf("StartFinish after a panic: %v", err)
+	}
+}
+
+func TestFinishJobFailsWhenTheResultCannotBeRecorded(t *testing.T) {
+	e := newFinishEnv(t)
+	e.link(t, 1, "", e.a.ID)
+	e.gh.set(1, open(1, true))
+	// The first completion (a success) fails; the fallback records a failure.
+	_, err := e.st.DB().ExecContext(t.Context(), `CREATE TRIGGER refuse_success BEFORE UPDATE ON agent_jobs
+		WHEN NEW.state = 'succeeded' BEGIN SELECT RAISE(ABORT, 'disk is full'); END`)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	job, err := e.m.StartFinish(t.Context(), "tester", e.id, []string{prURLOf(1)}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "job failed", func() bool { return e.job(t, job.ID).State == model.AgentJobFailed })
+	got := e.job(t, job.ID)
+	if !strings.Contains(got.Error, "could not record the result") || !slices.Equal(got.Merged, []string{prURLOf(1)}) {
+		t.Errorf("job = %+v", got)
+	}
+}

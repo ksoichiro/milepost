@@ -87,3 +87,26 @@ test("listsStartJobsInTheJobHistory", async () => {
   expect(row).toHaveTextContent("start");
   expect(row).toHaveTextContent("create worktree: boom");
 });
+
+test("linksEachMergedPullRequest", async () => {
+  server.use(
+    http.get("*/api/v1/agent-jobs", () =>
+      HttpResponse.json({
+        items: [
+          agentJob({
+            state: "succeeded",
+            merged: ["https://github.com/o/r/pull/3", "branch:feature"],
+          }),
+        ],
+      }),
+    ),
+  );
+  renderWithProviders(<AgentJobs taskId="MOD-1" />);
+  await userEvent.setup().click(await screen.findByRole("button", { name: /Job history/ }));
+
+  const link = await screen.findByRole("link", { name: "https://github.com/o/r/pull/3" });
+  expect(link).toHaveAttribute("href", "https://github.com/o/r/pull/3");
+  // A merge into a branch has no page to open.
+  expect(screen.getByText("branch:feature")).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "branch:feature" })).not.toBeInTheDocument();
+});

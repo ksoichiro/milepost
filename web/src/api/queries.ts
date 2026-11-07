@@ -327,7 +327,7 @@ export function useTaskChats(prefix: string, task: string, enabled = true) {
   });
 }
 
-const jobPollMs = 2000;
+export const jobPollMs = 2000;
 
 // The background jobs of a task, newest first. Polled while one runs so the
 // toolbar and the outcome toast follow it; otherwise read once on load.

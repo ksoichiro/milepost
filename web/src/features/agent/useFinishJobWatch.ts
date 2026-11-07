@@ -1,23 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { queryKeys, useAgentJobs } from "../../api/queries";
-import type { AgentJob } from "../../api/types";
-import { toast } from "../../components/Toast";
-
-function outcome(job: AgentJob): void {
-  if (job.kind === "start") {
-    // A start that worked is announced by the session coming up.
-    if (job.state === "failed") toast.error(job.error === "" ? "Start failed" : job.error);
-    return;
-  }
-  if (job.state === "failed") {
-    toast.error(job.error === "" ? "Finish failed" : job.error);
-    return;
-  }
-  const count = job.merged?.length ?? 0;
-  const merged = count > 0 ? `, merged ${count} pull request${count === 1 ? "" : "s"}` : "";
-  toast.info(`Finished ${job.display_id}${merged}`);
-}
+import { isOwnFinishJob } from "../../api/finishJobs";
+import { outcome } from "./jobOutcome";
 
 // Tells the owner how a finish or start ended and refreshes what it changed. A job is
 // announced only when it was seen running and then ended: the first load is
@@ -34,7 +19,8 @@ export function useFinishJobWatch(taskId: string) {
     if (before === null) return;
     const ended = jobs.filter((job) => before.get(job.id) === "running" && job.state !== "running");
     if (ended.length === 0) return;
-    for (const job of ended) outcome(job);
+    // A finish started from this tab is announced by the app-wide alert.
+    for (const job of ended) if (!(job.kind === "finish" && isOwnFinishJob(job.id))) outcome(job);
     void qc.invalidateQueries({ queryKey: queryKeys.task(taskId) });
     void qc.invalidateQueries({ queryKey: ["tasks"] });
     void qc.invalidateQueries({ queryKey: queryKeys.agentJobs(taskId) });

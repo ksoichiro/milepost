@@ -1,7 +1,7 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import type { AgentSession } from "../../api/types";
 import { agentJob } from "../../test/handlers";
 import { renderWithProviders } from "../../test/render";
@@ -73,4 +73,35 @@ test("showsTheNewestFinishJobBehindAStartJob", async () => {
     <FinishFailedBanner taskId="MOD-1" sessions={[session("2026-11-02T09:00:00Z")]} />,
   );
   expect(await screen.findByRole("alert")).toHaveTextContent("merge #2 failed");
+});
+
+test("hidesTheButtonWhenFinishingIsUnavailable", async () => {
+  jobs(failed);
+  server.use(
+    http.get("*/api/v1/agent-sessions/status", () =>
+      HttpResponse.json({ available: false, reason: "no token", finish_available: false }),
+    ),
+  );
+  renderWithProviders(
+    <FinishFailedBanner taskId="MOD-1" sessions={[session("2026-11-02T09:00:00Z")]} />,
+  );
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("merge #2 failed");
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: "Merge and finish" })).not.toBeInTheDocument(),
+  );
+});
+
+test("hidesTheButtonWhileOffline", async () => {
+  jobs(failed);
+  const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  try {
+    renderWithProviders(
+      <FinishFailedBanner taskId="MOD-1" sessions={[session("2026-11-02T09:00:00Z")]} />,
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent("merge #2 failed");
+    expect(screen.queryByRole("button", { name: "Merge and finish" })).not.toBeInTheDocument();
+  } finally {
+    onLine.mockRestore();
+  }
 });

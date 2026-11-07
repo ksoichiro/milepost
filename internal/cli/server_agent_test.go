@@ -1,9 +1,12 @@
 package cli
 
 import (
+	"path/filepath"
 	"testing"
 
 	"github.com/ksoichiro/fuda/internal/config"
+	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/fuda/internal/store"
 )
 
 func TestHostServerURL(t *testing.T) {
@@ -17,5 +20,46 @@ func TestHostServerURL(t *testing.T) {
 		if got != tc.want {
 			t.Errorf("hostServerURL(%q, %q) = %q, want %q", tc.listen, tc.base, got, tc.want)
 		}
+	}
+}
+
+func TestFailInterruptedAgentJobs(t *testing.T) {
+	ctx := t.Context()
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "fuda.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	if _, err := st.CreateProject(ctx, "tester", model.CreateProjectInput{Prefix: "MOD", Name: "Module"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateTask(ctx, "tester", "MOD", model.CreateTaskInput{Title: "one"}); err != nil {
+		t.Fatal(err)
+	}
+	id := model.DisplayID{Prefix: "MOD", Number: 1}
+	done, err := st.CreateAgentJob(ctx, "tester", id, model.AgentJobFinish, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CompleteAgentJob(ctx, done.ID, nil, nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	running, err := st.CreateAgentJob(ctx, "tester", id, model.AgentJobFinish, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	failInterruptedAgentJobs(ctx, st)
+
+	got, err := st.GetAgentJob(ctx, running.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.State != model.AgentJobFailed || got.Error != "interrupted by a server restart" {
+		t.Errorf("running job = %+v", got)
+	}
+	// A job that already ended keeps its outcome.
+	if got, err := st.GetAgentJob(ctx, done.ID); err != nil || got.State != model.AgentJobSucceeded {
+		t.Errorf("finished job = %+v, err %v", got, err)
 	}
 }
