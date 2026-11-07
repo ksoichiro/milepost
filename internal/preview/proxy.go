@@ -202,9 +202,9 @@ func (p *Proxy) sweepEntry(e Entry) bool {
 	if mt, err := p.Registry.ModTime(e.Name); err != nil || time.Since(mt) < sweepGrace {
 		return false
 	}
-	// Running() (not just Alive) because the recorded pid may have been
+	// Owned() (not just Alive) because the recorded pid may have been
 	// recycled by an unrelated process since the preview died.
-	if e.Running() {
+	if e.Owned() {
 		if err := Stop(e.PID, 5*time.Second); err != nil {
 			slog.Warn("sweep: stop preview", "name", e.Name, "err", err)
 		}

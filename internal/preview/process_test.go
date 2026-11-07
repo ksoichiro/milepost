@@ -68,3 +68,58 @@ func TestRunning(t *testing.T) {
 		t.Error("live pid with closed port reported running")
 	}
 }
+
+func fakeOwnership(t *testing.T, started time.Time, listens bool) {
+	t.Helper()
+	oldStart, oldListen := procStartTime, pidListensOn
+	procStartTime = func(int) (time.Time, error) { return started, nil }
+	pidListensOn = func(int, int) bool { return listens }
+	t.Cleanup(func() { procStartTime, pidListensOn = oldStart, oldListen })
+}
+
+// A server that is alive but does not answer health is still the preview's own
+// when it began before StartedAt and holds the port.
+func TestOwnedHungServer(t *testing.T) {
+	now := time.Now()
+	hung := Entry{Name: "a", PID: os.Getpid(), Port: 1, StartedAt: now}
+
+	fakeOwnership(t, now.Add(-time.Minute), true)
+	if !hung.Owned() {
+		t.Error("hung server with matching start time and port not owned")
+	}
+	fakeOwnership(t, now.Add(time.Minute), true)
+	if hung.Owned() {
+		t.Error("process started after StartedAt (recycled pid) reported owned")
+	}
+	fakeOwnership(t, now.Add(-time.Minute), false)
+	if hung.Owned() {
+		t.Error("process not holding the port reported owned")
+	}
+	fakeOwnership(t, now.Add(-time.Minute), true)
+	if (Entry{Name: "a", PID: os.Getpid(), Port: 1}).Owned() {
+		t.Error("entry without StartedAt reported owned")
+	}
+	if (Entry{Name: "a", PID: 999999, Port: 1, StartedAt: now}).Owned() {
+		t.Error("dead pid reported owned")
+	}
+}
+
+// The real probes must agree with the OS for this very process.
+func TestOwnershipProbes(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	defer srv.Close()
+	port := backendPort(t, srv)
+	started, err := procStartTime(os.Getpid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if started.After(time.Now()) || time.Since(started) > 24*time.Hour {
+		t.Errorf("implausible start time %v", started)
+	}
+	if !pidListensOn(os.Getpid(), port) {
+		t.Error("own listener not detected")
+	}
+	if pidListensOn(startSleep(t), port) {
+		t.Error("other process reported as listener")
+	}
+}

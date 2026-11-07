@@ -99,7 +99,7 @@ func Start(ctx context.Context, o StartOptions) (Entry, error) {
 				return Entry{}, fmt.Errorf("preview name %q is held by worktree %s, stop it there or remove it first", name, prev.Worktree)
 			}
 		}
-		if prev.Running() {
+		if prev.Owned() {
 			if err := Stop(prev.PID, stopGrace); err != nil {
 				return Entry{}, fmt.Errorf("stop previous preview: %w", err)
 			}
@@ -289,7 +289,7 @@ func StopPreview(reg Registry, name string, purge bool) error {
 	if err != nil {
 		return err
 	}
-	if e.Running() {
+	if e.Owned() {
 		if err := Stop(e.PID, stopGrace); err != nil {
 			return err
 		}
