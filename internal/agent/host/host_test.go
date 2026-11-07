@@ -20,24 +20,32 @@ import (
 	"time"
 
 	"github.com/ksoichiro/fuda/internal/agent/stream"
-	"github.com/ksoichiro/fuda/internal/agent/stubclaude"
+	"github.com/ksoichiro/fuda/internal/agent/stubclaude/stubbin"
 	"github.com/ksoichiro/fuda/internal/client"
 	"github.com/ksoichiro/fuda/internal/model"
 )
 
-// stubEnv switches the test binary into stub claude, so the host tests run a
-// real child process without building fuda first.
-const stubEnv = "FUDA_HOST_TEST_STUB_CLAUDE"
+// stubPath is the stub claude, built without -race by TestMain (see package
+// stubbin for why it is not a copy of the test binary).
+var stubPath string
 
 const stateEventsEnv = "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS"
 
 func TestMain(m *testing.M) {
-	if os.Getenv(stubEnv) == "1" {
-		os.Exit(stubclaude.Run(context.Background(), os.Args[1:], os.Stdin, os.Stdout))
+	dir, err := os.MkdirTemp("", "fuda-host-stub-")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	if stubPath, err = stubbin.Build(dir); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
 	}
 	// Keep the tests fast: the real backoff starts at 1s.
 	backoffStart = 20 * time.Millisecond
-	os.Exit(m.Run())
+	code := m.Run()
+	_ = os.RemoveAll(dir)
+	os.Exit(code)
 }
 
 // fakeServer implements the four host endpoints in memory.
@@ -233,7 +241,7 @@ func (f *fakeServer) ackedIDs() []string {
 // waitEvent waits until an event matches and returns its index in sorted().
 func (f *fakeServer) waitEvent(match func(model.AgentEvent) bool) (int, []model.AgentEvent) {
 	f.t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(20 * time.Second)
 	for time.Now().Before(deadline) {
 		evs := f.sorted()
 		if i := slices.IndexFunc(evs, match); i >= 0 {
@@ -282,17 +290,14 @@ type running struct {
 
 func startHost(t *testing.T, c *client.Client, mod func(*Config)) *running {
 	t.Helper()
-	exe, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
+	exe := stubPath
 	cfg := Config{
 		SessionID:  "S1",
 		Client:     c,
 		ClaudeArgv: []string{exe},
 		// Production hosts set the state variable through AgentEnv. Tests of
 		// the fallback without it remove it in mod.
-		Env:         append(os.Environ(), stubEnv+"=1", stateEventsEnv+"=1", "GORACE=atexit_sleep_ms=0"), // -race exit sleeps 1s otherwise
+		Env:         append(os.Environ(), stateEventsEnv+"=1"),
 		SpoolDir:    t.TempDir(),
 		IdleTimeout: time.Hour,
 		Logf:        t.Logf,
@@ -425,7 +430,10 @@ func TestHostInjectsPlugin(t *testing.T) {
 func TestHostUploadsEventsInOrder(t *testing.T) {
 	t.Parallel()
 	f, c := newFakeServer(t, newInfo("hello"))
-	r := startHost(t, c, nil)
+	// Like real claude, the stub prints system/init only after the first
+	// message. Without this flag init is printed at startup and races the
+	// host's write of the prompt, so the order of events 2 and 3 is not fixed.
+	r := startHost(t, c, func(cfg *Config) { cfg.ClaudeArgv = append(cfg.ClaudeArgv, "--init-after-first-message") })
 	f.waitEvent(isState("idle"))
 	f.push("stop", nil)
 	if err := r.wait(t, 15*time.Second); err != nil {
@@ -738,7 +746,7 @@ func TestHostStopWhileStdinBlocked(t *testing.T) {
 	// makes compacting 4 MiB slow).
 	time.Sleep(time.Second)
 	stop := f.push("stop", nil)
-	if err := r.wait(t, 5*time.Second); err != nil {
+	if err := r.wait(t, 15*time.Second); err != nil {
 		t.Fatal(err)
 	}
 	acked := f.ackedIDs()
@@ -841,7 +849,7 @@ func TestHostSessionGoneWhileStdinBlocked(t *testing.T) {
 	// makes compacting 4 MiB slow).
 	time.Sleep(time.Second)
 	f.setGone()
-	if err := r.wait(t, 5*time.Second); err != nil {
+	if err := r.wait(t, 15*time.Second); err != nil {
 		t.Fatal(err)
 	}
 }

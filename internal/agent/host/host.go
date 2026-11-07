@@ -340,6 +340,11 @@ func Run(ctx context.Context, cfg Config) error {
 		exit.Reason = program + "_exited"
 		if exit.Code != 0 {
 			exit.Message = fmt.Sprintf("%s exited with code %d", program, exit.Code)
+			if exit.Code == -1 && waitErr != nil {
+				// ExitCode is -1 for a process ended by a signal, and the signal
+				// is the only clue to why.
+				exit.Message += fmt.Sprintf(" (%v)", waitErr)
+			}
 			if len(tail) > 0 {
 				exit.Message += ": " + tail[len(tail)-1]
 			}
