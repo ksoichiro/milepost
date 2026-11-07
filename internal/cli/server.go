@@ -93,11 +93,32 @@ func failInterruptedAgentJobs(ctx context.Context, st *store.Store) {
 	}
 }
 
+// notifyContext works like signal.NotifyContext but logs which signal ended
+// the context. A CI run once stopped the server during startup with only
+// "context canceled" in the log, so the sender could not be narrowed down.
+func notifyContext(parent context.Context, sigs ...os.Signal) (context.Context, context.CancelFunc) {
+	c, cancel := context.WithCancel(parent)
+	ch := make(chan os.Signal, 1)
+	signal.Notify(ch, sigs...)
+	go func() {
+		select {
+		case sig := <-ch:
+			slog.Info("received signal", "signal", sig.String())
+			cancel()
+		case <-c.Done():
+		}
+	}()
+	return c, func() {
+		signal.Stop(ch)
+		cancel()
+	}
+}
+
 func runServer(cmd *cobra.Command, cfg config.Config) error {
 	if err := os.MkdirAll(cfg.DataDir, 0o755); err != nil {
 		return fmt.Errorf("create data dir: %w", err)
 	}
-	sigCtx, stop := signal.NotifyContext(ctx(cmd), syscall.SIGINT, syscall.SIGTERM)
+	sigCtx, stop := notifyContext(ctx(cmd), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
 	st, err := store.Open(sigCtx, cfg.DBPath())
