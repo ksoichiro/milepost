@@ -3555,6 +3555,15 @@
             "format": "int64",
             "type": "integer"
           },
+          "refine_auto_fallbacks": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "refine_auto_start_delay": {
             "type": [
               "string",
@@ -3635,6 +3644,7 @@
           "refine_auto_start_delay_default",
           "refine_auto_start_limit",
           "refine_auto_start_limit_default",
+          "refine_auto_fallbacks",
           "agent_model",
           "agent_model_default",
           "agent_effort",
@@ -4781,6 +4791,13 @@
           "pr_watch_minutes": {
             "format": "int64",
             "type": "integer"
+          },
+          "refine_auto_fallbacks": {
+            "description": "claude or codex, in priority order, tried by automatic refine while the project's Backend is at its usage limit; empty clears",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "refine_auto_start_delay": {
             "description": "duration such as 10m, at least 1m; empty clears",

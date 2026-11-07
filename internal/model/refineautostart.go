@@ -2,6 +2,7 @@ package model
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -57,4 +58,21 @@ func FormatRefineAutoStartDelay(d time.Duration) string {
 		s = strings.TrimSuffix(s, "0m")
 	}
 	return s
+}
+
+// NormalizeRefineAutoFallbacks validates the Backends automatic refine tries
+// after the project's own choice, in priority order. Each must be a refine
+// Backend and none may repeat. nil and an empty list both mean no fallback.
+func NormalizeRefineAutoFallbacks(list []string) ([]string, error) {
+	out := make([]string, 0, len(list))
+	for _, b := range list {
+		if !ValidRefineBackend(b) {
+			return nil, fmt.Errorf("refine auto fallback %q must be %q or %q", b, RefineBackendClaude, RefineBackendCodex)
+		}
+		if slices.Contains(out, b) {
+			return nil, fmt.Errorf("refine auto fallback %q is listed twice", b)
+		}
+		out = append(out, b)
+	}
+	return out, nil
 }

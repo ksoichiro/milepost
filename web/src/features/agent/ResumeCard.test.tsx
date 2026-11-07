@@ -47,6 +47,7 @@ test("pastTimeWaitsForASlotWithTheCounts", async () => {
         refine_auto_start_delay_default: "5m",
         refine_auto_start_limit: null,
         refine_auto_start_limit_default: 1,
+        refine_auto_fallbacks: [],
         pr_watch_minutes: 30,
         ...autoStartFixture,
         agent_auto_start_status: {
