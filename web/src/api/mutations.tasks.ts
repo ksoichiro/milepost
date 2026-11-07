@@ -91,6 +91,9 @@ type Write<V extends { id: string }> = {
   // write has no visible effect on lists.
   optimisticList?(tasks: Task[], variables: V, qc: QueryClient): Task[];
   optimisticDetail?(detail: TaskDetail, variables: V, qc: QueryClient): TaskDetail;
+  // For a refusal the owner can overrule: the question to ask and the write to
+  // send if the answer is yes. It replaces the error toast.
+  confirm?(error: unknown, variables: V): { question: string; again: V } | undefined;
 };
 
 // The write path shared by every mutation of an existing task: patch the
@@ -125,6 +128,11 @@ function useTaskWrite<V extends { id: string }>(
     },
     onError: (error, variables, saved) => {
       restore(qc, variables.id, saved);
+      const ask = write.confirm?.(error, variables);
+      if (ask) {
+        if (window.confirm(ask.question)) mutateRef.current(ask.again);
+        return;
+      }
       if (opts.quiet) return;
       toast.error(errorMessage(error), { retry: () => mutateRef.current(variables) });
     },
@@ -231,6 +239,19 @@ export function useUpdateTask(prefix: string, opts: WriteOptions = {}) {
         ...detail,
         ...changesFor(patch, qc, prefix, []),
       }),
+      // Closing a task cuts off an agent turn in progress, which the server
+      // refuses until the owner confirms (close cleanup design 2.2).
+      confirm: (error, { id, patch }) =>
+        error instanceof ApiError &&
+        error.status === 409 &&
+        patch.status !== undefined &&
+        !patch.stop_sessions &&
+        error.detail.includes("stop_sessions")
+          ? {
+              question: `An agent turn is in progress on ${id}. Closing the task stops the session and removes its worktree. Close it anyway?`,
+              again: { id, patch: { ...patch, stop_sessions: true } },
+            }
+          : undefined,
     },
     opts,
   );

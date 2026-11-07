@@ -4944,6 +4944,9 @@
           "status": {
             "type": "string"
           },
+          "stop_sessions": {
+            "type": "boolean"
+          },
           "title": {
             "type": "string"
           },

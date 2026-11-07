@@ -91,6 +91,9 @@ type UpdateTaskInput struct {
 	After    *string `json:"after,omitempty"`
 	Before   *string `json:"before,omitempty"`
 	Position *string `json:"position,omitempty"`
+	// StopSessions confirms that closing the task may cut off an agent turn in
+	// progress. It is read by the server, not stored.
+	StopSessions bool `json:"stop_sessions,omitempty"`
 }
 
 // MoveInput positions an item relative to a neighbour (display ID or ID) or at an end.

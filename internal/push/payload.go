@@ -97,6 +97,8 @@ func NewPayload(a model.AgentAttention) (Payload, bool) {
 		label = "Finished"
 	case a.Badge == "finish_failed":
 		label = "Finish failed"
+	case a.Badge == "worktree_kept":
+		label = "Worktree kept"
 	default:
 		return Payload{}, false
 	}

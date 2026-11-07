@@ -2808,6 +2808,7 @@ export interface components {
             position?: string;
             priority?: string;
             status?: string;
+            stop_sessions?: boolean;
             title?: string;
             type?: string;
         };

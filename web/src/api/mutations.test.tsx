@@ -167,6 +167,61 @@ test("retryFromToastResends", async () => {
   expect(writes).toEqual([{ method: "PATCH", id: "MOD-2", body: { title: "Second time lucky" } }]);
 });
 
+test("closingATaskWithARunningTurnAsksThenConfirms", async () => {
+  server.use(
+    http.patch(
+      "*/api/v1/tasks/:id",
+      () =>
+        HttpResponse.json(
+          {
+            title: "Conflict",
+            status: 409,
+            detail: "MOD-2 has an agent turn in progress. Confirm with stop_sessions",
+          },
+          { status: 409 },
+        ),
+      { once: true },
+    ),
+  );
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  const view = setup();
+  await loaded(view);
+
+  view.result.current.update.mutate({ id: "MOD-2", patch: { status: "Done" } });
+
+  await waitFor(() => expect(view.result.current.update.isSuccess).toBe(true));
+  expect(confirm).toHaveBeenCalledTimes(1);
+  expect(toastError).not.toHaveBeenCalled();
+  expect(writes).toEqual([
+    { method: "PATCH", id: "MOD-2", body: { status: "Done", stop_sessions: true } },
+  ]);
+  confirm.mockRestore();
+});
+
+test("closingATaskStaysOpenWhenTheOwnerDeclines", async () => {
+  server.use(
+    http.patch("*/api/v1/tasks/:id", () =>
+      HttpResponse.json(
+        { title: "Conflict", status: 409, detail: "MOD-2 needs stop_sessions" },
+        { status: 409 },
+      ),
+    ),
+  );
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  const view = setup();
+  await loaded(view);
+
+  view.result.current.update.mutate({ id: "MOD-2", patch: { status: "Done" } });
+
+  await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(view.result.current.update.isError).toBe(true));
+  expect(toastError).not.toHaveBeenCalled();
+  expect(
+    view.result.current.list.data?.find((t) => t.display_id === "MOD-2")?.status_name,
+  ).not.toBe("Done");
+  confirm.mockRestore();
+});
+
 test("moveTaskSendsBeforeNeighborDisplayId", async () => {
   const view = setup();
   await loaded(view);

@@ -669,6 +669,10 @@ answered with `202` and a job, and the steps run on the server. The
 failures that the steps above report arrive in the job's outcome instead
 of the response. See `2026-11-02-fuda-async-finish-design.md`.
 
+Closing a task another way (moving it to a done or canceled status with
+a plain update) tidies its sessions the same way as step 3, without the
+merge. See `2026-11-07-fuda-close-cleanup-design.md`.
+
 ### 4.11 Recording PRs from fuda agents
 
 The stdio MCP server and the CLI fill `agent_id` from `FUDA_AGENT_ID`

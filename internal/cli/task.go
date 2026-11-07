@@ -279,7 +279,7 @@ func newTaskCreateCmd(a *app) *cobra.Command {
 
 func newTaskUpdateCmd(a *app) *cobra.Command {
 	var title, status, typ, priority, parent, milestone, body, bodyFile string
-	var noPriority, noParent, noMilestone bool
+	var noPriority, noParent, noMilestone, stopSessions bool
 	cmd := &cobra.Command{
 		Use:   "update <ID>",
 		Short: "Update a task",
@@ -291,7 +291,7 @@ func newTaskUpdateCmd(a *app) *cobra.Command {
 					return fmt.Errorf("--%s and --%s are mutually exclusive", pair[0], pair[1])
 				}
 			}
-			in := model.UpdateTaskInput{ClearPriority: noPriority, ClearParent: noParent, ClearMilestone: noMilestone}
+			in := model.UpdateTaskInput{ClearPriority: noPriority, ClearParent: noParent, ClearMilestone: noMilestone, StopSessions: stopSessions}
 			for _, s := range []struct {
 				name string
 				val  *string
@@ -331,6 +331,7 @@ func newTaskUpdateCmd(a *app) *cobra.Command {
 	f.BoolVar(&noParent, "no-parent", false, "clear the parent")
 	f.StringVar(&milestone, "milestone", "", "milestone name")
 	f.BoolVar(&noMilestone, "no-milestone", false, "clear the milestone")
+	f.BoolVar(&stopSessions, "stop-sessions", false, "confirm that closing the task may stop a running agent turn")
 	f.StringVar(&body, "body", "", "task body (Markdown)")
 	f.StringVar(&bodyFile, "body-file", "", "read the body from a file ('-' for stdin)")
 	return cmd
