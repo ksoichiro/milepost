@@ -200,11 +200,14 @@ func (s *Store) StartRefinementOn(ctx context.Context, actor, backend string, id
 // refineComments returns the task's comments, oldest first, for the prompt.
 // Proposal and failure comments of earlier runs are left out so an old
 // proposal does not steer the new one. Filtering by actor would also drop the
-// comments of other agents that write as claude-code.
+// comments of other agents that write as claude-code. The note that automatic
+// refine switched Backend is left out too: it says nothing about the task.
 func refineComments(tx *sql.Tx, taskID string) ([]model.RefineComment, error) {
 	rows, err := tx.Query(commentSelect+` WHERE task_id = ?
 		AND id NOT IN (SELECT comment_id FROM refinements WHERE task_id = ? AND comment_id IS NOT NULL)
-		ORDER BY created_at, id`, taskID, taskID)
+		AND NOT (actor = ? AND substr(body, 1, ?) = ?)
+		ORDER BY created_at, id`, taskID, taskID,
+		model.RefineAutoActor, len(model.RefineSwitchCommentPrefix), model.RefineSwitchCommentPrefix)
 	if err != nil {
 		return nil, err
 	}
@@ -373,6 +376,25 @@ func autoApplyTx(tx *sql.Tx, rid, title, body string, obj *model.Objection) erro
 	}
 	_, err = applyProposalTx(tx, model.RefineActorFor(backend), t, id, rid, title, body, true)
 	return err
+}
+
+// SwitchRefinementBackend moves a running refinement to another backend, as
+// automatic refine does when the first one is at its usage limit, so the row
+// shows the CLI that wrote the proposal.
+func (s *Store) SwitchRefinementBackend(ctx context.Context, rid, backend string) error {
+	if !model.ValidRefineBackend(backend) {
+		return fmt.Errorf("%w: refine backend %q must be %q or %q", ErrInvalid, backend, model.RefineBackendClaude, model.RefineBackendCodex)
+	}
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.Exec(`UPDATE refinements SET backend = ?, updated_at = ? WHERE id = ? AND state = 'running'`, backend, nowString(), rid)
+		if err != nil {
+			return fmt.Errorf("switch refinement backend: %w", err)
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return fmt.Errorf("%w: running refinement %s", ErrNotFound, rid)
+		}
+		return nil
+	})
 }
 
 // FailRefinement records why a run failed and writes a failure comment.

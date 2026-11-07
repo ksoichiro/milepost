@@ -354,6 +354,61 @@ function RefineAutoStartLimitField() {
   );
 }
 
+const autoFallbackHint =
+  "When a task's automatic refine hits the usage limit of its Backend, it runs again on this one instead. Tasks started this way get a comment saying so. Manual refine never switches.";
+
+// Its own mutation and form, like the limit: the server stores a list in
+// priority order, and with two Backends one choice is all that can matter.
+function RefineAutoFallbackField() {
+  const settings = useSettings();
+  const update = useUpdateSettings();
+  const stored = settings.data?.refine_auto_fallbacks?.[0] ?? "";
+  const [draft, setDraft] = useState(stored);
+  const [synced, setSynced] = useState(stored);
+  if (stored !== synced && !update.isPending) {
+    setSynced(stored);
+    setDraft(stored);
+  }
+
+  function submit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    update.mutate({ refine_auto_fallbacks: draft === "" ? [] : [draft] });
+  }
+
+  return (
+    <form className={styles.section} onSubmit={submit} noValidate>
+      <div className={styles.field}>
+        <label htmlFor="pref-refine-auto-fallback">Refine auto fallback Backend</label>
+        <select
+          id="pref-refine-auto-fallback"
+          className={styles.input}
+          value={draft}
+          onChange={(changed) => setDraft(changed.target.value)}
+        >
+          <option value="">None</option>
+          {BACKENDS.map((choice) => (
+            <option key={choice} value={choice}>
+              {backendLabel(choice)}
+            </option>
+          ))}
+        </select>
+        <span className={styles.hint}>{autoFallbackHint}</span>
+        {update.error && (
+          <span className={styles.error} role="alert">
+            {update.error.message}
+          </span>
+        )}
+      </div>
+      <SaveButton
+        dirty={draft !== stored}
+        draftKey={draft}
+        update={update}
+        ariaLabel="Save refine auto fallback Backend"
+      />
+    </form>
+  );
+}
+
 // Its own mutation and form so a rejected check model never shows under the
 // refine model, and saving one does not overwrite the other's draft.
 function RefineCheckModelField() {
@@ -548,6 +603,7 @@ export function ServerSection() {
       />
       <RefineAutoStartDelayField />
       <RefineAutoStartLimitField />
+      <RefineAutoFallbackField />
       <h3 className={styles.subheading}>Agent</h3>
       <AgentDefaultsField />
       <AutoResumeField />

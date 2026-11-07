@@ -110,6 +110,13 @@ type Manager struct {
 	// images loads the task images a run shows to claude. Nil means none.
 	images ImageLoader
 
+	// limited holds the backends an automatic run found at their usage limit,
+	// with the time they are tried again. It is memory only: after a restart
+	// the first run finds out again, at the cost of one failed call.
+	lmu     sync.Mutex
+	limited map[string]time.Time
+	now     func() time.Time
+
 	// Store writes that end a run, replaceable so tests can force failures.
 	// snapshot takes the tree a run reads (refine origin design 2.1).
 	snapshot    func(ctx context.Context, repo string) Snapshot
@@ -127,6 +134,8 @@ func NewManager(st *store.Store, r Runner, cfg Config, unavailableReason string)
 		backends: map[string]*backend{def: {runner: r, path: cfg.ClaudePath, reason: unavailableReason}},
 		ctx:      ctx, cancel: cancel, writeCtx: context.WithoutCancel(ctx),
 		sem:         make(chan struct{}, max(cfg.MaxConcurrent, 1)),
+		limited:     map[string]time.Time{},
+		now:         time.Now,
 		snapshot:    (&snapshotter{}).Take,
 		markStarted: st.MarkRefinementProcessStarted,
 		succeed:     st.SucceedRefinement,
@@ -267,6 +276,9 @@ func (m *Manager) StartOn(ctx context.Context, actor string, id model.DisplayID,
 func (m *Manager) start(ctx context.Context, actor string, id model.DisplayID, name string, auto bool) (*model.Refinement, error) {
 	var b *backend
 	var err error
+	// rest is what automatic refine falls back to if this run hits the usage limit.
+	var rest []string
+	var skipped string
 	if !auto {
 		if b, name, err = m.pick(name); err != nil {
 			return nil, err
@@ -278,7 +290,7 @@ func (m *Manager) start(ctx context.Context, actor string, id model.DisplayID, n
 		return nil, err
 	}
 	if auto {
-		if b, name, err = m.pick(p.RefineAutoBackend); err != nil {
+		if b, name, rest, skipped, err = m.pickAuto(ctx, p.RefineAutoBackend); err != nil {
 			return nil, err
 		}
 	}
@@ -297,12 +309,15 @@ func (m *Manager) start(ctx context.Context, actor string, id model.DisplayID, n
 	if err != nil {
 		return nil, err
 	}
+	if skipped != "" {
+		m.noteSwitch(*rc, skipped, name)
+	}
 	m.wg.Add(1)
-	go m.run(*rc, b, name)
+	go m.run(*rc, b, name, rest)
 	return r, nil
 }
 
-func (m *Manager) run(rc model.RefineContext, b *backend, name string) {
+func (m *Manager) run(rc model.RefineContext, b *backend, name string, rest []string) {
 	defer m.wg.Done()
 	select {
 	case m.sem <- struct{}{}:
@@ -345,16 +360,22 @@ func (m *Manager) run(rc model.RefineContext, b *backend, name string) {
 
 	// Read per run so a change applies to the next run without a restart.
 	// Runs already started keep the value they read.
-	stored, err := m.refineModel(m.writeCtx, name)
-	if err != nil {
-		m.finishFailed(rc.RefinementID, err)
-		return
-	}
-	rc.Model = cmp.Or(stored, m.configModel(name))
-	imageWarning := m.attachImages(&rc, name)
+	var out Output
+	var imageWarning string
+	for {
+		stored, err := m.refineModel(m.writeCtx, name)
+		if err != nil {
+			m.finishFailed(rc.RefinementID, err)
+			return
+		}
+		rc.Model = cmp.Or(stored, m.configModel(name))
+		rc.Attached = nil
+		imageWarning = m.attachImages(&rc, name)
 
-	out, err := b.runner.Run(m.ctx, rc, workDir)
-	if err != nil {
+		out, err = b.runner.Run(m.ctx, rc, workDir)
+		if err == nil {
+			break
+		}
 		if m.ctx.Err() != nil {
 			// Close cancelled the run, whatever the runner called it.
 			m.fail(rc.RefinementID, &Error{Kind: model.RefineErrorInterrupted, Reason: "The server stopped while refining."})
@@ -363,6 +384,10 @@ func (m *Manager) run(rc model.RefineContext, b *backend, name string) {
 		var re *Error
 		if !errors.As(err, &re) {
 			re = &Error{Kind: model.RefineErrorOther, Reason: "Refine failed.", Detail: err.Error()}
+		}
+		if next, nextB, left, ok := m.switchOnLimit(rc, name, rest, re); ok {
+			b, name, rest = nextB, next, left
+			continue
 		}
 		m.fail(rc.RefinementID, re)
 		return
@@ -383,6 +408,162 @@ func (m *Manager) run(rc model.RefineContext, b *backend, name string) {
 	if err := m.succeed(m.writeCtx, rc.RefinementID, out.Title, out.Body, out.Objection, ProposalComment(out)); err != nil {
 		m.finishFailed(rc.RefinementID, err)
 	}
+}
+
+// usageLimitCooldown is how long an automatic run avoids a backend whose CLI
+// reported the usage limit. The reset time is only free text in the CLI's
+// message, so the backend is tried again after this long instead.
+const usageLimitCooldown = 30 * time.Minute
+
+// autoChain returns the backends automatic refine may use for a project, in
+// priority order: the project's choice (else the server default), then the
+// server-wide fallbacks without repeats.
+func (m *Manager) autoChain(ctx context.Context, projectBackend string) ([]string, error) {
+	fallbacks, err := m.st.RefineAutoFallbacks(ctx)
+	if err != nil {
+		return nil, err
+	}
+	chain := []string{cmp.Or(projectBackend, m.defaultBackend)}
+	for _, f := range fallbacks {
+		if !slices.Contains(chain, f) {
+			chain = append(chain, f)
+		}
+	}
+	return chain, nil
+}
+
+// pickAuto chooses the backend of an automatic run: the first of the chain that
+// is installed and not at its usage limit. When every installed backend is at
+// its limit the run goes to the first installed one anyway, so the owner gets
+// the usual usage_limit failure comment. rest is what remains after the pick,
+// and skipped names the first backend of the chain when the pick is another one
+// because that one was at its limit.
+func (m *Manager) pickAuto(ctx context.Context, projectBackend string) (b *backend, name string, rest []string, skipped string, err error) {
+	chain, err := m.autoChain(ctx, projectBackend)
+	if err != nil {
+		return nil, "", nil, "", err
+	}
+	// The first backend decides the error when nothing in the chain can run,
+	// as before the fallbacks existed.
+	_, _, firstErr := m.pick(chain[0])
+	if errors.Is(firstErr, store.ErrInvalid) {
+		// A bad project setting must not be hidden by a fallback.
+		return nil, "", nil, "", firstErr
+	}
+	choice := -1
+	for i, n := range chain {
+		if _, _, perr := m.pick(n); perr != nil {
+			continue
+		}
+		if choice < 0 {
+			choice = i
+		}
+		limited, lerr := m.atLimit(ctx, n)
+		if lerr != nil {
+			return nil, "", nil, "", lerr
+		}
+		if !limited {
+			choice = i
+			break
+		}
+	}
+	if choice < 0 {
+		return nil, "", nil, "", firstErr
+	}
+	b, name, _ = m.pick(chain[choice])
+	if choice > 0 {
+		if limited, _ := m.atLimit(ctx, chain[0]); limited {
+			skipped = chain[0]
+		}
+	}
+	return b, name, chain[choice+1:], skipped, nil
+}
+
+// switchOnLimit decides what an automatic run does when its backend reports the
+// usage limit: it marks the backend limited and, when another backend of rest is
+// installed and free, moves the refinement there and returns it. ok is false for
+// any other error, for a manual run (rest is nil) and when nothing is left, which
+// leaves the usual failure.
+func (m *Manager) switchOnLimit(rc model.RefineContext, name string, rest []string, re *Error) (next string, nb *backend, left []string, ok bool) {
+	if re.Kind != model.RefineErrorUsageLimit {
+		return "", nil, nil, false
+	}
+	// Only automatic runs (rest is non-nil, possibly empty) record the limit.
+	if rest == nil {
+		return "", nil, nil, false
+	}
+	m.lmu.Lock()
+	m.limited[name] = m.now().Add(usageLimitCooldown)
+	m.lmu.Unlock()
+	for i, n := range rest {
+		cb, _, err := m.pick(n)
+		if err != nil {
+			continue
+		}
+		if limited, err := m.atLimit(m.writeCtx, n); err != nil || limited {
+			continue
+		}
+		if err := m.st.SwitchRefinementBackend(m.writeCtx, rc.RefinementID, n); err != nil {
+			slog.Warn("refine auto switch: could not move the refinement", "refinement_id", rc.RefinementID, "err", err)
+			return "", nil, nil, false
+		}
+		m.noteSwitch(rc, name, n)
+		return n, cb, rest[i+1:], true
+	}
+	return "", nil, nil, false
+}
+
+// noteSwitch comments on the task that automatic refine used another backend
+// because the first was at its usage limit.
+func (m *Manager) noteSwitch(rc model.RefineContext, from, to string) {
+	id, err := model.ParseDisplayID(rc.DisplayID)
+	if err != nil {
+		return
+	}
+	body := model.RefineSwitchCommentPrefix + backendLabel(to) + " because " + backendLabel(from) + " hit its usage limit."
+	if _, err := m.st.AddComment(m.writeCtx, AutoActor, id, model.CreateCommentInput{Body: body}); err != nil {
+		slog.Warn("refine auto switch: could not comment", "refinement_id", rc.RefinementID, "err", err)
+	}
+}
+
+func backendLabel(name string) string {
+	if name == model.RefineBackendCodex {
+		return "Codex"
+	}
+	return "Claude Code"
+}
+
+// atLimit reports whether the backend is at its usage limit now. Two sources:
+// a limit an automatic run met itself, and what agent sessions on the same CLI
+// stored (a rejected rate_limit_event, or plan usage with a window used up whose
+// reset is still ahead). A rejection without a usable reset time says nothing
+// about how long it lasts, so it does not count here.
+func (m *Manager) atLimit(ctx context.Context, name string) (bool, error) {
+	now := m.now()
+	m.lmu.Lock()
+	until, ok := m.limited[name]
+	m.lmu.Unlock()
+	if ok && until.After(now) {
+		return true, nil
+	}
+	// Reset times are at most a week ahead, so older events cannot matter.
+	found, until, err := m.st.AgentRateLimitRejectedUntil(ctx, now.Add(-7*24*time.Hour), name)
+	if err != nil {
+		return false, err
+	}
+	if found && until.After(now) {
+		return true, nil
+	}
+	rl, err := m.st.LatestAgentRateLimit(ctx, name)
+	if err != nil {
+		return false, err
+	}
+	for _, w := range []*model.RateLimitWindow{rl.FiveHour, rl.SevenDay} {
+		if w != nil && w.Utilization >= 1 && w.ResetsAt.After(now) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // refineModel is the model stored from Preferences for the backend, "" if none.
@@ -570,6 +751,10 @@ func (m *Manager) Settings(ctx context.Context) (*model.Settings, error) {
 	if limit != 0 {
 		storedLimit = &limit
 	}
+	fallbacks, err := m.st.RefineAutoFallbacks(ctx)
+	if err != nil {
+		return nil, err
+	}
 	autoResume, _, err := m.st.AgentAutoResume(ctx)
 	if err != nil {
 		return nil, err
@@ -585,6 +770,7 @@ func (m *Manager) Settings(ctx context.Context) (*model.Settings, error) {
 		RefineAutoStartDelayDefault: model.FormatRefineAutoStartDelay(cmp.Or(m.cfg.AutoStartDelay, model.DefaultRefineAutoStartDelay)),
 		RefineAutoStartLimit:        storedLimit,
 		RefineAutoStartLimitDefault: cmp.Or(m.cfg.AutoStartLimit, model.DefaultRefineAutoStartLimit),
+		RefineAutoFallbacks:         fallbacks,
 		AgentModel:                  nonEmpty(agent.Model), AgentModelDefault: nonEmpty(cfg.Model),
 		AgentEffort: nonEmpty(agent.Effort), AgentEffortDefault: nonEmpty(cfg.Effort),
 		AgentMode: nonEmpty(agent.Mode), AgentModeDefault: nonEmpty(cfg.Mode),
@@ -649,6 +835,14 @@ func (m *Manager) UpdateSettings(ctx context.Context, actor string, in model.Upd
 			return nil, fmt.Errorf("%w: %v", store.ErrInvalid, err)
 		}
 	}
+	var autoFallbacks []string
+	if in.RefineAutoFallbacks != nil {
+		var err error
+		autoFallbacks, err = model.NormalizeRefineAutoFallbacks(*in.RefineAutoFallbacks)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %v", store.ErrInvalid, err)
+		}
+	}
 	agent, err := model.AgentDefaultsPatch{
 		Model: in.AgentModel, Effort: in.AgentEffort, Mode: in.AgentMode,
 		Backend: in.AgentBackend, CodexModel: in.AgentCodexModel, CodexEffort: in.AgentCodexEffort, CodexMode: in.AgentCodexMode,
@@ -707,6 +901,11 @@ func (m *Manager) UpdateSettings(ctx context.Context, actor string, in model.Upd
 	}
 	if in.RefineAutoStartLimit != nil {
 		if err := m.st.SetRefineAutoStartLimit(ctx, actor, *in.RefineAutoStartLimit); err != nil {
+			return nil, err
+		}
+	}
+	if in.RefineAutoFallbacks != nil {
+		if err := m.st.SetRefineAutoFallbacks(ctx, actor, autoFallbacks); err != nil {
 			return nil, err
 		}
 	}

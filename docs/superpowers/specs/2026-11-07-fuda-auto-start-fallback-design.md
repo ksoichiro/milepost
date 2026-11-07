@@ -92,5 +92,6 @@ below them, "Fallback" rows (Backend, Model, Effort, Mode, remove) with an
 
 ## 4. Not in this design
 
-- Automatic Refine (`refine_auto_backend`) switching Backend.
+- Automatic Refine (`refine_auto_backend`) switching Backend. This is designed
+  separately in `2026-11-07-fuda-refine-auto-fallback-design.md`.
 - The manual Start agent dialog suggesting another Backend.

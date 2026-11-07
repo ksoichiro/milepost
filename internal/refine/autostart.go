@@ -11,7 +11,7 @@ import (
 )
 
 // AutoActor is the actor of runs the server starts on its own.
-const AutoActor = "fuda-auto-refine"
+const AutoActor = model.RefineAutoActor
 
 // AutoStore finds the tasks automatic refine is due on.
 type AutoStore interface {

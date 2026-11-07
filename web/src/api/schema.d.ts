@@ -2390,6 +2390,7 @@ export interface components {
             agent_model_default: string | null;
             /** Format: int64 */
             pr_watch_minutes: number;
+            refine_auto_fallbacks: string[] | null;
             refine_auto_start_delay: string | null;
             refine_auto_start_delay_default: string;
             /** Format: int64 */
@@ -2717,6 +2718,8 @@ export interface components {
             agent_model?: string;
             /** Format: int64 */
             pr_watch_minutes?: number;
+            /** @description claude or codex, in priority order, tried by automatic refine while the project's Backend is at its usage limit; empty clears */
+            refine_auto_fallbacks?: string[];
             /** @description duration such as 10m, at least 1m; empty clears */
             refine_auto_start_delay?: string;
             /**

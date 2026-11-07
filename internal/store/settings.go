@@ -24,6 +24,7 @@ const (
 	settingAutoStartOver         = "agent_auto_start_override"
 	settingRefineAutoStart       = "refine_auto_start_delay"
 	settingRefineAutoLimit       = "refine_auto_start_limit"
+	settingRefineAutoFallbacks   = "refine_auto_fallbacks"
 )
 
 // RefineModel returns the server-wide refine model, or "" when none is set
@@ -133,6 +134,42 @@ func (s *Store) SetRefineAutoStartLimit(ctx context.Context, actor string, n int
 		_, err := tx.Exec(`INSERT INTO settings (key, value, updated_by, updated_at) VALUES (?, ?, ?, ?)
 			ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
 			settingRefineAutoLimit, strconv.Itoa(n), actor, nowString())
+		return err
+	})
+}
+
+// RefineAutoFallbacks returns the stored Backends automatic refine falls back
+// to, in order. It is never nil.
+func (s *Store) RefineAutoFallbacks(ctx context.Context) ([]string, error) {
+	v, err := s.modelSetting(ctx, settingRefineAutoFallbacks, "refine auto fallbacks")
+	if err != nil || v == "" {
+		return []string{}, err
+	}
+	var list []string
+	if err := json.Unmarshal([]byte(v), &list); err != nil {
+		return nil, fmt.Errorf("stored refine auto fallbacks %q: %w", v, err)
+	}
+	return list, nil
+}
+
+// SetRefineAutoFallbacks stores the list. An empty list deletes the row.
+func (s *Store) SetRefineAutoFallbacks(ctx context.Context, actor string, list []string) error {
+	list, err := model.NormalizeRefineAutoFallbacks(list)
+	if err != nil {
+		return fmt.Errorf("%w: %s", ErrInvalid, err.Error())
+	}
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		if len(list) == 0 {
+			_, err := tx.Exec(`DELETE FROM settings WHERE key = ?`, settingRefineAutoFallbacks)
+			return err
+		}
+		b, err := json.Marshal(list)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(`INSERT INTO settings (key, value, updated_by, updated_at) VALUES (?, ?, ?, ?)
+			ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
+			settingRefineAutoFallbacks, string(b), actor, nowString())
 		return err
 	})
 }

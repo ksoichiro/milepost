@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -437,5 +438,30 @@ func TestExpireAutoStartOverrideKeepsAReplacement(t *testing.T) {
 	}
 	if got, _ := s.AutoStartOverride(ctx); got != nil {
 		t.Fatalf("after expire: %+v", got)
+	}
+}
+
+func TestRefineAutoFallbacksRoundTrip(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	if got, err := s.RefineAutoFallbacks(t.Context()); err != nil || got == nil || len(got) != 0 {
+		t.Fatalf("unset = %#v, %v; want an empty non-nil list", got, err)
+	}
+	if err := s.SetRefineAutoFallbacks(t.Context(), "owner", []string{"codex", "claude"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.RefineAutoFallbacks(t.Context()); err != nil || !slices.Equal(got, []string{"codex", "claude"}) {
+		t.Fatalf("stored = %v, %v; want codex then claude", got, err)
+	}
+	if err := s.SetRefineAutoFallbacks(t.Context(), "owner", nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.RefineAutoFallbacks(t.Context()); err != nil || len(got) != 0 {
+		t.Fatalf("cleared = %v, %v; want empty", got, err)
+	}
+	for _, bad := range [][]string{{"gemini"}, {"codex", "codex"}} {
+		if err := s.SetRefineAutoFallbacks(t.Context(), "owner", bad); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("%v: err = %v, want ErrInvalid", bad, err)
+		}
 	}
 }

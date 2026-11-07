@@ -31,6 +31,7 @@ function settings(model: string | null, modelDefault: string | null) {
         refine_auto_start_delay_default: "5m",
         refine_auto_start_limit: null,
         refine_auto_start_limit_default: 1,
+        refine_auto_fallbacks: [],
         pr_watch_minutes: 30,
         ...autoStartFixture,
         ...noAgentDefaults,
@@ -184,6 +185,7 @@ test("savingTheWatchTimeSendsOnlyThatFieldAndNeverShowsChecking", async () => {
         refine_auto_start_delay_default: "5m",
         refine_auto_start_limit: null,
         refine_auto_start_limit_default: 1,
+        refine_auto_fallbacks: [],
         pr_watch_minutes: 10,
       });
     }),
@@ -262,6 +264,7 @@ function agentSettings(fields: Partial<Schemas["Settings"]>) {
         refine_auto_start_delay_default: "5m",
         refine_auto_start_limit: null,
         refine_auto_start_limit_default: 1,
+        refine_auto_fallbacks: [],
         pr_watch_minutes: 30,
         ...noAgentDefaults,
         ...autoStartFixture,
@@ -318,6 +321,7 @@ test("savingAgentDefaultsSendsAllThreeAndShowsChecking", async () => {
         refine_auto_start_delay_default: "5m",
         refine_auto_start_limit: null,
         refine_auto_start_limit_default: 1,
+        refine_auto_fallbacks: [],
         pr_watch_minutes: 30,
         ...noAgentDefaults,
         ...autoStartFixture,
@@ -403,6 +407,7 @@ test("savingTheRefineCheckModelSendsOnlyThatField", async () => {
         refine_auto_start_delay_default: "5m",
         refine_auto_start_limit: null,
         refine_auto_start_limit_default: 1,
+        refine_auto_fallbacks: [],
         pr_watch_minutes: 30,
         ...noAgentDefaults,
         ...autoStartFixture,
@@ -540,6 +545,7 @@ test("savingTheAutoStartDelaySendsOnlyThatFieldAndNeverShowsChecking", async () 
         refine_auto_start_delay_default: "5m",
         refine_auto_start_limit: null,
         refine_auto_start_limit_default: 1,
+        refine_auto_fallbacks: [],
         pr_watch_minutes: 30,
         ...autoStartFixture,
         ...noAgentDefaults,
@@ -604,6 +610,7 @@ test("savingTheAutoStartLimitSendsOnlyThatFieldAsANumber", async () => {
         refine_auto_start_delay_default: "5m",
         refine_auto_start_limit: 3,
         refine_auto_start_limit_default: 1,
+        refine_auto_fallbacks: [],
         pr_watch_minutes: 30,
         ...autoStartFixture,
         ...noAgentDefaults,
@@ -637,6 +644,7 @@ test("clearingTheAutoStartLimitSendsZero", async () => {
         refine_auto_start_delay_default: "5m",
         refine_auto_start_limit: 4,
         refine_auto_start_limit_default: 1,
+        refine_auto_fallbacks: [],
         pr_watch_minutes: 30,
         ...autoStartFixture,
         ...noAgentDefaults,
@@ -697,6 +705,7 @@ test("autoResumeShowsTheEffectiveValueAndSavesTheChange", async () => {
         refine_auto_start_delay_default: "5m",
         refine_auto_start_limit: null,
         refine_auto_start_limit_default: 1,
+        refine_auto_fallbacks: [],
         pr_watch_minutes: 30,
         ...autoStartFixture,
         ...noAgentDefaults,
@@ -729,6 +738,7 @@ function statefulSettings() {
     refine_auto_start_delay_default: "5m",
     refine_auto_start_limit: null,
     refine_auto_start_limit_default: 1,
+    refine_auto_fallbacks: [],
     pr_watch_minutes: 30,
     ...autoStartFixture,
     ...noAgentDefaults,
@@ -890,6 +900,7 @@ test("theBackendAndCodexDefaultsAreSavedApartFromClaudes", async () => {
         refine_auto_start_delay_default: "5m",
         refine_auto_start_limit: null,
         refine_auto_start_limit_default: 1,
+        refine_auto_fallbacks: [],
         pr_watch_minutes: 30,
         ...noAgentDefaults,
         ...autoStartFixture,
@@ -917,4 +928,41 @@ test("theBackendAndCodexDefaultsAreSavedApartFromClaudes", async () => {
     agent_model: "",
   });
   await waitFor(() => expect(screen.getByLabelText("Codex mode")).toHaveValue("read-only"));
+});
+
+test("savingTheAutoFallbackBackendSendsAOneItemList", async () => {
+  const user = userEvent.setup();
+  settings(null, null);
+  const bodies: unknown[] = [];
+  server.use(
+    http.patch("*/api/v1/settings", async ({ request }) => {
+      bodies.push(await request.json());
+      return HttpResponse.json({
+        refine_model: null,
+        refine_model_default: null,
+        refine_check_model: null,
+        refine_check_model_default: "haiku",
+        refine_codex_model: null,
+        refine_codex_model_default: null,
+        refine_codex_check_model: null,
+        refine_codex_check_model_default: null,
+        refine_auto_start_delay: null,
+        refine_auto_start_delay_default: "5m",
+        refine_auto_start_limit: null,
+        refine_auto_start_limit_default: 1,
+        refine_auto_fallbacks: ["codex"],
+        pr_watch_minutes: 30,
+        ...autoStartFixture,
+        ...noAgentDefaults,
+      } satisfies Schemas["Settings"]);
+    }),
+  );
+  renderWithProviders(<ServerSection />);
+
+  const select = await screen.findByLabelText("Refine auto fallback Backend");
+  await user.selectOptions(select, "codex");
+  await user.click(screen.getByRole("button", { name: "Save refine auto fallback Backend" }));
+
+  await waitFor(() => expect(bodies).toEqual([{ refine_auto_fallbacks: ["codex"] }]));
+  await waitFor(() => expect(select).toHaveValue("codex"));
 });
