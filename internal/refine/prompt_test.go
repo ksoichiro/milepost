@@ -282,3 +282,26 @@ func TestPromptImagesSkipsImagesOfOmittedComments(t *testing.T) {
 		t.Errorf("ids = %q, want %q", ids, want)
 	}
 }
+
+func TestPromptInstructions(t *testing.T) {
+	in := testInput()
+	got, err := Prompt(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(got, "<owner_instructions>") {
+		t.Error("empty instructions rendered a section")
+	}
+	in.Instructions = "Never ask about {{the test framework}}."
+	got, err = Prompt(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	section := "<owner_instructions>\nNever ask about {{the test framework}}.\n</owner_instructions>"
+	if !strings.Contains(got, section) {
+		t.Errorf("prompt lacks the instructions section:\n%s", got)
+	}
+	if strings.Index(got, section) > strings.Index(got, "Task title:") {
+		t.Error("instructions come after the task text")
+	}
+}

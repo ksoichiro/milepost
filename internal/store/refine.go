@@ -138,10 +138,10 @@ func (s *Store) StartRefinementOn(ctx context.Context, actor, backend string, id
 		if err != nil {
 			return err
 		}
-		var desc string
+		var desc, instructions string
 		var repoPath, lang sql.NullString
-		if err := tx.QueryRow(`SELECT description, repo_path, refine_language FROM projects WHERE id = ?`, t.ProjectID).
-			Scan(&desc, &repoPath, &lang); err != nil {
+		if err := tx.QueryRow(`SELECT description, repo_path, refine_language, refine_instructions FROM projects WHERE id = ?`, t.ProjectID).
+			Scan(&desc, &repoPath, &lang, &instructions); err != nil {
 			return err
 		}
 		rid, now := ulid.Make().String(), nowString()
@@ -187,7 +187,7 @@ func (s *Store) StartRefinementOn(ctx context.Context, actor, backend string, id
 		rc = &model.RefineContext{
 			RefinementID: rid, DisplayID: t.DisplayID, Title: t.Title, Body: derefStr(t.Body),
 			ProjectName: projectName, ProjectDescription: desc,
-			RepoPath: repoPath.String, Language: lang.String, Images: len(descImages), TaskID: t.ID, ImageIDs: imageIDs(descImages), Comments: comments, Related: related,
+			RepoPath: repoPath.String, Language: lang.String, Instructions: instructions, Images: len(descImages), TaskID: t.ID, ImageIDs: imageIDs(descImages), Comments: comments, Related: related,
 		}
 		return nil
 	})

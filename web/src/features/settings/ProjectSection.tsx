@@ -105,6 +105,23 @@ export function ProjectSection({ project }: { project: Project }) {
         />
       </div>
       <div className={styles.field}>
+        <span>Refine instructions</span>
+        <AutosaveInput
+          className={styles.input}
+          label="Refine instructions"
+          multiline
+          // Servers that predate the setting omit it.
+          value={project.refine_instructions ?? ""}
+          save={(refine_instructions) =>
+            autosave.mutateAsync({ refine_instructions }).then(() => {})
+          }
+        />
+        <small className={styles.hint}>
+          Added to the built-in refine prompt for this project's tasks, for example which open
+          questions not to ask. Up to 4000 bytes.
+        </small>
+      </div>
+      <div className={styles.field}>
         <span>Agent local files</span>
         <AutosaveInput
           className={styles.input}

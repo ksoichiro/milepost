@@ -1774,6 +1774,7 @@ export interface components {
             refine_auto_apply?: boolean;
             refine_auto_backend?: string;
             refine_auto_start?: boolean;
+            refine_instructions?: string;
             refine_language?: string;
             repo_path?: string;
         };
@@ -2107,6 +2108,7 @@ export interface components {
             refine_auto_apply?: boolean;
             refine_auto_backend?: string;
             refine_auto_start?: boolean;
+            refine_instructions?: string;
             refine_language?: string | null;
             repo_path?: string | null;
             /** Format: date-time */
@@ -2130,6 +2132,7 @@ export interface components {
             refine_auto_apply?: boolean;
             refine_auto_backend?: string;
             refine_auto_start?: boolean;
+            refine_instructions?: string;
             refine_language?: string | null;
             repo_path?: string | null;
             statuses: components["schemas"]["Status"][] | null;
@@ -2156,6 +2159,7 @@ export interface components {
             refine_auto_apply?: boolean;
             refine_auto_backend?: string;
             refine_auto_start?: boolean;
+            refine_instructions?: string;
             refine_language?: string | null;
             repo_path?: string | null;
             /** Format: date-time */
@@ -2688,6 +2692,7 @@ export interface components {
             refine_auto_apply?: boolean;
             refine_auto_backend?: string;
             refine_auto_start?: boolean;
+            refine_instructions?: string;
             refine_language?: string;
             repo_path?: string;
         };

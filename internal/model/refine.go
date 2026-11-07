@@ -104,7 +104,9 @@ type RefineContext struct {
 	ProjectDescription string `json:"project_description"`
 	RepoPath           string `json:"repo_path"`
 	Language           string `json:"language"`
-	Model              string `json:"model"`
+	// Instructions is the project's refine_instructions.
+	Instructions string `json:"instructions"`
+	Model        string `json:"model"`
 	// Images is how many images the body has.
 	Images int `json:"images"`
 	// TaskID is the task's internal ID, which names its image directory. The

@@ -116,6 +116,9 @@ func newProjectShowCmd(a *app) *cobra.Command {
 				localFiles = strings.Join(p.AgentLocalFiles, ", ")
 			}
 			_, _ = fmt.Fprintf(w, "agent local files: %s\n", localFiles)
+			if p.RefineInstructions != "" {
+				_, _ = fmt.Fprintf(w, "refine instructions:\n%s\n", p.RefineInstructions)
+			}
 			_, _ = fmt.Fprintf(w, "Archived: %s\n", yesNo(p.ArchivedAt != nil))
 			_, _ = fmt.Fprintln(w, "\nTask types:")
 			typeRows := make([][]string, 0, len(types))
@@ -142,7 +145,7 @@ func defaultMark(b bool) string {
 }
 
 func newProjectUpdateCmd(a *app) *cobra.Command {
-	var name, description, prefix, repoPath string
+	var name, description, prefix, repoPath, refineInstructions string
 	var archive, unarchive, clearLocalFiles bool
 	var localFiles []string
 	cmd := &cobra.Command{
@@ -176,6 +179,9 @@ func newProjectUpdateCmd(a *app) *cobra.Command {
 			if f.Changed("prefix") {
 				in.Prefix = &prefix
 			}
+			if f.Changed("refine-instructions") {
+				in.RefineInstructions = &refineInstructions
+			}
 			if archive || unarchive {
 				in.Archived = &archive
 			}
@@ -195,6 +201,7 @@ func newProjectUpdateCmd(a *app) *cobra.Command {
 	f.StringVar(&description, "description", "", "new description")
 	f.StringVar(&prefix, "prefix", "", "new prefix")
 	f.StringVar(&repoPath, "repo-path", "", "absolute path of the project's repository (empty clears it)")
+	f.StringVar(&refineInstructions, "refine-instructions", "", "text appended to the refine prompt (empty clears it)")
 	f.StringArrayVar(&localFiles, "agent-local-file", nil, "git-ignored file pattern to copy into agent worktrees (repeatable, replaces the list)")
 	f.BoolVar(&clearLocalFiles, "clear-agent-local-files", false, "clear the agent local files list")
 	f.BoolVar(&archive, "archive", false, "archive the project")

@@ -200,6 +200,24 @@ test("saves an empty list when cleared", async () => {
   );
 });
 
+test("saves the refine instructions", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD/settings");
+
+  const field = await screen.findByLabelText("Refine instructions");
+  await user.type(field, "Skip naming questions");
+
+  await waitFor(
+    () =>
+      expect(writes).toContainEqual({
+        method: "PATCH",
+        id: "MOD",
+        body: { refine_instructions: "Skip naming questions" },
+      }),
+    { timeout: 3000 },
+  );
+});
+
 test("integrationSelectDefaultsToPullRequestsAndSavesLocalMerge", async () => {
   const user = userEvent.setup();
   renderApp("/p/MOD/settings");

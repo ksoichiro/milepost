@@ -112,6 +112,9 @@ type Project struct {
 	// RefineAutoBackend is the CLI automatic refine uses: "claude", "codex", or
 	// empty to follow the server default.
 	RefineAutoBackend string `json:"refine_auto_backend" required:"false"`
+	// RefineInstructions is the owner's text appended to the refine prompt for
+	// this project's tasks. Empty means none.
+	RefineInstructions string `json:"refine_instructions" required:"false"`
 	// AgentLocalFiles are glob patterns, relative to the repository root, of
 	// untracked files copied into an agent session's worktree. Never null.
 	AgentLocalFiles []string `json:"agent_local_files" required:"false"`

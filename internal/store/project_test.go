@@ -889,3 +889,49 @@ func TestProjectRefineAutoBackend(t *testing.T) {
 		t.Fatalf("create = %+v, %v; want claude", c, err)
 	}
 }
+
+func TestProjectRefineInstructions(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	p := mustProject(t, s, "AAA")
+	if p.RefineInstructions != "" {
+		t.Fatalf("default RefineInstructions = %q, want empty", p.RefineInstructions)
+	}
+	text := "  Never ask about the test framework.\n"
+	p, err := s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{RefineInstructions: &text})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.RefineInstructions != "Never ask about the test framework." {
+		t.Fatalf("RefineInstructions = %q, want the trimmed text", p.RefineInstructions)
+	}
+	desc := "d"
+	if p, err = s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{Description: &desc}); err != nil {
+		t.Fatal(err)
+	}
+	if p.RefineInstructions == "" {
+		t.Fatal("omitted field cleared the instructions")
+	}
+	empty := ""
+	if p, err = s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{RefineInstructions: &empty}); err != nil {
+		t.Fatal(err)
+	}
+	if p.RefineInstructions != "" {
+		t.Fatalf("RefineInstructions = %q, want cleared", p.RefineInstructions)
+	}
+}
+
+func TestProjectRefineInstructionsTooLong(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	mustProject(t, s, "AAA")
+	long := strings.Repeat("a", model.MaxRefineInstructions+1)
+	_, err := s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{RefineInstructions: &long})
+	if !errors.Is(err, ErrInvalid) {
+		t.Fatalf("err = %v, want ErrInvalid", err)
+	}
+	_, err = s.CreateProject(t.Context(), "tester", model.CreateProjectInput{Prefix: "BBB", Name: "b", RefineInstructions: &long})
+	if !errors.Is(err, ErrInvalid) {
+		t.Fatalf("create err = %v, want ErrInvalid", err)
+	}
+}
