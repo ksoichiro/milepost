@@ -2,6 +2,7 @@ import * as Tooltip from "@radix-ui/react-tooltip";
 import { Link, useLocation } from "@tanstack/react-router";
 import {
   Flag,
+  Info,
   ListTodo,
   MessageSquare,
   PanelLeftClose,
@@ -193,9 +194,20 @@ export function Rail({
             </Link>
           </RailTip>
           {version !== null && (
-            <div className={styles.version} data-testid="server-version">
-              {version}
-            </div>
+            <>
+              <div className={styles.version} data-testid="server-version">
+                {version}
+              </div>
+              <RailTip label={`Server version ${version}`}>
+                <button
+                  type="button"
+                  className={styles.versionButton}
+                  aria-label="Show server version"
+                >
+                  <Info size={16} aria-hidden />
+                </button>
+              </RailTip>
+            </>
           )}
         </div>
       </aside>

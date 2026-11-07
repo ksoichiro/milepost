@@ -1,4 +1,5 @@
 import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import { renderWithProviders } from "../../test/render";
 import { Rail } from "./Rail";
@@ -55,6 +56,15 @@ test("showsServerVersionAtTheBottom", async () => {
   renderWithProviders(<Rail version="5d3ae9e" />, { route: "/" });
 
   expect(await screen.findByTestId("server-version")).toHaveTextContent("5d3ae9e");
+});
+
+test("showsTheServerVersionFromTheCompactRailIcon", async () => {
+  const user = userEvent.setup();
+  renderWithProviders(<Rail version="5d3ae9e" />, { route: "/" });
+
+  await screen.findByRole("navigation", { name: "Projects" });
+  await user.hover(screen.getByRole("button", { name: "Show server version" }));
+  expect(await screen.findByText("Server version 5d3ae9e")).toBeInTheDocument();
 });
 
 test("omitsVersionWhenUnknown", async () => {

@@ -133,6 +133,10 @@
   white-space: nowrap;
 }
 
+.versionButton {
+  display: none;
+}
+
 .tooltip {
   z-index: 60;
   padding: 4px 8px;
@@ -175,5 +179,25 @@
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+
+  .versionButton {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: var(--fg-muted);
+    cursor: pointer;
+  }
+
+  .versionButton:hover,
+  .versionButton:focus-visible {
+    background: var(--bg);
+    color: var(--fg);
   }
 }
