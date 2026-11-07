@@ -32,7 +32,7 @@
   border: 1px dashed var(--border);
   border-radius: 6px;
   color: var(--fg-muted);
-  font-size: 12px;
+  font-size: calc(12px * var(--font-scale));
 }
 
 .placeholder[data-error] {

@@ -59,7 +59,7 @@
 
 .heading {
   margin: 0;
-  font-size: 18px;
+  font-size: calc(18px * var(--font-scale));
 }
 
 .add {
@@ -73,7 +73,7 @@
   background: var(--bg-raised);
   color: var(--fg);
   font: inherit;
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale));
   cursor: pointer;
 }
 
@@ -84,7 +84,7 @@
 .hint {
   margin: 0;
   color: var(--fg-muted);
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale));
 }
 
 .list {
@@ -125,7 +125,7 @@
 
 .rowTitle {
   overflow: hidden;
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale));
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -135,13 +135,13 @@
   align-items: center;
   gap: 6px;
   color: var(--fg-muted);
-  font-size: 11px;
+  font-size: calc(11px * var(--font-scale));
 }
 
 .rowTask {
   flex: none;
   color: var(--fg-muted);
-  font-size: 11px;
+  font-size: calc(11px * var(--font-scale));
 }
 
 .rowTask:hover {
@@ -188,7 +188,7 @@
   min-height: 32px;
   padding: 4px 8px;
   border-radius: 4px;
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale));
   outline: none;
   cursor: pointer;
 }
@@ -208,7 +208,7 @@
   background: var(--bg);
   color: var(--fg);
   font: inherit;
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale));
 }
 
 /* The conversation of one chat; the same height rules as the Agent tab. */
@@ -242,7 +242,7 @@
   background: none;
   color: var(--fg);
   font: inherit;
-  font-size: 14px;
+  font-size: calc(14px * var(--font-scale));
   font-weight: 600;
   text-align: left;
   text-overflow: ellipsis;
@@ -259,7 +259,7 @@
    would. */
 .marquee {
   padding: 2px 4px;
-  font-size: 14px;
+  font-size: calc(14px * var(--font-scale));
 }
 
 .title:hover:not(:disabled) {
@@ -291,7 +291,7 @@
 
 .formHeading {
   margin: 0;
-  font-size: 15px;
+  font-size: calc(15px * var(--font-scale));
 }
 
 .formBody {
@@ -310,7 +310,7 @@
   background: var(--bg);
   color: var(--fg);
   font: inherit;
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale));
   resize: vertical;
   scrollbar-width: thin;
 }
@@ -322,7 +322,7 @@
 
 .options summary {
   color: var(--fg-muted);
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale));
   cursor: pointer;
 }
 
@@ -338,7 +338,7 @@
   flex: 1 1 120px;
   flex-direction: column;
   gap: 4px;
-  font-size: 12px;
+  font-size: calc(12px * var(--font-scale));
 }
 
 .control {
@@ -355,7 +355,7 @@
 .error {
   margin: 0;
   color: var(--danger);
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale));
   overflow-wrap: anywhere;
 }
 
@@ -371,7 +371,7 @@
   align-items: center;
   gap: 6px;
   color: var(--fg-muted);
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale));
 }
 
 .spinner {
@@ -399,7 +399,7 @@
   background: var(--accent);
   color: var(--bg);
   font: inherit;
-  font-size: 13px;
+  font-size: calc(13px * var(--font-scale));
   cursor: pointer;
 }
 
@@ -412,7 +412,7 @@
   .prompt,
   .control,
   .titleInput {
-    font-size: 13px;
+    font-size: calc(13px * var(--font-scale));
   }
 
   .control {
