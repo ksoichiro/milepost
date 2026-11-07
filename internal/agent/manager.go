@@ -1357,7 +1357,8 @@ var sessionFileSuffixes = []string{".jsonl", ".jsonl.tmp", ".log"}
 // RemoveOldFiles removes the spools and logs of sessions finished more than
 // LogRetention ago, and those of sessions the store no longer has (their task
 // was deleted) once the files are as old (design 4.3). A chat counts once it
-// has been stopped or failed for as long.
+// has been stopped or failed for as long. Image directories follow the same
+// rule whether or not a spool is left.
 func (m *Manager) RemoveOldFiles(ctx context.Context) error {
 	if m.cfg.LogDir == "" || m.cfg.LogRetention <= 0 {
 		return nil
@@ -1380,7 +1381,7 @@ func (m *Manager) RemoveOldFiles(ctx context.Context) error {
 			return err
 		}
 	}
-	return nil
+	return m.removeOldImages(ctx, cutoff)
 }
 
 func (m *Manager) removeSessionFiles(ctx context.Context, sessionID string, files []os.DirEntry, cutoff time.Time) error {
@@ -1392,18 +1393,9 @@ func (m *Manager) removeSessionFiles(ctx context.Context, sessionID string, file
 	if _, busy := m.resuming[sessionID]; busy {
 		return nil
 	}
-	a, err := m.st.GetAgentSession(ctx, sessionID)
-	orphan := errors.Is(err, store.ErrNotFound)
-	switch {
-	case orphan:
-	case err != nil:
+	orphan, expired, err := m.filesExpired(ctx, sessionID, cutoff)
+	if err != nil || !expired {
 		return err
-	case a.Kind == model.AgentKindChat:
-		if !chatFilesExpired(a, cutoff) {
-			return nil
-		}
-	case a.State != model.AgentFinished || a.FinishedAt == nil || !a.FinishedAt.Before(cutoff):
-		return nil
 	}
 	removed := false
 	for _, f := range files {
@@ -1432,6 +1424,69 @@ func (m *Manager) removeSessionFiles(ctx context.Context, sessionID string, file
 		if err := m.cfg.Images.RemoveSession(sessionID); err != nil {
 			slog.Warn("remove agent session images", "session", sessionID, "err", err)
 		}
+	}
+	return nil
+}
+
+// filesExpired reports whether the session's files may go. orphan means the
+// store no longer has the session, so only the files' own age can decide.
+// The caller holds m.mu.
+func (m *Manager) filesExpired(ctx context.Context, sessionID string, cutoff time.Time) (orphan, expired bool, err error) {
+	a, err := m.st.GetAgentSession(ctx, sessionID)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		return true, true, nil
+	case err != nil:
+		return false, false, err
+	case a.Kind == model.AgentKindChat:
+		return false, chatFilesExpired(a, cutoff), nil
+	}
+	return false, a.State == model.AgentFinished && a.FinishedAt != nil && a.FinishedAt.Before(cutoff), nil
+}
+
+// removeOldImages removes the image directories that outlived their session's
+// retention. removeSessionFiles only reaches a directory when it also removes
+// a spool file, so images uploaded after the spool was gone are handled here.
+func (m *Manager) removeOldImages(ctx context.Context, cutoff time.Time) error {
+	if m.cfg.Images == nil {
+		return nil
+	}
+	ids, err := m.cfg.Images.Sessions()
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if err := m.removeSessionImages(ctx, id, cutoff); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (m *Manager) removeSessionImages(ctx context.Context, sessionID string, cutoff time.Time) error {
+	// Same lock as removeSessionFiles, for the same resume race.
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, busy := m.resuming[sessionID]; busy {
+		return nil
+	}
+	orphan, expired, err := m.filesExpired(ctx, sessionID, cutoff)
+	if err != nil || !expired {
+		return err
+	}
+	if orphan {
+		files, err := m.cfg.Images.List(sessionID)
+		if err != nil {
+			return err
+		}
+		for _, f := range files {
+			if !f.ModTime.Before(cutoff) {
+				return nil
+			}
+		}
+	}
+	if err := m.cfg.Images.RemoveSession(sessionID); err != nil {
+		slog.Warn("remove agent session images", "session", sessionID, "err", err)
 	}
 	return nil
 }
