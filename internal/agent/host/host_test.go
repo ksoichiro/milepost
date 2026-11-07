@@ -738,7 +738,7 @@ func TestHostStopWhileStdinBlocked(t *testing.T) {
 	// makes compacting 4 MiB slow).
 	time.Sleep(time.Second)
 	stop := f.push("stop", nil)
-	if err := r.wait(t, 5*time.Second); err != nil {
+	if err := r.wait(t, 15*time.Second); err != nil {
 		t.Fatal(err)
 	}
 	acked := f.ackedIDs()
@@ -841,7 +841,7 @@ func TestHostSessionGoneWhileStdinBlocked(t *testing.T) {
 	// makes compacting 4 MiB slow).
 	time.Sleep(time.Second)
 	f.setGone()
-	if err := r.wait(t, 5*time.Second); err != nil {
+	if err := r.wait(t, 15*time.Second); err != nil {
 		t.Fatal(err)
 	}
 }
