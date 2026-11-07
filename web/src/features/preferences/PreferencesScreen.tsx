@@ -148,9 +148,8 @@ export function PreferencesScreen() {
             onChange={(changed) => setPreferences({ launchTemplate: changed.target.value })}
           />
           <span className={styles.hint}>
-            Placeholders: {"{id}"}, {"{title}"}, {"{url}"}. Used by Copy launch text and as the
-            first prompt of Start agent. Automatic starts use the Prompt under Server, Agent auto
-            start instead.
+            Placeholders: {"{id}"}, {"{title}"}, {"{url}"}. The first prompt of Start agent.
+            Automatic starts use the Prompt under Server, Agent auto start instead.
           </span>
           <output className={styles.preview} data-testid="launch-preview">
             {renderSampleLaunchText(preferences.launchTemplate)}

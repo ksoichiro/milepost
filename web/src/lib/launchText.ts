@@ -33,7 +33,3 @@ export function renderLaunchTextFromPreferences(
 export function copyTaskId(task: { display_id: string }): void {
   void copyText(task.display_id);
 }
-
-export function copyLaunchText(task: { display_id: string; title: string; prefix: string }): void {
-  void copyText(renderLaunchTextFromPreferences(task, taskUrl(task.prefix, task.display_id)));
-}

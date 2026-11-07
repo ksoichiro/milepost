@@ -28,8 +28,8 @@ const rows: { keys: string[][]; action: string }[] = [
     action: "Open the priority / status / type / milestone popover for the selected row.",
   },
   {
-    keys: [["y"], ["Shift", "y"]],
-    action: "Copy the selected task's display ID. Shift+y copies the launch text.",
+    keys: [["y"]],
+    action: "Copy the selected task's display ID.",
   },
   {
     keys: [

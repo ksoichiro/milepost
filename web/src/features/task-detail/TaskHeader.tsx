@@ -1,7 +1,7 @@
 import { ArrowLeft, Copy, X } from "lucide-react";
 import { useRef, useState } from "react";
 import type { TaskDetail } from "../../api/types";
-import { copyLaunchText, copyTaskId } from "../../lib/launchText";
+import { copyTaskId } from "../../lib/launchText";
 import { useAutosave } from "../../lib/useAutosave";
 import { AGENT_BUSY, FINISH_RUNNING } from "../agent/useAgentStart";
 import { RefineButton } from "../refine/RefineButton";
@@ -15,20 +15,11 @@ type Props = {
   // except for AGENT_BUSY, which shows it disabled.
   agentReason: string | null;
   onStartAgent(): void;
-  // Opens the Ask tab about this task.
-  onAsk(): void;
   onSaveTitle(title: string): Promise<void>;
   onClose(): void;
 };
 
-export function TaskHeader({
-  task,
-  agentReason,
-  onStartAgent,
-  onAsk,
-  onSaveTitle,
-  onClose,
-}: Props) {
+export function TaskHeader({ task, agentReason, onStartAgent, onSaveTitle, onClose }: Props) {
   const [title, setTitle] = useState(task.title);
   // An empty title is not a valid value, so it is never sent.
   const { status, flush } = useAutosave(title, (value) => onSaveTitle(value.trim()), {
@@ -74,26 +65,10 @@ export function TaskHeader({
         <button
           type="button"
           className={styles.action}
-          onClick={onAsk}
-          title={`Ask about ${task.display_id} (q)`}
-        >
-          Ask about this
-        </button>
-        <button
-          type="button"
-          className={styles.action}
           onClick={() => copyTaskId(task)}
           title="Copy ID (y)"
         >
           <Copy size={14} aria-hidden /> Copy ID
-        </button>
-        <button
-          type="button"
-          className={styles.action}
-          onClick={() => copyLaunchText(task)}
-          title="Copy launch text (shift+y)"
-        >
-          Copy launch text
         </button>
         <button type="button" className={styles.close} aria-label="Close" onClick={onClose}>
           <X size={16} aria-hidden />

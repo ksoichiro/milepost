@@ -159,7 +159,7 @@ resumes it. The conversation, approvals, usage meters and notifications work as
 in the Agent tab. It needs the same setup as agent sessions.
 
 You can also ask about one task: open the Ask tab in the task detail (press
-`q`, or use the button on a Refine objection or in the task header). The chat
+`q`, or use the button on a Refine objection). The chat
 knows the task, can comment on and update it, and does not start work. It
 cannot move the task to In Progress or overwrite a title or body while a Refine
 proposal is running or waiting to be applied. Each row of "Open questions" has
@@ -196,7 +196,7 @@ the browser or "Add to Home Screen" on a phone.
 | `p`, `s`, `t`, `m`, `e` | Edit priority, status, type, milestone, title |
 | `h` | Show or hide finished tasks |
 | `/` | Focus the filter |
-| `y` / `Shift+Y` | Copy the task ID / launch text |
+| `y` | Copy the task ID |
 | `Shift+A` | Start an agent on the task |
 | `a` | Switch between the Detail and Agent tabs of the open task |
 | `q` | Switch between the Detail and Ask tabs of the open task |

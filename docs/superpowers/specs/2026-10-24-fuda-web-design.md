@@ -256,9 +256,8 @@ group.
 
 ### 4.4 Task detail
 
-Header: display ID, a "Copy ID" button, a "Copy launch text" button,
-and a close control. Then the title (editable in place), a row of
-single-click selectors (status, priority, type, milestone, parent),
+Header: display ID, a "Copy ID" button, and a close control. Then the
+title (editable in place), a row of single-click selectors (status, priority, type, milestone, parent),
 then the body, then Children, Related, and Activity sections, then a
 comment box.
 
@@ -292,12 +291,13 @@ newest last, with actor, relative time (absolute on hover), and the
 change. Comments render Markdown. The comment box is a textarea with
 Cmd+Enter to submit; it posts with the configured actor.
 
-**Copy launch text** copies the preferences template with `{id}`,
-`{title}`, and `{url}` substituted, where `{url}` is the absolute URL of
-the task's detail route on the current origin. Default template:
-`{id} をやって`
-(the owner's phrasing, kept as the default because the owner is the
-only user; the template is editable in Preferences).
+**Launch template.** The preferences template, with `{id}`, `{title}`, and
+`{url}` substituted, where `{url}` is the absolute URL of the task's detail
+route on the current origin, is the first prompt of Start agent. Default
+template: `{id} をやって` (the owner's phrasing, kept as the default because
+the owner is the only user; the template is editable in Preferences). The
+"Copy launch text" button and its `Shift+y` shortcut were removed:
+the built-in agent made pasting the text into a terminal unnecessary.
 
 ### 4.5 Milestones
 
@@ -345,7 +345,7 @@ or popover has focus, except Escape.
 | `e` | Edit the selected row's title in place; with the detail open, focus the detail's title. |
 | `r` | With the detail open, focus its comment box. |
 | `p`, `s`, `t`, `m` | Open the priority / status / type / milestone popover for the selected row. Inside: `0`-`3` and Backspace for priority, first letters or arrows and Enter elsewhere. |
-| `y` | Copy the selected task's display ID. `Shift+y` copies the launch text. |
+| `y` | Copy the selected task's display ID. |
 | `Shift+s` | Start the selected task in Paseo, or say why it cannot be started. |
 | `Alt+↑` / `Alt+↓` | Move the selected task before / after its neighbor in the current group (rank move). `Alt+Shift+↑` / `Alt+Shift+↓` move to top / bottom. |
 | `/` | Focus the filter field. |

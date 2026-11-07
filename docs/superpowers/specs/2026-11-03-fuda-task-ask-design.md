@@ -207,8 +207,8 @@ Labels are English like the rest of the web UI.
   switch to older ones and a "New chat" button. Delete and rename work as in
   the chat list.
 - **Entries.** A button "Ask about this" on a Refine card that has an
-  objection, and one in the task header, open the tab with the prompt
-  prefilled (the card's button includes the objection). They are shortcuts:
+  objection opens the tab with the prompt prefilled, including the
+  objection. The task header has no such button. It is a shortcut:
   the tab is the one place the conversation lives (owner's choice,
   2026-11-03).
 - **Project Ask page.** Task chats also appear in the project's chat list
