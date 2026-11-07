@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { useAgentJobs } from "../../api/queries";
+import { useAgentJobs, useAgentStatus } from "../../api/queries";
 import type { AgentSession } from "../../api/types";
+import { useOnline } from "../../lib/online";
 import { FinishDialog } from "./FinishDialog";
 import styles from "./FinishFailedBanner.module.css";
 
@@ -16,6 +17,11 @@ export function FinishFailedBanner({
 }) {
   const jobs = useAgentJobs(taskId).data;
   const [open, setOpen] = useState(false);
+  const online = useOnline();
+  const status = useAgentStatus();
+  // The same condition as the toolbar's Merge and finish button: finishing runs
+  // gh and git and needs the server token.
+  const canMerge = online && status.data?.finish_available !== false;
   // A start job has its own outcome (toast, session state), not this banner.
   const newest = jobs?.find((job) => job.kind === "finish");
   if (newest === undefined || newest.state !== "failed") return null;
@@ -24,9 +30,11 @@ export function FinishFailedBanner({
   return (
     <div className={styles.banner} role="alert">
       <span className={styles.text}>Finish failed: {newest.error}</span>
-      <button type="button" className={styles.button} onClick={() => setOpen(true)}>
-        Merge and finish
-      </button>
+      {canMerge && (
+        <button type="button" className={styles.button} onClick={() => setOpen(true)}>
+          Merge and finish
+        </button>
+      )}
       {open && <FinishDialog taskId={taskId} onClose={() => setOpen(false)} />}
     </div>
   );

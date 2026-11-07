@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -1510,13 +1511,20 @@ func (m *Manager) StartFinish(ctx context.Context, actor string, id model.Displa
 	}
 	go func() {
 		defer unlock()
+		// runFinishRecovered covers the merge steps. This covers the rest of the
+		// job (recording, notifying), where a panic would still end the server.
+		defer func() {
+			if r := recover(); r != nil {
+				slog.Error("finish job panicked after the merge steps", "job", job.ID, "panic", r, "stack", string(debug.Stack()))
+			}
+		}()
 		m.runFinishJob(bg, actor, id, d, toMerge, merged, status, job)
 	}()
 	return job, nil
 }
 
 func (m *Manager) runFinishJob(ctx context.Context, actor string, id model.DisplayID, d *model.TaskDetail, toMerge, merged []string, status string, job *model.AgentJob) {
-	res, err := m.runFinish(ctx, actor, id, d, toMerge, merged, status)
+	res, err := m.runFinishRecovered(ctx, actor, id, d, toMerge, merged, status)
 	var done []string
 	var kept []string
 	var jobErr string
@@ -1535,7 +1543,18 @@ func (m *Manager) runFinishJob(ctx context.Context, actor string, id model.Displ
 	completed, cerr := m.st.CompleteAgentJob(ctx, job.ID, done, kept, jobErr)
 	if cerr != nil {
 		slog.Error("complete agent job", "job", job.ID, "task", d.DisplayID, "err", cerr)
-		return
+		// Left running, the row would disable Merge and finish and keep the UI
+		// polling until a restart. Record a failure for this job instead, with
+		// what was merged, so the owner sees it and can retry.
+		reason := "could not record the result: " + cerr.Error()
+		if jobErr != "" {
+			reason = jobErr + "; " + reason
+		}
+		completed, cerr = m.st.CompleteAgentJob(ctx, job.ID, done, kept, reason)
+		if cerr != nil {
+			slog.Error("fail agent job", "job", job.ID, "task", d.DisplayID, "err", cerr)
+			return
+		}
 	}
 	att := model.AgentAttention{SessionID: job.ID, DisplayID: d.DisplayID, ProjectPrefix: id.Prefix, Title: d.Title, Badge: "finished"}
 	if completed.State == model.AgentJobFailed {
@@ -1548,6 +1567,19 @@ func (m *Manager) runFinishJob(ctx context.Context, actor string, id model.Displ
 	if hook != nil {
 		hook(*completed)
 	}
+}
+
+// runFinishRecovered is runFinish with a panic turned into an error. The job
+// runs in its own goroutine, where net/http's recovery does not reach, so an
+// unrecovered panic would take the whole server down.
+func (m *Manager) runFinishRecovered(ctx context.Context, actor string, id model.DisplayID, d *model.TaskDetail, toMerge, merged []string, status string) (res *FinishResult, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			slog.Error("finish job panicked", "task", d.DisplayID, "panic", r, "stack", string(debug.Stack()))
+			res, err = nil, fmt.Errorf("finish panicked: %v", r)
+		}
+	}()
+	return m.runFinish(ctx, actor, id, d, toMerge, merged, status)
 }
 
 // prepareFinish is the checking part of Finish: everything up to and including

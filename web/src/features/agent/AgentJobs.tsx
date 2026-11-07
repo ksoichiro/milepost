@@ -13,6 +13,12 @@ function mergedText(job: AgentJob): string {
   return `merged ${count} pull request${count === 1 ? "" : "s"}`;
 }
 
+// A merge into a branch (not a pull request) is recorded as "branch:<name>"
+// and has no page to link to.
+function isLink(url: string): boolean {
+  return /^https?:\/\//.test(url);
+}
+
 function when(job: AgentJob): string {
   return formatDateTime(new Date(job.created_at));
 }
@@ -38,6 +44,21 @@ export function AgentJobs({ taskId }: { taskId: string }) {
                 </span>
                 <time dateTime={job.created_at}>{when(job)}</time>
                 {mergedText(job) !== "" && <span>{mergedText(job)}</span>}
+                {(job.merged ?? []).length > 0 && (
+                  <div className={styles.merged}>
+                    {(job.merged ?? []).map((url) => (
+                      <div key={url}>
+                        {isLink(url) ? (
+                          <a href={url} target="_blank" rel="noreferrer">
+                            {url}
+                          </a>
+                        ) : (
+                          url
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
                 {job.error !== "" && <span className={styles.error}>{job.error}</span>}
                 {(job.kept_worktrees ?? []).length > 0 && (
                   <div className={styles.kept}>

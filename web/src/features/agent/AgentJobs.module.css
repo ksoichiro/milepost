@@ -49,3 +49,8 @@
   color: inherit;
   cursor: pointer;
 }
+
+.merged {
+  width: 100%;
+  overflow-wrap: anywhere;
+}

@@ -83,6 +83,16 @@ func applyServerFlags(cmd *cobra.Command, cfg *config.Config) error {
 	return nil
 }
 
+// failInterruptedAgentJobs marks the jobs still running as failed. It runs
+// before the server takes requests, so none of them can be a live one.
+func failInterruptedAgentJobs(ctx context.Context, st *store.Store) {
+	if n, err := st.FailRunningAgentJobs(ctx, "interrupted by a server restart"); err != nil {
+		slog.Error("fail interrupted agent jobs", "err", err)
+	} else if n > 0 {
+		slog.Info("marked interrupted agent jobs failed", "count", n)
+	}
+}
+
 func runServer(cmd *cobra.Command, cfg config.Config) error {
 	if err := os.MkdirAll(cfg.DataDir, 0o755); err != nil {
 		return fmt.Errorf("create data dir: %w", err)
@@ -129,11 +139,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	}
 	// A finish job runs in this process, so one still running was cut off by
 	// the restart. Mark it before the server takes requests.
-	if n, err := st.FailRunningAgentJobs(sigCtx, "interrupted by a server restart"); err != nil {
-		slog.Error("fail interrupted agent jobs", "err", err)
-	} else if n > 0 {
-		slog.Info("marked interrupted agent jobs failed", "count", n)
-	}
+	failInterruptedAgentJobs(sigCtx, st)
 	// Hosts that vanished while the server was down are marked once now, then
 	// every 30 seconds.
 	if err := agentMgr.Sweep(sigCtx); err != nil {

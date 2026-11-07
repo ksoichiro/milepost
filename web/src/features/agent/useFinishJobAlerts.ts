@@ -1,0 +1,53 @@
+import { useQueries, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useSyncExternalStore } from "react";
+import { pendingFinishJobs, subscribeFinishJobs, untrackFinishJob } from "../../api/finishJobs";
+import { api, expectData } from "../../api/client";
+import { jobPollMs, queryKeys } from "../../api/queries";
+import { outcome } from "./jobOutcome";
+
+// Announces the outcome of each finish started from this tab, wherever the
+// owner is in the app: the task view's own watch only sees the task it shows.
+export function useFinishJobAlerts(): void {
+  const qc = useQueryClient();
+  const pending = useSyncExternalStore(subscribeFinishJobs, pendingFinishJobs);
+  const results = useQueries({
+    queries: pending.map((tracked) => ({
+      queryKey: ["agent-job", tracked.id] as const,
+      queryFn: async ({ signal }: { signal: AbortSignal }) =>
+        expectData(
+          await api.GET("/api/v1/agent-jobs/{id}", {
+            params: { path: { id: tracked.id } },
+            signal,
+          }),
+        ),
+      // An error stops the polling (react-query has retried by then); the
+      // effect below gives the job up.
+      refetchInterval: (query: { state: { data?: { state: string }; status: string } }) =>
+        query.state.status !== "error" &&
+        query.state.data?.state !== "succeeded" &&
+        query.state.data?.state !== "failed"
+          ? jobPollMs
+          : false,
+    })),
+  });
+
+  useEffect(() => {
+    results.forEach((result, index) => {
+      const job = result.data;
+      const tracked = pending[index];
+      // The state cannot be read: stop tracking so the task view's watch can
+      // still announce the job, rather than polling forever.
+      if (result.isError && job === undefined) {
+        if (tracked !== undefined) untrackFinishJob(tracked.id, true);
+        return;
+      }
+      if (job === undefined || job.state === "running") return;
+      // One announcement per job, however many renders see it ended.
+      if (tracked === undefined || !untrackFinishJob(tracked.id)) return;
+      outcome(job);
+      void qc.invalidateQueries({ queryKey: queryKeys.task(tracked.taskId) });
+      void qc.invalidateQueries({ queryKey: ["tasks"] });
+      void qc.invalidateQueries({ queryKey: queryKeys.agentJobs(tracked.taskId) });
+    });
+  }, [results, pending, qc]);
+}

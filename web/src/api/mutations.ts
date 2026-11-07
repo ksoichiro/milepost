@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { api, ApiError, expectData } from "./client";
+import { trackFinishJob } from "./finishJobs";
 import { useReportedMutation, type WriteOptions } from "./mutations.tasks";
 import { queryKeys } from "./queries";
 import type { components } from "./schema";
@@ -504,8 +505,10 @@ export function useFinishTask(taskId: string) {
         }),
       );
       // A quick job can end before the refetch below. Seeding it as running
-      // lets useFinishJobWatch see it end, so the outcome toast never goes
-      // missing.
+      // lets useFinishJobWatch see it end, and tracking it lets the app-wide
+      // alert announce it wherever the owner has gone, so the outcome toast
+      // never goes missing.
+      trackFinishJob(job.id, taskId);
       client.setQueryData<AgentJob[]>(queryKeys.agentJobs(taskId), (jobs = []) => [
         job,
         ...jobs.filter((other) => other.id !== job.id),
