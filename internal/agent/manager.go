@@ -130,6 +130,11 @@ type Manager struct {
 	// before a restart is not here; the sweep then relies on host_seen_at.
 	procs   map[string]HostProcess
 	started time.Time
+	// provisioning holds the sessions a background start is still bringing up.
+	// The sweep leaves them alone: they have no host for as long as the
+	// worktree is being made, which can outlast hostStaleAfter. A server restart
+	// drops it, so a start that died with the server is swept as usual.
+	provisioning map[string]struct{}
 	// resuming holds a channel per session whose host is being resumed; it is
 	// closed when that is done.
 	resuming map[string]chan struct{}
@@ -164,7 +169,7 @@ func NewManager(st *store.Store, cfg ManagerConfig) *Manager {
 		cfg.StartWait = DefaultStartWait
 	}
 	return &Manager{st: st, queue: q, cfg: cfg, starting: map[string]struct{}{}, subs: map[string]map[chan struct{}]struct{}{},
-		started: cfg.StartedAt, resuming: map[string]chan struct{}{}, procs: map[string]HostProcess{}, answering: map[string]int64{},
+		started: cfg.StartedAt, resuming: map[string]chan struct{}{}, procs: map[string]HostProcess{}, provisioning: map[string]struct{}{}, answering: map[string]int64{},
 		restartAfter: map[string]struct{}{}}
 }
 
@@ -547,11 +552,30 @@ func (m *Manager) StartAsync(ctx context.Context, actor string, id model.Display
 		unlock()
 		return nil, err
 	}
+	m.setProvisioning(a.ID, true)
 	go func() {
 		defer unlock()
+		defer m.setProvisioning(a.ID, false)
 		m.runStartJob(bg, actor, id, d.DisplayID, in, base, p, repo, a, job)
 	}()
 	return &StartAccepted{Session: a, Job: job}, nil
+}
+
+func (m *Manager) setProvisioning(sessionID string, on bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if on {
+		m.provisioning[sessionID] = struct{}{}
+	} else {
+		delete(m.provisioning, sessionID)
+	}
+}
+
+func (m *Manager) isProvisioning(sessionID string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	_, ok := m.provisioning[sessionID]
+	return ok
 }
 
 func (m *Manager) failBeforeWorktree(ctx context.Context, sessionID, reason string) {
@@ -1291,7 +1315,7 @@ func (m *Manager) Sweep(ctx context.Context) error {
 	now := time.Now()
 	for i := range live {
 		a := &live[i]
-		if !m.hostGone(a, now) || m.hostAlive(a.ID) {
+		if !m.hostGone(a, now) || m.hostAlive(a.ID) || m.isProvisioning(a.ID) {
 			continue
 		}
 		upd := model.AgentSessionUpdate{}

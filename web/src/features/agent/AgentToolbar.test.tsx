@@ -285,3 +285,15 @@ test("mergeAndFinishIsDisabledWhileAJobRuns", async () => {
   expect(button).toHaveAttribute("title", "A finish is running on this task");
   expect(screen.getByRole("button", { name: "Merge" })).toBeDisabled();
 });
+
+test("mergeAndFinishAreDisabledWhileASessionIsStarting", async () => {
+  serve({ pullRequests: [{ agent_id: "s1" }] });
+  const starting = session({ state: "starting" });
+  renderWithProviders(
+    <AgentToolbar taskId="MOD-1" sessions={[starting]} session={starting} onSelect={vi.fn()} />,
+  );
+  const button = await screen.findByRole("button", { name: "Merge and finish" });
+  expect(button).toBeDisabled();
+  expect(button).toHaveAttribute("title", "An agent session is still starting");
+  expect(screen.getByRole("button", { name: "Merge" })).toBeDisabled();
+});

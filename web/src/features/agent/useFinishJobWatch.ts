@@ -17,7 +17,13 @@ export function useFinishJobWatch(taskId: string) {
     const before = seen.current;
     seen.current = new Map(jobs.map((job) => [job.id, job.state]));
     if (before === null) return;
-    const ended = jobs.filter((job) => before.get(job.id) === "running" && job.state !== "running");
+    // A start can fail before the first refetch ever shows it running, so a
+    // failed start that was not in the previous load counts as ended too.
+    const ended = jobs.filter(
+      (job) =>
+        (before.get(job.id) === "running" && job.state !== "running") ||
+        (!before.has(job.id) && job.kind === "start" && job.state === "failed"),
+    );
     if (ended.length === 0) return;
     // A finish started from this tab is announced by the app-wide alert.
     for (const job of ended) if (!(job.kind === "finish" && isOwnFinishJob(job.id))) outcome(job);

@@ -94,6 +94,21 @@ test("saysNothingWhenAStartJobSucceeds", async () => {
   expect(error).not.toHaveBeenCalled();
 });
 
+test("toastsAStartJobThatFailedBeforeItWasSeenRunning", async () => {
+  const error = vi.spyOn(toast, "error");
+  let jobs = [agentJob({ id: "OLD", kind: "start", state: "succeeded" })];
+  server.use(http.get("*/api/v1/agent-jobs", () => HttpResponse.json({ items: jobs })));
+  const { queryClient: client } = renderWithProviders(<Probe />);
+  await waitFor(() => expect(client.getQueryData(["agent-jobs", "MOD-1"])).toBeDefined());
+  jobs = [
+    agentJob({ id: "NEW", kind: "start", state: "failed", error: "create worktree: boom" }),
+    ...jobs,
+  ];
+  await client.invalidateQueries({ queryKey: ["agent-jobs", "MOD-1"] });
+  await waitFor(() => expect(error).toHaveBeenCalledWith("create worktree: boom"));
+  expect(error).toHaveBeenCalledTimes(1);
+});
+
 function RunningProbe() {
   return <span>{useRunningFinish("MOD-1") ? "finish running" : "no finish"}</span>;
 }

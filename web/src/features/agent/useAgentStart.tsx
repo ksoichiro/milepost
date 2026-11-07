@@ -25,6 +25,7 @@ type StartableTask = {
 export const AGENT_BUSY = "An agent is already working on this task";
 
 export const FINISH_RUNNING = "A finish is running on this task";
+export const START_RUNNING = "An agent session is still starting";
 
 // The states the server rejects a second start for with 409.
 const busyStates: ReadonlyArray<AgentSession["state"]> = [

@@ -8,7 +8,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -193,19 +195,86 @@ func TestStartAsyncHostFailure(t *testing.T) {
 	}
 }
 
-func TestSessionWithoutWorktreeIsReadable(t *testing.T) {
-	gate := make(chan struct{})
-	e := gatedEnv(t, gate)
+// gatedWorktreeEnv holds the first git call of the worktree creation until gate
+// is closed and then runs the real git, so a test can look at the session
+// while its worktree fields are certainly still empty. entered is closed when
+// the first call is waiting.
+func gatedWorktreeEnv(t *testing.T, gate, entered chan struct{}) *startEnv {
+	t.Helper()
+	var once sync.Once
+	return newStartEnv(t, 10*time.Second, func(c *agent.ManagerConfig) {
+		// The restart grace is over, so the sweep judges the host by its silence.
+		c.StartedAt = time.Now().Add(-time.Hour)
+		c.Worktrees.Git = func(ctx context.Context, dir string, args ...string) (string, error) {
+			once.Do(func() { close(entered) })
+			<-gate
+			out, err := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...).Output()
+			return string(out), err
+		}
+	}, hostSpawner(t))
+}
+
+func TestSweepSparesSessionWhoseWorktreeIsBeingMade(t *testing.T) {
+	gate, entered := make(chan struct{}), make(chan struct{})
+	e := gatedWorktreeEnv(t, gate, entered)
 	acc, err := startAsync(t, e, agent.StartInput{Prompt: "hello"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The goroutine may or may not have filled the worktree fields yet: both
-	// states must be readable.
-	id, _ := model.ParseDisplayID("MOD-1")
-	if _, err := e.m.Session(t.Context(), acc.Session.ID); err != nil {
-		t.Errorf("Session: %v", err)
+	<-entered
+	// Make the session look as if it had waited for a host for minutes.
+	old := time.Now().Add(-10 * time.Minute)
+	if err := e.st.UpdateAgentSession(t.Context(), acc.Session.ID, model.AgentSessionUpdate{HostSeenAt: &old}); err != nil {
+		t.Fatal(err)
 	}
+	if err := e.m.Sweep(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.state(t, acc.Session.ID); got != model.AgentStarting {
+		t.Errorf("state = %s, want starting", got)
+	}
+	close(gate)
+	waitFor(t, "job succeeded", func() bool { return e.job(t, acc.Job.ID).State == model.AgentJobSucceeded })
+}
+
+func TestStartAsyncInitTimeout(t *testing.T) {
+	// A host that never reports claude's system/init.
+	e := newStartEnv(t, 100*time.Millisecond, nil, func(func() string) agent.Spawner {
+		return func(string) (agent.HostProcess, error) { return agent.HostProcess{}, nil }
+	})
+	acc, err := startAsync(t, e, agent.StartInput{Prompt: "hello"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "job failed", func() bool { return e.job(t, acc.Job.ID).State == model.AgentJobFailed })
+	j := e.job(t, acc.Job.ID)
+	if !strings.HasPrefix(j.Error, "claude did not start within 100ms") {
+		t.Errorf("job error = %q", j.Error)
+	}
+	if got := e.state(t, acc.Session.ID); got != model.AgentFailed {
+		t.Errorf("session state = %s, want failed", got)
+	}
+	if got := e.comments(t); len(got) != 1 || got[0] != "Start failed: "+j.Error {
+		t.Errorf("comments = %q", got)
+	}
+}
+
+func TestSessionWithoutWorktreeIsReadable(t *testing.T) {
+	gate, entered := make(chan struct{}), make(chan struct{})
+	e := gatedWorktreeEnv(t, gate, entered)
+	acc, err := startAsync(t, e, agent.StartInput{Prompt: "hello"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-entered
+	// The worktree is being made, so its fields are certainly empty.
+	s, err := e.m.Session(t.Context(), acc.Session.ID)
+	if err != nil {
+		t.Errorf("Session: %v", err)
+	} else if s.WorktreePath != "" {
+		t.Errorf("worktree_path = %q, want empty", s.WorktreePath)
+	}
+	id, _ := model.ParseDisplayID("MOD-1")
 	if _, err := e.st.GetTask(t.Context(), id); err != nil {
 		t.Errorf("GetTask: %v", err)
 	}

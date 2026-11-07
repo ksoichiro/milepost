@@ -43,6 +43,11 @@ export function AgentJobs({ taskId }: { taskId: string }) {
                   {job.state}
                 </span>
                 <time dateTime={job.created_at}>{when(job)}</time>
+                {job.kind === "start" && job.session_id !== "" && (
+                  <span>
+                    session <code>{job.session_id}</code>
+                  </span>
+                )}
                 {mergedText(job) !== "" && <span>{mergedText(job)}</span>}
                 {(job.merged ?? []).length > 0 && (
                   <div className={styles.merged}>
