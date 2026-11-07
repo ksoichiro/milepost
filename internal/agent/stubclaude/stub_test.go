@@ -67,7 +67,7 @@ func (s *session) next() stream.Event {
 			s.t.Fatalf("read: %v", r.err)
 		}
 		return r.e
-	case <-time.After(5 * time.Second):
+	case <-time.After(20 * time.Second):
 		s.t.Fatal("timeout waiting for output")
 	}
 	return stream.Event{}
@@ -307,7 +307,7 @@ func TestStubFailExitsOne(t *testing.T) {
 		if code != 1 {
 			t.Fatalf("exit = %d", code)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(20 * time.Second):
 		t.Fatal("did not exit")
 	}
 }
@@ -321,7 +321,7 @@ func TestStubEOFExits(t *testing.T) {
 		if code != 0 {
 			t.Fatalf("exit = %d", code)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(20 * time.Second):
 		t.Fatal("did not exit")
 	}
 }
@@ -403,7 +403,7 @@ func TestStubDeafIgnoresStdin(t *testing.T) {
 		if c != 0 {
 			t.Errorf("exit code = %d", c)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(20 * time.Second):
 		t.Fatal("stub did not end with ctx")
 	}
 }

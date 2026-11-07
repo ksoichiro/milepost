@@ -56,10 +56,7 @@ func (r *hostRuns) get(sid string) chan struct{} {
 // trackedHostSpawner is hostSpawner with a Done channel per host, as the
 // server's own spawner reports for the hosts it started.
 func trackedHostSpawner(t *testing.T, runs *hostRuns) func(serverURL func() string) agent.Spawner {
-	exe, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
+	exe := stubPath
 	runs.done = map[string]chan struct{}{}
 	return func(serverURL func() string) agent.Spawner {
 		var wg sync.WaitGroup

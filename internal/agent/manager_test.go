@@ -20,7 +20,7 @@ import (
 	"github.com/ksoichiro/fuda/internal/agent"
 	"github.com/ksoichiro/fuda/internal/agent/host"
 	"github.com/ksoichiro/fuda/internal/agent/stream"
-	"github.com/ksoichiro/fuda/internal/agent/stubclaude"
+	"github.com/ksoichiro/fuda/internal/agent/stubclaude/stubbin"
 	"github.com/ksoichiro/fuda/internal/client"
 	"github.com/ksoichiro/fuda/internal/model"
 	"github.com/ksoichiro/fuda/internal/server"
@@ -28,20 +28,18 @@ import (
 	"github.com/ksoichiro/fuda/internal/store/storetest"
 )
 
-// stubEnv switches the test binary into stub claude, so the hosts started by
-// these tests run a real child process without building fuda first.
-const stubEnv = "FUDA_MANAGER_TEST_STUB_CLAUDE"
+// stubPath is the stub claude, built without -race by TestMain (see package
+// stubbin for why it is not a copy of the test binary).
+var stubPath string
 
-// stubClaudeEnv is the environment of the stub claude. Under -race the Go
-// runtime sleeps 1s (atexit_sleep_ms) before a process exits, which made every
-// Stop wait that long for the stub to end. Zero skips the sleep.
+// stubClaudeEnv is the environment of the stub claude.
 func stubClaudeEnv() []string {
-	return append(os.Environ(), stubEnv+"=1", "GORACE=atexit_sleep_ms=0")
+	return os.Environ()
 }
 
 // Most tests in this package stay serial on purpose: they start git or a stub
-// claude (a copy of this test binary), and under `go test -race` on macOS a
-// fork from a busy, race-instrumented process sometimes crashes the child
+// claude, and under `go test -race` on macOS a fork from a busy,
+// race-instrumented process sometimes crashes the child
 // with SIGSEGV before it execs (an agent.test crash report each time). The
 // symptoms are "git: signal: segmentation fault", "claude exited with code -1"
 // and a repository that "has no commits". Only tests that start no process
@@ -49,10 +47,18 @@ func stubClaudeEnv() []string {
 // through a helper) call t.Parallel. Capping the parallel tests to 3 or 4
 // slots made the crashes rarer but did not remove them.
 func TestMain(m *testing.M) {
-	if os.Getenv(stubEnv) == "1" {
-		os.Exit(stubclaude.Run(context.Background(), os.Args[1:], os.Stdin, os.Stdout))
+	dir, err := os.MkdirTemp("", "fuda-agent-stub-")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
 	}
-	os.Exit(storetest.Main(m.Run))
+	if stubPath, err = stubbin.Build(dir); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	code := storetest.Main(m.Run)
+	_ = os.RemoveAll(dir)
+	os.Exit(code)
 }
 
 const testToken = "secret"
@@ -126,10 +132,7 @@ func newStartEnv(t *testing.T, startWait time.Duration, tune func(*agent.Manager
 // hostSpawner runs host.Run in a goroutine, as the real spawner runs the host
 // process. The hosts are stopped and waited for when the test ends.
 func hostSpawner(t *testing.T) func(serverURL func() string) agent.Spawner {
-	exe, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
+	exe := stubPath
 	return func(serverURL func() string) agent.Spawner {
 		var wg sync.WaitGroup
 		ctx, cancel := context.WithCancel(context.Background())
