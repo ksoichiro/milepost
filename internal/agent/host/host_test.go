@@ -1081,3 +1081,38 @@ func TestHostCodexExitNamesCodex(t *testing.T) {
 		t.Errorf("host/exit = %+v", p)
 	}
 }
+
+// A Codex process gets pnpm's store pinned and writable, and the network.
+func TestHostCodexGetsPnpmStoreAndNetwork(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	out := filepath.Join(dir, "out")
+	script := filepath.Join(dir, "codex")
+	body := "#!/bin/sh\nprintf '%s\\n' \"$@\" \"store=$pnpm_config_store_dir\" > " + out + "\n"
+	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	info := newInfo("hello")
+	info.Backend = model.AgentBackendCodex
+	_, c := newFakeServer(t, info)
+	r := startHost(t, c, func(cfg *Config) {
+		cfg.CodexArgv = []string{script}
+		cfg.Env = []string{"HOME=/h", "PNPM_HOME=/h/pnpm"}
+	})
+	if err := r.wait(t, 15*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Split(strings.TrimSpace(string(b)), "\n")
+	want := []string{
+		"-c", `sandbox_workspace_write.writable_roots=["/h/pnpm/store"]`,
+		"-c", "sandbox_workspace_write.network_access=true", "app-server",
+		"store=/h/pnpm/store",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("codex got %q, want %q", got, want)
+	}
+}
