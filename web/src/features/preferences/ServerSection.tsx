@@ -1,4 +1,4 @@
-import { useState, type SubmitEvent } from "react";
+import { Fragment, useState, type SubmitEvent } from "react";
 import { useUpdateSettings } from "../../api/mutations";
 import { useRefineStatus, useSettings } from "../../api/queries";
 import { AutoStartSection } from "./AutoStartSection";
@@ -136,24 +136,26 @@ function AgentDefaultsField() {
     },
     {
       key: "model",
-      label: "Agent model",
+      heading: "Claude Code",
+      label: "Claude Code model",
       options: claude.models.slice(1),
       unset: unsetLabel(data?.agent_model_default, "Default"),
     },
     {
       key: "effort",
-      label: "Agent effort",
+      label: "Claude Code effort",
       options: claude.efforts.slice(1),
       unset: unsetLabel(data?.agent_effort_default, "Default"),
     },
     {
       key: "mode",
-      label: "Agent mode",
+      label: "Claude Code mode",
       options: claude.modes,
       unset: unsetLabel(data?.agent_mode_default, `${claude.modes[0]} (default)`),
     },
     {
       key: "codexModel",
+      heading: "Codex",
       label: "Codex model",
       options: codex.models.slice(1),
       unset: unsetLabel(data?.agent_codex_model_default, "Default"),
@@ -176,22 +178,25 @@ function AgentDefaultsField() {
     <form className={styles.section} onSubmit={submit}>
       <span className={styles.hint}>Agent defaults. Used to prefill the Start agent dialog.</span>
       {fields.map((field) => (
-        <div key={field.key} className={styles.field}>
-          <label htmlFor={`pref-agent-${field.key}`}>{field.label}</label>
-          <select
-            id={`pref-agent-${field.key}`}
-            className={styles.input}
-            value={draft[field.key]}
-            onChange={(changed) => setDraft({ ...draft, [field.key]: changed.target.value })}
-          >
-            <option value="">{field.unset}</option>
-            {field.options.map((value) => (
-              <option key={value} value={value}>
-                {"optionLabel" in field ? field.optionLabel(value as Backend) : value}
-              </option>
-            ))}
-          </select>
-        </div>
+        <Fragment key={field.key}>
+          {"heading" in field && <h4 className={styles.minorHeading}>{field.heading}</h4>}
+          <div className={styles.field}>
+            <label htmlFor={`pref-agent-${field.key}`}>{field.label}</label>
+            <select
+              id={`pref-agent-${field.key}`}
+              className={styles.input}
+              value={draft[field.key]}
+              onChange={(changed) => setDraft({ ...draft, [field.key]: changed.target.value })}
+            >
+              <option value="">{field.unset}</option>
+              {field.options.map((value) => (
+                <option key={value} value={value}>
+                  {"optionLabel" in field ? field.optionLabel(value as Backend) : value}
+                </option>
+              ))}
+            </select>
+          </div>
+        </Fragment>
       ))}
       {update.error && (
         <span className={styles.error} role="alert">
@@ -377,7 +382,7 @@ function RefineCheckModelField() {
   return (
     <form className={styles.section} onSubmit={submit}>
       <div className={styles.field}>
-        <label htmlFor="pref-refine-check-model">Refine check model</label>
+        <label htmlFor="pref-refine-check-model">Claude Code refine check model</label>
         <input
           id="pref-refine-check-model"
           className={styles.input}
@@ -506,7 +511,7 @@ export function ServerSection() {
       <h3 className={styles.subheading}>Refine</h3>
       <form className={styles.section} onSubmit={submit}>
         <div className={styles.field}>
-          <label htmlFor="pref-refine-model">Refine model</label>
+          <label htmlFor="pref-refine-model">Claude Code refine model</label>
           <input
             id="pref-refine-model"
             className={styles.input}
