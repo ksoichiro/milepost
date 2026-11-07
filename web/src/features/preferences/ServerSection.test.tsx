@@ -43,7 +43,9 @@ test("showsTheStoredValue", async () => {
   settings("opus", "sonnet");
   renderWithProviders(<ServerSection />);
 
-  await waitFor(() => expect(screen.getByLabelText("Refine model")).toHaveValue("opus"));
+  await waitFor(() =>
+    expect(screen.getByLabelText("Claude Code refine model")).toHaveValue("opus"),
+  );
 });
 
 test("placeholderNamesTheDefault", async () => {
@@ -82,7 +84,7 @@ test("saveSendsTheModelAndShowsItAfterwards", async () => {
   );
   renderWithProviders(<ServerSection />);
 
-  await user.type(await screen.findByLabelText("Refine model"), "opus");
+  await user.type(await screen.findByLabelText("Claude Code refine model"), "opus");
   await user.click(screen.getByRole("button", { name: "Save" }));
 
   const busy = await screen.findByRole("button", { name: "Checking…" });
@@ -91,7 +93,7 @@ test("saveSendsTheModelAndShowsItAfterwards", async () => {
 
   release();
   expect(await screen.findByRole("button", { name: "Save" })).toBeEnabled();
-  expect(screen.getByLabelText("Refine model")).toHaveValue("opus");
+  expect(screen.getByLabelText("Claude Code refine model")).toHaveValue("opus");
 });
 
 test("rejectedModelShowsTheMessageKeepsTheInputAndRaisesNoToast", async () => {
@@ -106,11 +108,11 @@ test("rejectedModelShowsTheMessageKeepsTheInputAndRaisesNoToast", async () => {
   );
   renderWithProviders(<ServerSection />);
 
-  await user.type(await screen.findByLabelText("Refine model"), "x");
+  await user.type(await screen.findByLabelText("Claude Code refine model"), "x");
   await user.click(screen.getByRole("button", { name: "Save" }));
 
   expect(await screen.findByText(detail)).toBeInTheDocument();
-  expect(screen.getByLabelText("Refine model")).toHaveValue("x");
+  expect(screen.getByLabelText("Claude Code refine model")).toHaveValue("x");
   expect(raise).not.toHaveBeenCalled();
 });
 
@@ -126,7 +128,7 @@ test("clearingAndSavingSendsAnEmptyModel", async () => {
   );
   renderWithProviders(<ServerSection />);
 
-  const input = await screen.findByLabelText("Refine model");
+  const input = await screen.findByLabelText("Claude Code refine model");
   await waitFor(() => expect(input).toHaveValue("opus"));
   await user.clear(input);
   await user.click(screen.getByRole("button", { name: "Save" }));
@@ -145,7 +147,7 @@ test("enterSubmitsLikeSave", async () => {
   );
   renderWithProviders(<ServerSection />);
 
-  await user.type(await screen.findByLabelText("Refine model"), "opus{Enter}");
+  await user.type(await screen.findByLabelText("Claude Code refine model"), "opus{Enter}");
 
   await waitFor(() => expect(bodies).toEqual([{ refine_model: "opus" }]));
 });
@@ -240,7 +242,7 @@ test("unavailableRefineDisablesTheFormAndShowsTheReason", async () => {
 
   // The reason shows under both refine fields.
   expect(await screen.findAllByText("claude not found at /x.")).toHaveLength(2);
-  expect(screen.getByLabelText("Refine model")).toBeDisabled();
+  expect(screen.getByLabelText("Claude Code refine model")).toBeDisabled();
   expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
 });
 
@@ -273,9 +275,11 @@ test("agentDefaultsShowTheStoredValues", async () => {
   agentSettings({ agent_model: "opus", agent_effort: "high", agent_mode: "plan" });
   renderWithProviders(<ServerSection />);
 
-  await waitFor(() => expect(screen.getByLabelText("Agent model")).toHaveValue("opus"));
-  expect(screen.getByLabelText("Agent effort")).toHaveValue("high");
-  expect(screen.getByLabelText("Agent mode")).toHaveValue("plan");
+  await waitFor(() => expect(screen.getByLabelText("Claude Code model")).toHaveValue("opus"));
+  expect(screen.getByLabelText("Claude Code effort")).toHaveValue("high");
+  expect(screen.getByLabelText("Claude Code mode")).toHaveValue("plan");
+  expect(screen.getByRole("heading", { name: "Claude Code", level: 4 })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Codex", level: 4 })).toBeInTheDocument();
 });
 
 test("agentDefaultsUnsetOptionNamesTheConfigValue", async () => {
@@ -285,7 +289,7 @@ test("agentDefaultsUnsetOptionNamesTheConfigValue", async () => {
   expect(await screen.findByRole("option", { name: "sonnet (config)" })).toHaveValue("");
   expect(screen.getByRole("option", { name: "manual (config)" })).toHaveValue("");
   // No config value for effort: the unset option is the Claude Code default.
-  const effort = screen.getByLabelText("Agent effort");
+  const effort = screen.getByLabelText("Claude Code effort");
   expect(effort.querySelector('option[value=""]')).toHaveTextContent("Default");
 });
 
@@ -324,8 +328,8 @@ test("savingAgentDefaultsSendsAllThreeAndShowsChecking", async () => {
   );
   renderWithProviders(<ServerSection />);
 
-  await waitFor(() => expect(screen.getByLabelText("Agent effort")).toHaveValue("low"));
-  await user.selectOptions(screen.getByLabelText("Agent model"), "opus");
+  await waitFor(() => expect(screen.getByLabelText("Claude Code effort")).toHaveValue("low"));
+  await user.selectOptions(screen.getByLabelText("Claude Code model"), "opus");
   await user.click(screen.getByRole("button", { name: "Save agent defaults" }));
 
   expect(await screen.findByRole("button", { name: "Save agent defaults" })).toHaveTextContent(
@@ -362,11 +366,11 @@ test("aRejectedAgentModelShowsTheMessageAndKeepsTheChoice", async () => {
   );
   renderWithProviders(<ServerSection />);
 
-  await user.selectOptions(await screen.findByLabelText("Agent model"), "fable");
+  await user.selectOptions(await screen.findByLabelText("Claude Code model"), "fable");
   await user.click(screen.getByRole("button", { name: "Save agent defaults" }));
 
   expect(await screen.findByRole("alert")).toHaveTextContent('Claude cannot use model "fable".');
-  expect(screen.getByLabelText("Agent model")).toHaveValue("fable");
+  expect(screen.getByLabelText("Claude Code model")).toHaveValue("fable");
 });
 
 test("refineCheckModelShowsThePlaceholderAndHint", async () => {
@@ -407,7 +411,7 @@ test("savingTheRefineCheckModelSendsOnlyThatField", async () => {
   );
   renderWithProviders(<ServerSection />);
 
-  await user.type(await screen.findByLabelText("Refine check model"), "sonnet");
+  await user.type(await screen.findByLabelText("Claude Code refine check model"), "sonnet");
   await user.click(screen.getByRole("button", { name: "Save refine check model" }));
 
   await waitFor(() => expect(bodies).toEqual([{ refine_check_model: "sonnet" }]));
@@ -457,7 +461,7 @@ test("codexModelFieldsAreDisabledWhenCodexIsMissing", async () => {
   renderWithProviders(<ServerSection />);
 
   await waitFor(() => expect(screen.getByLabelText("Codex refine model")).toBeDisabled());
-  expect(screen.getByLabelText("Refine model")).toBeEnabled();
+  expect(screen.getByLabelText("Claude Code refine model")).toBeEnabled();
 });
 
 test("rejectedCheckModelShowsTheMessageUnderItsFieldOnly", async () => {
@@ -470,13 +474,15 @@ test("rejectedCheckModelShowsTheMessageUnderItsFieldOnly", async () => {
   );
   renderWithProviders(<ServerSection />);
 
-  await user.type(await screen.findByLabelText("Refine check model"), "x");
+  await user.type(await screen.findByLabelText("Claude Code refine check model"), "x");
   await user.click(screen.getByRole("button", { name: "Save refine check model" }));
 
   expect(await screen.findByText(detail)).toBeInTheDocument();
   expect(screen.getAllByText(detail)).toHaveLength(1);
-  expect(screen.getByLabelText("Refine check model")).toHaveValue("x");
-  expect(screen.getByLabelText("Refine model").parentElement).not.toHaveTextContent(detail);
+  expect(screen.getByLabelText("Claude Code refine check model")).toHaveValue("x");
+  expect(screen.getByLabelText("Claude Code refine model").parentElement).not.toHaveTextContent(
+    detail,
+  );
 });
 
 test("unavailableRefineDisablesTheCheckModelField", async () => {
@@ -498,7 +504,9 @@ test("unavailableRefineDisablesTheCheckModelField", async () => {
   );
   renderWithProviders(<ServerSection />);
 
-  await waitFor(() => expect(screen.getByLabelText("Refine check model")).toBeDisabled());
+  await waitFor(() =>
+    expect(screen.getByLabelText("Claude Code refine check model")).toBeDisabled(),
+  );
   expect(screen.getByRole("button", { name: "Save refine check model" })).toBeDisabled();
   expect(screen.getAllByText("claude not found at /x.")).toHaveLength(2);
 });
@@ -739,7 +747,7 @@ test("aChangedFieldSaysUnsavedChangesUntilSavedThenSaved", async () => {
   statefulSettings();
   renderWithProviders(<ServerSection />);
 
-  const input = await screen.findByLabelText("Refine model");
+  const input = await screen.findByLabelText("Claude Code refine model");
   expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
   await user.type(input, "opus");
   expect(screen.getAllByText("Unsaved changes")).toHaveLength(1);
@@ -754,11 +762,11 @@ test("savedDisappearsAfterAWhileAndOnTheNextEdit", async () => {
   statefulSettings();
   renderWithProviders(<ServerSection />);
 
-  await user.type(await screen.findByLabelText("Refine model"), "opus");
+  await user.type(await screen.findByLabelText("Claude Code refine model"), "opus");
   await user.click(screen.getByRole("button", { name: "Save" }));
   expect(await screen.findByText("Saved")).toBeInTheDocument();
 
-  await user.type(screen.getByLabelText("Refine model"), "x");
+  await user.type(screen.getByLabelText("Claude Code refine model"), "x");
   expect(screen.queryByText("Saved")).not.toBeInTheDocument();
   expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
 });
@@ -801,7 +809,7 @@ test("aFailedSaveKeepsUnsavedChangesAndNeverSaysSaved", async () => {
   );
   renderWithProviders(<ServerSection />);
 
-  await user.type(await screen.findByLabelText("Refine model"), "x");
+  await user.type(await screen.findByLabelText("Claude Code refine model"), "x");
   await user.click(screen.getByRole("button", { name: "Save" }));
   expect(await screen.findByText("no")).toBeInTheDocument();
   expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
@@ -813,17 +821,20 @@ test("everySaveFormReportsUnsavedChangesAndSaved", async () => {
   statefulSettings();
   renderWithProviders(<ServerSection />);
 
-  await screen.findByLabelText("Refine model");
+  await screen.findByLabelText("Claude Code refine model");
   const edits: Array<[() => Promise<void>, string]> = [
     [
-      () => user.type(screen.getByLabelText("Refine check model"), "haiku"),
+      () => user.type(screen.getByLabelText("Claude Code refine check model"), "haiku"),
       "Save refine check model",
     ],
     [
       () => user.type(screen.getByLabelText("Refine auto start limit"), "3"),
       "Save refine auto start limit",
     ],
-    [() => user.selectOptions(screen.getByLabelText("Agent effort"), "low"), "Save agent defaults"],
+    [
+      () => user.selectOptions(screen.getByLabelText("Claude Code effort"), "low"),
+      "Save agent defaults",
+    ],
     [() => user.type(screen.getByLabelText("Prompt"), " more"), "Save auto start"],
   ];
   for (const [edit, save] of edits) {
@@ -850,12 +861,12 @@ test("editingAfterASaveAndRevertingDoesNotShowSavedAgain", async () => {
   statefulSettings();
   renderWithProviders(<ServerSection />);
 
-  await user.type(await screen.findByLabelText("Refine model"), "opus");
+  await user.type(await screen.findByLabelText("Claude Code refine model"), "opus");
   await user.click(screen.getByRole("button", { name: "Save" }));
   expect(await screen.findByText("Saved")).toBeInTheDocument();
 
-  await user.type(screen.getByLabelText("Refine model"), "x");
-  await user.type(screen.getByLabelText("Refine model"), "{Backspace}");
+  await user.type(screen.getByLabelText("Claude Code refine model"), "x");
+  await user.type(screen.getByLabelText("Claude Code refine model"), "{Backspace}");
   expect(screen.queryByText("Saved")).not.toBeInTheDocument();
   expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
 });

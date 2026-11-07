@@ -70,11 +70,11 @@ test("splitsBrowserAndServerSettingsIntoNamedSections", async () => {
   const browser = await screen.findByRole("region", { name: "This browser" });
   expect(within(browser).getByText(/kept in this browser only/i)).toBeInTheDocument();
   expect(within(browser).getByLabelText("Actor name")).toBeInTheDocument();
-  expect(within(browser).queryByLabelText("Refine model")).toBeNull();
+  expect(within(browser).queryByLabelText("Claude Code refine model")).toBeNull();
 
   const server = await screen.findByRole("region", { name: "Server" });
   expect(within(server).getByText(/shared by every device/i)).toBeInTheDocument();
-  expect(within(server).getByLabelText("Refine model")).toBeInTheDocument();
+  expect(within(server).getByLabelText("Claude Code refine model")).toBeInTheDocument();
   expect(within(server).queryByLabelText("Actor name")).toBeNull();
   for (const group of ["Refine", "Agent", "Pull requests"]) {
     expect(within(server).getByRole("heading", { level: 3, name: group })).toBeInTheDocument();
@@ -379,21 +379,21 @@ test("leavingWithUnsavedServerChangesAsksAndStayKeepsTheEdit", async () => {
   const user = userEvent.setup();
   const { router } = renderApp("/preferences");
 
-  await user.type(await screen.findByLabelText("Refine model"), "opus");
+  await user.type(await screen.findByLabelText("Claude Code refine model"), "opus");
   void router.navigate({ to: "/" });
 
   const dialog = await screen.findByRole("alertdialog", { name: /unsaved changes/i });
   await user.click(within(dialog).getByRole("button", { name: "Stay" }));
   expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   expect(router.state.location.pathname).toBe("/preferences");
-  expect(screen.getByLabelText("Refine model")).toHaveValue("opus");
+  expect(screen.getByLabelText("Claude Code refine model")).toHaveValue("opus");
 });
 
 test("leavingWithUnsavedServerChangesProceedsOnLeave", async () => {
   const user = userEvent.setup();
   const { router } = renderApp("/preferences");
 
-  await user.type(await screen.findByLabelText("Refine model"), "opus");
+  await user.type(await screen.findByLabelText("Claude Code refine model"), "opus");
   void router.navigate({ to: "/" });
 
   const dialog = await screen.findByRole("alertdialog");
@@ -404,7 +404,7 @@ test("leavingWithUnsavedServerChangesProceedsOnLeave", async () => {
 test("leavingWithoutUnsavedServerChangesDoesNotAsk", async () => {
   const { router } = renderApp("/preferences");
 
-  await screen.findByLabelText("Refine model");
+  await screen.findByLabelText("Claude Code refine model");
   await router.navigate({ to: "/" });
   expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   expect(router.state.location.pathname).not.toBe("/preferences");
@@ -416,9 +416,9 @@ test("unsavedServerChangesAreReportedUntilTheScreenIsLeft", async () => {
   const user = userEvent.setup();
   const { router } = renderApp("/preferences");
 
-  await screen.findByLabelText("Refine model");
+  await screen.findByLabelText("Claude Code refine model");
   expect(hasUnsavedServerChanges()).toBe(false);
-  await user.type(screen.getByLabelText("Refine model"), "opus");
+  await user.type(screen.getByLabelText("Claude Code refine model"), "opus");
   expect(hasUnsavedServerChanges()).toBe(true);
 
   void router.navigate({ to: "/" });
