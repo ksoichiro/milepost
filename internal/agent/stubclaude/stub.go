@@ -207,12 +207,17 @@ func (s *stub) state(st string) {
 	s.emit(map[string]any{"type": "system", "subtype": "session_state_changed", "state": st, "uuid": s.uuid(), "session_id": s.sessionID})
 }
 
+// modelUsage is what the web UI's context meter reads the window from. Without
+// it (and the usage of assistant) the UI keeps paging back to find the inputs.
+var modelUsage = map[string]any{"stub-claude": map[string]any{"contextWindow": 200000}}
+
 func (s *stub) assistant(block map[string]any) {
 	s.emit(map[string]any{
 		"type": "assistant",
 		"message": map[string]any{
 			"model": "stub-claude", "id": "msg_" + s.uuid(), "type": "message", "role": "assistant",
 			"content": []any{block}, "stop_reason": nil,
+			"usage": map[string]any{"input_tokens": 1000, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0, "output_tokens": 10},
 		},
 		"parent_tool_use_id": nil, "session_id": s.sessionID, "uuid": s.uuid(),
 	})
@@ -247,6 +252,7 @@ func (s *stub) result(subtype string, isError bool, text string) {
 		"type": "result", "subtype": subtype, "is_error": isError, "result": text,
 		"session_id": s.sessionID, "uuid": s.uuid(), "stop_reason": "end_turn",
 		"terminal_reason": "completed", "permission_denials": []any{},
+		"modelUsage": modelUsage,
 	})
 }
 
@@ -289,6 +295,12 @@ func (s *stub) turn(ctx context.Context, text string) (code int, done bool) {
 		for i := 1; i <= 450; i++ {
 			s.text(fmt.Sprintf("Filler %d", i))
 		}
+		// The meter needs a result with modelUsage inside the newest page.
+		// num_turns 0 keeps the web UI from drawing a turn divider for it.
+		s.emit(map[string]any{
+			"type": "result", "subtype": "success", "is_error": false, "result": "", "num_turns": 0,
+			"session_id": s.sessionID, "uuid": s.uuid(), "modelUsage": modelUsage,
+		})
 		fallthrough
 	case strings.Contains(text, "STUB-APPROVE"):
 		input := map[string]any{"file_path": "stub.txt", "content": "stub"}

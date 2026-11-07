@@ -41,6 +41,7 @@ export function useAgentStream(sessionId: string): {
   loaded: boolean;
   hasOlder: boolean;
   loadingOlder: boolean;
+  olderFailed: boolean;
   loadOlder: () => void;
 } {
   const [events, setEvents] = useState<AgentEvent[]>([]);
@@ -49,6 +50,10 @@ export function useAgentStream(sessionId: string): {
   const [loaded, setLoaded] = useState(false);
   const [hasOlder, setHasOlder] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
+  // Set when the last older page failed. Callers that load in the background
+  // stop on it instead of retrying forever while offline; a call from the user
+  // scrolling, or the stream coming back, clears it.
+  const [olderFailed, setOlderFailed] = useState(false);
   // loadOlder must stay stable and safe to call from effects, so it reads
   // these refs instead of state.
   // Kept where events are written, not in an effect: a child's layout effect
@@ -57,6 +62,10 @@ export function useAgentStream(sessionId: string): {
   const signalRef = useRef<AbortSignal | undefined>(undefined);
   const hasOlderRef = useRef(false);
   const loadingOlderRef = useRef(false);
+  // Kept across a token change, which restarts the stream for the same session
+  // and keeps the events already held.
+  const lastSeqRef = useRef(0);
+  const streamSessionRef = useRef<string | undefined>(undefined);
   const [prevSessionId, setPrevSessionId] = useState(sessionId);
   // Reset during render, not in the effect, so no frame ever shows another
   // session's events (their seqs would collide in the merge).
@@ -68,6 +77,7 @@ export function useAgentStream(sessionId: string): {
     setLoaded(false);
     setHasOlder(false);
     setLoadingOlder(false);
+    setOlderFailed(false);
   }
   // A new token restarts the stream after a 401 stopped it.
   const { token: currentToken } = usePreferences();
@@ -75,11 +85,18 @@ export function useAgentStream(sessionId: string): {
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    let lastSeq = 0;
+    // A new token for the same session keeps the pages held, their oldest seq
+    // and hasOlder: the stream resumes after the last seq and brings what was
+    // missed, so no page is fetched twice and no gap shows.
+    const resumed = streamSessionRef.current === sessionId;
+    streamSessionRef.current = sessionId;
     signalRef.current = signal;
-    hasOlderRef.current = false;
     loadingOlderRef.current = false;
-    oldestRef.current = undefined;
+    if (!resumed) {
+      lastSeqRef.current = 0;
+      hasOlderRef.current = false;
+      oldestRef.current = undefined;
+    }
 
     // Every write goes through these guards: a response of the previous
     // session can resolve after the render-time reset and before the cleanup
@@ -87,16 +104,13 @@ export function useAgentStream(sessionId: string): {
     const add = (incoming: AgentEvent[]) => {
       if (signal.aborted) return;
       for (const event of incoming) {
-        lastSeq = Math.max(lastSeq, event.seq);
+        lastSeqRef.current = Math.max(lastSeqRef.current, event.seq);
         oldestRef.current = Math.min(oldestRef.current ?? event.seq, event.seq);
       }
       setEvents((current) => mergeEvents(current, incoming));
     };
 
     async function loadNewest() {
-      // A token change re-runs this effect without the render-time reset.
-      setHasOlder(false);
-      setLoadingOlder(false);
       const page =
         expectData(
           await api.GET("/api/v1/agent-sessions/{sid}/events", {
@@ -117,7 +131,7 @@ export function useAgentStream(sessionId: string): {
         `${basePath}api/v1/agent-sessions/${encodeURIComponent(sessionId)}/stream`,
         window.location.href,
       );
-      url.searchParams.set("after", String(lastSeq));
+      url.searchParams.set("after", String(lastSeqRef.current));
       const headers: Record<string, string> = { "X-Fuda-Actor": actor };
       if (token) headers.Authorization = `Bearer ${token}`;
       const response = await fetch(url, { headers, signal });
@@ -150,8 +164,10 @@ export function useAgentStream(sessionId: string): {
     }
 
     async function run() {
+      // The request an aborted effect left behind no longer owns the flag.
+      setLoadingOlder(false);
       let backoff = minBackoffMs;
-      let firstPageLoaded = false;
+      let firstPageLoaded = resumed && lastSeqRef.current > 0;
       while (!signal.aborted) {
         try {
           if (!firstPageLoaded) {
@@ -161,6 +177,7 @@ export function useAgentStream(sessionId: string): {
           // An open stream means the server is back; start over small.
           await readStream(() => {
             backoff = minBackoffMs;
+            setOlderFailed(false);
           });
         } catch (error) {
           // The session is gone, or the token is wrong (the prompt was already
@@ -189,6 +206,7 @@ export function useAgentStream(sessionId: string): {
     if (oldest === undefined) return;
     loadingOlderRef.current = true;
     setLoadingOlder(true);
+    setOlderFailed(false);
     void (async () => {
       try {
         const page =
@@ -209,8 +227,10 @@ export function useAgentStream(sessionId: string): {
         hasOlderRef.current = page.length === pageSize;
         setHasOlder(hasOlderRef.current);
       } catch {
-        // hasOlder stays true, so a later call retries. Holding loadingOlder
-        // for a pause keeps callers that re-run on !loadingOlder from looping.
+        // hasOlder stays true, so a later call retries. olderFailed stops
+        // background callers, and the pause keeps callers that re-run on
+        // !loadingOlder from looping.
+        if (!signal.aborted) setOlderFailed(true);
         await sleep(failurePauseMs, signal);
       } finally {
         // A newer session owns the flags once the signal is replaced.
@@ -222,5 +242,5 @@ export function useAgentStream(sessionId: string): {
     })();
   }, [sessionId]);
 
-  return { events, session, connected, loaded, hasOlder, loadingOlder, loadOlder };
+  return { events, session, connected, loaded, hasOlder, loadingOlder, olderFailed, loadOlder };
 }

@@ -65,7 +65,8 @@ export function Conversation({
   toolbar: (live: AgentSession, question: boolean) => ReactNode;
   onStateChange?: (state: string) => void;
 }): JSX.Element {
-  const { events, session, loaded, hasOlder, loadingOlder, loadOlder } = useAgentStream(initial.id);
+  const { events, session, loaded, hasOlder, loadingOlder, olderFailed, loadOlder } =
+    useAgentStream(initial.id);
   const live = session ?? initial;
   const state = live.state;
   const worktree = live.worktree_path;
@@ -81,11 +82,13 @@ export function Conversation({
   const question = questionPending(items);
   // A pending card or the meter's inputs can lie beyond the first page (a busy
   // subagent fills it), and neither is scrolled to, so the Timeline's own
-  // triggers never fetch them. Keyed on loadingOlder, this chains pages.
+  // triggers never fetch them. Keyed on loadingOlder, this chains pages. A
+  // failed page stops it (offline would retry forever) until the stream is
+  // back or the user scrolls up.
   const missing = needsOlder(items, events, state);
   useEffect(() => {
-    if (loaded && hasOlder && !loadingOlder && missing) loadOlder();
-  }, [loaded, hasOlder, loadingOlder, missing, loadOlder]);
+    if (loaded && hasOlder && !loadingOlder && !olderFailed && missing) loadOlder();
+  }, [loaded, hasOlder, loadingOlder, olderFailed, missing, loadOlder]);
   return (
     <>
       {toolbar(live, question)}

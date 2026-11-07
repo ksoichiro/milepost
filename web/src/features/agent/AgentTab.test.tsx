@@ -281,46 +281,50 @@ test("loadsOlderUntilPendingCardFound", async () => {
     get: () => 1000,
     set: () => {},
   });
-  const subagentText = (seq: number) => ({
-    seq,
-    session_id: "s1",
-    source: "claude",
-    type: "assistant",
-    payload: {
-      type: "assistant",
-      parent_tool_use_id: "toolu_x",
-      message: { content: [{ type: "text", text: `sub ${seq}` }] },
-    },
-    created_at: "2026-10-31T00:00:00Z",
-  });
-  const first = Array.from({ length: 200 }, (_, i) => subagentText(301 + i));
-  const older = [
-    {
-      seq: 150,
+  try {
+    const subagentText = (seq: number) => ({
+      seq,
       session_id: "s1",
       source: "claude",
-      type: "control_request/can_use_tool",
+      type: "assistant",
       payload: {
-        type: "control_request",
-        request_id: "r1",
-        request: { subtype: "can_use_tool", tool_name: "Bash", input: { command: "ls" } },
+        type: "assistant",
+        parent_tool_use_id: "toolu_x",
+        message: { content: [{ type: "text", text: `sub ${seq}` }] },
       },
       created_at: "2026-10-31T00:00:00Z",
-    },
-  ];
-  const befores: (string | null)[] = [];
-  server.use(
-    http.get("*/api/v1/agent-sessions/s1/events", ({ request }) => {
-      const params = new URL(request.url).searchParams;
-      befores.push(params.get("before"));
-      return HttpResponse.json({ events: params.get("before") === null ? first : older });
-    }),
-    http.get("*/api/v1/agent-sessions/s1/stream", () => new Promise<Response>(() => {})),
-  );
-  renderWithProviders(<AgentTab taskId="T-1" />);
-  expect(await screen.findByRole("button", { name: "Allow" })).toBeInTheDocument();
-  expect(befores[1]).toBe("301");
-  if (scrollTop) Object.defineProperty(Element.prototype, "scrollTop", scrollTop);
+    });
+    const first = Array.from({ length: 200 }, (_, i) => subagentText(301 + i));
+    const older = [
+      {
+        seq: 150,
+        session_id: "s1",
+        source: "claude",
+        type: "control_request/can_use_tool",
+        payload: {
+          type: "control_request",
+          request_id: "r1",
+          request: { subtype: "can_use_tool", tool_name: "Bash", input: { command: "ls" } },
+        },
+        created_at: "2026-10-31T00:00:00Z",
+      },
+    ];
+    const befores: (string | null)[] = [];
+    server.use(
+      http.get("*/api/v1/agent-sessions/s1/events", ({ request }) => {
+        const params = new URL(request.url).searchParams;
+        befores.push(params.get("before"));
+        return HttpResponse.json({ events: params.get("before") === null ? first : older });
+      }),
+      http.get("*/api/v1/agent-sessions/s1/stream", () => new Promise<Response>(() => {})),
+    );
+    renderWithProviders(<AgentTab taskId="T-1" />);
+    expect(await screen.findByRole("button", { name: "Allow" })).toBeInTheDocument();
+    expect(befores[1]).toBe("301");
+  } finally {
+    // Restore even when an assertion fails, or later tests inherit the pin.
+    if (scrollTop) Object.defineProperty(Element.prototype, "scrollTop", scrollTop);
+  }
 });
 
 test("jobHistoryOpensFromTheToolbar", async () => {
