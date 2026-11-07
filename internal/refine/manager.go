@@ -117,6 +117,9 @@ type Manager struct {
 	limited map[string]time.Time
 	now     func() time.Time
 
+	// analysisNotifier hears of automatic analyses that found suggestions.
+	analysisNotifier func(model.AnalysisFinished)
+
 	// Store writes that end a run, replaceable so tests can force failures.
 	// snapshot takes the tree a run reads (refine origin design 2.1).
 	snapshot    func(ctx context.Context, repo string) Snapshot
@@ -975,6 +978,13 @@ func (m *Manager) Recover(ctx context.Context) error {
 	}
 	if n > 0 {
 		slog.Info("interrupted refinements from a previous run", "count", n)
+	}
+	n, err = m.st.InterruptRefineAnalyses(ctx)
+	if err != nil {
+		return err
+	}
+	if n > 0 {
+		slog.Info("interrupted refine analyses from a previous run", "count", n)
 	}
 	return nil
 }

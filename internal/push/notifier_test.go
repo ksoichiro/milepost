@@ -227,3 +227,32 @@ func TestEnqueueRefineNeverBlocks(t *testing.T) {
 		t.Fatal("EnqueueRefine blocked")
 	}
 }
+
+func TestEnqueueAnalysisIsSent(t *testing.T) {
+	st := newStore(t)
+	n, err := New(t.Context(), st, "mailto:a@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := &sendRec{seen: map[string]Payload{}}
+	n.send = rec.send
+	_ = st.PutPushSubscription(t.Context(), sub("https://a.example/1", "", "", ""))
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { n.Run(ctx); close(done) }()
+	n.EnqueueAnalysis(model.AnalysisFinished{AnalysisID: "a1", ProjectPrefix: "FUD", Suggestions: 2})
+	deadline := time.Now().Add(5 * time.Second)
+	for n.handled.Load() < 1 {
+		if time.Now().After(deadline) {
+			t.Fatal("item was not handled")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	cancel()
+	<-done
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	if p := rec.seen["https://a.example/1"]; p.Kind != "analysis" || p.ProjectPrefix != "FUD" || p.Title != "2 refine suggestions to review" {
+		t.Errorf("payload = %+v", p)
+	}
+}

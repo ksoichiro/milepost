@@ -18,7 +18,14 @@ self.addEventListener("push", (event) => {
   const sessionId = payload.session_id || "";
   // Pushes from before kind and tab existed are agent pushes. Only known
   // values pass, since the tab ends up in the click URL.
-  const kind = payload.kind === "refine" ? "refine" : payload.kind === "chat" ? "chat" : "agent";
+  const kind =
+    payload.kind === "refine"
+      ? "refine"
+      : payload.kind === "chat"
+        ? "chat"
+        : payload.kind === "analysis"
+          ? "analysis"
+          : "agent";
   const tab = payload.tab === "detail" ? "detail" : "agent";
 
   // A push that shows nothing is penalized by browsers, so even unusable data
@@ -53,6 +60,9 @@ self.addEventListener("notificationclick", (event) => {
     if (data.sessionId && data.projectPrefix) {
       path = `p/${encodeURIComponent(data.projectPrefix)}/ask/${encodeURIComponent(data.sessionId)}`;
     }
+  } else if (data.kind === "analysis") {
+    // The payload has no task or chat, so the project's Refine page is the target.
+    if (data.projectPrefix) path = `p/${encodeURIComponent(data.projectPrefix)}/refine`;
   } else if (data.displayId && data.projectPrefix) {
     path = `p/${encodeURIComponent(data.projectPrefix)}/tasks/${encodeURIComponent(data.displayId)}?tab=${tab}`;
   }

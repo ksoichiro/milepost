@@ -211,6 +211,24 @@ export function ProjectSection({ project }: { project: Project }) {
         </small>
       </div>
       <div className={styles.field}>
+        <label className={styles.inline}>
+          <input
+            type="checkbox"
+            role="switch"
+            checked={project.refine_analysis_enabled ?? false}
+            disabled={update.isPending}
+            onChange={(changed) =>
+              update.mutate({ refine_analysis_enabled: changed.target.checked })
+            }
+          />
+          Weekly refine analysis
+        </label>
+        <small className={styles.hint}>
+          Once a week, fuda reads the recent refinements and suggests rules for the refine prompt.
+          Suggestions take effect only after you approve them on the Refine page.
+        </small>
+      </div>
+      <div className={styles.field}>
         <label htmlFor="project-prefix">Prefix</label>
         <div className={styles.inline}>
           <input

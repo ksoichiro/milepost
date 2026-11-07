@@ -17,6 +17,7 @@ export const queryKeys = {
   task: (id: string) => ["task", id] as const,
   search: (q: string) => ["search", q] as const,
   refineStatus: ["refine-status"] as const,
+  refineAnalyses: (prefix: string) => ["projects", prefix, "refine-analyses"] as const,
   binaries: ["binaries"] as const,
   settings: ["settings"] as const,
   serverVersion: ["server-version"] as const,
@@ -197,6 +198,24 @@ export function useBinaries() {
   return useQuery({
     queryKey: queryKeys.binaries,
     queryFn: async ({ signal }) => expectData(await api.GET("/api/v1/binaries", { signal })),
+  });
+}
+
+// A running analysis finishes on the server by itself, so the list is polled
+// only while one runs; a run started from another client shows up on the next
+// visit or after a write here.
+export function useRefineAnalyses(prefix: string) {
+  return useQuery({
+    queryKey: queryKeys.refineAnalyses(prefix),
+    queryFn: async ({ signal }) =>
+      (await expectData(
+        await api.GET("/api/v1/projects/{prefix}/refine-analyses", {
+          params: { path: { prefix } },
+          signal,
+        }),
+      )) ?? [],
+    refetchInterval: (query) =>
+      query.state.data?.some((analysis) => analysis.state === "running") ? refinePollMs : false,
   });
 }
 

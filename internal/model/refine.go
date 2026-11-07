@@ -114,7 +114,10 @@ type RefineContext struct {
 	Language           string `json:"language"`
 	// Instructions is the project's refine_instructions.
 	Instructions string `json:"instructions"`
-	Model        string `json:"model"`
+	// Learned are the approved suggestions of the project's analyses, oldest
+	// first, within MaxLearnedBytes.
+	Learned []string `json:"learned"`
+	Model   string   `json:"model"`
 	// Images is how many images the body has.
 	Images int `json:"images"`
 	// TaskID is the task's internal ID, which names its image directory. The

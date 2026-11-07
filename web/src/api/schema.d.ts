@@ -624,6 +624,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{prefix}/refine-analyses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the newest refine analyses of a project with their suggestions */
+        get: operations["list-refine-analyses"];
+        put?: never;
+        /** Analyse past refine blanks and propose instructions */
+        post: operations["start-refine-analysis"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{prefix}/statuses": {
         parameters: {
             query?: never;
@@ -710,6 +728,23 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/refine-suggestions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Approve, reject or edit a refine suggestion */
+        patch: operations["update-refine-suggestion"];
         trace?: never;
     };
     "/api/v1/refine/status": {
@@ -1773,12 +1808,25 @@ export interface components {
             integration?: string;
             name: string;
             prefix: string;
+            refine_analysis_enabled?: boolean;
             refine_auto_apply?: boolean;
             refine_auto_backend?: string;
             refine_auto_start?: boolean;
             refine_instructions?: string;
             refine_language?: string;
             repo_path?: string;
+        };
+        CreateRefineAnalysisInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/CreateRefineAnalysisInput.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            max_runs?: number;
+            /** Format: int64 */
+            period_days?: number;
         };
         CreateStatusInput: {
             /**
@@ -2107,6 +2155,7 @@ export interface components {
             /** Format: int64 */
             next_task_number: number;
             prefix: string;
+            refine_analysis_enabled?: boolean;
             refine_auto_apply?: boolean;
             refine_auto_backend?: string;
             refine_auto_start?: boolean;
@@ -2131,6 +2180,7 @@ export interface components {
             /** Format: int64 */
             next_task_number: number;
             prefix: string;
+            refine_analysis_enabled?: boolean;
             refine_auto_apply?: boolean;
             refine_auto_backend?: string;
             refine_auto_start?: boolean;
@@ -2158,6 +2208,7 @@ export interface components {
             /** Format: int64 */
             open_task_count: number;
             prefix: string;
+            refine_analysis_enabled?: boolean;
             refine_auto_apply?: boolean;
             refine_auto_backend?: string;
             refine_auto_start?: boolean;
@@ -2255,6 +2306,36 @@ export interface components {
             branch: string;
             head_sha?: string;
         };
+        RefineAnalysis: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/RefineAnalysis.json
+             */
+            readonly $schema?: string;
+            actor: string;
+            backend: string;
+            /** Format: int64 */
+            blanks: number;
+            /** Format: date-time */
+            created_at: string;
+            error: string;
+            /** Format: date-time */
+            finished_at: string | null;
+            id: string;
+            /** Format: int64 */
+            max_runs: number;
+            /** Format: int64 */
+            period_days: number;
+            project_id: string;
+            /** Format: int64 */
+            refinements: number;
+            /** @enum {string} */
+            state: "running" | "succeeded" | "failed";
+            suggestions: components["schemas"]["RefineSuggestion"][] | null;
+            /** @enum {string} */
+            trigger: "manual" | "auto";
+        };
         RefineBackendStatus: {
             available: boolean;
             name: string;
@@ -2274,6 +2355,25 @@ export interface components {
             model: string | null;
             reason?: string;
             running: components["schemas"]["RunningRefinement"][] | null;
+        };
+        RefineSuggestion: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/RefineSuggestion.json
+             */
+            readonly $schema?: string;
+            analysis_id: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            decided_at: string | null;
+            id: string;
+            project_id: string;
+            rationale: string;
+            /** @enum {string} */
+            status: "pending" | "approved" | "rejected";
+            text: string;
         };
         Refinement: {
             /**
@@ -2693,12 +2793,24 @@ export interface components {
             integration?: string;
             name?: string;
             prefix?: string;
+            refine_analysis_enabled?: boolean;
             refine_auto_apply?: boolean;
             refine_auto_backend?: string;
             refine_auto_start?: boolean;
             refine_instructions?: string;
             refine_language?: string;
             repo_path?: string;
+        };
+        UpdateRefineSuggestionInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/UpdateRefineSuggestionInput.json
+             */
+            readonly $schema?: string;
+            /** @enum {string} */
+            status?: "pending" | "approved" | "rejected";
+            text?: string;
         };
         UpdateSettingsInput: {
             /**
@@ -4477,6 +4589,77 @@ export interface operations {
             };
         };
     };
+    "list-refine-analyses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project prefix (case-insensitive) */
+                prefix: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefineAnalysis"][] | null;
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "start-refine-analysis": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Fuda-Actor"?: string;
+            };
+            path: {
+                /** @description Project prefix (case-insensitive) */
+                prefix: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRefineAnalysisInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefineAnalysis"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "list-statuses": {
         parameters: {
             query?: never;
@@ -4754,6 +4937,42 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "update-refine-suggestion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Refine suggestion ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateRefineSuggestionInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefineSuggestion"];
+                };
             };
             /** @description Error */
             default: {

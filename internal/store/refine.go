@@ -184,7 +184,12 @@ func (s *Store) StartRefinementOn(ctx context.Context, actor, backend string, id
 		if err != nil {
 			return err
 		}
+		learned, err := approvedLearned(tx, t.ProjectID)
+		if err != nil {
+			return err
+		}
 		rc = &model.RefineContext{
+			Learned:      learned,
 			RefinementID: rid, DisplayID: t.DisplayID, Title: t.Title, Body: derefStr(t.Body),
 			ProjectName: projectName, ProjectDescription: desc,
 			RepoPath: repoPath.String, Language: lang.String, Instructions: instructions, Images: len(descImages), TaskID: t.ID, ImageIDs: imageIDs(descImages), Comments: comments, Related: related,

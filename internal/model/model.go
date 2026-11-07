@@ -115,6 +115,9 @@ type Project struct {
 	// RefineInstructions is the owner's text appended to the refine prompt for
 	// this project's tasks. Empty means none.
 	RefineInstructions string `json:"refine_instructions" required:"false"`
+	// RefineAnalysisEnabled turns on the weekly automatic analysis of past
+	// refine blanks.
+	RefineAnalysisEnabled bool `json:"refine_analysis_enabled" required:"false"`
 	// AgentLocalFiles are glob patterns, relative to the repository root, of
 	// untracked files copied into an agent session's worktree. Never null.
 	AgentLocalFiles []string `json:"agent_local_files" required:"false"`
@@ -579,12 +582,12 @@ type ProjectSnapshot struct {
 	Tasks      []TaskSnapshot `json:"tasks"`
 }
 
-// UnmarshalJSON defaults refine_auto_apply to true and agent_local_files to
+// UnmarshalJSON defaults refine_auto_apply and refine_analysis_enabled to true and agent_local_files to
 // DefaultAgentLocalFiles when the key is missing, so snapshots written before
 // the settings existed import the same as a migrated project.
 func (p *ProjectSnapshot) UnmarshalJSON(b []byte) error {
 	type plain ProjectSnapshot // drops this method to avoid recursion
-	v := plain{Project: Project{RefineAutoApply: true, AgentLocalFiles: slices.Clone(DefaultAgentLocalFiles), Integration: IntegrationPR}}
+	v := plain{Project: Project{RefineAutoApply: true, RefineAnalysisEnabled: true, AgentLocalFiles: slices.Clone(DefaultAgentLocalFiles), Integration: IntegrationPR}}
 	if err := json.Unmarshal(b, &v); err != nil {
 		return err
 	}

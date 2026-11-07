@@ -277,6 +277,23 @@ test("refineAutoApplyCheckboxReflectsAndSavesTheProject", async () => {
   );
 });
 
+test("weeklyRefineAnalysisSwitchSavesTheProject", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD/settings");
+
+  const toggle = await screen.findByRole("switch", { name: "Weekly refine analysis" });
+  expect(toggle).not.toBeChecked();
+  await user.click(toggle);
+
+  await waitFor(() =>
+    expect(writes).toContainEqual({
+      method: "PATCH",
+      id: "MOD",
+      body: { refine_analysis_enabled: true },
+    }),
+  );
+});
+
 test("refineAutoApplyFailureIsReportedAndBoxKeepsServerValue", async () => {
   const toastError = vi.spyOn(toast, "error");
   try {

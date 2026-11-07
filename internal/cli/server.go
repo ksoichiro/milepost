@@ -122,6 +122,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	det.Detect(sigCtx)
 	manager := newRefineManager(st, cfg.Refine, cfg.Agent, images.NewTaskStore(cfg.DataDir), det)
 	defer manager.Close()
+	manager.SetAnalysisNotifier(notifier.EnqueueAnalysis)
 	if err := manager.Recover(sigCtx); err != nil {
 		return fmt.Errorf("recover refinements: %w", err)
 	}
@@ -172,6 +173,8 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	// Recover has already marked runs cut off by the last shutdown, so the loop
 	// never sees them as candidates.
 	go refine.NewAutoStarter(st, manager, manager.AutoStartDelay, manager.AutoStartLimit, time.Now).Run(sigCtx, 30*time.Second)
+	// Recover has also failed the analyses the last shutdown cut off.
+	go refine.NewAnalysisScheduler(st, manager, time.Now).Run(sigCtx, 10*time.Minute)
 	opts := server.Options{
 		Version:         Version,
 		Token:           cfg.Token,

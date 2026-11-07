@@ -19,8 +19,11 @@ const (
 	kindAgent  = "agent"
 	kindRefine = "refine"
 	kindChat   = "chat"
-	tabAgent   = "agent"
-	tabDetail  = "detail"
+	// kindAnalysis opens the project's Refine screen, so the click needs only
+	// the project prefix.
+	kindAnalysis = "analysis"
+	tabAgent     = "agent"
+	tabDetail    = "detail"
 )
 
 // Payload is the JSON the service worker receives. Silent is the only field
@@ -57,6 +60,22 @@ func NewRefinePayload(f model.RefineFinished) Payload {
 		ProjectPrefix: f.ProjectPrefix,
 		Kind:          kindRefine,
 		Tab:           tabDetail,
+	}
+}
+
+// NewAnalysisPayload builds the notification for an automatic refine analysis
+// that found suggestions. A click opens /p/<prefix>/refine.
+func NewAnalysisPayload(f model.AnalysisFinished) Payload {
+	noun := "suggestions"
+	if f.Suggestions == 1 {
+		noun = "suggestion"
+	}
+	return Payload{
+		Title:         strconv.Itoa(f.Suggestions) + " refine " + noun + " to review",
+		Body:          f.ProjectPrefix,
+		Tag:           "analysis-" + f.AnalysisID,
+		ProjectPrefix: f.ProjectPrefix,
+		Kind:          kindAnalysis,
 	}
 }
 

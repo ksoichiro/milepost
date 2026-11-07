@@ -411,3 +411,44 @@ test("click falls back to the agent tab for an unknown tab", async () => {
   await Promise.all(waits);
   expect(client.navigate).toHaveBeenCalledWith("https://h.example/p/FUDA/tasks/FUDA-121?tab=agent");
 });
+
+const analysisPayload = {
+  title: "Refine analysis finished",
+  body: "FUDA",
+  tag: "analysis-01A",
+  display_id: "",
+  project_prefix: "FUDA",
+  kind: "analysis",
+  tab: "",
+};
+
+test("an analysis push keeps its kind and carries no task", async () => {
+  const { listeners, self } = load();
+  const { event, waits } = pushEvent(JSON.stringify(analysisPayload));
+  fire(listeners, "push", event);
+  await Promise.all(waits);
+  expect(self.registration.showNotification.mock.calls[0]?.[1]).toEqual(
+    expect.objectContaining({
+      tag: "analysis-01A",
+      data: expect.objectContaining({ kind: "analysis", projectPrefix: "FUDA", displayId: "" }),
+    }),
+  );
+});
+
+test("click on an analysis notification opens the project's Refine page", async () => {
+  const { listeners, self, state } = load("https://h.example/fuda/");
+  state.windows = [];
+  const { event, waits } = clickEvent({ displayId: "", projectPrefix: "A/B", kind: "analysis" });
+  fire(listeners, "notificationclick", event);
+  await Promise.all(waits);
+  expect(self.clients.openWindow).toHaveBeenCalledWith("https://h.example/fuda/p/A%2FB/refine");
+});
+
+test("click on an analysis notification without a project falls back to the scope root", async () => {
+  const { listeners, self, state } = load();
+  state.windows = [];
+  const { event, waits } = clickEvent({ kind: "analysis" });
+  fire(listeners, "notificationclick", event);
+  await Promise.all(waits);
+  expect(self.clients.openWindow).toHaveBeenCalledWith("https://h.example/");
+});

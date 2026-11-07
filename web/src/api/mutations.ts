@@ -43,6 +43,39 @@ export function useUpdateProject(prefix: string, opts: WriteOptions = {}) {
   );
 }
 
+function invalidateAnalyses(qc: QueryClient, prefix: string) {
+  void qc.invalidateQueries({ queryKey: queryKeys.refineAnalyses(prefix) });
+}
+
+// The screen shows a refusal (already running, out of range, refine
+// unavailable) next to the form, so none of them is toasted.
+export function useStartRefineAnalysis(prefix: string) {
+  return useReportedMutation(
+    async (input: Schemas["CreateRefineAnalysisInput"]) =>
+      expectData(
+        await api.POST("/api/v1/projects/{prefix}/refine-analyses", {
+          params: { path: { prefix } },
+          body: input,
+        }),
+      ),
+    (qc) => invalidateAnalyses(qc, prefix),
+    () => true,
+  );
+}
+
+export function useUpdateRefineSuggestion(prefix: string) {
+  return useReportedMutation(
+    async ({ id, patch }: { id: string; patch: Schemas["UpdateRefineSuggestionInput"] }) =>
+      expectData(
+        await api.PATCH("/api/v1/refine-suggestions/{id}", {
+          params: { path: { id } },
+          body: patch,
+        }),
+      ),
+    (qc) => invalidateAnalyses(qc, prefix),
+  );
+}
+
 export function useCreateProject() {
   return useReportedMutation(
     async (input: Schemas["CreateProjectInput"]) =>
