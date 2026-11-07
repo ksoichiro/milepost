@@ -356,3 +356,24 @@ func write(t *testing.T, w io.Writer, s string) {
 		t.Fatal(err)
 	}
 }
+
+func TestWriteAfterServerExitFails(t *testing.T) {
+	f, srvIn, srvOut := newFake(t)
+	in, out := Wrap(srvIn, srvOut, Options{})
+	h := newHostReader(t, out)
+	f.handshake("th-1")
+	h.nextOfType("system")
+	// The server exits: its output ends.
+	_ = f.fromW.Close()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		_, err := io.WriteString(in, `{"type":"user","message":{"role":"user","content":"late"}}`+"\n")
+		if err != nil {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("a write after the app-server exited still succeeded")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}

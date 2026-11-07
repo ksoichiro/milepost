@@ -497,3 +497,72 @@ func TestUsageLimitErrorReadsRateLimitsAgain(t *testing.T) {
 		t.Fatalf("send: %v", m)
 	}
 }
+
+func startedTurn(t *testing.T) *translator {
+	t.Helper()
+	tr := readyTranslator(t, Options{})
+	tr.fromClient([]byte(`{"type":"user","message":{"role":"user","content":"go"}}`))
+	tr.fromServer([]byte(`{"id":3,"result":{"turn":{"id":"tu2","items":[],"status":"inProgress"}}}`))
+	return tr
+}
+
+func TestErrorOfAnotherTurnIsIgnored(t *testing.T) {
+	tr := startedTurn(t)
+	out, _ := tr.fromServer([]byte(`{"method":"error","params":{"threadId":"th1","turnId":"tu1","willRetry":false,"error":{"message":"old"}}}`))
+	if len(out) != 0 || !tr.turnActive {
+		t.Fatalf("an error of an earlier turn ended the current one: %s", out)
+	}
+	out, _ = tr.fromServer([]byte(`{"method":"error","params":{"threadId":"th1","turnId":"tu2","willRetry":false,"error":{"message":"boom"}}}`))
+	if r := decode(t, out); len(r) != 1 || r[0]["type"] != "result" || r[0]["result"] != "boom" {
+		t.Fatalf("the current turn's error must end it: %v", r)
+	}
+}
+
+func TestSteerFailureReplaysUserMessageOnce(t *testing.T) {
+	tr := startedTurn(t)
+	out, _ := tr.fromClient([]byte(`{"type":"user","message":{"role":"user","content":"x"}}`))
+	if n := len(decode(t, out)); n != 1 {
+		t.Fatalf("the steering message is replayed once, got %d lines", n)
+	}
+	tr.fromServer([]byte(`{"id":4,"error":{"code":-32600,"message":"not steerable"}}`))
+	out, send := tr.fromServer([]byte(`{"method":"turn/completed","params":{"threadId":"th1","turn":{"id":"tu2","status":"completed","items":[]}}}`))
+	replays := 0
+	for _, m := range decode(t, out) {
+		if m["type"] == "user" {
+			replays++
+		}
+	}
+	if replays != 0 {
+		t.Fatalf("the requeued message was replayed again (%d)", replays)
+	}
+	if s := decode(t, send); len(s) != 1 || s[0]["method"] != "turn/start" {
+		t.Fatalf("expected the requeued message to start a turn: %v", s)
+	}
+}
+
+func TestTurnStartedOfAnotherThreadIsNotAdopted(t *testing.T) {
+	tr := readyTranslator(t, Options{})
+	tr.fromClient([]byte(`{"type":"user","message":{"role":"user","content":"go"}}`))
+	tr.fromServer([]byte(`{"method":"turn/started","params":{"threadId":"other","turn":{"id":"foreign","status":"inProgress","items":[]}}}`))
+	if tr.turnID != "" {
+		t.Fatalf("adopted a foreign turn id %q", tr.turnID)
+	}
+	tr.fromServer([]byte(`{"method":"turn/started","params":{"threadId":"th1","turn":{"id":"tu1","status":"inProgress","items":[]}}}`))
+	if tr.turnID != "tu1" {
+		t.Fatalf("turn id = %q", tr.turnID)
+	}
+}
+
+func TestTurnEndDropsUnansweredApprovals(t *testing.T) {
+	tr := startedTurn(t)
+	out, _ := tr.fromServer([]byte(`{"id":7,"method":"item/commandExecution/requestApproval","params":{"itemId":"c1","threadId":"th1","turnId":"tu2","command":"rm x"}}`))
+	id := decode(t, out)[0]["request_id"].(string)
+	tr.fromServer([]byte(`{"method":"turn/completed","params":{"threadId":"th1","turn":{"id":"tu2","status":"interrupted","items":[]}}}`))
+	if len(tr.approvals) != 0 {
+		t.Fatalf("approvals left after the turn ended: %v", tr.approvals)
+	}
+	_, send := tr.fromClient([]byte(`{"type":"control_response","response":{"request_id":"` + id + `","response":{"behavior":"allow"}}}`))
+	if len(send) != 0 {
+		t.Fatalf("an answer to a stale card sent %s", send)
+	}
+}

@@ -9,8 +9,10 @@ import (
 	"bufio"
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"sync"
+	"sync/atomic"
 )
 
 // clientVersion goes into the initialize clientInfo.
@@ -111,11 +113,18 @@ type stdin struct {
 	closed  bool
 }
 
+// errServerGone is what a write returns once the app-server has exited, so
+// the host reports the command as not delivered, as it does for claude.
+var errServerGone = fmt.Errorf("codex app-server has exited: %w", io.ErrClosedPipe)
+
 func (s *stdin) Write(p []byte) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
 		return 0, io.ErrClosedPipe
+	}
+	if s.w.serverGone.Load() {
+		return 0, errServerGone
 	}
 	s.partial = append(s.partial, p...)
 	for {
@@ -151,6 +160,10 @@ type wrapper struct {
 	pm       sync.Mutex // keeps the order of enqueued lines the order they were translated in
 	toServer *lineQueue
 	toHost   *lineQueue
+	// serverGone is set once the app-server's output ended or a write to it
+	// failed. Without it a write after the exit would still report success,
+	// because it only lands in toServer.
+	serverGone atomic.Bool
 }
 
 func (w *wrapper) handle(line []byte, fromServer bool) {
@@ -184,6 +197,7 @@ func Wrap(srvIn io.WriteCloser, srvOut io.Reader, opt Options) (in io.WriteClose
 			}
 			if _, err := srvIn.Write(l); err != nil {
 				logf("codex: write to app-server: %v", err)
+				w.serverGone.Store(true)
 				// Keep draining so producers are never blocked on a dead process.
 				for {
 					if _, ok := w.toServer.pop(); !ok {
@@ -196,6 +210,7 @@ func Wrap(srvIn io.WriteCloser, srvOut io.Reader, opt Options) (in io.WriteClose
 
 	go func() {
 		defer w.toHost.close()
+		defer w.serverGone.Store(true)
 		r := bufio.NewReaderSize(srvOut, 64<<10)
 		for {
 			line, err := r.ReadBytes('\n')

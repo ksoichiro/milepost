@@ -290,6 +290,11 @@ func Run(ctx context.Context, cfg Config) error {
 		<-readDone
 	}
 	tail := <-stderrTail
+	if isCodex {
+		// The wrapper owns the app-server's stdin through a writer goroutine;
+		// closing it lets that goroutine finish instead of waiting forever.
+		_ = h.stdin.Close()
+	}
 	waitErr := cmd.Wait()
 	// Tools claude ran in the background (a dev server, a watcher) are still
 	// in its process group and would outlive it. A preview started by
@@ -314,10 +319,15 @@ func Run(ctx context.Context, cfg Config) error {
 	h.endMu.Unlock()
 
 	exit := exitPayload{Code: cmd.ProcessState.ExitCode(), Reason: reason, Stderr: tail}
+	// The reason names the program, so a Codex session does not read as claude.
+	program := "claude"
+	if isCodex {
+		program = "codex"
+	}
 	if reason == "" {
-		exit.Reason = "claude_exited"
+		exit.Reason = program + "_exited"
 		if exit.Code != 0 {
-			exit.Message = fmt.Sprintf("claude exited with code %d", exit.Code)
+			exit.Message = fmt.Sprintf("%s exited with code %d", program, exit.Code)
 			if len(tail) > 0 {
 				exit.Message += ": " + tail[len(tail)-1]
 			}
