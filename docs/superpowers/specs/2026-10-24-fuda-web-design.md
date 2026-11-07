@@ -111,7 +111,8 @@ On wide screens (at and above 1024px) the app is a three-pane layout:
    to the cached value only offline. It is hidden on the icon rail and
    hidden while the version is unknown.
 2. **Main pane**: the current screen (task list, milestones, settings).
-3. **Detail pane** (half of the window, at least 560px, only on the task
+3. **Detail pane** (half of the window by default, 560px to 960px, resizable
+   with the divider, only on the task
    list screen, see section 4.8 of the agent sessions design): the
    selected task. Hidden when no task is selected; the list takes the
    width.

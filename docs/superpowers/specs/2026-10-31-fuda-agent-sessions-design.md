@@ -489,12 +489,17 @@ only). In words:
   the view changes when a session starts or finishes while the page is
   open. A tab the owner picked stays in the URL and so also applies to
   the next task reached with j/k.
-- Width on desktop: the detail pane takes half of the window (at least
-  560px) for every task, with or without sessions and on both tabs, so
-  neither switching tabs nor moving through the list moves the layout
-  (owner's feedback after the first real use, 2026-10-31, and again when
-  the 480px pane for tasks without sessions made the width jump between
-  rows). On the phone layout the detail is full screen as today.
+- Width on desktop: the detail pane takes half of the window, between
+  560px and 960px, for every task, with or without sessions and on both
+  tabs, so neither switching tabs nor moving through the list moves the
+  layout (owner's feedback after the first real use, 2026-10-31, and again
+  when the 480px pane for tasks without sessions made the width jump
+  between rows). The cap keeps the list readable on wide windows. The
+  owner can drag the divider between the panes (or focus it and press the
+  left and right arrows) to set another width within the same bounds. The
+  width is remembered in the browser and applies to every task, and a
+  double click on the divider returns to half of the window. On the phone
+  layout the detail is full screen as today.
 - The Agent tab fills the pane's height: the conversation scrolls on its
   own and the input box stays at the bottom without a gap below it. The
   list pane, the detail pane and the conversation use thin scrollbars.

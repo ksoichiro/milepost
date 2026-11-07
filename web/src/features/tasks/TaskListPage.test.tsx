@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { expect, test, vi } from "vitest";
@@ -181,6 +181,78 @@ test("desktopKeepsTheListBesideTheDetail", async () => {
 
   expect(await screen.findByRole("listbox", { name: "Tasks" })).toBeInTheDocument();
   expect(await screen.findByRole("region", { name: "Task MOD-1" })).toBeInTheDocument();
+});
+
+test("desktopDividerResizesTheDetailWithinBoundsAndRemembersIt", async () => {
+  mockViewport(1280);
+  const user = userEvent.setup();
+  const { container } = renderApp("/p/MOD/tasks/MOD-1");
+
+  const divider = await screen.findByRole("separator", { name: "Resize detail pane" });
+  const page = container.querySelector<HTMLElement>("[data-detail]");
+  const width = () => page?.style.getPropertyValue("--detail-width");
+  // jsdom has no layout: a 1400px page allows the full 560 to 960px range.
+  vi.spyOn(page as HTMLElement, "getBoundingClientRect").mockReturnValue({
+    width: 1400,
+    right: 1400,
+  } as DOMRect);
+  expect(width()).toBe("");
+
+  divider.focus();
+  await user.keyboard("{End}");
+  expect(width()).toBe("960px");
+  expect(localStorage.getItem("fuda.detailWidth")).toBe("960");
+
+  await user.keyboard("{Home}");
+  expect(width()).toBe("560px");
+
+  await user.keyboard("{ArrowLeft}");
+  expect(width()).toBe("576px");
+  await user.keyboard("{Shift>}{ArrowLeft}{/Shift}");
+  expect(width()).toBe("704px");
+  for (let i = 0; i < 40; i++) await user.keyboard("{ArrowLeft}");
+  expect(width()).toBe("960px");
+
+  await user.dblClick(divider);
+  expect(width()).toBe("");
+  expect(localStorage.getItem("fuda.detailWidth")).toBeNull();
+});
+
+test("desktopDividerDragClampsAndPersistsTheLastMove", async () => {
+  mockViewport(1280);
+  const { container } = renderApp("/p/MOD/tasks/MOD-1");
+
+  const divider = await screen.findByRole("separator", { name: "Resize detail pane" });
+  const page = container.querySelector<HTMLElement>("[data-detail]");
+  vi.spyOn(page as HTMLElement, "getBoundingClientRect").mockReturnValue({
+    width: 1400,
+    right: 1400,
+  } as DOMRect);
+  divider.setPointerCapture = vi.fn();
+  divider.releasePointerCapture = vi.fn();
+  divider.hasPointerCapture = () => true;
+
+  fireEvent.pointerDown(divider, { pointerId: 1, clientX: 700 });
+  fireEvent.pointerMove(divider, { pointerId: 1, clientX: 800 });
+  expect(page?.style.getPropertyValue("--detail-width")).toBe("600px");
+  // Past the bounds on both sides.
+  fireEvent.pointerMove(divider, { pointerId: 1, clientX: 100 });
+  expect(page?.style.getPropertyValue("--detail-width")).toBe("960px");
+  fireEvent.pointerMove(divider, { pointerId: 1, clientX: 1300 });
+  fireEvent.pointerUp(divider, { pointerId: 1 });
+  expect(page?.style.getPropertyValue("--detail-width")).toBe("560px");
+  expect(localStorage.getItem("fuda.detailWidth")).toBe("560");
+});
+
+test("desktopRestoresAndClampsTheStoredDetailWidth", async () => {
+  mockViewport(1280);
+  localStorage.setItem("fuda.detailWidth", "5000");
+  const { container } = renderApp("/p/MOD/tasks/MOD-1");
+
+  await screen.findByRole("separator", { name: "Resize detail pane" });
+  expect(
+    container.querySelector<HTMLElement>("[data-detail]")?.style.getPropertyValue("--detail-width"),
+  ).toBe("960px");
 });
 
 // Below 1024px the list is not rendered under the detail, so a field key

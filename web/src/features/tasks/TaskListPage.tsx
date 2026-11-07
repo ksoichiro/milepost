@@ -1,6 +1,15 @@
 import { useNavigate } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
 import { ApiError } from "../../api/client";
 import { useCreateTask, useMoveTask, useUpdateTask } from "../../api/mutations";
 import { queryTouchesFinished, useLookups, useRefineStatus, useTasks } from "../../api/queries";
@@ -19,6 +28,14 @@ import type { TaskListSearch } from "./search";
 import type { DropRequest } from "./dropPlan";
 import { useSelection } from "./selection";
 import { takeCreateRequest, useCreateRequested } from "./createRequest";
+import {
+  clampDetailWidth,
+  detailKeyStep,
+  detailMaxWidth,
+  detailMinWidth,
+  rememberDetailWidth,
+  storedDetailWidth,
+} from "./detailWidth";
 import { NewTaskSheet } from "./NewTaskSheet";
 import { TaskList } from "./TaskList";
 import type { RowEdit } from "./TaskRow";
@@ -305,6 +322,26 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
     detailPane.current?.scrollTo?.(0, 0);
   }, [openId]);
 
+  // Desktop only (the divider is hidden below 1024px). null is the default,
+  // half of the window.
+  const page = useRef<HTMLDivElement>(null);
+  const [detailWidth, setDetailWidth] = useState<number | null>(storedDetailWidth);
+  const dragged = useRef<number | null>(null);
+  const containerWidth = () => page.current?.getBoundingClientRect().width;
+  const resizeDetail = (width: number | null) => {
+    const next = width === null ? null : clampDetailWidth(width, containerWidth());
+    setDetailWidth(next);
+    rememberDetailWidth(next);
+  };
+  const currentDetailWidth = () =>
+    detailPane.current?.getBoundingClientRect().width ?? detailMinWidth;
+  const endDrag = (event: PointerEvent<HTMLDivElement>) => {
+    event.currentTarget.releasePointerCapture?.(event.pointerId);
+    if (dragged.current === null) return;
+    rememberDetailWidth(dragged.current);
+    dragged.current = null;
+  };
+
   // "global" keeps the list keys alive under the detail pane's scope, which is
   // pushed above this one; a popover or dialog suppresses them by focus.
   useShortcuts([
@@ -420,7 +457,16 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
   }
 
   return (
-    <div className={styles.page} data-detail={detail !== undefined || undefined}>
+    <div
+      ref={page}
+      className={styles.page}
+      data-detail={detail !== undefined || undefined}
+      style={
+        detailWidth === null
+          ? undefined
+          : ({ "--detail-width": `${detailWidth}px` } as CSSProperties)
+      }
+    >
       {!detailReplacesList && (
         <section className={styles.listPane} aria-label="Task list">
           <h1 className={styles.visuallyHidden}>Tasks</h1>
@@ -456,6 +502,53 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
             />
           )}
         </section>
+      )}
+      {detail !== undefined && (
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize detail pane"
+          aria-valuemin={detailMinWidth}
+          aria-valuemax={detailMaxWidth}
+          // Unknown while the width follows the window (the default).
+          aria-valuenow={detailWidth ?? undefined}
+          tabIndex={0}
+          className={styles.resizer}
+          title="Drag to resize, double-click to reset"
+          onDoubleClick={() => resizeDetail(null)}
+          onPointerDown={(event) => {
+            event.preventDefault();
+            event.currentTarget.setPointerCapture?.(event.pointerId);
+          }}
+          onPointerMove={(event) => {
+            if (!event.currentTarget.hasPointerCapture?.(event.pointerId)) return;
+            const right = page.current?.getBoundingClientRect().right ?? window.innerWidth;
+            const width = clampDetailWidth(right - event.clientX, containerWidth());
+            dragged.current = width;
+            setDetailWidth(width);
+          }}
+          // Persist from the ref, not from state: the last move may not be
+          // rendered yet. A cancelled drag keeps what was dragged.
+          onPointerUp={endDrag}
+          onPointerCancel={endDrag}
+          onKeyDown={(event) => {
+            // Moving the divider left widens the pane.
+            const from = detailWidth ?? currentDetailWidth();
+            const next =
+              event.key === "ArrowLeft"
+                ? from + (event.shiftKey ? 8 : 1) * detailKeyStep
+                : event.key === "ArrowRight"
+                  ? from - (event.shiftKey ? 8 : 1) * detailKeyStep
+                  : event.key === "Home"
+                    ? detailMinWidth
+                    : event.key === "End"
+                      ? detailMaxWidth
+                      : null;
+            if (next === null) return;
+            event.preventDefault();
+            resizeDetail(next);
+          }}
+        />
       )}
       {detail !== undefined && (
         <div ref={detailPane} className={styles.detailPane}>

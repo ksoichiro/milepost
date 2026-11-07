@@ -19,6 +19,11 @@
   border-left: 1px solid var(--border);
 }
 
+/* Shown from 1024px up, where the panes sit side by side. */
+.resizer {
+  display: none;
+}
+
 .message {
   margin: 0;
   padding: 16px 12px;
@@ -52,11 +57,47 @@
     scrollbar-width: thin;
   }
 
-  /* Half of the window, at least 560px, for every task: the Agent tab needs
-     room for the conversation, and one width for all tasks keeps the layout
-     still while moving through the list or switching tabs. */
+  /* Half of the window by default, between 560px and 960px, for every task:
+     the Agent tab needs room for the conversation, the cap keeps the list
+     readable on wide windows, and one width for all tasks keeps the layout
+     still while moving through the list or switching tabs. The owner can drag
+     the divider (--detail-width) within the same bounds. The divider is a
+     zero-width column on the pane's border, and the list pane's padding
+     replaces the gap. */
   .page[data-detail] {
-    grid-template-columns: minmax(0, 1fr) minmax(560px, 1fr);
+    grid-template-columns: minmax(0, 1fr) 0 clamp(
+        560px,
+        var(--detail-width, 50%),
+        min(960px, calc(100% - 320px))
+      );
+    column-gap: 0;
+  }
+
+  .page[data-detail] .listPane {
+    padding-right: 16px;
+  }
+
+  .resizer {
+    position: relative;
+    z-index: 1;
+    display: block;
+  }
+
+  /* A hit area centered on the border, wider than the 1px line. */
+  .resizer::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -4px;
+    width: 8px;
+    cursor: col-resize;
+  }
+
+  .resizer:hover::before,
+  .resizer:focus-visible::before {
+    background: var(--accent);
+    opacity: 0.4;
   }
 }
 
