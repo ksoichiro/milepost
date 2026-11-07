@@ -43,6 +43,18 @@ func newAgentAPI(t *testing.T, mod func(*server.Options)) *agentAPIEnv {
 // play the host.
 func newAgentAPIQueue(t *testing.T, mod func(*server.Options), q *agent.Queue) *agentAPIEnv {
 	t.Helper()
+	return newAgentAPIQueueGrace(t, mod, q, 200*time.Millisecond)
+}
+
+// hostPlayedGrace is the StopGrace for tests that play the host with
+// playHost. Its stop answer takes a queue poll and an HTTP round trip, which
+// under -race and parallel load can exceed the short default and made the
+// stop look unanswered (a 409 or 503 where 204 was expected).
+const hostPlayedGrace = 10 * time.Second
+
+// newAgentAPIQueueGrace is newAgentAPIQueue with the given StopGrace.
+func newAgentAPIQueueGrace(t *testing.T, mod func(*server.Options), q *agent.Queue, grace time.Duration) *agentAPIEnv {
+	t.Helper()
 	st, err := storetest.Open(context.Background(), filepath.Join(t.TempDir(), "fuda.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -893,7 +905,7 @@ func TestMarkAgentChatDone(t *testing.T) {
 func TestDeleteAgentChat(t *testing.T) {
 	t.Parallel()
 	q := agent.NewQueue()
-	e := newAgentAPIQueue(t, nil, q)
+	e := newAgentAPIQueueGrace(t, nil, q, hostPlayedGrace)
 	chat := e.chatSession(t, "bye")
 	task := e.liveSession(t)
 	var stops []string
@@ -929,7 +941,7 @@ func TestDeleteAgentChat(t *testing.T) {
 func TestDeleteChatEndsStream(t *testing.T) {
 	t.Parallel()
 	q := agent.NewQueue()
-	e := newAgentAPIQueue(t, nil, q)
+	e := newAgentAPIQueueGrace(t, nil, q, hostPlayedGrace)
 	chat := e.chatSession(t, "stream")
 	e.playHost(t, q, chat.ID, nil, nil)
 	req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, e.url+"/api/v1/agent-sessions/"+chat.ID+"/stream", nil)
@@ -961,7 +973,7 @@ func TestDeleteChatEndsStream(t *testing.T) {
 func TestChatSessionEndpoints(t *testing.T) {
 	t.Parallel()
 	q := agent.NewQueue()
-	e := newAgentAPIQueue(t, nil, q)
+	e := newAgentAPIQueueGrace(t, nil, q, hostPlayedGrace)
 	chat := e.chatSession(t, "ask")
 	base := "/api/v1/agent-sessions/" + chat.ID
 	if _, err := e.st.AppendAgentEvents(t.Context(), chat.ID, []model.AgentEvent{
@@ -1255,7 +1267,7 @@ func (e *agentAPIEnv) sessionWithState(t *testing.T, n int, s model.AgentState) 
 func TestRestartAgentSession(t *testing.T) {
 	t.Parallel()
 	q := agent.NewQueue()
-	e := newAgentAPIQueue(t, nil, q)
+	e := newAgentAPIQueueGrace(t, nil, q, hostPlayedGrace)
 	base := "/api/v1/agent-sessions/"
 
 	t.Run("a running session conflicts", func(t *testing.T) {
@@ -1276,21 +1288,23 @@ func TestRestartAgentSession(t *testing.T) {
 		}
 	})
 	t.Run("a host that does not stop is 503", func(t *testing.T) {
-		// Nobody plays the host, so the stop is never answered.
-		idle := e.sessionWithState(t, 3, model.AgentIdle)
-		if status, out := e.do(t, http.MethodPost, base+idle.ID+"/restart", agentToken, nil); status != http.StatusServiceUnavailable {
+		// Nobody plays the host, so the stop is never answered. It gets its
+		// own server with a short StopGrace so the test does not wait long.
+		short := newAgentAPIQueue(t, nil, agent.NewQueue())
+		idle := short.sessionWithState(t, 1, model.AgentIdle)
+		if status, out := short.do(t, http.MethodPost, base+idle.ID+"/restart", agentToken, nil); status != http.StatusServiceUnavailable {
 			t.Errorf("restart = %d %v, want 503", status, out)
 		}
 	})
 	t.Run("after_turn accepts a running session", func(t *testing.T) {
-		running := e.sessionWithState(t, 4, model.AgentRunning)
+		running := e.sessionWithState(t, 3, model.AgentRunning)
 		status, out := e.do(t, http.MethodPost, base+running.ID+"/restart", agentToken, map[string]any{"after_turn": true})
 		if status != http.StatusNoContent {
 			t.Errorf("restart = %d %v, want 204", status, out)
 		}
 	})
 	t.Run("an idle session restarts", func(t *testing.T) {
-		idle := e.sessionWithState(t, 5, model.AgentIdle)
+		idle := e.sessionWithState(t, 4, model.AgentIdle)
 		e.playHost(t, q, idle.ID, nil, nil)
 		if status, out := e.do(t, http.MethodPost, base+idle.ID+"/restart", agentToken, map[string]any{"after_turn": false}); status != http.StatusNoContent {
 			t.Errorf("restart = %d %v, want 204", status, out)
