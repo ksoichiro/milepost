@@ -732,6 +732,7 @@ export const handlers = [
       ],
     } satisfies Schemas["BinariesStatus"]),
   ),
+  http.get("*/api/v1/agent-sessions/attention", () => HttpResponse.json({ items: [] })),
   http.get("*/api/v1/refine/status", () =>
     HttpResponse.json({
       available: true,

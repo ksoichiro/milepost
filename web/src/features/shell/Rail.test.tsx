@@ -1,7 +1,9 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw";
 import { expect, test } from "vitest";
 import { renderWithProviders } from "../../test/render";
+import { server } from "../../test/server";
 import { Rail } from "./Rail";
 
 test("rendersProjectsWithOpenCounts", async () => {
@@ -82,4 +84,67 @@ test("omitsVersionWhenUnknown", async () => {
 
   await screen.findByRole("navigation", { name: "Projects" });
   expect(screen.queryByTestId("server-version")).toBeNull();
+});
+
+function attention(items: { kind: "task" | "chat"; prefix: string; badge: string }[]) {
+  server.use(
+    http.get("*/api/v1/agent-sessions/attention", () =>
+      HttpResponse.json({
+        items: items.map((item, i) => ({
+          session_id: `s${i}`,
+          kind: item.kind,
+          display_id: item.kind === "task" ? `${item.prefix}-${i}` : "",
+          project_prefix: item.prefix,
+          title: "t",
+          badge: item.badge,
+          question: false,
+          reason: "",
+          resume_at: null,
+        })),
+      }),
+    ),
+  );
+}
+
+test("showsNeedsYouCountsOnTasksAndAskOfTheCurrentProjectOnly", async () => {
+  attention([
+    { kind: "chat", prefix: "MOD", badge: "needs_you" },
+    { kind: "chat", prefix: "MOD", badge: "failed" },
+    { kind: "task", prefix: "MOD", badge: "needs_you" },
+    { kind: "task", prefix: "MOD", badge: "your_turn" },
+    { kind: "task", prefix: "MOD", badge: "working" },
+    { kind: "task", prefix: "FUDA", badge: "needs_you" },
+  ]);
+  renderWithProviders(<Rail currentPrefix="MOD" />, { route: "/p/MOD" });
+
+  const sections = await screen.findByRole("navigation", { name: "Project sections" });
+  const ask = within(sections).getByRole("link", { name: /^Ask/ });
+  expect(await within(ask).findByLabelText("Needs you: 2")).toHaveTextContent("2");
+  const tasks = within(sections).getByRole("link", { name: /^Tasks/ });
+  expect(within(tasks).getByLabelText("Needs you: 1")).toBeInTheDocument();
+  expect(within(sections).getByRole("link", { name: "Milestones" })).toBeInTheDocument();
+});
+
+test("showsNeedsYouCountsOnEveryProjectRow", async () => {
+  attention([
+    { kind: "chat", prefix: "MOD", badge: "needs_you" },
+    { kind: "task", prefix: "FUDA", badge: "needs_you" },
+    { kind: "task", prefix: "FUDA", badge: "failed" },
+  ]);
+  renderWithProviders(<Rail currentPrefix="MOD" />, { route: "/p/MOD" });
+
+  const projects = await screen.findByRole("navigation", { name: "Projects" });
+  const mod = await within(projects).findByRole("link", { name: /MOD/ });
+  expect(await within(mod).findByLabelText("Needs you: 1")).toBeInTheDocument();
+  expect(within(projects).getByRole("link", { name: /FUDA/ })).toHaveTextContent(/2/);
+  expect(within(projects).getByLabelText("Needs you: 2")).toBeInTheDocument();
+});
+
+test("showsNoBadgeWhenNothingNeedsYou", async () => {
+  attention([{ kind: "task", prefix: "MOD", badge: "working" }]);
+  renderWithProviders(<Rail currentPrefix="MOD" />, { route: "/p/MOD" });
+
+  await screen.findByRole("navigation", { name: "Project sections" });
+  await screen.findByRole("link", { name: /MOD/ });
+  expect(screen.queryByTestId("attention")).toBeNull();
 });

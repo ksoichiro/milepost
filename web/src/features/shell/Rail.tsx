@@ -13,9 +13,11 @@ import {
   Tag,
 } from "lucide-react";
 import type { ReactElement } from "react";
-import { useProjects } from "../../api/queries";
+import { useAttentionCounts, useProjects } from "../../api/queries";
 import { openPalette } from "../palette/paletteState";
 import { RefineIndicator } from "../refine/RefineIndicator";
+import { AttentionBadge } from "./AttentionBadge";
+import { attentionLabel } from "./attentionLabel";
 import styles from "./Rail.module.css";
 
 type Section = "tasks" | "milestones" | "labels" | "ask" | "refine" | "settings";
@@ -62,6 +64,10 @@ export function Rail({
 }) {
   const { data } = useProjects();
   const projects = (data ?? []).filter((project) => project.archived_at === null);
+  const attention = useAttentionCounts();
+  const here = attention.get(currentPrefix ?? "");
+  const taskAttention = here?.tasks ?? 0;
+  const chatAttention = here?.chats ?? 0;
   const { pathname } = useLocation();
   const section = sectionOf(pathname);
   const current = (name: Section) => (section === name ? "page" : undefined);
@@ -86,24 +92,34 @@ export function Rail({
 
         <nav aria-label="Projects" className={styles.group}>
           <ul className={styles.list}>
-            {projects.map((project) => (
-              <li key={project.id}>
-                <RailTip label={`${project.name} (${project.open_task_count} open)`}>
-                  <Link
-                    to="/p/$prefix"
-                    params={{ prefix: project.prefix }}
-                    className={styles.item}
-                    aria-current={project.prefix === currentPrefix ? "page" : undefined}
+            {projects.map((project) => {
+              const needs = attention.get(project.prefix);
+              const needsCount = (needs?.tasks ?? 0) + (needs?.chats ?? 0);
+              return (
+                <li key={project.id}>
+                  <RailTip
+                    label={attentionLabel(
+                      `${project.name} (${project.open_task_count} open)`,
+                      needsCount,
+                    )}
                   >
-                    <span className={styles.prefix}>{project.prefix}</span>
-                    <span className={styles.label}>{project.name}</span>
-                    <span className={styles.count} data-testid="open-count">
-                      {project.open_task_count}
-                    </span>
-                  </Link>
-                </RailTip>
-              </li>
-            ))}
+                    <Link
+                      to="/p/$prefix"
+                      params={{ prefix: project.prefix }}
+                      className={styles.item}
+                      aria-current={project.prefix === currentPrefix ? "page" : undefined}
+                    >
+                      <span className={styles.prefix}>{project.prefix}</span>
+                      <span className={styles.label}>{project.name}</span>
+                      <AttentionBadge count={needsCount} className={styles.attention} />
+                      <span className={styles.count} data-testid="open-count">
+                        {project.open_task_count}
+                      </span>
+                    </Link>
+                  </RailTip>
+                </li>
+              );
+            })}
           </ul>
         </nav>
 
@@ -111,7 +127,7 @@ export function Rail({
           <nav aria-label="Project sections" className={styles.group}>
             <ul className={styles.list}>
               <li>
-                <RailTip label="Tasks">
+                <RailTip label={attentionLabel("Tasks", taskAttention)}>
                   <Link
                     to="/p/$prefix"
                     params={{ prefix: currentPrefix }}
@@ -121,6 +137,7 @@ export function Rail({
                   >
                     <ListTodo size={16} aria-hidden className={styles.icon} />
                     <span className={styles.label}>Tasks</span>
+                    <AttentionBadge count={taskAttention} className={styles.attention} />
                   </Link>
                 </RailTip>
               </li>
@@ -151,7 +168,7 @@ export function Rail({
                 </RailTip>
               </li>
               <li>
-                <RailTip label="Ask">
+                <RailTip label={attentionLabel("Ask", chatAttention)}>
                   <Link
                     to="/p/$prefix/ask"
                     params={{ prefix: currentPrefix }}
@@ -160,6 +177,7 @@ export function Rail({
                   >
                     <MessageSquare size={16} aria-hidden className={styles.icon} />
                     <span className={styles.label}>Ask</span>
+                    <AttentionBadge count={chatAttention} className={styles.attention} />
                   </Link>
                 </RailTip>
               </li>

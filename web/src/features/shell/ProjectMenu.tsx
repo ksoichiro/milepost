@@ -1,14 +1,17 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Link } from "@tanstack/react-router";
 import { ChevronDown, Search } from "lucide-react";
-import { useProjects } from "../../api/queries";
+import { useAttentionCounts, useProjects } from "../../api/queries";
 import { openPalette } from "../palette/paletteState";
+import { AttentionBadge } from "./AttentionBadge";
 import styles from "./ProjectMenu.module.css";
 
 // The phone replacement for the rail: the same destinations in one menu.
 export function ProjectMenu({ currentPrefix }: { currentPrefix?: string }) {
   const { data } = useProjects();
   const projects = (data ?? []).filter((project) => project.archived_at === null);
+  const attention = useAttentionCounts();
+  const here = attention.get(currentPrefix ?? "");
   const current = projects.find((project) => project.prefix === currentPrefix);
 
   return (
@@ -20,21 +23,29 @@ export function ProjectMenu({ currentPrefix }: { currentPrefix?: string }) {
       <DropdownMenu.Portal>
         <DropdownMenu.Content className={styles.content} align="start" sideOffset={4}>
           <DropdownMenu.Label className={styles.label}>Projects</DropdownMenu.Label>
-          {projects.map((project) => (
-            <DropdownMenu.Item key={project.id} className={styles.item} asChild>
-              <Link to="/p/$prefix" params={{ prefix: project.prefix }}>
-                <span className={styles.prefix}>{project.prefix}</span>
-                <span className={styles.name}>{project.name}</span>
-                <span className={styles.count}>{project.open_task_count}</span>
-              </Link>
-            </DropdownMenu.Item>
-          ))}
+          {projects.map((project) => {
+            const needs = attention.get(project.prefix);
+            return (
+              <DropdownMenu.Item key={project.id} className={styles.item} asChild>
+                <Link to="/p/$prefix" params={{ prefix: project.prefix }}>
+                  <span className={styles.prefix}>{project.prefix}</span>
+                  <span className={styles.name}>{project.name}</span>
+                  <AttentionBadge
+                    count={(needs?.tasks ?? 0) + (needs?.chats ?? 0)}
+                    className={styles.attention}
+                  />
+                  <span className={styles.count}>{project.open_task_count}</span>
+                </Link>
+              </DropdownMenu.Item>
+            );
+          })}
           {currentPrefix !== undefined && (
             <>
               <DropdownMenu.Separator className={styles.separator} />
               <DropdownMenu.Item className={styles.item} asChild>
                 <Link to="/p/$prefix" params={{ prefix: currentPrefix }}>
-                  Tasks
+                  <span className={styles.name}>Tasks</span>
+                  <AttentionBadge count={here?.tasks ?? 0} className={styles.attention} />
                 </Link>
               </DropdownMenu.Item>
               <DropdownMenu.Item className={styles.item} asChild>
@@ -49,7 +60,8 @@ export function ProjectMenu({ currentPrefix }: { currentPrefix?: string }) {
               </DropdownMenu.Item>
               <DropdownMenu.Item className={styles.item} asChild>
                 <Link to="/p/$prefix/ask" params={{ prefix: currentPrefix }}>
-                  Ask
+                  <span className={styles.name}>Ask</span>
+                  <AttentionBadge count={here?.chats ?? 0} className={styles.attention} />
                 </Link>
               </DropdownMenu.Item>
               <DropdownMenu.Item className={styles.item} asChild>
