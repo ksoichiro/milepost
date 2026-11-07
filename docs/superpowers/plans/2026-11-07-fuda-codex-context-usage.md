@@ -20,7 +20,7 @@
 ## Review Focus
 
 - Ignore token notifications for a different thread.
-- Use cumulative (`total`) usage rather than the incremental (`last`) usage.
+- Use the last call's (`last`) usage rather than the cumulative (`total`) usage. The meter shows the current context size, and the thread total grows past the window.
 - Treat a missing or zero context window as unavailable rather than inventing one.
 - Emit the Codex model name on both translated usage records so the browser selects the matching window.
 - Preserve the existing unknown-notification behavior for malformed token payloads.

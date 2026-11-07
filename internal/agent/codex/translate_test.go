@@ -2,6 +2,7 @@ package codex
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -241,7 +242,7 @@ func TestIgnoresUnknownAndMalformed(t *testing.T) {
 
 func TestTokenUsageUpdateMapsContextUsage(t *testing.T) {
 	tr := readyTranslator(t, Options{})
-	out, _ := tr.fromServer([]byte(`{"method":"thread/tokenUsage/updated","params":{"threadId":"th1","turnId":"tu1","tokenUsage":{"total":{"totalTokens":123949,"inputTokens":50000,"cachedInputTokens":70000,"cacheWriteInputTokens":3949,"outputTokens":0,"reasoningOutputTokens":0},"last":{"totalTokens":1,"inputTokens":1,"cachedInputTokens":0,"cacheWriteInputTokens":0,"outputTokens":0,"reasoningOutputTokens":0},"modelContextWindow":200000}}}`))
+	out, _ := tr.fromServer([]byte(`{"method":"thread/tokenUsage/updated","params":{"threadId":"th1","turnId":"tu1","tokenUsage":{"total":{"totalTokens":123949,"inputTokens":50000,"cachedInputTokens":70000,"cacheWriteInputTokens":3949,"outputTokens":0,"reasoningOutputTokens":0},"last":{"totalTokens":60000,"inputTokens":20000,"cachedInputTokens":30000,"cacheWriteInputTokens":1000,"outputTokens":0,"reasoningOutputTokens":0},"modelContextWindow":200000}}}`))
 	got := decode(t, out)
 	if len(got) != 1 {
 		t.Fatalf("got %v", got)
@@ -251,7 +252,8 @@ func TestTokenUsageUpdateMapsContextUsage(t *testing.T) {
 		t.Fatalf("assistant: %v", got)
 	}
 	usage := message["usage"].(map[string]any)
-	if usage["input_tokens"] != float64(50000) || usage["cache_read_input_tokens"] != float64(70000) || usage["cache_creation_input_tokens"] != float64(3949) {
+	// The meter shows the size of the last API call, not the thread total.
+	if usage["input_tokens"] != float64(20000) || usage["cache_read_input_tokens"] != float64(30000) || usage["cache_creation_input_tokens"] != float64(1000) {
 		t.Fatalf("usage: %v", usage)
 	}
 
@@ -264,14 +266,26 @@ func TestTokenUsageUpdateMapsContextUsage(t *testing.T) {
 	}
 }
 
+func TestTokenUsageUpdateDoesNotAccumulateAcrossTurns(t *testing.T) {
+	tr := readyTranslator(t, Options{})
+	for i, total := range []int64{100000, 5000000, 18000000} {
+		note := fmt.Sprintf(`{"method":"thread/tokenUsage/updated","params":{"threadId":"th1","tokenUsage":{"total":{"inputTokens":%d},"last":{"inputTokens":%d},"modelContextWindow":200000}}}`, total, 90000+i)
+		out, _ := tr.fromServer([]byte(note))
+		usage := decode(t, out)[0]["message"].(map[string]any)["usage"].(map[string]any)
+		if usage["input_tokens"] != float64(90000+i) {
+			t.Fatalf("turn %d: usage must follow last, got %v", i, usage)
+		}
+	}
+}
+
 func TestTokenUsageUpdateIgnoresOtherThreadsAndMissingWindows(t *testing.T) {
 	tr := readyTranslator(t, Options{})
-	other := []byte(`{"method":"thread/tokenUsage/updated","params":{"threadId":"other","tokenUsage":{"total":{"inputTokens":1},"modelContextWindow":200000}}}`)
+	other := []byte(`{"method":"thread/tokenUsage/updated","params":{"threadId":"other","tokenUsage":{"last":{"inputTokens":1},"modelContextWindow":200000}}}`)
 	if out, send := tr.fromServer(other); len(out)+len(send) != 0 {
 		t.Fatalf("other thread produced output: %s %s", out, send)
 	}
 
-	out, _ := tr.fromServer([]byte(`{"method":"thread/tokenUsage/updated","params":{"threadId":"th1","tokenUsage":{"total":{"inputTokens":1}}}}`))
+	out, _ := tr.fromServer([]byte(`{"method":"thread/tokenUsage/updated","params":{"threadId":"th1","tokenUsage":{"last":{"inputTokens":1}}}}`))
 	if got := decode(t, out); len(got) != 1 {
 		t.Fatalf("usage without window: %v", got)
 	}
