@@ -26,7 +26,7 @@ import type {
 // A write that cannot reach the server fails at once with a toast instead of
 // hanging; the UI also disables its triggers, so this catches stray calls.
 // Task writes check in onMutate instead, ahead of their optimistic patch.
-function whenOnline<V, R>(fn: (variables: V) => Promise<R>): (variables: V) => Promise<R> {
+export function whenOnline<V, R>(fn: (variables: V) => Promise<R>): (variables: V) => Promise<R> {
   return (variables) => {
     if (!isOnline()) return Promise.reject(new ApiError(0, "offline"));
     return fn(variables);

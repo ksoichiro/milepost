@@ -379,7 +379,9 @@ test("leavingWithUnsavedServerChangesAsksAndStayKeepsTheEdit", async () => {
   const user = userEvent.setup();
   const { router } = renderApp("/preferences");
 
-  await user.type(await screen.findByLabelText("Claude Code refine model"), "opus");
+  const field = await screen.findByLabelText("Claude Code refine model");
+  await waitFor(() => expect(field).toBeEnabled());
+  await user.type(field, "opus");
   void router.navigate({ to: "/" });
 
   const dialog = await screen.findByRole("alertdialog", { name: /unsaved changes/i });
@@ -393,7 +395,9 @@ test("leavingWithUnsavedServerChangesProceedsOnLeave", async () => {
   const user = userEvent.setup();
   const { router } = renderApp("/preferences");
 
-  await user.type(await screen.findByLabelText("Claude Code refine model"), "opus");
+  const field = await screen.findByLabelText("Claude Code refine model");
+  await waitFor(() => expect(field).toBeEnabled());
+  await user.type(field, "opus");
   void router.navigate({ to: "/" });
 
   const dialog = await screen.findByRole("alertdialog");
