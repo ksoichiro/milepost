@@ -399,7 +399,8 @@ func TestClaudeArgsChat(t *testing.T) {
 	tools := []string{"Edit", "Write", "NotebookEdit"}
 	for _, resume := range []bool{false, true} {
 		got := ClaudeArgs(client.AgentHostInfo{ConversationID: "u1", Resume: resume, PermissionMode: "manual",
-			AppendSystemPrompt: "P", DisallowedTools: tools}, "")
+			AppendSystemPrompt: "P", DisallowedTools: tools,
+			AllowedTools: []string{"mcp__fuda__get_task", "mcp__plugin_fuda_fuda__get_task"}}, "")
 		joined := strings.Join(got, "\x00")
 		if !strings.Contains(joined, "--append-system-prompt\x00P") {
 			t.Errorf("resume=%v: args lack --append-system-prompt P: %q", resume, got)
@@ -407,9 +408,12 @@ func TestClaudeArgsChat(t *testing.T) {
 		if !strings.Contains(joined, "--disallowedTools\x00Edit,Write,NotebookEdit") {
 			t.Errorf("resume=%v: args lack --disallowedTools: %q", resume, got)
 		}
+		if !strings.Contains(joined, "--allowedTools\x00mcp__fuda__get_task,mcp__plugin_fuda_fuda__get_task") {
+			t.Errorf("resume=%v: args lack --allowedTools: %q", resume, got)
+		}
 	}
 	got := ClaudeArgs(client.AgentHostInfo{ConversationID: "u1", PermissionMode: "manual"}, "")
-	if slices.Contains(got, "--append-system-prompt") || slices.Contains(got, "--disallowedTools") {
+	if slices.Contains(got, "--append-system-prompt") || slices.Contains(got, "--disallowedTools") || slices.Contains(got, "--allowedTools") {
 		t.Errorf("task session args = %q", got)
 	}
 }

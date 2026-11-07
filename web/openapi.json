@@ -405,6 +405,16 @@
             "readOnly": true,
             "type": "string"
           },
+          "allowed_tools": {
+            "description": "Tools claude may use without an approval card; empty for a task session",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "append_system_prompt": {
             "description": "Text appended to claude's system prompt; the ask instruction, after the chat rules for a chat",
             "type": "string"
@@ -476,6 +486,7 @@
           "last_seq",
           "append_system_prompt",
           "disallowed_tools",
+          "allowed_tools",
           "inject_plugin",
           "read_only"
         ],

@@ -231,7 +231,7 @@ func TestHostInfoTaskSessionAsksWithAskUserQuestion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Worktree != "/tmp/x" || info.PermissionMode != "auto" || info.Prompt != "p" || info.DisallowedTools != nil {
+	if info.Worktree != "/tmp/x" || info.PermissionMode != "auto" || info.Prompt != "p" || info.DisallowedTools != nil || info.AllowedTools != nil {
 		t.Errorf("host info = %+v", info)
 	}
 	if info.AppendSystemPrompt != agent.AskInstruction || !strings.Contains(info.AppendSystemPrompt, "AskUserQuestion") {
@@ -265,6 +265,9 @@ func TestHostInfoChatKeepsRulesAndAsksWithAskUserQuestion(t *testing.T) {
 	}
 	if !slices.Equal(info.DisallowedTools, agent.ChatDisallowedTools) {
 		t.Errorf("DisallowedTools = %v", info.DisallowedTools)
+	}
+	if !slices.Equal(info.AllowedTools, agent.ChatAllowedTools()) {
+		t.Errorf("AllowedTools = %v", info.AllowedTools)
 	}
 }
 

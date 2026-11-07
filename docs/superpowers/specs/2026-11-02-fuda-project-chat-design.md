@@ -234,6 +234,12 @@ The write tools are removed, the rest is gated by the normal approval cards:
   settings allow them already. The mode is not offered in the chat's start
   form, and `auto` is not used, so a surprising Bash command is shown to the
   owner before it runs.
+- The fuda tools that only read (`list_projects`, `list_tasks`, `search_tasks`,
+  `get_task`, `list_milestones`, `list_statuses`, `list_task_types`) are passed
+  as `--allowedTools`, so they run without a card. The chat loads the owner's
+  own settings, so both names are listed: `mcp__plugin_fuda_fuda__*` and
+  `mcp__fuda__*`. `allowed_tools` in the host info carries them, empty for a
+  task session.
 - The system prompt (4.5) says the same in words.
 
 This is not a hard guarantee: an approved Bash command can change files. The

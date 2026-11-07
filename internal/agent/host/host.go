@@ -118,6 +118,9 @@ func ClaudeArgs(info client.AgentHostInfo, pluginDir string) []string {
 	if len(info.DisallowedTools) > 0 {
 		args = append(args, "--disallowedTools", strings.Join(info.DisallowedTools, ","))
 	}
+	if len(info.AllowedTools) > 0 {
+		args = append(args, "--allowedTools", strings.Join(info.AllowedTools, ","))
+	}
 	if pluginDir != "" {
 		args = append(args, "--plugin-dir", pluginDir)
 	}

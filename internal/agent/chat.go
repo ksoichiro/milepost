@@ -25,6 +25,25 @@ import (
 // Anything else that writes, such as Bash, goes through the owner's approval.
 var ChatDisallowedTools = []string{"Edit", "MultiEdit", "Write", "NotebookEdit"}
 
+// chatReadTools are the fuda MCP tools that only read. A chat runs them
+// without an approval card, while every other fuda tool still asks. The list
+// matches the host's codexReadTools.
+var chatReadTools = []string{"list_projects", "list_tasks", "search_tasks", "get_task", "list_milestones", "list_statuses", "list_task_types"}
+
+// ChatAllowedTools returns chatReadTools under both names claude gives the
+// fuda server. A chat loads the owner's own Claude Code settings instead of
+// the embedded plugin, so the tools are named mcp__plugin_fuda_fuda__* when
+// fuda was installed as a plugin and mcp__fuda__* after `claude mcp add`.
+func ChatAllowedTools() []string {
+	out := make([]string, 0, 2*len(chatReadTools))
+	for _, prefix := range []string{"mcp__plugin_fuda_fuda__", "mcp__fuda__"} {
+		for _, t := range chatReadTools {
+			out = append(out, prefix+t)
+		}
+	}
+	return out
+}
+
 // ChatInput is what the owner chooses when starting a chat. A chat always
 // runs in the manual permission mode, so there is no mode to choose.
 type ChatInput struct {
