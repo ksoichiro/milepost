@@ -58,13 +58,19 @@
 
 .button {
   padding: 4px 12px;
-  border: 1px solid var(--danger);
+  border: 1px solid var(--border);
   border-radius: 4px;
   background: var(--bg-raised);
-  color: var(--danger);
+  color: var(--fg);
   font: inherit;
   font-size: calc(13px * var(--font-scale));
   cursor: pointer;
+}
+
+/* Only for actions that discard data (forget token, leave with unsaved changes). */
+.danger {
+  border-color: var(--danger);
+  color: var(--danger);
 }
 
 .button:focus-visible {
