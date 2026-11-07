@@ -69,6 +69,18 @@ Slice 3 decisions:
   thread ID is only known after `thread/start`, so the first `system/init`
   event fills it in and a later one never replaces it. Renaming the column is
   a separate task.
+- The app-server runs with `-c sandbox_workspace_write.network_access=true`,
+  so the `workspace-write` and `auto-review` modes reach the network like a
+  Claude session does. Without it pnpm cannot fetch the registry signature of
+  the pnpm release pinned in `packageManager` and refuses to run. Writes stay
+  confined to the worktree, plus pnpm's store: the host sets
+  `pnpm_config_store_dir` (PNPM_HOME or the per-OS default, plus `/store`,
+  unless the owner set one) and adds that directory to
+  `sandbox_workspace_write.writable_roots`. Otherwise pnpm, unable to link into
+  its home directory, makes a `.pnpm-store` in the worktree and downloads
+  every package again. Codex runs every command as `$SHELL -lc '<script>'`
+  and the Agent tab shows that string as is; the host already passes the
+  owner's login shell environment, so no PATH is added.
 - Ask runs Codex in a read-only sandbox with approvals off. Codex sessions use
   the actor `codex`, run without the fuda plugin, and never see OpenAI API
   keys. `FUDA_AGENT_CODEX` carries the codex argv to the host like

@@ -38,7 +38,15 @@ type Options struct {
 
 // Args is the argv to append to the codex command. stdio is the default
 // transport of app-server.
-func Args() []string { return []string{"app-server"} }
+//
+// The workspace-write sandbox blocks the network by default, which breaks
+// ordinary work: pnpm cannot fetch the registry signature of the pinned pnpm
+// release and refuses to run. Claude sessions reach the network, so Codex
+// sessions do too. Writes stay confined to the worktree, and the read-only
+// sandbox (an Ask chat, the read-only mode) ignores this setting.
+func Args() []string {
+	return []string{"-c", "sandbox_workspace_write.network_access=true", "app-server"}
+}
 
 // lineQueue is an unbounded FIFO of lines, so a producer never waits for the
 // consumer. Read exposes it as a byte stream of newline-terminated lines.

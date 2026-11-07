@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -94,6 +96,49 @@ func CodexEnv(base []string) []string {
 		out = append(out, kv)
 	}
 	return append(out, "FUDA_ACTOR="+CodexActor)
+}
+
+// CodexPnpmStore returns env with pnpm's store directory pinned, and the `-c`
+// override that makes that directory writable in Codex's workspace-write
+// sandbox. Without both, pnpm finds it cannot hard-link into its home directory
+// (only the worktree is writable), puts a fresh `.pnpm-store` in the worktree
+// and downloads every package again. Pinning the store lets the sandbox open
+// just the store, not all of pnpm's home with its global bin directory.
+// The default is the one pnpm uses: PNPM_HOME, else the per-OS data
+// directory. A store directory the owner set is kept. goos is runtime.GOOS.
+// Without HOME nothing changes.
+func CodexPnpmStore(env []string, goos string) ([]string, []string) {
+	get := func(k string) string {
+		for i := len(env) - 1; i >= 0; i-- {
+			if v, ok := strings.CutPrefix(env[i], k+"="); ok {
+				return v
+			}
+		}
+		return ""
+	}
+	const storeKey = "pnpm_config_store_dir"
+	store := get(storeKey)
+	out := env
+	if store == "" {
+		home := get("PNPM_HOME")
+		if home == "" {
+			h := get("HOME")
+			if h == "" {
+				return env, nil
+			}
+			switch {
+			case goos == "darwin":
+				home = filepath.Join(h, "Library", "pnpm")
+			case get("XDG_DATA_HOME") != "":
+				home = filepath.Join(get("XDG_DATA_HOME"), "pnpm")
+			default:
+				home = filepath.Join(h, ".local", "share", "pnpm")
+			}
+		}
+		store = filepath.Join(home, "store")
+		out = append(slices.Clip(env), storeKey+"="+store)
+	}
+	return out, []string{"-c", "sandbox_workspace_write.writable_roots=[" + strconv.Quote(store) + "]"}
 }
 
 // codexReadTools are the fuda MCP tools that only read. An Ask chat gets

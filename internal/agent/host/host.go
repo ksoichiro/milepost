@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -242,8 +243,10 @@ func Run(ctx context.Context, cfg Config) error {
 		if pluginDir != "" {
 			argv = append(argv, CodexMCPArgs(filepath.Join(pluginDir, "scripts", "fuda"), info.ReadOnly)...)
 		}
+		var storeArgs []string
+		procEnv, storeArgs = CodexPnpmStore(CodexEnv(cfg.Env), runtime.GOOS)
+		argv = append(argv, storeArgs...)
 		argv = append(argv, codex.Args()...)
-		procEnv = CodexEnv(cfg.Env)
 	}
 	h.record("host", "host/start", mustJSON(map[string]any{"argv": argv}))
 	if cfg.EnvWarning != "" {
