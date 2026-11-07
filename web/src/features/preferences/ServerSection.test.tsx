@@ -32,6 +32,8 @@ function settings(model: string | null, modelDefault: string | null) {
         refine_auto_start_limit: null,
         refine_auto_start_limit_default: 1,
         refine_auto_fallbacks: [],
+        merge_method: null,
+        merge_method_default: "merge",
         pr_watch_minutes: 30,
         ...autoStartFixture,
         ...noAgentDefaults,
@@ -186,6 +188,8 @@ test("savingTheWatchTimeSendsOnlyThatFieldAndNeverShowsChecking", async () => {
         refine_auto_start_limit: null,
         refine_auto_start_limit_default: 1,
         refine_auto_fallbacks: [],
+        merge_method: null,
+        merge_method_default: "merge",
         pr_watch_minutes: 10,
       });
     }),
@@ -265,6 +269,8 @@ function agentSettings(fields: Partial<Schemas["Settings"]>) {
         refine_auto_start_limit: null,
         refine_auto_start_limit_default: 1,
         refine_auto_fallbacks: [],
+        merge_method: null,
+        merge_method_default: "merge",
         pr_watch_minutes: 30,
         ...noAgentDefaults,
         ...autoStartFixture,
@@ -322,6 +328,8 @@ test("savingAgentDefaultsSendsAllThreeAndShowsChecking", async () => {
         refine_auto_start_limit: null,
         refine_auto_start_limit_default: 1,
         refine_auto_fallbacks: [],
+        merge_method: null,
+        merge_method_default: "merge",
         pr_watch_minutes: 30,
         ...noAgentDefaults,
         ...autoStartFixture,
@@ -408,6 +416,8 @@ test("savingTheRefineCheckModelSendsOnlyThatField", async () => {
         refine_auto_start_limit: null,
         refine_auto_start_limit_default: 1,
         refine_auto_fallbacks: [],
+        merge_method: null,
+        merge_method_default: "merge",
         pr_watch_minutes: 30,
         ...noAgentDefaults,
         ...autoStartFixture,
@@ -546,6 +556,8 @@ test("savingTheAutoStartDelaySendsOnlyThatFieldAndNeverShowsChecking", async () 
         refine_auto_start_limit: null,
         refine_auto_start_limit_default: 1,
         refine_auto_fallbacks: [],
+        merge_method: null,
+        merge_method_default: "merge",
         pr_watch_minutes: 30,
         ...autoStartFixture,
         ...noAgentDefaults,
@@ -611,6 +623,8 @@ test("savingTheAutoStartLimitSendsOnlyThatFieldAsANumber", async () => {
         refine_auto_start_limit: 3,
         refine_auto_start_limit_default: 1,
         refine_auto_fallbacks: [],
+        merge_method: null,
+        merge_method_default: "merge",
         pr_watch_minutes: 30,
         ...autoStartFixture,
         ...noAgentDefaults,
@@ -645,6 +659,8 @@ test("clearingTheAutoStartLimitSendsZero", async () => {
         refine_auto_start_limit: 4,
         refine_auto_start_limit_default: 1,
         refine_auto_fallbacks: [],
+        merge_method: null,
+        merge_method_default: "merge",
         pr_watch_minutes: 30,
         ...autoStartFixture,
         ...noAgentDefaults,
@@ -706,6 +722,8 @@ test("autoResumeShowsTheEffectiveValueAndSavesTheChange", async () => {
         refine_auto_start_limit: null,
         refine_auto_start_limit_default: 1,
         refine_auto_fallbacks: [],
+        merge_method: null,
+        merge_method_default: "merge",
         pr_watch_minutes: 30,
         ...autoStartFixture,
         ...noAgentDefaults,
@@ -739,6 +757,8 @@ function statefulSettings() {
     refine_auto_start_limit: null,
     refine_auto_start_limit_default: 1,
     refine_auto_fallbacks: [],
+    merge_method: null,
+    merge_method_default: "merge",
     pr_watch_minutes: 30,
     ...autoStartFixture,
     ...noAgentDefaults,
@@ -901,6 +921,8 @@ test("theBackendAndCodexDefaultsAreSavedApartFromClaudes", async () => {
         refine_auto_start_limit: null,
         refine_auto_start_limit_default: 1,
         refine_auto_fallbacks: [],
+        merge_method: null,
+        merge_method_default: "merge",
         pr_watch_minutes: 30,
         ...noAgentDefaults,
         ...autoStartFixture,
@@ -930,6 +952,25 @@ test("theBackendAndCodexDefaultsAreSavedApartFromClaudes", async () => {
   await waitFor(() => expect(screen.getByLabelText("Codex mode")).toHaveValue("read-only"));
 });
 
+test("changingTheMergeMethodSavesItAtOnce", async () => {
+  const user = userEvent.setup();
+  settings(null, null);
+  const bodies: unknown[] = [];
+  server.use(
+    http.patch("*/api/v1/settings", async ({ request }) => {
+      bodies.push(await request.json());
+      return HttpResponse.json({ merge_method: "squash" });
+    }),
+  );
+  renderWithProviders(<ServerSection />);
+
+  const select = await screen.findByLabelText("Merge method");
+  expect(select).toHaveValue("");
+  await user.selectOptions(select, "squash");
+
+  await waitFor(() => expect(bodies).toEqual([{ merge_method: "squash" }]));
+});
+
 test("savingTheAutoFallbackBackendSendsAOneItemList", async () => {
   const user = userEvent.setup();
   settings(null, null);
@@ -951,6 +992,8 @@ test("savingTheAutoFallbackBackendSendsAOneItemList", async () => {
         refine_auto_start_limit: null,
         refine_auto_start_limit_default: 1,
         refine_auto_fallbacks: ["codex"],
+        merge_method: null,
+        merge_method_default: "merge",
         pr_watch_minutes: 30,
         ...autoStartFixture,
         ...noAgentDefaults,

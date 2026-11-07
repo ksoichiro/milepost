@@ -762,8 +762,13 @@ func (m *Manager) Settings(ctx context.Context) (*model.Settings, error) {
 	if err != nil {
 		return nil, err
 	}
+	mergeMethod, err := m.st.MergeMethod(ctx)
+	if err != nil {
+		return nil, err
+	}
 	cfg := m.cfg.AgentDefaults
 	return &model.Settings{
+		MergeMethod: nonEmpty(mergeMethod), MergeMethodDefault: model.MergeMethodMerge,
 		AgentAutoResume: autoResume, AgentAutoResumeDefault: m.cfg.AgentAutoResume,
 		RefineModel: nonEmpty(stored), RefineModelDefault: nonEmpty(m.cfg.Model), PRWatchMinutes: watch,
 		RefineCheckModel: nonEmpty(storedCheck), RefineCheckModelDefault: cmp.Or(m.cfg.CheckModel, model.DefaultCheckModel),
@@ -914,6 +919,11 @@ func (m *Manager) UpdateSettings(ctx context.Context, actor string, in model.Upd
 	}
 	if in.PRWatchMinutes != nil {
 		if err := m.st.SetPRWatchMinutes(ctx, actor, *in.PRWatchMinutes); err != nil {
+			return nil, err
+		}
+	}
+	if in.MergeMethod != nil {
+		if err := m.st.SetMergeMethod(ctx, actor, *in.MergeMethod); err != nil {
 			return nil, err
 		}
 	}

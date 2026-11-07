@@ -25,7 +25,56 @@ const (
 	settingRefineAutoStart       = "refine_auto_start_delay"
 	settingRefineAutoLimit       = "refine_auto_start_limit"
 	settingRefineAutoFallbacks   = "refine_auto_fallbacks"
+	settingMergeMethod           = "merge_method"
 )
+
+// MergeMethod returns the server-wide merge method, or "" when none is set
+// and "merge" applies.
+func (s *Store) MergeMethod(ctx context.Context) (string, error) {
+	return s.modelSetting(ctx, settingMergeMethod, "merge method")
+}
+
+// SetMergeMethod stores the server-wide merge method. An empty value deletes
+// the row so that "unset" has a single representation.
+func (s *Store) SetMergeMethod(ctx context.Context, actor, value string) error {
+	value, err := normalizeMergeMethod(value)
+	if err != nil {
+		return err
+	}
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		if value == "" {
+			_, err := tx.Exec(`DELETE FROM settings WHERE key = ?`, settingMergeMethod)
+			return err
+		}
+		_, err := tx.Exec(`INSERT INTO settings (key, value, updated_by, updated_at) VALUES (?, ?, ?, ?)
+			ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
+			settingMergeMethod, value, actor, nowString())
+		return err
+	})
+}
+
+// EffectiveMergeMethod is the method the project's pull requests are merged
+// with unless a request names one: the project's, else the server-wide one,
+// else "merge".
+func (s *Store) EffectiveMergeMethod(ctx context.Context, projectID string) (string, error) {
+	var method string
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRow(`SELECT merge_method FROM projects WHERE id = ?`, projectID).Scan(&method)
+	})
+	if err != nil {
+		return "", fmt.Errorf("read project merge method: %w", err)
+	}
+	if method != "" {
+		return method, nil
+	}
+	if method, err = s.MergeMethod(ctx); err != nil {
+		return "", err
+	}
+	if method == "" {
+		return model.MergeMethodMerge, nil
+	}
+	return method, nil
+}
 
 // RefineModel returns the server-wide refine model, or "" when none is set
 // and the Claude Code default applies.

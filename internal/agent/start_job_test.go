@@ -100,7 +100,7 @@ func TestStartAsyncLocksTask(t *testing.T) {
 	if _, err := startAsync(t, e, agent.StartInput{Prompt: "two"}); !errors.Is(err, store.ErrConflict) {
 		t.Errorf("second StartAsync = %v", err)
 	}
-	if _, err := e.m.StartFinish(t.Context(), "tester", id, nil, ""); !errors.Is(err, store.ErrConflict) {
+	if _, err := e.m.StartFinish(t.Context(), "tester", id, nil, "", ""); !errors.Is(err, store.ErrConflict) {
 		t.Errorf("StartFinish = %v", err)
 	}
 	if _, err := startTask(t, e, agent.StartInput{Prompt: "three"}); !errors.Is(err, store.ErrConflict) {

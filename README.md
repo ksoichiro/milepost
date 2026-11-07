@@ -90,7 +90,9 @@ offers a link to the worktree's preview, the worktree path and the list of
 changed files.
 
 When the agent has opened a pull request, "Merge and finish" lists the open
-PRs of the task with their checks, runs `gh pr merge --merge`, moves the task
+PRs of the task with their checks, runs `gh pr merge` with the merge method
+(merge, squash or rebase: the dialog, else the project setting, else the
+Preferences default, else merge), moves the task
 to its first done status, removes the worktrees and comments the PR URLs.
 "Merge" next to it only merges the selected PRs and comments their URLs. The
 sessions, the worktrees and the task status stay, so you can deploy and check

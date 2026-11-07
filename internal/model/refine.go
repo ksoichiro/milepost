@@ -268,6 +268,10 @@ type Settings struct {
 	// after the project's own choice while that one is at its usage limit.
 	// Never null: empty means no fallback.
 	RefineAutoFallbacks []string `json:"refine_auto_fallbacks"`
+	// MergeMethod is the stored server-wide merge method of Merge and Merge
+	// and finish. The default is always "merge".
+	MergeMethod        *string `json:"merge_method"`
+	MergeMethodDefault string  `json:"merge_method_default"`
 	// The agent defaults stored from Preferences, and the config values used
 	// when none is stored. They prefill the Start agent dialog.
 	AgentModel         *string `json:"agent_model"`
@@ -311,6 +315,7 @@ type UpdateSettingsInput struct {
 	RefineAutoStartLimit *int `json:"refine_auto_start_limit,omitempty" doc:"runs one tick may start, 1 to 20; 0 clears"`
 	// RefineAutoFallbacks replaces the whole list; an empty list clears it.
 	RefineAutoFallbacks *[]string `json:"refine_auto_fallbacks,omitempty" doc:"claude or codex, in priority order, tried by automatic refine while the project's Backend is at its usage limit; empty clears"`
+	MergeMethod         *string   `json:"merge_method,omitempty" doc:"merge, squash or rebase; empty clears"`
 	// AgentAutoStart replaces the whole auto start setting.
 	AgentAutoStart   *AutoStartSettings `json:"agent_auto_start,omitempty"`
 	AgentModel       *string            `json:"agent_model,omitempty" doc:"fable, opus, sonnet or haiku; empty clears"`

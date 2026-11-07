@@ -2,9 +2,11 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { useState } from "react";
 import { errorMessage, useFinishTask } from "../../api/mutations";
 import { useFinishCandidates, useLookups } from "../../api/queries";
+import type { MergeMethod } from "../../api/types";
 import { toast } from "../../components/Toast";
 import { useViewport } from "../../lib/useViewport";
 import { CandidateList } from "./CandidateList";
+import { MergeMethodField } from "./MergeMethodField";
 import styles from "./StartDialog.module.css";
 import { useCandidateSelection } from "./useCandidateSelection";
 
@@ -20,6 +22,7 @@ export function FinishDialog({ taskId, onClose }: Props) {
   // status by rank (the list comes in rank order).
   const [chosen, setChosen] = useState<string | null>(null);
   const status = chosen ?? statuses.find((s) => s.category === "done")?.name ?? "";
+  const [method, setMethod] = useState<"" | MergeMethod>("");
   const [failure, setFailure] = useState<string | null>(null);
 
   const candidates = candidatesQuery.data;
@@ -31,17 +34,24 @@ export function FinishDialog({ taskId, onClose }: Props) {
 
   function run(merge: string[]) {
     setFailure(null);
-    finish.mutate(status === "" ? { merge } : { merge, status }, {
-      // The server only accepted the job; the outcome comes as a toast
-      // (useFinishJobWatch) when it ends.
-      onSuccess: () => {
-        toast.info(`Finishing ${taskId} in the background`);
-        onClose();
+    finish.mutate(
+      {
+        merge,
+        ...(status === "" ? {} : { status }),
+        ...(method === "" ? {} : { merge_method: method }),
       },
-      onError: (error) => {
-        setFailure(errorMessage(error));
+      {
+        // The server only accepted the job; the outcome comes as a toast
+        // (useFinishJobWatch) when it ends.
+        onSuccess: () => {
+          toast.info(`Finishing ${taskId} in the background`);
+          onClose();
+        },
+        onError: (error) => {
+          setFailure(errorMessage(error));
+        },
       },
-    });
+    );
   }
 
   // Nothing to merge: no candidates, or none that can be merged.
@@ -80,6 +90,14 @@ export function FinishDialog({ taskId, onClose }: Props) {
                 cleared={cleared}
                 disabled={pending}
                 onToggle={toggle}
+              />
+            )}
+            {!nothingToMerge && (
+              <MergeMethodField
+                taskId={taskId}
+                value={method}
+                onChange={setMethod}
+                disabled={pending}
               />
             )}
             <label className={styles.field}>

@@ -643,10 +643,10 @@ For each it shows title, number, and checks state from
 Confirming runs, in order, stopping at the first failure and reporting
 it:
 
-1. `gh pr merge <url> --merge` for each selected PR. fuda's own history
-   uses merge commits, so `--merge` is fixed in stage 1. Other
-   repositories may want squash or rebase, so a per-project merge method
-   is a planned follow-up (owner's note).
+1. `gh pr merge <url> --merge|--squash|--rebase` for each selected PR.
+   The method is the request's `merge_method`, else the project's, else
+   the server-wide one from Preferences, else `merge`
+   (`2026-11-08-fuda-merge-method-design.md`).
 2. Move the task to the status chosen in the view (`status` in the
    request, a status name of the task's project, 422 when unknown). When
    the request has no `status`, the project's first `done` status by

@@ -66,12 +66,29 @@ func TestViewParsesChecks(t *testing.T) {
 
 func TestMergeArgs(t *testing.T) {
 	gh, args := stubGH(t, "pr_success")
-	if err := gh.Merge(t.Context(), prURL); err != nil {
-		t.Fatal(err)
+	for _, method := range []string{"merge", "squash", "rebase"} {
+		if err := gh.Merge(t.Context(), prURL, method); err != nil {
+			t.Fatal(err)
+		}
+		// The stub appends one line per run.
+		b, _ := os.ReadFile(args)
+		lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+		if got := lines[len(lines)-1]; got != "pr merge "+prURL+" --"+method {
+			t.Errorf("%s: args = %q", method, got)
+		}
 	}
-	b, _ := os.ReadFile(args)
-	if got := strings.TrimSpace(string(b)); got != "pr merge "+prURL+" --merge" {
-		t.Errorf("args = %q", got)
+}
+
+func TestMergeRejectsUnknownMethod(t *testing.T) {
+	gh, args := stubGH(t, "pr_success")
+	for _, method := range []string{"", "ff-only", "--admin"} {
+		if err := gh.Merge(t.Context(), prURL, method); !errors.Is(err, store.ErrInvalid) {
+			t.Errorf("Merge(%q) = %v, want ErrInvalid", method, err)
+		}
+	}
+	// Nothing reached gh, so a bad value cannot become a flag.
+	if b, _ := os.ReadFile(args); len(b) != 0 {
+		t.Errorf("gh ran with %q", b)
 	}
 }
 
@@ -149,7 +166,7 @@ func TestStubCheck(t *testing.T) {
 	if _, err := gh.View(t.Context(), url("1")); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("View err = %v", err)
 	}
-	if err := gh.Merge(t.Context(), url("1")); !errors.Is(err, store.ErrNotFound) {
+	if err := gh.Merge(t.Context(), url("1"), "merge"); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("Merge err = %v", err)
 	}
 }

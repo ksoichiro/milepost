@@ -67,6 +67,21 @@ test("mergeSendsOnlyTheCheckedPullRequestsAndSaysTheSessionsStay", async () => {
   );
 });
 
+test("mergeSendsTheMergeMethodOnlyWhenChosen", async () => {
+  const user = userEvent.setup();
+  candidates([pr(1)]);
+  const bodies = mergeWith(["https://github.com/o/r/pull/1"]);
+  renderDialog();
+  const select = await screen.findByRole("combobox", { name: "Merge method" });
+  expect(select).toHaveValue("");
+  expect(screen.getByRole("option", { name: "Default (Merge commit)" })).toBeInTheDocument();
+  await user.selectOptions(select, "squash");
+  await user.click(screen.getByRole("button", { name: "Merge" }));
+  await waitFor(() =>
+    expect(bodies).toEqual([{ merge: ["https://github.com/o/r/pull/1"], merge_method: "squash" }]),
+  );
+});
+
 test("mergeIsDisabledWithNothingSelected", async () => {
   const user = userEvent.setup();
   candidates([pr(1)]);

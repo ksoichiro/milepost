@@ -69,6 +69,40 @@ function WatchField() {
   );
 }
 
+// Saves on change like the project settings: one select has nothing to review.
+function MergeMethodField() {
+  const settings = useSettings();
+  const update = useUpdateSettings();
+  return (
+    <div className={styles.section}>
+      <div className={styles.field}>
+        <label htmlFor="pref-merge-method">Merge method</label>
+        <select
+          id="pref-merge-method"
+          className={styles.input}
+          value={settings.data?.merge_method ?? ""}
+          disabled={update.isPending}
+          onChange={(changed) => update.mutate({ merge_method: changed.target.value })}
+        >
+          <option value="">Merge commit (default)</option>
+          <option value="merge">Merge commit</option>
+          <option value="squash">Squash and merge</option>
+          <option value="rebase">Rebase and merge</option>
+        </select>
+        <span className={styles.hint}>
+          How Merge and Merge and finish merge pull requests. A project can choose its own, and the
+          merge dialogs can override it once.
+        </span>
+        {update.error && (
+          <span className={styles.error} role="alert">
+            {update.error.message}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
 type AgentDraft = {
   backend: string;
   model: string;
@@ -610,6 +644,7 @@ export function ServerSection() {
       <AutoStartSection />
       <h3 className={styles.subheading}>Pull requests</h3>
       <WatchField />
+      <MergeMethodField />
     </section>
   );
 }
