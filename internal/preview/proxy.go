@@ -183,9 +183,9 @@ func (p *Proxy) Sweep() []string {
 		if !worktreeGone(e.Worktree) {
 			continue
 		}
-		// Running() (not just Alive) because the recorded pid may have been
+		// Owned() (not just Alive) because the recorded pid may have been
 		// recycled by an unrelated process since the preview died.
-		if e.Running() {
+		if e.Owned() {
 			if err := Stop(e.PID, 5*time.Second); err != nil {
 				slog.Warn("sweep: stop preview", "name", e.Name, "err", err)
 			}
