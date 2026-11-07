@@ -1249,3 +1249,19 @@ func TestGetTaskOmitsBodiesOfDecidedRefinements(t *testing.T) {
 		}
 	}
 }
+
+func TestStartRefinementCarriesInstructions(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	id := refineSetup(t, s, "MOD")
+	if _, err := s.DB().Exec(`UPDATE projects SET refine_instructions = 'Do not ask about naming.' WHERE prefix = 'MOD'`); err != nil {
+		t.Fatal(err)
+	}
+	_, rc, err := s.StartRefinement(t.Context(), "owner", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rc.Instructions != "Do not ask about naming." {
+		t.Errorf("Instructions = %q", rc.Instructions)
+	}
+}

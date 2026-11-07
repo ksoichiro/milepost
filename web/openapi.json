@@ -1641,6 +1641,9 @@
           "refine_auto_start": {
             "type": "boolean"
           },
+          "refine_instructions": {
+            "type": "string"
+          },
           "refine_language": {
             "type": "string"
           },
@@ -2527,6 +2530,9 @@
           "refine_auto_start": {
             "type": "boolean"
           },
+          "refine_instructions": {
+            "type": "string"
+          },
           "refine_language": {
             "type": [
               "string",
@@ -2624,6 +2630,9 @@
           },
           "refine_auto_start": {
             "type": "boolean"
+          },
+          "refine_instructions": {
+            "type": "string"
           },
           "refine_language": {
             "type": [
@@ -2740,6 +2749,9 @@
           },
           "refine_auto_start": {
             "type": "boolean"
+          },
+          "refine_instructions": {
+            "type": "string"
           },
           "refine_language": {
             "type": [
@@ -4706,6 +4718,9 @@
           },
           "refine_auto_start": {
             "type": "boolean"
+          },
+          "refine_instructions": {
+            "type": "string"
           },
           "refine_language": {
             "type": "string"
