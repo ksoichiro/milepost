@@ -159,9 +159,18 @@ func (s *server) registerTasks(api huma.API) {
 					return nil, err
 				}
 			}
+			closes := false
+			if s.agent != nil && in.Body.Status != nil {
+				if closes, err = s.agent.CheckClose(ctx, id, *in.Body.Status, in.Body.StopSessions); err != nil {
+					return nil, mapErr(err)
+				}
+			}
 			t, err := s.st.UpdateTask(ctx, actorFrom(in.Actor), id, in.Body)
 			if err != nil {
 				return nil, mapErr(err)
+			}
+			if closes && t.StatusCategory.IsFinished() {
+				s.agent.StartCloseCleanup(ctx, actorFrom(in.Actor), id, in.Body.StopSessions)
 			}
 			if in.Body.ImageIDs != nil {
 				s.sweepTaskImages(ctx, t.ID)

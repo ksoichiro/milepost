@@ -1366,3 +1366,42 @@ func TestListProjectChatsFilterByTask(t *testing.T) {
 		t.Errorf("unfiltered list = %v", out)
 	}
 }
+
+func TestCloseTaskNeedsConfirmationForRunningTurn(t *testing.T) {
+	t.Parallel()
+	q := agent.NewQueue()
+	e := newAgentAPIQueueGrace(t, nil, q, 100*time.Millisecond)
+	a := e.liveSession(t)
+
+	status, out := e.do(t, http.MethodPatch, "/api/v1/tasks/MOD-1", agentToken, map[string]any{"status": "Done"})
+	if status != http.StatusConflict {
+		t.Fatalf("close with a turn running = %d %v", status, out)
+	}
+	if got, _ := e.st.GetAgentSession(t.Context(), a.ID); got.State != model.AgentRunning {
+		t.Errorf("a refused close changed the session to %s", got.State)
+	}
+	id, _ := model.ParseDisplayID("MOD-1")
+	if d, _ := e.st.GetTask(t.Context(), id); d.StatusCategory.IsFinished() {
+		t.Error("a refused close moved the task")
+	}
+
+	status, out = e.do(t, http.MethodPatch, "/api/v1/tasks/MOD-1", agentToken, map[string]any{"status": "Done", "stop_sessions": true})
+	if status != http.StatusOK {
+		t.Fatalf("confirmed close = %d %v", status, out)
+	}
+	cmds := q.Poll(t.Context(), a.ID, time.Second)
+	if len(cmds) != 1 || cmds[0].Kind != "stop" {
+		t.Errorf("commands = %+v, want one stop", cmds)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		got, _ := e.st.GetAgentSession(t.Context(), a.ID)
+		if got.State == model.AgentFinished {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("session is %s, want finished", got.State)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
