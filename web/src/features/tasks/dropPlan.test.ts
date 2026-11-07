@@ -149,9 +149,9 @@ test("headerOfOtherGroupSendsFieldOnly", () => {
   });
 });
 
-test("headerOfGroupWithRowsSendsBeforeFirstSameStateRow", () => {
-  // P2 holds a finished MOD-5 as well. An open dragged task goes before the
-  // first open row, a finished one before the first finished row.
+test("headerOfPriorityGroupSendsFieldOnlyAndTheServerPlacesItAtTheEnd", () => {
+  // The server puts a task whose priority changes at the end of the new group,
+  // so no position is sent whether the dragged task is open or finished.
   const finished = fixture("MOD-4", {
     priority: "P2",
     rank: "a0",
@@ -166,14 +166,14 @@ test("headerOfGroupWithRowsSendsBeforeFirstSameStateRow", () => {
       idOf(tasks, "MOD-1"),
       header(groups, (group) => group.field.priority === "P2"),
     ),
-  ).toEqual({ kind: "patch", id: "MOD-1", patch: { priority: "P2", before: "MOD-2" } });
+  ).toEqual({ kind: "patch", id: "MOD-1", patch: { priority: "P2" } });
   expect(
     planDrop(
       groups,
       "five",
       header(groups, (group) => group.field.priority === "P1"),
     ),
-  ).toEqual({ kind: "patch", id: "MOD-5", patch: { priority: "P1", before: "MOD-4" } });
+  ).toEqual({ kind: "patch", id: "MOD-5", patch: { priority: "P1" } });
 });
 
 test("headerOfGroupWithOnlyOtherStateRowsSendsFieldOnly", () => {

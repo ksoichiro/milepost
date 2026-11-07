@@ -44,10 +44,13 @@ export function planDrop(groups: Group[], draggedId: string, target: DropTarget)
   if (target.kind === "group") {
     const group = groups.find((candidate) => candidate.key === target.groupKey);
     if (!group || group === dragged.group) return null;
+    const patch = groupPatch(group);
+    // A priority change is placed by the server at the end of the new group,
+    // so the header drop sends the field only.
+    if (group.field.priority !== undefined) return { kind: "patch", id, patch };
     // Finished tasks sort after open ones, so a header drop lands before the
     // first row of the dragged task's own kind: the top of its part.
     const first = group.tasks.find((task) => isFinished(task) === finished);
-    const patch = groupPatch(group);
     return { kind: "patch", id, patch: first ? { ...patch, before: first.display_id } : patch };
   }
 

@@ -146,10 +146,13 @@ Three cases, decided by the drop position:
    the grouping field and the position in one body (4.4). The server
    applies both in one transaction, so the list never shows a task that
    changed group but not position, or the reverse.
-3. **Different group, empty group (dropped on the header).** `PATCH`
-   with only the grouping field. The rank is unchanged: the task keeps
-   its place in the project-wide order, and inside a group of one that
-   place is invisible anyway.
+3. **Different group, dropped on the header.** `PATCH` with only the
+   grouping field. In priority mode the server places a task whose
+   priority changed at the end of the new group (4.4), which is the same
+   place any other priority change gets. In status and milestone modes
+   the task goes before the first row of its own kind (open or finished)
+   in the target group, and an empty target group leaves the rank
+   unchanged.
 
 The grouping field per mode:
 
@@ -189,6 +192,14 @@ updates, and appends the same `task.moved` event the move endpoint
 appends, in addition to the `task.updated` event and activity entries
 it already writes. The compare-and-set `expected_updated_at` applies to
 the whole request.
+
+When none of the three is present and the priority changes (including
+`clear_priority`), `UpdateTask` instead moves the task after the last task
+that already has the new priority, in the same transaction, and appends
+`task.moved`. A priority group with no other task leaves the rank
+unchanged. This applies to every caller, so the web UI, the CLI and MCP
+tools agree, and filters that hide rows in the list do not matter. The
+web client's optimistic update mirrors the rule.
 
 A `PATCH` whose body carries only a position and no field is valid and
 behaves exactly like the move endpoint (rank rewritten, `updated_at`

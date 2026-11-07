@@ -232,7 +232,18 @@ export function useUpdateTask(prefix: string, opts: WriteOptions = {}) {
         const changes = changesFor(patch, qc, prefix, tasks);
         const changed = tasks.map((task) => (sameTask(task, id) ? { ...task, ...changes } : task));
         const { before, after, position } = patch;
-        if (before === undefined && after === undefined && position === undefined) return changed;
+        if (before === undefined && after === undefined && position === undefined) {
+          // The server puts a task whose priority changed at the end of the
+          // new priority group; show the same place.
+          const was = tasks.find((task) => sameTask(task, id));
+          const now = changed.find((task) => sameTask(task, id));
+          if (!was || !now || (was.priority ?? null) === (now.priority ?? null)) return changed;
+          const last = changed
+            .filter((task) => task !== now && (task.priority ?? null) === (now.priority ?? null))
+            .sort(compareRank)
+            .at(-1);
+          return last ? moved(changed, id, { after: last.display_id }) : changed;
+        }
         return moved(changed, id, { before, after, position });
       },
       optimisticDetail: (detail, { patch }, qc) => ({
