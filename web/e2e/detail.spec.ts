@@ -24,10 +24,6 @@ test("detail: edit the body, copy IDs, create a task at the top of the group", a
   await page.keyboard.press("y");
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toMatch(/^MOD-\d+$/);
 
-  await page.keyboard.press("Shift+Y");
-  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toMatch(/MOD-\d+/);
-  expect(await page.evaluate(() => navigator.clipboard.readText())).not.toMatch(/^MOD-\d+$/);
-
   // "c" creates in the selected row's group, above its other rows.
   await page.keyboard.press("c");
   const input = page.getByRole("textbox", { name: /^New task in / });

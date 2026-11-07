@@ -7,7 +7,7 @@ import { Skeleton } from "../../components/Skeleton";
 import { AgentBadge } from "../agent/AgentBadge";
 import { AgentTab } from "../agent/AgentTab";
 import type { DetailTab } from "../tasks/search";
-import { copyLaunchText, copyTaskId } from "../../lib/launchText";
+import { copyTaskId } from "../../lib/launchText";
 import { useAgentStart } from "../agent/useAgentStart";
 import { useFinishJobWatch } from "../agent/useFinishJobWatch";
 import { isOnline } from "../../lib/online";
@@ -90,7 +90,6 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
   // it can sit below the list's and would otherwise never fire.
   useShortcuts([
     { keys: "y", when: "global", handler: () => task && copyTaskId(task) },
-    { keys: "shift+y", when: "global", handler: () => task && copyLaunchText(task) },
     {
       keys: "a",
       when: "global",
@@ -140,7 +139,6 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
         task={task}
         agentReason={agent.reason}
         onStartAgent={agent.request}
-        onAsk={() => ask()}
         onSaveTitle={(title) => save({ title })}
         onClose={() =>
           // The list puts its own scroll back (see TaskListPage).

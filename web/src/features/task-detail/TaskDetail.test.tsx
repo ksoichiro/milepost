@@ -4,7 +4,6 @@ import { http, HttpResponse } from "msw";
 import { expect, test, vi } from "vitest";
 import { toast } from "../../components/Toast";
 import { markNetworkError, markNetworkOk } from "../../lib/online";
-import { setPreferences } from "../../lib/preferences";
 import { refinement } from "../refine/fixtures";
 import { agentJob, failWith500, projects, seedLabels, tasks, writes } from "../../test/handlers";
 import { renderApp } from "../../test/render";
@@ -45,32 +44,16 @@ test("yCopiesTheOpenedTaskEvenWhenTheListHidesIt", async () => {
   await waitFor(() => expect(writeText).toHaveBeenCalledWith("MOD-4"));
 });
 
-test("copyLaunchTextUsesTemplate", async () => {
-  const user = userEvent.setup();
-  const writeText = vi.spyOn(navigator.clipboard, "writeText");
-  setPreferences({ launchTemplate: "Do {id}: {title} at {url}" });
-  await openDetail();
-
-  await user.keyboard("{Shift>}y{/Shift}");
-
-  await waitFor(() =>
-    expect(writeText).toHaveBeenCalledWith(
-      `Do MOD-1: Add the ore generation config at ${location.origin}/p/MOD/tasks/MOD-1`,
-    ),
-  );
-});
-
-test("headerButtonsCopyToo", async () => {
+test("headerCopyIdButtonCopiesAndLaunchTextButtonIsGone", async () => {
   const user = userEvent.setup();
   const writeText = vi.spyOn(navigator.clipboard, "writeText");
   const { detail } = await openDetail();
 
   await user.click(within(detail).getByRole("button", { name: "Copy ID" }));
-  await user.click(within(detail).getByRole("button", { name: "Copy launch text" }));
 
-  await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2));
-  expect(writeText).toHaveBeenNthCalledWith(1, "MOD-1");
-  expect(writeText).toHaveBeenNthCalledWith(2, "MOD-1 をやって");
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith("MOD-1"));
+  expect(within(detail).queryByRole("button", { name: "Copy launch text" })).toBeNull();
+  expect(within(detail).queryByRole("button", { name: "Ask about this" })).toBeNull();
 });
 
 test("escapeClosesToListKeepingSearch", async () => {
@@ -710,20 +693,6 @@ test("finishWatcherUsesTheDisplayIdWhateverTheRouteCase", async () => {
 
   await waitFor(() => expect(queryClient.getQueryData(["agent-jobs", "MOD-1"])).toBeDefined());
   expect(queryClient.getQueryData(["agent-jobs", "mod-1"])).toBeUndefined();
-});
-
-test("headerAskButtonOpensTheAskTabWithAPrompt", async () => {
-  const user = userEvent.setup();
-  const { router, detail } = await openDetail();
-
-  await user.click(within(detail).getByRole("button", { name: "Ask about this" }));
-
-  await waitFor(() => expect(router.state.location.search).toMatchObject({ tab: "ask" }));
-  expect(
-    await within(detail).findByDisplayValue(
-      "Please check MOD-1 (Add the ore generation config) against the repository.",
-    ),
-  ).toBeInTheDocument();
 });
 
 // An edit still waiting for the autosave debounce is part of the task, so
