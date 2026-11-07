@@ -190,6 +190,7 @@ type AgentHostInfo struct {
 	// and the write tools it may not use.
 	AppendSystemPrompt string   `json:"append_system_prompt" doc:"Text appended to claude's system prompt; the ask instruction, after the chat rules for a chat"`
 	DisallowedTools    []string `json:"disallowed_tools" doc:"Tools claude may not use; empty for a task session"`
+	AllowedTools       []string `json:"allowed_tools" doc:"Tools claude may use without an approval card; empty for a task session"`
 	// InjectPlugin is set by the server for task sessions only. A chat is
 	// read-only and the plugin's MCP tools can write tasks.
 	InjectPlugin bool `json:"inject_plugin" doc:"The host loads the embedded fuda plugin into claude (task sessions)"`

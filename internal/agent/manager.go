@@ -236,6 +236,7 @@ func (m *Manager) HostInfo(ctx context.Context, sessionID string) (*model.AgentH
 	}
 	info.AppendSystemPrompt = strings.TrimRight(ChatSystemPrompt(p, m.cfg.DefaultLanguage, subject), "\n") + "\n\n" + AskInstruction
 	info.DisallowedTools = slices.Clone(ChatDisallowedTools)
+	info.AllowedTools = ChatAllowedTools()
 	info.ReadOnly = true
 	return info, nil
 }
