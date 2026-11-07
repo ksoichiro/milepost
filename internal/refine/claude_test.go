@@ -32,7 +32,7 @@ func fixture(t *testing.T, name string) []byte {
 func TestArgvPinned(t *testing.T) {
 	want := []string{
 		"-p", "--output-format", "json",
-		"--json-schema", `{"type":"object","properties":{"title":{"type":"string"},"body":{"type":"string"},"objection":{"type":"object","properties":{"kind":{"type":"string"},"reason":{"type":"string"}}}},"required":["title","body"]}`,
+		"--json-schema", `{"type":"object","properties":{"title":{"type":"string"},"body":{"type":"string"},"objection":{"type":"object","properties":{"kind":{"type":"string"},"reason":{"type":"string"}}},"label":{"type":"string"}},"required":["title","body"]}`,
 		"--restricted", "--safe-mode",
 		"--tools", "Read,Grep,Glob",
 		"--strict-mcp-config", "--mcp-config", `{"mcpServers":{}}`,
@@ -606,5 +606,30 @@ func TestClaudeRunnerWithoutImagesKeepsPlainText(t *testing.T) {
 	args, _ := os.ReadFile(filepath.Join(stubDir, "args.txt"))
 	if strings.Contains(string(args), "stream-json") {
 		t.Errorf("a task without images switched to stream-json: %s", args)
+	}
+}
+
+func TestParseResultLabel(t *testing.T) {
+	in := func(label string) []byte {
+		return []byte(`{"structured_output":{"title":"a","body":"b","label":` + label + `}}`)
+	}
+	for name, tc := range map[string]struct {
+		raw  []byte
+		want string
+	}{
+		"known":       {in(`"bug"`), "bug"},
+		"other case":  {in(`" Feat "`), "feat"},
+		"outside set": {in(`"enhancement"`), ""},
+		"null":        {in(`null`), ""},
+		"not string":  {in(`{"x":1}`), ""},
+		"absent":      {[]byte(`{"structured_output":{"title":"a","body":"b"}}`), ""},
+	} {
+		out, err := parseResult(tc.raw)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if out.Label != tc.want {
+			t.Errorf("%s: label = %q, want %q", name, out.Label, tc.want)
+		}
 	}
 }

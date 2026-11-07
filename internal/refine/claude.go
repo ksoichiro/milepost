@@ -24,7 +24,7 @@ const (
 	// The objection schema is loose (kind a plain string, no required
 	// fields) so a sloppy objection is dropped in parseResult instead of
 	// failing claude's schema check and with it the whole run.
-	outputJSON = `{"type":"object","properties":{"title":{"type":"string"},"body":{"type":"string"},"objection":{"type":"object","properties":{"kind":{"type":"string"},"reason":{"type":"string"}}}},"required":["title","body"]}`
+	outputJSON = `{"type":"object","properties":{"title":{"type":"string"},"body":{"type":"string"},"objection":{"type":"object","properties":{"kind":{"type":"string"},"reason":{"type":"string"}}},"label":{"type":"string"}},"required":["title","body"]}`
 	// killGrace is how long Wait may linger on pipes after the group is killed.
 	killGrace = 2 * time.Second
 	// defaultProbeTimeout bounds CheckModel. A probe normally takes a couple of seconds.
@@ -264,6 +264,7 @@ func parseProposal(raw json.RawMessage) (Output, error) {
 		Title     string          `json:"title"`
 		Body      string          `json:"body"`
 		Objection json.RawMessage `json:"objection"`
+		Label     json.RawMessage `json:"label"`
 	}
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return Output{}, invalid
@@ -271,7 +272,18 @@ func parseProposal(raw json.RawMessage) (Output, error) {
 	if strings.TrimSpace(out.Title) == "" || strings.TrimSpace(out.Body) == "" {
 		return Output{}, invalid
 	}
-	return Output{Title: out.Title, Body: out.Body, Objection: parseObjection(out.Objection)}, nil
+	return Output{Title: out.Title, Body: out.Body, Objection: parseObjection(out.Objection), Label: parseLabel(out.Label)}, nil
+}
+
+// parseLabel returns the canonical name of a label in the kind set, or "" for
+// anything else. A wrong label must not cost the owner the proposal.
+func parseLabel(raw json.RawMessage) string {
+	var name string
+	if len(raw) == 0 || json.Unmarshal(raw, &name) != nil {
+		return ""
+	}
+	l, _ := model.RefineLabelNamed(name)
+	return l.Name
 }
 
 // parseObjection returns nil for anything but a known kind with a reason. A

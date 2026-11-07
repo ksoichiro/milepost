@@ -15,6 +15,7 @@ export function refinement(overrides: Partial<Schemas["Refinement"]> = {}): Sche
     proposed_body: "Make veins configurable.\n\n**[TBD: version]**",
     objection_kind: null,
     objection_reason: null,
+    proposed_label: null,
     error_kind: null,
     error_detail: null,
     comment_id: "01CMTREF",

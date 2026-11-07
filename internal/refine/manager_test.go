@@ -633,7 +633,7 @@ func TestManagerFailsRunWhenStoreWriteFails(t *testing.T) {
 			m.markStarted = func(context.Context, string) error { return boom }
 		}},
 		{"succeed", func(m *Manager) {
-			m.succeed = func(context.Context, string, string, string, *model.Objection, string) error { return boom }
+			m.succeed = func(context.Context, string, string, string, string, *model.Objection, string) error { return boom }
 		}},
 	}
 	for _, c := range cases {

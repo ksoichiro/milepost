@@ -29,7 +29,11 @@ func ProposalComment(out Output) string {
 	if o := out.Objection; o != nil {
 		s += "**Objection (" + objectionLabels[o.Kind] + "):** " + o.Reason + "\n\n"
 	}
-	s += "**Title:** " + out.Title + "\n\n" + out.Body
+	s += "**Title:** " + out.Title + "\n\n"
+	if out.Label != "" {
+		s += "**Label:** " + out.Label + "\n\n"
+	}
+	s += out.Body
 	if out.Note != "" {
 		s += "\n\n> Note: " + out.Note
 	}

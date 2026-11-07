@@ -124,7 +124,7 @@ type Manager struct {
 	// snapshot takes the tree a run reads (refine origin design 2.1).
 	snapshot    func(ctx context.Context, repo string) Snapshot
 	markStarted func(ctx context.Context, rid string) error
-	succeed     func(ctx context.Context, rid, title, body string, obj *model.Objection, comment string) error
+	succeed     func(ctx context.Context, rid, title, body string, label string, obj *model.Objection, comment string) error
 }
 
 // NewManager returns a manager. unavailableReason is shown by Status and in
@@ -141,7 +141,7 @@ func NewManager(st *store.Store, r Runner, cfg Config, unavailableReason string)
 		now:         time.Now,
 		snapshot:    (&snapshotter{}).Take,
 		markStarted: st.MarkRefinementProcessStarted,
-		succeed:     st.SucceedRefinement,
+		succeed:     st.SucceedRefinementLabeled,
 	}
 }
 
@@ -408,7 +408,7 @@ func (m *Manager) run(rc model.RefineContext, b *backend, name string, rest []st
 	}
 	out.Note = strings.TrimSpace(out.Note + " " + imageWarning)
 	out.Body = m.checkBlanks(rc, out, b, name)
-	if err := m.succeed(m.writeCtx, rc.RefinementID, out.Title, out.Body, out.Objection, ProposalComment(out)); err != nil {
+	if err := m.succeed(m.writeCtx, rc.RefinementID, out.Title, out.Body, out.Label, out.Objection, ProposalComment(out)); err != nil {
 		m.finishFailed(rc.RefinementID, err)
 	}
 }

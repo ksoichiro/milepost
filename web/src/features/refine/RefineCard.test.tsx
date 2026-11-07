@@ -412,3 +412,24 @@ test("noObjectionNoAskButton", () => {
 
   expect(screen.queryByRole("button", { name: "Ask about this objection" })).toBeNull();
 });
+
+test("proposedLabelShownUnderTitle", () => {
+  const run = refinement({ proposed_label: "bug" });
+  renderWithProviders(
+    <RefineCard refinement={run} comment={proposalComment} task={detail({ refinements: [run] })} />,
+  );
+
+  const label = screen.getByText("Label:");
+  expect(label.parentElement).toHaveTextContent("Label: bug");
+  const title = screen.getByText("Title:");
+  expect(title.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+test("noProposedLabelNoLine", () => {
+  const run = refinement();
+  renderWithProviders(
+    <RefineCard refinement={run} comment={proposalComment} task={detail({ refinements: [run] })} />,
+  );
+
+  expect(screen.queryByText("Label:")).toBeNull();
+});

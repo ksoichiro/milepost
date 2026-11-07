@@ -54,7 +54,7 @@ func TestCodexSchemasAreStrict(t *testing.T) {
 			t.Errorf("%s schema lacks additionalProperties:false", name)
 		}
 	}
-	if !strings.Contains(codexOutputJSON, `"required":["title","body","objection"]`) {
+	if !strings.Contains(codexOutputJSON, `"required":["title","body","objection","label"]`) {
 		t.Errorf("proposal schema must require every property: %s", codexOutputJSON)
 	}
 }

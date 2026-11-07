@@ -13,17 +13,17 @@ import (
 )
 
 const refinementCols = `id, task_id, state, actor, backend, base_title, base_body, proposed_title, proposed_body,
-	objection_kind, objection_reason, error_kind, error_detail, comment_id, started_at, process_started_at,
+	objection_kind, objection_reason, proposed_label, error_kind, error_detail, comment_id, started_at, process_started_at,
 	finished_at, applied_at, dismissed_at, auto_applied, reviewed_at`
 
 func scanRefinement(r rowScanner) (*model.Refinement, error) {
 	var x model.Refinement
-	var baseBody, propTitle, propBody, objKind, objReason, kind, detail, commentID, processStarted, finished, applied,
+	var baseBody, propTitle, propBody, objKind, objReason, propLabel, kind, detail, commentID, processStarted, finished, applied,
 		dismissed, reviewed sql.NullString
 	var autoApplied int
 	var started string
 	if err := r.Scan(&x.ID, &x.TaskID, &x.State, &x.Actor, &x.Backend, &x.BaseTitle, &baseBody, &propTitle, &propBody,
-		&objKind, &objReason, &kind, &detail, &commentID, &started, &processStarted, &finished, &applied, &dismissed, &autoApplied, &reviewed); err != nil {
+		&objKind, &objReason, &propLabel, &kind, &detail, &commentID, &started, &processStarted, &finished, &applied, &dismissed, &autoApplied, &reviewed); err != nil {
 		return nil, err
 	}
 	x.AutoApplied = autoApplied != 0
@@ -48,7 +48,7 @@ func scanRefinement(r rowScanner) (*model.Refinement, error) {
 		src sql.NullString
 		dst **string
 	}{{baseBody, &x.BaseBody}, {propTitle, &x.ProposedTitle}, {propBody, &x.ProposedBody},
-		{objReason, &x.ObjectionReason}, {detail, &x.ErrorDetail}, {commentID, &x.CommentID}} {
+		{objReason, &x.ObjectionReason}, {propLabel, &x.ProposedLabel}, {detail, &x.ErrorDetail}, {commentID, &x.CommentID}} {
 		if f.src.Valid {
 			v := f.src.String
 			*f.dst = &v
@@ -267,10 +267,10 @@ func finishRefinement(tx *sql.Tx, rid, state, eventType, comment string, set map
 	now := nowString()
 	if _, err := tx.Exec(
 		`UPDATE refinements SET state = ?, comment_id = ?, finished_at = ?, updated_at = ?,
-		        proposed_title = ?, proposed_body = ?, objection_kind = ?, objection_reason = ?,
+		        proposed_title = ?, proposed_body = ?, objection_kind = ?, objection_reason = ?, proposed_label = ?,
 		        error_kind = ?, error_detail = ?
 		  WHERE id = ?`,
-		state, cid, now, now, set["proposed_title"], set["proposed_body"], set["objection_kind"], set["objection_reason"],
+		state, cid, now, now, set["proposed_title"], set["proposed_body"], set["objection_kind"], set["objection_reason"], set["proposed_label"],
 		set["error_kind"], set["error_detail"], rid); err != nil {
 		return fmt.Errorf("finish refinement: %w", err)
 	}
@@ -283,7 +283,16 @@ func finishRefinement(tx *sql.Tx, rid, state, eventType, comment string, set map
 // the refine actor and left awaiting the owner's review. Otherwise the task
 // is not changed until the proposal is applied.
 func (s *Store) SucceedRefinement(ctx context.Context, rid, title, body string, obj *model.Objection, comment string) error {
+	return s.SucceedRefinementLabeled(ctx, rid, title, body, "", obj, comment)
+}
+
+// SucceedRefinementLabeled is SucceedRefinement with a proposed kind label.
+// An empty or unknown label proposes none.
+func (s *Store) SucceedRefinementLabeled(ctx context.Context, rid, title, body, label string, obj *model.Objection, comment string) error {
 	set := map[string]any{"proposed_title": title, "proposed_body": body}
+	if l, ok := model.RefineLabelNamed(label); ok {
+		set["proposed_label"] = l.Name
+	}
 	if obj != nil {
 		set["objection_kind"] = string(obj.Kind)
 		set["objection_reason"] = obj.Reason
@@ -549,7 +558,13 @@ func (s *Store) ApplyRefinement(ctx context.Context, actor string, id model.Disp
 // the same rows.
 func applyProposalTx(tx *sql.Tx, actor string, t *model.Task, id model.DisplayID, rid, title, body string, auto bool) (*model.Task, error) {
 	newBody := appliedBody(body, t.Body)
-	out, err := updateTaskTx(tx, actor, id, model.UpdateTaskInput{Title: &title, Body: &newBody}, "", false, moveTarget{})
+	in := model.UpdateTaskInput{Title: &title, Body: &newBody}
+	labels, err := proposedLabels(tx, actor, t, rid)
+	if err != nil {
+		return nil, err
+	}
+	in.Labels = labels
+	out, err := updateTaskTx(tx, actor, id, in, "", false, moveTarget{})
 	if err != nil {
 		return nil, err
 	}
@@ -770,4 +785,42 @@ func refinePRState(p model.PullRequest) string {
 	default:
 		return strings.ToLower(*p.State)
 	}
+}
+
+// proposedLabels returns the task's label names plus the refinement's proposed
+// kind label, creating the label in the project when it does not exist. Labels
+// already on the task stay, so a label the owner set by hand is never removed.
+// It returns nil (leave labels alone) when nothing was proposed.
+func proposedLabels(tx *sql.Tx, actor string, t *model.Task, rid string) (*[]string, error) {
+	var prop sql.NullString
+	if err := tx.QueryRow(`SELECT proposed_label FROM refinements WHERE id = ?`, rid).Scan(&prop); err != nil {
+		return nil, err
+	}
+	l, ok := model.RefineLabelNamed(prop.String)
+	if !ok {
+		return nil, nil
+	}
+	var n int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM labels WHERE project_id = ? AND lower(name) = lower(?)`, t.ProjectID, l.Name).Scan(&n); err != nil {
+		return nil, err
+	}
+	if n == 0 {
+		if _, err := insertLabelTx(tx, actor, t.ProjectID, l.Name, l.Color, l.Description); err != nil {
+			return nil, err
+		}
+	}
+	cur, err := taskWithLabels(tx, t.ID)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, 0, len(cur.Labels)+1)
+	have := false
+	for _, x := range cur.Labels {
+		names = append(names, x.Name)
+		have = have || strings.EqualFold(x.Name, l.Name)
+	}
+	if !have {
+		names = append(names, l.Name)
+	}
+	return &names, nil
 }
