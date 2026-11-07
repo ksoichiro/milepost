@@ -87,9 +87,12 @@ migration. Lookup is by path.
 Cleanup (my call): the directory is removed by the same pass that removes
 the session's spool files, 7 days after the session finishes (spec 4.3).
 Images uploaded but never sent live in the same directory and go with it.
-An image uploaded to a finished session whose spool is already gone stays
-until a later cleanup pass handles it. That is a known gap, tracked as
-follow-up. An
+The pass also walks the image directories on their own, so an image
+uploaded to a finished session whose spool is already gone is removed by
+the next pass. The rule is the spool's: a finished session past the
+retention, a chat stopped or failed for as long, and a session the store no
+longer has once all its images are as old. A session being resumed is
+skipped. An
 abandoned upload in a session that never finishes stays as long as the
 session does. That is acceptable for a single owner, so there is no
 separate orphan sweep.

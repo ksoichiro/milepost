@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -243,5 +244,88 @@ func TestPluginCopyRemovedWithSessionCleanup(t *testing.T) {
 	}
 	if _, err := os.Stat(other); err != nil {
 		t.Errorf("another session's plugin copy was touched: %v", err)
+	}
+}
+
+// The image directory is cleaned on its own: a session whose spool is already
+// gone (or never existed) must not keep its images forever.
+func TestImagesRemovedWithoutSpool(t *testing.T) {
+	root := t.TempDir()
+	imgs := images.New(root)
+	e := newStartEnv(t, time.Second, func(c *agent.ManagerConfig) {
+		c.LogDir, c.LogRetention, c.Images = t.TempDir(), time.Hour, imgs
+	}, nil)
+	ctx := t.Context()
+	old := time.Now().Add(-2 * time.Hour)
+	recent := time.Now().Add(-10 * time.Minute)
+	for _, title := range []string{"b", "c"} {
+		if _, err := e.st.CreateTask(ctx, "tester", "MOD", model.CreateTaskInput{Title: title}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	task := func(display string, state model.AgentState, finished *time.Time) string {
+		a := (&imageEnv{startEnv: e}).session(t, display)
+		if err := e.st.UpdateAgentSession(ctx, a.ID, model.AgentSessionUpdate{State: &state, FinishedAt: finished}); err != nil {
+			t.Fatal(err)
+		}
+		return a.ID
+	}
+	chat := func(n int, state model.AgentState, updated time.Time) string {
+		a, err := e.st.CreateAgentChat(ctx, "tester", "MOD", model.NewAgentChat{
+			ConversationID: newUUID(strings.Repeat("8", n)), Prompt: "p"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := e.st.UpdateAgentSession(ctx, a.ID, model.AgentSessionUpdate{State: &state}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.st.DB().ExecContext(ctx, `UPDATE agent_sessions SET updated_at = ? WHERE id = ?`,
+			updated.UTC().Format(time.RFC3339Nano), a.ID); err != nil {
+			t.Fatal(err)
+		}
+		return a.ID
+	}
+	// save stores an image and sets its age. The session need not be in the store.
+	save := func(sid string, mtime time.Time) string {
+		info, err := imgs.Save(sid, pngBytes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := filepath.Join(root, "agent-images", sid, info.ID)
+		if err := os.Chtimes(p, mtime, mtime); err != nil {
+			t.Fatal(err)
+		}
+		return info.ID
+	}
+
+	fin := model.AgentFinished
+	cases := []struct {
+		name  string
+		sid   string
+		mtime time.Time
+		gone  bool
+	}{
+		{"finished past retention", task("MOD-1", fin, &old), recent, true},
+		{"finished within retention", task("MOD-2", fin, &recent), old, false},
+		{"running", task("MOD-3", model.AgentRunning, nil), old, false},
+		{"chat stopped past retention", chat(1, model.AgentStopped, old), recent, true},
+		{"chat failed past retention", chat(2, model.AgentFailed, old), recent, true},
+		{"chat stopped within retention", chat(3, model.AgentStopped, recent), old, false},
+		{"chat running", chat(4, model.AgentRunning, old), old, false},
+		{"orphan with only old images", "01ORPHANOLD", old, true},
+		{"orphan with a fresh image", "01ORPHANNEW", recent, false},
+	}
+	ids := make([]string, len(cases))
+	for i, c := range cases {
+		ids[i] = save(c.sid, c.mtime)
+	}
+	if err := e.m.RemoveOldFiles(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for i, c := range cases {
+		if has := imgs.Has(c.sid, ids[i]); has == c.gone {
+			t.Errorf("%s: Has = %v, want %v", c.name, has, !c.gone)
+		}
 	}
 }
