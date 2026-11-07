@@ -239,6 +239,48 @@ func TestIgnoresUnknownAndMalformed(t *testing.T) {
 	}
 }
 
+func TestTokenUsageUpdateMapsContextUsage(t *testing.T) {
+	tr := readyTranslator(t, Options{})
+	out, _ := tr.fromServer([]byte(`{"method":"thread/tokenUsage/updated","params":{"threadId":"th1","turnId":"tu1","tokenUsage":{"total":{"totalTokens":123949,"inputTokens":50000,"cachedInputTokens":70000,"cacheWriteInputTokens":3949,"outputTokens":0,"reasoningOutputTokens":0},"last":{"totalTokens":1,"inputTokens":1,"cachedInputTokens":0,"cacheWriteInputTokens":0,"outputTokens":0,"reasoningOutputTokens":0},"modelContextWindow":200000}}}`))
+	got := decode(t, out)
+	if len(got) != 1 {
+		t.Fatalf("got %v", got)
+	}
+	message := got[0]["message"].(map[string]any)
+	if got[0]["type"] != "assistant" || message["model"] != "gpt-x" {
+		t.Fatalf("assistant: %v", got)
+	}
+	usage := message["usage"].(map[string]any)
+	if usage["input_tokens"] != float64(50000) || usage["cache_read_input_tokens"] != float64(70000) || usage["cache_creation_input_tokens"] != float64(3949) {
+		t.Fatalf("usage: %v", usage)
+	}
+
+	out, _ = tr.fromServer([]byte(`{"method":"turn/completed","params":{"threadId":"th1","turn":{"id":"tu1","status":"completed","items":[]}}}`))
+	got = decode(t, out)
+	modelUsage := got[0]["modelUsage"].(map[string]any)
+	window := modelUsage["gpt-x"].(map[string]any)["contextWindow"]
+	if got[0]["type"] != "result" || window != float64(200000) {
+		t.Fatalf("result: %v", got)
+	}
+}
+
+func TestTokenUsageUpdateIgnoresOtherThreadsAndMissingWindows(t *testing.T) {
+	tr := readyTranslator(t, Options{})
+	other := []byte(`{"method":"thread/tokenUsage/updated","params":{"threadId":"other","tokenUsage":{"total":{"inputTokens":1},"modelContextWindow":200000}}}`)
+	if out, send := tr.fromServer(other); len(out)+len(send) != 0 {
+		t.Fatalf("other thread produced output: %s %s", out, send)
+	}
+
+	out, _ := tr.fromServer([]byte(`{"method":"thread/tokenUsage/updated","params":{"threadId":"th1","tokenUsage":{"total":{"inputTokens":1}}}}`))
+	if got := decode(t, out); len(got) != 1 {
+		t.Fatalf("usage without window: %v", got)
+	}
+	out, _ = tr.fromServer([]byte(`{"method":"turn/completed","params":{"threadId":"th1","turn":{"id":"tu1","status":"completed","items":[]}}}`))
+	if got := decode(t, out)[0]; got["modelUsage"] != nil {
+		t.Fatalf("result must not invent a window: %v", got)
+	}
+}
+
 func TestTurnResults(t *testing.T) {
 	cases := []struct {
 		name, completed, subtype, text string

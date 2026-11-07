@@ -85,6 +85,8 @@ type translator struct {
 
 	limits limitState // newest plan usage, merged from sparse updates
 
+	contextWindow int64 // newest app-server modelContextWindow for the thread
+
 	started map[string]bool            // item ids whose tool_use was emitted
 	changes map[string]json.RawMessage // fileChange item id -> changes, for approvals
 }
@@ -283,7 +285,11 @@ func (t *translator) requestFailed(b *batch, p pendingReq, msg string) {
 }
 
 func (t *translator) result(b *batch, subtype string, isErr bool, text string) {
-	b.emit(obj{"type": "result", "subtype": subtype, "is_error": isErr, "result": text, "session_id": t.threadID})
+	r := obj{"type": "result", "subtype": subtype, "is_error": isErr, "result": text, "session_id": t.threadID}
+	if t.model != "" && t.contextWindow > 0 {
+		r["modelUsage"] = obj{t.model: obj{"contextWindow": t.contextWindow}}
+	}
+	b.emit(r)
 }
 
 // setTurnID records the running turn's id (from the turn/start response or
@@ -626,6 +632,34 @@ func (t *translator) notification(b *batch, m rpcMsg) {
 			t.limits.merge(p.RateLimits)
 			t.emitRateLimit(b)
 		}
+	case "thread/tokenUsage/updated":
+		var p struct {
+			ThreadID   string `json:"threadId"`
+			TokenUsage *struct {
+				Total *struct {
+					InputTokens           int64 `json:"inputTokens"`
+					CachedInputTokens     int64 `json:"cachedInputTokens"`
+					CacheWriteInputTokens int64 `json:"cacheWriteInputTokens"`
+				} `json:"total"`
+				ModelContextWindow int64 `json:"modelContextWindow"`
+			} `json:"tokenUsage"`
+		}
+		if json.Unmarshal(m.Params, &p) != nil || !t.ownThread(p.ThreadID) || p.TokenUsage == nil || p.TokenUsage.Total == nil || t.model == "" {
+			return
+		}
+		if p.TokenUsage.ModelContextWindow > 0 {
+			t.contextWindow = p.TokenUsage.ModelContextWindow
+		}
+		// The app-server splits cached input into read and write counts; the
+		// existing meter calls those cache-read and cache-creation input.
+		b.emit(obj{"type": "assistant", "session_id": t.threadID, "message": obj{
+			"role": "assistant", "type": "message", "content": []obj{}, "model": t.model,
+			"usage": obj{
+				"input_tokens":                p.TokenUsage.Total.InputTokens,
+				"cache_read_input_tokens":     p.TokenUsage.Total.CachedInputTokens,
+				"cache_creation_input_tokens": p.TokenUsage.Total.CacheWriteInputTokens,
+			},
+		}})
 	}
 }
 

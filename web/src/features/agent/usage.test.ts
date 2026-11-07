@@ -65,6 +65,19 @@ describe("contextUsage", () => {
     ];
     expect(contextUsage(events).window).toBe(1000000);
   });
+
+  it("calculates context from Codex's translated token usage", () => {
+    const events = [
+      assistant(
+        1,
+        { input_tokens: 50000, cache_creation_input_tokens: 3949, cache_read_input_tokens: 70000 },
+        null,
+        "gpt-x",
+      ),
+      result(2, { "gpt-x": { contextWindow: 200000 } }),
+    ];
+    expect(contextUsage(events)).toEqual({ tokens: 123949, window: 200000, percent: 62 });
+  });
 });
 
 describe("levels", () => {
