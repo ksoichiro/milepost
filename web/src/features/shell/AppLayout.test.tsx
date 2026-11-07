@@ -5,6 +5,7 @@ import { expect, test } from "vitest";
 import { getPreferences, setPreferences } from "../../lib/preferences";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/server";
+import { mockViewport } from "../../test/viewport";
 
 async function waitForRows() {
   const list = await screen.findByRole("listbox", { name: "Tasks" });
@@ -56,6 +57,17 @@ test("showsTheVersionTheHealthEndpointReports", async () => {
   renderApp("/");
 
   expect(await screen.findByTestId("server-version")).toHaveTextContent("c627798");
+});
+
+test("showsTheServerVersionInTheMobileTopbar", async () => {
+  mockViewport(767);
+  server.use(
+    http.get("*/api/v1/health", () => HttpResponse.json({ status: "ok", version: "c627798" })),
+  );
+  renderApp("/");
+
+  const version = await screen.findByTestId("server-version");
+  expect(screen.getByRole("banner")).toContainElement(version);
 });
 
 test("omitsTheVersionWhenHealthFails", async () => {

@@ -69,7 +69,9 @@ export function AppLayout() {
   const { theme, railCollapsed, fontSans, fontMono, fontSize, fontSansUrl, fontMonoUrl } =
     usePreferences();
   const { prefix } = useParams({ strict: false });
-  const wide = useViewport() === "desktop";
+  const viewport = useViewport();
+  const wide = viewport === "desktop";
+  const phone = viewport === "phone";
   const serverVersion = useServerVersion();
   const railHidden = wide && railCollapsed;
   useRefineCompletionAlerts();
@@ -104,13 +106,18 @@ export function AppLayout() {
           <div className={styles.railSlot}>
             <Rail
               currentPrefix={prefix}
-              version={serverVersion}
+              version={phone ? null : serverVersion}
               onHide={wide ? toggleRail : undefined}
             />
           </div>
         )}
         <header className={styles.topbar}>
           <ProjectMenu currentPrefix={prefix} />
+          {phone && serverVersion !== null && (
+            <span className={styles.version} data-testid="server-version">
+              {serverVersion}
+            </span>
+          )}
           <InstanceBadge label={instanceLabel} />
           <OfflineBadge />
           <RefineIndicator variant="topbar" />

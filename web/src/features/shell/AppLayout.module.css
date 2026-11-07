@@ -86,6 +86,16 @@
   cursor: pointer;
 }
 
+.version {
+  flex: none;
+  overflow: hidden;
+  color: var(--fg-muted);
+  font-size: calc(11px * var(--font-scale));
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 @media (max-width: 1023px) {
   .shell {
     grid-template-columns: 56px minmax(0, 1fr);
