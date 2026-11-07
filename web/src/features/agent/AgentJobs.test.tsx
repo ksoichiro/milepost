@@ -110,3 +110,21 @@ test("linksEachMergedPullRequest", async () => {
   expect(screen.getByText("branch:feature")).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "branch:feature" })).not.toBeInTheDocument();
 });
+
+test("showsTheSessionAStartJobBroughtUp", async () => {
+  server.use(
+    http.get("*/api/v1/agent-jobs", () =>
+      HttpResponse.json({
+        items: [
+          agentJob({ id: "S", kind: "start", state: "succeeded", session_id: "01SESSION" }),
+          agentJob({ id: "F", kind: "finish", state: "succeeded" }),
+        ],
+      }),
+    ),
+  );
+  renderWithProviders(<AgentJobs taskId="MOD-1" />);
+  await userEvent.setup().click(await screen.findByRole("button", { name: /Job history/ }));
+  const rows = await screen.findAllByRole("listitem");
+  expect(rows[0]).toHaveTextContent("01SESSION");
+  expect(rows[1]).not.toHaveTextContent("session");
+});

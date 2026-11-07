@@ -13,7 +13,7 @@ import { AgentJobs } from "./AgentJobs";
 import { ChangesPopover } from "./ChangesPopover";
 import { FinishDialog } from "./FinishDialog";
 import { MergeDialog } from "./MergeDialog";
-import { FINISH_RUNNING } from "./useAgentStart";
+import { FINISH_RUNNING, START_RUNNING } from "./useAgentStart";
 import { stateLabel } from "./stateLabel";
 import styles from "./AgentToolbar.module.css";
 import { formatDateTime } from "../../lib/dateTime";
@@ -55,6 +55,9 @@ export function AgentToolbar({ taskId, sessions, session, question = false, onSe
   const canMerge = online && status.data?.finish_available !== false;
   const finishRunning = useRunningFinish(taskId);
   const canFinish = sessions.some((candidate) => candidate.state !== "finished");
+  // The server answers 409 to a finish while a session is still starting.
+  const starting = sessions.some((candidate) => candidate.state === "starting");
+  const blockedReason = finishRunning ? FINISH_RUNNING : starting ? START_RUNNING : undefined;
   // Only pull requests tied to a session count (as in the server's finish
   // candidates): one recorded as a reference does not turn Finish into Merge
   // and finish.
@@ -109,10 +112,10 @@ export function AgentToolbar({ taskId, sessions, session, question = false, onSe
         <button
           type="button"
           className={styles.button}
-          disabled={finishRunning}
+          disabled={blockedReason !== undefined}
           // title, not aria-label: it becomes the accessible description and keeps
           // the accessible name "Merge" that the visible label promises.
-          title={finishRunning ? FINISH_RUNNING : MERGE_HINT}
+          title={blockedReason ?? MERGE_HINT}
           onClick={() => setMerging(true)}
         >
           Merge
@@ -122,8 +125,8 @@ export function AgentToolbar({ taskId, sessions, session, question = false, onSe
         <button
           type="button"
           className={`${styles.button} ${styles.primary}`}
-          disabled={finishRunning}
-          title={finishRunning ? FINISH_RUNNING : undefined}
+          disabled={blockedReason !== undefined}
+          title={blockedReason}
           onClick={() => setFinishing(true)}
         >
           {hasPullRequest ? "Merge and finish" : "Finish"}
