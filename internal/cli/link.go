@@ -8,7 +8,7 @@ import (
 
 func newLinkCmd(a *app) *cobra.Command {
 	cmd := &cobra.Command{Use: "link", Short: "Link related tasks"}
-	cmd.AddCommand(newLinkOpCmd(a, "add", "Link two tasks (as related, or with --kind blocks, the first must be done before the second)", "linked", true),
+	cmd.AddCommand(newLinkOpCmd(a, "add", "Link two tasks (as related, or with --kind blocks or duplicates, the first blocks or repeats the second)", "linked", true),
 		newLinkOpCmd(a, "remove", "Remove the link between two tasks", "unlinked", false))
 	return cmd
 }
@@ -36,6 +36,6 @@ func newLinkOpCmd(a *app, name, short, verb string, add bool) *cobra.Command {
 			return err
 		},
 	}
-	cmd.Flags().StringVar(&kind, "kind", "related", "related, blocks (<ID1> must be done before <ID2>) or blocked_by (<ID2> must be done before <ID1>)")
+	cmd.Flags().StringVar(&kind, "kind", "related", "related, blocks (<ID1> must be done before <ID2>), blocked_by (<ID2> must be done before <ID1>), duplicates (<ID1> repeats <ID2>) or duplicated_by (<ID2> repeats <ID1>)")
 	return cmd
 }

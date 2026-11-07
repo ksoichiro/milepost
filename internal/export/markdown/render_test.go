@@ -1,6 +1,7 @@
 package markdown
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -382,5 +383,45 @@ func TestChildrenAndRelatedAreSortedByPrefixThenNumber(t *testing.T) {
 	}
 	if !strings.Contains(got, `related: ["MOD-2", "MOD-4", "WEB-1", "WEB-3"]`+"\n") {
 		t.Errorf("related not sorted by prefix then number:\n%s", got)
+	}
+}
+
+func TestDirectedRelationsHaveTheirOwnKeys(t *testing.T) {
+	mk := func(n int64) model.TaskSnapshot {
+		id := fmt.Sprintf("t-mod-%d", n)
+		return model.TaskSnapshot{Task: model.Task{ID: id, Prefix: "MOD", Number: n, DisplayID: fmt.Sprintf("MOD-%d", n), Title: "t", TypeName: "task", StatusName: "Todo", StatusCategory: model.CategoryTodo}}
+	}
+	mod := model.ProjectSnapshot{
+		Project: model.Project{ID: "p-mod", Prefix: "MOD", Name: "Modules"},
+		Tasks:   []model.TaskSnapshot{mk(1), mk(2), mk(3), mk(4), mk(5)},
+	}
+	// MOD-1 blocks MOD-2, MOD-3 blocks MOD-1, MOD-1 duplicates MOD-4,
+	// MOD-5 duplicates MOD-1 and MOD-1 is related to MOD-5.
+	snap := &model.Snapshot{Version: 1, Projects: []model.ProjectSnapshot{mod}, Relations: []model.Relation{
+		{TaskAID: "t-mod-1", TaskBID: "t-mod-2", Kind: "blocks"},
+		{TaskAID: "t-mod-3", TaskBID: "t-mod-1", Kind: "blocks"},
+		{TaskAID: "t-mod-1", TaskBID: "t-mod-4", Kind: "duplicates"},
+		{TaskAID: "t-mod-5", TaskBID: "t-mod-1", Kind: "duplicates"},
+		{TaskAID: "t-mod-1", TaskBID: "t-mod-5", Kind: "related"},
+	}}
+	m := render(t, snap, nil)
+	got := m["MOD/MOD-1.md"]
+	for _, want := range []string{
+		`related: ["MOD-5"]` + "\n",
+		`blocks: ["MOD-2"]` + "\n",
+		`blocked_by: ["MOD-3"]` + "\n",
+		`duplicates: ["MOD-4"]` + "\n",
+		`duplicated_by: ["MOD-5"]` + "\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+	// A task without such links keeps the front matter it had before.
+	if strings.Contains(m["MOD/MOD-2.md"], "duplicates") || strings.Contains(m["MOD/MOD-2.md"], "blocks:") {
+		t.Errorf("MOD-2 has keys for links it does not have:\n%s", m["MOD/MOD-2.md"])
+	}
+	if !strings.Contains(m["MOD/MOD-2.md"], `blocked_by: ["MOD-1"]`+"\n") || !strings.Contains(m["MOD/MOD-2.md"], `related: []`+"\n") {
+		t.Errorf("MOD-2 front matter:\n%s", m["MOD/MOD-2.md"])
 	}
 }

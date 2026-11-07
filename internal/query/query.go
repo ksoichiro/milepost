@@ -21,6 +21,9 @@ type Filter struct {
 	Label                                                        []Term
 	PR, Branch                                                   []Term
 	Open                                                         *bool
+	// Blocked selects the tasks that wait for an unfinished prerequisite
+	// (true) or do not (false).
+	Blocked *bool
 	// OpenAll is set by open:all (or open:any): no open/finished restriction
 	// and no default open:true. Open is nil whenever OpenAll is set.
 	OpenAll bool
@@ -148,6 +151,12 @@ func (f *Filter) addToken(raw string, text *[]string) error {
 		}
 		b = b != neg
 		f.Open, f.OpenAll = &b, false
+	case "blocked":
+		if val != "true" && val != "false" {
+			return &ParseError{Token: raw}
+		}
+		b := (val == "true") != neg
+		f.Blocked = &b
 	default:
 		return &ParseError{Token: raw}
 	}

@@ -184,3 +184,17 @@ func TestParseLabel(t *testing.T) {
 		t.Errorf("Label = %+v, want %+v", f.Label, want)
 	}
 }
+
+func TestParseBlocked(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]bool{"blocked:true": true, "blocked:false": false, "-blocked:true": false, "-blocked:false": true} {
+		f, err := Parse(in)
+		if err != nil || f.Blocked == nil || *f.Blocked != want {
+			t.Errorf("Parse(%q) = %+v, %v; want Blocked %v", in, f, err, want)
+		}
+	}
+	var pe *ParseError
+	if _, err := Parse("blocked:maybe"); !errors.As(err, &pe) {
+		t.Errorf("blocked:maybe err = %v, want ParseError", err)
+	}
+}

@@ -116,6 +116,16 @@ func buildWhere(f query.Filter, withIDs, withText bool) (string, []any) {
 		return n
 	})
 	add(f.Branch, "t.id IN (SELECT task_id FROM pull_requests WHERE branch = ?)", same)
+	if f.Blocked != nil {
+		// A prerequisite that is done or canceled no longer blocks.
+		c := `EXISTS (SELECT 1 FROM relations br JOIN tasks bt ON bt.id = br.task_a_id
+			JOIN statuses bs ON bs.id = bt.status_id
+			WHERE br.kind = 'blocks' AND br.task_b_id = t.id AND bs.category NOT IN ('done', 'canceled'))`
+		if !*f.Blocked {
+			c = "NOT " + c
+		}
+		conds = append(conds, c)
+	}
 	if f.Open != nil {
 		if *f.Open {
 			conds = append(conds, "st.category NOT IN ('done', 'canceled')")

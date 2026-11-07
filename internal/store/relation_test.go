@@ -195,3 +195,48 @@ func TestLinkTasksBlocksRejectsCycleAndOtherProject(t *testing.T) {
 		t.Errorf("cross-project err = %v, want ErrInvalid", err)
 	}
 }
+
+func TestLinkTasksDuplicatesIsDirected(t *testing.T) {
+	t.Parallel()
+	s := relSetup(t)
+	dup, orig := mustDisplayID(t, "AAA-1"), mustDisplayID(t, "AAA-2")
+	// Linked from the original side, the same link as "dup duplicates orig".
+	if err := s.LinkTasks(t.Context(), "me", orig, dup, "duplicated_by"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.LinkTasks(t.Context(), "me", dup, orig, "duplicates"); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		from       model.DisplayID
+		other, knd string
+	}{{dup, "AAA-2", "duplicates"}, {orig, "AAA-1", "duplicated_by"}} {
+		got, err := s.ListRelated(t.Context(), c.from)
+		if err != nil || len(got) != 1 || got[0].DisplayID != c.other || got[0].Kind != c.knd {
+			t.Errorf("ListRelated(%s) = %+v, %v; want %s %s", c.from, got, err, c.other, c.knd)
+		}
+	}
+	if err := s.UnlinkTasks(t.Context(), "me", orig, dup, "duplicated_by"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.ListRelated(t.Context(), dup); len(got) != 0 {
+		t.Errorf("related after unlink = %+v", got)
+	}
+}
+
+func TestLinkTasksDuplicatesRejectsReverseAndAllowsOtherProject(t *testing.T) {
+	t.Parallel()
+	s := relSetup(t)
+	a, b := mustDisplayID(t, "AAA-1"), mustDisplayID(t, "AAA-2")
+	if err := s.LinkTasks(t.Context(), "me", a, b, "duplicates"); err != nil {
+		t.Fatal(err)
+	}
+	// Each task cannot be the duplicate of the other.
+	if err := s.LinkTasks(t.Context(), "me", b, a, "duplicates"); !errors.Is(err, ErrInvalid) {
+		t.Errorf("reverse err = %v, want ErrInvalid", err)
+	}
+	// A duplicate has no branch to derive, so it may cross projects.
+	if err := s.LinkTasks(t.Context(), "me", a, mustDisplayID(t, "BBB-1"), "duplicates"); err != nil {
+		t.Errorf("cross-project err = %v, want nil", err)
+	}
+}

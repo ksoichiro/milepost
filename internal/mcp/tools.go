@@ -20,7 +20,8 @@ const (
 	queryNote = "In `query`, `status:` matches a status name while `category:` matches the fixed category " +
 		"(backlog, todo, in_progress, waiting, done, canceled). `open:true` hides done and canceled, `open:false` shows only " +
 		"those, and `open:all` shows both. `open:true` is the default, and any `status:`, `category:` or `open:` " +
-		"term disables it. "
+		"term disables it. `blocked:true` keeps tasks that wait for an unfinished prerequisite (a blocks link) and " +
+		"`blocked:false` the others. "
 	finishNote = "When finishing work, record commit SHAs as a comment on the task. Record a pull request with link_pull_request, " +
 		"or, when pull requests are not used (the project merges locally, or there is no PR), the branch with record_branch. " +
 		"Never write fuda IDs into the tracked repository (code, docs, commit messages, branch names, PR titles or bodies). "
@@ -147,7 +148,7 @@ type commentIDIn struct {
 type linkIn struct {
 	A    string `json:"a" jsonschema:"first task ID"`
 	B    string `json:"b" jsonschema:"second task ID"`
-	Kind string `json:"kind,omitempty" jsonschema:"related (default), blocks (a must be done before b) or blocked_by (b must be done before a)"`
+	Kind string `json:"kind,omitempty" jsonschema:"related (default), blocks (a must be done before b), blocked_by (b must be done before a), duplicates (a repeats b, the original) or duplicated_by (b repeats a)"`
 }
 
 type linkPullRequestIn struct {
@@ -334,7 +335,7 @@ func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext)
 			return result{map[string]any{"deleted": in.CommentID}, "Deleted comment " + in.CommentID}, nil
 		})
 
-	add(s, c, "link_tasks", "Link two tasks as related, or with kind blocks or blocked_by to say which one must be done first (auto start then starts the later one from the earlier one's branch). "+idNote,
+	add(s, c, "link_tasks", "Link two tasks as related, or with kind blocks or blocked_by to say which one must be done first (auto start then starts the later one from the earlier one's branch), or with kind duplicates to say a task repeats another (its status is not changed). "+idNote,
 		func(ctx context.Context, c *client.Client, in linkIn) (result, error) {
 			if err := c.LinkTasks(ctx, in.A, in.B, in.Kind); err != nil {
 				return result{}, err

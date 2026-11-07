@@ -299,10 +299,16 @@ All records have an internal ULID primary key, `created_at`, and
 
 **Relation**
 
-- Undirected link between two tasks: `task_a_id`, `task_b_id`,
-  `kind`. The only kind in the initial version is `related`. The schema
-  keeps `kind` so that `blocks` or similar can be added later without
-  migration of existing rows. Relations may cross projects.
+- Link between two tasks: `task_a_id`, `task_b_id`, `kind`. `related` is
+  undirected (`task_a_id` is the smaller ULID). `blocks` and `duplicates` are
+  directed: for `blocks`, `task_a_id` is the prerequisite (see
+  `2026-11-07-fuda-task-dependencies-design.md`), for `duplicates`,
+  `task_a_id` is the duplicate and `task_b_id` the original it repeats.
+  `blocked_by` and `duplicated_by` are input aliases that name the same link
+  from the other task, and are never stored.
+- `related` and `duplicates` may cross projects, `blocks` may not.
+  `duplicates` records the fact only: the duplicate's status is not changed,
+  the owner decides whether to cancel it. A pair cannot duplicate each other.
 - Distinct from the parent/child tree.
 
 **Activity**
@@ -340,6 +346,8 @@ display and filtering only.
   `-category:done -category:canceled`, also available as the shorthand
   `open:true`). The CLI mirrors this with `--status` and `--category`.
   MCP tool descriptions spell out the difference.
+- `blocked:true` keeps the tasks that have a `blocks` prerequisite that is
+  not done or canceled, `blocked:false` the others.
 - `label:` matches a label name (case-insensitive, per project). See
   `2026-11-03-fuda-labels-design.md`.
 - Searching by display ID (`MOD-42`) returns that task first.

@@ -328,3 +328,25 @@ func TestListBarePullRequestRefs(t *testing.T) {
 		}
 	}
 }
+
+func TestListFilterBlocked(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	for _, title := range []string{"prereq", "blocked", "free", "released"} {
+		mustTask(t, s, "MOD", model.CreateTaskInput{Title: title})
+	}
+	// MOD-2 waits for MOD-1, MOD-4 waited for MOD-3 which is done now.
+	for _, p := range [][2]string{{"MOD-1", "MOD-2"}, {"MOD-3", "MOD-4"}} {
+		if err := s.LinkTasks(t.Context(), "me", mustDisplayID(t, p[0]), mustDisplayID(t, p[1]), "blocks"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setStatus(t, s, "MOD-3", "Done")
+	if got := listIDs(t, s, model.ListOptions{Query: "blocked:true"}); !sameIDs(got, []string{"MOD-2"}) {
+		t.Errorf("blocked:true = %v", got)
+	}
+	if got := listIDs(t, s, model.ListOptions{Query: "blocked:false"}); !sameIDs(got, []string{"MOD-1", "MOD-4"}) {
+		t.Errorf("blocked:false = %v", got)
+	}
+}
