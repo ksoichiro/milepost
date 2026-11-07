@@ -47,4 +47,4 @@
 ### Task 3: Verify and integrate
 
 - [x] Run focused Go and web tests, then `make ci` and `make web-e2e`.
-- [ ] Review `git diff HEAD`, commit the focused change, push the branch, create a pull request, and link it to the task.
+- [x] Review `git diff HEAD`, commit the focused change, push the branch, create a pull request, and link it to the task.
