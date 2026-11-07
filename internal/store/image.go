@@ -158,3 +158,24 @@ func (s *Store) TaskIDOfComment(ctx context.Context, commentID string) (string, 
 	})
 	return out, err
 }
+
+// CommentImageIDs returns the ids of the images a comment owns.
+func (s *Store) CommentImageIDs(ctx context.Context, commentID string) ([]string, error) {
+	var out []string
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.Query(`SELECT image_id FROM task_images WHERE comment_id = ? ORDER BY position`, commentID)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				return err
+			}
+			out = append(out, id)
+		}
+		return rows.Err()
+	})
+	return out, err
+}

@@ -57,7 +57,12 @@ export function AttachmentList({ taskId, images, onRemoveImage, attach, hidden }
             type="button"
             className={styles.remove}
             aria-label={`Remove ${item.name}`}
-            onClick={() => attach?.remove(item.id)}
+            onClick={() => {
+              // An uploaded file may already be named by a write, as in the
+              // description, so the saved list has to drop it as well.
+              if (item.imageId !== undefined) onRemoveImage?.(item.imageId);
+              attach?.remove(item.id);
+            }}
           >
             ×
           </button>

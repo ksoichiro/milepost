@@ -3,7 +3,7 @@ import { useAddComment, useUploadTaskImage } from "../../api/mutations";
 import { useDraft } from "../../lib/drafts";
 import { isOnline, useOnline } from "../../lib/online";
 import { AttachControls, AttachErrors, AttachmentList } from "./AttachmentList";
-import { useImageAttach } from "./useImageAttach";
+import { useFileDragGuard, useImageAttach } from "./useImageAttach";
 import styles from "./CommentBox.module.css";
 
 export function CommentBox({ id }: { id: string }) {
@@ -11,6 +11,7 @@ export function CommentBox({ id }: { id: string }) {
   const addComment = useAddComment(id);
   const online = useOnline();
   const upload = useUploadTaskImage(id);
+  useFileDragGuard();
   const attach = useImageAttach({ upload: (file) => upload.mutateAsync(file) });
   const canPost =
     (text.trim() !== "" || attach.imageIds.length > 0) &&

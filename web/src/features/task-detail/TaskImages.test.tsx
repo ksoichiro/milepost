@@ -172,6 +172,59 @@ test("description remove drops the id from the saved list", async () => {
   expect(onSaveImages).toHaveBeenCalledWith(["b.png"]);
 });
 
+test("description drops the thumbnail when saving the images fails", async () => {
+  captureUploads();
+  const onSaveImages = vi.fn().mockRejectedValue(new Error("boom"));
+  renderWithProviders(<TaskBody task={detail([])} onSave={vi.fn()} onSaveImages={onSaveImages} />);
+  await userEvent.upload(fileInput(), png("gone.png"));
+  expect(await screen.findByRole("alert")).toHaveTextContent("boom");
+  expect(screen.queryByRole("button", { name: "Remove gone.png" })).not.toBeInTheDocument();
+});
+
+test("description saves two uploads one after the other, the later list last", async () => {
+  captureUploads();
+  const order: string[] = [];
+  let release: () => void = () => undefined;
+  const onSaveImages = vi.fn((ids: string[]) => {
+    order.push(`start ${ids.join(",")}`);
+    // The first write stays open until released.
+    const done = order.length === 1 ? new Promise<void>((r) => (release = r)) : Promise.resolve();
+    return done.then(() => {
+      order.push(`end ${ids.join(",")}`);
+    });
+  });
+  renderWithProviders(<TaskBody task={detail([])} onSave={vi.fn()} onSaveImages={onSaveImages} />);
+  await userEvent.upload(fileInput(), [png("a.png"), png("b.png")]);
+  await waitFor(() => expect(onSaveImages).toHaveBeenCalledTimes(1));
+  // The second write waits for the first.
+  await new Promise((r) => setTimeout(r, 50));
+  expect(onSaveImages).toHaveBeenCalledTimes(1);
+  release();
+  await waitFor(() => expect(onSaveImages).toHaveBeenCalledTimes(2));
+  expect(onSaveImages).toHaveBeenLastCalledWith(["new1", "new2"]);
+  expect(order[1]).toMatch(/^end /);
+});
+
+test("description removes a just uploaded image from the saved list too", async () => {
+  captureUploads();
+  const onSaveImages = vi.fn().mockResolvedValue(undefined);
+  renderWithProviders(<TaskBody task={detail([])} onSave={vi.fn()} onSaveImages={onSaveImages} />);
+  await userEvent.upload(fileInput(), png("fresh.png"));
+  await waitFor(() => expect(onSaveImages).toHaveBeenCalledWith(["new1"]));
+  await userEvent.click(screen.getByRole("button", { name: "Remove fresh.png" }));
+  await waitFor(() => expect(onSaveImages).toHaveBeenLastCalledWith([]));
+});
+
+test("only an open comment editor listens for file drags on the window", async () => {
+  const add = vi.spyOn(window, "addEventListener");
+  const dragListeners = () =>
+    add.mock.calls.filter(([type]) => type === "dragover" || type === "drop").length;
+  renderWithProviders(<CommentBody taskId={taskId} comment={comment([])} editable />);
+  expect(dragListeners()).toBe(0);
+  await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+  expect(dragListeners()).toBe(2);
+});
+
 test("a new comment posts its uploaded image ids, even without text", async () => {
   captureUploads();
   const posted: unknown[] = [];

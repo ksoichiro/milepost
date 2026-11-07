@@ -274,11 +274,15 @@ func (s *server) registerComments(api huma.API) {
 		DefaultStatus: http.StatusNoContent},
 		func(ctx context.Context, in *deleteCommentInput) (*noContent, error) {
 			taskID, idErr := s.st.TaskIDOfComment(ctx, in.ID)
+			var owned []string
+			if idErr == nil {
+				owned, _ = s.st.CommentImageIDs(ctx, in.ID)
+			}
 			if err := s.st.DeleteComment(ctx, actorFrom(in.Actor), in.ID); err != nil {
 				return nil, mapErr(err)
 			}
 			if idErr == nil {
-				s.sweepTaskImages(ctx, taskID)
+				s.sweepTaskImages(ctx, taskID, owned...)
 			}
 			return &noContent{}, nil
 		})

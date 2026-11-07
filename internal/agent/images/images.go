@@ -193,6 +193,24 @@ func (s *Store) RemoveSession(sid string) error {
 	return os.RemoveAll(dir)
 }
 
+// Sessions lists the sessions that have a directory, whatever they hold.
+func (s *Store) Sessions() ([]string, error) {
+	entries, err := os.ReadDir(s.root)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, e := range entries {
+		if e.IsDir() {
+			out = append(out, e.Name())
+		}
+	}
+	return out, nil
+}
+
 // Remove deletes one image of the session. A missing image is not an error.
 func (s *Store) Remove(sid, id string) error {
 	if !idPattern.MatchString(id) {
