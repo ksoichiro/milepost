@@ -380,6 +380,16 @@ func lookPathIn(name string, env []string) string {
 	return name
 }
 
+// LookPathIn is lookPathIn with an error when name is not found, for callers
+// that resolve a binary before any session starts.
+func LookPathIn(name string, env []string) (string, error) {
+	p := lookPathIn(name, env)
+	if p == name && !strings.Contains(name, "/") {
+		return "", fmt.Errorf("%s not found in the login shell PATH", name)
+	}
+	return p, nil
+}
+
 func startClaude(argv []string, dir string, env []string) (*claudeCmd, io.Reader, io.Reader, error) {
 	cmd := exec.Command(lookPathIn(argv[0], env), argv[1:]...)
 	cmd.Dir = dir

@@ -61,8 +61,8 @@ with the environment variables:
 | Key | Environment | Default |
 | --- | --- | --- |
 | `backend` | `FUDA_REFINE_BACKEND` | `claude`. The CLI a Refine run uses when the start does not name one (`codex` runs `codex exec`). The server looks for both CLIs, and each run can pick one: the Refine button's menu, the `backend` field of the start request, and the project's "Automatic refine runs on" setting. Agent sessions and Ask choose their backend per start. |
-| `codex_path` | `FUDA_REFINE_CODEX_PATH` | `codex` from `PATH`, then `~/.local/bin/codex`, then `/opt/homebrew/bin/codex` |
-| `claude_path` | `FUDA_REFINE_CLAUDE_PATH` | `claude` from `PATH`, then `~/.local/bin/claude`, then `/opt/homebrew/bin/claude` |
+| `codex_path` | `FUDA_REFINE_CODEX_PATH` | `codex` from `PATH`, then the login shell `PATH`, then `~/.local/bin/codex`, then `/opt/homebrew/bin/codex` |
+| `claude_path` | `FUDA_REFINE_CLAUDE_PATH` | `claude` from `PATH`, then the login shell `PATH`, then `~/.local/bin/claude`, then `/opt/homebrew/bin/claude` |
 | `timeout` | `FUDA_REFINE_TIMEOUT` | `5m` |
 | `max_concurrent` | `FUDA_REFINE_MAX_CONCURRENT` | `2` |
 | `language` | `FUDA_REFINE_LANGUAGE` | `Japanese` |

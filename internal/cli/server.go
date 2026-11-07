@@ -8,7 +8,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"syscall"
@@ -213,6 +212,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 // reason through the status endpoint and refuses runs on that backend.
 func newRefineManager(st *store.Store, rc config.Refine, ac config.Agent, taskImages *images.Store) *refine.Manager {
 	home, _ := os.UserHomeDir()
+	lookPath := serverLookPath()
 	timeout := time.Duration(rc.Timeout)
 	type cli struct {
 		runner refine.Runner
@@ -229,10 +229,10 @@ func newRefineManager(st *store.Store, rc config.Refine, ac config.Agent, taskIm
 		return c
 	}
 	claude := resolve(model.RefineBackendClaude,
-		func() (string, error) { return refine.Resolve(rc.ClaudePath, exec.LookPath, home) },
+		func() (string, error) { return refine.Resolve(rc.ClaudePath, lookPath, home) },
 		func(p string) refine.Runner { return &refine.ClaudeRunner{Path: p, Timeout: timeout} })
 	codex := resolve(model.RefineBackendCodex,
-		func() (string, error) { return refine.ResolveCodex(rc.CodexPath, exec.LookPath, home) },
+		func() (string, error) { return refine.ResolveCodex(rc.CodexPath, lookPath, home) },
 		func(p string) refine.Runner { return &refine.CodexRunner{Path: p, Timeout: timeout} })
 	def, other, otherName := claude, codex, model.RefineBackendCodex
 	if rc.Backend == model.RefineBackendCodex {
