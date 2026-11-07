@@ -1,7 +1,8 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { errorMessage, useStartAgent } from "../../api/mutations";
-import { useSettings } from "../../api/queries";
+import { taskQueryOptions, useSettings } from "../../api/queries";
 import type { AgentSession, AgentStartInput } from "../../api/types";
 import { renderLaunchTextFromPreferences, taskUrl } from "../../lib/launchText";
 import { getPreferences, setPreferences } from "../../lib/preferences";
@@ -82,6 +83,26 @@ export function StartAgentDialog({ task, repoPath, onClose, onStarted }: Props) 
   function edit(next: AgentChoices) {
     setEdited({ ...edited, [backend]: next });
   }
+  // Branches of the tasks that block this one: a new session may start from
+  // one of them instead of the default branch. The newest branch of an open
+  // prerequisite is preselected, which is what auto start does.
+  const detail = useQuery(taskQueryOptions(task.display_id)).data;
+  const prerequisites = useQueries({
+    queries: (detail?.related ?? [])
+      .filter((other) => other.kind === "blocked_by")
+      .map((other) => taskQueryOptions(other.display_id)),
+  });
+  const baseOptions = prerequisites.flatMap((query) =>
+    query.data
+      ? (query.data.branches ?? []).map((branch) => ({
+          value: branch.branch,
+          label: `${branch.branch} (${query.data.display_id})`,
+          open: query.data.status_category !== "done" && query.data.status_category !== "canceled",
+        }))
+      : [],
+  );
+  const [editedBase, setEditedBase] = useState<string | null>(null);
+  const baseBranch = editedBase ?? baseOptions.filter((option) => option.open).at(-1)?.value ?? "";
   const [error, setError] = useState<string | null>(null);
 
   const pending = start.isPending;
@@ -104,6 +125,7 @@ export function StartAgentDialog({ task, repoPath, onClose, onStarted }: Props) 
       ...(choices.model !== "" && { model: choices.model }),
       ...(choices.effort !== "" && { effort: choices.effort }),
       permission_mode: choices.mode,
+      ...(baseBranch !== "" && { base_branch: baseBranch }),
     };
     // Only the chosen backend's fields are written; the other one keeps what
     // this device remembered for it.
@@ -243,6 +265,24 @@ export function StartAgentDialog({ task, repoPath, onClose, onStarted }: Props) 
                 </select>
               </label>
             </div>
+            {baseOptions.length > 0 && (
+              <label className={styles.field}>
+                Branch from
+                <select
+                  className={styles.control}
+                  value={baseBranch}
+                  disabled={pending}
+                  onChange={(changeEvent) => setEditedBase(changeEvent.target.value)}
+                >
+                  <option value="">Default branch</option>
+                  {baseOptions.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             {openQuestions > 0 && (
               <p className={styles.warning}>
                 {openQuestions === 1

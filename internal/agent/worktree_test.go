@@ -264,3 +264,37 @@ func TestRemoveMergedDeletesContainedBranch(t *testing.T) {
 		t.Error("merged branch was kept")
 	}
 }
+
+func TestCreateFromBranchTipOrSHA(t *testing.T) {
+	repo := newRepo(t)
+	gitIn(t, repo, "switch", "-q", "-c", "prereq")
+	if err := os.WriteFile(filepath.Join(repo, "b.txt"), []byte("b\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, repo, "add", ".")
+	gitIn(t, repo, "commit", "-q", "-m", "prereq work")
+	tip := gitIn(t, repo, "rev-parse", "HEAD")
+	gitIn(t, repo, "switch", "-q", "main")
+	w := Worktrees{Root: t.TempDir()}
+
+	wt, err := w.CreateFrom(context.Background(), repo, "MOD", Base{Branch: "prereq", SHA: "0000000"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if wt.BaseCommit != tip {
+		t.Errorf("BaseCommit = %q, want the branch tip %q", wt.BaseCommit, tip)
+	}
+	if _, err := os.Stat(filepath.Join(wt.Path, "b.txt")); err != nil {
+		t.Errorf("the prerequisite's file is missing in the worktree: %v", err)
+	}
+
+	// The branch is gone: the recorded SHA still names the commit.
+	gitIn(t, repo, "branch", "-q", "-D", "prereq")
+	wt, err = w.CreateFrom(context.Background(), repo, "MOD", Base{Branch: "prereq", SHA: tip})
+	if err != nil || wt.BaseCommit != tip {
+		t.Errorf("from SHA = %+v, %v; want base %s", wt, err, tip)
+	}
+	if _, err := w.CreateFrom(context.Background(), repo, "MOD", Base{Branch: "prereq", SHA: "deadbeef"}); err == nil {
+		t.Error("an unknown base created a worktree")
+	}
+}

@@ -453,6 +453,21 @@ type Relation struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+// Prerequisite is a task that blocks another one. Branch and HeadSHA are its
+// newest recorded branch with a head SHA, empty while there is none.
+type Prerequisite struct {
+	DisplayID string `json:"display_id"`
+	Title     string `json:"title"`
+	Category  string `json:"category"`
+	Branch    string `json:"branch"`
+	HeadSHA   string `json:"head_sha"`
+}
+
+// Open reports whether the prerequisite is still unfinished.
+func (p Prerequisite) Open() bool {
+	return p.Category != "done" && p.Category != "canceled"
+}
+
 // RelatedTask is a task as seen from the other end of a Relation.
 type RelatedTask struct {
 	DisplayID string `json:"display_id"`

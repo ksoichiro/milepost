@@ -266,3 +266,40 @@ test("aClaudeStartLeavesTheBackendOut", async () => {
   await waitFor(() => expect(bodies).toHaveLength(1));
   expect(bodies[0]).not.toHaveProperty("backend");
 });
+
+test("startBranchesFromPrerequisite", async () => {
+  const user = userEvent.setup();
+  const prerequisite = {
+    ...base,
+    id: "t2",
+    display_id: "MOD-2",
+    status_category: "in_progress",
+    branches: [{ branch: "prereq-work", head_sha: "abc1234", merge: { stage: "branch" } }],
+    related: [],
+  };
+  server.use(
+    http.get("*/api/v1/tasks/MOD-1", () =>
+      HttpResponse.json({
+        ...base,
+        related: [{ display_id: "MOD-2", title: "prerequisite", kind: "blocked_by" }],
+        branches: [],
+        agent_sessions: [],
+      }),
+    ),
+    http.get("*/api/v1/tasks/MOD-2", () => HttpResponse.json(prerequisite)),
+  );
+  const bodies = capture();
+  renderDialog();
+  const select = await screen.findByLabelText("Branch from");
+  await waitFor(() => expect(select).toHaveValue("prereq-work"));
+  await user.click(screen.getByRole("button", { name: "Start" }));
+  await waitFor(() => expect(bodies).toHaveLength(1));
+  expect(bodies[0]).toMatchObject({ base_branch: "prereq-work" });
+});
+
+test("startWithoutPrerequisitesHasNoBranchSelect", async () => {
+  capture();
+  renderDialog();
+  await screen.findByLabelText("Prompt");
+  expect(screen.queryByLabelText("Branch from")).toBeNull();
+});

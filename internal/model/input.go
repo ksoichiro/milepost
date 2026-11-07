@@ -169,7 +169,7 @@ type UpdateCommentInput struct {
 // RelationInput is the request body for linking two tasks. Kind defaults to "related".
 type RelationInput struct {
 	Other string `json:"other"`
-	Kind  string `json:"kind,omitempty"`
+	Kind  string `json:"kind,omitempty" doc:"related (default), blocks (the task in the path blocks other) or blocked_by (other blocks it)"`
 }
 
 // ListOptions controls task listing: search query, sort key, cursor pagination.
