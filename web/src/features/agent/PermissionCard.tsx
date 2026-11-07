@@ -58,6 +58,8 @@ function ToolInput({ toolName, input }: { toolName: string; input: unknown }) {
   return <pre className={styles.pre}>{JSON.stringify(input, null, 2)}</pre>;
 }
 
+const DEFAULT_DENY_MESSAGE = "The user denied this request.";
+
 export function PermissionCard({ sessionId, item }: { sessionId: string; item: Card }) {
   const answer = useAnswerAgent(sessionId);
   const [message, setMessage] = useState("");
@@ -93,7 +95,14 @@ export function PermissionCard({ sessionId, item }: { sessionId: string; item: C
           type="button"
           className={styles.button}
           disabled={answer.isPending}
-          onClick={() => answer.mutate({ request_id: item.requestId, behavior: "deny", message })}
+          onClick={() =>
+            answer.mutate({
+              request_id: item.requestId,
+              behavior: "deny",
+              // An empty message reaches the agent as a refusal with no words.
+              message: message.trim() === "" ? DEFAULT_DENY_MESSAGE : message,
+            })
+          }
         >
           Deny
         </button>

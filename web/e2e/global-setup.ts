@@ -65,18 +65,25 @@ async function startServer(
   const port = await freePort();
   const dir = mkdtempSync(join(tmpdir(), "fuda-e2e-"));
   const configDir = join(dir, "config");
-  mkdirSync(configDir);
   // Agent sessions branch from a scratch repository with one commit.
   const demoRepo = join(dir, "demo-repo");
-  mkdirSync(demoRepo);
-  writeFileSync(join(demoRepo, "README.md"), "# Demo repository\n");
-  const identity = ["-c", "user.name=fuda", "-c", "user.email=fuda@example.invalid"];
-  for (const args of [
-    ["init", "-q", "-b", "main"],
-    ["add", "."],
-    [...identity, "commit", "-q", "-m", "Initial commit"],
-  ]) {
-    execFileSync("git", args, { cwd: demoRepo, stdio: "inherit" });
+  try {
+    mkdirSync(configDir);
+    mkdirSync(demoRepo);
+    writeFileSync(join(demoRepo, "README.md"), "# Demo repository\n");
+    const identity = ["-c", "user.name=fuda", "-c", "user.email=fuda@example.invalid"];
+    for (const args of [
+      ["init", "-q", "-b", "main"],
+      ["add", "."],
+      [...identity, "commit", "-q", "-m", "Initial commit"],
+    ]) {
+      execFileSync("git", args, { cwd: demoRepo, stdio: "inherit" });
+    }
+  } catch (error) {
+    // The teardown does not run when the setup throws, so the directory
+    // would stay behind.
+    rmSync(dir, { recursive: true, force: true });
+    throw error;
   }
 
   const log = openSync(join(stateDir, `${name}.log`), "w");

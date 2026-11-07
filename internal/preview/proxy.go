@@ -170,6 +170,12 @@ func worktreeGone(path string) bool {
 	return errors.Is(err, os.ErrNotExist)
 }
 
+// sweepGrace is how long after its last write an entry is exempt from the
+// sweep. Start rewrites the entry as soon as it takes a name over, so a
+// takeover in progress always looks recent. It is well above Start's health
+// wait so a slow start is still covered.
+const sweepGrace = 2 * time.Minute
+
 // Sweep removes previews whose worktree no longer exists, stopping their
 // server first. It returns the removed names.
 func (p *Proxy) Sweep() []string {
@@ -180,24 +186,40 @@ func (p *Proxy) Sweep() []string {
 	}
 	var removed []string
 	for _, e := range entries {
-		if !worktreeGone(e.Worktree) {
-			continue
+		if p.sweepEntry(e) {
+			removed = append(removed, e.Name)
 		}
-		// Owned() (not just Alive) because the recorded pid may have been
-		// recycled by an unrelated process since the preview died.
-		if e.Owned() {
-			if err := Stop(e.PID, 5*time.Second); err != nil {
-				slog.Warn("sweep: stop preview", "name", e.Name, "err", err)
-			}
-		}
-		if err := p.Registry.Remove(e.Name); err != nil {
-			slog.Warn("sweep: remove preview", "name", e.Name, "err", err)
-			continue
-		}
-		slog.Info("sweep: removed preview of deleted worktree", "name", e.Name, "worktree", e.Worktree)
-		removed = append(removed, e.Name)
 	}
 	return removed
+}
+
+// sweepEntry removes e if its worktree is gone and it has not been touched
+// since the sweep read it. It reports whether the preview was removed.
+func (p *Proxy) sweepEntry(e Entry) bool {
+	if !worktreeGone(e.Worktree) {
+		return false
+	}
+	if mt, err := p.Registry.ModTime(e.Name); err != nil || time.Since(mt) < sweepGrace {
+		return false
+	}
+	// Owned() (not just Alive) because the recorded pid may have been
+	// recycled by an unrelated process since the preview died.
+	if e.Owned() {
+		if err := Stop(e.PID, 5*time.Second); err != nil {
+			slog.Warn("sweep: stop preview", "name", e.Name, "err", err)
+		}
+	}
+	// Stopping can take seconds, and Start may have taken the name over in
+	// the meantime. Delete only the entry that was judged gone.
+	if cur, err := p.Registry.Load(e.Name); err != nil || cur.Worktree != e.Worktree || cur.PID != e.PID || !cur.StartedAt.Equal(e.StartedAt) {
+		return false
+	}
+	if err := p.Registry.Remove(e.Name); err != nil {
+		slog.Warn("sweep: remove preview", "name", e.Name, "err", err)
+		return false
+	}
+	slog.Info("sweep: removed preview of deleted worktree", "name", e.Name, "worktree", e.Worktree)
+	return true
 }
 
 // RunSweeper sweeps once immediately and then every interval until ctx ends.

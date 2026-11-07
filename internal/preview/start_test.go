@@ -493,3 +493,35 @@ func TestFreshPreviewCreatesDemoRepo(t *testing.T) {
 		t.Fatalf("demo repo commits = %q, %v", out, err)
 	}
 }
+
+// A sweep that runs while Start is still taking over a name (health wait and
+// seed take seconds) must not delete the directory the new server is using.
+func TestStartTakeoverSurvivesSweepBeforeSave(t *testing.T) {
+	reg, name, _, o := startFixture(t)
+	if err := reg.Save(Entry{Name: name, Worktree: filepath.Join(t.TempDir(), "gone")}); err != nil {
+		t.Fatal(err)
+	}
+	ageEntry(t, reg, name)
+	marker := filepath.Join(reg.DataDir(name), "marker")
+	var removed []string
+	o.Seed = func(context.Context, string, []string) error {
+		if err := os.WriteFile(marker, []byte("x"), 0o600); err != nil {
+			return err
+		}
+		removed = (&Proxy{Registry: reg}).Sweep()
+		return nil
+	}
+	e, err := Start(context.Background(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stopAfter(t, e)
+	if len(removed) != 0 {
+		t.Fatalf("sweep removed %v during takeover", removed)
+	}
+	for _, p := range []string{marker, reg.LogPath(name)} {
+		if _, err := os.Stat(p); err != nil {
+			t.Errorf("%s lost: %v", p, err)
+		}
+	}
+}
