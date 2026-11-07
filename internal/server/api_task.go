@@ -66,7 +66,7 @@ type unlinkInput struct {
 	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
 	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
 	Other string `path:"other" doc:"Other task display ID (case-insensitive)"`
-	Kind  string `query:"kind" doc:"Relation kind; defaults to related"`
+	Kind  string `query:"kind" doc:"related (default), blocks or blocked_by, from the point of view of the task in the path"`
 }
 
 type linkPullRequestInput struct {

@@ -466,7 +466,7 @@ func validateSnapshot(snap *model.Snapshot) error {
 		if !taskIDs[r.TaskAID] || !taskIDs[r.TaskBID] {
 			return invalid("relation %s/%s references an unknown task", r.TaskAID, r.TaskBID)
 		}
-		if r.TaskAID >= r.TaskBID {
+		if r.Kind == relationRelated && r.TaskAID >= r.TaskBID {
 			return invalid("relation %s/%s must list the smaller task id first", r.TaskAID, r.TaskBID)
 		}
 	}

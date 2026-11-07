@@ -9,16 +9,26 @@ import (
 	"github.com/ksoichiro/fuda/internal/model"
 )
 
-const relationRelated = "related"
+const (
+	relationRelated = "related"
+	// relationBlocks is directed: task_a_id is the prerequisite, task_b_id the
+	// dependent task.
+	relationBlocks = "blocks"
+	// relationBlockedBy is only an input alias of blocks seen from the
+	// dependent task; it is never stored.
+	relationBlockedBy = "blocked_by"
+)
 
 // loadRelated returns the tasks linked to taskID, ordered by display ID.
 func loadRelated(tx *sql.Tx, taskID string) ([]model.RelatedTask, error) {
 	rows, err := tx.Query(
-		`SELECT p.prefix, o.number, o.title, r.kind FROM relations r
+		`SELECT p.prefix, o.number, o.title,
+		   CASE WHEN r.kind = 'blocks' AND r.task_b_id = ?1 THEN 'blocked_by' ELSE r.kind END AS k
+		 FROM relations r
 		 JOIN tasks o ON o.id = CASE WHEN r.task_a_id = ?1 THEN r.task_b_id ELSE r.task_a_id END
 		 JOIN projects p ON p.id = o.project_id
 		 WHERE r.task_a_id = ?1 OR r.task_b_id = ?1
-		 ORDER BY p.prefix, o.number, r.kind`, taskID)
+		 ORDER BY p.prefix, o.number, k`, taskID)
 	if err != nil {
 		return nil, err
 	}
@@ -35,31 +45,63 @@ func loadRelated(tx *sql.Tx, taskID string) ([]model.RelatedTask, error) {
 	return out, rows.Err()
 }
 
-// relationTasks resolves both ends of a link request and returns them with the
-// smaller ULID first, as the relations table requires.
-func relationTasks(tx *sql.Tx, a, b model.DisplayID, kind string) (lo, hi *model.Task, err error) {
-	if kind != relationRelated {
-		return nil, nil, fmt.Errorf("%w: unsupported relation kind %q", ErrInvalid, kind)
+// relationTasks resolves both ends of a link request and returns them in the
+// order the relations table stores them, with the stored kind. For related
+// the smaller ULID comes first. For blocks the prerequisite comes first, and
+// blocked_by (the same link seen from the dependent task) is turned around.
+func relationTasks(tx *sql.Tx, a, b model.DisplayID, kind string) (first, second *model.Task, stored string, err error) {
+	switch kind {
+	case relationRelated, relationBlocks, relationBlockedBy:
+	default:
+		return nil, nil, "", fmt.Errorf("%w: unsupported relation kind %q", ErrInvalid, kind)
 	}
 	if a == b {
-		return nil, nil, fmt.Errorf("%w: cannot relate %s to itself", ErrInvalid, a)
+		return nil, nil, "", fmt.Errorf("%w: cannot relate %s to itself", ErrInvalid, a)
 	}
 	ta, err := taskByDisplayID(tx, a)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
 	}
 	tb, err := taskByDisplayID(tx, b)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
+	}
+	switch kind {
+	case relationBlocks:
+		return ta, tb, relationBlocks, nil
+	case relationBlockedBy:
+		return tb, ta, relationBlocks, nil
 	}
 	if ta.ID > tb.ID {
 		ta, tb = tb, ta
 	}
-	return ta, tb, nil
+	return ta, tb, relationRelated, nil
+}
+
+// checkBlocks rejects a blocks link between projects and one that closes a
+// cycle: a branch can only be derived inside one repository, and a cycle has
+// no task to start first.
+func checkBlocks(tx *sql.Tx, prereq, dependent *model.Task) error {
+	if prereq.ProjectID != dependent.ProjectID {
+		return fmt.Errorf("%w: %s and %s are in different projects", ErrInvalid, prereq.DisplayID, dependent.DisplayID)
+	}
+	var cycle int
+	err := tx.QueryRow(`WITH RECURSIVE reach(id) AS (
+		SELECT task_b_id FROM relations WHERE kind = 'blocks' AND task_a_id = ?1
+		UNION
+		SELECT r.task_b_id FROM relations r JOIN reach ON r.task_a_id = reach.id WHERE r.kind = 'blocks')
+		SELECT COUNT(*) FROM reach WHERE id = ?2`, dependent.ID, prereq.ID).Scan(&cycle)
+	if err != nil {
+		return fmt.Errorf("check blocks cycle: %w", err)
+	}
+	if cycle > 0 {
+		return fmt.Errorf("%w: %s already depends on %s, linking them would make a cycle", ErrInvalid, prereq.DisplayID, dependent.DisplayID)
+	}
+	return nil
 }
 
 // recordRelationChange writes the activity rows (one per task) and the event.
-func recordRelationChange(tx *sql.Tx, actor, eventType string, x, y *model.Task, added bool) error {
+func recordRelationChange(tx *sql.Tx, actor, eventType, kind string, x, y *model.Task, added bool) error {
 	for _, p := range [][2]*model.Task{{x, y}, {y, x}} {
 		self, other := p[0], p[1]
 		var oldV, newV *string
@@ -73,7 +115,7 @@ func recordRelationChange(tx *sql.Tx, actor, eventType string, x, y *model.Task,
 		}
 	}
 	return appendEvent(tx, actor, eventType, x.ProjectID, &x.ID,
-		map[string]any{"display_id": x.DisplayID, "other_display_id": y.DisplayID, "kind": relationRelated})
+		map[string]any{"display_id": x.DisplayID, "other_display_id": y.DisplayID, "kind": kind})
 }
 
 // linkNewTask relates the task just inserted to the tasks named in
@@ -138,7 +180,7 @@ func linkNewTask(tx *sql.Tx, actor string, p *model.Project, id string, in model
 		} else if n == 0 {
 			continue
 		}
-		if err := recordRelationChange(tx, actor, "relation.added", lo, hi, true); err != nil {
+		if err := recordRelationChange(tx, actor, "relation.added", relationRelated, lo, hi, true); err != nil {
 			return err
 		}
 	}
@@ -148,9 +190,14 @@ func linkNewTask(tx *sql.Tx, actor string, p *model.Project, id string, in model
 // LinkTasks links two tasks. Linking an existing pair again is a no-op.
 func (s *Store) LinkTasks(ctx context.Context, actor string, a, b model.DisplayID, kind string) error {
 	return s.withTx(ctx, func(tx *sql.Tx) error {
-		lo, hi, err := relationTasks(tx, a, b, kind)
+		lo, hi, kind, err := relationTasks(tx, a, b, kind)
 		if err != nil {
 			return err
+		}
+		if kind == relationBlocks {
+			if err := checkBlocks(tx, lo, hi); err != nil {
+				return err
+			}
 		}
 		res, err := tx.Exec(
 			`INSERT INTO relations (task_a_id, task_b_id, kind, created_at) VALUES (?, ?, ?, ?)
@@ -163,14 +210,14 @@ func (s *Store) LinkTasks(ctx context.Context, actor string, a, b model.DisplayI
 		} else if n == 0 {
 			return nil
 		}
-		return recordRelationChange(tx, actor, "relation.added", lo, hi, true)
+		return recordRelationChange(tx, actor, "relation.added", kind, lo, hi, true)
 	})
 }
 
 // UnlinkTasks removes a link. A missing link is ErrNotFound.
 func (s *Store) UnlinkTasks(ctx context.Context, actor string, a, b model.DisplayID, kind string) error {
 	return s.withTx(ctx, func(tx *sql.Tx) error {
-		lo, hi, err := relationTasks(tx, a, b, kind)
+		lo, hi, kind, err := relationTasks(tx, a, b, kind)
 		if err != nil {
 			return err
 		}
@@ -183,7 +230,7 @@ func (s *Store) UnlinkTasks(ctx context.Context, actor string, a, b model.Displa
 		} else if n == 0 {
 			return fmt.Errorf("%w: no %s relation between %s and %s", ErrNotFound, kind, a, b)
 		}
-		return recordRelationChange(tx, actor, "relation.removed", lo, hi, false)
+		return recordRelationChange(tx, actor, "relation.removed", kind, lo, hi, false)
 	})
 }
 

@@ -179,6 +179,39 @@ func (m *Manager) localRepo(ctx context.Context, d *model.TaskDetail) (string, e
 	return *p.RepoPath, nil
 }
 
+// Parts of the reason given while a prerequisite is not merged yet.
+const (
+	ReasonPrerequisitePrefix = "Merge "
+	ReasonPrerequisiteSuffix = " first"
+)
+
+// unmergedPrerequisite returns the display ID of a prerequisite (a task that
+// blocks d) that is not done or canceled and still has a branch that is not
+// merged, or "". Merging in dependency order keeps main's history in order
+// (design 2.6 of task dependencies). A prerequisite that cannot be read does
+// not block.
+func (m *Manager) unmergedPrerequisite(ctx context.Context, d *model.TaskDetail) string {
+	for _, r := range d.Related {
+		if r.Kind != "blocked_by" {
+			continue
+		}
+		id, err := model.ParseDisplayID(r.DisplayID)
+		if err != nil {
+			continue
+		}
+		pd, err := m.st.GetTask(ctx, id)
+		if err != nil || pd.StatusCategory == model.CategoryDone || pd.StatusCategory == model.CategoryCanceled {
+			continue
+		}
+		for _, b := range pd.Branches {
+			if b.Merge.Stage == model.BranchStageBranch {
+				return r.DisplayID
+			}
+		}
+	}
+	return ""
+}
+
 func branchBelongs(b model.TaskBranch, a model.AgentSession) bool {
 	return (b.AgentID != "" && b.AgentID == a.ID) || (a.Branch != "" && b.Branch == a.Branch)
 }
@@ -199,6 +232,7 @@ func branchIsMerged(b model.TaskBranch) bool {
 // branchCandidates lists the task's session branches that are not merged yet.
 func (m *Manager) branchCandidates(ctx context.Context, d *model.TaskDetail, repo string) []PRStatus {
 	out := []PRStatus{}
+	first := m.unmergedPrerequisite(ctx, d)
 	for _, b := range d.Branches {
 		if _, ok := sessionBranch(d, b.Branch); !ok || b.Merge.Stage != model.BranchStageBranch {
 			continue
@@ -207,6 +241,9 @@ func (m *Manager) branchCandidates(ctx context.Context, d *model.TaskDetail, rep
 		reason, err := m.localGit().Reason(ctx, repo, b.Branch)
 		if err != nil {
 			reason = "Could not check: " + err.Error()
+		}
+		if reason == "" && first != "" {
+			reason = ReasonPrerequisitePrefix + first + ReasonPrerequisiteSuffix
 		}
 		s.Reason, s.Mergeable = reason, reason == ""
 		out = append(out, s)

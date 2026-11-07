@@ -145,8 +145,9 @@ type commentIDIn struct {
 }
 
 type linkIn struct {
-	A string `json:"a" jsonschema:"first task ID"`
-	B string `json:"b" jsonschema:"second task ID"`
+	A    string `json:"a" jsonschema:"first task ID"`
+	B    string `json:"b" jsonschema:"second task ID"`
+	Kind string `json:"kind,omitempty" jsonschema:"related (default), blocks (a must be done before b) or blocked_by (b must be done before a)"`
 }
 
 type linkPullRequestIn struct {
@@ -333,17 +334,17 @@ func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext)
 			return result{map[string]any{"deleted": in.CommentID}, "Deleted comment " + in.CommentID}, nil
 		})
 
-	add(s, c, "link_tasks", "Link two tasks as related. "+idNote,
+	add(s, c, "link_tasks", "Link two tasks as related, or with kind blocks or blocked_by to say which one must be done first (auto start then starts the later one from the earlier one's branch). "+idNote,
 		func(ctx context.Context, c *client.Client, in linkIn) (result, error) {
-			if err := c.LinkTasks(ctx, in.A, in.B, ""); err != nil {
+			if err := c.LinkTasks(ctx, in.A, in.B, in.Kind); err != nil {
 				return result{}, err
 			}
 			return result{map[string]any{"a": in.A, "b": in.B, "linked": true}, fmt.Sprintf("Linked %s and %s", in.A, in.B)}, nil
 		})
 
-	add(s, c, "unlink_tasks", "Remove the related link between two tasks. "+idNote,
+	add(s, c, "unlink_tasks", "Remove the link between two tasks (give the same kind it was linked with). "+idNote,
 		func(ctx context.Context, c *client.Client, in linkIn) (result, error) {
-			if err := c.UnlinkTasks(ctx, in.A, in.B, ""); err != nil {
+			if err := c.UnlinkTasks(ctx, in.A, in.B, in.Kind); err != nil {
 				return result{}, err
 			}
 			return result{map[string]any{"a": in.A, "b": in.B, "linked": false}, fmt.Sprintf("Unlinked %s and %s", in.A, in.B)}, nil

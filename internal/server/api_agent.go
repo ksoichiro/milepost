@@ -42,6 +42,7 @@ type agentStartRequest struct {
 	Effort         string `json:"effort,omitempty" doc:"Effort level; empty means the model's default"`
 	PermissionMode string `json:"permission_mode,omitempty" doc:"Claude Code: auto, acceptEdits, manual or plan. Codex: workspace-write, read-only, auto-review or full-access. Empty means the backend's default"`
 	Backend        string `json:"backend,omitempty" doc:"claude or codex; empty means claude"`
+	BaseBranch     string `json:"base_branch,omitempty" doc:"A recorded branch of one of the task's blocks prerequisites to start from; empty means the default branch"`
 }
 
 type agentStartInput struct {
@@ -326,7 +327,7 @@ func (s *server) registerAgent(api huma.API) {
 			}
 			acc, err := m.StartAsync(ctx, actorFrom(in.Actor), id, agent.StartInput{
 				Prompt: in.Body.Prompt, Model: in.Body.Model, Effort: in.Body.Effort, PermissionMode: in.Body.PermissionMode,
-				Backend: in.Body.Backend})
+				Backend: in.Body.Backend, BaseBranch: in.Body.BaseBranch})
 			if err != nil {
 				return nil, mapErr(err)
 			}

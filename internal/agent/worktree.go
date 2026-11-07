@@ -94,10 +94,45 @@ func exists(path string) bool {
 	return err == nil
 }
 
+// Base is a branch of another task that a new worktree starts from instead of
+// origin/HEAD. SHA is the tip recorded for it, used when the branch is gone.
+type Base struct {
+	Branch, SHA string
+}
+
+// fromBase returns the commit of b: the branch tip when the branch exists in
+// repo, else the recorded SHA when that commit exists. It does not fetch,
+// because the branch lives in the repository the worktrees are made from.
+func (w Worktrees) fromBase(ctx context.Context, repo string, b Base) (string, error) {
+	refs := []string{"refs/heads/" + b.Branch}
+	if b.SHA != "" {
+		refs = append(refs, b.SHA)
+	}
+	for _, ref := range refs {
+		out, err := w.git(ctx, repo, "rev-parse", "--verify", "-q", ref+"^{commit}")
+		if err == nil {
+			return strings.TrimSpace(out), nil
+		}
+	}
+	return "", fmt.Errorf("base branch %s not found in the repository", b.Branch)
+}
+
 // Create makes a worktree at <Root>/<lower prefix>/<name> on a new branch
 // <name> (design 4.5).
 func (w Worktrees) Create(ctx context.Context, repo, prefix string) (Worktree, error) {
-	base, err := w.base(ctx, repo)
+	return w.CreateFrom(ctx, repo, prefix, Base{})
+}
+
+// CreateFrom is Create with the new branch starting at from. A zero from
+// means origin/HEAD, as in Create.
+func (w Worktrees) CreateFrom(ctx context.Context, repo, prefix string, from Base) (Worktree, error) {
+	var base string
+	var err error
+	if from.Branch != "" {
+		base, err = w.fromBase(ctx, repo, from)
+	} else {
+		base, err = w.base(ctx, repo)
+	}
 	if err != nil {
 		return Worktree{}, err
 	}

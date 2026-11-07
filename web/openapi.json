@@ -953,6 +953,10 @@
             "description": "claude or codex; empty means claude",
             "type": "string"
           },
+          "base_branch": {
+            "description": "A recorded branch of one of the task's blocks prerequisites to start from; empty means the default branch",
+            "type": "string"
+          },
           "effort": {
             "description": "Effort level; empty means the model's default",
             "type": "string"
@@ -3320,6 +3324,7 @@
             "type": "string"
           },
           "kind": {
+            "description": "related (default), blocks (the task in the path blocks other) or blocked_by (other blocks it)",
             "type": "string"
           },
           "other": {
@@ -9601,12 +9606,12 @@
             }
           },
           {
-            "description": "Relation kind; defaults to related",
+            "description": "related (default), blocks or blocked_by, from the point of view of the task in the path",
             "explode": false,
             "in": "query",
             "name": "kind",
             "schema": {
-              "description": "Relation kind; defaults to related",
+              "description": "related (default), blocks or blocked_by, from the point of view of the task in the path",
               "type": "string"
             }
           }

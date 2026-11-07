@@ -1544,6 +1544,8 @@ export interface components {
             readonly $schema?: string;
             /** @description claude or codex; empty means claude */
             backend?: string;
+            /** @description A recorded branch of one of the task's blocks prerequisites to start from; empty means the default branch */
+            base_branch?: string;
             /** @description Effort level; empty means the model's default */
             effort?: string;
             /** @description Claude model; empty means the Claude Code default */
@@ -2327,6 +2329,7 @@ export interface components {
              * @example https://example.com/schemas/RelationInput.json
              */
             readonly $schema?: string;
+            /** @description related (default), blocks (the task in the path blocks other) or blocked_by (other blocks it) */
             kind?: string;
             other: string;
         };
@@ -5975,7 +5978,7 @@ export interface operations {
     "unlink-tasks": {
         parameters: {
             query?: {
-                /** @description Relation kind; defaults to related */
+                /** @description related (default), blocks or blocked_by, from the point of view of the task in the path */
                 kind?: string;
             };
             header?: {

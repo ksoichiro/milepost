@@ -1151,3 +1151,64 @@ func TestCodexSessionWithoutThreadIDStartsOver(t *testing.T) {
 		t.Errorf("a later init replaced the thread ID: %q", got.ConversationID)
 	}
 }
+
+func TestAutoStartCandidatesWaitForPrerequisites(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	proj := mustRepoProject(t, s, "AAA")
+	for _, title := range []string{"a", "b", "c", "d"} {
+		mustTask(t, s, "AAA", model.CreateTaskInput{Title: title, Status: ptr("Todo")})
+	}
+	a, b, c, d := mustDisplayID(t, "AAA-1"), mustDisplayID(t, "AAA-2"), mustDisplayID(t, "AAA-3"), mustDisplayID(t, "AAA-4")
+	link := func(pre, dep model.DisplayID) {
+		t.Helper()
+		if err := s.LinkTasks(t.Context(), "me", pre, dep, "blocks"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link(a, b)
+	link(b, c)
+	link(a, d)
+	link(c, d) // d waits for two open prerequisites
+	ids := func() string {
+		t.Helper()
+		cands, err := s.AutoStartCandidates(t.Context(), []string{proj.ID}, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, c := range cands {
+			out = append(out, c.DisplayID.String())
+		}
+		return fmt.Sprint(out)
+	}
+	if got := ids(); got != "[AAA-1]" {
+		t.Fatalf("candidates = %q, want only the root AAA-1", got)
+	}
+	// A branch without a head SHA (a just started session) is not enough.
+	if _, err := s.RecordBranch(t.Context(), "me", a, model.RecordBranchInput{Branch: "wa"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := ids(); got != "[AAA-1]" {
+		t.Fatalf("candidates = %q after a branch without SHA, want AAA-1", got)
+	}
+	if _, err := s.RecordBranch(t.Context(), "me", a, model.RecordBranchInput{Branch: "wa", HeadSHA: "abc1234"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := ids(); got != "[AAA-1 AAA-2]" {
+		t.Fatalf("candidates = %q once a has a tip, want AAA-1,AAA-2", got)
+	}
+	pre, err := s.Prerequisites(t.Context(), b)
+	if err != nil || len(pre) != 1 || pre[0].DisplayID != "AAA-1" || pre[0].Branch != "wa" || pre[0].HeadSHA != "abc1234" || !pre[0].Open() {
+		t.Fatalf("Prerequisites(b) = %+v, %v", pre, err)
+	}
+	// Done prerequisites stop constraining.
+	for _, id := range []model.DisplayID{a, b, c} {
+		if _, err := s.UpdateTask(t.Context(), "me", id, model.UpdateTaskInput{Status: ptr("Done")}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := ids(); got != "[AAA-4]" {
+		t.Fatalf("candidates = %q once all prerequisites are done, want AAA-4", got)
+	}
+}

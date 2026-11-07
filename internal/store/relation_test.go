@@ -71,7 +71,7 @@ func TestLinkTasksSelfRejected(t *testing.T) {
 func TestLinkTasksKindRejected(t *testing.T) {
 	t.Parallel()
 	s := relSetup(t)
-	err := s.LinkTasks(t.Context(), "me", mustDisplayID(t, "AAA-1"), mustDisplayID(t, "AAA-2"), "blocks")
+	err := s.LinkTasks(t.Context(), "me", mustDisplayID(t, "AAA-1"), mustDisplayID(t, "AAA-2"), "bogus")
 	if !errors.Is(err, ErrInvalid) {
 		t.Errorf("err = %v, want ErrInvalid", err)
 	}
@@ -147,5 +147,51 @@ func TestUnlinkTasksRecordsActivityAndEvent(t *testing.T) {
 	}
 	if n := countEvents(t, s, "relation.removed"); n != 1 {
 		t.Errorf("relation.removed events = %d, want 1", n)
+	}
+}
+
+func TestLinkTasksBlocksIsDirected(t *testing.T) {
+	t.Parallel()
+	s := relSetup(t)
+	a, b := mustDisplayID(t, "AAA-1"), mustDisplayID(t, "AAA-2")
+	// Linked from the dependent side, the same link as "a blocks b".
+	if err := s.LinkTasks(t.Context(), "me", b, a, "blocked_by"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.LinkTasks(t.Context(), "me", a, b, "blocks"); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		from       model.DisplayID
+		other, knd string
+	}{{a, "AAA-2", "blocks"}, {b, "AAA-1", "blocked_by"}} {
+		got, err := s.ListRelated(t.Context(), c.from)
+		if err != nil || len(got) != 1 || got[0].DisplayID != c.other || got[0].Kind != c.knd {
+			t.Errorf("ListRelated(%s) = %+v, %v; want %s %s", c.from, got, err, c.other, c.knd)
+		}
+	}
+	if err := s.UnlinkTasks(t.Context(), "me", b, a, "blocked_by"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.ListRelated(t.Context(), a); len(got) != 0 {
+		t.Errorf("related after unlink = %+v", got)
+	}
+}
+
+func TestLinkTasksBlocksRejectsCycleAndOtherProject(t *testing.T) {
+	t.Parallel()
+	s := relSetup(t)
+	mustTask(t, s, "AAA", model.CreateTaskInput{Title: "three"})
+	a, b, c := mustDisplayID(t, "AAA-1"), mustDisplayID(t, "AAA-2"), mustDisplayID(t, "AAA-3")
+	for _, p := range [][2]model.DisplayID{{a, b}, {b, c}} {
+		if err := s.LinkTasks(t.Context(), "me", p[0], p[1], "blocks"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.LinkTasks(t.Context(), "me", c, a, "blocks"); !errors.Is(err, ErrInvalid) {
+		t.Errorf("cycle err = %v, want ErrInvalid", err)
+	}
+	if err := s.LinkTasks(t.Context(), "me", a, mustDisplayID(t, "BBB-1"), "blocks"); !errors.Is(err, ErrInvalid) {
+		t.Errorf("cross-project err = %v, want ErrInvalid", err)
 	}
 }

@@ -1078,11 +1078,20 @@ func (s *Store) WorkingAgentSessions(ctx context.Context) (int, error) {
 // and projects as p.
 const priorityViewOrder = `CASE WHEN t.priority = '' THEN 1 ELSE 0 END, t.priority, t.rank, p.prefix, t.number`
 
+// openBlockers selects the prerequisites (blocks relations) of task t that are
+// neither done nor canceled. It needs tasks as t.
+const openBlockers = `SELECT b.id FROM relations r
+	JOIN tasks b ON b.id = r.task_a_id
+	JOIN statuses bs ON bs.id = b.status_id
+	WHERE r.kind = 'blocks' AND r.task_b_id = t.id AND bs.category NOT IN ('done', 'canceled')`
+
 // AutoStartCandidates returns the todo tasks of the given projects that the
 // scheduler may start, in the order of the Priority view. Archived projects,
 // projects without a repo_path, tasks with a live session and tasks with a scheduled session
 // created at or after triedSince (tried in this period, also before a
-// restart) are left out.
+// restart) are left out. So are tasks that must wait for a prerequisite: one
+// open prerequisite has no branch with a head SHA yet, or more than one is
+// open (a branch is cut from one base only; design 2.2 of task dependencies).
 func (s *Store) AutoStartCandidates(ctx context.Context, projectIDs []string, triedSince time.Time) ([]model.AutoStartCandidate, error) {
 	out := []model.AutoStartCandidate{}
 	if len(projectIDs) == 0 {
@@ -1106,6 +1115,9 @@ func (s *Store) AutoStartCandidates(ctx context.Context, projectIDs []string, tr
 			  AND NOT EXISTS (SELECT 1 FROM agent_sessions a WHERE a.task_id = t.id AND a.state IN `+liveStates+`)
 			  AND NOT EXISTS (SELECT 1 FROM agent_sessions a WHERE a.task_id = t.id
 			    AND a.start_trigger = ? AND a.created_at >= ?)
+			  AND (SELECT COUNT(*) FROM (`+openBlockers+`)) <= 1
+			  AND NOT EXISTS (SELECT 1 FROM (`+openBlockers+`) ob
+			    WHERE NOT EXISTS (SELECT 1 FROM task_branches tb WHERE tb.task_id = ob.id AND tb.head_sha <> ''))
 			ORDER BY `+priorityViewOrder, args...)
 		if err != nil {
 			return fmt.Errorf("auto start candidates: %w", err)
@@ -1172,4 +1184,44 @@ func storeConversationID(tx *sql.Tx, sessionID string, payload []byte) error {
 	}
 	_, err := tx.Exec(`UPDATE agent_sessions SET conversation_id = ? WHERE id = ? AND conversation_id = ''`, p.SessionID, sessionID)
 	return err
+}
+
+// Prerequisites returns the tasks that block the given task, ordered by
+// display ID. Branch and HeadSHA are the newest recorded branch that has a
+// head SHA, empty when there is none.
+func (s *Store) Prerequisites(ctx context.Context, id model.DisplayID) ([]model.Prerequisite, error) {
+	out := []model.Prerequisite{}
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		t, err := taskByDisplayID(tx, id)
+		if err != nil {
+			return err
+		}
+		rows, err := tx.Query(`SELECT p.prefix, b.number, b.title, bs.category,
+				COALESCE((SELECT tb.branch FROM task_branches tb WHERE tb.task_id = b.id AND tb.head_sha <> ''
+				  ORDER BY tb.updated_at DESC, tb.id DESC LIMIT 1), ''),
+				COALESCE((SELECT tb.head_sha FROM task_branches tb WHERE tb.task_id = b.id AND tb.head_sha <> ''
+				  ORDER BY tb.updated_at DESC, tb.id DESC LIMIT 1), '')
+			FROM relations r
+			JOIN tasks b ON b.id = r.task_a_id
+			JOIN projects p ON p.id = b.project_id
+			JOIN statuses bs ON bs.id = b.status_id
+			WHERE r.kind = 'blocks' AND r.task_b_id = ?
+			ORDER BY p.prefix, b.number`, t.ID)
+		if err != nil {
+			return fmt.Errorf("prerequisites: %w", err)
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var pr model.Prerequisite
+			var prefix string
+			var number int64
+			if err := rows.Scan(&prefix, &number, &pr.Title, &pr.Category, &pr.Branch, &pr.HeadSHA); err != nil {
+				return err
+			}
+			pr.DisplayID = model.DisplayID{Prefix: prefix, Number: number}.String()
+			out = append(out, pr)
+		}
+		return rows.Err()
+	})
+	return out, err
 }

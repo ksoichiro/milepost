@@ -6,19 +6,30 @@ import type { TaskDetail } from "../../api/types";
 import { TaskSearchPicker } from "./TaskSearchPicker";
 import styles from "./Section.module.css";
 
+type LinkKind = "related" | "blocks" | "blocked_by";
+
+const kindLabel: Record<string, string> = { blocks: "Blocks", blocked_by: "Blocked by" };
+
 export function Related({ task }: { task: TaskDetail }) {
   const navigate = useNavigate();
   const link = useLinkTasks();
   const unlink = useUnlinkTasks();
-  const [adding, setAdding] = useState(false);
+  // The kind being added, from this task's point of view; null when closed.
+  const [adding, setAdding] = useState<LinkKind | null>(null);
   const related = task.related ?? [];
 
   return (
     <section className={styles.section} aria-label="Related">
       <div className={styles.bar}>
         <h3 className={styles.heading}>Related</h3>
-        <button type="button" className={styles.link} onClick={() => setAdding(true)}>
+        <button type="button" className={styles.link} onClick={() => setAdding("related")}>
           Add related
+        </button>
+        <button type="button" className={styles.link} onClick={() => setAdding("blocked_by")}>
+          Add prerequisite
+        </button>
+        <button type="button" className={styles.link} onClick={() => setAdding("blocks")}>
+          Add dependent
         </button>
       </div>
       {related.length > 0 && (
@@ -26,6 +37,9 @@ export function Related({ task }: { task: TaskDetail }) {
           {related.map((other) => (
             <li key={other.display_id} className={styles.row}>
               <span className={styles.id}>{other.display_id}</span>
+              {kindLabel[other.kind] !== undefined && (
+                <span className={styles.id}>{kindLabel[other.kind]}</span>
+              )}
               <button
                 type="button"
                 className={styles.item}
@@ -44,7 +58,9 @@ export function Related({ task }: { task: TaskDetail }) {
                 className={styles.icon}
                 aria-label={`Unlink ${other.display_id}`}
                 title={`Unlink ${other.display_id}`}
-                onClick={() => unlink.mutate({ id: task.display_id, other: other.display_id })}
+                onClick={() =>
+                  unlink.mutate({ id: task.display_id, other: other.display_id, kind: other.kind })
+                }
               >
                 <Unlink size={14} aria-hidden />
               </button>
@@ -52,13 +68,17 @@ export function Related({ task }: { task: TaskDetail }) {
           ))}
         </ul>
       )}
-      {adding && (
+      {adding !== null && (
         <TaskSearchPicker
           exclude={task.display_id}
-          onClose={() => setAdding(false)}
+          onClose={() => setAdding(null)}
           onPick={(other) => {
-            link.mutate({ id: task.display_id, other });
-            setAdding(false);
+            link.mutate({
+              id: task.display_id,
+              other,
+              ...(adding !== "related" && { kind: adding }),
+            });
+            setAdding(null);
           }}
         />
       )}
