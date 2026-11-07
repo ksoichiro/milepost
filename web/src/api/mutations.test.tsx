@@ -271,6 +271,22 @@ test("patchWithBeforePlacesRowOptimistically", async () => {
   await waitFor(() => expect(view.result.current.update.isSuccess).toBe(true));
 });
 
+test("priorityChangeWithoutPositionPlacesRowAfterTheLastRowOfTheNewGroup", async () => {
+  const view = setup();
+  await loaded(view);
+  const release = holdWrites();
+
+  // MOD-1 (P0, first by rank) joins P2, whose only row is MOD-2.
+  view.result.current.update.mutate({ id: "MOD-1", patch: { priority: "P2" } });
+
+  await waitFor(() => {
+    const order = view.result.current.list.data?.map((task) => task.display_id) ?? [];
+    expect(order.indexOf("MOD-1")).toBeGreaterThan(order.indexOf("MOD-2"));
+  });
+  release();
+  await waitFor(() => expect(view.result.current.update.isSuccess).toBe(true));
+});
+
 test("mutationsFailFastWhenOffline", async () => {
   const view = setup();
   await loaded(view);

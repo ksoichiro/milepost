@@ -290,3 +290,92 @@ func TestMoveTaskTypeAfter(t *testing.T) {
 		t.Fatalf("order after move = %+v", got)
 	}
 }
+
+func setPriority(t *testing.T, s *Store, id, p string) {
+	t.Helper()
+	if _, err := s.UpdateTask(t.Context(), "tester", mustDisplayID(t, id), model.UpdateTaskInput{Priority: &p}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// subOrder keeps only the wanted IDs of order, so a test can assert the
+// relative order inside one priority group.
+func subOrder(order []string, keep ...string) []string {
+	var out []string
+	for _, id := range order {
+		if slices.Contains(keep, id) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+func TestUpdateTaskPriorityChangeGoesToGroupEnd(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	seedTasks(t, s, "PG", 4)
+	setPriority(t, s, "PG-3", "P2")
+	setPriority(t, s, "PG-2", "P2")
+	// PG-1 has the lowest rank, yet it ends up after the rest of P2.
+	setPriority(t, s, "PG-1", "P2")
+	assertOrder(t, subOrder(taskOrder(t, s, "PG"), "PG-1", "PG-2", "PG-3"), "PG-3", "PG-2", "PG-1")
+}
+
+func TestUpdateTaskPriorityChangeToEmptyGroupKeepsRank(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	seedTasks(t, s, "PE", 3)
+	before := taskRanks(t, s, "PE")["PE-1"]
+	setPriority(t, s, "PE-1", "P0")
+	if got := taskRanks(t, s, "PE")["PE-1"]; got != before {
+		t.Fatalf("rank = %q, want unchanged %q", got, before)
+	}
+}
+
+func TestUpdateTaskClearPriorityGoesToNoPriorityEnd(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	seedTasks(t, s, "PC", 3)
+	setPriority(t, s, "PC-1", "P1")
+	if _, err := s.UpdateTask(t.Context(), "tester", mustDisplayID(t, "PC-1"), model.UpdateTaskInput{ClearPriority: true}); err != nil {
+		t.Fatal(err)
+	}
+	assertOrder(t, taskOrder(t, s, "PC"), "PC-2", "PC-3", "PC-1")
+}
+
+func TestUpdateTaskPrioritySameValueKeepsRank(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	seedTasks(t, s, "PS", 3)
+	setPriority(t, s, "PS-1", "P2")
+	setPriority(t, s, "PS-2", "P2")
+	before := taskRanks(t, s, "PS")
+	setPriority(t, s, "PS-1", "P2")
+	after := taskRanks(t, s, "PS")
+	if before["PS-1"] != after["PS-1"] {
+		t.Fatalf("rank changed: %q -> %q", before["PS-1"], after["PS-1"])
+	}
+}
+
+func TestUpdateTaskPriorityWithExplicitMoveUsesTheMove(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	seedTasks(t, s, "PX", 3)
+	setPriority(t, s, "PX-2", "P2")
+	p := "P2"
+	if _, err := s.UpdateTask(t.Context(), "tester", mustDisplayID(t, "PX-3"), model.UpdateTaskInput{Priority: &p, Before: ptr("PX-2")}); err != nil {
+		t.Fatal(err)
+	}
+	assertOrder(t, taskOrder(t, s, "PX"), "PX-1", "PX-3", "PX-2")
+}
+
+func TestUpdateTaskPriorityChangeStaysBelowTheNextOtherGroupRow(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	seedTasks(t, s, "PN", 4)
+	setPriority(t, s, "PN-2", "P2")
+	// PN-3 and PN-4 have no priority and rank after PN-2. PN-1 must sit
+	// directly after PN-2, ahead of them.
+	setPriority(t, s, "PN-1", "P2")
+	assertOrder(t, taskOrder(t, s, "PN"), "PN-2", "PN-1", "PN-3", "PN-4")
+}

@@ -559,6 +559,7 @@ func updateTaskTx(tx *sql.Tx, actor string, id model.DisplayID, in model.UpdateT
 	priority := string(derefPriority(cur.Priority))
 	parentID, milestoneID := cur.ParentID, cur.MilestoneID
 	completed := cur.CompletedAt != nil
+	priorityChanged := false
 
 	if in.Title != nil && strings.TrimSpace(*in.Title) != cur.Title {
 		nt := strings.TrimSpace(*in.Title)
@@ -596,6 +597,7 @@ func updateTaskTx(tx *sql.Tx, actor string, id model.DisplayID, in model.UpdateT
 		if prio != priority {
 			changes = append(changes, fieldChange{"priority", strOrNil(priority), strOrNil(prio)})
 			priority = prio
+			priorityChanged = true
 		}
 	}
 	if in.Milestone != nil {
@@ -683,11 +685,43 @@ func updateTaskTx(tx *sql.Tx, actor string, id model.DisplayID, in model.UpdateT
 		if err := applyTaskMove(tx, actor, cur, target); err != nil {
 			return nil, err
 		}
+	} else if priorityChanged {
+		if err := moveToPriorityGroupEnd(tx, actor, cur, priority); err != nil {
+			return nil, err
+		}
 	}
 	if err := upsertFTS(tx, cur.ID); err != nil {
 		return nil, err
 	}
 	return taskWithLabels(tx, cur.ID)
+}
+
+// moveToPriorityGroupEnd places t after the last task that already has the
+// priority, so a task that joins a group by a priority change lands below the
+// entries the owner has already ranked there. An empty group has no neighbour
+// to be placed against, so the rank stays. Callers that name a position skip
+// this.
+func moveToPriorityGroupEnd(tx *sql.Tx, actor string, t *model.Task, priority string) error {
+	var lastID string
+	err := tx.QueryRow(`SELECT id FROM tasks WHERE project_id = ? AND id <> ? AND priority = ?
+		ORDER BY rank DESC, id DESC LIMIT 1`, t.ProjectID, t.ID, priority).Scan(&lastID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	// Placing after that task, not after the project end, keeps the new rank
+	// below the next task of any other priority, like an explicit move does.
+	r, err := rankBetweenNeighbours(tx, "tasks", t.ProjectID, t.ID, lastID, "after")
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`UPDATE tasks SET rank = ? WHERE id = ?`, r, t.ID); err != nil {
+		return fmt.Errorf("move task: %w", err)
+	}
+	return appendEvent(tx, actor, "task.moved", t.ProjectID, &t.ID,
+		map[string]any{"display_id": t.DisplayID})
 }
 
 // taskWithLabels is taskByID plus the task's labels.
