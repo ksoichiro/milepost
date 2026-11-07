@@ -6,9 +6,14 @@ import type { TaskDetail } from "../../api/types";
 import { TaskSearchPicker } from "./TaskSearchPicker";
 import styles from "./Section.module.css";
 
-type LinkKind = "related" | "blocks" | "blocked_by";
+type LinkKind = "related" | "blocks" | "blocked_by" | "duplicates";
 
-const kindLabel: Record<string, string> = { blocks: "Blocks", blocked_by: "Blocked by" };
+const kindLabel: Record<string, string> = {
+  blocks: "Blocks",
+  blocked_by: "Blocked by",
+  duplicates: "Duplicates",
+  duplicated_by: "Duplicated by",
+};
 
 export function Related({ task }: { task: TaskDetail }) {
   const navigate = useNavigate();
@@ -30,6 +35,9 @@ export function Related({ task }: { task: TaskDetail }) {
         </button>
         <button type="button" className={styles.link} onClick={() => setAdding("blocks")}>
           Add dependent
+        </button>
+        <button type="button" className={styles.link} onClick={() => setAdding("duplicates")}>
+          Add original
         </button>
       </div>
       {related.length > 0 && (

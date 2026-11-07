@@ -17,13 +17,22 @@ const (
 	// relationBlockedBy is only an input alias of blocks seen from the
 	// dependent task; it is never stored.
 	relationBlockedBy = "blocked_by"
+	// relationDuplicates is directed: task_a_id is the duplicate and task_b_id
+	// the original it repeats. Nothing happens to the duplicate's status, the
+	// owner decides whether to cancel it.
+	relationDuplicates = "duplicates"
+	// relationDuplicatedBy is only an input alias of duplicates seen from the
+	// original task; it is never stored.
+	relationDuplicatedBy = "duplicated_by"
 )
 
 // loadRelated returns the tasks linked to taskID, ordered by display ID.
 func loadRelated(tx *sql.Tx, taskID string) ([]model.RelatedTask, error) {
 	rows, err := tx.Query(
 		`SELECT p.prefix, o.number, o.title,
-		   CASE WHEN r.kind = 'blocks' AND r.task_b_id = ?1 THEN 'blocked_by' ELSE r.kind END AS k
+		   CASE WHEN r.kind = 'blocks' AND r.task_b_id = ?1 THEN 'blocked_by'
+		        WHEN r.kind = 'duplicates' AND r.task_b_id = ?1 THEN 'duplicated_by'
+		        ELSE r.kind END AS k
 		 FROM relations r
 		 JOIN tasks o ON o.id = CASE WHEN r.task_a_id = ?1 THEN r.task_b_id ELSE r.task_a_id END
 		 JOIN projects p ON p.id = o.project_id
@@ -49,9 +58,10 @@ func loadRelated(tx *sql.Tx, taskID string) ([]model.RelatedTask, error) {
 // order the relations table stores them, with the stored kind. For related
 // the smaller ULID comes first. For blocks the prerequisite comes first, and
 // blocked_by (the same link seen from the dependent task) is turned around.
+// Likewise duplicates puts the duplicate first and duplicated_by is turned around.
 func relationTasks(tx *sql.Tx, a, b model.DisplayID, kind string) (first, second *model.Task, stored string, err error) {
 	switch kind {
-	case relationRelated, relationBlocks, relationBlockedBy:
+	case relationRelated, relationBlocks, relationBlockedBy, relationDuplicates, relationDuplicatedBy:
 	default:
 		return nil, nil, "", fmt.Errorf("%w: unsupported relation kind %q", ErrInvalid, kind)
 	}
@@ -71,6 +81,10 @@ func relationTasks(tx *sql.Tx, a, b model.DisplayID, kind string) (first, second
 		return ta, tb, relationBlocks, nil
 	case relationBlockedBy:
 		return tb, ta, relationBlocks, nil
+	case relationDuplicates:
+		return ta, tb, relationDuplicates, nil
+	case relationDuplicatedBy:
+		return tb, ta, relationDuplicates, nil
 	}
 	if ta.ID > tb.ID {
 		ta, tb = tb, ta
@@ -96,6 +110,21 @@ func checkBlocks(tx *sql.Tx, prereq, dependent *model.Task) error {
 	}
 	if cycle > 0 {
 		return fmt.Errorf("%w: %s already depends on %s, linking them would make a cycle", ErrInvalid, prereq.DisplayID, dependent.DisplayID)
+	}
+	return nil
+}
+
+// checkDuplicates rejects a duplicates link when the original is already
+// recorded as a duplicate of the task: each cannot repeat the other.
+func checkDuplicates(tx *sql.Tx, dup, orig *model.Task) error {
+	var n int
+	err := tx.QueryRow(`SELECT COUNT(*) FROM relations WHERE kind = 'duplicates' AND task_a_id = ? AND task_b_id = ?`,
+		orig.ID, dup.ID).Scan(&n)
+	if err != nil {
+		return fmt.Errorf("check duplicates: %w", err)
+	}
+	if n > 0 {
+		return fmt.Errorf("%w: %s is already a duplicate of %s", ErrInvalid, orig.DisplayID, dup.DisplayID)
 	}
 	return nil
 }
@@ -196,6 +225,11 @@ func (s *Store) LinkTasks(ctx context.Context, actor string, a, b model.DisplayI
 		}
 		if kind == relationBlocks {
 			if err := checkBlocks(tx, lo, hi); err != nil {
+				return err
+			}
+		}
+		if kind == relationDuplicates {
+			if err := checkDuplicates(tx, lo, hi); err != nil {
 				return err
 			}
 		}

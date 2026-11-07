@@ -83,14 +83,33 @@ func Render(snap *model.Snapshot, prefixes []string) ([]File, error) {
 	}
 	sort.Slice(selected, func(i, j int) bool { return selected[i].Prefix < selected[j].Prefix })
 
-	related := map[string][]string{}
+	// related[task][key] lists the other ends of the task's links, where key
+	// is the kind seen from that task. blocks and duplicates are directed, so
+	// the other end sees them as blocked_by and duplicated_by. Any other kind
+	// is listed as related, as before kinds existed.
+	related := map[string]map[string][]string{}
+	addLink := func(id, key, other string) {
+		if related[id] == nil {
+			related[id] = map[string][]string{}
+		}
+		related[id][key] = append(related[id][key], other)
+	}
 	for _, r := range snap.Relations {
 		a, b := index[r.TaskAID], index[r.TaskBID]
 		if a == nil || b == nil {
 			continue
 		}
-		related[a.ID] = append(related[a.ID], b.ID)
-		related[b.ID] = append(related[b.ID], a.ID)
+		switch r.Kind {
+		case "blocks":
+			addLink(a.ID, "blocks", b.ID)
+			addLink(b.ID, "blocked_by", a.ID)
+		case "duplicates":
+			addLink(a.ID, "duplicates", b.ID)
+			addLink(b.ID, "duplicated_by", a.ID)
+		default:
+			addLink(a.ID, "related", b.ID)
+			addLink(b.ID, "related", a.ID)
+		}
 	}
 
 	var files []File
@@ -111,7 +130,11 @@ func Render(snap *model.Snapshot, prefixes []string) ([]File, error) {
 			if d, err := model.ParseDisplayID(t.DisplayID); err != nil || d.Prefix != p.Prefix || d.String() != t.DisplayID {
 				return nil, fmt.Errorf("invalid task display id %q in project %s", t.DisplayID, p.Prefix)
 			}
-			content, err := renderTask(p, t, displayIDs(index, children[t.ID]), displayIDs(index, related[t.ID]))
+			links := map[string][]string{}
+			for key, ids := range related[t.ID] {
+				links[key] = displayIDs(index, ids)
+			}
+			content, err := renderTask(p, t, displayIDs(index, children[t.ID]), links)
 			if err != nil {
 				return nil, err
 			}
@@ -162,14 +185,22 @@ func TaskCount(files []File) int {
 	return n
 }
 
-func renderTask(p *model.ProjectSnapshot, t model.TaskSnapshot, children, related []string) (string, error) {
+// directedLinkKeys are the front matter keys written after related, only for
+// tasks that have such links, so tasks without them keep their front matter.
+var directedLinkKeys = []string{"blocked_by", "blocks", "duplicates", "duplicated_by"}
+
+func renderTask(p *model.ProjectSnapshot, t model.TaskSnapshot, children []string, links map[string][]string) (string, error) {
+	related := links["related"]
+	if related == nil {
+		related = []string{}
+	}
 	var priority *string
 	if t.Priority != nil {
 		s := string(*t.Priority)
 		priority = &s
 	}
 	var b strings.Builder
-	fm, err := frontMatter([]kv{
+	pairs := []kv{
 		{"id", t.DisplayID},
 		{"project", p.Prefix},
 		{"title", t.Title},
@@ -181,10 +212,18 @@ func renderTask(p *model.ProjectSnapshot, t model.TaskSnapshot, children, relate
 		{"parent", t.ParentDisplayID},
 		{"children", children},
 		{"related", related},
-		{"created_at", formatTime(t.CreatedAt)},
-		{"updated_at", formatTime(t.UpdatedAt)},
-		{"completed_at", timePtr(t.CompletedAt)},
-	})
+	}
+	for _, key := range directedLinkKeys {
+		if len(links[key]) > 0 {
+			pairs = append(pairs, kv{key, links[key]})
+		}
+	}
+	pairs = append(pairs,
+		kv{"created_at", formatTime(t.CreatedAt)},
+		kv{"updated_at", formatTime(t.UpdatedAt)},
+		kv{"completed_at", timePtr(t.CompletedAt)},
+	)
+	fm, err := frontMatter(pairs)
 	if err != nil {
 		return "", err
 	}

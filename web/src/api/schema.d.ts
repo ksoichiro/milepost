@@ -2477,7 +2477,7 @@ export interface components {
              * @example https://example.com/schemas/RelationInput.json
              */
             readonly $schema?: string;
-            /** @description related (default), blocks (the task in the path blocks other) or blocked_by (other blocks it) */
+            /** @description related (default), blocks (the task in the path blocks other), blocked_by (other blocks it), duplicates (the task in the path repeats other) or duplicated_by (other repeats it) */
             kind?: string;
             other: string;
         };
@@ -6287,7 +6287,7 @@ export interface operations {
     "unlink-tasks": {
         parameters: {
             query?: {
-                /** @description related (default), blocks or blocked_by, from the point of view of the task in the path */
+                /** @description related (default), blocks, blocked_by, duplicates or duplicated_by, from the point of view of the task in the path */
                 kind?: string;
             };
             header?: {
