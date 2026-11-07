@@ -305,3 +305,39 @@ func TestPromptInstructions(t *testing.T) {
 		t.Error("instructions come after the task text")
 	}
 }
+
+func TestPromptDropsOriginalTextFolds(t *testing.T) {
+	in := testInput()
+	inner := "first\n\n<details>\n<summary>Original text</summary>\n\nraw idea\n\n</details>"
+	in.Body = "latest body **[TBD: open question]**\n\n<details>\n<summary>Original text</summary>\n\n" + inner + "\n\n</details>"
+	got, err := Prompt(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, "<task_text>\nlatest body **[TBD: open question]**\n</task_text>") {
+		t.Errorf("body not trimmed to the latest text:\n%s", got)
+	}
+	for _, bad := range []string{"raw idea", "first", "Original text"} {
+		if strings.Contains(got, bad) {
+			t.Errorf("prompt still has %q", bad)
+		}
+	}
+}
+
+func TestPromptKeepsBodyWithoutTrailingFold(t *testing.T) {
+	in := testInput()
+	in.Body = "note <details><summary>Original text</summary> inline"
+	if got := stripOriginalFold(in.Body); got != in.Body {
+		t.Errorf("body changed: %q", got)
+	}
+}
+
+func TestPromptKeepsUnansweredBlanks(t *testing.T) {
+	got, err := Prompt(testInput())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, "Keep each one that is still unanswered") || !strings.Contains(got, "Never delete a blank silently") {
+		t.Errorf("prompt lacks the rule for existing blanks:\n%s", got)
+	}
+}

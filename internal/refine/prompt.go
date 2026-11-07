@@ -4,6 +4,7 @@ import (
 	"bytes"
 	_ "embed"
 	"fmt"
+	"strings"
 	"text/template"
 	"time"
 
@@ -57,6 +58,7 @@ func promptImages(in Input) (string, []string, error) {
 }
 
 func render(in Input, attach bool) (string, []string, error) {
+	in.Body = stripOriginalFold(in.Body)
 	d := promptData{Input: in}
 	d.Comments, d.Omitted = newestComments(in)
 	var ids []string
@@ -130,4 +132,22 @@ func newestComments(in Input) ([]promptComment, int) {
 		out = append(out, promptComment{Actor: c.Actor, At: c.CreatedAt.UTC().Format(time.RFC3339), Body: c.Body, Images: c.Images, ids: c.ImageIDs})
 	}
 	return out, i
+}
+
+// originalFoldStart opens the fold that applying a proposal appends (see
+// appliedBody in the store).
+const originalFoldStart = "<details>\n<summary>Original text</summary>"
+
+// stripOriginalFold drops the trailing Original text fold from a body. The
+// fold holds the text of an earlier round, so the model would mix stale text
+// into the new proposal and copy the fold's blanks along. Nothing is lost:
+// applying the new proposal keeps the whole current body in a new fold. Folds
+// nest after repeated Refine runs, and the outermost one holds the rest, so
+// cutting at the first start removes them all.
+func stripOriginalFold(body string) string {
+	i := strings.Index(body, originalFoldStart)
+	if i < 0 || !strings.HasSuffix(strings.TrimSpace(body), "</details>") {
+		return body
+	}
+	return strings.TrimRight(body[:i], " \t\r\n")
 }
