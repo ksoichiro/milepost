@@ -37,7 +37,7 @@ func newAgentManager(st *store.Store, cfg config.Config, gh agent.GitHub) (*agen
 		claudeArgv = []string{exe, "agent", "stub-claude", "--init-after-first-message"}
 	} else {
 		home, _ := os.UserHomeDir()
-		path, err := refine.Resolve(cfg.Refine.ClaudePath, exec.LookPath, home)
+		path, err := refine.Resolve(cfg.Refine.ClaudePath, serverLookPath(), home)
 		if err != nil {
 			reasons = append(reasons, err.Error())
 		} else {
@@ -48,7 +48,7 @@ func newAgentManager(st *store.Store, cfg config.Config, gh agent.GitHub) (*agen
 	// codex, whose host then fails to start with the reason.
 	codexArgv := []string{"codex"}
 	if home, _ := os.UserHomeDir(); !cfg.Agent.Stub {
-		if path, err := refine.ResolveCodex(cfg.Refine.CodexPath, exec.LookPath, home); err == nil {
+		if path, err := refine.ResolveCodex(cfg.Refine.CodexPath, serverLookPath(), home); err == nil {
 			codexArgv = []string{path}
 		}
 	}
