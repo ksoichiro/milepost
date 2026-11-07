@@ -10,6 +10,7 @@ import { useOnline } from "../../lib/online";
 import { relativeTime } from "../../lib/relativeTime";
 import { AgentBadge } from "../agent/AgentBadge";
 import styles from "./chat.module.css";
+import { byRecentActivity } from "./byRecentActivity";
 import { ChatTitleInput } from "./ChatToolbar";
 import { deleteChatConfirmed } from "./confirmDelete";
 
@@ -80,7 +81,7 @@ export function ChatListPane({ prefix, selected }: { prefix: string; selected?: 
   const remove = useDeleteChat();
   const setDone = useSetChatDone();
   const [renamingId, setRenamingId] = useState<string | null>(null);
-  const sorted = [...(chats.data ?? [])].sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+  const sorted = byRecentActivity(chats.data ?? []);
 
   function onDelete(chat: AgentChat) {
     if (!deleteChatConfirmed(chat.title)) return;

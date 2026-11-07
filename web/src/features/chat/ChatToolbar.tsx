@@ -86,7 +86,7 @@ function ChatTitleButton({
         ref={button}
         type="button"
         className={marquee ? `${styles.title} ${styles.titleUnderMarquee}` : styles.title}
-        title="Rename"
+        title={disabled ? undefined : "Rename"}
         disabled={disabled}
         onClick={onRename}
       >

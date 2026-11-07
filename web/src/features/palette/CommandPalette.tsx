@@ -5,6 +5,7 @@ import { useClearAutoStartOverride } from "../../api/mutations";
 import { useProjectChats, useProjects, useSearch, useSettings } from "../../api/queries";
 import type { Project, SearchHit } from "../../api/types";
 import { getPreferences, setPreferences } from "../../lib/preferences";
+import { byRecentActivity } from "../chat/byRecentActivity";
 import { NewProjectDialog } from "../shell/NewProjectDialog";
 import { AutoStartOverrideDialog } from "./AutoStartOverrideDialog";
 import { requestCreate } from "../tasks/createRequest";
@@ -40,9 +41,7 @@ function PaletteBody({
   const { prefix } = useParams({ strict: false });
   const projects = (useProjects().data ?? []).filter((project) => project.archived_at === null);
   // Sorted as the Ask page's list sorts them, so "most recent" means the same there.
-  const chats = [...(useProjectChats(prefix ?? "", prefix !== undefined).data ?? [])].sort((a, b) =>
-    b.updated_at.localeCompare(a.updated_at),
-  );
+  const chats = byRecentActivity(useProjectChats(prefix ?? "", prefix !== undefined).data ?? []);
   const [text, setText] = useState("");
   const [debounced, setDebounced] = useState("");
   const [active, setActive] = useState(0);

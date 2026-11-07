@@ -9,13 +9,14 @@ import { createTestQueryClient, createWrapper } from "../test/render";
 import {
   useCreateLabel,
   useCreateTask,
+  useDeleteChat,
   useDeleteLabel,
   useMoveTask,
   useUpdateLabel,
   useUpdateTask,
 } from "./mutations";
 import type { Task } from "./types";
-import { queryKeys, useLookups, useTasks } from "./queries";
+import { queryKeys, useAgentSession, useLookups, useTasks } from "./queries";
 
 // The list and the lookups stay observed, as they are on screen: an
 // unobserved query would be dropped as soon as it is written.
@@ -373,4 +374,37 @@ test("labelWritesRefreshLabelsAndTaskQueries", async () => {
   expect(keys).toContain(JSON.stringify(["tasks", "MOD"]));
   expect(keys).toContain(JSON.stringify(["task"]));
   expect(keys).toContain(JSON.stringify(["projects", "MOD", "labels"]));
+});
+
+test("deletingAChatKeepsItsSessionQueryUntilNobodyWatchesIt", async () => {
+  let gets = 0;
+  server.use(
+    http.get("*/api/v1/agent-sessions/c1", () => {
+      gets++;
+      return HttpResponse.json({ id: "c1", kind: "chat" });
+    }),
+    http.get("*/api/v1/projects/MOD/chats", () => HttpResponse.json({ items: [] })),
+    http.delete("*/api/v1/agent-sessions/c1", () => new HttpResponse(null, { status: 204 })),
+  );
+  const queryClient = createTestQueryClient();
+  const view = renderHook(() => ({ session: useAgentSession("c1"), remove: useDeleteChat() }), {
+    wrapper: createWrapper(queryClient),
+  });
+  await waitFor(() => expect(view.result.current.session.data).toBeDefined());
+
+  view.result.current.remove.mutate({ prefix: "MOD", sessionId: "c1" });
+  await waitFor(() => expect(view.result.current.remove.isSuccess).toBe(true));
+  // The page still showing the chat re-renders before the route changes. It
+  // must neither refetch (a 404) nor lose the data it is showing.
+  view.rerender();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(gets).toBe(1);
+  expect(view.result.current.session.data).toBeDefined();
+
+  view.unmount();
+  await waitFor(() =>
+    expect(
+      queryClient.getQueryCache().find({ queryKey: queryKeys.agentSession("c1") }),
+    ).toBeUndefined(),
+  );
 });

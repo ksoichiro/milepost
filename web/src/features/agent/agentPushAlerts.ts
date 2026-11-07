@@ -1,5 +1,5 @@
 import { useRouterState } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { getPreferences } from "../../lib/preferences";
 import { syncPush } from "../../lib/push";
 
@@ -43,12 +43,15 @@ export function useAgentPushAlerts(): void {
   const openChat = useRouterState({
     select: (s) => /^\/p\/[^/]+\/ask\/([^/]+)/.exec(s.location.pathname)?.[1],
   });
-  const open: Opened | undefined =
-    openTask !== undefined
-      ? { kind: "task", id: openTask }
-      : openChat !== undefined
-        ? { kind: "chat", id: openChat }
-        : undefined;
+  const open = useMemo<Opened | undefined>(
+    () =>
+      openTask !== undefined
+        ? { kind: "task", id: openTask }
+        : openChat !== undefined
+          ? { kind: "chat", id: openChat }
+          : undefined,
+    [openTask, openChat],
+  );
   const openRef = useRef(open);
 
   useEffect(() => {
@@ -60,9 +63,7 @@ export function useAgentPushAlerts(): void {
     openRef.current = open;
     if (open === undefined || !("serviceWorker" in navigator)) return;
     void closeWhere((n) => concerns(n.data as Pushed | null, open));
-    // open is rebuilt on every render; the strings it comes from are what change.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openTask, openChat]);
+  }, [open]);
 
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;

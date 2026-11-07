@@ -359,3 +359,23 @@ test("openChatCommandsListTheThreeMostRecentChats", async () => {
   await user.click(await within(dialog).findByRole("option", { name: "Open chat: Third" }));
   await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/ask/c2"));
 });
+
+test("typingATitleFindsChatsBeyondTheThreeMostRecent", async () => {
+  const user = userEvent.setup();
+  server.use(
+    http.get("*/api/v1/projects/MOD/chats", () =>
+      HttpResponse.json({ items: chatsOf(["Fourth", "Third", "Second", "First"]) }),
+    ),
+  );
+  const { router } = renderApp("/p/MOD");
+  await waitForRows();
+  const dialog = await openPalette(user);
+  await within(dialog).findByRole("option", { name: "Open chat: Fourth" });
+  expect(
+    within(dialog).queryByRole("option", { name: "Open chat: First" }),
+  ).not.toBeInTheDocument();
+
+  await user.type(within(dialog).getByRole("combobox"), "first");
+  await user.click(await within(dialog).findByRole("option", { name: "Open chat: First" }));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/ask/c4"));
+});
