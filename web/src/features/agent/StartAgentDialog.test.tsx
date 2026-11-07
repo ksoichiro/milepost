@@ -305,3 +305,48 @@ test("startWithoutPrerequisitesHasNoBranchSelect", async () => {
   await screen.findByLabelText("Prompt");
   expect(screen.queryByLabelText("Branch from")).toBeNull();
 });
+
+function limitReply(claude: number, codex: number) {
+  const reset = new Date(Date.now() + 3 * 3600_000).toISOString();
+  server.use(
+    http.get("*/api/v1/agent-sessions/rate-limit", ({ request }) => {
+      const used = new URL(request.url).searchParams.get("backend") === "codex" ? codex : claude;
+      return HttpResponse.json({
+        received_at: new Date().toISOString(),
+        five_hour: { utilization: used, resets_at: reset },
+        seven_day: null,
+      });
+    }),
+  );
+}
+
+test("limitSuggestsTheOtherBackend", async () => {
+  const user = userEvent.setup();
+  setPreferences({ agentBackend: "claude" });
+  limitReply(1, 0.2);
+  renderDialog();
+  expect(await screen.findByText(/Claude Code has reached its usage limit/)).toHaveTextContent(
+    /resets .*Consider Codex instead/,
+  );
+  // Only a suggestion: the select stays, and it is judged again on change.
+  expect(screen.getByLabelText("Backend")).toHaveValue("claude");
+  await user.selectOptions(screen.getByLabelText("Backend"), "codex");
+  await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
+});
+
+test("limitSaysAllBackendsAreFull", async () => {
+  setPreferences({ agentBackend: "claude" });
+  limitReply(1, 1);
+  renderDialog();
+  const note = await screen.findByText(/All backends have reached their usage limit/);
+  expect(note).toHaveTextContent(/Claude Code resets .*Codex resets /);
+});
+
+test("noLimitNoticeBelowTheLimit", async () => {
+  setPreferences({ agentBackend: "claude" });
+  limitReply(0.99, 0.5);
+  renderDialog();
+  await screen.findByLabelText("Prompt");
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(screen.queryByRole("status")).not.toBeInTheDocument();
+});

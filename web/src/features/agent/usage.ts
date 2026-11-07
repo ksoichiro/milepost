@@ -87,10 +87,27 @@ function sameDay(a: Date, b: Date): boolean {
   );
 }
 
-function resetLabel(d: Date, now: Date): string {
+export function resetLabel(d: Date, now: Date): string {
   if (sameDay(d, now)) return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
   const weekday = d.toLocaleDateString("en-US", { weekday: "short" });
   return `${weekday} ${d.getHours()}:${pad(d.getMinutes())}`;
+}
+
+// Same rule as the auto start scheduler (internal/autostart): a plan window at
+// 100% whose reset is still ahead means the backend cannot take a new session.
+// Returns the latest reset among the full windows, or null when under the limit.
+export function limitResetsAt(
+  limit: { five_hour?: RateLimitWindow | null; seven_day?: RateLimitWindow | null } | undefined,
+  now: Date,
+): Date | null {
+  let latest: Date | null = null;
+  for (const window of [limit?.five_hour, limit?.seven_day]) {
+    if (!window || window.utilization < 1) continue;
+    const resets = new Date(window.resets_at);
+    if (resets.getTime() <= now.getTime()) continue;
+    if (latest === null || resets > latest) latest = resets;
+  }
+  return latest;
 }
 
 export function planMeter(
