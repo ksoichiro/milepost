@@ -12,7 +12,7 @@ import (
 func startAutoSession(t *testing.T, s *Store, id string) *model.AgentSession {
 	t.Helper()
 	a, err := s.CreateAgentSession(t.Context(), "fuda-auto-start", mustDisplayID(t, id), model.NewAgentSession{
-		ClaudeSessionID: "c1", Trigger: model.AgentTriggerSchedule, Branch: "calm-fox", WorktreePath: "/tmp/wt"})
+		ConversationID: "c1", Trigger: model.AgentTriggerSchedule, Branch: "calm-fox", WorktreePath: "/tmp/wt"})
 	if err != nil {
 		t.Fatal(err)
 	}
