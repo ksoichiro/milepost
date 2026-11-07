@@ -150,6 +150,18 @@ func (r Registry) Save(e Entry) error {
 	return os.Rename(tmp.Name(), r.entryPath(e.Name))
 }
 
+// ModTime is when the entry file was last written.
+func (r Registry) ModTime(name string) (time.Time, error) {
+	if !validName(name) {
+		return time.Time{}, errInvalidName(name)
+	}
+	fi, err := os.Stat(r.entryPath(name))
+	if err != nil {
+		return time.Time{}, err
+	}
+	return fi.ModTime(), nil
+}
+
 // Remove deletes the whole preview directory (entry, data, config, log).
 func (r Registry) Remove(name string) error {
 	if !validName(name) {

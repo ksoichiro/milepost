@@ -86,6 +86,7 @@ func Start(ctx context.Context, o StartOptions) (Entry, error) {
 		task = *o.Task
 	}
 	prev, err := reg.Load(name)
+	hadPrev := err == nil
 	switch {
 	case err == nil:
 		if o.Task == nil && prev.Worktree == o.Worktree {
@@ -104,6 +105,14 @@ func Start(ctx context.Context, o StartOptions) (Entry, error) {
 			}
 		}
 	case !errors.Is(err, ErrNoPreview):
+		return Entry{}, err
+	}
+
+	// Claim the name before the slow part. Until Save at the end, a taken-over
+	// entry would still name the deleted worktree, and the sweeper would
+	// delete the directory the new server is using. This also refreshes the
+	// entry's mtime, which the sweeper honours.
+	if err := reg.Save(Entry{Name: name, Worktree: o.Worktree, Commit: o.Commit, Task: task}); err != nil {
 		return Entry{}, err
 	}
 
@@ -129,6 +138,12 @@ func Start(ctx context.Context, o StartOptions) (Entry, error) {
 		}
 		if killChild != nil {
 			killChild()
+		}
+		// Undo the claim so a failed start leaves the registry as it was.
+		if hadPrev {
+			_ = reg.Save(prev)
+		} else {
+			_ = os.Remove(reg.entryPath(name))
 		}
 		if fresh {
 			_ = os.RemoveAll(data)

@@ -254,6 +254,54 @@ func worktreeDir(t *testing.T) string {
 	return dir
 }
 
+// ageEntry backdates preview.json past the sweep grace period, standing for an
+// entry that has sat untouched on disk.
+func ageEntry(t *testing.T, reg Registry, name string) {
+	t.Helper()
+	old := time.Now().Add(-2 * sweepGrace)
+	if err := os.Chtimes(reg.entryPath(name), old, old); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSweepSparesRecentlyWrittenEntry(t *testing.T) {
+	reg := Registry{Root: t.TempDir()}
+	if err := reg.Save(Entry{Name: "fresh", Worktree: t.TempDir() + "/gone"}); err != nil {
+		t.Fatal(err)
+	}
+	if removed := (&Proxy{Registry: reg}).Sweep(); len(removed) != 0 {
+		t.Fatalf("removed = %v", removed)
+	}
+	ageEntry(t, reg, "fresh")
+	if removed := (&Proxy{Registry: reg}).Sweep(); len(removed) != 1 {
+		t.Fatalf("removed = %v after aging", removed)
+	}
+}
+
+// An entry that Start rewrote between the sweep's List and its Remove is no
+// longer the one the sweep judged gone.
+func TestSweepSparesEntryReplacedAfterList(t *testing.T) {
+	reg := Registry{Root: t.TempDir()}
+	gone := t.TempDir() + "/gone"
+	if err := reg.Save(Entry{Name: "swap", Worktree: gone}); err != nil {
+		t.Fatal(err)
+	}
+	ageEntry(t, reg, "swap")
+	stale, err := reg.Load("swap")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.Save(Entry{Name: "swap", Worktree: worktreeDir(t)}); err != nil {
+		t.Fatal(err)
+	}
+	if (&Proxy{Registry: reg}).sweepEntry(stale) {
+		t.Fatal("replaced entry was removed")
+	}
+	if _, err := reg.Load("swap"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestSweepSparesProcessWithoutListener(t *testing.T) {
 	reg := Registry{Root: t.TempDir()}
 	gone := t.TempDir() + "/gone"
@@ -262,6 +310,7 @@ func TestSweepSparesProcessWithoutListener(t *testing.T) {
 	if err := reg.Save(Entry{Name: "gone", Worktree: gone, Port: 1, PID: pid}); err != nil {
 		t.Fatal(err)
 	}
+	ageEntry(t, reg, "gone")
 	removed := (&Proxy{Registry: reg}).Sweep()
 	if len(removed) != 1 {
 		t.Fatalf("removed = %v", removed)
@@ -291,6 +340,7 @@ func TestSweepRemovesDeletedWorktree(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	ageEntry(t, reg, "gone")
 	removed := (&Proxy{Registry: reg}).Sweep()
 	if len(removed) != 1 || removed[0] != "gone" {
 		t.Fatalf("removed = %v", removed)
@@ -318,6 +368,7 @@ func TestSweepRemovesWorktreeLeftoverDirectory(t *testing.T) {
 	if err := reg.Save(Entry{Name: "left", Worktree: left, Port: 1, PID: 1}); err != nil {
 		t.Fatal(err)
 	}
+	ageEntry(t, reg, "left")
 	if removed := (&Proxy{Registry: reg}).Sweep(); len(removed) != 1 || removed[0] != "left" {
 		t.Fatalf("removed = %v", removed)
 	}
@@ -337,6 +388,7 @@ func TestSweepSparesForeignListener(t *testing.T) {
 	if err := reg.Save(Entry{Name: "gone", Worktree: gone, Port: backendPort(t, srv), PID: pid}); err != nil {
 		t.Fatal(err)
 	}
+	ageEntry(t, reg, "gone")
 	if removed := (&Proxy{Registry: reg}).Sweep(); len(removed) != 1 {
 		t.Fatalf("removed = %v", removed)
 	}
