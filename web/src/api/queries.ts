@@ -22,6 +22,7 @@ export const queryKeys = {
   settings: ["settings"] as const,
   serverVersion: ["server-version"] as const,
   agentStatus: ["agent-status"] as const,
+  agentAttention: ["agent-attention"] as const,
   agentRateLimit: ["agent-rate-limit"] as const,
   agentSession: (id: string) => ["agent-session", id] as const,
   agentChanges: (id: string) => ["agent-session", id, "changes"] as const,
@@ -218,6 +219,35 @@ export function useRefineAnalyses(prefix: string) {
       query.state.data?.some((analysis) => analysis.state === "running") ? refinePollMs : false,
   });
 }
+
+export type AttentionCounts = { tasks: number; chats: number };
+
+// Per project prefix, the sessions that wait for the owner. Failed counts too:
+// a failed session also needs a human, and Your turn is left out because a
+// chat shows it after every answer.
+export function useAttentionCounts(): Map<string, AttentionCounts> {
+  const { data } = useQuery({
+    queryKey: queryKeys.agentAttention,
+    queryFn: async ({ signal }) =>
+      expectData(await api.GET("/api/v1/agent-sessions/attention", { signal })),
+    refetchInterval: taskListAgentRefreshMs,
+    refetchIntervalInBackground: false,
+    select: (body) => {
+      const counts = new Map<string, AttentionCounts>();
+      for (const item of body.items ?? []) {
+        if (item.badge !== "needs_you" && item.badge !== "failed") continue;
+        const entry = counts.get(item.project_prefix) ?? { tasks: 0, chats: 0 };
+        if (item.kind === "chat") entry.chats += 1;
+        else entry.tasks += 1;
+        counts.set(item.project_prefix, entry);
+      }
+      return counts;
+    },
+  });
+  return data ?? emptyCounts;
+}
+
+const emptyCounts = new Map<string, AttentionCounts>();
 
 export function useRefineStatus() {
   return useQuery({

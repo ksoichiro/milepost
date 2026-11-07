@@ -73,6 +73,19 @@
   font-size: calc(11px * var(--font-scale));
 }
 
+.attention {
+  min-width: 16px;
+  padding: 1px 5px;
+  border-radius: 8px;
+  background: var(--warn);
+  color: var(--bg);
+  font-size: calc(11px * var(--font-scale));
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 14px;
+  text-align: center;
+}
+
 .separator {
   height: 1px;
   margin: 4px 0;

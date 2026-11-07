@@ -1,7 +1,9 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw";
 import { expect, test } from "vitest";
 import { renderWithProviders } from "../../test/render";
+import { server } from "../../test/server";
 import { ProjectMenu } from "./ProjectMenu";
 
 test("askItemLinksToTheChatListAfterLabelsAndBeforeSettings", async () => {
@@ -15,4 +17,32 @@ test("askItemLinksToTheChatListAfterLabelsAndBeforeSettings", async () => {
   expect(names.indexOf("Ask")).toBe(names.indexOf("Labels") + 1);
   expect(names.indexOf("Labels")).toBe(names.indexOf("Milestones") + 1);
   expect(names.indexOf("Settings")).toBe(names.indexOf("Ask") + 1);
+});
+
+test("showsNeedsYouCountsOnTasksAndAsk", async () => {
+  const item = (kind: string, badge: string) => ({
+    session_id: `${kind}${badge}`,
+    kind,
+    display_id: "",
+    project_prefix: "MOD",
+    title: "t",
+    badge,
+    question: false,
+    reason: "",
+    resume_at: null,
+  });
+  server.use(
+    http.get("*/api/v1/agent-sessions/attention", () =>
+      HttpResponse.json({
+        items: [item("chat", "needs_you"), item("chat", "failed"), item("task", "needs_you")],
+      }),
+    ),
+  );
+  renderWithProviders(<ProjectMenu currentPrefix="MOD" />, { route: "/p/MOD" });
+
+  await userEvent.click(await screen.findByRole("button", { name: "Project menu" }));
+
+  expect(await screen.findByRole("menuitem", { name: /^Ask/ })).toHaveTextContent("Ask2");
+  expect(screen.getByRole("menuitem", { name: /^Tasks/ })).toHaveTextContent("Tasks1");
+  expect(screen.getByRole("menuitem", { name: "Labels" })).toBeInTheDocument();
 });

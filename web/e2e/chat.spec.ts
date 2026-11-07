@@ -67,6 +67,37 @@ test("chat: start, approve, reopen, rename and delete", async ({ page }, testInf
   await expect(chats.getByRole("link", { name: new RegExp(renamed) })).toHaveCount(0, timeout);
 });
 
+test("chat: the rail's Ask item shows Needs you while Tasks is open", async ({
+  page,
+}, testInfo) => {
+  const title = `${titlePrefix} rail ${Date.now()}-${testInfo.retry} STUB-APPROVE`;
+
+  await page.goto("/p/MOD/ask");
+  await page.getByRole("textbox", { name: "Question" }).fill(title);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page).toHaveURL(/\/p\/MOD\/ask\/[^/?]+$/, timeout);
+  await expect(page.getByText("Needs you").first()).toBeVisible(timeout);
+
+  // The badge comes from the attention list, so it shows on pages that never
+  // load the chats.
+  await page.goto("/p/MOD");
+  const ask = page.getByRole("navigation", { name: "Project sections" }).getByRole("link", {
+    name: /^Ask/,
+  });
+  await expect(ask.getByLabel(/^Needs you: \d+$/)).toBeVisible(timeout);
+
+  await ask.click();
+  await page
+    .getByRole("list", { name: "Chats" })
+    .getByRole("link", { name: new RegExp(title) })
+    .click();
+  await page.getByRole("button", { name: "Allow", exact: true }).click();
+  await expect(page.getByText("Your turn").first()).toBeVisible(timeout);
+
+  await page.goto("/p/MOD");
+  await expect(ask.getByLabel(/^Needs you: \d+$/)).toHaveCount(0, timeout);
+});
+
 test.describe("phone", () => {
   // The device preset names WebKit as its browser; the flows run on Chromium.
   const iphone: Partial<(typeof devices)[string]> = { ...devices["iPhone 14"] };
