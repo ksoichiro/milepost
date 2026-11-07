@@ -636,28 +636,31 @@ func (t *translator) notification(b *batch, m rpcMsg) {
 		var p struct {
 			ThreadID   string `json:"threadId"`
 			TokenUsage *struct {
-				Total *struct {
+				Last *struct {
 					InputTokens           int64 `json:"inputTokens"`
 					CachedInputTokens     int64 `json:"cachedInputTokens"`
 					CacheWriteInputTokens int64 `json:"cacheWriteInputTokens"`
-				} `json:"total"`
+				} `json:"last"`
 				ModelContextWindow int64 `json:"modelContextWindow"`
 			} `json:"tokenUsage"`
 		}
-		if json.Unmarshal(m.Params, &p) != nil || !t.ownThread(p.ThreadID) || p.TokenUsage == nil || p.TokenUsage.Total == nil || t.model == "" {
+		if json.Unmarshal(m.Params, &p) != nil || !t.ownThread(p.ThreadID) || p.TokenUsage == nil || p.TokenUsage.Last == nil || t.model == "" {
 			return
 		}
 		if p.TokenUsage.ModelContextWindow > 0 {
 			t.contextWindow = p.TokenUsage.ModelContextWindow
 		}
+		// Use the last API call, not the thread total: the meter shows how full
+		// the context window is now, and the total sums every call of every
+		// turn, so it passes the window after a few turns.
 		// The app-server splits cached input into read and write counts; the
 		// existing meter calls those cache-read and cache-creation input.
 		b.emit(obj{"type": "assistant", "session_id": t.threadID, "message": obj{
 			"role": "assistant", "type": "message", "content": []obj{}, "model": t.model,
 			"usage": obj{
-				"input_tokens":                p.TokenUsage.Total.InputTokens,
-				"cache_read_input_tokens":     p.TokenUsage.Total.CachedInputTokens,
-				"cache_creation_input_tokens": p.TokenUsage.Total.CacheWriteInputTokens,
+				"input_tokens":                p.TokenUsage.Last.InputTokens,
+				"cache_read_input_tokens":     p.TokenUsage.Last.CachedInputTokens,
+				"cache_creation_input_tokens": p.TokenUsage.Last.CacheWriteInputTokens,
 			},
 		}})
 	}
