@@ -78,7 +78,9 @@ Slice 3 decisions:
   unless the owner set one) and adds that directory to
   `sandbox_workspace_write.writable_roots`. Otherwise pnpm, unable to link into
   its home directory, makes a `.pnpm-store` in the worktree and downloads
-  every package again. Codex runs every command as `$SHELL -lc '<script>'`
+  every package again. The Go build cache and module cache (`GOCACHE`,
+  `GOMODCACHE`, else the go command's per-OS defaults) are in the same
+  `writable_roots` list, so `make ci` can build and test. Codex runs every command as `$SHELL -lc '<script>'`
   and the Agent tab shows that string as is; the host already passes the
   owner's login shell environment, so no PATH is added.
 - Ask runs Codex in a read-only sandbox with approvals off. Codex sessions use

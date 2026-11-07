@@ -98,24 +98,75 @@ func CodexEnv(base []string) []string {
 	return append(out, "FUDA_ACTOR="+CodexActor)
 }
 
-// CodexPnpmStore returns env with pnpm's store directory pinned, and the `-c`
-// override that makes that directory writable in Codex's workspace-write
-// sandbox. Without both, pnpm finds it cannot hard-link into its home directory
-// (only the worktree is writable), puts a fresh `.pnpm-store` in the worktree
-// and downloads every package again. Pinning the store lets the sandbox open
-// just the store, not all of pnpm's home with its global bin directory.
+func envGet(env []string, k string) string {
+	for i := len(env) - 1; i >= 0; i-- {
+		if v, ok := strings.CutPrefix(env[i], k+"="); ok {
+			return v
+		}
+	}
+	return ""
+}
+
+// CodexGoCaches returns the Go build cache and module cache directories, which
+// the Codex workspace-write sandbox must be able to write for `make ci`
+// (the golangci-lint build and go test). They are derived the way the go
+// command does, without running it: GOCACHE, else the per-OS user cache
+// directory plus go-build; GOMODCACHE, else the first GOPATH entry (default
+// ~/go) plus pkg/mod. Without HOME and an explicit setting, that one is
+// omitted. goos is runtime.GOOS.
+func CodexGoCaches(env []string, goos string) []string {
+	home := envGet(env, "HOME")
+	var roots []string
+	if c := envGet(env, "GOCACHE"); c != "" {
+		roots = append(roots, c)
+	} else if home != "" {
+		switch {
+		case goos == "darwin":
+			roots = append(roots, filepath.Join(home, "Library", "Caches", "go-build"))
+		case envGet(env, "XDG_CACHE_HOME") != "":
+			roots = append(roots, filepath.Join(envGet(env, "XDG_CACHE_HOME"), "go-build"))
+		default:
+			roots = append(roots, filepath.Join(home, ".cache", "go-build"))
+		}
+	}
+	if m := envGet(env, "GOMODCACHE"); m != "" {
+		roots = append(roots, m)
+	} else if gp := envGet(env, "GOPATH"); gp != "" {
+		roots = append(roots, filepath.Join(filepath.SplitList(gp)[0], "pkg", "mod"))
+	} else if home != "" {
+		roots = append(roots, filepath.Join(home, "go", "pkg", "mod"))
+	}
+	return roots
+}
+
+// CodexWritableRoots returns the `-c` override that makes roots writable in
+// Codex's workspace-write sandbox, or nil without roots. Codex takes one value
+// per key, so every root goes into a single override.
+func CodexWritableRoots(roots ...string) []string {
+	var quoted []string
+	for _, r := range roots {
+		if r != "" {
+			quoted = append(quoted, strconv.Quote(r))
+		}
+	}
+	if len(quoted) == 0 {
+		return nil
+	}
+	return []string{"-c", "sandbox_workspace_write.writable_roots=[" + strings.Join(quoted, ",") + "]"}
+}
+
+// CodexPnpmStore returns env with pnpm's store directory pinned, and that
+// directory, which CodexWritableRoots makes writable in Codex's
+// workspace-write sandbox. Without both, pnpm finds it cannot hard-link into
+// its home directory (only the worktree is writable), puts a fresh
+// `.pnpm-store` in the worktree and downloads every package again. Pinning the
+// store lets the sandbox open just the store, not all of pnpm's home with its
+// global bin directory.
 // The default is the one pnpm uses: PNPM_HOME, else the per-OS data
 // directory. A store directory the owner set is kept. goos is runtime.GOOS.
-// Without HOME nothing changes.
-func CodexPnpmStore(env []string, goos string) ([]string, []string) {
-	get := func(k string) string {
-		for i := len(env) - 1; i >= 0; i-- {
-			if v, ok := strings.CutPrefix(env[i], k+"="); ok {
-				return v
-			}
-		}
-		return ""
-	}
+// Without HOME nothing changes and the store is empty.
+func CodexPnpmStore(env []string, goos string) ([]string, string) {
+	get := func(k string) string { return envGet(env, k) }
 	const storeKey = "pnpm_config_store_dir"
 	store := get(storeKey)
 	out := env
@@ -124,7 +175,7 @@ func CodexPnpmStore(env []string, goos string) ([]string, []string) {
 		if home == "" {
 			h := get("HOME")
 			if h == "" {
-				return env, nil
+				return env, ""
 			}
 			switch {
 			case goos == "darwin":
@@ -138,7 +189,7 @@ func CodexPnpmStore(env []string, goos string) ([]string, []string) {
 		store = filepath.Join(home, "store")
 		out = append(slices.Clip(env), storeKey+"="+store)
 	}
-	return out, []string{"-c", "sandbox_workspace_write.writable_roots=[" + strconv.Quote(store) + "]"}
+	return out, store
 }
 
 // codexReadTools are the fuda MCP tools that only read. An Ask chat gets

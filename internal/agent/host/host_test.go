@@ -1097,7 +1097,7 @@ func TestHostCodexGetsPnpmStoreAndNetwork(t *testing.T) {
 	_, c := newFakeServer(t, info)
 	r := startHost(t, c, func(cfg *Config) {
 		cfg.CodexArgv = []string{script}
-		cfg.Env = []string{"HOME=/h", "PNPM_HOME=/h/pnpm"}
+		cfg.Env = []string{"HOME=/h", "PNPM_HOME=/h/pnpm", "GOCACHE=/h/gocache", "GOMODCACHE=/h/gomod"}
 	})
 	if err := r.wait(t, 15*time.Second); err != nil {
 		t.Fatal(err)
@@ -1108,7 +1108,7 @@ func TestHostCodexGetsPnpmStoreAndNetwork(t *testing.T) {
 	}
 	got := strings.Split(strings.TrimSpace(string(b)), "\n")
 	want := []string{
-		"-c", `sandbox_workspace_write.writable_roots=["/h/pnpm/store"]`,
+		"-c", `sandbox_workspace_write.writable_roots=["/h/pnpm/store","/h/gocache","/h/gomod"]`,
 		"-c", "sandbox_workspace_write.network_access=true", "app-server",
 		"store=/h/pnpm/store",
 	}
