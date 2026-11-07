@@ -133,6 +133,7 @@ func newStartEnv(t *testing.T, startWait time.Duration, tune func(*agent.Manager
 // process. The hosts are stopped and waited for when the test ends.
 func hostSpawner(t *testing.T) func(serverURL func() string) agent.Spawner {
 	exe := stubPath
+	codexStub := writeCodexStub(t)
 	return func(serverURL func() string) agent.Spawner {
 		var wg sync.WaitGroup
 		ctx, cancel := context.WithCancel(context.Background())
@@ -146,6 +147,7 @@ func hostSpawner(t *testing.T) func(serverURL func() string) agent.Spawner {
 					SessionID:   sessionID,
 					Client:      c,
 					ClaudeArgv:  []string{exe, "--init-after-first-message"},
+					CodexArgv:   []string{codexStub},
 					Env:         stubClaudeEnv(),
 					IdleTimeout: time.Minute,
 				})
@@ -153,6 +155,28 @@ func hostSpawner(t *testing.T) func(serverURL func() string) agent.Spawner {
 			return agent.HostProcess{}, nil
 		}
 	}
+}
+
+// writeCodexStub writes a stand-in for `codex app-server` that answers the
+// handshake of codex.Wrap, so Start sees a system/init. Without it host.Run
+// falls back to the real codex, which fails where ~/.codex is not writable or
+// codex is not installed. The request IDs are fixed by the bridge: initialize
+// is 1 and thread/start is 2, with the "initialized" notification between.
+func writeCodexStub(t *testing.T) string {
+	t.Helper()
+	script := `#!/bin/sh
+read -r _
+echo '{"id":1,"result":{"userAgent":"stub"}}'
+read -r _
+read -r _
+echo '{"id":2,"result":{"thread":{"id":"th-stub"},"model":"gpt-stub","cwd":"/w"}}'
+cat >/dev/null
+`
+	path := filepath.Join(t.TempDir(), "codex-stub")
+	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return path
 }
 
 func startTask(t *testing.T, e *startEnv, in agent.StartInput) (*model.AgentSession, error) {
