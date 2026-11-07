@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeEach, expect, test } from "vitest";
 import type { AgentSession } from "../../api/types";
+import { readDraft } from "../../lib/drafts";
 import { getPreferences } from "../../lib/preferences";
 import { projects } from "../../test/handlers";
 import { renderWithProviders } from "../../test/render";
@@ -205,4 +206,39 @@ test("aClaudeQuestionLeavesTheBackendOut", async () => {
   await user.click(screen.getByRole("button", { name: "Send" }));
   await waitFor(() => expect(bodies).toHaveLength(1));
   expect(bodies[0]).not.toHaveProperty("backend");
+});
+
+test("clearsTheSavedDraftAfterASend", async () => {
+  const user = userEvent.setup();
+  capture();
+  renderForm();
+  const box = await screen.findByPlaceholderText("Ask about this project");
+  await waitFor(() => expect(box).toBeEnabled());
+  await user.type(box, "Why?");
+  expect(readDraft("chat", "MOD")).toBe("Why?");
+  await user.click(screen.getByRole("button", { name: "Send" }));
+  await waitFor(() => expect(readDraft("chat", "MOD")).toBe(""));
+});
+
+// claude takes up to 30 seconds to come up. Leaving the form meanwhile unmounts
+// it, and a per-call mutate callback no longer runs, so the draft used to stay.
+test("clearsTheSavedDraftWhenTheFormWasLeftWhileStarting", async () => {
+  const user = userEvent.setup();
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const bodies = capture(async () => {
+    await gate;
+    return HttpResponse.json(created);
+  });
+  const view = renderForm();
+  const box = await screen.findByPlaceholderText("Ask about this project");
+  await waitFor(() => expect(box).toBeEnabled());
+  await user.type(box, "Why?");
+  await user.click(screen.getByRole("button", { name: "Send" }));
+  await waitFor(() => expect(bodies).toHaveLength(1));
+  view.unmount();
+  release();
+  await waitFor(() => expect(readDraft("chat", "MOD")).toBe(""));
 });
