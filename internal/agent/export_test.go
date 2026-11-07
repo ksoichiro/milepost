@@ -14,5 +14,9 @@ func (m *Manager) Finish(ctx context.Context, actor string, id model.DisplayID, 
 		return nil, err
 	}
 	defer unlock()
-	return m.runFinish(ctx, actor, id, d, toMerge, merged, status)
+	method, err := m.mergeMethod(ctx, d, "")
+	if err != nil {
+		return nil, err
+	}
+	return m.runFinish(ctx, actor, id, d, toMerge, merged, status, method)
 }

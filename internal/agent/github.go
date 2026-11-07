@@ -44,7 +44,8 @@ type GitHub interface {
 	// View returns the pull request's status; store.ErrNotFound when GitHub
 	// does not know it.
 	View(ctx context.Context, url string) (PRStatus, error)
-	Merge(ctx context.Context, url string) error
+	// Merge merges the pull request with a model.MergeMethod*.
+	Merge(ctx context.Context, url, method string) error
 }
 
 // PRChecker reads the status the watcher records.
@@ -75,7 +76,7 @@ func (NotFoundGitHub) View(_ context.Context, url string) (PRStatus, error) {
 	return PRStatus{}, fmt.Errorf("%w: pull request %s", store.ErrNotFound, url)
 }
 
-func (NotFoundGitHub) Merge(_ context.Context, url string) error {
+func (NotFoundGitHub) Merge(_ context.Context, url, _ string) error {
 	return fmt.Errorf("%w: pull request %s", store.ErrNotFound, url)
 }
 
@@ -119,7 +120,7 @@ func (StubGitHub) Check(_ context.Context, url string) (model.PRCheck, error) {
 type UnavailableGitHub struct{ Err error }
 
 func (u UnavailableGitHub) View(context.Context, string) (PRStatus, error) { return PRStatus{}, u.Err }
-func (u UnavailableGitHub) Merge(context.Context, string) error            { return u.Err }
+func (u UnavailableGitHub) Merge(context.Context, string, string) error    { return u.Err }
 func (u UnavailableGitHub) Rerun(context.Context, string, []int64) error   { return u.Err }
 func (u UnavailableGitHub) Check(context.Context, string) (model.PRCheck, error) {
 	return model.PRCheck{}, u.Err
@@ -321,8 +322,11 @@ func (v ghView) status(url string) PRStatus {
 	return s
 }
 
-func (g ghCLI) Merge(ctx context.Context, url string) error {
-	_, err := g.run(ctx, "pr", "merge", url, "--merge")
+func (g ghCLI) Merge(ctx context.Context, url, method string) error {
+	if !model.ValidMergeMethod(method) {
+		return fmt.Errorf("%w: unknown merge method %q", store.ErrInvalid, method)
+	}
+	_, err := g.run(ctx, "pr", "merge", url, "--"+method)
 	return err
 }
 

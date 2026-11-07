@@ -124,6 +124,9 @@ type Project struct {
 	// Integration is how finished work reaches main: "pr" (default) or
 	// "local-merge".
 	Integration string `json:"integration" required:"false"`
+	// MergeMethod is how Merge and Merge and finish merge pull requests:
+	// "merge", "squash" or "rebase". Empty follows the server-wide setting.
+	MergeMethod string `json:"merge_method" required:"false" enum:",merge,squash,rebase"`
 }
 
 // ProjectSummary is a Project with its open task count, for list responses.
@@ -400,6 +403,19 @@ const (
 
 // ValidIntegration reports whether s is a known integration mode.
 func ValidIntegration(s string) bool { return s == IntegrationPR || s == IntegrationLocalMerge }
+
+// Merge methods of `gh pr merge`.
+const (
+	MergeMethodMerge  = "merge"
+	MergeMethodSquash = "squash"
+	MergeMethodRebase = "rebase"
+)
+
+// ValidMergeMethod reports whether s is a merge method. Empty is not one:
+// callers that accept "unset" test for it first.
+func ValidMergeMethod(s string) bool {
+	return s == MergeMethodMerge || s == MergeMethodSquash || s == MergeMethodRebase
+}
 
 // PRCheck is one GitHub status reading of a pull request.
 type PRCheck struct {

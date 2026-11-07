@@ -28,7 +28,7 @@ func TestStartFinishReturnsBeforeMerge(t *testing.T) {
 	e.gh.set(1, open(1, true))
 	e.gh.block = make(chan struct{})
 
-	job, err := e.m.StartFinish(t.Context(), "tester", e.id, []string{prURLOf(1)}, "")
+	job, err := e.m.StartFinish(t.Context(), "tester", e.id, []string{prURLOf(1)}, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,11 +48,11 @@ func TestStartFinishLocksTask(t *testing.T) {
 	e.gh.set(1, open(1, true))
 	e.gh.block = make(chan struct{})
 
-	job, err := e.m.StartFinish(t.Context(), "tester", e.id, []string{prURLOf(1)}, "")
+	job, err := e.m.StartFinish(t.Context(), "tester", e.id, []string{prURLOf(1)}, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.m.StartFinish(t.Context(), "tester", e.id, nil, ""); !errors.Is(err, store.ErrConflict) {
+	if _, err := e.m.StartFinish(t.Context(), "tester", e.id, nil, "", ""); !errors.Is(err, store.ErrConflict) {
 		t.Errorf("second StartFinish err = %v", err)
 	}
 	if _, err := startTask(t, e.startEnv, agent.StartInput{Prompt: "x"}); !errors.Is(err, store.ErrConflict) {
@@ -62,7 +62,7 @@ func TestStartFinishLocksTask(t *testing.T) {
 	waitFor(t, "job done", func() bool { return e.job(t, job.ID).State != model.AgentJobRunning })
 	// The lock is released after the row is completed, so allow a moment.
 	waitFor(t, "unlocked", func() bool {
-		j, err := e.m.StartFinish(t.Context(), "tester", e.id, nil, "")
+		j, err := e.m.StartFinish(t.Context(), "tester", e.id, nil, "", "")
 		if err != nil {
 			return false
 		}
@@ -76,10 +76,10 @@ func TestStartFinishRejectsBeforeJob(t *testing.T) {
 	e.link(t, 1, "", e.a.ID)
 	e.gh.set(1, open(1, true))
 
-	if _, err := e.m.StartFinish(t.Context(), "tester", e.id, nil, "Nope"); !errors.Is(err, store.ErrInvalid) {
+	if _, err := e.m.StartFinish(t.Context(), "tester", e.id, nil, "Nope", ""); !errors.Is(err, store.ErrInvalid) {
 		t.Errorf("unknown status err = %v", err)
 	}
-	if _, err := e.m.StartFinish(t.Context(), "tester", e.id, []string{prURLOf(9)}, ""); !errors.Is(err, store.ErrInvalid) {
+	if _, err := e.m.StartFinish(t.Context(), "tester", e.id, []string{prURLOf(9)}, "", ""); !errors.Is(err, store.ErrInvalid) {
 		t.Errorf("non-candidate err = %v", err)
 	}
 	jobs, err := e.st.ListAgentJobs(t.Context(), model.AgentJobFilter{})
@@ -92,7 +92,7 @@ func TestStartFinishRejectsBeforeJob(t *testing.T) {
 	// The failed checks must not leave the task locked. The pull request is
 	// closed now, as finishing without merging needs.
 	e.gh.set(1, agent.PRStatus{Number: 1, State: "CLOSED", Reason: agent.ReasonClosed})
-	job, err := e.m.StartFinish(t.Context(), "tester", e.id, nil, "")
+	job, err := e.m.StartFinish(t.Context(), "tester", e.id, nil, "", "")
 	if err != nil {
 		t.Fatalf("after rejection: %v", err)
 	}
@@ -101,7 +101,7 @@ func TestStartFinishRejectsBeforeJob(t *testing.T) {
 
 func TestFinishJobMergeFailure(t *testing.T) {
 	e := partialEnv(t)
-	job, err := e.m.StartFinish(t.Context(), "tester", e.id, []string{prURLOf(1), prURLOf(2)}, "")
+	job, err := e.m.StartFinish(t.Context(), "tester", e.id, []string{prURLOf(1), prURLOf(2)}, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +136,7 @@ func TestFinishJobRecordFailureKeepsMerged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	job, err := e.m.StartFinish(t.Context(), "tester", e.id, []string{prURLOf(1)}, "Shipped")
+	job, err := e.m.StartFinish(t.Context(), "tester", e.id, []string{prURLOf(1)}, "Shipped", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +159,7 @@ func TestFinishJobRecordFailureKeepsMerged(t *testing.T) {
 
 func TestFinishJobFailureComment(t *testing.T) {
 	e := partialEnv(t)
-	job, err := e.m.StartFinish(t.Context(), "tester", e.id, []string{prURLOf(2), prURLOf(1)}, "")
+	job, err := e.m.StartFinish(t.Context(), "tester", e.id, []string{prURLOf(2), prURLOf(1)}, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +178,7 @@ func TestFinishJobSurvivesCanceledRequest(t *testing.T) {
 	e.gh.block = make(chan struct{})
 
 	ctx, cancel := context.WithCancel(t.Context())
-	job, err := e.m.StartFinish(ctx, "tester", e.id, []string{prURLOf(1)}, "")
+	job, err := e.m.StartFinish(ctx, "tester", e.id, []string{prURLOf(1)}, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +191,7 @@ func TestFinishHookRunsAfterJobCompletes(t *testing.T) {
 	e := newFinishEnv(t)
 	got := make(chan model.AgentJob, 1)
 	e.m.SetFinishHook(func(j model.AgentJob) { got <- j })
-	job, err := e.m.StartFinish(t.Context(), "tester", e.id, nil, "")
+	job, err := e.m.StartFinish(t.Context(), "tester", e.id, nil, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +223,7 @@ func TestFinishJobNotifies(t *testing.T) {
 
 	e.link(t, 1, "", e.a.ID)
 	e.gh.set(1, open(1, true))
-	ok, err := e.m.StartFinish(t.Context(), "tester", e.id, []string{prURLOf(1)}, "")
+	ok, err := e.m.StartFinish(t.Context(), "tester", e.id, []string{prURLOf(1)}, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,7 +236,7 @@ func TestFinishJobNotifies(t *testing.T) {
 	e.link(t, 2, "", e.a.ID)
 	e.gh.set(2, open(2, true))
 	e.gh.mergeErr[prURLOf(2)] = errors.New("merge refused")
-	bad, err := e.m.StartFinish(t.Context(), "tester", e.id, []string{prURLOf(2)}, "")
+	bad, err := e.m.StartFinish(t.Context(), "tester", e.id, []string{prURLOf(2)}, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,7 +255,7 @@ func TestFinishJobFailsWhenTheMergePanics(t *testing.T) {
 	e.gh.set(1, open(1, true))
 	e.gh.mergePanic = prURLOf(1)
 
-	job, err := e.m.StartFinish(t.Context(), "tester", e.id, []string{prURLOf(1)}, "")
+	job, err := e.m.StartFinish(t.Context(), "tester", e.id, []string{prURLOf(1)}, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -267,7 +267,7 @@ func TestFinishJobFailsWhenTheMergePanics(t *testing.T) {
 	e.gh.mu.Lock()
 	e.gh.mergePanic = ""
 	e.gh.mu.Unlock()
-	if _, err := e.m.StartFinish(t.Context(), "tester", e.id, []string{prURLOf(1)}, ""); err != nil {
+	if _, err := e.m.StartFinish(t.Context(), "tester", e.id, []string{prURLOf(1)}, "", ""); err != nil {
 		t.Errorf("StartFinish after a panic: %v", err)
 	}
 }
@@ -283,7 +283,7 @@ func TestFinishJobFailsWhenTheResultCannotBeRecorded(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	job, err := e.m.StartFinish(t.Context(), "tester", e.id, []string{prURLOf(1)}, "")
+	job, err := e.m.StartFinish(t.Context(), "tester", e.id, []string{prURLOf(1)}, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}

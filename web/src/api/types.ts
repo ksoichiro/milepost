@@ -27,6 +27,7 @@ export type AgentStatus = Schemas["AgentStatus"];
 export type AgentStartInput = Schemas["AgentStartRequest"];
 export type AgentAnswerInput = Schemas["AgentAnswerInputBody"];
 export type AgentChange = Schemas["Change"];
+export type MergeMethod = "merge" | "squash" | "rebase";
 export type FinishCandidate = Schemas["PRStatus"];
 export type MergeResult = Schemas["MergeResult"];
 export type AgentJob = Schemas["AgentJob"];

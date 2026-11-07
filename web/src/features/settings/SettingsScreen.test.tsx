@@ -235,6 +235,23 @@ test("integrationSelectDefaultsToPullRequestsAndSavesLocalMerge", async () => {
   );
 });
 
+test("mergeMethodSelectDefaultsToThePreferencesAndSavesSquash", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD/settings");
+
+  const select = await screen.findByLabelText("Merge method");
+  expect(select).toHaveValue("");
+  await user.selectOptions(select, "squash");
+
+  await waitFor(() =>
+    expect(writes).toContainEqual({
+      method: "PATCH",
+      id: "MOD",
+      body: { merge_method: "squash" },
+    }),
+  );
+});
+
 test("refineAutoBackendSelectDefaultsToServerDefaultAndSavesCodex", async () => {
   const user = userEvent.setup();
   renderApp("/p/MOD/settings");

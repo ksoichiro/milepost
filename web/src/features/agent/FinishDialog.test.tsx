@@ -60,6 +60,30 @@ test("finishPreselectsSinglePR", async () => {
   );
 });
 
+test("finishSendsTheMergeMethodOnlyWhenChosen", async () => {
+  const user = userEvent.setup();
+  candidates([pr(1)]);
+  const bodies = finishWith();
+  renderDialog();
+  const select = await screen.findByRole("combobox", { name: "Merge method" });
+  expect(select).toHaveValue("");
+  await user.selectOptions(select, "rebase");
+  await user.click(screen.getByRole("button", { name: "Merge and finish" }));
+  await waitFor(() =>
+    expect(bodies).toEqual([
+      { merge: ["https://github.com/o/r/pull/1"], status: "Done", merge_method: "rebase" },
+    ]),
+  );
+});
+
+test("finishWithoutMergingHidesTheMergeMethod", async () => {
+  candidates([]);
+  finishWith();
+  renderDialog();
+  await screen.findByRole("button", { name: "Finish without merging" });
+  expect(screen.queryByRole("combobox", { name: "Merge method" })).not.toBeInTheDocument();
+});
+
 test("finishSelectsAllMergeableAndDisablesFailingChecks", async () => {
   candidates([pr(1), pr(2), pr(3, { mergeable: false, reason: "Checks failed" })]);
   renderDialog();

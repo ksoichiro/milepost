@@ -134,7 +134,7 @@ func TestLocalMergeFinishMergesBranchesAndCleansUp(t *testing.T) {
 
 func TestLocalMergeOnlyKeepsSessions(t *testing.T) {
 	e, lg := newLocalEnv(t)
-	res, err := e.m.Merge(t.Context(), "tester", e.id, []string{branchURL(e.a)})
+	res, err := e.m.Merge(t.Context(), "tester", e.id, []string{branchURL(e.a)}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +163,7 @@ func TestLocalMergeRejectsUnmergeableAndPRs(t *testing.T) {
 	e.link(t, 1, "", e.a.ID)
 	e.gh.set(1, open(1, true))
 	for _, u := range []string{branchURL(e.a), prURLOf(1), agent.BranchURLPrefix + "nope"} {
-		if _, err := e.m.Merge(t.Context(), "tester", e.id, []string{u}); err == nil {
+		if _, err := e.m.Merge(t.Context(), "tester", e.id, []string{u}, ""); err == nil {
 			t.Errorf("merge %s: no error", u)
 		}
 	}

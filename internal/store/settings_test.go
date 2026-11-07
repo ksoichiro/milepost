@@ -465,3 +465,71 @@ func TestRefineAutoFallbacksRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+func TestMergeMethodSettingAndProject(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := t.Context()
+	p := mustProject(t, s, "MOD")
+	if p.MergeMethod != "" {
+		t.Fatalf("default project merge method = %q, want empty", p.MergeMethod)
+	}
+	eff := func() string {
+		t.Helper()
+		m, err := s.EffectiveMergeMethod(ctx, p.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	if got := eff(); got != model.MergeMethodMerge {
+		t.Errorf("nothing set: %q, want merge", got)
+	}
+	if err := s.SetMergeMethod(ctx, "me", "squash"); err != nil {
+		t.Fatal(err)
+	}
+	if got := eff(); got != "squash" {
+		t.Errorf("server-wide: %q", got)
+	}
+	rebase := "rebase"
+	up, err := s.UpdateProject(ctx, "me", "MOD", model.UpdateProjectInput{MergeMethod: &rebase})
+	if err != nil || up.MergeMethod != "rebase" {
+		t.Fatalf("UpdateProject = %+v, %v", up, err)
+	}
+	if got := eff(); got != "rebase" {
+		t.Errorf("project: %q", got)
+	}
+	// Other updates keep it, and an empty value clears it.
+	name := "Renamed"
+	if up, err = s.UpdateProject(ctx, "me", "MOD", model.UpdateProjectInput{Name: &name}); err != nil || up.MergeMethod != "rebase" {
+		t.Errorf("rename lost the merge method: %+v, %v", up, err)
+	}
+	empty := ""
+	if _, err = s.UpdateProject(ctx, "me", "MOD", model.UpdateProjectInput{MergeMethod: &empty}); err != nil {
+		t.Fatal(err)
+	}
+	if got := eff(); got != "squash" {
+		t.Errorf("cleared project: %q, want the server-wide squash", got)
+	}
+	if err := s.SetMergeMethod(ctx, "me", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.MergeMethod(ctx); got != "" {
+		t.Errorf("cleared server-wide = %q", got)
+	}
+
+	bad := "ff-only"
+	if err := s.SetMergeMethod(ctx, "me", bad); !errors.Is(err, ErrInvalid) {
+		t.Errorf("SetMergeMethod(bad) = %v", err)
+	}
+	if _, err := s.UpdateProject(ctx, "me", "MOD", model.UpdateProjectInput{MergeMethod: &bad}); !errors.Is(err, ErrInvalid) {
+		t.Errorf("UpdateProject(bad) = %v", err)
+	}
+	if _, err := s.CreateProject(ctx, "me", model.CreateProjectInput{Prefix: "BAD", Name: "b", MergeMethod: &bad}); !errors.Is(err, ErrInvalid) {
+		t.Errorf("CreateProject(bad) = %v", err)
+	}
+	c, err := s.CreateProject(ctx, "me", model.CreateProjectInput{Prefix: "SQ", Name: "s", MergeMethod: &rebase})
+	if err != nil || c.MergeMethod != "rebase" {
+		t.Errorf("CreateProject = %+v, %v", c, err)
+	}
+}

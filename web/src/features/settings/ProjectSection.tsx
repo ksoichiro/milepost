@@ -157,6 +157,26 @@ export function ProjectSection({ project }: { project: Project }) {
         </small>
       </div>
       <div className={styles.field}>
+        <label htmlFor="project-merge-method">Merge method</label>
+        <select
+          id="project-merge-method"
+          className={styles.select}
+          // Servers that predate the setting omit it, and empty follows Preferences.
+          value={project.merge_method ?? ""}
+          disabled={update.isPending}
+          onChange={(changed) => update.mutate({ merge_method: changed.target.value })}
+        >
+          <option value="">Use the Preferences default</option>
+          <option value="merge">Merge commit</option>
+          <option value="squash">Squash and merge</option>
+          <option value="rebase">Rebase and merge</option>
+        </select>
+        <small className={styles.hint}>
+          How Merge and Merge and finish merge pull requests. The local merge integration always
+          creates a merge commit.
+        </small>
+      </div>
+      <div className={styles.field}>
         <label className={styles.inline}>
           <input
             type="checkbox"

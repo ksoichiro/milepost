@@ -32,6 +32,8 @@ type fakeGitHub struct {
 	viewErr  map[string]error
 	mergeErr map[string]error
 	merged   []string
+	// methods are the merge methods of merged, in the same order.
+	methods []string
 	// block, when set, holds every Merge until it is closed.
 	block chan struct{}
 	// mergePanic, when set, makes Merge of that URL panic.
@@ -51,7 +53,7 @@ func (f *fakeGitHub) View(_ context.Context, u string) (agent.PRStatus, error) {
 	return s, nil
 }
 
-func (f *fakeGitHub) Merge(_ context.Context, u string) error {
+func (f *fakeGitHub) Merge(_ context.Context, u, method string) error {
 	if f.block != nil {
 		<-f.block
 	}
@@ -64,6 +66,7 @@ func (f *fakeGitHub) Merge(_ context.Context, u string) error {
 		return err
 	}
 	f.merged = append(f.merged, u)
+	f.methods = append(f.methods, method)
 	s := f.status[u]
 	s.State, s.Mergeable, s.Reason = "MERGED", false, agent.ReasonMerged
 	f.status[u] = s
@@ -400,7 +403,7 @@ func TestFinishPartialMergeRecordsMerged(t *testing.T) {
 	e := partialEnv(t)
 	before, _ := e.st.GetTask(t.Context(), e.id)
 
-	job, err := e.m.StartFinish(t.Context(), "tester", e.id, []string{prURLOf(1), prURLOf(2)}, "")
+	job, err := e.m.StartFinish(t.Context(), "tester", e.id, []string{prURLOf(1), prURLOf(2)}, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -661,7 +664,7 @@ func TestMergeLeavesSessionsAndStatusAlone(t *testing.T) {
 	e.gh.set(2, open(2, true))
 	before, _ := e.st.GetTask(t.Context(), e.id)
 
-	res, err := e.m.Merge(t.Context(), "tester", e.id, []string{prURLOf(1)})
+	res, err := e.m.Merge(t.Context(), "tester", e.id, []string{prURLOf(1)}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -691,7 +694,7 @@ func TestMergeRejectsBadInputBeforeMerging(t *testing.T) {
 	e.gh.set(1, open(1, true))
 	e.gh.set(2, open(2, false))
 	for _, list := range [][]string{nil, {}, {prURLOf(1), prURLOf(9)}, {prURLOf(1), prURLOf(2)}} {
-		if _, err := e.m.Merge(t.Context(), "tester", e.id, list); !errors.Is(err, store.ErrInvalid) {
+		if _, err := e.m.Merge(t.Context(), "tester", e.id, list, ""); !errors.Is(err, store.ErrInvalid) {
 			t.Errorf("Merge(%v) err = %v, want ErrInvalid", list, err)
 		}
 	}
@@ -704,7 +707,7 @@ func TestMergePartialFailureReportsMerged(t *testing.T) {
 	e := partialEnv(t)
 	before, _ := e.st.GetTask(t.Context(), e.id)
 
-	_, err := e.m.Merge(t.Context(), "tester", e.id, []string{prURLOf(1), prURLOf(2)})
+	_, err := e.m.Merge(t.Context(), "tester", e.id, []string{prURLOf(1), prURLOf(2)}, "")
 	var fe *agent.FinishError
 	if !errors.Is(err, agent.ErrMergeFailed) || !errors.As(err, &fe) || !slices.Equal(fe.Merged, []string{prURLOf(1)}) {
 		t.Fatalf("err = %v", err)
@@ -726,11 +729,11 @@ func TestMergePartialFailureReportsMerged(t *testing.T) {
 func TestMergeRetryAfterPartialMergeSkipsMerged(t *testing.T) {
 	e := partialEnv(t)
 	list := []string{prURLOf(1), prURLOf(2)}
-	if _, err := e.m.Merge(t.Context(), "tester", e.id, list); !errors.Is(err, agent.ErrMergeFailed) {
+	if _, err := e.m.Merge(t.Context(), "tester", e.id, list, ""); !errors.Is(err, agent.ErrMergeFailed) {
 		t.Fatalf("first try: %v", err)
 	}
 	delete(e.gh.mergeErr, prURLOf(2))
-	res, err := e.m.Merge(t.Context(), "tester", e.id, list)
+	res, err := e.m.Merge(t.Context(), "tester", e.id, list, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -744,12 +747,12 @@ func TestMergeRetryWithEverythingMergedAddsNoComment(t *testing.T) {
 	e.link(t, 1, "", e.a.ID)
 	e.gh.set(1, open(1, true))
 	list := []string{prURLOf(1)}
-	if _, err := e.m.Merge(t.Context(), "tester", e.id, list); err != nil {
+	if _, err := e.m.Merge(t.Context(), "tester", e.id, list, ""); err != nil {
 		t.Fatal(err)
 	}
 	before, _ := e.st.GetTask(t.Context(), e.id)
 
-	res, err := e.m.Merge(t.Context(), "tester", e.id, list)
+	res, err := e.m.Merge(t.Context(), "tester", e.id, list, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -765,7 +768,7 @@ func TestFinishAfterMergeOnlyFinishesWithoutMerging(t *testing.T) {
 	e := newFinishEnv(t)
 	e.link(t, 1, "", e.a.ID)
 	e.gh.set(1, open(1, true))
-	if _, err := e.m.Merge(t.Context(), "tester", e.id, []string{prURLOf(1)}); err != nil {
+	if _, err := e.m.Merge(t.Context(), "tester", e.id, []string{prURLOf(1)}, ""); err != nil {
 		t.Fatal(err)
 	}
 	res, err := e.m.Finish(t.Context(), "tester", e.id, nil, "")
@@ -821,5 +824,63 @@ func TestFinishRecordsBranchTipBeforeRemoval(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("branch %s not recorded: %+v", e.b.Branch, d.Branches)
+	}
+}
+
+func TestMergeUsesMergeMethodPrecedence(t *testing.T) {
+	e := newFinishEnv(t)
+	ctx := t.Context()
+	setProject := func(m string) {
+		t.Helper()
+		if _, err := e.st.UpdateProject(ctx, "tester", "MOD", model.UpdateProjectInput{MergeMethod: &m}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Each case merges PR 1 again on a fresh fake status.
+	cases := []struct {
+		name            string
+		global, project string
+		request, want   string
+	}{
+		{"default is merge", "", "", "", "merge"},
+		{"server-wide", "squash", "", "", "squash"},
+		{"project beats server-wide", "squash", "rebase", "", "rebase"},
+		{"request beats project", "squash", "rebase", "merge", "merge"},
+	}
+	for _, c := range cases {
+		if err := e.st.SetMergeMethod(ctx, "tester", c.global); err != nil {
+			t.Fatal(err)
+		}
+		setProject(c.project)
+		e.gh.mu.Lock()
+		e.gh.merged, e.gh.methods = nil, nil
+		e.gh.mu.Unlock()
+		e.link(t, 1, "", e.a.ID)
+		e.gh.set(1, open(1, true))
+		if _, err := e.m.Merge(ctx, "tester", e.id, []string{prURLOf(1)}, c.request); err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if !slices.Equal(e.gh.methods, []string{c.want}) {
+			t.Errorf("%s: methods = %v, want [%s]", c.name, e.gh.methods, c.want)
+		}
+	}
+}
+
+func TestMergeRejectsUnknownMethodBeforeMerging(t *testing.T) {
+	e := newFinishEnv(t)
+	e.link(t, 1, "", e.a.ID)
+	e.gh.set(1, open(1, true))
+	if _, err := e.m.Merge(t.Context(), "tester", e.id, []string{prURLOf(1)}, "ff-only"); !errors.Is(err, store.ErrInvalid) {
+		t.Errorf("Merge err = %v, want ErrInvalid", err)
+	}
+	if _, err := e.m.StartFinish(t.Context(), "tester", e.id, []string{prURLOf(1)}, "", "ff-only"); !errors.Is(err, store.ErrInvalid) {
+		t.Errorf("StartFinish err = %v, want ErrInvalid", err)
+	}
+	if len(e.gh.merged) != 0 {
+		t.Errorf("merged = %v, want none", e.gh.merged)
+	}
+	// The failed StartFinish released the task lock.
+	if _, err := e.m.Merge(t.Context(), "tester", e.id, []string{prURLOf(1)}, ""); err != nil {
+		t.Errorf("Merge after the refusal: %v", err)
 	}
 }

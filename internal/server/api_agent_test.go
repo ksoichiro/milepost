@@ -553,7 +553,7 @@ func (fakeMergeGitHub) View(_ context.Context, u string) (agent.PRStatus, error)
 	return agent.PRStatus{URL: u, Number: 7, State: "OPEN", Mergeable: true}, nil
 }
 
-func (fakeMergeGitHub) Merge(context.Context, string) error { return nil }
+func (fakeMergeGitHub) Merge(context.Context, string, string) error { return nil }
 
 // A merge through Merge and finish leaves the pull request unwatched, so the
 // server must check it once to record that it is merged.
@@ -1130,7 +1130,7 @@ type blockingMergeGitHub struct {
 	release chan struct{}
 }
 
-func (b blockingMergeGitHub) Merge(context.Context, string) error {
+func (b blockingMergeGitHub) Merge(context.Context, string, string) error {
 	b.entered <- struct{}{}
 	<-b.release
 	return nil

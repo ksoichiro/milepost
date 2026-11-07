@@ -166,8 +166,9 @@ type finishInput struct {
 	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
 	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
 	Body  struct {
-		Merge  []string `json:"merge" nullable:"false" doc:"URLs of the pull requests to merge; each must be one of the finish candidates. Empty finishes without merging"`
-		Status string   `json:"status,omitempty" doc:"Name of a status of the task's project to move the task to. Defaults to the project's first done status. The task's current status leaves it as is"`
+		Merge       []string `json:"merge" nullable:"false" doc:"URLs of the pull requests to merge; each must be one of the finish candidates. Empty finishes without merging"`
+		Status      string   `json:"status,omitempty" doc:"Name of a status of the task's project to move the task to. Defaults to the project's first done status. The task's current status leaves it as is"`
+		MergeMethod string   `json:"merge_method,omitempty" enum:",merge,squash,rebase" doc:"How to merge the pull requests. Defaults to the project's merge method, then the server-wide one, then merge"`
 	}
 }
 
@@ -179,7 +180,8 @@ type mergeInput struct {
 	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
 	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
 	Body  struct {
-		Merge []string `json:"merge" nullable:"false" minItems:"1" doc:"URLs of the pull requests to merge; each must be one of the finish candidates"`
+		Merge       []string `json:"merge" nullable:"false" minItems:"1" doc:"URLs of the pull requests to merge; each must be one of the finish candidates"`
+		MergeMethod string   `json:"merge_method,omitempty" enum:",merge,squash,rebase" doc:"How to merge the pull requests. Defaults to the project's merge method, then the server-wide one, then merge"`
 	}
 }
 
@@ -597,7 +599,7 @@ func (s *server) registerAgent(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			job, err := m.StartFinish(ctx, actorFrom(in.Actor), id, in.Body.Merge, in.Body.Status)
+			job, err := m.StartFinish(ctx, actorFrom(in.Actor), id, in.Body.Merge, in.Body.Status, in.Body.MergeMethod)
 			if err != nil {
 				return nil, mapErr(err)
 			}
@@ -662,7 +664,7 @@ func (s *server) registerAgent(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			res, err := m.Merge(ctx, actorFrom(in.Actor), id, in.Body.Merge)
+			res, err := m.Merge(ctx, actorFrom(in.Actor), id, in.Body.Merge, in.Body.MergeMethod)
 			var fe *agent.FinishError
 			// Merged pull requests are usually no longer watched, so record
 			// their new state now, also when a later step failed.

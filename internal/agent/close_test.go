@@ -137,7 +137,7 @@ func TestCloseCleanupSkipsReopenedTask(t *testing.T) {
 	e.m.StartCloseCleanup(t.Context(), "tester", e.id, false)
 	// The lock is released when the goroutine ends, so a finish can take it.
 	waitFor(t, "cleanup ended", func() bool {
-		j, err := e.m.StartFinish(t.Context(), "tester", e.id, nil, "In Progress")
+		j, err := e.m.StartFinish(t.Context(), "tester", e.id, nil, "In Progress", "")
 		if err != nil {
 			return false
 		}

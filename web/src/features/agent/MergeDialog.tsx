@@ -3,9 +3,10 @@ import { useState } from "react";
 import { ApiError } from "../../api/client";
 import { errorMessage, useMergeTask } from "../../api/mutations";
 import { useFinishCandidates } from "../../api/queries";
-import type { MergeResult } from "../../api/types";
+import type { MergeMethod, MergeResult } from "../../api/types";
 import { useViewport } from "../../lib/useViewport";
 import { CandidateList } from "./CandidateList";
+import { MergeMethodField } from "./MergeMethodField";
 import styles from "./StartDialog.module.css";
 import { useCandidateSelection } from "./useCandidateSelection";
 
@@ -18,6 +19,7 @@ export function MergeDialog({ taskId, onClose }: Props) {
   const candidatesQuery = useFinishCandidates(taskId, true);
   const merge = useMergeTask(taskId);
   const [result, setResult] = useState<MergeResult | null>(null);
+  const [method, setMethod] = useState<"" | MergeMethod>("");
   const [failure, setFailure] = useState<string | null>(null);
 
   const candidates = candidatesQuery.data;
@@ -26,20 +28,17 @@ export function MergeDialog({ taskId, onClose }: Props) {
 
   function run() {
     setFailure(null);
-    merge.mutate(
-      { merge: selected },
-      {
-        onSuccess: (done) => setResult(done),
-        onError: (error) => {
-          const merged = error instanceof ApiError ? (error.merged ?? []) : [];
-          setFailure(
-            merged.length > 0
-              ? `${errorMessage(error)} Already merged: ${merged.join(", ")}`
-              : errorMessage(error),
-          );
-        },
+    merge.mutate(method === "" ? { merge: selected } : { merge: selected, merge_method: method }, {
+      onSuccess: (done) => setResult(done),
+      onError: (error) => {
+        const merged = error instanceof ApiError ? (error.merged ?? []) : [];
+        setFailure(
+          merged.length > 0
+            ? `${errorMessage(error)} Already merged: ${merged.join(", ")}`
+            : errorMessage(error),
+        );
       },
-    );
+    });
   }
 
   const mergedCount = result?.merged?.length ?? 0;
@@ -87,6 +86,14 @@ export function MergeDialog({ taskId, onClose }: Props) {
                   cleared={cleared}
                   disabled={pending}
                   onToggle={toggle}
+                />
+              )}
+              {candidates !== undefined && candidates.length > 0 && (
+                <MergeMethodField
+                  taskId={taskId}
+                  value={method}
+                  onChange={setMethod}
+                  disabled={pending}
                 />
               )}
               {failure !== null && (

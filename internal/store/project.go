@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	projectCols = `id, prefix, name, description, next_task_number, archived_at, created_at, updated_at, repo_path, refine_language, refine_auto_apply, refine_auto_start, refine_auto_backend, refine_instructions, refine_analysis_enabled, agent_local_files, integration`
+	projectCols = `id, prefix, name, description, next_task_number, archived_at, created_at, updated_at, repo_path, refine_language, refine_auto_apply, refine_auto_start, refine_auto_backend, refine_instructions, refine_analysis_enabled, agent_local_files, integration, merge_method`
 	typeCols    = `id, project_id, name, rank, is_default, created_at, updated_at`
 	statusCols  = `id, project_id, name, category, rank, is_default, created_at, updated_at`
 )
@@ -65,7 +65,7 @@ func scanProject(r rowScanner) (*model.Project, error) {
 	var archived, repoPath, refineLang sql.NullString
 	var autoApply, autoStart, analysisEnabled int
 	var created, updated, localFiles string
-	if err := r.Scan(&p.ID, &p.Prefix, &p.Name, &p.Description, &p.NextTaskNumber, &archived, &created, &updated, &repoPath, &refineLang, &autoApply, &autoStart, &p.RefineAutoBackend, &p.RefineInstructions, &analysisEnabled, &localFiles, &p.Integration); err != nil {
+	if err := r.Scan(&p.ID, &p.Prefix, &p.Name, &p.Description, &p.NextTaskNumber, &archived, &created, &updated, &repoPath, &refineLang, &autoApply, &autoStart, &p.RefineAutoBackend, &p.RefineInstructions, &analysisEnabled, &localFiles, &p.Integration, &p.MergeMethod); err != nil {
 		return nil, err
 	}
 	if err := json.Unmarshal([]byte(localFiles), &p.AgentLocalFiles); err != nil {
@@ -170,6 +170,15 @@ func normalizeLocalFiles(in []string) ([]string, error) {
 func normalizeIntegration(s string) (string, error) {
 	if !model.ValidIntegration(s) {
 		return "", fmt.Errorf("%w: integration %q must be %q or %q", ErrInvalid, s, model.IntegrationPR, model.IntegrationLocalMerge)
+	}
+	return s, nil
+}
+
+// normalizeMergeMethod maps an unknown merge method to ErrInvalid. Empty is
+// valid and follows the server-wide setting.
+func normalizeMergeMethod(s string) (string, error) {
+	if s != "" && !model.ValidMergeMethod(s) {
+		return "", fmt.Errorf("%w: merge_method %q must be %q, %q, %q or empty", ErrInvalid, s, model.MergeMethodMerge, model.MergeMethodSquash, model.MergeMethodRebase)
 	}
 	return s, nil
 }
@@ -357,14 +366,20 @@ func (s *Store) CreateProject(ctx context.Context, actor string, in model.Create
 			return nil, err
 		}
 	}
+	mergeMethod := ""
+	if in.MergeMethod != nil {
+		if mergeMethod, err = normalizeMergeMethod(*in.MergeMethod); err != nil {
+			return nil, err
+		}
+	}
 	var out *model.Project
 	err = s.withTx(ctx, func(tx *sql.Tx) error {
 		now := nowString()
 		id := ulid.Make().String()
 		_, err := tx.Exec(
-			`INSERT INTO projects (id, prefix, name, description, next_task_number, created_at, updated_at, repo_path, refine_language, refine_auto_apply, refine_auto_start, refine_auto_backend, refine_instructions, refine_analysis_enabled, agent_local_files, integration)
-			 VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, in.Prefix, name, in.Description, now, now,
-			nullIfEmpty(in.RepoPath), nullIfEmpty(in.RefineLanguage), autoApply, autoStart, autoBackend, instructions, analysisEnabled, string(localFilesJSON), integration)
+			`INSERT INTO projects (id, prefix, name, description, next_task_number, created_at, updated_at, repo_path, refine_language, refine_auto_apply, refine_auto_start, refine_auto_backend, refine_instructions, refine_analysis_enabled, agent_local_files, integration, merge_method)
+			 VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, in.Prefix, name, in.Description, now, now,
+			nullIfEmpty(in.RepoPath), nullIfEmpty(in.RefineLanguage), autoApply, autoStart, autoBackend, instructions, analysisEnabled, string(localFilesJSON), integration, mergeMethod)
 		if err != nil {
 			if isUniqueViolation(err) {
 				return fmt.Errorf("%w: project prefix %s already exists", ErrConflict, in.Prefix)
@@ -519,6 +534,11 @@ func (s *Store) UpdateProject(ctx context.Context, actor, prefix string, in mode
 			return nil, err
 		}
 	}
+	if in.MergeMethod != nil {
+		if _, err := normalizeMergeMethod(*in.MergeMethod); err != nil {
+			return nil, err
+		}
+	}
 	var out *model.Project
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
 		p, err := projectByPrefix(tx, prefix)
@@ -590,6 +610,10 @@ func (s *Store) UpdateProject(ctx context.Context, actor, prefix string, in mode
 		if in.Integration != nil {
 			integration = *in.Integration
 		}
+		mergeMethod := p.MergeMethod
+		if in.MergeMethod != nil {
+			mergeMethod = *in.MergeMethod
+		}
 		var archived any
 		if p.ArchivedAt != nil {
 			archived = formatTime(*p.ArchivedAt)
@@ -602,8 +626,8 @@ func (s *Store) UpdateProject(ctx context.Context, actor, prefix string, in mode
 				archived = nowString()
 			}
 		}
-		_, err = tx.Exec(`UPDATE projects SET prefix = ?, name = ?, description = ?, archived_at = ?, repo_path = ?, refine_language = ?, refine_auto_apply = ?, refine_auto_start = ?, refine_auto_backend = ?, refine_instructions = ?, refine_analysis_enabled = ?, agent_local_files = ?, integration = ?, updated_at = ? WHERE id = ?`,
-			newPrefix, name, desc, archived, repoPath, refineLang, autoApply, autoStart, autoBackend, instructions, analysisEnabled, string(localFilesJSON), integration, nowString(), p.ID)
+		_, err = tx.Exec(`UPDATE projects SET prefix = ?, name = ?, description = ?, archived_at = ?, repo_path = ?, refine_language = ?, refine_auto_apply = ?, refine_auto_start = ?, refine_auto_backend = ?, refine_instructions = ?, refine_analysis_enabled = ?, agent_local_files = ?, integration = ?, merge_method = ?, updated_at = ? WHERE id = ?`,
+			newPrefix, name, desc, archived, repoPath, refineLang, autoApply, autoStart, autoBackend, instructions, analysisEnabled, string(localFilesJSON), integration, mergeMethod, nowString(), p.ID)
 		if err != nil {
 			if isUniqueViolation(err) {
 				return fmt.Errorf("%w: project prefix %s already exists", ErrConflict, newPrefix)

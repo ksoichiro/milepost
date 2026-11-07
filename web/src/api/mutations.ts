@@ -9,7 +9,13 @@ import { trackFinishJob } from "./finishJobs";
 import { useReportedMutation, type WriteOptions } from "./mutations.tasks";
 import { queryKeys } from "./queries";
 import type { components } from "./schema";
-import type { AgentAnswerInput, AgentJob, AgentStartInput, ChatStartInput } from "./types";
+import type {
+  AgentAnswerInput,
+  AgentJob,
+  AgentStartInput,
+  ChatStartInput,
+  MergeMethod,
+} from "./types";
 
 export * from "./mutations.tasks";
 
@@ -552,7 +558,7 @@ export function useDeleteChat() {
 export function useFinishTask(taskId: string) {
   const client = useQueryClient();
   return useReportedMutation(
-    async (input: { merge: string[]; status?: string }) => {
+    async (input: { merge: string[]; status?: string; merge_method?: MergeMethod }) => {
       const job = expectData(
         await api.POST("/api/v1/tasks/{id}/finish", {
           params: { path: { id: taskId } },
@@ -586,7 +592,7 @@ export function useFinishTask(taskId: string) {
 // the task, its pull requests and the finish candidates need a refetch.
 export function useMergeTask(taskId: string) {
   return useReportedMutation(
-    async (input: { merge: string[] }) =>
+    async (input: { merge: string[]; merge_method?: MergeMethod }) =>
       expectData(
         await api.POST("/api/v1/tasks/{id}/merge", {
           params: { path: { id: taskId } },

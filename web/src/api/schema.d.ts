@@ -1836,6 +1836,7 @@ export interface components {
             agent_local_files?: string[];
             description?: string;
             integration?: string;
+            merge_method?: string;
             name: string;
             prefix: string;
             refine_analysis_enabled?: boolean;
@@ -1962,6 +1963,11 @@ export interface components {
             readonly $schema?: string;
             /** @description URLs of the pull requests to merge; each must be one of the finish candidates. Empty finishes without merging */
             merge: string[];
+            /**
+             * @description How to merge the pull requests. Defaults to the project's merge method, then the server-wide one, then merge
+             * @enum {string}
+             */
+            merge_method?: "" | "merge" | "squash" | "rebase";
             /** @description Name of a status of the task's project to move the task to. Defaults to the project's first done status. The task's current status leaves it as is */
             status?: string;
         };
@@ -2073,6 +2079,11 @@ export interface components {
             readonly $schema?: string;
             /** @description URLs of the pull requests to merge; each must be one of the finish candidates */
             merge: string[];
+            /**
+             * @description How to merge the pull requests. Defaults to the project's merge method, then the server-wide one, then merge
+             * @enum {string}
+             */
+            merge_method?: "" | "merge" | "squash" | "rebase";
         };
         MergeResult: {
             /**
@@ -2181,6 +2192,8 @@ export interface components {
             description: string;
             id: string;
             integration?: string;
+            /** @enum {string} */
+            merge_method?: "" | "merge" | "squash" | "rebase";
             name: string;
             /** Format: int64 */
             next_task_number: number;
@@ -2205,6 +2218,8 @@ export interface components {
             id: string;
             integration?: string;
             labels: components["schemas"]["Label"][] | null;
+            /** @enum {string} */
+            merge_method?: "" | "merge" | "squash" | "rebase";
             milestones: components["schemas"]["Milestone"][] | null;
             name: string;
             /** Format: int64 */
@@ -2232,6 +2247,8 @@ export interface components {
             description: string;
             id: string;
             integration?: string;
+            /** @enum {string} */
+            merge_method?: "" | "merge" | "squash" | "rebase";
             name: string;
             /** Format: int64 */
             next_task_number: number;
@@ -2526,6 +2543,8 @@ export interface components {
             agent_mode_default: string | null;
             agent_model: string | null;
             agent_model_default: string | null;
+            merge_method: string | null;
+            merge_method_default: string;
             /** Format: int64 */
             pr_watch_minutes: number;
             refine_auto_fallbacks: string[] | null;
@@ -2822,6 +2841,7 @@ export interface components {
             archived?: boolean;
             description?: string;
             integration?: string;
+            merge_method?: string;
             name?: string;
             prefix?: string;
             refine_analysis_enabled?: boolean;
@@ -2867,6 +2887,8 @@ export interface components {
             agent_mode?: string;
             /** @description fable, opus, sonnet or haiku; empty clears */
             agent_model?: string;
+            /** @description merge, squash or rebase; empty clears */
+            merge_method?: string;
             /** Format: int64 */
             pr_watch_minutes?: number;
             /** @description claude or codex, in priority order, tried by automatic refine while the project's Backend is at its usage limit; empty clears */

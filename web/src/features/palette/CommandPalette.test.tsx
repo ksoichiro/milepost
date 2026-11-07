@@ -231,6 +231,8 @@ function settingsWith(override: components["schemas"]["AutoStartOverride"] | nul
         refine_auto_start_limit: null,
         refine_auto_start_limit_default: 1,
         refine_auto_fallbacks: [],
+        merge_method: null,
+        merge_method_default: "merge",
         pr_watch_minutes: 30,
         ...noAgentDefaults,
         ...autoStartFixture,

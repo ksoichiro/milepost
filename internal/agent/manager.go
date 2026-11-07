@@ -1674,9 +1674,14 @@ func (m *Manager) SetFinishHook(fn func(job model.AgentJob)) {
 // a partial failure counts it as merged and skips it. The errors before the job
 // exists are store.ErrNotFound, store.ErrInvalid and store.ErrConflict. A
 // failure afterwards is recorded on the job and as a comment on the task.
-func (m *Manager) StartFinish(ctx context.Context, actor string, id model.DisplayID, merge []string, status string) (*model.AgentJob, error) {
+func (m *Manager) StartFinish(ctx context.Context, actor string, id model.DisplayID, merge []string, status, method string) (*model.AgentJob, error) {
 	d, toMerge, merged, unlock, err := m.prepareFinish(ctx, id, merge, status)
 	if err != nil {
+		return nil, err
+	}
+	// Checked before the job exists, like the merge URLs: a merge cannot be undone.
+	if method, err = m.mergeMethod(ctx, d, method); err != nil {
+		unlock()
 		return nil, err
 	}
 	// The request may end any moment after this returns, and a merge cannot be
@@ -1696,13 +1701,13 @@ func (m *Manager) StartFinish(ctx context.Context, actor string, id model.Displa
 				slog.Error("finish job panicked after the merge steps", "job", job.ID, "panic", r, "stack", string(debug.Stack()))
 			}
 		}()
-		m.runFinishJob(bg, actor, id, d, toMerge, merged, status, job)
+		m.runFinishJob(bg, actor, id, d, toMerge, merged, status, method, job)
 	}()
 	return job, nil
 }
 
-func (m *Manager) runFinishJob(ctx context.Context, actor string, id model.DisplayID, d *model.TaskDetail, toMerge, merged []string, status string, job *model.AgentJob) {
-	res, err := m.runFinishRecovered(ctx, actor, id, d, toMerge, merged, status)
+func (m *Manager) runFinishJob(ctx context.Context, actor string, id model.DisplayID, d *model.TaskDetail, toMerge, merged []string, status, method string, job *model.AgentJob) {
+	res, err := m.runFinishRecovered(ctx, actor, id, d, toMerge, merged, status, method)
 	var done []string
 	var kept []string
 	var jobErr string
@@ -1750,14 +1755,27 @@ func (m *Manager) runFinishJob(ctx context.Context, actor string, id model.Displ
 // runFinishRecovered is runFinish with a panic turned into an error. The job
 // runs in its own goroutine, where net/http's recovery does not reach, so an
 // unrecovered panic would take the whole server down.
-func (m *Manager) runFinishRecovered(ctx context.Context, actor string, id model.DisplayID, d *model.TaskDetail, toMerge, merged []string, status string) (res *FinishResult, err error) {
+func (m *Manager) runFinishRecovered(ctx context.Context, actor string, id model.DisplayID, d *model.TaskDetail, toMerge, merged []string, status, method string) (res *FinishResult, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			slog.Error("finish job panicked", "task", d.DisplayID, "panic", r, "stack", string(debug.Stack()))
 			res, err = nil, fmt.Errorf("finish panicked: %v", r)
 		}
 	}()
-	return m.runFinish(ctx, actor, id, d, toMerge, merged, status)
+	return m.runFinish(ctx, actor, id, d, toMerge, merged, status, method)
+}
+
+// mergeMethod is the method to merge the task's pull requests with: the one
+// the request names, else the project's, else the server-wide one (design:
+// merge method). An unknown requested method is store.ErrInvalid.
+func (m *Manager) mergeMethod(ctx context.Context, d *model.TaskDetail, requested string) (string, error) {
+	if requested != "" {
+		if !model.ValidMergeMethod(requested) {
+			return "", fmt.Errorf("%w: merge_method %q must be merge, squash or rebase", store.ErrInvalid, requested)
+		}
+		return requested, nil
+	}
+	return m.st.EffectiveMergeMethod(ctx, d.ProjectID)
 }
 
 // prepareFinish is the checking part of Finish: everything up to and including
@@ -1853,14 +1871,14 @@ func (m *Manager) checkMergeList(ctx context.Context, d *model.TaskDetail, merge
 // restarts the sibling watches. stopped starts the comment that names the pull
 // requests merged before a failure. It returns a non-nil slice, and a
 // *FinishError carrying the merged URLs when a merge fails.
-func (m *Manager) mergeLoop(bg context.Context, actor string, id model.DisplayID, d *model.TaskDetail, toMerge, merged []string, stopped string) ([]string, error) {
+func (m *Manager) mergeLoop(bg context.Context, actor string, id model.DisplayID, d *model.TaskDetail, toMerge, merged []string, stopped, method string) ([]string, error) {
 	mergedNow := 0
 	for _, u := range toMerge {
 		var err error
 		if strings.HasPrefix(u, BranchURLPrefix) {
 			err = m.mergeBranch(bg, d, u)
 		} else {
-			err = m.github().Merge(bg, u)
+			err = m.github().Merge(bg, u, method)
 		}
 		if err != nil {
 			if mergedNow > 0 {
@@ -1884,10 +1902,10 @@ func (m *Manager) mergeLoop(bg context.Context, actor string, id model.DisplayID
 
 // runFinish is the running part of Finish: merges, status, hosts and
 // worktrees, and the comment.
-func (m *Manager) runFinish(ctx context.Context, actor string, id model.DisplayID, d *model.TaskDetail, toMerge, merged []string, status string) (*FinishResult, error) {
+func (m *Manager) runFinish(ctx context.Context, actor string, id model.DisplayID, d *model.TaskDetail, toMerge, merged []string, status, method string) (*FinishResult, error) {
 	// From the first merge on, a client leaving must not stop the cleanup.
 	bg := context.WithoutCancel(ctx)
-	merged, err := m.mergeLoop(bg, actor, id, d, toMerge, merged, "Finishing with agent sessions stopped")
+	merged, err := m.mergeLoop(bg, actor, id, d, toMerge, merged, "Finishing with agent sessions stopped", method)
 	if err != nil {
 		return nil, err
 	}
@@ -1934,7 +1952,7 @@ type MergeResult struct {
 // the owner can deploy and check before finishing (design: merge only). The
 // rules for the URLs and for failures are Finish's, and an empty list is
 // store.ErrInvalid because there is nothing else to do.
-func (m *Manager) Merge(ctx context.Context, actor string, id model.DisplayID, merge []string) (*MergeResult, error) {
+func (m *Manager) Merge(ctx context.Context, actor string, id model.DisplayID, merge []string, method string) (*MergeResult, error) {
 	if len(merge) == 0 {
 		return nil, fmt.Errorf("%w: merge must list at least one pull request", store.ErrInvalid)
 	}
@@ -1952,8 +1970,11 @@ func (m *Manager) Merge(ctx context.Context, actor string, id model.DisplayID, m
 	if err != nil {
 		return nil, err
 	}
+	if method, err = m.mergeMethod(ctx, d, method); err != nil {
+		return nil, err
+	}
 	bg := context.WithoutCancel(ctx)
-	merged, err = m.mergeLoop(bg, actor, id, d, toMerge, merged, "Merging pull requests from agent sessions stopped")
+	merged, err = m.mergeLoop(bg, actor, id, d, toMerge, merged, "Merging pull requests from agent sessions stopped", method)
 	if err != nil {
 		return nil, err
 	}

@@ -327,6 +327,9 @@ func validateSnapshot(snap *model.Snapshot) error {
 		if p.Integration != "" && !model.ValidIntegration(p.Integration) {
 			return invalid("project %s has unknown integration %q", p.Prefix, p.Integration)
 		}
+		if _, err := normalizeMergeMethod(p.MergeMethod); err != nil {
+			return invalid("project %s has unknown merge method %q", p.Prefix, p.MergeMethod)
+		}
 		types, statuses, milestones := map[string]bool{}, map[string]bool{}, map[string]bool{}
 		for _, x := range p.TaskTypes {
 			if err := claim("task type", x.ID); err != nil {
@@ -487,9 +490,9 @@ func insertSnapshot(tx *sql.Tx, snap *model.Snapshot) error {
 		if integration == "" {
 			integration = model.IntegrationPR
 		}
-		if _, err := tx.Exec(`INSERT INTO projects (`+projectCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		if _, err := tx.Exec(`INSERT INTO projects (`+projectCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			p.ID, p.Prefix, p.Name, p.Description, p.NextTaskNumber, optTime(p.ArchivedAt),
-			formatTime(p.CreatedAt), formatTime(p.UpdatedAt), p.RepoPath, p.RefineLanguage, p.RefineAutoApply, p.RefineAutoStart, p.RefineAutoBackend, p.RefineInstructions, p.RefineAnalysisEnabled, string(localFiles), integration); err != nil {
+			formatTime(p.CreatedAt), formatTime(p.UpdatedAt), p.RepoPath, p.RefineLanguage, p.RefineAutoApply, p.RefineAutoStart, p.RefineAutoBackend, p.RefineInstructions, p.RefineAnalysisEnabled, string(localFiles), integration, p.MergeMethod); err != nil {
 			return fmt.Errorf("insert project %s: %w", p.Prefix, err)
 		}
 		for _, x := range p.TaskTypes {

@@ -24,6 +24,8 @@ type CreateProjectInput struct {
 	AgentLocalFiles *[]string `json:"agent_local_files,omitempty" required:"false"`
 	// Integration is "pr" (default) or "local-merge".
 	Integration *string `json:"integration,omitempty" required:"false"`
+	// MergeMethod is "merge", "squash" or "rebase"; empty (default) follows the server-wide setting.
+	MergeMethod *string `json:"merge_method,omitempty" required:"false"`
 }
 
 // UpdateProjectInput is the request body for updating a project.
@@ -46,6 +48,8 @@ type UpdateProjectInput struct {
 	AgentLocalFiles *[]string `json:"agent_local_files,omitempty" required:"false"`
 	// Integration is "pr" or "local-merge".
 	Integration *string `json:"integration,omitempty" required:"false"`
+	// MergeMethod is "merge", "squash" or "rebase"; empty clears it.
+	MergeMethod *string `json:"merge_method,omitempty" required:"false"`
 }
 
 // CreateTaskInput is the request body for creating a task.
