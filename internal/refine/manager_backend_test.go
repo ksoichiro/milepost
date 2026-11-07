@@ -172,3 +172,33 @@ func TestUpdateSettingsProbesCodexModelsWithCodex(t *testing.T) {
 		t.Errorf("settings = %+v", got)
 	}
 }
+
+func TestSetBackendSwitchesRunnerAndStatus(t *testing.T) {
+	s := newStore(t)
+	newProject(t, s, "MGR", model.CreateProjectInput{})
+	id := newTask(t, s, "MGR")
+	claude := newFakeRunner()
+	m := newTestManager(t, s, claude, Config{MaxConcurrent: 1})
+	m.AddBackend(model.RefineBackendCodex, newFakeRunner(), "", "codex not found")
+	if _, err := m.StartOn(t.Context(), "owner", id, model.RefineBackendCodex); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("err = %v, want ErrUnavailable before the switch", err)
+	}
+
+	codex := newFakeRunner()
+	m.SetBackend(model.RefineBackendCodex, codex, "/new/codex", "")
+	st, err := m.Status(t.Context())
+	if err != nil || !st.Backends[1].Available {
+		t.Fatalf("status = %+v, %v; want codex available", st, err)
+	}
+	if _, err := m.StartOn(t.Context(), "owner", id, model.RefineBackendCodex); err != nil {
+		t.Fatal(err)
+	}
+	codex.next(t).reply <- result{out: Output{Title: "T", Body: "B"}}
+	waitState(t, s, id, model.RefinementSucceeded)
+
+	m.SetBackend(model.RefineBackendCodex, codex, "", "codex gone")
+	st, _ = m.Status(t.Context())
+	if st.Backends[1].Available || st.Backends[1].Reason != "codex gone" {
+		t.Errorf("codex status = %+v, want unavailable with the reason", st.Backends[1])
+	}
+}

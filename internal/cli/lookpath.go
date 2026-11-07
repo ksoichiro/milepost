@@ -6,7 +6,24 @@ import (
 	"sync"
 
 	"github.com/ksoichiro/fuda/internal/agent/host"
+	"github.com/ksoichiro/fuda/internal/binaries"
+	"github.com/ksoichiro/fuda/internal/config"
+	"github.com/ksoichiro/fuda/internal/refine"
 )
+
+// newDetector returns the detector Refine, agent sessions and the Preferences
+// screen share. Every detection builds a new lookup because the login shell
+// PATH is read once per lookup, and a re-detection exists to see a CLI that
+// was installed after the server started.
+func newDetector(rc config.Refine) *binaries.Detector {
+	home, _ := os.UserHomeDir()
+	return binaries.New(func(name string) (string, error) {
+		if name == binaries.Codex {
+			return refine.ResolveCodex(rc.CodexPath, serverLookPath(), home)
+		}
+		return refine.Resolve(rc.ClaudePath, serverLookPath(), home)
+	}, binaries.ExecVersion)
+}
 
 // serverLookPath returns the lookup the server uses to find claude and codex
 // for Refine and for agent sessions alike. It tries the server's own PATH,

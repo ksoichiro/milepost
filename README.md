@@ -55,6 +55,10 @@ recorded design, the proposal carries an "Objection" with the files that show
 it. The proposal can still be applied, and canceling the task stays a manual
 choice. A failed run posts a "Refine failed" comment with Retry.
 
+Preferences, under "Claude Code and Codex", lists where the server found each
+CLI and its version. "Detect again" looks once more, for a CLI installed after
+the server started, and new Refine runs and agent sessions use what it finds.
+
 Configure it in the `[refine]` section of `~/.config/fuda/config.toml`, or
 with the environment variables:
 

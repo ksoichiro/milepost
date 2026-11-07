@@ -18,6 +18,7 @@ import (
 	"github.com/ksoichiro/fuda/internal/agent/images"
 	"github.com/ksoichiro/fuda/internal/autoresume"
 	"github.com/ksoichiro/fuda/internal/autostart"
+	"github.com/ksoichiro/fuda/internal/binaries"
 	"github.com/ksoichiro/fuda/internal/config"
 	"github.com/ksoichiro/fuda/internal/model"
 	"github.com/ksoichiro/fuda/internal/prwatch"
@@ -105,7 +106,11 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	st.SetRefineNotifier(notifier.EnqueueRefine)
 	go notifier.Run(sigCtx)
 
-	manager := newRefineManager(st, cfg.Refine, cfg.Agent, images.NewTaskStore(cfg.DataDir))
+	// Both features read the same detection, and the Preferences screen can
+	// run it again.
+	det := newDetector(cfg.Refine)
+	det.Detect(sigCtx)
+	manager := newRefineManager(st, cfg.Refine, cfg.Agent, images.NewTaskStore(cfg.DataDir), det)
 	defer manager.Close()
 	if err := manager.Recover(sigCtx); err != nil {
 		return fmt.Errorf("recover refinements: %w", err)
@@ -118,7 +123,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 
 	// One client for finishing tasks and, from the watcher, checking PRs.
 	gh := newGitHub(cfg)
-	agentMgr, agentReason, err := newAgentManager(st, cfg, gh)
+	agentMgr, agentReason, err := newAgentManager(st, cfg, gh, det)
 	if err != nil {
 		return err
 	}
@@ -144,7 +149,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	go agentMgr.RunFileCleaner(sigCtx, time.Hour)
 	hasToken := cfg.Token != ""
 	agentUnavailable := func() string {
-		return server.AgentUnavailableReason(hasToken, cfg.Agent.Stub, agentMgr != nil, agentReason)
+		return server.AgentUnavailableReason(hasToken, cfg.Agent.Stub, agentMgr != nil, agentReason())
 	}
 	sched := autostart.New(st, agentMgr, agentUnavailable, time.Now)
 	sched.SetSwitchNotifier(notifier.EnqueueSwitch)
@@ -162,20 +167,21 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	// never sees them as candidates.
 	go refine.NewAutoStarter(st, manager, manager.AutoStartDelay, manager.AutoStartLimit, time.Now).Run(sigCtx, 30*time.Second)
 	opts := server.Options{
-		Version:        Version,
-		Token:          cfg.Token,
-		BackupDir:      filepath.Join(cfg.DataDir, "backups"),
-		MCPAllowRemote: cfg.MCPRemote,
-		Refine:         manager,
-		Agent:          agentMgr,
-		AgentReason:    agentReason,
-		AgentStub:      cfg.Agent.Stub,
-		PRWatch:        watcher,
-		PushPublicKey:  notifier.PublicKey(),
-		AutoStart:      sched,
-		BasePath:       cfg.BasePath,
-		InstanceLabel:  cfg.InstanceLabel,
-		TaskImages:     images.NewTaskStore(cfg.DataDir),
+		Version:         Version,
+		Token:           cfg.Token,
+		BackupDir:       filepath.Join(cfg.DataDir, "backups"),
+		MCPAllowRemote:  cfg.MCPRemote,
+		Refine:          manager,
+		Agent:           agentMgr,
+		AgentReasonFunc: agentReason,
+		Binaries:        det,
+		AgentStub:       cfg.Agent.Stub,
+		PRWatch:         watcher,
+		PushPublicKey:   notifier.PublicKey(),
+		AutoStart:       sched,
+		BasePath:        cfg.BasePath,
+		InstanceLabel:   cfg.InstanceLabel,
+		TaskImages:      images.NewTaskStore(cfg.DataDir),
 	}
 	if f, ok := webui.FS(); ok {
 		opts.Static = f
@@ -207,33 +213,33 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	return nil
 }
 
-// newRefineManager builds the refine manager. It resolves both CLIs so each
+// newRefineManager builds the refine manager from the detected CLIs, so each
 // run can pick one. A missing binary is not fatal: the manager reports the
-// reason through the status endpoint and refuses runs on that backend.
-func newRefineManager(st *store.Store, rc config.Refine, ac config.Agent, taskImages *images.Store) *refine.Manager {
-	home, _ := os.UserHomeDir()
-	lookPath := serverLookPath()
+// reason through the status endpoint and refuses runs on that backend. A later
+// detection swaps the runners in, so a CLI installed after the start is used
+// by the next run.
+func newRefineManager(st *store.Store, rc config.Refine, ac config.Agent, taskImages *images.Store, det *binaries.Detector) *refine.Manager {
 	timeout := time.Duration(rc.Timeout)
+	mk := func(name, path string) refine.Runner {
+		if name == model.RefineBackendCodex {
+			return &refine.CodexRunner{Path: path, Timeout: timeout}
+		}
+		return &refine.ClaudeRunner{Path: path, Timeout: timeout}
+	}
 	type cli struct {
 		runner refine.Runner
 		path   string
 		reason string
 	}
-	resolve := func(name string, find func() (string, error), mk func(path string) refine.Runner) cli {
-		path, err := find()
-		c := cli{path: path, runner: mk(path)}
-		if err != nil {
-			c.path, c.reason = "", err.Error()
+	resolve := func(name string) cli {
+		c := cli{path: det.Path(name), reason: det.Reason(name)}
+		c.runner = mk(name, c.path)
+		if c.reason != "" {
 			slog.Warn("refine backend is unavailable", "backend", name, "reason", c.reason)
 		}
 		return c
 	}
-	claude := resolve(model.RefineBackendClaude,
-		func() (string, error) { return refine.Resolve(rc.ClaudePath, lookPath, home) },
-		func(p string) refine.Runner { return &refine.ClaudeRunner{Path: p, Timeout: timeout} })
-	codex := resolve(model.RefineBackendCodex,
-		func() (string, error) { return refine.ResolveCodex(rc.CodexPath, lookPath, home) },
-		func(p string) refine.Runner { return &refine.CodexRunner{Path: p, Timeout: timeout} })
+	claude, codex := resolve(model.RefineBackendClaude), resolve(model.RefineBackendCodex)
 	def, other, otherName := claude, codex, model.RefineBackendCodex
 	if rc.Backend == model.RefineBackendCodex {
 		def, other, otherName = codex, claude, model.RefineBackendClaude
@@ -246,6 +252,11 @@ func newRefineManager(st *store.Store, rc config.Refine, ac config.Agent, taskIm
 		def.reason)
 	m.AddBackend(otherName, other.runner, other.path, other.reason)
 	m.SetImageLoader(taskImages.Open)
+	det.OnChange(func(infos []binaries.Info) {
+		for _, i := range infos {
+			m.SetBackend(i.Name, mk(i.Name, i.Path), i.Path, i.Reason)
+		}
+	})
 	return m
 }
 
