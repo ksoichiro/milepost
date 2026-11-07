@@ -122,6 +122,41 @@ func TestFinishJobMergeFailure(t *testing.T) {
 	}
 }
 
+// TestFinishJobRecordFailureKeepsMerged covers a failure after the merge, which
+// cannot be undone: the job fails, yet still reports what was merged.
+func TestFinishJobRecordFailureKeepsMerged(t *testing.T) {
+	e := newFinishEnv(t)
+	e.link(t, 1, "", e.a.ID)
+	e.gh.set(1, open(1, true))
+	e.gh.block = make(chan struct{})
+
+	// The status passes the check before the job starts, then disappears while
+	// the merge waits, so RecordAgentFinish fails after the merge.
+	shipped, err := e.st.CreateStatus(t.Context(), "tester", e.id.Prefix, model.CreateStatusInput{Name: "Shipped", Category: model.CategoryDone})
+	if err != nil {
+		t.Fatal(err)
+	}
+	job, err := e.m.StartFinish(t.Context(), "tester", e.id, []string{prURLOf(1)}, "Shipped")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.DeleteStatus(t.Context(), "tester", shipped.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	close(e.gh.block)
+
+	waitFor(t, "job failed", func() bool { return e.job(t, job.ID).State == model.AgentJobFailed })
+	got := e.job(t, job.ID)
+	if !slices.Equal(got.Merged, []string{prURLOf(1)}) || !strings.Contains(got.Error, "unknown status") {
+		t.Errorf("job = %+v", got)
+	}
+	d, _ := e.st.GetTask(t.Context(), e.id)
+	last := d.Comments[len(d.Comments)-1].Body
+	if !strings.HasPrefix(last, "Finish failed:") || !strings.Contains(last, prURLOf(1)) {
+		t.Errorf("last comment = %q", last)
+	}
+}
+
 func TestFinishJobFailureComment(t *testing.T) {
 	e := partialEnv(t)
 	job, err := e.m.StartFinish(t.Context(), "tester", e.id, []string{prURLOf(2), prURLOf(1)}, "")
