@@ -813,6 +813,14 @@ export const handlers = [
       finish_available: true,
     } satisfies Schemas["AgentStatus"]),
   ),
+  // No usage reported unless a test says so, so no backend counts as at its limit.
+  http.get("*/api/v1/agent-sessions/rate-limit", () =>
+    HttpResponse.json({
+      received_at: null,
+      five_hour: null,
+      seven_day: null,
+    } satisfies Schemas["AgentRateLimit"]),
+  ),
   // No background job unless a test says so.
   http.get("*/api/v1/agent-jobs", () => HttpResponse.json({ items: [] })),
   http.get("*/api/v1/projects", () =>

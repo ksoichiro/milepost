@@ -2,13 +2,14 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { errorMessage, useStartAgent } from "../../api/mutations";
-import { taskQueryOptions, useSettings } from "../../api/queries";
+import { taskQueryOptions, useAgentRateLimit, useSettings } from "../../api/queries";
 import type { AgentSession, AgentStartInput } from "../../api/types";
 import { renderLaunchTextFromPreferences, taskUrl } from "../../lib/launchText";
 import { getPreferences, setPreferences } from "../../lib/preferences";
 import { useViewport } from "../../lib/useViewport";
 import { findBlanks } from "../refine/blanks";
 import styles from "./StartDialog.module.css";
+import { limitResetsAt, resetLabel } from "./usage";
 import {
   BACKENDS,
   BACKEND_CHOICES,
@@ -171,6 +172,17 @@ export function StartAgentDialog({ task, repoPath, onClose, onStarted }: Props) 
 
   // A warning only: the owner may start on purpose to have the agent
   // work the questions out.
+  // Suggestions only: the owner may start on a full backend on purpose, and
+  // nothing here changes the Backend select.
+  const claudeLimit = useAgentRateLimit("claude").data;
+  const codexLimit = useAgentRateLimit("codex").data;
+  const now = new Date();
+  const resets: Record<Backend, Date | null> = {
+    claude: limitResetsAt(claudeLimit, now),
+    codex: limitResetsAt(codexLimit, now),
+  };
+  const limitNotice = limitMessage(backend, resets, now);
+
   const openQuestions = findBlanks(task.body ?? "").length;
 
   return (
@@ -283,6 +295,11 @@ export function StartAgentDialog({ task, repoPath, onClose, onStarted }: Props) 
                 </select>
               </label>
             )}
+            {limitNotice !== null && (
+              <p role="status" className={styles.warning}>
+                {limitNotice}
+              </p>
+            )}
             {openQuestions > 0 && (
               <p className={styles.warning}>
                 {openQuestions === 1
@@ -309,4 +326,23 @@ export function StartAgentDialog({ task, repoPath, onClose, onStarted }: Props) 
       </Dialog.Portal>
     </Dialog.Root>
   );
+}
+
+// Says that the chosen backend is at its plan limit and, when another one is
+// not, suggests it. When all of them are full it only reports the resets.
+function limitMessage(
+  backend: Backend,
+  resets: Record<Backend, Date | null>,
+  now: Date,
+): string | null {
+  const chosenReset = resets[backend];
+  if (chosenReset === null) return null;
+  const at = (value: Backend) => `${backendLabel(value)} resets ${resetLabel(resets[value]!, now)}`;
+  const others = BACKENDS.filter((value) => value !== backend);
+  const free = others.filter((value) => resets[value] === null);
+  if (free.length > 0) {
+    return `${backendLabel(backend)} has reached its usage limit (${at(backend)}). Consider ${free.map(backendLabel).join(" or ")} instead.`;
+  }
+  const all = [backend, ...others].map(at).join(", ");
+  return `All backends have reached their usage limit (${all}).`;
 }
