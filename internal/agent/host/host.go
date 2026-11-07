@@ -611,7 +611,46 @@ func readLine(r *bufio.Reader, max int) (line []byte, tooLong bool, err error) {
 	}
 }
 
+// readStdout reads claude's output without ever waiting on the server. Lines
+// are handled by a second goroutine, in order, because handling one that
+// carries an image uploads it, which can take up to imageTimeout per image.
+// Handled on this goroutine, that would stop reading claude's output, and
+// claude would block on a full pipe.
 func (h *host) readStdout(stdout io.Reader) {
+	var (
+		mu     sync.Mutex
+		wake   = sync.NewCond(&mu)
+		lines  [][]byte
+		closed bool
+	)
+	handled := make(chan struct{})
+	go func() {
+		defer close(handled)
+		for {
+			mu.Lock()
+			for len(lines) == 0 && !closed {
+				wake.Wait()
+			}
+			if len(lines) == 0 {
+				mu.Unlock()
+				return
+			}
+			line := lines[0]
+			lines = lines[1:]
+			mu.Unlock()
+			h.handleLine(line)
+		}
+	}()
+	// Every line is handled before readStdout returns, so the exit event comes
+	// after claude's last output.
+	defer func() {
+		mu.Lock()
+		closed = true
+		mu.Unlock()
+		wake.Signal()
+		<-handled
+	}()
+
 	r := bufio.NewReaderSize(stdout, 64<<10)
 	for {
 		line, tooLong, err := readLine(r, stream.MaxLine)
@@ -619,7 +658,10 @@ func (h *host) readStdout(stdout io.Reader) {
 		case tooLong:
 			h.logf("dropped a claude output line over %d bytes", stream.MaxLine)
 		case len(line) > 0:
-			h.handleLine(line)
+			mu.Lock()
+			lines = append(lines, bytes.Clone(line))
+			mu.Unlock()
+			wake.Signal()
 		}
 		if err != nil {
 			if !errors.Is(err, io.EOF) {
@@ -642,7 +684,7 @@ func (h *host) handleLine(line []byte) {
 	kind := stream.Kind(e)
 	// Images leave the line before Truncate, which would cut base64 in the
 	// middle, and before the lock: uploading is slow and only this goroutine
-	// reads claude's output, so the order of events is kept.
+	// handles claude's output, so the order of events is kept.
 	line = stream.ExtractImages(line, h.saveImage)
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -697,7 +739,8 @@ func (h *host) readStderr(stderr io.Reader) []string {
 // --- commands ---
 
 // write sends a message, answer or interrupt to claude and records it as an
-// owner event. The write and the record share the lock that numbers claude's
+// owner event. A message whose images cannot be fetched fails with an
+// *imageFetchError. The write and the record share the lock that numbers claude's
 // output, so the owner event comes before claude's reply.
 func (h *host) write(c model.AgentCommand) error {
 	var line bytes.Buffer
@@ -726,11 +769,11 @@ func (h *host) write(c model.AgentCommand) error {
 			return data, mediaType, err
 		})
 		if err != nil {
-			// Nothing reaches claude. Like a failed write, the command is not
-			// acked, so the owner is told the message did not arrive.
+			// Nothing reaches claude. The command is failed rather than left
+			// unacked, so the owner sees why instead of "not reachable".
 			h.record("host", "host/warning", mustJSON(map[string]string{
 				"message": fmt.Sprintf("Could not fetch image %s for a message; it was not sent: %v", failed, err)}))
-			return fmt.Errorf("command %s: fetch image %s: %w", c.ID, failed, err)
+			return &imageFetchError{cmd: c.ID, image: failed, err: err}
 		}
 		toClaude = inlined
 	}
@@ -741,6 +784,29 @@ func (h *host) write(c model.AgentCommand) error {
 	}
 	h.recordLocked("owner", stream.Kind(e), line.Bytes())
 	return nil
+}
+
+// imageFetchError is a message the host could not send because an image of it
+// could not be fetched from the server.
+type imageFetchError struct {
+	cmd, image string
+	err        error
+}
+
+func (e *imageFetchError) Error() string {
+	return fmt.Sprintf("command %s: fetch image %s: %v", e.cmd, e.image, e.err)
+}
+
+func (e *imageFetchError) Unwrap() error { return e.err }
+
+// reason is what the owner is told. It is cut short because the server limits
+// the length of a reason.
+func (e *imageFetchError) reason() string {
+	r := fmt.Sprintf("The message was not sent: could not fetch image %s: %v", e.image, e.err)
+	if len(r) > 500 {
+		r = strings.ToValidUTF8(r[:500], "") + "..."
+	}
+	return r
 }
 
 // saveImage uploads an image claude printed. The server detects its type.
@@ -848,6 +914,10 @@ func (h *host) writeLoop(ctx context.Context) {
 		}
 		if err := h.write(c); err != nil {
 			h.logf("%v", err)
+			var fetch *imageFetchError
+			if errors.As(err, &fetch) && c.ID != "" {
+				h.fail(ctx, c.ID, fetch.reason())
+			}
 			continue
 		}
 		if c.ID != "" {
@@ -861,6 +931,15 @@ func (h *host) ack(ctx context.Context, id string) {
 	defer cancel()
 	if err := h.cfg.Client.AckAgentCommand(ctx, h.cfg.SessionID, id); err != nil {
 		h.logf("ack command %s: %v", id, err)
+	}
+}
+
+// fail tells the server the command could not be carried out, and why.
+func (h *host) fail(ctx context.Context, id, reason string) {
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
+	if err := h.cfg.Client.FailAgentCommand(ctx, h.cfg.SessionID, id, reason); err != nil {
+		h.logf("fail command %s: %v", id, err)
 	}
 }
 

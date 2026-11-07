@@ -19,6 +19,13 @@ type Command = model.AgentCommand
 // ErrNotReachable is returned when no host acknowledged a command in time.
 var ErrNotReachable = errors.New("the agent is not reachable")
 
+// CommandFailedError is returned when the host took a command but could not
+// carry it out, and said why (an image it could not fetch, say). Unlike
+// ErrNotReachable the host is alive, so the sender gets the reason.
+type CommandFailedError struct{ Reason string }
+
+func (e *CommandFailedError) Error() string { return e.Reason }
+
 // defaultAckTimeout is how long a command waits for its host (design 4.3).
 const defaultAckTimeout = 15 * time.Second
 
@@ -27,6 +34,9 @@ type queued struct {
 	deadline  time.Time
 	delivered bool
 	acked     chan struct{}
+	// failure is set, before acked is closed, when the host reports that it
+	// could not carry the command out.
+	failure string
 }
 
 // Queue holds the commands waiting for each session's host, in memory. A
@@ -79,19 +89,27 @@ func (q *Queue) Push(sessionID string, c Command) (wait func(ctx context.Context
 		defer timer.Stop()
 		select {
 		case <-e.acked:
-			return nil
+			return e.result()
 		case <-timer.C:
 			if q.remove(sessionID, e) {
 				return ErrNotReachable
 			}
-			return nil // acked at the last moment
+			return e.result() // acked at the last moment
 		case <-ctx.Done():
 			if q.remove(sessionID, e) {
 				return ctx.Err()
 			}
-			return nil
+			return e.result()
 		}
 	}
+}
+
+// result is what wait reports once e left the queue through Ack or Fail.
+func (e *queued) result() error {
+	if e.failure != "" {
+		return &CommandFailedError{Reason: e.failure}
+	}
+	return nil
 }
 
 // remove takes e out of the queue. It reports false when e was already acked.
@@ -167,12 +185,26 @@ func (q *Queue) Poll(ctx context.Context, sessionID string, wait time.Duration) 
 // Ack confirms that the host wrote the command. It reports false for a
 // command that is not queued (unknown, already acked, or timed out).
 func (q *Queue) Ack(sessionID, commandID string) bool {
+	return q.finish(sessionID, commandID, "")
+}
+
+// Fail tells the sender that the host took the command but could not carry it
+// out. It reports false for a command that is not queued, like Ack.
+func (q *Queue) Fail(sessionID, commandID, reason string) bool {
+	if reason == "" {
+		reason = "the agent could not carry out the command"
+	}
+	return q.finish(sessionID, commandID, reason)
+}
+
+func (q *Queue) finish(sessionID, commandID, failure string) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	list := q.sessions[sessionID]
 	for i, e := range list {
 		if e.cmd.ID == commandID {
 			q.setLocked(sessionID, append(list[:i:i], list[i+1:]...))
+			e.failure = failure
 			close(e.acked)
 			return true
 		}

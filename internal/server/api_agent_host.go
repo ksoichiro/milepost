@@ -87,6 +87,14 @@ type agentAckInput struct {
 	CID string `path:"cid" doc:"Command ID"`
 }
 
+type agentFailInput struct {
+	SID  string `path:"sid" doc:"Agent session ID"`
+	CID  string `path:"cid" doc:"Command ID"`
+	Body struct {
+		Reason string `json:"reason" maxLength:"1000" doc:"Why the host could not carry out the command"`
+	}
+}
+
 func (s *server) registerAgentHost(api huma.API) {
 	tags := []string{"agent-host"}
 
@@ -161,6 +169,21 @@ func (s *server) registerAgentHost(api huma.API) {
 				return nil, err
 			}
 			if err := m.AckCommand(in.SID, in.CID); err != nil {
+				return nil, mapErr(err)
+			}
+			return &noContent{}, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "fail-agent-command", Method: http.MethodPost,
+		Path: agentSessionsBasePath + "/commands/{cid}/fail", Summary: "Report that the host could not carry out a command",
+		Description: "The sender of the command gets the reason instead of waiting for a timeout.",
+		Tags:        tags, DefaultStatus: http.StatusNoContent},
+		func(_ context.Context, in *agentFailInput) (*noContent, error) {
+			m, err := s.agentGate()
+			if err != nil {
+				return nil, err
+			}
+			if err := m.FailCommand(in.SID, in.CID, in.Body.Reason); err != nil {
 				return nil, mapErr(err)
 			}
 			return &noContent{}, nil

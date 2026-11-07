@@ -162,3 +162,25 @@ func TestClientImageRoundTrip(t *testing.T) {
 		t.Errorf("fetch = %q %q %v", data, mt, err)
 	}
 }
+
+// A host that could not fetch an image fails the command, and the owner gets
+// that reason instead of "not reachable".
+func TestMessageFailedByHostReturnsReason(t *testing.T) {
+	t.Parallel()
+	q := agent.NewQueue()
+	e := newAgentAPIQueue(t, nil, q)
+	a := e.liveSession(t)
+	base := "/api/v1/agent-sessions/" + a.ID
+	_, body := e.raw(t, http.MethodPost, base+"/images", agentToken, "image/png", testPNG)
+	id := string(body[strings.Index(string(body), `"id":"`)+6:][:68])
+
+	go func() {
+		for _, c := range q.Poll(t.Context(), a.ID, 5*time.Second) {
+			q.Fail(a.ID, c.ID, "could not fetch image "+id)
+		}
+	}()
+	status, resp := e.do(t, http.MethodPost, base+"/messages", agentToken, map[string]any{"image_ids": []string{id}})
+	if detail, _ := resp["detail"].(string); status != http.StatusBadGateway || !strings.Contains(detail, "could not fetch image") {
+		t.Errorf("failed message = %d %v, want 502 with the reason", status, resp)
+	}
+}

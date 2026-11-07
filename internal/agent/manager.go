@@ -273,6 +273,15 @@ func (m *Manager) AckCommand(sessionID, commandID string) error {
 	return nil
 }
 
+// FailCommand reports that the host could not carry out a command, so the
+// sender gets reason instead of a timeout.
+func (m *Manager) FailCommand(sessionID, commandID, reason string) error {
+	if !m.queue.Fail(sessionID, commandID, reason) {
+		return fmt.Errorf("%w: command %s", store.ErrNotFound, commandID)
+	}
+	return nil
+}
+
 // newConversationID is the ID a new session starts its conversation with.
 // Claude Code takes the ID from fuda; Codex chooses its thread ID itself, and
 // the first init event reports it.
@@ -843,6 +852,8 @@ func (m *Manager) Send(ctx context.Context, sessionID, text string, imageIDs []s
 	if strings.TrimSpace(text) == "" && len(imageIDs) == 0 {
 		return fmt.Errorf("%w: text must not be blank", store.ErrInvalid)
 	}
+	// The same image listed twice would reach the agent twice; once is enough.
+	imageIDs = uniqueIDs(imageIDs)
 	if len(imageIDs) > MaxMessageImages {
 		return fmt.Errorf("%w: at most %d images per message", store.ErrInvalid, MaxMessageImages)
 	}
@@ -878,6 +889,20 @@ func (m *Manager) Send(ctx context.Context, sessionID, text string, imageIDs []s
 		return m.st.SetAgentChatDone(ctx, sessionID, false)
 	}
 	return nil
+}
+
+// uniqueIDs drops repeated ids, keeping the first of each in order.
+func uniqueIDs(ids []string) []string {
+	seen := make(map[string]struct{}, len(ids))
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		out = append(out, id)
+	}
+	return out
 }
 
 // MaxMessageImages is how many images one message may carry.

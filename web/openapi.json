@@ -370,6 +370,29 @@
         ],
         "type": "object"
       },
+      "AgentFailInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AgentFailInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why the host could not carry out the command",
+            "maxLength": 1000,
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "type": "object"
+      },
       "AgentHostInfo": {
         "additionalProperties": false,
         "properties": {
@@ -5651,6 +5674,63 @@
           }
         },
         "summary": "Confirm that the host wrote a command to claude",
+        "tags": [
+          "agent-host"
+        ]
+      }
+    },
+    "/api/v1/agent-sessions/{sid}/commands/{cid}/fail": {
+      "post": {
+        "description": "The sender of the command gets the reason instead of waiting for a timeout.",
+        "operationId": "fail-agent-command",
+        "parameters": [
+          {
+            "description": "Agent session ID",
+            "in": "path",
+            "name": "sid",
+            "required": true,
+            "schema": {
+              "description": "Agent session ID",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Command ID",
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "description": "Command ID",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentFailInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Report that the host could not carry out a command",
         "tags": [
           "agent-host"
         ]

@@ -229,6 +229,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent-sessions/{sid}/commands/{cid}/fail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report that the host could not carry out a command
+         * @description The sender of the command gets the reason instead of waiting for a timeout.
+         */
+        post: operations["fail-agent-command"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agent-sessions/{sid}/events": {
         parameters: {
             query?: never;
@@ -1335,6 +1355,16 @@ export interface components {
              * @description Events the server had not stored yet
              */
             inserted: number;
+        };
+        AgentFailInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AgentFailInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Why the host could not carry out the command */
+            reason: string;
         };
         AgentHostInfo: {
             /**
@@ -3293,6 +3323,42 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "fail-agent-command": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Agent session ID */
+                sid: string;
+                /** @description Command ID */
+                cid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentFailInputBody"];
+            };
+        };
         responses: {
             /** @description No Content */
             204: {

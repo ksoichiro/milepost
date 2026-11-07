@@ -34,7 +34,7 @@ type Attachment = {
 };
 
 export function MessageBox({ sessionId, finished, unavailable }: Props) {
-  const [text, setText, clearText] = useDraft("message", sessionId);
+  const [text, setText] = useDraft("message", sessionId);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const send = useSendAgentMessage(sessionId);
@@ -43,11 +43,21 @@ export function MessageBox({ sessionId, finished, unavailable }: Props) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const nextId = useRef(0);
-  // Read by the unmount cleanup, which must see the latest previews.
+  // The attachments as of now, not as of the last render: two drops before a
+  // render must both see the first one's files when counting free slots, and
+  // the unmount cleanup must see the latest previews. Only update() writes it.
   const attachmentsRef = useRef(attachments);
+  // The text as of the last render, so a send can tell what was typed meanwhile.
+  const textRef = useRef(text);
   useEffect(() => {
-    attachmentsRef.current = attachments;
-  }, [attachments]);
+    textRef.current = text;
+  }, [text]);
+  // A notice about a refused file is temporary.
+  useEffect(() => {
+    if (notice === null) return;
+    const timer = setTimeout(() => setNotice(null), 6000);
+    return () => clearTimeout(timer);
+  }, [notice]);
   useEffect(
     () => () => {
       for (const item of attachmentsRef.current) URL.revokeObjectURL(item.preview);
@@ -80,9 +90,14 @@ export function MessageBox({ sessionId, finished, unavailable }: Props) {
     el.style.height = `${el.scrollHeight}px`;
   }, [text]);
 
+  function update(change: (list: Attachment[]) => Attachment[]) {
+    attachmentsRef.current = change(attachmentsRef.current);
+    setAttachments(attachmentsRef.current);
+  }
+
   function patch(id: number, change: Partial<Attachment>) {
     // A removed attachment is not found, so its late result is dropped.
-    setAttachments((list) => list.map((item) => (item.id === id ? { ...item, ...change } : item)));
+    update((list) => list.map((item) => (item.id === id ? { ...item, ...change } : item)));
   }
 
   async function attach(file: File, id: number) {
@@ -107,12 +122,22 @@ export function MessageBox({ sessionId, finished, unavailable }: Props) {
     }
   }
 
-  function addFiles(files: File[]) {
-    if (files.length === 0) return;
-    const room = Math.max(0, maxImages - attachments.length);
-    setNotice(
-      files.length > room ? `At most ${maxImages} images can be attached to a message` : null,
-    );
+  function addFiles(all: File[]) {
+    if (all.length === 0) return;
+    // A file that is not an image never becomes an attachment: it would sit in
+    // the list as a failed thumbnail that blocks sending until removed.
+    const files = all.filter((file) => acceptedImageTypes.includes(file.type));
+    const refused = all.filter((file) => !acceptedImageTypes.includes(file.type));
+    const room = Math.max(0, maxImages - attachmentsRef.current.length);
+    const [firstRefused] = refused;
+    if (firstRefused !== undefined) {
+      const more = refused.length > 1 ? ` (and ${refused.length - 1} more)` : "";
+      setNotice(`${firstRefused.name} is not a PNG, JPEG, GIF or WebP image${more}`);
+    } else {
+      setNotice(
+        files.length > room ? `At most ${maxImages} images can be attached to a message` : null,
+      );
+    }
     const added = files.slice(0, room).map((file) => ({
       file,
       item: {
@@ -123,14 +148,14 @@ export function MessageBox({ sessionId, finished, unavailable }: Props) {
       },
     }));
     if (added.length === 0) return;
-    setAttachments((list) => [...list, ...added.map(({ item }) => item)]);
+    update((list) => [...list, ...added.map(({ item }) => item)]);
     for (const { file, item } of added) void attach(file, item.id);
   }
 
   function remove(id: number) {
-    const gone = attachments.find((item) => item.id === id);
+    const gone = attachmentsRef.current.find((item) => item.id === id);
     if (gone !== undefined) URL.revokeObjectURL(gone.preview);
-    setAttachments((list) => list.filter((item) => item.id !== id));
+    update((list) => list.filter((item) => item.id !== id));
     setNotice(null);
   }
 
@@ -171,11 +196,14 @@ export function MessageBox({ sessionId, finished, unavailable }: Props) {
     // Files added while the send is pending are not part of the message.
     const sent = new Set(attachments.map((item) => item.id));
     const sentPreviews = attachments.map((item) => item.preview);
+    const sentText = text;
     try {
-      await send.mutateAsync({ text: text.trim(), imageIds });
-      clearText();
+      await send.mutateAsync({ text: sentText.trim(), imageIds });
+      // Only what was sent goes. Text typed while the send was pending stays.
+      const latest = textRef.current;
+      setText(latest.startsWith(sentText) ? latest.slice(sentText.length).trimStart() : latest);
       for (const preview of sentPreviews) URL.revokeObjectURL(preview);
-      setAttachments((list) => list.filter((item) => !sent.has(item.id)));
+      update((list) => list.filter((item) => !sent.has(item.id)));
       setNotice(null);
     } catch {
       // Shown below; the text and images stay so they can be sent again.

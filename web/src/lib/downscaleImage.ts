@@ -14,6 +14,27 @@ export type ImageCodec = {
   encode(file: File, image: DecodedImage, type: string, quality: number): Promise<Blob>;
 };
 
+type Context2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+
+// Draws the bitmap for encoding. JPEG has no alpha, and a canvas starts
+// transparent black, so a transparent PNG would come out black without a white
+// ground. A missing context is an error: an empty canvas would encode as a
+// valid blank image and be sent as if it were the owner's file.
+function paint(
+  context: Context2D | null,
+  bitmap: ImageBitmap,
+  type: string,
+  width: number,
+  height: number,
+) {
+  if (context === null) throw new Error("no 2D canvas context");
+  if (type === "image/jpeg") {
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, width, height);
+  }
+  context.drawImage(bitmap, 0, 0);
+}
+
 export const browserCodec: ImageCodec = {
   async decode(file) {
     const bitmap = await createImageBitmap(file);
@@ -30,13 +51,13 @@ export const browserCodec: ImageCodec = {
     try {
       if (typeof OffscreenCanvas !== "undefined") {
         const canvas = new OffscreenCanvas(width, height);
-        canvas.getContext("2d")?.drawImage(bitmap, 0, 0);
+        paint(canvas.getContext("2d"), bitmap, type, width, height);
         return await canvas.convertToBlob({ type, quality });
       }
       const canvas = document.createElement("canvas");
       canvas.width = width;
       canvas.height = height;
-      canvas.getContext("2d")?.drawImage(bitmap, 0, 0);
+      paint(canvas.getContext("2d"), bitmap, type, width, height);
       return await new Promise<Blob>((resolve, reject) =>
         canvas.toBlob(
           (blob) =>
@@ -61,8 +82,9 @@ export async function downscaleImage(file: File, codec: ImageCodec = browserCode
   if (!acceptedImageTypes.includes(file.type)) {
     throw new Error(`${file.name} is not a PNG, JPEG, GIF or WebP image`);
   }
-  // A GIF may be animated and a canvas would keep only one frame.
-  if (file.type === "image/gif") {
+  // A GIF may be animated and a canvas would keep only one frame. An animated
+  // WebP is the same, so it is sent as it is too.
+  if (file.type === "image/gif" || (await isAnimatedWebp(file))) {
     if (file.size > maxImageBytes) throw tooLarge(file);
     return file;
   }
@@ -94,7 +116,24 @@ export async function downscaleImage(file: File, codec: ImageCodec = browserCode
     throw new Error(`${file.name} could not be scaled down`);
   }
   if (blob.size > maxImageBytes) return await pngAsJpeg(file, target, codec);
-  return new File([blob], file.name, { type: file.type });
+  // The browser may have encoded another type than asked (Safari has no WebP
+  // encoder and answers PNG), and the declared type must match the bytes.
+  return new File([blob], file.name, { type: blob.type || file.type });
+}
+
+// A WebP is animated when its first chunk is VP8X with the animation flag
+// (bit 1 of the flags byte) set.
+async function isAnimatedWebp(file: File): Promise<boolean> {
+  if (file.type !== "image/webp") return false;
+  const head = new Uint8Array(await file.slice(0, 21).arrayBuffer());
+  const ascii = (from: number, to: number) => String.fromCharCode(...head.slice(from, to));
+  return (
+    head.length === 21 &&
+    ascii(0, 4) === "RIFF" &&
+    ascii(8, 12) === "WEBP" &&
+    ascii(12, 16) === "VP8X" &&
+    ((head[20] ?? 0) & 0x02) !== 0
+  );
 }
 
 // A screenshot PNG can be several MB. Re-encoding it once as JPEG (losing

@@ -226,6 +226,10 @@ func mapAgentErr(err error) error {
 	if errors.Is(err, agent.ErrNotReachable) {
 		return huma.Error503ServiceUnavailable(agentNotReachable)
 	}
+	var failed *agent.CommandFailedError
+	if errors.As(err, &failed) {
+		return huma.Error502BadGateway(failed.Reason)
+	}
 	return mapErr(err)
 }
 
