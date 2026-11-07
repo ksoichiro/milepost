@@ -1265,3 +1265,103 @@ func TestStartRefinementCarriesInstructions(t *testing.T) {
 		t.Errorf("Instructions = %q", rc.Instructions)
 	}
 }
+
+func TestApplyCreatesProposedLabelOnce(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	id := refineSetup(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "second", Body: ptr("b")})
+	id2 := mustDisplayID(t, "MOD-2")
+
+	if got, _ := s.ListLabelSummaries(t.Context(), "MOD"); len(got) != 0 {
+		t.Fatalf("labels before apply = %v, want none", got)
+	}
+	for _, tid := range []model.DisplayID{id, id2} {
+		r, _, _ := s.StartRefinement(t.Context(), "owner", tid)
+		if err := s.SucceedRefinementLabeled(t.Context(), r.ID, "t", "b", "Bug", nil, "c"); err != nil {
+			t.Fatal(err)
+		}
+		d, _ := s.GetTask(t.Context(), tid)
+		if got := strVal(d.Refinements[0].ProposedLabel); got != "bug" {
+			t.Fatalf("proposed label = %q, want bug", got)
+		}
+		if len(d.Labels) != 0 {
+			t.Fatalf("labels before apply on %s = %v", tid, labelNamesOf(&d.Task))
+		}
+		out, err := s.ApplyRefinement(t.Context(), "owner", tid, r.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := labelNamesOf(out); len(got) != 1 || got[0] != "bug" {
+			t.Errorf("labels after apply = %v, want [bug]", got)
+		}
+	}
+	got, _ := s.ListLabelSummaries(t.Context(), "MOD")
+	if len(got) != 1 || got[0].Name != "bug" || got[0].Color != "#d73a4a" {
+		t.Errorf("project labels = %+v, want one bug label", got)
+	}
+}
+
+func TestApplyKeepsExistingLabelsAndReusesSameName(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	id := refineSetup(t, s, "MOD")
+	for _, n := range []string{"BUG", "area:web", "feat"} {
+		if _, err := s.CreateLabel(t.Context(), "owner", "MOD", model.CreateLabelInput{Name: n}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.UpdateTask(t.Context(), "owner", id, model.UpdateTaskInput{Labels: &[]string{"area:web", "feat"}}); err != nil {
+		t.Fatal(err)
+	}
+	r, _, _ := s.StartRefinement(t.Context(), "owner", id)
+	if err := s.SucceedRefinementLabeled(t.Context(), r.ID, "t", "b", "bug", nil, "c"); err != nil {
+		t.Fatal(err)
+	}
+	out, err := s.ApplyRefinement(t.Context(), "owner", id, r.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The hand-set kind label stays and the existing BUG label is reused.
+	if got := labelNamesOf(out); len(got) != 3 || got[0] != "area:web" || got[1] != "BUG" || got[2] != "feat" {
+		t.Errorf("labels = %v, want [area:web BUG feat]", got)
+	}
+	if got, _ := s.ListLabelSummaries(t.Context(), "MOD"); len(got) != 3 {
+		t.Errorf("project has %d labels, want 3", len(got))
+	}
+}
+
+func TestSucceedRefinementIgnoresLabelOutsideSet(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	id := refineSetup(t, s, "MOD")
+	r, _, _ := s.StartRefinement(t.Context(), "owner", id)
+	if err := s.SucceedRefinementLabeled(t.Context(), r.ID, "t", "b", "enhancement", nil, "c"); err != nil {
+		t.Fatal(err)
+	}
+	d, _ := s.GetTask(t.Context(), id)
+	if d.Refinements[0].ProposedLabel != nil {
+		t.Errorf("proposed label = %v, want none", *d.Refinements[0].ProposedLabel)
+	}
+	out, err := s.ApplyRefinement(t.Context(), "owner", id, r.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Labels) != 0 {
+		t.Errorf("labels = %v, want none", labelNamesOf(out))
+	}
+}
+
+func TestAutoApplyAddsProposedLabel(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	id := autoSetup(t, s, "AUT", ptr("some body"))
+	r, _, _ := s.StartRefinement(t.Context(), "owner", id)
+	if err := s.SucceedRefinementLabeled(t.Context(), r.ID, "Better", "b", "perf", nil, "c"); err != nil {
+		t.Fatal(err)
+	}
+	d, _ := s.GetTask(t.Context(), id)
+	if got := labelNamesOf(&d.Task); len(got) != 1 || got[0] != "perf" {
+		t.Errorf("labels = %v, want [perf]", got)
+	}
+}

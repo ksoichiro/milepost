@@ -96,25 +96,33 @@ func (s *Store) CreateLabel(ctx context.Context, actor, prefix string, in model.
 		if err != nil {
 			return err
 		}
-		if err := ensureNameFree(tx, "labels", p.ID, "", name); err != nil {
-			return err
-		}
-		id := ulid.Make().String()
-		now := nowString()
-		if _, err := tx.Exec(
-			`INSERT INTO labels (id, project_id, name, color, description, created_at, updated_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?)`, id, p.ID, name, in.Color, in.Description, now, now); err != nil {
-			return fmt.Errorf("insert label: %w", err)
-		}
-		if out, err = labelByID(tx, id); err != nil {
-			return err
-		}
-		return labelEvent(tx, "label.created", actor, out)
+		out, err = insertLabelTx(tx, actor, p.ID, name, in.Color, in.Description)
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
+}
+
+// insertLabelTx adds a label to a project and records the event. CreateLabel
+// and applying a refine proposal share it.
+func insertLabelTx(tx *sql.Tx, actor, projectID, name, color, description string) (*model.Label, error) {
+	if err := ensureNameFree(tx, "labels", projectID, "", name); err != nil {
+		return nil, err
+	}
+	id := ulid.Make().String()
+	now := nowString()
+	if _, err := tx.Exec(
+		`INSERT INTO labels (id, project_id, name, color, description, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?)`, id, projectID, name, color, description, now, now); err != nil {
+		return nil, fmt.Errorf("insert label: %w", err)
+	}
+	l, err := labelByID(tx, id)
+	if err != nil {
+		return nil, err
+	}
+	return l, labelEvent(tx, "label.created", actor, l)
 }
 
 // UpdateLabel changes a label's name, color or description.

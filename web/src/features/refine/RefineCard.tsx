@@ -144,6 +144,11 @@ export function RefineCard({ refinement, comment, task, onAsk, beforeApply }: Pr
       <div className={styles.title}>
         <strong>Title:</strong> {refinement.proposed_title}
       </div>
+      {refinement.proposed_label && (
+        <div className={styles.title}>
+          <strong>Label:</strong> {refinement.proposed_label}
+        </div>
+      )}
       <Markdown components={{ strong: Strong }}>{refinement.proposed_body ?? ""}</Markdown>
       <div className={styles.actions}>
         <button

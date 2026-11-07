@@ -16,6 +16,8 @@ type Input = model.RefineContext
 type Output struct {
 	Title, Body string
 	Objection   *model.Objection
+	// Label is the kind label picked from model.RefineLabels, or empty.
+	Label string
 	// Note is a warning for the owner that the manager sets after the run (the
 	// repository could not be fetched). The runner leaves it empty.
 	Note string

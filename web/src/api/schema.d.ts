@@ -2432,6 +2432,7 @@ export interface components {
             /** Format: date-time */
             process_started_at: string | null;
             proposed_body: string | null;
+            proposed_label: string | null;
             proposed_title: string | null;
             /** Format: date-time */
             reviewed_at: string | null;

@@ -1,6 +1,9 @@
 package model
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // RefineActor writes the refine proposal and failure comments of a claude run.
 const RefineActor = "claude-code"
@@ -81,13 +84,15 @@ type Refinement struct {
 	State  RefinementState `json:"state"`
 	Actor  string          `json:"actor"`
 	// Backend is the CLI that ran it: "claude" or "codex".
-	Backend          string           `json:"backend"`
-	BaseTitle        string           `json:"base_title"`
-	BaseBody         *string          `json:"base_body"`
-	ProposedTitle    *string          `json:"proposed_title"`
-	ProposedBody     *string          `json:"proposed_body"`
-	ObjectionKind    *ObjectionKind   `json:"objection_kind"`
-	ObjectionReason  *string          `json:"objection_reason"`
+	Backend         string         `json:"backend"`
+	BaseTitle       string         `json:"base_title"`
+	BaseBody        *string        `json:"base_body"`
+	ProposedTitle   *string        `json:"proposed_title"`
+	ProposedBody    *string        `json:"proposed_body"`
+	ObjectionKind   *ObjectionKind `json:"objection_kind"`
+	ObjectionReason *string        `json:"objection_reason"`
+	// ProposedLabel is the kind label (see RefineLabels) applied with the proposal.
+	ProposedLabel    *string          `json:"proposed_label"`
 	ErrorKind        *RefineErrorKind `json:"error_kind"`
 	ErrorDetail      *string          `json:"error_detail"`
 	CommentID        *string          `json:"comment_id"`
@@ -337,4 +342,36 @@ type BinaryStatus struct {
 // BinariesStatus lists claude and codex as the server last detected them.
 type BinariesStatus struct {
 	Binaries []BinaryStatus `json:"binaries"`
+}
+
+// RefineLabel is one entry of the fixed kind label set that refine picks from.
+// The label is created in the project only when a proposal naming it is
+// applied, so projects that never refine get no labels.
+type RefineLabel struct {
+	Name, Color, Description string
+}
+
+// RefineLabels is the kind label set, based on Conventional Commits types.
+// "fix" is named bug because that is how a task reads. build, ci and style
+// fold into chore.
+var RefineLabels = []RefineLabel{
+	{"bug", "#d73a4a", "Fixes a defect"},
+	{"feat", "#1f883d", "New feature or capability"},
+	{"docs", "#0969da", "Documentation only"},
+	{"refactor", "#8250df", "Restructuring without behavior change"},
+	{"perf", "#bf8700", "Performance improvement"},
+	{"test", "#0e8a7d", "Adding or fixing tests"},
+	{"chore", "#6e7781", "Maintenance that fits no other kind"},
+}
+
+// RefineLabelNamed returns the set entry with the given name, ignoring case
+// and surrounding space.
+func RefineLabelNamed(name string) (RefineLabel, bool) {
+	name = strings.TrimSpace(name)
+	for _, l := range RefineLabels {
+		if strings.EqualFold(l.Name, name) {
+			return l, true
+		}
+	}
+	return RefineLabel{}, false
 }

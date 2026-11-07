@@ -15,10 +15,10 @@ import (
 )
 
 // The codex schemas are strict: OpenAI structured outputs reject an object that
-// leaves a property out of "required" or allows extra ones. So the objection is
+// leaves a property out of "required" or allows extra ones. So the objection and label are
 // required but nullable, where the claude schema leaves it optional.
 const (
-	codexOutputJSON = `{"type":"object","properties":{"title":{"type":"string"},"body":{"type":"string"},"objection":{"type":["object","null"],"properties":{"kind":{"type":"string"},"reason":{"type":"string"}},"required":["kind","reason"],"additionalProperties":false}},"required":["title","body","objection"],"additionalProperties":false}`
+	codexOutputJSON = `{"type":"object","properties":{"title":{"type":"string"},"body":{"type":"string"},"objection":{"type":["object","null"],"properties":{"kind":{"type":"string"},"reason":{"type":"string"}},"required":["kind","reason"],"additionalProperties":false},"label":{"type":["string","null"]}},"required":["title","body","objection","label"],"additionalProperties":false}`
 	codexCheckJSON  = `{"type":"object","properties":{"rewrites":{"type":"array","items":{"type":"object","properties":{"index":{"type":"integer"},"label":{"type":"string"}},"required":["index","label"],"additionalProperties":false}}},"required":["rewrites"],"additionalProperties":false}`
 )
 

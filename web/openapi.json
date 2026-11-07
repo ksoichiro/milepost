@@ -3435,6 +3435,12 @@
               "null"
             ]
           },
+          "proposed_label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "proposed_title": {
             "type": [
               "string",
@@ -3471,6 +3477,7 @@
           "proposed_body",
           "objection_kind",
           "objection_reason",
+          "proposed_label",
           "error_kind",
           "error_detail",
           "comment_id",
