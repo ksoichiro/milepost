@@ -149,7 +149,7 @@ speech bubble button on the phone's Tasks and Milestones pages, "Ask about this
 project" in the command palette, or `Shift+Q`. The agent runs in the project's
 repository and cannot edit files (Edit, Write, NotebookEdit and MultiEdit are
 removed). Reading is free, and Bash and the fuda tools that write show approval
-cards. It reads and writes tasks through the fuda MCP tools. A Codex chat runs in a read-only sandbox and asks for nothing, and has no fuda tools. Chats are kept in
+cards. It reads and writes tasks through the fuda MCP tools. A Codex chat runs in a read-only sandbox and asks for nothing, so it gets only the fuda tools that read (list, search and get). Chats are kept in
 the list: you can rename or delete them, and a message to a stopped chat
 resumes it. The conversation, approvals, usage meters and notifications work as
 in the Agent tab. It needs the same setup as agent sessions.

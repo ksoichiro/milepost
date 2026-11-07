@@ -222,8 +222,10 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 
 	pluginDir, pluginErr := "", error(nil)
-	// The plugin is a Claude Code plugin; Codex sessions run without it.
-	if info.InjectPlugin && !isCodex && cfg.SpoolDir != "" {
+	// A Codex session cannot load the Claude Code plugin, but it gets the same
+	// wrapper script as an MCP server (CodexMCPArgs). That includes an Ask
+	// chat, limited to the tools that read.
+	if (info.InjectPlugin || (isCodex && info.ReadOnly)) && cfg.SpoolDir != "" {
 		pluginDir = filepath.Join(cfg.SpoolDir, "plugin", cfg.SessionID)
 		if pluginErr = WritePlugin(plugins.FS(), pluginDir, cfg.Binary, cfg.URL, cfg.Token); pluginErr != nil {
 			pluginDir = ""
@@ -236,7 +238,11 @@ func Run(ctx context.Context, cfg Config) error {
 		if len(codexArgv) == 0 {
 			codexArgv = []string{"codex"}
 		}
-		argv = append(slices.Clone(codexArgv), codex.Args()...)
+		argv = slices.Clone(codexArgv)
+		if pluginDir != "" {
+			argv = append(argv, CodexMCPArgs(filepath.Join(pluginDir, "scripts", "fuda"), info.ReadOnly)...)
+		}
+		argv = append(argv, codex.Args()...)
 		procEnv = CodexEnv(cfg.Env)
 	}
 	h.record("host", "host/start", mustJSON(map[string]any{"argv": argv}))
