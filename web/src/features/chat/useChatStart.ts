@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { errorMessage, useStartChat } from "../../api/mutations";
 import { queryKeys, useAgentStatus, useProjects, useSettings } from "../../api/queries";
 import type { ChatStartInput } from "../../api/types";
@@ -66,6 +66,13 @@ export function useChatStart(
   const start = useStartChat();
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   // The chat runs claude in the repository; without one there is nothing to
   // ask about, and the form says where to set it.
@@ -88,25 +95,29 @@ export function useChatStart(
     };
     rememberChatChoices(choices, defaults, backend, backendDefault);
     setError(null);
-    start.mutate(
-      { prefix, input },
-      {
-        onSuccess: (session) => {
-          opts.onSent?.();
-          // The chat page opens on this instead of waiting for a fetch.
-          qc.setQueryData(queryKeys.agentSession(session.id), session);
-          // A host that shows the conversation itself (the task's Ask tab)
-          // takes over from the move to the chat page.
-          if (opts.onStarted) {
-            opts.onStarted(session.id);
-            return;
-          }
-          void navigate({
-            to: "/p/$prefix/ask/$sessionId",
-            params: { prefix, sessionId: session.id },
-          });
-        },
-        onError: (failure) => setError(errorMessage(failure)),
+    // The per-call callbacks of mutate do not run once the form is unmounted,
+    // and claude takes up to 30 seconds to come up, so the owner may have left
+    // by then. The promise settles regardless, so the draft is dropped from it,
+    // while the move to the chat is only for a form that is still open.
+    start.mutateAsync({ prefix, input }).then(
+      (session) => {
+        opts.onSent?.();
+        if (!mounted.current) return;
+        // The chat page opens on this instead of waiting for a fetch.
+        qc.setQueryData(queryKeys.agentSession(session.id), session);
+        // A host that shows the conversation itself (the task's Ask tab)
+        // takes over from the move to the chat page.
+        if (opts.onStarted) {
+          opts.onStarted(session.id);
+          return;
+        }
+        void navigate({
+          to: "/p/$prefix/ask/$sessionId",
+          params: { prefix, sessionId: session.id },
+        });
+      },
+      (failure) => {
+        if (mounted.current) setError(errorMessage(failure));
       },
     );
   }
