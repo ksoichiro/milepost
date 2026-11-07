@@ -243,9 +243,12 @@ func Run(ctx context.Context, cfg Config) error {
 		if pluginDir != "" {
 			argv = append(argv, CodexMCPArgs(filepath.Join(pluginDir, "scripts", "fuda"), info.ReadOnly)...)
 		}
-		var storeArgs []string
-		procEnv, storeArgs = CodexPnpmStore(CodexEnv(cfg.Env), runtime.GOOS)
-		argv = append(argv, storeArgs...)
+		var store string
+		procEnv, store = CodexPnpmStore(CodexEnv(cfg.Env), runtime.GOOS)
+		// make ci needs the Go caches as well as the pnpm store. They go in one
+		// override because a repeated key replaces the earlier value.
+		roots := append([]string{store}, CodexGoCaches(procEnv, runtime.GOOS)...)
+		argv = append(argv, CodexWritableRoots(roots...)...)
 		argv = append(argv, codex.Args()...)
 	}
 	h.record("host", "host/start", mustJSON(map[string]any{"argv": argv}))
