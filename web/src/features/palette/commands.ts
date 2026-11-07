@@ -26,7 +26,8 @@ export type Command = {
   sessionId?: string;
 };
 
-// Enough to get back to the chats in hand; the Ask page lists the rest.
+// Enough to get back to the chats in hand while nothing is typed; once the
+// owner types, every chat is searchable so an older one is not out of reach.
 export const recentChatCount = 3;
 
 const all: readonly Command[] = [
@@ -50,7 +51,7 @@ const all: readonly Command[] = [
 ];
 
 // chats: the current project's, newest activity first. The most recent few
-// follow "Ask about this project".
+// follow "Ask about this project", or every chat that matches the typed text.
 export function commandsFor(
   prefix: string | undefined,
   text: string,
@@ -58,14 +59,16 @@ export function commandsFor(
   chats: readonly { id: string; title: string }[] = [],
 ): Command[] {
   const needle = text.trim().toLowerCase();
-  const recent: Command[] = chats.slice(0, recentChatCount).map((chat) => ({
-    id: "open-chat",
-    label: `Open chat: ${chat.title}`,
-    scoped: true,
-    sessionId: chat.id,
-  }));
+  const chatCommands: Command[] = chats
+    .slice(0, needle === "" ? recentChatCount : undefined)
+    .map((chat) => ({
+      id: "open-chat",
+      label: `Open chat: ${chat.title}`,
+      scoped: true,
+      sessionId: chat.id,
+    }));
   const withChats = all.flatMap((command) =>
-    command.id === "ask" ? [command, ...recent] : [command],
+    command.id === "ask" ? [command, ...chatCommands] : [command],
   );
   return withChats.filter(
     (command) =>

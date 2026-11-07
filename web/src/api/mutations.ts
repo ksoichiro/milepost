@@ -1,4 +1,9 @@
-import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import {
+  useMutation,
+  useQueryClient,
+  type QueryClient,
+  type QueryKey,
+} from "@tanstack/react-query";
 import { api, ApiError, expectData } from "./client";
 import { trackFinishJob } from "./finishJobs";
 import { useReportedMutation, type WriteOptions } from "./mutations.tasks";
@@ -514,6 +519,23 @@ export function useSetChatDone() {
   );
 }
 
+// Removing a query that a mounted page still observes makes that page build a
+// fresh one on its next render and fetch it, which answers 404 and flashes an
+// error before the route changes. So wait until the last observer is gone.
+function removeWhenUnobserved(qc: QueryClient, queryKey: QueryKey): void {
+  const cache = qc.getQueryCache();
+  const watched = () => (cache.find({ queryKey })?.getObserversCount() ?? 0) > 0;
+  if (!watched()) {
+    qc.removeQueries({ queryKey });
+    return;
+  }
+  const unsubscribe = cache.subscribe(() => {
+    if (watched()) return;
+    unsubscribe();
+    qc.removeQueries({ queryKey });
+  });
+}
+
 export function useDeleteChat() {
   return useReportedMutation(
     async ({ sessionId }: ChatRef) => {
@@ -522,7 +544,7 @@ export function useDeleteChat() {
     (qc, { prefix, sessionId }) => {
       void qc.invalidateQueries({ queryKey: queryKeys.projectChats(prefix) });
       // A refetch would only answer 404; whoever showed the chat moves away.
-      qc.removeQueries({ queryKey: queryKeys.agentSession(sessionId) });
+      removeWhenUnobserved(qc, queryKeys.agentSession(sessionId));
     },
   );
 }
