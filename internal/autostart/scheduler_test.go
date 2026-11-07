@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -22,11 +23,15 @@ type fakeStore struct {
 	working    int
 	candidates []model.AutoStartCandidate
 	rejected   bool
-	since      []time.Time
-	comments   []string
-	results    map[string]firstResult
-	states     map[string]model.AgentState
-	override   *model.AutoStartOverride
+	// rejectedUntil makes a backend rejected until that time; rejected does it
+	// for every backend, with no reset time.
+	rejectedUntil map[string]time.Time
+	usage         map[string]model.AgentRateLimit
+	since         []time.Time
+	comments      []string
+	results       map[string]firstResult
+	states        map[string]model.AgentState
+	override      *model.AutoStartOverride
 }
 
 type firstResult struct {
@@ -105,11 +110,20 @@ func (f *fakeStore) AutoStartCandidates(_ context.Context, _ []string, triedSinc
 	return append([]model.AutoStartCandidate(nil), f.candidates...), nil
 }
 
-func (f *fakeStore) AgentRateLimitRejectedSince(_ context.Context, since time.Time, _ string) (bool, error) {
+func (f *fakeStore) AgentRateLimitRejectedUntil(_ context.Context, since time.Time, backend string) (bool, time.Time, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.since = append(f.since, since)
-	return f.rejected, nil
+	if until, ok := f.rejectedUntil[backend]; ok {
+		return true, until, nil
+	}
+	return f.rejected, time.Time{}, nil
+}
+
+func (f *fakeStore) LatestAgentRateLimit(_ context.Context, backend string) (model.AgentRateLimit, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.usage[backend], nil
 }
 
 func (f *fakeStore) AddComment(_ context.Context, actor string, id model.DisplayID, in model.CreateCommentInput) (*model.Comment, error) {
@@ -133,6 +147,10 @@ type fakeStarter struct {
 	fail    map[string]error
 	calls   []startCall
 	onStart func(id string)
+	// abandoned lists the sessions AbandonStart was called for.
+	abandoned  []string
+	abandonErr error
+	repo       string
 }
 
 func (f *fakeStarter) Start(_ context.Context, actor string, id model.DisplayID, in agent.StartInput) (*model.AgentSession, error) {
@@ -157,6 +175,24 @@ func (f *fakeStarter) Start(_ context.Context, actor string, id model.DisplayID,
 		}
 	}
 	return &model.AgentSession{ID: "s-" + id.String(), State: model.AgentStarting}, nil
+}
+
+// AbandonStart gives the task back, as the manager does: the candidate is
+// there again and its slot is free.
+func (f *fakeStarter) AbandonStart(_ context.Context, actor, sessionID string) error {
+	f.mu.Lock()
+	f.abandoned = append(f.abandoned, sessionID)
+	err := f.abandonErr
+	f.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	id, _ := model.ParseDisplayID(strings.TrimPrefix(sessionID, "s-"))
+	f.st.mu.Lock()
+	defer f.st.mu.Unlock()
+	f.st.working--
+	f.st.candidates = append(f.st.candidates, model.AutoStartCandidate{DisplayID: id, Title: "T", Prefix: "FUDA", RepoPath: f.repo})
+	return nil
 }
 
 func (f *fakeStarter) ids() []string {
@@ -197,6 +233,7 @@ func newFixture(t *testing.T) *fixture {
 	}}
 	f := &fixture{t: t, st: st, starter: &fakeStarter{st: st, fail: map[string]error{}},
 		now: time.Date(2026, 11, 2, 2, 0, 0, 0, loc), repo: t.TempDir()}
+	f.starter.repo = f.repo
 	f.s = New(st, f.starter, func() string { return f.reason }, func() time.Time { return f.now })
 	return f
 }
@@ -248,7 +285,7 @@ func TestTickStartsUpToMax(t *testing.T) {
 	f.s.Tick(t.Context())
 	f.wantStarts("FUDA-1")
 	c := f.starter.calls[0]
-	want := agent.StartInput{Prompt: "FUDA-1 をやって", Model: "sonnet", Effort: "high",
+	want := agent.StartInput{Prompt: "FUDA-1 をやって", Backend: "claude", Model: "sonnet", Effort: "high",
 		PermissionMode: "acceptEdits", Trigger: model.AgentTriggerSchedule}
 	if c.actor != "fuda-auto-start" || c.in != want {
 		t.Errorf("call = %+v, want actor fuda-auto-start and %+v", c, want)
@@ -719,5 +756,180 @@ func TestStatusWithOverride(t *testing.T) {
 	f.setOverride(model.AutoStartOverrideOn, 3*time.Hour, 0)
 	if got = f.status(); got.Override != nil || got.State != model.AutoStartOff {
 		t.Errorf("expired status = %+v", got)
+	}
+}
+
+// withFallback puts Codex after Claude Code with its own choices.
+func (f *fixture) withFallback() {
+	f.st.settings.Fallbacks = []model.AutoStartBackend{{Backend: "codex", Model: "gpt-x", Effort: "low", PermissionMode: "workspace-write"}}
+}
+
+func (f *fixture) backendsStarted() []string {
+	f.starter.mu.Lock()
+	defer f.starter.mu.Unlock()
+	out := []string{}
+	for _, c := range f.starter.calls {
+		out = append(out, c.in.Backend+"/"+c.in.Model+"/"+c.in.PermissionMode)
+	}
+	return out
+}
+
+func TestFallbackUsedWhileFirstBackendIsRejected(t *testing.T) {
+	f := newFixture(t)
+	f.withFallback()
+	f.st.rejectedUntil = map[string]time.Time{"claude": f.now.Add(time.Hour)}
+	var switched []model.AutoStartSwitch
+	f.s.SetSwitchNotifier(func(w model.AutoStartSwitch) { switched = append(switched, w) })
+	f.add(1)
+	f.s.Tick(t.Context())
+	if got := fmt.Sprint(f.backendsStarted()); got != "[codex/gpt-x/workspace-write]" {
+		t.Errorf("started on %s", got)
+	}
+	if len(switched) != 1 || switched[0].From != "claude" || switched[0].To != "codex" || switched[0].DisplayID != "FUDA-1" {
+		t.Errorf("switched = %+v", switched)
+	}
+	if got := fmt.Sprint(f.st.comments); !strings.Contains(got, "used Codex because Claude Code is at its usage limit") {
+		t.Errorf("comments = %s", got)
+	}
+	got := f.status()
+	if got.State != model.AutoStartActive || got.Backend != "codex" || got.Reason != "Claude Code usage limit reached, using Codex" {
+		t.Errorf("status = %+v", got)
+	}
+}
+
+func TestFallbackGoesBackWhenTheFirstBackendResets(t *testing.T) {
+	f := newFixture(t)
+	f.withFallback()
+	f.st.settings.MaxWorking = 10
+	f.st.rejectedUntil = map[string]time.Time{"claude": f.now.Add(30 * time.Minute)}
+	f.add(1, 2)
+	f.s.Tick(t.Context())
+	f.now = f.now.Add(time.Hour)
+	f.s.Tick(t.Context())
+	want := "[codex/gpt-x/workspace-write claude/sonnet/acceptEdits]"
+	if got := fmt.Sprint(f.backendsStarted()); got != want {
+		t.Errorf("started on %s, want %s", got, want)
+	}
+}
+
+func TestFallbackSkipsBackendWhosePlanUsageIsFull(t *testing.T) {
+	f := newFixture(t)
+	f.withFallback()
+	f.st.usage = map[string]model.AgentRateLimit{"claude": {
+		FiveHour: &model.RateLimitWindow{Utilization: 1, ResetsAt: f.now.Add(time.Hour)}}}
+	f.add(1)
+	f.s.Tick(t.Context())
+	if got := fmt.Sprint(f.backendsStarted()); got != "[codex/gpt-x/workspace-write]" {
+		t.Errorf("started on %s", got)
+	}
+	// A full window that has reset is no limit.
+	f.st.usage["claude"] = model.AgentRateLimit{FiveHour: &model.RateLimitWindow{Utilization: 1, ResetsAt: f.now.Add(-time.Minute)}}
+	if got := f.status(); got.Backend != "claude" {
+		t.Errorf("status = %+v", got)
+	}
+}
+
+func TestEveryBackendLimitedStopsUntilTheEarliestReset(t *testing.T) {
+	f := newFixture(t)
+	f.withFallback()
+	f.st.rejectedUntil = map[string]time.Time{"claude": f.now.Add(2 * time.Hour), "codex": f.now.Add(time.Hour)}
+	f.add(1)
+	f.s.Tick(t.Context())
+	f.wantStarts()
+	got := f.status()
+	if got.State != model.AutoStartStopped || got.Reason != "usage limit reached" || got.Until == nil || !got.Until.Equal(f.now.Add(time.Hour)) {
+		t.Errorf("status = %+v", got)
+	}
+	// Codex is back an hour later, inside the same period.
+	f.now = f.now.Add(time.Hour + time.Minute)
+	f.s.Tick(t.Context())
+	f.wantStarts("FUDA-1")
+}
+
+func TestFirstTurnUsageLimitIsAbandonedAndRetriedOnTheNextBackend(t *testing.T) {
+	f := newFixture(t)
+	f.st.settings.MaxWorking = 10
+	f.withFallback()
+	f.add(1)
+	f.s.Tick(t.Context())
+	f.st.setResult("s-FUDA-1", true, "Claude usage limit reached|resets at 3pm (Asia/Tokyo)")
+	f.s.Tick(t.Context())
+	// The retry is a new session, whose first turn has not ended.
+	delete(f.st.results, "s-FUDA-1")
+	f.s.Tick(t.Context())
+	if got := fmt.Sprint(f.starter.abandoned); got != "[s-FUDA-1]" {
+		t.Errorf("abandoned %s", got)
+	}
+	want := "[claude/sonnet/acceptEdits codex/gpt-x/workspace-write]"
+	if got := fmt.Sprint(f.backendsStarted()); got != want {
+		t.Errorf("started on %s, want %s", got, want)
+	}
+	// Not a failed start: no Auto start failed comment, no count towards the backstop.
+	for _, c := range f.st.comments {
+		if strings.Contains(c, "Auto start failed") {
+			t.Errorf("comment %q", c)
+		}
+	}
+	if f.s.failures != 0 {
+		t.Errorf("failures = %d", f.s.failures)
+	}
+}
+
+func TestFirstTurnUsageLimitWithOneBackendKeepsTheOldBehavior(t *testing.T) {
+	f := newFixture(t)
+	f.st.settings.MaxWorking = 10
+	f.add(1)
+	f.s.Tick(t.Context())
+	f.st.setResult("s-FUDA-1", true, "Claude usage limit reached")
+	f.s.Tick(t.Context())
+	if len(f.starter.abandoned) != 0 {
+		t.Errorf("abandoned %v", f.starter.abandoned)
+	}
+	if got := fmt.Sprint(f.st.comments); !strings.Contains(got, "Auto start failed: Claude usage limit reached") {
+		t.Errorf("comments = %s", got)
+	}
+}
+
+func TestOtherFirstTurnErrorsAreNotAbandoned(t *testing.T) {
+	f := newFixture(t)
+	f.st.settings.MaxWorking = 10
+	f.withFallback()
+	f.add(1)
+	f.s.Tick(t.Context())
+	f.st.setResult("s-FUDA-1", true, "something else broke")
+	f.s.Tick(t.Context())
+	if len(f.starter.abandoned) != 0 {
+		t.Errorf("abandoned %v", f.starter.abandoned)
+	}
+}
+
+func TestAbandonIsBoundedByTheNumberOfBackends(t *testing.T) {
+	f := newFixture(t)
+	f.st.settings.MaxWorking = 10
+	f.withFallback()
+	f.add(1)
+	for range 6 {
+		f.s.Tick(t.Context())
+		f.st.setResult("s-FUDA-1", true, "usage limit reached")
+	}
+	if len(f.starter.abandoned) > 1 {
+		t.Errorf("abandoned %v", f.starter.abandoned)
+	}
+	if got := len(f.starter.calls); got > 2 {
+		t.Errorf("%d starts", got)
+	}
+}
+
+func TestAbandonFailureCountsAsAFailedStart(t *testing.T) {
+	f := newFixture(t)
+	f.st.settings.MaxWorking = 10
+	f.withFallback()
+	f.starter.abandonErr = errors.New("worktree busy")
+	f.add(1)
+	f.s.Tick(t.Context())
+	f.st.setResult("s-FUDA-1", true, "usage limit reached")
+	f.s.Tick(t.Context())
+	if got := fmt.Sprint(f.st.comments); !strings.Contains(got, "Auto start failed") {
+		t.Errorf("comments = %s", got)
 	}
 }

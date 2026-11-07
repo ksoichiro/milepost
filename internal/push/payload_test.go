@@ -178,3 +178,13 @@ func TestNewPayloadIsAgentKind(t *testing.T) {
 		t.Errorf("payload = %+v, ok %v", p, ok)
 	}
 }
+
+func TestNewSwitchPayload(t *testing.T) {
+	p := NewSwitchPayload(model.AutoStartSwitch{DisplayID: "FUD-7", ProjectPrefix: "FUD", Title: "Fix it", From: "claude", To: "codex"})
+	if p.Title != "FUD-7 started on Codex" || p.Body != "Claude Code is at its usage limit · Fix it" {
+		t.Errorf("title/body = %q/%q", p.Title, p.Body)
+	}
+	if p.Kind != "agent" || p.Tab != "agent" || p.DisplayID != "FUD-7" || p.ProjectPrefix != "FUD" {
+		t.Errorf("payload = %+v", p)
+	}
+}

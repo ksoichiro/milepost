@@ -13,6 +13,7 @@ export const autoStartFixture = {
     backend: "",
     effort: "",
     enabled: false,
+    fallbacks: [],
     max_working: 1,
     model: "",
     permission_mode: "auto",
@@ -21,6 +22,7 @@ export const autoStartFixture = {
     windows: [],
   },
   agent_auto_start_status: {
+    backend: "",
     max_working: 1,
     next: null,
     override: null,

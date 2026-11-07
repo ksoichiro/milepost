@@ -321,6 +321,9 @@ func (s *Store) AutoStartSettings(ctx context.Context) (model.AutoStartSettings,
 		if out.Windows == nil {
 			out.Windows = []model.AutoStartWindow{}
 		}
+		if out.Fallbacks == nil {
+			out.Fallbacks = []model.AutoStartBackend{}
+		}
 		if len(out.ProjectIDs) == 0 {
 			out.ProjectIDs = []string{}
 			return nil

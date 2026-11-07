@@ -27,6 +27,15 @@ func TestAutoStartSettingsValidate(t *testing.T) {
 		{"unknown mode", func(s *AutoStartSettings) { s.PermissionMode = "yolo" }, "permission_mode"},
 		{"unknown backend", func(s *AutoStartSettings) { s.Backend = "gemini" }, "backend"},
 		{"claude model with codex", func(s *AutoStartSettings) { s.Backend = "codex"; s.Model = "opus" }, "model"},
+		{"fallback without backend", func(s *AutoStartSettings) { s.Fallbacks = []AutoStartBackend{{}} }, "backend"},
+		{"fallback unknown backend", func(s *AutoStartSettings) { s.Fallbacks = []AutoStartBackend{{Backend: "gemini"}} }, "backend"},
+		{"fallback repeats the empty first", func(s *AutoStartSettings) { s.Fallbacks = []AutoStartBackend{{Backend: "claude"}} }, "twice"},
+		{"fallback repeats a fallback", func(s *AutoStartSettings) {
+			s.Fallbacks = []AutoStartBackend{{Backend: "codex"}, {Backend: "codex"}}
+		}, "twice"},
+		{"fallback claude model with codex", func(s *AutoStartSettings) {
+			s.Fallbacks = []AutoStartBackend{{Backend: "codex", Model: "opus"}}
+		}, "fallback 1: model"},
 		{"claude mode with codex", func(s *AutoStartSettings) { s.Backend = "codex"; s.PermissionMode = "auto" }, "permission_mode"},
 		{"codex model with claude", func(s *AutoStartSettings) { s.Model = "gpt-5.5" }, "model"},
 		{"blank prompt enabled", func(s *AutoStartSettings) { s.Enabled = true; s.Prompt = "  " }, "prompt"},
@@ -101,5 +110,19 @@ func TestAutoStartSettingsValidateAcceptsCodexChoices(t *testing.T) {
 	s.Backend, s.Model, s.Effort, s.PermissionMode = AgentBackendCodex, "gpt-5.5", "high", "read-only"
 	if err := s.Validate(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestAutoStartSettingsChain(t *testing.T) {
+	s := DefaultAutoStartSettings()
+	s.Model = "opus"
+	s.Fallbacks = []AutoStartBackend{{Backend: "codex", Model: "gpt-5.5", PermissionMode: "read-only"}}
+	if err := s.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	got := s.Chain()
+	if len(got) != 2 || got[0].Backend != "claude" || got[0].Model != "opus" || got[0].PermissionMode != "auto" ||
+		got[1].Backend != "codex" || got[1].Model != "gpt-5.5" {
+		t.Errorf("chain = %+v", got)
 	}
 }

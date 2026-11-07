@@ -1532,6 +1532,13 @@ export interface components {
             /** @description Why agent sessions cannot be started; empty when available */
             reason: string;
         };
+        AutoStartBackend: {
+            /** @enum {string} */
+            backend: "claude" | "codex";
+            effort: string;
+            model: string;
+            permission_mode: string;
+        };
         AutoStartOverride: {
             /**
              * Format: uri
@@ -1555,6 +1562,7 @@ export interface components {
             backend: "" | "claude" | "codex";
             effort: string;
             enabled: boolean;
+            fallbacks: components["schemas"]["AutoStartBackend"][] | null;
             /** Format: int64 */
             max_working: number;
             model: string;
@@ -1564,6 +1572,7 @@ export interface components {
             windows: components["schemas"]["AutoStartWindow"][] | null;
         };
         AutoStartStatus: {
+            backend: string;
             /** Format: int64 */
             max_working: number;
             /** Format: date-time */

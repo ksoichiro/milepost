@@ -1006,6 +1006,34 @@
         ],
         "type": "object"
       },
+      "AutoStartBackend": {
+        "additionalProperties": false,
+        "properties": {
+          "backend": {
+            "enum": [
+              "claude",
+              "codex"
+            ],
+            "type": "string"
+          },
+          "effort": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "permission_mode": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "backend",
+          "model",
+          "effort",
+          "permission_mode"
+        ],
+        "type": "object"
+      },
       "AutoStartOverride": {
         "additionalProperties": false,
         "properties": {
@@ -1062,6 +1090,15 @@
           "enabled": {
             "type": "boolean"
           },
+          "fallbacks": {
+            "items": {
+              "$ref": "#/components/schemas/AutoStartBackend"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "max_working": {
             "format": "int64",
             "type": "integer"
@@ -1104,6 +1141,7 @@
           "model",
           "effort",
           "permission_mode",
+          "fallbacks",
           "app_url"
         ],
         "type": "object"
@@ -1111,6 +1149,9 @@
       "AutoStartStatus": {
         "additionalProperties": false,
         "properties": {
+          "backend": {
+            "type": "string"
+          },
           "max_working": {
             "format": "int64",
             "type": "integer"
@@ -1171,6 +1212,7 @@
           "working",
           "max_working",
           "reason",
+          "backend",
           "override",
           "time_zone",
           "utc_offset_minutes"

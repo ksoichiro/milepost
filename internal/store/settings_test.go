@@ -262,6 +262,7 @@ func TestAutoStartSettingsRoundTrip(t *testing.T) {
 	in.MaxWorking = 3
 	in.ProjectIDs = []string{p.ID}
 	in.Model = "opus"
+	in.Fallbacks = []model.AutoStartBackend{{Backend: "codex", Model: "gpt-5.5", Effort: "high", PermissionMode: "workspace-write"}}
 	in.AppURL = "https://fuda.example.ts.net/"
 	if err := s.SetAutoStartSettings(ctx, "alice", in); err != nil {
 		t.Fatalf("SetAutoStartSettings: %v", err)

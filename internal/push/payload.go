@@ -132,3 +132,24 @@ func clock(t time.Time) string {
 	}
 	return l.Format("1/2 15:04")
 }
+
+// NewSwitchPayload builds the notification for an auto start that used a
+// backend after the first one. A click opens the task's Agent tab.
+func NewSwitchPayload(w model.AutoStartSwitch) Payload {
+	return Payload{
+		Title:         w.DisplayID + " started on " + backendName(w.To),
+		Body:          backendName(w.From) + " is at its usage limit · " + w.Title,
+		Tag:           "autostart-switch-" + w.DisplayID + "-" + strconv.FormatInt(now().Unix(), 10),
+		DisplayID:     w.DisplayID,
+		ProjectPrefix: w.ProjectPrefix,
+		Kind:          kindAgent,
+		Tab:           tabAgent,
+	}
+}
+
+func backendName(b string) string {
+	if b == model.AgentBackendCodex {
+		return "Codex"
+	}
+	return "Claude Code"
+}

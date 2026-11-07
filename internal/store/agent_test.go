@@ -792,7 +792,7 @@ func TestAgentRateLimitIsPerBackend(t *testing.T) {
 	rej.CreatedAt = at
 	mustAppend(t, s, cx.ID, rej)
 	for backend, want := range map[string]bool{"": false, model.AgentBackendClaude: false, model.AgentBackendCodex: true} {
-		got, err := s.AgentRateLimitRejectedSince(t.Context(), at.Add(-time.Hour), backend)
+		got, _, err := s.AgentRateLimitRejectedUntil(t.Context(), at.Add(-time.Hour), backend)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -970,35 +970,40 @@ func TestWorkingAgentSessions(t *testing.T) {
 	}
 }
 
-func TestAgentRateLimitRejectedSince(t *testing.T) {
+func TestAgentRateLimitRejectedUntil(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
 	a := newSession(t, s, "MOD-1")
 	at := time.Date(2026, 11, 2, 2, 0, 0, 0, time.UTC)
-	ev := func(seq int64, status string) model.AgentEvent {
+	ev := func(seq int64, status, extra string) model.AgentEvent {
 		e := claudeEvent(seq, "rate_limit_event",
-			fmt.Sprintf(`{"type":"rate_limit_event","rate_limit_info":{"status":%q}}`, status))
+			fmt.Sprintf(`{"type":"rate_limit_event","rate_limit_info":{"status":%q%s}}`, status, extra))
 		e.CreatedAt = at
 		return e
 	}
-	mustAppend(t, s, a.ID, ev(1, "allowed"))
-	check := func(since time.Time, want bool) {
+	mustAppend(t, s, a.ID, ev(1, "allowed", `,"resetsAt":1`))
+	check := func(since time.Time, backend string, wantFound bool, wantUntil time.Time) {
 		t.Helper()
-		got, err := s.AgentRateLimitRejectedSince(t.Context(), since, "")
+		found, until, err := s.AgentRateLimitRejectedUntil(t.Context(), since, backend)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got != want {
-			t.Errorf("rejected since %v = %v, want %v", since, got, want)
+		if found != wantFound || !until.Equal(wantUntil) {
+			t.Errorf("rejected since %v on %q = %v until %v, want %v until %v", since, backend, found, until, wantFound, wantUntil)
 		}
 	}
-	check(at.Add(-time.Hour), false)
-	mustAppend(t, s, a.ID, ev(2, "rejected"))
-	check(at.Add(-time.Hour), true)
-	check(at, true)
-	check(at.Add(time.Minute), false)
+	check(at.Add(-time.Hour), "", false, time.Time{})
+	// No usable reset time: found, zero until.
+	mustAppend(t, s, a.ID, ev(2, "rejected", ``))
+	check(at.Add(-time.Hour), "", true, time.Time{})
+	// The latest reset of the rejections wins, and a fractional one is read.
+	mustAppend(t, s, a.ID, ev(3, "rejected", `,"resetsAt":1793422800.5`), ev(4, "rejected", `,"resetsAt":1793422000`))
+	check(at, "claude", true, time.Unix(1793422800, 0).UTC())
+	check(at.Add(time.Minute), "", false, time.Time{})
+	// Each backend has its own limit.
+	check(at.Add(-time.Hour), "codex", false, time.Time{})
 }
 
 func TestAgentFirstResult(t *testing.T) {
