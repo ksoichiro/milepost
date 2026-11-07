@@ -50,6 +50,19 @@ test("denySendsMessage", async () => {
   );
 });
 
+test("denyWithoutReasonSendsADefaultMessage", async () => {
+  const sent = capture();
+  renderWithProviders(
+    <PermissionCard sessionId="s1" item={card("Bash", { command: "rm -rf /" })} />,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Deny" }));
+  await waitFor(() =>
+    expect(sent).toEqual([
+      { request_id: "r1", behavior: "deny", message: "The user denied this request." },
+    ]),
+  );
+});
+
 test("editShowsDiff", () => {
   renderWithProviders(
     <PermissionCard
