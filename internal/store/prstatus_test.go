@@ -310,7 +310,7 @@ func newReactionFixture(t *testing.T, s *Store) reactionFixture {
 	f := reactionFixture{taskA: mustDisplayID(t, "MOD-1"), taskB: mustDisplayID(t, "MOD-2")}
 	mk := func(id model.DisplayID, branch string) *model.AgentSession {
 		a, err := s.CreateAgentSession(t.Context(), "owner", id, model.NewAgentSession{
-			ClaudeSessionID: "11111111-1111-1111-1111-111111111111", Branch: branch})
+			ConversationID: "11111111-1111-1111-1111-111111111111", Branch: branch})
 		if err != nil {
 			t.Fatal(err)
 		}

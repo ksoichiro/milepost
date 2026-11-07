@@ -82,10 +82,10 @@ func (s *Store) CreateAgentChat(ctx context.Context, actor, prefix string, in mo
 		sid := ulid.Make().String()
 		now := nowString()
 		if _, err := tx.Exec(
-			`INSERT INTO agent_sessions (id, task_id, project_id, kind, title, claude_session_id, model, effort,
+			`INSERT INTO agent_sessions (id, task_id, project_id, kind, title, conversation_id, model, effort,
 			   permission_mode, state, actor, prompt, start_trigger, created_at, updated_at, subject_task_id, backend)
 			 VALUES (?, NULL, ?, 'chat', ?, ?, ?, ?, 'manual', ?, ?, ?, ?, ?, ?, ?, ?)`,
-			sid, p.ID, chatTitle(in.Prompt), in.ClaudeSessionID, in.Model, in.Effort,
+			sid, p.ID, chatTitle(in.Prompt), in.ConversationID, in.Model, in.Effort,
 			string(model.AgentStarting), actor, in.Prompt, model.AgentTriggerManual, now, now, subject, backendOrClaude(in.Backend)); err != nil {
 			return fmt.Errorf("insert agent chat: %w", err)
 		}

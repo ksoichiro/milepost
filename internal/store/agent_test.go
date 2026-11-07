@@ -14,7 +14,7 @@ import (
 func newSession(t *testing.T, s *Store, display string) *model.AgentSession {
 	t.Helper()
 	a, err := s.CreateAgentSession(t.Context(), "owner", mustDisplayID(t, display), model.NewAgentSession{
-		ClaudeSessionID: "11111111-1111-1111-1111-111111111111", WorktreePath: "/tmp/wt", Branch: "b", BaseCommit: "abc"})
+		ConversationID: "11111111-1111-1111-1111-111111111111", WorktreePath: "/tmp/wt", Branch: "b", BaseCommit: "abc"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func TestCreateAgentSessionConflictsWhileLive(t *testing.T) {
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
 	first := newSession(t, s, "MOD-1")
 	setState(t, s, first.ID, model.AgentIdle)
-	_, err := s.CreateAgentSession(t.Context(), "owner", mustDisplayID(t, "MOD-1"), model.NewAgentSession{ClaudeSessionID: "c2"})
+	_, err := s.CreateAgentSession(t.Context(), "owner", mustDisplayID(t, "MOD-1"), model.NewAgentSession{ConversationID: "c2"})
 	if !errors.Is(err, ErrConflict) {
 		t.Fatalf("err = %v, want ErrConflict", err)
 	}
@@ -96,7 +96,7 @@ func TestCreateAgentSessionScheduleTrigger(t *testing.T) {
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
 	a, err := s.CreateAgentSession(t.Context(), "fuda-auto-start", mustDisplayID(t, "MOD-1"), model.NewAgentSession{
-		ClaudeSessionID: "c1", Trigger: model.AgentTriggerSchedule})
+		ConversationID: "c1", Trigger: model.AgentTriggerSchedule})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -609,7 +609,7 @@ func TestAgentHostInfo(t *testing.T) {
 	mustProject(t, s, "MOD")
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
 	a, err := s.CreateAgentSession(t.Context(), "owner", mustDisplayID(t, "MOD-1"), model.NewAgentSession{
-		ClaudeSessionID: "c1", WorktreePath: "/tmp/wt", Model: "opus", PermissionMode: "auto", Prompt: "Go"})
+		ConversationID: "c1", WorktreePath: "/tmp/wt", Model: "opus", PermissionMode: "auto", Prompt: "Go"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -617,7 +617,7 @@ func TestAgentHostInfo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := model.AgentHostInfo{Backend: model.AgentBackendClaude, Worktree: "/tmp/wt", ClaudeSessionID: "c1", Model: "opus", PermissionMode: "auto", Prompt: "Go", Kind: model.AgentKindTask}
+	want := model.AgentHostInfo{Backend: model.AgentBackendClaude, Worktree: "/tmp/wt", ConversationID: "c1", Model: "opus", PermissionMode: "auto", Prompt: "Go", Kind: model.AgentKindTask}
 	if !reflect.DeepEqual(*info, want) {
 		t.Errorf("info = %+v", info)
 	}
@@ -934,7 +934,7 @@ func TestAutoStartCandidates(t *testing.T) {
 	setState(t, s, newSession(t, s, "BBB-3").ID, model.AgentFailed)
 	todo("BBB", "failed schedule", "P3") // BBB-4
 	sched, err := s.CreateAgentSession(t.Context(), "fuda-auto-start", mustDisplayID(t, "BBB-4"), model.NewAgentSession{
-		ClaudeSessionID: "22222222-2222-2222-2222-222222222222", Trigger: model.AgentTriggerSchedule})
+		ConversationID: "22222222-2222-2222-2222-222222222222", Trigger: model.AgentTriggerSchedule})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1098,18 +1098,18 @@ func TestCodexSessionLearnsThreadIDFromInit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a.Backend != model.AgentBackendCodex || a.ClaudeSessionID != "" {
-		t.Fatalf("new codex session = backend %q, conversation %q", a.Backend, a.ClaudeSessionID)
+	if a.Backend != model.AgentBackendCodex || a.ConversationID != "" {
+		t.Fatalf("new codex session = backend %q, conversation %q", a.Backend, a.ConversationID)
 	}
 	mustAppend(t, s, a.ID, claudeEvent(1, "system/init", `{"type":"system","subtype":"init","session_id":"thread-1"}`))
-	if got := sessionState(t, s, a.ID); got.ClaudeSessionID != "thread-1" {
-		t.Errorf("conversation ID = %q", got.ClaudeSessionID)
+	if got := sessionState(t, s, a.ID); got.ConversationID != "thread-1" {
+		t.Errorf("conversation ID = %q", got.ConversationID)
 	}
 	info, err := s.AgentHostInfo(t.Context(), a.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Backend != model.AgentBackendCodex || info.ClaudeSessionID != "thread-1" || !info.Resume {
+	if info.Backend != model.AgentBackendCodex || info.ConversationID != "thread-1" || !info.Resume {
 		t.Errorf("host info = %+v", info)
 	}
 }
@@ -1121,8 +1121,8 @@ func TestClaudeSessionKeepsItsIDOnInit(t *testing.T) {
 	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
 	a := newSession(t, s, "MOD-1")
 	mustAppend(t, s, a.ID, claudeEvent(1, "system/init", `{"type":"system","subtype":"init","session_id":"other"}`))
-	if got := sessionState(t, s, a.ID); got.ClaudeSessionID != "11111111-1111-1111-1111-111111111111" || got.Backend != model.AgentBackendClaude {
-		t.Errorf("session = %q / %q", got.ClaudeSessionID, got.Backend)
+	if got := sessionState(t, s, a.ID); got.ConversationID != "11111111-1111-1111-1111-111111111111" || got.Backend != model.AgentBackendClaude {
+		t.Errorf("session = %q / %q", got.ConversationID, got.Backend)
 	}
 }
 
@@ -1147,7 +1147,7 @@ func TestCodexSessionWithoutThreadIDStartsOver(t *testing.T) {
 	}
 	mustAppend(t, s, a.ID, claudeEvent(2, "system/init", `{"type":"system","subtype":"init","session_id":"t1"}`),
 		claudeEvent(3, "system/init", `{"type":"system","subtype":"init","session_id":"t2"}`))
-	if got := sessionState(t, s, a.ID); got.ClaudeSessionID != "t1" {
-		t.Errorf("a later init replaced the thread ID: %q", got.ClaudeSessionID)
+	if got := sessionState(t, s, a.ID); got.ConversationID != "t1" {
+		t.Errorf("a later init replaced the thread ID: %q", got.ConversationID)
 	}
 }

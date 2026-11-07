@@ -54,7 +54,7 @@ func agentHostServer(t *testing.T, opts ...func(*server.Options)) hostEnv {
 	}
 	id, _ := model.ParseDisplayID("MOD-1")
 	a, err := st.CreateAgentSession(ctx, "owner", id, model.NewAgentSession{
-		ClaudeSessionID: "33333333-3333-4333-8333-333333333333", WorktreePath: "/tmp/wt", Branch: "b",
+		ConversationID: "33333333-3333-4333-8333-333333333333", WorktreePath: "/tmp/wt", Branch: "b",
 		Model: "opus", Effort: "high", PermissionMode: "auto", Prompt: "Do the thing"})
 	if err != nil {
 		t.Fatal(err)
@@ -116,7 +116,7 @@ func TestHostInfoResumeFlag(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := client.AgentHostInfo{Backend: "claude", Worktree: "/tmp/wt", ClaudeSessionID: e.a.ClaudeSessionID, Model: "opus", Effort: "high",
+	want := client.AgentHostInfo{Backend: "claude", Worktree: "/tmp/wt", ConversationID: e.a.ConversationID, Model: "opus", Effort: "high",
 		PermissionMode: "auto", Resume: false, Prompt: "Do the thing", LastSeq: 0,
 		AppendSystemPrompt: agent.AskInstruction, InjectPlugin: true}
 	if !reflect.DeepEqual(*info, want) {

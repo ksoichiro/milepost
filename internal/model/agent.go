@@ -44,32 +44,32 @@ const (
 // AgentSession is one claude conversation: working on a task, or a chat about
 // a project that has no task.
 type AgentSession struct {
-	ID              string     `json:"id"`
-	TaskID          *string    `json:"task_id" doc:"The task of a task session; null for a chat"`
-	SubjectTaskID   *string    `json:"subject_task_id" doc:"The task a chat asks about; null for a task session and for a plain project chat"`
-	ProjectID       string     `json:"project_id"`
-	Kind            AgentKind  `json:"kind" enum:"task,chat"`
-	Title           string     `json:"title" doc:"The title of a chat; empty for a task session"`
-	Done            bool       `json:"done" doc:"True when the owner marked the chat done; always false for a task session"`
-	ClaudeSessionID string     `json:"claude_session_id" doc:"The conversation ID of the backend's CLI (a Codex thread ID for backend codex, empty until the thread started)"`
-	Backend         string     `json:"backend" enum:"claude,codex" doc:"The CLI that runs the session"`
-	WorktreePath    string     `json:"worktree_path"`
-	Branch          string     `json:"branch"`
-	BaseCommit      string     `json:"base_commit"`
-	Model           string     `json:"model"`
-	Effort          string     `json:"effort"`
-	PermissionMode  string     `json:"permission_mode"`
-	State           AgentState `json:"state"`
-	StateDetail     string     `json:"state_detail"`
-	HostPID         int        `json:"host_pid"`
-	HostSeenAt      *time.Time `json:"host_seen_at"`
-	Actor           string     `json:"actor"`
-	Trigger         string     `json:"trigger" enum:"manual,schedule" doc:"Who started the session: the owner or the auto-start scheduler"`
-	CreatedAt       time.Time  `json:"created_at"`
-	UpdatedAt       time.Time  `json:"updated_at"`
-	FinishedAt      *time.Time `json:"finished_at"`
-	ResumeAt        *time.Time `json:"resume_at" doc:"When the server resumes the session after the usage limit, null when none is pending or auto resume is off"`
-	Attention       string     `json:"attention" doc:"Why fuda stopped reacting and waits for the owner: CI failing or Conflict; empty otherwise"`
+	ID             string     `json:"id"`
+	TaskID         *string    `json:"task_id" doc:"The task of a task session; null for a chat"`
+	SubjectTaskID  *string    `json:"subject_task_id" doc:"The task a chat asks about; null for a task session and for a plain project chat"`
+	ProjectID      string     `json:"project_id"`
+	Kind           AgentKind  `json:"kind" enum:"task,chat"`
+	Title          string     `json:"title" doc:"The title of a chat; empty for a task session"`
+	Done           bool       `json:"done" doc:"True when the owner marked the chat done; always false for a task session"`
+	ConversationID string     `json:"conversation_id" doc:"The conversation ID of the backend's CLI (a Codex thread ID for backend codex, empty until the thread started)"`
+	Backend        string     `json:"backend" enum:"claude,codex" doc:"The CLI that runs the session"`
+	WorktreePath   string     `json:"worktree_path"`
+	Branch         string     `json:"branch"`
+	BaseCommit     string     `json:"base_commit"`
+	Model          string     `json:"model"`
+	Effort         string     `json:"effort"`
+	PermissionMode string     `json:"permission_mode"`
+	State          AgentState `json:"state"`
+	StateDetail    string     `json:"state_detail"`
+	HostPID        int        `json:"host_pid"`
+	HostSeenAt     *time.Time `json:"host_seen_at"`
+	Actor          string     `json:"actor"`
+	Trigger        string     `json:"trigger" enum:"manual,schedule" doc:"Who started the session: the owner or the auto-start scheduler"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+	FinishedAt     *time.Time `json:"finished_at"`
+	ResumeAt       *time.Time `json:"resume_at" doc:"When the server resumes the session after the usage limit, null when none is pending or auto resume is off"`
+	Attention      string     `json:"attention" doc:"Why fuda stopped reacting and waits for the owner: CI failing or Conflict; empty otherwise"`
 	// PreviewURL is filled by the server from the worktree's preview and is
 	// never stored.
 	PreviewURL *string `json:"preview_url"`
@@ -128,14 +128,14 @@ type AgentEventRange struct {
 // NewAgentSession holds the values chosen when a session is created.
 type NewAgentSession struct {
 	// Backend is AgentBackendClaude or AgentBackendCodex; empty means claude.
-	Backend         string
-	ClaudeSessionID string
-	WorktreePath    string
-	Branch          string
-	BaseCommit      string
-	Model           string
-	Effort          string
-	PermissionMode  string
+	Backend        string
+	ConversationID string
+	WorktreePath   string
+	Branch         string
+	BaseCommit     string
+	Model          string
+	Effort         string
+	PermissionMode string
 	// Prompt is the first message. The host sends it when it starts a new
 	// conversation.
 	Prompt string
@@ -146,10 +146,10 @@ type NewAgentSession struct {
 // NewAgentChat holds the values chosen when a chat is created.
 type NewAgentChat struct {
 	// Backend is AgentBackendClaude or AgentBackendCodex; empty means claude.
-	Backend         string
-	ClaudeSessionID string
-	Model           string
-	Effort          string
+	Backend        string
+	ConversationID string
+	Model          string
+	Effort         string
 	// Task is the display ID of the task the chat is about; empty for a plain
 	// project chat.
 	Task string
@@ -172,15 +172,15 @@ type AgentChat struct {
 
 // AgentHostInfo is what a host needs to start claude for a session.
 type AgentHostInfo struct {
-	Backend         string `json:"backend" enum:"claude,codex" doc:"The CLI the host runs"`
-	Worktree        string `json:"worktree"`
-	ClaudeSessionID string `json:"claude_session_id"`
-	Model           string `json:"model"`
-	Effort          string `json:"effort"`
-	PermissionMode  string `json:"permission_mode"`
-	Resume          bool   `json:"resume" doc:"Resume the conversation instead of starting it"`
-	Prompt          string `json:"prompt" doc:"First message of a new conversation; empty on resume"`
-	LastSeq         int64  `json:"last_seq" doc:"Highest stored event seq; the host numbers new events after it"`
+	Backend        string `json:"backend" enum:"claude,codex" doc:"The CLI the host runs"`
+	Worktree       string `json:"worktree"`
+	ConversationID string `json:"conversation_id"`
+	Model          string `json:"model"`
+	Effort         string `json:"effort"`
+	PermissionMode string `json:"permission_mode"`
+	Resume         bool   `json:"resume" doc:"Resume the conversation instead of starting it"`
+	Prompt         string `json:"prompt" doc:"First message of a new conversation; empty on resume"`
+	LastSeq        int64  `json:"last_seq" doc:"Highest stored event seq; the host numbers new events after it"`
 	// Kind is for the manager, which adds a chat's instructions; the host does
 	// not need it.
 	Kind AgentKind `json:"-"`

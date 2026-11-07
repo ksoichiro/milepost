@@ -176,7 +176,7 @@ func TestStartConflictWhileLive(t *testing.T) {
 	e := newAgentAPI(t, nil)
 	id, _ := model.ParseDisplayID("MOD-1")
 	a, err := e.st.CreateAgentSession(t.Context(), "owner", id, model.NewAgentSession{
-		ClaudeSessionID: "33333333-3333-4333-8333-333333333333", WorktreePath: "/tmp/wt", Branch: "b", Prompt: "p"})
+		ConversationID: "33333333-3333-4333-8333-333333333333", WorktreePath: "/tmp/wt", Branch: "b", Prompt: "p"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +199,7 @@ func (e *agentAPIEnv) liveSession(t *testing.T) *model.AgentSession {
 	t.Helper()
 	id, _ := model.ParseDisplayID("MOD-1")
 	a, err := e.st.CreateAgentSession(t.Context(), "owner", id, model.NewAgentSession{
-		ClaudeSessionID: "44444444-4444-4444-8444-444444444444", WorktreePath: "/tmp/wt", Branch: "b", Prompt: "p"})
+		ConversationID: "44444444-4444-4444-8444-444444444444", WorktreePath: "/tmp/wt", Branch: "b", Prompt: "p"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -670,7 +670,7 @@ func TestCancelAgentAutoResume(t *testing.T) {
 	e := newAgentAPI(t, nil)
 	id, _ := model.ParseDisplayID("MOD-1")
 	a, err := e.st.CreateAgentSession(t.Context(), "owner", id, model.NewAgentSession{
-		ClaudeSessionID: "44444444-4444-4444-8444-444444444444", WorktreePath: "/tmp/wt", Branch: "b", Prompt: "p"})
+		ConversationID: "44444444-4444-4444-8444-444444444444", WorktreePath: "/tmp/wt", Branch: "b", Prompt: "p"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -784,7 +784,7 @@ func (e *agentAPIEnv) playHost(t *testing.T, q *agent.Queue, sid string, kinds *
 func (e *agentAPIEnv) chatSession(t *testing.T, prompt string) *model.AgentSession {
 	t.Helper()
 	a, err := e.st.CreateAgentChat(t.Context(), "owner", "MOD", model.NewAgentChat{
-		ClaudeSessionID: "55555555-5555-4555-8555-" + strconv.FormatInt(time.Now().UnixNano()%1e12+1e11, 10), Prompt: prompt})
+		ConversationID: "55555555-5555-4555-8555-" + strconv.FormatInt(time.Now().UnixNano()%1e12+1e11, 10), Prompt: prompt})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1253,7 +1253,7 @@ func (e *agentAPIEnv) sessionWithState(t *testing.T, n int, s model.AgentState) 
 		}
 	}
 	a, err := e.st.CreateAgentSession(t.Context(), "owner", id, model.NewAgentSession{
-		ClaudeSessionID: "55555555-5555-4555-8555-55555555555" + strconv.Itoa(n%10), WorktreePath: t.TempDir(), Branch: "b", Prompt: "p"})
+		ConversationID: "55555555-5555-4555-8555-55555555555" + strconv.Itoa(n%10), WorktreePath: t.TempDir(), Branch: "b", Prompt: "p"})
 	if err != nil {
 		t.Fatal(err)
 	}

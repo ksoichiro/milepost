@@ -102,7 +102,7 @@ func TestResumeKeptWorktreeCopiesNothing(t *testing.T) {
 	if err := e.m.Send(t.Context(), a.ID, "follow up", nil); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "resumed reply", func() bool { return e.hasEvent(t, a.ID, "Resumed "+a.ClaudeSessionID) })
+	waitFor(t, "resumed reply", func() bool { return e.hasEvent(t, a.ID, "Resumed "+a.ConversationID) })
 	if _, err := os.Stat(copied); !os.IsNotExist(err) {
 		t.Errorf("kept worktree got the file again: %v", err)
 	}

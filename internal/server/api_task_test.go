@@ -552,7 +552,7 @@ func TestAgentHeaderReachesStore(t *testing.T) {
 	t.Parallel()
 	e := newAgentAPI(t, nil)
 	chat, err := e.st.CreateAgentChat(t.Context(), "owner", "MOD", model.NewAgentChat{
-		ClaudeSessionID: "44444444-4444-4444-4444-444444444444", Prompt: "about MOD-1", Task: "MOD-1"})
+		ConversationID: "44444444-4444-4444-4444-444444444444", Prompt: "about MOD-1", Task: "MOD-1"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -268,10 +268,10 @@ func newConversationID(backend string) string {
 	if strings.TrimSpace(backend) == model.AgentBackendCodex {
 		return ""
 	}
-	return newClaudeSessionID()
+	return newRandomUUID()
 }
 
-func newClaudeSessionID() string {
+func newRandomUUID() string {
 	var b [16]byte
 	_, _ = rand.Read(b[:])
 	b[6] = b[6]&0x0f | 0x40
@@ -387,7 +387,7 @@ func (m *Manager) Start(ctx context.Context, actor string, id model.DisplayID, i
 	bg := context.WithoutCancel(ctx)
 	warnings := m.cfg.Worktrees.CopyLocalFiles(bg, repo, wt.Path, p.AgentLocalFiles)
 	a, err := m.st.CreateAgentSession(ctx, actor, id, model.NewAgentSession{
-		Backend: in.Backend, ClaudeSessionID: newConversationID(in.Backend), WorktreePath: wt.Path, Branch: wt.Branch, BaseCommit: wt.BaseCommit,
+		Backend: in.Backend, ConversationID: newConversationID(in.Backend), WorktreePath: wt.Path, Branch: wt.Branch, BaseCommit: wt.BaseCommit,
 		Model: in.Model, Effort: in.Effort, PermissionMode: in.PermissionMode, Prompt: in.Prompt,
 		Trigger: in.Trigger})
 	if err != nil {
@@ -450,7 +450,7 @@ func (m *Manager) StartAsync(ctx context.Context, actor string, id model.Display
 	// The request may end any moment after this returns.
 	bg := context.WithoutCancel(ctx)
 	a, err := m.st.CreateAgentSession(bg, actor, id, model.NewAgentSession{
-		Backend: in.Backend, ClaudeSessionID: newConversationID(in.Backend),
+		Backend: in.Backend, ConversationID: newConversationID(in.Backend),
 		Model: in.Model, Effort: in.Effort, PermissionMode: in.PermissionMode, Prompt: in.Prompt,
 		Trigger: in.Trigger})
 	if err != nil {
@@ -1049,7 +1049,7 @@ func (m *Manager) Interrupt(ctx context.Context, sessionID string) error {
 	if err := m.st.ClearAgentResume(ctx, sessionID); err != nil {
 		return err
 	}
-	return m.queue.Push(sessionID, Command{Kind: "interrupt", Line: stream.Interrupt(newClaudeSessionID())})(ctx)
+	return m.queue.Push(sessionID, Command{Kind: "interrupt", Line: stream.Interrupt(newRandomUUID())})(ctx)
 }
 
 // Stop tells the session's host to end. It does not wait: the host may be

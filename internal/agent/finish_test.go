@@ -482,7 +482,7 @@ func TestContinueReusesKeptWorktree(t *testing.T) {
 	if _, err := os.Stat(wip); err != nil {
 		t.Errorf("the kept work is gone: %v", err)
 	}
-	waitFor(t, "resumed reply", func() bool { return e.hasEvent(t, e.a.ID, "Resumed "+e.a.ClaudeSessionID) })
+	waitFor(t, "resumed reply", func() bool { return e.hasEvent(t, e.a.ID, "Resumed "+e.a.ConversationID) })
 }
 
 func TestFinishCandidatesListUncheckablePR(t *testing.T) {
@@ -537,7 +537,7 @@ func newOrphanEnv(t *testing.T, stopGrace time.Duration, exit func(e *orphanEnv)
 	}
 	e.id, _ = model.ParseDisplayID("MOD-1")
 	a, err := e.st.CreateAgentSession(ctx, "tester", e.id, model.NewAgentSession{
-		ClaudeSessionID: newUUID("MOD-1"), WorktreePath: wt.Path, Branch: wt.Branch, BaseCommit: wt.BaseCommit, Prompt: "p"})
+		ConversationID: newUUID("MOD-1"), WorktreePath: wt.Path, Branch: wt.Branch, BaseCommit: wt.BaseCommit, Prompt: "p"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -625,7 +625,7 @@ func TestFinishRestartsSiblingWatches(t *testing.T) {
 	}
 	other, _ := model.ParseDisplayID("MOD-2")
 	if _, err := e.st.CreateAgentSession(t.Context(), "tester", other, model.NewAgentSession{
-		ClaudeSessionID: "22222222-2222-2222-2222-222222222222", Branch: "fuda/other"}); err != nil {
+		ConversationID: "22222222-2222-2222-2222-222222222222", Branch: "fuda/other"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.st.LinkPullRequest(t.Context(), "tester", other, model.LinkPullRequestInput{URL: prURLOf(5), Branch: "fuda/other"}); err != nil {

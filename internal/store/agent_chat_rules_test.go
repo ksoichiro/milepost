@@ -30,7 +30,7 @@ func newChatRulesEnv(t *testing.T) *chatRulesEnv {
 	about := newTaskChat(t, s, "MOD", "MOD-1")
 	plain := newChat(t, s, "MOD", "plain")
 	ts, err := s.CreateAgentSession(t.Context(), "owner", mustDisplayID(t, "MOD-2"), model.NewAgentSession{
-		ClaudeSessionID: "55555555-5555-5555-5555-555555555555"})
+		ConversationID: "55555555-5555-5555-5555-555555555555"})
 	if err != nil {
 		t.Fatal(err)
 	}

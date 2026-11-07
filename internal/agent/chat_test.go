@@ -217,7 +217,7 @@ func TestResumeChatChecksRepoPath(t *testing.T) {
 	if err := e.m.Send(ctx, a.ID, "again", nil); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "resumed reply", func() bool { return e.hasEvent(t, a.ID, "Resumed "+a.ClaudeSessionID) })
+	waitFor(t, "resumed reply", func() bool { return e.hasEvent(t, a.ID, "Resumed "+a.ConversationID) })
 	waitFor(t, "idle", func() bool { return e.state(t, a.ID) == model.AgentIdle })
 }
 
@@ -226,7 +226,7 @@ func TestHostInfoTaskSessionAsksWithAskUserQuestion(t *testing.T) {
 	ctx := t.Context()
 	id, _ := model.ParseDisplayID("MOD-1")
 	a, err := e.st.CreateAgentSession(ctx, "tester", id, model.NewAgentSession{
-		ClaudeSessionID: newUUID("MOD-1"), WorktreePath: "/tmp/x", Branch: "b", PermissionMode: "auto", Prompt: "p"})
+		ConversationID: newUUID("MOD-1"), WorktreePath: "/tmp/x", Branch: "b", PermissionMode: "auto", Prompt: "p"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -281,7 +281,7 @@ func TestRemoveOldFilesChat(t *testing.T) {
 	old := time.Now().Add(-2 * time.Hour)
 	mk := func(n int, state model.AgentState, updated time.Time) string {
 		a, err := e.st.CreateAgentChat(ctx, "tester", "MOD", model.NewAgentChat{
-			ClaudeSessionID: newUUID(strings.Repeat("9", n)), Prompt: "p"})
+			ConversationID: newUUID(strings.Repeat("9", n)), Prompt: "p"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -376,7 +376,7 @@ func TestDeleteChatRejectsTaskSession(t *testing.T) {
 	ctx := t.Context()
 	id, _ := model.ParseDisplayID("MOD-1")
 	a, err := e.st.CreateAgentSession(ctx, "tester", id, model.NewAgentSession{
-		ClaudeSessionID: newUUID("MOD-1"), WorktreePath: "/tmp/x", Branch: "b", Prompt: "p"})
+		ConversationID: newUUID("MOD-1"), WorktreePath: "/tmp/x", Branch: "b", Prompt: "p"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -410,7 +410,7 @@ func TestDeleteChatWithoutHost(t *testing.T) {
 				c.StopGrace = 20 * time.Second
 			}, nil)
 			ctx := t.Context()
-			a, err := e.st.CreateAgentChat(ctx, "tester", "MOD", model.NewAgentChat{ClaudeSessionID: newUUID(tc.name), Prompt: "p"})
+			a, err := e.st.CreateAgentChat(ctx, "tester", "MOD", model.NewAgentChat{ConversationID: newUUID(tc.name), Prompt: "p"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -447,7 +447,7 @@ func TestDeleteChatWithoutHost(t *testing.T) {
 func TestHostInfoChatWithoutRepoPath(t *testing.T) {
 	e := newStartEnv(t, time.Second, nil, nil)
 	ctx := t.Context()
-	a, err := e.st.CreateAgentChat(ctx, "tester", "MOD", model.NewAgentChat{ClaudeSessionID: newUUID("norepo"), Prompt: "p"})
+	a, err := e.st.CreateAgentChat(ctx, "tester", "MOD", model.NewAgentChat{ConversationID: newUUID("norepo"), Prompt: "p"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -472,7 +472,7 @@ func TestDeleteChatStartingWithoutHostSeen(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newStartEnv(t, time.Second, func(c *agent.ManagerConfig) { c.StopGrace = 300 * time.Millisecond }, nil)
 			ctx := t.Context()
-			a, err := e.st.CreateAgentChat(ctx, "tester", "MOD", model.NewAgentChat{ClaudeSessionID: newUUID(tc.name), Prompt: "p"})
+			a, err := e.st.CreateAgentChat(ctx, "tester", "MOD", model.NewAgentChat{ConversationID: newUUID(tc.name), Prompt: "p"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -755,7 +755,7 @@ func TestSendToDoneChatReopensIt(t *testing.T) {
 func TestCancelAutoResumeRejectsChat(t *testing.T) {
 	e := newStartEnv(t, time.Second, nil, nil)
 	ctx := t.Context()
-	a, err := e.st.CreateAgentChat(ctx, "tester", "MOD", model.NewAgentChat{ClaudeSessionID: newUUID("cancel"), Prompt: "p"})
+	a, err := e.st.CreateAgentChat(ctx, "tester", "MOD", model.NewAgentChat{ConversationID: newUUID("cancel"), Prompt: "p"})
 	if err != nil {
 		t.Fatal(err)
 	}

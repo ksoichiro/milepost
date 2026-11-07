@@ -114,3 +114,51 @@ func TestMigrationsApplyToFreshDatabase(t *testing.T) {
 		t.Error("migrations are still pending after Open")
 	}
 }
+
+// conversationIDMigration is the version of 00029_agent_conversation_id.sql.
+// Renumber it together with the file when main takes the number first.
+const conversationIDMigration = 29
+
+// TestMigrationRenamesConversationID checks that the rename keeps the
+// conversation ID of sessions that exist before it, and that down restores
+// the old column.
+func TestMigrationRenamesConversationID(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "fuda.db")
+	db, err := openDB(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	provider, err := newMigrationProvider(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.UpTo(t.Context(), conversationIDMigration-1); err != nil {
+		t.Fatal(err)
+	}
+	const now = "2026-11-07T00:00:00.000000000Z"
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.ExecContext(t.Context(), q, args...); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	exec(`INSERT INTO projects (id, prefix, name, created_at, updated_at) VALUES ('p1', 'MOD', 'MOD', ?, ?)`, now, now)
+	exec(`INSERT INTO agent_sessions (id, project_id, kind, title, claude_session_id, state, actor, created_at, updated_at)
+		VALUES ('s1', 'p1', 'chat', '', 'conv-1', 'idle', 'owner', ?, ?)`, now, now)
+
+	if _, err := provider.UpTo(t.Context(), conversationIDMigration); err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	if err := db.QueryRowContext(t.Context(), `SELECT conversation_id FROM agent_sessions WHERE id = 's1'`).Scan(&got); err != nil || got != "conv-1" {
+		t.Errorf("conversation_id after up = %q, %v, want conv-1", got, err)
+	}
+	if _, err := provider.DownTo(t.Context(), conversationIDMigration-1); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRowContext(t.Context(), `SELECT claude_session_id FROM agent_sessions WHERE id = 's1'`).Scan(&got); err != nil || got != "conv-1" {
+		t.Errorf("claude_session_id after down = %q, %v, want conv-1", got, err)
+	}
+}

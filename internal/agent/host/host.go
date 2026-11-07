@@ -101,9 +101,9 @@ func ClaudeArgs(info client.AgentHostInfo, pluginDir string) []string {
 		args = append(args, "--permission-mode", info.PermissionMode)
 	}
 	if info.Resume {
-		args = append(args, "--resume", info.ClaudeSessionID)
+		args = append(args, "--resume", info.ConversationID)
 	} else {
-		args = append(args, "--session-id", info.ClaudeSessionID)
+		args = append(args, "--session-id", info.ConversationID)
 	}
 	if info.Model != "" {
 		args = append(args, "--model", info.Model)
@@ -201,14 +201,14 @@ func Run(ctx context.Context, cfg Config) error {
 	if h.spoolClaude && !info.Resume {
 		// An earlier host started claude, which printed events the server
 		// never got. claude already knows the session ID, so resume it.
-		id := info.ClaudeSessionID
+		id := info.ConversationID
 		if isCodex && id == "" {
 			// The thread ID was in the init event the server never got.
 			id = h.spooledConversationID()
 		}
 		if id != "" {
 			h.logf("the spool has claude events the server lacks; resuming")
-			info.Resume, info.Prompt, info.ClaudeSessionID = true, "", id
+			info.Resume, info.Prompt, info.ConversationID = true, "", id
 		}
 	}
 
@@ -267,7 +267,7 @@ func Run(ctx context.Context, cfg Config) error {
 		// process, so everything below stays the same for both backends.
 		h.stdin, stdout = codex.Wrap(cmd.stdin, stdout, codex.Options{
 			Cwd: info.Worktree, Model: info.Model, Effort: info.Effort, Mode: info.PermissionMode,
-			ReadOnlyChat: info.ReadOnly, ThreadID: info.ClaudeSessionID, Resume: info.Resume,
+			ReadOnlyChat: info.ReadOnly, ThreadID: info.ConversationID, Resume: info.Resume,
 			DeveloperInstructions: info.AppendSystemPrompt, Logf: h.logf})
 	}
 	h.logf("%s started (pid %d): %q", filepath.Base(argv[0]), h.pid, argv)

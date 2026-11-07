@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	agentSessionCols = `id, task_id, claude_session_id, worktree_path, branch, base_commit, model, effort,
+	agentSessionCols = `id, task_id, conversation_id, worktree_path, branch, base_commit, model, effort,
 		permission_mode, state, state_detail, host_pid, host_seen_at, actor, start_trigger, created_at, updated_at, finished_at, resume_at, attention,
 		project_id, kind, title, subject_task_id, done_at <> '', backend`
 	// liveStates are the states in which a task may not get another session.
@@ -34,7 +34,7 @@ func scanAgentSession(r rowScanner) (*model.AgentSession, error) {
 	var seen, finished sql.NullString
 	var resume string
 	var created, updated string
-	if err := r.Scan(&a.ID, &a.TaskID, &a.ClaudeSessionID, &a.WorktreePath, &a.Branch, &a.BaseCommit,
+	if err := r.Scan(&a.ID, &a.TaskID, &a.ConversationID, &a.WorktreePath, &a.Branch, &a.BaseCommit,
 		&a.Model, &a.Effort, &a.PermissionMode, &state, &a.StateDetail, &a.HostPID, &seen, &a.Actor,
 		&a.Trigger, &created, &updated, &finished, &resume, &a.Attention, &a.ProjectID, &kind, &a.Title, &a.SubjectTaskID, &a.Done, &a.Backend); err != nil {
 		return nil, err
@@ -141,10 +141,10 @@ func (s *Store) CreateAgentSession(ctx context.Context, actor string, id model.D
 		sid := ulid.Make().String()
 		now := nowString()
 		if _, err := tx.Exec(
-			`INSERT INTO agent_sessions (id, task_id, project_id, claude_session_id, worktree_path, branch, base_commit, model, effort,
+			`INSERT INTO agent_sessions (id, task_id, project_id, conversation_id, worktree_path, branch, base_commit, model, effort,
 			   permission_mode, state, actor, prompt, start_trigger, created_at, updated_at, backend)
 			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			sid, t.ID, t.ProjectID, in.ClaudeSessionID, in.WorktreePath, in.Branch, in.BaseCommit, in.Model, in.Effort,
+			sid, t.ID, t.ProjectID, in.ConversationID, in.WorktreePath, in.Branch, in.BaseCommit, in.Model, in.Effort,
 			in.PermissionMode, string(model.AgentStarting), actor, in.Prompt, trigger, now, now, backendOrClaude(in.Backend)); err != nil {
 			return fmt.Errorf("insert agent session: %w", err)
 		}
@@ -202,7 +202,7 @@ func (s *Store) AgentHostInfo(ctx context.Context, sessionID string) (*model.Age
 			 FROM agent_sessions s WHERE id = ?`, sessionID).Scan(&prompt, &hasClaude, &out.LastSeq); err != nil {
 			return err
 		}
-		out.Worktree, out.ClaudeSessionID, out.Kind, out.Backend = a.WorktreePath, a.ClaudeSessionID, a.Kind, a.Backend
+		out.Worktree, out.ConversationID, out.Kind, out.Backend = a.WorktreePath, a.ConversationID, a.Kind, a.Backend
 		if a.Kind == model.AgentKindChat {
 			// A chat runs in the project's repository, read now rather than
 			// stored, so a moved repository is followed on the next resume.
@@ -215,7 +215,7 @@ func (s *Store) AgentHostInfo(ctx context.Context, sessionID string) (*model.Age
 		out.Model, out.Effort, out.PermissionMode = a.Model, a.Effort, a.PermissionMode
 		// A Codex session whose thread ID never arrived has nothing to resume:
 		// it starts over with its prompt instead of losing the history later.
-		out.Resume = hasClaude && (a.Backend != model.AgentBackendCodex || a.ClaudeSessionID != "")
+		out.Resume = hasClaude && (a.Backend != model.AgentBackendCodex || a.ConversationID != "")
 		if !out.Resume {
 			out.Prompt = prompt
 		}
@@ -1170,6 +1170,6 @@ func storeConversationID(tx *sql.Tx, sessionID string, payload []byte) error {
 	if json.Unmarshal(payload, &p) != nil || p.SessionID == "" {
 		return nil
 	}
-	_, err := tx.Exec(`UPDATE agent_sessions SET claude_session_id = ? WHERE id = ? AND claude_session_id = ''`, p.SessionID, sessionID)
+	_, err := tx.Exec(`UPDATE agent_sessions SET conversation_id = ? WHERE id = ? AND conversation_id = ''`, p.SessionID, sessionID)
 	return err
 }

@@ -61,7 +61,7 @@ func TestRestartIdleSessionResumesWithNewHost(t *testing.T) {
 	if err := e.m.Send(t.Context(), a.ID, "after restart", nil); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "resumed reply", func() bool { return e.hasEvent(t, a.ID, "Resumed "+a.ClaudeSessionID) })
+	waitFor(t, "resumed reply", func() bool { return e.hasEvent(t, a.ID, "Resumed "+a.ConversationID) })
 }
 
 func TestRestartNeedsIdle(t *testing.T) {
@@ -111,7 +111,7 @@ func TestRestartSpawnsNothingWhenHostWillNotStop(t *testing.T) {
 	ctx := t.Context()
 	id, _ := model.ParseDisplayID("MOD-1")
 	a, err := e.st.CreateAgentSession(ctx, "tester", id, model.NewAgentSession{
-		ClaudeSessionID: newUUID("MOD-1"), WorktreePath: e.repo, Branch: "b", Prompt: "p"})
+		ConversationID: newUUID("MOD-1"), WorktreePath: e.repo, Branch: "b", Prompt: "p"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +193,7 @@ func TestRestartChat(t *testing.T) {
 	if err := e.m.Send(t.Context(), a.ID, "again", nil); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "resumed reply", func() bool { return e.hasEvent(t, a.ID, "Resumed "+a.ClaudeSessionID) })
+	waitFor(t, "resumed reply", func() bool { return e.hasEvent(t, a.ID, "Resumed "+a.ConversationID) })
 }
 
 func TestRestartAfterTurnWaitsForIdle(t *testing.T) {
@@ -247,7 +247,7 @@ func TestRestartAfterTurnDropsSessionThatFailed(t *testing.T) {
 	ctx := t.Context()
 	id, _ := model.ParseDisplayID("MOD-1")
 	a, err := e.st.CreateAgentSession(ctx, "tester", id, model.NewAgentSession{
-		ClaudeSessionID: newUUID("MOD-1"), WorktreePath: e.repo, Branch: "b", Prompt: "p"})
+		ConversationID: newUUID("MOD-1"), WorktreePath: e.repo, Branch: "b", Prompt: "p"})
 	if err != nil {
 		t.Fatal(err)
 	}

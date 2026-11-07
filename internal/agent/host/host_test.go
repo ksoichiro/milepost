@@ -269,9 +269,9 @@ func kinds(evs []model.AgentEvent) string {
 
 func newInfo(prompt string) model.AgentHostInfo {
 	return model.AgentHostInfo{
-		ClaudeSessionID: "22222222-2222-4222-8222-222222222222",
-		PermissionMode:  "auto",
-		Prompt:          prompt,
+		ConversationID: "22222222-2222-4222-8222-222222222222",
+		PermissionMode: "auto",
+		Prompt:         prompt,
 	}
 }
 
@@ -337,12 +337,12 @@ func TestClaudeArgs(t *testing.T) {
 	t.Parallel()
 	base := []string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
 		"--replay-user-messages", "--permission-prompts", "host", "--permission-prompt-tool", "stdio"}
-	got := ClaudeArgs(client.AgentHostInfo{ClaudeSessionID: "u1", PermissionMode: "auto"}, "")
+	got := ClaudeArgs(client.AgentHostInfo{ConversationID: "u1", PermissionMode: "auto"}, "")
 	want := append(slices.Clone(base), "--permission-mode", "auto", "--session-id", "u1")
 	if !slices.Equal(got, want) {
 		t.Errorf("new session args = %q", got)
 	}
-	got = ClaudeArgs(client.AgentHostInfo{ClaudeSessionID: "u1", Resume: true, Model: "opus", Effort: "high"}, "")
+	got = ClaudeArgs(client.AgentHostInfo{ConversationID: "u1", Resume: true, Model: "opus", Effort: "high"}, "")
 	want = append(slices.Clone(base), "--resume", "u1", "--model", "opus", "--effort", "high")
 	if !slices.Equal(got, want) {
 		t.Errorf("resume args = %q", got)
@@ -352,12 +352,12 @@ func TestClaudeArgs(t *testing.T) {
 func TestClaudeArgsPluginDir(t *testing.T) {
 	t.Parallel()
 	for _, resume := range []bool{false, true} {
-		got := ClaudeArgs(client.AgentHostInfo{ClaudeSessionID: "u1", Resume: resume}, "/spool/plugin/s1")
+		got := ClaudeArgs(client.AgentHostInfo{ConversationID: "u1", Resume: resume}, "/spool/plugin/s1")
 		if !strings.Contains(strings.Join(got, "\x00"), "--plugin-dir\x00/spool/plugin/s1") {
 			t.Errorf("resume=%v: args lack --plugin-dir: %q", resume, got)
 		}
 	}
-	if got := ClaudeArgs(client.AgentHostInfo{ClaudeSessionID: "u1"}, ""); slices.Contains(got, "--plugin-dir") {
+	if got := ClaudeArgs(client.AgentHostInfo{ConversationID: "u1"}, ""); slices.Contains(got, "--plugin-dir") {
 		t.Errorf("no plugin dir, args = %q", got)
 	}
 }
@@ -366,7 +366,7 @@ func TestClaudeArgsChat(t *testing.T) {
 	t.Parallel()
 	tools := []string{"Edit", "Write", "NotebookEdit"}
 	for _, resume := range []bool{false, true} {
-		got := ClaudeArgs(client.AgentHostInfo{ClaudeSessionID: "u1", Resume: resume, PermissionMode: "manual",
+		got := ClaudeArgs(client.AgentHostInfo{ConversationID: "u1", Resume: resume, PermissionMode: "manual",
 			AppendSystemPrompt: "P", DisallowedTools: tools}, "")
 		joined := strings.Join(got, "\x00")
 		if !strings.Contains(joined, "--append-system-prompt\x00P") {
@@ -376,7 +376,7 @@ func TestClaudeArgsChat(t *testing.T) {
 			t.Errorf("resume=%v: args lack --disallowedTools: %q", resume, got)
 		}
 	}
-	got := ClaudeArgs(client.AgentHostInfo{ClaudeSessionID: "u1", PermissionMode: "manual"}, "")
+	got := ClaudeArgs(client.AgentHostInfo{ConversationID: "u1", PermissionMode: "manual"}, "")
 	if slices.Contains(got, "--append-system-prompt") || slices.Contains(got, "--disallowedTools") {
 		t.Errorf("task session args = %q", got)
 	}
@@ -633,7 +633,7 @@ func TestHostResumeContinuesSeq(t *testing.T) {
 	}
 	f.push("message", stream.UserMessage("go on"))
 	f.waitEvent(func(e model.AgentEvent) bool {
-		return e.Type == "assistant" && strings.Contains(string(e.Payload), "Resumed "+info.ClaudeSessionID)
+		return e.Type == "assistant" && strings.Contains(string(e.Payload), "Resumed "+info.ConversationID)
 	})
 	f.push("stop", nil)
 	if err := r.wait(t, 15*time.Second); err != nil {
@@ -770,7 +770,7 @@ func TestHostResumesFromSpooledClaudeEvent(t *testing.T) {
 	f.waitEvent(func(e model.AgentEvent) bool { return e.Type == "host/start" })
 	f.push("message", stream.UserMessage("go on"))
 	f.waitEvent(func(e model.AgentEvent) bool {
-		return e.Type == "assistant" && strings.Contains(string(e.Payload), "Resumed "+info.ClaudeSessionID)
+		return e.Type == "assistant" && strings.Contains(string(e.Payload), "Resumed "+info.ConversationID)
 	})
 	f.push("stop", nil)
 	if err := r.wait(t, 15*time.Second); err != nil {
