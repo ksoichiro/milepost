@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { downscaleImage, maxImageBytes, type ImageCodec } from "./downscaleImage";
+import { browserCodec, downscaleImage, maxImageBytes, type ImageCodec } from "./downscaleImage";
 
 function fakeCodec(width: number, height: number, encodedSize = 100) {
   const encode = vi.fn(
@@ -113,4 +113,92 @@ test("refuses a PNG still over 3.5 MB as JPEG", async () => {
 test("refuses a text file", async () => {
   const { codec } = fakeCodec(1, 1);
   await expect(downscaleImage(file("a.txt", "text/plain"), codec)).rejects.toThrow(/not a PNG/);
+});
+
+test("fills a JPEG fallback with white behind transparency", async () => {
+  // The fake canvas below records what browserCodec paints.
+  const calls: string[] = [];
+  const context = {
+    fillStyle: "",
+    fillRect: () => calls.push(`fill ${context.fillStyle}`),
+    drawImage: () => calls.push("draw"),
+  };
+  const bitmap = { close: () => {} };
+  vi.stubGlobal("createImageBitmap", async () => bitmap);
+  vi.stubGlobal(
+    "OffscreenCanvas",
+    class {
+      getContext = () => context;
+      convertToBlob = async ({ type }: { type: string }) => new Blob(["x"], { type });
+    },
+  );
+  try {
+    await browserCodec.encode(
+      file("a.png", "image/png"),
+      { width: 4, height: 4 },
+      "image/jpeg",
+      0.9,
+    );
+    expect(calls).toEqual(["fill #fff", "draw"]);
+    calls.length = 0;
+    await browserCodec.encode(file("a.png", "image/png"), { width: 4, height: 4 }, "image/png", 1);
+    expect(calls).toEqual(["draw"]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test("fails instead of encoding a blank canvas without a 2D context", async () => {
+  vi.stubGlobal("createImageBitmap", async () => ({ close: () => {} }));
+  vi.stubGlobal(
+    "OffscreenCanvas",
+    class {
+      getContext = () => null;
+      convertToBlob = async () => new Blob(["blank"]);
+    },
+  );
+  try {
+    await expect(
+      browserCodec.encode(file("a.png", "image/png"), { width: 4, height: 4 }, "image/png", 1),
+    ).rejects.toThrow(/2D canvas/);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test("takes the type of the scaled file from the encoded blob", async () => {
+  const encode = vi.fn(async () => new Blob([new Uint8Array(10)], { type: "image/png" }));
+  const codec: ImageCodec = { decode: async () => ({ width: 4000, height: 3000 }), encode };
+  const out = await downscaleImage(file("a.webp", "image/webp"), codec);
+  expect(out.type).toBe("image/png");
+});
+
+function webp(animated: boolean, size = 40) {
+  const bytes = new Uint8Array(size);
+  bytes.set(
+    [..."RIFF"].map((c) => c.charCodeAt(0)),
+    0,
+  );
+  bytes.set(
+    [..."WEBPVP8X"].map((c) => c.charCodeAt(0)),
+    8,
+  );
+  bytes[20] = animated ? 0x12 : 0x10;
+  return new File([bytes], "a.webp", { type: "image/webp" });
+}
+
+test("sends an animated WebP as it is, but scales a still one", async () => {
+  const { codec, encode } = fakeCodec(4000, 3000);
+  const animated = webp(true);
+  expect(await downscaleImage(animated, codec)).toBe(animated);
+  expect(encode).not.toHaveBeenCalled();
+  await downscaleImage(webp(false), codec);
+  expect(encode).toHaveBeenCalledTimes(1);
+});
+
+test("refuses an animated WebP over 3.5 MB", async () => {
+  const { codec } = fakeCodec(100, 100);
+  await expect(downscaleImage(webp(true, maxImageBytes + 1), codec)).rejects.toThrow(
+    /larger than 3.5 MB/,
+  );
 });

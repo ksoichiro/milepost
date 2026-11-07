@@ -53,11 +53,14 @@ type fakeServer struct {
 	finished    bool
 	pending     []model.AgentCommand
 	acked       []string
+	failed      map[string]string // command id -> reason
 	nextCmd     int
 	wake        chan struct{}
 	// images holds what the host uploaded or the test seeded, by id.
 	images     map[string][]byte
 	failImages bool // uploads fail with a 500
+	// uploadGate, when set, holds every image upload until it is closed.
+	uploadGate chan struct{}
 }
 
 func newFakeServer(t *testing.T, info model.AgentHostInfo) (*fakeServer, *client.Client) {
@@ -69,6 +72,7 @@ func newFakeServer(t *testing.T, info model.AgentHostInfo) (*fakeServer, *client
 	mux.HandleFunc("POST "+base+"/events", f.postEvents)
 	mux.HandleFunc("GET "+base+"/commands", f.poll)
 	mux.HandleFunc("POST "+base+"/commands/{cid}/ack", f.ack)
+	mux.HandleFunc("POST "+base+"/commands/{cid}/fail", f.fail)
 	mux.HandleFunc("POST "+base+"/images", f.postImage)
 	mux.HandleFunc("GET "+base+"/images/{id}", f.getImage)
 	ts := httptest.NewServer(mux)
@@ -165,8 +169,31 @@ func (f *fakeServer) ack(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func (f *fakeServer) fail(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Reason string `json:"reason"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	f.mu.Lock()
+	if f.failed == nil {
+		f.failed = map[string]string{}
+	}
+	f.failed[r.PathValue("cid")] = body.Reason
+	f.mu.Unlock()
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (f *fakeServer) failedReason(id string) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.failed[id]
+}
+
 func (f *fakeServer) postImage(w http.ResponseWriter, r *http.Request) {
 	data, _ := io.ReadAll(r.Body)
+	if f.uploadGate != nil {
+		<-f.uploadGate
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.failImages {
@@ -972,6 +999,56 @@ func TestMessageWithMissingImageIsNotWritten(t *testing.T) {
 	acked := f.ackedIDs()
 	if slices.Contains(acked, bad) || !slices.Contains(acked, ok) {
 		t.Errorf("acked = %v, want %s only", acked, ok)
+	}
+	// The owner is told why, instead of waiting for "not reachable".
+	if reason := f.failedReason(bad); !strings.Contains(reason, "gone.png") {
+		t.Errorf("failure reason = %q, want it to name the image", reason)
+	}
+}
+
+// Uploading an image claude printed must not stop the host from reading
+// claude's output. The fixture prints an image and then more than a pipe holds;
+// its `cat` finishes, and so claude starts reading its stdin, only if the host
+// keeps reading while the upload is stuck.
+func TestSlowImageUploadDoesNotBlockOutput(t *testing.T) {
+	t.Parallel()
+	f, c := newFakeServer(t, newInfo(""))
+	release := make(chan struct{})
+	f.uploadGate = release
+	var fixture strings.Builder
+	fixture.WriteString(assistantImageLine(pngB64))
+	filler := `{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"` +
+		strings.Repeat("x", 100) + `"}]},"session_id":"s","uuid":"u"}` + "\n"
+	for range 3000 {
+		fixture.WriteString(filler)
+	}
+	mod, out := shellClaude(t, fixture.String())
+	r := startHost(t, c, mod)
+	f.push("message", stream.UserMessage("after"))
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		got, _ := os.ReadFile(out)
+		if strings.Contains(string(got), "after") {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the host stopped reading claude's output while an image upload was stuck")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	close(release)
+	f.push("stop", nil)
+	if err := r.wait(t, 15*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	// Order is kept: the image event comes first, with its reference.
+	for _, e := range f.sorted() {
+		if e.Source == "claude" {
+			if !strings.Contains(string(e.Payload), `"fuda_ref"`) {
+				t.Errorf("first claude event = %.200s, want the image line", e.Payload)
+			}
+			break
+		}
 	}
 }
 

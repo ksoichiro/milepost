@@ -669,6 +669,12 @@ func (c *Client) AckAgentCommand(ctx context.Context, sessionID, commandID strin
 	return c.do(ctx, http.MethodPost, agentSessionPath(sessionID)+"/commands/"+url.PathEscape(commandID)+"/ack", nil, nil, nil)
 }
 
+// FailAgentCommand tells the server that a command could not be carried out,
+// so the sender gets reason instead of a timeout.
+func (c *Client) FailAgentCommand(ctx context.Context, sessionID, commandID, reason string) error {
+	return c.do(ctx, http.MethodPost, agentSessionPath(sessionID)+"/commands/"+url.PathEscape(commandID)+"/fail", nil, map[string]string{"reason": reason}, nil)
+}
+
 // --- agent images ---
 
 // ImageInfo describes an image uploaded for an agent message.

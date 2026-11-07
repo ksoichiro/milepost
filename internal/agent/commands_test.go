@@ -116,3 +116,23 @@ func TestPollWaits(t *testing.T) {
 		t.Errorf("cancelled poll took %v", d)
 	}
 }
+
+func TestFailReportsReasonToSender(t *testing.T) {
+	t.Parallel()
+	q := NewQueue()
+	wait := q.Push("s1", Command{Kind: "message", Line: json.RawMessage(`{"type":"user"}`)})
+	got := q.Poll(t.Context(), "s1", time.Second)
+	if len(got) != 1 {
+		t.Fatalf("poll = %+v", got)
+	}
+	if !q.Fail("s1", got[0].ID, "image gone") {
+		t.Fatal("fail of a known command = false")
+	}
+	var failed *CommandFailedError
+	if err := wait(t.Context()); !errors.As(err, &failed) || failed.Reason != "image gone" {
+		t.Fatalf("wait = %v, want a CommandFailedError with the reason", err)
+	}
+	if q.Fail("s1", got[0].ID, "again") {
+		t.Error("second fail = true")
+	}
+}

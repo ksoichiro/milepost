@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -233,6 +233,43 @@ test("a refused file shows its message", async () => {
     applyAccept: false,
   });
   expect(await screen.findByRole("alert")).toHaveTextContent("notes.txt is not a PNG");
+  // It is not attached, so it neither shows a thumbnail nor blocks sending.
+  expect(screen.queryByRole("img")).not.toBeInTheDocument();
+  await userEvent.type(screen.getByRole("textbox", { name: "Message to the agent" }), "x");
+  expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
+});
+
+test("two drops before a render do not exceed 5 images", async () => {
+  captureUploads();
+  renderWithProviders(<MessageBox sessionId="s1" finished={false} />);
+  const box = screen.getByRole("textbox", { name: "Message to the agent" });
+  const drop = (names: string[]) =>
+    fireEvent.drop(box, {
+      dataTransfer: { files: names.map((n) => png(n)), types: ["Files"] },
+    });
+  // Both run in one batch: the first drop's files are not rendered yet.
+  act(() => {
+    drop(["a.png", "b.png", "c.png"]);
+    drop(["d.png", "e.png", "f.png"]);
+  });
+  await waitFor(() => expect(screen.getAllByRole("img")).toHaveLength(5));
+});
+
+test("text typed while a send is pending stays after it succeeds", async () => {
+  let release: () => void = () => {};
+  server.use(
+    http.post("*/api/v1/agent-sessions/s1/messages", async () => {
+      await new Promise<void>((resolve) => (release = resolve));
+      return new HttpResponse(null, { status: 204 });
+    }),
+  );
+  renderWithProviders(<MessageBox sessionId="s1" finished={false} />);
+  const box = screen.getByRole("textbox", { name: "Message to the agent" });
+  await userEvent.type(box, "first");
+  await userEvent.click(screen.getByRole("button", { name: "Send" }));
+  await userEvent.type(box, " second");
+  release();
+  await waitFor(() => expect(box).toHaveValue("second"));
 });
 
 test("clears text and thumbnails after a successful send", async () => {

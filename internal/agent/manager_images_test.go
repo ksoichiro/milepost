@@ -85,6 +85,23 @@ func TestSendWithImages(t *testing.T) {
 	}
 }
 
+func TestSendDropsRepeatedImageIDs(t *testing.T) {
+	e := newImageEnv(t)
+	a := e.session(t, "MOD-1")
+	one, err := e.m.SaveImage(a.ID, pngBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	two, err := e.m.SaveImage(a.ID, append(slices.Clone(pngBytes), 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := e.sent(t, a.ID, "look", []string{two.ID, one.ID, two.ID, one.ID})
+	if got := stream.RefIDs(line); !slices.Equal(got, []string{two.ID, one.ID}) {
+		t.Errorf("ref ids = %v, want each once in the first-seen order", got)
+	}
+}
+
 func TestSendImageOnly(t *testing.T) {
 	e := newImageEnv(t)
 	a := e.session(t, "MOD-1")
@@ -114,7 +131,16 @@ func TestSendRejectsForeignAndBadIDs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	six := slices.Repeat([]string{own.ID}, 6)
+	// Six distinct images: repeats of one id count once, so they would not
+	// reach the limit.
+	six := []string{own.ID}
+	for i := 2; i <= 6; i++ {
+		info, err := e.m.SaveImage(a.ID, append(append([]byte{}, pngBytes...), byte(i)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		six = append(six, info.ID)
+	}
 	for name, ids := range map[string][]string{"foreign": {other.ID}, "path": {"../x"}, "six": six, "unknown": {"nope.png"}} {
 		if err := e.m.Send(t.Context(), a.ID, "hi", ids); !errors.Is(err, store.ErrInvalid) {
 			t.Errorf("%s: err = %v, want ErrInvalid", name, err)
