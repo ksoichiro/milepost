@@ -1659,6 +1659,9 @@
           "prefix": {
             "type": "string"
           },
+          "refine_analysis_enabled": {
+            "type": "boolean"
+          },
           "refine_auto_apply": {
             "type": "boolean"
           },
@@ -1682,6 +1685,33 @@
           "prefix",
           "name"
         ],
+        "type": "object"
+      },
+      "CreateRefineAnalysisInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/CreateRefineAnalysisInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "max_runs": {
+            "format": "int64",
+            "maximum": 500,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "period_days": {
+            "format": "int64",
+            "maximum": 90,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
         "type": "object"
       },
       "CreateStatusInput": {
@@ -2548,6 +2578,9 @@
           "prefix": {
             "type": "string"
           },
+          "refine_analysis_enabled": {
+            "type": "boolean"
+          },
           "refine_auto_apply": {
             "type": "boolean"
           },
@@ -2648,6 +2681,9 @@
           },
           "prefix": {
             "type": "string"
+          },
+          "refine_analysis_enabled": {
+            "type": "boolean"
           },
           "refine_auto_apply": {
             "type": "boolean"
@@ -2767,6 +2803,9 @@
           },
           "prefix": {
             "type": "string"
+          },
+          "refine_analysis_enabled": {
+            "type": "boolean"
           },
           "refine_auto_apply": {
             "type": "boolean"
@@ -3065,6 +3104,103 @@
         ],
         "type": "object"
       },
+      "RefineAnalysis": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/RefineAnalysis.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "backend": {
+            "type": "string"
+          },
+          "blanks": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "finished_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "max_runs": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "period_days": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "refinements": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "running",
+              "succeeded",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "suggestions": {
+            "items": {
+              "$ref": "#/components/schemas/RefineSuggestion"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "trigger": {
+            "enum": [
+              "manual",
+              "auto"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "state",
+          "trigger",
+          "actor",
+          "backend",
+          "period_days",
+          "max_runs",
+          "refinements",
+          "blanks",
+          "error",
+          "created_at",
+          "finished_at",
+          "suggestions"
+        ],
+        "type": "object"
+      },
       "RefineBackendStatus": {
         "additionalProperties": false,
         "properties": {
@@ -3140,6 +3276,65 @@
           "default_backend",
           "backends",
           "running"
+        ],
+        "type": "object"
+      },
+      "RefineSuggestion": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/RefineSuggestion.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "analysis_id": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "decided_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "rationale": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "approved",
+              "rejected"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "analysis_id",
+          "project_id",
+          "text",
+          "rationale",
+          "status",
+          "decided_at",
+          "created_at"
         ],
         "type": "object"
       },
@@ -4748,6 +4943,9 @@
           "prefix": {
             "type": "string"
           },
+          "refine_analysis_enabled": {
+            "type": "boolean"
+          },
           "refine_auto_apply": {
             "type": "boolean"
           },
@@ -4764,6 +4962,32 @@
             "type": "string"
           },
           "repo_path": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "UpdateRefineSuggestionInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/UpdateRefineSuggestionInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "approved",
+              "rejected"
+            ],
+            "type": "string"
+          },
+          "text": {
             "type": "string"
           }
         },
@@ -7396,6 +7620,115 @@
         ]
       }
     },
+    "/api/v1/projects/{prefix}/refine-analyses": {
+      "get": {
+        "operationId": "list-refine-analyses",
+        "parameters": [
+          {
+            "description": "Project prefix (case-insensitive)",
+            "in": "path",
+            "name": "prefix",
+            "required": true,
+            "schema": {
+              "description": "Project prefix (case-insensitive)",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RefineAnalysis"
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List the newest refine analyses of a project with their suggestions",
+        "tags": [
+          "refine"
+        ]
+      },
+      "post": {
+        "operationId": "start-refine-analysis",
+        "parameters": [
+          {
+            "description": "Who is making the change; defaults to unknown",
+            "in": "header",
+            "name": "X-Fuda-Actor",
+            "schema": {
+              "description": "Who is making the change; defaults to unknown",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project prefix (case-insensitive)",
+            "in": "path",
+            "name": "prefix",
+            "required": true,
+            "schema": {
+              "description": "Project prefix (case-insensitive)",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRefineAnalysisInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefineAnalysis"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Analyse past refine blanks and propose instructions",
+        "tags": [
+          "refine"
+        ]
+      }
+    },
     "/api/v1/projects/{prefix}/statuses": {
       "get": {
         "operationId": "list-statuses",
@@ -7793,6 +8126,59 @@
         "summary": "Store or replace a push subscription",
         "tags": [
           "push"
+        ]
+      }
+    },
+    "/api/v1/refine-suggestions/{id}": {
+      "patch": {
+        "operationId": "update-refine-suggestion",
+        "parameters": [
+          {
+            "description": "Refine suggestion ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Refine suggestion ID",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRefineSuggestionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefineSuggestion"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Approve, reject or edit a refine suggestion",
+        "tags": [
+          "refine"
         ]
       }
     },

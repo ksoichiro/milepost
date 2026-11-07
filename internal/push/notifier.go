@@ -28,6 +28,8 @@ type event struct {
 	agent  *model.AgentAttention
 	refine *model.RefineFinished
 	swtch  *model.AutoStartSwitch
+	// analysis is an automatic refine analysis that found suggestions.
+	analysis *model.AnalysisFinished
 }
 
 // Notifier turns agent attention and refine completion events into Web Push
@@ -82,6 +84,12 @@ func (n *Notifier) EnqueueSwitch(w model.AutoStartSwitch) {
 	n.enqueue(event{swtch: &w}, "task", w.DisplayID)
 }
 
+// EnqueueAnalysis is Enqueue for an automatic refine analysis that found
+// suggestions.
+func (n *Notifier) EnqueueAnalysis(f model.AnalysisFinished) {
+	n.enqueue(event{analysis: &f}, "analysis", f.AnalysisID)
+}
+
 func (n *Notifier) enqueue(e event, key, id string) {
 	select {
 	case n.queue <- e:
@@ -115,6 +123,8 @@ func (n *Notifier) handle(ctx context.Context, e event) {
 		p = NewRefinePayload(*e.refine)
 	case e.swtch != nil:
 		p = NewSwitchPayload(*e.swtch)
+	case e.analysis != nil:
+		p = NewAnalysisPayload(*e.analysis)
 	default:
 		return
 	}

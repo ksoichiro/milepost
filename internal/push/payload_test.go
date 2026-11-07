@@ -196,3 +196,14 @@ func TestNewSwitchPayload(t *testing.T) {
 		t.Errorf("payload = %+v", p)
 	}
 }
+
+func TestNewAnalysisPayload(t *testing.T) {
+	p := NewAnalysisPayload(model.AnalysisFinished{AnalysisID: "a1", ProjectPrefix: "FUD", Suggestions: 3})
+	if p.Title != "3 refine suggestions to review" || p.Kind != "analysis" || p.ProjectPrefix != "FUD" || p.Tag != "analysis-a1" || p.DisplayID != "" {
+		t.Errorf("payload = %+v", p)
+	}
+	one := NewAnalysisPayload(model.AnalysisFinished{AnalysisID: "a2", ProjectPrefix: "FUD", Suggestions: 1})
+	if one.Title != "1 refine suggestion to review" {
+		t.Errorf("title = %q", one.Title)
+	}
+}

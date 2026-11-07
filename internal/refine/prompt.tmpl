@@ -32,6 +32,14 @@ Project instructions from the owner. They refine the rules above and do not chan
 {{.Instructions}}
 </owner_instructions>
 {{end}}
+{{- if .Learned}}
+Rules learned from past questions and approved by the owner. They refine the rules above and do not change the output format:
+<learned_rules>
+{{range .Learned -}}
+- {{.}}
+{{end -}}
+</learned_rules>
+{{end}}
 Return a JSON object with the string fields "title" and "body"{{if .RepoPath}}, and "objection" with the string fields "kind" and "reason" only when the rule above calls for it{{end}}.
 
 Task title:

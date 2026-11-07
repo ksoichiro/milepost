@@ -30,15 +30,25 @@ test("marksCurrentProject", async () => {
   );
 });
 
-test("placesLabelsAfterMilestonesAndAskBeforeSettings", async () => {
+test("placesLabelsAfterMilestonesAndRefineBeforeSettings", async () => {
   renderWithProviders(<Rail currentPrefix="MOD" />, { route: "/p/MOD" });
 
   const sections = await screen.findByRole("navigation", { name: "Project sections" });
   const labels = within(sections)
     .getAllByRole("link")
     .map((link) => link.textContent);
-  expect(labels).toEqual(["Tasks", "Milestones", "Labels", "Ask", "Settings"]);
+  expect(labels).toEqual(["Tasks", "Milestones", "Labels", "Ask", "Refine", "Settings"]);
   expect(within(sections).getByRole("link", { name: "Ask" })).toHaveAttribute("href", "/p/MOD/ask");
+});
+
+test("marksRefineCurrentOnItsPage", async () => {
+  renderWithProviders(<Rail currentPrefix="MOD" />, { route: "/p/MOD/refine" });
+
+  const sections = await screen.findByRole("navigation", { name: "Project sections" });
+  const refine = within(sections).getByRole("link", { name: "Refine" });
+  expect(refine).toHaveAttribute("href", "/p/MOD/refine");
+  expect(refine).toHaveAttribute("aria-current", "page");
+  expect(within(sections).getByRole("link", { name: "Tasks" })).not.toHaveAttribute("aria-current");
 });
 
 test.each(["/p/MOD/ask", "/p/MOD/ask/s1"])("marksAskCurrentOn %s", async (route) => {

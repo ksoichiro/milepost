@@ -769,3 +769,34 @@ func TestBranchAddAndRemove(t *testing.T) {
 		t.Errorf("branch not removed:\n%s", show)
 	}
 }
+
+func TestProjectUpdateRefineAnalysis(t *testing.T) {
+	srv := newTestServer(t)
+	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
+	show := func() model.Project {
+		var p model.Project
+		if err := json.Unmarshal([]byte(mustRun(t, srv, "--json", "project", "show", "MOD")), &p); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	if !show().RefineAnalysisEnabled {
+		t.Fatal("refine analysis should start on")
+	}
+	mustRun(t, srv, "project", "update", "MOD", "--refine-analysis=false")
+	if show().RefineAnalysisEnabled {
+		t.Error("--refine-analysis=false did not turn it off")
+	}
+	if out := mustRun(t, srv, "project", "show", "MOD"); !strings.Contains(out, "refine analysis: no") {
+		t.Errorf("show = %s", out)
+	}
+	// Another flag leaves it alone.
+	mustRun(t, srv, "project", "update", "MOD", "--name", "Renamed")
+	if show().RefineAnalysisEnabled {
+		t.Error("an unrelated update turned it back on")
+	}
+	mustRun(t, srv, "project", "update", "MOD", "--refine-analysis")
+	if !show().RefineAnalysisEnabled {
+		t.Error("--refine-analysis did not turn it on")
+	}
+}
