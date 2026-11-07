@@ -31,7 +31,11 @@ export function LeaveGuard() {
           <button type="button" className={styles.saveButton} onClick={blocker.reset} autoFocus>
             Stay
           </button>
-          <button type="button" className={styles.button} onClick={blocker.proceed}>
+          <button
+            type="button"
+            className={`${styles.button} ${styles.danger}`}
+            onClick={blocker.proceed}
+          >
             Leave
           </button>
         </div>

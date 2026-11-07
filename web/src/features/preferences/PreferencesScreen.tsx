@@ -279,7 +279,7 @@ export function PreferencesScreen() {
           <div>
             <button
               type="button"
-              className={styles.button}
+              className={`${styles.button} ${styles.danger}`}
               onClick={() => setPreferences({ token: null })}
             >
               Forget token
