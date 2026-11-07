@@ -19,6 +19,7 @@ import (
 
 	"github.com/ksoichiro/fuda/internal/agent"
 	"github.com/ksoichiro/fuda/internal/agent/images"
+	"github.com/ksoichiro/fuda/internal/binaries"
 	"github.com/ksoichiro/fuda/internal/client"
 	fudamcp "github.com/ksoichiro/fuda/internal/mcp"
 	"github.com/ksoichiro/fuda/internal/model"
@@ -61,6 +62,12 @@ type Options struct {
 	// AgentReason, when set, says why agent sessions cannot be started (claude
 	// or git not found). Sessions already running keep working.
 	AgentReason string
+	// AgentReasonFunc, when set, replaces AgentReason with a reason that can
+	// change while the server runs (a re-detection finds claude).
+	AgentReasonFunc func() string
+	// Binaries reports and re-detects the claude and codex binaries. When nil
+	// the binaries endpoints answer 503.
+	Binaries *binaries.Detector
 	// AgentStub means agent sessions run the stub claude, so the agent
 	// endpoints work without a server token (previews, e2e).
 	AgentStub bool
@@ -105,11 +112,13 @@ type server struct {
 	// pushPublicKey is Options.PushPublicKey.
 	pushPublicKey string
 	// agentReason is Options.AgentReason.
-	agentReason string
-	hasToken    bool
-	autoStart   AutoStartScheduler
-	taskImages  *images.Store
-	imageGrace  time.Duration
+	agentReason     string
+	agentReasonFunc func() string
+	binaries        *binaries.Detector
+	hasToken        bool
+	autoStart       AutoStartScheduler
+	taskImages      *images.Store
+	imageGrace      time.Duration
 }
 
 // New builds the HTTP handler: logging, optional token auth, then the API.
@@ -209,7 +218,7 @@ func registerAPI(r chi.Router, st *store.Store, opts Options) huma.API {
 	api := humachi.New(r, cfg)
 
 	s := &server{st: st, backupDir: opts.BackupDir, refine: opts.Refine,
-		agent: opts.Agent, agentStub: opts.AgentStub, agentReason: opts.AgentReason, prwatch: opts.PRWatch, pushPublicKey: opts.PushPublicKey, hasToken: opts.Token != "", autoStart: opts.AutoStart,
+		agent: opts.Agent, agentStub: opts.AgentStub, agentReason: opts.AgentReason, agentReasonFunc: opts.AgentReasonFunc, binaries: opts.Binaries, prwatch: opts.PRWatch, pushPublicKey: opts.PushPublicKey, hasToken: opts.Token != "", autoStart: opts.AutoStart,
 		taskImages: opts.TaskImages, imageGrace: opts.TaskImageGrace}
 	s.registerData(api, opts.Version)
 	s.registerProjects(api)
@@ -220,6 +229,7 @@ func registerAPI(r chi.Router, st *store.Store, opts Options) huma.API {
 	s.registerList(api)
 	s.registerRefine(api)
 	s.registerSettings(api)
+	s.registerBinaries(api)
 	s.registerAutoStartOverride(api)
 	s.registerPush(api)
 	s.registerAgentHost(api)

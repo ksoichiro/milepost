@@ -231,7 +231,16 @@ func mapAgentErr(err error) error {
 // agentUnavailable returns the reason agent sessions cannot be started, or "".
 // The token check comes first: these endpoints run commands on the machine.
 func (s *server) agentUnavailable() string {
-	return AgentUnavailableReason(s.hasToken, s.agentStub, s.agent != nil, s.agentReason)
+	return AgentUnavailableReason(s.hasToken, s.agentStub, s.agent != nil, s.currentAgentReason())
+}
+
+// currentAgentReason is why agent sessions cannot start because of missing
+// tools, from AgentReasonFunc when the caller can re-detect them.
+func (s *server) currentAgentReason() string {
+	if s.agentReasonFunc != nil {
+		return s.agentReasonFunc()
+	}
+	return s.agentReason
 }
 
 // AgentUnavailableReason is the rule behind agentUnavailable, exported so the
@@ -308,8 +317,8 @@ func (s *server) registerAgent(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			if s.agentReason != "" {
-				return nil, huma.Error503ServiceUnavailable(s.agentReason)
+			if reason := s.currentAgentReason(); reason != "" {
+				return nil, huma.Error503ServiceUnavailable(reason)
 			}
 			id, err := parseID(in.ID)
 			if err != nil {
@@ -347,8 +356,8 @@ func (s *server) registerAgent(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			if s.agentReason != "" {
-				return nil, huma.Error503ServiceUnavailable(s.agentReason)
+			if reason := s.currentAgentReason(); reason != "" {
+				return nil, huma.Error503ServiceUnavailable(reason)
 			}
 			a, err := m.StartChat(ctx, actorFrom(in.Actor), in.Prefix, agent.ChatInput{
 				Prompt: in.Body.Prompt, Model: in.Body.Model, Effort: in.Body.Effort, Backend: in.Body.Backend, Task: in.Body.Task})

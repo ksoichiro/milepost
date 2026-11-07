@@ -88,6 +88,9 @@ type Manager struct {
 	// the one a start without a choice uses.
 	backends       map[string]*backend
 	defaultBackend string
+	// bmu guards backends: SetBackend swaps an entry while runs and status
+	// reads are in flight. A run keeps the *backend it picked.
+	bmu sync.RWMutex
 
 	// ctx outlives the HTTP request that started a run (the request returns
 	// 202 at once) and is cancelled by Close.
@@ -185,10 +188,24 @@ func (m *Manager) attachImages(rc *model.RefineContext, backendName string) stri
 }
 
 // AddBackend registers the runner of the other backend, with the path it was
-// resolved to (empty when the CLI was not found, reason then says why). It must
-// be called before the manager is used.
+// resolved to (empty when the CLI was not found, reason then says why).
 func (m *Manager) AddBackend(name string, r Runner, path, reason string) {
+	m.SetBackend(name, r, path, reason)
+}
+
+// SetBackend replaces the runner and path of a backend, so a CLI found by a
+// later detection is used by the next run. Runs already started keep the
+// runner they picked.
+func (m *Manager) SetBackend(name string, r Runner, path, reason string) {
+	m.bmu.Lock()
+	defer m.bmu.Unlock()
 	m.backends[name] = &backend{runner: r, path: path, reason: reason}
+}
+
+func (m *Manager) backend(name string) *backend {
+	m.bmu.RLock()
+	defer m.bmu.RUnlock()
+	return m.backends[name]
 }
 
 func (b *backend) unavailableError() error {
@@ -205,7 +222,7 @@ func (m *Manager) pick(name string) (*backend, string, error) {
 	if !model.ValidRefineBackend(name) {
 		return nil, "", fmt.Errorf("%w: refine backend %q must be %q or %q", store.ErrInvalid, name, model.RefineBackendClaude, model.RefineBackendCodex)
 	}
-	b := m.backends[name]
+	b := m.backend(name)
 	if b == nil {
 		return nil, "", fmt.Errorf("%w: refine backend %s is not configured", ErrUnavailable, name)
 	}
@@ -483,7 +500,7 @@ func (m *Manager) Status(ctx context.Context) (*model.RefineStatus, error) {
 		Backends: []model.RefineBackendStatus{},
 	}
 	for _, name := range []string{model.RefineBackendClaude, model.RefineBackendCodex} {
-		b := m.backends[name]
+		b := m.backend(name)
 		if b == nil {
 			continue
 		}
@@ -495,7 +512,7 @@ func (m *Manager) Status(ctx context.Context) (*model.RefineStatus, error) {
 		s.Available = s.Available || st.Available
 	}
 	if !s.Available {
-		s.Reason = m.backends[m.defaultBackend].reason
+		s.Reason = m.backend(m.defaultBackend).reason
 	}
 	return s, nil
 }
@@ -733,7 +750,7 @@ func (m *Manager) AutoStartLimit(ctx context.Context) (int, error) {
 // probe checks that the backend's CLI can use value, reporting a refusal as
 // ErrInvalid with refine's reason.
 func (m *Manager) probe(ctx context.Context, name, value string) error {
-	b := m.backends[name]
+	b := m.backend(name)
 	if b == nil {
 		return fmt.Errorf("%w: refine backend %s is not configured", ErrUnavailable, name)
 	}

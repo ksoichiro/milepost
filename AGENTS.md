@@ -67,6 +67,7 @@ internal/mcp/    MCP tools and resources (built over internal/client)
 internal/preview/ preview state, ports, proxy and sweep
 internal/agent/ agent sessions: manager, host process, stream parser, worktrees, gh
 internal/push/ Web Push: VAPID, payload, quiet hours and sender
+internal/binaries/ claude and codex detection (path, version) shared by Refine and agents
 plugins/         Claude Code plugin (MCP server, hook, skill)
 .claude-plugin/  plugin marketplace manifest
 deploy/          launchd plist, tailscale serve notes

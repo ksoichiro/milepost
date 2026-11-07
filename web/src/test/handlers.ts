@@ -711,6 +711,25 @@ const lookupHandlers = [
 export const handlers = [
   ...lookupHandlers,
   http.get("*/api/v1/health", () => HttpResponse.json({ status: "ok", version: "5d3ae9e" })),
+  http.get("*/api/v1/binaries", () =>
+    HttpResponse.json({
+      binaries: [
+        {
+          name: "claude",
+          available: true,
+          path: "/usr/local/bin/claude",
+          version: "2.1.0 (Claude Code)",
+          detected_at: "2026-11-07T00:00:00Z",
+        },
+        {
+          name: "codex",
+          available: false,
+          reason: "codex not found: tried PATH",
+          detected_at: "2026-11-07T00:00:00Z",
+        },
+      ],
+    } satisfies Schemas["BinariesStatus"]),
+  ),
   http.get("*/api/v1/refine/status", () =>
     HttpResponse.json({
       available: true,

@@ -16,52 +16,57 @@ import (
 	"github.com/ksoichiro/fuda/internal/agent"
 	"github.com/ksoichiro/fuda/internal/agent/host"
 	"github.com/ksoichiro/fuda/internal/agent/images"
+	"github.com/ksoichiro/fuda/internal/binaries"
 	"github.com/ksoichiro/fuda/internal/config"
-	"github.com/ksoichiro/fuda/internal/refine"
 	"github.com/ksoichiro/fuda/internal/store"
 )
 
 // newAgentManager builds the agent session manager. Missing claude or git
 // is not fatal: the reason is reported through the status endpoint and
-// sessions that already run keep working.
-func newAgentManager(st *store.Store, cfg config.Config, gh agent.GitHub) (*agent.Manager, string, error) {
+// sessions that already run keep working. The returned func gives the current
+// reason ("" when sessions can start), which changes when a re-detection finds
+// claude, and each new host gets the CLI paths of the latest detection.
+func newAgentManager(st *store.Store, cfg config.Config, gh agent.GitHub, det *binaries.Detector) (*agent.Manager, func() string, error) {
 	exe, err := os.Executable()
 	if err != nil {
-		return nil, "", fmt.Errorf("find own executable: %w", err)
+		return nil, nil, fmt.Errorf("find own executable: %w", err)
 	}
-	var reasons []string
-	claudeArgv := []string{"claude"}
-	if cfg.Agent.Stub {
-		// Real claude emits system/init only after the first stdin message;
-		// the flag makes the stub do the same, so previews behave alike.
-		claudeArgv = []string{exe, "agent", "stub-claude", "--init-after-first-message"}
-	} else {
-		home, _ := os.UserHomeDir()
-		path, err := refine.Resolve(cfg.Refine.ClaudePath, serverLookPath(), home)
-		if err != nil {
-			reasons = append(reasons, err.Error())
-		} else {
-			claudeArgv = []string{path}
+	claudeArgv := func() []string {
+		if cfg.Agent.Stub {
+			// Real claude emits system/init only after the first stdin message;
+			// the flag makes the stub do the same, so previews behave alike.
+			return []string{exe, "agent", "stub-claude", "--init-after-first-message"}
 		}
+		if p := det.Path(binaries.Claude); p != "" {
+			return []string{p}
+		}
+		return []string{"claude"}
 	}
 	// Codex is optional: a missing binary only matters to a session of backend
 	// codex, whose host then fails to start with the reason.
-	codexArgv := []string{"codex"}
-	if home, _ := os.UserHomeDir(); !cfg.Agent.Stub {
-		if path, err := refine.ResolveCodex(cfg.Refine.CodexPath, serverLookPath(), home); err == nil {
-			codexArgv = []string{path}
+	codexArgv := func() []string {
+		if p := det.Path(binaries.Codex); p != "" && !cfg.Agent.Stub {
+			return []string{p}
 		}
+		return []string{"codex"}
 	}
-	if _, err := lookGit(); err != nil {
-		reasons = append(reasons, err.Error())
+	_, gitErr := lookGit()
+	reason := func() string {
+		var reasons []string
+		if r := det.Reason(binaries.Claude); r != "" && !cfg.Agent.Stub {
+			reasons = append(reasons, r)
+		}
+		if gitErr != nil {
+			reasons = append(reasons, gitErr.Error())
+		}
+		return strings.Join(reasons, "; ")
 	}
-	reason := strings.Join(reasons, "; ")
-	if reason != "" {
-		slog.Warn("agent sessions are unavailable", "reason", reason)
+	if r := reason(); r != "" {
+		slog.Warn("agent sessions are unavailable", "reason", r)
 	}
 	spoolDir := filepath.Join(cfg.DataDir, "agents")
 	if err := os.MkdirAll(spoolDir, 0o755); err != nil {
-		return nil, "", fmt.Errorf("create agents dir: %w", err)
+		return nil, nil, fmt.Errorf("create agents dir: %w", err)
 	}
 	return agent.NewManager(st, agent.ManagerConfig{
 		Worktrees:       agent.Worktrees{Root: cfg.Agent.WorktreeDir},
@@ -89,10 +94,11 @@ func lookGit() (string, error) {
 // agentSpawner starts `fuda agent host --session <id>` detached (its own
 // session, so it outlives the server) with its output in <spool>/<id>.log.
 // The host reads everything it needs from the variables set here.
-func agentSpawner(exe, spoolDir string, claudeArgv, codexArgv []string, cfg config.Config) agent.Spawner {
-	argv, _ := json.Marshal(claudeArgv)
-	codexJSON, _ := json.Marshal(codexArgv)
+func agentSpawner(exe, spoolDir string, claudeArgv, codexArgv func() []string, cfg config.Config) agent.Spawner {
 	return func(sessionID string) (agent.HostProcess, error) {
+		// Read per spawn so a CLI found by a re-detection serves the next session.
+		argv, _ := json.Marshal(claudeArgv())
+		codexJSON, _ := json.Marshal(codexArgv())
 		logFile, err := os.OpenFile(filepath.Join(spoolDir, sessionID+".log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
 		if err != nil {
 			return agent.HostProcess{}, err

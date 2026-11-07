@@ -269,6 +269,21 @@ export function useUpdateSettings() {
   });
 }
 
+// A plain mutation like the settings one: the Preferences section reports the
+// failure in place. The server switches Refine and agent sessions to what it
+// finds, so their status is refreshed too.
+export function useDetectBinaries() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () => expectData(await api.POST("/api/v1/binaries/detect")),
+    onSuccess: (data) => {
+      qc.setQueryData(queryKeys.binaries, data);
+      void qc.invalidateQueries({ queryKey: queryKeys.refineStatus });
+      void qc.invalidateQueries({ queryKey: queryKeys.agentStatus });
+    },
+  });
+}
+
 // The manual on/off of agent auto start. Plain mutations like the settings
 // one: the Preferences section and the palette dialog show a refusal in place.
 function refreshSettings(qc: QueryClient) {

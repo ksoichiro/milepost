@@ -299,3 +299,23 @@ type UpdateSettingsInput struct {
 	// AgentAutoResume cannot be cleared once stored, only changed.
 	AgentAutoResume *bool `json:"agent_auto_resume,omitempty" doc:"resume sessions stopped by the usage limit after it resets"`
 }
+
+// BinaryStatus is the detection result of one CLI the server drives.
+type BinaryStatus struct {
+	Name      string `json:"name" enum:"claude,codex"`
+	Available bool   `json:"available"`
+	// Path is the resolved binary, empty when it was not found.
+	Path string `json:"path,omitempty"`
+	// Version is the first line of `--version`. Empty when the CLI was not
+	// found or the version could not be read (VersionError says why).
+	Version      string `json:"version,omitempty"`
+	VersionError string `json:"version_error,omitempty"`
+	// Reason says why the CLI was not found.
+	Reason     string    `json:"reason,omitempty"`
+	DetectedAt time.Time `json:"detected_at"`
+}
+
+// BinariesStatus lists claude and codex as the server last detected them.
+type BinariesStatus struct {
+	Binaries []BinaryStatus `json:"binaries"`
+}

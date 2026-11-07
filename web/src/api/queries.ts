@@ -17,6 +17,7 @@ export const queryKeys = {
   task: (id: string) => ["task", id] as const,
   search: (q: string) => ["search", q] as const,
   refineStatus: ["refine-status"] as const,
+  binaries: ["binaries"] as const,
   settings: ["settings"] as const,
   serverVersion: ["server-version"] as const,
   agentStatus: ["agent-status"] as const,
@@ -188,6 +189,14 @@ export function useSearch(q: string) {
       expectData(await api.GET("/api/v1/search", { params: { query: { q } }, signal })).hits ?? [],
     enabled: q.length >= 1,
     staleTime: 10_000,
+  });
+}
+
+// Detected once at server start and again on request, so there is nothing to poll.
+export function useBinaries() {
+  return useQuery({
+    queryKey: queryKeys.binaries,
+    queryFn: async ({ signal }) => expectData(await api.GET("/api/v1/binaries", { signal })),
   });
 }
 
