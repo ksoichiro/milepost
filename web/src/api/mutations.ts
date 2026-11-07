@@ -6,7 +6,7 @@ import {
 } from "@tanstack/react-query";
 import { api, ApiError, expectData } from "./client";
 import { trackFinishJob } from "./finishJobs";
-import { useReportedMutation, type WriteOptions } from "./mutations.tasks";
+import { useReportedMutation, whenOnline, type WriteOptions } from "./mutations.tasks";
 import { queryKeys } from "./queries";
 import type { components } from "./schema";
 import type {
@@ -305,8 +305,9 @@ export function useMoveType(prefix: string) {
 export function useUpdateSettings() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (body: Omit<Schemas["UpdateSettingsInput"], "$schema">) =>
+    mutationFn: whenOnline(async (body: Omit<Schemas["UpdateSettingsInput"], "$schema">) =>
       expectData(await api.PATCH("/api/v1/settings", { body })),
+    ),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: queryKeys.settings });
       void qc.invalidateQueries({ queryKey: queryKeys.refineStatus });

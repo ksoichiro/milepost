@@ -4,6 +4,7 @@ import { HttpResponse, http } from "msw";
 import { afterEach, expect, test, vi } from "vitest";
 import type { components } from "../../api/schema";
 import { toast } from "../../components/Toast";
+import { markNetworkError, markNetworkOk } from "../../lib/online";
 import { autoStartFixture, noAgentDefaults } from "../../test/handlers";
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
@@ -13,7 +14,16 @@ type Schemas = components["schemas"];
 
 afterEach(() => {
   vi.restoreAllMocks();
+  markNetworkOk();
 });
+
+// A field stays disabled until the first settings fetch lands, so wait for it
+// before typing.
+async function findField(name: string) {
+  const field = await screen.findByLabelText(name);
+  await waitFor(() => expect(field).toBeEnabled());
+  return field;
+}
 
 function settings(model: string | null, modelDefault: string | null) {
   server.use(
@@ -87,7 +97,7 @@ test("saveSendsTheModelAndShowsItAfterwards", async () => {
   );
   renderWithProviders(<ServerSection />);
 
-  await user.type(await screen.findByLabelText("Claude Code refine model"), "opus");
+  await user.type(await findField("Claude Code refine model"), "opus");
   await user.click(screen.getByRole("button", { name: "Save" }));
 
   const busy = await screen.findByRole("button", { name: "Checking…" });
@@ -111,7 +121,7 @@ test("rejectedModelShowsTheMessageKeepsTheInputAndRaisesNoToast", async () => {
   );
   renderWithProviders(<ServerSection />);
 
-  await user.type(await screen.findByLabelText("Claude Code refine model"), "x");
+  await user.type(await findField("Claude Code refine model"), "x");
   await user.click(screen.getByRole("button", { name: "Save" }));
 
   expect(await screen.findByText(detail)).toBeInTheDocument();
@@ -131,7 +141,7 @@ test("clearingAndSavingSendsAnEmptyModel", async () => {
   );
   renderWithProviders(<ServerSection />);
 
-  const input = await screen.findByLabelText("Claude Code refine model");
+  const input = await findField("Claude Code refine model");
   await waitFor(() => expect(input).toHaveValue("opus"));
   await user.clear(input);
   await user.click(screen.getByRole("button", { name: "Save" }));
@@ -150,7 +160,7 @@ test("enterSubmitsLikeSave", async () => {
   );
   renderWithProviders(<ServerSection />);
 
-  await user.type(await screen.findByLabelText("Claude Code refine model"), "opus{Enter}");
+  await user.type(await findField("Claude Code refine model"), "opus{Enter}");
 
   await waitFor(() => expect(bodies).toEqual([{ refine_model: "opus" }]));
 });
@@ -196,7 +206,7 @@ test("savingTheWatchTimeSendsOnlyThatFieldAndNeverShowsChecking", async () => {
   );
   renderWithProviders(<ServerSection />);
 
-  const input = await screen.findByLabelText("Pull request watch");
+  const input = await findField("Pull request watch");
   await waitFor(() => expect(input).toHaveValue(30));
   await user.clear(input);
   await user.type(input, "10");
@@ -218,7 +228,7 @@ test("anOutOfRangeWatchTimeShowsTheServersMessage", async () => {
   );
   renderWithProviders(<ServerSection />);
 
-  const input = await screen.findByLabelText("Pull request watch");
+  const input = await findField("Pull request watch");
   await waitFor(() => expect(input).toHaveValue(30));
   await user.clear(input);
   await user.type(input, "300");
@@ -378,7 +388,7 @@ test("aRejectedAgentModelShowsTheMessageAndKeepsTheChoice", async () => {
   );
   renderWithProviders(<ServerSection />);
 
-  await user.selectOptions(await screen.findByLabelText("Claude Code model"), "fable");
+  await user.selectOptions(await findField("Claude Code model"), "fable");
   await user.click(screen.getByRole("button", { name: "Save agent defaults" }));
 
   expect(await screen.findByRole("alert")).toHaveTextContent('Claude cannot use model "fable".');
@@ -426,7 +436,7 @@ test("savingTheRefineCheckModelSendsOnlyThatField", async () => {
   );
   renderWithProviders(<ServerSection />);
 
-  await user.type(await screen.findByLabelText("Claude Code refine check model"), "sonnet");
+  await user.type(await findField("Claude Code refine check model"), "sonnet");
   await user.click(screen.getByRole("button", { name: "Save refine check model" }));
 
   await waitFor(() => expect(bodies).toEqual([{ refine_check_model: "sonnet" }]));
@@ -443,7 +453,7 @@ test("codexModelFieldsSaveTheirOwnKeys", async () => {
   );
   renderWithProviders(<ServerSection />);
 
-  await user.type(await screen.findByLabelText("Codex refine model"), "gpt-5.5");
+  await user.type(await findField("Codex refine model"), "gpt-5.5");
   await user.click(screen.getByRole("button", { name: "Save codex refine model" }));
   await waitFor(() => expect(bodies).toEqual([{ refine_codex_model: "gpt-5.5" }]));
 
@@ -476,7 +486,7 @@ test("codexModelFieldsAreDisabledWhenCodexIsMissing", async () => {
   renderWithProviders(<ServerSection />);
 
   await waitFor(() => expect(screen.getByLabelText("Codex refine model")).toBeDisabled());
-  expect(screen.getByLabelText("Claude Code refine model")).toBeEnabled();
+  await waitFor(() => expect(screen.getByLabelText("Claude Code refine model")).toBeEnabled());
 });
 
 test("rejectedCheckModelShowsTheMessageUnderItsFieldOnly", async () => {
@@ -489,7 +499,7 @@ test("rejectedCheckModelShowsTheMessageUnderItsFieldOnly", async () => {
   );
   renderWithProviders(<ServerSection />);
 
-  await user.type(await screen.findByLabelText("Claude Code refine check model"), "x");
+  await user.type(await findField("Claude Code refine check model"), "x");
   await user.click(screen.getByRole("button", { name: "Save refine check model" }));
 
   expect(await screen.findByText(detail)).toBeInTheDocument();
@@ -523,14 +533,14 @@ test("unavailableRefineDisablesTheCheckModelField", async () => {
     expect(screen.getByLabelText("Claude Code refine check model")).toBeDisabled(),
   );
   expect(screen.getByRole("button", { name: "Save refine check model" })).toBeDisabled();
-  expect(screen.getAllByText("claude not found at /x.")).toHaveLength(2);
+  await waitFor(() => expect(screen.getAllByText("claude not found at /x.")).toHaveLength(2));
 });
 
 test("autoStartDelayShowsTheDefaultAsPlaceholder", async () => {
   settings(null, null);
   renderWithProviders(<ServerSection />);
 
-  const input = await screen.findByLabelText("Refine auto start delay");
+  const input = await findField("Refine auto start delay");
   expect(input).toHaveValue("");
   await waitFor(() => expect(input).toHaveAttribute("placeholder", "5m (default)"));
 });
@@ -566,7 +576,7 @@ test("savingTheAutoStartDelaySendsOnlyThatFieldAndNeverShowsChecking", async () 
   );
   renderWithProviders(<ServerSection />);
 
-  const input = await screen.findByLabelText("Refine auto start delay");
+  const input = await findField("Refine auto start delay");
   await user.type(input, "10m");
   await user.click(screen.getByRole("button", { name: "Save refine auto start delay" }));
 
@@ -586,7 +596,7 @@ test("aTooShortAutoStartDelayShowsTheServersMessage", async () => {
   );
   renderWithProviders(<ServerSection />);
 
-  const input = await screen.findByLabelText("Refine auto start delay");
+  const input = await findField("Refine auto start delay");
   await user.type(input, "30s");
   await user.click(screen.getByRole("button", { name: "Save refine auto start delay" }));
 
@@ -597,7 +607,7 @@ test("autoStartLimitShowsTheDefaultAsPlaceholder", async () => {
   settings(null, null);
   renderWithProviders(<ServerSection />);
 
-  const input = await screen.findByLabelText("Refine auto start limit");
+  const input = await findField("Refine auto start limit");
   expect(input).toHaveValue(null);
   await waitFor(() => expect(input).toHaveAttribute("placeholder", "1 (default)"));
 });
@@ -633,7 +643,7 @@ test("savingTheAutoStartLimitSendsOnlyThatFieldAsANumber", async () => {
   );
   renderWithProviders(<ServerSection />);
 
-  const input = await screen.findByLabelText("Refine auto start limit");
+  const input = await findField("Refine auto start limit");
   await user.type(input, "3");
   await user.click(screen.getByRole("button", { name: "Save refine auto start limit" }));
 
@@ -676,7 +686,7 @@ test("clearingTheAutoStartLimitSendsZero", async () => {
   );
   renderWithProviders(<ServerSection />);
 
-  const input = await screen.findByLabelText("Refine auto start limit");
+  const input = await findField("Refine auto start limit");
   await waitFor(() => expect(input).toHaveValue(4));
   await user.clear(input);
   await user.click(screen.getByRole("button", { name: "Save refine auto start limit" }));
@@ -695,7 +705,7 @@ test("anOutOfRangeAutoStartLimitShowsTheServersMessage", async () => {
   );
   renderWithProviders(<ServerSection />);
 
-  const input = await screen.findByLabelText("Refine auto start limit");
+  const input = await findField("Refine auto start limit");
   await user.type(input, "99");
   await user.click(screen.getByRole("button", { name: "Save refine auto start limit" }));
 
@@ -734,7 +744,7 @@ test("autoResumeShowsTheEffectiveValueAndSavesTheChange", async () => {
   renderWithProviders(<ServerSection />);
 
   // Nothing stored: the default (true) is what applies.
-  const toggle = await screen.findByLabelText("Resume agents after the usage limit resets");
+  const toggle = await findField("Resume agents after the usage limit resets");
   await waitFor(() => expect(toggle).toBeChecked());
   await userEvent.click(toggle);
   await waitFor(() => expect(sent).toEqual({ agent_auto_resume: false }));
@@ -777,7 +787,7 @@ test("aChangedFieldSaysUnsavedChangesUntilSavedThenSaved", async () => {
   statefulSettings();
   renderWithProviders(<ServerSection />);
 
-  const input = await screen.findByLabelText("Claude Code refine model");
+  const input = await findField("Claude Code refine model");
   expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
   await user.type(input, "opus");
   expect(screen.getAllByText("Unsaved changes")).toHaveLength(1);
@@ -792,7 +802,7 @@ test("savedDisappearsAfterAWhileAndOnTheNextEdit", async () => {
   statefulSettings();
   renderWithProviders(<ServerSection />);
 
-  await user.type(await screen.findByLabelText("Claude Code refine model"), "opus");
+  await user.type(await findField("Claude Code refine model"), "opus");
   await user.click(screen.getByRole("button", { name: "Save" }));
   expect(await screen.findByText("Saved")).toBeInTheDocument();
 
@@ -806,7 +816,7 @@ test("savedGoesAwayOnItsOwn", async () => {
   statefulSettings();
   renderWithProviders(<ServerSection />);
 
-  await user.type(await screen.findByLabelText("Pull request watch"), "0");
+  await user.type(await findField("Pull request watch"), "0");
   await user.click(screen.getByRole("button", { name: "Save watch time" }));
   expect(await screen.findByText("Saved")).toBeInTheDocument();
   await waitFor(() => expect(screen.queryByText("Saved")).not.toBeInTheDocument(), {
@@ -819,7 +829,7 @@ test("revertingAnEditClearsUnsavedChanges", async () => {
   statefulSettings();
   renderWithProviders(<ServerSection />);
 
-  const input = await screen.findByLabelText("Refine auto start delay");
+  const input = await findField("Refine auto start delay");
   await user.type(input, "10m");
   expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
   await user.clear(input);
@@ -839,7 +849,7 @@ test("aFailedSaveKeepsUnsavedChangesAndNeverSaysSaved", async () => {
   );
   renderWithProviders(<ServerSection />);
 
-  await user.type(await screen.findByLabelText("Claude Code refine model"), "x");
+  await user.type(await findField("Claude Code refine model"), "x");
   await user.click(screen.getByRole("button", { name: "Save" }));
   expect(await screen.findByText("no")).toBeInTheDocument();
   expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
@@ -851,7 +861,7 @@ test("everySaveFormReportsUnsavedChangesAndSaved", async () => {
   statefulSettings();
   renderWithProviders(<ServerSection />);
 
-  await screen.findByLabelText("Claude Code refine model");
+  await findField("Claude Code refine model");
   const edits: Array<[() => Promise<void>, string]> = [
     [
       () => user.type(screen.getByLabelText("Claude Code refine check model"), "haiku"),
@@ -881,7 +891,7 @@ test("savedShowsWhenTheServerStoresATrimmedValue", async () => {
   statefulSettings();
   renderWithProviders(<ServerSection />);
 
-  await user.type(await screen.findByLabelText("Refine auto start delay"), "10m ");
+  await user.type(await findField("Refine auto start delay"), "10m ");
   await user.click(screen.getByRole("button", { name: "Save refine auto start delay" }));
   expect(await screen.findByText("Saved")).toBeInTheDocument();
 });
@@ -891,7 +901,7 @@ test("editingAfterASaveAndRevertingDoesNotShowSavedAgain", async () => {
   statefulSettings();
   renderWithProviders(<ServerSection />);
 
-  await user.type(await screen.findByLabelText("Claude Code refine model"), "opus");
+  await user.type(await findField("Claude Code refine model"), "opus");
   await user.click(screen.getByRole("button", { name: "Save" }));
   expect(await screen.findByText("Saved")).toBeInTheDocument();
 
@@ -934,7 +944,7 @@ test("theBackendAndCodexDefaultsAreSavedApartFromClaudes", async () => {
   );
   renderWithProviders(<ServerSection />);
 
-  const backend = await screen.findByLabelText("Agent backend");
+  const backend = await findField("Agent backend");
   expect(screen.getByLabelText("Codex mode")).toHaveDisplayValue("workspace-write (default)");
   await user.selectOptions(backend, "Codex");
   await user.selectOptions(screen.getByLabelText("Codex model"), "gpt-5.5");
@@ -964,7 +974,7 @@ test("changingTheMergeMethodSavesItAtOnce", async () => {
   );
   renderWithProviders(<ServerSection />);
 
-  const select = await screen.findByLabelText("Merge method");
+  const select = await findField("Merge method");
   expect(select).toHaveValue("");
   await user.selectOptions(select, "squash");
 
@@ -1002,10 +1012,148 @@ test("savingTheAutoFallbackBackendSendsAOneItemList", async () => {
   );
   renderWithProviders(<ServerSection />);
 
-  const select = await screen.findByLabelText("Refine auto fallback Backend");
+  const select = await findField("Refine auto fallback Backend");
   await user.selectOptions(select, "codex");
   await user.click(screen.getByRole("button", { name: "Save refine auto fallback Backend" }));
 
   await waitFor(() => expect(bodies).toEqual([{ refine_auto_fallbacks: ["codex"] }]));
   await waitFor(() => expect(select).toHaveValue("codex"));
+});
+
+test("savingOfflineShowsYouAreOfflineAndSendsNothing", async () => {
+  const user = userEvent.setup();
+  const bodies: unknown[] = [];
+  server.use(
+    http.patch("*/api/v1/settings", async ({ request }) => {
+      bodies.push(await request.json());
+      return HttpResponse.json({});
+    }),
+  );
+  renderWithProviders(<ServerSection />);
+
+  await user.type(await findField("Claude Code refine model"), "opus");
+  markNetworkError();
+  await user.click(screen.getByRole("button", { name: "Save" }));
+
+  expect(await screen.findByText("You are offline")).toBeInTheDocument();
+  expect(bodies).toEqual([]);
+});
+
+test.each([
+  ["Claude Code refine model", "Save", "x"],
+  ["Claude Code refine check model", "Save refine check model", "x"],
+  ["Codex refine model", "Save codex refine model", "x"],
+  ["Refine auto start delay", "Save refine auto start delay", "x"],
+  ["Refine auto start limit", "Save refine auto start limit", "3"],
+  ["Pull request watch", "Save watch time", "1"],
+])("editing %s clears the previous error", async (label, button, typed) => {
+  const user = userEvent.setup();
+  server.use(
+    http.patch("*/api/v1/settings", () =>
+      HttpResponse.json(
+        { title: "Unprocessable Entity", status: 422, detail: "Not accepted." },
+        { status: 422 },
+      ),
+    ),
+  );
+  renderWithProviders(<ServerSection />);
+
+  await user.type(await findField(label), typed);
+  await user.click(screen.getByRole("button", { name: button }));
+  expect(await screen.findByText("Not accepted.")).toBeInTheDocument();
+
+  await user.type(screen.getByLabelText(label), "9");
+  expect(screen.queryByText("Not accepted.")).not.toBeInTheDocument();
+});
+
+test("editingAnAgentDefaultClearsThePreviousError", async () => {
+  const user = userEvent.setup();
+  server.use(
+    http.patch("*/api/v1/settings", () =>
+      HttpResponse.json(
+        { title: "Unprocessable Entity", status: 422, detail: "Not accepted." },
+        { status: 422 },
+      ),
+    ),
+  );
+  renderWithProviders(<ServerSection />);
+
+  await user.selectOptions(await findField("Agent backend"), "codex");
+  await user.click(screen.getByRole("button", { name: "Save agent defaults" }));
+  expect(await screen.findByText("Not accepted.")).toBeInTheDocument();
+
+  await user.selectOptions(screen.getByLabelText("Agent backend"), "claude");
+  expect(screen.queryByText("Not accepted.")).not.toBeInTheDocument();
+});
+
+test("fieldsStayDisabledUntilTheSettingsArrive", async () => {
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  server.use(
+    http.get("*/api/v1/settings", async () => {
+      await gate;
+      return HttpResponse.json({ refine_model: "opus", refine_model_default: null });
+    }),
+  );
+  renderWithProviders(<ServerSection />);
+
+  const field = await screen.findByLabelText("Claude Code refine model");
+  for (const label of [
+    "Claude Code refine model",
+    "Claude Code refine check model",
+    "Codex refine model",
+    "Refine auto start delay",
+    "Refine auto start limit",
+    "Refine auto fallback Backend",
+    "Agent backend",
+    "Pull request watch",
+    "Merge method",
+  ]) {
+    expect(screen.getByLabelText(label)).toBeDisabled();
+  }
+  expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+
+  release();
+  await waitFor(() => expect(field).toBeEnabled());
+  expect(field).toHaveValue("opus");
+});
+
+test("savingTheStoredValueWithSpacesTrimsTheField", async () => {
+  const user = userEvent.setup();
+  settings("opus", null);
+  server.use(
+    http.patch("*/api/v1/settings", () =>
+      HttpResponse.json({ refine_model: "opus", refine_model_default: null }),
+    ),
+  );
+  renderWithProviders(<ServerSection />);
+
+  const field = await findField("Claude Code refine model");
+  await waitFor(() => expect(field).toHaveValue("opus"));
+  await user.type(field, " ");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+
+  await waitFor(() =>
+    expect(screen.getByLabelText("Claude Code refine model")).toHaveValue("opus"),
+  );
+});
+
+test("aRefineUnavailableAnswerOnSaveShowsTheMessageAndLeavesTheFieldEnabled", async () => {
+  const user = userEvent.setup();
+  const detail = "refine is not available: claude not found";
+  server.use(
+    http.patch("*/api/v1/settings", () =>
+      HttpResponse.json({ title: "Service Unavailable", status: 503, detail }, { status: 503 }),
+    ),
+  );
+  renderWithProviders(<ServerSection />);
+
+  await user.type(await findField("Claude Code refine model"), "opus");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+
+  expect(await screen.findByText(detail)).toBeInTheDocument();
+  expect(screen.getByLabelText("Claude Code refine model")).toBeEnabled();
+  expect(screen.getByLabelText("Claude Code refine model")).toHaveValue("opus");
 });

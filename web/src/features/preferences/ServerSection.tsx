@@ -1,5 +1,5 @@
 import { Fragment, useState, type SubmitEvent } from "react";
-import { useUpdateSettings } from "../../api/mutations";
+import { errorMessage, useUpdateSettings } from "../../api/mutations";
 import { useRefineStatus, useSettings } from "../../api/queries";
 import { AutoStartSection } from "./AutoStartSection";
 import { SaveButton } from "./SaveButton";
@@ -15,11 +15,30 @@ const checkModelHint =
 const watchHint =
   "After a pull request is recorded, fuda checks its status on GitHub every 30 seconds for this long. 0 turns watching off. Up to 240.";
 
+// The server's refusal, or "You are offline" for a save that never left the
+// browser, instead of the browser's own fetch error.
+function FieldError({ error }: { error: Error | null }) {
+  if (!error) return null;
+  return (
+    <span className={styles.error} role="alert">
+      {errorMessage(error)}
+    </span>
+  );
+}
+
+// A failure belongs to the value that was submitted, so editing ends it.
+// Not while saving: a reset then would drop the pending state.
+function clearError(update: { isError: boolean; reset: () => void }) {
+  if (update.isError) update.reset();
+}
+
 // Its own mutation and form: the refine form's "Checking…" label belongs to
 // the model probe, which saving only the watch time never runs.
 function WatchField() {
   const settings = useSettings();
   const update = useUpdateSettings();
+  // Typing before the first fetch would be overwritten when it lands.
+  const loading = settings.data === undefined;
   const stored = String(settings.data?.pr_watch_minutes ?? 30);
   const [draft, setDraft] = useState(stored);
   const [synced, setSynced] = useState(stored);
@@ -47,23 +66,23 @@ function WatchField() {
             max={240}
             step={1}
             value={draft}
-            onChange={(changed) => setDraft(changed.target.value)}
+            disabled={loading}
+            onChange={(changed) => {
+              clearError(update);
+              setDraft(changed.target.value);
+            }}
           />{" "}
           minutes
         </div>
         <span className={styles.hint}>{watchHint}</span>
-        {update.error && (
-          <span className={styles.error} role="alert">
-            {update.error.message}
-          </span>
-        )}
+        <FieldError error={update.error} />
       </div>
       <SaveButton
         dirty={draft !== stored}
         draftKey={draft}
         update={update}
         ariaLabel="Save watch time"
-        disabled={draft.trim() === ""}
+        disabled={draft.trim() === "" || loading}
       />
     </form>
   );
@@ -73,6 +92,8 @@ function WatchField() {
 function MergeMethodField() {
   const settings = useSettings();
   const update = useUpdateSettings();
+  // Typing before the first fetch would be overwritten when it lands.
+  const loading = settings.data === undefined;
   return (
     <div className={styles.section}>
       <div className={styles.field}>
@@ -81,7 +102,7 @@ function MergeMethodField() {
           id="pref-merge-method"
           className={styles.input}
           value={settings.data?.merge_method ?? ""}
-          disabled={update.isPending}
+          disabled={update.isPending || loading}
           onChange={(changed) => update.mutate({ merge_method: changed.target.value })}
         >
           <option value="">Merge commit (default)</option>
@@ -93,11 +114,7 @@ function MergeMethodField() {
           How Merge and Merge and finish merge pull requests. A project can choose its own, and the
           merge dialogs can override it once.
         </span>
-        {update.error && (
-          <span className={styles.error} role="alert">
-            {update.error.message}
-          </span>
-        )}
+        <FieldError error={update.error} />
       </div>
     </div>
   );
@@ -124,6 +141,8 @@ function unsetLabel(configValue: string | null | undefined, fallback: string): s
 function AgentDefaultsField() {
   const settings = useSettings();
   const update = useUpdateSettings();
+  // Typing before the first fetch would be overwritten when it lands.
+  const loading = settings.data === undefined;
   const data = settings.data;
   const stored: AgentDraft = {
     backend: data?.agent_backend ?? "",
@@ -220,7 +239,11 @@ function AgentDefaultsField() {
               id={`pref-agent-${field.key}`}
               className={styles.input}
               value={draft[field.key]}
-              onChange={(changed) => setDraft({ ...draft, [field.key]: changed.target.value })}
+              disabled={loading}
+              onChange={(changed) => {
+                clearError(update);
+                setDraft({ ...draft, [field.key]: changed.target.value });
+              }}
             >
               <option value="">{field.unset}</option>
               {field.options.map((value) => (
@@ -232,16 +255,13 @@ function AgentDefaultsField() {
           </div>
         </Fragment>
       ))}
-      {update.error && (
-        <span className={styles.error} role="alert">
-          {update.error.message}
-        </span>
-      )}
+      <FieldError error={update.error} />
       <SaveButton
         dirty={JSON.stringify(draft) !== JSON.stringify(stored)}
         draftKey={JSON.stringify(draft)}
         update={update}
         ariaLabel="Save agent defaults"
+        disabled={loading}
         pendingLabel="Checking…"
       />
     </form>
@@ -268,11 +288,7 @@ function AutoResumeField() {
           />{" "}
           Resume agents after the usage limit resets
         </label>
-        {update.error && (
-          <span className={styles.error} role="alert">
-            {update.error.message}
-          </span>
-        )}
+        <FieldError error={update.error} />
       </div>
     </div>
   );
@@ -286,6 +302,8 @@ const autoStartDelayHint =
 function RefineAutoStartDelayField() {
   const settings = useSettings();
   const update = useUpdateSettings();
+  // Typing before the first fetch would be overwritten when it lands.
+  const loading = settings.data === undefined;
   const stored = settings.data?.refine_auto_start_delay ?? "";
   const [draft, setDraft] = useState(stored);
   const [synced, setSynced] = useState(stored);
@@ -299,7 +317,9 @@ function RefineAutoStartDelayField() {
 
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    update.mutate({ refine_auto_start_delay: draft.trim() });
+    const value = draft.trim();
+    setDraft(value);
+    update.mutate({ refine_auto_start_delay: value });
   }
 
   return (
@@ -311,20 +331,21 @@ function RefineAutoStartDelayField() {
           className={styles.input}
           value={draft}
           placeholder={placeholder}
-          onChange={(changed) => setDraft(changed.target.value)}
+          disabled={loading}
+          onChange={(changed) => {
+            clearError(update);
+            setDraft(changed.target.value);
+          }}
         />
         <span className={styles.hint}>{autoStartDelayHint}</span>
-        {update.error && (
-          <span className={styles.error} role="alert">
-            {update.error.message}
-          </span>
-        )}
+        <FieldError error={update.error} />
       </div>
       <SaveButton
         dirty={draft.trim() !== stored}
         draftKey={draft}
         update={update}
         ariaLabel="Save refine auto start delay"
+        disabled={loading}
       />
     </form>
   );
@@ -337,6 +358,8 @@ const autoStartLimitHint =
 function RefineAutoStartLimitField() {
   const settings = useSettings();
   const update = useUpdateSettings();
+  // Typing before the first fetch would be overwritten when it lands.
+  const loading = settings.data === undefined;
   const stored = settings.data?.refine_auto_start_limit;
   const storedText = stored == null ? "" : String(stored);
   const [draft, setDraft] = useState(storedText);
@@ -369,20 +392,21 @@ function RefineAutoStartLimitField() {
           step={1}
           value={draft}
           placeholder={placeholder}
-          onChange={(changed) => setDraft(changed.target.value)}
+          disabled={loading}
+          onChange={(changed) => {
+            clearError(update);
+            setDraft(changed.target.value);
+          }}
         />
         <span className={styles.hint}>{autoStartLimitHint}</span>
-        {update.error && (
-          <span className={styles.error} role="alert">
-            {update.error.message}
-          </span>
-        )}
+        <FieldError error={update.error} />
       </div>
       <SaveButton
         dirty={draft.trim() !== storedText}
         draftKey={draft}
         update={update}
         ariaLabel="Save refine auto start limit"
+        disabled={loading}
       />
     </form>
   );
@@ -396,6 +420,8 @@ const autoFallbackHint =
 function RefineAutoFallbackField() {
   const settings = useSettings();
   const update = useUpdateSettings();
+  // Typing before the first fetch would be overwritten when it lands.
+  const loading = settings.data === undefined;
   const stored = settings.data?.refine_auto_fallbacks?.[0] ?? "";
   const [draft, setDraft] = useState(stored);
   const [synced, setSynced] = useState(stored);
@@ -417,7 +443,11 @@ function RefineAutoFallbackField() {
           id="pref-refine-auto-fallback"
           className={styles.input}
           value={draft}
-          onChange={(changed) => setDraft(changed.target.value)}
+          disabled={loading}
+          onChange={(changed) => {
+            clearError(update);
+            setDraft(changed.target.value);
+          }}
         >
           <option value="">None</option>
           {BACKENDS.map((choice) => (
@@ -427,17 +457,14 @@ function RefineAutoFallbackField() {
           ))}
         </select>
         <span className={styles.hint}>{autoFallbackHint}</span>
-        {update.error && (
-          <span className={styles.error} role="alert">
-            {update.error.message}
-          </span>
-        )}
+        <FieldError error={update.error} />
       </div>
       <SaveButton
         dirty={draft !== stored}
         draftKey={draft}
         update={update}
         ariaLabel="Save refine auto fallback Backend"
+        disabled={loading}
       />
     </form>
   );
@@ -449,6 +476,8 @@ function RefineCheckModelField() {
   const settings = useSettings();
   const refine = useRefineStatus();
   const update = useUpdateSettings();
+  // Typing before the first fetch would be overwritten when it lands.
+  const loading = settings.data === undefined;
   const stored = settings.data?.refine_check_model ?? "";
   const [draft, setDraft] = useState(stored);
   const [synced, setSynced] = useState(stored);
@@ -465,7 +494,10 @@ function RefineCheckModelField() {
 
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    update.mutate({ refine_check_model: draft.trim() });
+    const value = draft.trim();
+    // Shows what is sent: the stored value may equal it, so no re-sync would.
+    setDraft(value);
+    update.mutate({ refine_check_model: value });
   }
 
   return (
@@ -477,22 +509,21 @@ function RefineCheckModelField() {
           className={styles.input}
           value={draft}
           placeholder={placeholder}
-          disabled={unavailable}
-          onChange={(changed) => setDraft(changed.target.value)}
+          disabled={unavailable || loading}
+          onChange={(changed) => {
+            clearError(update);
+            setDraft(changed.target.value);
+          }}
         />
         <span className={styles.hint}>{unavailable ? refine.data?.reason : checkModelHint}</span>
-        {update.error && (
-          <span className={styles.error} role="alert">
-            {update.error.message}
-          </span>
-        )}
+        <FieldError error={update.error} />
       </div>
       <SaveButton
         dirty={draft.trim() !== stored}
         draftKey={draft}
         update={update}
         ariaLabel="Save refine check model"
-        disabled={unavailable}
+        disabled={unavailable || loading}
         pendingLabel="Checking…"
       />
     </form>
@@ -516,6 +547,8 @@ function CodexModelField({
   const settings = useSettings();
   const refine = useRefineStatus();
   const update = useUpdateSettings();
+  // Typing before the first fetch would be overwritten when it lands.
+  const loading = settings.data === undefined;
   const stored = settings.data?.[field] ?? "";
   const [draft, setDraft] = useState(stored);
   const [synced, setSynced] = useState(stored);
@@ -531,7 +564,9 @@ function CodexModelField({
 
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    update.mutate({ [field]: draft.trim() });
+    const value = draft.trim();
+    setDraft(value);
+    update.mutate({ [field]: value });
   }
 
   return (
@@ -543,22 +578,21 @@ function CodexModelField({
           className={styles.input}
           value={draft}
           placeholder={placeholder}
-          disabled={unavailable}
-          onChange={(changed) => setDraft(changed.target.value)}
+          disabled={unavailable || loading}
+          onChange={(changed) => {
+            clearError(update);
+            setDraft(changed.target.value);
+          }}
         />
         <span className={styles.hint}>{unavailable ? codex?.reason : codexModelHint}</span>
-        {update.error && (
-          <span className={styles.error} role="alert">
-            {update.error.message}
-          </span>
-        )}
+        <FieldError error={update.error} />
       </div>
       <SaveButton
         dirty={draft.trim() !== stored}
         draftKey={draft}
         update={update}
         ariaLabel={`Save ${label.toLowerCase()}`}
-        disabled={unavailable}
+        disabled={unavailable || loading}
         pendingLabel="Checking…"
       />
     </form>
@@ -569,6 +603,8 @@ export function ServerSection() {
   const settings = useSettings();
   const refine = useRefineStatus();
   const update = useUpdateSettings();
+  // Typing before the first fetch would be overwritten when it lands.
+  const loading = settings.data === undefined;
   const stored = settings.data?.refine_model ?? "";
   const [draft, setDraft] = useState(stored);
   const saving = update.isPending;
@@ -588,7 +624,9 @@ export function ServerSection() {
 
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    update.mutate({ refine_model: draft.trim() });
+    const value = draft.trim();
+    setDraft(value);
+    update.mutate({ refine_model: value });
   }
 
   return (
@@ -606,21 +644,20 @@ export function ServerSection() {
             className={styles.input}
             value={draft}
             placeholder={placeholder}
-            disabled={unavailable}
-            onChange={(changed) => setDraft(changed.target.value)}
+            disabled={unavailable || loading}
+            onChange={(changed) => {
+              clearError(update);
+              setDraft(changed.target.value);
+            }}
           />
           <span className={styles.hint}>{unavailable ? refine.data?.reason : modelHint}</span>
-          {update.error && (
-            <span className={styles.error} role="alert">
-              {update.error.message}
-            </span>
-          )}
+          <FieldError error={update.error} />
         </div>
         <SaveButton
           dirty={draft.trim() !== stored}
           draftKey={draft}
           update={update}
-          disabled={unavailable}
+          disabled={unavailable || loading}
           pendingLabel="Checking…"
         />
       </form>
