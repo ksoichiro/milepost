@@ -350,6 +350,26 @@ func TestHostExitAfterIdleStops(t *testing.T) {
 	}
 }
 
+// The host starts its idle timer at a successful result, while the store may
+// still say running (a session that sends state events waits for its idle
+// event). The timeout is not a failure either way.
+func TestHostExitIdleTimeoutStopsWhateverTheState(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a := newSession(t, s, "MOD-1")
+	mustAppend(t, s, a.ID, stateEvent(1, "running"), hostExit(2, `{"code":-1,"reason":"idle_timeout"}`))
+	if got := sessionState(t, s, a.ID); got.State != model.AgentStopped || got.StateDetail != "" {
+		t.Errorf("session = %s %q, want stopped", got.State, got.StateDetail)
+	}
+	b := newSession(t, s, "MOD-1")
+	mustAppend(t, s, b.ID, stateEvent(1, "running"), hostExit(2, `{"code":-1,"reason":"claude_exited"}`))
+	if got := sessionState(t, s, b.ID); got.State != model.AgentFailed {
+		t.Errorf("claude_exited state = %s, want failed", got.State)
+	}
+}
+
 func TestHostExitMidTurnFails(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
