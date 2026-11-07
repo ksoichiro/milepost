@@ -4,6 +4,7 @@ import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import type { AgentEvent, AgentSession } from "../../api/types";
 import { authEvents } from "../../api/client";
+import { setPreferences } from "../../lib/preferences";
 import { createWrapper } from "../../test/render";
 import { server } from "../../test/server";
 import { useAgentStream } from "./useAgentStream";
@@ -402,5 +403,67 @@ describe("useAgentStream", () => {
 
     expect(result.current.events.map((e) => e.seq)).toEqual([500]);
     expect(result.current.loadingOlder).toBe(false);
+  });
+  it("failedOlderPageSetsOlderFailedUntilNextCall", async () => {
+    const range = (from: number, to: number) =>
+      Array.from({ length: to - from + 1 }, (_, i) => event(from + i));
+    let failing = true;
+    server.use(
+      http.get("*/api/v1/agent-sessions/s1/events", ({ request }) => {
+        if (new URL(request.url).searchParams.get("before") === null) {
+          return HttpResponse.json({ events: range(201, 400) });
+        }
+        if (failing) return new HttpResponse(null, { status: 500 });
+        return HttpResponse.json({ events: range(1, 200) });
+      }),
+      http.get("*/api/v1/agent-sessions/s1/stream", () => new Promise<Response>(() => {})),
+    );
+
+    const { result } = renderHook(() => useAgentStream("s1"), { wrapper: createWrapper() });
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    expect(result.current.olderFailed).toBe(false);
+    act(() => result.current.loadOlder());
+    await waitFor(() => expect(result.current.olderFailed).toBe(true));
+    await waitFor(() => expect(result.current.loadingOlder).toBe(false), { timeout: 3000 });
+    // Stays failed after the pause, so a caller that retries on !loadingOlder stops.
+    expect(result.current.olderFailed).toBe(true);
+
+    failing = false;
+    act(() => result.current.loadOlder());
+    await waitFor(() => expect(result.current.events).toHaveLength(400));
+    expect(result.current.olderFailed).toBe(false);
+  });
+
+  it("tokenChangeKeepsLoadedPagesAndResumesFromLastSeq", async () => {
+    const range = (from: number, to: number) =>
+      Array.from({ length: to - from + 1 }, (_, i) => event(from + i));
+    const befores: (string | null)[] = [];
+    const afters: string[] = [];
+    server.use(
+      http.get("*/api/v1/agent-sessions/s1/events", ({ request }) => {
+        const before = new URL(request.url).searchParams.get("before");
+        befores.push(before);
+        return HttpResponse.json({ events: before === null ? range(201, 400) : range(101, 200) });
+      }),
+      http.get("*/api/v1/agent-sessions/s1/stream", ({ request }) => {
+        afters.push(new URL(request.url).searchParams.get("after") ?? "");
+        return new Promise<Response>(() => {});
+      }),
+    );
+
+    const { result } = renderHook(() => useAgentStream("s1"), { wrapper: createWrapper() });
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    act(() => result.current.loadOlder());
+    await waitFor(() => expect(result.current.events).toHaveLength(300));
+    expect(result.current.hasOlder).toBe(false);
+
+    act(() => setPreferences({ token: "new-token" }));
+    await waitFor(() => expect(afters).toHaveLength(2));
+    // No refetch of the newest page, and the stream resumes after the last seq
+    // held, so events missed meanwhile arrive in order.
+    expect(befores).toEqual([null, "201"]);
+    expect(afters[1]).toBe("400");
+    expect(result.current.events).toHaveLength(300);
+    expect(result.current.hasOlder).toBe(false);
   });
 });

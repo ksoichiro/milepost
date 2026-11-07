@@ -107,13 +107,55 @@ test("agent: a long conversation opens at its end", async ({ page, request }, te
   await expect(page.getByRole("button", { name: "Allow", exact: true })).toBeVisible(timeout);
   await expect(page.getByText("Filler 450", { exact: true })).toBeVisible(timeout);
 
-  // The stub reports no context usage, so the client may also page back in
-  // the background. Scrolling to the top makes the earliest event load either
-  // way, which is what this checks. Whether "Filler 1" is absent right after
-  // the reload is therefore not asserted.
+  // The stub reports context usage, so nothing pages back in the background:
+  // only the newest page is loaded and the first filler is not.
   const first = page.getByText("Filler 1", { exact: true });
+  await expect(first).toHaveCount(0);
+
+  // Scrolling to the top loads the earlier pages. The row at the top of the
+  // view must stay where it was instead of jumping with the new content.
+  const timeline = page.getByTestId("timeline");
+  // Offset of a filler row from the top of the view; null when it is absent.
+  const offsetOf = (text: string) =>
+    timeline.evaluate((el, wanted) => {
+      const row = [...el.querySelectorAll("*")].find(
+        (node) => node.children.length === 0 && node.textContent === wanted,
+      );
+      return row ? row.getBoundingClientRect().top - el.getBoundingClientRect().top : null;
+    }, text);
+  // One synchronous step: scroll up, then note the row at the top and the
+  // height, before any request can answer.
+  const start = await timeline.evaluate((el) => {
+    const height = el.scrollHeight;
+    el.scrollTop = 0;
+    const top = el.getBoundingClientRect().top;
+    const row = [...el.querySelectorAll("*")].find(
+      (node) =>
+        node.children.length === 0 &&
+        /^Filler \d+$/.test(node.textContent ?? "") &&
+        node.getBoundingClientRect().bottom > top,
+    );
+    return {
+      height,
+      text: row?.textContent ?? "",
+      offset: row ? row.getBoundingClientRect().top - top : null,
+    };
+  });
+  expect(start.text).not.toBe("");
+  const topText = start.text;
+  const before = start.offset;
+  const heightBefore = start.height;
+  // The first earlier page arrives: the content grows, the row stays put.
+  await expect
+    .poll(() => timeline.evaluate((el) => el.scrollHeight), timeout)
+    .toBeGreaterThan(heightBefore);
+  const after = await offsetOf(topText);
+  expect(after).not.toBeNull();
+  expect(Math.abs((after ?? 0) - (before ?? 0))).toBeLessThan(2);
+
+  // The page after it holds the first filler; each page needs another scroll.
   await expect(async () => {
-    await page.getByTestId("timeline").evaluate((el) => {
+    await timeline.evaluate((el) => {
       el.scrollTop = 0;
     });
     await expect(first).toBeAttached({ timeout: 1_000 });
