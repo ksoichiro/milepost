@@ -2,6 +2,19 @@ import { render, screen } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { Markdown } from "./Markdown";
 
+test("rendersImagesAsLinksWithoutLoadingThem", () => {
+  render(<Markdown>{"![alt](https://example.com/x.png) ![](https://example.com/y.png)"}</Markdown>);
+  expect(screen.queryByRole("img")).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "alt" })).toHaveAttribute(
+    "href",
+    "https://example.com/x.png",
+  );
+  expect(screen.getByRole("link", { name: "https://example.com/y.png" })).toHaveAttribute(
+    "rel",
+    "noopener noreferrer",
+  );
+});
+
 const fold = (body: string) =>
   `<details>\n<summary>Original text</summary>\n\n${body}\n\n</details>`;
 

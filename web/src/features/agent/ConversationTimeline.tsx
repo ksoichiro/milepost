@@ -75,6 +75,7 @@ function sameItem(a: TimelineItem, b: TimelineItem): boolean {
     case "tool": {
       const o = b as typeof a;
       return (
+        a.summary === o.summary &&
         a.result === o.result &&
         a.isError === o.isError &&
         a.children.length === o.children.length &&

@@ -11,6 +11,12 @@ const Link: Components["a"] = ({ href, title, children }) => (
   </a>
 );
 
+const ImageLink: Components["img"] = ({ src, alt, title }) => (
+  <Link href={src} title={title}>
+    {alt || src}
+  </Link>
+);
+
 // react-markdown does not render raw HTML, so agent-written text cannot inject
 // markup. The one block the server writes itself is rebuilt by remarkOriginalFold.
 export function Markdown({
@@ -30,7 +36,7 @@ export function Markdown({
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkOriginalFold, ...(remarkPlugins ?? [])]}
         urlTransform={urlTransform}
-        components={{ a: Link, ...components }}
+        components={{ a: Link, ...components, img: ImageLink }}
       >
         {children}
       </ReactMarkdown>

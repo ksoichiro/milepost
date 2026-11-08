@@ -269,6 +269,10 @@ keystroke, and also on blur, on route change, and on `beforeunload`
 and shows "failed, retry" with a retry action on error. The textarea
 never loses user input on a failed save.
 
+Markdown images render as links using their alt text, or their URL when the
+alt text is empty. Opening a link loads the image in a new tab. This applies
+wherever Markdown is rendered, including task bodies, comments and agent text.
+
 **Title** uses the same autosave path as the body. A title wider than
 the field scrolls in a marquee so its end can be read, on touch screens
 too: it rests at the start, scrolls slowly to the end, rests there, then

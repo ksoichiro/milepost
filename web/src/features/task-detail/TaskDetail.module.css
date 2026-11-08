@@ -48,6 +48,21 @@
   border-bottom: 1px solid var(--border);
 }
 
+.detailPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.fillPanel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
 .tab {
   margin-bottom: -1px;
   padding: 4px 10px;
