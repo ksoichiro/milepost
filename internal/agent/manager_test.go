@@ -1022,3 +1022,66 @@ func TestSendAfterResumeWaitsForSlowHost(t *testing.T) {
 		t.Fatalf("Send = %v", err)
 	}
 }
+
+func TestSendWhileHostStartsAndAfterFirstPoll(t *testing.T) {
+	q := agent.NewQueueWithAckTimeout(100 * time.Millisecond)
+	spawned := make(chan struct{})
+	e := newStartEnv(t, 2*time.Second, func(c *agent.ManagerConfig) { c.Queue = q },
+		func(func() string) agent.Spawner {
+			return func(string) (agent.HostProcess, error) {
+				close(spawned)
+				return agent.HostProcess{PID: 123, Done: make(chan struct{})}, nil
+			}
+		})
+	ctx := t.Context()
+	id, _ := model.ParseDisplayID("MOD-1")
+	a, err := e.st.CreateAgentSession(ctx, "tester", id, model.NewAgentSession{
+		ConversationID: newUUID("MOD-1"), WorktreePath: e.repo, Branch: "b", Prompt: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, old := model.AgentStopped, time.Now().Add(-10*time.Minute)
+	if err := e.st.UpdateAgentSession(ctx, a.ID, model.AgentSessionUpdate{State: &state, HostSeenAt: &old}); err != nil {
+		t.Fatal(err)
+	}
+	errch := make(chan error, 2)
+	go func() { errch <- e.m.Send(ctx, a.ID, "first", nil) }()
+	<-spawned
+	// Wait until resume has published its updated session and process.
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		s, err := e.st.GetAgentSession(ctx, a.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.HostPID == 123 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("resume did not publish the host")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	go func() { errch <- e.m.Send(ctx, a.ID, "second", nil) }()
+	time.Sleep(400 * time.Millisecond)
+	commands, err := e.m.PollCommands(ctx, a.ID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(commands) != 2 {
+		t.Fatalf("poll returned %d commands, want 2", len(commands))
+	}
+	for _, c := range commands {
+		if !q.Ack(a.ID, c.ID) {
+			t.Fatal("ack failed")
+		}
+	}
+	for range 2 {
+		if err := <-errch; err != nil {
+			t.Fatalf("Send: %v", err)
+		}
+	}
+	if err := e.m.Send(ctx, a.ID, "after poll", nil); !errors.Is(err, agent.ErrNotReachable) {
+		t.Fatalf("Send after poll = %v, want ErrNotReachable", err)
+	}
+}
