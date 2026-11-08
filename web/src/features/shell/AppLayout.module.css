@@ -111,6 +111,7 @@
     /* 100vh is the window with the browser bars hidden, taller than what is
        visible, so the page could still scroll under a detail sized in dvh. */
     min-height: 100dvh;
+    padding-bottom: env(safe-area-inset-bottom);
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto 1fr;
     grid-template-areas:
