@@ -38,6 +38,9 @@ func (m *Manager) AbandonStart(ctx context.Context, actor, sessionID string) err
 		if err != nil || repo == "" {
 			return fmt.Errorf("find repository of agent session %s: %w", sessionID, err)
 		}
+		if err := m.checkRepoPath(repo); err != nil {
+			return err
+		}
 		if err := m.cfg.Worktrees.RemoveForce(ctx, repo, a.WorktreePath, a.Branch); err != nil {
 			return fmt.Errorf("remove worktree of agent session %s: %w", sessionID, err)
 		}

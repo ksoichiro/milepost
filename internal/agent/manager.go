@@ -95,9 +95,11 @@ var ErrHostReplaced = errors.New("another host has taken over the agent session"
 // ManagerConfig configures a Manager. A nil Queue gets a new one, and a zero
 // StartWait means DefaultStartWait.
 type ManagerConfig struct {
-	Queue     *Queue
-	Worktrees Worktrees
-	Spawn     Spawner
+	// RestrictedRepoRoot limits repository operations when nonempty.
+	RestrictedRepoRoot string
+	Queue              *Queue
+	Worktrees          Worktrees
+	Spawn              Spawner
 	// Kill sends a signal to a host pid; nil means syscall.Kill. StopGrace
 	// zero means DefaultStopGrace.
 	Kill      func(pid int, sig syscall.Signal)
@@ -435,6 +437,9 @@ func (m *Manager) prepareStart(ctx context.Context, id model.DisplayID, in Start
 		return nil, nil, "", nil, nil, err
 	}
 	repo = *p.RepoPath
+	if err = m.checkRepoPath(repo); err != nil {
+		return nil, nil, "", nil, nil, err
+	}
 	if base, err = m.resolveBase(ctx, d, in); err != nil {
 		return nil, nil, "", nil, nil, err
 	}
@@ -827,6 +832,10 @@ func (m *Manager) failStart(ctx context.Context, repo string, wt *Worktree, sess
 // removeWorktree forces the removal: a session that never started holds no
 // owner work, and a claude that is still dying may have left files behind.
 func (m *Manager) removeWorktree(ctx context.Context, repo string, wt Worktree) {
+	if err := m.checkRepoPath(repo); err != nil {
+		slog.Warn("refuse worktree removal", "path", wt.Path, "err", err)
+		return
+	}
 	if err := m.cfg.Worktrees.RemoveForce(ctx, repo, wt.Path, wt.Branch); err != nil {
 		slog.Warn("remove worktree of a failed start", "path", wt.Path, "err", err)
 	}
@@ -1172,6 +1181,9 @@ func (m *Manager) resumeLocked(bg context.Context, a *model.AgentSession) error 
 		if err := repoDir(repo); err != nil {
 			return err
 		}
+		if err := m.checkRepoPath(repo); err != nil {
+			return err
+		}
 	case a.State == model.AgentFinished:
 		repo, err := m.st.AgentSessionRepo(bg, a.ID)
 		if err != nil {
@@ -1186,6 +1198,9 @@ func (m *Manager) resumeLocked(bg context.Context, a *model.AgentSession) error 
 		// unlisted by git, and Recreate refuses an existing path. Only a
 		// missing one is made again.
 		if fi, err := os.Stat(a.WorktreePath); err != nil || !fi.IsDir() {
+			if err := m.checkRepoPath(repo); err != nil {
+				return err
+			}
 			wt, err := m.cfg.Worktrees.Recreate(bg, repo, a.WorktreePath, a.Branch)
 			if err != nil {
 				return fmt.Errorf("%w: recreate worktree: %v", store.ErrInvalid, err)
@@ -2197,6 +2212,10 @@ func (m *Manager) finishSession(ctx context.Context, id model.DisplayID, d *mode
 	repo, err := m.st.AgentSessionRepo(ctx, a.ID)
 	if err != nil || repo == "" {
 		slog.Warn("find repository of agent session", "session", a.ID, "err", err)
+		return false
+	}
+	if err := m.checkRepoPath(repo); err != nil {
+		slog.Warn("refuse worktree removal", "session", a.ID, "err", err)
 		return false
 	}
 	m.recordBranchTip(ctx, id, a)
