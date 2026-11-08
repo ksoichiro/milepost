@@ -2,6 +2,7 @@ import * as Tooltip from "@radix-ui/react-tooltip";
 import { Link, useLocation } from "@tanstack/react-router";
 import {
   Flag,
+  GitBranch,
   Info,
   ListTodo,
   MessageSquare,
@@ -20,15 +21,16 @@ import { AttentionBadge } from "./AttentionBadge";
 import { attentionLabel } from "./attentionLabel";
 import styles from "./Rail.module.css";
 
-type Section = "tasks" | "milestones" | "labels" | "ask" | "refine" | "settings";
+type Section = "tasks" | "milestones" | "labels" | "branches" | "ask" | "refine" | "settings";
 
 // The detail route lives under the list (/p/MOD/tasks/MOD-1), so anything
-// that is not milestones, labels, ask, refine or settings belongs to Tasks. A chat
+// that is not milestones, labels, branches, ask, refine or settings belongs to Tasks. A chat
 // (/p/MOD/ask/<id>) belongs to Ask.
 function sectionOf(pathname: string): Section {
   const segment = pathname.split("/")[3];
   return segment === "milestones" ||
     segment === "labels" ||
+    segment === "branches" ||
     segment === "ask" ||
     segment === "refine" ||
     segment === "settings"
@@ -164,6 +166,19 @@ export function Rail({
                   >
                     <Tag size={16} aria-hidden className={styles.icon} />
                     <span className={styles.label}>Labels</span>
+                  </Link>
+                </RailTip>
+              </li>
+              <li>
+                <RailTip label="Branches">
+                  <Link
+                    to="/p/$prefix/branches"
+                    params={{ prefix: currentPrefix }}
+                    className={styles.item}
+                    aria-current={current("branches")}
+                  >
+                    <GitBranch size={16} aria-hidden className={styles.icon} />
+                    <span className={styles.label}>Branches</span>
                   </Link>
                 </RailTip>
               </li>

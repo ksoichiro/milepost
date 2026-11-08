@@ -6,6 +6,7 @@ export type CommandId =
   | "new-project"
   | "milestones"
   | "labels"
+  | "branches"
   | "ask"
   | "open-chat"
   | "settings"
@@ -36,6 +37,7 @@ const all: readonly Command[] = [
   { id: "new-project", label: "New project", scoped: false },
   { id: "milestones", label: "Milestones", scoped: true },
   { id: "labels", label: "Go to Labels", scoped: true },
+  { id: "branches", label: "Show branch status", scoped: true },
   { id: "ask", label: "Ask about this project", scoped: true },
   { id: "settings", label: "Settings", scoped: true },
   { id: "preferences", label: "Preferences", scoped: false },

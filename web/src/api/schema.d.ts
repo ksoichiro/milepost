@@ -627,6 +627,23 @@ export interface paths {
         patch: operations["update-project"];
         trace?: never;
     };
+    "/api/v1/projects/{prefix}/branches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the branches of a project's repository with their base, merge state and tasks */
+        get: operations["list-project-branches"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{prefix}/chats": {
         parameters: {
             query?: never;
@@ -1832,6 +1849,11 @@ export interface components {
             version?: string;
             version_error?: string;
         };
+        BranchBase: {
+            branch: string;
+            commit: string;
+            task_ids: string[] | null;
+        };
         BranchMerge: {
             error?: string;
             known: boolean;
@@ -2349,6 +2371,35 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        ProjectBranch: {
+            base?: components["schemas"]["BranchBase"];
+            /** Format: date-time */
+            committed_at: string | null;
+            exists: boolean;
+            merge: components["schemas"]["BranchMerge"];
+            name: string;
+            subject: string;
+            tasks: components["schemas"]["ProjectBranchTask"][] | null;
+            tip: string;
+            worktree: string;
+        };
+        ProjectBranchTask: {
+            display_id: string;
+            record_id: string;
+            title: string;
+        };
+        ProjectBranches: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/ProjectBranches.json
+             */
+            readonly $schema?: string;
+            branches: components["schemas"]["ProjectBranch"][] | null;
+            error?: string;
+            repo_path: string;
+            truncated: boolean;
+        };
         ProjectSnapshot: {
             agent_local_files?: string[] | null;
             /** Format: date-time */
@@ -2850,6 +2901,7 @@ export interface components {
         TaskBranch: {
             actor: string;
             agent_id: string;
+            base?: components["schemas"]["BranchBase"];
             branch: string;
             /** Format: date-time */
             created_at: string;
@@ -4743,6 +4795,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Project"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-project-branches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project prefix (case-insensitive) */
+                prefix: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectBranches"];
                 };
             };
             /** @description Error */

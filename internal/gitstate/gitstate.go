@@ -223,3 +223,7 @@ func isHex(s string) bool {
 	}
 	return true
 }
+
+func errGit(cmd string, code int) error {
+	return fmt.Errorf("git %s failed (exit %d)", cmd, code)
+}

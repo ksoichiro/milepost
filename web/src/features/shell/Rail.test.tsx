@@ -39,8 +39,26 @@ test("placesLabelsAfterMilestonesAndRefineBeforeSettings", async () => {
   const labels = within(sections)
     .getAllByRole("link")
     .map((link) => link.textContent);
-  expect(labels).toEqual(["Tasks", "Milestones", "Labels", "Ask", "Refine", "Settings"]);
+  expect(labels).toEqual([
+    "Tasks",
+    "Milestones",
+    "Labels",
+    "Branches",
+    "Ask",
+    "Refine",
+    "Settings",
+  ]);
   expect(within(sections).getByRole("link", { name: "Ask" })).toHaveAttribute("href", "/p/MOD/ask");
+});
+
+test("marksBranchesCurrentOnItsPage", async () => {
+  renderWithProviders(<Rail currentPrefix="MOD" />, { route: "/p/MOD/branches" });
+
+  const sections = await screen.findByRole("navigation", { name: "Project sections" });
+  const branches = within(sections).getByRole("link", { name: "Branches" });
+  expect(branches).toHaveAttribute("href", "/p/MOD/branches");
+  expect(branches).toHaveAttribute("aria-current", "page");
+  expect(within(sections).getByRole("link", { name: "Tasks" })).not.toHaveAttribute("aria-current");
 });
 
 test("marksRefineCurrentOnItsPage", async () => {

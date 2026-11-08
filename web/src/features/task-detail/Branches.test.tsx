@@ -1,6 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
+import type { ReactElement } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import type { components } from "../../api/schema";
 import { tasks } from "../../test/handlers";
@@ -50,21 +51,27 @@ function detail(branches: Schemas["TaskBranch"][]): Schemas["TaskDetail"] {
   };
 }
 
+// The branch name is a link, so the component needs a router around it.
+async function renderBranches(ui: ReactElement) {
+  renderWithProviders(ui, { route: "/p/MOD" });
+  await screen.findByRole("heading", { name: "Branches" });
+}
+
 test("rendersNothingWithoutBranches", () => {
   renderWithProviders(<Branches task={detail([])} />);
   expect(screen.queryByText("Branches")).not.toBeInTheDocument();
 });
 
-test("showsBranchShortShaAndStage", () => {
-  renderWithProviders(<Branches task={detail([branch()])} />);
+test("showsBranchShortShaAndStage", async () => {
+  await renderBranches(<Branches task={detail([branch()])} />);
   expect(screen.getByRole("heading", { name: "Branches" })).toBeInTheDocument();
   expect(screen.getByText("feat/x")).toBeInTheDocument();
   expect(screen.getByText("0123456")).toBeInTheDocument();
   expect(screen.getByText("Branch")).toBeInTheDocument();
 });
 
-test("showsMergedStageWithShortMergeCommit", () => {
-  renderWithProviders(
+test("showsMergedStageWithShortMergeCommit", async () => {
+  await renderBranches(
     <Branches
       task={detail([branch({}, { stage: "merged", merge_commit: "fedcba9876543210fedcba98" })])}
     />,
@@ -73,13 +80,13 @@ test("showsMergedStageWithShortMergeCommit", () => {
   expect(screen.getByText("fedcba9")).toBeInTheDocument();
 });
 
-test("showsPushedStage", () => {
-  renderWithProviders(<Branches task={detail([branch({}, { stage: "pushed" })])} />);
+test("showsPushedStage", async () => {
+  await renderBranches(<Branches task={detail([branch({}, { stage: "pushed" })])} />);
   expect(screen.getByText("Pushed")).toBeInTheDocument();
 });
 
-test("showsErrorHintWhenStateIsUnknown", () => {
-  renderWithProviders(
+test("showsErrorHintWhenStateIsUnknown", async () => {
+  await renderBranches(
     <Branches task={detail([branch({}, { known: false, error: "repository not found" })])} />,
   );
   expect(screen.getByText("repository not found")).toBeInTheDocument();
@@ -95,7 +102,7 @@ test("removeAsksThenDeletes", async () => {
       return new HttpResponse(null, { status: 204 });
     }),
   );
-  renderWithProviders(<Branches task={detail([branch()])} />);
+  await renderBranches(<Branches task={detail([branch()])} />);
 
   await user.click(screen.getByRole("button", { name: "Remove branch feat/x" }));
 
@@ -113,9 +120,33 @@ test("removeDeclinedDoesNotDelete", async () => {
       return new HttpResponse(null, { status: 204 });
     }),
   );
-  renderWithProviders(<Branches task={detail([branch()])} />);
+  await renderBranches(<Branches task={detail([branch()])} />);
 
   await user.click(screen.getByRole("button", { name: "Remove branch feat/x" }));
 
   expect(called).toBe(false);
+});
+
+test("linksTheBranchToItsRowInTheOverview", async () => {
+  await renderBranches(<Branches task={detail([branch()])} />);
+  const link = screen.getByRole("link", { name: "feat/x" });
+  expect(link).toHaveAttribute("href", "/p/MOD/branches?branch=feat%2Fx");
+});
+
+test("showsTheBaseBranchAndItsTaskWhenNotMain", async () => {
+  await renderBranches(
+    <Branches
+      task={detail([
+        branch({ base: { branch: "pre", commit: "abc", task_ids: ["MOD-7"] } }),
+        branch({
+          id: "01BR2",
+          branch: "other",
+          base: { branch: "main", commit: "abc", task_ids: [] },
+        }),
+      ])}
+    />,
+  );
+  expect(screen.getByText(/from pre/)).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "MOD-7" })).toHaveAttribute("href", "/p/MOD/tasks/MOD-7");
+  expect(screen.queryByText(/from main/)).not.toBeInTheDocument();
 });

@@ -9,6 +9,7 @@ import (
 
 	"github.com/oklog/ulid/v2"
 
+	"github.com/ksoichiro/fuda/internal/gitstate"
 	"github.com/ksoichiro/fuda/internal/model"
 )
 
@@ -186,4 +187,146 @@ func projectRepoPath(tx *sql.Tx, projectID string) (string, error) {
 		return "", err
 	}
 	return p.String, nil
+}
+
+// fillBranchBases adds where each branch was cut from. It is best effort like
+// the merge state: a store without a Lister, or a git problem, leaves Base nil.
+func (s *Store) fillBranchBases(ctx context.Context, projectID, repoPath string, branches []model.TaskBranch) {
+	l, ok := s.git.(gitstate.Lister)
+	if !ok || repoPath == "" {
+		return
+	}
+	for i := range branches {
+		base := l.Base(ctx, repoPath, branches[i].Branch)
+		if base == nil {
+			continue
+		}
+		if base.Branch != "main" {
+			base.TaskIDs = s.branchTaskIDs(ctx, projectID, base.Branch, branches[i].TaskID)
+		}
+		branches[i].Base = base
+	}
+}
+
+// branchTaskIDs lists the tasks of a project that recorded a branch, except one.
+func (s *Store) branchTaskIDs(ctx context.Context, projectID, branch, exceptTaskID string) []string {
+	ids := []string{}
+	_ = s.readTx(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.Query(
+			`SELECT p.prefix || '-' || t.number FROM task_branches b JOIN tasks t ON t.id = b.task_id
+			 JOIN projects p ON p.id = t.project_id
+			 WHERE t.project_id = ? AND b.branch = ? AND t.id <> ? ORDER BY t.number`, projectID, branch, exceptTaskID)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				return err
+			}
+			ids = append(ids, id)
+		}
+		return rows.Err()
+	})
+	return ids
+}
+
+// ListProjectBranches describes the branches of a project: every local branch
+// of its repository, plus recorded branches that no longer exist (usually
+// merged and deleted). Git problems are notes in the result, never errors.
+func (s *Store) ListProjectBranches(ctx context.Context, prefix string) (*model.ProjectBranches, error) {
+	var p *model.Project
+	records := map[string][]recordedBranch{}
+	var order []string
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		var err error
+		if p, err = projectByPrefix(tx, prefix); err != nil {
+			return err
+		}
+		rows, err := tx.Query(
+			`SELECT b.id, b.branch, b.head_sha, b.merge_commit, p.prefix || '-' || t.number, t.title
+			 FROM task_branches b JOIN tasks t ON t.id = b.task_id
+			 JOIN projects p ON p.id = t.project_id
+			 WHERE t.project_id = ? ORDER BY b.created_at, b.id`, p.ID)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var r recordedBranch
+			if err := rows.Scan(&r.recordID, &r.branch, &r.headSHA, &r.mergeCommit, &r.displayID, &r.title); err != nil {
+				return err
+			}
+			if _, seen := records[r.branch]; !seen {
+				order = append(order, r.branch)
+			}
+			records[r.branch] = append(records[r.branch], r)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := &model.ProjectBranches{Branches: []model.ProjectBranch{}}
+	if p.RepoPath != nil {
+		out.RepoPath = *p.RepoPath
+	}
+	tasksOf := func(branch string) []model.ProjectBranchTask {
+		ts := []model.ProjectBranchTask{}
+		for _, r := range records[branch] {
+			ts = append(ts, model.ProjectBranchTask{DisplayID: r.displayID, Title: r.title, RecordID: r.recordID})
+		}
+		return ts
+	}
+	l, ok := s.git.(gitstate.Lister)
+	if !ok {
+		out.Error = "branch overview is not available"
+		return out, nil
+	}
+	res := l.List(ctx, out.RepoPath)
+	out.Truncated, out.Error = res.Truncated, res.Error
+	seen := map[string]bool{}
+	for _, b := range res.Branches {
+		seen[b.Name] = true
+		at := b.CommittedAt
+		pb := model.ProjectBranch{Name: b.Name, Exists: true, Tip: b.Tip, Subject: b.Subject, CommittedAt: &at,
+			Base: b.Base, Merge: b.Merge, Worktree: b.Worktree, Tasks: tasksOf(b.Name)}
+		if pb.Base != nil && pb.Base.Branch != "main" {
+			pb.Base.TaskIDs = taskIDsOf(records[pb.Base.Branch])
+		}
+		out.Branches = append(out.Branches, pb)
+	}
+	// Recorded branches whose git branch is gone: judge them by the recorded SHA.
+	// Only when the listing worked, so a broken repository is not buried in rows.
+	if res.Error == "" {
+		for _, name := range order {
+			if seen[name] {
+				continue
+			}
+			rs := records[name]
+			sha := ""
+			for _, r := range rs {
+				if r.headSHA != "" {
+					sha = r.headSHA
+				}
+			}
+			m := s.git.Evaluate(ctx, out.RepoPath, name, sha)
+			out.Branches = append(out.Branches, model.ProjectBranch{Name: name, Tip: m.Tip, Merge: m,
+				Tasks: tasksOf(name)})
+		}
+	}
+	return out, nil
+}
+
+type recordedBranch struct {
+	recordID, branch, headSHA, mergeCommit, displayID, title string
+}
+
+func taskIDsOf(rs []recordedBranch) []string {
+	ids := []string{}
+	for _, r := range rs {
+		ids = append(ids, r.displayID)
+	}
+	return ids
 }

@@ -1438,6 +1438,32 @@
         ],
         "type": "object"
       },
+      "BranchBase": {
+        "additionalProperties": false,
+        "properties": {
+          "branch": {
+            "type": "string"
+          },
+          "commit": {
+            "type": "string"
+          },
+          "task_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "branch",
+          "commit",
+          "task_ids"
+        ],
+        "type": "object"
+      },
       "BranchMerge": {
         "additionalProperties": false,
         "properties": {
@@ -2805,6 +2831,117 @@
           "archived_at",
           "created_at",
           "updated_at"
+        ],
+        "type": "object"
+      },
+      "ProjectBranch": {
+        "additionalProperties": false,
+        "properties": {
+          "base": {
+            "$ref": "#/components/schemas/BranchBase"
+          },
+          "committed_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "exists": {
+            "type": "boolean"
+          },
+          "merge": {
+            "$ref": "#/components/schemas/BranchMerge"
+          },
+          "name": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectBranchTask"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "tip": {
+            "type": "string"
+          },
+          "worktree": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "exists",
+          "tip",
+          "subject",
+          "committed_at",
+          "merge",
+          "worktree",
+          "tasks"
+        ],
+        "type": "object"
+      },
+      "ProjectBranchTask": {
+        "additionalProperties": false,
+        "properties": {
+          "display_id": {
+            "type": "string"
+          },
+          "record_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "display_id",
+          "title",
+          "record_id"
+        ],
+        "type": "object"
+      },
+      "ProjectBranches": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/ProjectBranches.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "branches": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectBranch"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "error": {
+            "type": "string"
+          },
+          "repo_path": {
+            "type": "string"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "repo_path",
+          "branches",
+          "truncated"
         ],
         "type": "object"
       },
@@ -4588,6 +4725,9 @@
           },
           "agent_id": {
             "type": "string"
+          },
+          "base": {
+            "$ref": "#/components/schemas/BranchBase"
           },
           "branch": {
             "type": "string"
@@ -7857,6 +7997,49 @@
         "summary": "Update a project",
         "tags": [
           "projects"
+        ]
+      }
+    },
+    "/api/v1/projects/{prefix}/branches": {
+      "get": {
+        "operationId": "list-project-branches",
+        "parameters": [
+          {
+            "description": "Project prefix (case-insensitive)",
+            "in": "path",
+            "name": "prefix",
+            "required": true,
+            "schema": {
+              "description": "Project prefix (case-insensitive)",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectBranches"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List the branches of a project's repository with their base, merge state and tasks",
+        "tags": [
+          "branches"
         ]
       }
     },

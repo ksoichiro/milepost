@@ -796,3 +796,12 @@ func (c *Client) EditComment(ctx context.Context, commentID string, in model.Upd
 	}
 	return &out, nil
 }
+
+// ListProjectBranches returns the branch overview of a project.
+func (c *Client) ListProjectBranches(ctx context.Context, prefix string) (*model.ProjectBranches, error) {
+	var out model.ProjectBranches
+	if err := c.do(ctx, http.MethodGet, "/api/v1/projects/"+url.PathEscape(prefix)+"/branches", nil, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}

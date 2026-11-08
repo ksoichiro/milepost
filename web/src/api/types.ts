@@ -31,3 +31,6 @@ export type MergeMethod = "merge" | "squash" | "rebase";
 export type FinishCandidate = Schemas["PRStatus"];
 export type MergeResult = Schemas["MergeResult"];
 export type AgentJob = Schemas["AgentJob"];
+export type ProjectBranches = Schemas["ProjectBranches"];
+export type ProjectBranch = Schemas["ProjectBranch"];
+export type BranchBase = Schemas["BranchBase"];

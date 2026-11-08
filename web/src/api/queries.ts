@@ -19,6 +19,7 @@ export const queryKeys = {
   search: (q: string) => ["search", q] as const,
   refineStatus: ["refine-status"] as const,
   relationScan: (id: string) => ["task", id, "relation-scan"] as const,
+  branches: (prefix: string) => ["projects", prefix, "branches"] as const,
   refineAnalyses: (prefix: string) => ["projects", prefix, "refine-analyses"] as const,
   binaries: ["binaries"] as const,
   settings: ["settings"] as const,
@@ -213,6 +214,22 @@ export function useBinaries() {
   return useQuery({
     queryKey: queryKeys.binaries,
     queryFn: async ({ signal }) => expectData(await api.GET("/api/v1/binaries", { signal })),
+  });
+}
+
+// The branch overview runs git, so it is read only on its own screen and is
+// refreshed by visiting again, never polled.
+export function useProjectBranches(prefix: string) {
+  return useQuery({
+    queryKey: queryKeys.branches(prefix),
+    queryFn: async ({ signal }) =>
+      expectData(
+        await api.GET("/api/v1/projects/{prefix}/branches", {
+          params: { path: { prefix } },
+          signal,
+        }),
+      ),
+    staleTime: 0,
   });
 }
 

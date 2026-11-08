@@ -433,8 +433,20 @@ func (s *server) registerPullRequests(api huma.API) {
 		})
 }
 
+type projectBranchesOutput struct{ Body *model.ProjectBranches }
+
 func (s *server) registerBranches(api huma.API) {
 	tags := []string{"branches"}
+	huma.Register(api, huma.Operation{OperationID: "list-project-branches", Method: http.MethodGet,
+		Path: "/api/v1/projects/{prefix}/branches", Tags: tags,
+		Summary: "List the branches of a project's repository with their base, merge state and tasks"},
+		func(ctx context.Context, in *prefixInput) (*projectBranchesOutput, error) {
+			b, err := s.st.ListProjectBranches(ctx, upper(in.Prefix))
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &projectBranchesOutput{Body: b}, nil
+		})
 	huma.Register(api, huma.Operation{OperationID: "record-branch", Method: http.MethodPost,
 		Path: "/api/v1/tasks/{id}/branches", Summary: "Record a branch on a task", Tags: tags,
 		DefaultStatus: http.StatusCreated},

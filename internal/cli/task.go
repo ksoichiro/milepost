@@ -187,6 +187,9 @@ func printTaskDetail(w io.Writer, d *model.TaskDetail) {
 		for _, b := range d.Branches {
 			p("  %s  %s\n", b.Branch, b.ID)
 			p("      status: %s\n", model.BranchStatusText(b))
+			if b.Base != nil {
+				p("      base: %s\n", model.BranchBaseText(*b.Base))
+			}
 			if b.AgentID != "" {
 				p("      agent: %s\n", b.AgentID)
 			}

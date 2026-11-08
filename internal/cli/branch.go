@@ -11,7 +11,7 @@ import (
 
 func newBranchCmd(a *app) *cobra.Command {
 	cmd := &cobra.Command{Use: "branch", Short: "Record branches on tasks"}
-	cmd.AddCommand(newBranchAddCmd(a), newBranchRemoveCmd(a))
+	cmd.AddCommand(newBranchAddCmd(a), newBranchRemoveCmd(a), newBranchListCmd(a))
 	return cmd
 }
 
@@ -57,6 +57,44 @@ func newBranchRemoveCmd(a *app) *cobra.Command {
 			}
 			_, err := fmt.Fprintf(cmd.OutOrStdout(), "removed %s from %s\n", args[1], args[0])
 			return err
+		},
+	}
+}
+
+func newBranchListCmd(a *app) *cobra.Command {
+	return &cobra.Command{
+		Use:   "list <PREFIX>",
+		Short: "Show the branches of a project: base, merge state and tasks",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			pb, err := a.client.ListProjectBranches(ctx(cmd), args[0])
+			if err != nil {
+				return err
+			}
+			if a.json {
+				return printJSON(cmd.OutOrStdout(), pb)
+			}
+			p := func(format string, v ...any) { _, _ = fmt.Fprintf(cmd.OutOrStdout(), format, v...) }
+			if pb.Error != "" {
+				p("note: %s\n", pb.Error)
+			}
+			for _, b := range pb.Branches {
+				p("%s  %s\n", b.Name, model.ProjectBranchStatusText(b))
+				if b.Base != nil {
+					p("    base: %s\n", model.BranchBaseText(*b.Base))
+				}
+				for _, t := range b.Tasks {
+					p("    task: %s  %s\n", t.DisplayID, t.Title)
+				}
+				if b.Worktree != "" {
+					p("    worktree: %s\n", b.Worktree)
+				}
+			}
+			if pb.Truncated {
+				p("note: only the newest %d branches are shown\n", len(pb.Branches))
+			}
+			p("note: squash, rebase and fast-forward merges are not detected and stay at \"branch\"\n")
+			return nil
 		},
 	}
 }
