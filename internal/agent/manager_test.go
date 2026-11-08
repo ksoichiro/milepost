@@ -771,6 +771,32 @@ func TestSweepMarksVanishedHosts(t *testing.T) {
 	}
 }
 
+func TestSweepForgetsAnswersOfEndedSessions(t *testing.T) {
+	e := newStartEnvWithHosts(t, 10*time.Second)
+	a, err := startTask(t, e, agent.StartInput{Prompt: "STUB-APPROVE"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rid := requestID(t, e, a.ID)
+	if err := e.m.Answer(t.Context(), a.ID, rid, stream.Answer{Behavior: "allow"}); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.m.AnsweringCount(a.ID); n != 1 {
+		t.Fatalf("answering entries = %d, want 1 while the session lives", n)
+	}
+	waitFor(t, "idle", func() bool { return e.state(t, a.ID) == model.AgentIdle })
+	stopped := model.AgentStopped
+	if err := e.st.UpdateAgentSession(t.Context(), a.ID, model.AgentSessionUpdate{State: &stopped}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.m.Sweep(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.m.AnsweringCount(a.ID); n != 0 {
+		t.Errorf("answering entries after the session ended = %d, want 0", n)
+	}
+}
+
 func newUUID(seed string) string {
 	return "00000000-0000-4000-8000-" + fmt.Sprintf("%012s", strings.ReplaceAll(seed, "MOD-", ""))
 }

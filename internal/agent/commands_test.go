@@ -167,3 +167,19 @@ func TestPushAfterStartStillTimesOut(t *testing.T) {
 		t.Fatalf("wait = %v, want ErrNotReachable", err)
 	}
 }
+
+func TestExpiredCommandsOfOtherSessionsAreDropped(t *testing.T) {
+	t.Parallel()
+	q := NewQueueWithAckTimeout(10 * time.Millisecond)
+	// Nobody waits for a stop, and its session never sees another Push or Poll
+	// (the task was deleted).
+	q.Push("gone", Command{Kind: "stop"})
+	time.Sleep(30 * time.Millisecond)
+	q.Push("other", Command{Kind: "interrupt"})
+	q.mu.Lock()
+	_, left := q.sessions["gone"]
+	q.mu.Unlock()
+	if left {
+		t.Error("expired stop of another session is still queued")
+	}
+}
