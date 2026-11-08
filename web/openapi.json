@@ -443,6 +443,10 @@
           "effort": {
             "type": "string"
           },
+          "host_token": {
+            "description": "Identifies this host; send it as X-Fuda-Host-Token. A newer host's token replaces it",
+            "type": "string"
+          },
           "inject_plugin": {
             "description": "The host loads the embedded fuda plugin into claude (task sessions)",
             "type": "boolean"
@@ -492,7 +496,8 @@
           "disallowed_tools",
           "allowed_tools",
           "inject_plugin",
-          "read_only"
+          "read_only",
+          "host_token"
         ],
         "type": "object"
       },
@@ -6011,6 +6016,15 @@
             }
           },
           {
+            "description": "The host_token from the host's start parameters; a host that was replaced gets 409",
+            "in": "header",
+            "name": "X-Fuda-Host-Token",
+            "schema": {
+              "description": "The host_token from the host's start parameters; a host that was replaced gets 409",
+              "type": "string"
+            }
+          },
+          {
             "description": "How long to wait for a command, as a Go duration (at most 60s; default 25s)",
             "explode": false,
             "in": "query",
@@ -6064,6 +6078,15 @@
             }
           },
           {
+            "description": "The host_token from the host's start parameters; a host that was replaced gets 409",
+            "in": "header",
+            "name": "X-Fuda-Host-Token",
+            "schema": {
+              "description": "The host_token from the host's start parameters; a host that was replaced gets 409",
+              "type": "string"
+            }
+          },
+          {
             "description": "Command ID",
             "in": "path",
             "name": "cid",
@@ -6107,6 +6130,15 @@
             "required": true,
             "schema": {
               "description": "Agent session ID",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The host_token from the host's start parameters; a host that was replaced gets 409",
+            "in": "header",
+            "name": "X-Fuda-Host-Token",
+            "schema": {
+              "description": "The host_token from the host's start parameters; a host that was replaced gets 409",
               "type": "string"
             }
           },
@@ -6251,6 +6283,15 @@
             "required": true,
             "schema": {
               "description": "Agent session ID",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The host_token from the host's start parameters; a host that was replaced gets 409",
+            "in": "header",
+            "name": "X-Fuda-Host-Token",
+            "schema": {
+              "description": "The host_token from the host's start parameters; a host that was replaced gets 409",
               "type": "string"
             }
           }

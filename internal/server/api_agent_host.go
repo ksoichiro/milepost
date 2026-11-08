@@ -37,6 +37,15 @@ func (s *server) agentGate() (*agent.Manager, error) {
 	return s.agent, nil
 }
 
+// hostErr maps the error of a host's token check: a replaced host gets 409,
+// which tells it to stop.
+func hostErr(err error) error {
+	if errors.Is(err, agent.ErrHostReplaced) {
+		return huma.Error409Conflict(err.Error())
+	}
+	return mapErr(err)
+}
+
 type agentSessionInput struct {
 	SID string `path:"sid" doc:"Agent session ID"`
 }
@@ -59,8 +68,9 @@ type agentEventUpload struct {
 }
 
 type agentEventsInput struct {
-	SID  string `path:"sid" doc:"Agent session ID"`
-	Body struct {
+	SID       string `path:"sid" doc:"Agent session ID"`
+	HostToken string `header:"X-Fuda-Host-Token" doc:"The host_token from the host's start parameters; a host that was replaced gets 409"`
+	Body      struct {
 		Events []agentEventUpload `json:"events"`
 	}
 }
@@ -72,8 +82,9 @@ type agentEventsOutput struct {
 }
 
 type agentPollInput struct {
-	SID  string `path:"sid" doc:"Agent session ID"`
-	Wait string `query:"wait" doc:"How long to wait for a command, as a Go duration (at most 60s; default 25s)"`
+	SID       string `path:"sid" doc:"Agent session ID"`
+	HostToken string `header:"X-Fuda-Host-Token" doc:"The host_token from the host's start parameters; a host that was replaced gets 409"`
+	Wait      string `query:"wait" doc:"How long to wait for a command, as a Go duration (at most 60s; default 25s)"`
 }
 
 type agentPollOutput struct {
@@ -83,14 +94,16 @@ type agentPollOutput struct {
 }
 
 type agentAckInput struct {
-	SID string `path:"sid" doc:"Agent session ID"`
-	CID string `path:"cid" doc:"Command ID"`
+	SID       string `path:"sid" doc:"Agent session ID"`
+	HostToken string `header:"X-Fuda-Host-Token" doc:"The host_token from the host's start parameters; a host that was replaced gets 409"`
+	CID       string `path:"cid" doc:"Command ID"`
 }
 
 type agentFailInput struct {
-	SID  string `path:"sid" doc:"Agent session ID"`
-	CID  string `path:"cid" doc:"Command ID"`
-	Body struct {
+	SID       string `path:"sid" doc:"Agent session ID"`
+	HostToken string `header:"X-Fuda-Host-Token" doc:"The host_token from the host's start parameters; a host that was replaced gets 409"`
+	CID       string `path:"cid" doc:"Command ID"`
+	Body      struct {
 		Reason string `json:"reason" maxLength:"1000" doc:"Why the host could not carry out the command"`
 	}
 }
@@ -121,6 +134,9 @@ func (s *server) registerAgentHost(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
+			if err := m.CheckHost(ctx, in.SID, in.HostToken); err != nil {
+				return nil, hostErr(err)
+			}
 			evs := make([]model.AgentEvent, len(in.Body.Events))
 			for i, e := range in.Body.Events {
 				evs[i] = model.AgentEvent{Seq: e.Seq, Source: e.Source, Type: e.Type, Payload: e.Payload}
@@ -142,6 +158,9 @@ func (s *server) registerAgentHost(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
+			if err := m.CheckHost(ctx, in.SID, in.HostToken); err != nil {
+				return nil, hostErr(err)
+			}
 			wait := defaultPollWait
 			if in.Wait != "" {
 				if wait, err = time.ParseDuration(in.Wait); err != nil || wait < 0 || wait > maxPollWait {
@@ -149,6 +168,18 @@ func (s *server) registerAgentHost(api huma.API) {
 				}
 			}
 			cmds, err := m.PollCommands(ctx, in.SID, wait)
+			// A newer host may have claimed the session while this poll
+			// waited. The commands it just took are failed so their senders
+			// hear it now and can resend, instead of waiting for an ack that
+			// a replaced host's claude never gets to write.
+			if err == nil && len(cmds) > 0 {
+				if herr := m.CheckHost(ctx, in.SID, in.HostToken); herr != nil {
+					for _, c := range cmds {
+						_ = m.FailCommand(in.SID, c.ID, "the agent host was replaced; send it again")
+					}
+					return nil, hostErr(herr)
+				}
+			}
 			if errors.Is(err, agent.ErrSessionFinished) {
 				return nil, huma.NewError(http.StatusGone, err.Error())
 			}
@@ -163,10 +194,13 @@ func (s *server) registerAgentHost(api huma.API) {
 	huma.Register(api, huma.Operation{OperationID: "ack-agent-command", Method: http.MethodPost,
 		Path: agentSessionsBasePath + "/commands/{cid}/ack", Summary: "Confirm that the host wrote a command to claude",
 		Tags: tags, DefaultStatus: http.StatusNoContent},
-		func(_ context.Context, in *agentAckInput) (*noContent, error) {
+		func(ctx context.Context, in *agentAckInput) (*noContent, error) {
 			m, err := s.agentGate()
 			if err != nil {
 				return nil, err
+			}
+			if err := m.CheckHost(ctx, in.SID, in.HostToken); err != nil {
+				return nil, hostErr(err)
 			}
 			if err := m.AckCommand(in.SID, in.CID); err != nil {
 				return nil, mapErr(err)
@@ -178,10 +212,13 @@ func (s *server) registerAgentHost(api huma.API) {
 		Path: agentSessionsBasePath + "/commands/{cid}/fail", Summary: "Report that the host could not carry out a command",
 		Description: "The sender of the command gets the reason instead of waiting for a timeout.",
 		Tags:        tags, DefaultStatus: http.StatusNoContent},
-		func(_ context.Context, in *agentFailInput) (*noContent, error) {
+		func(ctx context.Context, in *agentFailInput) (*noContent, error) {
 			m, err := s.agentGate()
 			if err != nil {
 				return nil, err
+			}
+			if err := m.CheckHost(ctx, in.SID, in.HostToken); err != nil {
+				return nil, hostErr(err)
 			}
 			if err := m.FailCommand(in.SID, in.CID, in.Body.Reason); err != nil {
 				return nil, mapErr(err)

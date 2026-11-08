@@ -118,8 +118,8 @@ func TestHostInfoResumeFlag(t *testing.T) {
 	}
 	want := client.AgentHostInfo{Backend: "claude", Worktree: "/tmp/wt", ConversationID: e.a.ConversationID, Model: "opus", Effort: "high",
 		PermissionMode: "auto", Resume: false, Prompt: "Do the thing", LastSeq: 0,
-		AppendSystemPrompt: agent.AskInstruction, InjectPlugin: true}
-	if !reflect.DeepEqual(*info, want) {
+		AppendSystemPrompt: agent.AskInstruction, InjectPlugin: true, HostToken: info.HostToken}
+	if info.HostToken == "" || !reflect.DeepEqual(*info, want) {
 		t.Errorf("new session info = %+v", info)
 	}
 
@@ -226,5 +226,81 @@ func TestPollMarksHostSeen(t *testing.T) {
 	got, err := e.st.GetAgentSession(t.Context(), e.a.ID)
 	if err != nil || got.HostSeenAt == nil {
 		t.Errorf("host_seen_at not set: %+v, %v", got, err)
+	}
+}
+
+// A host that was replaced (the server saw no poll for a while and started a
+// new one) must not be able to poll, upload or answer commands any more.
+func TestReplacedHostIsRejected(t *testing.T) {
+	t.Parallel()
+	e := agentHostServer(t)
+	ctx := t.Context()
+	infoA, err := e.c.AgentHostInfo(ctx, e.a.ID)
+	if err != nil || infoA.HostToken == "" {
+		t.Fatalf("host A info = %+v, %v", infoA, err)
+	}
+	a := e.c.WithHostToken(infoA.HostToken)
+	if _, err := a.PollAgentCommands(ctx, e.a.ID, 0); err != nil {
+		t.Fatalf("host A poll before it is replaced: %v", err)
+	}
+	infoB, err := e.c.AgentHostInfo(ctx, e.a.ID)
+	if err != nil || infoB.HostToken == "" || infoB.HostToken == infoA.HostToken {
+		t.Fatalf("host B token = %+v, %v", infoB, err)
+	}
+	b := e.c.WithHostToken(infoB.HostToken)
+	if _, err := b.PollAgentCommands(ctx, e.a.ID, 0); err != nil {
+		t.Fatalf("host B poll: %v", err)
+	}
+	evs := []model.AgentEvent{{Seq: 1, Source: "host", Type: "host/exit", Payload: []byte(`{}`)}}
+	conflict := func(what string, err error) {
+		t.Helper()
+		var ae *client.APIError
+		if !errors.As(err, &ae) || ae.Status != http.StatusConflict {
+			t.Errorf("%s from the replaced host = %v, want 409", what, err)
+		}
+	}
+	_, err = a.PollAgentCommands(ctx, e.a.ID, 0)
+	conflict("poll", err)
+	_, err = a.PostAgentEvents(ctx, e.a.ID, evs)
+	conflict("events", err)
+	conflict("ack", a.AckAgentCommand(ctx, e.a.ID, "x"))
+	conflict("fail", a.FailAgentCommand(ctx, e.a.ID, "x", "r"))
+	if n, err := b.PostAgentEvents(ctx, e.a.ID, evs); err != nil || n != 1 {
+		t.Errorf("host B events = %d, %v", n, err)
+	}
+	// A host without a token (started before this check existed) is accepted.
+	if _, err := e.c.PollAgentCommands(ctx, e.a.ID, 0); err != nil {
+		t.Errorf("tokenless poll: %v", err)
+	}
+}
+
+// A command that a replaced host's in-flight poll picks up is failed at once,
+// so its sender can resend, and the replaced host gets 409.
+func TestReplacedHostInFlightPollFailsItsCommand(t *testing.T) {
+	t.Parallel()
+	e := agentHostServer(t)
+	ctx := t.Context()
+	infoA, err := e.c.AgentHostInfo(ctx, e.a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := e.c.WithHostToken(infoA.HostToken)
+	polled := make(chan error, 1)
+	go func() {
+		_, err := a.PollAgentCommands(ctx, e.a.ID, 10*time.Second)
+		polled <- err
+	}()
+	time.Sleep(200 * time.Millisecond) // let the poll start waiting
+	if _, err := e.c.AgentHostInfo(ctx, e.a.ID); err != nil {
+		t.Fatal(err)
+	}
+	wait := e.q.Push(e.a.ID, agent.Command{Kind: "message", Line: json.RawMessage(`{"type":"user"}`)})
+	var ae *client.APIError
+	if err := <-polled; !errors.As(err, &ae) || ae.Status != http.StatusConflict {
+		t.Errorf("in-flight poll of the replaced host = %v, want 409", err)
+	}
+	var cf *agent.CommandFailedError
+	if err := wait(ctx); !errors.As(err, &cf) {
+		t.Errorf("sender got %v, want a CommandFailedError", err)
 	}
 }

@@ -164,7 +164,10 @@ type host struct {
 	// gone means the server no longer knows the session. Lock-free like
 	// ending, because the paths that set it must not wait for a blocked
 	// write.
-	gone      atomic.Bool
+	gone atomic.Bool
+	// replaced means a newer host took over the session (409). It implies
+	// gone, and also keeps this host from writing the shared spool.
+	replaced  atomic.Bool
 	ending    atomic.Bool
 	endOnce   sync.Once
 	endMu     sync.Mutex
@@ -201,6 +204,9 @@ func Run(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return fmt.Errorf("fetch session %s: %w", cfg.SessionID, err)
 	}
+	// From here on every request names this host, so the server can refuse it
+	// once a newer host has fetched the start parameters.
+	h.cfg.Client = cfg.Client.WithHostToken(info.HostToken)
 	isCodex := info.Backend == model.AgentBackendCodex
 	if err := h.openSpool(info.LastSeq); err != nil {
 		// Without a spool the events still go up from memory.
@@ -612,6 +618,10 @@ func (h *host) record(source, typ string, payload []byte) {
 }
 
 func (h *host) recordLocked(source, typ string, payload []byte) {
+	if h.replaced.Load() {
+		// The successor owns the spool and the event numbers now.
+		return
+	}
 	ev := model.AgentEvent{SessionID: h.cfg.SessionID, Seq: h.nextSeq, Source: source, Type: typ,
 		Payload: payload, CreatedAt: time.Now().UTC()}
 	h.nextSeq++
@@ -879,6 +889,14 @@ func nextBackoff(d time.Duration) time.Duration {
 	return min(2*d, backoffMax)
 }
 
+// markReplaced notes that the server refused this host's token. Events stop
+// being recorded or uploaded, since the successor writes them.
+func (h *host) markReplaced() {
+	h.logf("another host has taken over the session; stopping")
+	h.replaced.Store(true)
+	h.gone.Store(true)
+}
+
 func (h *host) pollLoop(ctx context.Context) {
 	sid := h.cfg.SessionID
 	backoff := backoffStart
@@ -895,6 +913,10 @@ func (h *host) pollLoop(ctx context.Context) {
 				return
 			case http.StatusGone:
 				h.end("session_finished")
+				return
+			case http.StatusConflict:
+				h.markReplaced()
+				h.end("host_replaced")
 				return
 			}
 			h.logf("poll commands: %v", err)
@@ -1041,6 +1063,13 @@ func (h *host) uploader(ctx context.Context) {
 		}
 		if ctx.Err() != nil {
 			return
+		}
+		if apiStatus(err) == http.StatusConflict {
+			// The poll loop sees the same 409 and ends claude. It is not ended
+			// here because the uploader starts before claude does, so there is
+			// no stdin to close yet. The poll returns within pollWait.
+			h.markReplaced()
+			continue
 		}
 		if apiStatus(err) == http.StatusNotFound {
 			// The poll loop sees the same 404 and ends claude.

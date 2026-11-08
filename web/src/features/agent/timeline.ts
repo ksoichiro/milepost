@@ -157,7 +157,9 @@ function withoutRewound(events: AgentEvent[]): AgentEvent[] {
       : [];
   });
   if (cuts.length === 0) return events;
-  return events.filter((event) => !cuts.some((cut) => event.seq >= cut.from && event.seq < cut.until));
+  return events.filter(
+    (event) => !cuts.some((cut) => event.seq >= cut.from && event.seq < cut.until),
+  );
 }
 
 export function buildTimeline(

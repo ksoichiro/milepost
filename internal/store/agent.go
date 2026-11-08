@@ -227,6 +227,31 @@ func (s *Store) AgentHostInfo(ctx context.Context, sessionID string) (*model.Age
 	return &out, nil
 }
 
+// ClaimAgentHost stores token as the session's current host token, replacing
+// the one of any earlier host.
+func (s *Store) ClaimAgentHost(ctx context.Context, sessionID, token string) error {
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.Exec(`UPDATE agent_sessions SET host_token = ? WHERE id = ?`, token, sessionID)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return fmt.Errorf("%w: agent session %s", ErrNotFound, sessionID)
+		}
+		return nil
+	})
+}
+
+// AgentHostToken returns the token of the session's current host, empty when
+// no host has claimed the session.
+func (s *Store) AgentHostToken(ctx context.Context, sessionID string) (string, error) {
+	var token string
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		return notFoundIfNoRows(tx.QueryRow(`SELECT host_token FROM agent_sessions WHERE id = ?`, sessionID).Scan(&token), "agent session "+sessionID)
+	})
+	return token, err
+}
+
 // ListAgentSessions returns a task's sessions, newest first.
 func (s *Store) ListAgentSessions(ctx context.Context, taskID string) ([]model.AgentSession, error) {
 	var out []model.AgentSession

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -82,6 +83,10 @@ type startBase struct {
 // ErrSessionFinished is returned to a host polling a finished session, so it
 // stops claude.
 var ErrSessionFinished = errors.New("the agent session is finished")
+
+// ErrHostReplaced is returned to a host whose token is no longer the
+// session's: a newer host took over, and this one must stop claude and exit.
+var ErrHostReplaced = errors.New("another host has taken over the agent session")
 
 // ManagerConfig configures a Manager. A nil Queue gets a new one, and a zero
 // StartWait means DefaultStartWait.
@@ -216,7 +221,52 @@ func (m *Manager) Notify(sessionID string) {
 // Every session gets the instruction to ask with AskUserQuestion. A chat also
 // gets its own instructions and the tools it may not use, on every start and
 // resume.
+//
+// The host that fetches it becomes the session's only host: the token in the
+// result replaces the one of any earlier host, whose later requests are then
+// refused with ErrHostReplaced (CheckHost). A fetch that fails claims nothing.
 func (m *Manager) HostInfo(ctx context.Context, sessionID string) (*model.AgentHostInfo, error) {
+	info, err := m.hostInfo(ctx, sessionID)
+	if err != nil {
+		return info, err
+	}
+	var raw [16]byte
+	_, err = rand.Read(raw[:])
+	if err == nil {
+		info.HostToken = hex.EncodeToString(raw[:])
+		err = m.st.ClaimAgentHost(ctx, sessionID, info.HostToken)
+	}
+	if err != nil {
+		// hostInfo took the rewind, which is handed out once. The host will
+		// fetch again, and still needs it.
+		if info.Rewind != nil {
+			m.mu.Lock()
+			m.rewinds[sessionID] = *info.Rewind
+			m.mu.Unlock()
+		}
+		return nil, err
+	}
+	return info, nil
+}
+
+// CheckHost returns ErrHostReplaced when token is not the session's current
+// host token. An empty token is accepted: a host started before tokens existed
+// has none, and the session's other callers (tests, tools) send none.
+func (m *Manager) CheckHost(ctx context.Context, sessionID, token string) error {
+	if token == "" {
+		return nil
+	}
+	cur, err := m.st.AgentHostToken(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+	if cur != token {
+		return ErrHostReplaced
+	}
+	return nil
+}
+
+func (m *Manager) hostInfo(ctx context.Context, sessionID string) (*model.AgentHostInfo, error) {
 	info, err := m.st.AgentHostInfo(ctx, sessionID)
 	if err != nil {
 		return info, err
