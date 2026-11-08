@@ -525,8 +525,8 @@ never put the ID in branch names at all. Sessions started from fuda
 keep Paseo's generated worktree and branch names for the same reason
 (see the Paseo launch design).
 
-Instructions alone do not stop a slip, so the Claude Code plugin also
-checks mechanically. A `PreToolUse` hook on the Bash tool runs
+Instructions alone do not stop a slip, so the Claude Code and Codex plugins also
+check mechanically. A `PreToolUse` hook on the Bash tool runs
 `fuda agent guard`. It looks only at `git push` and `gh pr create` or
 `gh pr edit`, and only in a repository that is the `repo_path` of a
 project. For `git push` it scans the current branch name, the ref
@@ -539,8 +539,9 @@ lists where the IDs are. It fails open when the server, the project or
 git cannot be read. Git hooks are not used on purpose: the rule binds
 fuda's agents, not the owner's own pushes. The escape hatch is
 `FUDA_ALLOW_TASK_IDS=1`, in the hook's environment or in front of the
-command, and agents use it only when the owner says so. The Codex plugin
-has no equivalent yet.
+command, and agents use it only when the owner says so. Codex requires hook
+review and trust before non-managed hooks run. fuda also passes the guard as a
+session hook to Codex task sessions, subject to the same trust requirement.
 
 ### 4.13 Events for future automation
 

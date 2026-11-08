@@ -363,10 +363,12 @@ While the repository is private, add a local clone instead:
 
 Codex reads `plugins/fuda/.codex-plugin/plugin.json`. It registers the MCP
 server `fuda` (stdio, actor `codex`), the skill `fuda:fuda-workflow` and a
-SessionStart hook. The `instructions` rules arrive through MCP. Codex does not
-trust plugin hooks until you approve them with `/hooks`, so the hook may stay
-off. Without it, `list_projects` still tells the agent which language to write
-in for each project.
+SessionStart hook and a PreToolUse guard. The `instructions` rules arrive through
+MCP. Codex does not trust plugin hooks until you approve them with `/hooks`, so
+both hooks may stay off. Without the context hook, `list_projects` still tells
+the agent which language to write in for each project. fuda also supplies the
+guard as a session hook to its own Codex task sessions. Codex's hook review and
+trust requirements apply to that hook too.
 
 Codex plugins have no options, so the binary is found through `FUDA_PATH`
 (absolute path, set it in the environment Codex starts in), then `fuda` on
@@ -382,9 +384,10 @@ on the task, to never write fuda task IDs into the repository (files, commit
 messages including merge commits, branch names, PR titles or bodies), and to
 register follow-up work as tasks. The plugin adds the session hook and the
 `fuda:fuda-workflow` skill on top.
-The plugin also installs a `PreToolUse` hook that runs `fuda agent guard`
+The Claude Code and Codex plugins also install a `PreToolUse` hook that runs `fuda agent guard`
 before `git push` and `gh pr create/edit` and denies the call when the branch
 name, the unpushed commits (messages and added lines), the PR title or the PR
-body contain an ID of the repository's project. Run `make deploy` (and
-restart the Claude Code session) to pick it up. To let a command through on
-purpose, put `FUDA_ALLOW_TASK_IDS=1` in front of it.
+body contain an ID of the repository's project. Run `make deploy` and restart
+the agent session to pick it up. Codex skips the guard until its hook is
+trusted, and hook failures can allow the command to run. To let a command
+through on purpose, put `FUDA_ALLOW_TASK_IDS=1` in front of it.
