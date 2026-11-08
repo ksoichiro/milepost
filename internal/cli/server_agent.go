@@ -126,7 +126,7 @@ func agentSpawner(exe, spoolDir string, claudeArgv, codexArgv func() []string, c
 			_ = logFile.Close()
 			close(done)
 		}()
-		return agent.HostProcess{PID: cmd.Process.Pid, Done: done}, nil
+		return agent.HostProcess{PID: cmd.Process.Pid, Done: done, Signal: func(sig syscall.Signal) error { return cmd.Process.Signal(sig) }}, nil
 	}
 }
 

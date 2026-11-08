@@ -43,6 +43,10 @@ var ErrStartFailed = errors.New("the agent session did not start")
 type HostProcess struct {
 	PID  int
 	Done <-chan struct{}
+	// Signal sends a signal to the process. os.Process.Signal refuses once the
+	// process was waited for, so a pid that was freed and reused before Done
+	// closed is never signalled. Nil means ManagerConfig.Kill by pid.
+	Signal func(syscall.Signal) error
 }
 
 // Spawner starts the detached host process of a session.
@@ -906,14 +910,21 @@ func (m *Manager) stopHost(proc HostProcess) bool {
 			return false
 		}
 	}
+	send := func(sig syscall.Signal) {
+		if proc.Signal != nil {
+			_ = proc.Signal(sig)
+			return
+		}
+		m.cfg.Kill(proc.PID, sig)
+	}
 	if exited(0) {
 		return true
 	}
-	m.cfg.Kill(proc.PID, syscall.SIGTERM)
+	send(syscall.SIGTERM)
 	if exited(m.cfg.StopGrace) {
 		return true
 	}
-	m.cfg.Kill(proc.PID, syscall.SIGKILL)
+	send(syscall.SIGKILL)
 	if exited(m.cfg.StopGrace) {
 		return true
 	}
