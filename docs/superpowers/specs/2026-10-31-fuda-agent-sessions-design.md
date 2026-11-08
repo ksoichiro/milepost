@@ -274,7 +274,8 @@ The host:
 
 The server keeps pending commands in memory, per session. A command
 waits for the host's ack for up to 15 seconds. A message sent to a
-session that had no host (see below) waits the start wait longer (30
+session that had no host (see below), or whose newly spawned host has not
+yet polled for commands, waits the start wait longer (30
 seconds by default, the same limit as for claude's init event), 45
 seconds in all by default, because the host acks only after its login
 shell environment and claude are up.

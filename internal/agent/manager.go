@@ -141,8 +141,9 @@ type Manager struct {
 	subs     map[string]map[chan struct{}]struct{}
 	// procs are the hosts this server started, by session. A host started
 	// before a restart is not here; the sweep then relies on host_seen_at.
-	procs   map[string]HostProcess
-	started time.Time
+	procs        map[string]HostProcess
+	awaitingPoll map[string]struct{}
+	started      time.Time
 	// provisioning holds the sessions a background start is still bringing up.
 	// The sweep leaves them alone: they have no host for as long as the
 	// worktree is being made, which can outlast hostStaleAfter. A server restart
@@ -186,7 +187,7 @@ func NewManager(st *store.Store, cfg ManagerConfig) *Manager {
 		cfg.StartWait = DefaultStartWait
 	}
 	return &Manager{st: st, queue: q, cfg: cfg, starting: map[string]struct{}{}, subs: map[string]map[chan struct{}]struct{}{},
-		started: cfg.StartedAt, resuming: map[string]chan struct{}{}, procs: map[string]HostProcess{}, provisioning: map[string]struct{}{}, answering: map[string]int64{},
+		started: cfg.StartedAt, resuming: map[string]chan struct{}{}, procs: map[string]HostProcess{}, awaitingPoll: map[string]struct{}{}, provisioning: map[string]struct{}{}, answering: map[string]int64{},
 		restartAfter: map[string]struct{}{}, rewinds: map[string]model.AgentRewind{}}
 }
 
@@ -334,6 +335,9 @@ func (m *Manager) PollCommands(ctx context.Context, sessionID string, wait time.
 	if err := m.st.UpdateAgentSession(ctx, sessionID, model.AgentSessionUpdate{HostSeenAt: &now}); err != nil {
 		return nil, err
 	}
+	m.mu.Lock()
+	delete(m.awaitingPoll, sessionID)
+	m.mu.Unlock()
 	return m.queue.Poll(ctx, sessionID, wait), nil
 }
 
@@ -699,11 +703,10 @@ func (m *Manager) launch(ctx context.Context, sessionID, repo string, wt *Worktr
 	// Subscribe before the host exists so its first events cannot be missed.
 	wake, unsub := m.Subscribe(sessionID)
 	defer unsub()
-	proc, err := m.cfg.Spawn(sessionID)
+	proc, err := m.spawnHost(sessionID)
 	if err != nil {
 		return m.failStart(bg, repo, wt, sessionID, HostProcess{}, fmt.Sprintf("start host: %v", err))
 	}
-	m.setProc(sessionID, proc)
 	if err := m.st.UpdateAgentSession(bg, sessionID, model.AgentSessionUpdate{HostPID: &proc.PID}); err != nil {
 		return m.failStart(bg, repo, wt, sessionID, proc, err.Error())
 	}
@@ -942,10 +945,36 @@ func (m *Manager) stopHost(proc HostProcess) bool {
 	return proc.Done == nil
 }
 
-func (m *Manager) setProc(sessionID string, p HostProcess) {
+func (m *Manager) spawnHost(sessionID string) (HostProcess, error) {
+	m.mu.Lock()
+	// A host can poll before Spawn returns, so mark it before starting it.
+	m.awaitingPoll[sessionID] = struct{}{}
+	delete(m.procs, sessionID)
+	m.mu.Unlock()
+	p, err := m.cfg.Spawn(sessionID)
+	m.mu.Lock()
+	if err != nil {
+		delete(m.awaitingPoll, sessionID)
+	} else {
+		m.procs[sessionID] = p
+	}
+	m.mu.Unlock()
+	return p, err
+}
+
+func (m *Manager) hostAwaitingPoll(sessionID string) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.procs[sessionID] = p
+	_, waiting := m.awaitingPoll[sessionID]
+	if p, ok := m.procs[sessionID]; ok && p.Done != nil {
+		select {
+		case <-p.Done:
+			delete(m.awaitingPoll, sessionID)
+			return false
+		default:
+		}
+	}
+	return waiting
 }
 
 // hostAlive reports whether this server started the session's host and it has
@@ -1023,7 +1052,7 @@ func (m *Manager) Send(ctx context.Context, sessionID, text string, imageIDs []s
 	}
 	msg := Command{Kind: "message", Line: line}
 	push := m.queue.Push
-	if hostStarting {
+	if hostStarting || m.hostAwaitingPoll(sessionID) {
 		// The wait starts when the host is spawned, so it must cover the
 		// host's startup too (design 4.3).
 		push = func(id string, c Command) func(context.Context) error {
@@ -1233,7 +1262,7 @@ func (m *Manager) resumeLocked(bg context.Context, a *model.AgentSession) error 
 		}
 		m.appendWarnings(bg, a.ID, warnings)
 	}
-	proc, err := m.cfg.Spawn(a.ID)
+	proc, err := m.spawnHost(a.ID)
 	if err != nil {
 		reason := fmt.Sprintf("start host: %v", err)
 		failed := model.AgentFailed
@@ -1243,7 +1272,6 @@ func (m *Manager) resumeLocked(bg context.Context, a *model.AgentSession) error 
 		m.Notify(a.ID)
 		return fmt.Errorf("%w: %s", ErrNotReachable, reason)
 	}
-	m.setProc(a.ID, proc)
 	if err := m.st.UpdateAgentSession(bg, a.ID, model.AgentSessionUpdate{HostPID: &proc.PID}); err != nil {
 		return err
 	}
