@@ -69,3 +69,35 @@ func TestAgentRewindPoint(t *testing.T) {
 		t.Errorf("resume at = %q, want a4", p.ResumeAt)
 	}
 }
+
+func TestAgentRewindPointIgnoresACalledOffRewind(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a := newSession(t, s, "MOD-1")
+	ctx := t.Context()
+
+	mustAppend(t, s, a.ID, ownerMsg(1), claudeUUID(2, "user", "p1", true), claudeUUID(3, "assistant", "a1", false),
+		ownerMsg(4), claudeUUID(5, "user", "p2", true), claudeUUID(6, "assistant", "a2", false),
+		hostRewind(7, 4))
+	open, err := s.AgentOpenRewind(ctx, a.ID)
+	if err != nil || open == nil || open.Seq != 7 || open.Started || open.Inited {
+		t.Fatalf("open rewind = %+v, %v", open, err)
+	}
+	mustAppend(t, s, a.ID,
+		model.AgentEvent{Seq: 8, Source: "host", Type: "host/start", Payload: []byte(`{}`)},
+		model.AgentEvent{Seq: 9, Source: "host", Type: "host/rewind_failed", Payload: []byte(`{"rewind_seq":7}`)})
+	if open, err = s.AgentOpenRewind(ctx, a.ID); err != nil || open != nil {
+		t.Fatalf("open rewind after the call off = %+v, %v", open, err)
+	}
+	mustAppend(t, s, a.ID, ownerMsg(10), claudeUUID(11, "user", "p3", true))
+	p, err := s.AgentRewindPoint(ctx, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// a2 is still in claude's transcript, so it is a valid resume point.
+	if p.ResumeAt != "a2" {
+		t.Errorf("resume at = %q, want a2", p.ResumeAt)
+	}
+}

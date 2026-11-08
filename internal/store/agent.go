@@ -1303,7 +1303,9 @@ func (s *Store) AgentRewindPoint(ctx context.Context, sessionID string) (*model.
 			   AND json_extract(e.payload, '$.uuid') IS NOT NULL
 			   AND json_extract(e.payload, '$.parent_tool_use_id') IS NULL
 			   AND NOT EXISTS (SELECT 1 FROM agent_events r WHERE r.session_id = e.session_id
-			     AND r.type = 'host/rewind' AND r.seq > e.seq AND json_extract(r.payload, '$.from_seq') <= e.seq)
+			     AND r.type = 'host/rewind' AND r.seq > e.seq AND json_extract(r.payload, '$.from_seq') <= e.seq
+			     AND NOT EXISTS (SELECT 1 FROM agent_events f WHERE f.session_id = r.session_id
+			       AND f.type = 'host/rewind_failed' AND json_extract(f.payload, '$.rewind_seq') = r.seq))
 			 ORDER BY e.seq DESC LIMIT 1`, sessionID, out.OwnerSeq).Scan(&prev)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
@@ -1315,6 +1317,39 @@ func (s *Store) AgentRewindPoint(ctx context.Context, sessionID string) (*model.
 		return nil
 	})
 	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// AgentOpenRewind returns the newest host/rewind event that no
+// host/rewind_failed event called off, or nil when there is none.
+func (s *Store) AgentOpenRewind(ctx context.Context, sessionID string) (*model.AgentOpenRewind, error) {
+	var out model.AgentOpenRewind
+	found := false
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		if _, err := agentSessionByID(tx, sessionID); err != nil {
+			return err
+		}
+		err := tx.QueryRow(
+			`SELECT r.seq FROM agent_events r
+			 WHERE r.session_id = ? AND r.type = 'host/rewind'
+			   AND NOT EXISTS (SELECT 1 FROM agent_events f WHERE f.session_id = r.session_id
+			     AND f.type = 'host/rewind_failed' AND json_extract(f.payload, '$.rewind_seq') = r.seq)
+			 ORDER BY r.seq DESC LIMIT 1`, sessionID).Scan(&out.Seq)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		found = true
+		return tx.QueryRow(
+			`SELECT EXISTS (SELECT 1 FROM agent_events WHERE session_id = ? AND seq > ? AND source = 'host' AND type = 'host/start'),
+			        EXISTS (SELECT 1 FROM agent_events WHERE session_id = ? AND seq > ? AND source = 'claude' AND type = 'system/init')`,
+			sessionID, out.Seq, sessionID, out.Seq).Scan(&out.Started, &out.Inited)
+	})
+	if err != nil || !found {
 		return nil, err
 	}
 	return &out, nil

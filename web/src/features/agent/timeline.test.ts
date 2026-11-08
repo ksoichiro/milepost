@@ -52,6 +52,25 @@ describe("buildTimeline", () => {
     ]);
   });
 
+  it("failedRewindHidesNothing", () => {
+    const events = [
+      ev(1, "owner", "user", ownerUser("first")),
+      ev(2, "claude", "assistant", {
+        type: "assistant",
+        message: { content: [{ type: "text", text: "kept" }] },
+      }),
+      ev(3, "owner", "user", ownerUser("wrong")),
+      ev(4, "host", "host/rewind", { from_seq: 3, restore_files: false }),
+      ev(5, "host", "host/exit", { code: 1, message: "claude refused" }),
+      ev(6, "host", "host/rewind_failed", { rewind_seq: 4 }),
+    ];
+    const items = buildTimeline(events, "failed", wt);
+    const texts = items.map((item) => ("text" in item ? item.text : item.kind));
+    expect(texts).toContain("wrong");
+    expect(texts).toContain("Rewind failed, the conversation is shown in full again");
+    expect(texts).not.toContain("Conversation rewound to before your last message");
+  });
+
   it("toolResultAttaches", () => {
     const items = buildTimeline(
       [
