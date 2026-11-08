@@ -1,6 +1,9 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
+import { toast } from "../../components/Toast";
+import { markNetworkError, markNetworkOk } from "../../lib/online";
+import { projects } from "../../test/handlers";
 import { renderApp } from "../../test/render";
 
 async function waitForRows() {
@@ -297,4 +300,33 @@ test("overlayListsTheAskKey", async () => {
   await user.keyboard("?");
   const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
   expect(within(dialog).getByText(/Ask about the current project/)).toBeInTheDocument();
+});
+
+test("shiftAOpensTheSelectedTaskAgentDialog", async () => {
+  const user = userEvent.setup();
+  projects[0]!.repo_path = "/src/mod";
+  renderApp("/p/MOD");
+  await waitForRows();
+  await user.keyboard("j");
+  await waitFor(() => expect(selectedRow()).toEqual(["MOD-1"]));
+  await user.keyboard("{Shift>}A{/Shift}");
+  expect(await screen.findByRole("dialog", { name: "Start MOD-1 agent" })).toBeInTheDocument();
+});
+
+test("offlineShiftAExplainsWhyTheAgentCannotStart", async () => {
+  const user = userEvent.setup();
+  const info = vi.spyOn(toast, "info");
+  projects[0]!.repo_path = "/src/mod";
+  renderApp("/p/MOD");
+  await waitForRows();
+  await user.keyboard("j");
+  await waitFor(() => expect(selectedRow()).toEqual(["MOD-1"]));
+  markNetworkError();
+  try {
+    await user.keyboard("{Shift>}A{/Shift}");
+    expect(info).toHaveBeenCalledWith("You are offline");
+    expect(screen.queryByRole("dialog", { name: "Start MOD-1 agent" })).toBeNull();
+  } finally {
+    markNetworkOk();
+  }
 });

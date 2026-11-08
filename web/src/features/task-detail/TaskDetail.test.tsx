@@ -640,6 +640,36 @@ test("agentTabWithoutSessionsFallsBackToDetail", async () => {
   );
 });
 
+test("shiftAOpensTheStartAgentDialog", async () => {
+  const user = userEvent.setup();
+  startable();
+  const { detail } = await openDetail();
+  await within(detail).findByRole("button", { name: "Start agent" });
+
+  await user.keyboard("{Shift>}A{/Shift}");
+
+  expect(await screen.findByRole("dialog", { name: "Start MOD-1 agent" })).toBeInTheDocument();
+});
+
+test("offlineHidesStartAgentAndShiftAExplainsWhy", async () => {
+  const user = userEvent.setup();
+  const info = vi.spyOn(toast, "info");
+  startable();
+  const { detail } = await openDetail();
+  await within(detail).findByRole("button", { name: "Start agent" });
+  markNetworkError();
+  try {
+    await waitFor(() =>
+      expect(within(detail).queryByRole("button", { name: "Start agent" })).toBeNull(),
+    );
+    await user.keyboard("{Shift>}A{/Shift}");
+    expect(info).toHaveBeenCalledWith("You are offline");
+    expect(screen.queryByRole("dialog", { name: "Start MOD-1 agent" })).toBeNull();
+  } finally {
+    markNetworkOk();
+  }
+});
+
 test("startAgentButtonIsDisabledWhileAnAgentWorks", async () => {
   const user = userEvent.setup();
   const info = vi.spyOn(toast, "info");

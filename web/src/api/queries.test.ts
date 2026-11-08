@@ -109,13 +109,21 @@ describe("queryTouchesFinished", () => {
   });
 });
 
-describe("tasksPollWhileAgentStateSet", () => {
-  it("tasksPollWhileAgentStateSet", () => {
-    const [task] = tasks;
-    if (task === undefined) throw new Error("no fixture task");
-    expect(taskRefetchInterval([task])).toBe(30_000);
-    expect(taskRefetchInterval([{ ...task, agent_state: null }])).toBe(30_000);
-    expect(taskRefetchInterval([task, { ...task, agent_state: "running" }])).toBe(10_000);
+describe("agent task polling", () => {
+  const [task] = tasks as [(typeof tasks)[number]];
+
+  it.each([
+    ["working", null, 10_000],
+    ["needs_you", null, 10_000],
+    ["your_turn", "2026-11-08T00:00:00Z", 10_000],
+    ["your_turn", null, 30_000],
+    ["failed", null, 30_000],
+    [null, null, 30_000],
+  ])("polls %s with resume %s every %i ms", (agent_state, agent_resume_at, interval) => {
+    expect(taskRefetchInterval([{ ...task, agent_state, agent_resume_at }])).toBe(interval);
+  });
+
+  it("uses the normal interval before tasks load", () => {
     expect(taskRefetchInterval(undefined)).toBe(30_000);
   });
 });
