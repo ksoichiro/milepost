@@ -271,6 +271,11 @@ test("autoStartCommandAsksForHoursAndSetsTheOverride", async () => {
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   // 10:00 to 13:00 in the fixture's UTC server zone.
   expect(await screen.findByText("Agent auto start is off until 13:00")).toBeInTheDocument();
+  const nextPalette = await openPalette(user);
+  await user.type(within(nextPalette).getByRole("combobox"), "turn on manually");
+  await user.click(await within(nextPalette).findByRole("option", { name: /turn on manually/ }));
+  const nextDialog = await screen.findByRole("dialog", { name: "Turn on agent auto start" });
+  expect(within(nextDialog).getByLabelText(/Hours/)).toHaveValue(3);
 });
 
 test("clearManualSettingIsOfferedOnlyDuringAnOverride", async () => {

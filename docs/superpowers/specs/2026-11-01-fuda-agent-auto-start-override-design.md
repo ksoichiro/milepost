@@ -68,6 +68,8 @@ next tick.
 - Command palette: "Agent auto start: turn on manually" and "turn off
   manually" open a small dialog with the hours input. "Agent auto start: clear
   manual setting" is offered only while an override lasts and acts at once.
+- Both inputs start with the last hours used successfully in this browser, or
+  8 if none is stored. Editing or a failed request does not save the value.
 
 ## 6. Testing
 

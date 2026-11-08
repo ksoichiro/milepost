@@ -1,8 +1,9 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { useState, type SubmitEvent } from "react";
 import { useSetAutoStartOverride } from "../../api/mutations";
+import { getPreferences } from "../../lib/preferences";
 import { HoursInput } from "../preferences/AutoStartOverride";
-import { DEFAULT_OVERRIDE_HOURS, hoursLabel, parseHours } from "../preferences/overrideHours";
+import { hoursLabel, parseHours } from "../preferences/overrideHours";
 import styles from "../shell/NewProjectDialog.module.css";
 
 type Props = {
@@ -22,7 +23,6 @@ export function AutoStartOverrideDialog({ mode, onClose }: Props) {
       <Dialog.Portal>
         <Dialog.Overlay className={styles.overlay} />
         <Dialog.Content className={styles.dialog}>
-          {/* Keyed by mode so reopening starts from the default hours. */}
           {mode !== null && <Body key={mode} mode={mode} onClose={onClose} />}
         </Dialog.Content>
       </Dialog.Portal>
@@ -31,7 +31,7 @@ export function AutoStartOverrideDialog({ mode, onClose }: Props) {
 }
 
 function Body({ mode, onClose }: { mode: "on" | "off"; onClose(): void }) {
-  const [text, setText] = useState(String(DEFAULT_OVERRIDE_HOURS));
+  const [text, setText] = useState(() => String(getPreferences().autoStartOverrideHours));
   const set = useSetAutoStartOverride();
   const hours = parseHours(text);
 

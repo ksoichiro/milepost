@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-query";
 import { toast } from "../components/Toast";
 import { clock, serverTime } from "../lib/serverClock";
+import { setPreferences } from "../lib/preferences";
 import { api, ApiError, expectData } from "./client";
 import { trackFinishJob } from "./finishJobs";
 import { useReportedMutation, whenOnline, type WriteOptions } from "./mutations.tasks";
@@ -344,7 +345,8 @@ export function useSetAutoStartOverride() {
   return useMutation({
     mutationFn: async (body: Omit<Schemas["SetAutoStartOverrideInput"], "$schema">) =>
       expectData(await api.PUT("/api/v1/agent-auto-start/override", { body })),
-    onSuccess: async (override) => {
+    onSuccess: async (override, { hours }) => {
+      setPreferences({ autoStartOverrideHours: hours });
       refreshSettings(qc);
       // Confirms the click where the user is, which may not be Preferences
       // (the command palette), so the settings may not be cached yet. Their

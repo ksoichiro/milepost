@@ -11,6 +11,7 @@ describe("preferences", () => {
       launchTemplate: "{id} をやって",
       theme: "system",
       token: null,
+      autoStartOverrideHours: 8,
       agentModel: null,
       agentEffort: null,
       agentMode: null,
@@ -40,6 +41,7 @@ describe("preferences", () => {
       launchTemplate: "{id} をやって",
       theme: "system",
       token: "secret",
+      autoStartOverrideHours: 8,
       agentModel: null,
       agentEffort: null,
       agentMode: null,
@@ -73,6 +75,7 @@ describe("preferences", () => {
       launchTemplate: "{id} をやって",
       theme: "system",
       token: null,
+      autoStartOverrideHours: 8,
       agentModel: null,
       agentEffort: null,
       agentMode: null,
@@ -92,6 +95,17 @@ describe("preferences", () => {
       fontMonoUrl: "",
       fontSize: 14,
     });
+  });
+
+  it("validates stored auto start override hours", () => {
+    for (const value of [0, 25, 1.5, "3", null]) {
+      localStorage.setItem(storageKey, JSON.stringify({ autoStartOverrideHours: value }));
+      expect(getPreferences().autoStartOverrideHours).toBe(8);
+    }
+    for (const value of [1, 24]) {
+      localStorage.setItem(storageKey, JSON.stringify({ autoStartOverrideHours: value }));
+      expect(getPreferences().autoStartOverrideHours).toBe(value);
+    }
   });
 
   it("falls back to no quiet window for stored values of the wrong type", () => {

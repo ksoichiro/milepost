@@ -1,12 +1,8 @@
 import { useState } from "react";
 import { useClearAutoStartOverride, useSetAutoStartOverride } from "../../api/mutations";
 import type { components } from "../../api/schema";
-import {
-  DEFAULT_OVERRIDE_HOURS,
-  MAX_OVERRIDE_HOURS,
-  hoursLabel,
-  parseHours,
-} from "./overrideHours";
+import { getPreferences } from "../../lib/preferences";
+import { MAX_OVERRIDE_HOURS, hoursLabel, parseHours } from "./overrideHours";
 import styles from "./PreferencesScreen.module.css";
 
 type Schemas = components["schemas"];
@@ -43,7 +39,7 @@ export function HoursInput({ id, value, onChange }: HoursInputProps) {
 // at once and is not part of the form's Save: the server keeps it apart from
 // the settings.
 export function OverrideControls({ override }: { override: Override | null | undefined }) {
-  const [text, setText] = useState(String(DEFAULT_OVERRIDE_HOURS));
+  const [text, setText] = useState(() => String(getPreferences().autoStartOverrideHours));
   const set = useSetAutoStartOverride();
   const clear = useClearAutoStartOverride();
   const hours = parseHours(text);
