@@ -55,8 +55,9 @@ type Resumer struct {
 	now         func() time.Time
 
 	// tick serializes Tick; mu guards waiting.
-	tick sync.Mutex
-	mu   sync.Mutex
+	tick  sync.Mutex
+	slots *sync.Mutex
+	mu    sync.Mutex
 	// waiting remembers the sessions already logged as waiting for a slot, per
 	// resume time, so the log is not repeated every minute.
 	waiting map[string]time.Time
@@ -68,6 +69,9 @@ func New(st Store, sender Sender, unavailable func() string, now func() time.Tim
 	return &Resumer{st: st, sender: sender, unavailable: unavailable, now: now,
 		waiting: map[string]time.Time{}}
 }
+
+// SetSlotMutex coordinates slot allocation with auto start.
+func (r *Resumer) SetSlotMutex(mu *sync.Mutex) { r.slots = mu }
 
 // Run waits for delay, ticks, then ticks every interval until ctx ends. The
 // delay lets the manager's sweep find out which hosts survived a restart:
@@ -99,6 +103,10 @@ func (r *Resumer) Run(ctx context.Context, delay, every time.Duration) {
 func (r *Resumer) Tick(ctx context.Context) {
 	r.tick.Lock()
 	defer r.tick.Unlock()
+	if r.slots != nil {
+		r.slots.Lock()
+		defer r.slots.Unlock()
+	}
 	if r.sender == nil || r.unavailable() != "" {
 		return
 	}

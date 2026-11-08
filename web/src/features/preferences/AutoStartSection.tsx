@@ -60,6 +60,10 @@ function reasonSuffix(status: Schemas["AutoStartStatus"]): string {
   return status.reason === "" ? "" : `, ${status.reason}`;
 }
 
+function reservedSuffix(status: Schemas["AutoStartStatus"]): string {
+  return status.reserved > 0 ? `, ${status.reserved} reserved for auto resume` : "";
+}
+
 function statusText(status: Schemas["AutoStartStatus"] | undefined): string {
   if (status === undefined) return "";
   const offset = status.utc_offset_minutes;
@@ -69,7 +73,7 @@ function statusText(status: Schemas["AutoStartStatus"] | undefined): string {
     const ends = clock(serverTime(status.override.until, offset));
     const head = `Manually ${status.override.mode} until ${ends}`;
     if (status.state === "active")
-      return `${head}, ${status.working} of ${status.max_working} working${reasonSuffix(status)}`;
+      return `${head}, ${status.working} of ${status.max_working} working${reservedSuffix(status)}${reasonSuffix(status)}`;
     if (status.state === "stopped") return `${head}, stopped: ${status.reason}`;
     if (status.state === "unavailable")
       return `${head}, agent sessions are not available: ${status.reason}`;
@@ -77,7 +81,7 @@ function statusText(status: Schemas["AutoStartStatus"] | undefined): string {
   }
   switch (status.state) {
     case "active":
-      return `Active until ${until}, ${status.working} of ${status.max_working} working${reasonSuffix(status)}`;
+      return `Active until ${until}, ${status.working} of ${status.max_working} working${reservedSuffix(status)}${reasonSuffix(status)}`;
     case "stopped":
       return until === ""
         ? `Stopped: ${status.reason}`

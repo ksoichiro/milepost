@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"time"
 
@@ -179,7 +180,9 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	agentUnavailable := func() string {
 		return server.AgentUnavailableReason(hasToken, cfg.Agent.Stub, agentMgr != nil, agentReason())
 	}
+	var agentSlots sync.Mutex
 	sched := autostart.New(st, agentMgr, agentUnavailable, time.Now)
+	sched.SetSlotMutex(&agentSlots)
 	sched.SetSwitchNotifier(notifier.EnqueueSwitch)
 	go sched.Run(sigCtx, time.Minute)
 	// A nil *Manager in the interface would not be nil, so pass a nil interface.
@@ -190,7 +193,9 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	if agentMgr != nil {
 		resumeSender = agentMgr
 	}
-	go autoresume.New(st, resumeSender, agentUnavailable, time.Now).Run(sigCtx, resumeStartDelay, time.Minute)
+	resumer := autoresume.New(st, resumeSender, agentUnavailable, time.Now)
+	resumer.SetSlotMutex(&agentSlots)
+	go resumer.Run(sigCtx, resumeStartDelay, time.Minute)
 	// Recover has already marked runs cut off by the last shutdown, so the loop
 	// never sees them as candidates.
 	go refine.NewAutoStarter(st, manager, manager.AutoStartDelay, manager.AutoStartLimit, time.Now).Run(sigCtx, 30*time.Second)

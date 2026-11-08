@@ -27,6 +27,7 @@ export const autoStartFixture = {
     next: null,
     override: null,
     reason: "",
+    reserved: 0,
     state: "off",
     time_zone: "UTC",
     until: null,

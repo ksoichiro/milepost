@@ -153,6 +153,10 @@ test("serverMessageIsShown", async () => {
 
 test.each([
   [
+    { state: "active", until: at(6, 0), working: 1, reserved: 1, max_working: 2 },
+    "Active until 06:00, 1 of 2 working, 1 reserved for auto resume",
+  ],
+  [
     { state: "active", until: at(6, 0), working: 1, max_working: 2 },
     "Active until 06:00, 1 of 2 working",
   ],

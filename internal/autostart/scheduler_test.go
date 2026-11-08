@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/ksoichiro/fuda/internal/agent"
+	"github.com/ksoichiro/fuda/internal/autoresume"
 	"github.com/ksoichiro/fuda/internal/model"
 	"github.com/ksoichiro/fuda/internal/store"
 )
@@ -21,6 +22,7 @@ type fakeStore struct {
 	mu         sync.Mutex
 	settings   model.AutoStartSettings
 	working    int
+	resumes    []model.AgentResumeCandidate
 	candidates []model.AutoStartCandidate
 	rejected   bool
 	// rejectedUntil makes a backend rejected until that time; rejected does it
@@ -101,6 +103,18 @@ func (f *fakeStore) WorkingAgentSessions(context.Context) (int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.working, nil
+}
+
+func (f *fakeStore) DueAgentResumes(_ context.Context, now time.Time) ([]model.AgentResumeCandidate, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var due []model.AgentResumeCandidate
+	for _, c := range f.resumes {
+		if !c.ResumeAt.After(now) {
+			due = append(due, c)
+		}
+	}
+	return due, nil
 }
 
 func (f *fakeStore) AutoStartCandidates(_ context.Context, _ []string, triedSince time.Time) ([]model.AutoStartCandidate, error) {
@@ -1040,4 +1054,73 @@ func TestFailedSessionWithoutResultIsAbandonedWhenPlanUsageIsFull(t *testing.T) 
 	if got := fmt.Sprint(f.backendsStarted()); got != want {
 		t.Errorf("started on %s, want %s", got, want)
 	}
+}
+
+func TestTickReservesSlotsForUpcomingResumes(t *testing.T) {
+	f := newFixture(t)
+	f.st.settings.MaxWorking = 2
+	f.st.working = 1
+	f.st.resumes = []model.AgentResumeCandidate{{ResumeAt: f.now.Add(store.AgentResumeMargin)}}
+	f.add(1)
+	f.tick(1)
+	f.wantStarts()
+	if got := f.status(); got.Working != 1 || got.Reserved != 1 {
+		t.Fatalf("status working=%d reserved=%d, want 1 and 1", got.Working, got.Reserved)
+	}
+	f.st.resumes = append(f.st.resumes, model.AgentResumeCandidate{ResumeAt: f.now})
+	if got := f.status(); got.Reserved != 1 {
+		t.Fatalf("reserved=%d, want 1 available slot", got.Reserved)
+	}
+}
+
+func TestTickDoesNotReserveDistantResume(t *testing.T) {
+	f := newFixture(t)
+	f.st.resumes = []model.AgentResumeCandidate{{ResumeAt: f.now.Add(24 * time.Hour)}}
+	f.add(1)
+	f.tick(1)
+	f.wantStarts("FUDA-1")
+}
+
+type resumeStore struct{ *fakeStore }
+
+func (s resumeStore) TakeAgentResume(_ context.Context, _ string, _ time.Time, _ int) (store.ResumeOutcome, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.resumes = nil
+	return store.ResumeSend, nil
+}
+func (s resumeStore) RestoreAgentResume(context.Context, string, time.Time) error { return nil }
+func (s resumeStore) AnnounceAgentResumed(context.Context, string) error          { return nil }
+
+type blockingSender struct {
+	st               *fakeStore
+	entered, release chan struct{}
+}
+
+func (s blockingSender) Send(_ context.Context, _, _ string, _ []string) error {
+	close(s.entered)
+	<-s.release
+	s.st.mu.Lock()
+	s.st.working++
+	s.st.mu.Unlock()
+	return nil
+}
+func TestResumeAndStartShareSlotDuringSend(t *testing.T) {
+	f := newFixture(t)
+	f.add(1)
+	f.st.resumes = []model.AgentResumeCandidate{{SessionID: "resume", ResumeAt: f.now}}
+	var slots sync.Mutex
+	f.s.SetSlotMutex(&slots)
+	sender := blockingSender{st: f.st, entered: make(chan struct{}), release: make(chan struct{})}
+	r := autoresume.New(resumeStore{f.st}, sender, func() string { return "" }, func() time.Time { return f.now })
+	r.SetSlotMutex(&slots)
+	resumed := make(chan struct{})
+	go func() { r.Tick(t.Context()); close(resumed) }()
+	<-sender.entered
+	started := make(chan struct{})
+	go func() { f.s.Tick(t.Context()); close(started) }()
+	close(sender.release)
+	<-resumed
+	<-started
+	f.wantStarts()
 }
