@@ -102,13 +102,18 @@ export function useAutosave<T>(
     void run();
   }, [run]);
 
-  useEffect(() => {
+  // Layout effects, not passive ones: the status must turn to "edited" before
+  // the browser paints the edit. Otherwise one frame shows the text changed
+  // but the status still saved, and a click in that frame (Mark reviewed right
+  // after Answer) lands on a button that is disabled a moment later.
+  // The baseline effect stays first so a server-driven change is never seen as an edit.
+  useLayoutEffect(() => {
     if (baseline !== undefined && (statusRef.current === "idle" || statusRef.current === "saved")) {
       savedRef.current = baseline;
     }
   }, [baseline]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (Object.is(value, savedRef.current)) {
       // Edited back to what the server holds (Escape reverts a draft): nothing
       // is pending, so the field follows the server again.
