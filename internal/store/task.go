@@ -160,10 +160,10 @@ func recordChange(tx *sql.Tx, taskID, actor string, c fieldChange) error {
 		return appendActivity(tx, taskID, actor, c.field, c.old, c.new)
 	}
 	var id, lastActor, field, at string
-	var oldValue *string
+	var oldValue, newValue *string
 	err := tx.QueryRow(
-		`SELECT id, actor, field, at, old_value FROM activity WHERE task_id = ? ORDER BY at DESC, id DESC LIMIT 1`,
-		taskID).Scan(&id, &lastActor, &field, &at, &oldValue)
+		`SELECT id, actor, field, at, old_value, new_value FROM activity WHERE task_id = ? ORDER BY at DESC, id DESC LIMIT 1`,
+		taskID).Scan(&id, &lastActor, &field, &at, &oldValue, &newValue)
 	if errors.Is(err, sql.ErrNoRows) {
 		return appendActivity(tx, taskID, actor, c.field, c.old, c.new)
 	}
@@ -174,11 +174,19 @@ func recordChange(tx *sql.Tx, taskID, actor string, c fieldChange) error {
 	if err != nil {
 		return err
 	}
-	if lastActor != actor || field != c.field || time.Since(last) > activityMergeWindow {
+	// A body row without a new value predates value tracking, so its old side
+	// is unknown and must not be folded into.
+	legacyBody := c.field == "body" && newValue == nil
+	if lastActor != actor || field != c.field || legacyBody || time.Since(last) > activityMergeWindow {
 		return appendActivity(tx, taskID, actor, c.field, c.old, c.new)
 	}
-	// Editing a title back to where the folded run started leaves no change.
-	if c.field == "title" && oldValue != nil && c.new != nil && *oldValue == *c.new {
+	// Editing back to where the folded run started leaves no change. A body
+	// has no value when empty, so nil and "" count as equal there.
+	reverted := oldValue != nil && c.new != nil && *oldValue == *c.new
+	if c.field == "body" {
+		reverted = derefStr(oldValue) == derefStr(c.new)
+	}
+	if reverted {
 		if _, err := tx.Exec(`DELETE FROM activity WHERE id = ?`, id); err != nil {
 			return fmt.Errorf("delete activity: %w", err)
 		}
@@ -627,7 +635,9 @@ func updateTaskTx(tx *sql.Tx, actor string, id model.DisplayID, in model.UpdateT
 		parentID = nil
 	}
 	if bodyChanged {
-		changes = append(changes, fieldChange{"body", nil, nil})
+		// Full text on both sides: the web UI diffs them. Autosave folds rows
+		// (see recordChange), so storage stays bounded.
+		changes = append(changes, fieldChange{"body", cur.Body, strOrNil(body)})
 	}
 	if err := fillLabels(tx, cur); err != nil {
 		return nil, err

@@ -1,8 +1,10 @@
+import { useState } from "react";
 import type { components } from "../../api/schema";
 import { relativeTime } from "../../lib/relativeTime";
 import { RefineCard } from "../refine/RefineCard";
 import { usePreferences } from "../../lib/preferences";
 import { CommentBody } from "./CommentActions";
+import { lineDiff } from "./lineDiff";
 import styles from "./Activity.module.css";
 
 type Schemas = components["schemas"];
@@ -41,8 +43,6 @@ function describe(change: Schemas["Activity"]): string {
   if (change.field === "refine" && change.new_value === "dismissed") {
     return `${change.actor} dismissed a refine proposal`;
   }
-  // The store keeps no values for body changes: the body can be long and
-  // autosave would copy it into every row.
   if (change.field === "body") {
     return `${change.actor} changed description`;
   }
@@ -60,6 +60,40 @@ function describe(change: Schemas["Activity"]): string {
       : `${change.actor} unlinked PR #${n}`;
   }
   return `${change.actor} changed ${change.field} from ${change.old_value ?? "none"} to ${change.new_value ?? "none"}`;
+}
+
+const SIGN = { add: "+", del: "-", same: " " } as const;
+
+// Rows written before the store kept body values have neither side, so there
+// is nothing to show and no toggle.
+function BodyDiff({ change }: { change: Schemas["Activity"] }) {
+  const [open, setOpen] = useState(false);
+  if (change.old_value === null && change.new_value === null) return null;
+  return (
+    <>
+      <button
+        type="button"
+        className={styles.toggle}
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
+        {open ? "Hide changes" : "Show changes"}
+      </button>
+      {open && (
+        <pre className={styles.diff} aria-label="Description changes">
+          {lineDiff(change.old_value, change.new_value).map((line, i) => (
+            <span
+              key={i}
+              className={`${styles.diffLine} ${line.kind === "same" ? "" : styles[line.kind]}`}
+            >
+              <span aria-hidden="true">{SIGN[line.kind]} </span>
+              <span>{line.text}</span>
+            </span>
+          ))}
+        </pre>
+      )}
+    </>
+  );
 }
 
 export function Activity({ comments, activity, refinements, task, onAsk, beforeApply }: Props) {
@@ -119,6 +153,7 @@ export function Activity({ comments, activity, refinements, task, onAsk, beforeA
         ) : (
           <li key={item.entry.id} className={styles.change}>
             {describe(item.entry)} <Time iso={item.at} />
+            {item.entry.field === "body" && <BodyDiff change={item.entry} />}
           </li>
         ),
       )}

@@ -80,8 +80,42 @@ test("refineActivityRows", () => {
   expect(items[2]).toHaveTextContent("owner dismissed a refine proposal");
 });
 
+test("bodyChangeWithValuesFoldsDiff", async () => {
+  render(
+    <Activity
+      comments={[]}
+      activity={[
+        {
+          id: "b",
+          task_id: "01TASKMOD1",
+          actor: "owner",
+          at: "2026-10-24T11:00:00Z",
+          field: "body",
+          old_value: "keep\nold line",
+          new_value: "keep\nnew line",
+        },
+      ]}
+      refinements={[]}
+      task={detail}
+    />,
+  );
+
+  const item = within(screen.getByRole("list", { name: "Activity" })).getByRole("listitem");
+  expect(item).toHaveTextContent("owner changed description");
+  const toggle = within(item).getByRole("button", { name: /show changes/i });
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  expect(within(item).queryByText("new line")).not.toBeInTheDocument();
+
+  await userEvent.click(toggle);
+  expect(toggle).toHaveAttribute("aria-expanded", "true");
+  expect(within(item).getByText("new line")).toBeInTheDocument();
+  expect(within(item).getByText("old line")).toBeInTheDocument();
+  expect(within(item).getByText("keep")).toBeInTheDocument();
+});
+
 test("bodyChangeOmitsValues", () => {
-  // The store does not keep body values, so "from none to none" would be wrong.
+  // Rows from before the store kept body values have none, so "from none to
+  // none" would be wrong and there is nothing to fold.
   render(
     <Activity
       comments={[]}
