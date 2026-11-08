@@ -2164,7 +2164,12 @@ func (m *Manager) finishSession(ctx context.Context, id model.DisplayID, d *mode
 		// Commits made after the merge must survive the removal.
 		err = m.cfg.Worktrees.RemoveMerged(ctx, repo, a.WorktreePath, a.Branch, "main")
 	} else {
-		err = m.cfg.Worktrees.Remove(ctx, repo, a.WorktreePath, a.Branch, m.prMerged(ctx, d, a, mergedNow))
+		if head, merged := m.prMerged(ctx, d, a, mergedNow); merged {
+			// Commits that never reached the pull request must survive.
+			err = m.cfg.Worktrees.RemovePRMerged(ctx, repo, a.WorktreePath, a.Branch, head)
+		} else {
+			err = m.cfg.Worktrees.Remove(ctx, repo, a.WorktreePath, a.Branch, false)
+		}
 	}
 	switch {
 	case err == nil:
@@ -2279,20 +2284,22 @@ func (m *Manager) branchMergedLocally(d *model.TaskDetail, a model.AgentSession,
 
 // prMerged reports whether one of the session's pull requests was merged now
 // or already is on GitHub, which is the only time the local branch may go.
-// A pull request GitHub cannot report counts as not merged.
-func (m *Manager) prMerged(ctx context.Context, d *model.TaskDetail, a model.AgentSession, mergedNow []string) bool {
+// A pull request GitHub cannot report counts as not merged. head is the merged
+// pull request's head commit, empty when GitHub could not tell.
+func (m *Manager) prMerged(ctx context.Context, d *model.TaskDetail, a model.AgentSession, mergedNow []string) (head string, merged bool) {
 	for _, b := range d.Branches {
 		if branchBelongs(b, a) && (branchIsMerged(b) || slices.Contains(mergedNow, BranchURLPrefix+b.Branch)) {
-			return true
+			return "", true
 		}
 	}
 	for _, pr := range sessionPRs(d, a) {
-		if slices.Contains(mergedNow, pr.URL) {
-			return true
+		s, err := m.github().View(ctx, pr.URL)
+		if err == nil && s.State == "MERGED" {
+			return s.HeadSHA, true
 		}
-		if s, err := m.github().View(ctx, pr.URL); err == nil && s.State == "MERGED" {
-			return true
+		if slices.Contains(mergedNow, pr.URL) {
+			return "", true
 		}
 	}
-	return false
+	return "", false
 }
