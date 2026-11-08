@@ -23,9 +23,10 @@ func firstLine(s string) string {
 
 func newCommentAddCmd(a *app) *cobra.Command {
 	var message, file string
+	var imagePaths []string
 	cmd := &cobra.Command{
-		Use:   "add <ID> (-m TEXT | --file PATH)",
-		Short: "Add a comment (reads stdin when neither -m nor --file is given)",
+		Use:   "add <ID> (-m TEXT | --file PATH) [--image PATH]...",
+		Short: "Add a comment (reads stdin when none of -m, --file and --image is given)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			f := cmd.Flags()
@@ -40,16 +41,18 @@ func newCommentAddCmd(a *app) *cobra.Command {
 				if body, err = readFileOrStdin(cmd, file); err != nil {
 					return err
 				}
+			case len(imagePaths) > 0:
+				// Images alone make a comment, so do not wait for stdin.
 			default:
 				var err error
 				if body, err = readFileOrStdin(cmd, "-"); err != nil {
 					return err
 				}
 			}
-			if strings.TrimSpace(body) == "" {
+			if strings.TrimSpace(body) == "" && len(imagePaths) == 0 {
 				return fmt.Errorf("comment body is empty")
 			}
-			c, err := a.client.AddComment(ctx(cmd), args[0], model.CreateCommentInput{Body: body})
+			c, err := a.client.AddCommentWithImages(ctx(cmd), args[0], body, imagePaths)
 			if err != nil {
 				return err
 			}
@@ -63,25 +66,35 @@ func newCommentAddCmd(a *app) *cobra.Command {
 	f := cmd.Flags()
 	f.StringVarP(&message, "message", "m", "", "comment text (Markdown)")
 	f.StringVar(&file, "file", "", "read the comment from a file")
+	f.StringArrayVar(&imagePaths, "image", nil, "attach an image file (PNG, JPEG, GIF or WebP); repeat for more. The text may then be empty")
 	return cmd
 }
 
 func newCommentEditCmd(a *app) *cobra.Command {
-	var message, file string
+	var message, file, taskID string
+	var imagePaths []string
 	cmd := &cobra.Command{
-		Use:   "edit <COMMENT-ID> (-m TEXT | --file PATH)",
-		Short: "Rewrite a comment you wrote (reads stdin when neither -m nor --file is given)",
+		Use:   "edit <COMMENT-ID> (-m TEXT | --file PATH) [--task ID --image PATH]...",
+		Short: "Rewrite a comment you wrote (reads stdin when none of -m, --file and --image is given)",
 		Long: "Rewrite a comment in place. Only the actor that wrote the comment may do it, " +
-			"and refine proposal comments cannot be changed. Comment IDs are shown by `fuda comment list`.",
+			"and refine proposal comments cannot be changed. Comment IDs are shown by `fuda comment list`.\n\n" +
+			"--image adds files after the images the comment has. It needs --task, the ID of the comment's task, " +
+			"and without -m or --file the text stays as it is.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			f := cmd.Flags()
+			if len(imagePaths) > 0 && taskID == "" {
+				return fmt.Errorf("--image needs --task, the ID of the comment's task")
+			}
 			var body string
+			bodySet := true
 			switch {
 			case f.Changed("message") && f.Changed("file"):
 				return fmt.Errorf("--message and --file are mutually exclusive")
 			case f.Changed("message"):
 				body = message
+			case len(imagePaths) > 0 && !f.Changed("file"):
+				bodySet = false
 			default:
 				path := "-"
 				if f.Changed("file") {
@@ -92,10 +105,20 @@ func newCommentEditCmd(a *app) *cobra.Command {
 					return err
 				}
 			}
-			if strings.TrimSpace(body) == "" {
+			if bodySet && strings.TrimSpace(body) == "" && len(imagePaths) == 0 {
 				return fmt.Errorf("comment body is empty")
 			}
-			c, err := a.client.UpdateComment(ctx(cmd), args[0], body)
+			var c *model.Comment
+			var err error
+			if len(imagePaths) == 0 {
+				c, err = a.client.UpdateComment(ctx(cmd), args[0], body)
+			} else {
+				var text *string
+				if bodySet {
+					text = &body
+				}
+				c, err = a.client.EditCommentAppendingImages(ctx(cmd), taskID, args[0], text, imagePaths)
+			}
 			if err != nil {
 				return err
 			}
@@ -109,6 +132,8 @@ func newCommentEditCmd(a *app) *cobra.Command {
 	f := cmd.Flags()
 	f.StringVarP(&message, "message", "m", "", "new comment text (Markdown)")
 	f.StringVar(&file, "file", "", "read the new comment from a file")
+	f.StringVar(&taskID, "task", "", "ID of the comment's task (needed with --image)")
+	f.StringArrayVar(&imagePaths, "image", nil, "add an image file (PNG, JPEG, GIF or WebP) to the comment; repeat for more")
 	return cmd
 }
 

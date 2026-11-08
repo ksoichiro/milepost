@@ -109,19 +109,20 @@ type createTaskIn struct {
 }
 
 type updateTaskIn struct {
-	ID                string `json:"id" jsonschema:"task ID such as MOD-42"`
-	Title             string `json:"title,omitempty"`
-	Body              string `json:"body,omitempty"`
-	Type              string `json:"type,omitempty"`
-	Status            string `json:"status,omitempty"`
-	Priority          string `json:"priority,omitempty"`
-	Parent            string `json:"parent,omitempty"`
-	Milestone         string `json:"milestone,omitempty"`
-	ClearBody         bool   `json:"clear_body,omitempty"`
-	ClearPriority     bool   `json:"clear_priority,omitempty"`
-	ClearParent       bool   `json:"clear_parent,omitempty"`
-	ClearMilestone    bool   `json:"clear_milestone,omitempty"`
-	ExpectedUpdatedAt string `json:"expected_updated_at,omitempty" jsonschema:"RFC 3339 updated_at the caller last saw, to reject stale edits"`
+	ID                string   `json:"id" jsonschema:"task ID such as MOD-42"`
+	Title             string   `json:"title,omitempty"`
+	Body              string   `json:"body,omitempty"`
+	Type              string   `json:"type,omitempty"`
+	Status            string   `json:"status,omitempty"`
+	Priority          string   `json:"priority,omitempty"`
+	Parent            string   `json:"parent,omitempty"`
+	Milestone         string   `json:"milestone,omitempty"`
+	ClearBody         bool     `json:"clear_body,omitempty"`
+	ClearPriority     bool     `json:"clear_priority,omitempty"`
+	ClearParent       bool     `json:"clear_parent,omitempty"`
+	ClearMilestone    bool     `json:"clear_milestone,omitempty"`
+	ExpectedUpdatedAt string   `json:"expected_updated_at,omitempty" jsonschema:"RFC 3339 updated_at the caller last saw, to reject stale edits"`
+	Images            []string `json:"images,omitempty" jsonschema:"paths of local image files (PNG, JPEG, GIF or WebP) to add to the description's images"`
 }
 
 type moveIn struct {
@@ -132,13 +133,16 @@ type moveIn struct {
 }
 
 type commentIn struct {
-	ID   string `json:"id" jsonschema:"task ID such as MOD-42"`
-	Body string `json:"body" jsonschema:"Markdown comment"`
+	ID     string   `json:"id" jsonschema:"task ID such as MOD-42"`
+	Body   string   `json:"body,omitempty" jsonschema:"Markdown comment; may be empty when images is set"`
+	Images []string `json:"images,omitempty" jsonschema:"paths of local image files (PNG, JPEG, GIF or WebP) to attach to the comment"`
 }
 
 type updateCommentIn struct {
-	CommentID string `json:"comment_id" jsonschema:"comment ID, shown in get_task output"`
-	Body      string `json:"body" jsonschema:"new Markdown body, replaces the old one"`
+	CommentID string   `json:"comment_id" jsonschema:"comment ID, shown in get_task output"`
+	Body      string   `json:"body,omitempty" jsonschema:"new Markdown body, replaces the old one; with images, empty keeps the current body"`
+	TaskID    string   `json:"task_id,omitempty" jsonschema:"task ID such as MOD-42 the comment is on; required when images is set"`
+	Images    []string `json:"images,omitempty" jsonschema:"paths of local image files (PNG, JPEG, GIF or WebP) to add to the comment's images"`
 }
 
 type commentIDIn struct {
@@ -268,6 +272,7 @@ func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext)
 		})
 
 	add(s, c, "update_task", "Update fields of a task; omitted fields are unchanged and the clear_* flags unset a field. "+
+		"Local image files named in images are added to the description's images, after the ones it has. "+
 		idNote+nameNote+finishNote,
 		func(ctx context.Context, c *client.Client, in updateTaskIn) (result, error) {
 			u := model.UpdateTaskInput{
@@ -283,7 +288,7 @@ func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext)
 				}
 				u.ExpectedUpdatedAt = &ts
 			}
-			t, err := c.UpdateTask(ctx, in.ID, u)
+			t, err := c.UpdateTaskAppendingImages(ctx, in.ID, u, in.Images)
 			if err != nil {
 				return result{}, err
 			}
@@ -314,9 +319,10 @@ func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext)
 			return result{map[string]any{"deleted": in.ID, "kept_worktrees": res.KeptWorktrees}, text}, nil
 		})
 
-	add(s, c, "add_comment", "Add a Markdown comment to a task. "+idNote+finishNote,
+	add(s, c, "add_comment", "Add a Markdown comment to a task. To attach images, pass the paths of local image files "+
+		"in images (the body may then be empty); they show under the comment, not inline in the Markdown. "+idNote+finishNote,
 		func(ctx context.Context, c *client.Client, in commentIn) (result, error) {
-			cm, err := c.AddComment(ctx, in.ID, model.CreateCommentInput{Body: in.Body})
+			cm, err := c.AddCommentWithImages(ctx, in.ID, in.Body, in.Images)
 			if err != nil {
 				return result{}, err
 			}
@@ -325,9 +331,18 @@ func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext)
 
 	add(s, c, "update_comment", "Rewrite the body of a comment in place, for example to fix a wrong commit SHA. "+
 		"Only the actor that wrote the comment may do it, and refine proposal comments cannot be changed. "+
-		"Prefer this over adding a correcting comment.",
+		"Prefer this over adding a correcting comment. To add images, pass task_id and the paths of local image files in images; "+
+		"they are added after the images the comment has, and an empty body keeps the current one.",
 		func(ctx context.Context, c *client.Client, in updateCommentIn) (result, error) {
-			cm, err := c.UpdateComment(ctx, in.CommentID, in.Body)
+			var cm *model.Comment
+			var err error
+			if len(in.Images) == 0 {
+				cm, err = c.UpdateComment(ctx, in.CommentID, in.Body)
+			} else if in.TaskID == "" {
+				err = fmt.Errorf("task_id is required to add images to a comment")
+			} else {
+				cm, err = c.EditCommentAppendingImages(ctx, in.TaskID, in.CommentID, opt(in.Body), in.Images)
+			}
 			if err != nil {
 				return result{}, err
 			}
