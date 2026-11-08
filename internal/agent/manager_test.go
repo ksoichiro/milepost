@@ -962,3 +962,37 @@ func TestAbandonStartRefusesAManualSession(t *testing.T) {
 		t.Errorf("worktree was touched: %v", err)
 	}
 }
+
+// The wait for the host's ack starts when the server spawns it, so a send that
+// resumed a session must outlast the normal wait while the host starts up.
+func TestSendAfterResumeWaitsForSlowHost(t *testing.T) {
+	q := agent.NewQueueWithAckTimeout(100 * time.Millisecond)
+	e := newStartEnv(t, 2*time.Second, func(c *agent.ManagerConfig) { c.Queue = q },
+		func(func() string) agent.Spawner {
+			// A host that is slow to start: it never talks to the server here.
+			return func(string) (agent.HostProcess, error) { return agent.HostProcess{Done: make(chan struct{})}, nil }
+		})
+	ctx := t.Context()
+	id, _ := model.ParseDisplayID("MOD-1")
+	a, err := e.st.CreateAgentSession(ctx, "tester", id, model.NewAgentSession{
+		ConversationID: newUUID("MOD-1"), WorktreePath: e.repo, Branch: "b", Prompt: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, old := model.AgentStopped, time.Now().Add(-10*time.Minute)
+	if err := e.st.UpdateAgentSession(ctx, a.ID, model.AgentSessionUpdate{State: &state, HostSeenAt: &old}); err != nil {
+		t.Fatal(err)
+	}
+
+	errc := make(chan error, 1)
+	go func() { errc <- e.m.Send(ctx, a.ID, "hi", nil) }()
+	// Poll past the normal 100ms wait, as a host that finished starting late would.
+	time.Sleep(400 * time.Millisecond)
+	got := q.Poll(ctx, a.ID, time.Second)
+	if len(got) != 1 || !q.Ack(a.ID, got[0].ID) {
+		t.Fatalf("poll = %+v", got)
+	}
+	if err := <-errc; err != nil {
+		t.Fatalf("Send = %v", err)
+	}
+}

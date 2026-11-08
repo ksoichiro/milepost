@@ -272,7 +272,12 @@ The host:
    `idle` state.
 
 The server keeps pending commands in memory, per session. A command
-waits for the host's ack for up to 15 seconds. Without an ack the
+waits for the host's ack for up to 15 seconds. A message sent to a
+session that had no host (see below) waits the start wait longer (30
+seconds by default, the same limit as for claude's init event), 45
+seconds in all by default, because the host acks only after its login
+shell environment and claude are up.
+Answers and interrupts always wait 15 seconds. Without an ack the
 request that created it fails with 503 "The agent is not reachable" and
 the command is dropped, so a message is never delivered twice and the
 owner can resend it. Commands lost in a server restart fail the same

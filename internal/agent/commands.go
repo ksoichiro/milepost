@@ -71,10 +71,23 @@ func NewQueueWithAckTimeout(ackTimeout time.Duration) *Queue {
 // did not happen in time, or ctx's error. In the last two cases the command
 // is removed.
 func (q *Queue) Push(sessionID string, c Command) (wait func(ctx context.Context) error) {
+	return q.push(sessionID, c, q.ackTimeout)
+}
+
+// PushAfterStart is Push for a command sent right after the server started the
+// session's host. The host needs its login shell environment and claude up
+// before it can acknowledge anything, so the wait is startWait longer than a
+// normal one. It is a fixed allowance, not a signal from the host: a host that
+// never starts still fails the command with ErrNotReachable at the end of it.
+func (q *Queue) PushAfterStart(sessionID string, c Command, startWait time.Duration) (wait func(ctx context.Context) error) {
+	return q.push(sessionID, c, q.ackTimeout+max(startWait, 0))
+}
+
+func (q *Queue) push(sessionID string, c Command, timeout time.Duration) (wait func(ctx context.Context) error) {
 	if c.ID == "" {
 		c.ID = ulid.Make().String()
 	}
-	e := &queued{cmd: c, deadline: time.Now().Add(q.ackTimeout), acked: make(chan struct{})}
+	e := &queued{cmd: c, deadline: time.Now().Add(timeout), acked: make(chan struct{})}
 	q.mu.Lock()
 	q.dropExpiredLocked(sessionID, time.Now())
 	q.sessions[sessionID] = append(q.sessions[sessionID], e)
