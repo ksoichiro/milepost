@@ -282,11 +282,13 @@ export function useAgentRateLimit(backend: "claude" | "codex") {
   });
 }
 
+export const settingsQueryOptions = queryOptions({
+  queryKey: queryKeys.settings,
+  queryFn: async ({ signal }) => expectData(await api.GET("/api/v1/settings", { signal })),
+});
+
 export function useSettings() {
-  return useQuery({
-    queryKey: queryKeys.settings,
-    queryFn: async ({ signal }) => expectData(await api.GET("/api/v1/settings", { signal })),
-  });
+  return useQuery(settingsQueryOptions);
 }
 
 export function useAgentStatus() {

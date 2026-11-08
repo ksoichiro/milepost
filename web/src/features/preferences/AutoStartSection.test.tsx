@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { expect, test } from "vitest";
 import type { components } from "../../api/schema";
+import { ToastHost } from "../../components/Toast";
 import { appUrl } from "../../lib/base";
 import { autoStartFixture, noAgentDefaults, projects } from "../../test/handlers";
 import { renderWithProviders } from "../../test/render";
@@ -272,10 +273,16 @@ test("turnsAutoStartOnOrOffForTheHoursTyped", async () => {
       return HttpResponse.json({ ...override(body.mode) });
     }),
   );
-  renderWithProviders(<AutoStartSection />);
+  renderWithProviders(
+    <>
+      <AutoStartSection />
+      <ToastHost />
+    </>,
+  );
 
   await user.click(await screen.findByRole("button", { name: "Turn on for 8 hours" }));
   await waitFor(() => expect(bodies).toEqual([{ mode: "on", hours: 8 }]));
+  expect(await screen.findByText("Agent auto start is on until 15:00")).toBeInTheDocument();
 
   const hours = screen.getByLabelText(/Manual on or off for/);
   await user.clear(hours);
@@ -287,6 +294,7 @@ test("turnsAutoStartOnOrOffForTheHoursTyped", async () => {
       { mode: "off", hours: 1 },
     ]),
   );
+  expect(await screen.findByText("Agent auto start is off until 15:00")).toBeInTheDocument();
 });
 
 test("refusesHoursOutsideOneToTwentyFour", async () => {
@@ -318,9 +326,15 @@ test("clearsTheManualSettingOnlyWhileOneLasts", async () => {
     }),
   );
   stored({}, { state: "active", override: override("on"), until: at(15, 0) });
-  renderWithProviders(<AutoStartSection />);
+  renderWithProviders(
+    <>
+      <AutoStartSection />
+      <ToastHost />
+    </>,
+  );
   await user.click(await screen.findByRole("button", { name: "Clear manual setting" }));
   await waitFor(() => expect(cleared).toBe(1));
+  expect(await screen.findByText("Manual auto start setting cleared")).toBeInTheDocument();
 });
 
 test("hoursInputDoesNotSubmitTheSettingsForm", async () => {

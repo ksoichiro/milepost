@@ -4,6 +4,7 @@ import { useEffect, useState, type KeyboardEvent } from "react";
 import { useClearAutoStartOverride } from "../../api/mutations";
 import { useProjectChats, useProjects, useSearch, useSettings } from "../../api/queries";
 import type { Project, SearchHit } from "../../api/types";
+import { toast } from "../../components/Toast";
 import { getPreferences, setPreferences } from "../../lib/preferences";
 import { byRecentActivity } from "../chat/byRecentActivity";
 import { NewProjectDialog } from "../shell/NewProjectDialog";
@@ -111,9 +112,11 @@ function PaletteBody({
       closePalette();
       onAutoStartOverride(command.id === "auto-start-on" ? "on" : "off");
     } else if (command.id === "auto-start-clear") {
-      // Closes at once like the other commands. A refusal is not reported
-      // here: Preferences shows the state, and the call has no input to fix.
-      clearOverride.mutate();
+      // Closes at once like the other commands, so a refusal can only be
+      // reported by a toast: there is no form left to show it in. A promise
+      // catch, because mutate's own onError is skipped once this component
+      // unmounts with the palette.
+      clearOverride.mutateAsync().catch((error: Error) => toast.error(error.message));
       closePalette();
     } else if (command.id === "preferences") {
       go(() => navigate({ to: "/preferences" }));
