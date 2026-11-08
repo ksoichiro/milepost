@@ -464,13 +464,14 @@ func TestPreviewEnvSetsAgentStub(t *testing.T) {
 	}
 	childEnv := strings.Split(strings.TrimSpace(string(b)), "\n")
 	wantDir := "FUDA_AGENT_WORKTREE_DIR=" + filepath.Join(reg.DataDir(name), "worktrees")
-	for _, want := range []string{"FUDA_AGENT_STUB=1", wantDir} {
+	wantHost := "FUDA_AGENT_HOST_URL=http://127.0.0.1:3833/" + name
+	for _, want := range []string{"FUDA_AGENT_STUB=1", wantDir, wantHost} {
 		if !contains(childEnv, want) {
 			t.Errorf("child env lacks %q", want)
 		}
 	}
 	for _, kv := range childEnv {
-		if strings.HasPrefix(kv, "FUDA_AGENT_") && kv != "FUDA_AGENT_STUB=1" && kv != wantDir {
+		if strings.HasPrefix(kv, "FUDA_AGENT_") && kv != "FUDA_AGENT_STUB=1" && kv != wantDir && kv != wantHost {
 			t.Errorf("child env leaks %q", kv)
 		}
 	}

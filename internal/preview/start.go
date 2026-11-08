@@ -22,6 +22,11 @@ const (
 	stopGrace = 5 * time.Second
 )
 
+// DefaultProxyListen is where the preview proxy listens unless told otherwise.
+// Hosts reach a preview server through it, so a restart on a new port does not
+// strand them.
+const DefaultProxyListen = "127.0.0.1:3833"
+
 // StartOptions configures Start.
 type StartOptions struct {
 	Registry Registry
@@ -34,6 +39,9 @@ type StartOptions struct {
 	Task *string
 	// Reset wipes the preview's data directory before starting.
 	Reset bool
+	// ProxyListen is the proxy's address, used for the URL hosts connect to.
+	// Empty means DefaultProxyListen.
+	ProxyListen string
 	// Seed fills a freshly created data directory. url is the preview's
 	// loopback URL without a trailing slash, env is the environment the
 	// fuda CLI must run with so it reads the preview's own config.
@@ -173,6 +181,13 @@ func Start(ctx context.Context, o StartOptions) (Entry, error) {
 	}
 	defer func() { _ = logf.Close() }()
 
+	proxy := o.ProxyListen
+	if proxy == "" {
+		proxy = DefaultProxyListen
+	}
+	// The path is the base path without its trailing slash, as hostServerURL
+	// builds it.
+	hostURL := "http://" + proxy + "/" + name
 	cmd := exec.Command(o.Binary, "server", "run")
 	cmd.Dir = o.Worktree
 	cmd.Env = previewEnv(os.Environ(),
@@ -182,6 +197,7 @@ func Start(ctx context.Context, o StartOptions) (Entry, error) {
 		"FUDA_INSTANCE_LABEL="+e.Label(),
 		"XDG_CONFIG_HOME="+reg.ConfigDir(name),
 		"FUDA_AGENT_STUB=1",
+		"FUDA_AGENT_HOST_URL="+hostURL,
 		"FUDA_AGENT_WORKTREE_DIR="+filepath.Join(data, "worktrees"),
 	)
 	cmd.Stdout = logf
