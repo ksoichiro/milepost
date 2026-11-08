@@ -1445,3 +1445,34 @@ func TestCloseTaskNeedsConfirmationForRunningTurn(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 }
+
+func TestRewindAgentSession(t *testing.T) {
+	t.Parallel()
+	e := newAgentAPIQueueGrace(t, nil, agent.NewQueue(), hostPlayedGrace)
+	base := "/api/v1/agent-sessions/"
+	body := map[string]any{"text": "fixed"}
+
+	t.Run("a running session conflicts", func(t *testing.T) {
+		running := e.sessionWithState(t, 1, model.AgentRunning)
+		if status, out := e.do(t, http.MethodPost, base+running.ID+"/rewind", agentToken, body); status != http.StatusConflict {
+			t.Errorf("rewind = %d %v, want 409", status, out)
+		}
+	})
+	t.Run("unknown session", func(t *testing.T) {
+		if status, _ := e.do(t, http.MethodPost, base+"nope/rewind", agentToken, body); status != http.StatusNotFound {
+			t.Errorf("rewind = %d, want 404", status)
+		}
+	})
+	t.Run("needs the token", func(t *testing.T) {
+		idle := e.sessionWithState(t, 2, model.AgentIdle)
+		if status, _ := e.do(t, http.MethodPost, base+idle.ID+"/rewind", "", body); status != http.StatusUnauthorized && status != http.StatusForbidden {
+			t.Errorf("rewind without a token = %d", status)
+		}
+	})
+	t.Run("a session without an earlier part to return to is 422", func(t *testing.T) {
+		idle := e.sessionWithState(t, 3, model.AgentIdle)
+		if status, out := e.do(t, http.MethodPost, base+idle.ID+"/rewind", agentToken, body); status != http.StatusUnprocessableEntity {
+			t.Errorf("rewind = %d %v, want 422", status, out)
+		}
+	})
+}

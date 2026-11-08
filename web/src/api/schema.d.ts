@@ -398,6 +398,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent-sessions/{sid}/rewind": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace the owner's last message and redo the conversation from there
+         * @description Cuts the conversation back to before the owner's last message and sends the given text in its place. With restore_files the worktree files go back too, as far as Claude Code's file checkpoints cover them. Answers 409 unless the session is idle or stopped, and 422 for a Codex session or when there is no earlier part of the conversation to return to (the first message).
+         */
+        post: operations["rewind-agent-session"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/binaries": {
         parameters: {
             query?: never;
@@ -1456,6 +1476,8 @@ export interface components {
             read_only: boolean;
             /** @description Resume the conversation instead of starting it */
             resume: boolean;
+            /** @description Cut the resumed conversation back to before the owner's last message (claude only) */
+            rewind?: components["schemas"]["AgentRewind"];
             worktree: string;
         };
         AgentImageInfo: {
@@ -1562,6 +1584,28 @@ export interface components {
             readonly $schema?: string;
             /** @description Wait for the current turn to end instead of requiring an idle session */
             after_turn?: boolean;
+        };
+        AgentRewind: {
+            /** @description UUID of the owner prompt that starts the discarded turn */
+            drops_turn: string;
+            /** @description When set, the worktree files are restored to their state at this prompt UUID first */
+            restore_files_to?: string;
+            /** @description UUID of the last conversation entry to keep */
+            resume_at: string;
+        };
+        AgentRewindInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AgentRewindInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Ids of images uploaded to this session, shown to the agent with the text */
+            image_ids?: string[] | null;
+            /** @description Also put the worktree files back to their state before the replaced message */
+            restore_files?: boolean;
+            /** @description The message that replaces the owner's last one; may be empty when image_ids is not */
+            text?: string;
         };
         AgentSession: {
             /**
@@ -3894,6 +3938,70 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": components["schemas"]["AgentRestartInputBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "rewind-agent-session": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Fuda-Actor"?: string;
+            };
+            path: {
+                /** @description Agent session ID */
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentRewindInputBody"];
             };
         };
         responses: {

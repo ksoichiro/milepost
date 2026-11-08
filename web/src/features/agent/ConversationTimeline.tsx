@@ -5,6 +5,7 @@ import type { TimelineItem } from "./timeline";
 import styles from "./ConversationTimeline.module.css";
 import { AgentImage } from "./AgentImage";
 import { PermissionCard } from "./PermissionCard";
+import { OwnerEdit } from "./OwnerEdit";
 import { QuestionCard } from "./QuestionCard";
 import { formatStamp } from "./stamp";
 
@@ -182,10 +183,13 @@ const Item = memo(
     item,
     live,
     sessionId,
+    editable = false,
   }: {
     item: TimelineItem;
     live: boolean;
     sessionId: string;
+    // The owner message that can be edited and redone (rewindTarget).
+    editable?: boolean;
   }) {
     switch (item.kind) {
       case "owner":
@@ -202,6 +206,7 @@ const Item = memo(
             ))}
             {item.text}
             <Stamp at={item.at} />
+            {editable && <OwnerEdit sessionId={sessionId} text={item.text} />}
           </div>
         );
       case "image":
@@ -245,6 +250,7 @@ export function Timeline({
   items,
   sessionState,
   sessionId,
+  editableKey,
   loaded,
   hasOlder,
   loadingOlder,
@@ -253,6 +259,7 @@ export function Timeline({
   items: TimelineItem[];
   sessionState: string;
   sessionId: string;
+  editableKey?: string;
   loaded: boolean;
   hasOlder: boolean;
   loadingOlder: boolean;
@@ -324,7 +331,13 @@ export function Timeline({
         {loaded && loadingOlder && <div className={styles.loading}>Loading earlier…</div>}
         {loaded &&
           items.map((item) => (
-            <Item key={item["key"]} item={item} live={live} sessionId={sessionId} />
+            <Item
+              key={item["key"]}
+              item={item}
+              live={live}
+              sessionId={sessionId}
+              editable={item["key"] === editableKey}
+            />
           ))}
       </div>
     </div>

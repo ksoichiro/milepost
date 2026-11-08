@@ -1225,3 +1225,61 @@ func (s *Store) Prerequisites(ctx context.Context, id model.DisplayID) ([]model.
 	})
 	return out, err
 }
+
+// AgentRewindPoint finds the owner's last message in the session's events and
+// the conversation entry before it, which a rewind resumes at. Events a
+// earlier rewind hid do not count: their entries no longer exist in claude's
+// transcript. ErrInvalid says why there is nothing to rewind to.
+func (s *Store) AgentRewindPoint(ctx context.Context, sessionID string) (*model.AgentRewindPoint, error) {
+	var out model.AgentRewindPoint
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		if _, err := agentSessionByID(tx, sessionID); err != nil {
+			return err
+		}
+		err := tx.QueryRow(
+			`SELECT seq FROM agent_events WHERE session_id = ? AND source = 'owner' AND type = 'user'
+			 ORDER BY seq DESC LIMIT 1`, sessionID).Scan(&out.OwnerSeq)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("%w: the session has no message to rewind", ErrInvalid)
+		}
+		if err != nil {
+			return err
+		}
+		// claude echoes the message (--replay-user-messages) with the UUID it
+		// stored it under.
+		var uuid sql.NullString
+		err = tx.QueryRow(
+			`SELECT json_extract(payload, '$.uuid') FROM agent_events
+			 WHERE session_id = ? AND source = 'claude' AND type = 'user' AND seq > ?
+			   AND json_extract(payload, '$.isReplay') = 1
+			 ORDER BY seq LIMIT 1`, sessionID, out.OwnerSeq).Scan(&uuid)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if !uuid.Valid || uuid.String == "" {
+			return fmt.Errorf("%w: claude has not recorded the message yet", ErrInvalid)
+		}
+		out.PromptUUID = uuid.String
+		var prev sql.NullString
+		err = tx.QueryRow(
+			`SELECT json_extract(e.payload, '$.uuid') FROM agent_events e
+			 WHERE e.session_id = ? AND e.source = 'claude' AND e.type IN ('assistant', 'user') AND e.seq < ?
+			   AND json_extract(e.payload, '$.uuid') IS NOT NULL
+			   AND json_extract(e.payload, '$.parent_tool_use_id') IS NULL
+			   AND NOT EXISTS (SELECT 1 FROM agent_events r WHERE r.session_id = e.session_id
+			     AND r.type = 'host/rewind' AND r.seq > e.seq AND json_extract(r.payload, '$.from_seq') <= e.seq)
+			 ORDER BY e.seq DESC LIMIT 1`, sessionID, out.OwnerSeq).Scan(&prev)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if !prev.Valid || prev.String == "" {
+			return fmt.Errorf("%w: the first message of a conversation cannot be rewound", ErrInvalid)
+		}
+		out.ResumeAt = prev.String
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}

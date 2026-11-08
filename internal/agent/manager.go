@@ -146,6 +146,10 @@ type Manager struct {
 	// restartAfter holds the sessions asked to restart when their turn ends
 	// (RestartAfterTurn). It is not stored: a server restart drops it.
 	restartAfter map[string]struct{}
+	// rewinds holds, per session, the cut the next host start applies to the
+	// conversation (Rewind). HostInfo hands it out once. Not stored: a server
+	// restart drops it, and the owner sends the edit again.
+	rewinds map[string]model.AgentRewind
 	// finishHook is called after a finish job is completed.
 	finishHook func(job model.AgentJob)
 }
@@ -170,7 +174,7 @@ func NewManager(st *store.Store, cfg ManagerConfig) *Manager {
 	}
 	return &Manager{st: st, queue: q, cfg: cfg, starting: map[string]struct{}{}, subs: map[string]map[chan struct{}]struct{}{},
 		started: cfg.StartedAt, resuming: map[string]chan struct{}{}, procs: map[string]HostProcess{}, provisioning: map[string]struct{}{}, answering: map[string]int64{},
-		restartAfter: map[string]struct{}{}}
+		restartAfter: map[string]struct{}{}, rewinds: map[string]model.AgentRewind{}}
 }
 
 // Subscribe returns a channel that gets a signal after events were stored for
@@ -214,6 +218,11 @@ func (m *Manager) HostInfo(ctx context.Context, sessionID string) (*model.AgentH
 	info, err := m.st.AgentHostInfo(ctx, sessionID)
 	if err != nil {
 		return info, err
+	}
+	if info.Resume {
+		if r, ok := m.takeRewind(sessionID); ok {
+			info.Rewind = &r
+		}
 	}
 	if info.Kind != model.AgentKindChat {
 		info.AppendSystemPrompt = AskInstruction
@@ -886,15 +895,9 @@ func (m *Manager) Send(ctx context.Context, sessionID, text string, imageIDs []s
 	if err != nil {
 		return err
 	}
-	// Ids are checked against the session's own directory, so a message cannot
-	// reference another session's image or a path.
-	refs := make([]stream.ImageRef, len(imageIDs))
-	for i, id := range imageIDs {
-		mt := images.MediaType(id)
-		if mt == "" || m.cfg.Images == nil || !m.cfg.Images.Has(sessionID, id) {
-			return fmt.Errorf("%w: unknown image %q", store.ErrInvalid, id)
-		}
-		refs[i] = stream.ImageRef{ID: id, MediaType: mt}
+	refs, err := m.imageRefs(sessionID, imageIDs)
+	if err != nil {
+		return err
 	}
 	if m.hostGone(a, time.Now()) && !m.hostAlive(sessionID) {
 		if err := m.resume(ctx, a); err != nil {
@@ -914,6 +917,20 @@ func (m *Manager) Send(ctx context.Context, sessionID, text string, imageIDs []s
 		return m.st.SetAgentChatDone(ctx, sessionID, false)
 	}
 	return nil
+}
+
+// imageRefs checks the ids against the session's own directory, so a message
+// cannot reference another session's image or a path.
+func (m *Manager) imageRefs(sessionID string, imageIDs []string) ([]stream.ImageRef, error) {
+	refs := make([]stream.ImageRef, len(imageIDs))
+	for i, id := range imageIDs {
+		mt := images.MediaType(id)
+		if mt == "" || m.cfg.Images == nil || !m.cfg.Images.Has(sessionID, id) {
+			return nil, fmt.Errorf("%w: unknown image %q", store.ErrInvalid, id)
+		}
+		refs[i] = stream.ImageRef{ID: id, MediaType: mt}
+	}
+	return refs, nil
 }
 
 // uniqueIDs drops repeated ids, keeping the first of each in order.

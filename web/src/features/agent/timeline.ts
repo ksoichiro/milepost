@@ -125,6 +125,10 @@ function hostText(event: AgentEvent): string | undefined {
     }
     case "host/worktree":
       return `Worktree recreated: ${String(payload.worktree ?? payload.path ?? "")}`;
+    case "host/rewind":
+      return payload.restore_files === true
+        ? "Conversation and files rewound to before your last message"
+        : "Conversation rewound to before your last message";
     case "host/warning":
       return typeof payload.message === "string" && payload.message !== ""
         ? payload.message
@@ -143,12 +147,26 @@ const refusedPromptMarker = "Original prompt:";
 // one it really runs in its init event, which also covers a default (empty) model.
 export type StartSettings = { effort: string; permissionMode: string };
 
+// A rewind discards the turn that began at its from_seq. The events stay
+// stored, but the conversation no longer has them.
+function withoutRewound(events: AgentEvent[]): AgentEvent[] {
+  const cuts = events.flatMap((event) => {
+    const from = rec(event.payload)?.from_seq;
+    return event.type === "host/rewind" && typeof from === "number"
+      ? [{ from, until: event.seq }]
+      : [];
+  });
+  if (cuts.length === 0) return events;
+  return events.filter((event) => !cuts.some((cut) => event.seq >= cut.from && event.seq < cut.until));
+}
+
 export function buildTimeline(
-  events: AgentEvent[],
+  allEvents: AgentEvent[],
   sessionState: string,
   worktree: string,
   settings?: StartSettings,
 ): TimelineItem[] {
+  const events = withoutRewound(allEvents);
   const answers = collectAnswers(events);
   // A request is still open while the session is live and no turn ended
   // after it. The state alone is not enough: claude reports requires_action
