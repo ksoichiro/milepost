@@ -106,3 +106,27 @@ test.each(["stopped", "failed", "finished"])("startAllowedWhenTheSessionIs %s", 
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(screen.getByText("reason: none")).toBeInTheDocument();
 });
+
+test("startWaitsForTheProjectToLoad", async () => {
+  const user = userEvent.setup();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  setup("/repo");
+  server.use(
+    http.get("*/api/v1/projects", async () => {
+      await gate;
+      return HttpResponse.json([
+        { id: "p", prefix: "MOD", name: "Mod", repo_path: "/repo", archived_at: null },
+      ]);
+    }),
+  );
+  renderWithProviders(<Harness category="todo" />, { route: "/" });
+  expect(await screen.findByText("reason: Loading the project")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "go" }));
+  expect(screen.queryByText("Start MOD-1 agent")).not.toBeInTheDocument();
+
+  release();
+  await waitFor(() => expect(screen.getByText("reason: none")).toBeInTheDocument());
+});
