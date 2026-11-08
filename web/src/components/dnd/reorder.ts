@@ -8,7 +8,7 @@ import {
   type DragEndEvent,
   type DragOverEvent,
 } from "@dnd-kit/core";
-import { createContext, useCallback, useContext, useEffect } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef } from "react";
 import type { MoveInput } from "../../api/types";
 import { sideOfPointer, type Side } from "./side";
 
@@ -54,6 +54,33 @@ export function useKeyGuard(dragging: boolean): void {
   }, [dragging]);
 }
 
+// The newest pointer clientY, read from the window so it does not depend on
+// any element that a re-render may remove mid-drag. The capture phase keeps
+// it ahead of dnd-kit's own listeners, so a drag end sees the position of the
+// release. It only writes a ref, so listening outside a drag costs no render.
+// The caller seeds the ref at drag start and clears it at the end.
+export function useLatestPointerY() {
+  const pointerY = useRef<number | null>(null);
+  useEffect(() => {
+    const track = (event: PointerEvent) => {
+      pointerY.current = event.clientY;
+    };
+    window.addEventListener("pointermove", track, true);
+    window.addEventListener("pointerup", track, true);
+    return () => {
+      window.removeEventListener("pointermove", track, true);
+      window.removeEventListener("pointerup", track, true);
+    };
+  }, []);
+  return pointerY;
+}
+
+// The clientY of the event that started a drag, or null when it has none.
+export function startPointerY(event: { activatorEvent: Event | null }): number | null {
+  const y = (event.activatorEvent as PointerEvent | null)?.clientY;
+  return typeof y === "number" ? y : null;
+}
+
 export type Over = { overId: string; side: Side };
 export type State = { activeId: string | null; over: Over | null };
 
@@ -63,12 +90,12 @@ export type State = { activeId: string | null; over: Over | null };
 export function nextOver(
   prev: Over | null,
   event: DragOverEvent,
-  scrollSinceStart: number,
+  pointerY: number | null,
 ): Over | null {
   const next: Over | null = event.over
     ? {
         overId: String(event.over.id),
-        side: sideOfPointer(event, scrollSinceStart) ?? prev?.side ?? "after",
+        side: sideOfPointer(event, pointerY) ?? prev?.side ?? "after",
       }
     : null;
   return prev?.overId === next?.overId && prev?.side === next?.side ? prev : next;
@@ -76,8 +103,8 @@ export function nextOver(
 
 // A position can be missing when the pointer left before the last measure;
 // the side from the last dragover is the best remaining guess.
-export function dropSide(event: DragEndEvent, last: Over | null, scrollSinceStart: number): Side {
-  return sideOfPointer(event, scrollSinceStart) ?? last?.side ?? "after";
+export function dropSide(event: DragEndEvent, last: Over | null, pointerY: number | null): Side {
+  return sideOfPointer(event, pointerY) ?? last?.side ?? "after";
 }
 
 // Drag is pointer-only, so dnd-kit's keyboard instructions and live

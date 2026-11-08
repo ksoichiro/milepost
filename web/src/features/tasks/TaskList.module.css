@@ -89,4 +89,12 @@
   color: var(--fg);
   font-size: calc(13px * var(--font-scale));
   white-space: nowrap;
+  /* A long title is cut like in a row instead of running off the screen. */
+  max-width: calc(100vw - 32px);
+}
+
+.overlay > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
