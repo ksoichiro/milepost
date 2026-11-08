@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { useOnline } from "../../lib/online";
 import type { Label, TaskDetail, UpdateTaskInput } from "../../api/types";
 import { FieldPopover, type PopoverField, type PopoverLookups } from "../tasks/FieldPopover";
 import { LabelChip } from "../labels/LabelChip";
@@ -53,7 +52,6 @@ export function TaskSelectors({
   onPatch,
 }: Props) {
   const [open, setOpen] = useState<PopoverField | null>(null);
-  const online = useOnline();
   return (
     <div className={styles.selectors}>
       {fields.map(({ field, label }) => {
@@ -74,8 +72,6 @@ export function TaskSelectors({
               type="button"
               className={styles.chip}
               aria-label={`${label}: ${value ?? "none"}`}
-              disabled={!online}
-              title={online ? undefined : "offline"}
               onClick={() => setOpen(field)}
             >
               {field === "status" && (

@@ -31,8 +31,8 @@ open source later, so identifiers, comments, and docs are in English.
 
 Slices 1 to 3 (API, CLI, MCP, export; web UI; drag and drop, Markdown export)
 are merged into `main`. There is no next slice: new work starts from a fuda
-task. The "later" items in spec section 5 that are not built yet (offline
-write queue, webhook delivery, semantic search, additional relation kinds) live
+task. The "later" items in spec section 5 that are not built yet (webhook
+delivery, semantic search, additional relation kinds) live
 as backlog tasks in fuda, not in a plan here.
 
 Every feature after that has a spec at

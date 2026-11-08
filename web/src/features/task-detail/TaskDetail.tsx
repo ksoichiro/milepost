@@ -11,7 +11,6 @@ import type { DetailTab } from "../tasks/search";
 import { copyTaskId } from "../../lib/launchText";
 import { useAgentStart } from "../agent/useAgentStart";
 import { useFinishJobWatch } from "../agent/useFinishJobWatch";
-import { isOnline } from "../../lib/online";
 import { useShortcuts } from "../../lib/useShortcuts";
 import { Activity } from "./Activity";
 import { AskTab } from "./AskTab";
@@ -113,7 +112,7 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
       keys: "l",
       when: "global",
       // The picker sits with the selectors, which only the Detail tab shows.
-      handler: () => selectorsShown && isOnline() && setLabelsOpen(true),
+      handler: () => selectorsShown && setLabelsOpen(true),
     },
     { keys: "shift+a", when: "global", handler: agent.request },
   ]);

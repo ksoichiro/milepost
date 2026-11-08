@@ -73,7 +73,16 @@ export function AttachmentList({ taskId, images, onRemoveImage, attach, hidden }
 }
 
 // The picker button, its hidden input and the errors of the attach hook.
-export function AttachControls({ attach, label }: { attach: ImageAttach; label: string }) {
+export function AttachControls({
+  attach,
+  label,
+  disabled = false,
+}: {
+  attach: ImageAttach;
+  label: string;
+  // Uploads need the server, so the comment box turns this on while offline.
+  disabled?: boolean;
+}) {
   const fileInput = useRef<HTMLInputElement>(null);
   return (
     <>
@@ -93,7 +102,8 @@ export function AttachControls({ attach, label }: { attach: ImageAttach; label: 
         type="button"
         className={styles.attach}
         aria-label={`Attach images to ${label}`}
-        title="Attach images"
+        title={disabled ? "offline" : "Attach images"}
+        disabled={disabled}
         onClick={() => fileInput.current?.click()}
       >
         Attach

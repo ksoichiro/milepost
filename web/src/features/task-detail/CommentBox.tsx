@@ -1,7 +1,8 @@
 import type { KeyboardEvent } from "react";
 import { useAddComment, useUploadTaskImage } from "../../api/mutations";
 import { useDraft } from "../../lib/drafts";
-import { isOnline, useOnline } from "../../lib/online";
+import { useOnline } from "../../lib/online";
+import { useQueueEntries } from "../../offline/queue";
 import { AttachControls, AttachErrors, AttachmentList } from "./AttachmentList";
 import { useFileDragGuard, useImageAttach } from "./useImageAttach";
 import styles from "./CommentBox.module.css";
@@ -10,6 +11,9 @@ export function CommentBox({ id }: { id: string }) {
   const [text, setText, clearText] = useDraft("comment", id);
   const addComment = useAddComment(id);
   const online = useOnline();
+  const waiting = useQueueEntries().filter(
+    (entry) => entry.kind === "comment" && entry.taskId.toUpperCase() === id.toUpperCase(),
+  ).length;
   const upload = useUploadTaskImage(id);
   useFileDragGuard();
   const attach = useImageAttach({ upload: (file) => upload.mutateAsync(file) });
@@ -20,7 +24,9 @@ export function CommentBox({ id }: { id: string }) {
     !addComment.isPending;
 
   async function submit() {
-    if (!canPost || !isOnline()) return;
+    // Images were uploaded online and cannot be queued, so such a comment
+    // waits for the connection; one without images is queued.
+    if (!canPost || (!online && attach.imageIds.length > 0)) return;
     // Files added while the post is pending are not part of the comment.
     const sent = attach.items.map((item) => item.id);
     try {
@@ -65,12 +71,17 @@ export function CommentBox({ id }: { id: string }) {
       <AttachmentList taskId={id} images={[]} attach={attach} />
       <AttachErrors attach={attach} />
       <div className={styles.actions}>
-        <AttachControls attach={attach} label="the comment" />
+        <AttachControls attach={attach} label="the comment" disabled={!online} />
+        {waiting > 0 && (
+          <span className={styles.waiting} role="status">
+            {waiting} {waiting === 1 ? "comment" : "comments"} waiting to send
+          </span>
+        )}
         <button
           type="button"
           className={styles.button}
-          disabled={!canPost || !online}
-          title={online ? undefined : "offline"}
+          disabled={!canPost || (!online && attach.imageIds.length > 0)}
+          title={!online && attach.imageIds.length > 0 ? "offline" : undefined}
           onClick={() => void submit()}
         >
           Post comment

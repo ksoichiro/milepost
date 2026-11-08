@@ -1,0 +1,146 @@
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: calc(12px * var(--font-scale));
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.badge[data-attention] {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+/* Above the phone rail and dialogs, like the token prompt: a conflict has to be
+   reachable from wherever the owner is. */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: var(--overlay);
+}
+
+.dialog {
+  position: fixed;
+  top: 10vh;
+  left: 50%;
+  z-index: 71;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(560px, calc(100vw - 32px));
+  max-height: 80vh;
+  padding: 16px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--fg);
+  transform: translateX(-50%);
+}
+
+.title {
+  margin: 0;
+  font-size: calc(16px * var(--font-scale));
+}
+
+.description {
+  margin: 0;
+  color: var(--fg-muted);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.item[data-state="conflict"],
+.item[data-state="failed"] {
+  border-color: var(--danger);
+}
+
+.line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.what {
+  overflow-wrap: anywhere;
+}
+
+.tag {
+  flex: none;
+  color: var(--fg-muted);
+  font-size: calc(12px * var(--font-scale));
+}
+
+.note {
+  margin: 0;
+  color: var(--fg-muted);
+  overflow-wrap: anywhere;
+}
+
+.diff {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: calc(13px * var(--font-scale));
+}
+
+.diff th,
+.diff td {
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.actions,
+.footer {
+  display: flex;
+  gap: 8px;
+}
+
+.footer {
+  justify-content: flex-end;
+}
+
+.button,
+.primary {
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-raised);
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+}

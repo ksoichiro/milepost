@@ -1,6 +1,8 @@
 import "@testing-library/jest-dom/vitest";
+import "fake-indexeddb/auto";
 import { cleanup, configure } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll } from "vitest";
+import { resetQueueForTests } from "../offline/queue";
 import { resetFixtures } from "./handlers";
 import { server } from "./server";
 
@@ -33,6 +35,7 @@ afterEach(() => {
   server.resetHandlers();
   resetFixtures();
   localStorage.clear();
+  resetQueueForTests();
 });
 
 afterAll(() => {

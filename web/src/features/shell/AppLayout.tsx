@@ -5,6 +5,8 @@ import { useServerVersion } from "../../api/queries";
 import { InstanceBadge } from "../../components/InstanceBadge";
 import { OfflineBadge } from "../../components/OfflineBadge";
 import { instanceLabel } from "../../lib/base";
+import { QueueBadge } from "../../offline/QueueBadge";
+import { useOfflineSync } from "../../offline/useOfflineSync";
 import { ShortcutOverlay } from "../../components/ShortcutOverlay";
 import { ToastHost } from "../../components/Toast";
 import { TokenPrompt } from "../../components/TokenPrompt";
@@ -70,6 +72,7 @@ export function AppLayout() {
   const { theme, railCollapsed, fontSans, fontMono, fontSize, fontSansUrl, fontMonoUrl } =
     usePreferences();
   const { prefix } = useParams({ strict: false });
+  useOfflineSync();
   const viewport = useViewport();
   const wide = viewport === "desktop";
   const phone = viewport === "phone";
@@ -122,6 +125,7 @@ export function AppLayout() {
           )}
           <InstanceBadge label={instanceLabel} />
           <OfflineBadge />
+          <QueueBadge />
           <RefineIndicator variant="topbar" />
           <button
             type="button"
@@ -136,6 +140,7 @@ export function AppLayout() {
           <div className={styles.status}>
             <InstanceBadge label={instanceLabel} />
             <OfflineBadge />
+            <QueueBadge />
           </div>
           <Outlet />
         </main>

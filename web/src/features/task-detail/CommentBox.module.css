@@ -46,3 +46,10 @@
   justify-content: space-between;
   gap: 6px;
 }
+
+.waiting {
+  align-self: center;
+  margin-right: auto;
+  color: var(--fg-muted);
+  font-size: calc(12px * var(--font-scale));
+}

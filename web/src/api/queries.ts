@@ -1,5 +1,6 @@
 import { queryOptions, useQueries, useQuery } from "@tanstack/react-query";
 import { ApiError, api, expectData } from "./client";
+import { overlayTask, overlayTasks } from "../offline/overlay";
 import type { components } from "./schema";
 
 type Schemas = components["schemas"];
@@ -160,7 +161,7 @@ export function useTasks(prefix: string, q: string, done: boolean) {
         items.push(...(page.items ?? []));
         cursor = page.next_cursor;
       } while (cursor !== "");
-      return items;
+      return overlayTasks(items);
     },
     // Agents write during the day; polling while the tab is visible keeps the
     // list current without a push channel.
@@ -173,8 +174,11 @@ export function useTasks(prefix: string, q: string, done: boolean) {
 export function taskQueryOptions(id: string) {
   return queryOptions({
     queryKey: queryKeys.task(id),
-    queryFn: async ({ signal }) =>
-      expectData(await api.GET("/api/v1/tasks/{id}", { params: { path: { id } }, signal })),
+    queryFn: async ({ signal }) => {
+      return overlayTask(
+        expectData(await api.GET("/api/v1/tasks/{id}", { params: { path: { id } }, signal })),
+      );
+    },
   });
 }
 

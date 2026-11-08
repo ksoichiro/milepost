@@ -30,7 +30,8 @@ export function Children({ task }: { task: TaskDetail }) {
       const created = await createTask.mutateAsync({ title, parent: task.display_id });
       void qc.invalidateQueries({ queryKey: queryKeys.task(task.display_id) });
       setAdding(false);
-      open(created.display_id);
+      // null: queued while offline, so there is no task to open yet.
+      if (created !== null) open(created.display_id);
     } catch {
       // Already reported; the row stays open so the title is kept.
     }
