@@ -154,6 +154,13 @@ On each wake, while auto resume is on and agent sessions are available
    and are tried on a later wake, so a slot freed by any session lets the
    next one go.
 
+Auto start reserves a slot for each pending resume whose `resume_at` is at
+most three minutes away. More distant resumes do not reserve slots. Auto start
+counts these reservations alongside working sessions when applying the limit.
+The settings status shows working sessions and reservations separately. Auto
+start and auto resume serialize slot allocation through the resume send, so a
+new start cannot take the slot while a resume is being claimed.
+
 Resuming a session:
 
 1. In one store transaction: check that `resume_at` is still due and that

@@ -33,6 +33,7 @@ type Store interface {
 	AutoStartOverride(ctx context.Context) (*model.AutoStartOverride, error)
 	ExpireAutoStartOverride(ctx context.Context, until time.Time) error
 	WorkingAgentSessions(ctx context.Context) (int, error)
+	DueAgentResumes(ctx context.Context, now time.Time) ([]model.AgentResumeCandidate, error)
 	AutoStartCandidates(ctx context.Context, projectIDs []string, triedSince time.Time) ([]model.AutoStartCandidate, error)
 	AgentRateLimitRejectedUntil(ctx context.Context, since time.Time, backend string) (bool, time.Time, error)
 	LatestAgentRateLimit(ctx context.Context, backend string) (model.AgentRateLimit, error)
@@ -67,8 +68,9 @@ type Scheduler struct {
 
 	// tick serializes Tick, which may wait for a start for half a minute;
 	// mu guards the period state below so Status does not wait for it.
-	tick sync.Mutex
-	mu   sync.Mutex
+	tick  sync.Mutex
+	slots *sync.Mutex
+	mu    sync.Mutex
 	// The state belongs to the period that started at period. It is in
 	// memory only: after a restart, scheduled session rows stand in for
 	// tried (design 3.5).
@@ -102,6 +104,9 @@ func New(st Store, starter Starter, unavailable func() string, now func() time.T
 		wake: make(chan struct{}, 1),
 	}
 }
+
+// SetSlotMutex coordinates slot allocation with auto resume.
+func (s *Scheduler) SetSlotMutex(mu *sync.Mutex) { s.slots = mu }
 
 // SetSwitchNotifier sets the function called when a session starts on a
 // backend after the first one. Call it before Run.
@@ -195,6 +200,10 @@ func (s *Scheduler) governing(ctx context.Context, cfg model.AutoStartSettings, 
 func (s *Scheduler) Tick(ctx context.Context) {
 	s.tick.Lock()
 	defer s.tick.Unlock()
+	if s.slots != nil {
+		s.slots.Lock()
+		defer s.slots.Unlock()
+	}
 	for ctx.Err() == nil {
 		// Read on every round: a failed start may take half a minute, and the
 		// owner may turn auto start off or the window may end meanwhile.
@@ -229,7 +238,12 @@ func (s *Scheduler) Tick(ctx context.Context) {
 			slog.Error("auto start: count working sessions", "err", err)
 			return
 		}
-		if working >= cfg.MaxWorking {
+		pending, err := s.st.DueAgentResumes(ctx, s.now().Add(store.AgentResumeMargin))
+		if err != nil {
+			slog.Error("auto start: count pending resumes", "err", err)
+			return
+		}
+		if working+len(pending) >= cfg.MaxWorking {
 			return
 		}
 		if !s.checkLast(ctx, chain, start, end) {
@@ -572,7 +586,12 @@ func (s *Scheduler) Status(ctx context.Context) (model.AutoStartStatus, error) {
 	if err != nil {
 		return model.AutoStartStatus{}, err
 	}
-	out := model.AutoStartStatus{State: model.AutoStartOff, Working: working, MaxWorking: cfg.MaxWorking}
+	pending, err := s.st.DueAgentResumes(ctx, s.now().Add(store.AgentResumeMargin))
+	if err != nil {
+		return model.AutoStartStatus{}, err
+	}
+	reserved := min(len(pending), max(0, cfg.MaxWorking-working))
+	out := model.AutoStartStatus{State: model.AutoStartOff, Working: working, Reserved: reserved, MaxWorking: cfg.MaxWorking}
 	out.TimeZone, out.UTCOffsetMinutes = model.ZoneOf(s.now())
 	now := s.now()
 	start, end, ok, over, err := s.governing(ctx, cfg, now, false)

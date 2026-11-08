@@ -1279,6 +1279,10 @@
           "reason": {
             "type": "string"
           },
+          "reserved": {
+            "format": "int64",
+            "type": "integer"
+          },
           "state": {
             "enum": [
               "off",
@@ -1313,6 +1317,7 @@
           "until",
           "next",
           "working",
+          "reserved",
           "max_working",
           "reason",
           "backend",

@@ -217,6 +217,7 @@ type AutoStartStatus struct {
 	Until      *time.Time `json:"until"`
 	Next       *time.Time `json:"next"`
 	Working    int        `json:"working"`
+	Reserved   int        `json:"reserved"`
 	MaxWorking int        `json:"max_working"`
 	Reason     string     `json:"reason"`
 	// Backend is the one the next start would use, empty when none can start.

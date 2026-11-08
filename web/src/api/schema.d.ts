@@ -1751,6 +1751,8 @@ export interface components {
             next: string | null;
             override: components["schemas"]["AutoStartOverride"] | null;
             reason: string;
+            /** Format: int64 */
+            reserved: number;
             /** @enum {string} */
             state: "off" | "active" | "stopped" | "waiting" | "unavailable";
             time_zone: string;
