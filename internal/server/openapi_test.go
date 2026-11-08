@@ -31,6 +31,28 @@ func TestOpenAPIJSONListsAllRoutes(t *testing.T) {
 	}
 }
 
+// Both endpoints answer 422 for a bad request, so the document must say so.
+func TestOpenAPIDeclares422ForFinishAndMerge(t *testing.T) {
+	t.Parallel()
+	b, err := server.OpenAPIJSON("test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Paths map[string]map[string]struct {
+			Responses map[string]any `json:"responses"`
+		} `json:"paths"`
+	}
+	if err := json.Unmarshal(b, &doc); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"/api/v1/tasks/{id}/finish", "/api/v1/tasks/{id}/merge"} {
+		if _, ok := doc.Paths[p]["post"].Responses["422"]; !ok {
+			t.Errorf("%s declares no 422 response", p)
+		}
+	}
+}
+
 func TestOpenAPIJSONMatchesServedDocument(t *testing.T) {
 	t.Parallel()
 	ts, _ := newTestServer(t)

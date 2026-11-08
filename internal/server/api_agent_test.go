@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -1244,6 +1245,25 @@ func TestMergeChecksMergedPullRequestsAndKeepsSession(t *testing.T) {
 	}
 	if got := chk.seen(); len(got) != 1 || got[0] != pr {
 		t.Errorf("checked = %v, want [%s]", got, pr)
+	}
+}
+
+// failingMergeGitHub reports every pull request as mergeable but fails the merge.
+type failingMergeGitHub struct{ fakeMergeGitHub }
+
+func (failingMergeGitHub) Merge(context.Context, string, string) error { return errors.New("boom") }
+
+// When the first merge fails nothing is merged, and the 502 must say so with
+// an empty list, not null.
+func TestMergeFirstFailureReportsEmptyMerged(t *testing.T) {
+	t.Parallel()
+	e, pr := mergeOnlyEnv(t, failingMergeGitHub{}, nil)
+	status, out := e.do(t, http.MethodPost, "/api/v1/tasks/MOD-1/merge", agentToken, map[string]any{"merge": []string{pr}})
+	if status != http.StatusBadGateway {
+		t.Fatalf("merge = %d %v", status, out)
+	}
+	if m, ok := out["merged"].([]any); !ok || len(m) != 0 {
+		t.Errorf("merged = %#v, want []", out["merged"])
 	}
 }
 
