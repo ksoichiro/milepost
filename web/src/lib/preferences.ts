@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { storageKey as namespaced } from "./base";
+import { DEFAULT_OVERRIDE_HOURS, MAX_OVERRIDE_HOURS } from "../features/preferences/overrideHours";
 
 export type Theme = "system" | "light" | "dark";
 
@@ -8,6 +9,7 @@ export type Preferences = {
   launchTemplate: string;
   theme: Theme;
   token: string | null;
+  autoStartOverrideHours: number;
   // Last choices in the Start agent dialog; null means the default.
   agentModel: string | null;
   agentEffort: string | null;
@@ -51,6 +53,7 @@ const defaults: Preferences = {
   launchTemplate: "{id} をやって",
   theme: "system",
   token: null,
+  autoStartOverrideHours: DEFAULT_OVERRIDE_HOURS,
   agentModel: null,
   agentEffort: null,
   agentMode: null,
@@ -107,6 +110,13 @@ function parse(raw: string | null): Preferences {
         ? (fields.theme as Theme)
         : defaults.theme,
     token: optionalString(fields.token),
+    autoStartOverrideHours:
+      typeof fields.autoStartOverrideHours === "number" &&
+      Number.isInteger(fields.autoStartOverrideHours) &&
+      fields.autoStartOverrideHours >= 1 &&
+      fields.autoStartOverrideHours <= MAX_OVERRIDE_HOURS
+        ? fields.autoStartOverrideHours
+        : defaults.autoStartOverrideHours,
     agentModel: optionalString(fields.agentModel),
     agentEffort: optionalString(fields.agentEffort),
     agentMode: optionalString(fields.agentMode),

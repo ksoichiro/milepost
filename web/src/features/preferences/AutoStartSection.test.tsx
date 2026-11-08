@@ -273,7 +273,7 @@ test("turnsAutoStartOnOrOffForTheHoursTyped", async () => {
       return HttpResponse.json({ ...override(body.mode) });
     }),
   );
-  renderWithProviders(
+  const view = renderWithProviders(
     <>
       <AutoStartSection />
       <ToastHost />
@@ -295,6 +295,29 @@ test("turnsAutoStartOnOrOffForTheHoursTyped", async () => {
     ]),
   );
   expect(await screen.findByText("Agent auto start is off until 15:00")).toBeInTheDocument();
+  view.unmount();
+  renderWithProviders(<AutoStartSection />);
+  expect(await screen.findByLabelText(/Manual on or off for/)).toHaveValue(1);
+});
+
+test("editingAndFailedRequestsDoNotReplaceSavedHours", async () => {
+  const user = userEvent.setup();
+  localStorage.setItem("fuda.preferences.v1", JSON.stringify({ autoStartOverrideHours: 3 }));
+  server.use(
+    http.put("*/api/v1/agent-auto-start/override", () =>
+      HttpResponse.json({ title: "Server error", status: 500 }, { status: 500 }),
+    ),
+  );
+  const view = renderWithProviders(<AutoStartSection />);
+  const hours = await screen.findByLabelText(/Manual on or off for/);
+  expect(hours).toHaveValue(3);
+  await user.clear(hours);
+  await user.type(hours, "5");
+  await user.click(screen.getByRole("button", { name: "Turn on for 5 hours" }));
+  await screen.findByRole("alert");
+  view.unmount();
+  renderWithProviders(<AutoStartSection />);
+  expect(await screen.findByLabelText(/Manual on or off for/)).toHaveValue(3);
 });
 
 test("refusesHoursOutsideOneToTwentyFour", async () => {
