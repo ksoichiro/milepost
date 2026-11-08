@@ -2027,6 +2027,10 @@ func (m *Manager) mergeLoop(bg context.Context, actor string, id model.DisplayID
 				}
 			}
 			m.restartSiblingWatches(bg, d, merged)
+			// An empty list, not nil, so the API never answers "merged": null.
+			if merged == nil {
+				merged = []string{}
+			}
 			return nil, &FinishError{Err: fmt.Errorf("%w: %s: %v%s", ErrMergeFailed, u, err, mergedNote(merged)), Merged: merged}
 		}
 		merged = append(merged, u)

@@ -201,7 +201,7 @@ type mergeOutput struct{ Body *agent.MergeResult }
 // pull requests, so the UI can say which are merged already.
 type mergeFailure struct {
 	huma.ErrorModel
-	Merged []string `json:"merged" doc:"Pull requests merged before the failure"`
+	Merged []string `json:"merged" nullable:"false" doc:"Pull requests merged before the failure"`
 }
 
 type agentJobsInput struct {
@@ -333,6 +333,7 @@ func (s *server) registerAgent(api huma.API) {
 	huma.Register(api, huma.Operation{OperationID: "start-agent-session", Method: http.MethodPost,
 		Path: "/api/v1/tasks/{id}/agent-sessions", Summary: "Start an agent session on a task", Tags: tags,
 		DefaultStatus: http.StatusAccepted,
+		Errors:        []int{http.StatusNotFound, http.StatusConflict, http.StatusUnprocessableEntity},
 		Description: "Checks the request, answers 202 with the session (state starting) and a running start job, and " +
 			"brings the session up in the background: creates a worktree, starts the host and waits for claude. " +
 			"Read the job from GET /api/v1/agent-jobs/{id} for a failure."},
@@ -624,6 +625,7 @@ func (s *server) registerAgent(api huma.API) {
 	huma.Register(api, huma.Operation{OperationID: "finish-task-agent-sessions", Method: http.MethodPost,
 		Path: "/api/v1/tasks/{id}/finish", Summary: "Merge pull requests and finish a task's agent sessions", Tags: tags,
 		DefaultStatus: http.StatusAccepted,
+		Errors:        []int{http.StatusNotFound, http.StatusConflict, http.StatusUnprocessableEntity},
 		Description: "Checks the request, answers 202 with the running job and finishes in the background: merges the " +
 			"selected pull requests, moves the task to the chosen status (the first done status by default), stops the " +
 			"hosts, removes the worktrees and finishes the sessions. Read the job from GET /api/v1/agent-jobs/{id} " +
@@ -686,6 +688,12 @@ func (s *server) registerAgent(api huma.API) {
 			"stay as they are. Answers 502 with the reason and the pull requests merged so far when a merge fails.",
 		// Declared by hand so the 500 and 502 schemas show merged.
 		Responses: map[string]*huma.Response{
+			"404": {Description: "Not found",
+				Content: map[string]*huma.MediaType{problemJSON: {Schema: errSchema}}},
+			"409": {Description: "Conflict",
+				Content: map[string]*huma.MediaType{problemJSON: {Schema: errSchema}}},
+			"422": {Description: "Empty list, or a pull request that is not a candidate",
+				Content: map[string]*huma.MediaType{problemJSON: {Schema: errSchema}}},
 			"500": {Description: "Pull requests were merged, but the merge could not be recorded on the task",
 				Content: map[string]*huma.MediaType{problemJSON: {Schema: failureSchema}}},
 			"502": {Description: "A merge failed",
