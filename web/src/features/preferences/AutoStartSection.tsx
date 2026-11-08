@@ -4,6 +4,7 @@ import { useProjects, useSettings } from "../../api/queries";
 import type { components } from "../../api/schema";
 import { appUrl } from "../../lib/base";
 import { renderSampleLaunchText } from "../../lib/launchText";
+import { clock, serverTime } from "../../lib/serverClock";
 import {
   BACKENDS,
   BACKEND_CHOICES,
@@ -39,16 +40,6 @@ function modeChoices(backend: Backend): readonly string[] {
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 const pad = (value: number) => String(value).padStart(2, "0");
-
-// The instant shifted by the server's offset, so its UTC getters read as the
-// server's wall clock whatever zone the browser is in.
-function serverTime(iso: string, offsetMinutes: number): Date {
-  return new Date(new Date(iso).getTime() + offsetMinutes * 60000);
-}
-
-function clock(date: Date): string {
-  return `${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}`;
-}
 
 function offsetLabel(offsetMinutes: number): string {
   const abs = Math.abs(offsetMinutes);

@@ -4,10 +4,12 @@ import {
   type QueryClient,
   type QueryKey,
 } from "@tanstack/react-query";
+import { toast } from "../components/Toast";
+import { clock, serverTime } from "../lib/serverClock";
 import { api, ApiError, expectData } from "./client";
 import { trackFinishJob } from "./finishJobs";
 import { useReportedMutation, whenOnline, type WriteOptions } from "./mutations.tasks";
-import { queryKeys } from "./queries";
+import { queryKeys, settingsQueryOptions } from "./queries";
 import type { components } from "./schema";
 import type {
   AgentAnswerInput,
@@ -331,7 +333,8 @@ export function useDetectBinaries() {
 }
 
 // The manual on/off of agent auto start. Plain mutations like the settings
-// one: the Preferences section and the palette dialog show a refusal in place.
+// one: the Preferences section and the palette dialog show a refusal in place,
+// and the palette's clear command toasts it. Successes are toasted here.
 function refreshSettings(qc: QueryClient) {
   void qc.invalidateQueries({ queryKey: queryKeys.settings });
 }
@@ -341,7 +344,19 @@ export function useSetAutoStartOverride() {
   return useMutation({
     mutationFn: async (body: Omit<Schemas["SetAutoStartOverrideInput"], "$schema">) =>
       expectData(await api.PUT("/api/v1/agent-auto-start/override", { body })),
-    onSuccess: () => refreshSettings(qc),
+    onSuccess: async (override) => {
+      refreshSettings(qc);
+      // Confirms the click where the user is, which may not be Preferences
+      // (the command palette), so the settings may not be cached yet. Their
+      // offset puts the end time in the server's zone like the status text.
+      const offset = await qc
+        .ensureQueryData(settingsQueryOptions)
+        .then((settings) => settings.agent_auto_start_status.utc_offset_minutes)
+        .catch(() => undefined);
+      const until =
+        offset === undefined ? "" : ` until ${clock(serverTime(override.until, offset))}`;
+      toast.info(`Agent auto start is ${override.mode}${until}`);
+    },
   });
 }
 
@@ -351,7 +366,10 @@ export function useClearAutoStartOverride() {
     mutationFn: async () => {
       await api.DELETE("/api/v1/agent-auto-start/override");
     },
-    onSuccess: () => refreshSettings(qc),
+    onSuccess: () => {
+      refreshSettings(qc);
+      toast.info("Manual auto start setting cleared");
+    },
   });
 }
 

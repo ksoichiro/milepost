@@ -269,6 +269,8 @@ test("autoStartCommandAsksForHoursAndSetsTheOverride", async () => {
 
   await waitFor(() => expect(bodies).toEqual([{ mode: "off", hours: 3 }]));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  // 10:00 to 13:00 in the fixture's UTC server zone.
+  expect(await screen.findByText("Agent auto start is off until 13:00")).toBeInTheDocument();
 });
 
 test("clearManualSettingIsOfferedOnlyDuringAnOverride", async () => {
@@ -296,6 +298,23 @@ test("clearManualSettingIsOfferedOnlyDuringAnOverride", async () => {
   await user.type(within(palette).getByRole("combobox"), "clear manual");
   await user.click(await within(palette).findByRole("option", { name: /clear manual setting/ }));
   await waitFor(() => expect(cleared).toBe(1));
+  // Two apps are rendered in this test, so each has its own toast host.
+  expect(await screen.findAllByText("Manual auto start setting cleared")).not.toHaveLength(0);
+});
+
+test("clearManualSettingReportsARefusalWithAToast", async () => {
+  const user = userEvent.setup();
+  settingsWith({ mode: "on", since: "2026-11-02T09:00:00Z", until: "2026-11-02T15:00:00Z" });
+  server.use(
+    http.delete("*/api/v1/agent-auto-start/override", () =>
+      HttpResponse.json({ title: "Internal Server Error", status: 500 }, { status: 500 }),
+    ),
+  );
+  renderApp("/p/MOD");
+  const palette = await openPalette(user);
+  await user.type(within(palette).getByRole("combobox"), "clear manual");
+  await user.click(await within(palette).findByRole("option", { name: /clear manual setting/ }));
+  expect(await screen.findByRole("alert")).toBeInTheDocument();
 });
 
 type AgentChat = components["schemas"]["AgentChat"];
