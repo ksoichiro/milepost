@@ -67,6 +67,14 @@ function dragEvent(activeId: string, overId: string | null, pointer: Pointer) {
   };
 }
 
+// The side of a drop is read from the newest pointer position on the window,
+// which a real drag reports through pointermove before dnd-kit's events.
+function movePointer(pointer: Pointer): void {
+  window.dispatchEvent(
+    new MouseEvent("pointermove", { clientY: pointer.clientY + pointer.deltaY }),
+  );
+}
+
 // The latest options a row passed to useDroppable, for asserting `disabled`.
 export function droppableOptions(id: string): Record<string, unknown> | undefined {
   return state.droppables.get(id);
@@ -84,9 +92,11 @@ export function mockDndKit() {
       fire("onDragStart", { active: { id: activeId } });
     },
     move(activeId: string, overId: string | null, pointer: Pointer = still): void {
+      movePointer(pointer);
       fire("onDragMove", dragEvent(activeId, overId, pointer));
     },
     end(activeId: string, overId: string | null, pointer: Pointer = still): void {
+      movePointer(pointer);
       fire("onDragEnd", dragEvent(activeId, overId, pointer));
     },
     cancel(): void {
