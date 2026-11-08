@@ -899,7 +899,10 @@ func (m *Manager) Send(ctx context.Context, sessionID, text string, imageIDs []s
 	if err != nil {
 		return err
 	}
-	if m.hostGone(a, time.Now()) && !m.hostAlive(sessionID) {
+	// Decided before resume: a request that waited for another one's resume
+	// also sends to a host that is still starting.
+	hostStarting := m.hostGone(a, time.Now()) && !m.hostAlive(sessionID)
+	if hostStarting {
 		if err := m.resume(ctx, a); err != nil {
 			return err
 		}
@@ -908,7 +911,16 @@ func (m *Manager) Send(ctx context.Context, sessionID, text string, imageIDs []s
 	if len(refs) > 0 {
 		line = stream.UserMessageWithImages(text, refs)
 	}
-	if err := m.queue.Push(sessionID, Command{Kind: "message", Line: line})(ctx); err != nil {
+	msg := Command{Kind: "message", Line: line}
+	push := m.queue.Push
+	if hostStarting {
+		// The wait starts when the host is spawned, so it must cover the
+		// host's startup too (design 4.3).
+		push = func(id string, c Command) func(context.Context) error {
+			return m.queue.PushAfterStart(id, c, m.cfg.StartWait)
+		}
+	}
+	if err := push(sessionID, msg)(ctx); err != nil {
 		return err
 	}
 	// A message to a done chat reopens it, whether or not it needed a new

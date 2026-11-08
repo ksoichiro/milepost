@@ -136,3 +136,34 @@ func TestFailReportsReasonToSender(t *testing.T) {
 		t.Error("second fail = true")
 	}
 }
+
+func TestPushAfterStartWaitsLonger(t *testing.T) {
+	t.Parallel()
+	q := NewQueueWithAckTimeout(50 * time.Millisecond)
+	plain := q.Push("s1", Command{Kind: "message"})
+	late := q.PushAfterStart("s2", Command{Kind: "message"}, 2*time.Second)
+	lateDone := make(chan error, 1)
+	go func() { lateDone <- late(t.Context()) }()
+
+	if err := plain(t.Context()); !errors.Is(err, ErrNotReachable) {
+		t.Fatalf("plain wait = %v, want ErrNotReachable", err)
+	}
+	// Past the plain timeout, the host starts and acks.
+	time.Sleep(150 * time.Millisecond)
+	got := q.Poll(t.Context(), "s2", time.Second)
+	if len(got) != 1 || !q.Ack("s2", got[0].ID) {
+		t.Fatalf("poll = %+v", got)
+	}
+	if err := <-lateDone; err != nil {
+		t.Fatalf("late wait = %v, want nil", err)
+	}
+}
+
+func TestPushAfterStartStillTimesOut(t *testing.T) {
+	t.Parallel()
+	q := NewQueueWithAckTimeout(20 * time.Millisecond)
+	wait := q.PushAfterStart("s1", Command{Kind: "message"}, 40*time.Millisecond)
+	if err := wait(t.Context()); !errors.Is(err, ErrNotReachable) {
+		t.Fatalf("wait = %v, want ErrNotReachable", err)
+	}
+}
