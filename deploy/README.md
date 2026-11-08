@@ -382,3 +382,9 @@ on the task, to never write fuda task IDs into the repository (files, commit
 messages including merge commits, branch names, PR titles or bodies), and to
 register follow-up work as tasks. The plugin adds the session hook and the
 `fuda:fuda-workflow` skill on top.
+The plugin also installs a `PreToolUse` hook that runs `fuda agent guard`
+before `git push` and `gh pr create/edit` and denies the call when the branch
+name, the unpushed commits (messages and added lines), the PR title or the PR
+body contain an ID of the repository's project. Run `make deploy` (and
+restart the Claude Code session) to pick it up. To let a command through on
+purpose, put `FUDA_ALLOW_TASK_IDS=1` in front of it.
