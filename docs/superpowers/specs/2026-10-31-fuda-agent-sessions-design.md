@@ -418,7 +418,15 @@ session has sent a `session_state_changed` event, a successful `result`
 turn with such a result while a subagent it started in the background
 still runs, and its state events stay `running` until that work is done,
 so the result alone would show "Your turn" (and notify) mid-work. An error
-result (a usage limit, an interrupt) still means idle. The host starts its
+result (a usage limit, an interrupt) still means idle. A second
+exception covers background tasks: claude also sends `idle` at the end
+of a turn while a background Bash command or monitor still runs, and
+resumes by itself (`running`) when it ends. While the newest
+`background_tasks_changed` event lists a task, an `idle` leaves the state
+alone, so the badge stays Working and only the final idle notifies. A
+`host/start` clears the list, because a new host process has none of the
+old tasks. If claude never resumes, the host's idle timeout stops the
+session, so Your turn is hidden for at most that long. The host starts its
 idle timeout on `result/*` too; the next `assistant` cancels it, so a
 result mid-work costs nothing there. A permission or question card stays
 answerable while the session is live (starting, running or

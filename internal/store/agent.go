@@ -676,8 +676,9 @@ func (s *Store) AppendHostEvent(ctx context.Context, sessionID, typ string, payl
 
 // derivedState is the state an event moves a session to. ok is false when the
 // event leaves the state alone. stateEvents tells that the session already
-// sent a session_state_changed event.
-func derivedState(cur model.AgentState, ev model.AgentEvent, stateEvents bool) (st model.AgentState, detail string, ok bool) {
+// sent a session_state_changed event. background tells that claude reported
+// a background task that has not ended.
+func derivedState(cur model.AgentState, ev model.AgentEvent, stateEvents, background bool) (st model.AgentState, detail string, ok bool) {
 	if ev.Source == "host" {
 		switch ev.Type {
 		case "host/start":
@@ -747,10 +748,31 @@ func derivedState(cur model.AgentState, ev model.AgentEvent, stateEvents bool) (
 		return "", "", false
 	}
 	switch st := model.AgentState(e.State); st {
-	case model.AgentRunning, model.AgentRequiresAction, model.AgentIdle:
+	case model.AgentIdle:
+		// claude ends its turn while a background task (a build, a monitor)
+		// still runs and resumes by itself when the task ends, so this idle
+		// is not the owner's turn. The running that follows is the signal.
+		// If it never comes, the host's idle timeout still stops the session.
+		if background {
+			return "", "", false
+		}
+		return st, "", true
+	case model.AgentRunning, model.AgentRequiresAction:
 		return st, "", true
 	}
 	return "", "", false
+}
+
+// backgroundTasksRunning reads the task list of a background_tasks_changed
+// event. ok is false when the payload is not one.
+func backgroundTasksRunning(payload json.RawMessage) (running, ok bool) {
+	var p struct {
+		Tasks []json.RawMessage `json:"tasks"`
+	}
+	if json.Unmarshal(payload, &p) != nil {
+		return false, false
+	}
+	return len(p.Tasks) > 0, true
 }
 
 // AppendAgentEvents stores events the server has not seen yet (the host
@@ -797,6 +819,17 @@ func (s *Store) AppendAgentEvents(ctx context.Context, sessionID string, evs []m
 		if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM agent_events WHERE session_id = ? AND source = 'claude' AND type = 'system/session_state_changed')`,
 			sessionID).Scan(&stateEvents); err != nil {
 			return err
+		}
+		var background bool
+		var bgPayload string
+		// Only the newest list counts. A restarted host starts without the
+		// tasks of the old process, so a host/start after the list clears it.
+		if err := tx.QueryRow(`SELECT payload FROM agent_events WHERE session_id = ? AND (
+				(source = 'claude' AND type = 'system/background_tasks_changed') OR (source = 'host' AND type = 'host/start'))
+				ORDER BY seq DESC LIMIT 1`, sessionID).Scan(&bgPayload); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		} else if err == nil {
+			background, _ = backgroundTasksRunning(json.RawMessage(bgPayload))
 		}
 		for _, ev := range sorted {
 			var rejected json.RawMessage
@@ -870,11 +903,19 @@ func (s *Store) AppendAgentEvents(ctx context.Context, sessionID string, evs []m
 					resumeAt = t
 				}
 			}
-			if st, d, ok := derivedState(state, ev, stateEvents); ok {
+			if st, d, ok := derivedState(state, ev, stateEvents, background); ok {
 				state, detail = st, d
 			}
 			if ev.Source == "claude" && ev.Type == "system/session_state_changed" {
 				stateEvents = true
+			}
+			switch {
+			case ev.Source == "host" && ev.Type == "host/start":
+				background = false
+			case ev.Source == "claude" && ev.Type == "system/background_tasks_changed":
+				if running, ok := backgroundTasksRunning(ev.Payload); ok {
+					background = running
+				}
 			}
 		}
 		resumeText := ""
