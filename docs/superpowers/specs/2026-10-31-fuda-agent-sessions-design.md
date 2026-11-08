@@ -691,6 +691,11 @@ it:
    the worktree is kept and reported.
 4. Add a comment listing the merged PR URLs.
 
+A finish with no session left to tidy (every session of the task is
+`finished`, or there is none) and an empty `merge` is refused with 422,
+like Merge with an empty list: it would only move the task and write a
+comment, and no job is created.
+
 A failure in step 1 changes nothing else. A worktree that cannot be
 removed in step 3 is reported but does not stop the other steps. The server runs `gh` with the login shell
 environment (4.4) so it finds the owner's `gh` and its keychain token.
