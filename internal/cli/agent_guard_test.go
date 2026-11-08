@@ -15,9 +15,12 @@ import (
 func runGuard(t *testing.T, srv *httptest.Server, cwd, command string) (decision, reason string) {
 	t.Helper()
 	payload, _ := json.Marshal(map[string]any{
-		"tool_name":  "Bash",
-		"cwd":        cwd,
-		"tool_input": map[string]any{"command": command},
+		"tool_name":       "Bash",
+		"cwd":             cwd,
+		"hook_event_name": "PreToolUse",
+		"turn_id":         "codex-turn",
+		"model":           "codex",
+		"tool_input":      map[string]any{"command": command},
 	})
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	for _, k := range []string{"FUDA_URL", "FUDA_ACTOR", "FUDA_TOKEN", idguardEnv} {

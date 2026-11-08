@@ -259,6 +259,9 @@ func Run(ctx context.Context, cfg Config) error {
 		argv = slices.Clone(codexArgv)
 		if pluginDir != "" {
 			argv = append(argv, CodexMCPArgs(filepath.Join(pluginDir, "scripts", "fuda"), info.ReadOnly)...)
+			if !info.ReadOnly {
+				argv = append(argv, CodexGuardArgs(filepath.Join(pluginDir, "scripts", "fuda"))...)
+			}
 		}
 		var store string
 		procEnv, store = CodexPnpmStore(CodexEnv(cfg.Env), runtime.GOOS)

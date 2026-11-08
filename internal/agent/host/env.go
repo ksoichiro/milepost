@@ -220,3 +220,9 @@ func CodexMCPArgs(wrapper string, readOnly bool) []string {
 	}
 	return args
 }
+
+// CodexGuardArgs registers the same guard used by the plugin for task sessions.
+func CodexGuardArgs(wrapper string) []string {
+	command := shellQuote(wrapper) + " agent guard"
+	return []string{"-c", `hooks.PreToolUse=[{matcher="Bash",hooks=[{type="command",command=` + strconv.Quote(command) + `,timeout=10}]}]`}
+}

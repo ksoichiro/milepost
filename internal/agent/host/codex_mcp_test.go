@@ -5,6 +5,14 @@ import (
 	"testing"
 )
 
+func TestCodexGuardArgs(t *testing.T) {
+	got := CodexGuardArgs(`/a "b"/fuda`)
+	want := []string{"-c", `hooks.PreToolUse=[{matcher="Bash",hooks=[{type="command",command="'/a \"b\"/fuda' agent guard",timeout=10}]}]`}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
 func TestCodexMCPArgsTask(t *testing.T) {
 	got := CodexMCPArgs("/spool/plugin/s1/scripts/fuda", false)
 	want := []string{
