@@ -68,9 +68,8 @@ test("refine: run, see the progress badge, apply the proposal", async ({
   await expect(page.getByRole("textbox", { name: "Task title" })).toHaveValue(title);
   await expect(page.getByRole("option").filter({ hasText: title })).toHaveCount(1);
 
-  // The body is a textarea until previewed. The preview folds the old body
-  // into a <details> block.
-  await page.getByRole("button", { name: "Preview" }).click();
+  // The body opens as a preview, which folds the old body into a <details>
+  // block.
   const fold = page.getByRole("group").filter({ hasText: "Original text" });
   await expect(fold).toBeVisible();
   await expect(page.getByText("<details>")).toHaveCount(0);

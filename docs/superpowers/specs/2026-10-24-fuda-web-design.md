@@ -262,8 +262,13 @@ title (editable in place), a row of single-click selectors (status, priority, ty
 then the body, then Children, Related, and Activity sections, then a
 comment box.
 
-**Body editing.** The body is a Markdown textarea that auto-grows, with
-a rendered preview toggle. Edits autosave: debounce 800ms after the last
+**Body editing.** The body is read more often than written, so a task with
+a description opens as rendered Markdown, and one with an empty body opens in
+the editor. Double-clicking (double-tapping) the preview, the "Edit" button,
+or `Enter` on the open row (see Shortcuts) switches to a Markdown textarea
+that auto-grows and focuses it. Escape in the textarea leaves the field and
+shows the preview again (a second Escape closes the detail). Blur alone does
+not switch back, and pending edits still autosave. Edits autosave: debounce 800ms after the last
 keystroke, and also on blur, on route change, and on `beforeunload`
 (best effort). A small indicator cycles "edited" to "saving" to "saved"
 and shows "failed, retry" with a retry action on error. The textarea
@@ -344,7 +349,7 @@ or popover has focus, except Escape.
 | Key | Action |
 |-----|--------|
 | `j` / `k`, `↓` / `↑` | Select next / previous row across groups. |
-| `Enter` | Open the detail for the selected row. With the detail open, `j`/`k` switch the detail to the newly selected task, and `Enter` again focuses its description. |
+| `Enter` | Open the detail for the selected row. With the detail open, `j`/`k` switch the detail to the newly selected task, and `Enter` again focuses its description (opening the editor if the preview is shown). |
 | `Esc` | Close popover, cancel inline edit, leave a detail field, else close detail, else blur filter. |
 | `c` | New task at the top of the current group. |
 | `e` | Edit the selected row's title in place; with the detail open, focus the detail's title. |

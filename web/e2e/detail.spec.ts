@@ -1,4 +1,4 @@
-import { expect, expectHeaderPinned, openProject, rows, test } from "./fixtures";
+import { expect, expectHeaderPinned, openBodyEditor, openProject, rows, test } from "./fixtures";
 
 test("detail: edit the body, copy IDs, create a task at the top of the group", async ({
   page,
@@ -15,7 +15,7 @@ test("detail: edit the body, copy IDs, create a task at the top of the group", a
   const id = /\/tasks\/([^/?]+)/.exec(page.url())?.[1];
   expect(id).toBeTruthy();
 
-  const body = page.getByRole("textbox", { name: "Body", exact: true });
+  const body = await openBodyEditor(page);
   await body.fill("Written by the end-to-end flow.");
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 

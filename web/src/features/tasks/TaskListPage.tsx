@@ -58,6 +58,11 @@ function focusDetailField(name: "body" | "detail-title" | "comment") {
   const field = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(
     `[data-shortcut="${name}"]`,
   );
+  if (!field && name === "body") {
+    // The description shows its preview: "Edit" opens and focuses the editor.
+    document.querySelector<HTMLButtonElement>('[data-shortcut="body-edit"]')?.click();
+    return;
+  }
   if (!field) return;
   field.focus();
   // The caret goes after the text, where an addition is typed.

@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -131,6 +131,7 @@ test("description paste and drop upload too", async () => {
   captureUploads();
   const onSaveImages = vi.fn().mockResolvedValue(undefined);
   renderWithProviders(<TaskBody task={detail([])} onSave={vi.fn()} onSaveImages={onSaveImages} />);
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   const box = screen.getByRole("textbox", { name: "Body" });
   // fireEvent-style custom events carry the files the way a browser does.
   const paste = new Event("paste", { bubbles: true, cancelable: true });

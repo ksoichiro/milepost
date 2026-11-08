@@ -38,6 +38,11 @@
   cursor: pointer;
 }
 
+/* Android Chrome waits and zooms on a double tap unless told otherwise. */
+.preview {
+  touch-action: manipulation;
+}
+
 .textarea {
   box-sizing: border-box;
   width: 100%;
