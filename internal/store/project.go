@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	projectCols = `id, prefix, name, description, next_task_number, archived_at, created_at, updated_at, repo_path, refine_language, refine_auto_apply, refine_auto_start, refine_auto_backend, refine_instructions, refine_analysis_enabled, agent_local_files, integration, merge_method`
+	projectCols = `id, prefix, name, description, next_task_number, archived_at, created_at, updated_at, repo_path, refine_language, refine_auto_apply, refine_auto_start, refine_auto_backend, refine_instructions, refine_analysis_enabled, agent_local_files, integration, merge_method, launch_template`
 	typeCols    = `id, project_id, name, rank, is_default, created_at, updated_at`
 	statusCols  = `id, project_id, name, category, rank, is_default, created_at, updated_at`
 )
@@ -65,7 +65,7 @@ func scanProject(r rowScanner) (*model.Project, error) {
 	var archived, repoPath, refineLang sql.NullString
 	var autoApply, autoStart, analysisEnabled int
 	var created, updated, localFiles string
-	if err := r.Scan(&p.ID, &p.Prefix, &p.Name, &p.Description, &p.NextTaskNumber, &archived, &created, &updated, &repoPath, &refineLang, &autoApply, &autoStart, &p.RefineAutoBackend, &p.RefineInstructions, &analysisEnabled, &localFiles, &p.Integration, &p.MergeMethod); err != nil {
+	if err := r.Scan(&p.ID, &p.Prefix, &p.Name, &p.Description, &p.NextTaskNumber, &archived, &created, &updated, &repoPath, &refineLang, &autoApply, &autoStart, &p.RefineAutoBackend, &p.RefineInstructions, &analysisEnabled, &localFiles, &p.Integration, &p.MergeMethod, &p.LaunchTemplate); err != nil {
 		return nil, err
 	}
 	if err := json.Unmarshal([]byte(localFiles), &p.AgentLocalFiles); err != nil {
@@ -191,6 +191,15 @@ func normalizeRefineInstructions(s string) (string, error) {
 	s = strings.TrimSpace(s)
 	if len(s) > model.MaxRefineInstructions {
 		return "", fmt.Errorf("%w: refine_instructions is %d bytes, the limit is %d", ErrInvalid, len(s), model.MaxRefineInstructions)
+	}
+	return s, nil
+}
+
+// normalizeLaunchTemplate trims the text and bounds it.
+func normalizeLaunchTemplate(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	if len(s) > model.MaxLaunchTemplate {
+		return "", fmt.Errorf("%w: launch_template is %d bytes, the limit is %d", ErrInvalid, len(s), model.MaxLaunchTemplate)
 	}
 	return s, nil
 }
@@ -372,14 +381,20 @@ func (s *Store) CreateProject(ctx context.Context, actor string, in model.Create
 			return nil, err
 		}
 	}
+	launchTemplate := ""
+	if in.LaunchTemplate != nil {
+		if launchTemplate, err = normalizeLaunchTemplate(*in.LaunchTemplate); err != nil {
+			return nil, err
+		}
+	}
 	var out *model.Project
 	err = s.withTx(ctx, func(tx *sql.Tx) error {
 		now := nowString()
 		id := ulid.Make().String()
 		_, err := tx.Exec(
-			`INSERT INTO projects (id, prefix, name, description, next_task_number, created_at, updated_at, repo_path, refine_language, refine_auto_apply, refine_auto_start, refine_auto_backend, refine_instructions, refine_analysis_enabled, agent_local_files, integration, merge_method)
-			 VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, in.Prefix, name, in.Description, now, now,
-			nullIfEmpty(in.RepoPath), nullIfEmpty(in.RefineLanguage), autoApply, autoStart, autoBackend, instructions, analysisEnabled, string(localFilesJSON), integration, mergeMethod)
+			`INSERT INTO projects (id, prefix, name, description, next_task_number, created_at, updated_at, repo_path, refine_language, refine_auto_apply, refine_auto_start, refine_auto_backend, refine_instructions, refine_analysis_enabled, agent_local_files, integration, merge_method, launch_template)
+			 VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, in.Prefix, name, in.Description, now, now,
+			nullIfEmpty(in.RepoPath), nullIfEmpty(in.RefineLanguage), autoApply, autoStart, autoBackend, instructions, analysisEnabled, string(localFilesJSON), integration, mergeMethod, launchTemplate)
 		if err != nil {
 			if isUniqueViolation(err) {
 				return fmt.Errorf("%w: project prefix %s already exists", ErrConflict, in.Prefix)
@@ -614,6 +629,12 @@ func (s *Store) UpdateProject(ctx context.Context, actor, prefix string, in mode
 		if in.MergeMethod != nil {
 			mergeMethod = *in.MergeMethod
 		}
+		launchTemplate := p.LaunchTemplate
+		if in.LaunchTemplate != nil {
+			if launchTemplate, err = normalizeLaunchTemplate(*in.LaunchTemplate); err != nil {
+				return err
+			}
+		}
 		var archived any
 		if p.ArchivedAt != nil {
 			archived = formatTime(*p.ArchivedAt)
@@ -626,8 +647,8 @@ func (s *Store) UpdateProject(ctx context.Context, actor, prefix string, in mode
 				archived = nowString()
 			}
 		}
-		_, err = tx.Exec(`UPDATE projects SET prefix = ?, name = ?, description = ?, archived_at = ?, repo_path = ?, refine_language = ?, refine_auto_apply = ?, refine_auto_start = ?, refine_auto_backend = ?, refine_instructions = ?, refine_analysis_enabled = ?, agent_local_files = ?, integration = ?, merge_method = ?, updated_at = ? WHERE id = ?`,
-			newPrefix, name, desc, archived, repoPath, refineLang, autoApply, autoStart, autoBackend, instructions, analysisEnabled, string(localFilesJSON), integration, mergeMethod, nowString(), p.ID)
+		_, err = tx.Exec(`UPDATE projects SET prefix = ?, name = ?, description = ?, archived_at = ?, repo_path = ?, refine_language = ?, refine_auto_apply = ?, refine_auto_start = ?, refine_auto_backend = ?, refine_instructions = ?, refine_analysis_enabled = ?, agent_local_files = ?, integration = ?, merge_method = ?, launch_template = ?, updated_at = ? WHERE id = ?`,
+			newPrefix, name, desc, archived, repoPath, refineLang, autoApply, autoStart, autoBackend, instructions, analysisEnabled, string(localFilesJSON), integration, mergeMethod, launchTemplate, nowString(), p.ID)
 		if err != nil {
 			if isUniqueViolation(err) {
 				return fmt.Errorf("%w: project prefix %s already exists", ErrConflict, newPrefix)

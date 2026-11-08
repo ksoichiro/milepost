@@ -935,3 +935,49 @@ func TestProjectRefineInstructionsTooLong(t *testing.T) {
 		t.Fatalf("create err = %v, want ErrInvalid", err)
 	}
 }
+
+func TestProjectLaunchTemplate(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	p := mustProject(t, s, "AAA")
+	if p.LaunchTemplate != "" {
+		t.Fatalf("default LaunchTemplate = %q, want empty", p.LaunchTemplate)
+	}
+	text := "  Work on {id}: {title}\n"
+	p, err := s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{LaunchTemplate: &text})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.LaunchTemplate != "Work on {id}: {title}" {
+		t.Fatalf("LaunchTemplate = %q, want the trimmed text", p.LaunchTemplate)
+	}
+	desc := "d"
+	if p, err = s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{Description: &desc}); err != nil {
+		t.Fatal(err)
+	}
+	if p.LaunchTemplate == "" {
+		t.Fatal("omitted field cleared the template")
+	}
+	empty := ""
+	if p, err = s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{LaunchTemplate: &empty}); err != nil {
+		t.Fatal(err)
+	}
+	if p.LaunchTemplate != "" {
+		t.Fatalf("LaunchTemplate = %q, want cleared", p.LaunchTemplate)
+	}
+}
+
+func TestProjectLaunchTemplateTooLong(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	mustProject(t, s, "AAA")
+	long := strings.Repeat("a", model.MaxLaunchTemplate+1)
+	_, err := s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{LaunchTemplate: &long})
+	if !errors.Is(err, ErrInvalid) {
+		t.Fatalf("err = %v, want ErrInvalid", err)
+	}
+	_, err = s.CreateProject(t.Context(), "tester", model.CreateProjectInput{Prefix: "BBB", Name: "b", LaunchTemplate: &long})
+	if !errors.Is(err, ErrInvalid) {
+		t.Fatalf("create err = %v, want ErrInvalid", err)
+	}
+}

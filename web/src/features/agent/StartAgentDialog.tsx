@@ -4,7 +4,7 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { errorMessage, useStartAgent } from "../../api/mutations";
 import { taskQueryOptions, useAgentRateLimit, useSettings } from "../../api/queries";
 import type { AgentSession, AgentStartInput } from "../../api/types";
-import { renderLaunchTextFromPreferences, taskUrl } from "../../lib/launchText";
+import { renderProjectLaunchText, taskUrl } from "../../lib/launchText";
 import { getPreferences, setPreferences } from "../../lib/preferences";
 import { useViewport } from "../../lib/useViewport";
 import { findBlanks } from "../refine/blanks";
@@ -31,15 +31,17 @@ type Props = {
   // Only what the dialog shows and the launch text needs, so a list row works.
   task: { display_id: string; title: string; body: string | null; prefix: string };
   repoPath: string;
+  // The project's Launch template; empty or missing means the default.
+  launchTemplate?: string;
   onClose(): void;
   onStarted(session: AgentSession): void;
 };
 
-export function StartAgentDialog({ task, repoPath, onClose, onStarted }: Props) {
+export function StartAgentDialog({ task, repoPath, launchTemplate, onClose, onStarted }: Props) {
   const phone = useViewport() === "phone";
   const start = useStartAgent();
   const [prompt, setPrompt] = useState(() =>
-    renderLaunchTextFromPreferences(task, taskUrl(task.prefix, task.display_id)),
+    renderProjectLaunchText(launchTemplate, task, taskUrl(task.prefix, task.display_id)),
   );
   const [saved] = useState(() => getPreferences());
   const settings = useSettings();

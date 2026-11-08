@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { renderLaunchText, renderLaunchTextFromPreferences } from "./launchText";
+import { renderLaunchText, renderProjectLaunchText } from "./launchText";
 
 test("substitutesAllPlaceholders", () => {
   const text = renderLaunchText(
@@ -11,9 +11,10 @@ test("substitutesAllPlaceholders", () => {
 });
 
 test("defaultTemplate", () => {
-  localStorage.clear();
-  const text = renderLaunchTextFromPreferences({ display_id: "MOD-2", title: "t" }, "u");
-  expect(text).toBe("MOD-2 をやって");
+  for (const template of [undefined, ""]) {
+    const text = renderProjectLaunchText(template, { display_id: "MOD-2", title: "t" }, "u");
+    expect(text).toBe("MOD-2 をやって");
+  }
 });
 
 test("titleContainingPlaceholderIsNotExpandedTwice", () => {

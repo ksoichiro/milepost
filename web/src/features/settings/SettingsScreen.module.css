@@ -28,6 +28,14 @@
   font-size: calc(12px * var(--font-scale));
 }
 
+.preview {
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: var(--bg-raised);
+  color: var(--fg);
+  white-space: pre-wrap;
+}
+
 .field {
   display: flex;
   flex-direction: column;

@@ -218,6 +218,29 @@ test("saves the refine instructions", async () => {
   );
 });
 
+test("saves the launch template and previews it with the sample task", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD/settings");
+
+  const field = await screen.findByLabelText("Launch template");
+  expect(screen.getByTestId("launch-preview")).toHaveTextContent("MOD-42 をやって");
+  await user.type(field, "Work on {{id}: {{title}");
+
+  await waitFor(
+    () =>
+      expect(writes).toContainEqual({
+        method: "PATCH",
+        id: "MOD",
+        body: { launch_template: "Work on {id}: {title}" },
+      }),
+    { timeout: 3000 },
+  );
+  // The preview follows the saved value.
+  await waitFor(() =>
+    expect(screen.getByTestId("launch-preview")).toHaveTextContent("Work on MOD-42: Example task"),
+  );
+});
+
 test("integrationSelectDefaultsToPullRequestsAndSavesLocalMerge", async () => {
   const user = userEvent.setup();
   renderApp("/p/MOD/settings");

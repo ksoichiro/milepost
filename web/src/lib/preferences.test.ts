@@ -8,7 +8,6 @@ describe("preferences", () => {
   it("returns the defaults when nothing is stored", () => {
     expect(getPreferences()).toEqual({
       actor: "owner",
-      launchTemplate: "{id} をやって",
       theme: "system",
       token: null,
       autoStartOverrideHours: 8,
@@ -38,7 +37,6 @@ describe("preferences", () => {
 
     expect(getPreferences()).toEqual({
       actor: "soichiro",
-      launchTemplate: "{id} をやって",
       theme: "system",
       token: "secret",
       autoStartOverrideHours: 8,
@@ -72,7 +70,6 @@ describe("preferences", () => {
 
     expect(getPreferences()).toEqual({
       actor: "owner",
-      launchTemplate: "{id} をやって",
       theme: "system",
       token: null,
       autoStartOverrideHours: 8,

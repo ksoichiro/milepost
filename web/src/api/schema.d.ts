@@ -1944,6 +1944,7 @@ export interface components {
             agent_local_files?: string[];
             description?: string;
             integration?: string;
+            launch_template?: string;
             merge_method?: string;
             name: string;
             prefix: string;
@@ -2331,6 +2332,7 @@ export interface components {
             description: string;
             id: string;
             integration?: string;
+            launch_template?: string;
             /** @enum {string} */
             merge_method?: "" | "merge" | "squash" | "rebase";
             name: string;
@@ -2357,6 +2359,7 @@ export interface components {
             id: string;
             integration?: string;
             labels: components["schemas"]["Label"][] | null;
+            launch_template?: string;
             /** @enum {string} */
             merge_method?: "" | "merge" | "squash" | "rebase";
             milestones: components["schemas"]["Milestone"][] | null;
@@ -2386,6 +2389,7 @@ export interface components {
             description: string;
             id: string;
             integration?: string;
+            launch_template?: string;
             /** @enum {string} */
             merge_method?: "" | "merge" | "squash" | "rebase";
             name: string;
@@ -3026,6 +3030,7 @@ export interface components {
             archived?: boolean;
             description?: string;
             integration?: string;
+            launch_template?: string;
             merge_method?: string;
             name?: string;
             prefix?: string;
