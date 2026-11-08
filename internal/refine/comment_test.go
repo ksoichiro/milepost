@@ -30,6 +30,15 @@ func TestProposalCommentWithObjection(t *testing.T) {
 	}
 }
 
+func TestProposalCommentWithMultilineObjectionReason(t *testing.T) {
+	reason := "- a\n- b"
+	got := ProposalComment(Output{Title: "T", Body: "B", Objection: &model.Objection{Kind: model.ObjectionGone, Reason: reason}})
+	want := "Refine proposal\n\n**Objection (target gone):**\n\n- a\n- b\n\n**Title:** T\n\nB"
+	if got != want {
+		t.Errorf("got %q want %q", got, want)
+	}
+}
+
 func TestFailureCommentFormat(t *testing.T) {
 	got := FailureComment(&Error{Kind: model.RefineErrorOther, Reason: "Refine failed."})
 	if want := "Refine failed: Refine failed."; got != want {

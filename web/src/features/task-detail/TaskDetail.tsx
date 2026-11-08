@@ -132,7 +132,7 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
     });
   }
 
-  function ask(objection?: { kind: string; reason: string }, question?: string) {
+  function ask(objection?: { label: string; reason: string }, question?: string) {
     if (task === undefined) return;
     setPrefill(askPrompt(task, objection, question));
     selectTab("ask");

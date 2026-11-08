@@ -12,7 +12,7 @@ type Props = {
   activity: Schemas["Activity"][];
   refinements: Schemas["Refinement"][];
   task: Schemas["TaskDetail"];
-  onAsk?(objection: { kind: string; reason: string }): void;
+  onAsk?(objection: { label: string; reason: string }): void;
   beforeApply?(): Promise<boolean>;
 };
 

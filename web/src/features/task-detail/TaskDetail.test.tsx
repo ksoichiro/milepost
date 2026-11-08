@@ -804,6 +804,7 @@ test("refineObjectionAskButtonOpensTheAskTabWithTheObjection", async () => {
   const user = userEvent.setup();
   const run = refinement({
     objection_kind: "gone",
+    objection_label: "target gone",
     objection_reason: "Removed in web/src/x.tsx.",
   });
   server.use(

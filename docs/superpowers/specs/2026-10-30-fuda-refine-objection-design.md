@@ -110,7 +110,7 @@ New migration (do not edit earlier ones): `refinements` gains two
 nullable columns, `objection_kind` and `objection_reason`, set on
 success when there is an objection. The task detail payload's
 `refinements` entries expose them (`objection_kind`,
-`objection_reason`), so MCP `get_task` and the generated TypeScript
+`objection_reason`, plus the derived `objection_label`), so MCP `get_task` and the generated TypeScript
 types carry them. OpenAPI is regenerated.
 
 Apply is unchanged: it writes `proposed_title` and `proposed_body` and
@@ -133,7 +133,14 @@ Refine proposal
 
 Kind labels are fixed English like the other fixed strings (refine
 design 4.4): `already resolved`, `target gone`, `conflicts with the
-repository`. Without an objection the comment is unchanged.
+repository`. Without an objection the comment is unchanged. When the
+reason has more than one line (a list, say), it starts its own
+paragraph after `**Objection (<kind label>):**` instead of following it
+on the same line.
+
+The labels live only in Go (`ObjectionKind.Label`). The `refinements`
+entries expose the current one as `objection_label`, and the web UI
+shows that instead of keeping its own table.
 
 ### 3.5 Web UI
 
@@ -142,7 +149,9 @@ objection above the proposed title as a warning box: the kind label as
 a heading and the reason rendered as Markdown. It uses the existing
 warning color token (`--warn`, as the open questions box does). The card, its Apply button, and its folding for
 applied or superseded proposals are otherwise unchanged. An applied or
-superseded card keeps the box inside its fold.
+superseded card keeps the box inside its fold, and its "Refine proposal"
+heading (an h4) sits inside the `<summary>` so the box's h5 never
+follows a missing level.
 
 Nothing else in the UI changes: no badge in the task list, no change
 to the completion toast or notification.
