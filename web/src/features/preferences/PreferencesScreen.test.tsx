@@ -420,9 +420,11 @@ test("unsavedServerChangesAreReportedUntilTheScreenIsLeft", async () => {
   const user = userEvent.setup();
   const { router } = renderApp("/preferences");
 
-  await screen.findByLabelText("Claude Code refine model");
+  const field = await screen.findByLabelText("Claude Code refine model");
+  // The field stays disabled until the settings load, and typing into it does nothing.
+  await waitFor(() => expect(field).toBeEnabled());
   expect(hasUnsavedServerChanges()).toBe(false);
-  await user.type(screen.getByLabelText("Claude Code refine model"), "opus");
+  await user.type(field, "opus");
   expect(hasUnsavedServerChanges()).toBe(true);
 
   void router.navigate({ to: "/" });
