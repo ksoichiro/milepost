@@ -76,7 +76,7 @@ export function MergeDialog({ taskId, onClose }: Props) {
                 <p role="alert" className={styles.error}>
                   {errorMessage(candidatesQuery.error)}
                 </p>
-              ) : candidates === undefined ? (
+              ) : candidatesQuery.isFetching || candidates === undefined ? (
                 <p className={styles.muted}>Checking pull requests...</p>
               ) : candidates.length === 0 ? (
                 <p className={styles.muted}>No open pull request on this task.</p>
@@ -108,7 +108,12 @@ export function MergeDialog({ taskId, onClose }: Props) {
                 <button
                   type="button"
                   className={styles.primary}
-                  disabled={pending || selected.length === 0}
+                  disabled={
+                    pending ||
+                    candidatesQuery.isFetching ||
+                    candidatesQuery.isError ||
+                    selected.length === 0
+                  }
                   onClick={run}
                 >
                   {pending && <span className={styles.spinner} aria-hidden="true" />}
