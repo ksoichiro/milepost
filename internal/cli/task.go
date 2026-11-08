@@ -279,6 +279,7 @@ func newTaskCreateCmd(a *app) *cobra.Command {
 
 func newTaskUpdateCmd(a *app) *cobra.Command {
 	var title, status, typ, priority, parent, milestone, body, bodyFile string
+	var imagePaths []string
 	var noPriority, noParent, noMilestone, stopSessions bool
 	cmd := &cobra.Command{
 		Use:   "update <ID>",
@@ -311,7 +312,7 @@ func newTaskUpdateCmd(a *app) *cobra.Command {
 			if set {
 				in.Body = &text
 			}
-			t, err := a.client.UpdateTask(ctx(cmd), args[0], in)
+			t, err := a.client.UpdateTaskAppendingImages(ctx(cmd), args[0], in, imagePaths)
 			if err != nil {
 				return err
 			}
@@ -334,6 +335,7 @@ func newTaskUpdateCmd(a *app) *cobra.Command {
 	f.BoolVar(&stopSessions, "stop-sessions", false, "confirm that closing the task may stop a running agent turn")
 	f.StringVar(&body, "body", "", "task body (Markdown)")
 	f.StringVar(&bodyFile, "body-file", "", "read the body from a file ('-' for stdin)")
+	f.StringArrayVar(&imagePaths, "image", nil, "add an image file (PNG, JPEG, GIF or WebP) to the description's images; repeat for more")
 	return cmd
 }
 

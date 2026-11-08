@@ -33,7 +33,10 @@ answer to a question or feedback from a user.
 ## During the work
 
 - Record progress and decisions with `add_comment`: findings, the chosen
-  approach, blockers, and anything a later reader would need.
+  approach, blockers, and anything a later reader would need. To attach
+  screenshots or other images, pass the paths of local files in `images`
+  (the body may then be empty). `update_comment` (with `task_id`) and
+  `update_task` take `images` too and add them after the existing ones.
 - Fix a wrong comment you wrote with `update_comment` (or delete it with
   `delete_comment`) instead of adding a correcting comment. The comment ID is
   shown in `get_task`. Only the author can change a comment, and refine
@@ -95,6 +98,9 @@ fuda search "query"
 fuda task create -p ABC "Title" --body "Details"
 fuda task update ABC-12 --status "In Progress"
 fuda comment add ABC-12 -m "Progress note"
+fuda comment add ABC-12 --image shot.png        # text may be empty
+fuda comment edit <COMMENT-ID> --task ABC-12 --image shot.png
+fuda task update ABC-12 --image shot.png        # description images
 fuda comment list ABC-12
 fuda pr add ABC-12 <PR URL>
 fuda project show ABC
