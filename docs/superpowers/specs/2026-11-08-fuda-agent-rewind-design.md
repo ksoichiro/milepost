@@ -41,8 +41,9 @@ Checked against Claude Code 2.1.319 with a throwaway session (2026-11-08):
 - `claude --resume <id> --rewind-files <prompt uuid>` restores the files to
   their state at that prompt. It only knows what Claude Code checkpointed
   (edits by its own tools, not shell commands), and checkpoints are recorded
-  only when `CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING=1`. The host now sets
-  it for every claude it starts, so sessions that ran before this change have
+  only when `CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING=1`. The host sets
+  it for every task session's claude, not for a chat (a chat cannot write
+  files and never restores them), so sessions that ran before this change have
   no checkpoints and the restore only warns.
 
 `POST /api/v1/agent-sessions/{sid}/rewind` with `text`, optional `image_ids`
@@ -58,8 +59,11 @@ Checked against Claude Code 2.1.319 with a throwaway session (2026-11-08):
 3. It resumes the session. `HostInfo` hands the cut to the new host once
    (`rewind`); the host adds the two flags to `claude`, after running
    `--rewind-files` first when files are to be restored (a failure is a
-   `host/warning`, the conversation is rewound either way).
-4. The new message is queued like any message.
+   `host/warning`, the conversation is rewound either way). A stop request for
+   the host cancels the restore with a `host/warning` too.
+4. The new message is queued like any message. Commands still queued once the
+   old host is gone (a message sent while it was stopping) are failed first,
+   so they cannot reach the new host ahead of the edited message.
 
 The timeline drops the events from `from_seq` up to the `host/rewind` event.
 They stay in `agent_events`.

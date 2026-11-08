@@ -50,6 +50,25 @@ func TestPushWaitsForAck(t *testing.T) {
 	}
 }
 
+func TestDiscardFailsQueuedCommands(t *testing.T) {
+	t.Parallel()
+	q := NewQueue()
+	wait := q.Push("s1", Command{Kind: "message"})
+	other := q.Push("s2", Command{Kind: "message"})
+	q.Discard("s1", "rewound")
+	var failed *CommandFailedError
+	if err := wait(t.Context()); !errors.As(err, &failed) || failed.Reason != "rewound" {
+		t.Fatalf("wait = %v, want CommandFailedError(rewound)", err)
+	}
+	if got := q.Poll(t.Context(), "s1", 10*time.Millisecond); len(got) != 0 {
+		t.Errorf("poll after discard = %+v", got)
+	}
+	if got := q.Poll(t.Context(), "s2", time.Second); len(got) != 1 {
+		t.Errorf("other session's commands = %+v, want 1", got)
+	}
+	_ = other
+}
+
 func TestPushTimesOut(t *testing.T) {
 	t.Parallel()
 	q := NewQueue()

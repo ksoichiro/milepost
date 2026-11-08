@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AgentMarkdown } from "./AgentMarkdown";
 import { useOpenFile } from "./openFile";
 import type { TimelineItem } from "./timeline";
@@ -185,12 +185,20 @@ const Item = memo(
     live,
     sessionId,
     editable = false,
+    editing = false,
+    chat = false,
+    onEditingChange,
   }: {
     item: TimelineItem;
     live: boolean;
     sessionId: string;
     // The owner message that can be edited and redone (rewindTarget).
     editable?: boolean;
+    // Its edit form is open, which keeps it even when the message stopped being
+    // editable, so the draft is not lost.
+    editing?: boolean;
+    chat?: boolean;
+    onEditingChange?: (key: string, editing: boolean) => void;
   }) {
     switch (item.kind) {
       case "owner":
@@ -207,7 +215,15 @@ const Item = memo(
             ))}
             {item.text}
             <Stamp at={item.at} />
-            {editable && <OwnerEdit sessionId={sessionId} text={item.text} />}
+            {(editable || editing) && (
+              <OwnerEdit
+                sessionId={sessionId}
+                text={item.text}
+                chat={chat}
+                stale={!editable}
+                onEditingChange={(open) => onEditingChange?.(item["key"], open)}
+              />
+            )}
           </div>
         );
       case "image":
@@ -244,7 +260,12 @@ const Item = memo(
     }
   },
   (prev, next) =>
-    prev.live === next.live && prev.sessionId === next.sessionId && sameItem(prev.item, next.item),
+    prev.live === next.live &&
+    prev.sessionId === next.sessionId &&
+    prev.editable === next.editable &&
+    prev.editing === next.editing &&
+    prev.chat === next.chat &&
+    sameItem(prev.item, next.item),
 );
 
 export function Timeline({
@@ -252,6 +273,7 @@ export function Timeline({
   sessionState,
   sessionId,
   editableKey,
+  chat = false,
   loaded,
   hasOlder,
   loadingOlder,
@@ -261,6 +283,7 @@ export function Timeline({
   sessionState: string;
   sessionId: string;
   editableKey?: string;
+  chat?: boolean;
   loaded: boolean;
   hasOlder: boolean;
   loadingOlder: boolean;
@@ -274,6 +297,12 @@ export function Timeline({
   const fromBottom = useRef(0);
   const firstKey = useRef<string | undefined>(undefined);
   const wasLoadingOlder = useRef(false);
+  // The message whose edit form is open. It keeps the form when another client
+  // sends and the message stops being editable.
+  const [editingKey, setEditingKey] = useState<string>();
+  const onEditingChange = useCallback((key: string, open: boolean) => {
+    setEditingKey((cur) => (open ? key : cur === key ? undefined : cur));
+  }, []);
 
   function needOlder(el: HTMLDivElement) {
     // A view that is not filled has scrollTop 0, so it is covered too.
@@ -338,6 +367,9 @@ export function Timeline({
               live={live}
               sessionId={sessionId}
               editable={item["key"] === editableKey}
+              editing={item["key"] === editingKey}
+              chat={chat}
+              onEditingChange={onEditingChange}
             />
           ))}
       </div>

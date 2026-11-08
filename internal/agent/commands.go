@@ -219,6 +219,19 @@ func (q *Queue) Fail(sessionID, commandID, reason string) bool {
 	return q.finish(sessionID, commandID, reason)
 }
 
+// Discard fails every command still queued for the session, so their senders
+// hear of it now instead of at the end of their wait. It drops what a host
+// that is gone left behind, which a new host would otherwise take as its own.
+func (q *Queue) Discard(sessionID, reason string) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for _, e := range q.sessions[sessionID] {
+		e.failure = reason
+		close(e.acked)
+	}
+	delete(q.sessions, sessionID)
+}
+
 func (q *Queue) finish(sessionID, commandID, failure string) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
