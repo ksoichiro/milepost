@@ -1024,6 +1024,10 @@ func TestAgentRateLimitRejectedUntil(t *testing.T) {
 	check(at.Add(time.Minute), "", false, time.Time{})
 	// Each backend has its own limit.
 	check(at.Add(-time.Hour), "codex", false, time.Time{})
+	// A rejection from before since still holds while its reset is ahead.
+	future := time.Now().Add(time.Hour).Truncate(time.Second)
+	mustAppend(t, s, a.ID, ev(5, "rejected", fmt.Sprintf(`,"resetsAt":%d`, future.Unix())))
+	check(at.Add(time.Minute), "", true, future.UTC())
 }
 
 func TestAgentFirstResult(t *testing.T) {

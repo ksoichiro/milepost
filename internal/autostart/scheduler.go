@@ -247,7 +247,7 @@ func (s *Scheduler) Tick(ctx context.Context) {
 		if !ok {
 			return
 		}
-		if s.startOne(ctx, cfg, chain, pick, c) {
+		if s.startOne(ctx, cfg, chain, start, end, pick, c) {
 			return
 		}
 	}
@@ -319,7 +319,18 @@ func (s *Scheduler) abandon(ctx context.Context, chain []model.AutoStartBackend,
 		return false
 	}
 	if !found && !usageLimitText.MatchString(detail) {
-		return false
+		// A session that died without a result leaves no text to match, but the
+		// plan usage may still show the backend as used up.
+		lim, err := s.limits(ctx, chain, start, end)
+		if err != nil {
+			slog.Error("auto start: read rate limit", "err", err)
+			return false
+		}
+		t, ok := lim[last.backend]
+		if !ok {
+			return false
+		}
+		until = t
 	}
 	// The comment is written before the session goes: nothing else says why
 	// the task was started twice.
@@ -451,7 +462,7 @@ func (s *Scheduler) next(ctx context.Context, cfg model.AutoStartSettings, start
 }
 
 // startOne starts the candidate and reports whether a session was started.
-func (s *Scheduler) startOne(ctx context.Context, cfg model.AutoStartSettings, chain []model.AutoStartBackend, pick int, c model.AutoStartCandidate) bool {
+func (s *Scheduler) startOne(ctx context.Context, cfg model.AutoStartSettings, chain []model.AutoStartBackend, start, end time.Time, pick int, c model.AutoStartCandidate) bool {
 	b := chain[pick]
 	in := agent.StartInput{
 		Prompt:         renderPrompt(cfg.Prompt, c, cfg.AppURL),
@@ -480,9 +491,47 @@ func (s *Scheduler) startOne(ctx context.Context, cfg model.AutoStartSettings, c
 		slog.Info("auto start: skip task, a session is already being started", "task", c.DisplayID.String(), "err", err)
 	default:
 		slog.Info("auto start: start failed", "task", c.DisplayID.String(), "err", err)
+		if s.startLimited(ctx, chain, start, end, b.Backend, c.DisplayID, err) {
+			return false
+		}
 		s.fail(ctx, c.DisplayID, err.Error())
 	}
 	return false
+}
+
+// startLimited handles a Start that returned an error because the backend is
+// at its usage limit, which claude can report before system/init so that no
+// session is left for checkLast to judge. It marks the backend limited and lets
+// the task be tried again on the next backend, and reports whether it did;
+// false leaves the error to count as a failed start. Like abandon, it needs
+// another backend and is bounded per task.
+func (s *Scheduler) startLimited(ctx context.Context, chain []model.AutoStartBackend, start, end time.Time, backend string, task model.DisplayID, startErr error) bool {
+	s.mu.Lock()
+	n := s.abandoned[task]
+	s.mu.Unlock()
+	if len(chain) < 2 || n >= len(chain)-1 {
+		return false
+	}
+	var until time.Time
+	if !usageLimitText.MatchString(startErr.Error()) {
+		lim, err := s.limits(ctx, chain, start, end)
+		if err != nil {
+			slog.Error("auto start: read rate limit", "err", err)
+			return false
+		}
+		t, ok := lim[backend]
+		if !ok {
+			return false
+		}
+		until = t
+	}
+	s.mu.Lock()
+	s.limited[backend] = until
+	s.abandoned[task]++
+	delete(s.tried, task)
+	s.mu.Unlock()
+	slog.Info("auto start: start hit the usage limit", "task", task.String(), "backend", backend, "err", startErr)
+	return true
 }
 
 // announceSwitch comments on the task and notifies the owner that a session
