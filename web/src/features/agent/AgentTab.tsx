@@ -1,14 +1,24 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { queryKeys, useTask } from "../../api/queries";
 import styles from "./AgentTab.module.css";
 import { AgentToolbar } from "./AgentToolbar";
 import { Conversation } from "./Conversation";
 import { FinishFailedBanner } from "./FinishFailedBanner";
+import { OpenFileProvider } from "./openFile";
 
 // `requested` is the session ID from the URL (a link from the pull request
 // list, or a fresh start). The select overrides it until the URL asks again.
-export function AgentTab({ taskId, requested }: { taskId: string; requested?: string }) {
+export function AgentTab({
+  taskId,
+  requested,
+  onOpenFile,
+}: {
+  taskId: string;
+  requested?: string;
+  // Opens a worktree file of the given session in the File tab.
+  onOpenFile?: (path: string, sessionId: string) => void;
+}) {
   const task = useTask(taskId).data;
   const sessions = task?.agent_sessions ?? [];
   const [picked, setPicked] = useState<string | undefined>(undefined);
@@ -27,27 +37,36 @@ export function AgentTab({ taskId, requested }: { taskId: string; requested?: st
   // A requested session that is not in the task yet (the task is still being
   // refetched after a start) falls back to the newest.
   const shown = sessions.find((candidate) => candidate.id === (picked ?? requested)) ?? newest;
+  const opener = useMemo(
+    () =>
+      onOpenFile !== undefined && shown !== undefined && shown.kind !== "chat"
+        ? { open: (path: string) => onOpenFile(path, shown.id), worktree: shown.worktree_path }
+        : undefined,
+    [onOpenFile, shown],
+  );
   return (
-    <section className={styles.tab} aria-label="Agent" data-task-id={taskId}>
-      <FinishFailedBanner taskId={taskId} sessions={sessions} />
-      {shown === undefined ? (
-        <p className={styles.message}>No agent session yet.</p>
-      ) : (
-        <Conversation
-          key={shown.id}
-          initial={shown}
-          toolbar={(live, question) => (
-            <AgentToolbar
-              taskId={taskId}
-              sessions={sessions}
-              session={live}
-              question={question}
-              onSelect={setPicked}
-            />
-          )}
-          onStateChange={refreshTasks}
-        />
-      )}
-    </section>
+    <OpenFileProvider value={opener}>
+      <section className={styles.tab} aria-label="Agent" data-task-id={taskId}>
+        <FinishFailedBanner taskId={taskId} sessions={sessions} />
+        {shown === undefined ? (
+          <p className={styles.message}>No agent session yet.</p>
+        ) : (
+          <Conversation
+            key={shown.id}
+            initial={shown}
+            toolbar={(live, question) => (
+              <AgentToolbar
+                taskId={taskId}
+                sessions={sessions}
+                session={live}
+                question={question}
+                onSelect={setPicked}
+              />
+            )}
+            onStateChange={refreshTasks}
+          />
+        )}
+      </section>
+    </OpenFileProvider>
   );
 }

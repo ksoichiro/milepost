@@ -1,8 +1,10 @@
 import * as Popover from "@radix-ui/react-popover";
 import type { AgentChange } from "../../api/types";
 import styles from "./AgentToolbar.module.css";
+import { useOpenFile } from "./openFile";
 
 export function ChangesPopover({ changes }: { changes: AgentChange[] }) {
+  const opener = useOpenFile();
   return (
     <Popover.Root>
       <Popover.Trigger className={styles.button}>Changes ({changes.length})</Popover.Trigger>
@@ -17,7 +19,21 @@ export function ChangesPopover({ changes }: { changes: AgentChange[] }) {
                   <span className={styles.status} aria-label={`Status ${change.status}`}>
                     {change.status}
                   </span>
-                  <code className={styles.path}>{change.path}</code>
+                  {opener === undefined ? (
+                    <code className={styles.path}>{change.path}</code>
+                  ) : change.status === "D" ? (
+                    <code className={styles.path} title="Deleted, so there is nothing to open">
+                      {change.path} (deleted)
+                    </code>
+                  ) : (
+                    <button
+                      type="button"
+                      className={styles.pathLink}
+                      onClick={() => opener.open(change.path)}
+                    >
+                      <code className={styles.path}>{change.path}</code>
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>

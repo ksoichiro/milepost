@@ -77,7 +77,7 @@ Feasibility was checked with throwaway spikes on 2026-10-30 and
 ### Later stages (not in this plan, recorded so stage 1 does not block them)
 
 - A file viewer: open files named in the conversation (a design document
-  to review, for example) inside fuda. This is the first item to build.
+  to review, for example) inside fuda. Done: `2026-11-08-fuda-agent-file-viewer-design.md`.
 - A list of sessions across projects. The API exists
   (`/api/v1/agent-sessions/attention`), the UI does not. Next candidate.
 - Notifications when an agent needs the owner. Done: open tabs in

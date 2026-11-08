@@ -267,6 +267,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent-sessions/{sid}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a file of a session's worktree
+         * @description Read only. The path is relative to the worktree and must stay inside it, links included. A binary or oversize file comes back without content. 404 when the file or the worktree is gone.
+         */
+        get: operations["get-agent-file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agent-sessions/{sid}/host": {
         parameters: {
             query?: never;
@@ -1947,6 +1967,28 @@ export interface components {
              */
             type: string;
         };
+        FileContent: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/FileContent.json
+             */
+            readonly $schema?: string;
+            /** @description The file text; empty unless kind is text */
+            content: string;
+            /**
+             * @description text carries content; binary and too_large do not
+             * @enum {string}
+             */
+            kind: "text" | "binary" | "too_large";
+            /** @description The path as asked, relative to the worktree */
+            path: string;
+            /**
+             * Format: int64
+             * @description Size in bytes
+             */
+            size: number;
+        };
         FinishCandidatesOutputBody: {
             /**
              * Format: uri
@@ -3580,6 +3622,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentEventsOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-agent-file": {
+        parameters: {
+            query: {
+                /** @description File path relative to the session's worktree */
+                path: string;
+            };
+            header?: never;
+            path: {
+                /** @description Agent session ID */
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileContent"];
                 };
             };
             /** @description Error */

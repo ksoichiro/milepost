@@ -1,5 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Markdown } from "../task-detail/Markdown";
+import { AgentMarkdown } from "./AgentMarkdown";
+import { useOpenFile } from "./openFile";
 import type { TimelineItem } from "./timeline";
 import styles from "./ConversationTimeline.module.css";
 import { AgentImage } from "./AgentImage";
@@ -92,6 +93,8 @@ function ToolRow({
   sessionId: string;
 }) {
   const [open, setOpen] = useState(false);
+  const opener = useOpenFile();
+  const filePath = item.filePath;
   return (
     <div className={styles.tool} data-error={item.isError || undefined}>
       <button
@@ -109,6 +112,11 @@ function ToolRow({
       </button>
       {open && (
         <div className={styles.toolBody}>
+          {opener !== undefined && filePath !== undefined && (
+            <button type="button" className={styles.openFile} onClick={() => opener.open(filePath)}>
+              Open {filePath}
+            </button>
+          )}
           <pre className={styles.pre}>{pretty(item.input)}</pre>
           {item.result !== undefined && (
             <pre className={styles.pre} data-error={item.isError || undefined}>
@@ -201,7 +209,7 @@ const Item = memo(
       case "text":
         return (
           <div className={styles.text}>
-            <Markdown>{item.text}</Markdown>
+            <AgentMarkdown>{item.text}</AgentMarkdown>
             <Stamp at={item.at} />
           </div>
         );

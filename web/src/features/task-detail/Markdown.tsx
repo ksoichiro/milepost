@@ -1,4 +1,4 @@
-import ReactMarkdown, { type Components } from "react-markdown";
+import ReactMarkdown, { type Components, type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import styles from "./Markdown.module.css";
 import { remarkOriginalFold } from "./remarkOriginalFold";
@@ -13,11 +13,23 @@ const Link: Components["a"] = ({ href, title, children }) => (
 
 // react-markdown does not render raw HTML, so agent-written text cannot inject
 // markup. The one block the server writes itself is rebuilt by remarkOriginalFold.
-export function Markdown({ children, components }: { children: string; components?: Components }) {
+export function Markdown({
+  children,
+  components,
+  remarkPlugins = [],
+  urlTransform,
+}: {
+  children: string;
+  components?: Components;
+  // Plugins that run after the built-in ones.
+  remarkPlugins?: Options["remarkPlugins"];
+  urlTransform?: Options["urlTransform"];
+}) {
   return (
     <div className={styles.markdown}>
       <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkOriginalFold]}
+        remarkPlugins={[remarkGfm, remarkOriginalFold, ...(remarkPlugins ?? [])]}
+        urlTransform={urlTransform}
         components={{ a: Link, ...components }}
       >
         {children}

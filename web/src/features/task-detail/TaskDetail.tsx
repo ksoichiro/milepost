@@ -6,6 +6,7 @@ import type { UpdateTaskInput } from "../../api/types";
 import { Skeleton } from "../../components/Skeleton";
 import { AgentBadge } from "../agent/AgentBadge";
 import { AgentTab } from "../agent/AgentTab";
+import { FileTab } from "../agent/FileTab";
 import type { DetailTab } from "../tasks/search";
 import { copyTaskId } from "../../lib/launchText";
 import { useAgentStart } from "../agent/useAgentStart";
@@ -44,12 +45,17 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
   // Shares its query with the Ask tab; the tab label shows a chat that needs you.
   const chats = useTaskChats(prefix, task?.display_id ?? "", task !== undefined);
   const askNeedsYou = (chats.data ?? []).some((chat) => chat.badge === "needs_you");
-  const { tab: requestedTab, session } = tasksRoute.useSearch();
+  const { tab: requestedTab, session, file } = tasksRoute.useSearch();
   const hasSessions = (task?.agent_sessions ?? []).length > 0;
   // Without ?tab, a task with an unfinished session opens on Agent: that is
   // where approvals and the next instruction go. The URL is left alone, and
   // an explicit tab=detail (a hand-picked tab, a shared link) wins.
-  const tab: DetailTab = requestedTab ?? (task?.agent_state != null ? "agent" : "detail");
+  // A File tab needs a file and the session it is read from; a link that lacks
+  // either (or a task whose sessions are gone) falls back to the default.
+  const fileOpen = file !== undefined && session !== undefined && hasSessions;
+  const tab: DetailTab =
+    (requestedTab === "file" && !fileOpen ? undefined : requestedTab) ??
+    (task?.agent_state != null ? "agent" : "detail");
 
   // The Ask form's starting text when it was opened from a button. It lives
   // here, not in the URL, so a shared or reloaded ?tab=ask shows the plain
@@ -64,12 +70,18 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
   }
 
   const [labelsOpen, setLabelsOpen] = useState(false);
-  const selectorsShown = task !== undefined && !(hasSessions && tab === "agent") && tab !== "ask";
+  const selectorsShown =
+    task !== undefined && !(hasSessions && tab === "agent") && tab !== "file" && tab !== "ask";
 
   function selectTab(next: DetailTab | undefined) {
     void navigate({
       to: ".",
-      search: (prev: Record<string, unknown>) => ({ ...prev, tab: next }),
+      // The File tab exists only while a file is open, so leaving it closes it.
+      search: (prev: Record<string, unknown>) => ({
+        ...prev,
+        tab: next,
+        ...(next !== "file" && { file: undefined }),
+      }),
       replace: true,
       resetScroll: false,
     });
@@ -105,6 +117,20 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
     { keys: "shift+a", when: "global", handler: agent.request },
   ]);
 
+  function openFile(path: string, sessionId: string) {
+    void navigate({
+      to: ".",
+      search: (prev: Record<string, unknown>) => ({
+        ...prev,
+        tab: "file",
+        file: path,
+        session: sessionId,
+      }),
+      replace: true,
+      resetScroll: false,
+    });
+  }
+
   function ask(objection?: { kind: string; reason: string }, question?: string) {
     if (task === undefined) return;
     setPrefill(askPrompt(task, objection, question));
@@ -129,7 +155,7 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
   return (
     <section
       className={
-        (hasSessions && tab === "agent") || tab === "ask"
+        (hasSessions && tab === "agent") || tab === "file" || tab === "ask"
           ? `${styles.detail} ${styles.fill}`
           : styles.detail
       }
@@ -146,24 +172,40 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
         }
       />
       <div className={styles.tabs} role="tablist" aria-label="Task view">
-        {(hasSessions ? (["detail", "agent", "ask"] as const) : (["detail", "ask"] as const)).map(
-          (name) => (
-            <button
-              key={name}
-              type="button"
-              role="tab"
-              aria-selected={tab === name}
-              className={styles.tab}
-              onClick={() => selectTab(name)}
-            >
-              {name === "detail" ? "Detail" : name === "agent" ? "Agent" : "Ask"}
-              {name === "ask" && askNeedsYou && <AgentBadge state="needs_you" />}
-            </button>
-          ),
-        )}
+        {(hasSessions
+          ? fileOpen
+            ? (["detail", "agent", "file", "ask"] as const)
+            : (["detail", "agent", "ask"] as const)
+          : (["detail", "ask"] as const)
+        ).map((name) => (
+          <button
+            key={name}
+            type="button"
+            role="tab"
+            aria-selected={tab === name}
+            className={styles.tab}
+            onClick={() => selectTab(name)}
+          >
+            {name === "detail"
+              ? "Detail"
+              : name === "agent"
+                ? "Agent"
+                : name === "file"
+                  ? "File"
+                  : "Ask"}
+            {name === "ask" && askNeedsYou && <AgentBadge state="needs_you" />}
+          </button>
+        ))}
       </div>
       {hasSessions && tab === "agent" ? (
-        <AgentTab taskId={task.display_id} requested={session} />
+        <AgentTab taskId={task.display_id} requested={session} onOpenFile={openFile} />
+      ) : tab === "file" && fileOpen ? (
+        <FileTab
+          key={`${session}:${file}`}
+          sessionId={session}
+          path={file}
+          onClose={() => selectTab("agent")}
+        />
       ) : tab === "ask" ? (
         <AskTab
           key={prefill ?? ""}

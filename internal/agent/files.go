@@ -1,0 +1,128 @@
+package agent
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"unicode/utf8"
+
+	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/fuda/internal/store"
+)
+
+// MaxFileBytes is the largest file the viewer returns. A design document is a
+// few tens of KB; anything bigger is better read in an editor.
+const MaxFileBytes = 512 * 1024
+
+// File kinds of a FileContent.
+const (
+	FileText     = "text"
+	FileBinary   = "binary"
+	FileTooLarge = "too_large"
+)
+
+// FileContent is a file of a session's worktree, for the file viewer. Content
+// is only set for kind "text".
+type FileContent struct {
+	Path    string `json:"path" doc:"The path as asked, relative to the worktree"`
+	Kind    string `json:"kind" enum:"text,binary,too_large" doc:"text carries content; binary and too_large do not"`
+	Size    int64  `json:"size" doc:"Size in bytes"`
+	Content string `json:"content" doc:"The file text; empty unless kind is text"`
+}
+
+// ReadFile returns a file of the session's worktree. Only paths inside the
+// worktree are readable: the path must be relative, free of "..", and it is
+// opened through os.Root, which refuses to follow a link out of the worktree
+// (design: file viewer 3.1). An absolute link is refused even when its target
+// is inside. A finished session or a removed worktree has nothing to show.
+func (m *Manager) ReadFile(ctx context.Context, sessionID, rel string) (FileContent, error) {
+	a, err := m.st.GetAgentSession(ctx, sessionID)
+	if err != nil {
+		return FileContent{}, err
+	}
+	if a.Kind == model.AgentKindChat {
+		return FileContent{}, fmt.Errorf("%w: agent session %s is a chat, it has no worktree", store.ErrInvalid, sessionID)
+	}
+	if fi, err := os.Stat(a.WorktreePath); a.State == model.AgentFinished || err != nil || !fi.IsDir() {
+		return FileContent{}, fmt.Errorf("%w: the worktree of this session is gone", store.ErrNotFound)
+	}
+	return readWorktreeFile(a.WorktreePath, rel)
+}
+
+func readWorktreeFile(root, rel string) (FileContent, error) {
+	clean, err := cleanRelPath(rel)
+	if err != nil {
+		return FileContent{}, err
+	}
+	missing := fmt.Errorf("%w: no such file: %s", store.ErrNotFound, clean)
+	// os.Root resolves every step, links included, inside the worktree and
+	// refuses to leave it, so a link swapped in after a check cannot lead out.
+	// A link that leaves is reported like a missing file, so the response does
+	// not tell whether its target exists.
+	r, err := os.OpenRoot(root)
+	if err != nil {
+		return FileContent{}, fmt.Errorf("%w: the worktree of this session is gone", store.ErrNotFound)
+	}
+	defer func() { _ = r.Close() }()
+	// O_NONBLOCK keeps a FIFO swapped in for the file from blocking the open.
+	f, err := r.OpenFile(clean, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return FileContent{}, missing
+	}
+	defer func() { _ = f.Close() }()
+	fi, err := f.Stat()
+	if err != nil {
+		return FileContent{}, missing
+	}
+	if !fi.Mode().IsRegular() {
+		return FileContent{}, fmt.Errorf("%w: %s is not a regular file", store.ErrInvalid, clean)
+	}
+	out := FileContent{Path: clean, Size: fi.Size()}
+	if fi.Size() > MaxFileBytes {
+		out.Kind = FileTooLarge
+		return out, nil
+	}
+	// The limit guards against a file that grew since Stat.
+	data, err := io.ReadAll(io.LimitReader(f, MaxFileBytes+1))
+	if err != nil {
+		return FileContent{}, err
+	}
+	if len(data) > MaxFileBytes {
+		out.Kind = FileTooLarge
+		return out, nil
+	}
+	if bytes.IndexByte(data, 0) >= 0 || !utf8.Valid(data) {
+		out.Kind = FileBinary
+		return out, nil
+	}
+	out.Kind, out.Content = FileText, string(data)
+	return out, nil
+}
+
+// cleanRelPath accepts only a plain relative path. The .git entry of a
+// worktree is a pointer into the main repository, not project content.
+func cleanRelPath(rel string) (string, error) {
+	if rel == "" || strings.ContainsRune(rel, 0) {
+		return "", fmt.Errorf("%w: path is required", store.ErrInvalid)
+	}
+	if filepath.IsAbs(rel) {
+		return "", fmt.Errorf("%w: path must be relative to the worktree", store.ErrInvalid)
+	}
+	for _, part := range strings.Split(filepath.ToSlash(rel), "/") {
+		if part == ".." {
+			return "", fmt.Errorf("%w: path must not have a parent directory segment", store.ErrInvalid)
+		}
+	}
+	clean := filepath.Clean(rel)
+	first, _, _ := strings.Cut(filepath.ToSlash(clean), "/")
+	// EqualFold: on a case-insensitive file system .GIT is the same entry.
+	if clean == "." || strings.EqualFold(first, ".git") {
+		return "", fmt.Errorf("%w: path is not a project file", store.ErrInvalid)
+	}
+	return clean, nil
+}

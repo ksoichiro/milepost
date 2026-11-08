@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -425,6 +426,45 @@ func TestFinishEndpoints(t *testing.T) {
 	status, out = e.do(t, http.MethodGet, "/api/v1/agent-sessions/"+a.ID, agentToken, nil)
 	if _, ok := out["preview_url"]; status != http.StatusOK || !ok {
 		t.Errorf("session = %d %v", status, out)
+	}
+}
+
+func TestAgentFileEndpoint(t *testing.T) {
+	t.Parallel()
+	e := newAgentAPI(t, nil)
+	id, _ := model.ParseDisplayID("MOD-1")
+	wt := t.TempDir()
+	if err := os.WriteFile(filepath.Join(wt, "a.md"), []byte("# Hi\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a, err := e.st.CreateAgentSession(t.Context(), "owner", id, model.NewAgentSession{
+		ConversationID: "44444444-4444-4444-8444-444444444444", WorktreePath: wt, Branch: "b", Prompt: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := "/api/v1/agent-sessions/" + a.ID + "/file"
+	if status, _ := e.do(t, http.MethodGet, base+"?path=a.md", "", nil); status != http.StatusUnauthorized {
+		t.Errorf("without token = %d", status)
+	}
+	status, out := e.do(t, http.MethodGet, base+"?path=a.md", agentToken, nil)
+	if status != http.StatusOK || out["content"] != "# Hi\n" || out["kind"] != "text" {
+		t.Errorf("file = %d %v", status, out)
+	}
+	for path, want := range map[string]int{
+		"?path=..%2Fa.md": http.StatusUnprocessableEntity,
+		"?path=nope.md":   http.StatusNotFound,
+		"":                http.StatusUnprocessableEntity,
+	} {
+		if status, out := e.do(t, http.MethodGet, base+path, agentToken, nil); status != want {
+			t.Errorf("%q = %d %v, want %d", path, status, out, want)
+		}
+	}
+	gone := model.AgentFinished
+	if err := e.st.UpdateAgentSession(t.Context(), a.ID, model.AgentSessionUpdate{State: &gone}); err != nil {
+		t.Fatal(err)
+	}
+	if status, _ := e.do(t, http.MethodGet, base+"?path=a.md", agentToken, nil); status != http.StatusNotFound {
+		t.Errorf("finished session = %d", status)
 	}
 }
 
