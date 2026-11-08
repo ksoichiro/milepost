@@ -2,7 +2,7 @@ BINARY := bin/fuda
 VERSION ?= $(shell git describe --tags --always --dirty)
 LDFLAGS := -X github.com/ksoichiro/fuda/internal/cli.Version=$(VERSION)
 
-.PHONY: test-load-check build install deploy deploy-nobackup restart test lint ci openapi openapi-check web web-lint web-test web-e2e web-size seed preview preview-stop install-preview deploy-preview restart-preview
+.PHONY: test-load-check build install deploy deploy-nobackup restart test lint ci openapi openapi-check web web-lint web-test web-e2e web-size extension-test seed preview preview-stop install-preview deploy-preview restart-preview
 
 FUDA_URL ?= http://127.0.0.1:3832
 FUDA_TEST_MAX_RUNS ?= 2
@@ -54,7 +54,7 @@ lint:
 	go -C tools build -o ../bin/golangci-lint github.com/golangci/golangci-lint/v2/cmd/golangci-lint
 	bin/golangci-lint run
 
-ci: test-load-check lint test web-lint web-test openapi-check
+ci: test-load-check lint test web-lint web-test extension-test openapi-check
 
 # The Go binary embeds the web build, so build it into internal/webui/dist
 # before compiling.
@@ -73,6 +73,9 @@ openapi:
 
 openapi-check: openapi
 	git diff --exit-code -- web/openapi.json web/src/api/schema.d.ts
+
+extension-test:
+	node --test extensions/chrome/lib.test.js
 
 # End-to-end flows against the built binary. Not part of `ci`: the e2e job in
 # the workflow runs it after installing Chromium.

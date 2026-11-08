@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Add to fuda</title>
+    <style>
+      body { font: 14px system-ui, sans-serif; margin: 12px; display: flex; flex-direction: column; gap: 8px; height: calc(100vh - 24px); }
+      select, input, textarea { width: 100%; box-sizing: border-box; padding: 6px; font: inherit; }
+      textarea { flex: 1; resize: none; }
+      .row { display: flex; gap: 8px; justify-content: flex-end; align-items: center; }
+      #status { flex: 1; color: #b00020; }
+    </style>
+  </head>
+  <body>
+    <select id="project" aria-label="Project"></select>
+    <input id="title" aria-label="Title" />
+    <textarea id="body" aria-label="Body"></textarea>
+    <div class="row">
+      <span id="status" role="status"></span>
+      <button id="cancel" type="button">Cancel</button>
+      <button id="add" type="button">Add task</button>
+    </div>
+    <script type="module" src="compose.js"></script>
+  </body>
+</html>
