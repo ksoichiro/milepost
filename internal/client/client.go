@@ -44,7 +44,9 @@ type Client struct {
 	token string
 	// agent is the agent session this client writes for, sent as X-Fuda-Agent.
 	agent string
-	http  *http.Client
+	// hostToken is the agent host's token, sent as X-Fuda-Host-Token.
+	hostToken string
+	http      *http.Client
 }
 
 // New returns a client for the server at baseURL. Empty actor or token omit the header.
@@ -57,6 +59,15 @@ func New(baseURL, actor, token string) *Client {
 func (c *Client) WithAgent(id string) *Client {
 	cp := *c
 	cp.agent = id
+	return &cp
+}
+
+// WithHostToken returns a copy of the client that sends the token an agent
+// host got from AgentHostInfo, so the server can refuse the host once another
+// one has taken over its session.
+func (c *Client) WithHostToken(token string) *Client {
+	cp := *c
+	cp.hostToken = token
 	return &cp
 }
 
@@ -103,6 +114,9 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 	}
 	if c.agent != "" {
 		req.Header.Set("X-Fuda-Agent", c.agent)
+	}
+	if c.hostToken != "" {
+		req.Header.Set("X-Fuda-Host-Token", c.hostToken)
 	}
 	if c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)

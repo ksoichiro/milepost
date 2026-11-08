@@ -288,6 +288,17 @@ A session is considered to have no host when `host_seen_at` is older than
 60 seconds. Sending a message to such a session starts a new host that
 resumes the conversation (4.7).
 
+A session has one host at a time, even when the old host was only asleep
+and comes back. `GET .../host` returns a new random `host_token` on every
+call and stores it as the session's current token (`host_token` column).
+The host sends it as `X-Fuda-Host-Token` on its polls, event uploads, acks
+and fails. The server answers 409 to a token that is no longer current. On
+409 the host ends claude (reason `host_replaced`), stops recording and
+uploading events, and exits without a `host/exit` event, because the
+successor's `host/start` already shows the resume and its events own the
+spool and the seq numbers. A request without a token is accepted, so a host
+that started before this rule existed keeps working until it ends.
+
 A host can vanish without a `host/exit` event (killed, crashed, or the
 MacBook restarted). The server sweeps every 30 seconds and once at start:
 a session in `starting`, `running` or `requires_action` with no host

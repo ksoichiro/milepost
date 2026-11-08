@@ -200,6 +200,9 @@ type AgentHostInfo struct {
 	// Rewind is set for one host start only: the host resumes a conversation
 	// cut back to before the owner's last message.
 	Rewind *AgentRewind `json:"rewind,omitempty" doc:"Cut the resumed conversation back to before the owner's last message (claude only)"`
+	// HostToken is new on every fetch. The host sends it with each later
+	// request, and the server refuses a token that another host has replaced.
+	HostToken string `json:"host_token" doc:"Identifies this host; send it as X-Fuda-Host-Token. A newer host's token replaces it"`
 }
 
 // AgentRewind tells a host how to cut the conversation it resumes. The UUIDs

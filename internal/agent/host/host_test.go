@@ -58,6 +58,7 @@ type fakeServer struct {
 	uploads     int
 	failUploads int
 	gone        bool
+	replaced    bool // a newer host took over: poll and upload answer 409
 	finished    bool
 	pending     []model.AgentCommand
 	acked       []string
@@ -116,6 +117,10 @@ func (f *fakeServer) postEvents(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "gone", http.StatusNotFound)
 		return
 	}
+	if f.replaced {
+		http.Error(w, "replaced", http.StatusConflict)
+		return
+	}
 	f.uploads++
 	if f.uploads <= f.failUploads {
 		http.Error(w, "down", http.StatusServiceUnavailable)
@@ -148,6 +153,10 @@ func (f *fakeServer) poll(w http.ResponseWriter, r *http.Request) {
 		case f.finished:
 			f.mu.Unlock()
 			http.Error(w, "finished", http.StatusGone)
+			return
+		case f.replaced:
+			f.mu.Unlock()
+			http.Error(w, "replaced", http.StatusConflict)
 			return
 		}
 		if len(f.pending) > 0 {
@@ -238,6 +247,13 @@ func (f *fakeServer) push(kind string, line []byte) string {
 	f.pending = append(f.pending, model.AgentCommand{ID: id, Kind: kind, Line: line})
 	f.kick()
 	return id
+}
+
+func (f *fakeServer) setReplaced() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.replaced = true
+	f.kick()
 }
 
 func (f *fakeServer) setGone() {
@@ -573,6 +589,36 @@ func TestHostExitsWhenSessionGone(t *testing.T) {
 	f.setGone()
 	if err := r.wait(t, 15*time.Second); err != nil {
 		t.Fatalf("Run = %v, want nil", err)
+	}
+}
+
+// A host that the server replaced ends claude, and neither uploads nor spools
+// anything more: its successor owns the session's events.
+func TestHostExitsWhenReplaced(t *testing.T) {
+	t.Parallel()
+	f, c := newFakeServer(t, newInfo("hello"))
+	spool := t.TempDir()
+	r := startHost(t, c, func(cfg *Config) { cfg.SpoolDir = spool })
+	f.waitEvent(isState("idle"))
+	before, err := os.ReadFile(filepath.Join(spool, "S1.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.setReplaced()
+	if err := r.wait(t, 15*time.Second); err != nil {
+		t.Fatalf("Run = %v, want nil", err)
+	}
+	for _, e := range f.sorted() {
+		if e.Type == "host/exit" {
+			t.Errorf("the replaced host uploaded %s", e.Type)
+		}
+	}
+	after, err := os.ReadFile(filepath.Join(spool, "S1.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(after) != len(before) && strings.Contains(string(after[len(before):]), "host/exit") {
+		t.Errorf("the replaced host spooled host/exit")
 	}
 }
 

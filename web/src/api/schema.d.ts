@@ -1461,6 +1461,8 @@ export interface components {
             /** @description Tools claude may not use; empty for a task session */
             disallowed_tools: string[] | null;
             effort: string;
+            /** @description Identifies this host; send it as X-Fuda-Host-Token. A newer host's token replaces it */
+            host_token: string;
             /** @description The host loads the embedded fuda plugin into claude (task sessions) */
             inject_plugin: boolean;
             /**
@@ -3505,7 +3507,10 @@ export interface operations {
                 /** @description How long to wait for a command, as a Go duration (at most 60s; default 25s) */
                 wait?: string;
             };
-            header?: never;
+            header?: {
+                /** @description The host_token from the host's start parameters; a host that was replaced gets 409 */
+                "X-Fuda-Host-Token"?: string;
+            };
             path: {
                 /** @description Agent session ID */
                 sid: string;
@@ -3537,7 +3542,10 @@ export interface operations {
     "ack-agent-command": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The host_token from the host's start parameters; a host that was replaced gets 409 */
+                "X-Fuda-Host-Token"?: string;
+            };
             path: {
                 /** @description Agent session ID */
                 sid: string;
@@ -3569,7 +3577,10 @@ export interface operations {
     "fail-agent-command": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The host_token from the host's start parameters; a host that was replaced gets 409 */
+                "X-Fuda-Host-Token"?: string;
+            };
             path: {
                 /** @description Agent session ID */
                 sid: string;
@@ -3646,7 +3657,10 @@ export interface operations {
     "post-agent-events": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The host_token from the host's start parameters; a host that was replaced gets 409 */
+                "X-Fuda-Host-Token"?: string;
+            };
             path: {
                 /** @description Agent session ID */
                 sid: string;
