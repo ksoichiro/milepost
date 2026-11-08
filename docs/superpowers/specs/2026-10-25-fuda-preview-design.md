@@ -96,6 +96,10 @@ phone / laptop
 - Each preview is a normal `fuda server run` on a localhost port chosen
   by `fuda-preview start`, with base path `/<name>/`. Preview ports are
   never exposed to Tailscale.
+- Agent hosts outlive the server, and a restart picks a new port. So
+  `fuda-preview start` sets `FUDA_AGENT_HOST_URL` to the proxy URL
+  (`http://127.0.0.1:3833/<name>`), and hosts keep reaching the new server
+  through the proxy instead of the old port.
 
 ### 4.2 Base path in fuda (product feature)
 

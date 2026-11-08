@@ -121,6 +121,7 @@ a signed-in `gh`. Configure it in the `[agent]` and `[github]` sections of
 | `[agent] idle_timeout` | `FUDA_AGENT_IDLE_TIMEOUT` | `12h`. A session waiting for you this long stops its `claude` and resumes on your next message. |
 | `[agent] log_retention` | `FUDA_AGENT_LOG_RETENTION` | `168h`. The server removes a finished session's host log and spool (in `agents/` under the data directory) this long after it finished. |
 | `[agent] worktree_dir` | `FUDA_AGENT_WORKTREE_DIR` | `~/.fuda/worktrees` |
+| `[agent] host_url` | `FUDA_AGENT_HOST_URL` | the listen address plus base path. The URL agent hosts use to reach the server. Previews set it to their proxy URL, so a host survives the server coming back on another port. |
 | `[agent] stub` | `FUDA_AGENT_STUB` | off. Runs a scripted stand-in for `claude` (previews and end-to-end tests use it). |
 | `[agent] model` | `FUDA_AGENT_MODEL` | none. `fable`, `opus`, `sonnet` or `haiku`, the model the Start agent dialog opens with. The value set in Preferences wins. |
 | `[agent] effort` | `FUDA_AGENT_EFFORT` | none. `low`, `medium`, `high`, `xhigh` or `max`, like `model`. |

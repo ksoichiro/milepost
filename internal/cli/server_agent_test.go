@@ -23,6 +23,14 @@ func TestHostServerURL(t *testing.T) {
 	}
 }
 
+func TestHostServerURLOverride(t *testing.T) {
+	cfg := config.Config{Listen: "127.0.0.1:4000", BasePath: "/pv/x/"}
+	cfg.Agent.HostURL = "http://127.0.0.1:3833/pv/x/"
+	if got, want := hostServerURL(cfg), "http://127.0.0.1:3833/pv/x"; got != want {
+		t.Errorf("hostServerURL = %q, want %q", got, want)
+	}
+}
+
 func TestFailInterruptedAgentJobs(t *testing.T) {
 	ctx := t.Context()
 	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "fuda.db"))

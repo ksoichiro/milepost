@@ -131,8 +131,12 @@ func agentSpawner(exe, spoolDir string, claudeArgv, codexArgv func() []string, c
 }
 
 // hostServerURL is where hosts reach this server: the listen address (a
-// wildcard host becomes loopback) plus the base path.
+// wildcard host becomes loopback) plus the base path, unless Agent.HostURL
+// says otherwise.
 func hostServerURL(cfg config.Config) string {
+	if u := strings.TrimSuffix(cfg.Agent.HostURL, "/"); u != "" {
+		return u
+	}
 	base := strings.TrimSuffix(cfg.BasePath, "/")
 	host, port, err := net.SplitHostPort(cfg.Listen)
 	if err != nil {

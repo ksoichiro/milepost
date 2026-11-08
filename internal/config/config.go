@@ -62,6 +62,10 @@ type Agent struct {
 	// Stub runs the stub claude instead of a real one (previews, e2e) and
 	// lets the agent endpoints work without a server token.
 	Stub bool `toml:"stub"`
+	// HostURL overrides the URL hosts reach the server at, which defaults to
+	// the listen address. A preview sets it to its proxy URL: hosts outlive
+	// the server, and the port it listens on changes at every restart.
+	HostURL string `toml:"host_url"`
 	// AutoResume is the default for resuming a session stopped by the usage
 	// limit once it resets. The Preferences value wins.
 	AutoResume bool `toml:"auto_resume"`
@@ -238,6 +242,9 @@ func Load() (Config, error) {
 			return Config{}, fmt.Errorf("FUDA_AGENT_STUB=%q: want 1, true, 0 or false", v)
 		}
 		c.Agent.Stub = b
+	}
+	if v := os.Getenv("FUDA_AGENT_HOST_URL"); v != "" {
+		c.Agent.HostURL = v
 	}
 	if v := os.Getenv("FUDA_AGENT_AUTO_RESUME"); v != "" {
 		b, err := strconv.ParseBool(v)
