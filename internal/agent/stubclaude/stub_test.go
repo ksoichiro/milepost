@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -487,5 +488,74 @@ func TestUserMessage(t *testing.T) {
 		if text != c.text || images != c.images || ok != c.ok {
 			t.Errorf("%s: got (%q, %d, %v), want (%q, %d, %v)", c.name, text, images, ok, c.text, c.images, c.ok)
 		}
+	}
+}
+
+// The web UI draws the turn divider from duration_ms, num_turns and errors,
+// so the stub's result lines must carry them like the recorded ones do.
+func TestStubResultFields(t *testing.T) {
+	read := func(name string) map[string]json.RawMessage {
+		raw, err := os.ReadFile("../stream/testdata/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &m); err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	// Fields real claude sets that the stub leaves out on purpose.
+	skip := map[string]bool{
+		"fast_mode_disabled_reason": true, "subagent_stats": true, "safety_stops": true,
+		"api_error_status": true, "ttft_ms": true, "ttft_stream_ms": true, "time_to_request_ms": true,
+		"first_content_frame_ms": true,
+	}
+	check := func(prompt, recorded string, wantTurns float64) {
+		t.Helper()
+		s := start(t)
+		s.until("system/init")
+		s.send(stream.UserMessage(prompt))
+		s.until(recorded)
+		var got map[string]any
+		if err := json.Unmarshal(s.last.Raw, &got); err != nil {
+			t.Fatal(err)
+		}
+		file := "result_success.jsonl"
+		if recorded == "result/error_during_execution" {
+			file = "result_error.jsonl"
+		}
+		for k := range read(file) {
+			if _, ok := got[k]; !ok && !skip[k] {
+				t.Errorf("%s: result lacks %q", prompt, k)
+			}
+		}
+		if got["num_turns"] != wantTurns {
+			t.Errorf("%s: num_turns = %v, want %v", prompt, got["num_turns"], wantTurns)
+		}
+		if d, _ := got["duration_ms"].(float64); d <= 0 {
+			t.Errorf("%s: duration_ms = %v", prompt, got["duration_ms"])
+		}
+	}
+	check("hello", "result/success", 1)
+	check("STUB-LIMIT", "result/success", 1)
+}
+
+func TestStubInterruptResultCarriesErrors(t *testing.T) {
+	s := start(t)
+	s.until("system/init")
+	s.send(stream.UserMessage("STUB-SLOW"))
+	s.until("assistant")
+	s.send(stream.Interrupt("int-1"))
+	s.until("result/error_during_execution")
+	var got struct {
+		Errors []string `json:"errors"`
+		Turns  int      `json:"num_turns"`
+	}
+	if err := json.Unmarshal(s.last.Raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Errors) == 0 || got.Turns < 1 {
+		t.Errorf("errors = %v, num_turns = %d", got.Errors, got.Turns)
 	}
 }

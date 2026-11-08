@@ -209,7 +209,40 @@ func (s *stub) state(st string) {
 
 // modelUsage is what the web UI's context meter reads the window from. Without
 // it (and the usage of assistant) the UI keeps paging back to find the inputs.
-var modelUsage = map[string]any{"stub-claude": map[string]any{"contextWindow": 200000}}
+// The other fields follow modelUsage in stream/testdata/result_success.jsonl.
+func modelUsage() map[string]any {
+	return map[string]any{"stub-claude": map[string]any{
+		"inputTokens": 1000, "outputTokens": 10, "cacheReadInputTokens": 0, "cacheCreationInputTokens": 0,
+		"webSearchRequests": 0, "costUSD": 0.001, "contextWindow": 200000, "maxOutputTokens": 64000,
+		"thinkingTokens": 0, "canonicalModel": "stub-claude", "provider": "firstParty", "costBasis": "list",
+	}}
+}
+
+// resultLine is a result line with the fields of stream/testdata/result_success.jsonl
+// (and result_error.jsonl for an error). The web UI reads duration_ms,
+// num_turns and errors from it to draw the turn divider.
+func (s *stub) resultLine(subtype string, isError bool, text string, numTurns int) map[string]any {
+	line := map[string]any{
+		"type": "result", "subtype": subtype, "is_error": isError, "result": text,
+		"session_id": s.sessionID, "uuid": s.uuid(),
+		"duration_ms": 1500, "duration_api_ms": 1200, "num_turns": numTurns,
+		"stop_reason": "end_turn", "terminal_reason": "completed", "permission_denials": []any{},
+		"total_cost_usd": 0.001,
+		"usage": map[string]any{
+			"input_tokens": 1000, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0,
+			"output_tokens": 10, "service_tier": "standard", "speed": "standard",
+		},
+		"modelUsage": modelUsage(), "model_usage_since_last_result": modelUsage(),
+		"fast_mode_state": "off", "queued_turn_count": 0, "result_index": 0,
+	}
+	if subtype == "error_during_execution" {
+		// An interrupted tool, as in result_error.jsonl.
+		line["stop_reason"] = "tool_use"
+		line["terminal_reason"] = "aborted_tools"
+		line["errors"] = []string{"[ede_diagnostic] result_type=user last_content_type=n/a stop_reason=tool_use"}
+	}
+	return line
+}
 
 func (s *stub) assistant(block map[string]any) {
 	s.emit(map[string]any{
@@ -248,12 +281,7 @@ func (s *stub) toolResult(id, content string) {
 }
 
 func (s *stub) result(subtype string, isError bool, text string) {
-	s.emit(map[string]any{
-		"type": "result", "subtype": subtype, "is_error": isError, "result": text,
-		"session_id": s.sessionID, "uuid": s.uuid(), "stop_reason": "end_turn",
-		"terminal_reason": "completed", "permission_denials": []any{},
-		"modelUsage": modelUsage,
-	})
+	s.emit(s.resultLine(subtype, isError, text, 1))
 }
 
 // turn handles one user message. done reports that the process must exit
@@ -297,10 +325,7 @@ func (s *stub) turn(ctx context.Context, text string) (code int, done bool) {
 		}
 		// The meter needs a result with modelUsage inside the newest page.
 		// num_turns 0 keeps the web UI from drawing a turn divider for it.
-		s.emit(map[string]any{
-			"type": "result", "subtype": "success", "is_error": false, "result": "", "num_turns": 0,
-			"session_id": s.sessionID, "uuid": s.uuid(), "modelUsage": modelUsage,
-		})
+		s.emit(s.resultLine("success", false, "", 0))
 		fallthrough
 	case strings.Contains(text, "STUB-APPROVE"):
 		input := map[string]any{"file_path": "stub.txt", "content": "stub"}

@@ -36,6 +36,12 @@ import (
 // TestMain can shorten it before any test starts.
 var backoffStart = time.Second
 
+// writeObservers lets a test learn that a host is about to write to claude's
+// stdin, which cannot be seen from outside while the write blocks. Keyed by
+// Config.SpoolDir (a func(n int) given the byte length of the line), so parallel tests do not see each
+// other's writes. Nothing registers in production.
+var writeObservers sync.Map
+
 // StopGrace is how long the host gives claude to exit after its stdin closed,
 // before it kills claude's process group. Whoever stops a host must wait
 // longer than this before killing it, or claude is orphaned.
@@ -843,6 +849,9 @@ func (h *host) write(c model.AgentCommand) error {
 	if reqID != "" && h.answered[reqID] {
 		h.logf("command %s: request %s was already answered; not written again", c.ID, reqID)
 		return nil
+	}
+	if f, ok := writeObservers.Load(h.cfg.SpoolDir); ok {
+		f.(func(n int))(len(toClaude))
 	}
 	if _, err := h.stdin.Write(append(bytes.Clone(toClaude), '\n')); err != nil {
 		return fmt.Errorf("command %s: write to claude: %w", c.ID, err)
