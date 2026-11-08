@@ -14,6 +14,7 @@ import { Route as PreferencesRouteImport } from './routes/preferences'
 import { Route as PPrefixRouteImport } from './routes/p.$prefix'
 import { Route as PPrefixTasksRouteImport } from './routes/p.$prefix._tasks'
 import { Route as PPrefixAskRouteImport } from './routes/p.$prefix.ask'
+import { Route as PPrefixBranchesRouteImport } from './routes/p.$prefix.branches'
 import { Route as PPrefixLabelsRouteImport } from './routes/p.$prefix.labels'
 import { Route as PPrefixMilestonesRouteImport } from './routes/p.$prefix.milestones'
 import { Route as PPrefixRefineRouteImport } from './routes/p.$prefix.refine'
@@ -44,6 +45,11 @@ const PPrefixTasksRoute = PPrefixTasksRouteImport.update({
 const PPrefixAskRoute = PPrefixAskRouteImport.update({
   id: '/ask',
   path: '/ask',
+  getParentRoute: () => PPrefixRoute,
+} as any)
+const PPrefixBranchesRoute = PPrefixBranchesRouteImport.update({
+  id: '/branches',
+  path: '/branches',
   getParentRoute: () => PPrefixRoute,
 } as any)
 const PPrefixLabelsRoute = PPrefixLabelsRouteImport.update({
@@ -87,6 +93,7 @@ export interface FileRoutesByFullPath {
   '/preferences': typeof PreferencesRoute
   '/p/$prefix': typeof PPrefixRouteWithChildren
   '/p/$prefix/ask': typeof PPrefixAskRouteWithChildren
+  '/p/$prefix/branches': typeof PPrefixBranchesRoute
   '/p/$prefix/labels': typeof PPrefixLabelsRoute
   '/p/$prefix/milestones': typeof PPrefixMilestonesRoute
   '/p/$prefix/refine': typeof PPrefixRefineRoute
@@ -100,6 +107,7 @@ export interface FileRoutesByTo {
   '/preferences': typeof PreferencesRoute
   '/p/$prefix': typeof PPrefixTasksIndexRoute
   '/p/$prefix/ask': typeof PPrefixAskRouteWithChildren
+  '/p/$prefix/branches': typeof PPrefixBranchesRoute
   '/p/$prefix/labels': typeof PPrefixLabelsRoute
   '/p/$prefix/milestones': typeof PPrefixMilestonesRoute
   '/p/$prefix/refine': typeof PPrefixRefineRoute
@@ -114,6 +122,7 @@ export interface FileRoutesById {
   '/p/$prefix': typeof PPrefixRouteWithChildren
   '/p/$prefix/_tasks': typeof PPrefixTasksRouteWithChildren
   '/p/$prefix/ask': typeof PPrefixAskRouteWithChildren
+  '/p/$prefix/branches': typeof PPrefixBranchesRoute
   '/p/$prefix/labels': typeof PPrefixLabelsRoute
   '/p/$prefix/milestones': typeof PPrefixMilestonesRoute
   '/p/$prefix/refine': typeof PPrefixRefineRoute
@@ -129,6 +138,7 @@ export interface FileRouteTypes {
     | '/preferences'
     | '/p/$prefix'
     | '/p/$prefix/ask'
+    | '/p/$prefix/branches'
     | '/p/$prefix/labels'
     | '/p/$prefix/milestones'
     | '/p/$prefix/refine'
@@ -142,6 +152,7 @@ export interface FileRouteTypes {
     | '/preferences'
     | '/p/$prefix'
     | '/p/$prefix/ask'
+    | '/p/$prefix/branches'
     | '/p/$prefix/labels'
     | '/p/$prefix/milestones'
     | '/p/$prefix/refine'
@@ -155,6 +166,7 @@ export interface FileRouteTypes {
     | '/p/$prefix'
     | '/p/$prefix/_tasks'
     | '/p/$prefix/ask'
+    | '/p/$prefix/branches'
     | '/p/$prefix/labels'
     | '/p/$prefix/milestones'
     | '/p/$prefix/refine'
@@ -205,6 +217,13 @@ declare module '@tanstack/react-router' {
       path: '/ask'
       fullPath: '/p/$prefix/ask'
       preLoaderRoute: typeof PPrefixAskRouteImport
+      parentRoute: typeof PPrefixRoute
+    }
+    '/p/$prefix/branches': {
+      id: '/p/$prefix/branches'
+      path: '/branches'
+      fullPath: '/p/$prefix/branches'
+      preLoaderRoute: typeof PPrefixBranchesRouteImport
       parentRoute: typeof PPrefixRoute
     }
     '/p/$prefix/labels': {
@@ -288,6 +307,7 @@ const PPrefixAskRouteWithChildren = PPrefixAskRoute._addFileChildren(
 interface PPrefixRouteChildren {
   PPrefixTasksRoute: typeof PPrefixTasksRouteWithChildren
   PPrefixAskRoute: typeof PPrefixAskRouteWithChildren
+  PPrefixBranchesRoute: typeof PPrefixBranchesRoute
   PPrefixLabelsRoute: typeof PPrefixLabelsRoute
   PPrefixMilestonesRoute: typeof PPrefixMilestonesRoute
   PPrefixRefineRoute: typeof PPrefixRefineRoute
@@ -297,6 +317,7 @@ interface PPrefixRouteChildren {
 const PPrefixRouteChildren: PPrefixRouteChildren = {
   PPrefixTasksRoute: PPrefixTasksRouteWithChildren,
   PPrefixAskRoute: PPrefixAskRouteWithChildren,
+  PPrefixBranchesRoute: PPrefixBranchesRoute,
   PPrefixLabelsRoute: PPrefixLabelsRoute,
   PPrefixMilestonesRoute: PPrefixMilestonesRoute,
   PPrefixRefineRoute: PPrefixRefineRoute,

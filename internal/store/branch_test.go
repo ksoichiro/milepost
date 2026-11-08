@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/ksoichiro/fuda/internal/gitstate"
 	"github.com/ksoichiro/fuda/internal/model"
 )
 
@@ -278,5 +279,96 @@ func TestProjectIntegration(t *testing.T) {
 	}
 	if got, err := dst.GetProject(t.Context(), "LMG"); err != nil || got.Integration != lm {
 		t.Errorf("imported = %+v, %v", got, err)
+	}
+}
+
+// listerGit adds the Lister methods to fakeGit.
+type listerGit struct {
+	fakeGit
+	list gitstate.ListResult
+	base *model.BranchBase
+}
+
+func (f *listerGit) List(context.Context, string) gitstate.ListResult { return f.list }
+func (f *listerGit) Base(context.Context, string, string) *model.BranchBase {
+	if f.base == nil {
+		return nil
+	}
+	b := *f.base
+	return &b
+}
+
+func TestListProjectBranches(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	fake := &listerGit{
+		fakeGit: fakeGit{res: model.BranchMerge{Stage: model.BranchStageMerged, MergeCommit: "m1", Tip: "t1", Known: true}},
+		list: gitstate.ListResult{Branches: []gitstate.Branch{
+			{Name: "pre", Tip: "p1", Merge: model.BranchMerge{Stage: model.BranchStageBranch, Known: true},
+				Base: &model.BranchBase{Branch: "main", Commit: "c0", TaskIDs: []string{}}},
+			{Name: "dep", Tip: "d1", Worktree: "/wt/dep", Merge: model.BranchMerge{Stage: model.BranchStageBranch, Known: true},
+				Base: &model.BranchBase{Branch: "pre", Commit: "p1", TaskIDs: []string{}}},
+			{Name: "manual", Tip: "x1", Merge: model.BranchMerge{Stage: model.BranchStageBranch, Known: true}},
+		}},
+		base: &model.BranchBase{Branch: "pre", Commit: "p1", TaskIDs: []string{}},
+	}
+	s.SetGitState(fake)
+	repo := t.TempDir()
+	if _, err := s.CreateProject(t.Context(), "me", model.CreateProjectInput{Prefix: "MOD", Name: "m", RepoPath: &repo}); err != nil {
+		t.Fatal(err)
+	}
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "first"})
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "second"})
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "third"})
+	for id, branch := range map[string]string{"MOD-1": "pre", "MOD-2": "dep", "MOD-3": "gone"} {
+		if _, err := s.RecordBranch(t.Context(), "me", mustDisplayID(t, id), model.RecordBranchInput{Branch: branch}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got, err := s.ListProjectBranches(t.Context(), "MOD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.RepoPath != repo || got.Error != "" || len(got.Branches) != 4 {
+		t.Fatalf("got %+v", got)
+	}
+	by := map[string]model.ProjectBranch{}
+	for _, b := range got.Branches {
+		by[b.Name] = b
+	}
+	if b := by["dep"]; !b.Exists || b.Worktree != "/wt/dep" || len(b.Tasks) != 1 || b.Tasks[0].DisplayID != "MOD-2" ||
+		b.Base == nil || b.Base.Branch != "pre" || !reflect.DeepEqual(b.Base.TaskIDs, []string{"MOD-1"}) {
+		t.Errorf("dep = %+v base=%+v", b, b.Base)
+	}
+	if b := by["manual"]; !b.Exists || len(b.Tasks) != 0 {
+		t.Errorf("manual = %+v", b)
+	}
+	// A recorded branch that git no longer has is judged from the record.
+	if b := by["gone"]; b.Exists || b.Merge.Stage != model.BranchStageMerged || len(b.Tasks) != 1 || b.Tasks[0].DisplayID != "MOD-3" {
+		t.Errorf("gone = %+v", b)
+	}
+
+	// The task detail gets the base and the prerequisite task.
+	d, err := s.GetTask(t.Context(), mustDisplayID(t, "MOD-2"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b := d.Branches[0].Base; b == nil || b.Branch != "pre" || !reflect.DeepEqual(b.TaskIDs, []string{"MOD-1"}) {
+		t.Errorf("task base = %+v", b)
+	}
+}
+
+func TestListProjectBranchesNotes(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	s.SetGitState(&listerGit{list: gitstate.ListResult{Error: "git for-each-ref failed (exit 128)"}})
+	mustProject(t, s, "MOD")
+	got, err := s.ListProjectBranches(t.Context(), "MOD")
+	if err != nil || got.Error == "" || got.Branches == nil {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	if _, err := s.ListProjectBranches(t.Context(), "NOPE"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("unknown project err = %v", err)
 	}
 }

@@ -1,0 +1,214 @@
+package gitstate
+
+import (
+	"context"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/ksoichiro/fuda/internal/model"
+)
+
+// MaxListed caps how many local branches List inspects. Each one costs a few
+// git commands, so a repository with hundreds of branches would be slow.
+const MaxListed = 100
+
+// ListDeadline bounds one whole List call.
+const ListDeadline = 30 * time.Second
+
+// Lister reads the branch structure of a repository. The store looks for it
+// on its Evaluator, so a fake Evaluator that does not implement it still works.
+type Lister interface {
+	// List describes every local branch except main, newest first.
+	List(ctx context.Context, repoPath string) ListResult
+	// Base reports where one branch was cut from, nil when it cannot tell.
+	Base(ctx context.Context, repoPath, branch string) *model.BranchBase
+}
+
+// ListResult is what List found. Error is a note, not a failure.
+type ListResult struct {
+	Branches  []Branch
+	Truncated bool
+	Error     string
+}
+
+// Branch is one local branch.
+type Branch struct {
+	Name        string
+	Tip         string
+	Subject     string
+	CommittedAt time.Time
+	Base        *model.BranchBase
+	Merge       model.BranchMerge
+	Worktree    string
+}
+
+var _ Lister = Git{}
+
+type ref struct {
+	name, tip, subject string
+	at                 time.Time
+}
+
+// List never fails: a git problem is reported in ListResult.Error.
+func (g Git) List(ctx context.Context, repoPath string) ListResult {
+	var res ListResult
+	ctx, cancel := context.WithTimeout(ctx, ListDeadline)
+	defer cancel()
+	if repoPath == "" {
+		res.Error = "project has no repo_path"
+		return res
+	}
+	refs, err := g.refs(ctx, repoPath)
+	if err != nil {
+		res.Error = err.Error()
+		return res
+	}
+	trees, err := g.worktrees(ctx, repoPath)
+	if err != nil {
+		res.Error = err.Error()
+	}
+	var feature []ref
+	for _, r := range refs {
+		if r.name != "main" {
+			feature = append(feature, r)
+		}
+	}
+	sort.SliceStable(feature, func(i, j int) bool { return feature[i].at.After(feature[j].at) })
+	if len(feature) > MaxListed {
+		feature, res.Truncated = feature[:MaxListed], true
+	}
+	tips := map[string]string{}
+	for _, r := range feature {
+		tips[r.name] = r.tip
+	}
+	for _, r := range feature {
+		b := Branch{Name: r.name, Tip: r.tip, Subject: r.subject, CommittedAt: r.at, Worktree: trees[r.name]}
+		b.Merge = g.Evaluate(ctx, repoPath, r.name, "")
+		b.Base = g.base(ctx, repoPath, r, b.Merge, tips)
+		res.Branches = append(res.Branches, b)
+		if ctx.Err() != nil {
+			res.Error = "stopped early: the branch overview took too long"
+			break
+		}
+	}
+	return res
+}
+
+// Base reports where one branch was cut from.
+func (g Git) Base(ctx context.Context, repoPath, branch string) *model.BranchBase {
+	ctx, cancel := context.WithTimeout(ctx, DefaultDeadline)
+	defer cancel()
+	if repoPath == "" {
+		return nil
+	}
+	refs, err := g.refs(ctx, repoPath)
+	if err != nil {
+		return nil
+	}
+	tips := map[string]string{}
+	var self *ref
+	for i, r := range refs {
+		tips[r.name] = r.tip
+		if r.name == branch {
+			self = &refs[i]
+		}
+	}
+	if self == nil || branch == "main" {
+		return nil
+	}
+	return g.base(ctx, repoPath, *self, g.Evaluate(ctx, repoPath, branch, ""), tips)
+}
+
+// base finds the branch r was cut from. It is the nearest other branch whose
+// tip is an ancestor of r and which holds work of its own, so it is not merely
+// a branch sitting at a commit of main. Without one it is main at the merge
+// base. A branch that was already merged into main only counts when r forked
+// at exactly its tip, because later forks start from main.
+func (g Git) base(ctx context.Context, repo string, r ref, merge model.BranchMerge, tips map[string]string) *model.BranchBase {
+	mb, code, err := g.run(ctx, repo, "merge-base", r.tip, "refs/heads/main")
+	if err != nil || code != 0 {
+		return nil
+	}
+	forkMain := strings.TrimSpace(mb)
+	out, code, err := g.run(ctx, repo, "for-each-ref", "--merged="+r.tip, "--format=%(refname:short) %(objectname)", "refs/heads/")
+	if err != nil || code != 0 {
+		return &model.BranchBase{Branch: "main", Commit: forkMain, TaskIDs: []string{}}
+	}
+	var cands []string
+	for _, line := range strings.Split(out, "\n") {
+		f := strings.Fields(line)
+		if len(f) != 2 || f[0] == r.name || f[0] == "main" || f[1] == r.tip {
+			continue
+		}
+		if f[1] == forkMain {
+			// Cut from this commit of main; only a branch that was merged here
+			// with its own commits is a real base.
+			if m := g.Evaluate(ctx, repo, f[0], ""); m.Stage == model.BranchStageBranch {
+				continue
+			}
+		} else if ok, err := g.isAncestor(ctx, repo, f[1], "refs/heads/main"); err != nil || ok {
+			continue
+		}
+		cands = append(cands, f[0])
+	}
+	best := ""
+	for _, c := range cands {
+		if best == "" {
+			best = c
+			continue
+		}
+		// The nearer base is the one that descends from the other.
+		if ok, err := g.isAncestor(ctx, repo, tips[best], tips[c]); err == nil && ok {
+			best = c
+		}
+	}
+	if best == "" {
+		return &model.BranchBase{Branch: "main", Commit: forkMain, TaskIDs: []string{}}
+	}
+	return &model.BranchBase{Branch: best, Commit: tips[best], TaskIDs: []string{}}
+}
+
+func (g Git) refs(ctx context.Context, repo string) ([]ref, error) {
+	out, code, err := g.run(ctx, repo, "for-each-ref",
+		"--format=%(refname:short)%09%(objectname)%09%(committerdate:unix)%09%(contents:subject)", "refs/heads/")
+	if err != nil {
+		return nil, err
+	}
+	if code != 0 {
+		return nil, errGit("for-each-ref", code)
+	}
+	var refs []ref
+	for _, line := range strings.Split(out, "\n") {
+		f := strings.SplitN(line, "\t", 4)
+		if len(f) < 4 {
+			continue
+		}
+		sec, _ := strconv.ParseInt(f[2], 10, 64)
+		refs = append(refs, ref{name: f[0], tip: f[1], at: time.Unix(sec, 0).UTC(), subject: f[3]})
+	}
+	return refs, nil
+}
+
+// worktrees maps a branch name to the worktree that has it checked out.
+func (g Git) worktrees(ctx context.Context, repo string) (map[string]string, error) {
+	out, code, err := g.run(ctx, repo, "worktree", "list", "--porcelain")
+	if err != nil {
+		return nil, err
+	}
+	if code != 0 {
+		return nil, errGit("worktree list", code)
+	}
+	m := map[string]string{}
+	path := ""
+	for _, line := range strings.Split(out, "\n") {
+		switch {
+		case strings.HasPrefix(line, "worktree "):
+			path = strings.TrimPrefix(line, "worktree ")
+		case strings.HasPrefix(line, "branch refs/heads/"):
+			m[strings.TrimPrefix(line, "branch refs/heads/")] = path
+		}
+	}
+	return m, nil
+}

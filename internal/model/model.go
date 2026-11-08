@@ -371,6 +371,8 @@ type TaskBranch struct {
 	CreatedAt time.Time   `json:"created_at"`
 	UpdatedAt time.Time   `json:"updated_at"`
 	Merge     BranchMerge `json:"merge"`
+	// Base is where the branch was cut from; nil when git cannot tell.
+	Base *BranchBase `json:"base,omitempty"`
 }
 
 // TaskBranchSnapshot is a branch as exported and imported. The merge state is
@@ -663,8 +665,33 @@ func PRStatusText(p PullRequest, loc *time.Location) string {
 // BranchStatusText describes how far a recorded branch got, for text output
 // (CLI, MCP): the merge stage, the merge commit when there is one, and why git
 // could not tell when that is the case.
-func BranchStatusText(b TaskBranch) string {
-	m := b.Merge
+func BranchStatusText(b TaskBranch) string { return mergeStatusText(b.Merge) }
+
+// ProjectBranchStatusText is BranchStatusText for a row of the project overview.
+func ProjectBranchStatusText(b ProjectBranch) string {
+	if !b.Exists {
+		return mergeStatusText(b.Merge) + ", branch deleted"
+	}
+	return mergeStatusText(b.Merge)
+}
+
+// BranchBaseText says where a branch was cut from, for text output.
+func BranchBaseText(b BranchBase) string {
+	out := b.Branch
+	if len(b.TaskIDs) > 0 {
+		out += " (" + strings.Join(b.TaskIDs, ", ") + ")"
+	}
+	if b.Commit != "" {
+		c := b.Commit
+		if len(c) > 7 {
+			c = c[:7]
+		}
+		out += " at " + c
+	}
+	return out
+}
+
+func mergeStatusText(m BranchMerge) string {
 	switch {
 	case m.Error != "":
 		return "unknown (" + m.Error + ")"
@@ -689,4 +716,51 @@ func BranchStatusText(b TaskBranch) string {
 		return "not merged (tip " + short(m.Tip) + ")"
 	}
 	return "not merged"
+}
+
+// BranchBase is where a branch was cut from: main, or another branch whose
+// commits it builds on (a task that depends on an unmerged prerequisite).
+type BranchBase struct {
+	// Branch is "main" or the name of the other local branch.
+	Branch string `json:"branch"`
+	// Commit is the fork point, a full SHA.
+	Commit string `json:"commit"`
+	// TaskIDs are the tasks that recorded Branch, when it is not main.
+	TaskIDs []string `json:"task_ids"`
+}
+
+// ProjectBranchTask is a task that recorded a branch.
+type ProjectBranchTask struct {
+	DisplayID string `json:"display_id"`
+	Title     string `json:"title"`
+	RecordID  string `json:"record_id"`
+}
+
+// ProjectBranch is one row of the project branch overview: a local branch of
+// the project's repository, or a recorded branch that no longer exists.
+type ProjectBranch struct {
+	Name string `json:"name"`
+	// Exists is false for a recorded branch that was deleted, typically after
+	// its merge. Tip is then the recorded SHA.
+	Exists bool   `json:"exists"`
+	Tip    string `json:"tip"`
+	// Subject is the first line of the tip commit message.
+	Subject     string      `json:"subject"`
+	CommittedAt *time.Time  `json:"committed_at"`
+	Base        *BranchBase `json:"base,omitempty"`
+	// Merge is the same judgement as for a recorded branch. The stage is
+	// "branch" when git could not tell.
+	Merge BranchMerge `json:"merge"`
+	// Worktree is the path of a worktree that has the branch checked out.
+	Worktree string              `json:"worktree"`
+	Tasks    []ProjectBranchTask `json:"tasks"`
+}
+
+// ProjectBranches is the branch overview of a project. Error and Truncated
+// are notes for the screen, never a failed response.
+type ProjectBranches struct {
+	RepoPath  string          `json:"repo_path"`
+	Branches  []ProjectBranch `json:"branches"`
+	Truncated bool            `json:"truncated"`
+	Error     string          `json:"error,omitempty"`
 }

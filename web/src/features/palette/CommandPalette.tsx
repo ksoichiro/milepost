@@ -135,6 +135,8 @@ function PaletteBody({
       go(() => navigate({ to: "/p/$prefix/milestones", params: { prefix } }));
     } else if (command.id === "labels") {
       go(() => navigate({ to: "/p/$prefix/labels", params: { prefix } }));
+    } else if (command.id === "branches") {
+      go(() => navigate({ to: "/p/$prefix/branches", params: { prefix } }));
     } else if (command.id === "settings") {
       go(() => navigate({ to: "/p/$prefix/settings", params: { prefix } }));
     }

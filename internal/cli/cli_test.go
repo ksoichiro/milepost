@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -767,6 +768,40 @@ func TestBranchAddAndRemove(t *testing.T) {
 	mustRun(t, srv, "branch", "remove", "MOD-1", d.Branches[0].ID)
 	if show := mustRun(t, srv, "task", "show", "MOD-1"); strings.Contains(show, "Branches:") {
 		t.Errorf("branch not removed:\n%s", show)
+	}
+}
+
+func TestBranchList(t *testing.T) {
+	srv := newTestServer(t)
+	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
+	if out := mustRun(t, srv, "branch", "list", "MOD"); !strings.Contains(out, "note: project has no repo_path") {
+		t.Errorf("without repo_path:\n%s", out)
+	}
+
+	dir := t.TempDir()
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_SYSTEM", os.DevNull)
+	for _, args := range [][]string{
+		{"init", "-q", "-b", "main"}, {"config", "user.email", "t@example.com"}, {"config", "user.name", "t"},
+		{"commit", "-q", "--allow-empty", "-m", "base"}, {"checkout", "-q", "-b", "feat-x"},
+		{"commit", "-q", "--allow-empty", "-m", "work"}, {"checkout", "-q", "main"},
+	} {
+		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	mustRun(t, srv, "project", "update", "MOD", "--repo-path", dir)
+	mustRun(t, srv, "task", "create", "-p", "MOD", "one")
+	mustRun(t, srv, "branch", "add", "MOD-1", "--branch", "feat-x")
+	out := mustRun(t, srv, "branch", "list", "MOD")
+	for _, want := range []string{"feat-x  not merged", "base: main at ", "task: MOD-1  one", "squash, rebase and fast-forward"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q:\n%s", want, out)
+		}
+	}
+	var pb model.ProjectBranches
+	if err := json.Unmarshal([]byte(mustRun(t, srv, "--json", "branch", "list", "MOD")), &pb); err != nil || len(pb.Branches) != 1 {
+		t.Fatalf("json = %+v, err %v", pb, err)
 	}
 }
 

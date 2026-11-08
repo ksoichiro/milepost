@@ -460,6 +460,7 @@ func (s *Store) GetTask(ctx context.Context, id model.DisplayID) (*model.TaskDet
 		return nil, err
 	}
 	s.fillBranchMerge(ctx, repoPath, out.Branches)
+	s.fillBranchBases(ctx, out.ProjectID, repoPath, out.Branches)
 	return out, nil
 }
 

@@ -240,3 +240,94 @@ func TestOverallDeadline(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 }
+
+func listed(t *testing.T, r *repo) map[string]Branch {
+	t.Helper()
+	res := Git{}.List(context.Background(), r.dir)
+	if res.Error != "" {
+		t.Fatalf("list error: %s", res.Error)
+	}
+	m := map[string]Branch{}
+	for _, b := range res.Branches {
+		m[b.Name] = b
+	}
+	return m
+}
+
+func TestListBasesAndStages(t *testing.T) {
+	r := newRepo(t)
+	baseSHA := r.git("rev-parse", "HEAD")
+	r.git("checkout", "-q", "-b", "pre")
+	preTip := r.commit("pre work")
+	// dep is cut from the unmerged pre.
+	r.git("checkout", "-q", "-b", "dep")
+	r.commit("dep work")
+	r.git("checkout", "-q", "main")
+	r.git("branch", "fresh")
+	r.feature("other")
+	r.git("merge", "-q", "--no-ff", "-m", "merge other", "other")
+
+	got := listed(t, r)
+	if _, ok := got["main"]; ok {
+		t.Fatal("main must not be listed")
+	}
+	if b := got["pre"]; b.Base == nil || b.Base.Branch != "main" || b.Base.Commit != baseSHA || b.Merge.Stage != model.BranchStageBranch {
+		t.Fatalf("pre = %+v base=%+v", b, b.Base)
+	}
+	if b := got["dep"]; b.Base == nil || b.Base.Branch != "pre" || b.Base.Commit != preTip {
+		t.Fatalf("dep base = %+v", b.Base)
+	}
+	if b := got["fresh"]; b.Base == nil || b.Base.Branch != "main" {
+		t.Fatalf("fresh base = %+v", b.Base)
+	}
+	if b := got["other"]; b.Merge.Stage != model.BranchStageMerged || b.Subject != "other work" {
+		t.Fatalf("other = %+v", b)
+	}
+}
+
+func TestListBaseIsMergedPrerequisiteOnlyAtItsTip(t *testing.T) {
+	r := newRepo(t)
+	r.git("checkout", "-q", "-b", "pre")
+	preTip := r.commit("pre work")
+	r.git("checkout", "-q", "-b", "dep")
+	r.commit("dep work")
+	r.git("checkout", "-q", "main")
+	r.git("merge", "-q", "--no-ff", "-m", "merge pre", "pre")
+	// late is cut from main after pre was merged.
+	r.git("checkout", "-q", "-b", "late")
+	r.commit("late work")
+	r.git("checkout", "-q", "main")
+
+	got := listed(t, r)
+	if b := got["dep"]; b.Base == nil || b.Base.Branch != "pre" || b.Base.Commit != preTip {
+		t.Fatalf("dep base = %+v", b.Base)
+	}
+	if b := got["late"]; b.Base == nil || b.Base.Branch != "main" {
+		t.Fatalf("late base = %+v", b.Base)
+	}
+}
+
+func TestListWorktreeAndBase(t *testing.T) {
+	r := newRepo(t)
+	r.feature("feat")
+	wt := filepath.Join(t.TempDir(), "wt")
+	r.git("worktree", "add", "-q", wt, "feat")
+	// macOS resolves /var to /private/var, so compare the resolved paths.
+	want, _ := filepath.EvalSymlinks(wt)
+	got := listed(t, r)["feat"].Worktree
+	if have, _ := filepath.EvalSymlinks(got); have != want {
+		t.Fatalf("worktree = %q, want %q", got, want)
+	}
+	if b := (Git{}).Base(context.Background(), r.dir, "feat"); b == nil || b.Branch != "main" {
+		t.Fatalf("Base = %+v", b)
+	}
+	if b := (Git{}).Base(context.Background(), r.dir, "missing"); b != nil {
+		t.Fatalf("missing branch Base = %+v", b)
+	}
+}
+
+func TestListWithoutRepoPath(t *testing.T) {
+	if res := (Git{}).List(context.Background(), ""); res.Error == "" {
+		t.Fatal("want an error note")
+	}
+}

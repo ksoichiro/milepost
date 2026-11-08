@@ -107,6 +107,17 @@ test("commandSwitchProjectNavigates", async () => {
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 });
 
+test("showBranchStatusCommandOpensTheBranchesPage", async () => {
+  const user = userEvent.setup();
+  const { router } = renderApp("/p/MOD");
+  await waitForRows();
+  const dialog = await openPalette(user);
+
+  await user.click(within(dialog).getByRole("option", { name: "Show branch status" }));
+
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/branches"));
+});
+
 test("goToLabelsCommandOpensTheLabelsPage", async () => {
   const user = userEvent.setup();
   const { router } = renderApp("/p/MOD");
