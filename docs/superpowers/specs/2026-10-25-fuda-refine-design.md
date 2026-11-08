@@ -351,7 +351,9 @@ The prompt (kept in one Go template file, English) gives the AI:
     body (open questions design 3.2), showing each label alone in a
     list, and an answer replaces the marker with `**<label>:** <answer>`,
     so the label has to stand on its own and must not point into the
-    body ("the above", "this", "it"). A cheap second call checks and
+    body ("the above", "this", "it"). For a choice, the label keeps every
+    option's name and marks the recommended option right after its name
+    (for example "案 A の SQLite（推奨）"). A cheap second call checks and
     rewrites labels that do not stand on their own (refine blank check
     design).
   - Never write a blank for something the implementer can decide while

@@ -6,6 +6,8 @@ Each numbered label below is the text of an open question in a task. The owner s
 
 A label passes when a reader who has not seen the body knows what is asked and what kind of answer is wanted. It names the thing it asks about (the file, screen, setting, command or behavior by name) and, for a choice, the options. It does not point into the body with words such as "the above", "this", "that" or "it", or their equivalents in the output language.
 
+A label for a choice also fails when the title or body names the options (such as "案 A" and "案 B", or the settings they stand for) or recommends one, and the label leaves an option name out or does not say which option is recommended. Rewrite it so that it names every option and marks the recommended one right after its name with the equivalent of "(recommended)" in the output language. Use only the option names and the recommendation the title and body state. A label that asks for a single fact (a version, a name) is not a choice and is left as it is.
+
 A label also fails when it asks something the implementer can decide while building it (a function's return value or signature, an internal condition, a type, a name, which code calls which) instead of a choice where what the user sees changes (a screen, command, message, setting or limit). Rewrite it as a question about the visible choice behind it, with the options, only when the title or body states one. When they state none, leave the label out of the result.
 
 For each label that fails, return its number and a rewrite in the output language that passes. Use facts from the title and body only. Never invent anything. Leave out the labels that pass.
