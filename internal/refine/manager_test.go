@@ -100,9 +100,58 @@ func (f *fakeRunner) next(t *testing.T) *call {
 
 func ptr[T any](v T) *T { return &v }
 
+// templateDB is a migrated, closed database file built once per test binary.
+// Applying every migration costs seconds under -race, and doing it for each of
+// the ~75 tests that open a store pushed the package past go test's default
+// 10 minute limit when it ran alongside other packages.
+var (
+	templateOnce sync.Once
+	templateDir  string
+	templatePath string
+	templateErr  error
+)
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if templateDir != "" {
+		_ = os.RemoveAll(templateDir)
+	}
+	os.Exit(code)
+}
+
+func migratedTemplate() (string, error) {
+	templateOnce.Do(func() {
+		templateDir, templateErr = os.MkdirTemp("", "fuda-refine-template-")
+		if templateErr != nil {
+			return
+		}
+		templatePath = filepath.Join(templateDir, "fuda.db")
+		s, err := store.Open(context.Background(), templatePath)
+		if err != nil {
+			templateErr = err
+			return
+		}
+		// Close checkpoints the WAL, so the main file alone is a full copy.
+		templateErr = s.Close()
+	})
+	return templatePath, templateErr
+}
+
 func newStore(t *testing.T) *store.Store {
 	t.Helper()
-	s, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "fuda.db"))
+	src, err := migratedTemplate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dst := filepath.Join(t.TempDir(), "fuda.db")
+	if err := os.WriteFile(dst, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := store.Open(t.Context(), dst)
 	if err != nil {
 		t.Fatal(err)
 	}
