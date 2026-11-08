@@ -128,7 +128,12 @@ The prompt (an English Go template next to `prompt.tmpl`) gives:
   thing it asks about (the file, screen, setting, command or behavior by
   name) and, for a choice, the options. It does not point into the body
   with words such as "the above", "this", "that", "it" or their
-  equivalents in the output language.
+  equivalents in the output language. A label for a choice also fails
+  when the body names the options or recommends one and the label leaves
+  an option name out or does not say which option is recommended. The
+  rewrite names every option and marks the recommended one right after its
+  name, using only what the body states. A label that asks for a single
+  fact is left as it is.
 - the instruction: for each label that fails, return a rewrite in the
   output language that passes, using facts from the body only. Leave
   passing labels out.
@@ -164,6 +169,10 @@ Rule 19 of `internal/refine/prompt.tmpl` keeps its meaning and gains:
   it with words such as "the above", "this" or "it",
 - one more pair of examples of a label that leans on the body and its
   self-contained rewrite.
+- that a label for a choice keeps every option's name and marks the
+  recommended option right after its name, also when the blank only asks
+  the owner to confirm a recommendation. Labels that ask for a single fact
+  are unchanged.
 
 The test that pins the wording (`internal/refine/prompt_test.go`) is
 updated to the new text. The refine design 4.4 rule text is updated to
