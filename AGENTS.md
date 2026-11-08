@@ -92,6 +92,13 @@ pnpm --dir web dev                 # Vite on 127.0.0.1:5173, proxies /api and /m
 FUDA_DATA_DIR=$(mktemp -d) ./bin/fuda server run   # throwaway database
 ```
 
+`make ci`, `make test`, `make web-test`, and `make web-e2e` wait up to
+10 minutes when the number of running test processes reaches the limit. The
+default limit is 2; set `FUDA_TEST_MAX_RUNS` in the environment or on the make
+command line to change it. Set `FUDA_SKIP_LOAD_CHECK=1` to bypass the guard.
+Direct `go test` invocations are counted but do not invoke the guard themselves.
+The process snapshot is advisory: simultaneous starts can pass the check together.
+
 ## Rules
 
 - Test first. Each plan task names its tests; write them, see them fail,
