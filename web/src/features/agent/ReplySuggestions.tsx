@@ -9,6 +9,8 @@ import {
   type SuggestionTopic,
 } from "./suggestions";
 import type { TimelineItem } from "./timeline";
+import { ButtonIcon } from "../../components/ButtonIcon";
+import { Send } from "lucide-react";
 
 // Buttons for the numbered options in the agent's last message, so a choice
 // is one tap instead of typing "2" on a phone.
@@ -103,6 +105,7 @@ function Strip({
           title={online ? undefined : "offline"}
           onClick={() => submit(picks)}
         >
+          <ButtonIcon icon={Send} />
           Send
         </button>
       )}

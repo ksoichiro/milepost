@@ -1,6 +1,15 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Link } from "@tanstack/react-router";
-import { ChevronDown, Search } from "lucide-react";
+import {
+  ChevronDown,
+  Flag,
+  ListTodo,
+  MessageSquare,
+  Search,
+  Settings,
+  SlidersHorizontal,
+  Tag,
+} from "lucide-react";
 import { useAttentionCounts, useProjects } from "../../api/queries";
 import { openPalette } from "../palette/paletteState";
 import { AttentionBadge } from "./AttentionBadge";
@@ -44,28 +53,33 @@ export function ProjectMenu({ currentPrefix }: { currentPrefix?: string }) {
               <DropdownMenu.Separator className={styles.separator} />
               <DropdownMenu.Item className={styles.item} asChild>
                 <Link to="/p/$prefix" params={{ prefix: currentPrefix }}>
+                  <ListTodo size={14} aria-hidden />
                   <span className={styles.name}>Tasks</span>
                   <AttentionBadge count={here?.tasks ?? 0} className={styles.attention} />
                 </Link>
               </DropdownMenu.Item>
               <DropdownMenu.Item className={styles.item} asChild>
                 <Link to="/p/$prefix/milestones" params={{ prefix: currentPrefix }}>
+                  <Flag size={14} aria-hidden />
                   Milestones
                 </Link>
               </DropdownMenu.Item>
               <DropdownMenu.Item className={styles.item} asChild>
                 <Link to="/p/$prefix/labels" params={{ prefix: currentPrefix }}>
+                  <Tag size={14} aria-hidden />
                   Labels
                 </Link>
               </DropdownMenu.Item>
               <DropdownMenu.Item className={styles.item} asChild>
                 <Link to="/p/$prefix/ask" params={{ prefix: currentPrefix }}>
+                  <MessageSquare size={14} aria-hidden />
                   <span className={styles.name}>Ask</span>
                   <AttentionBadge count={here?.chats ?? 0} className={styles.attention} />
                 </Link>
               </DropdownMenu.Item>
               <DropdownMenu.Item className={styles.item} asChild>
                 <Link to="/p/$prefix/settings" params={{ prefix: currentPrefix }}>
+                  <Settings size={14} aria-hidden />
                   Settings
                 </Link>
               </DropdownMenu.Item>
@@ -76,7 +90,10 @@ export function ProjectMenu({ currentPrefix }: { currentPrefix?: string }) {
             <Search size={14} aria-hidden /> Search
           </DropdownMenu.Item>
           <DropdownMenu.Item className={styles.item} asChild>
-            <Link to="/preferences">Preferences</Link>
+            <Link to="/preferences">
+              <SlidersHorizontal size={14} aria-hidden />
+              Preferences
+            </Link>
           </DropdownMenu.Item>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>

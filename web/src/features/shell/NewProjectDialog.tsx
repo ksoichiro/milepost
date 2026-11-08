@@ -5,6 +5,8 @@ import { useState, type FormEvent } from "react";
 import { api, ApiError, expectData } from "../../api/client";
 import { queryKeys } from "../../api/queries";
 import styles from "./NewProjectDialog.module.css";
+import { ButtonIcon } from "../../components/ButtonIcon";
+import { Plus } from "lucide-react";
 
 type Props = {
   open: boolean;
@@ -83,6 +85,7 @@ export function NewProjectDialog({ open, onOpenChange }: Props) {
                 </Dialog.Close>
               )}
               <button className={styles.primary} type="submit" disabled={pending}>
+                <ButtonIcon icon={Plus} />
                 Create
               </button>
             </div>

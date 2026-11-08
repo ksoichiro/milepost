@@ -5,6 +5,8 @@ import { useNearViewport } from "../agent/useNearViewport";
 import styles from "./AttachmentList.module.css";
 import type { ImageAttach } from "./useImageAttach";
 import { useTaskImage } from "./useTaskImage";
+import { ButtonIcon } from "../../components/ButtonIcon";
+import { Paperclip } from "lucide-react";
 
 type Image = { id: string; media_type: string };
 
@@ -106,6 +108,7 @@ export function AttachControls({
         disabled={disabled}
         onClick={() => fileInput.current?.click()}
       >
+        <ButtonIcon icon={Paperclip} />
         Attach
       </button>
     </>

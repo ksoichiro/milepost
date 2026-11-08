@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useDeleteChat, useRenameChat, useSetChatDone } from "../../api/mutations";
 import type { AgentSession } from "../../api/types";
@@ -10,6 +10,7 @@ import toolbarStyles from "../agent/AgentToolbar.module.css";
 import { stateLabel } from "../agent/stateLabel";
 import styles from "./chat.module.css";
 import { deleteChatConfirmed } from "./confirmDelete";
+import { ButtonIcon } from "../../components/ButtonIcon";
 
 // Enter saves, Escape cancels, leaving the field saves. Shared by the toolbar
 // and the list row.
@@ -177,6 +178,7 @@ export function ChatToolbar({ prefix, session, title, done, question, back, onDe
         disabled={!online || remove.isPending}
         onClick={onDelete}
       >
+        <ButtonIcon icon={Trash2} />
         Delete
       </button>
     </div>

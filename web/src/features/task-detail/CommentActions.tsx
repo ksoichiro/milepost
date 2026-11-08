@@ -6,6 +6,8 @@ import { AttachControls, AttachErrors, AttachmentList } from "./AttachmentList";
 import { useFileDragGuard, useImageAttach } from "./useImageAttach";
 import { Markdown } from "./Markdown";
 import styles from "./CommentActions.module.css";
+import { ButtonIcon } from "../../components/ButtonIcon";
+import { Check } from "lucide-react";
 
 type Props = {
   taskId: string;
@@ -110,6 +112,7 @@ function CommentEditor({
           title={online ? undefined : "offline"}
           onClick={() => void save()}
         >
+          <ButtonIcon icon={Check} />
           Save
         </button>
       </div>

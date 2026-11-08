@@ -17,6 +17,8 @@ import { FINISH_RUNNING, START_RUNNING } from "./useAgentStart";
 import { stateLabel } from "./stateLabel";
 import styles from "./AgentToolbar.module.css";
 import { formatDateTime } from "../../lib/dateTime";
+import { ButtonIcon } from "../../components/ButtonIcon";
+import { GitMerge } from "lucide-react";
 
 const MERGE_HINT = "Merge pull requests (keep sessions)";
 
@@ -118,6 +120,7 @@ export function AgentToolbar({ taskId, sessions, session, question = false, onSe
           title={blockedReason ?? MERGE_HINT}
           onClick={() => setMerging(true)}
         >
+          <ButtonIcon icon={GitMerge} />
           Merge
         </button>
       )}
