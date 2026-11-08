@@ -476,14 +476,14 @@ Slice 3 added drag and drop, specified in [the polish design](2026-10-25-fuda-po
 
 ### 4.10 Offline
 
-Initial version: PWA installable from the phone, app shell cached, last
-fetched lists and task details served from cache when offline, with a
-visible offline indicator. Writes while offline fail fast with a clear
-message.
+PWA installable from the phone, app shell cached, last fetched lists and task
+details served from cache when offline, with a visible offline indicator.
 
-Later: a write queue in IndexedDB that replays `PATCH` and comment
-appends when connectivity returns, using the compare-and-set header to
-detect conflicts and surface them rather than silently overwrite.
+Task writes made while offline (edits, moves, task creation, comments) are
+kept in an IndexedDB queue and replayed in order when connectivity returns,
+using `expected_updated_at` to detect conflicts and surface them rather than
+silently overwrite. Other writes fail fast with a clear message. Specified in
+[the offline write queue design](2026-11-08-fuda-offline-write-queue-design.md).
 
 ### 4.11 Export, import, backup
 
@@ -561,7 +561,7 @@ Delivery is deferred to slice 4, and the table is written today.
 3. **Polish**: drag and drop, Markdown export. The backup command and
    launchd templates shipped in slice 1, and webhook delivery moved to
    slice 4.
-4. **Later**: offline write queue, webhook delivery, semantic search,
+4. **Later**: webhook delivery, semantic search,
    agent launching (the
    Paseo launch, since removed),
    additional relation kinds. Agent launching shipped on 2026-10-25. The
@@ -571,6 +571,8 @@ Delivery is deferred to slice 4, and the table is written today.
    talk to it, answer its approvals, merge and finish) shipped on
    2026-10-31, see
    [the agent sessions design](2026-10-31-fuda-agent-sessions-design.md).
+   The offline write queue shipped on 2026-11-08, see
+   [the offline write queue design](2026-11-08-fuda-offline-write-queue-design.md).
 
 ## 6. Left to the builder
 

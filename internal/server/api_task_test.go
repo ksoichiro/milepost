@@ -157,6 +157,20 @@ func TestPatchExpectedUpdatedAtConflictIs409(t *testing.T) {
 	}
 }
 
+// The web UI's offline queue tells a stale edit from other 409s by this phrase
+// (web/src/offline/replay.ts, isStaleConflict). Change both together.
+func TestPatchStaleEditDetailNamesTheModification(t *testing.T) {
+	t.Parallel()
+	_, c := newTestServer(t)
+	setupProject(t, c)
+	tk := mkTask(t, c, "A")
+	stale := tk.UpdatedAt.Add(-time.Hour)
+	_, err := c.UpdateTask(context.Background(), tk.DisplayID, model.UpdateTaskInput{Title: sp("X"), ExpectedUpdatedAt: &stale})
+	if err == nil || !strings.Contains(err.Error(), "was modified at") {
+		t.Errorf("err = %v, want it to contain %q", err, "was modified at")
+	}
+}
+
 func TestDeleteTaskWithChildrenIs409(t *testing.T) {
 	t.Parallel()
 	_, c := newTestServer(t)

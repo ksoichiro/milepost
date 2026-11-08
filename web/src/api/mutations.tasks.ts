@@ -4,9 +4,11 @@ import {
   type QueryClient,
   type QueryKey,
 } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "../components/Toast";
-import { isOnline } from "../lib/online";
+import { isOnline, markNetworkError } from "../lib/online";
+import { enqueue, getEntries } from "../offline/queue";
+import type { NewEntry } from "../offline/types";
 import { ApiError, api, expectData } from "./client";
 import { queryKeys } from "./queries";
 import { trackStarted } from "./refineRuns";
@@ -31,6 +33,58 @@ export function whenOnline<V, R>(fn: (variables: V) => Promise<R>): (variables: 
     if (!isOnline()) return Promise.reject(new ApiError(0, "offline"));
     return fn(variables);
   };
+}
+
+const queuedMessage = "Saved on this device. It will be sent when you are back online";
+
+// Sends the write, or keeps it in the offline queue when the server cannot be
+// reached: the app is offline, or the request fails at the network level (the
+// connection dropped in a tunnel before the indicator noticed). null means the
+// write was queued. A queue that cannot be written is an error, never a silent
+// loss.
+//
+// Writes keep their order: while the queue holds a waiting entry (or one for
+// the same task that needs the owner), a new write joins the queue instead of
+// overtaking it, even if the connection is back. The flush sends them all.
+// The queue callback learns whether the live attempt may have reached the
+// server, so a creation or comment is looked up before it is sent again.
+export async function sendOrQueue<R>(
+  send: () => Promise<R>,
+  queue: (maybeSent: boolean) => Promise<unknown>,
+  taskId?: string,
+): Promise<R | null> {
+  let maybeSent = false;
+  const entries = getEntries();
+  // A task with an entry that waits for the owner holds its later entries back
+  // (replay.ts), so those must not hold back writes to other tasks.
+  const held = new Set(
+    entries.flatMap((entry) =>
+      entry.state !== "pending" && entry.kind !== "create" ? [entry.taskId.toUpperCase()] : [],
+    ),
+  );
+  const behind = entries.some(
+    (entry) =>
+      (entry.state === "pending" &&
+        (entry.kind === "create" || !held.has(entry.taskId.toUpperCase()))) ||
+      (taskId !== undefined &&
+        entry.kind !== "create" &&
+        entry.taskId.toUpperCase() === taskId.toUpperCase()),
+  );
+  if (isOnline() && !behind) {
+    try {
+      return await send();
+    } catch (error) {
+      if (!(error instanceof TypeError)) throw error;
+      markNetworkError();
+      maybeSent = true;
+    }
+  }
+  try {
+    await queue(maybeSent);
+  } catch {
+    throw new Error("Could not save the change on this device");
+  }
+  return null;
 }
 
 export function errorMessage(error: unknown): string {
@@ -62,6 +116,36 @@ async function snapshot(qc: QueryClient, prefix: string, id: string): Promise<Sn
   };
 }
 
+function changedFields(before: Task | undefined, after: Task | undefined): Partial<Task> {
+  const changed: Record<string, unknown> = {};
+  if (before === undefined || after === undefined) return changed as Partial<Task>;
+  for (const key of Object.keys(after) as (keyof Task)[]) {
+    if (JSON.stringify(before[key]) !== JSON.stringify(after[key])) changed[key] = after[key];
+  }
+  return changed as Partial<Task>;
+}
+
+function queueContext(
+  qc: QueryClient,
+  prefix: string,
+  id: string,
+  saved: Snapshot | undefined,
+): QueueContext {
+  const listRow = (lists: [QueryKey, Task[] | undefined][] | undefined) =>
+    lists?.flatMap(([, tasks]) => tasks ?? []).find((task) => sameTask(task, id));
+  const beforeList = listRow(saved?.lists);
+  const beforeDetail = saved?.detail;
+  const afterList = listRow(qc.getQueriesData<Task[]>({ queryKey: queryKeys.tasksPrefix(prefix) }));
+  const afterDetail = qc.getQueryData<TaskDetail>(queryKeys.task(id));
+  return {
+    baseUpdatedAt: (beforeDetail ?? beforeList)?.updated_at ?? null,
+    view: {
+      ...changedFields(beforeDetail, afterDetail),
+      ...changedFields(beforeList, afterList),
+    },
+  };
+}
+
 function restore(qc: QueryClient, id: string, saved: Snapshot | undefined): void {
   if (saved === undefined) return;
   for (const [key, data] of saved.lists) qc.setQueryData(key, data);
@@ -85,8 +169,17 @@ export type WriteOptions = {
   quiet?: boolean;
 };
 
+type QueueContext = {
+  // The task's updated_at when the edit was made (the compare-and-set value).
+  baseUpdatedAt: string | null;
+  // The cached fields the optimistic patch changed.
+  view: Partial<Task>;
+};
+
 type Write<V extends { id: string }> = {
   mutationFn(variables: V): Promise<Task>;
+  // The queue entry that stands for the write while the server is unreachable.
+  queue(variables: V, context: QueueContext): NewEntry;
   // Returns the list as the write will leave it, or the same array if the
   // write has no visible effect on lists.
   optimisticList?(tasks: Task[], variables: V, qc: QueryClient): Task[];
@@ -108,15 +201,34 @@ function useTaskWrite<V extends { id: string }>(
   // onError needs the mutate function that useMutation returns, so the retry
   // reaches it through a ref.
   const mutateRef = useRef<(variables: V) => void>(() => {});
-  const mutation = useMutation<Task, Error, V, Snapshot>({
+  // What each write's optimistic patch started from, and which writes ended up
+  // in the offline queue. A queued write keeps its patch in the caches and
+  // triggers no refetch: the queue shows it until it is sent.
+  const [snapshots] = useState(() => new WeakMap<object, Snapshot>());
+  const [queued] = useState(() => new WeakSet<object>());
+  const mutation = useMutation<Task | null, Error, V, Snapshot>({
     retry: false,
-    mutationFn: write.mutationFn,
+    // The default ("online") parks the mutation while the browser is offline,
+    // before mutationFn runs, so it would never reach the queue.
+    networkMode: "always",
+    mutationFn: async (variables) => {
+      const result = await sendOrQueue(
+        () => write.mutationFn(variables),
+        () =>
+          enqueue(
+            write.queue(
+              variables,
+              queueContext(qc, prefix, variables.id, snapshots.get(variables)),
+            ),
+          ),
+        variables.id,
+      );
+      if (result === null) queued.add(variables);
+      return result;
+    },
     onMutate: async (variables) => {
-      // Checked before the optimistic patch so an offline call neither
-      // flashes the change nor rolls back and refetches. onError and
-      // onSettled then see no snapshot.
-      if (!isOnline()) throw new ApiError(0, "offline");
       const saved = await snapshot(qc, prefix, variables.id);
+      snapshots.set(variables, saved);
       const { optimisticList, optimisticDetail } = write;
       if (optimisticList) mapLists(qc, prefix, (tasks) => optimisticList(tasks, variables, qc));
       if (optimisticDetail) {
@@ -137,6 +249,10 @@ function useTaskWrite<V extends { id: string }>(
       toast.error(errorMessage(error), { retry: () => mutateRef.current(variables) });
     },
     onSuccess: (task, variables) => {
+      if (task === null) {
+        if (!opts.quiet) toast.info(queuedMessage);
+        return;
+      }
       mapLists(qc, prefix, (tasks) =>
         tasks.map((t) =>
           sameTask(t, variables.id) ? { ...task, pr_badges: task.pr_badges ?? t.pr_badges } : t,
@@ -147,7 +263,7 @@ function useTaskWrite<V extends { id: string }>(
       );
     },
     onSettled: (_task, _error, variables, saved) => {
-      if (saved !== undefined) invalidateTask(qc, prefix, variables.id);
+      if (saved !== undefined && !queued.has(variables)) invalidateTask(qc, prefix, variables.id);
     },
   });
   const { mutate } = mutation;
@@ -228,6 +344,14 @@ export function useUpdateTask(prefix: string, opts: WriteOptions = {}) {
         expectData(
           await api.PATCH("/api/v1/tasks/{id}", { params: { path: { id } }, body: patch }),
         ),
+      queue: ({ id, patch }, { baseUpdatedAt, view }) => ({
+        kind: "update",
+        prefix,
+        taskId: id,
+        patch,
+        baseUpdatedAt,
+        view,
+      }),
       optimisticList: (tasks, { id, patch }, qc) => {
         const changes = changesFor(patch, qc, prefix, tasks);
         const changed = tasks.map((task) => (sameTask(task, id) ? { ...task, ...changes } : task));
@@ -309,6 +433,7 @@ export function useMoveTask(prefix: string) {
       expectData(
         await api.POST("/api/v1/tasks/{id}/move", { params: { path: { id } }, body: move }),
       ),
+    queue: ({ id, move }, { view }) => ({ kind: "move", prefix, taskId: id, move, view }),
     optimisticList: (tasks, { id, move }) => moved(tasks, id, move),
   });
 }
@@ -339,8 +464,49 @@ function useReportedMutation<V, R>(
   return mutation;
 }
 
+// Like useReportedMutation for a write the offline queue can hold. A queued
+// write resolves to null; callers that use the result must handle that.
+export function useQueuedMutation<V, R>(
+  mutationFn: (variables: V) => Promise<R>,
+  queue: (variables: V) => NewEntry | undefined,
+  settle: (qc: QueryClient, variables: V) => void,
+) {
+  const qc = useQueryClient();
+  const mutateRef = useRef<(variables: V) => void>(() => {});
+  const mutation = useMutation<R | null, Error, V>({
+    retry: false,
+    // Offline writes go to the queue (see useTaskWrite).
+    networkMode: "always",
+    mutationFn: (variables) => {
+      const entry = queue(variables);
+      // Nothing to queue (a comment with images): the plain online path.
+      if (entry === undefined) return whenOnline(mutationFn)(variables);
+      return sendOrQueue(
+        () => mutationFn(variables),
+        (maybeSent) => enqueue(maybeSent ? { ...entry, maybeSent } : entry),
+        "taskId" in entry ? entry.taskId : undefined,
+      );
+    },
+    onError: (error, variables) => {
+      toast.error(errorMessage(error), { retry: () => mutateRef.current(variables) });
+    },
+    onSuccess: (result) => {
+      if (result === null) toast.info(queuedMessage);
+    },
+    onSettled: (data, error, variables) => {
+      if (data === null && !error) return;
+      settle(qc, variables);
+    },
+  });
+  const { mutate } = mutation;
+  useEffect(() => {
+    mutateRef.current = mutate;
+  }, [mutate]);
+  return mutation;
+}
+
 export function useCreateTask(prefix: string) {
-  return useReportedMutation(
+  return useQueuedMutation(
     async (input: CreateTaskInput) =>
       expectData(
         await api.POST("/api/v1/projects/{prefix}/tasks", {
@@ -348,6 +514,7 @@ export function useCreateTask(prefix: string) {
           body: input,
         }),
       ),
+    (input) => ({ kind: "create", prefix, input }),
     (qc) => {
       void qc.invalidateQueries({ queryKey: queryKeys.tasksPrefix(prefix) });
       // The rail shows each project's open task count.
@@ -376,7 +543,7 @@ export function useUploadTaskImage(id: string) {
 }
 
 export function useAddComment(id: string) {
-  return useReportedMutation(
+  return useQueuedMutation(
     async ({ body, imageIds }: { body: string; imageIds?: string[] }) => {
       const result = await api.POST("/api/v1/tasks/{id}/comments", {
         params: { path: { id } },
@@ -384,6 +551,12 @@ export function useAddComment(id: string) {
       });
       return expectData(result);
     },
+    // Images are uploaded first and cannot be, offline, so a comment with
+    // images is not queued.
+    ({ body, imageIds }) =>
+      imageIds !== undefined && imageIds.length > 0
+        ? undefined
+        : { kind: "comment", prefix: id.split("-")[0]?.toUpperCase() ?? "", taskId: id, body },
     (qc) => void qc.invalidateQueries({ queryKey: queryKeys.task(id) }),
   );
 }

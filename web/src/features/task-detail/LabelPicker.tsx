@@ -4,7 +4,6 @@ import { Check, Tag } from "lucide-react";
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { useCreateLabel } from "../../api/mutations";
 import type { Label, TaskDetail, UpdateTaskInput } from "../../api/types";
-import { useOnline } from "../../lib/online";
 import { useViewport } from "../../lib/useViewport";
 import fieldStyles from "../tasks/FieldPopover.module.css";
 import { LabelSwatch } from "../labels/LabelChip";
@@ -25,7 +24,6 @@ function sameName(a: string, b: string): boolean {
 // The trigger button and the picker it opens: an anchored popover, or a bottom
 // sheet on a phone like the other field popovers.
 export function LabelPicker({ task, labels, open, onOpenChange, onPatch }: Props) {
-  const online = useOnline();
   const phone = useViewport() === "phone";
   const current = (task.labels ?? []).map((label) => label.name);
 
@@ -41,8 +39,6 @@ export function LabelPicker({ task, labels, open, onOpenChange, onPatch }: Props
       type="button"
       className={styles.trigger}
       aria-label={`Labels: ${current.length === 0 ? "none" : current.join(", ")}`}
-      disabled={!online}
-      title={online ? undefined : "offline"}
       onClick={() => onOpenChange(true)}
     >
       <Tag size={12} aria-hidden="true" />

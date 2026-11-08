@@ -17,7 +17,6 @@ import type { CreateTaskInput, Task, UpdateTaskInput } from "../../api/types";
 import { Skeleton } from "../../components/Skeleton";
 import { copyText } from "../../lib/clipboard";
 import { rememberListState } from "../../lib/lastVisited";
-import { isOnline, useOnline } from "../../lib/online";
 import { useAgentStart } from "../agent/useAgentStart";
 import { AskFab } from "../chat/AskFab";
 import { useViewport } from "../../lib/useViewport";
@@ -148,7 +147,6 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
 
   const createTask = useCreateTask(prefix);
   const detailOpen = openId !== undefined;
-  const online = useOnline();
 
   const updateTask = useUpdateTask(prefix);
   const moveTask = useMoveTask(prefix);
@@ -168,8 +166,6 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
       setEditing(null);
       return;
     }
-    // Every edit is a write, and writes fail fast while offline.
-    if (!isOnline()) return;
     selection.select(id);
     setEditing({ id, field: edit });
   }
@@ -202,7 +198,6 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
   // Rank moves stay inside the group the row is shown in, so the neighbor is
   // the visible one; at the edge there is nothing to move past.
   function moveSelected(direction: "up" | "down" | "top" | "bottom") {
-    if (!isOnline()) return;
     const group = groups.find((candidate) => candidate.tasks.some((t) => t.id === selectedId));
     const index = group?.tasks.findIndex((t) => t.id === selectedId) ?? -1;
     const current = group?.tasks[index];
@@ -221,7 +216,6 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
   }
 
   function onDrop(request: Exclude<DropRequest, null>) {
-    if (!isOnline()) return;
     if (request.kind === "move") moveTask.mutate({ id: request.id, move: request.move });
     else updateTask.mutate({ id: request.id, patch: request.patch });
   }
@@ -261,13 +255,13 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
   const agent = useAgentStart(prefix, selectedTask);
 
   function startEdit(field: RowEdit) {
-    if (selectedTask && isOnline()) setEditing({ id: selectedTask.id, field });
+    if (selectedTask) setEditing({ id: selectedTask.id, field });
   }
 
   // The selected task's group, else the first visible group, else (an empty
   // priority list) the on-demand "No priority" group.
   function startCreate(target?: Group) {
-    if (tasks === undefined || creatingGroup !== undefined || !isOnline()) return;
+    if (tasks === undefined || creatingGroup !== undefined) return;
     const chosen =
       target ??
       baseGroups.find((candidate) => candidate.tasks.some((t) => t.id === selectedId)) ??
@@ -297,7 +291,8 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
     try {
       const created = await createTask.mutateAsync(input);
       // Selected, not opened: the next keys keep working on the list.
-      selection.select(created.id);
+      // null: queued while offline, so there is no row to select yet.
+      if (created !== null) selection.select(created.id);
       setCreating(null);
     } catch {
       // The mutation already reported it; the row stays so the title is kept.
@@ -487,8 +482,6 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
               // Toast.module.css moves toasts above it.
               data-fab=""
               aria-label="New task"
-              disabled={!online}
-              title={online ? undefined : "offline"}
               onClick={() => startCreate()}
             >
               <Plus size={22} aria-hidden />

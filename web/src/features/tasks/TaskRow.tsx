@@ -8,7 +8,6 @@ import { formatResumeTime } from "../../lib/resumeTime";
 import { checkMark, prWords } from "../pull-requests/prStatus";
 import { PRStatusIcon } from "../pull-requests/PRStatusIcon";
 import prStyles from "../pull-requests/PRStatus.module.css";
-import { useOnline } from "../../lib/online";
 import { relativeTime } from "../../lib/relativeTime";
 import { useViewport } from "../../lib/useViewport";
 import { FieldPopover, type PopoverField, type PopoverLookups } from "./FieldPopover";
@@ -97,7 +96,6 @@ export function TaskRow({
 }: Props) {
   // Phones get two lines per row; the markup is the same and CSS reorders it.
   const stacked = useViewport() === "phone";
-  const online = useOnline();
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     // Enter inside the title input or on a chip belongs to that control.
@@ -124,8 +122,6 @@ export function TaskRow({
           type="button"
           className={className}
           aria-label={label}
-          disabled={!online}
-          title={online ? undefined : "offline"}
           tabIndex={-1}
           onClick={(event) => {
             event.stopPropagation();

@@ -329,17 +329,19 @@ test("relatedCanBeLinkedAndUnlinked", async () => {
   await waitFor(() => expect(related.queryByText("MOD-2")).toBeNull());
 });
 
-test("selectorsAreDisabledWhenOffline", async () => {
+test("selectorsStayEnabledWhenOfflineExceptTheParentPicker", async () => {
   const { detail } = await openDetail();
   const chip = within(detail).getByRole("button", { name: /^Status:/ });
   expect(chip).toBeEnabled();
 
   markNetworkError();
   try {
-    await waitFor(() => expect(chip).toBeDisabled());
-    expect(chip).toHaveAttribute("title", "offline");
-    for (const name of [/^Priority:/, /^Type:/, /^Milestone:/, /^Parent:/]) {
-      expect(within(detail).getByRole("button", { name })).toBeDisabled();
+    await waitFor(() =>
+      expect(within(detail).getByRole("button", { name: /^Parent:/ })).toBeDisabled(),
+    );
+    // Edits made now are queued, so these keep working.
+    for (const name of [/^Status:/, /^Priority:/, /^Type:/, /^Milestone:/]) {
+      expect(within(detail).getByRole("button", { name })).toBeEnabled();
     }
   } finally {
     markNetworkOk();

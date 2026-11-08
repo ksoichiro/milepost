@@ -53,7 +53,7 @@ reference: capabilities that exist only in certain views.
 - Drag and drop reordering (slice 3; this slice ships keyboard and
   button moves).
 - Offline write queue (slice 4). Offline is read-only with a visible
-  indicator.
+  indicator. Built later, see the offline write queue design.
 - LLM-based readiness labeling, task templates, automatic refinement.
   Mentioned by the owner as future ideas; nothing here should block them.
 - Cross-project task lists. Search is cross-project; the task list is
@@ -439,13 +439,15 @@ This section exists because of the anti-goals.
   network-first with a 3 second timeout, limited to 200 entries and 7
   days. It is not stale-while-revalidate because the refetch after a
   write must see fresh data and React Query never sees a background
-  update. Writes are
-  never cached or queued.
+  update. The service worker never caches or queues writes. Task writes
+  made offline are queued by the page instead (see
+  [the offline write queue design](2026-11-08-fuda-offline-write-queue-design.md)).
 - An offline indicator appears in the top bar when `navigator.onLine`
   is false or a request fails with a network error. In that state
-  mutations are disabled in the UI with a tooltip "offline", and any
-  attempted write fails fast with a toast. Forms outside the task
-  list fail fast with a toast.
+  writes that are not queued are disabled in the UI with a tooltip
+  "offline", and any attempted one fails fast with a toast. Task edits,
+  moves, task creation and comments are queued instead and the badge
+  shows how many wait.
 - A read the service worker answered from its cache only because the
   network took longer than the timeout is slow, not offline (over
   Tailscale from a phone the first requests after opening the app often

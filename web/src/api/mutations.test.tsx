@@ -1,12 +1,15 @@
+import { onlineManager } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { markNetworkError, markNetworkOk } from "../lib/online";
+import { isOnline, markNetworkError, markNetworkOk } from "../lib/online";
+import { getEntries } from "../offline/queue";
 import { toast } from "../components/Toast";
 import { failWith500, holdWrites, seedLabels, tasks, writes } from "../test/handlers";
 import { server } from "../test/server";
 import { createTestQueryClient, createWrapper } from "../test/render";
 import {
+  useAddComment,
   useCreateLabel,
   useCreateTask,
   useDeleteChat,
@@ -287,50 +290,182 @@ test("priorityChangeWithoutPositionPlacesRowAfterTheLastRowOfTheNewGroup", async
   await waitFor(() => expect(view.result.current.update.isSuccess).toBe(true));
 });
 
-test("mutationsFailFastWhenOffline", async () => {
+test("taskEditsAreQueuedAndKeptOnScreenWhenOffline", async () => {
   const view = setup();
   await loaded(view);
   writes.length = 0;
-  const before = titleOf(view, "MOD-2");
-  // Every title the cache ever holds, so a flash of the optimistic patch that
-  // is rolled back before the test looks is still caught.
-  const seen = new Set<string | undefined>();
-  const unsubscribe = view.queryClient.getQueryCache().subscribe(() => {
-    for (const [, data] of view.queryClient.getQueriesData<{ display_id: string; title: string }[]>(
-      {
-        queryKey: ["tasks"],
-      },
-    )) {
-      seen.add(data?.find((task) => task.display_id === "MOD-2")?.title);
-    }
-  });
+  const before = view.result.current.list.data?.find((task) => task.display_id === "MOD-2");
   markNetworkError();
   try {
-    view.result.current.update.mutate({ id: "MOD-2", patch: { title: "Never sent" } });
-    await waitFor(() => expect(toastError).toHaveBeenCalled());
-    expect(toastError.mock.calls[0]?.[0]).toBe("You are offline");
-    expect(titleOf(view, "MOD-2")).toBe(before);
-    expect(seen.has("Never sent")).toBe(false);
+    view.result.current.update.mutate({ id: "MOD-2", patch: { title: "Edited offline" } });
+    await waitFor(() => expect(view.result.current.update.isSuccess).toBe(true));
+    // Nothing was sent and nothing was rolled back.
     expect(writes).toEqual([]);
+    expect(toastError).not.toHaveBeenCalled();
+    expect(titleOf(view, "MOD-2")).toBe("Edited offline");
+    expect(getEntries()).toMatchObject([
+      {
+        kind: "update",
+        taskId: "MOD-2",
+        patch: { title: "Edited offline" },
+        baseUpdatedAt: before?.updated_at,
+        view: { title: "Edited offline" },
+        state: "pending",
+      },
+    ]);
   } finally {
-    unsubscribe();
     markNetworkOk();
   }
 });
 
-test("reportedMutationsFailFastWhenOffline", async () => {
+// A real browser tells TanStack Query it is offline (navigator.onLine), and by
+// default that parks a mutation before mutationFn runs, so it never reaches the
+// queue. jsdom does not do this by itself, hence the explicit switch.
+test("queuedWritesRunWhileTheBrowserReportsOffline", async () => {
+  const view = setup();
+  await loaded(view);
+  onlineManager.setOnline(false);
+  markNetworkError();
+  try {
+    view.result.current.update.mutate({ id: "MOD-2", patch: { title: "Parked?" } });
+    await waitFor(() => expect(view.result.current.update.isSuccess).toBe(true));
+    expect(getEntries()).toHaveLength(1);
+  } finally {
+    onlineManager.setOnline(true);
+    markNetworkOk();
+  }
+});
+
+test("aMoveIsQueuedWhenOfflineWithItsNewRank", async () => {
+  const view = setup();
+  await loaded(view);
+  markNetworkError();
+  try {
+    view.result.current.move.mutate({ id: "MOD-3", move: { position: "top" } });
+    await waitFor(() => expect(view.result.current.move.isSuccess).toBe(true));
+    const [entry] = getEntries();
+    expect(entry).toMatchObject({ kind: "move", taskId: "MOD-3", move: { position: "top" } });
+    expect(entry?.kind === "move" && typeof entry.view.rank).toBe("string");
+  } finally {
+    markNetworkOk();
+  }
+});
+
+test("anEditThatFailsAtTheNetworkLevelIsQueuedToo", async () => {
+  server.use(http.patch("*/api/v1/tasks/:id", () => HttpResponse.error()));
+  const view = setup();
+  await loaded(view);
+  try {
+    view.result.current.update.mutate({ id: "MOD-2", patch: { title: "Dropped in a tunnel" } });
+    await waitFor(() => expect(view.result.current.update.isSuccess).toBe(true));
+    expect(getEntries()).toHaveLength(1);
+    expect(isOnline()).toBe(false);
+    expect(titleOf(view, "MOD-2")).toBe("Dropped in a tunnel");
+  } finally {
+    markNetworkOk();
+  }
+});
+
+test("aNewWriteJoinsTheQueueInsteadOfOvertakingIt", async () => {
+  const view = setup();
+  await loaded(view);
+  const { enqueue } = await import("../offline/queue");
+  await enqueue({ kind: "comment", prefix: "MOD", taskId: "MOD-1", body: "older" });
+  writes.length = 0;
+
+  view.result.current.update.mutate({ id: "MOD-2", patch: { title: "Newer" } });
+  await waitFor(() => expect(view.result.current.update.isSuccess).toBe(true));
+
+  // The connection is up, yet nothing was sent ahead of the older entry.
+  expect(writes).toEqual([]);
+  expect(getEntries().map((entry) => entry.kind)).toEqual(["comment", "update"]);
+});
+
+test("aWriteToAnotherTaskIsNotHeldBackByAConflictElsewhere", async () => {
+  const view = setup();
+  await loaded(view);
+  const { enqueue, updateEntry } = await import("../offline/queue");
+  const stuck = await enqueue({
+    kind: "update",
+    prefix: "MOD",
+    taskId: "MOD-1",
+    patch: { title: "a" },
+    baseUpdatedAt: "v0",
+    view: {},
+  });
+  await updateEntry(stuck.seq, { state: "conflict" });
+  await enqueue({
+    kind: "update",
+    prefix: "MOD",
+    taskId: "MOD-1",
+    patch: { title: "b" },
+    baseUpdatedAt: "v0",
+    view: {},
+  });
+  writes.length = 0;
+
+  view.result.current.update.mutate({ id: "MOD-2", patch: { title: "Sent at once" } });
+  await waitFor(() => expect(view.result.current.update.isSuccess).toBe(true));
+
+  expect(writes).toEqual([{ method: "PATCH", id: "MOD-2", body: { title: "Sent at once" } }]);
+});
+
+test("aRefusedEditIsNotQueued", async () => {
+  server.use(failWith500("patch", "*/api/v1/tasks/:id"));
+  const view = setup();
+  await loaded(view);
+  view.result.current.update.mutate({ id: "MOD-2", patch: { title: "Refused" } });
+  await waitFor(() => expect(toastError).toHaveBeenCalled());
+  expect(getEntries()).toEqual([]);
+});
+
+test("aTaskCreatedOfflineIsQueued", async () => {
   const queryClient = createTestQueryClient();
-  const invalidate = vi.spyOn(queryClient, "invalidateQueries");
   const view = renderHook(() => useCreateTask("MOD"), { wrapper: createWrapper(queryClient) });
   markNetworkError();
   try {
-    view.result.current.mutate({ title: "Never sent" });
+    view.result.current.mutate({ title: "Made in the subway" });
+    await waitFor(() => expect(view.result.current.isSuccess).toBe(true));
+    expect(view.result.current.data).toBeNull();
+    expect(writes).toEqual([]);
+    expect(getEntries()).toMatchObject([
+      { kind: "create", prefix: "MOD", input: { title: "Made in the subway" } },
+    ]);
+  } finally {
+    markNetworkOk();
+  }
+});
+
+test("aCommentIsQueuedOfflineButNotOneWithImages", async () => {
+  const queryClient = createTestQueryClient();
+  const view = renderHook(() => useAddComment("MOD-1"), { wrapper: createWrapper(queryClient) });
+  markNetworkError();
+  try {
+    view.result.current.mutate({ body: "Later" });
+    await waitFor(() => expect(view.result.current.isSuccess).toBe(true));
+    expect(getEntries()).toMatchObject([{ kind: "comment", taskId: "MOD-1", body: "Later" }]);
+
+    view.result.current.mutate({ body: "With a picture", imageIds: ["img"] });
+    await waitFor(() => expect(toastError).toHaveBeenCalled());
+    expect(toastError.mock.calls[0]?.[0]).toBe("You are offline");
+    expect(getEntries()).toHaveLength(1);
+  } finally {
+    markNetworkOk();
+  }
+});
+
+test("otherWritesStillFailFastWhenOffline", async () => {
+  const queryClient = createTestQueryClient();
+  const view = renderHook(() => useCreateLabel("MOD"), { wrapper: createWrapper(queryClient) });
+  markNetworkError();
+  try {
+    view.result.current.mutate({ name: "never sent" });
     await waitFor(() => expect(toastError).toHaveBeenCalled());
     expect(toastError.mock.calls[0]?.[0]).toBe("You are offline");
     expect(writes).toEqual([]);
+    expect(getEntries()).toEqual([]);
   } finally {
     markNetworkOk();
-    invalidate.mockRestore();
   }
 });
 
