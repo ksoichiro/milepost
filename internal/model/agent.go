@@ -228,6 +228,16 @@ type AgentRewindPoint struct {
 	ResumeAt string
 }
 
+// AgentOpenRewind is the newest host/rewind event that was not called off by a
+// host/rewind_failed event, and how far the host it started has got.
+type AgentOpenRewind struct {
+	Seq int64
+	// Started is true once a host/start event follows the marker.
+	Started bool
+	// Inited is true once claude's system/init follows it: claude took the cut.
+	Inited bool
+}
+
 // AgentCommand is an instruction for a session's host. Kind is "message",
 // "answer", "interrupt" or "stop". Line is written to claude's stdin as is
 // and is empty for "stop".

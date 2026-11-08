@@ -67,10 +67,12 @@ type stub struct {
 
 // Run plays the stub until stdin ends (exit code 0), STUB-FAIL is received
 // (1) or ctx is done (0). Flags other than --session-id, --resume,
-// --replay-user-messages and --init-after-first-message are ignored.
+// --replay-user-messages and --init-after-first-message are ignored,
+// except --resume-session-at with STUB_REFUSE_CUT=1, which makes the stub exit.
 func Run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) int {
 	s := &stub{sessionID: "00000000-0000-4000-8000-000000000000", out: stdout, first: true,
 		run: fmt.Sprintf("%08x", rand.Uint32()), states: os.Getenv("CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS") == "1"}
+	cut := false
 	for i := 0; i < len(args); i++ {
 		switch a := args[i]; {
 		case a == "--session-id" && i+1 < len(args):
@@ -84,7 +86,14 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 			s.replay = true
 		case a == "--init-after-first-message":
 			s.lazyInit = true
+		case a == "--resume-session-at":
+			cut = true
 		}
+	}
+	// Real claude refuses a cut when the discarded range holds more than the
+	// declared turn, and exits before it sends system/init.
+	if cut && os.Getenv("STUB_REFUSE_CUT") == "1" {
+		return 1
 	}
 
 	// A goroutine owns stdin so a turn can wait for a control message or

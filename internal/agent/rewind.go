@@ -34,6 +34,28 @@ func rewindable(a *model.AgentSession) error {
 	return fmt.Errorf("%w: only an idle or stopped session can be rewound (it is %s)", store.ErrConflict, a.State)
 }
 
+// callOffRewind undoes the hiding of a rewind that did not reach claude, so
+// the conversation is shown in full again, as claude still has all of it. It
+// does so when the host ended before claude's system/init (claude refused the
+// cut), and, with lost set, when the server forgot the cut before the new host
+// started (a restart): that host resumes the whole transcript. Call it only
+// while no host runs for the session, since the event is numbered after the
+// stored ones.
+func (m *Manager) callOffRewind(ctx context.Context, sessionID string, lost bool) {
+	open, err := m.st.AgentOpenRewind(ctx, sessionID)
+	if err != nil {
+		slog.Error("read open rewind", "session", sessionID, "err", err)
+		return
+	}
+	if open == nil || open.Inited || (lost && open.Started) {
+		return
+	}
+	payload, _ := json.Marshal(map[string]any{"rewind_seq": open.Seq})
+	if err := m.st.AppendHostEvent(ctx, sessionID, "host/rewind_failed", payload, m.spoolMaxSeq(sessionID)); err != nil {
+		slog.Error("record failed rewind", "session", sessionID, "err", err)
+	}
+}
+
 // Rewind replaces the owner's last message: the conversation is cut back to
 // before it and text is sent in its place (rewind design 3). With restoreFiles
 // the worktree files go back to their state at that message as well, as far as

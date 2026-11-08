@@ -129,6 +129,8 @@ function hostText(event: AgentEvent): string | undefined {
       return payload.restore_files === true
         ? "Conversation and files rewound to before your last message"
         : "Conversation rewound to before your last message";
+    case "host/rewind_failed":
+      return "Rewind failed, the conversation is shown in full again";
     case "host/warning":
       return typeof payload.message === "string" && payload.message !== ""
         ? payload.message
@@ -148,16 +150,25 @@ const refusedPromptMarker = "Original prompt:";
 export type StartSettings = { effort: string; permissionMode: string };
 
 // A rewind discards the turn that began at its from_seq. The events stay
-// stored, but the conversation no longer has them.
+// stored, but the conversation no longer has them. A rewind claude did not
+// take (host/rewind_failed names it) hides nothing.
 function withoutRewound(events: AgentEvent[]): AgentEvent[] {
-  const cuts = events.flatMap((event) => {
+  const failed = new Set(
+    events.flatMap((event) => {
+      const seq = rec(event.payload)?.rewind_seq;
+      return event.type === "host/rewind_failed" && typeof seq === "number" ? [seq] : [];
+    }),
+  );
+  // The failed marker itself stays out too: "Rewind failed" says it.
+  const live = events.filter((event) => !(event.type === "host/rewind" && failed.has(event.seq)));
+  const cuts = live.flatMap((event) => {
     const from = rec(event.payload)?.from_seq;
     return event.type === "host/rewind" && typeof from === "number"
       ? [{ from, until: event.seq }]
       : [];
   });
-  if (cuts.length === 0) return events;
-  return events.filter(
+  if (cuts.length === 0) return live;
+  return live.filter(
     (event) => !cuts.some((cut) => event.seq >= cut.from && event.seq < cut.until),
   );
 }

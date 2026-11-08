@@ -2,6 +2,7 @@ package agent_test
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -116,5 +117,56 @@ func TestRewindRejectsBlankText(t *testing.T) {
 	a := startIdle(t, e)
 	if err := e.m.Rewind(t.Context(), a.ID, " ", nil, false); !errors.Is(err, store.ErrInvalid) {
 		t.Fatalf("Rewind with blank text = %v, want ErrInvalid", err)
+	}
+}
+
+func TestRewindRefusedByClaudeIsCalledOff(t *testing.T) {
+	e := newStartEnv(t, 10*time.Second, nil, hostSpawner(t))
+	a := startIdle(t, e)
+	if err := e.m.Send(t.Context(), a.ID, "second", nil); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "second answered", func() bool { return e.hasEvent(t, a.ID, "second") && e.state(t, a.ID) == model.AgentIdle })
+	t.Setenv("STUB_REFUSE_CUT", "1")
+	// Rewind waits for the host to acknowledge the new message, which a refused
+	// cut never does, so it is left to give up on its own.
+	go func() { _ = e.m.Rewind(t.Context(), a.ID, "corrected", nil, false) }()
+	waitFor(t, "failed", func() bool { return e.state(t, a.ID) == model.AgentFailed })
+	waitFor(t, "the rewind called off", func() bool {
+		evs, _ := e.st.AgentEvents(t.Context(), a.ID, 0, 0)
+		var rewindSeq int64
+		for _, ev := range evs {
+			switch ev.Type {
+			case "host/rewind":
+				rewindSeq = ev.Seq
+			case "host/rewind_failed":
+				return strings.Contains(string(ev.Payload), fmt.Sprintf(`"rewind_seq":%d`, rewindSeq))
+			}
+		}
+		return false
+	})
+	if open, err := e.st.AgentOpenRewind(t.Context(), a.ID); err != nil || open != nil {
+		t.Errorf("open rewind = %+v, %v; want none", open, err)
+	}
+}
+
+func TestLostRewindIsCalledOffAtTheNextHost(t *testing.T) {
+	e := newStartEnv(t, 10*time.Second, nil, hostSpawner(t))
+	a := startIdle(t, e)
+	// A server restart between the stop and the new host loses the cut, which
+	// is only in memory: the marker is stored but nothing is pending, and the
+	// host that starts next resumes the whole transcript.
+	if err := e.st.AppendHostEvent(t.Context(), a.ID, "host/rewind", []byte(`{"from_seq":1}`), 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.m.HostInfo(t.Context(), a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if !e.hasEvent(t, a.ID, `"rewind_seq"`) {
+		t.Error("the lost rewind was not called off")
+	}
+	open, err := e.st.AgentOpenRewind(t.Context(), a.ID)
+	if err != nil || open != nil {
+		t.Errorf("open rewind = %+v, %v; want none", open, err)
 	}
 }

@@ -64,12 +64,23 @@ Checked against Claude Code 2.1.319 with a throwaway session (2026-11-08):
 The timeline drops the events from `from_seq` up to the `host/rewind` event.
 They stay in `agent_events`.
 
-## 4. Limits
+## 4. Failed cuts and limits
 
-- If claude refuses the cut, the host exits with claude's error and the
-  session shows as failed, while the turn is already hidden. The owner can
-  message the session again, which resumes the full transcript.
+The turn is hidden before claude has taken the cut, so a cut that does not
+arrive is called off with a compensating event:
+
+- If claude refuses the cut, the host exits before claude's `system/init`.
+  When the manager stores that `host/exit` (or the sweeper marks the host
+  gone), it appends `host/rewind_failed` with `rewind_seq`, the seq of the
+  `host/rewind` event. The session still shows as failed.
 - The pending cut is in memory: a server restart between the stop and the new
-  host's start drops it, and the owner edits again.
+  host's start drops it. The next `HostInfo` finds a `host/rewind` with no
+  `host/start` after it and nothing pending, and appends `host/rewind_failed`
+  before the new host reads its last seq. That host resumes the full transcript.
+- The timeline and `AgentRewindPoint` ignore a `host/rewind` that a
+  `host/rewind_failed` names, so the conversation is shown in full again, with
+  a line saying the rewind failed.
+- A failed session offers no Edit. The owner sends a message, which resumes the
+  full transcript, and can edit that message once the session is idle.
 - Rewinding the first message would need a fresh conversation ID. It is left
   out.

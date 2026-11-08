@@ -274,6 +274,13 @@ func (m *Manager) CheckHost(ctx context.Context, sessionID, token string) error 
 }
 
 func (m *Manager) hostInfo(ctx context.Context, sessionID string) (*model.AgentHostInfo, error) {
+	m.mu.Lock()
+	_, pending := m.rewinds[sessionID]
+	m.mu.Unlock()
+	if !pending {
+		// Before AgentHostInfo: the host numbers its events after last_seq.
+		m.callOffRewind(ctx, sessionID, true)
+	}
 	info, err := m.st.AgentHostInfo(ctx, sessionID)
 	if err != nil {
 		return info, err
@@ -314,6 +321,12 @@ func (m *Manager) AppendEvents(ctx context.Context, sessionID string, evs []mode
 	n, err := m.st.AppendAgentEvents(ctx, sessionID, evs)
 	if err != nil {
 		return 0, err
+	}
+	for _, ev := range evs {
+		if ev.Source == "host" && ev.Type == "host/exit" {
+			m.callOffRewind(ctx, sessionID, false)
+			break
+		}
 	}
 	m.Notify(sessionID)
 	m.runPendingRestart(sessionID)
@@ -1504,6 +1517,7 @@ func (m *Manager) Sweep(ctx context.Context) error {
 		if err := m.st.UpdateAgentSession(ctx, a.ID, upd); err != nil {
 			return err
 		}
+		m.callOffRewind(ctx, a.ID, false)
 		m.Notify(a.ID)
 	}
 	return nil
