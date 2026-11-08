@@ -136,7 +136,18 @@ the PR-related rules above and the PR steps in `CLAUDE.md`.
   may also merge. Pushing `main` still needs the owner's go-ahead.
 - Before merging or pushing, run both `make ci` and `make web-e2e` and quote
   the results. They replace the GitHub Actions jobs (`go-lint`, `go-test`,
-  `web`, `e2e`). Do not weaken this: it is the only quality gate.
+  `web`, `e2e`). Do not weaken this: it is the only quality gate for code.
+- Exception: a documentation-only branch skips both. Judge it by the whole
+  diff against `main` (`git diff --name-only main...HEAD`), not the last
+  commit. It counts as documentation-only when every changed file is under
+  `docs/`, a `*.md` file at the repository root, or `deploy/README.md`.
+  Everything else (`plugins/fuda/**`, which is embedded in the binary,
+  `.github/workflows/**`, `web/openapi.json`, `scripts/**`, plists) still
+  needs both checks. When you skip, say "documentation-only change, `make ci`
+  and `make web-e2e` not run" in the report and list the changed files
+  instead of quoting results. The other rules (trailing newline, English,
+  `docs:` commits) still apply. Keep this list in sync with `paths-ignore`
+  in `.github/workflows/ci.yml`.
 - Skip `link_pull_request`. Record the branch with `record_branch` (or
   `fuda branch add`) and comment the commit SHAs on the fuda task instead.
   fuda shows whether the branch reached `main` and `origin/main` from git.
@@ -154,6 +165,8 @@ and Actions has quota or runs for free on a public repository):
 
 1. Re-enable Actions in the repository settings.
 2. Check that the four jobs in `.github/workflows/ci.yml` pass on `main`.
+   Documentation-only pushes start no jobs (`paths-ignore`), so check a
+   push that touches code.
 3. Delete this section and go back to one PR per task with
    `link_pull_request`.
 
