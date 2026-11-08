@@ -1946,11 +1946,11 @@ func (m *Manager) runFinishJob(ctx context.Context, actor string, id model.Displ
 			return
 		}
 	}
-	att := model.AgentAttention{SessionID: job.ID, DisplayID: d.DisplayID, ProjectPrefix: id.Prefix, Title: d.Title, Badge: "finished"}
+	// Only a failure pushes: the owner starts a finish by hand and sees it
+	// succeed, but may have closed the tab by the time it fails.
 	if completed.State == model.AgentJobFailed {
-		att.Badge, att.Reason = "finish_failed", completed.Error
+		m.st.NotifyAgent(model.AgentAttention{SessionID: job.ID, DisplayID: d.DisplayID, ProjectPrefix: id.Prefix, Title: d.Title, Badge: "finish_failed", Reason: completed.Error})
 	}
-	m.st.NotifyAgent(att)
 	m.mu.Lock()
 	hook := m.finishHook
 	m.mu.Unlock()
