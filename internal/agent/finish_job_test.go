@@ -62,12 +62,10 @@ func TestStartFinishLocksTask(t *testing.T) {
 	waitFor(t, "job done", func() bool { return e.job(t, job.ID).State != model.AgentJobRunning })
 	// The lock is released after the row is completed, so allow a moment.
 	waitFor(t, "unlocked", func() bool {
-		j, err := e.m.StartFinish(t.Context(), "tester", e.id, nil, "", "")
-		if err != nil {
-			return false
-		}
-		waitFor(t, "second job done", func() bool { return e.job(t, j.ID).State != model.AgentJobRunning })
-		return true
+		// Every session is finished by now, so a free lock shows as "nothing to
+		// finish" (ErrInvalid) instead of a job.
+		_, err := e.m.StartFinish(t.Context(), "tester", e.id, nil, "", "")
+		return errors.Is(err, store.ErrInvalid)
 	})
 }
 

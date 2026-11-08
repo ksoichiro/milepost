@@ -1939,6 +1939,12 @@ func (m *Manager) prepareFinish(ctx context.Context, id model.DisplayID, merge [
 	if !ok {
 		return nil, nil, nil, nil, fmt.Errorf("%w: an agent session is being started or finished on %s", store.ErrConflict, d.DisplayID)
 	}
+	// Nothing to merge and no session to tidy up: finishing would only move the
+	// task to Done and write a comment. Same rule as Merge with an empty list.
+	if len(merge) == 0 && !slices.ContainsFunc(d.AgentSessions, func(a model.AgentSession) bool { return a.State != model.AgentFinished }) {
+		unlock()
+		return nil, nil, nil, nil, fmt.Errorf("%w: nothing to finish: no unfinished agent session on %s and nothing to merge", store.ErrInvalid, d.DisplayID)
+	}
 	toMerge, merged, err = m.checkMergeList(ctx, d, merge)
 	if err != nil {
 		unlock()

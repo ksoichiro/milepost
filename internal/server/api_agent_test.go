@@ -519,6 +519,32 @@ func TestFinishStillRejects(t *testing.T) {
 	waitJob(t, e, out["id"].(string), "succeeded")
 }
 
+func TestFinishWithNothingToDoIsRejected(t *testing.T) {
+	t.Parallel()
+	e := newAgentAPI(t, nil)
+	a := e.liveSession(t)
+	finished := model.AgentFinished
+	if err := e.st.UpdateAgentSession(t.Context(), a.ID, model.AgentSessionUpdate{State: &finished}); err != nil {
+		t.Fatal(err)
+	}
+	if status, out := e.do(t, http.MethodPost, "/api/v1/tasks/MOD-1/finish", agentToken, map[string]any{"merge": []string{}}); status != http.StatusUnprocessableEntity {
+		t.Errorf("only finished sessions = %d %v", status, out)
+	}
+	if _, err := e.st.CreateTask(t.Context(), "tester", "MOD", model.CreateTaskInput{Title: "no sessions"}); err != nil {
+		t.Fatal(err)
+	}
+	if status, out := e.do(t, http.MethodPost, "/api/v1/tasks/MOD-2/finish", agentToken, map[string]any{"merge": []string{}}); status != http.StatusUnprocessableEntity {
+		t.Errorf("no sessions = %d %v", status, out)
+	}
+	jobs, err := e.st.ListAgentJobs(t.Context(), model.AgentJobFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(jobs) != 0 {
+		t.Errorf("jobs = %+v, want none", jobs)
+	}
+}
+
 func TestListAgentJobs(t *testing.T) {
 	t.Parallel()
 	// No token: the job endpoints are read-only and never gated.

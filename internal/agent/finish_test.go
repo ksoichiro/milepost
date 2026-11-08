@@ -764,6 +764,37 @@ func TestMergeRetryWithEverythingMergedAddsNoComment(t *testing.T) {
 	}
 }
 
+func TestFinishWithNothingToDoChangesNothing(t *testing.T) {
+	e := newFinishEnv(t)
+	if _, err := e.m.Finish(t.Context(), "tester", e.id, nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	// Every session is finished now, so a second finish has nothing to do.
+	before, err := e.st.GetTask(ctx, e.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.m.Finish(ctx, "tester", e.id, nil, ""); !errors.Is(err, store.ErrInvalid) {
+		t.Fatalf("finish of finished sessions = %v, want ErrInvalid", err)
+	}
+	// A task without any session takes the same path.
+	if _, err := e.st.CreateTask(ctx, "tester", "MOD", model.CreateTaskInput{Title: "no sessions"}); err != nil {
+		t.Fatal(err)
+	}
+	emptyID, _ := model.ParseDisplayID("MOD-2")
+	if _, err := e.m.Finish(ctx, "tester", emptyID, nil, ""); !errors.Is(err, store.ErrInvalid) {
+		t.Fatalf("finish without sessions = %v, want ErrInvalid", err)
+	}
+	after, err := e.st.GetTask(ctx, e.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.StatusName != before.StatusName || len(after.Comments) != len(before.Comments) {
+		t.Errorf("status %s -> %s, comments %d -> %d", before.StatusName, after.StatusName, len(before.Comments), len(after.Comments))
+	}
+}
+
 func TestFinishAfterMergeOnlyFinishesWithoutMerging(t *testing.T) {
 	e := newFinishEnv(t)
 	e.link(t, 1, "", e.a.ID)
