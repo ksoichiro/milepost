@@ -18,3 +18,18 @@ test("appliesDataThemeForExplicitChoiceOnly", () => {
   applyTheme("system");
   expect(root).not.toHaveAttribute("data-theme");
 });
+
+test("syncsThemeColorMetaWithExplicitChoice", () => {
+  const find = () => document.head.querySelector<HTMLMetaElement>("meta[data-fuda-theme-color]");
+
+  applyTheme("dark");
+  expect(find()?.content).toBe("#16181b");
+
+  applyTheme("light");
+  expect(document.head.querySelectorAll("meta[data-fuda-theme-color]")).toHaveLength(1);
+  expect(find()?.content).toBe("#ffffff");
+
+  // "system" removes the override so the media-based metas apply again.
+  applyTheme("system");
+  expect(find()).toBeNull();
+});
