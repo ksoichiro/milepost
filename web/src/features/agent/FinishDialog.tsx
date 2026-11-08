@@ -80,7 +80,7 @@ export function FinishDialog({ taskId, onClose }: Props) {
               <p role="alert" className={styles.error}>
                 {errorMessage(candidatesQuery.error)}
               </p>
-            ) : candidates === undefined ? (
+            ) : candidatesQuery.isFetching || candidates === undefined ? (
               <p className={styles.muted}>Checking pull requests...</p>
             ) : candidates.length === 0 ? (
               <p className={styles.muted}>No open pull request on this task.</p>
@@ -133,7 +133,13 @@ export function FinishDialog({ taskId, onClose }: Props) {
                 <button
                   type="button"
                   className={styles.primary}
-                  disabled={pending || statusesLoading || stillOpen}
+                  disabled={
+                    pending ||
+                    statusesLoading ||
+                    stillOpen ||
+                    candidatesQuery.isFetching ||
+                    candidatesQuery.isError
+                  }
                   onClick={() => run([])}
                 >
                   {pending && <span className={styles.spinner} aria-hidden="true" />}
@@ -145,6 +151,8 @@ export function FinishDialog({ taskId, onClose }: Props) {
                   className={styles.primary}
                   disabled={
                     pending ||
+                    candidatesQuery.isFetching ||
+                    candidatesQuery.isError ||
                     statusesLoading ||
                     candidates === undefined ||
                     selected.length === 0 ||

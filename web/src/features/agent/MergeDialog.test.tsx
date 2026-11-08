@@ -143,3 +143,44 @@ test("mergeShowsBranchCandidatesAsBranches", async () => {
   await waitFor(() => expect(bodies).toEqual([{ merge: ["branch:feat/x"] }]));
   expect(await screen.findByRole("status")).toHaveTextContent("Merged 1 branch.");
 });
+
+test("partial merge failure refreshes candidates before allowing retry", async () => {
+  const user = userEvent.setup();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let calls = 0;
+  server.use(
+    http.get("*/api/v1/tasks/MOD-1/finish-candidates", async () => {
+      if (++calls > 1) {
+        await gate;
+        return HttpResponse.json({ candidates: [pr(2)] });
+      }
+      return HttpResponse.json({ candidates: [pr(1), pr(2)] });
+    }),
+  );
+  const bodies: unknown[] = [];
+  server.use(
+    http.post("*/api/v1/tasks/MOD-1/merge", async ({ request }) => {
+      bodies.push(await request.json());
+      if (bodies.length === 1)
+        return HttpResponse.json(
+          { title: "Bad Gateway", status: 502, detail: "merge #2 failed", merged: [pr(1).url] },
+          { status: 502, headers: { "Content-Type": "application/problem+json" } },
+        );
+      return HttpResponse.json({ task: {}, merged: [pr(2).url] });
+    }),
+  );
+  renderDialog();
+  await screen.findByRole("checkbox", { name: /#1/ });
+  await user.click(screen.getByRole("button", { name: "Merge" }));
+  await screen.findByText("Checking pull requests...");
+  expect(screen.queryByRole("checkbox", { name: /#1/ })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Merge" })).toBeDisabled();
+  release();
+  expect(await screen.findByRole("checkbox", { name: /#2/ })).toBeChecked();
+  expect(screen.queryByRole("checkbox", { name: /#1/ })).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Merge" }));
+  await waitFor(() => expect(bodies[1]).toEqual({ merge: ["https://github.com/o/r/pull/2"] }));
+});

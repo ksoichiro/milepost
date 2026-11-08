@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { expect, test, vi } from "vitest";
@@ -104,4 +104,52 @@ test("hidesTheButtonWhileOffline", async () => {
   } finally {
     onLine.mockRestore();
   }
+});
+
+test("retry hides cached merged pull requests until fresh candidates arrive", async () => {
+  const user = userEvent.setup();
+  jobs(agentJob({ ...failed, merged: ["https://github.com/o/r/pull/1"] }));
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const pr = (n: number) => ({
+    url: `https://github.com/o/r/pull/${n}`,
+    number: n,
+    title: `Change ${n}`,
+    state: "OPEN",
+    mergeable: true,
+    reason: "",
+  });
+  server.use(
+    http.get("*/api/v1/tasks/MOD-1/finish-candidates", async () => {
+      await gate;
+      return HttpResponse.json({ candidates: [pr(2)] });
+    }),
+  );
+  const bodies: unknown[] = [];
+  server.use(
+    http.post("*/api/v1/tasks/MOD-1/finish", async ({ request }) => {
+      bodies.push(await request.json());
+      return HttpResponse.json(agentJob(), { status: 202 });
+    }),
+  );
+  const { queryClient } = renderWithProviders(<FinishFailedBanner taskId="MOD-1" sessions={[]} />);
+  queryClient.setQueryDefaults(["task", "MOD-1", "finish-candidates"], { gcTime: 300000 });
+  queryClient.setQueryData(["task", "MOD-1", "finish-candidates"], [pr(1), pr(2)]);
+  await user.click(await screen.findByRole("button", { name: "Merge and finish" }));
+  expect(screen.getByText("Checking pull requests...")).toBeInTheDocument();
+  expect(screen.queryByRole("checkbox", { name: /#1/ })).not.toBeInTheDocument();
+  expect(
+    within(screen.getByRole("dialog")).getByRole("button", { name: "Merge and finish" }),
+  ).toBeDisabled();
+  release();
+  expect(await screen.findByRole("checkbox", { name: /#2/ })).toBeChecked();
+  expect(screen.queryByRole("checkbox", { name: /#1/ })).not.toBeInTheDocument();
+  await user.click(
+    within(screen.getByRole("dialog")).getByRole("button", { name: "Merge and finish" }),
+  );
+  await waitFor(() =>
+    expect(bodies).toEqual([{ merge: ["https://github.com/o/r/pull/2"], status: "Done" }]),
+  );
 });
