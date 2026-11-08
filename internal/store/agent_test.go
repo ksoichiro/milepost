@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -306,6 +307,57 @@ func TestAppendSuccessResultWithStateEventsKeepsRunning(t *testing.T) {
 	mustAppend(t, s, a.ID, stateEvent(4, "idle"))
 	if got := sessionState(t, s, a.ID).State; got != model.AgentIdle {
 		t.Errorf("after idle: state = %s, want idle", got)
+	}
+}
+
+func backgroundTasksEvent(seq int64, n int) model.AgentEvent {
+	tasks := make([]string, n)
+	for i := range tasks {
+		tasks[i] = fmt.Sprintf(`{"task_id":"t%d","task_type":"local_bash"}`, i)
+	}
+	return claudeEvent(seq, "system/background_tasks_changed",
+		fmt.Sprintf(`{"type":"system","subtype":"background_tasks_changed","tasks":[%s]}`, strings.Join(tasks, ",")))
+}
+
+// claude sends idle at the end of a turn while a background task still runs,
+// then resumes by itself when the task completes. The idle is not a turn for
+// the owner, so it neither shows Your turn nor notifies.
+func TestAppendIdleWhileBackgroundTaskRunsKeepsRunning(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a := newSession(t, s, "MOD-1")
+	var pushed []model.AgentAttention
+	s.SetAgentNotifier(func(at model.AgentAttention) { pushed = append(pushed, at) })
+	mustAppend(t, s, a.ID, stateEvent(1, "running"), backgroundTasksEvent(2, 1))
+	mustAppend(t, s, a.ID, claudeEvent(3, "result/success", `{"type":"result","subtype":"success","is_error":false}`), stateEvent(4, "idle"))
+	if got := sessionState(t, s, a.ID).State; got != model.AgentRunning {
+		t.Fatalf("idle with a background task: state = %s, want running", got)
+	}
+	// The task completes and claude resumes, then ends the turn for real.
+	mustAppend(t, s, a.ID, backgroundTasksEvent(5, 0), stateEvent(6, "running"))
+	mustAppend(t, s, a.ID, claudeEvent(7, "result/success", `{"type":"result","subtype":"success","is_error":false}`), stateEvent(8, "idle"))
+	if got := sessionState(t, s, a.ID).State; got != model.AgentIdle {
+		t.Errorf("idle without background tasks: state = %s, want idle", got)
+	}
+	if len(pushed) != 1 {
+		t.Errorf("pushed = %d, want 1 (only the final idle)", len(pushed))
+	}
+}
+
+// A new host process starts without the background tasks of the old one, so
+// the list from before a restart must not hold back the first idle.
+func TestAppendIdleAfterHostStartIgnoresOldBackgroundTasks(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a := newSession(t, s, "MOD-1")
+	mustAppend(t, s, a.ID, stateEvent(1, "running"), backgroundTasksEvent(2, 1))
+	mustAppend(t, s, a.ID, model.AgentEvent{Seq: 3, Source: "host", Type: "host/start", Payload: []byte(`{}`)}, stateEvent(4, "running"), stateEvent(5, "idle"))
+	if got := sessionState(t, s, a.ID).State; got != model.AgentIdle {
+		t.Errorf("state = %s, want idle", got)
 	}
 }
 
