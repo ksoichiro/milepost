@@ -933,3 +933,111 @@ func TestAbandonFailureCountsAsAFailedStart(t *testing.T) {
 		t.Errorf("comments = %s", got)
 	}
 }
+
+// taskOne is the display ID of the first fixture task.
+var taskOne = model.DisplayID{Prefix: "FUDA", Number: 1}.String()
+
+func TestTickManualOnFallsBackWhileFirstBackendIsRejected(t *testing.T) {
+	f := newFixture(t)
+	f.now = f.now.Add(5 * time.Hour)
+	f.setOverride(model.AutoStartOverrideOn, time.Hour, 2*time.Hour)
+	f.withFallback()
+	f.st.rejectedUntil = map[string]time.Time{"claude": f.now.Add(time.Hour)}
+	f.add(1)
+	f.s.Tick(t.Context())
+	if got := fmt.Sprint(f.backendsStarted()); got != "[codex/gpt-x/workspace-write]" {
+		t.Errorf("started on %s", got)
+	}
+	got := f.status()
+	if got.State != model.AutoStartActive || got.Backend != "codex" || got.Reason != "Claude Code usage limit reached, using Codex" {
+		t.Errorf("status = %+v", got)
+	}
+}
+
+func TestStartFailedAtTheUsageLimitIsRetriedOnTheNextBackend(t *testing.T) {
+	f := newFixture(t)
+	f.now = f.now.Add(5 * time.Hour)
+	f.setOverride(model.AutoStartOverrideOn, time.Hour, 2*time.Hour)
+	f.withFallback()
+	f.starter.fail[taskOne] = errors.New("claude exited before init: Claude AI usage limit reached")
+	// The next backend starts it.
+	f.starter.onStart = func(string) {
+		// Runs after Start read the error for this call, so the first call
+		// fails and the retry succeeds.
+		f.starter.mu.Lock()
+		delete(f.starter.fail, taskOne)
+		f.starter.mu.Unlock()
+	}
+	f.add(1)
+	f.s.Tick(t.Context())
+	if got := fmt.Sprint(f.backendsStarted()); got != "[claude/sonnet/acceptEdits codex/gpt-x/workspace-write]" {
+		t.Errorf("started on %s", got)
+	}
+	for _, c := range f.st.comments {
+		if strings.Contains(c, "Auto start failed") {
+			t.Errorf("comment %q", c)
+		}
+	}
+	if f.s.failures != 0 {
+		t.Errorf("failures = %d", f.s.failures)
+	}
+}
+
+func TestStartFailedWithRejectionOnRecordIsRetriedOnTheNextBackend(t *testing.T) {
+	f := newFixture(t)
+	f.withFallback()
+	f.starter.fail[taskOne] = errors.New("boom")
+	f.starter.onStart = func(string) {
+		f.st.mu.Lock()
+		defer f.st.mu.Unlock()
+		if f.st.rejectedUntil == nil {
+			f.st.rejectedUntil = map[string]time.Time{"claude": f.now.Add(time.Hour)}
+			f.starter.mu.Lock()
+			delete(f.starter.fail, taskOne)
+			f.starter.mu.Unlock()
+		}
+	}
+	f.add(1)
+	f.s.Tick(t.Context())
+	if got := fmt.Sprint(f.backendsStarted()); got != "[claude/sonnet/acceptEdits codex/gpt-x/workspace-write]" {
+		t.Errorf("started on %s", got)
+	}
+	if f.s.failures != 0 {
+		t.Errorf("failures = %d", f.s.failures)
+	}
+	for _, c := range f.st.comments {
+		if strings.Contains(c, "Auto start failed") {
+			t.Errorf("comment %q", c)
+		}
+	}
+}
+
+func TestStartFailureWithOneBackendStillCounts(t *testing.T) {
+	f := newFixture(t)
+	f.starter.fail[taskOne] = errors.New("Claude AI usage limit reached")
+	f.add(1)
+	f.s.Tick(t.Context())
+	if f.s.failures != 1 {
+		t.Errorf("failures = %d", f.s.failures)
+	}
+}
+
+func TestFailedSessionWithoutResultIsAbandonedWhenPlanUsageIsFull(t *testing.T) {
+	f := newFixture(t)
+	f.st.settings.MaxWorking = 10
+	f.withFallback()
+	f.add(1)
+	f.s.Tick(t.Context())
+	// The session died after init with no result, and the plan usage shows why.
+	f.st.setState("s-"+taskOne, model.AgentFailed)
+	f.st.usage = map[string]model.AgentRateLimit{"claude": {
+		FiveHour: &model.RateLimitWindow{Utilization: 1, ResetsAt: f.now.Add(time.Hour)}}}
+	f.s.Tick(t.Context())
+	if got := fmt.Sprint(f.starter.abandoned); got != "[s-"+taskOne+"]" {
+		t.Errorf("abandoned %s", got)
+	}
+	want := "[claude/sonnet/acceptEdits codex/gpt-x/workspace-write]"
+	if got := fmt.Sprint(f.backendsStarted()); got != want {
+		t.Errorf("started on %s, want %s", got, want)
+	}
+}
