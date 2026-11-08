@@ -153,6 +153,9 @@ type host struct {
 	pending     []model.AgentEvent // recorded, not yet acknowledged by the server
 	idleTimer   *time.Timer
 	spoolClaude bool // the spool holds claude events the server has not seen
+	// answered holds the request_ids of the control_responses already
+	// written to this claude process, so a re-sent answer is not written twice.
+	answered map[string]bool
 
 	kick chan struct{}
 
@@ -816,8 +819,26 @@ func (h *host) write(c model.AgentCommand) error {
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	// The server gives up waiting for an ack after a while, and the owner may
+	// answer again while the first write is still blocked. Writes are serial,
+	// so by the time the repeat is here the first one is done: drop it and let
+	// the caller ack, as claude must see one response per request.
+	reqID := ""
+	if c.Kind == "answer" {
+		reqID = stream.ResponseRequestID(line.Bytes())
+	}
+	if reqID != "" && h.answered[reqID] {
+		h.logf("command %s: request %s was already answered; not written again", c.ID, reqID)
+		return nil
+	}
 	if _, err := h.stdin.Write(append(bytes.Clone(toClaude), '\n')); err != nil {
 		return fmt.Errorf("command %s: write to claude: %w", c.ID, err)
+	}
+	if reqID != "" {
+		if h.answered == nil {
+			h.answered = map[string]bool{}
+		}
+		h.answered[reqID] = true
 	}
 	h.recordLocked("owner", stream.Kind(e), line.Bytes())
 	return nil
