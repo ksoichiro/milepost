@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { retryFontStylesheet, webFontUrl } from "../../lib/fonts";
 import { useFontStatus, type FontSlot } from "../../lib/fontStatus";
-import { renderSampleLaunchText } from "../../lib/launchText";
 import {
   defaultFontSize,
   fontSizeRange,
@@ -137,23 +136,6 @@ export function PreferencesScreen() {
             onChange={(changed) => setPreferences({ actor: changed.target.value })}
           />
           <span className={styles.hint}>Recorded as the author of your changes.</span>
-        </div>
-        <div className={styles.field}>
-          <label htmlFor="pref-template">Launch template</label>
-          <textarea
-            id="pref-template"
-            className={styles.input}
-            rows={3}
-            value={preferences.launchTemplate}
-            onChange={(changed) => setPreferences({ launchTemplate: changed.target.value })}
-          />
-          <span className={styles.hint}>
-            Placeholders: {"{id}"}, {"{title}"}, {"{url}"}. The first prompt of Start agent.
-            Automatic starts use the Prompt under Server, Agent auto start instead.
-          </span>
-          <output className={styles.preview} data-testid="launch-preview">
-            {renderSampleLaunchText(preferences.launchTemplate)}
-          </output>
         </div>
         <fieldset className={styles.fieldset}>
           <legend>Theme</legend>

@@ -708,6 +708,7 @@ const lookupHandlers = [
     if (body.agent_local_files !== undefined) target.agent_local_files = body.agent_local_files;
     if (body.refine_instructions !== undefined)
       target.refine_instructions = body.refine_instructions;
+    if (body.launch_template !== undefined) target.launch_template = body.launch_template;
     if (body.integration !== undefined) target.integration = body.integration;
     if (body.archived !== undefined) target.archived_at = body.archived ? createdAt : null;
     return HttpResponse.json(target);

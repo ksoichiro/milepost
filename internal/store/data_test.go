@@ -620,3 +620,35 @@ func TestExportImportCarriesRefineAnalysisEnabled(t *testing.T) {
 		}
 	}
 }
+
+func TestExportImportKeepsLaunchTemplate(t *testing.T) {
+	t.Parallel()
+	src := dataFixture(t)
+	tmpl := "Work on {id}: {title}"
+	if _, err := src.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{LaunchTemplate: &tmpl}); err != nil {
+		t.Fatal(err)
+	}
+	snap, err := src.Export(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back model.Snapshot
+	if err := json.Unmarshal(b, &back); err != nil {
+		t.Fatal(err)
+	}
+	dst := newTestStore(t)
+	if err := dst.Import(t.Context(), &back); err != nil {
+		t.Fatal(err)
+	}
+	p, err := dst.GetProject(t.Context(), "AAA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.LaunchTemplate != tmpl {
+		t.Fatalf("LaunchTemplate = %q, want %q", p.LaunchTemplate, tmpl)
+	}
+}

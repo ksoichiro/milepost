@@ -301,11 +301,13 @@ newest last, with actor, relative time (absolute on hover), and the
 change. Comments render Markdown. The comment box is a textarea with
 Cmd+Enter to submit; it posts with the configured actor.
 
-**Launch template.** The preferences template, with `{id}`, `{title}`, and
-`{url}` substituted, where `{url}` is the absolute URL of the task's detail
-route on the current origin, is the first prompt of Start agent. Default
-template: `{id} をやって` (the owner's phrasing, kept as the default because
-the owner is the only user; the template is editable in Preferences). The
+**Launch template.** The project's template (the `launch_template` project
+setting, edited in project settings and stored on the server, so every browser
+and device shows the same text), with `{id}`, `{title}`, and `{url}`
+substituted, where `{url}` is the absolute URL of the task's detail route on
+the current origin, is the first prompt of Start agent. An empty template means
+the default, `{id} をやって` (the owner's phrasing). It used to be a
+per-browser preference; stored browser values are ignored and not migrated. The
 "Copy launch text" button and its `Shift+y` shortcut were removed:
 the built-in agent made pasting the text into a terminal unnecessary.
 

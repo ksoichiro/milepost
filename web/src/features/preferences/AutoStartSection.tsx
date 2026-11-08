@@ -98,7 +98,7 @@ function statusText(status: Schemas["AutoStartStatus"] | undefined): string {
   }
 }
 
-const promptHint = `Placeholders: {id}, {title}, {url}. This is separate from the Launch template under This browser, which automatic starts do not use.`;
+const promptHint = `Placeholders: {id}, {title}, {url}. This is separate from the Launch template in project settings, which automatic starts do not use.`;
 
 // Its own form and mutation like the watch time: saving it never runs the
 // refine model probe.

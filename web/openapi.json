@@ -1734,6 +1734,9 @@
           "integration": {
             "type": "string"
           },
+          "launch_template": {
+            "type": "string"
+          },
           "merge_method": {
             "type": "string"
           },
@@ -2739,6 +2742,9 @@
           "integration": {
             "type": "string"
           },
+          "launch_template": {
+            "type": "string"
+          },
           "merge_method": {
             "enum": [
               "",
@@ -2842,6 +2848,9 @@
               "array",
               "null"
             ]
+          },
+          "launch_template": {
+            "type": "string"
           },
           "merge_method": {
             "enum": [
@@ -2977,6 +2986,9 @@
             "type": "string"
           },
           "integration": {
+            "type": "string"
+          },
+          "launch_template": {
             "type": "string"
           },
           "merge_method": {
@@ -5302,6 +5314,9 @@
             "type": "string"
           },
           "integration": {
+            "type": "string"
+          },
+          "launch_template": {
             "type": "string"
           },
           "merge_method": {

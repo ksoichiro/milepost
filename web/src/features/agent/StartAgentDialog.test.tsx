@@ -14,11 +14,12 @@ type Schemas = components["schemas"];
 const base = tasks[0] as Schemas["Task"];
 const created = { id: "s9", state: "running" } as Schemas["AgentSession"];
 
-function renderDialog(onStarted = vi.fn(), onClose = vi.fn()) {
+function renderDialog(onStarted = vi.fn(), onClose = vi.fn(), launchTemplate?: string) {
   renderWithProviders(
     <StartAgentDialog
       task={{ ...base, prefix: "MOD" }}
       repoPath="/repo/mod"
+      launchTemplate={launchTemplate}
       onClose={onClose}
       onStarted={onStarted}
     />,
@@ -40,9 +41,18 @@ function capture() {
   return bodies;
 }
 
+test("promptComesFromTheProjectLaunchTemplate", () => {
+  renderDialog(vi.fn(), vi.fn(), "Work on {id}: {title}");
+  expect(screen.getByLabelText("Prompt")).toHaveValue("Work on MOD-1: " + base.title);
+});
+
+test("promptFallsBackToTheDefaultTemplate", () => {
+  renderDialog(vi.fn(), vi.fn(), "");
+  expect(screen.getByLabelText("Prompt")).toHaveValue("MOD-1 をやって");
+});
+
 test("startSendsChoices", async () => {
   const user = userEvent.setup();
-  setPreferences({ launchTemplate: "{id} をやって" });
   const bodies = capture();
   const { onStarted } = renderDialog();
   expect(screen.getByLabelText("Prompt")).toHaveValue("MOD-1 をやって");

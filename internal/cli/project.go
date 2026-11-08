@@ -119,6 +119,9 @@ func newProjectShowCmd(a *app) *cobra.Command {
 			if p.RefineInstructions != "" {
 				_, _ = fmt.Fprintf(w, "refine instructions:\n%s\n", p.RefineInstructions)
 			}
+			if p.LaunchTemplate != "" {
+				_, _ = fmt.Fprintf(w, "launch template:\n%s\n", p.LaunchTemplate)
+			}
 			_, _ = fmt.Fprintf(w, "refine analysis: %s\n", yesNo(p.RefineAnalysisEnabled))
 			_, _ = fmt.Fprintf(w, "Archived: %s\n", yesNo(p.ArchivedAt != nil))
 			_, _ = fmt.Fprintln(w, "\nTask types:")
@@ -146,7 +149,7 @@ func defaultMark(b bool) string {
 }
 
 func newProjectUpdateCmd(a *app) *cobra.Command {
-	var name, description, prefix, repoPath, refineInstructions string
+	var name, description, prefix, repoPath, refineInstructions, launchTemplate string
 	var archive, unarchive, clearLocalFiles, refineAnalysis bool
 	var localFiles []string
 	cmd := &cobra.Command{
@@ -183,6 +186,9 @@ func newProjectUpdateCmd(a *app) *cobra.Command {
 			if f.Changed("refine-instructions") {
 				in.RefineInstructions = &refineInstructions
 			}
+			if f.Changed("launch-template") {
+				in.LaunchTemplate = &launchTemplate
+			}
 			if f.Changed("refine-analysis") {
 				in.RefineAnalysisEnabled = &refineAnalysis
 			}
@@ -206,6 +212,7 @@ func newProjectUpdateCmd(a *app) *cobra.Command {
 	f.StringVar(&prefix, "prefix", "", "new prefix")
 	f.StringVar(&repoPath, "repo-path", "", "absolute path of the project's repository (empty clears it)")
 	f.StringVar(&refineInstructions, "refine-instructions", "", "text appended to the refine prompt (empty clears it)")
+	f.StringVar(&launchTemplate, "launch-template", "", "first prompt of Start agent, with {id}, {title} and {url} (empty restores the default)")
 	f.BoolVar(&refineAnalysis, "refine-analysis", true, "run the weekly refine analysis (--refine-analysis=false turns it off)")
 	f.StringArrayVar(&localFiles, "agent-local-file", nil, "git-ignored file pattern to copy into agent worktrees (repeatable, replaces the list)")
 	f.BoolVar(&clearLocalFiles, "clear-agent-local-files", false, "clear the agent local files list")

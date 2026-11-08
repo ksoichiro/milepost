@@ -42,26 +42,15 @@ test("editsPersistToPreferences", async () => {
   await user.type(actor, "soichiro");
   expect(getPreferences().actor).toBe("soichiro");
 
-  const template = screen.getByLabelText("Launch template");
-  await user.clear(template);
-  await user.type(template, "Work on {{id}: {{title}");
-  expect(getPreferences().launchTemplate).toBe("Work on {id}: {title}");
-  expect(screen.getByTestId("launch-preview")).toHaveTextContent("Work on MOD-42: Example task");
-
   await user.click(screen.getByRole("radio", { name: "Dark" }));
   expect(getPreferences().theme).toBe("dark");
 });
 
-test("launchTemplateTakesSeveralLinesAndSaysAutoStartHasItsOwnPrompt", async () => {
-  const user = userEvent.setup();
+test("hasNoLaunchTemplateField", async () => {
   renderApp("/preferences");
 
-  const template = await screen.findByLabelText("Launch template");
-  expect(template.tagName).toBe("TEXTAREA");
-  await user.clear(template);
-  await user.type(template, "{{id}{Enter}{{title}");
-  expect(getPreferences().launchTemplate).toBe("{id}\n{title}");
-  expect(screen.getByText(/Automatic starts use the Prompt/)).toBeInTheDocument();
+  await screen.findByLabelText("Actor name");
+  expect(screen.queryByLabelText("Launch template")).not.toBeInTheDocument();
 });
 
 test("splitsBrowserAndServerSettingsIntoNamedSections", async () => {

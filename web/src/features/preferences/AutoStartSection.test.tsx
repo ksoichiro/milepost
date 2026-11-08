@@ -387,7 +387,9 @@ test("previewsThePromptWithTheSampleTaskAndNamesTheLaunchTemplate", async () => 
   const prompt = await screen.findByLabelText("Prompt");
   expect(prompt.tagName).toBe("TEXTAREA");
   expect(screen.getByTestId("auto-prompt-preview")).toHaveTextContent("MOD-42 をやって");
-  expect(screen.getByText(/separate from the Launch template/)).toBeInTheDocument();
+  expect(
+    screen.getByText(/separate from the Launch template in project settings/),
+  ).toBeInTheDocument();
 
   await user.clear(prompt);
   await user.type(prompt, "Do {{title}");

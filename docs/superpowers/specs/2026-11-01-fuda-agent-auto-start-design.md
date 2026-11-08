@@ -262,8 +262,9 @@ The "Server" section of Preferences gets an "Agent auto start" group:
   are listed disabled with "No repository path".
 - Prompt (textarea, as the launch template is, with the same placeholder
   hint, a preview filled with the launch template's sample task, and a note
-  that it is separate from the launch template, which automatic starts do
-  not use; the launch template's hint says the same the other way round),
+  that it is separate from the Launch template in project settings, which
+  automatic starts do not use; that template's hint says the same the other
+  way round),
   Model, Effort and Mode selects with the start dialog's options.
 - A line under the toggle with the scheduler's state: "Active until
   06:00, 1 of 2 working", "Stopped until 06:00: usage limit reached",

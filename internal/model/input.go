@@ -18,6 +18,8 @@ type CreateProjectInput struct {
 	RefineAutoBackend *string `json:"refine_auto_backend,omitempty" required:"false"`
 	// RefineInstructions is appended to the refine prompt; empty means none.
 	RefineInstructions *string `json:"refine_instructions,omitempty" required:"false"`
+	// LaunchTemplate is the Start agent prompt template; empty means the default.
+	LaunchTemplate *string `json:"launch_template,omitempty" required:"false"`
 	// RefineAnalysisEnabled defaults to true when omitted.
 	RefineAnalysisEnabled *bool `json:"refine_analysis_enabled,omitempty" required:"false"`
 	// AgentLocalFiles defaults to DefaultAgentLocalFiles when omitted.
@@ -42,7 +44,9 @@ type UpdateProjectInput struct {
 	// RefineAutoBackend is "claude", "codex"; empty clears (the server default).
 	RefineAutoBackend *string `json:"refine_auto_backend,omitempty" required:"false"`
 	// RefineInstructions replaces the text when set (an empty string clears it).
-	RefineInstructions    *string `json:"refine_instructions,omitempty" required:"false"`
+	RefineInstructions *string `json:"refine_instructions,omitempty" required:"false"`
+	// LaunchTemplate replaces the template when set (an empty string clears it).
+	LaunchTemplate        *string `json:"launch_template,omitempty" required:"false"`
 	RefineAnalysisEnabled *bool   `json:"refine_analysis_enabled,omitempty" required:"false"`
 	// AgentLocalFiles replaces the list when set (an empty array clears it).
 	AgentLocalFiles *[]string `json:"agent_local_files,omitempty" required:"false"`

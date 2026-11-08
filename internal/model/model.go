@@ -115,6 +115,9 @@ type Project struct {
 	// RefineInstructions is the owner's text appended to the refine prompt for
 	// this project's tasks. Empty means none.
 	RefineInstructions string `json:"refine_instructions" required:"false"`
+	// LaunchTemplate is the first prompt of Start agent for this project's
+	// tasks, with {id}, {title} and {url} placeholders. Empty means the default.
+	LaunchTemplate string `json:"launch_template" required:"false"`
 	// RefineAnalysisEnabled turns on the weekly automatic analysis of past
 	// refine blanks.
 	RefineAnalysisEnabled bool `json:"refine_analysis_enabled" required:"false"`

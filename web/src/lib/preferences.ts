@@ -6,7 +6,6 @@ export type Theme = "system" | "light" | "dark";
 
 export type Preferences = {
   actor: string;
-  launchTemplate: string;
   theme: Theme;
   token: string | null;
   autoStartOverrideHours: number;
@@ -50,7 +49,6 @@ const storageKey = namespaced("fuda.preferences.v1");
 
 const defaults: Preferences = {
   actor: "owner",
-  launchTemplate: "{id} をやって",
   theme: "system",
   token: null,
   autoStartOverrideHours: DEFAULT_OVERRIDE_HOURS,
@@ -103,8 +101,6 @@ function parse(raw: string | null): Preferences {
   // throw away the rest of the user's settings.
   return {
     actor: typeof fields.actor === "string" ? fields.actor : defaults.actor,
-    launchTemplate:
-      typeof fields.launchTemplate === "string" ? fields.launchTemplate : defaults.launchTemplate,
     theme:
       typeof fields.theme === "string" && themes.includes(fields.theme)
         ? (fields.theme as Theme)
