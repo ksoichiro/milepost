@@ -331,6 +331,37 @@ type running struct {
 	err  error
 }
 
+// startHostObservingWrites starts a host like startHost and returns a channel
+// that receives when the host is about to write the big (over 1 MiB) message
+// to claude's stdin. That write blocks (STUB-DEAF), so the receive says the
+// host reached it without a guess about how long that takes.
+func startHostObservingWrites(t *testing.T, c *client.Client, mod func(*Config)) (*running, <-chan struct{}) {
+	t.Helper()
+	writing := make(chan struct{}, 1)
+	dir := t.TempDir()
+	writeObservers.Store(dir, func(n int) {
+		if n > 1<<20 {
+			writing <- struct{}{}
+		}
+	})
+	t.Cleanup(func() { writeObservers.Delete(dir) })
+	return startHost(t, c, func(cfg *Config) {
+		cfg.SpoolDir = dir
+		if mod != nil {
+			mod(cfg)
+		}
+	}), writing
+}
+
+func waitWrite(t *testing.T, writing <-chan struct{}) {
+	t.Helper()
+	select {
+	case <-writing:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the host never started writing the big message")
+	}
+}
+
 func startHost(t *testing.T, c *client.Client, mod func(*Config)) *running {
 	t.Helper()
 	exe := stubPath
@@ -824,7 +855,7 @@ func TestHostDropsAcknowledgedSpoolLines(t *testing.T) {
 func TestHostStopWhileStdinBlocked(t *testing.T) {
 	t.Parallel()
 	f, c := newFakeServer(t, newInfo("STUB-DEAF"))
-	r := startHost(t, c, func(cfg *Config) { cfg.StopGrace = 300 * time.Millisecond })
+	r, writing := startHostObservingWrites(t, c, func(cfg *Config) { cfg.StopGrace = 300 * time.Millisecond })
 	f.waitEvent(isState("running"))
 	// The stub takes one more line, then its stdin fills up and the host's
 	// write of the big message blocks.
@@ -833,9 +864,7 @@ func TestHostStopWhileStdinBlocked(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	big := f.push("message", stream.UserMessage(strings.Repeat("y", 4<<20)))
-	// Give the writer time to reach the blocked write (the race detector
-	// makes compacting 4 MiB slow).
-	time.Sleep(time.Second)
+	waitWrite(t, writing)
 	stop := f.push("stop", nil)
 	if err := r.wait(t, 15*time.Second); err != nil {
 		t.Fatal(err)
@@ -929,16 +958,14 @@ func TestHostRepairsTornSpool(t *testing.T) {
 func TestHostSessionGoneWhileStdinBlocked(t *testing.T) {
 	t.Parallel()
 	f, c := newFakeServer(t, newInfo("STUB-DEAF"))
-	r := startHost(t, c, func(cfg *Config) { cfg.StopGrace = 300 * time.Millisecond })
+	r, writing := startHostObservingWrites(t, c, func(cfg *Config) { cfg.StopGrace = 300 * time.Millisecond })
 	f.waitEvent(isState("running"))
 	one := f.push("message", stream.UserMessage("one"))
 	for !slices.Contains(f.ackedIDs(), one) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	f.push("message", stream.UserMessage(strings.Repeat("y", 4<<20)))
-	// Give the writer time to reach the blocked write (the race detector
-	// makes compacting 4 MiB slow).
-	time.Sleep(time.Second)
+	waitWrite(t, writing)
 	f.setGone()
 	if err := r.wait(t, 15*time.Second); err != nil {
 		t.Fatal(err)
