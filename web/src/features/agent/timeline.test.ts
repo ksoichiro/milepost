@@ -31,9 +31,15 @@ describe("buildTimeline", () => {
   it("rewindHidesTheDiscardedTurn", () => {
     const events = [
       ev(1, "owner", "user", ownerUser("first")),
-      ev(2, "claude", "assistant", { type: "assistant", message: { content: [{ type: "text", text: "kept" }] } }),
+      ev(2, "claude", "assistant", {
+        type: "assistant",
+        message: { content: [{ type: "text", text: "kept" }] },
+      }),
       ev(3, "owner", "user", ownerUser("wrong")),
-      ev(4, "claude", "assistant", { type: "assistant", message: { content: [{ type: "text", text: "dropped" }] } }),
+      ev(4, "claude", "assistant", {
+        type: "assistant",
+        message: { content: [{ type: "text", text: "dropped" }] },
+      }),
       ev(5, "host", "host/rewind", { from_seq: 3, restore_files: false }),
       ev(6, "owner", "user", ownerUser("right")),
     ];

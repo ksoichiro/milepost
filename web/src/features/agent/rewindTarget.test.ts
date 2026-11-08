@@ -26,5 +26,4 @@ it("offersNothingWhenItCannotBeRewound", () => {
   expect(rewindTarget([reply], "idle", "claude")).toBeUndefined();
   // Editing would drop the images.
   expect(rewindTarget([owner(1), reply, owner(3, 1)], "idle", "claude")).toBeUndefined();
-}
-);
+});
