@@ -512,6 +512,38 @@ export function useUnlinkTasks() {
   }, settleLinks);
 }
 
+// A refusal (already running, refine unavailable) is toasted like any write.
+export function useStartRelationScan(id: string) {
+  return useReportedMutation(
+    async () =>
+      expectData(await api.POST("/api/v1/tasks/{id}/relation-scans", { params: { path: { id } } })),
+    (qc) => void qc.invalidateQueries({ queryKey: queryKeys.relationScan(id) }),
+  );
+}
+
+// Linking creates the relation on the server, so the task is refreshed too.
+export function useUpdateRelationCandidate(id: string) {
+  return useReportedMutation(
+    async ({
+      candidateId,
+      status,
+    }: {
+      candidateId: string;
+      status: "pending" | "linked" | "dismissed";
+    }) =>
+      expectData(
+        await api.PATCH("/api/v1/relation-candidates/{id}", {
+          params: { path: { id: candidateId } },
+          body: { status },
+        }),
+      ),
+    (qc) => {
+      void qc.invalidateQueries({ queryKey: queryKeys.relationScan(id) });
+      void qc.invalidateQueries({ queryKey: queryKeys.task(id) });
+    },
+  );
+}
+
 export { useReportedMutation };
 
 export function useUnlinkPullRequest() {

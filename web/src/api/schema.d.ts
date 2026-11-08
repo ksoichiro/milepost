@@ -824,6 +824,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/relation-candidates/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Link, dismiss or reopen a relation candidate */
+        patch: operations["update-relation-candidate"];
+        trace?: never;
+    };
     "/api/v1/search": {
         parameters: {
             query?: never;
@@ -1267,6 +1284,24 @@ export interface paths {
         put?: never;
         /** Mark an auto-applied refine proposal reviewed */
         post: operations["review-refinement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{id}/relation-scans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get the newest duplicate and related task scan of a task with its candidates (a list of zero or one) */
+        get: operations["list-relation-scans"];
+        put?: never;
+        /** Ask an AI which tasks of the project duplicate or relate to a task */
+        post: operations["start-relation-scan"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2574,6 +2609,29 @@ export interface components {
             task_a_id: string;
             task_b_id: string;
         };
+        RelationCandidate: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/RelationCandidate.json
+             */
+            readonly $schema?: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            decided_at: string | null;
+            /** @description Display ID of the other task */
+            display_id: string;
+            id: string;
+            /** @enum {string} */
+            kind: "related" | "duplicates" | "duplicated_by";
+            reason: string;
+            scan_id: string;
+            /** @enum {string} */
+            status: "pending" | "linked" | "dismissed";
+            /** @description Current title of the other task */
+            title: string;
+        };
         RelationInput: {
             /**
              * Format: uri
@@ -2584,6 +2642,28 @@ export interface components {
             /** @description related (default), blocks (the task in the path blocks other), blocked_by (other blocks it), duplicates (the task in the path repeats other) or duplicated_by (other repeats it) */
             kind?: string;
             other: string;
+        };
+        RelationScan: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/RelationScan.json
+             */
+            readonly $schema?: string;
+            actor: string;
+            backend: string;
+            candidates: components["schemas"]["RelationCandidate"][] | null;
+            /** Format: int64 */
+            compared: number;
+            /** Format: date-time */
+            created_at: string;
+            error: string;
+            /** Format: date-time */
+            finished_at: string | null;
+            id: string;
+            /** @enum {string} */
+            state: "running" | "succeeded" | "failed";
+            task_id: string;
         };
         RunningRefinement: {
             display_id: string;
@@ -2966,6 +3046,16 @@ export interface components {
             /** @enum {string} */
             status?: "pending" | "approved" | "rejected";
             text?: string;
+        };
+        UpdateRelationCandidateInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/UpdateRelationCandidateInput.json
+             */
+            readonly $schema?: string;
+            /** @enum {string} */
+            status: "pending" | "linked" | "dismissed";
         };
         UpdateSettingsInput: {
             /**
@@ -5319,6 +5409,45 @@ export interface operations {
             };
         };
     };
+    "update-relation-candidate": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Fuda-Actor"?: string;
+            };
+            path: {
+                /** @description Relation candidate ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateRelationCandidateInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RelationCandidate"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "search-tasks": {
         parameters: {
             query?: {
@@ -6532,6 +6661,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Task"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-relation-scans": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Fuda-Actor"?: string;
+            };
+            path: {
+                /** @description Task display ID such as MOD-42 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RelationScan"][] | null;
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "start-relation-scan": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Fuda-Actor"?: string;
+            };
+            path: {
+                /** @description Task display ID such as MOD-42 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RelationScan"];
                 };
             };
             /** @description Error */

@@ -293,6 +293,8 @@ export const activity: Schemas["Activity"][] = [
 
 // Undirected links between two display IDs.
 export const relations: { a: string; b: string; kind: string }[] = [];
+// The scan GET /tasks/:id/relation-scans returns; tests push one to set it up.
+export const relationScans: Schemas["RelationScan"][] = [];
 
 // Writes change the arrays above in place; each test starts from this copy.
 const pristineTasks = structuredClone(tasks);
@@ -312,6 +314,7 @@ export function resetFixtures(): void {
   milestones.length = 0;
   labels.length = 0;
   relations.length = 0;
+  relationScans.length = 0;
   writes.length = 0;
   hold = null;
 }
@@ -1010,6 +1013,36 @@ export const handlers = [
     );
     if (index !== -1) relations.splice(index, 1);
     return new HttpResponse(null, { status: 204 });
+  }),
+  http.get("*/api/v1/tasks/:id/relation-scans", () => HttpResponse.json(relationScans.slice(-1))),
+  http.post("*/api/v1/tasks/:id/relation-scans", ({ params }) => {
+    writes.push({ method: "POST", id: `${String(params.id)}/relation-scans`, body: null });
+    const scan: Schemas["RelationScan"] = {
+      id: "scan-new",
+      task_id: "t1",
+      state: "running",
+      actor: "owner",
+      backend: "claude",
+      compared: 0,
+      error: "",
+      created_at: "2026-01-01T00:00:00Z",
+      finished_at: null,
+      candidates: [],
+    };
+    relationScans.push(scan);
+    return HttpResponse.json(scan, { status: 201 });
+  }),
+  http.patch("*/api/v1/relation-candidates/:id", async ({ params, request }) => {
+    const body = (await request.json()) as Schemas["UpdateRelationCandidateInput"];
+    writes.push({ method: "PATCH", id: `relation-candidates/${String(params.id)}`, body });
+    for (const scan of relationScans) {
+      const found = scan.candidates?.find((c) => c.id === params.id);
+      if (found) {
+        found.status = body.status;
+        return HttpResponse.json(found);
+      }
+    }
+    return notFound("candidate not found");
   }),
   http.get("*/api/v1/search", ({ request }) => {
     const q = new URL(request.url).searchParams.get("q") ?? "";

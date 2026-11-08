@@ -996,6 +996,13 @@ func (m *Manager) Recover(ctx context.Context) error {
 	if n > 0 {
 		slog.Info("interrupted refine analyses from a previous run", "count", n)
 	}
+	n, err = m.st.InterruptRelationScans(ctx)
+	if err != nil {
+		return err
+	}
+	if n > 0 {
+		slog.Info("interrupted relation scans from a previous run", "count", n)
+	}
 	return nil
 }
 
