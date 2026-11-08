@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>fuda extension settings</title>
+    <style>
+      body { font: 14px system-ui, sans-serif; max-width: 520px; margin: 2rem auto; }
+      label { display: block; margin-top: 1rem; font-weight: 600; }
+      input { width: 100%; box-sizing: border-box; padding: 6px; margin-top: 4px; }
+      button { margin-top: 1.25rem; padding: 6px 14px; }
+      #status { margin-top: 1rem; }
+      .hint { color: #666; font-weight: 400; font-size: 12px; }
+    </style>
+  </head>
+  <body>
+    <h1>fuda</h1>
+    <label>Server URL
+      <input id="url" placeholder="https://your-mac.tailnet.ts.net" />
+    </label>
+    <label>Bearer token <span class="hint">(only if the server sets one; kept in this browser profile only)</span>
+      <input id="token" type="password" autocomplete="off" />
+    </label>
+    <label>Actor name
+      <input id="actor" placeholder="chrome-extension" />
+    </label>
+    <button id="save">Save</button>
+    <div id="status" role="status"></div>
+    <script type="module" src="options.js"></script>
+  </body>
+</html>
