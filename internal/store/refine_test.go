@@ -685,6 +685,47 @@ func TestSucceedRefinementWithoutObjection(t *testing.T) {
 	}
 }
 
+func TestStoreStoresObjectionLabel(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	id := refineSetup(t, s, "MOD")
+	r, _, _ := s.StartRefinement(t.Context(), "owner", id)
+	obj := &model.Objection{Kind: model.ObjectionConflict, Reason: "x"}
+	if err := s.SucceedRefinement(t.Context(), r.ID, "t", "b", obj, "c"); err != nil {
+		t.Fatal(err)
+	}
+	d, err := s.GetTask(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strVal(d.Refinements[0].ObjectionLabel); got != "conflicts with the repository" {
+		t.Errorf("label = %q", got)
+	}
+}
+
+// Rows written before migration 00005 have NULL objection columns.
+func TestReadRefinementRowFromBeforeObjectionColumns(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	id := refineSetup(t, s, "MOD")
+	r, _, _ := s.StartRefinement(t.Context(), "owner", id)
+	obj := &model.Objection{Kind: model.ObjectionGone, Reason: "x"}
+	if err := s.SucceedRefinement(t.Context(), r.ID, "t", "b", obj, "c"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DB().Exec(`UPDATE refinements SET objection_kind = NULL, objection_reason = NULL WHERE id = ?`, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	d, err := s.GetTask(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := d.Refinements[0]
+	if got.State != model.RefinementSucceeded || got.ObjectionKind != nil || got.ObjectionReason != nil || got.ObjectionLabel != nil {
+		t.Errorf("refinement = %+v, want succeeded with no objection", got)
+	}
+}
+
 // autoSetup creates an auto-apply project (the default) with one task.
 func autoSetup(t *testing.T, s *Store, prefix string, body *string) model.DisplayID {
 	t.Helper()

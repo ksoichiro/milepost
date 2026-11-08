@@ -5,7 +5,6 @@ import { queryKeys } from "../../api/queries";
 import type { components } from "../../api/schema";
 import { Markdown } from "../task-detail/Markdown";
 import { BACKEND_LABELS, isBackend } from "./backends";
-import { objectionLabels } from "./objectionLabels";
 import styles from "./RefineCard.module.css";
 
 type Schemas = components["schemas"];
@@ -15,7 +14,7 @@ type Props = {
   comment: Schemas["Comment"];
   task: Schemas["TaskDetail"];
   // Opens the task's Ask tab about the objection; the button needs it.
-  onAsk?(objection: { kind: string; reason: string }): void;
+  onAsk?(objection: { label: string; reason: string }): void;
   // Saves an edit that autosave has not sent yet. False means it could not be
   // saved, and Apply must not go on over text that is only in the editor.
   beforeApply?(): Promise<boolean>;
@@ -117,7 +116,7 @@ export function RefineCard({ refinement, comment, task, onAsk, beforeApply }: Pr
   const objection = refinement.objection_kind && refinement.objection_reason && (
     <div className={styles.objection}>
       <h5 className={styles.objectionHeading}>
-        Objection ({objectionLabels[refinement.objection_kind] ?? refinement.objection_kind})
+        Objection ({refinement.objection_label ?? refinement.objection_kind})
       </h5>
       <Markdown>{refinement.objection_reason}</Markdown>
       {onAsk && (
@@ -127,7 +126,7 @@ export function RefineCard({ refinement, comment, task, onAsk, beforeApply }: Pr
           aria-label="Ask about this objection"
           onClick={() =>
             onAsk({
-              kind: refinement.objection_kind ?? "",
+              label: refinement.objection_label ?? refinement.objection_kind ?? "",
               reason: refinement.objection_reason ?? "",
             })
           }
@@ -176,8 +175,12 @@ export function RefineCard({ refinement, comment, task, onAsk, beforeApply }: Pr
   if (folded) {
     return (
       <details className={styles.card}>
-        <summary className={`${styles.heading} ${styles.summary}`}>
-          Refine proposal ({folded})
+        {/* The heading lives inside the summary so the objection's h5 below
+            still sits under an h4 when the card is folded. */}
+        <summary className={styles.summary}>
+          <h4 className={`${styles.heading} ${styles.summaryHeading}`}>
+            Refine proposal ({folded})
+          </h4>
         </summary>
         {content}
       </details>

@@ -3614,6 +3614,12 @@
               "null"
             ]
           },
+          "objection_label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "objection_reason": {
             "type": [
               "string",
@@ -3675,6 +3681,7 @@
           "proposed_body",
           "objection_kind",
           "objection_reason",
+          "objection_label",
           "proposed_label",
           "error_kind",
           "error_detail",

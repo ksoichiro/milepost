@@ -329,6 +329,7 @@ test("foldedProposalsHaveNoDismiss", () => {
 test("objectionShownAboveTitle", () => {
   const run = refinement({
     objection_kind: "gone",
+    objection_label: "target gone",
     objection_reason: "Removed in `web/src/x.tsx`.",
   });
   renderWithProviders(
@@ -356,6 +357,7 @@ test("appliedProposalKeepsObjectionInFold", () => {
   const run = refinement({
     applied_at: "2026-10-24T12:00:00Z",
     objection_kind: "conflict",
+    objection_label: "conflicts with the repository",
     objection_reason: "Contradicts the spec.",
   });
   renderWithProviders(
@@ -365,6 +367,8 @@ test("appliedProposalKeepsObjectionInFold", () => {
   const heading = screen.getByText("Objection (conflicts with the repository)");
   expect(heading.closest("details")).not.toBeNull();
   expect(heading).not.toBeVisible();
+  // The folded card keeps an h4 (in its summary) above the objection's h5.
+  expect(screen.getByText("Refine proposal (applied)").tagName).toBe("H4");
 });
 
 test("autoAppliedProposalFoldsWithoutDismiss", () => {
@@ -373,7 +377,9 @@ test("autoAppliedProposalFoldsWithoutDismiss", () => {
     <RefineCard refinement={run} comment={proposalComment} task={detail({ refinements: [run] })} />,
   );
 
-  expect(screen.getByText("Refine proposal (auto-applied)").tagName).toBe("SUMMARY");
+  const heading = screen.getByText("Refine proposal (auto-applied)");
+  expect(heading.tagName).toBe("H4");
+  expect(heading.parentElement?.tagName).toBe("SUMMARY");
   expect(screen.getByRole("button", { name: "Applied", hidden: true })).toBeDisabled();
   expect(screen.queryByRole("button", { name: "Dismiss", hidden: true })).toBeNull();
 });
@@ -383,6 +389,7 @@ test("objectionOffersAskAboutThis", async () => {
   const onAsk = vi.fn();
   const run = refinement({
     objection_kind: "gone",
+    objection_label: "target gone",
     objection_reason: "Removed in `web/src/x.tsx`.",
   });
   renderWithProviders(
@@ -396,7 +403,10 @@ test("objectionOffersAskAboutThis", async () => {
 
   await user.click(screen.getByRole("button", { name: "Ask about this objection" }));
 
-  expect(onAsk).toHaveBeenCalledWith({ kind: "gone", reason: "Removed in `web/src/x.tsx`." });
+  expect(onAsk).toHaveBeenCalledWith({
+    label: "target gone",
+    reason: "Removed in `web/src/x.tsx`.",
+  });
 });
 
 test("noObjectionNoAskButton", () => {

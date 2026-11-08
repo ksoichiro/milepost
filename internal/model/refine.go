@@ -70,6 +70,21 @@ func (k ObjectionKind) Valid() bool {
 	return false
 }
 
+// Label is the fixed English name shown to readers, or "" for an unknown kind.
+// The comment writer and the API response both use it so the web UI does not
+// keep its own copy.
+func (k ObjectionKind) Label() string {
+	switch k {
+	case ObjectionResolved:
+		return "already resolved"
+	case ObjectionGone:
+		return "target gone"
+	case ObjectionConflict:
+		return "conflicts with the repository"
+	}
+	return ""
+}
+
 // Objection is a refine run's warning that the task no longer fits the
 // repository, with the evidence in Reason.
 type Objection struct {
@@ -91,6 +106,8 @@ type Refinement struct {
 	ProposedBody    *string        `json:"proposed_body"`
 	ObjectionKind   *ObjectionKind `json:"objection_kind"`
 	ObjectionReason *string        `json:"objection_reason"`
+	// ObjectionLabel is ObjectionKind's display name; null for no objection or an unknown kind.
+	ObjectionLabel *string `json:"objection_label"`
 	// ProposedLabel is the kind label (see RefineLabels) applied with the proposal.
 	ProposedLabel    *string          `json:"proposed_label"`
 	ErrorKind        *RefineErrorKind `json:"error_kind"`

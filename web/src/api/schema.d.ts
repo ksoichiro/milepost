@@ -2584,6 +2584,7 @@ export interface components {
             finished_at: string | null;
             id: string;
             objection_kind: string | null;
+            objection_label: string | null;
             objection_reason: string | null;
             /** Format: date-time */
             process_started_at: string | null;

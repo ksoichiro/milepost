@@ -14,6 +14,7 @@ export function refinement(overrides: Partial<Schemas["Refinement"]> = {}): Sche
     proposed_title: "Add ore generation config per biome",
     proposed_body: "Make veins configurable.\n\n**[TBD: version]**",
     objection_kind: null,
+    objection_label: null,
     objection_reason: null,
     proposed_label: null,
     error_kind: null,

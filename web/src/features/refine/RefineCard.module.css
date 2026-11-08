@@ -75,6 +75,11 @@
   cursor: pointer;
 }
 
+/* Keep the heading on the summary's line, next to the disclosure marker. */
+.summaryHeading {
+  display: inline;
+}
+
 .backend {
   color: var(--fg-muted);
   font-size: calc(11px * var(--font-scale));

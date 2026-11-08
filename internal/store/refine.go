@@ -57,6 +57,9 @@ func scanRefinement(r rowScanner) (*model.Refinement, error) {
 	if objKind.Valid {
 		k := model.ObjectionKind(objKind.String)
 		x.ObjectionKind = &k
+		if l := k.Label(); l != "" {
+			x.ObjectionLabel = &l
+		}
 	}
 	if kind.Valid {
 		k := model.RefineErrorKind(kind.String)

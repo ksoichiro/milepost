@@ -3,8 +3,6 @@ package refine
 import (
 	"strings"
 	"unicode/utf8"
-
-	"github.com/ksoichiro/fuda/internal/model"
 )
 
 // maxDetailBytes keeps failure comments small: stderr can be large and the
@@ -14,20 +12,19 @@ const maxDetailBytes = 2048
 // maxReasonBytes bounds the one-line reason. Some reasons embed text from claude.
 const maxReasonBytes = 512
 
-// objectionLabels are the fixed English labels of the objection kinds.
-var objectionLabels = map[model.ObjectionKind]string{
-	model.ObjectionResolved: "already resolved",
-	model.ObjectionGone:     "target gone",
-	model.ObjectionConflict: "conflicts with the repository",
-}
-
 // ProposalComment is the comment body that carries a proposal, readable
 // without the web UI. An objection comes first so it is read before the
 // proposal.
 func ProposalComment(out Output) string {
 	s := "Refine proposal\n\n"
 	if o := out.Objection; o != nil {
-		s += "**Objection (" + objectionLabels[o.Kind] + "):** " + o.Reason + "\n\n"
+		// A multi-line reason (a list, say) starts its own paragraph. On the same
+		// line only its first line would join the heading.
+		sep := " "
+		if strings.Contains(o.Reason, "\n") {
+			sep = "\n\n"
+		}
+		s += "**Objection (" + o.Kind.Label() + "):**" + sep + o.Reason + "\n\n"
 	}
 	s += "**Title:** " + out.Title + "\n\n"
 	if out.Label != "" {
