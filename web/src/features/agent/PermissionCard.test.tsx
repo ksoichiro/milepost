@@ -38,6 +38,15 @@ test("allowSendsUpdatedInput", async () => {
   );
 });
 
+test("buttonsStayDisabledAfterSuccess", async () => {
+  const sent = capture();
+  renderWithProviders(<PermissionCard sessionId="s1" item={card("Bash", { command: "ls" })} />);
+  await userEvent.click(screen.getByRole("button", { name: "Allow" }));
+  await waitFor(() => expect(sent).toHaveLength(1));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Allow" })).toBeDisabled());
+  expect(screen.getByRole("button", { name: "Deny" })).toBeDisabled();
+});
+
 test("denySendsMessage", async () => {
   const sent = capture();
   renderWithProviders(

@@ -582,7 +582,17 @@ only). In words:
   an "Other" text field. Submitting sends `allow` with `updatedInput` =
   the input plus `answers` (question text to the chosen label, or labels
   joined with ", " for multi-select, or the typed text). Verified in
-  spike 5.
+  spike 5. The typed text and the choice never disagree with what is
+  sent: for a single-select question, typing in "Other" clears the chosen
+  button and choosing a button clears the text. For a multi-select
+  question the typed text is appended after the checked labels, joined
+  with ", ". Items in `questions` or `options` that are not objects, and
+  options without a string `label`, are skipped. When no question can be
+  read, the card shows the input as JSON (as the permission card does for
+  unknown tools) and "Submit" stays disabled, so the owner can only
+  interrupt. After a successful answer the buttons of both cards stay
+  disabled until the stream marks the card answered, so a second click
+  cannot reach the server as a 409.
 - An answered card collapses to one line with the answer. A request
   counts as answered only by an owner `control_response` with its request
   ID and a higher seq than the request. The host numbers the request

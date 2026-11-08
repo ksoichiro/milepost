@@ -16,14 +16,19 @@ type Question = {
 function parseQuestions(input: unknown): Question[] {
   const list = (input as { questions?: unknown } | null)?.questions;
   if (!Array.isArray(list)) return [];
-  return list.map((q: Record<string, unknown>) => ({
+  // The input comes from the agent, so skip anything that is not shaped like a question.
+  return list.filter(isRecord).map((q) => ({
     question: typeof q.question === "string" ? q.question : "",
     header: typeof q.header === "string" ? q.header : "",
     options: Array.isArray(q.options)
-      ? q.options.map((o: { label?: unknown }) => (typeof o.label === "string" ? o.label : ""))
+      ? q.options.filter(isRecord).flatMap((o) => (typeof o.label === "string" ? [o.label] : []))
       : [],
     multiSelect: q.multiSelect === true,
   }));
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export function QuestionCard({ sessionId, item }: { sessionId: string; item: Card }) {
@@ -34,14 +39,17 @@ export function QuestionCard({ sessionId, item }: { sessionId: string; item: Car
   const [other, setOther] = useState<Record<number, string>>({});
   const conflict = answer.error instanceof ApiError && answer.error.status === 409;
 
-  // The typed text replaces the chosen labels when present.
+  // Single select keeps the choice and the typed text exclusive (see below), so at most one
+  // is set. Multi select sends the checked labels followed by the typed text.
   function valueOf(i: number): string {
     const typed = (other[i] ?? "").trim();
-    return typed !== "" ? typed : (chosen[i] ?? []).join(", ");
+    return [...(chosen[i] ?? []), ...(typed !== "" ? [typed] : [])].join(", ");
   }
-  const complete = questions.every((_, i) => valueOf(i) !== "");
+  // An empty list would otherwise count as complete and send no answers.
+  const complete = questions.length > 0 && questions.every((_, i) => valueOf(i) !== "");
 
   function toggle(i: number, label: string, multi: boolean) {
+    if (!multi) setOther((prev) => ({ ...prev, [i]: "" }));
     setChosen((prev) => {
       const current = prev[i] ?? [];
       if (!multi) return { ...prev, [i]: [label] };
@@ -66,6 +74,11 @@ export function QuestionCard({ sessionId, item }: { sessionId: string; item: Car
 
   return (
     <div className={styles.card} data-testid="question-card">
+      {questions.length === 0 && (
+        <pre className={styles.pre} aria-label="Question data">
+          {JSON.stringify(item.input, null, 2)}
+        </pre>
+      )}
       {questions.map((q, i) => (
         <fieldset key={i} className={styles.question}>
           <legend className={styles.header}>{q.header}</legend>
@@ -99,7 +112,10 @@ export function QuestionCard({ sessionId, item }: { sessionId: string; item: Car
             aria-label={`Other: ${q.question}`}
             placeholder="Other"
             value={other[i] ?? ""}
-            onChange={(event) => setOther((prev) => ({ ...prev, [i]: event.target.value }))}
+            onChange={(event) => {
+              setOther((prev) => ({ ...prev, [i]: event.target.value }));
+              if (!q.multiSelect) setChosen((prev) => ({ ...prev, [i]: [] }));
+            }}
           />
         </fieldset>
       ))}
@@ -107,7 +123,9 @@ export function QuestionCard({ sessionId, item }: { sessionId: string; item: Car
         <button
           type="button"
           className={styles.button}
-          disabled={!complete || answer.isPending}
+          // After success the card stays until the stream marks it answered, so keep it
+          // disabled to avoid a second send that would come back as a 409.
+          disabled={!complete || answer.isPending || answer.isSuccess}
           onClick={submit}
         >
           Submit
