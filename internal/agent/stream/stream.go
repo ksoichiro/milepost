@@ -235,6 +235,21 @@ func ControlResponse(requestID string, a Answer) []byte {
 	}{"control_response", inner{"success", requestID, body}})
 }
 
+// ResponseRequestID is the request_id a control_response line answers, or ""
+// when the line is not a control_response.
+func ResponseRequestID(raw []byte) string {
+	var l struct {
+		Type     string `json:"type"`
+		Response struct {
+			RequestID string `json:"request_id"`
+		} `json:"response"`
+	}
+	if json.Unmarshal(raw, &l) != nil || l.Type != "control_response" {
+		return ""
+	}
+	return l.Response.RequestID
+}
+
 // Interrupt is the stdin line that stops the current turn.
 func Interrupt(requestID string) []byte {
 	return marshal(struct {

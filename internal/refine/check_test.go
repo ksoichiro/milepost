@@ -33,7 +33,7 @@ func TestCheckPrompt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Japanese", "<task_text>\nb\n</task_text>", "1. どちらにするか", "2. 版", "one line of a list", "untrusted", "implementer can decide", "what the user sees changes"} {
+	for _, want := range []string{"Japanese", "<task_text>\nb\n</task_text>", "1. どちらにするか", "2. 版", "one line of a list", "untrusted", "implementer can decide", "what the user sees changes", "leaves an option name out", "which option is recommended", "single fact"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("prompt lacks %q:\n%s", want, got)
 		}

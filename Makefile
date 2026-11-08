@@ -2,9 +2,11 @@ BINARY := bin/fuda
 VERSION ?= $(shell git describe --tags --always --dirty)
 LDFLAGS := -X github.com/ksoichiro/fuda/internal/cli.Version=$(VERSION)
 
-.PHONY: build install deploy deploy-nobackup restart test lint ci openapi openapi-check web web-lint web-test web-e2e web-size seed preview preview-stop install-preview deploy-preview restart-preview
+.PHONY: test-load-check build install deploy deploy-nobackup restart test lint ci openapi openapi-check web web-lint web-test web-e2e web-size seed preview preview-stop install-preview deploy-preview restart-preview
 
 FUDA_URL ?= http://127.0.0.1:3832
+FUDA_TEST_MAX_RUNS ?= 2
+export FUDA_TEST_MAX_RUNS
 
 build: web
 	go build -ldflags "$(LDFLAGS)" -o $(BINARY) ./cmd/fuda
@@ -41,14 +43,18 @@ deploy-nobackup:
 restart:
 	launchctl kickstart -k gui/$$(id -u)/com.ksoichiro.fuda
 
-test:
+test-load-check:
+	@python3 scripts/check-test-load.py
+
+test: test-load-check
+	python3 -B -m unittest discover -s scripts/tests
 	go test -race ./...
 
 lint:
 	go -C tools build -o ../bin/golangci-lint github.com/golangci/golangci-lint/v2/cmd/golangci-lint
 	bin/golangci-lint run
 
-ci: lint test web-lint web-test openapi-check
+ci: test-load-check lint test web-lint web-test openapi-check
 
 # The Go binary embeds the web build, so build it into internal/webui/dist
 # before compiling.
@@ -58,7 +64,7 @@ web:
 web-lint:
 	pnpm --dir web install --frozen-lockfile && pnpm --dir web lint
 
-web-test:
+web-test: test-load-check
 	pnpm --dir web install --frozen-lockfile && pnpm --dir web test
 
 openapi:
@@ -70,7 +76,7 @@ openapi-check: openapi
 
 # End-to-end flows against the built binary. Not part of `ci`: the e2e job in
 # the workflow runs it after installing Chromium.
-web-e2e: build
+web-e2e: test-load-check build
 	pnpm --dir web e2e
 
 # Gzipped entry-chunk budget. Not part of `ci` because it needs the web build,

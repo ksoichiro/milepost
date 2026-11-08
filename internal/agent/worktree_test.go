@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 func gitIn(t *testing.T, dir string, args ...string) string {
@@ -372,5 +373,108 @@ func TestRemovePRMergedKeepsBranchWithoutHead(t *testing.T) {
 		if _, err := w.Recreate(ctx, repo, wt.Path, wt.Branch); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// A branch or path that starts with "-" must reach git as an operand, never
+// as an option: "--output=<file>" in a diff base would write a file.
+func TestRemoveTreatsDashNamesAsOperands(t *testing.T) {
+	repo := newRepo(t)
+	w := Worktrees{Root: t.TempDir()}
+	dash := filepath.Join(t.TempDir(), "-wt")
+	if err := os.MkdirAll(dash, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// The path exists but is no worktree, so removal fails, as a plain error.
+	err := w.RemoveForce(context.Background(), repo, dash, "-D")
+	if err == nil || strings.Contains(err.Error(), "unknown switch") || strings.Contains(err.Error(), "unknown option") {
+		t.Fatalf("RemoveForce err = %v", err)
+	}
+	gitIn(t, repo, "branch", "keep")
+	if err := w.RemoveForce(context.Background(), repo, filepath.Join(t.TempDir(), "gone"), "--help"); err != nil {
+		t.Fatalf("RemoveForce of a missing --help branch: %v", err)
+	}
+	if got := gitIn(t, repo, "branch", "--list", "keep"); got == "" {
+		t.Error("branch keep was deleted")
+	}
+}
+
+func TestChangesTreatsDashBaseAsOperand(t *testing.T) {
+	repo := newRepo(t)
+	out := filepath.Join(t.TempDir(), "out.txt")
+	_, err := Worktrees{}.Changes(context.Background(), repo, "--output="+out)
+	if err == nil {
+		t.Fatal("expected an error for an unknown revision")
+	}
+	if _, statErr := os.Stat(out); statErr == nil {
+		t.Error("the base was taken as the --output option")
+	}
+}
+
+// A grandchild that keeps stdout open must not keep git() waiting past the
+// context deadline plus WaitDelay.
+func TestGitReturnsWhenGrandchildHoldsPipe(t *testing.T) {
+	dir := t.TempDir()
+	bin := t.TempDir()
+	script := "#!/bin/sh\nsleep 30 &\nsleep 30\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	_, _ = Worktrees{}.git(ctx, dir, "fetch", "origin")
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("git took %v to return", d)
+	}
+}
+
+// When worktree add fails because the name was taken in the meantime, the
+// next name is tried. Other failures are returned at once.
+func TestCreateRetriesWhenWorktreeAddCollides(t *testing.T) {
+	repo := newRepo(t)
+	names := []string{"racy-name", "free-name"}
+	old := pickName
+	t.Cleanup(func() { pickName = old })
+	pickName = func() string { n := names[0]; names = names[1:]; return n }
+	adds := 0
+	w := Worktrees{Root: t.TempDir()}
+	w.Git = func(ctx context.Context, dir string, args ...string) (string, error) {
+		if len(args) > 1 && args[0] == "worktree" && args[1] == "add" {
+			adds++
+			if adds == 1 {
+				// Another session took the name between the check and the add.
+				gitIn(t, repo, "branch", "racy-name")
+				return "", errors.New("fatal: a branch named 'racy-name' already exists")
+			}
+		}
+		return Worktrees{}.git(ctx, dir, args...)
+	}
+	wt, err := w.Create(context.Background(), repo, "mod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if wt.Branch != "free-name" || adds != 2 {
+		t.Errorf("Branch = %q, adds = %d", wt.Branch, adds)
+	}
+}
+
+func TestCreateReturnsOtherWorktreeAddFailure(t *testing.T) {
+	repo := newRepo(t)
+	adds := 0
+	w := Worktrees{Root: t.TempDir()}
+	w.Git = func(ctx context.Context, dir string, args ...string) (string, error) {
+		if len(args) > 1 && args[0] == "worktree" && args[1] == "add" {
+			adds++
+			return "", errors.New("fatal: permission denied")
+		}
+		return Worktrees{}.git(ctx, dir, args...)
+	}
+	if _, err := w.Create(context.Background(), repo, "mod"); err == nil {
+		t.Fatal("expected an error")
+	}
+	if adds != 1 {
+		t.Errorf("adds = %d, want 1", adds)
 	}
 }

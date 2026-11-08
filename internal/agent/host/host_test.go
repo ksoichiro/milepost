@@ -1036,6 +1036,51 @@ func TestMessageWithRefsIsInlinedForClaude(t *testing.T) {
 	}
 }
 
+func TestRepeatedAnswerReachesClaudeOnce(t *testing.T) {
+	t.Parallel()
+	f, c := newFakeServer(t, newInfo(""))
+	mod, out := shellClaude(t, "")
+	r := startHost(t, c, mod)
+	// The server gave up waiting for the first ack and the owner answered
+	// again. Both commands reach the host, but claude must get one response.
+	line := stream.ControlResponse("req-1", stream.Answer{Behavior: "allow"})
+	first := f.push("answer", line)
+	second := f.push("answer", line)
+	other := f.push("answer", stream.ControlResponse("req-2", stream.Answer{Behavior: "allow"}))
+	deadline := time.Now().Add(20 * time.Second)
+	for _, id := range []string{first, second, other} {
+		for !slices.Contains(f.ackedIDs(), id) {
+			if time.Now().After(deadline) {
+				t.Fatalf("command %s was not acked: %v", id, f.ackedIDs())
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	f.push("stop", nil)
+	if err := r.wait(t, 15*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(string(got), `"request_id":"req-1"`); n != 1 {
+		t.Errorf("claude read req-1 %d times, want 1: %s", n, got)
+	}
+	if n := strings.Count(string(got), `"request_id":"req-2"`); n != 1 {
+		t.Errorf("claude read req-2 %d times, want 1: %s", n, got)
+	}
+	owners := 0
+	for _, e := range f.sorted() {
+		if e.Source == "owner" {
+			owners++
+		}
+	}
+	if owners != 2 {
+		t.Errorf("%d owner events, want 2", owners)
+	}
+}
+
 func TestMessageWithMissingImageIsNotWritten(t *testing.T) {
 	t.Parallel()
 	f, c := newFakeServer(t, newInfo(""))

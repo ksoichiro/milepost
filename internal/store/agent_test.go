@@ -1257,3 +1257,40 @@ func TestAppendHostEventNumbersAfterSpoolAndRateLimit(t *testing.T) {
 		t.Errorf("missing session = %v, want ErrNotFound", err)
 	}
 }
+
+func TestFinishClearsStateDetail(t *testing.T) {
+	t.Parallel()
+	failWith := func(t *testing.T, s *Store, id string) {
+		t.Helper()
+		failed, detail := model.AgentFailed, "The agent process ended unexpectedly"
+		if err := s.UpdateAgentSession(t.Context(), id, model.AgentSessionUpdate{State: &failed, StateDetail: &detail}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Run("UpdateAgentSession", func(t *testing.T) {
+		t.Parallel()
+		s := newTestStore(t)
+		mustProject(t, s, "MOD")
+		mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+		a := newSession(t, s, "MOD-1")
+		failWith(t, s, a.ID)
+		setState(t, s, a.ID, model.AgentFinished)
+		if got := sessionState(t, s, a.ID).StateDetail; got != "" {
+			t.Errorf("state_detail = %q, want empty", got)
+		}
+	})
+	t.Run("RecordAgentFinish", func(t *testing.T) {
+		t.Parallel()
+		s := newTestStore(t)
+		mustProject(t, s, "MOD")
+		mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+		a := newSession(t, s, "MOD-1")
+		failWith(t, s, a.ID)
+		if _, err := s.RecordAgentFinish(t.Context(), "owner", mustDisplayID(t, "MOD-1"), "done", ""); err != nil {
+			t.Fatal(err)
+		}
+		if got := sessionState(t, s, a.ID).StateDetail; got != "" {
+			t.Errorf("state_detail = %q, want empty", got)
+		}
+	})
+}

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -517,6 +518,32 @@ func TestFinishStillRejects(t *testing.T) {
 		t.Errorf("concurrent finish = %d", status)
 	}
 	waitJob(t, e, out["id"].(string), "succeeded")
+}
+
+func TestFinishWithNothingToDoIsRejected(t *testing.T) {
+	t.Parallel()
+	e := newAgentAPI(t, nil)
+	a := e.liveSession(t)
+	finished := model.AgentFinished
+	if err := e.st.UpdateAgentSession(t.Context(), a.ID, model.AgentSessionUpdate{State: &finished}); err != nil {
+		t.Fatal(err)
+	}
+	if status, out := e.do(t, http.MethodPost, "/api/v1/tasks/MOD-1/finish", agentToken, map[string]any{"merge": []string{}}); status != http.StatusUnprocessableEntity {
+		t.Errorf("only finished sessions = %d %v", status, out)
+	}
+	if _, err := e.st.CreateTask(t.Context(), "tester", "MOD", model.CreateTaskInput{Title: "no sessions"}); err != nil {
+		t.Fatal(err)
+	}
+	if status, out := e.do(t, http.MethodPost, "/api/v1/tasks/MOD-2/finish", agentToken, map[string]any{"merge": []string{}}); status != http.StatusUnprocessableEntity {
+		t.Errorf("no sessions = %d %v", status, out)
+	}
+	jobs, err := e.st.ListAgentJobs(t.Context(), model.AgentJobFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(jobs) != 0 {
+		t.Errorf("jobs = %+v, want none", jobs)
+	}
 }
 
 func TestListAgentJobs(t *testing.T) {
@@ -1244,6 +1271,25 @@ func TestMergeChecksMergedPullRequestsAndKeepsSession(t *testing.T) {
 	}
 	if got := chk.seen(); len(got) != 1 || got[0] != pr {
 		t.Errorf("checked = %v, want [%s]", got, pr)
+	}
+}
+
+// failingMergeGitHub reports every pull request as mergeable but fails the merge.
+type failingMergeGitHub struct{ fakeMergeGitHub }
+
+func (failingMergeGitHub) Merge(context.Context, string, string) error { return errors.New("boom") }
+
+// When the first merge fails nothing is merged, and the 502 must say so with
+// an empty list, not null.
+func TestMergeFirstFailureReportsEmptyMerged(t *testing.T) {
+	t.Parallel()
+	e, pr := mergeOnlyEnv(t, failingMergeGitHub{}, nil)
+	status, out := e.do(t, http.MethodPost, "/api/v1/tasks/MOD-1/merge", agentToken, map[string]any{"merge": []string{pr}})
+	if status != http.StatusBadGateway {
+		t.Fatalf("merge = %d %v", status, out)
+	}
+	if m, ok := out["merged"].([]any); !ok || len(m) != 0 {
+		t.Errorf("merged = %#v, want []", out["merged"])
 	}
 }
 

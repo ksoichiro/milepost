@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"strings"
 
 	"github.com/ksoichiro/fuda/internal/model"
 )
@@ -23,3 +24,16 @@ func (m *Manager) Finish(ctx context.Context, actor string, id model.DisplayID, 
 
 // SpoolMaxSeq exposes spoolMaxSeq.
 func (m *Manager) SpoolMaxSeq(sessionID string) int64 { return m.spoolMaxSeq(sessionID) }
+
+// AnsweringCount reports how many answering entries the session holds.
+func (m *Manager) AnsweringCount(sessionID string) int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := 0
+	for k := range m.answering {
+		if strings.HasPrefix(k, sessionID+"/") {
+			n++
+		}
+	}
+	return n
+}

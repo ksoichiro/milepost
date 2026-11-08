@@ -43,6 +43,10 @@ var ErrStartFailed = errors.New("the agent session did not start")
 type HostProcess struct {
 	PID  int
 	Done <-chan struct{}
+	// Signal sends a signal to the process. os.Process.Signal refuses once the
+	// process was waited for, so a pid that was freed and reused before Done
+	// closed is never signalled. Nil means ManagerConfig.Kill by pid.
+	Signal func(syscall.Signal) error
 }
 
 // Spawner starts the detached host process of a session.
@@ -906,14 +910,21 @@ func (m *Manager) stopHost(proc HostProcess) bool {
 			return false
 		}
 	}
+	send := func(sig syscall.Signal) {
+		if proc.Signal != nil {
+			_ = proc.Signal(sig)
+			return
+		}
+		m.cfg.Kill(proc.PID, sig)
+	}
 	if exited(0) {
 		return true
 	}
-	m.cfg.Kill(proc.PID, syscall.SIGTERM)
+	send(syscall.SIGTERM)
 	if exited(m.cfg.StopGrace) {
 		return true
 	}
-	m.cfg.Kill(proc.PID, syscall.SIGKILL)
+	send(syscall.SIGKILL)
 	if exited(m.cfg.StopGrace) {
 		return true
 	}
@@ -1432,6 +1443,7 @@ func (m *Manager) Sweep(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	m.forgetAnswersOfEnded(live)
 	now := time.Now()
 	for i := range live {
 		a := &live[i]
@@ -1452,6 +1464,24 @@ func (m *Manager) Sweep(ctx context.Context) error {
 		m.Notify(a.ID)
 	}
 	return nil
+}
+
+// forgetAnswersOfEnded drops the answering entries of sessions that are not in
+// live. They are kept after a delivery to block a second answer until the
+// host stores its owner event, which is long over once the session ended.
+func (m *Manager) forgetAnswersOfEnded(live []model.AgentSession) {
+	ids := make(map[string]struct{}, len(live))
+	for i := range live {
+		ids[live[i].ID] = struct{}{}
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for key := range m.answering {
+		sid, _, _ := strings.Cut(key, "/")
+		if _, ok := ids[sid]; !ok {
+			delete(m.answering, key)
+		}
+	}
 }
 
 // RunSweeper sweeps every interval until ctx ends.
@@ -1920,6 +1950,12 @@ func (m *Manager) prepareFinish(ctx context.Context, id model.DisplayID, merge [
 	if !ok {
 		return nil, nil, nil, nil, fmt.Errorf("%w: an agent session is being started or finished on %s", store.ErrConflict, d.DisplayID)
 	}
+	// Nothing to merge and no session to tidy up: finishing would only move the
+	// task to Done and write a comment. Same rule as Merge with an empty list.
+	if len(merge) == 0 && !slices.ContainsFunc(d.AgentSessions, func(a model.AgentSession) bool { return a.State != model.AgentFinished }) {
+		unlock()
+		return nil, nil, nil, nil, fmt.Errorf("%w: nothing to finish: no unfinished agent session on %s and nothing to merge", store.ErrInvalid, d.DisplayID)
+	}
 	toMerge, merged, err = m.checkMergeList(ctx, d, merge)
 	if err != nil {
 		unlock()
@@ -2008,6 +2044,10 @@ func (m *Manager) mergeLoop(bg context.Context, actor string, id model.DisplayID
 				}
 			}
 			m.restartSiblingWatches(bg, d, merged)
+			// An empty list, not nil, so the API never answers "merged": null.
+			if merged == nil {
+				merged = []string{}
+			}
 			return nil, &FinishError{Err: fmt.Errorf("%w: %s: %v%s", ErrMergeFailed, u, err, mergedNote(merged)), Merged: merged}
 		}
 		merged = append(merged, u)

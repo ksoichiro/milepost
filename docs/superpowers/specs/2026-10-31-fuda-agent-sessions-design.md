@@ -280,8 +280,15 @@ seconds in all by default, because the host acks only after its login
 shell environment and claude are up.
 Answers and interrupts always wait 15 seconds. Without an ack the
 request that created it fails with 503 "The agent is not reachable" and
-the command is dropped, so a message is never delivered twice and the
-owner can resend it. Commands lost in a server restart fail the same
+the command is dropped, and the owner can resend it. The drop does not
+reach the host, so a write that was blocked on a full stdin pipe may
+still complete later. For an `answer` this is harmless: the host
+remembers the request_id of every control_response it wrote to the
+current claude process (the first answer wins, and the memory
+ends with the host) and acks a repeated one without writing it, so
+claude gets one response per request. A `message` has no such key, so
+a message resent after a 503 can reach claude twice when the first
+write was only delayed. Commands lost in a server restart fail the same
 way.
 
 A session is considered to have no host when `host_seen_at` is older than
@@ -683,6 +690,11 @@ it:
    poll for 60 seconds (4.3). If neither comes within the stop grace,
    the worktree is kept and reported.
 4. Add a comment listing the merged PR URLs.
+
+A finish with no session left to tidy (every session of the task is
+`finished`, or there is none) and an empty `merge` is refused with 422,
+like Merge with an empty list: it would only move the task and write a
+comment, and no job is created.
 
 A failure in step 1 changes nothing else. A worktree that cannot be
 removed in step 3 is reported but does not stop the other steps. The server runs `gh` with the login shell

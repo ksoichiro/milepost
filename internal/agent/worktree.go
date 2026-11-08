@@ -54,6 +54,10 @@ func (w Worktrees) git(ctx context.Context, dir string, args ...string) (string,
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
 	// A credential prompt would hang the server; fail instead.
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	// A grandchild (git-remote-https, ssh, a hook) can hold the output pipes
+	// after git itself was killed at the context deadline. Stop waiting for
+	// them shortly after, as ghCLI.run does.
+	cmd.WaitDelay = 2 * time.Second
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
@@ -146,7 +150,13 @@ func (w Worktrees) CreateFrom(ctx context.Context, repo, prefix string, from Bas
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return Worktree{}, fmt.Errorf("create worktree root: %w", err)
 		}
-		if _, err := w.git(ctx, repo, "worktree", "add", "--no-track", "-b", name, path, base); err != nil {
+		if _, err := w.git(ctx, repo, "worktree", "add", "--no-track", "-b", name, "--", path, base); err != nil {
+			// Another session took the name since the check above. Judge by
+			// the state rather than git's message, so a real failure (no
+			// base commit, permissions) is still returned at once.
+			if exists(path) || w.branchExists(ctx, repo, name) {
+				continue
+			}
 			return Worktree{}, err
 		}
 		return Worktree{Path: path, Branch: name, BaseCommit: base}, nil
@@ -186,7 +196,11 @@ func (w Worktrees) Recreate(ctx context.Context, repo, path, branch string) (Wor
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			return Worktree{}, fmt.Errorf("create worktree root: %w", err)
 		}
-		if _, err := w.git(ctx, repo, "worktree", "add", "--no-track", "-b", name, path, base); err != nil {
+		if _, err := w.git(ctx, repo, "worktree", "add", "--no-track", "-b", name, "--", path, base); err != nil {
+			// Taken since the check above: try the next suffix.
+			if w.branchExists(ctx, repo, name) {
+				continue
+			}
 			return Worktree{}, err
 		}
 		return Worktree{Path: path, Branch: name, BaseCommit: base}, nil
@@ -230,7 +244,7 @@ func (w Worktrees) remove(ctx context.Context, repo, path, branch string, delete
 		if strings.TrimSpace(out) != "" {
 			return ErrWorktreeDirty
 		}
-		if _, err := w.git(ctx, repo, "worktree", "remove", path); err != nil {
+		if _, err := w.git(ctx, repo, "worktree", "remove", "--", path); err != nil {
 			return err
 		}
 	} else if _, err := w.git(ctx, repo, "worktree", "prune"); err != nil {
@@ -243,7 +257,7 @@ func (w Worktrees) remove(ctx context.Context, repo, path, branch string, delete
 				return nil
 			}
 		}
-		if _, err := w.git(ctx, repo, "branch", "-D", branch); err != nil {
+		if _, err := w.git(ctx, repo, "branch", "-D", "--", branch); err != nil {
 			return err
 		}
 	}
@@ -254,14 +268,14 @@ func (w Worktrees) remove(ctx context.Context, repo, path, branch string, delete
 // branch. Only for a session that never started, which holds no owner work.
 func (w Worktrees) RemoveForce(ctx context.Context, repo, path, branch string) error {
 	if exists(path) {
-		if _, err := w.git(ctx, repo, "worktree", "remove", "--force", path); err != nil {
+		if _, err := w.git(ctx, repo, "worktree", "remove", "--force", "--", path); err != nil {
 			return err
 		}
 	} else if _, err := w.git(ctx, repo, "worktree", "prune"); err != nil {
 		return err
 	}
 	if w.branchExists(ctx, repo, branch) {
-		if _, err := w.git(ctx, repo, "branch", "-D", branch); err != nil {
+		if _, err := w.git(ctx, repo, "branch", "-D", "--", branch); err != nil {
 			return err
 		}
 	}
@@ -271,7 +285,7 @@ func (w Worktrees) RemoveForce(ctx context.Context, repo, path, branch string) e
 // Changes lists the files that differ from base: committed and uncommitted
 // changes of tracked files, plus untracked files (design 4.13).
 func (w Worktrees) Changes(ctx context.Context, path, base string) ([]Change, error) {
-	out, err := w.git(ctx, path, "diff", "--name-status", "--no-renames", "-z", base)
+	out, err := w.git(ctx, path, "diff", "--name-status", "--no-renames", "-z", "--end-of-options", base, "--")
 	if err != nil {
 		return nil, err
 	}

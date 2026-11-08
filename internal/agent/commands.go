@@ -89,7 +89,7 @@ func (q *Queue) push(sessionID string, c Command, timeout time.Duration) (wait f
 	}
 	e := &queued{cmd: c, deadline: time.Now().Add(timeout), acked: make(chan struct{})}
 	q.mu.Lock()
-	q.dropExpiredLocked(sessionID, time.Now())
+	q.dropAllExpiredLocked(time.Now())
 	q.sessions[sessionID] = append(q.sessions[sessionID], e)
 	if w, ok := q.wake[sessionID]; ok {
 		close(w)
@@ -160,6 +160,15 @@ func (q *Queue) dropExpiredLocked(sessionID string, now time.Time) {
 	q.setLocked(sessionID, kept)
 }
 
+// dropAllExpiredLocked is dropExpiredLocked for every session. A stop for a
+// session that is gone (its task was deleted) is never followed by a Push or
+// Poll for that session, so only a sweep of all sessions removes it.
+func (q *Queue) dropAllExpiredLocked(now time.Time) {
+	for id := range q.sessions {
+		q.dropExpiredLocked(id, now)
+	}
+}
+
 // Poll returns the session's commands that were not handed out yet, in
 // order. With none queued it waits up to wait for one, or until ctx ends.
 func (q *Queue) Poll(ctx context.Context, sessionID string, wait time.Duration) []Command {
@@ -167,7 +176,7 @@ func (q *Queue) Poll(ctx context.Context, sessionID string, wait time.Duration) 
 	defer timer.Stop()
 	for {
 		q.mu.Lock()
-		q.dropExpiredLocked(sessionID, time.Now())
+		q.dropAllExpiredLocked(time.Now())
 		var out []Command
 		for _, e := range q.sessions[sessionID] {
 			if !e.delivered {

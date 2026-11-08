@@ -504,3 +504,17 @@ func TestExtractImagesIgnoresEarlierIdenticalContent(t *testing.T) {
 		t.Fatalf("got  %s\nwant %s", out, want)
 	}
 }
+
+func TestResponseRequestID(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct{ line, want string }{
+		"control_response": {string(ControlResponse("r1", Answer{Behavior: "allow"})), "r1"},
+		"user message":     {string(UserMessage("hi")), ""},
+		"malformed":        {`{`, ""},
+		"no request_id":    {`{"type":"control_response","response":{}}`, ""},
+	} {
+		if got := ResponseRequestID([]byte(tc.line)); got != tc.want {
+			t.Errorf("%s: got %q, want %q", name, got, tc.want)
+		}
+	}
+}
