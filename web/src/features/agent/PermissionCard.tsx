@@ -64,6 +64,9 @@ export function PermissionCard({ sessionId, item }: { sessionId: string; item: C
   const answer = useAnswerAgent(sessionId);
   const [message, setMessage] = useState("");
   const conflict = answer.error instanceof ApiError && answer.error.status === 409;
+  // After success the card stays until the stream marks it answered, so keep it disabled
+  // to avoid a second send that would come back as a 409.
+  const busy = answer.isPending || answer.isSuccess;
 
   return (
     <div className={styles.card} data-testid="permission-card">
@@ -80,7 +83,7 @@ export function PermissionCard({ sessionId, item }: { sessionId: string; item: C
         <button
           type="button"
           className={styles.button}
-          disabled={answer.isPending}
+          disabled={busy}
           onClick={() =>
             answer.mutate({
               request_id: item.requestId,
@@ -94,7 +97,7 @@ export function PermissionCard({ sessionId, item }: { sessionId: string; item: C
         <button
           type="button"
           className={styles.button}
-          disabled={answer.isPending}
+          disabled={busy}
           onClick={() =>
             answer.mutate({
               request_id: item.requestId,

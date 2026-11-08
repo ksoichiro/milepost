@@ -71,6 +71,86 @@ test("multiSelectJoinsLabels", async () => {
   );
 });
 
+test("submitStaysDisabledAfterSuccess", async () => {
+  const sent = capture();
+  renderWithProviders(<QuestionCard sessionId="s1" item={card(false)} />);
+  await userEvent.click(screen.getByRole("button", { name: "Blue" }));
+  await userEvent.click(screen.getByRole("button", { name: "Submit" }));
+  await waitFor(() => expect(sent).toHaveLength(1));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Submit" })).toBeDisabled());
+  await userEvent.click(screen.getByRole("button", { name: "Submit" }));
+  expect(sent).toHaveLength(1);
+});
+
+test("singleSelectTypingOtherClearsTheChoice", async () => {
+  const sent = capture();
+  renderWithProviders(<QuestionCard sessionId="s1" item={card(false)} />);
+  await userEvent.click(screen.getByRole("button", { name: "Red" }));
+  await userEvent.type(screen.getByRole("textbox", { name: /Other/ }), "Green");
+  expect(screen.getByRole("button", { name: "Red" })).toHaveAttribute("aria-pressed", "false");
+  await userEvent.click(screen.getByRole("button", { name: "Submit" }));
+  await waitFor(() =>
+    expect(sent).toMatchObject([{ updated_input: { answers: { "Which colors?": "Green" } } }]),
+  );
+});
+
+test("singleSelectPickingAnOptionClearsOther", async () => {
+  const sent = capture();
+  renderWithProviders(<QuestionCard sessionId="s1" item={card(false)} />);
+  await userEvent.type(screen.getByRole("textbox", { name: /Other/ }), "Green");
+  await userEvent.click(screen.getByRole("button", { name: "Red" }));
+  expect(screen.getByRole("textbox", { name: /Other/ })).toHaveValue("");
+  await userEvent.click(screen.getByRole("button", { name: "Submit" }));
+  await waitFor(() =>
+    expect(sent).toMatchObject([{ updated_input: { answers: { "Which colors?": "Red" } } }]),
+  );
+});
+
+test("multiSelectAppendsOtherToCheckedLabels", async () => {
+  const sent = capture();
+  renderWithProviders(<QuestionCard sessionId="s1" item={card(true)} />);
+  await userEvent.click(screen.getByRole("checkbox", { name: "Red" }));
+  await userEvent.click(screen.getByRole("checkbox", { name: "Blue" }));
+  await userEvent.type(screen.getByRole("textbox", { name: /Other/ }), "Green");
+  expect(screen.getByRole("checkbox", { name: "Red" })).toBeChecked();
+  await userEvent.click(screen.getByRole("button", { name: "Submit" }));
+  await waitFor(() =>
+    expect(sent).toMatchObject([
+      { updated_input: { answers: { "Which colors?": "Red, Blue, Green" } } },
+    ]),
+  );
+});
+
+test("malformedItemsDoNotThrow", () => {
+  const item = card(false);
+  item.input = {
+    questions: [
+      null,
+      "text",
+      {
+        question: "Which colors?",
+        header: "Color",
+        options: [null, 3, { label: 4 }, { label: "Red" }],
+      },
+    ],
+  };
+  renderWithProviders(<QuestionCard sessionId="s1" item={item} />);
+  expect(screen.getByRole("button", { name: "Red" })).toBeInTheDocument();
+  expect(screen.getAllByRole("textbox")).toHaveLength(1);
+});
+
+test.each([
+  ["emptyQuestions", { questions: [] }],
+  ["noParsableQuestion", { questions: [null, "x"] }],
+  ["notAnArray", { questions: "x" }],
+])("%sShowsInputAndDisablesSubmit", (_, input) => {
+  const item = card(false);
+  item.input = input;
+  renderWithProviders(<QuestionCard sessionId="s1" item={item} />);
+  expect(screen.getByLabelText("Question data")).toHaveTextContent('"questions"');
+  expect(screen.getByRole("button", { name: "Submit" })).toBeDisabled();
+});
+
 test("otherSendsTypedText", async () => {
   const sent = capture();
   renderWithProviders(<QuestionCard sessionId="s1" item={card(false)} />);
