@@ -218,6 +218,13 @@ type agentChangesOutput struct {
 	}
 }
 
+type agentFileInput struct {
+	SID  string `path:"sid" doc:"Agent session ID"`
+	Path string `query:"path" required:"true" doc:"File path relative to the session's worktree"`
+}
+
+type agentFileOutput struct{ Body agent.FileContent }
+
 const defaultEventsLimit = 500
 
 // agentNotReachable is what the owner sees when no host took a command.
@@ -705,6 +712,22 @@ func (s *server) registerAgent(api huma.API) {
 			out := &agentChangesOutput{}
 			out.Body.Changes = c
 			return out, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "get-agent-file", Method: http.MethodGet,
+		Path: agentSessionsBasePath + "/file", Summary: "Read a file of a session's worktree", Tags: tags,
+		Description: "Read only. The path is relative to the worktree and must stay inside it, links included. " +
+			"A binary or oversize file comes back without content. 404 when the file or the worktree is gone."},
+		func(ctx context.Context, in *agentFileInput) (*agentFileOutput, error) {
+			m, err := s.agentGate()
+			if err != nil {
+				return nil, err
+			}
+			f, err := m.ReadFile(ctx, in.SID, in.Path)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &agentFileOutput{Body: f}, nil
 		})
 
 	huma.Register(api, huma.Operation{OperationID: "list-agent-events", Method: http.MethodGet,

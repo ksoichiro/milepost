@@ -35,3 +35,12 @@ it("fallsBackToTheNameForAnUnknownTool", () => {
   expect(toolSummary("Mystery", { x: 1 }, wt)).toBe("Mystery");
   expect(toolSummary("Bash", {}, wt)).toBe("Bash");
 });
+
+it("namesTheWorktreeFileOfAPathTool", async () => {
+  const { toolFilePath } = await import("./toolSummary");
+  expect(toolFilePath("Read", { file_path: "/home/me/wt/docs/a.md" }, wt)).toBe("docs/a.md");
+  expect(toolFilePath("Read", { file_path: "/elsewhere/a.md" }, wt)).toBeUndefined();
+  expect(toolFilePath("Edit", { file_path: "/home/me/wt/Makefile" }, wt)).toBe("Makefile");
+  expect(toolFilePath("Edit", { file_path: "/home/me/wt/../x" }, wt)).toBeUndefined();
+  expect(toolFilePath("Bash", { command: "cat a.md" }, wt)).toBeUndefined();
+});

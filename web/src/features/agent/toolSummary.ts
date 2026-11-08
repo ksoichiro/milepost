@@ -1,3 +1,5 @@
+import { worktreeRelative } from "./filePaths";
+
 function str(input: unknown, key: string): string | undefined {
   if (typeof input !== "object" || input === null) return undefined;
   const value = (input as Record<string, unknown>)[key];
@@ -48,4 +50,11 @@ export function toolSummary(name: string, input: unknown, worktree: string): str
   else if (name === "WebFetch") detail = str(input, "url");
   else if (name === "WebSearch") detail = str(input, "query");
   return detail ?? name;
+}
+
+// The worktree file a tool call reads or writes, for the link to the viewer.
+export function toolFilePath(name: string, input: unknown, worktree: string): string | undefined {
+  if (!pathTools.has(name)) return undefined;
+  const path = str(input, "file_path") ?? str(input, "notebook_path");
+  return path === undefined ? undefined : worktreeRelative(path, worktree);
 }

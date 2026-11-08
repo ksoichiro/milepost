@@ -4,7 +4,7 @@ export const taskListGroups = ["priority", "status", "milestone"] as const;
 
 export type TaskListGroup = (typeof taskListGroups)[number];
 
-export const detailTabs = ["detail", "agent", "ask"] as const;
+export const detailTabs = ["detail", "agent", "file", "ask"] as const;
 
 export type DetailTab = (typeof detailTabs)[number];
 
@@ -17,6 +17,8 @@ export type TaskListSearch = {
   tab?: DetailTab;
   // The agent session the Agent tab shows; omitted means the newest.
   session?: string;
+  // The worktree file the File tab shows, relative to the session's worktree.
+  file?: string;
 };
 
 export const taskListSearchDefaults: TaskListSearch = {
@@ -58,6 +60,7 @@ export function validateTaskListSearch(
     done?: unknown;
     tab?: unknown;
     session?: unknown;
+    file?: unknown;
   } & SearchSchemaInput,
 ): TaskListSearch {
   return {
@@ -66,5 +69,6 @@ export function validateTaskListSearch(
     done: parseDone(search.done),
     ...(isDetailTab(search.tab) && { tab: search.tab }),
     ...(typeof search.session === "string" && search.session !== "" && { session: search.session }),
+    ...(typeof search.file === "string" && search.file !== "" && { file: search.file }),
   };
 }

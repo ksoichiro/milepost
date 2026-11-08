@@ -107,3 +107,17 @@
 .path {
   overflow-wrap: anywhere;
 }
+
+.pathLink {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pathLink:hover .path {
+  text-decoration: underline;
+}

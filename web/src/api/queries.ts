@@ -1,5 +1,5 @@
 import { queryOptions, useQueries, useQuery } from "@tanstack/react-query";
-import { api, expectData } from "./client";
+import { ApiError, api, expectData } from "./client";
 import type { components } from "./schema";
 
 type Schemas = components["schemas"];
@@ -26,6 +26,7 @@ export const queryKeys = {
   agentRateLimit: ["agent-rate-limit"] as const,
   agentSession: (id: string) => ["agent-session", id] as const,
   agentChanges: (id: string) => ["agent-session", id, "changes"] as const,
+  agentFile: (id: string, path: string) => ["agent-session", id, "file", path] as const,
   projectChats: (prefix: string) => ["projects", prefix, "chats"] as const,
   agentJobs: (taskId: string) => ["agent-jobs", taskId] as const,
   finishCandidates: (taskId: string) => ["task", taskId, "finish-candidates"] as const,
@@ -333,6 +334,22 @@ export function useAgentChanges(id: string, enabled: boolean) {
         }),
       ).changes ?? [],
     enabled,
+  });
+}
+
+// The file viewer reads a worktree file. A 404 (the file or the worktree is
+// gone) is an answer, not a flake, so it is not retried.
+export function useAgentFile(id: string, path: string) {
+  return useQuery({
+    queryKey: queryKeys.agentFile(id, path),
+    queryFn: async ({ signal }) =>
+      expectData(
+        await api.GET("/api/v1/agent-sessions/{sid}/file", {
+          params: { path: { sid: id }, query: { path } },
+          signal,
+        }),
+      ),
+    retry: (count, error) => !(error instanceof ApiError && error.status < 500) && count < 2,
   });
 }
 

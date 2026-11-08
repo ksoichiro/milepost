@@ -1,5 +1,5 @@
 import type { AgentEvent } from "../../api/types";
-import { toolSummary } from "./toolSummary";
+import { toolFilePath, toolSummary } from "./toolSummary";
 
 export type TimelineItem =
   | {
@@ -19,6 +19,8 @@ export type TimelineItem =
       id: string;
       name: string;
       summary: string;
+      // The worktree file the call names, relative to the worktree.
+      filePath?: string;
       input: unknown;
       result?: string;
       isError: boolean;
@@ -215,6 +217,7 @@ export function buildTimeline(
             id: block.id,
             name,
             summary: toolSummary(name, block.input, worktree),
+            filePath: toolFilePath(name, block.input, worktree),
             input: block.input,
             isError: false,
             children: [],
