@@ -35,6 +35,10 @@ export default defineConfig({
         // Matches --bg in tokens.css (light theme).
         theme_color: "#ffffff",
         background_color: "#ffffff",
+        // Dark OS values from the web manifest spec. Browsers that do not know
+        // the member ignore it and keep the light values above.
+        // Spread so the plugin's manifest type, which lacks the member, accepts it.
+        ...{ color_scheme_dark: { theme_color: "#16181b", background_color: "#16181b" } },
         icons: [
           { src: "icons/icon-192.png", sizes: "192x192", type: "image/png" },
           { src: "icons/icon-512.png", sizes: "512x512", type: "image/png" },
