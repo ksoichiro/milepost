@@ -108,7 +108,7 @@ func (m *Manager) Rewind(ctx context.Context, sessionID, text string, imageIDs [
 	// The host numbers its events after last_seq, which this marker raises, so
 	// it goes in while no host runs.
 	payload, _ := json.Marshal(map[string]any{"from_seq": point.OwnerSeq, "restore_files": restore})
-	if err := m.st.AppendHostEvent(bg, sessionID, "host/rewind", payload); err != nil {
+	if err := m.st.AppendHostEvent(bg, sessionID, "host/rewind", payload, m.spoolMaxSeq(sessionID)); err != nil {
 		return err
 	}
 	m.mu.Lock()

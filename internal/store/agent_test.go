@@ -1212,3 +1212,48 @@ func TestAutoStartCandidatesWaitForPrerequisites(t *testing.T) {
 		t.Fatalf("candidates = %q once all prerequisites are done, want AAA-4", got)
 	}
 }
+
+func TestAppendHostEventNumbersAfterSpoolAndRateLimit(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a := newSession(t, s, "MOD-1")
+	mustAppend(t, s, a.ID, claudeEvent(1, "assistant", `{"type":"assistant"}`))
+	seqs := func() []int64 {
+		evs, err := s.AgentEvents(t.Context(), a.ID, 0, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []int64
+		for _, e := range evs {
+			out = append(out, e.Seq)
+		}
+		return out
+	}
+	// Without a spool the event follows the stored ones.
+	if err := s.AppendHostEvent(t.Context(), a.ID, "host/warning", []byte(`{}`), 0); err != nil {
+		t.Fatal(err)
+	}
+	// A previous host left seq 3 to 5 in its spool: the event must come after.
+	if err := s.AppendHostEvent(t.Context(), a.ID, "host/worktree", []byte(`{}`), 5); err != nil {
+		t.Fatal(err)
+	}
+	// rate_limit_seq counts like the host's LastSeq.
+	if _, err := s.DB().ExecContext(t.Context(), `UPDATE agent_sessions SET rate_limit_seq = 9 WHERE id = ?`, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AppendHostEvent(t.Context(), a.ID, "host/warning", []byte(`{}`), 0); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := seqs(), []int64{1, 2, 6, 10}; !slices.Equal(got, want) {
+		t.Errorf("seqs = %v, want %v", got, want)
+	}
+	info, err := s.AgentHostInfo(t.Context(), a.ID)
+	if err != nil || info.LastSeq != 10 {
+		t.Errorf("LastSeq = %+v, %v", info, err)
+	}
+	if err := s.AppendHostEvent(t.Context(), "missing", "host/warning", []byte(`{}`), 0); !errors.Is(err, ErrNotFound) {
+		t.Errorf("missing session = %v, want ErrNotFound", err)
+	}
+}

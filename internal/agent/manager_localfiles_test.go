@@ -159,3 +159,75 @@ func TestResumeRecreatedWorktreeSettingErrorWarns(t *testing.T) {
 		t.Errorf("host/warning events = %d, want 1", n)
 	}
 }
+
+// A previous host can leave events in its spool that the server does not have.
+// The seq of host/worktree must come after them, or the next host would drop
+// the spooled event with the same seq as already sent.
+func TestResumeRecreatedWorktreeNumbersAfterSpool(t *testing.T) {
+	logDir := t.TempDir()
+	e := newStartEnv(t, 10*time.Second, func(c *agent.ManagerConfig) { c.LogDir = logDir }, hostSpawner(t))
+	a := startStopped(t, e)
+	var stored int64
+	evs, err := e.st.AgentEvents(t.Context(), a.ID, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ev := range evs {
+		stored = max(stored, ev.Seq)
+	}
+	spooled := stored + 3
+	var lines []string
+	for seq := stored + 1; seq <= spooled; seq++ {
+		b, _ := json.Marshal(model.AgentEvent{SessionID: a.ID, Seq: seq, Source: "claude", Type: "assistant", Payload: json.RawMessage(`{}`)})
+		lines = append(lines, string(b))
+	}
+	// The last line is cut, as a killed host leaves it.
+	lines = append(lines, `{"seq":99,"sou`)
+	if err := os.WriteFile(filepath.Join(logDir, a.ID+".jsonl"), []byte(strings.Join(lines, "\n")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := (agent.Worktrees{Root: e.root}).Remove(t.Context(), e.repo, a.WorktreePath, a.Branch, false); err != nil {
+		t.Fatal(err)
+	}
+	id, _ := model.ParseDisplayID("MOD-1")
+	if _, err := e.st.RecordAgentFinish(t.Context(), "tester", id, "done", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.m.Send(t.Context(), a.ID, "follow up", nil); err != nil {
+		t.Fatal(err)
+	}
+	evs, err = e.st.AgentEvents(t.Context(), a.ID, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, ev := range evs {
+		if ev.Type == "host/worktree" {
+			found = true
+			if ev.Seq <= spooled {
+				t.Errorf("host/worktree seq = %d, want after the spool's %d", ev.Seq, spooled)
+			}
+		}
+	}
+	if !found {
+		t.Error("no host/worktree event")
+	}
+}
+
+func TestSpoolMaxSeq(t *testing.T) {
+	logDir := t.TempDir()
+	e := newStartEnv(t, time.Second, func(c *agent.ManagerConfig) { c.LogDir = logDir }, nil)
+	if got := e.m.SpoolMaxSeq("none"); got != 0 {
+		t.Errorf("no spool = %d, want 0", got)
+	}
+	body := "{\"seq\":2}\nnot json\n{\"seq\":7}\n{\"seq\":4}\n{\"seq\":9,\"so"
+	if err := os.WriteFile(filepath.Join(logDir, "S1.jsonl"), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.m.SpoolMaxSeq("S1"); got != 7 {
+		t.Errorf("SpoolMaxSeq = %d, want 7", got)
+	}
+	if got := e.m.SpoolMaxSeq("../S1"); got != 0 {
+		t.Errorf("path-like ID = %d, want 0", got)
+	}
+}

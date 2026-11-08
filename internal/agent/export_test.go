@@ -20,3 +20,6 @@ func (m *Manager) Finish(ctx context.Context, actor string, id model.DisplayID, 
 	}
 	return m.runFinish(ctx, actor, id, d, toMerge, merged, status, method)
 }
+
+// SpoolMaxSeq exposes spoolMaxSeq.
+func (m *Manager) SpoolMaxSeq(sessionID string) int64 { return m.spoolMaxSeq(sessionID) }
