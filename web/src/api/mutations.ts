@@ -403,6 +403,21 @@ export function useSendAgentMessage(sessionId: string) {
   );
 }
 
+// Replaces the owner's last message and redoes the conversation from there.
+export function useRewindAgentSession(sessionId: string) {
+  return useReportedMutation(
+    async ({ text, restoreFiles }: { text: string; restoreFiles: boolean }) => {
+      await api.POST("/api/v1/agent-sessions/{sid}/rewind", {
+        params: { path: { sid: sessionId } },
+        body: { text, restore_files: restoreFiles },
+      });
+    },
+    (qc) => settleAgent(qc, undefined, sessionId),
+    // The edit form shows the failure next to the text it keeps.
+    () => true,
+  );
+}
+
 // Uploads one image for a later message. Not reported as a toast: the message
 // box shows the failure on the thumbnail that failed.
 export function useUploadAgentImage(sessionId: string) {

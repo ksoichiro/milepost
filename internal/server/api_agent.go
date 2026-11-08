@@ -95,6 +95,16 @@ type agentMessageInput struct {
 	}
 }
 
+type agentRewindInput struct {
+	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	SID   string `path:"sid" doc:"Agent session ID"`
+	Body  struct {
+		Text         string   `json:"text,omitempty" doc:"The message that replaces the owner's last one; may be empty when image_ids is not"`
+		ImageIDs     []string `json:"image_ids,omitempty" maxItems:"5" doc:"Ids of images uploaded to this session, shown to the agent with the text"`
+		RestoreFiles bool     `json:"restore_files,omitempty" doc:"Also put the worktree files back to their state before the replaced message"`
+	}
+}
+
 // agentImageUploadLimit leaves room for a 3.5 MB image plus a little slack, so
 // an oversize image gets the clear 422 from the images package and not a bare
 // 413 from the body limit.
@@ -449,6 +459,27 @@ func (s *server) registerAgent(api huma.API) {
 				return nil, mapAgentErr(err)
 			}
 			if err := m.Send(ctx, in.SID, in.Body.Text, in.Body.ImageIDs); err != nil {
+				return nil, mapAgentErr(err)
+			}
+			return &noContent{}, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "rewind-agent-session", Method: http.MethodPost,
+		Path: agentSessionsBasePath + "/rewind", Summary: "Replace the owner's last message and redo the conversation from there", Tags: tags,
+		Description: "Cuts the conversation back to before the owner's last message and sends the given text in its place. " +
+			"With restore_files the worktree files go back too, as far as Claude Code's file checkpoints cover them. " +
+			"Answers 409 unless the session is idle or stopped, and 422 for a Codex session or when there is " +
+			"no earlier part of the conversation to return to (the first message).",
+		DefaultStatus: http.StatusNoContent, Errors: []int{http.StatusConflict, http.StatusServiceUnavailable}},
+		func(ctx context.Context, in *agentRewindInput) (*noContent, error) {
+			m, err := s.agentGate()
+			if err != nil {
+				return nil, err
+			}
+			if err := s.st.ClearAgentAttention(ctx, in.SID); err != nil {
+				return nil, mapAgentErr(err)
+			}
+			if err := m.Rewind(ctx, in.SID, in.Body.Text, in.Body.ImageIDs, in.Body.RestoreFiles); err != nil {
 				return nil, mapAgentErr(err)
 			}
 			return &noContent{}, nil

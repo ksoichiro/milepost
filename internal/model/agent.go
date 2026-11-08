@@ -197,6 +197,29 @@ type AgentHostInfo struct {
 	// ReadOnly is set for a chat. Claude Code is kept from writing by
 	// DisallowedTools, Codex by a read-only sandbox.
 	ReadOnly bool `json:"read_only" doc:"The session may not write (chats); a Codex host runs it in a read-only sandbox"`
+	// Rewind is set for one host start only: the host resumes a conversation
+	// cut back to before the owner's last message.
+	Rewind *AgentRewind `json:"rewind,omitempty" doc:"Cut the resumed conversation back to before the owner's last message (claude only)"`
+}
+
+// AgentRewind tells a host how to cut the conversation it resumes. The UUIDs
+// are the ones claude prints in its stream-json events.
+type AgentRewind struct {
+	ResumeAt       string `json:"resume_at" doc:"UUID of the last conversation entry to keep"`
+	DropsTurn      string `json:"drops_turn" doc:"UUID of the owner prompt that starts the discarded turn"`
+	RestoreFilesTo string `json:"restore_files_to,omitempty" doc:"When set, the worktree files are restored to their state at this prompt UUID first"`
+}
+
+// AgentRewindPoint is where the owner's last message sits in a session's
+// stored events.
+type AgentRewindPoint struct {
+	// OwnerSeq is the seq of the owner's message event. Events from it on are
+	// what a rewind hides.
+	OwnerSeq int64
+	// PromptUUID is the UUID claude gave the message when it replayed it.
+	PromptUUID string
+	// ResumeAt is the UUID of the conversation entry before the message.
+	ResumeAt string
 }
 
 // AgentCommand is an instruction for a session's host. Kind is "message",

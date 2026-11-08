@@ -10,6 +10,7 @@ import { ReplySuggestions } from "./ReplySuggestions";
 import { ResumeCard } from "./ResumeCard";
 import { buildTimeline, type TimelineItem } from "./timeline";
 import { needsOlder } from "./needsOlder";
+import { rewindTarget } from "./rewindTarget";
 import { useAgentStream } from "./useAgentStream";
 
 // A turn ends with a result event. The files changed, the preview URL and the
@@ -96,6 +97,7 @@ export function Conversation({
         items={items}
         sessionState={state}
         sessionId={initial.id}
+        editableKey={rewindTarget(items, state, live.backend)}
         loaded={loaded}
         hasOlder={hasOlder}
         loadingOlder={loadingOlder}

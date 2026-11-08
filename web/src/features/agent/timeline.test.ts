@@ -28,6 +28,24 @@ describe("buildTimeline", () => {
     ]);
   });
 
+  it("rewindHidesTheDiscardedTurn", () => {
+    const events = [
+      ev(1, "owner", "user", ownerUser("first")),
+      ev(2, "claude", "assistant", { type: "assistant", message: { content: [{ type: "text", text: "kept" }] } }),
+      ev(3, "owner", "user", ownerUser("wrong")),
+      ev(4, "claude", "assistant", { type: "assistant", message: { content: [{ type: "text", text: "dropped" }] } }),
+      ev(5, "host", "host/rewind", { from_seq: 3, restore_files: false }),
+      ev(6, "owner", "user", ownerUser("right")),
+    ];
+    const items = buildTimeline(events, "running", wt);
+    expect(items.map((item) => ("text" in item ? item.text : item.kind))).toEqual([
+      "first",
+      "kept",
+      "Conversation rewound to before your last message",
+      "right",
+    ]);
+  });
+
   it("toolResultAttaches", () => {
     const items = buildTimeline(
       [

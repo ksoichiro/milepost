@@ -381,6 +381,20 @@ func TestClaudeArgs(t *testing.T) {
 	}
 }
 
+func TestClaudeArgsRewind(t *testing.T) {
+	t.Parallel()
+	rw := &model.AgentRewind{ResumeAt: "keep-1", DropsTurn: "drop-1"}
+	got := strings.Join(ClaudeArgs(client.AgentHostInfo{ConversationID: "u1", Resume: true, Rewind: rw}, ""), "\x00")
+	if !strings.Contains(got, "--resume\x00u1\x00--resume-session-at\x00keep-1\x00--resume-drops-turn\x00drop-1") {
+		t.Errorf("rewind args = %q", got)
+	}
+	// Without a resume there is no conversation to cut.
+	got = strings.Join(ClaudeArgs(client.AgentHostInfo{ConversationID: "u1", Rewind: rw}, ""), "\x00")
+	if strings.Contains(got, "--resume-session-at") {
+		t.Errorf("new session args = %q", got)
+	}
+}
+
 func TestClaudeArgsPluginDir(t *testing.T) {
 	t.Parallel()
 	for _, resume := range []bool{false, true} {

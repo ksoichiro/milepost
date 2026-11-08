@@ -95,7 +95,8 @@ Feasibility was checked with throwaway spikes on 2026-10-30 and
   the `PASEO_AGENT_ID` handling), and it is gone. The Paseo launch design and
   plan were deleted with it. Git history has them if they are ever needed.
 - Running agents on other machines.
-- Editing or deleting past messages.
+- Editing or deleting past messages. (Editing the last one and redoing from
+  there came later: `2026-11-08-fuda-agent-rewind-design.md`.)
 - Deploying (`make deploy`) from fuda.
 - Recovering a session whose host process died together with its claude
   process mid-turn, beyond resuming the conversation (section 4.7).

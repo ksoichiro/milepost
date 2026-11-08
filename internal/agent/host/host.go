@@ -103,6 +103,11 @@ func ClaudeArgs(info client.AgentHostInfo, pluginDir string) []string {
 	}
 	if info.Resume {
 		args = append(args, "--resume", info.ConversationID)
+		if r := info.Rewind; r != nil && r.ResumeAt != "" && r.DropsTurn != "" {
+			// claude cuts its transcript back to the entry and refuses when
+			// that would drop anything but the declared turn.
+			args = append(args, "--resume-session-at", r.ResumeAt, "--resume-drops-turn", r.DropsTurn)
+		}
 	} else {
 		args = append(args, "--session-id", info.ConversationID)
 	}
@@ -253,6 +258,9 @@ func Run(ctx context.Context, cfg Config) error {
 		roots := append([]string{store}, CodexGoCaches(procEnv, runtime.GOOS)...)
 		argv = append(argv, CodexWritableRoots(roots...)...)
 		argv = append(argv, codex.Args()...)
+	}
+	if r := info.Rewind; r != nil && r.RestoreFilesTo != "" && info.Resume && !isCodex {
+		h.restoreFiles(cfg.ClaudeArgv, info, r.RestoreFilesTo, procEnv)
 	}
 	h.record("host", "host/start", mustJSON(map[string]any{"argv": argv}))
 	if cfg.EnvWarning != "" {
@@ -423,6 +431,32 @@ func startClaude(argv []string, dir string, env []string) (*claudeCmd, io.Reader
 		return nil, nil, nil, err
 	}
 	return &claudeCmd{Cmd: cmd, stdin: stdin}, stdout, stderr, nil
+}
+
+// restoreTimeout bounds `claude --rewind-files`, which only copies files back.
+const restoreTimeout = time.Minute
+
+// restoreFiles puts the worktree files back to their state at the owner prompt
+// promptUUID with `claude --rewind-files`. It covers what Claude Code
+// checkpointed (edits by its own tools, not shell commands), and nothing at
+// all for a session that ran before checkpoints were switched on. A failure is
+// a warning: the conversation is rewound either way.
+func (h *host) restoreFiles(claudeArgv []string, info *client.AgentHostInfo, promptUUID string, procEnv []string) {
+	argv := append(slices.Clone(claudeArgv), "--resume", info.ConversationID, "--rewind-files", promptUUID)
+	ctx, cancel := context.WithTimeout(context.Background(), restoreTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, lookPathIn(argv[0], procEnv), argv[1:]...)
+	cmd.Dir = info.Worktree
+	cmd.Env = procEnv
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		msg := strings.TrimSpace(string(out))
+		if msg == "" {
+			msg = err.Error()
+		}
+		h.record("host", "host/warning", mustJSON(map[string]string{
+			"message": "Files were not restored to their state before the message: " + msg}))
+	}
 }
 
 // end closes claude's stdin, which makes claude exit, and kills its process

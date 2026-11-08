@@ -1,0 +1,48 @@
+.edit {
+  align-self: flex-end;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg-muted);
+  font-size: calc(11px * var(--font-scale));
+  cursor: pointer;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: min(480px, 100%);
+  white-space: normal;
+}
+
+.input {
+  width: 100%;
+  font: inherit;
+  resize: vertical;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: calc(12px * var(--font-scale));
+}
+
+.note {
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: calc(11px * var(--font-scale));
+}
+
+.error {
+  margin: 0;
+  color: var(--danger, var(--fg));
+  font-size: calc(12px * var(--font-scale));
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

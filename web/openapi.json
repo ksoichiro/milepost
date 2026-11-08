@@ -470,6 +470,10 @@
             "description": "Resume the conversation instead of starting it",
             "type": "boolean"
           },
+          "rewind": {
+            "$ref": "#/components/schemas/AgentRewind",
+            "description": "Cut the resumed conversation back to before the owner's last message (claude only)"
+          },
           "worktree": {
             "type": "string"
           }
@@ -797,6 +801,62 @@
           "after_turn": {
             "description": "Wait for the current turn to end instead of requiring an idle session",
             "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "AgentRewind": {
+        "additionalProperties": false,
+        "properties": {
+          "drops_turn": {
+            "description": "UUID of the owner prompt that starts the discarded turn",
+            "type": "string"
+          },
+          "restore_files_to": {
+            "description": "When set, the worktree files are restored to their state at this prompt UUID first",
+            "type": "string"
+          },
+          "resume_at": {
+            "description": "UUID of the last conversation entry to keep",
+            "type": "string"
+          }
+        },
+        "required": [
+          "resume_at",
+          "drops_turn"
+        ],
+        "type": "object"
+      },
+      "AgentRewindInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AgentRewindInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "image_ids": {
+            "description": "Ids of images uploaded to this session, shown to the agent with the text",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "restore_files": {
+            "description": "Also put the worktree files back to their state before the replaced message",
+            "type": "boolean"
+          },
+          "text": {
+            "description": "The message that replaces the owner's last one; may be empty when image_ids is not",
+            "type": "string"
           }
         },
         "type": "object"
@@ -6573,6 +6633,92 @@
           }
         },
         "summary": "Restart the agent so it reads its settings again",
+        "tags": [
+          "agent-sessions"
+        ]
+      }
+    },
+    "/api/v1/agent-sessions/{sid}/rewind": {
+      "post": {
+        "description": "Cuts the conversation back to before the owner's last message and sends the given text in its place. With restore_files the worktree files go back too, as far as Claude Code's file checkpoints cover them. Answers 409 unless the session is idle or stopped, and 422 for a Codex session or when there is no earlier part of the conversation to return to (the first message).",
+        "operationId": "rewind-agent-session",
+        "parameters": [
+          {
+            "description": "Who is making the change; defaults to unknown",
+            "in": "header",
+            "name": "X-Fuda-Actor",
+            "schema": {
+              "description": "Who is making the change; defaults to unknown",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Agent session ID",
+            "in": "path",
+            "name": "sid",
+            "required": true,
+            "schema": {
+              "description": "Agent session ID",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentRewindInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Replace the owner's last message and redo the conversation from there",
         "tags": [
           "agent-sessions"
         ]
