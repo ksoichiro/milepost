@@ -525,6 +525,23 @@ never put the ID in branch names at all. Sessions started from fuda
 keep Paseo's generated worktree and branch names for the same reason
 (see the Paseo launch design).
 
+Instructions alone do not stop a slip, so the Claude Code plugin also
+checks mechanically. A `PreToolUse` hook on the Bash tool runs
+`fuda agent guard`. It looks only at `git push` and `gh pr create` or
+`gh pr edit`, and only in a repository that is the `repo_path` of a
+project. For `git push` it scans the current branch name, the ref
+arguments, and the messages and added lines of the commits that no
+remote-tracking ref has yet. For `gh pr create/edit` it scans the
+command text and any `--body-file`. It matches IDs of that project's own
+prefix only (case-insensitive, standing alone), so `UTF-8`, `SHA-256`
+and CVE numbers never trigger it. On a hit it denies the tool call and
+lists where the IDs are. It fails open when the server, the project or
+git cannot be read. Git hooks are not used on purpose: the rule binds
+fuda's agents, not the owner's own pushes. The escape hatch is
+`FUDA_ALLOW_TASK_IDS=1`, in the hook's environment or in front of the
+command, and agents use it only when the owner says so. The Codex plugin
+has no equivalent yet.
+
 ### 4.13 Events for future automation
 
 The server keeps an append-only `events` table (task created, status

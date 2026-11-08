@@ -20,7 +20,7 @@ const agentContextTimeout = 2 * time.Second
 
 func newAgentCmd(a *app) *cobra.Command {
 	cmd := &cobra.Command{Use: "agent", Short: "Helpers for AI agent integrations"}
-	cmd.AddCommand(newAgentContextCmd(a), newAgentStubClaudeCmd(), newAgentHostCmd())
+	cmd.AddCommand(newAgentContextCmd(a), newAgentGuardCmd(a), newAgentStubClaudeCmd(), newAgentHostCmd())
 	return cmd
 }
 
