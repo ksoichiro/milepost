@@ -150,3 +150,59 @@ func (m *Manager) runCloseCleanup(ctx context.Context, actor string, id model.Di
 		})
 	}
 }
+
+// DeleteTask tidies the unfinished sessions of a task and then deletes it. Like
+// close cleanup it stops their hosts and removes their worktrees, but it runs
+// before the response so the caller learns which worktrees were kept: the
+// deleted task cannot carry a comment about them. The sessions' rows go with
+// the task, so the worktree paths are read before the delete (close cleanup
+// design 2.5). A turn in progress is never cut off: it is store.ErrConflict.
+func (m *Manager) DeleteTask(ctx context.Context, actor string, id model.DisplayID) (model.DeleteTaskResult, error) {
+	res := model.DeleteTaskResult{KeptWorktrees: []string{}}
+	d, err := m.st.GetTask(ctx, id)
+	if err != nil {
+		return res, err
+	}
+	unlock, ok := m.lockStart(d.ID)
+	if !ok {
+		return res, fmt.Errorf("%w: an agent session of %s is being started or finished", store.ErrConflict, d.DisplayID)
+	}
+	defer unlock()
+	// Read again under the lock: a turn may have begun in between.
+	if d, err = m.st.GetTask(ctx, id); err != nil {
+		return res, err
+	}
+	// The store refuses a task with children. Say so before any worktree goes.
+	if len(d.Children) > 0 {
+		return res, fmt.Errorf("%w: task %s has %d child task(s)", store.ErrConflict, d.DisplayID, len(d.Children))
+	}
+	var open []model.AgentSession
+	for _, a := range d.AgentSessions {
+		if a.State == model.AgentFinished {
+			continue
+		}
+		if inTurn(a.State) {
+			return res, fmt.Errorf("%w: %s has an agent turn in progress. Stop the session first, then delete the task", store.ErrConflict, d.DisplayID)
+		}
+		open = append(open, a)
+	}
+	for _, a := range open {
+		if m.finishSession(ctx, id, d, a, nil) {
+			continue
+		}
+		if a.WorktreePath != "" {
+			res.KeptWorktrees = append(res.KeptWorktrees, a.WorktreePath)
+		}
+	}
+	if err := m.st.DeleteTask(ctx, actor, id); err != nil {
+		return res, err
+	}
+	if len(res.KeptWorktrees) > 0 {
+		slog.Warn("task deleted, worktrees kept", "task", d.DisplayID, "worktrees", res.KeptWorktrees)
+		m.st.NotifyAgent(model.AgentAttention{
+			SessionID: open[len(open)-1].ID, DisplayID: d.DisplayID, ProjectPrefix: id.Prefix,
+			Title: d.Title, Badge: "worktree_kept", Reason: strings.Join(res.KeptWorktrees, ", "), Deleted: true,
+		})
+	}
+	return res, nil
+}

@@ -396,14 +396,22 @@ func newTaskDeleteCmd(a *app) *cobra.Command {
 			if !yes {
 				return fmt.Errorf("refusing to delete without --yes")
 			}
-			if err := a.client.DeleteTask(ctx(cmd), args[0]); err != nil {
+			res, err := a.client.DeleteTask(ctx(cmd), args[0])
+			if err != nil {
 				return err
 			}
 			if a.json {
-				return printJSON(cmd.OutOrStdout(), map[string]string{"deleted": args[0]})
+				return printJSON(cmd.OutOrStdout(), map[string]any{"deleted": args[0], "kept_worktrees": res.KeptWorktrees})
 			}
-			_, err := fmt.Fprintf(cmd.OutOrStdout(), "deleted %s\n", args[0])
-			return err
+			if _, err := fmt.Fprintf(cmd.OutOrStdout(), "deleted %s\n", args[0]); err != nil {
+				return err
+			}
+			for _, p := range res.KeptWorktrees {
+				if _, err := fmt.Fprintf(cmd.OutOrStdout(), "worktree kept: %s\n", p); err != nil {
+					return err
+				}
+			}
+			return nil
 		},
 	}
 	cmd.Flags().BoolVar(&yes, "yes", false, "confirm deletion")

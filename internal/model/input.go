@@ -103,6 +103,14 @@ type UpdateTaskInput struct {
 	StopSessions bool `json:"stop_sessions,omitempty"`
 }
 
+// DeleteTaskResult is what deleting a task reports. KeptWorktrees lists the
+// worktrees of the task's agent sessions that were left on disk (uncommitted
+// changes, or the agent did not stop), since the task can no longer carry a
+// comment about them.
+type DeleteTaskResult struct {
+	KeptWorktrees []string `json:"kept_worktrees"`
+}
+
 // MoveInput positions an item relative to a neighbour (display ID or ID) or at an end.
 type MoveInput struct {
 	After    *string `json:"after,omitempty"`

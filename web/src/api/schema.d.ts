@@ -957,7 +957,10 @@ export interface paths {
         get: operations["get-task"];
         put?: never;
         post?: never;
-        /** Delete a task */
+        /**
+         * Delete a task
+         * @description Stops the task's agent sessions and removes their worktrees first. Worktrees that could not be removed (uncommitted changes, or the agent did not stop) are listed in kept_worktrees. A task with an agent turn in progress is not deleted (409).
+         */
         delete: operations["delete-task"];
         options?: never;
         head?: never;
@@ -1965,6 +1968,15 @@ export interface components {
             readonly $schema?: string;
             is_default?: boolean;
             name: string;
+        };
+        DeleteTaskResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/DeleteTaskResult.json
+             */
+            readonly $schema?: string;
+            kept_worktrees: string[] | null;
         };
         ErrorDetail: {
             /** @description Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id' */
@@ -5711,12 +5723,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No Content */
-            204: {
+            /** @description OK */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["DeleteTaskResult"];
+                };
             };
             /** @description Error */
             default: {

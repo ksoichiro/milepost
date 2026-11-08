@@ -149,7 +149,7 @@ func TestDeleteTaskRemovesImageDirectory(t *testing.T) {
 	if _, err := c.UploadTaskImage(ctx, id, testPNG); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.DeleteTask(ctx, id); err != nil {
+	if _, err := c.DeleteTask(ctx, id); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "task-images", d.ID)); !os.IsNotExist(err) {

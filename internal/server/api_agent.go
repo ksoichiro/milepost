@@ -888,25 +888,6 @@ func (s *server) streamAgent(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// stopAgentHosts tells the live hosts of the task's sessions to end, before
-// the rows they poll for are deleted. Failures are not the delete's concern:
-// a host whose session vanished ends on the 404 anyway.
-func (s *server) stopAgentHosts(ctx context.Context, id model.DisplayID) {
-	if s.agent == nil {
-		return
-	}
-	d, err := s.st.GetTask(ctx, id)
-	if err != nil {
-		return
-	}
-	for _, a := range d.AgentSessions {
-		switch a.State {
-		case model.AgentStarting, model.AgentRunning, model.AgentRequiresAction, model.AgentIdle:
-			s.agent.Stop(a.ID)
-		}
-	}
-}
-
 // checkMergedSoon checks the task's pull requests that were just merged.
 func (s *server) checkMergedSoon(ctx context.Context, id model.DisplayID, merged []string) {
 	if s.prwatch == nil || len(merged) == 0 {

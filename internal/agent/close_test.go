@@ -169,3 +169,72 @@ func TestCloseCleanupLeavesUnconfirmedTurn(t *testing.T) {
 		t.Errorf("worktree removed: %v", err)
 	}
 }
+
+func TestDeleteTaskRemovesWorktrees(t *testing.T) {
+	e := newFinishEnv(t)
+	res, err := e.m.DeleteTask(t.Context(), "tester", e.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.KeptWorktrees) != 0 {
+		t.Errorf("kept = %v", res.KeptWorktrees)
+	}
+	for _, s := range []*model.AgentSession{e.a, e.b} {
+		if _, err := os.Stat(s.WorktreePath); !os.IsNotExist(err) {
+			t.Errorf("worktree %s still there: %v", s.WorktreePath, err)
+		}
+	}
+	if _, err := e.st.GetTask(t.Context(), e.id); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("task after delete: %v", err)
+	}
+}
+
+func TestDeleteTaskKeepsDirtyWorktree(t *testing.T) {
+	e := newFinishEnv(t)
+	if err := os.WriteFile(e.a.WorktreePath+"/wip.txt", []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var got []model.AgentAttention
+	e.st.SetAgentNotifier(func(a model.AgentAttention) {
+		mu.Lock()
+		defer mu.Unlock()
+		got = append(got, a)
+	})
+	res, err := e.m.DeleteTask(t.Context(), "tester", e.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(res.KeptWorktrees, []string{e.a.WorktreePath}) {
+		t.Errorf("kept = %v, want only %s", res.KeptWorktrees, e.a.WorktreePath)
+	}
+	if _, err := os.Stat(e.a.WorktreePath); err != nil {
+		t.Errorf("dirty worktree removed: %v", err)
+	}
+	if _, err := os.Stat(e.b.WorktreePath); !os.IsNotExist(err) {
+		t.Errorf("clean worktree not removed: %v", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !slices.ContainsFunc(got, func(a model.AgentAttention) bool {
+		return a.Badge == "worktree_kept" && a.Deleted && strings.Contains(a.Reason, e.a.WorktreePath)
+	}) {
+		t.Errorf("owner not told: %+v", got)
+	}
+}
+
+func TestDeleteTaskRefusesTurnInProgress(t *testing.T) {
+	e := newFinishEnv(t)
+	e.setState(t, e.a.ID, model.AgentRunning)
+	if _, err := e.m.DeleteTask(t.Context(), "tester", e.id); !errors.Is(err, store.ErrConflict) {
+		t.Fatalf("err = %v, want conflict", err)
+	}
+	for _, s := range []*model.AgentSession{e.a, e.b} {
+		if _, err := os.Stat(s.WorktreePath); err != nil {
+			t.Errorf("worktree %s removed by a refused delete: %v", s.WorktreePath, err)
+		}
+	}
+	if _, err := e.st.GetTask(t.Context(), e.id); err != nil {
+		t.Errorf("task gone: %v", err)
+	}
+}

@@ -311,8 +311,14 @@ func (c *Client) UpdateTask(ctx context.Context, id string, in model.UpdateTaskI
 	return &out, nil
 }
 
-func (c *Client) DeleteTask(ctx context.Context, id string) error {
-	return c.do(ctx, http.MethodDelete, "/api/v1/tasks/"+url.PathEscape(id), nil, nil, nil)
+// DeleteTask deletes a task. The result lists the agent worktrees that were
+// kept on disk.
+func (c *Client) DeleteTask(ctx context.Context, id string) (*model.DeleteTaskResult, error) {
+	var out model.DeleteTaskResult
+	if err := c.do(ctx, http.MethodDelete, "/api/v1/tasks/"+url.PathEscape(id), nil, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
 
 func (c *Client) MoveTask(ctx context.Context, id string, in model.MoveInput) (*model.Task, error) {
