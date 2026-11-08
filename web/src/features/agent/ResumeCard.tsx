@@ -38,7 +38,12 @@ export function ResumeCard({ session, now: fixedNow }: { session: AgentSession; 
         </div>
       )}
       <div className={styles.actions}>
-        <button type="button" disabled={cancel.isPending} onClick={() => cancel.mutate()}>
+        <button
+          type="button"
+          className={styles.button}
+          disabled={cancel.isPending}
+          onClick={() => cancel.mutate()}
+        >
           Cancel auto-resume
         </button>
       </div>

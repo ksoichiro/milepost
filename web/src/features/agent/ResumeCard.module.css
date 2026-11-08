@@ -17,3 +17,20 @@
   display: flex;
   gap: 8px;
 }
+
+/* Same look as the permission and question card buttons in PromptCard. */
+.button {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-raised);
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
