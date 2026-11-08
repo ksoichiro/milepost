@@ -90,11 +90,13 @@ the Agent tab and the list badge follow without new plumbing.
 - Banner: the Agent tab shows a banner with the error and a "Merge and
   finish" button while the newest job of the task failed and nothing has
   run on the task since. Pressing it opens the dialog.
-- Push: the Web Push sender gets two notifications, "Finished" and "Finish
-  failed", with the task ID in the title like the existing ones. They follow
-  the same preference, quiet hours and tag rules (`agent-notifications`
-  design 3.3), with the tags `agent-<job ID>-finished` and
-  `agent-<job ID>-finish_failed`.
+- Push: the Web Push sender gets one notification, "Finish failed", with
+  the task ID in the title like the existing ones. It follows the same
+  preference, quiet hours and tag rules (`agent-notifications` design 3.3),
+  with the tag `agent-<job ID>-finish_failed`. A success sends no push: the
+  owner starts a finish by hand, and the toast in the tab that started it
+  already says it is done. A failure keeps its push because the tab may be
+  closed by then.
 - The list badge needs no change. A failed finish leaves the sessions
   unfinished, so their own badge still shows.
 
@@ -145,11 +147,11 @@ needs to wait for a job.
 
 ## 5. Decided in the plan
 
-- Push hook: a finished job calls `Store.NotifyAgent` with an
-  `AgentAttention` whose badge is `finished` or `finish_failed` and whose
-  `SessionID` is the job ID, so the tags are `agent-<job ID>-finished` and
-  `agent-<job ID>-finish_failed`, and the existing preference, quiet hours
-  and tag rules apply unchanged.
+- Push hook: a failed job calls `Store.NotifyAgent` with an
+  `AgentAttention` whose badge is `finish_failed` and whose `SessionID` is
+  the job ID, so the tag is `agent-<job ID>-finish_failed`, and the existing
+  preference, quiet hours and tag rules apply unchanged. A succeeded job
+  does not notify.
 - Retention: finished jobs are kept without pruning, since the rows are
   small. Pruning is decided when the list grows.
 

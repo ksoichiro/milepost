@@ -112,8 +112,6 @@ func NewPayload(a model.AgentAttention) (Payload, bool) {
 		label = "Your turn"
 	case a.Badge == "failed":
 		label = "Failed"
-	case a.Badge == "finished":
-		label = "Finished"
 	case a.Badge == "finish_failed":
 		label = "Finish failed"
 	case a.Badge == "worktree_kept":

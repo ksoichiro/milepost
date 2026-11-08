@@ -219,15 +219,22 @@ func TestFinishJobNotifies(t *testing.T) {
 		return out
 	}
 
+	// The finish hook runs after the notification point, so once it fires a
+	// success has had its chance to notify. The owner started the finish
+	// themselves, so a success sends no Web Push.
+	done := make(chan model.AgentJob, 2)
+	e.m.SetFinishHook(func(j model.AgentJob) { done <- j })
 	e.link(t, 1, "", e.a.ID)
 	e.gh.set(1, open(1, true))
 	ok, err := e.m.StartFinish(t.Context(), "tester", e.id, []string{prURLOf(1)}, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "success notified", func() bool { return len(for_job(ok.ID)) == 1 })
-	if a := for_job(ok.ID)[0]; a.Badge != "finished" || a.DisplayID != e.id.String() || a.ProjectPrefix != e.id.Prefix || a.Title == "" || a.Reason != "" {
-		t.Errorf("success event = %+v", a)
+	if j := <-done; j.ID != ok.ID || j.State != model.AgentJobSucceeded {
+		t.Fatalf("hook job = %+v", j)
+	}
+	if n := len(for_job(ok.ID)); n != 0 {
+		t.Errorf("a successful finish notified %d times, want 0", n)
 	}
 
 	// An unknown PR URL is rejected before a job exists, so make a merge fail.
@@ -242,7 +249,7 @@ func TestFinishJobNotifies(t *testing.T) {
 	if a := for_job(bad.ID)[0]; a.Badge != "finish_failed" || !strings.Contains(a.Reason, "merge refused") {
 		t.Errorf("failure event = %+v", a)
 	}
-	if n := len(for_job(ok.ID)); n != 1 {
+	if n := len(for_job(ok.ID)); n != 0 {
 		t.Errorf("first job notified %d times", n)
 	}
 }
