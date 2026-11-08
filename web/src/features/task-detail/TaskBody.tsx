@@ -32,7 +32,23 @@ const statusLabels: Record<AutosaveStatus, string> = {
 export function TaskBody({ task, onSave, onSaveImages, onAsk, flushRef }: Props) {
   const serverBody = task.body ?? "";
   const [text, setText] = useState(serverBody);
-  const [preview, setPreview] = useState(false);
+  // A task with a description is mostly read, so it opens as rendered
+  // Markdown. An empty one has nothing to show, so it opens in the editor.
+  const [preview, setPreview] = useState(serverBody !== "");
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
+  const focusOnEdit = useRef(false);
+  useEffect(() => {
+    if (preview || !focusOnEdit.current) return;
+    focusOnEdit.current = false;
+    const field = fieldRef.current;
+    if (!field) return;
+    field.focus();
+    field.setSelectionRange(field.value.length, field.value.length);
+  }, [preview]);
+  function startEdit() {
+    focusOnEdit.current = true;
+    setPreview(false);
+  }
   const review = useReviewRefinement(task.display_id, task.prefix);
   const { status, retry, flush } = useAutosave(text, onSave, {
     baseline: serverBody,
@@ -179,15 +195,24 @@ export function TaskBody({ task, onSave, onSaveImages, onAsk, flushRef }: Props)
             Retry
           </button>
         )}
-        <button type="button" className={styles.link} onClick={() => setPreview((on) => !on)}>
+        <button
+          type="button"
+          className={styles.link}
+          // The list's Enter key presses "Edit" through this attribute.
+          data-shortcut="body-edit"
+          onClick={() => (preview ? startEdit() : setPreview(true))}
+        >
           {preview ? "Edit" : "Preview"}
         </button>
       </div>
       {preview ? (
-        <Markdown>{text === "" ? "_No description._" : text}</Markdown>
+        <div className={styles.preview} onDoubleClick={startEdit}>
+          <Markdown>{text === "" ? "_No description._" : text}</Markdown>
+        </div>
       ) : (
         <textarea
           className={styles.textarea}
+          ref={fieldRef}
           aria-label="Body"
           placeholder="Add a description (Markdown)"
           value={text}
@@ -200,10 +225,12 @@ export function TaskBody({ task, onSave, onSaveImages, onAsk, flushRef }: Props)
           onKeyDown={(event) => {
             // Escape during IME composition cancels the conversion.
             if (event.nativeEvent.isComposing || event.key !== "Escape") return;
-            // Escape leaves the field, so a second one closes the detail.
+            // Escape leaves the field and shows the preview, so a second one
+            // closes the detail. Autosave still runs on the unsaved text.
             event.preventDefault();
             event.stopPropagation();
             event.currentTarget.blur();
+            setPreview(true);
           }}
         />
       )}

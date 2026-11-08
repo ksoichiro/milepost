@@ -48,11 +48,22 @@ export async function selectedDisplayId(page: Page): Promise<string> {
   return match[0];
 }
 
+// A description with text opens as a preview, an empty one in the editor.
+// Returns the editor either way.
+export async function openBodyEditor(page: Page) {
+  const edit = page.getByRole("button", { name: "Edit", exact: true });
+  const body = page.getByRole("textbox", { name: "Body", exact: true });
+  await expect(edit.or(body)).toBeVisible();
+  if (await edit.isVisible()) await edit.click();
+  await expect(body).toBeVisible();
+  return body;
+}
+
 // Fills the body so the detail scrolls, scrolls it to the bottom, then checks
 // the title sits at `top` and nothing covers it. Wide screens scroll the
 // detail pane, narrower ones the page.
 export async function expectHeaderPinned(page: Page, top: number): Promise<void> {
-  const body = page.getByRole("textbox", { name: "Body", exact: true });
+  const body = await openBodyEditor(page);
   await body.fill(Array.from({ length: 80 }, (_, i) => `Line ${i + 1}`).join("\n"));
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   await page.getByRole("heading", { name: "Description" }).click();

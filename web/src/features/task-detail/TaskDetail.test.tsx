@@ -22,6 +22,12 @@ function pickerOption(name: RegExp) {
   return within(screen.getByRole("listbox", { name: "Results" })).findByRole("option", { name });
 }
 
+// The description opens as a preview: press Edit to reach the textarea.
+async function openBody(user: ReturnType<typeof userEvent.setup>, detail: HTMLElement) {
+  await user.click(await within(detail).findByRole("button", { name: "Edit" }));
+  return within(detail).getByRole("textbox", { name: "Body" });
+}
+
 test("copyIdWritesDisplayId", async () => {
   const user = userEvent.setup();
   const writeText = vi.spyOn(navigator.clipboard, "writeText");
@@ -145,7 +151,7 @@ test("bodyEditIsSavedAfterTheDebounce", async () => {
   const user = userEvent.setup();
   const { detail } = await openDetail();
 
-  const body = within(detail).getByRole("textbox", { name: "Body" });
+  const body = await openBody(user, detail);
   await user.clear(body);
   await user.type(body, "Rewritten");
   expect(writes).toEqual([]);
@@ -163,7 +169,7 @@ test("emptyingTheBodySendsClearBody", async () => {
   const user = userEvent.setup();
   const { detail } = await openDetail();
 
-  await user.clear(within(detail).getByRole("textbox", { name: "Body" }));
+  await user.clear(await openBody(user, detail));
 
   await waitFor(
     () => expect(writes).toEqual([{ method: "PATCH", id: "MOD-1", body: { clear_body: true } }]),
@@ -176,7 +182,7 @@ test("emptyingTheBodySendsClearBody", async () => {
 test("closingFlushesAPendingBodyEdit", async () => {
   const user = userEvent.setup();
   const { detail } = await openDetail();
-  await user.type(within(detail).getByRole("textbox", { name: "Body" }), " more");
+  await user.type(await openBody(user, detail), " more");
 
   await user.click(within(detail).getByRole("button", { name: "Close" }));
 
@@ -364,7 +370,7 @@ test("escapeInTheCommentBoxKeepsTheDraftAndTheDetail", async () => {
 test("escapeInTheDescriptionLeavesTheFieldWithoutClosing", async () => {
   const user = userEvent.setup();
   const { router, detail } = await openDetail();
-  const body = within(detail).getByRole("textbox", { name: "Body" });
+  const body = await openBody(user, detail);
 
   await user.type(body, " more");
   await user.keyboard("{Escape}");
@@ -404,7 +410,7 @@ test("bodySaveFailureShowsNoToastWhileMounted", async () => {
     const user = userEvent.setup();
     const { detail, unmount } = await openDetail();
 
-    await user.type(within(detail).getByRole("textbox", { name: "Body" }), " more");
+    await user.type(await openBody(user, detail), " more");
 
     expect(await within(detail).findByText("Save failed", {}, { timeout: 3000 })).toBeVisible();
     expect(toastError).not.toHaveBeenCalled();
@@ -442,7 +448,7 @@ test("aFailedFlushOnCloseToastsWithRetry", async () => {
     server.use(failWith500("patch", "*/api/v1/tasks/:id", { once: true }));
     const user = userEvent.setup();
     const { detail } = await openDetail();
-    await user.type(within(detail).getByRole("textbox", { name: "Body" }), " more");
+    await user.type(await openBody(user, detail), " more");
 
     await user.click(within(detail).getByRole("button", { name: "Close" }));
 
@@ -791,7 +797,7 @@ test("applyWithAnUnsavedBodyEditSavesItAndAsksForConfirmation", async () => {
     ),
   );
   const { detail } = await openDetail();
-  await user.type(within(detail).getByRole("textbox", { name: "Body" }), " more");
+  await user.type(await openBody(user, detail), " more");
   expect(writes).toEqual([]);
 
   await user.click(await within(detail).findByRole("button", { name: "Apply" }));

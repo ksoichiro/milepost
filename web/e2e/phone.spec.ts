@@ -16,7 +16,7 @@ test("phone: stacked rows, detail page, back, floating button", async ({ page },
 
   await first.click();
   await expect(page).toHaveURL(/\/tasks\//);
-  await expect(page.getByRole("textbox", { name: "Body", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Description" })).toBeVisible();
   // The list is replaced by the detail below 1024px.
   await expect(rows(page)).toHaveCount(0);
 

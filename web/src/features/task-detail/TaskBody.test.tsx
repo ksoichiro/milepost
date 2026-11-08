@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -39,7 +39,11 @@ function detail(body: string | null): TaskDetail {
   };
 }
 
+// A description opens as a preview, so this opens the editor first when it
+// is not open yet.
 function textarea() {
+  const edit = screen.queryByRole("button", { name: "Edit" });
+  if (edit) fireEvent.click(edit);
   return screen.getByRole("textbox", { name: "Body" });
 }
 
@@ -112,14 +116,54 @@ test("previewRendersMarkdown", () => {
     <TaskBody task={detail("- one\n- **two**")} onSave={vi.fn()} onSaveImages={noImages} />,
   );
 
-  fireEvent.click(screen.getByRole("button", { name: "Preview" }));
-
   expect(screen.queryByRole("textbox", { name: "Body" })).toBeNull();
   expect(screen.getAllByRole("listitem")).toHaveLength(2);
   expect(screen.getByText("two").tagName).toBe("STRONG");
 
   fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   expect(textarea()).toHaveValue("- one\n- **two**");
+});
+
+test("anEmptyDescriptionOpensInTheEditor", () => {
+  renderWithProviders(<TaskBody task={detail("")} onSave={vi.fn()} onSaveImages={noImages} />);
+
+  expect(screen.getByRole("textbox", { name: "Body" })).toHaveValue("");
+  expect(screen.getByRole("button", { name: "Preview" })).toBeInTheDocument();
+});
+
+test("doubleClickingThePreviewOpensAndFocusesTheEditor", () => {
+  renderWithProviders(
+    <TaskBody task={detail("- one\n- **two**")} onSave={vi.fn()} onSaveImages={noImages} />,
+  );
+
+  fireEvent.doubleClick(screen.getByText("two"));
+
+  const field = screen.getByRole("textbox", { name: "Body" });
+  expect(field).toHaveFocus();
+  expect(field).toHaveValue("- one\n- **two**");
+});
+
+test("editButtonFocusesTheEditorToo", () => {
+  renderWithProviders(
+    <TaskBody task={detail("some text")} onSave={vi.fn()} onSaveImages={noImages} />,
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+
+  expect(screen.getByRole("textbox", { name: "Body" })).toHaveFocus();
+});
+
+test("escapeReturnsToThePreviewAndKeepsTheEdit", async () => {
+  const onSave = vi.fn().mockResolvedValue(undefined);
+  renderWithProviders(<TaskBody task={detail("old")} onSave={onSave} onSaveImages={noImages} />);
+  fireEvent.change(textarea(), { target: { value: "**new**" } });
+
+  fireEvent.keyDown(textarea(), { key: "Escape" });
+
+  expect(screen.queryByRole("textbox", { name: "Body" })).toBeNull();
+  expect(screen.getByText("new").tagName).toBe("STRONG");
+  await advance(800);
+  expect(onSave).toHaveBeenCalledWith("**new**");
 });
 
 test("noOpenQuestionsBoxWithoutBlanks", () => {
@@ -156,7 +200,7 @@ test("openQuestionsShowInlineCodeAsCode", () => {
 
   const box = screen.getByRole("region", { name: "Open questions (1)" });
   expect(box).toHaveTextContent("use --ok or not");
-  expect(screen.getByText("--ok").tagName).toBe("CODE");
+  expect(within(box).getByText("--ok").tagName).toBe("CODE");
   const input = screen.getByRole("textbox", { name: "Answer use --ok or not" });
 
   fireEvent.change(input, { target: { value: "yes" } });

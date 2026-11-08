@@ -101,12 +101,14 @@ test("enterWithTheDetailOpenFocusesTheDescription", async () => {
 
   await user.keyboard("j{Enter}");
   const detail = await screen.findByRole("region", { name: "Task MOD-1" });
-  const body = await within(detail).findByRole("textbox", { name: "Body" });
-  // The first Enter only opens, so j/k keep browsing.
-  expect(body).not.toHaveFocus();
+  // The description opens as a preview, and the first Enter only opens, so
+  // j/k keep browsing.
+  await within(detail).findByRole("button", { name: "Edit" });
+  expect(within(detail).queryByRole("textbox", { name: "Body" })).toBeNull();
 
   await user.keyboard("{Enter}");
 
+  const body = await within(detail).findByRole("textbox", { name: "Body" });
   expect(body).toHaveFocus();
   expect(router.state.location.pathname).toBe("/p/MOD/tasks/MOD-1");
   // The caret lands after the text, ready to add to it.
