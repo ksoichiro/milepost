@@ -518,6 +518,36 @@ test("agentTabHiddenWithoutSessions", async () => {
   expect(within(detail).queryByRole("region", { name: "Agent" })).not.toBeInTheDocument();
 });
 
+test("tabsConnectPanelsAndSupportKeyboardNavigation", async () => {
+  const user = userEvent.setup();
+  withSessions(1, null);
+  const { detail } = await openDetail();
+  const tabs = within(detail).getAllByRole("tab");
+  const check = (index: number) => {
+    const selected = tabs[index]!;
+    expect(selected).toHaveFocus();
+    tabs.forEach((tab, i) => {
+      expect(tab).toHaveAttribute("aria-selected", String(i === index));
+      expect(tab).toHaveAttribute("tabindex", i === index ? "0" : "-1");
+    });
+    const panel = within(detail).getByRole("tabpanel");
+    expect(selected).toHaveAttribute("aria-controls", panel.id);
+    expect(panel).toHaveAttribute("aria-labelledby", selected.id);
+  };
+  tabs[0]!.focus();
+  check(0);
+  await user.keyboard("{ArrowLeft}");
+  check(2);
+  await user.keyboard("{ArrowRight}");
+  check(0);
+  await user.keyboard("{End}");
+  check(2);
+  await user.keyboard("{Home}");
+  check(0);
+  await user.keyboard("{ArrowRight}");
+  check(1);
+});
+
 test("qSwitchesToAskAndBack", async () => {
   const user = userEvent.setup();
   const { detail, router } = await openDetail();

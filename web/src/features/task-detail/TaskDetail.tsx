@@ -1,5 +1,5 @@
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useUpdateTask } from "../../api/mutations";
 import { useLookups, useTask, useTaskChats } from "../../api/queries";
 import type { UpdateTaskInput } from "../../api/types";
@@ -31,6 +31,7 @@ const tasksRoute = getRouteApi("/p/$prefix/_tasks");
 
 export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
   const navigate = useNavigate();
+  const tabId = useId();
   const taskQuery = useTask(id);
   const lookups = useLookups(prefix);
   const updateTask = useUpdateTask(prefix);
@@ -152,6 +153,13 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
   const save = (patch: UpdateTaskInput) =>
     autosaveTask.mutateAsync({ id: task.display_id, patch }).then(() => undefined);
 
+  const tabs: DetailTab[] = hasSessions
+    ? fileOpen
+      ? ["detail", "agent", "file", "ask"]
+      : ["detail", "agent", "ask"]
+    : ["detail", "ask"];
+  const activeTab = tabs.includes(tab) ? tab : "detail";
+
   return (
     <section
       className={
@@ -172,19 +180,40 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
         }
       />
       <div className={styles.tabs} role="tablist" aria-label="Task view">
-        {(hasSessions
-          ? fileOpen
-            ? (["detail", "agent", "file", "ask"] as const)
-            : (["detail", "agent", "ask"] as const)
-          : (["detail", "ask"] as const)
-        ).map((name) => (
+        {tabs.map((name, index) => (
           <button
             key={name}
             type="button"
             role="tab"
-            aria-selected={tab === name}
+            id={`${tabId}-${name}`}
+            aria-controls={`${tabId}-${name}-panel`}
+            aria-selected={activeTab === name}
+            tabIndex={activeTab === name ? 0 : -1}
             className={styles.tab}
             onClick={() => selectTab(name)}
+            onKeyDown={(event) => {
+              let next: number;
+              switch (event.key) {
+                case "ArrowRight":
+                  next = (index + 1) % tabs.length;
+                  break;
+                case "ArrowLeft":
+                  next = (index + tabs.length - 1) % tabs.length;
+                  break;
+                case "Home":
+                  next = 0;
+                  break;
+                case "End":
+                  next = tabs.length - 1;
+                  break;
+                default:
+                  return;
+              }
+              event.preventDefault();
+              const nextName = tabs[next]!;
+              selectTab(nextName);
+              document.getElementById(`${tabId}-${nextName}`)?.focus();
+            }}
           >
             {name === "detail"
               ? "Detail"
@@ -197,64 +226,71 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
           </button>
         ))}
       </div>
-      {hasSessions && tab === "agent" ? (
-        <AgentTab taskId={task.display_id} requested={session} onOpenFile={openFile} />
-      ) : tab === "file" && fileOpen ? (
-        <FileTab
-          key={`${session}:${file}`}
-          sessionId={session}
-          path={file}
-          onClose={() => selectTab("agent")}
-        />
-      ) : tab === "ask" ? (
-        <AskTab
-          key={prefill ?? ""}
-          prefix={prefix}
-          task={task}
-          requested={session}
-          prompt={prefill}
-        />
-      ) : (
-        <>
-          {!lookups.isPending && (
-            <TaskSelectors
-              task={task}
-              lookups={{
-                statuses: lookups.statuses ?? [],
-                types: lookups.types ?? [],
-                milestones: lookups.milestones ?? [],
-              }}
-              labels={lookups.labels ?? []}
-              labelsOpen={labelsOpen}
-              onLabelsOpenChange={setLabelsOpen}
-              onPatch={(patch) => updateTask.mutate({ id: task.display_id, patch })}
-            />
-          )}
-          <TaskBody
-            task={task}
-            onSave={(body) => save(body === "" ? { clear_body: true } : { body })}
-            onSaveImages={(imageIds) => save({ image_ids: imageIds })}
-            onAsk={(question) => ask(undefined, question)}
-            flushRef={flushBody}
+      <div
+        id={`${tabId}-${activeTab}-panel`}
+        role="tabpanel"
+        aria-labelledby={`${tabId}-${activeTab}`}
+        className={activeTab === "detail" ? styles.detailPanel : styles.fillPanel}
+      >
+        {hasSessions && tab === "agent" ? (
+          <AgentTab taskId={task.display_id} requested={session} onOpenFile={openFile} />
+        ) : tab === "file" && fileOpen ? (
+          <FileTab
+            key={`${session}:${file}`}
+            sessionId={session}
+            path={file}
+            onClose={() => selectTab("agent")}
           />
-          <Children task={task} />
-          <Related task={task} />
-          <PullRequests task={task} />
-          <Branches task={task} />
-          <section className={styles.activity} aria-label="Activity">
-            <h3 className={styles.heading}>Activity</h3>
-            <Activity
-              comments={task.comments ?? []}
-              activity={task.activity ?? []}
-              refinements={task.refinements ?? []}
+        ) : tab === "ask" ? (
+          <AskTab
+            key={prefill ?? ""}
+            prefix={prefix}
+            task={task}
+            requested={session}
+            prompt={prefill}
+          />
+        ) : (
+          <>
+            {!lookups.isPending && (
+              <TaskSelectors
+                task={task}
+                lookups={{
+                  statuses: lookups.statuses ?? [],
+                  types: lookups.types ?? [],
+                  milestones: lookups.milestones ?? [],
+                }}
+                labels={lookups.labels ?? []}
+                labelsOpen={labelsOpen}
+                onLabelsOpenChange={setLabelsOpen}
+                onPatch={(patch) => updateTask.mutate({ id: task.display_id, patch })}
+              />
+            )}
+            <TaskBody
               task={task}
-              onAsk={ask}
-              beforeApply={() => flushBody.current?.() ?? Promise.resolve(true)}
+              onSave={(body) => save(body === "" ? { clear_body: true } : { body })}
+              onSaveImages={(imageIds) => save({ image_ids: imageIds })}
+              onAsk={(question) => ask(undefined, question)}
+              flushRef={flushBody}
             />
-            <CommentBox id={task.display_id} />
-          </section>
-        </>
-      )}
+            <Children task={task} />
+            <Related task={task} />
+            <PullRequests task={task} />
+            <Branches task={task} />
+            <section className={styles.activity} aria-label="Activity">
+              <h3 className={styles.heading}>Activity</h3>
+              <Activity
+                comments={task.comments ?? []}
+                activity={task.activity ?? []}
+                refinements={task.refinements ?? []}
+                task={task}
+                onAsk={ask}
+                beforeApply={() => flushBody.current?.() ?? Promise.resolve(true)}
+              />
+              <CommentBox id={task.display_id} />
+            </section>
+          </>
+        )}
+      </div>
       {agent.dialog}
     </section>
   );

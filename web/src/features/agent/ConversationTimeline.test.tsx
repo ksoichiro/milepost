@@ -63,6 +63,12 @@ test("expandsTool", async () => {
   expect(screen.getByText("all green")).toBeInTheDocument();
 });
 
+test("updatesToolSummaryForSameKey", () => {
+  const { rerender } = render(<T items={[tool]} />);
+  rerender(<T items={[{ ...tool, summary: "relative/path" }]} />);
+  expect(screen.getByText("relative/path")).toBeInTheDocument();
+});
+
 test("showsTurnDuration", () => {
   render(
     <T
