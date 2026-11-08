@@ -1,8 +1,10 @@
 import { useNavigate } from "@tanstack/react-router";
 import { Unlink } from "lucide-react";
 import { useState } from "react";
-import { useLinkTasks, useUnlinkTasks } from "../../api/mutations";
+import { useLinkTasks, useStartRelationScan, useUnlinkTasks } from "../../api/mutations";
+import { useRelationScan } from "../../api/queries";
 import type { TaskDetail } from "../../api/types";
+import { RelationSuggestions } from "./RelationSuggestions";
 import { TaskSearchPicker } from "./TaskSearchPicker";
 import styles from "./Section.module.css";
 
@@ -19,6 +21,8 @@ export function Related({ task }: { task: TaskDetail }) {
   const navigate = useNavigate();
   const link = useLinkTasks();
   const unlink = useUnlinkTasks();
+  const { data: scan } = useRelationScan(task.display_id);
+  const startScan = useStartRelationScan(task.display_id);
   // The kind being added, from this task's point of view; null when closed.
   const [adding, setAdding] = useState<LinkKind | null>(null);
   const related = task.related ?? [];
@@ -39,7 +43,16 @@ export function Related({ task }: { task: TaskDetail }) {
         <button type="button" className={styles.link} onClick={() => setAdding("duplicates")}>
           Add original
         </button>
+        <button
+          type="button"
+          className={styles.link}
+          disabled={startScan.isPending || scan?.state === "running"}
+          onClick={() => startScan.mutate()}
+        >
+          Find duplicates
+        </button>
       </div>
+      <RelationSuggestions taskId={task.display_id} prefix={task.prefix} scan={scan} />
       {related.length > 0 && (
         <ul className={styles.list}>
           {related.map((other) => (

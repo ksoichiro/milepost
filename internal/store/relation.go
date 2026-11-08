@@ -218,34 +218,37 @@ func linkNewTask(tx *sql.Tx, actor string, p *model.Project, id string, in model
 
 // LinkTasks links two tasks. Linking an existing pair again is a no-op.
 func (s *Store) LinkTasks(ctx context.Context, actor string, a, b model.DisplayID, kind string) error {
-	return s.withTx(ctx, func(tx *sql.Tx) error {
-		lo, hi, kind, err := relationTasks(tx, a, b, kind)
-		if err != nil {
+	return s.withTx(ctx, func(tx *sql.Tx) error { return linkTx(tx, actor, a, b, kind) })
+}
+
+// linkTx is LinkTasks inside a transaction the caller owns.
+func linkTx(tx *sql.Tx, actor string, a, b model.DisplayID, kind string) error {
+	lo, hi, kind, err := relationTasks(tx, a, b, kind)
+	if err != nil {
+		return err
+	}
+	if kind == relationBlocks {
+		if err := checkBlocks(tx, lo, hi); err != nil {
 			return err
 		}
-		if kind == relationBlocks {
-			if err := checkBlocks(tx, lo, hi); err != nil {
-				return err
-			}
-		}
-		if kind == relationDuplicates {
-			if err := checkDuplicates(tx, lo, hi); err != nil {
-				return err
-			}
-		}
-		res, err := tx.Exec(
-			`INSERT INTO relations (task_a_id, task_b_id, kind, created_at) VALUES (?, ?, ?, ?)
-			 ON CONFLICT (task_a_id, task_b_id, kind) DO NOTHING`, lo.ID, hi.ID, kind, nowString())
-		if err != nil {
-			return fmt.Errorf("insert relation: %w", err)
-		}
-		if n, err := res.RowsAffected(); err != nil {
+	}
+	if kind == relationDuplicates {
+		if err := checkDuplicates(tx, lo, hi); err != nil {
 			return err
-		} else if n == 0 {
-			return nil
 		}
-		return recordRelationChange(tx, actor, "relation.added", kind, lo, hi, true)
-	})
+	}
+	res, err := tx.Exec(
+		`INSERT INTO relations (task_a_id, task_b_id, kind, created_at) VALUES (?, ?, ?, ?)
+		 ON CONFLICT (task_a_id, task_b_id, kind) DO NOTHING`, lo.ID, hi.ID, kind, nowString())
+	if err != nil {
+		return fmt.Errorf("insert relation: %w", err)
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return err
+	} else if n == 0 {
+		return nil
+	}
+	return recordRelationChange(tx, actor, "relation.added", kind, lo, hi, true)
 }
 
 // UnlinkTasks removes a link. A missing link is ErrNotFound.

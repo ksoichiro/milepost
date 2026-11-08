@@ -3734,6 +3734,76 @@
         ],
         "type": "object"
       },
+      "RelationCandidate": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/RelationCandidate.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "decided_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "display_id": {
+            "description": "Display ID of the other task",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "related",
+              "duplicates",
+              "duplicated_by"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "scan_id": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "linked",
+              "dismissed"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "description": "Current title of the other task",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "scan_id",
+          "display_id",
+          "title",
+          "kind",
+          "reason",
+          "status",
+          "decided_at",
+          "created_at"
+        ],
+        "type": "object"
+      },
       "RelationInput": {
         "additionalProperties": false,
         "properties": {
@@ -3756,6 +3826,80 @@
         },
         "required": [
           "other"
+        ],
+        "type": "object"
+      },
+      "RelationScan": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/RelationScan.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "backend": {
+            "type": "string"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/RelationCandidate"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "compared": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "finished_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "running",
+              "succeeded",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "task_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "task_id",
+          "state",
+          "actor",
+          "backend",
+          "compared",
+          "error",
+          "created_at",
+          "finished_at",
+          "candidates"
         ],
         "type": "object"
       },
@@ -5210,6 +5354,32 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "UpdateRelationCandidateInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/UpdateRelationCandidateInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "linked",
+              "dismissed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
         "type": "object"
       },
       "UpdateSettingsInput": {
@@ -8613,6 +8783,68 @@
         ]
       }
     },
+    "/api/v1/relation-candidates/{id}": {
+      "patch": {
+        "operationId": "update-relation-candidate",
+        "parameters": [
+          {
+            "description": "Who is making the change; defaults to unknown",
+            "in": "header",
+            "name": "X-Fuda-Actor",
+            "schema": {
+              "description": "Who is making the change; defaults to unknown",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Relation candidate ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Relation candidate ID",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRelationCandidateInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RelationCandidate"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Link, dismiss or reopen a relation candidate",
+        "tags": [
+          "relations"
+        ]
+      }
+    },
     "/api/v1/search": {
       "get": {
         "operationId": "search-tasks",
@@ -10481,6 +10713,114 @@
         "summary": "Mark an auto-applied refine proposal reviewed",
         "tags": [
           "refine"
+        ]
+      }
+    },
+    "/api/v1/tasks/{id}/relation-scans": {
+      "get": {
+        "operationId": "list-relation-scans",
+        "parameters": [
+          {
+            "description": "Who is making the change; defaults to unknown",
+            "in": "header",
+            "name": "X-Fuda-Actor",
+            "schema": {
+              "description": "Who is making the change; defaults to unknown",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Task display ID such as MOD-42",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Task display ID such as MOD-42",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RelationScan"
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get the newest duplicate and related task scan of a task with its candidates (a list of zero or one)",
+        "tags": [
+          "relations"
+        ]
+      },
+      "post": {
+        "operationId": "start-relation-scan",
+        "parameters": [
+          {
+            "description": "Who is making the change; defaults to unknown",
+            "in": "header",
+            "name": "X-Fuda-Actor",
+            "schema": {
+              "description": "Who is making the change; defaults to unknown",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Task display ID such as MOD-42",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Task display ID such as MOD-42",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RelationScan"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Ask an AI which tasks of the project duplicate or relate to a task",
+        "tags": [
+          "relations"
         ]
       }
     },

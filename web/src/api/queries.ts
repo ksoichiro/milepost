@@ -17,6 +17,7 @@ export const queryKeys = {
   task: (id: string) => ["task", id] as const,
   search: (q: string) => ["search", q] as const,
   refineStatus: ["refine-status"] as const,
+  relationScan: (id: string) => ["task", id, "relation-scan"] as const,
   refineAnalyses: (prefix: string) => ["projects", prefix, "refine-analyses"] as const,
   binaries: ["binaries"] as const,
   settings: ["settings"] as const,
@@ -226,6 +227,20 @@ export function useRefineAnalyses(prefix: string) {
       )) ?? [],
     refetchInterval: (query) =>
       query.state.data?.some((analysis) => analysis.state === "running") ? refinePollMs : false,
+  });
+}
+
+// The newest duplicate and related task scan of a task, or null when it was
+// never scanned. It finishes on the server by itself, so it is polled only
+// while it runs.
+export function useRelationScan(id: string) {
+  return useQuery({
+    queryKey: queryKeys.relationScan(id),
+    queryFn: async ({ signal }) =>
+      (expectData(
+        await api.GET("/api/v1/tasks/{id}/relation-scans", { params: { path: { id } }, signal }),
+      ) ?? [])[0] ?? null,
+    refetchInterval: (query) => (query.state.data?.state === "running" ? refinePollMs : false),
   });
 }
 
