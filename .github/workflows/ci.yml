@@ -1,9 +1,21 @@
 name: CI
 
+# Documentation-only changes start no jobs. Keep `paths-ignore` in sync with the
+# documentation-only list in AGENTS.md. If the jobs become required checks,
+# switch to a path-filter job with `if` on each job: a skipped workflow leaves
+# required checks pending and blocks the merge.
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "*.md"
+      - "deploy/README.md"
   pull_request:
+    paths-ignore:
+      - "docs/**"
+      - "*.md"
+      - "deploy/README.md"
 
 # The jobs together run what `make ci` runs locally, plus the bundle size check
 # and the e2e flows. They run in parallel with no `needs`: the wall time is the
