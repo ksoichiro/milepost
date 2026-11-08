@@ -131,6 +131,9 @@ func (m *Manager) StartChat(ctx context.Context, actor, prefix string, in ChatIn
 	if err := repoDir(repo); err != nil {
 		return nil, err
 	}
+	if err := m.checkRepoPath(repo); err != nil {
+		return nil, err
+	}
 	if m.cfg.Spawn == nil {
 		return nil, errors.New("agent sessions have no host spawner")
 	}

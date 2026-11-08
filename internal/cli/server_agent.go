@@ -68,14 +68,19 @@ func newAgentManager(st *store.Store, cfg config.Config, gh agent.GitHub, det *b
 	if err := os.MkdirAll(spoolDir, 0o755); err != nil {
 		return nil, nil, fmt.Errorf("create agents dir: %w", err)
 	}
+	restrictedRepoRoot := ""
+	if cfg.Agent.Stub && cfg.Token == "" {
+		restrictedRepoRoot = cfg.DataDir
+	}
 	return agent.NewManager(st, agent.ManagerConfig{
-		Worktrees:       agent.Worktrees{Root: cfg.Agent.WorktreeDir},
-		GitHub:          gh,
-		Spawn:           agentSpawner(exe, spoolDir, claudeArgv, codexArgv, cfg),
-		LogDir:          spoolDir,
-		LogRetention:    time.Duration(cfg.Agent.LogRetention),
-		DefaultLanguage: cfg.Refine.Language,
-		Images:          images.New(cfg.DataDir),
+		RestrictedRepoRoot: restrictedRepoRoot,
+		Worktrees:          agent.Worktrees{Root: cfg.Agent.WorktreeDir},
+		GitHub:             gh,
+		Spawn:              agentSpawner(exe, spoolDir, claudeArgv, codexArgv, cfg),
+		LogDir:             spoolDir,
+		LogRetention:       time.Duration(cfg.Agent.LogRetention),
+		DefaultLanguage:    cfg.Refine.Language,
+		Images:             images.New(cfg.DataDir),
 	}), reason, nil
 }
 

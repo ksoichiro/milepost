@@ -1543,3 +1543,29 @@ func TestRewindAgentSession(t *testing.T) {
 		}
 	})
 }
+
+func TestStubRestrictedRepositoryEndpoints(t *testing.T) {
+	e := newAgentAPI(t, nil)
+	root := t.TempDir()
+	manager := agent.NewManager(e.st, agent.ManagerConfig{RestrictedRepoRoot: root})
+	h := server.New(e.st, server.Options{Version: "test", AgentStub: true, Agent: manager})
+	mode := model.IntegrationLocalMerge
+	if _, err := e.st.UpdateProject(t.Context(), "tester", "MOD", model.UpdateProjectInput{Integration: &mode}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ path, body string }{
+		{"/api/v1/tasks/MOD-1/agent-sessions", `{"prompt":"x"}`},
+		{"/api/v1/projects/MOD/chats", `{"prompt":"x"}`},
+		{"/api/v1/tasks/MOD-1/merge", `{"merge":["branch:feature"]}`},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(tc.body))
+			req.Header.Set("Content-Type", "application/json")
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, req)
+			if w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), "data directory") {
+				t.Fatalf("status = %d, body = %s", w.Code, w.Body.String())
+			}
+		})
+	}
+}

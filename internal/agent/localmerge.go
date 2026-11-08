@@ -176,6 +176,9 @@ func (m *Manager) localRepo(ctx context.Context, d *model.TaskDetail) (string, e
 	if p.RepoPath == nil || *p.RepoPath == "" {
 		return "", fmt.Errorf("%w: project %s has no repo_path to merge in", store.ErrInvalid, p.Prefix)
 	}
+	if err := m.checkRepoPath(*p.RepoPath); err != nil {
+		return "", err
+	}
 	return *p.RepoPath, nil
 }
 
