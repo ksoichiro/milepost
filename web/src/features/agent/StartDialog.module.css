@@ -31,6 +31,7 @@
   right: 0;
   bottom: 0;
   left: 0;
+  padding-bottom: calc(16px + env(safe-area-inset-bottom));
   max-height: 90vh;
   overflow-y: auto;
   border-width: 1px 0 0;

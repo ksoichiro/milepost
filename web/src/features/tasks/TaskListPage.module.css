@@ -122,7 +122,7 @@
   .fab {
     position: fixed;
     right: 16px;
-    bottom: 16px;
+    bottom: calc(16px + env(safe-area-inset-bottom));
     z-index: 10;
     display: inline-flex;
     align-items: center;
