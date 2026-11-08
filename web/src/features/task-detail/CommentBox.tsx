@@ -6,6 +6,8 @@ import { useQueueEntries } from "../../offline/queue";
 import { AttachControls, AttachErrors, AttachmentList } from "./AttachmentList";
 import { useFileDragGuard, useImageAttach } from "./useImageAttach";
 import styles from "./CommentBox.module.css";
+import { ButtonIcon } from "../../components/ButtonIcon";
+import { MessageSquarePlus } from "lucide-react";
 
 export function CommentBox({ id }: { id: string }) {
   const [text, setText, clearText] = useDraft("comment", id);
@@ -84,6 +86,7 @@ export function CommentBox({ id }: { id: string }) {
           title={!online && attach.imageIds.length > 0 ? "offline" : undefined}
           onClick={() => void submit()}
         >
+          <ButtonIcon icon={MessageSquarePlus} />
           Post comment
         </button>
       </div>

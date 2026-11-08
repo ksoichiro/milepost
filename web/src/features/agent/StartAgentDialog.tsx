@@ -24,6 +24,8 @@ import {
   type AgentChoices,
   type Backend,
 } from "./choices";
+import { ButtonIcon } from "../../components/ButtonIcon";
+import { Play } from "lucide-react";
 
 type Props = {
   // Only what the dialog shows and the launch text needs, so a list row works.
@@ -317,7 +319,11 @@ export function StartAgentDialog({ task, repoPath, onClose, onStarted }: Props) 
                 Cancel
               </Dialog.Close>
               <button className={styles.primary} type="submit" disabled={!canStart}>
-                {pending && <span className={styles.spinner} aria-hidden="true" />}
+                {pending ? (
+                  <span className={styles.spinner} aria-hidden="true" />
+                ) : (
+                  <ButtonIcon icon={Play} />
+                )}
                 Start
               </button>
             </div>

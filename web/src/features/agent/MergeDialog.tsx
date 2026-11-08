@@ -9,6 +9,8 @@ import { CandidateList } from "./CandidateList";
 import { MergeMethodField } from "./MergeMethodField";
 import styles from "./StartDialog.module.css";
 import { useCandidateSelection } from "./useCandidateSelection";
+import { ButtonIcon } from "../../components/ButtonIcon";
+import { GitMerge } from "lucide-react";
 
 type Props = { taskId: string; onClose(): void };
 
@@ -116,7 +118,11 @@ export function MergeDialog({ taskId, onClose }: Props) {
                   }
                   onClick={run}
                 >
-                  {pending && <span className={styles.spinner} aria-hidden="true" />}
+                  {pending ? (
+                    <span className={styles.spinner} aria-hidden="true" />
+                  ) : (
+                    <ButtonIcon icon={GitMerge} />
+                  )}
                   Merge
                 </button>
               </div>

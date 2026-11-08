@@ -12,6 +12,8 @@ import { acceptedImageTypes, downscaleImage } from "../../lib/downscaleImage";
 import { useDraft } from "../../lib/drafts";
 import { isOnline, useOnline } from "../../lib/online";
 import styles from "./MessageBox.module.css";
+import { ButtonIcon } from "../../components/ButtonIcon";
+import { Paperclip, Play, Send } from "lucide-react";
 
 type Props = {
   sessionId: string;
@@ -304,6 +306,7 @@ export function MessageBox({ sessionId, finished, unavailable }: Props) {
           title="Attach images"
           onClick={() => fileInput.current?.click()}
         >
+          <ButtonIcon icon={Paperclip} />
           Attach
         </button>
         <button
@@ -313,6 +316,7 @@ export function MessageBox({ sessionId, finished, unavailable }: Props) {
           title={online ? undefined : "offline"}
           onClick={() => void submit()}
         >
+          <ButtonIcon icon={finished ? Play : Send} />
           {finished ? "Continue" : "Send"}
         </button>
       </div>

@@ -1,6 +1,6 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { CloudUpload } from "lucide-react";
+import { CloudUpload, RotateCw, Send } from "lucide-react";
 import { useState } from "react";
 import { api, expectData } from "../api/client";
 import { errorMessage } from "../api/mutations.tasks";
@@ -11,6 +11,7 @@ import { useQueueEntries } from "./queue";
 import { flushQueue } from "./replay";
 import type { Entry, UpdateEntry } from "./types";
 import styles from "./QueueBadge.module.css";
+import { ButtonIcon } from "../components/ButtonIcon";
 
 // Run an action of the panel; a failure is shown, never swallowed.
 async function attempt(action: () => Promise<unknown>): Promise<void> {
@@ -106,6 +107,7 @@ function Item({ entry, qc }: { entry: Entry; qc: QueryClient }) {
               className={styles.primary}
               onClick={() => void attempt(() => retryEntry(qc, entry))}
             >
+              <ButtonIcon icon={RotateCw} />
               Retry
             </button>
             <button
@@ -181,6 +183,7 @@ export function QueueBadge() {
               className={styles.button}
               onClick={() => void attempt(() => flushQueue(qc))}
             >
+              <ButtonIcon icon={Send} />
               Send now
             </button>
             <Dialog.Close className={styles.button}>Close</Dialog.Close>

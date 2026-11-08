@@ -10,6 +10,8 @@ import { ChatForm } from "../chat/ChatForm";
 import { ChatToolbar } from "../chat/ChatToolbar";
 import styles from "./AskTab.module.css";
 import { formatDateTime } from "../../lib/dateTime";
+import { ButtonIcon } from "../../components/ButtonIcon";
+import { MessageSquarePlus } from "lucide-react";
 
 function startedAt(chat: AgentChat): string {
   return formatDateTime(new Date(chat.created_at));
@@ -64,6 +66,7 @@ function ChatView({
           </select>
         )}
         <button type="button" className={toolbarStyles.button} onClick={onNew}>
+          <ButtonIcon icon={MessageSquarePlus} />
           New chat
         </button>
       </div>

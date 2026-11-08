@@ -1,4 +1,4 @@
-import { ArrowLeft, Copy, X } from "lucide-react";
+import { ArrowLeft, Copy, Play, X } from "lucide-react";
 import { useRef, useState } from "react";
 import type { TaskDetail } from "../../api/types";
 import { copyTaskId } from "../../lib/launchText";
@@ -58,7 +58,7 @@ export function TaskHeader({ task, agentReason, onStartAgent, onSaveTitle, onClo
             disabled={agentReason !== null}
             title={agentReason ?? `Start an agent on ${task.display_id} (shift+a)`}
           >
-            Start agent
+            <Play size={14} aria-hidden /> Start agent
           </button>
         )}
         <RefineButton task={task} />

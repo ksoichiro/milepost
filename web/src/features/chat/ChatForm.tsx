@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Send } from "lucide-react";
 import { useState, type FormEvent, type KeyboardEvent } from "react";
 import { useProjects } from "../../api/queries";
 import { useDraft } from "../../lib/drafts";
@@ -13,6 +13,7 @@ import {
 } from "../agent/choices";
 import styles from "./chat.module.css";
 import { useChatStart } from "./useChatStart";
+import { ButtonIcon } from "../../components/ButtonIcon";
 
 // The new-chat form: one question, and the Backend, Model and Effort tucked under
 // Options since most questions take the defaults.
@@ -190,6 +191,7 @@ export function ChatForm({
             type="submit"
             disabled={disabled || prompt.trim() === ""}
           >
+            <ButtonIcon icon={Send} />
             Send
           </button>
         </div>
