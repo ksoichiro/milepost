@@ -38,6 +38,8 @@ type fakeGitHub struct {
 	block chan struct{}
 	// mergePanic, when set, makes Merge of that URL panic.
 	mergePanic string
+	// heads are the head commits GitHub reports for a PR whose status has none.
+	heads map[string]string
 }
 
 func (f *fakeGitHub) View(_ context.Context, u string) (agent.PRStatus, error) {
@@ -49,6 +51,9 @@ func (f *fakeGitHub) View(_ context.Context, u string) (agent.PRStatus, error) {
 	s, ok := f.status[u]
 	if !ok {
 		return agent.PRStatus{}, fmt.Errorf("%w: %s", store.ErrNotFound, u)
+	}
+	if s.HeadSHA == "" {
+		s.HeadSHA = f.heads[u]
 	}
 	return s, nil
 }
@@ -99,7 +104,7 @@ type finishEnv struct {
 // newFinishEnv has two stopped sessions on MOD-1.
 func newFinishEnv(t *testing.T) *finishEnv {
 	t.Helper()
-	gh := &fakeGitHub{status: map[string]agent.PRStatus{}, viewErr: map[string]error{}, mergeErr: map[string]error{}}
+	gh := &fakeGitHub{status: map[string]agent.PRStatus{}, viewErr: map[string]error{}, mergeErr: map[string]error{}, heads: map[string]string{}}
 	e := newStartEnv(t, 10*time.Second, func(c *agent.ManagerConfig) { c.GitHub = gh }, hostSpawner(t))
 	a := startStopped(t, e)
 	b, err := startTask(t, e, agent.StartInput{Prompt: "second"})
@@ -117,6 +122,15 @@ func (e *finishEnv) link(t *testing.T, n int, branch, agentID string) {
 	t.Helper()
 	if _, err := e.st.LinkPullRequest(t.Context(), "tester", e.id, model.LinkPullRequestInput{URL: prURLOf(n), Branch: branch, AgentID: agentID}); err != nil {
 		t.Fatal(err)
+	}
+	// The PR head is the session branch's tip at link time, as after a push.
+	for _, s := range []*model.AgentSession{e.a, e.b} {
+		if s.ID == agentID || (branch != "" && s.Branch == branch) {
+			// A finished session's worktree is gone, so it has no head to report.
+			if head, err := exec.Command("git", "-C", s.WorktreePath, "rev-parse", "HEAD").Output(); err == nil {
+				e.gh.heads[prURLOf(n)] = strings.TrimSpace(string(head))
+			}
+		}
 	}
 }
 
@@ -297,7 +311,11 @@ func TestFinishWithoutMerging(t *testing.T) {
 func TestFinishDeletesBranchOfAlreadyMergedPR(t *testing.T) {
 	e := newFinishEnv(t)
 	e.link(t, 1, "", e.a.ID)
-	e.gh.set(1, agent.PRStatus{Number: 1, State: "MERGED", Reason: agent.ReasonMerged})
+	head, err := exec.Command("git", "-C", e.a.WorktreePath, "rev-parse", "HEAD").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.gh.set(1, agent.PRStatus{Number: 1, State: "MERGED", Reason: agent.ReasonMerged, HeadSHA: strings.TrimSpace(string(head))})
 	if _, err := e.m.Finish(t.Context(), "tester", e.id, nil, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -913,5 +931,33 @@ func TestMergeRejectsUnknownMethodBeforeMerging(t *testing.T) {
 	// The failed StartFinish released the task lock.
 	if _, err := e.m.Merge(t.Context(), "tester", e.id, []string{prURLOf(1)}, ""); err != nil {
 		t.Errorf("Merge after the refusal: %v", err)
+	}
+}
+
+func TestFinishKeepsBranchWithCommitsOutsideMergedPR(t *testing.T) {
+	e := newFinishEnv(t)
+	git := func(args ...string) string {
+		t.Helper()
+		full := append([]string{"-C", e.a.WorktreePath, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"}, args...)
+		out, err := exec.Command("git", full...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	head := git("rev-parse", "HEAD")
+	if err := os.WriteFile(e.a.WorktreePath+"/late.txt", []byte("late\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git("add", ".")
+	git("commit", "-q", "-m", "unpushed")
+
+	e.link(t, 1, "", e.a.ID)
+	e.gh.set(1, agent.PRStatus{Number: 1, State: "MERGED", Reason: agent.ReasonMerged, HeadSHA: head})
+	if _, err := e.m.Finish(t.Context(), "tester", e.id, nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(e.branches(t), e.a.Branch+"\n") {
+		t.Error("branch with a commit outside the merged PR was deleted")
 	}
 }

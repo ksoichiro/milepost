@@ -300,6 +300,82 @@ func TestCreateFromBranchTipOrSHA(t *testing.T) {
 	}
 }
 
+func TestRemovePRMergedKeepsBranchWithUnpushedCommits(t *testing.T) {
+	repo := newRepo(t)
+	w := Worktrees{Root: t.TempDir()}
+	ctx := context.Background()
+	wt, err := w.Create(ctx, repo, "mod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wt.Path, "f.txt"), []byte("f\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, wt.Path, "add", ".")
+	gitIn(t, wt.Path, "commit", "-q", "-m", "work")
+	head := gitIn(t, wt.Path, "rev-parse", "HEAD")
+	// A commit that never reached the pull request.
+	if err := os.WriteFile(filepath.Join(wt.Path, "late.txt"), []byte("l\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, wt.Path, "add", ".")
+	gitIn(t, wt.Path, "commit", "-q", "-m", "unpushed")
+
+	if err := w.RemovePRMerged(ctx, repo, wt.Path, wt.Branch, head); err != nil {
+		t.Fatal(err)
+	}
+	if exists(wt.Path) {
+		t.Error("worktree was not removed")
+	}
+	if !w.branchExists(ctx, repo, wt.Branch) {
+		t.Error("branch with a commit outside the PR head was deleted")
+	}
+}
+
+func TestRemovePRMergedDeletesBranchAtPRHead(t *testing.T) {
+	repo := newRepo(t)
+	w := Worktrees{Root: t.TempDir()}
+	ctx := context.Background()
+	wt, err := w.Create(ctx, repo, "mod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wt.Path, "f.txt"), []byte("f\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, wt.Path, "add", ".")
+	gitIn(t, wt.Path, "commit", "-q", "-m", "work")
+	head := gitIn(t, wt.Path, "rev-parse", "HEAD")
+
+	if err := w.RemovePRMerged(ctx, repo, wt.Path, wt.Branch, head); err != nil {
+		t.Fatal(err)
+	}
+	if w.branchExists(ctx, repo, wt.Branch) {
+		t.Error("branch at the PR head was kept")
+	}
+}
+
+func TestRemovePRMergedKeepsBranchWithoutHead(t *testing.T) {
+	repo := newRepo(t)
+	w := Worktrees{Root: t.TempDir()}
+	ctx := context.Background()
+	wt, err := w.Create(ctx, repo, "mod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, head := range []string{"", "0123456789012345678901234567890123456789"} {
+		if err := w.RemovePRMerged(ctx, repo, wt.Path, wt.Branch, head); err != nil {
+			t.Fatal(err)
+		}
+		if !w.branchExists(ctx, repo, wt.Branch) {
+			t.Fatalf("branch was deleted with unusable head %q", head)
+		}
+		if _, err := w.Recreate(ctx, repo, wt.Path, wt.Branch); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // A branch or path that starts with "-" must reach git as an operand, never
 // as an option: "--output=<file>" in a diff base would write a file.
 func TestRemoveTreatsDashNamesAsOperands(t *testing.T) {

@@ -37,6 +37,9 @@ type PRStatus struct {
 	State     string `json:"state" doc:"OPEN, CLOSED or MERGED; empty when gh could not check the pull request"`
 	Mergeable bool   `json:"mergeable"`
 	Reason    string `json:"reason" doc:"Why the pull request cannot be merged; empty when it can"`
+	// HeadSHA is the pull request's head commit. Finish compares it with the
+	// local branch before deleting the branch, so it stays out of the API.
+	HeadSHA string `json:"-"`
 }
 
 // GitHub is the part of GitHub that finishing a task needs.
@@ -300,7 +303,7 @@ func (v ghView) check() model.PRCheck {
 }
 
 func (v ghView) status(url string) PRStatus {
-	s := PRStatus{URL: url, Number: v.Number, Title: v.Title, State: v.State}
+	s := PRStatus{URL: url, Number: v.Number, Title: v.Title, State: v.State, HeadSHA: v.HeadRefOid}
 	failing, pending := v.rollup()
 	switch {
 	case v.State == "MERGED":

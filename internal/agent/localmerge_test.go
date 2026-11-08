@@ -64,7 +64,7 @@ func (f *fakeLocalGit) Merge(_ context.Context, _, branch string) error {
 func newLocalEnv(t *testing.T) (*finishEnv, *fakeLocalGit) {
 	t.Helper()
 	lg := &fakeLocalGit{reasons: map[string]string{}, mergeErr: map[string]error{}}
-	gh := &fakeGitHub{status: map[string]agent.PRStatus{}, viewErr: map[string]error{}, mergeErr: map[string]error{}}
+	gh := &fakeGitHub{status: map[string]agent.PRStatus{}, viewErr: map[string]error{}, mergeErr: map[string]error{}, heads: map[string]string{}}
 	e := newStartEnv(t, 10_000_000_000, func(c *agent.ManagerConfig) { c.GitHub = gh; c.LocalGit = lg }, hostSpawner(t))
 	a := startStopped(t, e)
 	b, err := startTask(t, e, agent.StartInput{Prompt: "second"})

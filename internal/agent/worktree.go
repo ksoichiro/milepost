@@ -215,13 +215,26 @@ func (w Worktrees) Remove(ctx context.Context, repo, path, branch string, delete
 	return w.remove(ctx, repo, path, branch, deleteBranch, "")
 }
 
+// RemovePRMerged is Remove for a branch whose pull request was merged. The
+// branch is deleted only while its tip is contained in head, the pull
+// request's head commit: unpushed commits are kept with the branch, and the
+// worktree still goes. An empty or unknown head keeps the branch.
+func (w Worktrees) RemovePRMerged(ctx context.Context, repo, path, branch, head string) error {
+	if head == "" {
+		head = "HEAD^{nonexistent}"
+	}
+	return w.remove(ctx, repo, path, branch, true, head)
+}
+
 // RemoveMerged is Remove for a branch that was merged locally into into. The
 // branch is deleted only while its current tip is contained in into: commits
 // made after the merge are kept with the branch, and the worktree still goes.
 func (w Worktrees) RemoveMerged(ctx context.Context, repo, path, branch, into string) error {
-	return w.remove(ctx, repo, path, branch, true, into)
+	return w.remove(ctx, repo, path, branch, true, "refs/heads/"+into)
 }
 
+// into, when set, is the revision the branch tip must be contained in before
+// the branch is deleted.
 func (w Worktrees) remove(ctx context.Context, repo, path, branch string, deleteBranch bool, into string) error {
 	if exists(path) {
 		out, err := w.git(ctx, path, "status", "--porcelain")
@@ -239,7 +252,7 @@ func (w Worktrees) remove(ctx context.Context, repo, path, branch string, delete
 	}
 	if deleteBranch && w.branchExists(ctx, repo, branch) {
 		if into != "" {
-			if _, err := w.git(ctx, repo, "merge-base", "--is-ancestor", "refs/heads/"+branch, "refs/heads/"+into); err != nil {
+			if _, err := w.git(ctx, repo, "merge-base", "--is-ancestor", "refs/heads/"+branch, into); err != nil {
 				slog.Warn("keep branch with commits not in "+into, "branch", branch)
 				return nil
 			}
