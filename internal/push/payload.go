@@ -139,6 +139,12 @@ func NewPayload(a model.AgentAttention) (Payload, bool) {
 		// A chat has no task tab to open.
 		p.Kind, p.Tab, p.SessionID = kindChat, "", a.SessionID
 	}
+	if a.Deleted {
+		// The task is gone, so a click opens the project instead of its tab.
+		// Analysis is the kind that carries a project and no task.
+		p.Kind, p.Tab, p.DisplayID = kindAnalysis, "", ""
+		p.Body = a.Title + " · " + a.Reason
+	}
 	return p, true
 }
 

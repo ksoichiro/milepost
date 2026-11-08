@@ -156,6 +156,17 @@ func TestNewPayloadWorktreeKept(t *testing.T) {
 	}
 }
 
+func TestNewPayloadWorktreeKeptOfDeletedTask(t *testing.T) {
+	a := model.AgentAttention{SessionID: "s1", DisplayID: "FUDA-1", ProjectPrefix: "FUDA", Title: "Ship it",
+		Badge: "worktree_kept", Reason: "/wt/a, /wt/b", Deleted: true}
+	p, ok := NewPayload(a)
+	// The task is gone: the click opens the project and names no task tab.
+	if !ok || p.Title != "Worktree kept: FUDA-1" || p.Kind != kindAnalysis || p.Tab != "" || p.DisplayID != "" ||
+		p.ProjectPrefix != "FUDA" || p.Body != "Ship it · /wt/a, /wt/b" {
+		t.Errorf("payload = %+v, ok = %v", p, ok)
+	}
+}
+
 func TestNewRefinePayload(t *testing.T) {
 	base := model.RefineFinished{RefinementID: "r1", DisplayID: "FUD-7", ProjectPrefix: "FUD", Title: "Fix the thing"}
 	tests := []struct {

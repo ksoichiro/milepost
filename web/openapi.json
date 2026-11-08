@@ -1899,6 +1899,33 @@
         ],
         "type": "object"
       },
+      "DeleteTaskResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/DeleteTaskResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "kept_worktrees": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kept_worktrees"
+        ],
+        "type": "object"
+      },
       "ErrorDetail": {
         "additionalProperties": false,
         "properties": {
@@ -9137,6 +9164,7 @@
     },
     "/api/v1/tasks/{id}": {
       "delete": {
+        "description": "Stops the task's agent sessions and removes their worktrees first. Worktrees that could not be removed (uncommitted changes, or the agent did not stop) are listed in kept_worktrees. A task with an agent turn in progress is not deleted (409).",
         "operationId": "delete-task",
         "parameters": [
           {
@@ -9160,8 +9188,15 @@
           }
         ],
         "responses": {
-          "204": {
-            "description": "No Content"
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteTaskResult"
+                }
+              }
+            },
+            "description": "OK"
           },
           "default": {
             "content": {

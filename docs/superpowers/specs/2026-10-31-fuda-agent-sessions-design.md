@@ -483,8 +483,9 @@ current step, answers `control_response`, ends the turn with
 the next message continues at once (spike 1).
 
 **Stop.** Not a button in stage 1. Processes end by idle timeout,
-finish, or task deletion. Deleting a task sends `stop` to its live
-hosts before the rows are removed.
+finish, or task deletion. Deleting a task tidies its sessions like close
+cleanup does, before the rows are removed (see
+`2026-11-07-fuda-close-cleanup-design.md` 2.5).
 
 **Restart.** An `idle` session can be restarted from the Agent tab or by the
 agent's own MCP tool: the host stops and a new one starts with `--resume`, so

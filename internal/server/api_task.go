@@ -33,6 +33,10 @@ type deleteTaskInput struct {
 	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
 }
 
+type deleteTaskOutput struct {
+	Body model.DeleteTaskResult
+}
+
 type moveTaskInput struct {
 	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
 	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
@@ -179,15 +183,22 @@ func (s *server) registerTasks(api huma.API) {
 		})
 	huma.Register(api, huma.Operation{OperationID: "delete-task", Method: http.MethodDelete,
 		Path: "/api/v1/tasks/{id}", Summary: "Delete a task", Tags: tags,
-		DefaultStatus: http.StatusNoContent},
-		func(ctx context.Context, in *deleteTaskInput) (*noContent, error) {
+		Description: "Stops the task's agent sessions and removes their worktrees first. Worktrees that " +
+			"could not be removed (uncommitted changes, or the agent did not stop) are listed in kept_worktrees. " +
+			"A task with an agent turn in progress is not deleted (409)."},
+		func(ctx context.Context, in *deleteTaskInput) (*deleteTaskOutput, error) {
 			id, err := parseID(in.ID)
 			if err != nil {
 				return nil, err
 			}
-			s.stopAgentHosts(ctx, id)
 			taskID, idErr := s.st.TaskIDOf(ctx, id)
-			if err := s.st.DeleteTask(ctx, actorFrom(in.Actor), id); err != nil {
+			res := model.DeleteTaskResult{KeptWorktrees: []string{}}
+			if s.agent != nil {
+				res, err = s.agent.DeleteTask(ctx, actorFrom(in.Actor), id)
+			} else {
+				err = s.st.DeleteTask(ctx, actorFrom(in.Actor), id)
+			}
+			if err != nil {
 				return nil, mapErr(err)
 			}
 			if idErr == nil && s.taskImages != nil {
@@ -195,7 +206,7 @@ func (s *server) registerTasks(api huma.API) {
 					slog.Warn("remove task images", "task", taskID, "err", err)
 				}
 			}
-			return &noContent{}, nil
+			return &deleteTaskOutput{Body: res}, nil
 		})
 	huma.Register(api, huma.Operation{OperationID: "move-task", Method: http.MethodPost,
 		Path: "/api/v1/tasks/{id}/move", Summary: "Reposition a task", Tags: tags},

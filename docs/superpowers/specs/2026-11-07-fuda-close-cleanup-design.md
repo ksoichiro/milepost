@@ -71,6 +71,29 @@ the outcome is told through the task comment.
   owner, with the tag `agent-<last session ID>-worktree_kept`, under the
   same preference and quiet hours as the other agent notifications.
 
+### 2.5 Deleting a task
+
+Deleting a task (`DELETE /api/v1/tasks/{id}`, from `fuda task delete --yes` or
+the MCP `delete_task`) tidies the unfinished sessions the same way, with these
+differences:
+
+- It runs before the response and before the task row goes, in the request
+  and under the task lock. The sessions' rows, and with them the worktree
+  paths, vanish with the task, so the paths must be read first. Deletes are
+  rare and come only from the CLI and MCP, so the wait (at most `StopGrace`
+  per live host) is acceptable and the caller gets the outcome directly.
+- A turn in progress is never cut off: the delete is `409`, with no
+  `stop_sessions` override. Stop the session first. A task with child tasks is
+  also refused before any worktree is touched.
+- A deleted task has no comment to carry the outcome. The response changes
+  from `204` to `200` with `{"kept_worktrees": [...]}`, the paths of worktrees
+  kept (uncommitted changes, or the agent did not stop). The CLI prints
+  `worktree kept: <path>` lines and the MCP tool returns the list.
+- The kept paths are also logged (`slog.Warn`) and sent as the
+  `worktree_kept` Web Push, which names the paths in the body. The task is
+  gone, so a click opens the project (the push kind that carries no task)
+  instead of an Agent tab.
+
 ## 3. API
 
 `UpdateTaskInput` gets `stop_sessions` (bool, default false). It has no
@@ -86,5 +109,7 @@ it: an agent must not confirm for the owner.
   listed in the comment, reopened task skipped).
 - Server: `409` for a running session, the flag lets it through, the task
   is `finished` after the cleanup.
-- Push: the `worktree_kept` payload.
+- Push: the `worktree_kept` payload, also for a deleted task.
+- Delete: sessions' worktrees removed, a dirty worktree kept and returned and
+  notified, a turn in progress refused with the task and worktrees intact.
 - Web: the confirm and the repeated request.

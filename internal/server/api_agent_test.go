@@ -336,17 +336,38 @@ func TestStreamSendsNewEvents(t *testing.T) {
 	}
 }
 
-func TestDeleteTaskStopsHost(t *testing.T) {
+// A live idle session gets a stop. The test plays no host, so the stop goes
+// unanswered, the worktree is kept and the response names it.
+func TestDeleteTaskStopsHostAndReportsKeptWorktree(t *testing.T) {
 	t.Parallel()
 	q := agent.NewQueue()
 	e := newAgentAPIQueue(t, nil, q)
 	a := e.liveSession(t)
-	if status, _ := e.do(t, http.MethodDelete, "/api/v1/tasks/MOD-1", agentToken, nil); status != http.StatusNoContent {
-		t.Fatalf("delete = %d", status)
+	idle := model.AgentIdle
+	if err := e.st.UpdateAgentSession(t.Context(), a.ID, model.AgentSessionUpdate{State: &idle}); err != nil {
+		t.Fatal(err)
+	}
+	status, out := e.do(t, http.MethodDelete, "/api/v1/tasks/MOD-1", agentToken, nil)
+	if kept, _ := out["kept_worktrees"].([]any); status != http.StatusOK || len(kept) != 1 || kept[0] != "/tmp/wt" {
+		t.Fatalf("delete = %d %v", status, out)
 	}
 	cmds := q.Poll(t.Context(), a.ID, time.Second)
 	if len(cmds) != 1 || cmds[0].Kind != "stop" {
 		t.Errorf("commands = %+v, want one stop", cmds)
+	}
+}
+
+// A turn in progress is not cut off by a delete.
+func TestDeleteTaskWithTurnInProgressIs409(t *testing.T) {
+	t.Parallel()
+	q := agent.NewQueue()
+	e := newAgentAPIQueue(t, nil, q)
+	e.liveSession(t) // running
+	if status, _ := e.do(t, http.MethodDelete, "/api/v1/tasks/MOD-1", agentToken, nil); status != http.StatusConflict {
+		t.Fatalf("delete = %d, want 409", status)
+	}
+	if status, _ := e.do(t, http.MethodGet, "/api/v1/tasks/MOD-1", agentToken, nil); status != http.StatusOK {
+		t.Errorf("task after refused delete = %d", status)
 	}
 }
 

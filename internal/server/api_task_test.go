@@ -62,7 +62,7 @@ func TestTaskCrudThroughClient(t *testing.T) {
 	if err != nil || up.Title != "Renamed" || up.StatusName != "Done" {
 		t.Fatalf("update = %+v, %v", up, err)
 	}
-	if err := c.DeleteTask(ctx, "MOD-1"); err != nil {
+	if _, err := c.DeleteTask(ctx, "MOD-1"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := c.GetTask(ctx, "MOD-1"); apiStatus(t, err) != http.StatusNotFound {
@@ -163,7 +163,7 @@ func TestDeleteTaskWithChildrenIs409(t *testing.T) {
 	setupProject(t, c)
 	a := mkTask(t, c, "A")
 	mkTask(t, c, "B", func(in *model.CreateTaskInput) { in.Parent = &a.DisplayID })
-	if apiStatus(t, c.DeleteTask(context.Background(), a.DisplayID)) != http.StatusConflict {
+	if _, err := c.DeleteTask(context.Background(), a.DisplayID); apiStatus(t, err) != http.StatusConflict {
 		t.Error("want 409")
 	}
 }

@@ -95,6 +95,9 @@ type AgentAttention struct {
 	// Resumed marks the event sent when the server resumed the session. It is
 	// not part of the API.
 	Resumed bool `json:"-"`
+	// Deleted marks a notification about a task that was deleted, so there is
+	// no task page to open. It is not part of the API.
+	Deleted bool `json:"-"`
 }
 
 // AgentResumeCandidate is a session whose resume time has come.

@@ -299,12 +299,19 @@ func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext)
 			return result{t, "Moved " + taskLine(*t)}, nil
 		})
 
-	add(s, c, "delete_task", "Permanently delete a task. "+idNote,
+	add(s, c, "delete_task", "Permanently delete a task. Its agent sessions are stopped and their worktrees removed first. "+
+		"Worktrees left on disk (uncommitted changes, or the agent did not stop) are listed in kept_worktrees. "+
+		"A task with an agent turn in progress is not deleted. "+idNote,
 		func(ctx context.Context, c *client.Client, in idArg) (result, error) {
-			if err := c.DeleteTask(ctx, in.ID); err != nil {
+			res, err := c.DeleteTask(ctx, in.ID)
+			if err != nil {
 				return result{}, err
 			}
-			return result{map[string]any{"deleted": in.ID}, "Deleted " + in.ID}, nil
+			text := "Deleted " + in.ID
+			if len(res.KeptWorktrees) > 0 {
+				text += ". Worktrees kept: " + strings.Join(res.KeptWorktrees, ", ")
+			}
+			return result{map[string]any{"deleted": in.ID, "kept_worktrees": res.KeptWorktrees}, text}, nil
 		})
 
 	add(s, c, "add_comment", "Add a Markdown comment to a task. "+idNote+finishNote,
