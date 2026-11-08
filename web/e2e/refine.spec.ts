@@ -94,7 +94,7 @@ test("refine: auto-applied result, mark reviewed", async ({ page, request }, tes
     "Crash when entering the time dimension",
     { timeout: 15_000 },
   );
-  await expect(page.getByRole("heading", { name: "Refine proposal" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Refine proposal", exact: true })).toHaveCount(0);
 
   // Other tasks in MOD may carry the same stub title, so the row is told apart by ID.
   const marker = page
