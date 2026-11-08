@@ -72,10 +72,21 @@ func AgentEnv(base []string, sessionID string) []string {
 	}
 	// claude emits session_state_changed only with this set. It is dropped with
 	// the other CLAUDE_CODE_ variables above, so set it again on purpose.
-	// File checkpoints are what lets a rewind restore the worktree files
-	// (`claude --rewind-files`); they are recorded only with this set.
-	return append(out, "FUDA_AGENT_ID="+sessionID, "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1",
-		"CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING=1")
+	return append(out, "FUDA_AGENT_ID="+sessionID, "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1")
+}
+
+// CheckpointEnv returns base with Claude Code's file checkpoints switched on,
+// unless the session is read-only. Checkpoints are what lets a rewind restore
+// the worktree files (`claude --rewind-files`) and are recorded only with this
+// set. A chat cannot write files and a rewind never restores them there, so it
+// would only pay for checkpoints it cannot use. It is separate from AgentEnv
+// because whether the session is read-only is known only after the host asked
+// the server for its info.
+func CheckpointEnv(base []string, readOnly bool) []string {
+	if readOnly {
+		return base
+	}
+	return append(slices.Clip(base), "CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING=1")
 }
 
 // CodexActor is the actor of writes a Codex session makes through the fuda CLI.

@@ -1,15 +1,43 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRewindAgentSession } from "../../api/mutations";
 import styles from "./OwnerEdit.module.css";
 
 // Edit of the owner's last message: the conversation goes back to before it
 // and the new text is sent in its place. The discarded replies disappear from
 // the timeline, so the form says so.
-export function OwnerEdit({ sessionId, text }: { sessionId: string; text: string }) {
+// A chat cannot write files, so it has no file restore. `stale` is a message
+// that can no longer be redone because the conversation moved on (another
+// client sent): the form stays so the draft can still be copied out.
+export function OwnerEdit({
+  sessionId,
+  text,
+  chat = false,
+  stale = false,
+  onEditingChange,
+}: {
+  sessionId: string;
+  text: string;
+  chat?: boolean;
+  stale?: boolean;
+  onEditingChange?: (editing: boolean) => void;
+}) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(text);
   const [restoreFiles, setRestoreFiles] = useState(false);
   const rewind = useRewindAgentSession(sessionId);
+
+  // Tells the timeline to keep this form mounted while it is open. The
+  // callback goes through a ref so a new one each render does not close and
+  // reopen the form's claim in between.
+  const notify = useRef(onEditingChange);
+  useEffect(() => {
+    notify.current = onEditingChange;
+  });
+  useEffect(() => {
+    if (!editing) return;
+    notify.current?.(true);
+    return () => notify.current?.(false);
+  }, [editing]);
 
   if (!editing) {
     return (
@@ -27,7 +55,7 @@ export function OwnerEdit({ sessionId, text }: { sessionId: string; text: string
   }
   async function submit() {
     try {
-      await rewind.mutateAsync({ text: draft.trim(), restoreFiles });
+      await rewind.mutateAsync({ text: draft.trim(), restoreFiles: restoreFiles && !chat });
       setEditing(false);
     } catch {
       // Shown below; the text stays so it can be sent again.
@@ -42,18 +70,27 @@ export function OwnerEdit({ sessionId, text }: { sessionId: string; text: string
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
       />
-      <label className={styles.check}>
-        <input
-          type="checkbox"
-          checked={restoreFiles}
-          onChange={(event) => setRestoreFiles(event.target.checked)}
-        />
-        Also restore files to before this message
-      </label>
+      {!chat && (
+        <label className={styles.check}>
+          <input
+            type="checkbox"
+            checked={restoreFiles}
+            onChange={(event) => setRestoreFiles(event.target.checked)}
+          />
+          Also restore files to before this message
+        </label>
+      )}
       <p className={styles.note}>
-        The agent&apos;s replies to this message are discarded. File restore covers edits made with
-        Claude Code&apos;s file tools, not shell commands.
+        The agent&apos;s replies to this message are discarded.
+        {!chat &&
+          " File restore covers edits made with Claude Code's file tools, not shell commands."}
       </p>
+      {stale && (
+        <p className={styles.error} role="status">
+          The conversation moved on, so this message can no longer be edited. Copy the draft if you
+          still need it.
+        </p>
+      )}
       {rewind.isError && (
         <p className={styles.error} role="alert">
           {rewind.error.message}
@@ -66,7 +103,7 @@ export function OwnerEdit({ sessionId, text }: { sessionId: string; text: string
         <button
           type="button"
           onClick={() => void submit()}
-          disabled={rewind.isPending || draft.trim() === ""}
+          disabled={stale || rewind.isPending || draft.trim() === ""}
         >
           Resend
         </button>

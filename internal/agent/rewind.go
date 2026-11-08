@@ -84,6 +84,9 @@ func (m *Manager) Rewind(ctx context.Context, sessionID, text string, imageIDs [
 		slog.Warn("agent host did not stop at rewind", "session", sessionID)
 		return errHostWillNotStop
 	}
+	// A message sent while the host was stopping would reach the new host
+	// before the edited one, so it is dropped, and its sender told.
+	m.queue.Discard(sessionID, "the conversation was rewound meanwhile")
 	// The owner took the session over: a pending auto resume would otherwise
 	// send a message into whatever they do next.
 	if err := m.st.ClearAgentResume(bg, sessionID); err != nil {

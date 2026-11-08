@@ -98,6 +98,7 @@ export function Conversation({
         sessionState={state}
         sessionId={initial.id}
         editableKey={rewindTarget(items, state, live.backend)}
+        chat={live.kind === "chat"}
         loaded={loaded}
         hasOlder={hasOlder}
         loadingOlder={loadingOlder}

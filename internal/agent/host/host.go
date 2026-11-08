@@ -257,6 +257,9 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 	argv := append(slices.Clone(cfg.ClaudeArgv), ClaudeArgs(*info, pluginDir)...)
 	procEnv := cfg.Env
+	if !isCodex {
+		procEnv = CheckpointEnv(cfg.Env, info.ReadOnly)
+	}
 	if isCodex {
 		codexArgv := cfg.CodexArgv
 		if len(codexArgv) == 0 {
@@ -278,7 +281,7 @@ func Run(ctx context.Context, cfg Config) error {
 		argv = append(argv, codex.Args()...)
 	}
 	if r := info.Rewind; r != nil && r.RestoreFilesTo != "" && info.Resume && !isCodex {
-		h.restoreFiles(cfg.ClaudeArgv, info, r.RestoreFilesTo, procEnv)
+		h.restoreFiles(ctx, cfg.ClaudeArgv, info, r.RestoreFilesTo, procEnv)
 	}
 	h.record("host", "host/start", mustJSON(map[string]any{"argv": argv}))
 	if cfg.EnvWarning != "" {
@@ -459,14 +462,22 @@ const restoreTimeout = time.Minute
 // checkpointed (edits by its own tools, not shell commands), and nothing at
 // all for a session that ran before checkpoints were switched on. A failure is
 // a warning: the conversation is rewound either way.
-func (h *host) restoreFiles(claudeArgv []string, info *client.AgentHostInfo, promptUUID string, procEnv []string) {
+func (h *host) restoreFiles(stop context.Context, claudeArgv []string, info *client.AgentHostInfo, promptUUID string, procEnv []string) {
 	argv := append(slices.Clone(claudeArgv), "--resume", info.ConversationID, "--rewind-files", promptUUID)
-	ctx, cancel := context.WithTimeout(context.Background(), restoreTimeout)
+	// Derived from the host's stop context, so a stop request does not wait
+	// out the timeout. The copy may be half done then, and the checkpoint is
+	// the same on the next rewind, which restores it again.
+	ctx, cancel := context.WithTimeout(stop, restoreTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, lookPathIn(argv[0], procEnv), argv[1:]...)
 	cmd.Dir = info.Worktree
 	cmd.Env = procEnv
 	out, err := cmd.CombinedOutput()
+	if err != nil && stop.Err() != nil {
+		h.record("host", "host/warning", mustJSON(map[string]string{
+			"message": "File restore was interrupted because the host was asked to stop"}))
+		return
+	}
 	if err != nil {
 		msg := strings.TrimSpace(string(out))
 		if msg == "" {

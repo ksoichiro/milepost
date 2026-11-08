@@ -48,3 +48,31 @@ test("cancelClosesTheForm", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
 });
+
+test("chatHasNoFileRestore", async () => {
+  const sent: unknown[] = [];
+  server.use(
+    http.post("*/api/v1/agent-sessions/s1/rewind", async ({ request }) => {
+      sent.push(await request.json());
+      return new HttpResponse(null, { status: 204 });
+    }),
+  );
+  renderWithProviders(<OwnerEdit sessionId="s1" text="old" chat />);
+  await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  expect(screen.queryByText(/File restore covers/)).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "Resend" }));
+  await waitFor(() => expect(sent).toEqual([{ text: "old", restore_files: false }]));
+});
+
+test("staleFormKeepsTheDraftAndCannotResend", async () => {
+  const { rerender } = renderWithProviders(<OwnerEdit sessionId="s1" text="old" />);
+  await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+  const box = screen.getByRole("textbox", { name: "Edit message" });
+  await userEvent.clear(box);
+  await userEvent.type(box, "my draft");
+  rerender(<OwnerEdit sessionId="s1" text="old" stale />);
+  expect(screen.getByRole("status")).toHaveTextContent(/can no longer be edited/);
+  expect(screen.getByRole("textbox", { name: "Edit message" })).toHaveValue("my draft");
+  expect(screen.getByRole("button", { name: "Resend" })).toBeDisabled();
+});

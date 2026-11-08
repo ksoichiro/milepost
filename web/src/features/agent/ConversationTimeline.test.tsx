@@ -5,6 +5,7 @@ import { Timeline } from "./ConversationTimeline";
 import type { ComponentProps } from "react";
 import { buildTimeline, type TimelineItem } from "./timeline";
 import { ev } from "./timeline.fixtures";
+import { renderWithProviders } from "../../test/render";
 
 const markdownRenders = vi.hoisted(() => ({ count: 0 }));
 vi.mock("../task-detail/Markdown", async (importOriginal) => {
@@ -351,4 +352,26 @@ test("skipsSubpixelRestoreWrites", () => {
   rerender(<T items={[...older, first, second]} />);
   expect(write).not.toHaveBeenCalled();
   expect(el.scrollTop).toBe(1399.5);
+});
+
+test("openEditFormSurvivesTheMessageStoppingToBeEditable", async () => {
+  const owner = (n: number): TimelineItem => ({
+    kind: "owner",
+    key: `owner-${n}`,
+    seq: n,
+    text: `message ${n}`,
+    images: [],
+  });
+  const items = [owner(1), { kind: "text" as const, key: "a", seq: 2, text: "reply" }, owner(3)];
+  const { rerender } = renderWithProviders(<T items={items} editableKey="owner-3" />);
+  await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+  await userEvent.type(screen.getByRole("textbox", { name: "Edit message" }), " plus");
+  // Another client sent: a newer message exists and nothing is editable now.
+  rerender(<T items={[...items, owner(4)]} editableKey={undefined} />);
+  expect(screen.getByRole("textbox", { name: "Edit message" })).toHaveValue("message 3 plus");
+  expect(screen.getByRole("button", { name: "Resend" })).toBeDisabled();
+  // Closing it drops the form for good.
+  await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("textbox", { name: "Edit message" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
 });

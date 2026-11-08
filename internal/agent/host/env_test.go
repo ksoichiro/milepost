@@ -31,7 +31,7 @@ func TestAgentEnvSetsIDAndDrops(t *testing.T) {
 		}
 	}
 	for _, keep := range []string{"PATH=/usr/bin", "HOME=/Users/me", "CLAUDE_CONFIG_DIR=/keep", "FUDA_AGENT_ID=S1",
-		"CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1", "CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING=1"} {
+		"CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1"} {
 		if !slices.Contains(got, keep) {
 			t.Errorf("missing %q in %v", keep, got)
 		}
@@ -62,5 +62,20 @@ func TestLoginEnvMissingShell(t *testing.T) {
 	t.Parallel()
 	if _, err := LoginEnv("/nonexistent/shell"); err == nil {
 		t.Fatal("want an error")
+	}
+}
+
+func TestCheckpointEnvOnlyForWritableSessions(t *testing.T) {
+	t.Parallel()
+	const kv = "CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING=1"
+	base := []string{"PATH=/usr/bin"}
+	if got := CheckpointEnv(base, false); !slices.Contains(got, kv) || !slices.Contains(got, "PATH=/usr/bin") {
+		t.Errorf("task session env = %v, want checkpoints on", got)
+	}
+	if got := CheckpointEnv(base, true); slices.Contains(got, kv) {
+		t.Errorf("read-only session env = %v, want checkpoints off", got)
+	}
+	if len(base) != 1 {
+		t.Errorf("base was modified: %v", base)
 	}
 }

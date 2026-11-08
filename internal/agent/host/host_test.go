@@ -1337,3 +1337,32 @@ func TestHostCodexGetsPnpmStoreAndNetwork(t *testing.T) {
 		t.Errorf("codex got %q, want %q", got, want)
 	}
 }
+
+func TestRestoreFilesStopsWithTheHost(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	// exec, so the kill reaches sleep itself and closes the output pipe.
+	script := filepath.Join(dir, "claude")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\nexec sleep 30\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	h := &host{cfg: Config{SessionID: "S1"}, kick: make(chan struct{}, 1)}
+	stop, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(100*time.Millisecond, cancel)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		h.restoreFiles(stop, []string{script}, &client.AgentHostInfo{ConversationID: "c1", Worktree: dir}, "p1", os.Environ())
+	}()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("restoreFiles did not return after the stop request")
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if len(h.pending) != 1 || h.pending[0].Type != "host/warning" ||
+		!strings.Contains(string(h.pending[0].Payload), "interrupted") {
+		t.Errorf("events = %+v, want one interruption warning", h.pending)
+	}
+}
