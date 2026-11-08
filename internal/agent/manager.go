@@ -1432,6 +1432,7 @@ func (m *Manager) Sweep(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	m.forgetAnswersOfEnded(live)
 	now := time.Now()
 	for i := range live {
 		a := &live[i]
@@ -1452,6 +1453,24 @@ func (m *Manager) Sweep(ctx context.Context) error {
 		m.Notify(a.ID)
 	}
 	return nil
+}
+
+// forgetAnswersOfEnded drops the answering entries of sessions that are not in
+// live. They are kept after a delivery to block a second answer until the
+// host stores its owner event, which is long over once the session ended.
+func (m *Manager) forgetAnswersOfEnded(live []model.AgentSession) {
+	ids := make(map[string]struct{}, len(live))
+	for i := range live {
+		ids[live[i].ID] = struct{}{}
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for key := range m.answering {
+		sid, _, _ := strings.Cut(key, "/")
+		if _, ok := ids[sid]; !ok {
+			delete(m.answering, key)
+		}
+	}
 }
 
 // RunSweeper sweeps every interval until ctx ends.

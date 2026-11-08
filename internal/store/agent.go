@@ -461,6 +461,11 @@ func (s *Store) UpdateAgentSession(ctx context.Context, sessionID string, u mode
 		add("state", string(*u.State))
 		if *u.State == model.AgentFinished {
 			sets = append(sets, "resume_at = ''")
+			// state_detail explains failed and stopped only. An explicit
+			// detail in the same update still wins.
+			if u.StateDetail == nil {
+				sets = append(sets, "state_detail = ''")
+			}
 		}
 	}
 	if u.StateDetail != nil {
@@ -1075,7 +1080,7 @@ func (s *Store) RecordAgentFinish(ctx context.Context, actor string, id model.Di
 		now := nowString()
 		finished := string(model.AgentFinished)
 		for _, a := range sessions {
-			if _, err := tx.Exec(`UPDATE agent_sessions SET state = ?, finished_at = ?, updated_at = ?, resume_at = '' WHERE id = ?`,
+			if _, err := tx.Exec(`UPDATE agent_sessions SET state = ?, finished_at = ?, updated_at = ?, resume_at = '', state_detail = '' WHERE id = ?`,
 				finished, now, now, a.ID); err != nil {
 				return fmt.Errorf("finish agent session: %w", err)
 			}
