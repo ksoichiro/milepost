@@ -308,6 +308,12 @@ old. It checks once at start and every hour, and skips a session whose
 host it is resuming. A finished session that is resumed later starts a
 new spool and numbers its events from the server's `last_seq`.
 
+The server also stores events of its own while no host runs (`host/worktree`,
+`host/warning`, `host/rewind`). It numbers them after the largest of the stored
+events, `rate_limit_seq` (the same basis as `last_seq`) and the largest seq in
+the session's spool, so a previous host's unsent events are not mistaken for
+sent ones. An unreadable spool is logged and counts as empty.
+
 ### 4.4 Claude invocation
 
 ```

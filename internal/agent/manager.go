@@ -1,11 +1,13 @@
 package agent
 
 import (
+	"bufio"
 	"context"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -653,12 +655,50 @@ func (m *Manager) launch(ctx context.Context, sessionID, repo string, wt *Worktr
 }
 
 // appendWarnings stores one host/warning event per message. Call it only while
-// no host runs for the session.
+// no host runs for the session. The events are numbered after the spool too,
+// see AppendHostEvent.
 func (m *Manager) appendWarnings(ctx context.Context, sessionID string, warnings []string) {
 	for _, w := range warnings {
 		payload, _ := json.Marshal(map[string]string{"message": w})
-		if err := m.st.AppendHostEvent(ctx, sessionID, "host/warning", payload); err != nil {
+		if err := m.st.AppendHostEvent(ctx, sessionID, "host/warning", payload, m.spoolMaxSeq(sessionID)); err != nil {
 			slog.Error("record local files warning", "session", sessionID, "err", err)
+		}
+	}
+}
+
+// spoolMaxSeq is the largest seq in the session's host spool, or 0 when there
+// is no spool or it cannot be read. A previous host may have left events there
+// that the server does not have yet, and server-side host events must be
+// numbered after them. An unreadable spool only costs that safety, so it is
+// logged and the caller numbers after the stored events as before.
+func (m *Manager) spoolMaxSeq(sessionID string) int64 {
+	if m.cfg.LogDir == "" || sessionID != filepath.Base(sessionID) {
+		return 0
+	}
+	f, err := os.Open(filepath.Join(m.cfg.LogDir, sessionID+".jsonl"))
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			slog.Warn("read host spool", "session", sessionID, "err", err)
+		}
+		return 0
+	}
+	defer func() { _ = f.Close() }()
+	var max int64
+	r := bufio.NewReaderSize(f, 64<<10)
+	for {
+		line, err := r.ReadBytes('\n')
+		// A cut or garbled line is skipped, as the host does.
+		var ev struct {
+			Seq int64 `json:"seq"`
+		}
+		if len(line) > 0 && json.Unmarshal(line, &ev) == nil && ev.Seq > max {
+			max = ev.Seq
+		}
+		if err != nil {
+			if !errors.Is(err, io.EOF) {
+				slog.Warn("read host spool", "session", sessionID, "err", err)
+			}
+			return max
 		}
 	}
 }
@@ -1112,7 +1152,7 @@ func (m *Manager) resumeLocked(bg context.Context, a *model.AgentSession) error 
 	}
 	if recreated != nil {
 		payload, _ := json.Marshal(map[string]string{"worktree": recreated.Path, "branch": recreated.Branch, "base_commit": recreated.BaseCommit})
-		if err := m.st.AppendHostEvent(bg, a.ID, "host/worktree", payload); err != nil {
+		if err := m.st.AppendHostEvent(bg, a.ID, "host/worktree", payload, m.spoolMaxSeq(a.ID)); err != nil {
 			slog.Error("record recreated worktree", "session", a.ID, "err", err)
 		}
 		m.appendWarnings(bg, a.ID, warnings)

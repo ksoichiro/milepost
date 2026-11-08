@@ -623,17 +623,23 @@ func (s *Store) AgentSessionLocalFiles(ctx context.Context, sessionID string) ([
 }
 
 // AppendHostEvent stores an event the server itself observed (for example a
-// recreated worktree) with the next seq. It is only safe while no host runs
-// for the session, since the host numbers its own events after last_seq.
-func (s *Store) AppendHostEvent(ctx context.Context, sessionID, typ string, payload json.RawMessage) error {
+// recreated worktree) with the next seq. The host numbers its own events after
+// the larger of last_seq and its spool, so the seq is taken after the largest
+// of the stored events, rate_limit_seq (the AgentHostInfo LastSeq basis) and
+// minSeq. The caller passes the spool's largest seq as minSeq: a previous host
+// may have left events there the server does not have, and reusing their seq
+// would make the next host drop them as already sent. It must still run while
+// no host runs for the session.
+func (s *Store) AppendHostEvent(ctx context.Context, sessionID, typ string, payload json.RawMessage, minSeq int64) error {
 	return s.withTx(ctx, func(tx *sql.Tx) error {
 		if _, err := agentSessionByID(tx, sessionID); err != nil {
 			return err
 		}
 		_, err := tx.Exec(
 			`INSERT INTO agent_events (id, session_id, seq, source, type, payload, created_at)
-			 VALUES (?, ?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM agent_events WHERE session_id = ?), 'host', ?, ?, ?)`,
-			ulid.Make().String(), sessionID, sessionID, typ, string(payload), nowString())
+			 SELECT ?, s.id, MAX((SELECT COALESCE(MAX(seq), 0) FROM agent_events WHERE session_id = s.id), s.rate_limit_seq, ?) + 1, 'host', ?, ?, ?
+			 FROM agent_sessions s WHERE s.id = ?`,
+			ulid.Make().String(), minSeq, typ, string(payload), nowString(), sessionID)
 		return err
 	})
 }
