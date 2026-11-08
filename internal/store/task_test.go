@@ -388,20 +388,56 @@ func TestUpdateTaskBodyActivity(t *testing.T) {
 	if got.Body == nil || *got.Body != "hello" {
 		t.Fatalf("body = %v", got.Body)
 	}
-	var bodyRows int
-	for _, a := range activityRows(t, s, "MOD-1") {
-		if a.Field == "body" {
-			bodyRows++
-			if a.OldValue != nil || a.NewValue != nil {
-				t.Errorf("body activity values = %v / %v, want nil", a.OldValue, a.NewValue)
-			}
-		}
+	rows := fieldRows(t, s, "MOD-1", "body")
+	if len(rows) != 1 {
+		t.Fatalf("body activity rows = %d, want 1", len(rows))
 	}
-	if bodyRows != 1 {
-		t.Errorf("body activity rows = %d, want 1", bodyRows)
+	if rows[0].OldValue != nil || strVal(rows[0].NewValue) != "hello" {
+		t.Errorf("body activity = %v -> %v, want nil -> hello", rows[0].OldValue, rows[0].NewValue)
 	}
 	if got := mustUpdate(t, s, "MOD-1", model.UpdateTaskInput{ClearBody: true}); got.Body != nil {
 		t.Errorf("body after clear = %v", got.Body)
+	}
+}
+
+func TestUpdateTaskFoldedBodyKeepsFirstOldValue(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x", Body: ptr("start")})
+	for _, body := range []string{"start1", "start12"} {
+		mustUpdate(t, s, "MOD-1", model.UpdateTaskInput{Body: ptr(body)})
+	}
+	rows := fieldRows(t, s, "MOD-1", "body")
+	if len(rows) != 1 {
+		t.Fatalf("body rows = %d, want 1", len(rows))
+	}
+	if strVal(rows[0].OldValue) != "start" || strVal(rows[0].NewValue) != "start12" {
+		t.Errorf("row = %s -> %s, want start -> start12", strVal(rows[0].OldValue), strVal(rows[0].NewValue))
+	}
+}
+
+func TestUpdateTaskFoldedBodyRevertLeavesNoRow(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x", Body: ptr("start")})
+	mustUpdate(t, s, "MOD-1", model.UpdateTaskInput{Body: ptr("start!")})
+	mustUpdate(t, s, "MOD-1", model.UpdateTaskInput{Body: ptr("start")})
+	if rows := fieldRows(t, s, "MOD-1", "body"); len(rows) != 0 {
+		t.Errorf("body rows = %d, want 0", len(rows))
+	}
+}
+
+func TestUpdateTaskFoldedBodyRevertFromEmptyLeavesNoRow(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	mustUpdate(t, s, "MOD-1", model.UpdateTaskInput{Body: ptr("a")})
+	mustUpdate(t, s, "MOD-1", model.UpdateTaskInput{ClearBody: true})
+	if rows := fieldRows(t, s, "MOD-1", "body"); len(rows) != 0 {
+		t.Errorf("body rows = %d, want 0", len(rows))
 	}
 }
 
