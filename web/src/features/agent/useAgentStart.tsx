@@ -25,6 +25,7 @@ type StartableTask = {
 export const AGENT_BUSY = "An agent is already working on this task";
 
 export const FINISH_RUNNING = "A finish is running on this task";
+export const PROJECT_LOADING = "Loading the project";
 export const START_RUNNING = "An agent session is still starting";
 
 // The states the server rejects a second start for with 409.
@@ -77,13 +78,22 @@ export function useAgentStart(prefix: string, task: StartableTask | undefined) {
   const finishRunning = useRunningFinish(task?.display_id ?? "");
 
   const project = projects.data?.find((candidate) => candidate.prefix === prefix);
-  const reason =
-    task && project
+  // Until the project arrives its repo_path is unknown, and a click would do
+  // nothing. A failed lookup is not "loading" and stays silent as before.
+  const reason = !task
+    ? null
+    : project
       ? agentStartBlockReason(status.data, project, online, sessions, finishRunning)
-      : null;
+      : projects.isPending
+        ? PROJECT_LOADING
+        : null;
 
   function request() {
-    if (!task || !project) return;
+    if (!task) return;
+    if (!project) {
+      if (reason !== null) toast.info(reason);
+      return;
+    }
     if (reason !== null) {
       toast.info(reason);
       return;
