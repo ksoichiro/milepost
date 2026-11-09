@@ -2815,7 +2815,7 @@ export interface components {
         RunningWork: {
             detail: string;
             /** @enum {string} */
-            kind: "agent_session" | "refine" | "relation_scan" | "refine_analysis";
+            kind: "agent_session" | "agent_job" | "refine" | "relation_scan" | "refine_analysis";
             task_id: string;
         };
         SearchHit: {
