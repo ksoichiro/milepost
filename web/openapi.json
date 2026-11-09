@@ -3208,6 +3208,9 @@
               "null"
             ]
           },
+          "repo_url": {
+            "type": "string"
+          },
           "updated_at": {
             "format": "date-time",
             "type": "string"

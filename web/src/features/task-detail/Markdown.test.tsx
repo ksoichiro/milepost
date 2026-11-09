@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { Markdown } from "./Markdown";
+import { RepoUrlContext } from "./repoUrlContext";
 
 test("rendersImagesAsLinksWithoutLoadingThem", () => {
   render(<Markdown>{"![alt](https://example.com/x.png) ![](https://example.com/y.png)"}</Markdown>);
@@ -118,5 +119,32 @@ describe("taskIdLinks", () => {
   test("leavesIdsAloneWithoutAProject", () => {
     render(<Markdown>{text}</Markdown>);
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
+});
+
+describe("prLinks", () => {
+  const text =
+    "See #12, `#13`, a#14, #15a, color #00ff00, [x](https://example.com) and\n\n```\n#16\n```";
+
+  test("linksNumbersToPullRequestsOfTheRepository", () => {
+    render(
+      <RepoUrlContext.Provider value="https://github.com/o/r">
+        <Markdown>{text}</Markdown>
+      </RepoUrlContext.Provider>,
+    );
+    const a = screen.getByRole("link", { name: "#12" });
+    expect(a).toHaveAttribute("href", "https://github.com/o/r/pull/12");
+    expect(a).toHaveAttribute("target", "_blank");
+    expect(screen.getByRole("link", { name: "#13" })).toHaveAttribute(
+      "href",
+      "https://github.com/o/r/pull/13",
+    );
+    // The other link is the unrelated [x](...) one.
+    expect(screen.getAllByRole("link")).toHaveLength(3);
+  });
+
+  test("leavesNumbersAloneWithoutARepositoryUrl", () => {
+    render(<Markdown>{text}</Markdown>);
+    expect(screen.queryByRole("link", { name: /^#/ })).not.toBeInTheDocument();
   });
 });

@@ -140,6 +140,9 @@ type Project struct {
 type ProjectSummary struct {
 	Project
 	OpenTaskCount int64 `json:"open_task_count"`
+	// RepoURL is the GitHub URL of the origin remote of RepoPath, or empty when
+	// it cannot be determined. The web UI links "#123" to its pull/123.
+	RepoURL string `json:"repo_url" required:"false"`
 }
 
 // TaskType is a project-defined kind of task (bug, feature, ...).

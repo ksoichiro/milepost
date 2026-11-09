@@ -2538,6 +2538,7 @@ export interface components {
             refine_language?: string | null;
             refine_review_to_todo?: boolean;
             repo_path?: string | null;
+            repo_url?: string;
             /** Format: date-time */
             updated_at: string;
         };

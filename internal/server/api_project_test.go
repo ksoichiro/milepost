@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"os/exec"
 	"testing"
 
 	"github.com/ksoichiro/fuda/internal/client"
@@ -282,5 +283,46 @@ func TestProjectAgentLocalFilesOverHTTP(t *testing.T) {
 	}
 	if _, err := c.UpdateProject(ctx, "MOD", model.UpdateProjectInput{AgentLocalFiles: &[]string{"../x"}}); apiStatus(t, err) != http.StatusUnprocessableEntity {
 		t.Fatalf("invalid pattern err = %v, want 422", err)
+	}
+}
+
+func TestListProjectsReturnsRepoURL(t *testing.T) {
+	t.Parallel()
+	ts, c := newTestServer(t)
+	ctx := context.Background()
+	dir := t.TempDir()
+	for _, args := range [][]string{
+		{"init", "-q"},
+		{"remote", "add", "origin", "git@github.com:o/r.git"},
+	} {
+		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	other := t.TempDir()
+	if _, err := c.CreateProject(ctx, model.CreateProjectInput{Prefix: "GHP", Name: "Gh", RepoPath: &dir}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.CreateProject(ctx, model.CreateProjectInput{Prefix: "NOR", Name: "NoRemote", RepoPath: &other}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.CreateProject(ctx, model.CreateProjectInput{Prefix: "NOP", Name: "NoPath"}); err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.Get(ts.URL + "/api/v1/projects")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var got []model.ProjectSummary
+	if err := json.NewDecoder(resp.Body).Decode(&got); err != nil {
+		t.Fatal(err)
+	}
+	urls := map[string]string{}
+	for _, p := range got {
+		urls[p.Prefix] = p.RepoURL
+	}
+	if urls["GHP"] != "https://github.com/o/r" || urls["NOR"] != "" || urls["NOP"] != "" {
+		t.Fatalf("repo urls = %v", urls)
 	}
 }

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { components } from "../../api/schema";
 import { relativeTime } from "../../lib/relativeTime";
 import { RefineCard } from "../refine/RefineCard";
@@ -30,7 +30,7 @@ function Time({ iso }: { iso: string }) {
   );
 }
 
-function describe(change: Schemas["Activity"]): string {
+function describe(change: Schemas["Activity"]): ReactNode {
   if (change.field === "refine" && change.new_value === "started") {
     return `${change.actor} started refine`;
   }
@@ -55,9 +55,20 @@ function describe(change: Schemas["Activity"]): string {
   if (change.field === "pull_request") {
     const url = change.new_value ?? change.old_value ?? "";
     const n = /\/pull\/(\d+)/.exec(url)?.[1] ?? url;
-    return change.new_value
-      ? `${change.actor} linked PR #${n}`
-      : `${change.actor} unlinked PR #${n}`;
+    // The stored URL is normalized to scheme://host/<owner>/<repo>/pull/<n>
+    // on the server, but only http(s) is trusted as a link target.
+    const pr = /^https?:\/\//.test(url) ? (
+      <a href={url} target="_blank" rel="noopener noreferrer">
+        PR #{n}
+      </a>
+    ) : (
+      `PR #${n}`
+    );
+    return (
+      <>
+        {change.actor} {change.new_value ? "linked" : "unlinked"} {pr}
+      </>
+    );
   }
   return `${change.actor} changed ${change.field} from ${change.old_value ?? "none"} to ${change.new_value ?? "none"}`;
 }

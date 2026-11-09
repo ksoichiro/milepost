@@ -8,6 +8,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/fuda/internal/repourl"
 )
 
 // Write inputs declare the actor header so it shows up in OpenAPI. The
@@ -102,6 +103,11 @@ func (s *server) registerProjects(api huma.API) {
 			}
 			if ps == nil {
 				ps = []model.ProjectSummary{}
+			}
+			for i := range ps {
+				if ps[i].RepoPath != nil {
+					ps[i].RepoURL = repourl.Origin(ctx, *ps[i].RepoPath)
+				}
 			}
 			return &projectsOutput{Body: ps}, nil
 		})

@@ -1,9 +1,11 @@
 import { Link as RouterLink, useParams, useRouter } from "@tanstack/react-router";
-import { createElement } from "react";
+import { createElement, useContext } from "react";
 import ReactMarkdown, { defaultUrlTransform, type Components, type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import styles from "./Markdown.module.css";
 import { remarkOriginalFold } from "./remarkOriginalFold";
+import { remarkPrLinks } from "./remarkPrLinks";
+import { RepoUrlContext } from "./repoUrlContext";
 import { remarkTaskLinks, taskIdPattern, taskLinkScheme } from "./remarkTaskLinks";
 
 // A link must not navigate away from the tracker, so it opens in a new tab.
@@ -70,6 +72,7 @@ function MarkdownView({
   urlTransform,
   prefix,
 }: MarkdownProps & { prefix?: string }) {
+  const repoUrl = useContext(RepoUrlContext);
   const Anchor: Components["a"] = (anchorProps) =>
     prefix !== undefined && anchorProps.href?.startsWith(taskLinkScheme) ? (
       <TaskLink href={anchorProps.href} prefix={prefix}>
@@ -86,6 +89,9 @@ function MarkdownView({
           remarkOriginalFold,
           ...(prefix !== undefined
             ? [[remarkTaskLinks, { prefix }] as [typeof remarkTaskLinks, { prefix: string }]]
+            : []),
+          ...(repoUrl
+            ? [[remarkPrLinks, { repoUrl }] as [typeof remarkPrLinks, { repoUrl: string }]]
             : []),
           ...(remarkPlugins ?? []),
         ]}
