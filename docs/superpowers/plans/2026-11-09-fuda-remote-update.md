@@ -164,7 +164,7 @@ Steps of `Run`, in this order (each failing step before `backing_up` ends in `fa
 
 ### Task 7: Whole-branch checks
 
-- [ ] **Step 1:** `make ci`, expect green (quote the result; known flakes in `internal/agent` are rerun individually and reported).
-- [ ] **Step 2:** `make web-e2e`, expect green (quote the result).
-- [ ] **Step 3:** One end-to-end dry run against a throwaway server: `FUDA_DATA_DIR=$(mktemp -d) ./bin/fuda server run` with `FUDA_UPDATER_REPO_PATH` set to this repository, open the Preferences section with `make preview`, confirm the section renders and the Update button posts a request. The real launchd swap is not exercised here (needs `make deploy` and a bootstrapped agent by the owner); say so in the report.
+- [x] **Step 1:** `make ci`, expect green (quote the result; known flakes in `internal/agent` are rerun individually and reported).
+- [x] **Step 2:** `make web-e2e`, expect green (quote the result).
+- [x] **Step 3:** One end-to-end dry run against a throwaway server: `FUDA_DATA_DIR=$(mktemp -d) ./bin/fuda server run` with `FUDA_UPDATER_REPO_PATH` set to this repository, open the Preferences section with `make preview`, confirm the section renders and the Update button posts a request. The real launchd swap is not exercised here (needs `make deploy` and a bootstrapped agent by the owner); say so in the report.
 - [ ] **Step 4:** push the branch, open the PR, link it to the task, record commit SHAs as a task comment.

@@ -71,7 +71,7 @@ func newUpdaterRunCmd() *cobra.Command {
 			})
 			sigCtx, stop := notifyContext(ctx(cmd), os.Interrupt, syscall.SIGTERM)
 			defer stop()
-			fmt.Fprintln(cmd.ErrOrStderr(), "fuda updater started, state dir", cfg.UpdaterDir())
+			_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "fuda updater started, state dir", cfg.UpdaterDir())
 			updater.Loop(sigCtx, u, 2*time.Second)
 			return nil
 		},

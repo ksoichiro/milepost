@@ -289,7 +289,7 @@ func (r *run) swapAndVerify(ctx context.Context, version string) error {
 func (r *run) waitHealth(ctx context.Context, ok func(string) bool) error {
 	c := r.u.cfg
 	deadline := time.Now().Add(c.HealthTimeout)
-	last := errors.New("no answer")
+	var last error
 	for {
 		v, err := c.Health(ctx)
 		if err == nil && ok(v) {
