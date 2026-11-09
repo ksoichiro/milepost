@@ -166,6 +166,10 @@ test("pullRequestActivityRows", () => {
   const items = within(screen.getByRole("list", { name: "Activity" })).getAllByRole("listitem");
   expect(items[0]).toHaveTextContent("claude-code linked PR #33");
   expect(items[1]).toHaveTextContent("claude-code unlinked PR #33");
+  expect(within(items[0] as HTMLElement).getByRole("link", { name: "PR #33" })).toHaveAttribute(
+    "href",
+    "https://github.com/o/r/pull/33",
+  );
 });
 
 test("autoStartActivityRow", () => {

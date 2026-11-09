@@ -1,6 +1,7 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { projectsQueryOptions } from "../api/queries";
+import { projectsQueryOptions, useProjects } from "../api/queries";
+import { RepoUrlContext } from "../features/task-detail/repoUrlContext";
 import { forgetProject, lastProject, rememberProject } from "../lib/lastVisited";
 
 export const Route = createFileRoute("/p/$prefix")({
@@ -30,5 +31,14 @@ function ProjectLayout() {
     rememberProject(prefix);
   }, [prefix]);
 
-  return <Outlet />;
+  const projects = useProjects();
+  const repoUrl = projects.data?.find(
+    (p) => p.prefix.toUpperCase() === prefix.toUpperCase(),
+  )?.repo_url;
+
+  return (
+    <RepoUrlContext.Provider value={repoUrl || undefined}>
+      <Outlet />
+    </RepoUrlContext.Provider>
+  );
 }
