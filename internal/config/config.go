@@ -167,7 +167,34 @@ func Default() Config {
 func (c Config) DBPath() string { return filepath.Join(c.DataDir, "fuda.db") }
 
 // Load applies defaults, then the config file if present, then FUDA_* env vars.
+// Keys this build does not know are ignored with a warning on stderr: the file
+// is shared by every binary, so a newer one may have added keys that an older
+// one (after a rollback, or before a deploy) must still start with. Typos are
+// caught by Check instead.
 func Load() (Config, error) {
+	c, unknown, err := load()
+	if len(unknown) > 0 {
+		fmt.Fprintf(os.Stderr, "warning: %s: ignoring unknown keys %v\n", configFilePath(), unknown)
+	}
+	return c, err
+}
+
+// Check loads the configuration like Load and returns the config file's
+// unknown keys instead of ignoring them, for `fuda config check`.
+func Check() (path string, unknown []string, err error) {
+	_, unknown, err = load()
+	return configFilePath(), unknown, err
+}
+
+func load() (Config, []string, error) {
+	var unknown []string
+	c, err := loadInto(&unknown)
+	return c, unknown, err
+}
+
+// loadInto records the file's unknown keys in unknown, so that the many error
+// returns below stay two-valued.
+func loadInto(unknown *[]string) (Config, error) {
 	c := Default()
 	path := configFilePath()
 	md, err := toml.DecodeFile(path, &c)
@@ -176,8 +203,8 @@ func Load() (Config, error) {
 	case err != nil:
 		return Config{}, fmt.Errorf("read %s: %w", path, err)
 	default:
-		if u := md.Undecoded(); len(u) > 0 {
-			return Config{}, fmt.Errorf("%s: unknown keys: %v", path, u)
+		for _, k := range md.Undecoded() {
+			*unknown = append(*unknown, k.String())
 		}
 	}
 	for env, dst := range map[string]*string{

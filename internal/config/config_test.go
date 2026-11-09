@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -75,8 +76,46 @@ func TestConfigFileThenEnv(t *testing.T) {
 	if err := os.WriteFile(file, []byte("bogus = 1\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// A key from a newer build must not stop an older one from starting.
+	c, err = Load()
+	if err != nil {
+		t.Fatalf("unknown key should only warn: %v", err)
+	}
+	if c.Listen != "127.0.0.1:3832" {
+		t.Errorf("defaults not kept: %+v", c)
+	}
+}
+
+func TestCheckReportsUnknownKeys(t *testing.T) {
+	home := isolate(t)
+	dir := filepath.Join(home, "cfg", "fuda")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "config.toml")
+	if err := os.WriteFile(file, []byte("listen = \"127.0.0.1:1\"\n[updater]\nrepo_path = \"/x\"\nnope = 1\n[future]\nk = 1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	path, unknown, err := Check()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if path != file {
+		t.Errorf("path = %q, want %q", path, file)
+	}
+	slices.Sort(unknown)
+	if got := strings.Join(unknown, ","); got != "future,future.k,updater.nope" {
+		t.Errorf("unknown = %v", unknown)
+	}
+	// Syntax errors still fail Load: there is nothing to start from.
+	if err := os.WriteFile(file, []byte("listen = \n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := Load(); err == nil {
-		t.Error("unknown key should fail")
+		t.Error("invalid TOML should fail")
+	}
+	if _, _, err := Check(); err == nil {
+		t.Error("Check should fail on invalid TOML")
 	}
 }
 

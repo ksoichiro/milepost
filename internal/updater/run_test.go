@@ -91,7 +91,7 @@ func TestRunSuccessOrder(t *testing.T) {
 	if st := ReadStatus(cfg.StateDir); st.State != StateSucceeded || st.ToVersion != "v2" || st.FromVersion != "v1" {
 		t.Errorf("status = %+v", st)
 	}
-	order := []string{"worktree add", "go test", "make install", "data backup", "launchctl bootout", "launchctl bootstrap", "launchctl kickstart -k gui/501/com.example.updater"}
+	order := []string{"worktree add", "go test", "make install", "config check", "data backup", "launchctl bootout", "launchctl bootstrap", "launchctl kickstart -k gui/501/com.example.updater"}
 	last := -1
 	for _, sub := range order {
 		i := f.has(sub)
@@ -110,7 +110,7 @@ func TestRunSuccessOrder(t *testing.T) {
 
 func TestRunFailureBeforeBackupLeavesProductionUntouched(t *testing.T) {
 	t.Parallel()
-	for _, failOn := range []string{"TestMigrationsApplyToFreshDatabase", "make install"} {
+	for _, failOn := range []string{"TestMigrationsApplyToFreshDatabase", "make install", "config check"} {
 		f := &fakeRunner{newBin: "v2", failOn: failOn}
 		u, cfg, sha := newUpdater(t, f, "v2")
 		if err := u.Run(t.Context(), Request{SHA: sha}); err == nil {

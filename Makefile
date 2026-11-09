@@ -20,13 +20,16 @@ install: web
 
 # Check the migrations first, then back up through the running server, because
 # the new binary applies pending migrations on start. A failed check or backup
-# aborts the deploy. The check exists because branches merged into main can
-# clash (two migrations with one version) without any branch's CI failing, and
-# the server then dies on start. Only main is deployed, so the running server
-# never gets a change that is not merged.
+# aborts the deploy. The migration check exists because branches merged into
+# main can clash (two migrations with one version) without any branch's CI
+# failing, and the server then dies on start. Only main is deployed, so the
+# running server never gets a change that is not merged. `fuda config check`
+# also aborts the deploy when the config file has a typo (the server only warns
+# about unknown keys, so a typo would otherwise go unnoticed).
 deploy:
 	@test "$$(git branch --show-current)" = main || { echo "deploy runs only on main (on $$(git branch --show-current))" >&2; exit 1; }
 	go test -count=1 -run TestMigrationsApplyToFreshDatabase ./internal/store/
+	go run ./cmd/fuda config check
 	$(shell go env GOPATH)/bin/fuda data backup
 	$(MAKE) install
 	$(MAKE) restart
@@ -35,6 +38,8 @@ deploy:
 # through the running server and fails with connection refused. Kept apart from
 # deploy so a skipped backup is never a flag left on by mistake. The migration
 # check still runs, since a failing start is the usual reason the server is down.
+# The config check does not: the server only warns about unknown keys, and a
+# check that fails would block the very recovery this target is for.
 deploy-nobackup:
 	@test "$$(git branch --show-current)" = main || { echo "deploy-nobackup runs only on main (on $$(git branch --show-current))" >&2; exit 1; }
 	go test -count=1 -run TestMigrationsApplyToFreshDatabase ./internal/store/
