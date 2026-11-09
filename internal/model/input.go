@@ -22,6 +22,8 @@ type CreateProjectInput struct {
 	LaunchTemplate *string `json:"launch_template,omitempty" required:"false"`
 	// RefineAnalysisEnabled defaults to true when omitted.
 	RefineAnalysisEnabled *bool `json:"refine_analysis_enabled,omitempty" required:"false"`
+	// RefineReviewToTodo defaults to true when omitted.
+	RefineReviewToTodo *bool `json:"refine_review_to_todo,omitempty" required:"false"`
 	// AgentLocalFiles defaults to DefaultAgentLocalFiles when omitted.
 	AgentLocalFiles *[]string `json:"agent_local_files,omitempty" required:"false"`
 	// Integration is "pr" (default) or "local-merge".
@@ -48,6 +50,7 @@ type UpdateProjectInput struct {
 	// LaunchTemplate replaces the template when set (an empty string clears it).
 	LaunchTemplate        *string `json:"launch_template,omitempty" required:"false"`
 	RefineAnalysisEnabled *bool   `json:"refine_analysis_enabled,omitempty" required:"false"`
+	RefineReviewToTodo    *bool   `json:"refine_review_to_todo,omitempty" required:"false"`
 	// AgentLocalFiles replaces the list when set (an empty array clears it).
 	AgentLocalFiles *[]string `json:"agent_local_files,omitempty" required:"false"`
 	// Integration is "pr" or "local-merge".

@@ -490,9 +490,9 @@ func insertSnapshot(tx *sql.Tx, snap *model.Snapshot) error {
 		if integration == "" {
 			integration = model.IntegrationPR
 		}
-		if _, err := tx.Exec(`INSERT INTO projects (`+projectCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		if _, err := tx.Exec(`INSERT INTO projects (`+projectCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			p.ID, p.Prefix, p.Name, p.Description, p.NextTaskNumber, optTime(p.ArchivedAt),
-			formatTime(p.CreatedAt), formatTime(p.UpdatedAt), p.RepoPath, p.RefineLanguage, p.RefineAutoApply, p.RefineAutoStart, p.RefineAutoBackend, p.RefineInstructions, p.RefineAnalysisEnabled, string(localFiles), integration, p.MergeMethod, p.LaunchTemplate); err != nil {
+			formatTime(p.CreatedAt), formatTime(p.UpdatedAt), p.RepoPath, p.RefineLanguage, p.RefineAutoApply, p.RefineAutoStart, p.RefineAutoBackend, p.RefineInstructions, p.RefineAnalysisEnabled, p.RefineReviewToTodo, string(localFiles), integration, p.MergeMethod, p.LaunchTemplate); err != nil {
 			return fmt.Errorf("insert project %s: %w", p.Prefix, err)
 		}
 		for _, x := range p.TaskTypes {

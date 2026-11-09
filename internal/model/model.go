@@ -121,6 +121,9 @@ type Project struct {
 	// RefineAnalysisEnabled turns on the weekly automatic analysis of past
 	// refine blanks.
 	RefineAnalysisEnabled bool `json:"refine_analysis_enabled" required:"false"`
+	// RefineReviewToTodo moves a backlog task to the first todo status when its
+	// auto-applied refinement is marked reviewed.
+	RefineReviewToTodo bool `json:"refine_review_to_todo" required:"false"`
 	// AgentLocalFiles are glob patterns, relative to the repository root, of
 	// untracked files copied into an agent session's worktree. Never null.
 	AgentLocalFiles []string `json:"agent_local_files" required:"false"`
@@ -603,12 +606,12 @@ type ProjectSnapshot struct {
 	Tasks      []TaskSnapshot `json:"tasks"`
 }
 
-// UnmarshalJSON defaults refine_auto_apply and refine_analysis_enabled to true and agent_local_files to
+// UnmarshalJSON defaults refine_auto_apply, refine_analysis_enabled and refine_review_to_todo to true and agent_local_files to
 // DefaultAgentLocalFiles when the key is missing, so snapshots written before
 // the settings existed import the same as a migrated project.
 func (p *ProjectSnapshot) UnmarshalJSON(b []byte) error {
 	type plain ProjectSnapshot // drops this method to avoid recursion
-	v := plain{Project: Project{RefineAutoApply: true, RefineAnalysisEnabled: true, AgentLocalFiles: slices.Clone(DefaultAgentLocalFiles), Integration: IntegrationPR}}
+	v := plain{Project: Project{RefineAutoApply: true, RefineAnalysisEnabled: true, RefineReviewToTodo: true, AgentLocalFiles: slices.Clone(DefaultAgentLocalFiles), Integration: IntegrationPR}}
 	if err := json.Unmarshal(b, &v); err != nil {
 		return err
 	}

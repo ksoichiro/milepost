@@ -46,6 +46,9 @@ posted as a "Refine proposal" comment that waits for Apply, when Claude
 raised an objection, when the task was edited while the run was going, or
 when the project has "Apply refine proposals automatically" turned off in its
 settings. The previous body is kept under an "Original text" fold.
+Pressing "Mark reviewed" also moves a Backlog task to the first Todo status,
+unless the project turns off "Move to Todo when a refinement is marked
+reviewed" (`fuda project update --refine-review-to-todo=false`).
 Anything Claude could not know is marked `**[TBD: ...]**`. When the project
 has a local repository path (project settings), Claude may read that
 directory, read-only. In that case Claude also checks whether the task still

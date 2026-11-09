@@ -218,6 +218,22 @@ export function ProjectSection({ project }: { project: Project }) {
         <label className={styles.inline}>
           <input
             type="checkbox"
+            // Servers that predate the setting omit it, and the default is on.
+            checked={project.refine_review_to_todo ?? true}
+            disabled={update.isPending}
+            onChange={(changed) => update.mutate({ refine_review_to_todo: changed.target.checked })}
+          />
+          Move to Todo when a refinement is marked reviewed
+        </label>
+        <small className={styles.hint}>
+          Mark reviewed on an auto-applied refinement moves a Backlog task to the first Todo status.
+          Tasks in any other status stay where they are.
+        </small>
+      </div>
+      <div className={styles.field}>
+        <label className={styles.inline}>
+          <input
+            type="checkbox"
             checked={project.refine_auto_start ?? false}
             // The server refuses auto start without a repository, so the box
             // stays off until a path is saved. A project that already has it
