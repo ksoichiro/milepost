@@ -3,11 +3,13 @@ import { Link } from "@tanstack/react-router";
 import {
   ChevronDown,
   Flag,
+  GitBranch,
   ListTodo,
   MessageSquare,
   Search,
   Settings,
   SlidersHorizontal,
+  Sparkles,
   Tag,
 } from "lucide-react";
 import { useAttentionCounts, useProjects } from "../../api/queries";
@@ -71,10 +73,22 @@ export function ProjectMenu({ currentPrefix }: { currentPrefix?: string }) {
                 </Link>
               </DropdownMenu.Item>
               <DropdownMenu.Item className={styles.item} asChild>
+                <Link to="/p/$prefix/branches" params={{ prefix: currentPrefix }}>
+                  <GitBranch size={14} aria-hidden />
+                  Branches
+                </Link>
+              </DropdownMenu.Item>
+              <DropdownMenu.Item className={styles.item} asChild>
                 <Link to="/p/$prefix/ask" params={{ prefix: currentPrefix }}>
                   <MessageSquare size={14} aria-hidden />
                   <span className={styles.name}>Ask</span>
                   <AttentionBadge count={here?.chats ?? 0} className={styles.attention} />
+                </Link>
+              </DropdownMenu.Item>
+              <DropdownMenu.Item className={styles.item} asChild>
+                <Link to="/p/$prefix/refine" params={{ prefix: currentPrefix }}>
+                  <Sparkles size={14} aria-hidden />
+                  Refine
                 </Link>
               </DropdownMenu.Item>
               <DropdownMenu.Item className={styles.item} asChild>
