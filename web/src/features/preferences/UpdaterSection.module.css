@@ -1,0 +1,75 @@
+/* The section sits at the bottom of Preferences, so anything that grows or
+   disappears while an update runs shifts the whole page. Every block below
+   therefore has a fixed size and is always rendered. */
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.statusRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  height: 4.2em;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.spinnerSlot {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 0.2em;
+}
+
+.spinner {
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentcolor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: 3s;
+  }
+}
+
+.log {
+  box-sizing: border-box;
+  height: 220px;
+  margin: 0;
+  padding: 8px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-raised);
+  font-family: var(--font-mono, monospace);
+  font-size: calc(12px * var(--font-scale));
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  /* The log is scrolled by code to its end, so the browser must not also try
+     to keep the scroll position anchored. */
+  overflow-anchor: none;
+}
+
+.logEmpty {
+  color: var(--fg-muted, inherit);
+  opacity: 0.7;
+}
+
+.notes {
+  height: 3.6em;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}

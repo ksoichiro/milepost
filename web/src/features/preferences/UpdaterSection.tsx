@@ -1,9 +1,10 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { errorMessage, useCheckUpdates, useRequestUpdate } from "../../api/mutations";
 import { updaterFinal, useUpdater, useUpdaterLog } from "../../api/queries";
 import dialogStyles from "../agent/StartDialog.module.css";
 import styles from "./PreferencesScreen.module.css";
+import panel from "./UpdaterSection.module.css";
 
 const stateLabels: Record<string, string> = {
   testing: "Running the migration test",
@@ -32,16 +33,24 @@ function shortSha(sha: string): string {
   return sha.slice(0, 7);
 }
 
-function LogTail({ name }: { name: string }) {
-  const log = useUpdaterLog(name);
-  const lines = (log.data?.text ?? "").trimEnd().split("\n");
+// The log box has one size whether or not there is a log, and follows the end
+// of the log while it grows.
+function LogBox({ name, live }: { name: string | null; live: boolean }) {
+  const log = useUpdaterLog(name, live);
+  const ref = useRef<HTMLPreElement>(null);
+  const text = (log.data?.text ?? "").trimEnd().split("\n").slice(-200).join("\n");
+  useEffect(() => {
+    const el = ref.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [text]);
   return (
     <pre
-      className={styles.hint}
+      ref={ref}
+      className={`${panel.log}${text === "" ? ` ${panel.logEmpty}` : ""}`}
       aria-label="Update log"
-      style={{ overflow: "auto", maxHeight: 240 }}
+      tabIndex={0}
     >
-      {lines.slice(-40).join("\n")}
+      {text === "" ? "No update log yet." : text}
     </pre>
   );
 }
@@ -69,6 +78,17 @@ export function UpdaterSection() {
   // version contains the first 7 characters of main's SHA when it is current.
   const upToDate = main !== undefined && info.version.includes(shortSha(main.sha));
   const latestLog = (info.logs ?? [])[0] ?? null;
+  const failedState = !running && (status.state === "failed" || status.state === "rolled_back");
+  let statusText = "";
+  if (reconnecting) statusText = "Reconnecting…";
+  else if (stateRunning) {
+    statusText = `${stateLabels[status.state] ?? status.state}${status.sha ? ` (${shortSha(status.sha)})` : ""}`;
+  } else if (requested !== undefined) {
+    statusText = `Update requested, waiting for the updater (${shortSha(requested.sha)})`;
+  } else if (status.state === "succeeded") statusText = `Updated to ${status.to_version}.`;
+  else if (failedState) {
+    statusText = `${status.state === "rolled_back" ? "Rolled back: " : "Failed: "}${status.message}`;
+  } else statusText = "No update running.";
 
   return (
     <section className={styles.group} aria-labelledby="pref-update-heading">
@@ -91,37 +111,6 @@ export function UpdaterSection() {
           </span>
         </div>
       )}
-      {running && (
-        <div role="status">
-          {reconnecting
-            ? "Reconnecting…"
-            : stateRunning
-              ? (stateLabels[status.state] ?? status.state)
-              : `Update requested, waiting for the updater (${shortSha(requested?.sha ?? "")})`}
-          {stateRunning && status.sha !== undefined && status.sha !== ""
-            ? ` (${shortSha(status.sha)})`
-            : ""}
-        </div>
-      )}
-      {!stateRunning && requested !== undefined && waitedLong(requested.requested_at) && (
-        <div className={styles.hint}>
-          The updater has not picked it up yet. Check that its launchd agent is running (launchctl
-          print gui/$(id -u)/com.ksoichiro.fuda-updater).
-        </div>
-      )}
-      {!running && status.state === "succeeded" && (
-        <div role="status">Updated to {status.to_version}.</div>
-      )}
-      {!running && (status.state === "failed" || status.state === "rolled_back") && (
-        <div role="alert" className={styles.error}>
-          {status.state === "rolled_back" ? "Rolled back: " : "Failed: "}
-          {status.message}
-        </div>
-      )}
-      {latestLog !== null &&
-        (running || status.state === "failed" || status.state === "rolled_back") && (
-          <LogTail name={latestLog} />
-        )}
       <div>
         <button
           type="button"
@@ -140,16 +129,37 @@ export function UpdaterSection() {
           Update
         </button>
       </div>
-      {check.isError && (
-        <div role="alert" className={styles.error}>
-          {errorMessage(check.error)}
+      <div className={panel.panel}>
+        <div
+          className={panel.statusRow}
+          role={failedState ? "alert" : "status"}
+          aria-busy={running}
+        >
+          <span className={panel.spinnerSlot} aria-hidden="true">
+            {running && <span className={panel.spinner} data-testid="update-spinner" />}
+          </span>
+          <span className={failedState ? styles.error : undefined}>{statusText}</span>
         </div>
-      )}
-      {check.isSuccess && !running && (
-        <div role="status" data-testid="update-check-result">
-          {check.data.advanced ? `main moved to ${shortSha(check.data.sha)}.` : check.data.message}
+        <LogBox name={latestLog} live={running} />
+        <div className={panel.notes} aria-live="polite">
+          {check.isError ? (
+            <span role="alert" className={styles.error}>
+              {errorMessage(check.error)}
+            </span>
+          ) : !stateRunning && requested !== undefined && waitedLong(requested.requested_at) ? (
+            <span className={styles.hint}>
+              The updater has not picked it up yet. Check that its launchd agent is running
+              (launchctl print gui/$(id -u)/com.ksoichiro.fuda-updater).
+            </span>
+          ) : check.isSuccess && !running ? (
+            <span data-testid="update-check-result">
+              {check.data.advanced
+                ? `main moved to ${shortSha(check.data.sha)}.`
+                : check.data.message}
+            </span>
+          ) : null}
         </div>
-      )}
+      </div>
       {confirming && main !== undefined && (
         <Dialog.Root
           open

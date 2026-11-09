@@ -392,7 +392,7 @@ export function useUpdater() {
   });
 }
 
-export function useUpdaterLog(name: string | null) {
+export function useUpdaterLog(name: string | null, live: boolean) {
   return useQuery({
     queryKey: queryKeys.updaterLog(name ?? ""),
     enabled: name !== null,
@@ -403,7 +403,8 @@ export function useUpdaterLog(name: string | null) {
           signal,
         }),
       ),
-    refetchInterval: updaterRunningPollMs,
+    // Only a running update changes its log.
+    refetchInterval: live ? updaterRunningPollMs : false,
   });
 }
 
