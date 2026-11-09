@@ -39,6 +39,8 @@ export function StatusDot({ name, category }: { name: string; category: StatusCa
   return <span className={styles.dot} data-category={category} title={name} aria-label={name} />;
 }
 
+const MAX_PR_BADGES = 3;
+
 export type RowEdit = PopoverField | "title";
 
 // What dnd-kit hands out for a draggable element. The row only spreads it, so
@@ -134,6 +136,12 @@ export function TaskRow({
       </FieldPopover>
     );
   }
+
+  // The badges are flex: none, so an unbounded list squeezes the title to
+  // nothing. The server sends them oldest first; keep the newest.
+  const prBadges = task.pr_badges ?? [];
+  const hiddenPRs = prBadges.slice(0, Math.max(0, prBadges.length - MAX_PR_BADGES));
+  const shownPRs = prBadges.slice(hiddenPRs.length);
 
   const listeners = editing === null ? dragHandle?.listeners : undefined;
   const gripRef = dragHandle?.gripRef;
@@ -252,7 +260,15 @@ export function TaskRow({
           {task.agent_resume_at != null && <ResumeTime at={task.agent_resume_at} />}
         </span>
       )}
-      {(task.pr_badges ?? []).map((pr) => {
+      {hiddenPRs.length > 0 && (
+        <span
+          className={styles.prMore}
+          title={`Hidden pull requests: ${hiddenPRs.map((pr) => `#${pr.number}`).join(", ")}`}
+        >
+          +{hiddenPRs.length}
+        </span>
+      )}
+      {shownPRs.map((pr) => {
         const mark = checkMark(pr);
         const words = prWords(pr, { glyphs: false });
         // The row has no room for the time, so the title carries it: a status

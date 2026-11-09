@@ -228,6 +228,13 @@
   color: var(--fg);
 }
 
+.prMore {
+  flex: none;
+  color: var(--fg-muted);
+  font-family: var(--font-mono);
+  font-size: calc(11px * var(--font-scale));
+}
+
 .titleInput {
   flex: 1;
   min-width: 0;
@@ -338,6 +345,7 @@ button.chip:focus-visible {
 .row[data-layout="stacked"] .richness,
 .row[data-layout="stacked"] .parent,
 .row[data-layout="stacked"] .prBadge,
+.row[data-layout="stacked"] .prMore,
 .row[data-layout="stacked"] button.chip,
 .row[data-layout="stacked"] .milestoneEmpty {
   order: 4;
