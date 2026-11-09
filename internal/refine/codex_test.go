@@ -208,3 +208,13 @@ func TestCodexCheckBlanks(t *testing.T) {
 		t.Errorf("an empty model must leave the choice to codex: %q", args)
 	}
 }
+
+func TestClassifyCodexLimitWordNeedsUsageContext(t *testing.T) {
+	// A message that merely contains "limit" is not a usage limit: it would
+	// put the backend into the automatic switch cooldown for no reason.
+	stdout := []byte(`{"type":"turn.failed","error":{"message":"request size limit exceeded"}}` + "\n")
+	e := classifyCodex(1, stdout, nil, false, time.Minute, "")
+	if e == nil || e.Kind != model.RefineErrorAPI {
+		t.Fatalf("got %+v, want api_error", e)
+	}
+}

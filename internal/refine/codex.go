@@ -164,7 +164,7 @@ func classifyCodex(exitCode int, stdout, stderr []byte, timedOut bool, timeout t
 			return &Error{Kind: model.RefineErrorAuth, Reason: reasonCodexAuth}
 		case strings.Contains(lower, "model") && (strings.Contains(lower, "not supported") || strings.Contains(lower, "not found") || strings.Contains(lower, "does not exist")):
 			return &Error{Kind: model.RefineErrorAPI, Reason: unknownModelReason}
-		case strings.Contains(lower, "limit"):
+		case usageLimitText.MatchString(msg):
 			return &Error{Kind: model.RefineErrorUsageLimit, Reason: "Codex usage limit reached. (" + msg + ")"}
 		default:
 			return &Error{Kind: model.RefineErrorAPI, Reason: msg}

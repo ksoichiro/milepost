@@ -168,6 +168,8 @@ func TestClassify(t *testing.T) {
 	}{
 		{name: "auth", exit: 1, stdout: fixture(t, "not-logged-in.json"), kind: model.RefineErrorAuth,
 			reason: "Claude Code is not signed in. Run `claude` on the server machine and sign in."},
+		{name: "expired login is auth, not usage limit", exit: 1, stdout: fixture(t, "login-expired.json"), kind: model.RefineErrorAuth,
+			reason: "Claude Code is not signed in. Run `claude` on the server machine and sign in. (Failed to authenticate: this login reached its time limit and cannot be renewed. Run claude auth login to sign in again, or use claude setup-token and set CLAUDE_CODE_OAUTH_TOKEN for unattended jobs)"},
 		{name: "unknown model", exit: 1, stdout: fixture(t, "unknown-model.json"), model: "no-such-model-xyz", kind: model.RefineErrorAPI,
 			reason: `Claude cannot use model "no-such-model-xyz". Change Refine model in Preferences, or refine.model in config.toml.`},
 		{name: "usage limit keeps reset time", exit: 1, stdout: fixture(t, "usage-limit.json"), kind: model.RefineErrorUsageLimit,
@@ -263,6 +265,7 @@ func TestCheckModelClassifies(t *testing.T) {
 		{"unknown-model.json", model.RefineErrorAPI,
 			`Claude cannot use model "sonnet". Check the name, or try an alias such as sonnet or opus.`},
 		{"not-logged-in.json", model.RefineErrorAuth, reasonAuth},
+		{"login-expired.json", model.RefineErrorAuth, "Claude Code is not signed in. Run `claude` on the server machine and sign in. (Failed to authenticate: this login reached its time limit and cannot be renewed. Run claude auth login to sign in again, or use claude setup-token and set CLAUDE_CODE_OAUTH_TOKEN for unattended jobs)"},
 		{"usage-limit.json", model.RefineErrorUsageLimit, "Claude usage limit reached. (Claude usage limit reached|resets at 3pm (Asia/Tokyo))"},
 	}
 	for _, c := range cases {
