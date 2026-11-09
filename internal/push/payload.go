@@ -165,9 +165,13 @@ func clock(t time.Time) string {
 // NewSwitchPayload builds the notification for an auto start that used a
 // backend after the first one. A click opens the task's Agent tab.
 func NewSwitchPayload(w model.AutoStartSwitch) Payload {
+	why := " is at its usage limit"
+	if w.SignedOut {
+		why = " is not signed in"
+	}
 	return Payload{
 		Title:         w.DisplayID + " started on " + backendName(w.To),
-		Body:          backendName(w.From) + " is at its usage limit · " + w.Title,
+		Body:          backendName(w.From) + why + " · " + w.Title,
 		Tag:           "autostart-switch-" + w.DisplayID + "-" + strconv.FormatInt(now().Unix(), 10),
 		DisplayID:     w.DisplayID,
 		ProjectPrefix: w.ProjectPrefix,
