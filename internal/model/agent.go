@@ -109,6 +109,18 @@ type AgentResumeCandidate struct {
 	Task      DisplayID
 	ResumeAt  time.Time
 	Kind      string
+	// Restart is true for a session that failed before claude's system/init:
+	// there is no conversation to continue, so the resumer starts a new
+	// session from the same inputs instead of sending a message.
+	Restart bool
+}
+
+// AgentRestartInput is what a new session needs to redo the start of a failed
+// one. The base branch is not kept with a session, so a restart is cut from
+// origin/HEAD (or, for a scheduled start, from the prerequisite's branch as
+// the scheduler picks it).
+type AgentRestartInput struct {
+	Actor, Backend, Model, Effort, PermissionMode, Prompt, Trigger string
 }
 
 // Why a resume is pending. Sign-in retries have no reset time to wait for, so
@@ -271,6 +283,11 @@ type AgentSessionUpdate struct {
 	FinishedAt   *time.Time
 	// ClearFinishedAt sets finished_at back to null (a continued session).
 	ClearFinishedAt bool
+	// RetrySignIn schedules a restart of a task session that failed to start
+	// because the backend is not signed in (resume_kind sign_in). It applies
+	// only together with State failed, only to a task session, and only while
+	// auto resume is on.
+	RetrySignIn bool
 }
 
 // RateLimitWindow is how much of one plan window (Claude or Codex) has been used.

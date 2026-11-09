@@ -5,12 +5,14 @@ package autoresume
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"sync"
 	"time"
 
 	"github.com/ksoichiro/fuda/internal/agent"
 	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/fuda/internal/signin"
 	"github.com/ksoichiro/fuda/internal/store"
 )
 
@@ -39,6 +41,7 @@ type Store interface {
 	TakeAgentResume(ctx context.Context, sessionID string, now time.Time, maxCount int) (store.ResumeOutcome, error)
 	RestoreAgentResume(ctx context.Context, sessionID string, at time.Time, kind string) error
 	AnnounceAgentResumed(ctx context.Context, sessionID string) error
+	AgentRestartInput(ctx context.Context, sessionID string) (model.AgentRestartInput, error)
 	AddComment(ctx context.Context, actor string, id model.DisplayID, in model.CreateCommentInput) (*model.Comment, error)
 }
 
@@ -47,9 +50,15 @@ type Sender interface {
 	Send(ctx context.Context, sessionID, text string, imageIDs []string) error
 }
 
+// Starter starts a new session for a task, as agent.Manager does.
+type Starter interface {
+	Start(ctx context.Context, actor string, id model.DisplayID, in agent.StartInput) (*model.AgentSession, error)
+}
+
 var (
-	_ Store  = (*store.Store)(nil)
-	_ Sender = (*agent.Manager)(nil)
+	_ Store   = (*store.Store)(nil)
+	_ Sender  = (*agent.Manager)(nil)
+	_ Starter = (*agent.Manager)(nil)
 )
 
 // Resumer sends Message to the sessions whose resume time has come, keeping
@@ -57,6 +66,7 @@ var (
 type Resumer struct {
 	st          Store
 	sender      Sender
+	starter     Starter
 	unavailable func() string
 	now         func() time.Time
 
@@ -75,6 +85,10 @@ func New(st Store, sender Sender, unavailable func() string, now func() time.Tim
 	return &Resumer{st: st, sender: sender, unavailable: unavailable, now: now,
 		waiting: map[string]time.Time{}}
 }
+
+// SetStarter sets what restarts a session that failed to start on the sign-in.
+// Without one such a session is left alone.
+func (r *Resumer) SetStarter(s Starter) { r.starter = s }
 
 // SetSlotMutex coordinates slot allocation with auto start.
 func (r *Resumer) SetSlotMutex(mu *sync.Mutex) { r.slots = mu }
@@ -173,6 +187,9 @@ func (r *Resumer) resume(ctx context.Context, c model.AgentResumeCandidate, now 
 		// The session is working again or done; its resume time is cleared.
 		return false
 	}
+	if c.Restart {
+		return r.restart(ctx, c)
+	}
 	msg := Message
 	if c.Kind == model.ResumeKindSignIn {
 		msg = SignInMessage
@@ -196,6 +213,49 @@ func (r *Resumer) resume(ctx context.Context, c model.AgentResumeCandidate, now 
 		slog.Error("auto resume: announce", "session", c.SessionID, "err", err)
 	}
 	slog.Info("auto resume: resumed session", "task", c.Task.String(), "session", c.SessionID)
+	return true
+}
+
+// restart starts a new session in place of one that failed before claude
+// started, from the same inputs, and reports whether it did. A start that fails
+// on the sign-in again has scheduled its own next retry (the manager does), so
+// that is only logged: a comment every 15 minutes for a day would bury the task.
+func (r *Resumer) restart(ctx context.Context, c model.AgentResumeCandidate) bool {
+	if r.starter == nil {
+		return false
+	}
+	in, err := r.st.AgentRestartInput(ctx, c.SessionID)
+	if err != nil {
+		slog.Error("auto resume: read restart input", "session", c.SessionID, "err", err)
+		return false
+	}
+	a, err := r.starter.Start(ctx, in.Actor, c.Task, agent.StartInput{
+		Prompt: in.Prompt, Model: in.Model, Effort: in.Effort, PermissionMode: in.PermissionMode,
+		Backend: in.Backend, Trigger: in.Trigger})
+	switch {
+	case err == nil:
+	case ctx.Err() != nil:
+		// The server is shutting down. Start wraps the cancel in ErrStartFailed
+		// text, so errors.Is would not see it. Put the retry back when no new
+		// session exists yet, and do not tell the owner about a shutdown.
+		if rerr := r.st.RestoreAgentResume(context.WithoutCancel(ctx), c.SessionID, c.ResumeAt, c.Kind); rerr != nil {
+			slog.Error("auto resume: restore resume", "session", c.SessionID, "err", rerr)
+		}
+		return false
+	case errors.Is(err, store.ErrConflict):
+		// The owner (or auto start) took the task over; nothing to restart.
+		slog.Info("auto resume: restart skipped, the task is busy", "task", c.Task.String(), "session", c.SessionID)
+		return false
+	case errors.Is(err, agent.ErrStartFailed) && signin.Failure(err.Error()):
+		slog.Info("auto resume: restart failed, still not signed in", "task", c.Task.String(), "session", c.SessionID)
+		return false
+	default:
+		slog.Info("auto resume: restart failed", "task", c.Task.String(), "session", c.SessionID, "err", err)
+		r.comment(ctx, c.Task, "Auto resume failed: "+err.Error())
+		return false
+	}
+	slog.Info("auto resume: restarted session", "task", c.Task.String(), "session", c.SessionID, "new", a.ID)
+	r.comment(ctx, c.Task, fmt.Sprintf("Auto resume started agent session `%s` again after the sign-in failure.", a.ID))
 	return true
 }
 

@@ -321,11 +321,31 @@ is no reset time to wait for, so the resumer retries on a fixed interval.
   The Agent tab card reads `Not signed in` and `Retries automatically at ...`,
   and the push notification reads `Not signed in: <display ID>` with
   `<title> · retries at 15:03`. The task list is unchanged.
-- Not covered: a start that fails before claude's `system/init` (`failStart`)
-  removes the worktree and has no conversation to continue, so it is not
-  retried. Auto start does not count it as a failed start either: it limits
-  the Backend for the period and switches to the fallback Backend when there
-  is one (auto start fallback design 2.6).
+- Start failed on the sign-in: a start that fails before claude's `system/init`
+  (`failStart`) removes the worktree and has no conversation to continue. When
+  the failure text (the host's exit message and the log tail) is a sign-in
+  failure, `failStart` marks the task session `failed` and records the same
+  `resume_at` and `resume_kind = sign_in`, so a `failed` badge and a retry time
+  go together (4.5). Chats and a setting that is off record nothing. The
+  resumer starts a new session instead of sending a message: a candidate with
+  `Restart` set (state `failed`, no `system/init`, kind `sign_in`) is started
+  again with `Manager.Start` from the stored backend, model, effort, mode,
+  prompt, trigger and actor, in a fresh worktree. The base branch is not kept
+  with a session, so a restart is cut from `origin/HEAD` (a scheduled start
+  picks its prerequisite branch again). The new session clears the old one's
+  retry like any new session on the task. If it fails on the sign-in again it
+  schedules the next retry itself. `sign_in_since` is the creation time of the
+  oldest session in the unbroken run of such failures, so the 24 hour stop
+  counts from the first one. A successful restart gets a comment naming the new
+  session ("Auto resume started agent session ... again after the sign-in failure.") A repeated
+  sign-in failure is only logged (a comment every 15 minutes would bury the
+  task), any other failure gets `Auto resume failed: <reason>`. Auto start
+  counts the failed `Start` as before (the 3 in a row backstop stays).
+- Production check: the owner could not recall such a failure, and the
+  production database cannot be read from an agent sandbox. Searching the task
+  comments on 2026-11-10 found no `Start failed:` with sign-in text. The path
+  is built on the structure (claude emits `system/init` only after the first
+  message), not on an observed case.
 
 ## 5. Testing
 
@@ -346,6 +366,10 @@ is no reset time to wait for, so the resumer retries on a fixed interval.
 - Sign-in (4.10): the detection for claude and Codex text, `sign_in_since` kept
   across retries, the 24 hour stop, the count not applying, and the cancel not
   being undone by a shutdown restore.
+- Start failed on the sign-in (4.10): `stubclaude` `STUB-SIGNIN` exits before
+  `system/init` with the login text. The store records the retry only for a
+  task session with auto resume on, `DueAgentResumes` marks it `Restart`, the
+  resumer starts instead of sending, and a repeated failure stays quiet.
 - Push: the two notifications and the single `Usage limit`
   notification when `resume_at` arrives late.
 - `stubclaude` gains a mode that emits a rejected `rate_limit_event` and a

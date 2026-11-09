@@ -239,6 +239,60 @@ func TestStartFailureRemovesWorktree(t *testing.T) {
 	}
 }
 
+func TestStartSignInFailureSchedulesRestart(t *testing.T) {
+	e := newStartEnvWithHosts(t, 10*time.Second)
+	for i := 0; i < 2; i++ {
+		if _, err := startTask(t, e, agent.StartInput{Prompt: "STUB-SIGNIN please"}); !errors.Is(err, agent.ErrStartFailed) {
+			t.Fatalf("Start %d = %v, want ErrStartFailed", i, err)
+		}
+	}
+	sessions, err := e.st.ListAgentSessions(t.Context(), taskID(t, e))
+	if err != nil || len(sessions) != 2 {
+		t.Fatalf("sessions = %+v, %v", sessions, err)
+	}
+	// The newer start cleared the older one's retry, and the newer one keeps its own.
+	newest, older := sessions[0], sessions[1]
+	if newest.ResumeAt == nil || newest.ResumeKind != model.ResumeKindSignIn || older.ResumeAt != nil {
+		t.Errorf("newest resume = %v/%q, older = %v", newest.ResumeAt, newest.ResumeKind, older.ResumeAt)
+	}
+	due, err := e.st.DueAgentResumes(t.Context(), time.Now().Add(time.Hour))
+	if err != nil || len(due) != 1 || due[0].SessionID != newest.ID || !due[0].Restart {
+		t.Errorf("due = %+v, %v, want only the newest as a restart", due, err)
+	}
+	in, err := e.st.AgentRestartInput(t.Context(), newest.ID)
+	if err != nil || in.Prompt != "STUB-SIGNIN please" {
+		t.Errorf("restart input = %+v, %v", in, err)
+	}
+}
+
+func TestStartOtherFailureSchedulesNothing(t *testing.T) {
+	e := newStartEnvWithHosts(t, 10*time.Second)
+	if _, err := startTask(t, e, agent.StartInput{Prompt: "STUB-FAIL please"}); !errors.Is(err, agent.ErrStartFailed) {
+		t.Fatalf("Start = %v", err)
+	}
+	sessions, _ := e.st.ListAgentSessions(t.Context(), taskID(t, e))
+	if len(sessions) != 1 || sessions[0].ResumeAt != nil {
+		t.Errorf("sessions = %+v, want no resume", sessions)
+	}
+}
+
+func TestStartSignInFailureWithAutoResumeOffSchedulesNothing(t *testing.T) {
+	e := newStartEnvWithHosts(t, 10*time.Second)
+	if err := e.st.SetAgentAutoResume(t.Context(), "tester", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := startTask(t, e, agent.StartInput{Prompt: "STUB-SIGNIN please"}); !errors.Is(err, agent.ErrStartFailed) {
+		t.Fatalf("Start = %v", err)
+	}
+	if err := e.st.SetAgentAutoResume(t.Context(), "tester", true); err != nil {
+		t.Fatal(err)
+	}
+	due, _ := e.st.DueAgentResumes(t.Context(), time.Now().Add(time.Hour))
+	if len(due) != 0 {
+		t.Errorf("due = %+v, want none", due)
+	}
+}
+
 func TestStartTimesOutWithoutHost(t *testing.T) {
 	e := newStartEnv(t, 100*time.Millisecond, nil, func(func() string) agent.Spawner {
 		return func(string) (agent.HostProcess, error) { return agent.HostProcess{}, nil }

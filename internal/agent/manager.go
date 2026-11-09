@@ -25,6 +25,7 @@ import (
 	"github.com/ksoichiro/fuda/internal/agent/stream"
 	"github.com/ksoichiro/fuda/internal/model"
 	"github.com/ksoichiro/fuda/internal/preview"
+	"github.com/ksoichiro/fuda/internal/signin"
 	"github.com/ksoichiro/fuda/internal/store"
 )
 
@@ -823,7 +824,11 @@ func (m *Manager) failStart(ctx context.Context, repo string, wt *Worktree, sess
 		reason = reason + "\n" + tail
 	}
 	failed := model.AgentFailed
-	if err := m.st.UpdateAgentSession(ctx, sessionID, model.AgentSessionUpdate{State: &failed, StateDetail: &reason}); err != nil {
+	// A start that failed on the sign-in has no conversation to resume, so the
+	// resumer starts a new session once the retry time has come. A chat (wt
+	// nil) has no auto resume; the store checks the task and the setting too.
+	signedOut := wt != nil && signin.Failure(reason)
+	if err := m.st.UpdateAgentSession(ctx, sessionID, model.AgentSessionUpdate{State: &failed, StateDetail: &reason, RetrySignIn: signedOut}); err != nil {
 		slog.Error("mark agent session failed", "session", sessionID, "err", err)
 	}
 	m.Notify(sessionID)

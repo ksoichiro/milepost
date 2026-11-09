@@ -210,7 +210,8 @@ func (s *Store) DueAgentResumes(ctx context.Context, now time.Time) ([]model.Age
 		if err != nil || !on {
 			return err
 		}
-		rows, err := tx.Query(`SELECT a.id, p.prefix, t.number, a.resume_at, a.resume_kind
+		rows, err := tx.Query(`SELECT a.id, p.prefix, t.number, a.resume_at, a.resume_kind,
+				a.state = 'failed' AND NOT EXISTS (SELECT 1 FROM agent_events e WHERE e.session_id = a.id AND e.source = 'claude' AND e.type = 'system/init')
 			FROM agent_sessions a
 			JOIN tasks t ON t.id = a.task_id
 			JOIN projects p ON p.id = t.project_id
@@ -223,12 +224,14 @@ func (s *Store) DueAgentResumes(ctx context.Context, now time.Time) ([]model.Age
 		for rows.Next() {
 			var c model.AgentResumeCandidate
 			var at string
-			if err := rows.Scan(&c.SessionID, &c.Task.Prefix, &c.Task.Number, &at, &c.Kind); err != nil {
+			if err := rows.Scan(&c.SessionID, &c.Task.Prefix, &c.Task.Number, &at, &c.Kind, &c.Restart); err != nil {
 				return err
 			}
 			if c.Kind == "" {
 				c.Kind = model.ResumeKindUsageLimit
 			}
+			// Only a sign-in retry restarts; a usage limit needs a conversation.
+			c.Restart = c.Restart && c.Kind == model.ResumeKindSignIn
 			if c.ResumeAt, err = parseTime(at); err != nil {
 				return err
 			}
