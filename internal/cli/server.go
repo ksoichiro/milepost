@@ -195,6 +195,9 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 		resumeSender = agentMgr
 	}
 	resumer := autoresume.New(st, resumeSender, agentUnavailable, time.Now)
+	if agentMgr != nil {
+		resumer.SetStarter(agentMgr)
+	}
 	resumer.SetSlotMutex(&agentSlots)
 	go resumer.Run(sigCtx, resumeStartDelay, time.Minute)
 	// Recover has already marked runs cut off by the last shutdown, so the loop

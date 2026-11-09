@@ -121,6 +121,9 @@ type Refinement struct {
 	// AutoApplied marks an apply made by the server, ReviewedAt when the owner acknowledged it.
 	AutoApplied bool       `json:"auto_applied"`
 	ReviewedAt  *time.Time `json:"reviewed_at"`
+	// SignInRetryAt is when automatic refine tries this failed run again, once
+	// the owner has signed the CLI in. Null when no retry is pending.
+	SignInRetryAt *time.Time `json:"sign_in_retry_at"`
 }
 
 // RefineContext is what the refine manager needs to build a prompt. An empty

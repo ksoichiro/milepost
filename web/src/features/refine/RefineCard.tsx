@@ -58,6 +58,16 @@ export function RefineCard({ refinement, comment, task, onAsk, beforeApply }: Pr
         <h4 className={styles.heading}>Refine failed</h4>
         <RanWith backend={refinement.backend} />
         <Markdown>{reason}</Markdown>
+        {refinement.sign_in_retry_at && (
+          <small className={styles.backend}>
+            Auto refine will try again after{" "}
+            {new Date(refinement.sign_in_retry_at).toLocaleTimeString([], {
+              hour: "2-digit",
+              minute: "2-digit",
+            })}{" "}
+            if the sign-in is restored.
+          </small>
+        )}
         <div className={styles.actions}>
           <button
             type="button"

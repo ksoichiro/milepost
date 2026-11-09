@@ -3836,6 +3836,13 @@
               "null"
             ]
           },
+          "sign_in_retry_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "started_at": {
             "format": "date-time",
             "type": "string"
@@ -3870,7 +3877,8 @@
           "applied_at",
           "dismissed_at",
           "auto_applied",
-          "reviewed_at"
+          "reviewed_at",
+          "sign_in_retry_at"
         ],
         "type": "object"
       },

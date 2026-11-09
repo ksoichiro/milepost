@@ -13,6 +13,7 @@ import (
 
 	"github.com/ksoichiro/fuda/internal/agent"
 	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/fuda/internal/signin"
 	"github.com/ksoichiro/fuda/internal/store"
 )
 
@@ -25,6 +26,7 @@ const maxFailures = 3
 
 const (
 	reasonUsageLimit = "usage limit reached"
+	reasonSignedOut  = "not signed in"
 	reasonFailures   = "3 auto starts failed in a row"
 )
 
@@ -89,6 +91,10 @@ type Scheduler struct {
 	// counts the abandons per task, which bounds the retries.
 	limited   map[string]time.Time
 	abandoned map[model.DisplayID]int
+	// signedOut marks the limited backends that are limited because their
+	// sign-in failed, not because of the usage limit. It only changes the
+	// wording: both are skipped until the period ends.
+	signedOut map[string]bool
 	// last is the session started most recently in the period, whose first
 	// turn is checked on the next tick before it counts as a success.
 	last *started
@@ -157,6 +163,7 @@ func (s *Scheduler) enter(start time.Time) string {
 		s.stopped = ""
 		s.limited = map[string]time.Time{}
 		s.abandoned = map[model.DisplayID]int{}
+		s.signedOut = map[string]bool{}
 		s.last = nil
 	}
 	return s.stopped
@@ -309,6 +316,12 @@ func (s *Scheduler) checkLast(ctx context.Context, chain []model.AutoStartBacken
 	s.mu.Unlock()
 	if isError {
 		slog.Info("auto start: first turn failed", "task", last.task.String(), "session", last.sessionID, "detail", detail)
+		if signin.Failure(detail) {
+			// Checked before the usage limit text: the expired-login message
+			// says "reached its time limit".
+			s.signedOutFirstTurn(ctx, chain, start, end, *last, detail)
+			return true
+		}
 		if s.abandon(ctx, chain, start, end, *last, detail) {
 			return true
 		}
@@ -318,6 +331,64 @@ func (s *Scheduler) checkLast(ctx context.Context, chain []model.AutoStartBacken
 	s.failures = 0
 	s.mu.Unlock()
 	return true
+}
+
+// signedOutFirstTurn handles a first turn that ended because the backend is
+// not signed in. Like a usage limit it makes the backend unavailable for the
+// period instead of counting as a failed start. With another backend left the
+// session is abandoned and the task starts again there. Otherwise the session
+// stays: its sign-in resume (auto resume design 4.10) continues it once the
+// owner signs in, and no new start is wasted on the backend meanwhile.
+func (s *Scheduler) signedOutFirstTurn(ctx context.Context, chain []model.AutoStartBackend, start, end time.Time, last started, detail string) {
+	s.mu.Lock()
+	n := s.abandoned[last.task]
+	s.mu.Unlock()
+	if len(chain) >= 2 && n < len(chain)-1 {
+		body := "Auto start on " + backendLabel(last.backend) + " is not signed in, so the session was removed and the task is started again on the next backend."
+		if _, err := s.st.AddComment(context.WithoutCancel(ctx), Actor, last.task, model.CreateCommentInput{Body: body}); err != nil {
+			slog.Error("auto start: add abandon comment", "task", last.task.String(), "err", err)
+		}
+		err := s.starter.AbandonStart(context.WithoutCancel(ctx), Actor, last.sessionID)
+		if err == nil {
+			s.markSignedOut(last.backend, last.task, true)
+			slog.Info("auto start: abandoned a start that was not signed in", "task", last.task.String(), "backend", last.backend)
+			return
+		}
+		slog.Warn("auto start: could not abandon the session", "task", last.task.String(), "session", last.sessionID, "err", err)
+	}
+	s.markSignedOut(last.backend, last.task, false)
+	slog.Info("auto start: backend is not signed in, waiting for sign-in", "task", last.task.String(), "backend", last.backend, "detail", detail)
+}
+
+// startSignedOut handles a Start that returned a sign-in error, before
+// system/init, so that no session is left. The task is not counted as failed.
+func (s *Scheduler) startSignedOut(ctx context.Context, chain []model.AutoStartBackend, backend string, task model.DisplayID, startErr error) {
+	s.mu.Lock()
+	n := s.abandoned[task]
+	s.mu.Unlock()
+	retry := len(chain) >= 2 && n < len(chain)-1
+	body := "Auto start on " + backendLabel(backend) + " is not signed in, so it is skipped until the period ends."
+	if retry {
+		body = "Auto start on " + backendLabel(backend) + " is not signed in, so the task is started again on the next backend."
+	}
+	if _, err := s.st.AddComment(context.WithoutCancel(ctx), Actor, task, model.CreateCommentInput{Body: body}); err != nil {
+		slog.Error("auto start: add sign-in comment", "task", task.String(), "err", err)
+	}
+	s.markSignedOut(backend, task, retry)
+	slog.Info("auto start: start failed, backend is not signed in", "task", task.String(), "backend", backend, "retry", retry, "err", startErr)
+}
+
+// markSignedOut limits the backend to the period's end. The task is tried
+// again (on the next backend) only when retry is set.
+func (s *Scheduler) markSignedOut(backend string, task model.DisplayID, retry bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.limited[backend] = time.Time{}
+	s.signedOut[backend] = true
+	if retry {
+		s.abandoned[task]++
+		delete(s.tried, task)
+	}
 }
 
 // usageLimitText matches how the backends word a first turn that ended in the
@@ -514,7 +585,10 @@ func (s *Scheduler) startOne(ctx context.Context, cfg model.AutoStartSettings, c
 		s.mu.Unlock()
 		slog.Info("auto start: started agent session", "task", c.DisplayID.String(), "session", sess.ID, "backend", b.Backend)
 		if pick > 0 {
-			s.announceSwitch(ctx, c, chain[0].Backend, b.Backend)
+			s.mu.Lock()
+			signedOut := s.signedOut[chain[0].Backend]
+			s.mu.Unlock()
+			s.announceSwitch(ctx, c, chain[0].Backend, b.Backend, signedOut)
 		}
 		return true
 	case ctx.Err() != nil:
@@ -525,6 +599,10 @@ func (s *Scheduler) startOne(ctx context.Context, cfg model.AutoStartSettings, c
 		slog.Info("auto start: skip task, a session is already being started", "task", c.DisplayID.String(), "err", err)
 	default:
 		slog.Info("auto start: start failed", "task", c.DisplayID.String(), "err", err)
+		if signin.Failure(err.Error()) {
+			s.startSignedOut(ctx, chain, b.Backend, c.DisplayID, err)
+			return false
+		}
 		if s.startLimited(ctx, chain, start, end, b.Backend, c.DisplayID, err) {
 			return false
 		}
@@ -570,13 +648,17 @@ func (s *Scheduler) startLimited(ctx context.Context, chain []model.AutoStartBac
 
 // announceSwitch comments on the task and notifies the owner that a session
 // started on a lower priority backend.
-func (s *Scheduler) announceSwitch(ctx context.Context, c model.AutoStartCandidate, from, to string) {
-	body := "Auto start used " + backendLabel(to) + " because " + backendLabel(from) + " is at its usage limit."
+func (s *Scheduler) announceSwitch(ctx context.Context, c model.AutoStartCandidate, from, to string, signedOut bool) {
+	why := " is at its usage limit."
+	if signedOut {
+		why = " is not signed in."
+	}
+	body := "Auto start used " + backendLabel(to) + " because " + backendLabel(from) + why
 	if _, err := s.st.AddComment(context.WithoutCancel(ctx), Actor, c.DisplayID, model.CreateCommentInput{Body: body}); err != nil {
 		slog.Error("auto start: add switch comment", "task", c.DisplayID.String(), "err", err)
 	}
 	if s.onSwitch != nil {
-		s.onSwitch(model.AutoStartSwitch{DisplayID: c.DisplayID.String(), ProjectPrefix: c.Prefix, Title: c.Title, From: from, To: to})
+		s.onSwitch(model.AutoStartSwitch{DisplayID: c.DisplayID.String(), ProjectPrefix: c.Prefix, Title: c.Title, From: from, To: to, SignedOut: signedOut})
 	}
 }
 
@@ -655,6 +737,15 @@ func (s *Scheduler) Status(ctx context.Context) (model.AutoStartStatus, error) {
 		switch pick := firstFree(chain, lim); {
 		case pick < 0:
 			stopped = reasonUsageLimit
+			s.mu.Lock()
+			all := true
+			for b := range lim {
+				all = all && s.signedOut[b]
+			}
+			s.mu.Unlock()
+			if all {
+				stopped = reasonSignedOut
+			}
 			// The earliest reset is when a start can happen again.
 			first := end
 			for _, t := range lim {
@@ -665,7 +756,14 @@ func (s *Scheduler) Status(ctx context.Context) (model.AutoStartStatus, error) {
 			out.Until = &first
 		case pick > 0:
 			out.Backend = chain[pick].Backend
-			out.Reason = backendLabel(chain[0].Backend) + " " + reasonUsageLimit + ", using " + backendLabel(out.Backend)
+			s.mu.Lock()
+			signedOut := s.period.Equal(start) && s.signedOut[chain[0].Backend]
+			s.mu.Unlock()
+			why := " " + reasonUsageLimit
+			if signedOut {
+				why = " is " + reasonSignedOut
+			}
+			out.Reason = backendLabel(chain[0].Backend) + why + ", using " + backendLabel(out.Backend)
 		default:
 			out.Backend = chain[0].Backend
 		}

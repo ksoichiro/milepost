@@ -217,3 +217,10 @@ func TestNewAnalysisPayload(t *testing.T) {
 		t.Errorf("title = %q", one.Title)
 	}
 }
+
+func TestNewSwitchPayloadSignedOut(t *testing.T) {
+	p := NewSwitchPayload(model.AutoStartSwitch{DisplayID: "FUD-7", Title: "Fix it", From: "claude", To: "codex", SignedOut: true})
+	if p.Body != "Claude Code is not signed in · Fix it" {
+		t.Errorf("body = %q", p.Body)
+	}
+}

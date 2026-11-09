@@ -16,6 +16,7 @@ import (
 
 	"github.com/ksoichiro/fuda/internal/agent/stream"
 	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/fuda/internal/signin"
 )
 
 const (
@@ -522,6 +523,11 @@ func (s *Store) UpdateAgentSession(ctx context.Context, sessionID string, u mode
 		} else if n == 0 {
 			return fmt.Errorf("%w: agent session %s", ErrNotFound, sessionID)
 		}
+		if u.RetrySignIn && u.State != nil && *u.State == model.AgentFailed {
+			if err := s.scheduleSignInRestart(tx, a); err != nil {
+				return err
+			}
+		}
 		after, err := s.attentionOfSession(tx, a)
 		if err != nil {
 			return err
@@ -538,6 +544,61 @@ func (s *Store) UpdateAgentSession(ctx context.Context, sessionID string, u mode
 	}
 	s.notifyAgent(due)
 	return nil
+}
+
+// scheduleSignInRestart records a sign_in resume on a task session that failed
+// before claude's system/init. The resumer then starts a new session instead
+// of continuing a conversation that never began. The retries are bounded from
+// the first failure of the chain, so sign_in_since is the creation time of the
+// oldest session in the unbroken run of such failures that ends at a.
+func (s *Store) scheduleSignInRestart(tx *sql.Tx, a *model.AgentSession) error {
+	// A chat has no auto resume (design section 2).
+	if a.TaskID == nil {
+		return nil
+	}
+	if _, on, err := s.autoResumeTx(tx); err != nil || !on {
+		return err
+	}
+	since := a.CreatedAt
+	rows, err := tx.Query(`SELECT created_at, state, state_detail,
+			EXISTS (SELECT 1 FROM agent_events e WHERE e.session_id = agent_sessions.id AND e.source = 'claude' AND e.type = 'system/init')
+		FROM agent_sessions WHERE task_id = ? AND id <> ? AND (created_at < ? OR (created_at = ? AND id < ?))
+		ORDER BY created_at DESC, id DESC`, *a.TaskID, a.ID, formatTime(a.CreatedAt), formatTime(a.CreatedAt), a.ID)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var created, state, detail string
+		var started bool
+		if err := rows.Scan(&created, &state, &detail, &started); err != nil {
+			return err
+		}
+		if started || state != string(model.AgentFailed) || !signin.Failure(detail) {
+			break
+		}
+		if since, err = parseTime(created); err != nil {
+			return err
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	_, err = tx.Exec(`UPDATE agent_sessions SET resume_at = ?, resume_kind = ?, sign_in_since = ? WHERE id = ?`,
+		formatTime(time.Now().Add(SignInRetryInterval)), model.ResumeKindSignIn, formatTime(since), a.ID)
+	return err
+}
+
+// AgentRestartInput returns what the resumer needs to start a new session in
+// place of a session that failed before claude started.
+func (s *Store) AgentRestartInput(ctx context.Context, sessionID string) (model.AgentRestartInput, error) {
+	var in model.AgentRestartInput
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		err := tx.QueryRow(`SELECT actor, backend, model, effort, permission_mode, prompt, start_trigger FROM agent_sessions WHERE id = ?`, sessionID).
+			Scan(&in.Actor, &in.Backend, &in.Model, &in.Effort, &in.PermissionMode, &in.Prompt, &in.Trigger)
+		return notFoundIfNoRows(err, "agent session "+sessionID)
+	})
+	return in, err
 }
 
 // SetAgentAttention marks the session as waiting for the owner because fuda

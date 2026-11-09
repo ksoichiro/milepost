@@ -1098,6 +1098,9 @@ func (s resumeStore) TakeAgentResume(_ context.Context, _ string, _ time.Time, _
 }
 func (s resumeStore) RestoreAgentResume(context.Context, string, time.Time, string) error { return nil }
 func (s resumeStore) AnnounceAgentResumed(context.Context, string) error                  { return nil }
+func (s resumeStore) AgentRestartInput(context.Context, string) (model.AgentRestartInput, error) {
+	return model.AgentRestartInput{}, nil
+}
 
 type blockingSender struct {
 	st               *fakeStore
@@ -1154,5 +1157,160 @@ func TestTickLaunchTemplateOrder(t *testing.T) {
 				t.Errorf("prompt = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+const signedOutDetail = "Failed to authenticate. API Error: 401 Please run /login"
+
+func (f *fixture) noCommentContains(s string) {
+	f.t.Helper()
+	for _, c := range f.st.comments {
+		if strings.Contains(c, s) {
+			f.t.Errorf("comment %q contains %q", c, s)
+		}
+	}
+}
+
+func TestFirstTurnSignInFailureSwitchesToTheFallback(t *testing.T) {
+	f := newFixture(t)
+	f.st.settings.MaxWorking = 10
+	f.withFallback()
+	var switched []model.AutoStartSwitch
+	f.s.SetSwitchNotifier(func(w model.AutoStartSwitch) { switched = append(switched, w) })
+	f.add(1)
+	f.s.Tick(t.Context())
+	f.st.setResult("s-"+taskOne, true, signedOutDetail)
+	f.s.Tick(t.Context())
+	delete(f.st.results, "s-"+taskOne)
+	f.s.Tick(t.Context())
+	if got := fmt.Sprint(f.starter.abandoned); got != "[s-"+taskOne+"]" {
+		t.Errorf("abandoned %s", got)
+	}
+	want := "[claude/sonnet/acceptEdits codex/gpt-x/workspace-write]"
+	if got := fmt.Sprint(f.backendsStarted()); got != want {
+		t.Errorf("started on %s, want %s", got, want)
+	}
+	if f.s.failures != 0 {
+		t.Errorf("failures = %d", f.s.failures)
+	}
+	f.noCommentContains("Auto start failed")
+	if got := fmt.Sprint(f.st.comments); !strings.Contains(got, "used Codex because Claude Code is not signed in") {
+		t.Errorf("comments = %s", got)
+	}
+	if len(switched) != 1 || !switched[0].SignedOut {
+		t.Errorf("switched = %+v", switched)
+	}
+	got := f.status()
+	if got.Backend != "codex" || got.Reason != "Claude Code is not signed in, using Codex" {
+		t.Errorf("status = %+v", got)
+	}
+}
+
+func TestStartSignInErrorSwitchesToTheFallback(t *testing.T) {
+	f := newFixture(t)
+	f.withFallback()
+	f.starter.fail[taskOne] = errors.New("claude exited before init: Not logged in · Please run /login")
+	f.starter.onStart = func(string) {
+		f.starter.mu.Lock()
+		delete(f.starter.fail, taskOne)
+		f.starter.mu.Unlock()
+	}
+	f.add(1)
+	f.s.Tick(t.Context())
+	want := "[claude/sonnet/acceptEdits codex/gpt-x/workspace-write]"
+	if got := fmt.Sprint(f.backendsStarted()); got != want {
+		t.Errorf("started on %s, want %s", got, want)
+	}
+	if f.s.failures != 0 {
+		t.Errorf("failures = %d", f.s.failures)
+	}
+	f.noCommentContains("Auto start failed")
+}
+
+func TestStartSignInErrorWithoutFallbackStopsNewStartsWithoutCounting(t *testing.T) {
+	f := newFixture(t)
+	f.st.settings.MaxWorking = 10
+	f.starter.fail[taskOne] = errors.New("Not logged in")
+	f.add(1, 2, 3, 4)
+	f.tick(5)
+	f.wantStarts(taskOne)
+	if f.s.failures != 0 || f.s.stopped != "" {
+		t.Errorf("failures = %d, stopped = %q", f.s.failures, f.s.stopped)
+	}
+	f.noCommentContains("Auto start failed")
+	got := f.status()
+	if got.State != model.AutoStartStopped || got.Reason != "not signed in" {
+		t.Errorf("status = %+v", got)
+	}
+	// The backend stays out until the period ends.
+	f.now = f.now.Add(time.Hour)
+	f.tick(1)
+	f.wantStarts(taskOne)
+}
+
+func TestFirstTurnSignInFailureWithoutFallbackKeepsTheSession(t *testing.T) {
+	f := newFixture(t)
+	f.st.settings.MaxWorking = 10
+	f.add(1, 2, 3, 4)
+	f.tick(1)
+	f.st.setResult("s-"+taskOne, true, signedOutDetail)
+	f.tick(5)
+	f.wantStarts(taskOne)
+	if len(f.starter.abandoned) != 0 {
+		t.Errorf("abandoned %v", f.starter.abandoned)
+	}
+	if f.s.failures != 0 || f.s.stopped != "" {
+		t.Errorf("failures = %d, stopped = %q", f.s.failures, f.s.stopped)
+	}
+	f.noCommentContains("Auto start failed")
+	if got := f.status(); got.State != model.AutoStartStopped || got.Reason != "not signed in" {
+		t.Errorf("status = %+v", got)
+	}
+}
+
+func TestCodexUnauthorizedIsASignInFailure(t *testing.T) {
+	f := newFixture(t)
+	f.st.settings.MaxWorking = 10
+	f.add(1, 2)
+	f.tick(1)
+	f.st.setResult("s-"+taskOne, true, "unexpected status 401 Unauthorized: Missing bearer")
+	f.tick(3)
+	f.wantStarts(taskOne)
+	if f.s.failures != 0 {
+		t.Errorf("failures = %d", f.s.failures)
+	}
+}
+
+func TestExpiredLoginIsNotAUsageLimit(t *testing.T) {
+	f := newFixture(t)
+	f.st.settings.MaxWorking = 10
+	f.withFallback()
+	f.add(1)
+	f.tick(1)
+	f.st.setResult("s-"+taskOne, true, "Your login has reached its time limit. Run claude auth login")
+	f.tick(1)
+	f.noCommentContains("usage limit")
+	if got := fmt.Sprint(f.st.comments); !strings.Contains(got, "not signed in") {
+		t.Errorf("comments = %s", got)
+	}
+}
+
+func TestSignInFailureIsBoundedByTheNumberOfBackends(t *testing.T) {
+	f := newFixture(t)
+	f.st.settings.MaxWorking = 10
+	f.withFallback()
+	f.add(1)
+	for range 6 {
+		f.s.Tick(t.Context())
+		f.st.setResult("s-"+taskOne, true, signedOutDetail)
+	}
+	if len(f.starter.abandoned) > 1 {
+		t.Errorf("abandoned %v", f.starter.abandoned)
+	}
+	if got := len(f.starter.calls); got > 2 {
+		t.Errorf("%d starts", got)
+	}
+	if f.s.failures != 0 {
+		t.Errorf("failures = %d", f.s.failures)
 	}
 }

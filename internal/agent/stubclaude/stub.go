@@ -65,7 +65,7 @@ type stub struct {
 	queue []string
 }
 
-// Run plays the stub until stdin ends (exit code 0), STUB-FAIL is received
+// Run plays the stub until stdin ends (exit code 0), STUB-FAIL or STUB-SIGNIN is received
 // (1) or ctx is done (0). Flags other than --session-id, --resume,
 // --replay-user-messages and --init-after-first-message are ignored,
 // except --resume-session-at with STUB_REFUSE_CUT=1, which makes the stub exit.
@@ -154,7 +154,7 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 			}
 		}
 		if s.lazyInit {
-			if !strings.Contains(text, "STUB-FAIL") {
+			if !strings.Contains(text, "STUB-FAIL") && !strings.Contains(text, "STUB-SIGNIN") {
 				emitInit()
 			}
 			s.lazyInit = false
@@ -307,6 +307,10 @@ func (s *stub) turn(ctx context.Context, text string) (code int, done bool) {
 	switch {
 	case strings.Contains(text, "STUB-FAIL"):
 		_, _ = fmt.Fprintln(os.Stderr, "stub failure")
+		return 1, true
+	case strings.Contains(text, "STUB-SIGNIN"):
+		// What claude prints when the login is gone, before any system/init.
+		_, _ = fmt.Fprintln(os.Stderr, "Not logged in · Please run /login")
 		return 1, true
 	case strings.Contains(text, "STUB-LIMIT"):
 		// A usage limit hit, shaped like stream/testdata/rate_limit_rejected.jsonl

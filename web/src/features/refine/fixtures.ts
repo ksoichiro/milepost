@@ -27,6 +27,7 @@ export function refinement(overrides: Partial<Schemas["Refinement"]> = {}): Sche
     dismissed_at: null,
     auto_applied: false,
     reviewed_at: null,
+    sign_in_retry_at: null,
     ...overrides,
   };
 }

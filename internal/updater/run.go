@@ -233,6 +233,14 @@ func (r *run) build(ctx context.Context, worktree, version string) error {
 	if err := r.shEnv(ctx, worktree, nil, []string{"VERSION=" + version}, "make", "install", "INSTALL_DIR="+r.stage); err != nil {
 		return fmt.Errorf("build failed: %w", err)
 	}
+	// The smoke test reads a throwaway config, so the production file is
+	// checked here, with the build about to replace the running one.
+	var chk bytes.Buffer
+	if err := r.sh(ctx, "", &chk, filepath.Join(r.stage, "fuda"), "config", "check"); err != nil {
+		// The reason (which key) is the command's last line, not the exit status.
+		lines := strings.Split(strings.TrimSpace(chk.String()), "\n")
+		return fmt.Errorf("config check failed: %s: %w", lines[len(lines)-1], err)
+	}
 	got, err := r.u.cfg.SmokeStart(ctx, filepath.Join(r.stage, "fuda"))
 	if err != nil {
 		return fmt.Errorf("smoke test failed: %w", err)

@@ -17,6 +17,11 @@ type fakeAutoStore struct {
 	err    error
 	before time.Time
 	limit  int
+
+	retries    []store.SignInRetry
+	retryErr   error
+	retryNow   time.Time
+	retryLimit int
 }
 
 func (f *fakeAutoStore) RefineAutoStartCandidates(_ context.Context, before time.Time, limit int) ([]model.DisplayID, error) {
@@ -25,9 +30,15 @@ func (f *fakeAutoStore) RefineAutoStartCandidates(_ context.Context, before time
 	return f.ids, f.err
 }
 
+func (f *fakeAutoStore) TakeSignInRetries(_ context.Context, now time.Time, limit int) ([]store.SignInRetry, error) {
+	f.retryNow, f.retryLimit = now, limit
+	return f.retries, f.retryErr
+}
+
 type fakeAutoRunner struct {
 	mu      sync.Mutex
 	started []string
+	retried []string
 	errs    map[string]error
 }
 
@@ -36,6 +47,13 @@ func (f *fakeAutoRunner) StartAuto(_ context.Context, id model.DisplayID) (*mode
 	defer f.mu.Unlock()
 	f.started = append(f.started, AutoActor+" "+id.String())
 	return &model.Refinement{}, f.errs[id.String()]
+}
+
+func (f *fakeAutoRunner) RetryAuto(_ context.Context, r store.SignInRetry) (*model.Refinement, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.retried = append(f.retried, r.Task.String())
+	return &model.Refinement{}, f.errs[r.Task.String()]
 }
 
 func autoIDs(n int) []model.DisplayID {
@@ -139,5 +157,41 @@ func TestRunStopsOnContextDone(t *testing.T) {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("Run did not stop")
+	}
+}
+
+func TestTickRetriesSignInRunsWithTheTickTime(t *testing.T) {
+	st := &fakeAutoStore{retries: []store.SignInRetry{{Task: autoIDs(2)[0]}, {Task: autoIDs(2)[1]}}}
+	r := &fakeAutoRunner{}
+	a, now := newAuto(st, r)
+	a.Tick(t.Context())
+	if want := []string{"AAA-1", "AAA-2"}; fmt.Sprint(r.retried) != fmt.Sprint(want) {
+		t.Fatalf("retried = %v, want %v", r.retried, want)
+	}
+	if !st.retryNow.Equal(now) || st.retryLimit != 3 {
+		t.Errorf("took retries at %v with limit %d, want %v and 3", st.retryNow, st.retryLimit, now)
+	}
+}
+
+func TestTickRetryLetsConflictsGoAndStopsOnUnavailable(t *testing.T) {
+	st := &fakeAutoStore{retries: []store.SignInRetry{{Task: autoIDs(3)[0]}, {Task: autoIDs(3)[1]}, {Task: autoIDs(3)[2]}}}
+	r := &fakeAutoRunner{errs: map[string]error{
+		"AAA-1": fmt.Errorf("%w: owner got there first", store.ErrConflict),
+		"AAA-2": fmt.Errorf("%w: no claude", ErrUnavailable),
+	}}
+	a, _ := newAuto(st, r)
+	a.Tick(t.Context())
+	if want := []string{"AAA-1", "AAA-2"}; fmt.Sprint(r.retried) != fmt.Sprint(want) {
+		t.Fatalf("retried = %v, want the third left for the next tick", r.retried)
+	}
+}
+
+func TestTickRetryStoreErrorRetriesNothing(t *testing.T) {
+	st := &fakeAutoStore{retryErr: errors.New("db down")}
+	r := &fakeAutoRunner{}
+	a, _ := newAuto(st, r)
+	a.Tick(t.Context())
+	if len(r.retried) != 0 {
+		t.Fatalf("retried = %v, want none", r.retried)
 	}
 }

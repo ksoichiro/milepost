@@ -248,6 +248,9 @@ type AutoStartSwitch struct {
 	Title         string
 	From          string
 	To            string
+	// SignedOut is true when From was skipped because it is not signed in,
+	// not because it is at its usage limit.
+	SignedOut bool
 }
 
 // ZoneOf returns the zone abbreviation and UTC offset in minutes at t.

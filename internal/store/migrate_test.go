@@ -188,7 +188,7 @@ func TestMigrationMovesAutoStartPromptToLaunchTemplate(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			const version = 40
+			const version = 41
 			if _, err := provider.UpTo(t.Context(), version-1); err != nil {
 				t.Fatal(err)
 			}

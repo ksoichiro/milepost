@@ -37,6 +37,7 @@ Backend that is not limited. A Backend is limited until time T when:
   still in the future (T is that reset).
 - an auto start on it was abandoned (2.3) in this period, until the reset time
   of its rejection or, when none is known, until the period ends.
+- its sign-in failed (2.6), until the period ends.
 
 Because this is evaluated per tick, a Backend whose limit reset inside the
 period is used again, and the scheduler goes back to the higher priority
@@ -69,6 +70,27 @@ With a single Backend configured, nothing is abandoned: the old behavior
 
 A comment on the task records the switch ("Auto start used Codex because
 Claude Code hit its usage limit.").
+
+### 2.6 A Backend that is not signed in
+
+A first turn or a `Start` that fails with a sign-in error (`signin.Failure`:
+an expired or missing claude login, a Codex 401) is not a failed start and
+does not count towards the backstop. It is judged before the usage limit
+text, because the expired-login message says "reached its time limit". The
+Backend is limited until the period ends: nothing in the stored data tells
+when the owner signs in again, and the session left behind is continued by
+the sign-in resume of the auto resume design (4.10), which is counted in the
+slots (`working + len(pending)`).
+
+- With another Backend left (the same bound as 2.3), the session is abandoned
+  as in 2.3, or the failed `Start` is retried, and the task starts on the next
+  Backend. The comment reads "Auto start used Codex because Claude Code is not
+  signed in.", the status `reason` "Claude Code is not signed in, using
+  Codex", and the Web Push body "Claude Code is not signed in".
+- Otherwise the session is kept for the sign-in resume, and no new session is
+  started on that Backend. A `Start` that failed before `system/init` leaves
+  no session and gets a comment saying the Backend is skipped. When every
+  Backend is limited this way the status is `stopped` with "not signed in".
 
 ### 2.4 Notification
 

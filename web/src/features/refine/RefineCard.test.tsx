@@ -177,6 +177,39 @@ test("failureCardRetriesOnTheBackendThatFailed", async () => {
   await waitFor(() => expect(bodies).toEqual([{ backend: "codex" }]));
 });
 
+test("failureCardShowsThatAutoRefineWillRetryAfterTheSignIn", () => {
+  const run = refinement({
+    state: "failed",
+    comment_id: "01CMTREF",
+    error_kind: "auth",
+    sign_in_retry_at: "2026-10-24T11:16:00.000000000Z",
+  });
+  renderWithProviders(
+    <RefineCard
+      refinement={run}
+      comment={comment("Refine failed: Claude Code is not signed in.")}
+      task={detail({ refinements: [run] })}
+    />,
+  );
+
+  expect(
+    screen.getByText(/Auto refine will try again after .* if the sign-in is restored\./),
+  ).toBeInTheDocument();
+});
+
+test("failureCardWithoutASchedulePromisesNoRetry", () => {
+  const run = refinement({ state: "failed", comment_id: "01CMTREF", error_kind: "auth" });
+  renderWithProviders(
+    <RefineCard
+      refinement={run}
+      comment={comment("Refine failed: Claude Code is not signed in.")}
+      task={detail({ refinements: [run] })}
+    />,
+  );
+
+  expect(screen.queryByText(/Auto refine will try again/)).not.toBeInTheDocument();
+});
+
 test("failureCardRetries", async () => {
   const user = userEvent.setup();
   const run = refinement({ state: "failed", comment_id: "01CMTREF", error_kind: "timeout" });
