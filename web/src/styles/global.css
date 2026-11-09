@@ -28,6 +28,11 @@ button:where(:enabled, [aria-disabled="false"]):active {
     color-mix(in srgb, var(--fg) 14%, transparent),
     color-mix(in srgb, var(--fg) 14%, transparent)
   );
+
+  /* Many modules restyle :hover with the background shorthand, border or color,
+     which hides the overlay difference. Shrinking works whatever those rules do,
+     so pressed always differs from hover. */
+  transform: scale(0.97);
 }
 
 @media (hover: hover) {
