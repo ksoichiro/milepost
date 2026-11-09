@@ -97,11 +97,17 @@ export function OwnerEdit({
         </p>
       )}
       <div className={styles.actions}>
-        <button type="button" onClick={() => setEditing(false)} disabled={rewind.isPending}>
+        <button
+          type="button"
+          className={styles.button}
+          onClick={() => setEditing(false)}
+          disabled={rewind.isPending}
+        >
           Cancel
         </button>
         <button
           type="button"
+          className={styles.button}
           onClick={() => void submit()}
           disabled={stale || rewind.isPending || draft.trim() === ""}
         >
