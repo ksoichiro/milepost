@@ -5882,6 +5882,10 @@
             "$ref": "#/components/schemas/UpdaterMain",
             "description": "Absent when main cannot be resolved in the repository"
           },
+          "requested": {
+            "$ref": "#/components/schemas/UpdaterRequested",
+            "description": "Present while a request waits for the updater agent"
+          },
           "running_work": {
             "description": "What a restart would interrupt",
             "items": {
@@ -5972,6 +5976,27 @@
         },
         "required": [
           "sha"
+        ],
+        "type": "object"
+      },
+      "UpdaterRequested": {
+        "additionalProperties": false,
+        "properties": {
+          "requested_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "requested_by": {
+            "type": "string"
+          },
+          "sha": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sha",
+          "requested_by",
+          "requested_at"
         ],
         "type": "object"
       },

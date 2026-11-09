@@ -174,3 +174,32 @@ test("a failed check shows the server's message", async () => {
   await userEvent.click(await screen.findByRole("button", { name: "Check for updates" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Permission denied");
 });
+
+test("a queued request shows as in progress and the buttons are off", async () => {
+  updater({
+    requested: {
+      sha: "2222222222222222222222222222222222222222",
+      requested_by: "owner",
+      requested_at: new Date().toISOString(),
+    },
+  });
+  renderWithProviders(<UpdaterSection />);
+  expect(await screen.findByRole("status")).toHaveTextContent(
+    "Update requested, waiting for the updater (2222222)",
+  );
+  expect(screen.getByRole("button", { name: "Update" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Check for updates" })).toBeDisabled();
+  expect(screen.queryByText(/has not picked it up/)).not.toBeInTheDocument();
+});
+
+test("a request nobody picked up for a while points at the launchd agent", async () => {
+  updater({
+    requested: {
+      sha: "2222222222222222222222222222222222222222",
+      requested_by: "owner",
+      requested_at: new Date(Date.now() - 60_000).toISOString(),
+    },
+  });
+  renderWithProviders(<UpdaterSection />);
+  expect(await screen.findByText(/has not picked it up/)).toBeInTheDocument();
+});

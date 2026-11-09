@@ -36,11 +36,20 @@ func toUpdaterStatus(st updater.Status) UpdaterStatus {
 		Message: st.Message, StartedAt: st.StartedAt, FinishedAt: st.FinishedAt}
 }
 
+// UpdaterRequested is an update that was asked for and not yet picked up by
+// the updater agent. Until then the status still says idle.
+type UpdaterRequested struct {
+	SHA         string    `json:"sha"`
+	RequestedBy string    `json:"requested_by"`
+	RequestedAt time.Time `json:"requested_at"`
+}
+
 // UpdaterInfo is the body of GET /api/v1/updater.
 type UpdaterInfo struct {
 	Configured  bool                `json:"configured" doc:"false when the server has no [updater] repo_path, and nothing else is filled"`
 	Status      UpdaterStatus       `json:"status"`
 	Version     string              `json:"version" doc:"The version this server is running"`
+	Requested   *UpdaterRequested   `json:"requested,omitempty" doc:"Present while a request waits for the updater agent"`
 	Main        *UpdaterMain        `json:"main,omitempty" doc:"Absent when main cannot be resolved in the repository"`
 	RunningWork []model.RunningWork `json:"running_work" doc:"What a restart would interrupt"`
 	Logs        []string            `json:"logs" doc:"Log names, newest first"`
@@ -109,6 +118,9 @@ func (s *server) registerUpdater(api huma.API) {
 			info.Version = s.version
 			info.Status = toUpdaterStatus(updater.ReadStatus(s.updaterDir))
 			info.Logs = append(info.Logs, updater.ListLogs(s.updaterDir)...)
+			if req, ok := updater.ReadRequest(s.updaterDir); ok {
+				info.Requested = &UpdaterRequested{SHA: req.SHA, RequestedBy: req.RequestedBy, RequestedAt: req.RequestedAt}
+			}
 			cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 			defer cancel()
 			if sha, subject, err := updater.MainSHA(cctx, s.updaterRepo); err != nil {

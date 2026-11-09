@@ -233,3 +233,34 @@ func TestUpdaterCheckFetchFailureIs502(t *testing.T) {
 		t.Errorf("status = %d, want 502", code)
 	}
 }
+
+// Between the request and the updater picking it up the status still says
+// idle, so the page needs the request itself to show that an update is queued.
+func TestUpdaterInfoShowsQueuedRequest(t *testing.T) {
+	t.Parallel()
+	repo, mainSHA, _ := updaterRepo(t)
+	dir := t.TempDir()
+	ts, _ := newTestServer(t, func(o *server.Options) { o.UpdaterDir, o.UpdaterRepo = dir, repo })
+	get := func() server.UpdaterInfo {
+		resp, err := http.Get(ts.URL + "/api/v1/updater")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		var info server.UpdaterInfo
+		if err := json.NewDecoder(resp.Body).Decode(&info); err != nil {
+			t.Fatal(err)
+		}
+		return info
+	}
+	if get().Requested != nil {
+		t.Error("requested is set before any request")
+	}
+	if got := postUpdate(t, ts.URL, mainSHA, map[string]string{"X-Fuda-Actor": "ksoichiro"}); got != http.StatusAccepted {
+		t.Fatalf("status = %d", got)
+	}
+	info := get()
+	if info.Requested == nil || info.Requested.SHA != mainSHA || info.Requested.RequestedBy != "ksoichiro" || info.Status.State != "idle" {
+		t.Errorf("info = %+v, want a queued request with the status still idle", info)
+	}
+}

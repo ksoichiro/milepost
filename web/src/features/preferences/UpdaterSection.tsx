@@ -22,6 +22,12 @@ const workLabels: Record<string, string> = {
   refine_analysis: "Refine analysis",
 };
 
+// The agent polls every 2 seconds, so a request older than this means it is
+// not running.
+function waitedLong(requestedAt: string): boolean {
+  return Date.now() - new Date(requestedAt).getTime() > 20_000;
+}
+
 function shortSha(sha: string): string {
   return sha.slice(0, 7);
 }
@@ -53,7 +59,10 @@ export function UpdaterSection() {
 
   const { status, main } = info;
   const work = info.running_work ?? [];
-  const running = !updaterFinal(status.state);
+  const requested = info.requested;
+  const stateRunning = !updaterFinal(status.state);
+  // A request the updater agent has not picked up yet is also "in progress".
+  const running = stateRunning || requested !== undefined;
   // A failed fetch while an update runs is the restart, not an error.
   const reconnecting = updater.isError && running;
   // `git describe` ends in an abbreviation of the commit, so the running
@@ -84,8 +93,20 @@ export function UpdaterSection() {
       )}
       {running && (
         <div role="status">
-          {reconnecting ? "Reconnecting…" : (stateLabels[status.state] ?? status.state)}
-          {status.sha !== undefined && status.sha !== "" ? ` (${shortSha(status.sha)})` : ""}
+          {reconnecting
+            ? "Reconnecting…"
+            : stateRunning
+              ? (stateLabels[status.state] ?? status.state)
+              : `Update requested, waiting for the updater (${shortSha(requested?.sha ?? "")})`}
+          {stateRunning && status.sha !== undefined && status.sha !== ""
+            ? ` (${shortSha(status.sha)})`
+            : ""}
+        </div>
+      )}
+      {!stateRunning && requested !== undefined && waitedLong(requested.requested_at) && (
+        <div className={styles.hint}>
+          The updater has not picked it up yet. Check that its launchd agent is running (launchctl
+          print gui/$(id -u)/com.ksoichiro.fuda-updater).
         </div>
       )}
       {!running && status.state === "succeeded" && (
