@@ -21,8 +21,14 @@ const Actor = "fuda-auto-resume"
 // purpose: Claude goes on in the conversation's language anyway.
 const Message = "The usage limit has reset. Continue where you left off."
 
+// SignInMessage is sent to a session that stopped on a failed sign-in, once the
+// retry time has come. If the sign-in is still missing the turn ends at once
+// with the same error and the store schedules the next retry.
+const SignInMessage = "Sign-in was restored. Continue where you left off."
+
 // MaxInARow is how many resumes in a row may end in the usage limit again
-// before the resumer gives up on the session.
+// before the resumer gives up on the session. Sign-in retries are bounded by
+// store.SignInGiveUp instead.
 const MaxInARow = 3
 
 // Store is what the resumer reads and writes.
@@ -31,7 +37,7 @@ type Store interface {
 	WorkingAgentSessions(ctx context.Context) (int, error)
 	DueAgentResumes(ctx context.Context, now time.Time) ([]model.AgentResumeCandidate, error)
 	TakeAgentResume(ctx context.Context, sessionID string, now time.Time, maxCount int) (store.ResumeOutcome, error)
-	RestoreAgentResume(ctx context.Context, sessionID string, at time.Time) error
+	RestoreAgentResume(ctx context.Context, sessionID string, at time.Time, kind string) error
 	AnnounceAgentResumed(ctx context.Context, sessionID string) error
 	AddComment(ctx context.Context, actor string, id model.DisplayID, in model.CreateCommentInput) (*model.Comment, error)
 }
@@ -157,18 +163,27 @@ func (r *Resumer) resume(ctx context.Context, c model.AgentResumeCandidate, now 
 			"task", c.Task.String(), "session", c.SessionID)
 		r.comment(ctx, c.Task, "Auto resume stopped: the usage limit was hit 3 times in a row.")
 		return false
+	case store.ResumeExpired:
+		slog.Info("auto resume: stopped, the sign-in was not restored in time",
+			"task", c.Task.String(), "session", c.SessionID)
+		r.comment(ctx, c.Task, "Auto resume stopped: the sign-in was not restored within 24 hours.")
+		return false
 	case store.ResumeSend:
 	default:
 		// The session is working again or done; its resume time is cleared.
 		return false
 	}
-	if err := r.sender.Send(ctx, c.SessionID, Message, nil); err != nil {
+	msg := Message
+	if c.Kind == model.ResumeKindSignIn {
+		msg = SignInMessage
+	}
+	if err := r.sender.Send(ctx, c.SessionID, msg, nil); err != nil {
 		if ctx.Err() != nil && errors.Is(err, context.Canceled) {
 			// The server is shutting down, so the message did not fail on its
 			// own account. Keep the resume for the next start. Any other error
 			// is the message's own failure, even if the shutdown began at the
 			// same time, and the owner must hear of it.
-			if rerr := r.st.RestoreAgentResume(context.WithoutCancel(ctx), c.SessionID, c.ResumeAt); rerr != nil {
+			if rerr := r.st.RestoreAgentResume(context.WithoutCancel(ctx), c.SessionID, c.ResumeAt, c.Kind); rerr != nil {
 				slog.Error("auto resume: restore resume", "session", c.SessionID, "err", rerr)
 			}
 			return false

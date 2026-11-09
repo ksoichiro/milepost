@@ -23,9 +23,10 @@ export function ResumeCard({ session, now: fixedNow }: { session: AgentSession; 
   if (session.resume_at == null) return null;
   const at = new Date(session.resume_at);
   const waiting = at.getTime() <= now.getTime();
+  const signIn = session.resume_kind === "sign_in";
   return (
-    <div className={styles.card} role="group" aria-label="Usage limit">
-      <div className={styles.title}>Usage limit reached</div>
+    <div className={styles.card} role="group" aria-label={signIn ? "Not signed in" : "Usage limit"}>
+      <div className={styles.title}>{signIn ? "Not signed in" : "Usage limit reached"}</div>
       {waiting ? (
         <div>
           {status
@@ -34,7 +35,8 @@ export function ResumeCard({ session, now: fixedNow }: { session: AgentSession; 
         </div>
       ) : (
         <div>
-          Resumes automatically at {formatResumeTime(at, now)} (in {formatUntil(at, now)}).
+          {signIn ? "Retries automatically at" : "Resumes automatically at"}{" "}
+          {formatResumeTime(at, now)} (in {formatUntil(at, now)}).
         </div>
       )}
       <div className={styles.actions}>

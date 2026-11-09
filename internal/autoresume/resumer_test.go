@@ -26,7 +26,7 @@ type fakeStore struct {
 	announce []string
 }
 
-func (f *fakeStore) RestoreAgentResume(_ context.Context, id string, at time.Time) error {
+func (f *fakeStore) RestoreAgentResume(_ context.Context, id string, at time.Time, _ string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.restored = append(f.restored, fmt.Sprintf("%s@%d", id, at.Unix()))
@@ -284,4 +284,24 @@ func TestRunWaitsForTheStartDelay(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	want(t, snd.ids(), "a")
+}
+
+func TestTickSignInUsesItsOwnMessage(t *testing.T) {
+	st, snd, r, _ := newFixture(2, "a", "b")
+	st.due[0].Kind = model.ResumeKindSignIn
+	r.Tick(t.Context())
+	if got := fmt.Sprint(snd.ids()); got != fmt.Sprint([]string{"a|" + SignInMessage, "b|" + Message}) {
+		t.Fatalf("sends = %v", got)
+	}
+}
+
+func TestTickSignInExpired(t *testing.T) {
+	st, snd, r, _ := newFixture(1, "a")
+	st.outcomes["a"] = store.ResumeExpired
+	r.Tick(t.Context())
+	want(t, snd.ids())
+	exp := "fuda-auto-resume FUD-1: Auto resume stopped: the sign-in was not restored within 24 hours."
+	if fmt.Sprint(st.comments) != fmt.Sprint([]string{exp}) {
+		t.Fatalf("comments = %v, want %q", st.comments, exp)
+	}
 }

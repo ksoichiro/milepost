@@ -104,6 +104,10 @@ func NewPayload(a model.AgentAttention) (Payload, bool) {
 		if a.Reason != "" {
 			label = a.Reason
 		}
+	case a.Badge == "your_turn" && a.ResumeAt != nil && a.ResumeKind == model.ResumeKindSignIn:
+		label = "Not signed in"
+		body += " · retries at " + clock(*a.ResumeAt)
+		tag = "agent-" + a.SessionID + "-signin-" + strconv.FormatInt(a.ResumeAt.Unix(), 10)
 	case a.Badge == "your_turn" && a.ResumeAt != nil:
 		label = "Usage limit"
 		body += " · resumes at " + clock(*a.ResumeAt)

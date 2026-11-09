@@ -117,6 +117,15 @@
               "null"
             ]
           },
+          "resume_kind": {
+            "description": "Why the session is waiting to resume: usage_limit or sign_in; empty when no resume is pending",
+            "enum": [
+              "usage_limit",
+              "sign_in",
+              ""
+            ],
+            "type": "string"
+          },
           "session_id": {
             "type": "string"
           },
@@ -958,12 +967,21 @@
             "type": "string"
           },
           "resume_at": {
-            "description": "When the server resumes the session after the usage limit, null when none is pending or auto resume is off",
+            "description": "When the server resumes the session after the usage limit or a failed sign-in, null when none is pending or auto resume is off",
             "format": "date-time",
             "type": [
               "string",
               "null"
             ]
+          },
+          "resume_kind": {
+            "description": "Why the session is waiting to resume: usage_limit or sign_in; empty when no resume is pending",
+            "enum": [
+              "usage_limit",
+              "sign_in",
+              ""
+            ],
+            "type": "string"
           },
           "state": {
             "type": "string"

@@ -1089,8 +1089,8 @@ func (s resumeStore) TakeAgentResume(_ context.Context, _ string, _ time.Time, _
 	s.resumes = nil
 	return store.ResumeSend, nil
 }
-func (s resumeStore) RestoreAgentResume(context.Context, string, time.Time) error { return nil }
-func (s resumeStore) AnnounceAgentResumed(context.Context, string) error          { return nil }
+func (s resumeStore) RestoreAgentResume(context.Context, string, time.Time, string) error { return nil }
+func (s resumeStore) AnnounceAgentResumed(context.Context, string) error                  { return nil }
 
 type blockingSender struct {
 	st               *fakeStore

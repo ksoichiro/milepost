@@ -17,6 +17,7 @@ import (
 
 	"github.com/ksoichiro/fuda/internal/agent/stream"
 	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/fuda/internal/signin"
 )
 
 const (
@@ -311,11 +312,7 @@ var usageLimitText = regexp.MustCompile(`(?i)usage limit|rate limit|limit reache
 
 // isAuthExpired reports whether a lower-cased claude result says the login
 // failed or expired, as opposed to the plain "Not logged in".
-func isAuthExpired(lower string) bool {
-	return strings.Contains(lower, "failed to authenticate") ||
-		strings.Contains(lower, "claude auth login") ||
-		strings.Contains(lower, "setup-token")
-}
+func isAuthExpired(lower string) bool { return signin.Expired(lower) }
 
 // classify maps a finished process to a failure kind, or nil when the run
 // succeeded. unknownModelReason is the reason used when claude rejects the
