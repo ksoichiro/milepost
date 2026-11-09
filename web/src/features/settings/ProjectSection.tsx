@@ -94,10 +94,10 @@ export function ProjectSection({ project }: { project: Project }) {
         />
       </div>
       <div className={styles.field}>
-        <span>Refine language</span>
+        <span>Language</span>
         <AutosaveInput
           className={styles.input}
-          label="Refine language"
+          label="Language"
           placeholder={
             refineStatus.data
               ? `${refineStatus.data.default_language} (default)`
@@ -136,10 +136,9 @@ export function ProjectSection({ project }: { project: Project }) {
           save={(launch_template) => autosave.mutateAsync({ launch_template }).then(() => {})}
         />
         <small className={styles.hint}>
-          Placeholders: {"{id}"}, {"{title}"}, {"{url}"}, {"{language}"} (the refine language above,
-          else the server's). The first prompt of Start agent and of automatic starts for this
-          project's tasks. Empty uses the template in Preferences, else the built-in one. Up to 4000
-          bytes.
+          Placeholders: {"{id}"}, {"{title}"}, {"{url}"}, {"{language}"} (the language above, else
+          the server's). The first prompt of Start agent and of automatic starts for this project's
+          tasks. Empty uses the template in Preferences, else the built-in one. Up to 4000 bytes.
         </small>
         {launch.template !== undefined && launch.language !== undefined && (
           <output className={styles.preview} data-testid="launch-preview">

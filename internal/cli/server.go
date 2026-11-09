@@ -183,7 +183,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	var agentSlots sync.Mutex
 	sched := autostart.New(st, agentMgr, agentUnavailable, time.Now)
 	sched.SetSlotMutex(&agentSlots)
-	sched.SetDefaultLanguage(cfg.Refine.Language)
+	sched.SetDefaultLanguage(cfg.Language)
 	sched.SetSwitchNotifier(notifier.EnqueueSwitch)
 	go sched.Run(sigCtx, time.Minute)
 	// A nil *Manager in the interface would not be nil, so pass a nil interface.

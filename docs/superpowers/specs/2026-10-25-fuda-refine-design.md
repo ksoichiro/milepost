@@ -527,7 +527,7 @@ collapses to icons below 1024px, web design 4.1):
   owner to come back to the tab.
 
 **Project settings**, Project section, gains two fields edited in place
-like the others: "Local repository path" and "Refine language" (empty
+like the others: "Local repository path" and "Language" (empty
 placeholder shows the global default).
 
 Errors that happen on click (409, 422, 503) use the existing toast with

@@ -19,6 +19,8 @@ import (
 const (
 	defaultListen = "127.0.0.1:3832"
 	defaultURL    = "http://127.0.0.1:3832"
+	// defaultLanguage matches the English default launch template.
+	defaultLanguage = "English"
 )
 
 // Config holds the settings shared by the server, CLI and MCP bridge.
@@ -35,12 +37,17 @@ type Config struct {
 	// normalizes it to start and end with "/"; "/" means no prefix.
 	BasePath string `toml:"base_path"`
 	// InstanceLabel names this server in the web UI (shown by preview servers).
-	InstanceLabel string  `toml:"instance_label"`
-	Refine        Refine  `toml:"refine"`
-	Agent         Agent   `toml:"agent"`
-	GitHub        GitHub  `toml:"github"`
-	Push          Push    `toml:"push"`
-	Updater       Updater `toml:"updater"`
+	InstanceLabel string `toml:"instance_label"`
+	// Language is the server-wide default language of agent sessions, Refine,
+	// chat and MCP instructions, used when a project has none of its own.
+	// Load fills it from the deprecated refine.language when unset, then with
+	// defaultLanguage.
+	Language string  `toml:"language"`
+	Refine   Refine  `toml:"refine"`
+	Agent    Agent   `toml:"agent"`
+	GitHub   GitHub  `toml:"github"`
+	Push     Push    `toml:"push"`
+	Updater  Updater `toml:"updater"`
 }
 
 // Updater configures the remote update (design: fuda-remote-update). The
@@ -120,7 +127,8 @@ type Refine struct {
 	ClaudePath    string   `toml:"claude_path"`
 	Timeout       Duration `toml:"timeout"`
 	MaxConcurrent int      `toml:"max_concurrent"`
-	// Language is used when a project has no refine language of its own.
+	// Language is the deprecated spelling of Config.Language. It is still read
+	// so that an existing config does not silently fall back to the default.
 	Language string `toml:"language"`
 	// Model is passed to claude --model when no model is set in Preferences
 	// (the web UI value wins). Empty means the Claude Code default.
@@ -157,7 +165,7 @@ func (d *Duration) UnmarshalText(b []byte) error {
 func Default() Config {
 	return Config{
 		Listen: defaultListen, DataDir: defaultDataDir(), URL: defaultURL, BasePath: "/",
-		Refine: Refine{Timeout: Duration(5 * time.Minute), MaxConcurrent: 2, Language: "Japanese", AutoStartDelay: Duration(model.DefaultRefineAutoStartDelay), AutoStartLimit: model.DefaultRefineAutoStartLimit},
+		Refine: Refine{Timeout: Duration(5 * time.Minute), MaxConcurrent: 2, AutoStartDelay: Duration(model.DefaultRefineAutoStartDelay), AutoStartLimit: model.DefaultRefineAutoStartLimit},
 		Push:   Push{Subject: "mailto:fuda@localhost"},
 		Agent:  Agent{IdleTimeout: Duration(12 * time.Hour), LogRetention: Duration(7 * 24 * time.Hour), WorktreeDir: filepath.Join(homeDir(), ".fuda", "worktrees"), AutoResume: true},
 	}
@@ -175,6 +183,10 @@ func Load() (Config, error) {
 	c, unknown, err := load()
 	if len(unknown) > 0 {
 		fmt.Fprintf(os.Stderr, "warning: %s: ignoring unknown keys %v\n", configFilePath(), unknown)
+	}
+	// Still honored, but a note is needed so that the old name gets replaced.
+	if err == nil && c.Refine.Language != "" {
+		fmt.Fprintln(os.Stderr, "warning: refine.language / FUDA_REFINE_LANGUAGE is deprecated, use language / FUDA_LANGUAGE (the new key wins when both are set)")
 	}
 	return c, err
 }
@@ -219,6 +231,7 @@ func loadInto(unknown *[]string) (Config, error) {
 		"FUDA_REFINE_BACKEND":     &c.Refine.Backend,
 		"FUDA_REFINE_CODEX_PATH":  &c.Refine.CodexPath,
 		"FUDA_REFINE_CLAUDE_PATH": &c.Refine.ClaudePath,
+		"FUDA_LANGUAGE":           &c.Language,
 		"FUDA_REFINE_LANGUAGE":    &c.Refine.Language,
 		"FUDA_REFINE_MODEL":       &c.Refine.Model,
 		"FUDA_REFINE_CHECK_MODEL": &c.Refine.CheckModel,
@@ -377,6 +390,13 @@ func loadInto(unknown *[]string) (Config, error) {
 		return Config{}, fmt.Errorf("base_path / FUDA_BASE_PATH: %w", err)
 	}
 	c.BasePath = bp
+	// The deprecated refine.language only fills in when the new key is unset.
+	if c.Language == "" {
+		c.Language = c.Refine.Language
+	}
+	if c.Language == "" {
+		c.Language = defaultLanguage
+	}
 	return c, nil
 }
 
