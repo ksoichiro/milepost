@@ -44,7 +44,7 @@ paragraph per feature to Status: parallel PRs that do conflict on every merge.
 
 ## Stack
 
-- Go 1.26.5 or later (pinned in `.mise.toml`), module `github.com/ksoichiro/fuda`.
+- Go 1.26.10 or later (pinned in `.mise.toml`), module `github.com/ksoichiro/fuda`.
 - SQLite via `modernc.org/sqlite` (pure Go), goose migrations, chi +
   Huma v2 (OpenAPI generated from handlers), official MCP Go SDK, cobra.
 - Web UI: React 19 + TypeScript + Vite in `web/`, embedded in the binary.
@@ -116,7 +116,7 @@ The process snapshot is advisory: simultaneous starts can pass the check togethe
 - Commits: English, Conventional Commits (`feat(store): ...`,
   `fix(cli): ...`, `docs: ...`). Files end with a newline. Comments
   explain why, not what.
-- On darwin/arm64, run race tests with Go 1.26.5 or later. Earlier 1.26
+- On darwin/arm64, run race tests with Go 1.26.10 or later. Earlier 1.26
   patch releases can crash a forked child before `exec`.
 - When the owner should try a change, run `make preview` in your worktree
   (`make preview TASK=<task ID>` when you work on a fuda task, so the
