@@ -4,7 +4,7 @@ import styles from "./Toast.module.css";
 
 type ToastItem = {
   id: number;
-  kind: "error" | "info";
+  kind: "error" | "info" | "warning";
   message: string;
   retry?: () => void;
   action?: { label: string; onClick: () => void };
@@ -61,6 +61,11 @@ export const toast = {
     }
     return id;
   },
+  // Like an error it stays, but the work itself succeeded: something is left
+  // for the user to tidy up.
+  warning(message: string): number {
+    return push({ kind: "warning", message });
+  },
   dismiss,
 };
 
@@ -81,7 +86,7 @@ export function ToastHost() {
       {current.map((item) => (
         <li
           key={item.id}
-          className={item.kind === "error" ? `${styles.toast} ${styles.error}` : styles.toast}
+          className={item.kind === "info" ? styles.toast : `${styles.toast} ${styles[item.kind]}`}
           role={item.kind === "error" ? "alert" : "status"}
         >
           <span className={styles.message}>{item.message}</span>

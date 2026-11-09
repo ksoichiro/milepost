@@ -2144,6 +2144,11 @@ func (m *Manager) runFinish(ctx context.Context, actor string, id model.DisplayI
 	if len(merged) > 0 {
 		comment = "Finished with agent sessions: merged " + strings.Join(merged, ", ") + "."
 	}
+	// Same wording as close cleanup: the Job history popover is the only other
+	// place that lists these, and it is easy to miss.
+	if len(kept) > 0 {
+		comment += " Worktrees kept (uncommitted changes, or the agent did not stop): `" + strings.Join(kept, "`, `") + "`."
+	}
 	t, err := m.st.RecordAgentFinish(bg, actor, id, comment, status)
 	if err != nil {
 		slog.Error("record agent finish", "task", d.DisplayID, "merged", merged, "err", err)
@@ -2154,6 +2159,15 @@ func (m *Manager) runFinish(ctx context.Context, actor string, id model.DisplayI
 	}
 	for _, a := range d.AgentSessions {
 		m.Notify(a.ID)
+	}
+	if len(kept) > 0 {
+		// An exception to "a finish that succeeds does not push": the owner sees
+		// the toast only if the tab is still open, and a kept worktree needs
+		// cleaning up by hand.
+		m.st.NotifyAgent(model.AgentAttention{
+			SessionID: d.AgentSessions[len(d.AgentSessions)-1].ID, DisplayID: d.DisplayID, ProjectPrefix: id.Prefix,
+			Title: d.Title, Badge: "worktree_kept", Reason: strings.Join(kept, ", "),
+		})
 	}
 	return &FinishResult{Task: t, Merged: merged, KeptWorktrees: kept}, nil
 }
@@ -2276,6 +2290,7 @@ func (m *Manager) finishSession(ctx context.Context, id model.DisplayID, d *mode
 	case err == nil:
 		return true
 	case errors.Is(err, ErrWorktreeDirty):
+		slog.Warn("worktree of agent session kept", "session", a.ID, "path", a.WorktreePath, "err", err)
 	default:
 		slog.Warn("remove worktree of agent session", "session", a.ID, "path", a.WorktreePath, "err", err)
 	}

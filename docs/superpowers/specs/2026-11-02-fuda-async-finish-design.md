@@ -96,7 +96,10 @@ the Agent tab and the list badge follow without new plumbing.
   with the tag `agent-<job ID>-finish_failed`. A success sends no push: the
   owner starts a finish by hand, and the toast in the tab that started it
   already says it is done. A failure keeps its push because the tab may be
-  closed by then.
+  closed by then. One exception: a success that left worktrees behind sends
+  a `worktree_kept` push, as close cleanup does, and the task comment lists
+  the kept paths and the toast turns into a warning that counts them. The
+  tab may be closed, and a kept worktree needs a manual cleanup.
 - The list badge needs no change. A failed finish leaves the sessions
   unfinished, so their own badge still shows.
 

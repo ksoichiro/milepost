@@ -244,6 +244,14 @@ func TestFinishKeepsDirtyWorktree(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	var mu sync.Mutex
+	var got []model.AgentAttention
+	e.st.SetAgentNotifier(func(a model.AgentAttention) {
+		mu.Lock()
+		defer mu.Unlock()
+		got = append(got, a)
+	})
+
 	res, err := e.m.Finish(t.Context(), "tester", e.id, []string{prURLOf(1)}, "")
 	if err != nil {
 		t.Fatal(err)
@@ -251,6 +259,17 @@ func TestFinishKeepsDirtyWorktree(t *testing.T) {
 	if want := []string{e.a.WorktreePath}; !slices.Equal(res.KeptWorktrees, want) {
 		t.Errorf("kept = %v, want %v", res.KeptWorktrees, want)
 	}
+	d, _ := e.st.GetTask(t.Context(), e.id)
+	if last := d.Comments[len(d.Comments)-1].Body; !strings.Contains(last, e.a.WorktreePath) || strings.Contains(last, e.b.WorktreePath) {
+		t.Errorf("comment = %q", last)
+	}
+	waitFor(t, "owner told", func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.ContainsFunc(got, func(a model.AgentAttention) bool {
+			return a.Badge == "worktree_kept" && strings.Contains(a.Reason, e.a.WorktreePath)
+		})
+	})
 	if got := e.state(t, e.a.ID); got != model.AgentFinished {
 		t.Errorf("state = %s", got)
 	}
