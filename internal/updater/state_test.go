@@ -126,3 +126,22 @@ func TestMainSHAAndOnMain(t *testing.T) {
 		}
 	}
 }
+
+// gitRepoSide adds a commit on a side branch of an existing repo.
+func gitRepoSide(t *testing.T, repo string) (string, string, string) {
+	t.Helper()
+	run := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"}, args...)...)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return string(out)
+	}
+	run("checkout", "-q", "side")
+	run("commit", "-q", "--allow-empty", "-m", "another side commit")
+	side := trim(run("rev-parse", "HEAD"))
+	run("checkout", "-q", "main")
+	return repo, "", side
+}

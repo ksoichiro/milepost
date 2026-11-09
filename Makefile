@@ -1,5 +1,7 @@
 BINARY := bin/fuda
 VERSION ?= $(shell git describe --tags --always --dirty)
+# Where `install` puts fuda. The remote updater stages a build elsewhere first.
+INSTALL_DIR ?= $(shell go env GOPATH)/bin
 LDFLAGS := -X github.com/ksoichiro/fuda/internal/cli.Version=$(VERSION)
 
 .PHONY: test-load-check build install deploy deploy-nobackup restart test lint ci openapi openapi-check web web-lint web-test web-e2e web-size extension-test seed preview preview-stop install-preview deploy-preview restart-preview
@@ -14,7 +16,7 @@ build: web
 # The web UI is embedded at build time, so install must rebuild it too or the
 # installed binary serves whatever internal/webui/dist last held.
 install: web
-	go build -ldflags "$(LDFLAGS)" -o $(shell go env GOPATH)/bin/fuda ./cmd/fuda
+	go build -ldflags "$(LDFLAGS)" -o $(INSTALL_DIR)/fuda ./cmd/fuda
 
 # Check the migrations first, then back up through the running server, because
 # the new binary applies pending migrations on start. A failed check or backup
