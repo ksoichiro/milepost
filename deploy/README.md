@@ -287,7 +287,19 @@ worktree, runs the migration test and a smoke start, backs up the database,
 swaps the binary and checks `/api/v1/health`. If the new server does not
 become healthy it restores the backup and the previous binary by itself.
 
-Set it up once, after the first `make deploy` that includes it:
+Set it up once, in this order, starting with the first `make deploy` that
+includes it (a binary from before the updater has no `fuda updater` command):
+
+1. `make deploy`.
+2. Register the launchd agent (below).
+3. Add `[updater]` to `config.toml`.
+4. Restart the server.
+
+A binary that does not know a config key ignores it with a warning on stderr,
+so writing `[updater]` too early does not stop the old server, but the updater
+does nothing until the new binary runs. `fuda config check` fails on a typo or
+an unknown key. `make deploy` and the updater run it before they swap the
+binary.
 
 ```sh
 cp deploy/launchd/com.ksoichiro.fuda-updater.plist ~/Library/LaunchAgents/

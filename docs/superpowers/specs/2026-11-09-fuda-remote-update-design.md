@@ -1,8 +1,9 @@
 # fuda: remote update from the Web UI
 
-Status: draft for the owner's review (2026-11-09). The decisions in section 2
-were made by the owner in the design conversation on the task. No code yet:
-the implementation plan follows once this spec is approved.
+Status: implemented (`internal/updater/`, `internal/cli/updater.go`, the
+Settings section in `web/`). The decisions in section 2 were made by the owner
+in the design conversation on the task. Section 2.9 was added after the first
+deploy of the updater broke the production server.
 
 ## 1. Goal
 
@@ -191,6 +192,45 @@ silently. This update adds endpoints only and changes no existing one, so no
 queue migration is needed. A later API change that renames a field of those
 four request bodies must handle stored entries in the same change.
 
+### 2.9 Config file compatibility across binaries
+
+What happened: `[updater] repo_path` was added to `~/.config/fuda/config.toml`
+(file modified 20:52) while the running binary was from before the updater. It
+rejected the unknown key, exited at start, and launchd's KeepAlive restarted it
+in a loop. `make deploy-nobackup` replaced the binary and the server came back
+at 20:58. The config file is shared by every binary, and nothing ordered the
+config edit and the binary swap.
+
+Decision: `config.Load` ignores keys it does not know and prints a warning to
+stderr. A newer file then never stops an older binary from starting, whatever
+the order of the edit and the swap, and an updater rollback to the previous
+binary needs no config handling. `config.Load` still fails on a syntax error
+or a bad value, because there is nothing safe to start from.
+
+The typo detection this gives up moves to `fuda config check`, which exits
+non-zero for a syntax error, a bad value or an unknown key. It runs from the
+build that is about to be installed:
+
+- `make deploy` runs it (`go run ./cmd/fuda config check`) before the backup.
+  `make deploy-nobackup` does not, because it is the recovery path and a
+  failing check would block it.
+- The updater runs the staged binary's `config check` in the build step, after
+  `make install` into the stage directory and before the smoke test. The smoke
+  test points `XDG_CONFIG_HOME` at a throwaway directory, so this is the only
+  step that reads the production file. A failure ends the update before the
+  backup and the swap.
+
+Rejected: moving the updater keys out of `config.toml` (fixes only this table,
+not later keys), ordering the writes (cannot be enforced on a hand-edited file
+and does not help rollback), and saving and restoring `config.toml` in the
+rollback (covers only updater runs).
+
+First install of the updater, with an old binary still running: run `make
+deploy` first, then register the launchd agent, then add `[updater]`, then
+restart. With the warning behaviour an early `[updater]` no longer stops the
+old binary, but it does nothing until the new one runs. A Web UI hint for a
+missing updater agent is not built.
+
 ## 3. Changes
 
 ### 3.1 State and request hand-off
@@ -247,6 +287,7 @@ A "Server update" section in Settings (not in the task flow):
   maintenance command like `server run`, not a client command. The AGENTS.md
   rule "only `fuda server run` opens the SQLite file" is updated in the same
   change.
+- `fuda config check`: new, see section 2.9. A no-client command.
 - `make deploy` and `make deploy-nobackup` stay as the manual path and as the
   recovery when the updater itself is broken. The staged build in section 2.5
   reuses the Makefile steps so the two paths cannot diverge.

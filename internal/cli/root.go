@@ -72,6 +72,7 @@ func NewRootCmd() *cobra.Command {
 		newMilestoneCmd(a),
 		newSearchCmd(a),
 		newDataCmd(a),
+		newConfigCmd(),
 		newUpdaterCmd(),
 		newMCPCmd(a),
 		newAgentCmd(a),
