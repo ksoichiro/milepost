@@ -13,8 +13,12 @@ func TestRunningWork(t *testing.T) {
 	for _, title := range []string{"agent task", "refine task", "scan task", "finished task"} {
 		mustTask(t, s, "MOD", model.CreateTaskInput{Title: title})
 	}
-	if _, err := s.CreateAgentSession(t.Context(), "owner", mustDisplayID(t, "MOD-1"), model.NewAgentSession{
-		Backend: model.AgentBackendClaude, WorktreePath: "/tmp/wt", Prompt: "Go"}); err != nil {
+	_, err := s.CreateAgentSession(t.Context(), "owner", mustDisplayID(t, "MOD-1"), model.NewAgentSession{
+		Backend: model.AgentBackendClaude, WorktreePath: "/tmp/wt", Prompt: "Go"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateAgentJob(t.Context(), "owner", mustDisplayID(t, "MOD-4"), model.AgentJobFinish, nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := s.StartRefinement(t.Context(), "owner", mustDisplayID(t, "MOD-2")); err != nil {
@@ -40,6 +44,7 @@ func TestRunningWork(t *testing.T) {
 	}
 	want := map[string]string{
 		model.WorkAgentSession:   "MOD-1",
+		model.WorkAgentJob:       "MOD-4",
 		model.WorkRefine:         "MOD-2",
 		model.WorkRelationScan:   "MOD-3",
 		model.WorkRefineAnalysis: "",
@@ -50,6 +55,29 @@ func TestRunningWork(t *testing.T) {
 	for _, w := range got {
 		if id, ok := want[w.Kind]; !ok || w.TaskID != id {
 			t.Errorf("unexpected %+v", w)
+		}
+	}
+}
+
+// The host of a running or idle session is a detached process that outlives a
+// server restart, so such a session is not work the restart would interrupt.
+func TestRunningWorkSkipsSessionsWithAHost(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a, err := s.CreateAgentSession(t.Context(), "owner", mustDisplayID(t, "MOD-1"), model.NewAgentSession{
+		Backend: model.AgentBackendClaude, WorktreePath: "/tmp/wt", Prompt: "Go"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, state := range []string{"running", "idle", "requires_action"} {
+		if _, err := s.db.Exec(`UPDATE agent_sessions SET state = ? WHERE id = ?`, state, a.ID); err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.RunningWork(t.Context())
+		if err != nil || len(got) != 0 {
+			t.Errorf("state %s: RunningWork = %+v, %v; want none", state, got, err)
 		}
 	}
 }

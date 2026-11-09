@@ -16,6 +16,7 @@ const stateLabels: Record<string, string> = {
 
 const workLabels: Record<string, string> = {
   agent_session: "Agent session",
+  agent_job: "Finish or merge job",
   refine: "Refine run",
   relation_scan: "Relation scan",
   refine_analysis: "Refine analysis",

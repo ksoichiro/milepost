@@ -149,12 +149,14 @@ production is untouched.
 
 ### 2.6 Running work is warned about, not waited for
 
-A restart interrupts agent sessions and other long jobs. The dialog lists
-everything running inside the server: agent sessions, Refine runs, relation
-scans and Refine analyses. The owner may continue anyway. There is no
-"wait until idle" mode: one session that never ends would delay the update
-without bound and make the restart time unpredictable. Interrupted sessions are
-picked up by the existing resume and restart machinery.
+A restart interrupts the long jobs that run inside the server process. The
+dialog lists them: Refine runs, relation scans, Refine analyses, finish and
+merge jobs, and agent sessions that are still starting (their background start
+dies with the server). Running and idle agent sessions are not listed: their
+host processes are detached and survive a restart. The owner may continue anyway. There is no
+"wait until idle" mode: one job that never ends would delay the update
+without bound and make the restart time unpredictable. Interrupted work is picked up by the existing recovery (Refine
+runs and jobs are marked failed on start).
 
 The list comes from the server at dialog time, and again from the server when
 the request is accepted, so the owner confirms against current data.
