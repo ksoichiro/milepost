@@ -119,3 +119,58 @@ test("a rolled back update shows the message", async () => {
     "Rolled back: the new server did not become healthy",
   );
 });
+
+test("Check for updates reports what the server did", async () => {
+  updater({});
+  server.use(
+    http.post("*/api/v1/updater/check", () =>
+      HttpResponse.json({
+        sha: "3333333333333333333333333333333333333333",
+        subject: "feat: newer",
+        advanced: true,
+        message: "",
+      }),
+    ),
+  );
+  renderWithProviders(<UpdaterSection />);
+  await userEvent.click(await screen.findByRole("button", { name: "Check for updates" }));
+  expect(await screen.findByTestId("update-check-result")).toHaveTextContent(
+    "main moved to 3333333",
+  );
+});
+
+test("Check for updates shows a main that was not moved", async () => {
+  updater({});
+  server.use(
+    http.post("*/api/v1/updater/check", () =>
+      HttpResponse.json({
+        sha: "2222222222222222222222222222222222222222",
+        subject: "x",
+        advanced: false,
+        message: "local main and origin/main have diverged, so main was not moved",
+      }),
+    ),
+  );
+  renderWithProviders(<UpdaterSection />);
+  await userEvent.click(await screen.findByRole("button", { name: "Check for updates" }));
+  expect(await screen.findByTestId("update-check-result")).toHaveTextContent("diverged");
+});
+
+test("a failed check shows the server's message", async () => {
+  updater({});
+  server.use(
+    http.post("*/api/v1/updater/check", () =>
+      HttpResponse.json(
+        {
+          title: "Bad Gateway",
+          status: 502,
+          detail: "git fetch origin: exit status 128: Permission denied (publickey)",
+        },
+        { status: 502, headers: { "Content-Type": "application/problem+json" } },
+      ),
+    ),
+  );
+  renderWithProviders(<UpdaterSection />);
+  await userEvent.click(await screen.findByRole("button", { name: "Check for updates" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Permission denied");
+});

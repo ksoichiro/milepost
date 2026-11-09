@@ -56,6 +56,21 @@ type updaterRequestInput struct {
 	}
 }
 
+// UpdaterCheck is the body of POST /api/v1/updater/check.
+type UpdaterCheck struct {
+	SHA      string `json:"sha" doc:"Local main after the check"`
+	Subject  string `json:"subject"`
+	Advanced bool   `json:"advanced" doc:"True when local main moved to origin/main"`
+	Message  string `json:"message" doc:"Why main did not move, or that it is current; empty when it moved"`
+}
+
+type updaterCheckInput struct {
+	Actor string `header:"X-Fuda-Actor" doc:"Who is asking; an agent actor is refused"`
+	Agent string `header:"X-Fuda-Agent" doc:"Set by agent sessions; any value is refused"`
+}
+
+type updaterCheckOutput struct{ Body UpdaterCheck }
+
 type updaterLogInput struct {
 	Name string `path:"name"`
 }
@@ -134,6 +149,26 @@ func (s *server) registerUpdater(api huma.API) {
 				return nil, mapErr(err)
 			}
 			return &noContent{}, nil
+		})
+	huma.Register(api, huma.Operation{OperationID: "check-updates", Method: http.MethodPost,
+		Path: "/api/v1/updater/check", Summary: "Fetch origin and bring the local main branch up to origin/main", Tags: tags},
+		func(ctx context.Context, in *updaterCheckInput) (*updaterCheckOutput, error) {
+			if s.updaterRepo == "" {
+				return nil, errUpdaterNotConfigured()
+			}
+			// It moves the owner's main checkout, so it takes the same human
+			// actor as an update.
+			if !isHumanActor(actorFrom(in.Actor), in.Agent) {
+				return nil, huma.Error403Forbidden("only a person in the web UI may check for updates")
+			}
+			cctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+			defer cancel()
+			res, err := updater.Check(cctx, s.updaterRepo)
+			if err != nil {
+				slog.Warn("check for updates", "err", err)
+				return nil, huma.NewError(http.StatusBadGateway, err.Error())
+			}
+			return &updaterCheckOutput{Body: UpdaterCheck{SHA: res.SHA, Subject: res.Subject, Advanced: res.Advanced, Message: res.Message}}, nil
 		})
 	huma.Register(api, huma.Operation{OperationID: "get-updater-log", Method: http.MethodGet,
 		Path: "/api/v1/updater/logs/{name}", Summary: "Read the log of one update", Tags: tags},

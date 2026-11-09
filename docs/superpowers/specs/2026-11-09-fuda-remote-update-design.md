@@ -118,6 +118,17 @@ The updater:
 2. creates a temporary worktree at that SHA under its own work directory,
 3. builds from there, and removes the worktree at the end, success or not.
 
+"Check for updates" (a button next to "Update", `POST /api/v1/updater/check`,
+human actor only) is how local `main` follows `origin/main` without a hand on
+the MacBook. It runs `git fetch origin` in `repo_path`, then moves local `main`
+to `origin/main` only when that is a fast-forward: `git merge --ff-only` when
+`main` is checked out (git refuses if local changes are in the way), and
+`git branch -f main origin/main` otherwise. A `main` with local commits that
+are not on origin, or one that diverged, is left alone and explained in the
+response, because the owner may be updating to a commit merged locally. A fetch
+failure (for example no SSH credentials under launchd) is a 502 with git's
+message. The update itself never fetches: it builds the SHA the dialog showed.
+
 If `main` moved between the dialog and the click, the request still builds the
 SHA the owner saw. A newer `main` is a new update.
 
