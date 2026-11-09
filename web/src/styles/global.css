@@ -17,3 +17,24 @@ body {
 a {
   color: var(--accent);
 }
+
+/* Fallback press feedback for every button, whatever its background. The
+   overlay is a background-image so it keeps each button's own fill, border and
+   box-shadow, and :where() keeps specificity at zero so a module can still
+   override it. Hover is limited to devices that really hover, otherwise a tap
+   would leave the button looking hovered. */
+button:where(:enabled, [aria-disabled="false"]):active {
+  background-image: linear-gradient(
+    color-mix(in srgb, var(--fg) 14%, transparent),
+    color-mix(in srgb, var(--fg) 14%, transparent)
+  );
+}
+
+@media (hover: hover) {
+  button:where(:enabled, [aria-disabled="false"]):hover {
+    background-image: linear-gradient(
+      color-mix(in srgb, var(--fg) 7%, transparent),
+      color-mix(in srgb, var(--fg) 7%, transparent)
+    );
+  }
+}
