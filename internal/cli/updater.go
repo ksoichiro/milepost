@@ -1,0 +1,79 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"syscall"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/ksoichiro/fuda/internal/client"
+	"github.com/ksoichiro/fuda/internal/config"
+	"github.com/ksoichiro/fuda/internal/updater"
+)
+
+const (
+	productionLabel = "com.ksoichiro.fuda"
+	updaterLabel    = "com.ksoichiro.fuda-updater"
+)
+
+func newUpdaterCmd() *cobra.Command {
+	cmd := &cobra.Command{Use: "updater", Short: "Run the agent that updates the fuda server from the web UI"}
+	cmd.AddCommand(newUpdaterRunCmd())
+	return cmd
+}
+
+// newUpdaterRunCmd is the entry point of the updater's launchd agent. It is
+// not a client command: it must work while the server is down.
+func newUpdaterRunCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:         "run",
+		Short:       "Wait for update requests from the web UI and run them",
+		Args:        cobra.NoArgs,
+		Annotations: map[string]string{noClientAnnotation: "true"},
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			cfg, err := config.Load()
+			if err != nil {
+				return err
+			}
+			if cfg.Updater.RepoPath == "" {
+				return errors.New("updater.repo_path (env FUDA_UPDATER_REPO_PATH) is not set")
+			}
+			bin, err := os.Executable()
+			if err != nil {
+				return err
+			}
+			home, err := os.UserHomeDir()
+			if err != nil {
+				return err
+			}
+			plist := cfg.Updater.Plist
+			if plist == "" {
+				plist = filepath.Join(home, "Library", "LaunchAgents", productionLabel+".plist")
+			}
+			health := func(ctx context.Context) (string, error) {
+				ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+				defer cancel()
+				h, err := client.New(cfg.URL, "updater", cfg.Token).Health(ctx)
+				if err != nil {
+					return "", err
+				}
+				return h.Version, nil
+			}
+			u := updater.New(updater.Config{
+				StateDir: cfg.UpdaterDir(), RepoPath: cfg.Updater.RepoPath, BinaryPath: bin,
+				Plist: plist, Label: productionLabel, UpdaterLabel: updaterLabel, UID: os.Getuid(),
+				Health: health, SmokeStart: updater.Smoke, PATH: cfg.Updater.Path,
+			})
+			sigCtx, stop := notifyContext(ctx(cmd), os.Interrupt, syscall.SIGTERM)
+			defer stop()
+			fmt.Fprintln(cmd.ErrOrStderr(), "fuda updater started, state dir", cfg.UpdaterDir())
+			updater.Loop(sigCtx, u, 2*time.Second)
+			return nil
+		},
+	}
+}

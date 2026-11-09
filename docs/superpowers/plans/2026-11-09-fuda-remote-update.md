@@ -121,11 +121,11 @@ Steps of `Run`, in this order (each failing step before `backing_up` ends in `fa
   - `updater.Loop(ctx context.Context, u *Updater, interval time.Duration)`: every `interval` calls `ReadRequest`, runs it, removes the file. On start, a non-final `status.json` becomes `failed` with message `interrupted by an updater restart`.
   - `updater.Smoke(ctx, binary string) (version string, err error)`: starts `<binary> server run` with `FUDA_DATA_DIR` a temp dir, `FUDA_LISTEN=127.0.0.1:<free port>`, waits for health (reuse the `waitHealthy` idea from `internal/preview/start.go`, copy the small function rather than exporting it), reads `version`, stops the process.
 
-- [ ] **Step 1: Write failing tests**: `TestLoopMarksStaleStatusFailed`, `TestLoopRunsRequestOnce` (fake updater; request file is consumed, second tick does nothing), `TestSmokeReturnsVersion` using the `os.Args[0]` helper-process pattern already used in `internal/agent` tests, `TestConfigUpdaterEnv`.
-- [ ] **Step 2: Run** them, see them fail.
-- [ ] **Step 3: Implement** loop, smoke, config and the cobra command (`Annotations: noClientAnnotation`, flags none, everything from `config.Load()`; `Health` is `client.Health` against `cfg.URL`).
-- [ ] **Step 4: plist and README.** The plist uses the same `/bin/sh -c 'exec "$HOME/go/bin/fuda" updater run >> "$HOME/Library/Logs/fuda-updater.log" 2>&1'` form, `KeepAlive`, and an `EnvironmentVariables` `PATH` with `/opt/homebrew/bin`, `$HOME/.local/share/mise/shims`, `$HOME/go/bin`, `/usr/bin:/bin` (launchd does not expand `$HOME` in plist values, so write the PATH inside the `sh -c` string with `export PATH=...`). `deploy/README.md`: a section "Remote update" with the `cp` and `launchctl bootstrap` steps, the three config keys, and the manual fallback `make deploy`. Run `plutil -lint` on the plist.
-- [ ] **Step 5: Run** `go test -race ./internal/updater/ ./internal/config/ ./internal/cli/`, PASS, commit `feat(updater): add fuda updater run and launchd agent`.
+- [x] **Step 1: Write failing tests**: `TestLoopMarksStaleStatusFailed`, `TestLoopRunsRequestOnce` (fake updater; request file is consumed, second tick does nothing), `TestSmokeReturnsVersion` using the `os.Args[0]` helper-process pattern already used in `internal/agent` tests, `TestConfigUpdaterEnv`.
+- [x] **Step 2: Run** them, see them fail.
+- [x] **Step 3: Implement** loop, smoke, config and the cobra command (`Annotations: noClientAnnotation`, flags none, everything from `config.Load()`; `Health` is `client.Health` against `cfg.URL`).
+- [x] **Step 4: plist and README.** The plist uses the same `/bin/sh -c 'exec "$HOME/go/bin/fuda" updater run >> "$HOME/Library/Logs/fuda-updater.log" 2>&1'` form, `KeepAlive`, and an `EnvironmentVariables` `PATH` with `/opt/homebrew/bin`, `$HOME/.local/share/mise/shims`, `$HOME/go/bin`, `/usr/bin:/bin` (launchd does not expand `$HOME` in plist values, so write the PATH inside the `sh -c` string with `export PATH=...`). `deploy/README.md`: a section "Remote update" with the `cp` and `launchctl bootstrap` steps, the three config keys, and the manual fallback `make deploy`. Run `plutil -lint` on the plist.
+- [x] **Step 5: Run** `go test -race ./internal/updater/ ./internal/config/ ./internal/cli/`, PASS, commit `feat(updater): add fuda updater run and launchd agent`.
 
 ### Task 5: Server API
 

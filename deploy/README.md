@@ -271,6 +271,51 @@ subdirectory.
 To restore, start a server on an empty data directory, then run
 `fuda data import` with the snapshot.
 
+To go back to a database backup instead, stop the server and run
+`fuda data restore <backup file>`. It replaces `fuda.db` and keeps the files it
+replaced next to it as `fuda.db.replaced-<time>`. It refuses to run while a
+server answers at the configured URL. The remote update (below) uses it for its
+automatic rollback.
+
+## Remote update
+
+The Web UI can update the production server from `main`: Preferences, "Server
+update". A separate launchd agent, `com.ksoichiro.fuda-updater`, does the work
+(a subcommand of the same binary, `fuda updater run`), because the restart
+kills the server. It builds the `main` commit the Web UI showed in a temporary
+worktree, runs the migration test and a smoke start, backs up the database,
+swaps the binary and checks `/api/v1/health`. If the new server does not
+become healthy it restores the backup and the previous binary by itself.
+
+Set it up once, after the first `make deploy` that includes it:
+
+```sh
+cp deploy/launchd/com.ksoichiro.fuda-updater.plist ~/Library/LaunchAgents/
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.fuda-updater.plist
+```
+
+and add the main checkout to `~/.config/fuda/config.toml` (the server shows the
+section only when `repo_path` is set, and the updater needs it):
+
+```toml
+[updater]
+repo_path = "/Users/you/src/github.com/you/fuda"
+# plist = "~/Library/LaunchAgents/com.ksoichiro.fuda.plist" (the default)
+# path = "..."  (PATH for go, pnpm and node; the plist sets one)
+```
+
+The server must be restarted once to read the new config. Logs of each update
+are in `<data dir>/updater/logs/` and in the Web UI. The agent replaces its own
+binary by `rename`, then restarts itself as the last step. `make deploy` stays
+as the manual path and as the recovery when the updater itself is broken.
+
+The update API is not exposed through MCP or the CLI, and the server accepts it
+only from a human actor (a request with `X-Fuda-Actor` unset, `agent`,
+`claude-code`, `codex` or the actor of a live agent session gets 403). The
+header can be set by any client, so this keeps out accidents and the agents'
+usual path, not a determined local process, which could run `make deploy`
+anyway.
+
 ## Connect Claude Code
 
 Install the plugin:

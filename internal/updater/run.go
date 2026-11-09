@@ -68,6 +68,9 @@ func New(cfg Config) *Updater {
 	if cfg.WorkDir == "" {
 		cfg.WorkDir = filepath.Join(cfg.StateDir, "work")
 	}
+	if cfg.PATH == "" {
+		cfg.PATH = os.Getenv("PATH")
+	}
 	if cfg.Runner == nil {
 		cfg.Runner = ExecRunner{}
 	}
