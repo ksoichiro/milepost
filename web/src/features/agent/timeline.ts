@@ -36,6 +36,8 @@ export type TimelineItem =
       input: unknown;
       answer?: { behavior: string; text: string };
       pending: boolean;
+      // Claude ran the tool without waiting for the owner (auto mode).
+      selfResolved?: boolean;
     }
   | { kind: "turn"; key: string; seq: number; at?: string; durationMs: number; error?: string }
   | { kind: "system"; key: string; seq: number; at?: string; text: string }
@@ -190,6 +192,16 @@ export function buildTimeline(
       event.type === "result" || event.type.startsWith("result/") ? Math.max(max, event.seq) : max,
     0,
   );
+  // Seq of the first result of each tool call. A result that follows an
+  // unanswered request means claude resolved it itself.
+  const resultSeq = new Map<string, number>();
+  for (const event of events) {
+    if (event.source !== "claude" || event.type !== "user") continue;
+    for (const block of blocks(rec(event.payload) ?? {})) {
+      if (block.type === "tool_result" && typeof block.tool_use_id === "string")
+        if (!resultSeq.has(block.tool_use_id)) resultSeq.set(block.tool_use_id, event.seq);
+    }
+  }
   const items: TimelineItem[] = [];
   const tools = new Map<string, ToolItem>();
 
@@ -275,6 +287,9 @@ export function buildTimeline(
       // Claude numbers its requests per process, so a resumed session can
       // re-use an ID. Only a response after this request answers it.
       const answer = answers.get(requestId)?.find((a) => a.seq > event.seq)?.answer;
+      const toolUseId = request.tool_use_id;
+      const result = typeof toolUseId === "string" ? resultSeq.get(toolUseId) : undefined;
+      const selfResolved = answer === undefined && result !== undefined && result > event.seq;
       items.push({
         kind: "card",
         key: `card-${event.seq}`,
@@ -284,7 +299,8 @@ export function buildTimeline(
         toolName: typeof request.tool_name === "string" ? request.tool_name : "",
         input: request.input,
         answer,
-        pending: answer === undefined && live && lastResultSeq < event.seq,
+        pending: answer === undefined && !selfResolved && live && lastResultSeq < event.seq,
+        selfResolved,
       });
     } else if (event.type === "system/init") {
       // Shown where the conversation (or a resumed process) starts, since the

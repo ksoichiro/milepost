@@ -219,6 +219,48 @@ describe("buildTimeline", () => {
     expect(items[0]).toMatchObject({ kind: "card", pending: true });
   });
 
+  // Auto mode: claude runs the tool without waiting for the owner, so the
+  // tool_result of the request's tool_use_id withdraws the card.
+  it("selfResolvedCardAfterToolResult", () => {
+    const request = {
+      type: "control_request",
+      request_id: "r1",
+      request: {
+        subtype: "can_use_tool",
+        tool_name: "Bash",
+        input: { command: "git push" },
+        tool_use_id: toolUseId,
+      },
+    };
+    const items = buildTimeline(
+      [
+        ev(1, "claude", "control_request/can_use_tool", request),
+        ev(2, "claude", "user", lines.tool_result),
+      ],
+      "running",
+      wt,
+    );
+    expect(items[0]).toMatchObject({ kind: "card", pending: false, selfResolved: true });
+    expect((items[0] as { answer?: unknown }).answer).toBeUndefined();
+  });
+
+  it("cardStaysPendingWithoutItsToolResult", () => {
+    const request = {
+      type: "control_request",
+      request_id: "r1",
+      request: { subtype: "can_use_tool", tool_name: "Bash", input: {}, tool_use_id: "other" },
+    };
+    const items = buildTimeline(
+      [
+        ev(1, "claude", "control_request/can_use_tool", request),
+        ev(2, "claude", "user", lines.tool_result),
+      ],
+      "requires_action",
+      wt,
+    );
+    expect(items[0]).toMatchObject({ kind: "card", pending: true, selfResolved: false });
+  });
+
   it("voidCardAfterTurnEnded", () => {
     const items = buildTimeline(
       [

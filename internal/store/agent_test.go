@@ -284,6 +284,43 @@ func TestAppendAssistantKeepsPendingApproval(t *testing.T) {
 	}
 }
 
+// In auto mode claude can run the tool without the owner answering. Its
+// tool_result with the request's tool_use_id then ends the wait, unless another
+// request is still unanswered (a parallel tool call).
+func TestAppendToolResultEndsSelfResolvedApproval(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a := newSession(t, s, "MOD-1")
+	req := func(seq int64, id, toolUse string) model.AgentEvent {
+		return claudeEvent(seq, "control_request/can_use_tool",
+			fmt.Sprintf(`{"type":"control_request","request_id":%q,"request":{"subtype":"can_use_tool","tool_use_id":%q}}`, id, toolUse))
+	}
+	result := func(seq int64, toolUse string) model.AgentEvent {
+		return claudeEvent(seq, "user",
+			fmt.Sprintf(`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":%q,"content":"ok"}]}}`, toolUse))
+	}
+	steps := []struct {
+		ev   model.AgentEvent
+		want model.AgentState
+	}{
+		{claudeEvent(1, "assistant", `{"type":"assistant"}`), model.AgentRunning},
+		{req(2, "r1", "t1"), model.AgentRequiresAction},
+		{req(3, "r2", "t2"), model.AgentRequiresAction},
+		// A replayed owner message (string content) is not a tool result.
+		{claudeEvent(4, "user", `{"type":"user","message":{"content":"hi"}}`), model.AgentRequiresAction},
+		{result(5, "t1"), model.AgentRequiresAction},
+		{result(6, "t2"), model.AgentRunning},
+	}
+	for _, st := range steps {
+		mustAppend(t, s, a.ID, st.ev)
+		if got := sessionState(t, s, a.ID).State; got != st.want {
+			t.Fatalf("after seq %d %s: state = %s, want %s", st.ev.Seq, st.ev.Type, got, st.want)
+		}
+	}
+}
+
 // claude ends a turn with a successful result while a background subagent
 // still runs, and stays running by its session_state_changed events. Once a
 // session has sent those, they decide; a successful result alone must not
