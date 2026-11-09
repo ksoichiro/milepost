@@ -313,7 +313,8 @@ is no reset time to wait for, so the resumer retries on a fixed interval.
 - Resuming: the same transaction as 4.3, but `resume_count` is not used. The
   message is `Sign-in was restored. Continue where you left off.` If the sign-in
   is still missing, the turn ends at once with the same error and the next retry
-  is scheduled. The retries stop 24 hours after `sign_in_since`: `resume_at` is
+  is scheduled. Auto start counts a session that ended this way as no failure
+  (auto start fallback design 2.6). The retries stop 24 hours after `sign_in_since`: `resume_at` is
   cleared without a message and the task gets the comment
   `Auto resume stopped: the sign-in was not restored within 24 hours.`
 - Display: the API has `resume_kind` on the session and the attention item.
@@ -322,8 +323,9 @@ is no reset time to wait for, so the resumer retries on a fixed interval.
   `<title> · retries at 15:03`. The task list is unchanged.
 - Not covered: a start that fails before claude's `system/init` (`failStart`)
   removes the worktree and has no conversation to continue, so it is not
-  retried. Auto start still counts it as a failed start (auto start design
-  3.5).
+  retried. Auto start does not count it as a failed start either: it limits
+  the Backend for the period and switches to the fallback Backend when there
+  is one (auto start fallback design 2.6).
 
 ## 5. Testing
 
