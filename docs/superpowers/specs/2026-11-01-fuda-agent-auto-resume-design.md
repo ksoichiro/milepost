@@ -292,6 +292,39 @@ two places. Both use `resume_at` of the attention item.
   session turns `working`, so this is not found by comparing badges. Other
   changes to `working` stay silent.
 
+### 4.10 Sign-in failure
+
+Added with the retry for a backend that is not signed in. A session whose
+turn ends in a sign-in error (the claude login expired or missing, a Codex
+`401 Unauthorized`) is resumed like one stopped on the usage limit, but there
+is no reset time to wait for, so the resumer retries on a fixed interval.
+
+- Detection: the same `result` events as 4.1, an `is_error` result whose text
+  `internal/signin` recognizes (`failed to authenticate`, `claude auth login`,
+  `setup-token`, `not logged in`, `401 unauthorized`). It is checked before the
+  usage limit text, because the expired login text contains "limit". With auto
+  resume off nothing is recorded (4.8).
+- Stored: `resume_at` is the event time plus 15 minutes, and two columns record
+  the cause. `resume_kind` is `usage_limit` or `sign_in`. `sign_in_since` is the
+  time of the first failure in the current run. A later failure keeps
+  `sign_in_since`, since the resumer's own message is an owner event and cannot
+  be told from the owner's. It is cleared by a `result` without an error, the
+  owner's cancel, and a new session on the task, like `resume_count`.
+- Resuming: the same transaction as 4.3, but `resume_count` is not used. The
+  message is `Sign-in was restored. Continue where you left off.` If the sign-in
+  is still missing, the turn ends at once with the same error and the next retry
+  is scheduled. The retries stop 24 hours after `sign_in_since`: `resume_at` is
+  cleared without a message and the task gets the comment
+  `Auto resume stopped: the sign-in was not restored within 24 hours.`
+- Display: the API has `resume_kind` on the session and the attention item.
+  The Agent tab card reads `Not signed in` and `Retries automatically at ...`,
+  and the push notification reads `Not signed in: <display ID>` with
+  `<title> · retries at 15:03`. The task list is unchanged.
+- Not covered: a start that fails before claude's `system/init` (`failStart`)
+  removes the worktree and has no conversation to continue, so it is not
+  retried. Auto start still counts it as a failed start (auto start design
+  3.5).
+
 ## 5. Testing
 
 - Store: a rejected `rate_limit_event` sets `resume_at` to `resetsAt` plus
@@ -308,6 +341,9 @@ two places. Both use `resume_at` of the attention item.
 - Config: `auto_resume` from file and environment.
 - Web: the card in its three forms and Cancel, the list time today and on
   another day, the Preferences toggle.
+- Sign-in (4.10): the detection for claude and Codex text, `sign_in_since` kept
+  across retries, the 24 hour stop, the count not applying, and the cancel not
+  being undone by a shutdown restore.
 - Push: the two notifications and the single `Usage limit`
   notification when `resume_at` arrives late.
 - `stubclaude` gains a mode that emits a rejected `rate_limit_event` and a

@@ -11,12 +11,21 @@ import (
 	"time"
 
 	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/fuda/internal/signin"
 )
 
 const (
 	// AgentResumeMargin is added to the reset time for clock skew between this
 	// server and Anthropic.
 	AgentResumeMargin = 3 * time.Minute
+
+	// SignInRetryInterval is how long after a sign-in failure the resumer
+	// tries again. A failed sign-in answers within moments and costs no tokens,
+	// so a short interval is cheap.
+	SignInRetryInterval = 15 * time.Minute
+	// SignInGiveUp is how long after the first sign-in failure the retries
+	// go on before the resumer gives up.
+	SignInGiveUp = 24 * time.Hour
 
 	settingAgentAutoResume        = "agent_auto_resume"
 	settingAgentAutoResumeDefault = "agent_auto_resume_default"
@@ -101,6 +110,16 @@ func resumeFromResult(payload json.RawMessage, at time.Time) (time.Time, bool) {
 		return time.Time{}, false
 	}
 	return t.Add(AgentResumeMargin), true
+}
+
+// signInFailed reports whether an error result says the backend is not signed
+// in (an expired claude login, a Codex 401).
+func signInFailed(payload json.RawMessage) bool {
+	var p struct {
+		IsError bool   `json:"is_error"`
+		Result  string `json:"result"`
+	}
+	return json.Unmarshal(payload, &p) == nil && p.IsError && signin.Failure(p.Result)
 }
 
 // resultSucceeded reports whether a result event ended its turn without an
@@ -191,7 +210,7 @@ func (s *Store) DueAgentResumes(ctx context.Context, now time.Time) ([]model.Age
 		if err != nil || !on {
 			return err
 		}
-		rows, err := tx.Query(`SELECT a.id, p.prefix, t.number, a.resume_at
+		rows, err := tx.Query(`SELECT a.id, p.prefix, t.number, a.resume_at, a.resume_kind
 			FROM agent_sessions a
 			JOIN tasks t ON t.id = a.task_id
 			JOIN projects p ON p.id = t.project_id
@@ -204,8 +223,11 @@ func (s *Store) DueAgentResumes(ctx context.Context, now time.Time) ([]model.Age
 		for rows.Next() {
 			var c model.AgentResumeCandidate
 			var at string
-			if err := rows.Scan(&c.SessionID, &c.Task.Prefix, &c.Task.Number, &at); err != nil {
+			if err := rows.Scan(&c.SessionID, &c.Task.Prefix, &c.Task.Number, &at, &c.Kind); err != nil {
 				return err
+			}
+			if c.Kind == "" {
+				c.Kind = model.ResumeKindUsageLimit
 			}
 			if c.ResumeAt, err = parseTime(at); err != nil {
 				return err
@@ -229,6 +251,9 @@ const (
 	// ResumeExhausted: the resume was cleared because the count reached the
 	// maximum.
 	ResumeExhausted
+	// ResumeExpired: a sign-in retry was cleared because the sign-in kept
+	// failing for SignInGiveUp.
+	ResumeExpired
 )
 
 // TakeAgentResume claims a due resume in one transaction, so a second caller
@@ -238,10 +263,11 @@ const (
 func (s *Store) TakeAgentResume(ctx context.Context, sessionID string, now time.Time, maxCount int) (ResumeOutcome, error) {
 	out := ResumeGone
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
-		var at, state string
+		var at, state, kind, since string
 		var taskID sql.NullString
 		var count int
-		err := tx.QueryRow(`SELECT resume_at, state, resume_count, task_id FROM agent_sessions WHERE id = ?`, sessionID).Scan(&at, &state, &count, &taskID)
+		err := tx.QueryRow(`SELECT resume_at, state, resume_count, task_id, resume_kind, sign_in_since FROM agent_sessions WHERE id = ?`, sessionID).
+			Scan(&at, &state, &count, &taskID, &kind, &since)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
@@ -272,6 +298,17 @@ func (s *Store) TakeAgentResume(ctx context.Context, sessionID string, now time.
 			return clearResume()
 		case state != string(model.AgentIdle) && state != string(model.AgentStopped) && state != string(model.AgentFailed):
 			return clearResume()
+		case kind == model.ResumeKindSignIn:
+			// Sign-in retries are bounded by time, not by count: each one
+			// ends at once while the sign-in is still missing.
+			if t, err := parseTime(since); err == nil && now.Sub(t) > SignInGiveUp {
+				out = ResumeExpired
+				_, err := tx.Exec(`UPDATE agent_sessions SET resume_at = '', sign_in_since = '' WHERE id = ?`, sessionID)
+				return err
+			}
+			out = ResumeSend
+			_, err := tx.Exec(`UPDATE agent_sessions SET resume_at = '' WHERE id = ?`, sessionID)
+			return err
 		case count >= maxCount:
 			out = ResumeExhausted
 			// The owner is told by the caller. Starting over keeps a later limit
@@ -294,8 +331,17 @@ func (s *Store) TakeAgentResume(ctx context.Context, sessionID string, now time.
 // CreateAgentSession reset it to 0), and the session is not running again
 // (an owner message moves it there without touching the count). Otherwise the
 // owner cancelled the resume while the message was in flight.
-func (s *Store) RestoreAgentResume(ctx context.Context, sessionID string, at time.Time) error {
+//
+// A sign-in retry does not touch the count, so the owner's cancel is told by
+// sign_in_since instead, which ClearAgentResume empties.
+func (s *Store) RestoreAgentResume(ctx context.Context, sessionID string, at time.Time, kind string) error {
 	return s.withTx(ctx, func(tx *sql.Tx) error {
+		if kind == model.ResumeKindSignIn {
+			_, err := tx.Exec(`UPDATE agent_sessions SET resume_at = ?, resume_kind = ?
+				WHERE id = ? AND resume_at = '' AND sign_in_since <> ''
+				AND state IN ('idle', 'stopped', 'failed')`, formatTime(at), kind, sessionID)
+			return err
+		}
 		_, err := tx.Exec(`UPDATE agent_sessions SET resume_at = ?, resume_count = resume_count - 1
 			WHERE id = ? AND resume_at = '' AND resume_count >= 1
 			AND state IN ('idle', 'stopped', 'failed')`, formatTime(at), sessionID)
@@ -331,7 +377,7 @@ func (s *Store) AnnounceAgentResumed(ctx context.Context, sessionID string) erro
 // owner takes the session over.
 func (s *Store) ClearAgentResume(ctx context.Context, sessionID string) error {
 	return s.withTx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.Exec(`UPDATE agent_sessions SET resume_at = '', resume_count = 0 WHERE id = ?`, sessionID)
+		res, err := tx.Exec(`UPDATE agent_sessions SET resume_at = '', resume_count = 0, sign_in_since = '' WHERE id = ?`, sessionID)
 		if err != nil {
 			return err
 		}

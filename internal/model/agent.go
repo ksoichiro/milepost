@@ -68,7 +68,8 @@ type AgentSession struct {
 	CreatedAt      time.Time  `json:"created_at"`
 	UpdatedAt      time.Time  `json:"updated_at"`
 	FinishedAt     *time.Time `json:"finished_at"`
-	ResumeAt       *time.Time `json:"resume_at" doc:"When the server resumes the session after the usage limit, null when none is pending or auto resume is off"`
+	ResumeAt       *time.Time `json:"resume_at" doc:"When the server resumes the session after the usage limit or a failed sign-in, null when none is pending or auto resume is off"`
+	ResumeKind     string     `json:"resume_kind" required:"false" enum:"usage_limit,sign_in," doc:"Why the session is waiting to resume: usage_limit or sign_in; empty when no resume is pending"`
 	Attention      string     `json:"attention" doc:"Why fuda stopped reacting and waits for the owner: CI failing or Conflict; empty otherwise"`
 	// PreviewURL is filled by the server from the worktree's preview and is
 	// never stored.
@@ -92,6 +93,8 @@ type AgentAttention struct {
 	// ResumeAt is when the server resumes the session after the usage limit,
 	// null when none is pending or auto resume is off.
 	ResumeAt *time.Time `json:"resume_at"`
+	// ResumeKind is usage_limit or sign_in while ResumeAt is set.
+	ResumeKind string `json:"resume_kind" required:"false" enum:"usage_limit,sign_in," doc:"Why the session is waiting to resume: usage_limit or sign_in; empty when no resume is pending"`
 	// Resumed marks the event sent when the server resumed the session. It is
 	// not part of the API.
 	Resumed bool `json:"-"`
@@ -105,7 +108,15 @@ type AgentResumeCandidate struct {
 	SessionID string
 	Task      DisplayID
 	ResumeAt  time.Time
+	Kind      string
 }
+
+// Why a resume is pending. Sign-in retries have no reset time to wait for, so
+// they run on a fixed interval and are bounded in time instead of by count.
+const (
+	ResumeKindUsageLimit = "usage_limit"
+	ResumeKindSignIn     = "sign_in"
+)
 
 // AgentEvent is one stored line of a session's conversation. Source is
 // "claude", "owner" or "host".

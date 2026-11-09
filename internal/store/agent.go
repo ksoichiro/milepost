@@ -20,7 +20,7 @@ import (
 
 const (
 	agentSessionCols = `id, task_id, conversation_id, worktree_path, branch, base_commit, model, effort,
-		permission_mode, state, state_detail, host_pid, host_seen_at, actor, start_trigger, created_at, updated_at, finished_at, resume_at, attention,
+		permission_mode, state, state_detail, host_pid, host_seen_at, actor, start_trigger, created_at, updated_at, finished_at, resume_at, resume_kind, attention,
 		project_id, kind, title, subject_task_id, done_at <> '', backend`
 	// liveStates are the states in which a task may not get another session.
 	liveStates = `('starting', 'running', 'requires_action', 'idle')`
@@ -36,7 +36,7 @@ func scanAgentSession(r rowScanner) (*model.AgentSession, error) {
 	var created, updated string
 	if err := r.Scan(&a.ID, &a.TaskID, &a.ConversationID, &a.WorktreePath, &a.Branch, &a.BaseCommit,
 		&a.Model, &a.Effort, &a.PermissionMode, &state, &a.StateDetail, &a.HostPID, &seen, &a.Actor,
-		&a.Trigger, &created, &updated, &finished, &resume, &a.Attention, &a.ProjectID, &kind, &a.Title, &a.SubjectTaskID, &a.Done, &a.Backend); err != nil {
+		&a.Trigger, &created, &updated, &finished, &resume, &a.ResumeKind, &a.Attention, &a.ProjectID, &kind, &a.Title, &a.SubjectTaskID, &a.Done, &a.Backend); err != nil {
 		return nil, err
 	}
 	a.State = model.AgentState(state)
@@ -65,6 +65,11 @@ func scanAgentSession(r rowScanner) (*model.AgentSession, error) {
 			return nil, err
 		}
 		a.ResumeAt = &t
+		if a.ResumeKind == "" {
+			a.ResumeKind = model.ResumeKindUsageLimit
+		}
+	} else {
+		a.ResumeKind = ""
 	}
 	return &a, nil
 }
@@ -131,7 +136,7 @@ func (s *Store) CreateAgentSession(ctx context.Context, actor string, id model.D
 		}
 		// The owner moved on to a new session, so an older one must not be
 		// resumed next to it.
-		if _, err := tx.Exec(`UPDATE agent_sessions SET resume_at = '', resume_count = 0 WHERE task_id = ?`, t.ID); err != nil {
+		if _, err := tx.Exec(`UPDATE agent_sessions SET resume_at = '', resume_count = 0, sign_in_since = '' WHERE task_id = ?`, t.ID); err != nil {
 			return err
 		}
 		trigger := in.Trigger
@@ -335,7 +340,7 @@ func queryChatAttention(tx *sql.Tx, where string, args ...any) ([]model.AgentAtt
 // attentionCols is what both attention queries select after the session id,
 // project prefix, task number and title.
 const attentionCols = agentBadge + `,
-			a.resume_at,
+			a.resume_at, a.resume_kind,
 			a.state = 'requires_action' AND COALESCE((SELECT
 				json_extract(e.payload, '$.request.tool_name') = 'AskUserQuestion'
 				FROM agent_events e WHERE e.session_id = a.id AND e.source = 'claude'
@@ -353,7 +358,7 @@ func scanAttention(tx *sql.Tx, kind model.AgentKind, query string, args ...any) 
 		var a model.AgentAttention
 		var number int64
 		var resume string
-		if err := rows.Scan(&a.SessionID, &a.ProjectPrefix, &number, &a.Title, &a.Badge, &resume, &a.Question, &a.Reason); err != nil {
+		if err := rows.Scan(&a.SessionID, &a.ProjectPrefix, &number, &a.Title, &a.Badge, &resume, &a.ResumeKind, &a.Question, &a.Reason); err != nil {
 			return nil, err
 		}
 		if resume != "" {
@@ -362,6 +367,11 @@ func scanAttention(tx *sql.Tx, kind model.AgentKind, query string, args ...any) 
 				return nil, err
 			}
 			a.ResumeAt = &t
+			if a.ResumeKind == "" {
+				a.ResumeKind = model.ResumeKindUsageLimit
+			}
+		} else {
+			a.ResumeKind = ""
 		}
 		a.Kind = string(kind)
 		if kind == model.AgentKindTask {
@@ -795,10 +805,10 @@ func (s *Store) AppendAgentEvents(ctx context.Context, sessionID string, evs []m
 		state, detail := a.State, a.StateDetail
 		now := nowString()
 		var rateSeq int64
-		var resumeRaw string
+		var resumeRaw, resumeKind, signInSince string
 		var resumeCount int
-		if err := tx.QueryRow(`SELECT rate_limit_seq, resume_at, resume_count FROM agent_sessions WHERE id = ?`, sessionID).
-			Scan(&rateSeq, &resumeRaw, &resumeCount); err != nil {
+		if err := tx.QueryRow(`SELECT rate_limit_seq, resume_at, resume_count, resume_kind, sign_in_since FROM agent_sessions WHERE id = ?`, sessionID).
+			Scan(&rateSeq, &resumeRaw, &resumeCount, &resumeKind, &signInSince); err != nil {
 			return err
 		}
 		// A zero resumeAt means none is pending.
@@ -892,15 +902,25 @@ func (s *Store) AppendAgentEvents(ctx context.Context, sessionID string, evs []m
 			switch {
 			case rejected != nil:
 				if resumeOn {
-					resumeAt = resumeFromRejected(rejected, time.Now().UTC())
+					resumeAt, resumeKind = resumeFromRejected(rejected, time.Now().UTC()), model.ResumeKindUsageLimit
 				}
 			case ev.Source == "owner" && (ev.Type == "user" || ev.Type == "control_response"):
 				resumeAt = time.Time{}
 			case ev.Source == "claude" && (ev.Type == "result" || strings.HasPrefix(ev.Type, "result/")):
 				if resultSucceeded(ev.Payload) {
-					resumeAt, resumeCount = time.Time{}, 0
+					resumeAt, resumeCount, signInSince = time.Time{}, 0, ""
+				} else if signInFailed(ev.Payload) {
+					// Checked before the usage limit: the expired login text
+					// contains "limit" too.
+					if resumeOn && resumeAt.IsZero() {
+						at := evTime(ev, time.Now())
+						if signInSince == "" {
+							signInSince = formatTime(at)
+						}
+						resumeAt, resumeKind = at.Add(SignInRetryInterval), model.ResumeKindSignIn
+					}
 				} else if t, ok := resumeFromResult(ev.Payload, evTime(ev, time.Now())); ok && resumeOn && resumeAt.IsZero() {
-					resumeAt = t
+					resumeAt, resumeKind = t, model.ResumeKindUsageLimit
 				}
 			}
 			if st, d, ok := derivedState(state, ev, stateEvents, background); ok {
@@ -919,12 +939,14 @@ func (s *Store) AppendAgentEvents(ctx context.Context, sessionID string, evs []m
 			}
 		}
 		resumeText := ""
-		if !resumeAt.IsZero() {
+		if resumeAt.IsZero() {
+			resumeKind = ""
+		} else {
 			resumeText = formatTime(resumeAt)
 		}
 		_, err = tx.Exec(`UPDATE agent_sessions SET state = ?, state_detail = ?, host_seen_at = ?, updated_at = ?,
-				resume_at = ?, resume_count = ? WHERE id = ?`,
-			string(state), detail, now, now, resumeText, resumeCount, sessionID)
+				resume_at = ?, resume_count = ?, resume_kind = ?, sign_in_since = ? WHERE id = ?`,
+			string(state), detail, now, now, resumeText, resumeCount, resumeKind, signInSince, sessionID)
 		if err != nil {
 			return err
 		}

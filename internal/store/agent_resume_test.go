@@ -492,14 +492,14 @@ func TestRestoreAgentResume(t *testing.T) {
 	if out, _ := s.TakeAgentResume(t.Context(), a.ID, now, 3); out != ResumeSend {
 		t.Fatalf("take = %v", out)
 	}
-	if err := s.RestoreAgentResume(t.Context(), a.ID, now.Add(-time.Minute)); err != nil {
+	if err := s.RestoreAgentResume(t.Context(), a.ID, now.Add(-time.Minute), model.ResumeKindUsageLimit); err != nil {
 		t.Fatal(err)
 	}
 	if raw, n := rawResume(t, s, a.ID); raw != formatTime(now.Add(-time.Minute)) || n != 1 {
 		t.Fatalf("restored: %q %d", raw, n)
 	}
 	putResume(t, s, a.ID, time.Time{}, 0)
-	if err := s.RestoreAgentResume(t.Context(), a.ID, now); err != nil {
+	if err := s.RestoreAgentResume(t.Context(), a.ID, now, model.ResumeKindUsageLimit); err != nil {
 		t.Fatal(err)
 	}
 	if _, n := rawResume(t, s, a.ID); n != 0 {
@@ -537,7 +537,7 @@ func TestRestoreAgentResumeKeepsOwnerChanges(t *testing.T) {
 			}
 			takeover(t, s, a.ID)
 			wantRaw, wantN := rawResume(t, s, a.ID)
-			if err := s.RestoreAgentResume(t.Context(), a.ID, at); err != nil {
+			if err := s.RestoreAgentResume(t.Context(), a.ID, at, model.ResumeKindUsageLimit); err != nil {
 				t.Fatal(err)
 			}
 			if raw, n := rawResume(t, s, a.ID); raw != wantRaw || n != wantN {
@@ -660,4 +660,153 @@ func TestAppendCodexRateLimitSetsResumeOnlyWithResetTime(t *testing.T) {
 	reset := time.Now().Add(time.Hour).Truncate(time.Second)
 	mustAppend(t, s, a.ID, rateEvent(2, "rejected", float64(reset.Unix())))
 	nearTime(t, sessionState(t, s, a.ID).ResumeAt, reset.Add(AgentResumeMargin), time.Second)
+}
+
+const signInText = "Failed to authenticate: this login reached its time limit and cannot be renewed. Run claude auth login to sign in again"
+
+func TestAppendSignInFailureSetsRetry(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	a := nextSession(t, s)
+	at := time.Now().Add(-time.Minute).Truncate(time.Second)
+	mustAppend(t, s, a.ID, limitResult(1, at, signInText))
+	got := sessionState(t, s, a.ID)
+	nearTime(t, got.ResumeAt, at.Add(SignInRetryInterval), time.Second)
+	if got.ResumeKind != model.ResumeKindSignIn {
+		t.Fatalf("kind = %q", got.ResumeKind)
+	}
+
+	// Codex words it as a 401 in the turn's error result.
+	b := nextSession(t, s)
+	mustAppend(t, s, b.ID, limitResult(1, at, "unexpected status 401 Unauthorized: Missing bearer or basic authentication in header"))
+	if got := sessionState(t, s, b.ID); got.ResumeAt == nil || got.ResumeKind != model.ResumeKindSignIn {
+		t.Fatalf("codex 401: %v %q", got.ResumeAt, got.ResumeKind)
+	}
+
+	// A usage limit keeps its kind.
+	c := nextSession(t, s)
+	mustAppend(t, s, c.ID, limitResult(1, at, "Claude usage limit reached|resets at 3pm (Asia/Tokyo)"))
+	if got := sessionState(t, s, c.ID); got.ResumeAt == nil || got.ResumeKind != model.ResumeKindUsageLimit {
+		t.Fatalf("limit: %v %q", got.ResumeAt, got.ResumeKind)
+	}
+}
+
+func TestAppendSignInFailureNeedsAutoResume(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	if err := s.SetAgentAutoResume(t.Context(), "tester", false); err != nil {
+		t.Fatal(err)
+	}
+	a := nextSession(t, s)
+	mustAppend(t, s, a.ID, limitResult(1, time.Now(), signInText))
+	if got := sessionState(t, s, a.ID).ResumeAt; got != nil {
+		t.Fatalf("resume_at = %v with auto resume off", got)
+	}
+}
+
+func signInSince(t *testing.T, s *Store, id string) string {
+	t.Helper()
+	var v string
+	if err := s.db.QueryRowContext(t.Context(), `SELECT sign_in_since FROM agent_sessions WHERE id = ?`, id).Scan(&v); err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+func TestSignInRetrySince(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	a := nextSession(t, s)
+	setState(t, s, a.ID, model.AgentIdle)
+	first := time.Now().Add(-2 * time.Hour).Truncate(time.Second)
+	mustAppend(t, s, a.ID, limitResult(1, first, signInText))
+	want := formatTime(first)
+	if got := signInSince(t, s, a.ID); got != want {
+		t.Fatalf("since = %q, want %q", got, want)
+	}
+	// The resumer's message (an owner event) and the next failure keep the
+	// first failure time, so the 24 hours run from the first one.
+	later := first.Add(SignInRetryInterval)
+	mustAppend(t, s, a.ID, ownerEvent(2, "user"), limitResult(3, later, signInText))
+	if got := signInSince(t, s, a.ID); got != want {
+		t.Fatalf("since after retry = %q, want %q", got, want)
+	}
+	nearTime(t, sessionState(t, s, a.ID).ResumeAt, later.Add(SignInRetryInterval), time.Second)
+
+	mustAppend(t, s, a.ID, okResult(4))
+	if got := signInSince(t, s, a.ID); got != "" {
+		t.Fatalf("since after success = %q", got)
+	}
+}
+
+func TestTakeSignInResume(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	now := time.Now().Truncate(time.Second)
+	seed := func(since time.Time) *model.AgentSession {
+		a := nextSession(t, s)
+		setState(t, s, a.ID, model.AgentIdle)
+		if _, err := s.db.ExecContext(t.Context(), `UPDATE agent_sessions SET resume_at = ?, resume_kind = 'sign_in', sign_in_since = ?, resume_count = 3 WHERE id = ?`,
+			formatTime(now.Add(-time.Minute)), formatTime(since), a.ID); err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+
+	// The usage limit's count does not bound sign-in retries.
+	a := seed(now.Add(-time.Hour))
+	if out, err := s.TakeAgentResume(t.Context(), a.ID, now, 3); err != nil || out != ResumeSend {
+		t.Fatalf("take = %v, %v", out, err)
+	}
+	if raw, n := rawResume(t, s, a.ID); raw != "" || n != 3 {
+		t.Fatalf("after send: %q %d, want the count untouched", raw, n)
+	}
+	// A canceled claim comes back; one the owner cancelled does not.
+	if err := s.RestoreAgentResume(t.Context(), a.ID, now.Add(-time.Minute), model.ResumeKindSignIn); err != nil {
+		t.Fatal(err)
+	}
+	if raw, _ := rawResume(t, s, a.ID); raw == "" {
+		t.Fatal("restore did not bring the retry back")
+	}
+	if out, _ := s.TakeAgentResume(t.Context(), a.ID, now, 3); out != ResumeSend {
+		t.Fatalf("take = %v", out)
+	}
+	if err := s.ClearAgentResume(t.Context(), a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RestoreAgentResume(t.Context(), a.ID, now.Add(-time.Minute), model.ResumeKindSignIn); err != nil {
+		t.Fatal(err)
+	}
+	if raw, _ := rawResume(t, s, a.ID); raw != "" {
+		t.Fatalf("restore revived a cancelled retry: %q", raw)
+	}
+
+	// Past 24 hours since the first failure the retries stop.
+	old := seed(now.Add(-SignInGiveUp - time.Minute))
+	if out, err := s.TakeAgentResume(t.Context(), old.ID, now, 3); err != nil || out != ResumeExpired {
+		t.Fatalf("expired take = %v, %v", out, err)
+	}
+	if raw, _ := rawResume(t, s, old.ID); raw != "" || signInSince(t, s, old.ID) != "" {
+		t.Fatalf("expired left state behind: %q %q", raw, signInSince(t, s, old.ID))
+	}
+}
+
+func TestSignInKindInReads(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	a := nextSession(t, s)
+	mustAppend(t, s, a.ID, limitResult(1, time.Now(), signInText))
+	items, err := s.AgentAttention(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range items {
+		if it.SessionID == a.ID {
+			if it.ResumeAt == nil || it.ResumeKind != model.ResumeKindSignIn {
+				t.Fatalf("attention = %v %q", it.ResumeAt, it.ResumeKind)
+			}
+			return
+		}
+	}
+	t.Fatal("session missing from attention")
 }

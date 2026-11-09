@@ -31,6 +31,17 @@ test("futureTimeShowsWhenAndHowLong", () => {
   expect(screen.getByText("Resumes automatically at 15:03 (in 1 h 42 min).")).toBeInTheDocument();
 });
 
+test("signInFailureShowsRetry", () => {
+  renderWithProviders(
+    <ResumeCard
+      session={{ ...session(new Date(2026, 10, 1, 15, 3)), resume_kind: "sign_in" }}
+      now={now}
+    />,
+  );
+  expect(screen.getByText("Not signed in")).toBeInTheDocument();
+  expect(screen.getByText("Retries automatically at 15:03 (in 1 h 42 min).")).toBeInTheDocument();
+});
+
 test("pastTimeWaitsForASlotWithTheCounts", async () => {
   server.use(
     http.get("*/api/v1/settings", () =>

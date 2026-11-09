@@ -1402,6 +1402,11 @@ export interface components {
             reason: string;
             /** Format: date-time */
             resume_at: string | null;
+            /**
+             * @description Why the session is waiting to resume: usage_limit or sign_in; empty when no resume is pending
+             * @enum {string}
+             */
+            resume_kind?: "usage_limit" | "sign_in" | "";
             session_id: string;
             title: string;
         };
@@ -1703,9 +1708,14 @@ export interface components {
             project_id: string;
             /**
              * Format: date-time
-             * @description When the server resumes the session after the usage limit, null when none is pending or auto resume is off
+             * @description When the server resumes the session after the usage limit or a failed sign-in, null when none is pending or auto resume is off
              */
             resume_at: string | null;
+            /**
+             * @description Why the session is waiting to resume: usage_limit or sign_in; empty when no resume is pending
+             * @enum {string}
+             */
+            resume_kind?: "usage_limit" | "sign_in" | "";
             state: string;
             state_detail: string;
             /** @description The task a chat asks about; null for a task session and for a plain project chat */

@@ -67,6 +67,13 @@ func TestNewPayloadLimitAndResume(t *testing.T) {
 		t.Errorf("same day = %+v", p)
 	}
 
+	signIn := base
+	signIn.ResumeAt, signIn.ResumeKind = &at, model.ResumeKindSignIn
+	p, ok = NewPayload(signIn)
+	if !ok || p.Title != "Not signed in: FUD-1" || p.Body != "T · retries at 15:03" || p.Tag != "agent-s1-signin-"+strconv.FormatInt(at.Unix(), 10) {
+		t.Errorf("sign-in = %+v", p)
+	}
+
 	later := time.Date(2026, 11, 3, 6, 3, 0, 0, time.UTC)
 	a.ResumeAt = &later
 	if p, _ := NewPayload(a); p.Body != "T · resumes at 11/3 15:03" {
