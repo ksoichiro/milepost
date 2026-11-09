@@ -303,3 +303,21 @@ func (AgentRateLimit) TransformSchema(r huma.Registry, s *huma.Schema) *huma.Sch
 	}
 	return s
 }
+
+// Kinds of RunningWork.
+const (
+	WorkAgentSession   = "agent_session"
+	WorkRefine         = "refine"
+	WorkRelationScan   = "relation_scan"
+	WorkRefineAnalysis = "refine_analysis"
+)
+
+// RunningWork is one thing a server restart would interrupt.
+type RunningWork struct {
+	Kind string `json:"kind" enum:"agent_session,refine,relation_scan,refine_analysis"`
+	// TaskID is the display ID of the task, empty for a chat or an analysis.
+	TaskID string `json:"task_id"`
+	// Detail names what runs: the task or chat title, or the project prefix of
+	// an analysis.
+	Detail string `json:"detail"`
+}

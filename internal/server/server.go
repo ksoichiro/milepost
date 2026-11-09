@@ -46,6 +46,11 @@ type Options struct {
 	// caller sets it (the server command uses <DataDir>/backups) because New does
 	// not know the database path. When empty, the backup endpoint returns 500.
 	BackupDir string
+	// UpdaterDir is where the update API and the updater agent exchange requests
+	// and status. UpdaterRepo is the main checkout an update builds from; empty
+	// turns the update API off.
+	UpdaterDir  string
+	UpdaterRepo string
 	// MCPActor is the actor recorded for Streamable HTTP MCP sessions that send
 	// no X-Fuda-Actor header. Defaults to "agent".
 	MCPActor string
@@ -119,6 +124,9 @@ type server struct {
 	autoStart       AutoStartScheduler
 	taskImages      *images.Store
 	imageGrace      time.Duration
+	version         string
+	updaterDir      string
+	updaterRepo     string
 }
 
 // New builds the HTTP handler: logging, optional token auth, then the API.
@@ -219,7 +227,8 @@ func registerAPI(r chi.Router, st *store.Store, opts Options) huma.API {
 
 	s := &server{st: st, backupDir: opts.BackupDir, refine: opts.Refine,
 		agent: opts.Agent, agentStub: opts.AgentStub, agentReason: opts.AgentReason, agentReasonFunc: opts.AgentReasonFunc, binaries: opts.Binaries, prwatch: opts.PRWatch, pushPublicKey: opts.PushPublicKey, hasToken: opts.Token != "", autoStart: opts.AutoStart,
-		taskImages: opts.TaskImages, imageGrace: opts.TaskImageGrace}
+		taskImages: opts.TaskImages, imageGrace: opts.TaskImageGrace,
+		version: opts.Version, updaterDir: opts.UpdaterDir, updaterRepo: opts.UpdaterRepo}
 	s.registerData(api, opts.Version)
 	s.registerProjects(api)
 	s.registerTasks(api)
@@ -237,6 +246,7 @@ func registerAPI(r chi.Router, st *store.Store, opts Options) huma.API {
 	s.registerAgentHost(api)
 	s.registerAgent(api)
 	s.registerAgentStream(r)
+	s.registerUpdater(api)
 	return api
 }
 

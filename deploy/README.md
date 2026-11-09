@@ -311,7 +311,7 @@ as the manual path and as the recovery when the updater itself is broken.
 
 The update API is not exposed through MCP or the CLI, and the server accepts it
 only from a human actor (a request with `X-Fuda-Actor` unset, `agent`,
-`claude-code`, `codex` or the actor of a live agent session gets 403). The
+`claude-code` or `codex`, or any request with an `X-Fuda-Agent` header, gets 403). The
 header can be set by any client, so this keeps out accidents and the agents'
 usual path, not a determined local process, which could run `make deploy`
 anyway.

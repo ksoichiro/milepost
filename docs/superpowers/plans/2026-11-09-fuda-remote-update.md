@@ -14,7 +14,7 @@
 
 - Only `fuda server run` and `fuda data restore` open the SQLite file. The updater never opens it: it talks HTTP (`fuda data backup` through the running server) and calls `fuda data restore` as a subprocess. (Spec 3.4; AGENTS.md is updated in Task 1.)
 - The update API is not an MCP tool and not a CLI command. (Spec 2.3)
-- Human-actor check: 403 for `unknown`, `agent`, `claude-code`, `codex`, and the actor of any live agent session. (Spec 2.3)
+- Human-actor check: 403 for `unknown`, `agent`, `claude-code`, `codex`, and any request with an `X-Fuda-Agent` header. (Spec 2.3)
 - Build target is a SHA reachable from `main`, built in a temporary worktree. Never the `repo_path` working tree. (Spec 2.4)
 - Gate before production is touched: `TestMigrationsApplyToFreshDatabase`, staged build, smoke test on a throwaway data dir and free port. (Spec 2.5)
 - New binary is installed with `rename(2)`, never overwritten. The updater restarts its own agent as the last step. (Spec 2.2)
@@ -138,13 +138,13 @@ Steps of `Run`, in this order (each failing step before `backing_up` ends in `fa
 - Produces:
   - `model.RunningWork{Kind string; TaskID string; Detail string}` with kinds `agent_session`, `refine`, `relation_scan`, `refine_analysis`; `func (s *Store) RunningWork(ctx context.Context) ([]model.RunningWork, error)` built from `LiveAgentSessions`, `ListRunningRefinements`, and `relation_scans`/`refine_analyses` rows with `state = 'running'`.
   - `GET /api/v1/updater` returns `{configured bool, status Status, version string, main {sha, subject}, running_work []RunningWork, logs []string}`; with no `UpdaterRepo` it returns `configured: false` and nothing else.
-  - `POST /api/v1/updater/requests` body `{sha}`: 503 when not configured, 403 when the actor is not human (`isHumanActor(actor string, live []model.AgentSession) bool`), 422 when `OnMain` is false, 409 on `ErrBusy`, else 202.
+  - `POST /api/v1/updater/requests` body `{sha}`: 503 when not configured, 403 when the actor is not human (`isHumanActor(actor, agentHeader string) bool`), 422 when `OnMain` is false, 409 on `ErrBusy`, else 202.
   - `GET /api/v1/updater/logs/{name}` returns `{name, text}` via `ReadLog`; `ErrNotFound` is 404.
 
-- [ ] **Step 1: Write failing tests**: store `TestRunningWork` (one of each kind seeded, a finished one ignored); server `TestUpdaterRequestRejectsAgentActors` (table: no header, `agent`, `claude-code`, `codex`, the actor of a live session; each 403 and no file written), `TestUpdaterRequestHumanActor202`, `TestUpdaterRequestBusy409`, `TestUpdaterRequestShaNotOnMain422`, `TestUpdaterNotConfigured` (GET `configured:false`, POST 503), `TestUpdaterLogTraversal404`. Also in `internal/mcp` tests nothing new, but add `TestNoUpdaterTool` asserting no registered tool name contains `updater`.
-- [ ] **Step 2: Run** them, see them fail.
-- [ ] **Step 3: Implement** store query, handlers and wiring (`UpdaterDir: cfg.UpdaterDir()`, `UpdaterRepo: cfg.Updater.RepoPath`).
-- [ ] **Step 4: Run** `make openapi`, then `go test -race ./internal/server/ ./internal/store/ ./internal/mcp/`, PASS, commit `feat(server): add the update API`.
+- [x] **Step 1: Write failing tests**: store `TestRunningWork` (one of each kind seeded, a finished one ignored); server `TestUpdaterRequestRejectsAgentActors` (table: no header, `agent`, `claude-code`, `codex`, a request with `X-Fuda-Agent`; each 403 and no file written), `TestUpdaterRequestHumanActor202`, `TestUpdaterRequestBusy409`, `TestUpdaterRequestShaNotOnMain422`, `TestUpdaterNotConfigured` (GET `configured:false`, POST 503), `TestUpdaterLogTraversal404`. Also in `internal/mcp` tests nothing new, but add `TestNoUpdaterTool` asserting no registered tool name contains `updater`.
+- [x] **Step 2: Run** them, see them fail.
+- [x] **Step 3: Implement** store query, handlers and wiring (`UpdaterDir: cfg.UpdaterDir()`, `UpdaterRepo: cfg.Updater.RepoPath`).
+- [x] **Step 4: Run** `make openapi`, then `go test -race ./internal/server/ ./internal/store/ ./internal/mcp/`, PASS, commit `feat(server): add the update API`.
 
 ### Task 6: Web UI
 

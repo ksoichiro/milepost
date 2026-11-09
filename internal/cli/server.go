@@ -217,6 +217,8 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 		BasePath:        cfg.BasePath,
 		InstanceLabel:   cfg.InstanceLabel,
 		TaskImages:      images.NewTaskStore(cfg.DataDir),
+		UpdaterDir:      cfg.UpdaterDir(),
+		UpdaterRepo:     cfg.Updater.RepoPath,
 	}
 	if f, ok := webui.FS(); ok {
 		opts.Static = f
