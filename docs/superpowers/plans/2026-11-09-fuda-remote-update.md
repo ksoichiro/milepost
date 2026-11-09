@@ -75,10 +75,10 @@
   - `func ReadStatus(dir string) Status` (missing or invalid file is `Status{State: StateIdle}`), `WriteStatus(dir string, Status) error`, `WriteRequest(dir string, Request) error` (atomic; returns `ErrBusy` if the current status is not final or a request file exists), `ReadRequest(dir string) (Request, bool)`, `RemoveRequest(dir string) error`, `LogDir(dir string) string`, `ListLogs(dir string) []string`, `ReadLog(dir, name string) (string, error)` (name must equal one entry of `ListLogs`, else `ErrNotFound`).
   - `func MainSHA(ctx context.Context, repo string) (sha, subject string, err error)` and `func OnMain(ctx context.Context, repo, sha string) (bool, error)` (`git merge-base --is-ancestor`), both shelling out to `git -C repo`.
 
-- [ ] **Step 1: Write failing tests**: atomic write round trip; `ReadStatus` on a missing file and on `{` returns idle; `WriteRequest` returns `ErrBusy` while status is `building` and while a request file exists; `ReadLog("../x")`, `ReadLog("/etc/passwd")` and an unlisted name return `ErrNotFound`; `MainSHA`/`OnMain` against a `git init` temp repo with a side branch commit (on main true, side branch false, unknown SHA false).
-- [ ] **Step 2: Run** `go test ./internal/updater/`, see it fail.
-- [ ] **Step 3: Implement.** Atomic write is temp file in the same dir plus `os.Rename`. State dir layout is `<dir>/request.json`, `<dir>/status.json`, `<dir>/logs/<name>.log`.
-- [ ] **Step 4: Run** the tests, PASS, commit `feat(updater): add state files and SHA helpers`.
+- [x] **Step 1: Write failing tests**: atomic write round trip; `ReadStatus` on a missing file and on `{` returns idle; `WriteRequest` returns `ErrBusy` while status is `building` and while a request file exists; `ReadLog("../x")`, `ReadLog("/etc/passwd")` and an unlisted name return `ErrNotFound`; `MainSHA`/`OnMain` against a `git init` temp repo with a side branch commit (on main true, side branch false, unknown SHA false).
+- [x] **Step 2: Run** `go test ./internal/updater/`, see it fail.
+- [x] **Step 3: Implement.** Atomic write is temp file in the same dir plus `os.Rename`. State dir layout is `<dir>/request.json`, `<dir>/status.json`, `<dir>/logs/<name>.log`.
+- [x] **Step 4: Run** the tests, PASS, commit `feat(updater): add state files and SHA helpers`.
 
 ### Task 3: Update steps and rollback
 
