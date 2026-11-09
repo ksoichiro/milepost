@@ -3,7 +3,6 @@ import { useUpdateSettings } from "../../api/mutations";
 import { useProjects, useSettings } from "../../api/queries";
 import type { components } from "../../api/schema";
 import { appUrl } from "../../lib/base";
-import { renderSampleLaunchText } from "../../lib/launchText";
 import { clock, serverTime } from "../../lib/serverClock";
 import {
   BACKENDS,
@@ -97,8 +96,6 @@ function statusText(status: Schemas["AutoStartStatus"] | undefined): string {
       return "Off";
   }
 }
-
-const promptHint = `Placeholders: {id}, {title}, {url}. This is separate from the Launch template in project settings, which automatic starts do not use.`;
 
 // Its own form and mutation like the watch time: saving it never runs the
 // refine model probe.
@@ -302,20 +299,9 @@ export function AutoStartSection() {
           );
         })}
       </fieldset>
-      <div className={styles.field}>
-        <label htmlFor="pref-auto-prompt">Prompt</label>
-        <textarea
-          id="pref-auto-prompt"
-          className={styles.input}
-          rows={3}
-          value={draft.prompt}
-          onChange={(changed) => change({ prompt: changed.target.value })}
-        />
-        <span className={styles.hint}>{promptHint}</span>
-        <output className={styles.preview} data-testid="auto-prompt-preview">
-          {renderSampleLaunchText(draft.prompt)}
-        </output>
-      </div>
+      <p className={styles.hint}>
+        Automatic starts use the Launch template of the project, else the one set above.
+      </p>
       <div className={styles.field}>
         <label htmlFor="pref-auto-backend">Backend</label>
         <select

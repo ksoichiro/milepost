@@ -1871,7 +1871,6 @@ export interface components {
             model: string;
             permission_mode: string;
             project_ids: string[] | null;
-            prompt: string;
             windows: components["schemas"]["AutoStartWindow"][] | null;
         };
         AutoStartStatus: {
@@ -2875,6 +2874,8 @@ export interface components {
             agent_mode_default: string | null;
             agent_model: string | null;
             agent_model_default: string | null;
+            launch_template: string | null;
+            launch_template_default: string;
             merge_method: string | null;
             merge_method_default: string;
             /** Format: int64 */
@@ -3232,6 +3233,8 @@ export interface components {
             agent_mode?: string;
             /** @description fable, opus, sonnet or haiku; empty clears */
             agent_model?: string;
+            /** @description first prompt of Start agent, with {id}, {title}, {url} and {language}; empty restores the built-in text */
+            launch_template?: string;
             /** @description merge, squash or rebase; empty clears */
             merge_method?: string;
             /** Format: int64 */

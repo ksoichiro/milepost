@@ -1,6 +1,7 @@
 package autostart
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -32,6 +33,7 @@ const (
 // Store is what the scheduler reads and writes.
 type Store interface {
 	AutoStartSettings(ctx context.Context) (model.AutoStartSettings, error)
+	LaunchTemplate(ctx context.Context) (string, error)
 	AutoStartOverride(ctx context.Context) (*model.AutoStartOverride, error)
 	ExpireAutoStartOverride(ctx context.Context, until time.Time) error
 	WorkingAgentSessions(ctx context.Context) (int, error)
@@ -67,6 +69,8 @@ type Scheduler struct {
 	wake        chan struct{}
 	// onSwitch is told about each start on a backend other than the first.
 	onSwitch func(model.AutoStartSwitch)
+	// defaultLanguage fills {language} for a project without a refine language.
+	defaultLanguage string
 
 	// tick serializes Tick, which may wait for a start for half a minute;
 	// mu guards the period state below so Status does not wait for it.
@@ -117,6 +121,10 @@ func (s *Scheduler) SetSlotMutex(mu *sync.Mutex) { s.slots = mu }
 // SetSwitchNotifier sets the function called when a session starts on a
 // backend after the first one. Call it before Run.
 func (s *Scheduler) SetSwitchNotifier(f func(model.AutoStartSwitch)) { s.onSwitch = f }
+
+// SetDefaultLanguage sets the language {language} stands for in a project
+// without a refine language. Call it before Run.
+func (s *Scheduler) SetDefaultLanguage(l string) { s.defaultLanguage = l }
 
 // Wake asks Run for a tick now, for example after the settings changed. It
 // never blocks: a wake already pending covers this one.
@@ -549,8 +557,20 @@ func (s *Scheduler) next(ctx context.Context, cfg model.AutoStartSettings, start
 // startOne starts the candidate and reports whether a session was started.
 func (s *Scheduler) startOne(ctx context.Context, cfg model.AutoStartSettings, chain []model.AutoStartBackend, start, end time.Time, pick int, c model.AutoStartCandidate) bool {
 	b := chain[pick]
+	// The same order as the Start agent dialog: the project's template, the
+	// server's, then the built-in one.
+	tmpl := c.LaunchTemplate
+	if tmpl == "" {
+		var err error
+		if tmpl, err = s.st.LaunchTemplate(ctx); err != nil {
+			slog.Error("auto start: read launch template", "err", err)
+		}
+	}
+	if tmpl == "" {
+		tmpl = model.DefaultLaunchTemplate
+	}
 	in := agent.StartInput{
-		Prompt:         renderPrompt(cfg.Prompt, c, cfg.AppURL),
+		Prompt:         renderPrompt(tmpl, c, cfg.AppURL, cmp.Or(c.Language, s.defaultLanguage)),
 		Backend:        b.Backend,
 		Model:          b.Model,
 		Effort:         b.Effort,
@@ -642,16 +662,17 @@ func (s *Scheduler) announceSwitch(ctx context.Context, c model.AutoStartCandida
 	}
 }
 
-var placeholder = regexp.MustCompile(`\{(id|title|url)\}`)
+var placeholder = regexp.MustCompile(`\{(id|title|url|language)\}`)
 
 // renderPrompt fills the template as the web launch template does: in one
 // pass, so a title that contains "{id}" is kept as written.
-func renderPrompt(template string, c model.AutoStartCandidate, appURL string) string {
+func renderPrompt(template string, c model.AutoStartCandidate, appURL, language string) string {
 	id := c.DisplayID.String()
 	values := map[string]string{
-		"id":    id,
-		"title": c.Title,
-		"url":   strings.TrimSuffix(appURL, "/") + "/p/" + c.Prefix + "/tasks/" + id,
+		"id":       id,
+		"title":    c.Title,
+		"url":      strings.TrimSuffix(appURL, "/") + "/p/" + c.Prefix + "/tasks/" + id,
+		"language": language,
 	}
 	return placeholder.ReplaceAllStringFunc(template, func(m string) string {
 		return values[m[1:len(m)-1]]

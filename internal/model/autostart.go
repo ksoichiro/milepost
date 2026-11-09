@@ -1,7 +1,6 @@
 package model
 
 import (
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -23,7 +22,6 @@ const (
 	MinAutoStartMaxWorking = 1
 	MaxAutoStartMaxWorking = 10
 
-	DefaultAutoStartPrompt         = "{id} をやって"
 	DefaultAutoStartPermissionMode = "auto"
 )
 
@@ -36,7 +34,6 @@ type AutoStartSettings struct {
 	Windows        []AutoStartWindow `json:"windows"`
 	MaxWorking     int               `json:"max_working"`
 	ProjectIDs     []string          `json:"project_ids"`
-	Prompt         string            `json:"prompt"`
 	Backend        string            `json:"backend" enum:",claude,codex" doc:"The CLI that runs the sessions; empty means claude"`
 	Model          string            `json:"model"`
 	Effort         string            `json:"effort"`
@@ -72,7 +69,6 @@ func DefaultAutoStartSettings() AutoStartSettings {
 		Windows:        []AutoStartWindow{},
 		MaxWorking:     MinAutoStartMaxWorking,
 		ProjectIDs:     []string{},
-		Prompt:         DefaultAutoStartPrompt,
 		PermissionMode: DefaultAutoStartPermissionMode,
 		Fallbacks:      []AutoStartBackend{},
 	}
@@ -127,9 +123,6 @@ func (s AutoStartSettings) Validate() error {
 			}
 			return err
 		}
-	}
-	if s.Enabled && strings.TrimSpace(s.Prompt) == "" {
-		return errors.New("prompt must not be blank when enabled")
 	}
 	return nil
 }
@@ -198,6 +191,9 @@ type AutoStartCandidate struct {
 	Title     string
 	Prefix    string
 	RepoPath  string
+	// LaunchTemplate and Language are the project's own, empty when unset.
+	LaunchTemplate string
+	Language       string
 }
 
 // Auto start states for the status line.

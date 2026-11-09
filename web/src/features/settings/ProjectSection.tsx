@@ -7,7 +7,8 @@ import { queryKeys, useRefineStatus } from "../../api/queries";
 import type { Project } from "../../api/types";
 import { AutosaveInput } from "../../components/AutosaveInput";
 import { forgetProject } from "../../lib/lastVisited";
-import { DEFAULT_LAUNCH_TEMPLATE, renderSampleLaunchText } from "../../lib/launchText";
+import { renderSampleLaunchText } from "../../lib/launchText";
+import { useLaunchDefaults } from "../../lib/useLaunchDefaults";
 import styles from "./SettingsScreen.module.css";
 
 const prefixPattern = /^[A-Z][A-Z0-9]{1,9}$/;
@@ -26,6 +27,7 @@ export function ProjectSection({ project }: { project: Project }) {
   // Autosave reports its own failures (see useAutosave).
   const autosave = useUpdateProject(project.prefix, { quiet: true });
   const refineStatus = useRefineStatus();
+  const launch = useLaunchDefaults(project);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [prefixDraft, setPrefixDraft] = useState(project.prefix);
@@ -128,19 +130,30 @@ export function ProjectSection({ project }: { project: Project }) {
           className={styles.input}
           label="Launch template"
           multiline
-          placeholder={DEFAULT_LAUNCH_TEMPLATE}
+          placeholder={launch.inherited}
           // Servers that predate the setting omit it.
           value={project.launch_template ?? ""}
           save={(launch_template) => autosave.mutateAsync({ launch_template }).then(() => {})}
         />
         <small className={styles.hint}>
-          Placeholders: {"{id}"}, {"{title}"}, {"{url}"}. The first prompt of Start agent for this
-          project's tasks. Empty uses {DEFAULT_LAUNCH_TEMPLATE}. Automatic starts use the Prompt in
-          Preferences instead. Up to 4000 bytes.
+          Placeholders: {"{id}"}, {"{title}"}, {"{url}"}, {"{language}"} (the refine language above,
+          else the server's). The first prompt of Start agent and of automatic starts for this
+          project's tasks. Empty uses the template in Preferences, else the built-in one. Up to 4000
+          bytes.
         </small>
-        <output className={styles.preview} data-testid="launch-preview">
-          {renderSampleLaunchText(project.launch_template || DEFAULT_LAUNCH_TEMPLATE)}
-        </output>
+        {launch.template !== undefined && launch.language !== undefined && (
+          <output className={styles.preview} data-testid="launch-preview">
+            {renderSampleLaunchText(launch.template, launch.language)}
+          </output>
+        )}
+        <button
+          type="button"
+          className={styles.button}
+          disabled={!project.launch_template || autosave.isPending}
+          onClick={() => void autosave.mutateAsync({ launch_template: "" })}
+        >
+          Reset to default
+        </button>
       </div>
       <div className={styles.field}>
         <span>Agent local files</span>

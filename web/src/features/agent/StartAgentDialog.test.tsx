@@ -12,14 +12,21 @@ import { StartAgentDialog } from "./StartAgentDialog";
 type Schemas = components["schemas"];
 
 const base = tasks[0] as Schemas["Task"];
+const PROMPT = "Work on MOD-1. Reply in Japanese.";
 const created = { id: "s9", state: "running" } as Schemas["AgentSession"];
 
-function renderDialog(onStarted = vi.fn(), onClose = vi.fn(), launchTemplate?: string) {
+function renderDialog(
+  onStarted = vi.fn(),
+  onClose = vi.fn(),
+  launchTemplate?: string,
+  refineLanguage?: string,
+) {
   renderWithProviders(
     <StartAgentDialog
       task={{ ...base, prefix: "MOD" }}
       repoPath="/repo/mod"
       launchTemplate={launchTemplate}
+      refineLanguage={refineLanguage}
       onClose={onClose}
       onStarted={onStarted}
     />,
@@ -41,28 +48,38 @@ function capture() {
   return bodies;
 }
 
-test("promptComesFromTheProjectLaunchTemplate", () => {
+test("promptComesFromTheProjectLaunchTemplate", async () => {
   renderDialog(vi.fn(), vi.fn(), "Work on {id}: {title}");
-  expect(screen.getByLabelText("Prompt")).toHaveValue("Work on MOD-1: " + base.title);
+  await waitFor(() =>
+    expect(screen.getByLabelText("Prompt")).toHaveValue("Work on MOD-1: " + base.title),
+  );
 });
 
-test("promptFallsBackToTheDefaultTemplate", () => {
+test("promptFallsBackToTheServerTemplateThenTheBuiltInOne", async () => {
   renderDialog(vi.fn(), vi.fn(), "");
-  expect(screen.getByLabelText("Prompt")).toHaveValue("MOD-1 をやって");
+  await waitFor(() =>
+    expect(screen.getByLabelText("Prompt")).toHaveValue("Work on MOD-1. Reply in Japanese."),
+  );
+});
+
+test("promptUsesTheServerLaunchTemplateAndTheProjectLanguage", async () => {
+  agentSettings({ launch_template: "Do {id} in {language}" });
+  renderDialog(vi.fn(), vi.fn(), "", "French");
+  await waitFor(() => expect(screen.getByLabelText("Prompt")).toHaveValue("Do MOD-1 in French"));
 });
 
 test("startSendsChoices", async () => {
   const user = userEvent.setup();
   const bodies = capture();
   const { onStarted } = renderDialog();
-  expect(screen.getByLabelText("Prompt")).toHaveValue("MOD-1 をやって");
+  await waitFor(() => expect(screen.getByLabelText("Prompt")).toHaveValue(PROMPT));
   await user.selectOptions(screen.getByLabelText("Model"), "opus");
   await user.selectOptions(screen.getByLabelText("Effort"), "high");
   await user.selectOptions(screen.getByLabelText("Mode"), "plan");
   await user.click(screen.getByRole("button", { name: "Start" }));
   await waitFor(() => expect(onStarted).toHaveBeenCalledWith(created));
   expect(bodies).toEqual([
-    { prompt: "MOD-1 をやって", model: "opus", effort: "high", permission_mode: "plan" },
+    { prompt: PROMPT, model: "opus", effort: "high", permission_mode: "plan" },
   ]);
 });
 
@@ -126,6 +143,8 @@ function agentSettings(fields: Partial<Schemas["Settings"]>) {
         refine_auto_fallbacks: [],
         merge_method: null,
         merge_method_default: "merge",
+        launch_template: null,
+        launch_template_default: "Work on {id}. Reply in {language}.",
         pr_watch_minutes: 30,
         ...noAgentDefaults,
         ...autoStartFixture,
@@ -212,6 +231,8 @@ test("aChangeMadeBeforeTheSettingsArriveIsKept", async () => {
         refine_auto_fallbacks: [],
         merge_method: null,
         merge_method_default: "merge",
+        launch_template: null,
+        launch_template_default: "Work on {id}. Reply in {language}.",
         pr_watch_minutes: 30,
         ...noAgentDefaults,
         ...autoStartFixture,

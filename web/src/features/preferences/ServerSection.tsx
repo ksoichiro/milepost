@@ -1,6 +1,8 @@
 import { Fragment, useState, type SubmitEvent } from "react";
 import { errorMessage, useUpdateSettings } from "../../api/mutations";
 import { useRefineStatus, useSettings } from "../../api/queries";
+import { AutosaveInput } from "../../components/AutosaveInput";
+import { renderSampleLaunchText } from "../../lib/launchText";
 import { AutoStartSection } from "./AutoStartSection";
 import { SaveButton } from "./SaveButton";
 import { BACKENDS, BACKEND_CHOICES, backendLabel, type Backend } from "../agent/choices";
@@ -114,6 +116,56 @@ function MergeMethodField() {
           How Merge and Merge and finish merge pull requests. A project can choose its own, and the
           merge dialogs can override it once.
         </span>
+        <FieldError error={update.error} />
+      </div>
+    </div>
+  );
+}
+
+// Saves as you type like the project's Launch template. Empty restores the
+// built-in text, which the button does in one click.
+function LaunchTemplateField() {
+  const settings = useSettings();
+  const refine = useRefineStatus();
+  const update = useUpdateSettings();
+  const data = settings.data;
+  const stored = data?.launch_template ?? "";
+  return (
+    <div className={styles.section}>
+      <div className={styles.field}>
+        <span>Launch template</span>
+        {/* Typing before the first fetch would be overwritten when it lands. */}
+        {data && (
+          <AutosaveInput
+            className={styles.input}
+            label="Launch template"
+            multiline
+            placeholder={data.launch_template_default}
+            value={stored}
+            save={(launch_template) => update.mutateAsync({ launch_template }).then(() => {})}
+          />
+        )}
+        <span className={styles.hint}>
+          Placeholders: {"{id}"}, {"{title}"}, {"{url}"}, {"{language}"} (the project's refine
+          language, else the server's). The first prompt of Start agent and of automatic starts. A
+          project can set its own. Empty uses the built-in text. Up to 4000 bytes.
+        </span>
+        {data && refine.data && (
+          <output className={styles.preview} data-testid="server-launch-preview">
+            {renderSampleLaunchText(
+              stored || data.launch_template_default,
+              refine.data.default_language,
+            )}
+          </output>
+        )}
+        <button
+          type="button"
+          className={styles.button}
+          disabled={!data || stored === "" || update.isPending}
+          onClick={() => update.mutate({ launch_template: "" })}
+        >
+          Reset to default
+        </button>
         <FieldError error={update.error} />
       </div>
     </div>
@@ -678,6 +730,7 @@ export function ServerSection() {
       <h3 className={styles.subheading}>Agent</h3>
       <AgentDefaultsField />
       <AutoResumeField />
+      <LaunchTemplateField />
       <AutoStartSection />
       <h3 className={styles.subheading}>Pull requests</h3>
       <WatchField />

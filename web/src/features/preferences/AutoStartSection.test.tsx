@@ -40,6 +40,8 @@ function stored(
         refine_auto_fallbacks: [],
         merge_method: null,
         merge_method_default: "merge",
+        launch_template: null,
+        launch_template_default: "Work on {id}. Reply in {language}.",
         pr_watch_minutes: 30,
         ...noAgentDefaults,
         agent_auto_start: { ...autoStartFixture.agent_auto_start, ...settings },
@@ -105,6 +107,8 @@ test("saveSendsTheWholeObject", async () => {
         refine_auto_fallbacks: [],
         merge_method: null,
         merge_method_default: "merge",
+        launch_template: null,
+        launch_template_default: "Work on {id}. Reply in {language}.",
         pr_watch_minutes: 30,
         ...noAgentDefaults,
         ...autoStartFixture,
@@ -137,7 +141,7 @@ test("serverMessageIsShown", async () => {
   server.use(
     http.patch("*/api/v1/settings", () =>
       HttpResponse.json(
-        { title: "Unprocessable Entity", status: 422, detail: "prompt is blank" },
+        { title: "Unprocessable Entity", status: 422, detail: "max_working is out of range" },
         {
           status: 422,
         },
@@ -148,7 +152,7 @@ test("serverMessageIsShown", async () => {
 
   await user.click(await screen.findByRole("button", { name: "Save auto start" }));
 
-  expect(await screen.findByRole("alert")).toHaveTextContent("prompt is blank");
+  expect(await screen.findByRole("alert")).toHaveTextContent("max_working is out of range");
 });
 
 test.each([
@@ -379,21 +383,13 @@ test("hoursInputDoesNotSubmitTheSettingsForm", async () => {
   expect(patched).toBe(0);
 });
 
-test("previewsThePromptWithTheSampleTaskAndNamesTheLaunchTemplate", async () => {
-  const user = userEvent.setup();
-  stored({ prompt: "{id} をやって" });
+test("hasNoPromptFieldAndNamesTheLaunchTemplate", async () => {
+  stored({});
   renderWithProviders(<AutoStartSection />);
 
-  const prompt = await screen.findByLabelText("Prompt");
-  expect(prompt.tagName).toBe("TEXTAREA");
-  expect(screen.getByTestId("auto-prompt-preview")).toHaveTextContent("MOD-42 をやって");
-  expect(
-    screen.getByText(/separate from the Launch template in project settings/),
-  ).toBeInTheDocument();
-
-  await user.clear(prompt);
-  await user.type(prompt, "Do {{title}");
-  expect(screen.getByTestId("auto-prompt-preview")).toHaveTextContent("Do Example task");
+  await screen.findByRole("button", { name: "Save auto start" });
+  expect(screen.queryByLabelText("Prompt")).not.toBeInTheDocument();
+  expect(screen.getByText(/use the Launch template of the project/)).toBeInTheDocument();
 });
 
 test("switchingToCodexOffersItsChoicesAndResetsTheRest", async () => {
@@ -419,6 +415,8 @@ test("switchingToCodexOffersItsChoicesAndResetsTheRest", async () => {
         refine_auto_fallbacks: [],
         merge_method: null,
         merge_method_default: "merge",
+        launch_template: null,
+        launch_template_default: "Work on {id}. Reply in {language}.",
         pr_watch_minutes: 30,
         ...noAgentDefaults,
         ...autoStartFixture,

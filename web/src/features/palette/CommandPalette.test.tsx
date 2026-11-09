@@ -244,6 +244,8 @@ function settingsWith(override: components["schemas"]["AutoStartOverride"] | nul
         refine_auto_fallbacks: [],
         merge_method: null,
         merge_method_default: "merge",
+        launch_template: null,
+        launch_template_default: "Work on {id}. Reply in {language}.",
         pr_watch_minutes: 30,
         ...noAgentDefaults,
         ...autoStartFixture,

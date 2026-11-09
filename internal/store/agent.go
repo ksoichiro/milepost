@@ -1302,7 +1302,7 @@ func (s *Store) AutoStartCandidates(ctx context.Context, projectIDs []string, tr
 	}
 	args = append(args, model.AgentTriggerSchedule, formatTime(triedSince))
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.Query(`SELECT p.prefix, t.number, t.title, p.repo_path
+		rows, err := tx.Query(`SELECT p.prefix, t.number, t.title, p.repo_path, p.launch_template, COALESCE(p.refine_language, '')
 			FROM tasks t
 			JOIN projects p ON p.id = t.project_id
 			JOIN statuses st ON st.id = t.status_id
@@ -1323,7 +1323,7 @@ func (s *Store) AutoStartCandidates(ctx context.Context, projectIDs []string, tr
 		defer func() { _ = rows.Close() }()
 		for rows.Next() {
 			var c model.AutoStartCandidate
-			if err := rows.Scan(&c.Prefix, &c.DisplayID.Number, &c.Title, &c.RepoPath); err != nil {
+			if err := rows.Scan(&c.Prefix, &c.DisplayID.Number, &c.Title, &c.RepoPath, &c.LaunchTemplate, &c.Language); err != nil {
 				return err
 			}
 			c.DisplayID.Prefix = c.Prefix

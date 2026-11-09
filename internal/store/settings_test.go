@@ -533,3 +533,27 @@ func TestMergeMethodSettingAndProject(t *testing.T) {
 		t.Errorf("CreateProject = %+v, %v", c, err)
 	}
 }
+
+func TestLaunchTemplateSetting(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	if got, err := s.LaunchTemplate(ctx); err != nil || got != "" {
+		t.Fatalf("default = %q, %v, want empty", got, err)
+	}
+	if err := s.SetLaunchTemplate(ctx, "me", "  Do {id}  "); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.LaunchTemplate(ctx); got != "Do {id}" {
+		t.Fatalf("stored = %q, want the trimmed text", got)
+	}
+	if err := s.SetLaunchTemplate(ctx, "me", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.LaunchTemplate(ctx); got != "" {
+		t.Fatalf("after reset = %q, want empty", got)
+	}
+	err := s.SetLaunchTemplate(ctx, "me", strings.Repeat("a", model.MaxLaunchTemplate+1))
+	if !errors.Is(err, ErrInvalid) {
+		t.Fatalf("too long: err = %v, want ErrInvalid", err)
+	}
+}

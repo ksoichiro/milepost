@@ -1,7 +1,11 @@
 package store
 
 import (
+	"database/sql"
+	"encoding/json"
+	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/ksoichiro/fuda/internal/model"
@@ -160,5 +164,58 @@ func TestMigrationRenamesConversationID(t *testing.T) {
 	}
 	if err := db.QueryRowContext(t.Context(), `SELECT claude_session_id FROM agent_sessions WHERE id = 's1'`).Scan(&got); err != nil || got != "conv-1" {
 		t.Errorf("claude_session_id after down = %q, %v, want conv-1", got, err)
+	}
+}
+
+// A Prompt the owner changed moves to the server-wide Launch template, and the
+// old built-in one is dropped so the new built-in text applies.
+func TestMigrationMovesAutoStartPromptToLaunchTemplate(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name, prompt, want string
+	}{
+		{"changed", "{id} please", "{id} please"},
+		{"old default", "{id} をやって", ""},
+		{"blank", "  ", ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			db, err := openDB(t.Context(), filepath.Join(t.TempDir(), "fuda.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = db.Close() })
+			provider, err := newMigrationProvider(db)
+			if err != nil {
+				t.Fatal(err)
+			}
+			const version = 41
+			if _, err := provider.UpTo(t.Context(), version-1); err != nil {
+				t.Fatal(err)
+			}
+			raw, _ := json.Marshal(map[string]any{"enabled": true, "max_working": 2, "prompt": tt.prompt})
+			if _, err := db.ExecContext(t.Context(),
+				`INSERT INTO settings (key, value, updated_by, updated_at) VALUES ('agent_auto_start', ?, 'owner', 'now')`, string(raw)); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := provider.UpTo(t.Context(), version); err != nil {
+				t.Fatal(err)
+			}
+			var got string
+			err = db.QueryRowContext(t.Context(), `SELECT value FROM settings WHERE key = 'agent_launch_template'`).Scan(&got)
+			if tt.want == "" {
+				if !errors.Is(err, sql.ErrNoRows) {
+					t.Fatalf("launch template = %q, %v, want none", got, err)
+				}
+			} else if err != nil || got != tt.want {
+				t.Fatalf("launch template = %q, %v, want %q", got, err, tt.want)
+			}
+			var kept string
+			if err := db.QueryRowContext(t.Context(), `SELECT value FROM settings WHERE key = 'agent_auto_start'`).Scan(&kept); err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(kept, "prompt") || !strings.Contains(kept, `"max_working":2`) {
+				t.Errorf("agent_auto_start = %s, want the prompt removed and the rest kept", kept)
+			}
+		})
 	}
 }

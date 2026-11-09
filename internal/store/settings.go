@@ -26,7 +26,33 @@ const (
 	settingRefineAutoLimit       = "refine_auto_start_limit"
 	settingRefineAutoFallbacks   = "refine_auto_fallbacks"
 	settingMergeMethod           = "merge_method"
+	settingLaunchTemplate        = "agent_launch_template"
 )
+
+// LaunchTemplate returns the server-wide Launch template, or "" when none is
+// set and the built-in one applies.
+func (s *Store) LaunchTemplate(ctx context.Context) (string, error) {
+	return s.modelSetting(ctx, settingLaunchTemplate, "launch template")
+}
+
+// SetLaunchTemplate stores the server-wide Launch template. An empty value
+// deletes the row so that "unset" has a single representation.
+func (s *Store) SetLaunchTemplate(ctx context.Context, actor, value string) error {
+	value, err := normalizeLaunchTemplate(value)
+	if err != nil {
+		return err
+	}
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		if value == "" {
+			_, err := tx.Exec(`DELETE FROM settings WHERE key = ?`, settingLaunchTemplate)
+			return err
+		}
+		_, err := tx.Exec(`INSERT INTO settings (key, value, updated_by, updated_at) VALUES (?, ?, ?, ?)
+			ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
+			settingLaunchTemplate, value, actor, nowString())
+		return err
+	})
+}
 
 // MergeMethod returns the server-wide merge method, or "" when none is set
 // and "merge" applies.

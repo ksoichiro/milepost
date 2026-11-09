@@ -1239,9 +1239,6 @@
               "null"
             ]
           },
-          "prompt": {
-            "type": "string"
-          },
           "windows": {
             "items": {
               "$ref": "#/components/schemas/AutoStartWindow"
@@ -1257,7 +1254,6 @@
           "windows",
           "max_working",
           "project_ids",
-          "prompt",
           "backend",
           "model",
           "effort",
@@ -4347,6 +4343,15 @@
               "null"
             ]
           },
+          "launch_template": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "launch_template_default": {
+            "type": "string"
+          },
           "merge_method": {
             "type": [
               "string",
@@ -4452,6 +4457,8 @@
           "refine_auto_fallbacks",
           "merge_method",
           "merge_method_default",
+          "launch_template",
+          "launch_template_default",
           "agent_model",
           "agent_model_default",
           "agent_effort",
@@ -5660,6 +5667,10 @@
           },
           "agent_model": {
             "description": "fable, opus, sonnet or haiku; empty clears",
+            "type": "string"
+          },
+          "launch_template": {
+            "description": "first prompt of Start agent, with {id}, {title}, {url} and {language}; empty restores the built-in text",
             "type": "string"
           },
           "merge_method": {

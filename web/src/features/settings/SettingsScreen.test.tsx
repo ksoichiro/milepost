@@ -223,7 +223,9 @@ test("saves the launch template and previews it with the sample task", async () 
   renderApp("/p/MOD/settings");
 
   const field = await screen.findByLabelText("Launch template");
-  expect(screen.getByTestId("launch-preview")).toHaveTextContent("MOD-42 をやって");
+  expect(await screen.findByTestId("launch-preview")).toHaveTextContent(
+    "Work on MOD-42. Reply in Japanese.",
+  );
   await user.type(field, "Work on {{id}: {{title}");
 
   await waitFor(
@@ -239,6 +241,25 @@ test("saves the launch template and previews it with the sample task", async () 
   await waitFor(() =>
     expect(screen.getByTestId("launch-preview")).toHaveTextContent("Work on MOD-42: Example task"),
   );
+});
+
+test("resetsTheLaunchTemplateToTheInheritedOne", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD/settings");
+
+  const field = await screen.findByLabelText("Launch template");
+  const reset = screen.getByRole("button", { name: "Reset to default" });
+  await waitFor(() =>
+    expect(field).toHaveAttribute("placeholder", "Work on {id}. Reply in {language}."),
+  );
+  expect(reset).toBeDisabled();
+  await user.type(field, "Work on {{id}");
+  await waitFor(() => expect(reset).toBeEnabled(), { timeout: 3000 });
+  await user.click(reset);
+  await waitFor(() =>
+    expect(writes).toContainEqual({ method: "PATCH", id: "MOD", body: { launch_template: "" } }),
+  );
+  await waitFor(() => expect(field).toHaveValue(""));
 });
 
 test("integrationSelectDefaultsToPullRequestsAndSavesLocalMerge", async () => {

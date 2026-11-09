@@ -399,3 +399,28 @@ func TestAutoStartOverrideRefusesBadInput(t *testing.T) {
 		t.Errorf("wakes = %d, want 0", fake.wakes.Load())
 	}
 }
+
+func TestLaunchTemplateSettingRoundTrip(t *testing.T) {
+	t.Parallel()
+	c := newRefineServer(t, newGateRunner(), "/usr/bin/claude", "")
+	ctx := context.Background()
+	got, err := c.Settings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.LaunchTemplate != nil || got.LaunchTemplateDefault != model.DefaultLaunchTemplate {
+		t.Fatalf("initial = %v / %q, want null and the built-in text", got.LaunchTemplate, got.LaunchTemplateDefault)
+	}
+	if got, err = c.UpdateSettings(ctx, model.UpdateSettingsInput{LaunchTemplate: new("Do {id}")}); err != nil {
+		t.Fatal(err)
+	}
+	if got.LaunchTemplate == nil || *got.LaunchTemplate != "Do {id}" {
+		t.Fatalf("after patch = %v, want Do {id}", got.LaunchTemplate)
+	}
+	if got, err = c.UpdateSettings(ctx, model.UpdateSettingsInput{LaunchTemplate: new("")}); err != nil {
+		t.Fatal(err)
+	}
+	if got.LaunchTemplate != nil {
+		t.Errorf("after reset = %q, want null", *got.LaunchTemplate)
+	}
+}
