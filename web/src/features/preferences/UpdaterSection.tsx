@@ -1,0 +1,170 @@
+import * as Dialog from "@radix-ui/react-dialog";
+import { useState } from "react";
+import { errorMessage, useRequestUpdate } from "../../api/mutations";
+import { updaterFinal, useUpdater, useUpdaterLog } from "../../api/queries";
+import dialogStyles from "../agent/StartDialog.module.css";
+import styles from "./PreferencesScreen.module.css";
+
+const stateLabels: Record<string, string> = {
+  testing: "Running the migration test",
+  building: "Building",
+  backing_up: "Backing up the database",
+  swapping: "Replacing the binary",
+  verifying: "Waiting for the new server",
+  rolling_back: "Rolling back",
+};
+
+const workLabels: Record<string, string> = {
+  agent_session: "Agent session",
+  refine: "Refine run",
+  relation_scan: "Relation scan",
+  refine_analysis: "Refine analysis",
+};
+
+function shortSha(sha: string): string {
+  return sha.slice(0, 7);
+}
+
+function LogTail({ name }: { name: string }) {
+  const log = useUpdaterLog(name);
+  const lines = (log.data?.text ?? "").trimEnd().split("\n");
+  return (
+    <pre
+      className={styles.hint}
+      aria-label="Update log"
+      style={{ overflow: "auto", maxHeight: 240 }}
+    >
+      {lines.slice(-40).join("\n")}
+    </pre>
+  );
+}
+
+// "Server update": starts the updater agent (fuda updater run), which builds a
+// commit of main and swaps the binary. Hidden when the server has no
+// [updater] repo_path.
+export function UpdaterSection() {
+  const updater = useUpdater();
+  const request = useRequestUpdate();
+  const [confirming, setConfirming] = useState(false);
+  const info = updater.data;
+  if (info === undefined || !info.configured) return null;
+
+  const { status, main } = info;
+  const work = info.running_work ?? [];
+  const running = !updaterFinal(status.state);
+  // A failed fetch while an update runs is the restart, not an error.
+  const reconnecting = updater.isError && running;
+  // `git describe` ends in an abbreviation of the commit, so the running
+  // version contains the first 7 characters of main's SHA when it is current.
+  const upToDate = main !== undefined && info.version.includes(shortSha(main.sha));
+  const latestLog = (info.logs ?? [])[0] ?? null;
+
+  return (
+    <section className={styles.group} aria-labelledby="pref-update-heading">
+      <h2 id="pref-update-heading" className={styles.groupHeading}>
+        Server update
+      </h2>
+      <span className={styles.hint}>
+        Builds a commit of main and replaces the running server. It rolls back by itself if the new
+        server does not start.
+      </span>
+      <div className={styles.field}>
+        <span>Running</span>
+        <span data-testid="update-running-version">{info.version}</span>
+      </div>
+      {main !== undefined && (
+        <div className={styles.field}>
+          <span>Latest on main</span>
+          <span data-testid="update-main">
+            {shortSha(main.sha)} {main.subject}
+          </span>
+        </div>
+      )}
+      {running && (
+        <div role="status">
+          {reconnecting ? "Reconnecting…" : (stateLabels[status.state] ?? status.state)}
+          {status.sha !== undefined && status.sha !== "" ? ` (${shortSha(status.sha)})` : ""}
+        </div>
+      )}
+      {!running && status.state === "succeeded" && (
+        <div role="status">Updated to {status.to_version}.</div>
+      )}
+      {!running && (status.state === "failed" || status.state === "rolled_back") && (
+        <div role="alert" className={styles.error}>
+          {status.state === "rolled_back" ? "Rolled back: " : "Failed: "}
+          {status.message}
+        </div>
+      )}
+      {latestLog !== null &&
+        (running || status.state === "failed" || status.state === "rolled_back") && (
+          <LogTail name={latestLog} />
+        )}
+      <div>
+        <button
+          type="button"
+          className={styles.saveButton}
+          disabled={running || main === undefined || upToDate}
+          onClick={() => setConfirming(true)}
+        >
+          Update
+        </button>
+      </div>
+      {confirming && main !== undefined && (
+        <Dialog.Root
+          open
+          onOpenChange={(open) => !open && !request.isPending && setConfirming(false)}
+        >
+          <Dialog.Portal>
+            <Dialog.Overlay className={dialogStyles.overlay} />
+            <Dialog.Content className={dialogStyles.dialog} aria-describedby={undefined}>
+              <Dialog.Title className={dialogStyles.title}>Update the server?</Dialog.Title>
+              <div className={dialogStyles.form}>
+                <p>
+                  Build <code>{shortSha(main.sha)}</code> {main.subject} and restart the server.
+                  Open pages reconnect by themselves.
+                </p>
+                {work.length > 0 && (
+                  <div>
+                    <p className={dialogStyles.error}>The restart interrupts this work:</p>
+                    <ul aria-label="Running work">
+                      {work.map((w, i) => (
+                        <li key={`${w.kind}-${w.task_id}-${i}`}>
+                          {workLabels[w.kind] ?? w.kind}
+                          {w.task_id !== "" ? ` ${w.task_id}` : ""}: {w.detail}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {request.isError && (
+                  <p role="alert" className={dialogStyles.error}>
+                    {errorMessage(request.error)}
+                  </p>
+                )}
+                <div className={dialogStyles.actions}>
+                  <Dialog.Close
+                    className={dialogStyles.secondary}
+                    type="button"
+                    disabled={request.isPending}
+                  >
+                    Cancel
+                  </Dialog.Close>
+                  <button
+                    type="button"
+                    className={dialogStyles.primary}
+                    disabled={request.isPending}
+                    onClick={() =>
+                      request.mutate(main.sha, { onSuccess: () => setConfirming(false) })
+                    }
+                  >
+                    {work.length > 0 ? "Update anyway" : "Update"}
+                  </button>
+                </div>
+              </div>
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
+      )}
+    </section>
+  );
+}

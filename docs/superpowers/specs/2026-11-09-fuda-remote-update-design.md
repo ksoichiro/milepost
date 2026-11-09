@@ -170,6 +170,14 @@ API change which breaks stored queue entries needs a migration of the queue or
 a version bump of its storage format. The existing `web/e2e/offline.spec.ts`
 flow is the base for that test.
 
+Checked while planning: the queue (IndexedDB `fuda-offline`, store `writes`) holds
+plain descriptions of task updates, moves, creations and comments, with no
+stored schema of the server. A refused entry becomes `failed` with the
+server's message and waits for the owner, so a changed API cannot lose it
+silently. This update adds endpoints only and changes no existing one, so no
+queue migration is needed. A later API change that renames a field of those
+four request bodies must handle stored entries in the same change.
+
 ## 3. Changes
 
 ### 3.1 State and request hand-off

@@ -24,6 +24,8 @@ export const queryKeys = {
   binaries: ["binaries"] as const,
   settings: ["settings"] as const,
   serverVersion: ["server-version"] as const,
+  updater: ["updater"] as const,
+  updaterLog: (name: string) => ["updater", "log", name] as const,
   agentStatus: ["agent-status"] as const,
   agentAttention: ["agent-attention"] as const,
   agentRateLimit: ["agent-rate-limit"] as const,
@@ -359,8 +361,46 @@ export function useServerVersion(): string | null {
     queryKey: queryKeys.serverVersion,
     queryFn: async ({ signal }) => expectData(await api.GET("/api/v1/health", { signal })),
     select: (health) => (health.version === "" ? null : health.version),
+    // A server update changes it while the page stays open, and the notice
+    // that asks for a reload reads it.
+    refetchInterval: 30_000,
   });
   return data ?? null;
+}
+
+const updaterRunningPollMs = 2000;
+const updaterIdlePollMs = 30_000;
+
+export function updaterFinal(state: string | undefined): boolean {
+  return state === undefined || ["idle", "succeeded", "failed", "rolled_back"].includes(state);
+}
+
+// Polls fast while an update runs. The server is down for part of it, so a
+// failed fetch keeps the last data and the section shows "reconnecting".
+export function useUpdater() {
+  return useQuery({
+    queryKey: queryKeys.updater,
+    queryFn: async ({ signal }) => expectData(await api.GET("/api/v1/updater", { signal })),
+    refetchInterval: (query) =>
+      updaterFinal(query.state.data?.status.state) ? updaterIdlePollMs : updaterRunningPollMs,
+    refetchIntervalInBackground: true,
+    retry: false,
+  });
+}
+
+export function useUpdaterLog(name: string | null) {
+  return useQuery({
+    queryKey: queryKeys.updaterLog(name ?? ""),
+    enabled: name !== null,
+    queryFn: async ({ signal }) =>
+      expectData(
+        await api.GET("/api/v1/updater/logs/{name}", {
+          params: { path: { name: name ?? "" } },
+          signal,
+        }),
+      ),
+    refetchInterval: updaterRunningPollMs,
+  });
 }
 
 export function useAgentSession(id: string) {

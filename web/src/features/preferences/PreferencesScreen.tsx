@@ -13,6 +13,7 @@ import { BinariesSection } from "./BinariesSection";
 import { LeaveGuard } from "./LeaveGuard";
 import styles from "./PreferencesScreen.module.css";
 import { ServerSection } from "./ServerSection";
+import { UpdaterSection } from "./UpdaterSection";
 
 const themes: { value: Theme; label: string }[] = [
   { value: "system", label: "System" },
@@ -270,6 +271,7 @@ export function PreferencesScreen() {
       </section>
       <ServerSection />
       <BinariesSection />
+      <UpdaterSection />
       <LeaveGuard />
     </div>
   );

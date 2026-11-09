@@ -156,11 +156,11 @@ Steps of `Run`, in this order (each failing step before `backing_up` ends in `fa
 - Consumes: the Task 5 endpoints through the generated `schema.d.ts`.
 - Produces: `useUpdater()` polling every 2 s while `status.state` is not final and every 30 s otherwise, keeping the last data on a network error and exposing `reconnecting: boolean`.
 
-- [ ] **Step 1: Write failing tests** (Vitest + Testing Library, in the style of `ServerSection.test.tsx`): `UpdaterSection` hidden when `configured` is false; shows version, main SHA and subject; the Update button opens a dialog that lists the running work and the SHA, and the confirm button sends `{sha}` with the actor header; while `building` it shows the state and a log tail; a failed fetch during an update shows "Reconnecting…" and no `role="alert"`; `failed` and `rolled_back` show the message. `UpdatedNotice` shows "Updated, reload" with a reload button only after `version` changes between two health reads, and never calls `location.reload` by itself.
-- [ ] **Step 2: Run** `pnpm --dir web test -- UpdaterSection UpdatedNotice`, see them fail.
-- [ ] **Step 3: Implement** the hooks, section, dialog (reuse the confirm dialog pattern from the Merge dialog under `web/src/features/agent`) and notice.
-- [ ] **Step 4: Offline queue check.** Add to `web/e2e/offline.spec.ts` (or a unit test beside the queue code) a case that a queue entry written in the current storage format replays after the server version string changes. If the queue stores a format version, assert it; if not, record in the section "Offline write queue" of the spec that the queue stores plain request descriptions and needs no migration.
-- [ ] **Step 5: Run** `pnpm --dir web test`, `pnpm --dir web lint`, PASS, commit `feat(web): add the server update section`.
+- [x] **Step 1: Write failing tests** (Vitest + Testing Library, in the style of `ServerSection.test.tsx`): `UpdaterSection` hidden when `configured` is false; shows version, main SHA and subject; the Update button opens a dialog that lists the running work and the SHA, and the confirm button sends `{sha}` with the actor header; while `building` it shows the state and a log tail; a failed fetch during an update shows "Reconnecting…" and no `role="alert"`; `failed` and `rolled_back` show the message. `UpdatedNotice` shows "Updated, reload" with a reload button only after `version` changes between two health reads, and never calls `location.reload` by itself.
+- [x] **Step 2: Run** `pnpm --dir web test -- UpdaterSection UpdatedNotice`, see them fail.
+- [x] **Step 3: Implement** the hooks, section, dialog (reuse the confirm dialog pattern from the Merge dialog under `web/src/features/agent`) and notice.
+- [x] **Step 4: Offline queue check.** Add to `web/e2e/offline.spec.ts` (or a unit test beside the queue code) a case that a queue entry written in the current storage format replays after the server version string changes. If the queue stores a format version, assert it; if not, record in the section "Offline write queue" of the spec that the queue stores plain request descriptions and needs no migration.
+- [x] **Step 5: Run** `pnpm --dir web test`, `pnpm --dir web lint`, PASS, commit `feat(web): add the server update section`.
 
 ### Task 7: Whole-branch checks
 
