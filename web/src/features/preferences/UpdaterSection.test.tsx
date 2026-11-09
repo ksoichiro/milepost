@@ -203,3 +203,43 @@ test("a request nobody picked up for a while points at the launchd agent", async
   renderWithProviders(<UpdaterSection />);
   expect(await screen.findByText(/has not picked it up/)).toBeInTheDocument();
 });
+
+// The section is at the bottom of the page, so the status and the log keep one
+// size whatever the state is. Rendering them always is what holds that.
+test("the log box and status row are there when nothing runs, without a spinner", async () => {
+  updater({});
+  renderWithProviders(<UpdaterSection />);
+  expect(await screen.findByLabelText("Update log")).toHaveTextContent("No update log yet.");
+  expect(screen.getByRole("status")).toHaveTextContent("No update running.");
+  expect(screen.queryByTestId("update-spinner")).not.toBeInTheDocument();
+});
+
+test("a spinner shows while an update is queued or running, and the log box stays", async () => {
+  updater({
+    requested: {
+      sha: "2222222222222222222222222222222222222222",
+      requested_by: "owner",
+      requested_at: new Date().toISOString(),
+    },
+  });
+  renderWithProviders(<UpdaterSection />);
+  expect(await screen.findByTestId("update-spinner")).toBeInTheDocument();
+  expect(screen.getByLabelText("Update log")).toBeInTheDocument();
+});
+
+test("the log of a finished update is kept in the box and not polled", async () => {
+  let reads = 0;
+  updater({ status: { state: "succeeded", to_version: "2222222" }, logs: ["20261109-120000"] });
+  server.use(
+    http.get("*/api/v1/updater/logs/:name", () => {
+      reads += 1;
+      return HttpResponse.json({ name: "20261109-120000", text: "$ make install\ndone\n" });
+    }),
+  );
+  renderWithProviders(<UpdaterSection />);
+  await waitFor(() =>
+    expect(screen.getByLabelText("Update log")).toHaveTextContent("make install"),
+  );
+  expect(screen.getByRole("status")).toHaveTextContent("Updated to 2222222.");
+  expect(reads).toBe(1);
+});
