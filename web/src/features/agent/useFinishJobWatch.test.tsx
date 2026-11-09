@@ -46,6 +46,21 @@ test("toastsOnceWhenAJobSucceeds", async () => {
   expect(info).toHaveBeenCalledTimes(1);
 });
 
+test("warnsWhenAFinishedJobKeptWorktrees", async () => {
+  const warning = vi.spyOn(toast, "warning");
+  await run(
+    agentJob(),
+    agentJob({
+      state: "succeeded",
+      merged: ["https://github.com/o/r/pull/1"],
+      kept_worktrees: ["/w/a"],
+    }),
+  );
+  await waitFor(() =>
+    expect(warning).toHaveBeenCalledWith("Finished MOD-1, merged 1 pull request, 1 worktree kept"),
+  );
+});
+
 test("toastsTheErrorWhenAJobFails", async () => {
   const { error } = await run(agentJob(), agentJob({ state: "failed", error: "merge #2 failed" }));
   await waitFor(() => expect(error).toHaveBeenCalledWith("merge #2 failed"));
