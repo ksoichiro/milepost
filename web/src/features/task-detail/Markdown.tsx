@@ -1,11 +1,14 @@
-import ReactMarkdown, { type Components, type Options } from "react-markdown";
+import { Link as RouterLink, useParams, useRouter } from "@tanstack/react-router";
+import { createElement } from "react";
+import ReactMarkdown, { defaultUrlTransform, type Components, type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import styles from "./Markdown.module.css";
 import { remarkOriginalFold } from "./remarkOriginalFold";
+import { remarkTaskLinks, taskIdPattern, taskLinkScheme } from "./remarkTaskLinks";
 
 // A link must not navigate away from the tracker, so it opens in a new tab.
 // noopener keeps the opened page from reaching back through window.opener.
-const Link: Components["a"] = ({ href, title, children }) => (
+const Link: NonNullable<Components["a"]> = ({ href, title, children }) => (
   <a href={href} title={title} target="_blank" rel="noopener noreferrer">
     {children}
   </a>
@@ -17,26 +20,81 @@ const ImageLink: Components["img"] = ({ src, alt, title }) => (
   </Link>
 );
 
+// A task link stays in the app, so it is a router link (same tab). The agent
+// can write a fuda-task: link itself, so only an ID of this project is routed.
+function TaskLink({
+  href,
+  prefix,
+  children,
+}: {
+  href: string;
+  prefix: string;
+  children: React.ReactNode;
+}) {
+  const id = href.slice(taskLinkScheme.length);
+  if (!new RegExp(`^${taskIdPattern(prefix).source}$`).test(id)) return <>{children}</>;
+  return (
+    <RouterLink to="/p/$prefix/tasks/$id" params={{ prefix, id }}>
+      {children}
+    </RouterLink>
+  );
+}
+
 // react-markdown does not render raw HTML, so agent-written text cannot inject
 // markup. The one block the server writes itself is rebuilt by remarkOriginalFold.
-export function Markdown({
-  children,
-  components,
-  remarkPlugins = [],
-  urlTransform,
-}: {
+export function Markdown(props: MarkdownProps) {
+  // Some tests and previews render Markdown outside a router. Then there is no
+  // current project, so task IDs stay plain text.
+  const router = useRouter({ warn: false });
+  if (!router) return <MarkdownView {...props} />;
+  return <RoutedMarkdown {...props} />;
+}
+
+function RoutedMarkdown(props: MarkdownProps) {
+  const { prefix } = useParams({ strict: false });
+  return <MarkdownView {...props} prefix={prefix} />;
+}
+
+type MarkdownProps = {
   children: string;
   components?: Components;
   // Plugins that run after the built-in ones.
   remarkPlugins?: Options["remarkPlugins"];
   urlTransform?: Options["urlTransform"];
-}) {
+};
+
+function MarkdownView({
+  children,
+  components,
+  remarkPlugins = [],
+  urlTransform,
+  prefix,
+}: MarkdownProps & { prefix?: string }) {
+  const Anchor: Components["a"] = (anchorProps) =>
+    prefix !== undefined && anchorProps.href?.startsWith(taskLinkScheme) ? (
+      <TaskLink href={anchorProps.href} prefix={prefix}>
+        {anchorProps.children}
+      </TaskLink>
+    ) : (
+      createElement(components?.a ?? Link, anchorProps)
+    );
   return (
     <div className={styles.markdown}>
       <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkOriginalFold, ...(remarkPlugins ?? [])]}
-        urlTransform={urlTransform}
-        components={{ a: Link, ...components, img: ImageLink }}
+        remarkPlugins={[
+          remarkGfm,
+          remarkOriginalFold,
+          ...(prefix !== undefined
+            ? [[remarkTaskLinks, { prefix }] as [typeof remarkTaskLinks, { prefix: string }]]
+            : []),
+          ...(remarkPlugins ?? []),
+        ]}
+        urlTransform={(url, key, node) =>
+          prefix !== undefined && url.startsWith(taskLinkScheme)
+            ? url
+            : (urlTransform ?? defaultUrlTransform)(url, key, node)
+        }
+        components={{ ...components, a: Anchor, img: ImageLink }}
       >
         {children}
       </ReactMarkdown>
