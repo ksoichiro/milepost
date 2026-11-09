@@ -381,8 +381,12 @@ export function useUpdater() {
   return useQuery({
     queryKey: queryKeys.updater,
     queryFn: async ({ signal }) => expectData(await api.GET("/api/v1/updater", { signal })),
+    // A queued request counts as running: the status stays idle until the
+    // updater agent picks it up, and the page must notice that promptly.
     refetchInterval: (query) =>
-      updaterFinal(query.state.data?.status.state) ? updaterIdlePollMs : updaterRunningPollMs,
+      updaterFinal(query.state.data?.status.state) && !query.state.data?.requested
+        ? updaterIdlePollMs
+        : updaterRunningPollMs,
     refetchIntervalInBackground: true,
     retry: false,
   });

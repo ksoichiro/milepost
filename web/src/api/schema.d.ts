@@ -3326,6 +3326,8 @@ export interface components {
             logs: string[] | null;
             /** @description Absent when main cannot be resolved in the repository */
             main?: components["schemas"]["UpdaterMain"];
+            /** @description Present while a request waits for the updater agent */
+            requested?: components["schemas"]["UpdaterRequested"];
             /** @description What a restart would interrupt */
             running_work: components["schemas"]["RunningWork"][] | null;
             status: components["schemas"]["UpdaterStatus"];
@@ -3354,6 +3356,12 @@ export interface components {
              */
             readonly $schema?: string;
             /** @description A commit on main, as shown by GET /api/v1/updater */
+            sha: string;
+        };
+        UpdaterRequested: {
+            /** Format: date-time */
+            requested_at: string;
+            requested_by: string;
             sha: string;
         };
         UpdaterStatus: {
