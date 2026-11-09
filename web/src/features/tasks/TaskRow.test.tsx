@@ -83,6 +83,34 @@ test("rendersPullRequestBadgesWithMarksAndLinks", async () => {
   expect(onOpen).not.toHaveBeenCalled();
 });
 
+function pr(number: number): NonNullable<Task["pr_badges"]>[number] {
+  return {
+    number,
+    url: `https://github.com/o/r/pull/${number}`,
+    state: "MERGED",
+    is_draft: false,
+    checks: null,
+    mergeable: null,
+    checked_at: null,
+    watching: false,
+  };
+}
+
+test("hidesTheOldestPullRequestsPastTheLimitAndSaysSo", () => {
+  renderRow([1, 2, 3, 4, 5, 6].map(pr));
+
+  // The list is oldest first, so the newest three stay.
+  expect(screen.getAllByRole("link").map((a) => a.textContent)).toEqual(["#4", "#5", "#6"]);
+  const more = screen.getByText("+3");
+  expect(more).toHaveAttribute("title", "Hidden pull requests: #1, #2, #3");
+});
+
+test("showsEveryPullRequestWithinTheLimit", () => {
+  renderRow([1, 2, 3].map(pr));
+  expect(screen.getAllByRole("link")).toHaveLength(3);
+  expect(screen.queryByText(/^\+\d+$/)).toBeNull();
+});
+
 test("rendersNoBadgesWhenTheListOmitsThem", () => {
   renderRow(undefined);
   expect(screen.queryByRole("link")).toBeNull();
