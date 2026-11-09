@@ -1359,6 +1359,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/updater": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the state of the remote update */
+        get: operations["get-updater"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/updater/logs/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the log of one update */
+        get: operations["get-updater-log"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/updater/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask the updater to update the server to a commit of main */
+        post: operations["request-update"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2744,6 +2795,12 @@ export interface components {
             started_at: string;
             title: string;
         };
+        RunningWork: {
+            detail: string;
+            /** @enum {string} */
+            kind: "agent_session" | "refine" | "relation_scan" | "refine_analysis";
+            task_id: string;
+        };
         SearchHit: {
             snippet: string;
             task: components["schemas"]["Task"];
@@ -3223,6 +3280,61 @@ export interface components {
             readonly $schema?: string;
             is_default?: boolean;
             name?: string;
+        };
+        UpdaterInfo: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/UpdaterInfo.json
+             */
+            readonly $schema?: string;
+            /** @description false when the server has no [updater] repo_path, and nothing else is filled */
+            configured: boolean;
+            /** @description Log names, newest first */
+            logs: string[] | null;
+            /** @description Absent when main cannot be resolved in the repository */
+            main?: components["schemas"]["UpdaterMain"];
+            /** @description What a restart would interrupt */
+            running_work: components["schemas"]["RunningWork"][] | null;
+            status: components["schemas"]["UpdaterStatus"];
+            /** @description The version this server is running */
+            version: string;
+        };
+        UpdaterLogOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/UpdaterLogOutputBody.json
+             */
+            readonly $schema?: string;
+            name: string;
+            text: string;
+        };
+        UpdaterMain: {
+            sha: string;
+            subject: string;
+        };
+        UpdaterRequestInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/UpdaterRequestInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description A commit on main, as shown by GET /api/v1/updater */
+            sha: string;
+        };
+        UpdaterStatus: {
+            /** Format: date-time */
+            finished_at?: string;
+            from_version?: string;
+            message?: string;
+            sha?: string;
+            /** Format: date-time */
+            started_at?: string;
+            /** @enum {string} */
+            state: "idle" | "testing" | "building" | "backing_up" | "swapping" | "verifying" | "rolling_back" | "succeeded" | "failed" | "rolled_back";
+            to_version?: string;
         };
     };
     responses: never;
@@ -6913,6 +7025,102 @@ export interface operations {
         responses: {
             /** @description No Content */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-updater": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdaterInfo"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-updater-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdaterLogOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "request-update": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is asking; an agent actor is refused */
+                "X-Fuda-Actor"?: string;
+                /** @description Set by agent sessions; any value is refused */
+                "X-Fuda-Agent"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdaterRequestInputBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };

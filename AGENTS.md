@@ -68,6 +68,8 @@ internal/preview/ preview state, ports, proxy and sweep
 internal/agent/ agent sessions: manager, host process, stream parser, worktrees, gh
 internal/push/ Web Push: VAPID, payload, quiet hours and sender
 internal/binaries/ claude and codex detection (path, version) shared by Refine and agents
+internal/datarestore/ database restore from a backup (offline, used by fuda data restore)
+internal/updater/ remote update: state files, update steps, rollback, smoke test
 plugins/         Claude Code plugin (MCP server, hook, skill)
 .claude-plugin/  plugin marketplace manifest
 deploy/          launchd plist, tailscale serve notes
@@ -104,8 +106,10 @@ The process snapshot is advisory: simultaneous starts can pass the check togethe
 - Test first. Each plan task names its tests; write them, see them fail,
   implement, see them pass, commit. Never disable or weaken a failing
   test to get green; stop and report instead.
-- Only `fuda server run` opens the SQLite file. Everything else talks
-  HTTP. Do not add a second code path to the database.
+- Only `fuda server run` opens the SQLite file for normal work. Everything
+  else talks HTTP. The one exception is `fuda data restore`, an offline
+  maintenance command that replaces the file while the server is stopped.
+  Do not add a second code path to the database.
 - Business rules live in `internal/store` inside transactions; HTTP
   handlers only map requests and errors. `store.ErrNotFound`,
   `ErrConflict`, `ErrInvalid` map to 404, 409, 422.

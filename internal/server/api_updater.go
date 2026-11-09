@@ -1,0 +1,155 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/fuda/internal/updater"
+)
+
+// UpdaterMain is the commit of main an update would build.
+type UpdaterMain struct {
+	SHA     string `json:"sha"`
+	Subject string `json:"subject"`
+}
+
+// UpdaterStatus mirrors updater.Status under its own schema name, because
+// the generated OpenAPI already has a Status schema (a task status).
+type UpdaterStatus struct {
+	State       string     `json:"state" enum:"idle,testing,building,backing_up,swapping,verifying,rolling_back,succeeded,failed,rolled_back"`
+	SHA         string     `json:"sha,omitempty"`
+	FromVersion string     `json:"from_version,omitempty"`
+	ToVersion   string     `json:"to_version,omitempty"`
+	Message     string     `json:"message,omitempty"`
+	StartedAt   *time.Time `json:"started_at,omitempty"`
+	FinishedAt  *time.Time `json:"finished_at,omitempty"`
+}
+
+func toUpdaterStatus(st updater.Status) UpdaterStatus {
+	return UpdaterStatus{State: string(st.State), SHA: st.SHA, FromVersion: st.FromVersion, ToVersion: st.ToVersion,
+		Message: st.Message, StartedAt: st.StartedAt, FinishedAt: st.FinishedAt}
+}
+
+// UpdaterInfo is the body of GET /api/v1/updater.
+type UpdaterInfo struct {
+	Configured  bool                `json:"configured" doc:"false when the server has no [updater] repo_path, and nothing else is filled"`
+	Status      UpdaterStatus       `json:"status"`
+	Version     string              `json:"version" doc:"The version this server is running"`
+	Main        *UpdaterMain        `json:"main,omitempty" doc:"Absent when main cannot be resolved in the repository"`
+	RunningWork []model.RunningWork `json:"running_work" doc:"What a restart would interrupt"`
+	Logs        []string            `json:"logs" doc:"Log names, newest first"`
+}
+
+type updaterInfoOutput struct{ Body UpdaterInfo }
+
+type updaterRequestInput struct {
+	Actor string `header:"X-Fuda-Actor" doc:"Who is asking; an agent actor is refused"`
+	Agent string `header:"X-Fuda-Agent" doc:"Set by agent sessions; any value is refused"`
+	Body  struct {
+		SHA string `json:"sha" minLength:"7" maxLength:"64" pattern:"^[0-9a-f]+$" doc:"A commit on main, as shown by GET /api/v1/updater"`
+	}
+}
+
+type updaterLogInput struct {
+	Name string `path:"name"`
+}
+
+type updaterLogOutput struct {
+	Body struct {
+		Name string `json:"name"`
+		Text string `json:"text"`
+	}
+}
+
+// agentActors are the actor names agents send by default. The header is
+// client-controlled, so this keeps out accidents and the agents' usual path
+// (MCP and CLI), not a determined local process. An agent session also marks
+// its requests with X-Fuda-Agent, which is refused whatever the actor says.
+var agentActors = map[string]bool{unknownActor: true, "agent": true, "claude-code": true, "codex": true}
+
+func isHumanActor(actor, agentHeader string) bool {
+	return actor != "" && !agentActors[actor] && agentHeader == ""
+}
+
+func errUpdaterNotConfigured() error {
+	return huma.NewError(http.StatusServiceUnavailable, "the remote update is not set up: set [updater] repo_path in config.toml")
+}
+
+func (s *server) registerUpdater(api huma.API) {
+	tags := []string{"updater"}
+	huma.Register(api, huma.Operation{OperationID: "get-updater", Method: http.MethodGet,
+		Path: "/api/v1/updater", Summary: "Read the state of the remote update", Tags: tags},
+		func(ctx context.Context, _ *struct{}) (*updaterInfoOutput, error) {
+			info := UpdaterInfo{RunningWork: []model.RunningWork{}, Logs: []string{}, Status: UpdaterStatus{State: string(updater.StateIdle)}}
+			if s.updaterRepo == "" {
+				return &updaterInfoOutput{Body: info}, nil
+			}
+			info.Configured = true
+			info.Version = s.version
+			info.Status = toUpdaterStatus(updater.ReadStatus(s.updaterDir))
+			info.Logs = append(info.Logs, updater.ListLogs(s.updaterDir)...)
+			cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			defer cancel()
+			if sha, subject, err := updater.MainSHA(cctx, s.updaterRepo); err != nil {
+				slog.Warn("resolve main for the update", "err", err)
+			} else {
+				info.Main = &UpdaterMain{SHA: sha, Subject: subject}
+			}
+			work, err := s.st.RunningWork(ctx)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			info.RunningWork = work
+			return &updaterInfoOutput{Body: info}, nil
+		})
+	huma.Register(api, huma.Operation{OperationID: "request-update", Method: http.MethodPost,
+		Path: "/api/v1/updater/requests", Summary: "Ask the updater to update the server to a commit of main", Tags: tags,
+		DefaultStatus: http.StatusAccepted},
+		func(ctx context.Context, in *updaterRequestInput) (*noContent, error) {
+			if s.updaterRepo == "" {
+				return nil, errUpdaterNotConfigured()
+			}
+			actor := actorFrom(in.Actor)
+			if !isHumanActor(actor, in.Agent) {
+				return nil, huma.Error403Forbidden("only a person in the web UI may start an update")
+			}
+			on, err := updater.OnMain(ctx, s.updaterRepo, in.Body.SHA)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			if !on {
+				return nil, huma.Error422UnprocessableEntity(in.Body.SHA + " is not a commit on main")
+			}
+			err = updater.WriteRequest(s.updaterDir, updater.Request{SHA: in.Body.SHA, RequestedBy: actor, RequestedAt: time.Now().UTC()})
+			if errors.Is(err, updater.ErrBusy) {
+				return nil, huma.Error409Conflict(err.Error())
+			}
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &noContent{}, nil
+		})
+	huma.Register(api, huma.Operation{OperationID: "get-updater-log", Method: http.MethodGet,
+		Path: "/api/v1/updater/logs/{name}", Summary: "Read the log of one update", Tags: tags},
+		func(_ context.Context, in *updaterLogInput) (*updaterLogOutput, error) {
+			if s.updaterRepo == "" {
+				return nil, errUpdaterNotConfigured()
+			}
+			text, err := updater.ReadLog(s.updaterDir, in.Name)
+			if errors.Is(err, updater.ErrNotFound) {
+				return nil, huma.Error404NotFound("no such log")
+			}
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			out := &updaterLogOutput{}
+			out.Body.Name, out.Body.Text = in.Name, text
+			return out, nil
+		})
+}

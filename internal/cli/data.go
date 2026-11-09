@@ -5,16 +5,19 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/spf13/cobra"
 
+	"github.com/ksoichiro/fuda/internal/config"
+	"github.com/ksoichiro/fuda/internal/datarestore"
 	"github.com/ksoichiro/fuda/internal/export/markdown"
 	"github.com/ksoichiro/fuda/internal/model"
 )
 
 func newDataCmd(a *app) *cobra.Command {
 	cmd := &cobra.Command{Use: "data", Short: "Export, import and back up data"}
-	cmd.AddCommand(newDataExportCmd(a), newDataImportCmd(a), newDataBackupCmd(a))
+	cmd.AddCommand(newDataExportCmd(a), newDataImportCmd(a), newDataBackupCmd(a), newDataRestoreCmd())
 	return cmd
 }
 
@@ -141,4 +144,40 @@ func newDataBackupCmd(a *app) *cobra.Command {
 			return err
 		},
 	}
+}
+
+// newDataRestoreCmd works on the files, not through the server: the server is
+// stopped when a restore is needed (the updater's rollback runs it so), and it
+// refuses to run while one answers.
+func newDataRestoreCmd() *cobra.Command {
+	var dataDir string
+	cmd := &cobra.Command{
+		Use:         "restore BACKUP",
+		Short:       "Replace the database with a backup (the server must be stopped)",
+		Args:        cobra.ExactArgs(1),
+		Annotations: map[string]string{noClientAnnotation: "true"},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			cfg, err := config.Load()
+			if err != nil {
+				return err
+			}
+			if cmd.Flags().Changed("data-dir") {
+				cfg.DataDir = dataDir
+			}
+			if cmd.Flags().Changed("url") {
+				cfg.URL, _ = cmd.Flags().GetString("url")
+			}
+			replaced, err := datarestore.Restore(cfg.DataDir, args[0], cfg.URL, time.Now())
+			if err != nil {
+				return err
+			}
+			if asJSON, _ := cmd.Flags().GetBool("json"); asJSON {
+				return printJSON(cmd.OutOrStdout(), map[string]any{"restored": args[0], "replaced": replaced})
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "restored %s (%d files kept as .replaced-*)\n", args[0], len(replaced))
+			return err
+		},
+	}
+	cmd.Flags().StringVar(&dataDir, "data-dir", "", "data directory (env FUDA_DATA_DIR)")
+	return cmd
 }

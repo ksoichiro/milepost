@@ -35,12 +35,31 @@ type Config struct {
 	// normalizes it to start and end with "/"; "/" means no prefix.
 	BasePath string `toml:"base_path"`
 	// InstanceLabel names this server in the web UI (shown by preview servers).
-	InstanceLabel string `toml:"instance_label"`
-	Refine        Refine `toml:"refine"`
-	Agent         Agent  `toml:"agent"`
-	GitHub        GitHub `toml:"github"`
-	Push          Push   `toml:"push"`
+	InstanceLabel string  `toml:"instance_label"`
+	Refine        Refine  `toml:"refine"`
+	Agent         Agent   `toml:"agent"`
+	GitHub        GitHub  `toml:"github"`
+	Push          Push    `toml:"push"`
+	Updater       Updater `toml:"updater"`
 }
+
+// Updater configures the remote update (design: fuda-remote-update). The
+// server needs RepoPath to offer an update at all, and the updater agent needs
+// all three.
+type Updater struct {
+	// RepoPath is the main checkout of the fuda repository. Empty means the
+	// remote update is not set up.
+	RepoPath string `toml:"repo_path"`
+	// Plist is the production agent's plist, loaded again after the swap.
+	Plist string `toml:"plist"`
+	// Path is the PATH for build commands (go, pnpm, node), because launchd
+	// gives agents almost none.
+	Path string `toml:"path"`
+}
+
+// UpdaterDir is where the server and the updater agent exchange requests and
+// status.
+func (c Config) UpdaterDir() string { return filepath.Join(c.DataDir, "updater") }
 
 // Push configures Web Push.
 type Push struct {
@@ -242,6 +261,15 @@ func Load() (Config, error) {
 			return Config{}, fmt.Errorf("FUDA_AGENT_STUB=%q: want 1, true, 0 or false", v)
 		}
 		c.Agent.Stub = b
+	}
+	if v := os.Getenv("FUDA_UPDATER_REPO_PATH"); v != "" {
+		c.Updater.RepoPath = v
+	}
+	if v := os.Getenv("FUDA_UPDATER_PLIST"); v != "" {
+		c.Updater.Plist = v
+	}
+	if v := os.Getenv("FUDA_UPDATER_PATH"); v != "" {
+		c.Updater.Path = v
 	}
 	if v := os.Getenv("FUDA_AGENT_HOST_URL"); v != "" {
 		c.Agent.HostURL = v

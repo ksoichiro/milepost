@@ -318,6 +318,19 @@ export function useUpdateSettings() {
   });
 }
 
+// Not queued offline: an update is a decision made against what the dialog
+// showed, so it is sent now or not at all.
+export function useRequestUpdate() {
+  const qc = useQueryClient();
+  return useMutation({
+    // The middleware throws ApiError for a non-2xx answer; the 202 has no body.
+    mutationFn: whenOnline(async (sha: string) => {
+      await api.POST("/api/v1/updater/requests", { body: { sha } });
+    }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: queryKeys.updater }),
+  });
+}
+
 // A plain mutation like the settings one: the Preferences section reports the
 // failure in place. The server switches Refine and agent sessions to what it
 // finds, so their status is refreshed too.

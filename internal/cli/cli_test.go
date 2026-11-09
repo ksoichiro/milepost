@@ -866,3 +866,23 @@ func TestProjectUpdateRefineReviewToTodo(t *testing.T) {
 		t.Error("--refine-review-to-todo did not turn it on")
 	}
 }
+
+func TestDataRestoreReplacesDatabase(t *testing.T) {
+	srv := newTestServer(t)
+	dataDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dataDir, "fuda.db"), []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	backup := mustRun(t, srv, "data", "backup")
+	out := mustRun(t, srv, "data", "restore", strings.TrimSpace(backup), "--data-dir", dataDir, "--url", "http://127.0.0.1:1")
+	if !strings.Contains(out, "restored") {
+		t.Errorf("output = %q", out)
+	}
+	if _, err := os.Stat(filepath.Join(dataDir, "fuda.db")); err != nil {
+		t.Errorf("restored database missing: %v", err)
+	}
+	kept, _ := filepath.Glob(filepath.Join(dataDir, "fuda.db.replaced-*"))
+	if len(kept) != 1 {
+		t.Errorf("kept files = %v, want the old database", kept)
+	}
+}

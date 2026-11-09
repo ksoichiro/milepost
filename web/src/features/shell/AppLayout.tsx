@@ -2,6 +2,7 @@ import { Outlet, useNavigate, useParams } from "@tanstack/react-router";
 import { PanelLeftOpen, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useServerVersion } from "../../api/queries";
+import { UpdatedNotice } from "./UpdatedNotice";
 import { InstanceBadge } from "../../components/InstanceBadge";
 import { OfflineBadge } from "../../components/OfflineBadge";
 import { instanceLabel } from "../../lib/base";
@@ -147,6 +148,7 @@ export function AppLayout() {
         <ToastHost />
         <TokenPrompt />
       </div>
+      <UpdatedNotice />
     </ShortcutProvider>
   );
 }

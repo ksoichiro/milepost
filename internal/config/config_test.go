@@ -578,3 +578,21 @@ func TestLoadRefineBackend(t *testing.T) {
 		t.Errorf("an unknown backend must be an error naming the key, got %v", err)
 	}
 }
+
+func TestUpdaterEnv(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("FUDA_DATA_DIR", "/data/x")
+	t.Setenv("FUDA_UPDATER_REPO_PATH", "/src/fuda")
+	t.Setenv("FUDA_UPDATER_PLIST", "/p/fuda.plist")
+	t.Setenv("FUDA_UPDATER_PATH", "/opt/bin:/usr/bin")
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Updater.RepoPath != "/src/fuda" || c.Updater.Plist != "/p/fuda.plist" || c.Updater.Path != "/opt/bin:/usr/bin" {
+		t.Errorf("Updater = %+v", c.Updater)
+	}
+	if c.UpdaterDir() != "/data/x/updater" {
+		t.Errorf("UpdaterDir = %q", c.UpdaterDir())
+	}
+}

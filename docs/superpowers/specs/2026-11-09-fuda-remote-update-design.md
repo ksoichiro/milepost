@@ -93,8 +93,9 @@ through a prompt injection. The update API is therefore:
 
 - **not** exposed as an MCP tool and not in the `fuda` CLI,
 - a REST endpoint that rejects the request unless `X-Fuda-Actor` is a human
-  actor: the server rejects `unknown`, the MCP default actor, and the actor
-  names of agent sessions it knows about, with 403,
+  actor: the server rejects `unknown`, the MCP default actor `agent`, the
+  default actors of the agent CLIs (`claude-code`, `codex`), and any request
+  carrying an `X-Fuda-Agent` header (agent sessions set it), with 403,
 - confirmed in the Web UI with a dialog that shows the commit to be built
   (section 2.4) and the warnings of section 2.6.
 
@@ -168,6 +169,14 @@ queue written by the old UI replays against the new API, and the rule that an
 API change which breaks stored queue entries needs a migration of the queue or
 a version bump of its storage format. The existing `web/e2e/offline.spec.ts`
 flow is the base for that test.
+
+Checked while planning: the queue (IndexedDB `fuda-offline`, store `writes`) holds
+plain descriptions of task updates, moves, creations and comments, with no
+stored schema of the server. A refused entry becomes `failed` with the
+server's message and waits for the owner, so a changed API cannot lose it
+silently. This update adds endpoints only and changes no existing one, so no
+queue migration is needed. A later API change that renames a field of those
+four request bodies must handle stored entries in the same change.
 
 ## 3. Changes
 

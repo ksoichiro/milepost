@@ -558,3 +558,17 @@ func TestListProjectsShowsLanguage(t *testing.T) {
 		t.Errorf("list_projects text lacks the project language: %q", got)
 	}
 }
+
+// An agent must not be able to start a server update through MCP.
+func TestNoUpdaterTool(t *testing.T) {
+	cs, _ := newSession(t, "claude-code")
+	res, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range res.Tools {
+		if strings.Contains(tool.Name, "updater") || strings.Contains(tool.Name, "server") {
+			t.Errorf("tool %q looks like a server update", tool.Name)
+		}
+	}
+}

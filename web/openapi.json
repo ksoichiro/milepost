@@ -4122,6 +4122,32 @@
         ],
         "type": "object"
       },
+      "RunningWork": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "agent_session",
+              "refine",
+              "relation_scan",
+              "refine_analysis"
+            ],
+            "type": "string"
+          },
+          "task_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "task_id",
+          "detail"
+        ],
+        "type": "object"
+      },
       "SearchHit": {
         "additionalProperties": false,
         "properties": {
@@ -5787,6 +5813,173 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "UpdaterInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/UpdaterInfo.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "configured": {
+            "description": "false when the server has no [updater] repo_path, and nothing else is filled",
+            "type": "boolean"
+          },
+          "logs": {
+            "description": "Log names, newest first",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "main": {
+            "$ref": "#/components/schemas/UpdaterMain",
+            "description": "Absent when main cannot be resolved in the repository"
+          },
+          "running_work": {
+            "description": "What a restart would interrupt",
+            "items": {
+              "$ref": "#/components/schemas/RunningWork"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/UpdaterStatus"
+          },
+          "version": {
+            "description": "The version this server is running",
+            "type": "string"
+          }
+        },
+        "required": [
+          "configured",
+          "status",
+          "version",
+          "running_work",
+          "logs"
+        ],
+        "type": "object"
+      },
+      "UpdaterLogOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/UpdaterLogOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "text"
+        ],
+        "type": "object"
+      },
+      "UpdaterMain": {
+        "additionalProperties": false,
+        "properties": {
+          "sha": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sha",
+          "subject"
+        ],
+        "type": "object"
+      },
+      "UpdaterRequestInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/UpdaterRequestInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "sha": {
+            "description": "A commit on main, as shown by GET /api/v1/updater",
+            "maxLength": 64,
+            "minLength": 7,
+            "pattern": "^[0-9a-f]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sha"
+        ],
+        "type": "object"
+      },
+      "UpdaterStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "finished_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "from_version": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "sha": {
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "idle",
+              "testing",
+              "building",
+              "backing_up",
+              "swapping",
+              "verifying",
+              "rolling_back",
+              "succeeded",
+              "failed",
+              "rolled_back"
+            ],
+            "type": "string"
+          },
+          "to_version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
         "type": "object"
       }
     }
@@ -11200,6 +11393,132 @@
         "summary": "Unlink two tasks",
         "tags": [
           "relations"
+        ]
+      }
+    },
+    "/api/v1/updater": {
+      "get": {
+        "operationId": "get-updater",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdaterInfo"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read the state of the remote update",
+        "tags": [
+          "updater"
+        ]
+      }
+    },
+    "/api/v1/updater/logs/{name}": {
+      "get": {
+        "operationId": "get-updater-log",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdaterLogOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read the log of one update",
+        "tags": [
+          "updater"
+        ]
+      }
+    },
+    "/api/v1/updater/requests": {
+      "post": {
+        "operationId": "request-update",
+        "parameters": [
+          {
+            "description": "Who is asking; an agent actor is refused",
+            "in": "header",
+            "name": "X-Fuda-Actor",
+            "schema": {
+              "description": "Who is asking; an agent actor is refused",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Set by agent sessions; any value is refused",
+            "in": "header",
+            "name": "X-Fuda-Agent",
+            "schema": {
+              "description": "Set by agent sessions; any value is refused",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdaterRequestInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Ask the updater to update the server to a commit of main",
+        "tags": [
+          "updater"
         ]
       }
     }
