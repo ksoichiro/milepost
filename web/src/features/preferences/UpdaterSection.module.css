@@ -23,7 +23,10 @@
   margin-top: 0.2em;
 }
 
+/* A span is inline, which ignores width and height: the ring then collapsed
+   into a thin vertical bar. */
 .spinner {
+  display: block;
   box-sizing: border-box;
   width: 14px;
   height: 14px;
