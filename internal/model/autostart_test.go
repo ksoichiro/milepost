@@ -38,7 +38,6 @@ func TestAutoStartSettingsValidate(t *testing.T) {
 		}, "fallback 1: model"},
 		{"claude mode with codex", func(s *AutoStartSettings) { s.Backend = "codex"; s.PermissionMode = "auto" }, "permission_mode"},
 		{"codex model with claude", func(s *AutoStartSettings) { s.Model = "gpt-5.5" }, "model"},
-		{"blank prompt enabled", func(s *AutoStartSettings) { s.Enabled = true; s.Prompt = "  " }, "prompt"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -53,13 +52,6 @@ func TestAutoStartSettingsValidate(t *testing.T) {
 
 	t.Run("defaults are valid", func(t *testing.T) {
 		if err := DefaultAutoStartSettings().Validate(); err != nil {
-			t.Fatalf("Validate() = %v", err)
-		}
-	})
-	t.Run("blank prompt disabled is valid", func(t *testing.T) {
-		s := DefaultAutoStartSettings()
-		s.Prompt = ""
-		if err := s.Validate(); err != nil {
 			t.Fatalf("Validate() = %v", err)
 		}
 	})

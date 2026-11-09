@@ -18,6 +18,9 @@ import (
 
 // fakeStore keeps the candidates in memory. A successful start removes the
 // candidate and counts it as working, as a real session row would.
+// firstTask is the display ID of the first candidate fixture.
+var firstTask = model.DisplayID{Prefix: "FUDA", Number: 1}.String()
+
 type fakeStore struct {
 	mu         sync.Mutex
 	settings   model.AutoStartSettings
@@ -34,7 +37,11 @@ type fakeStore struct {
 	results       map[string]firstResult
 	states        map[string]model.AgentState
 	override      *model.AutoStartOverride
+	// launchTemplate is the server-wide Launch template.
+	launchTemplate string
 }
+
+func (f *fakeStore) LaunchTemplate(context.Context) (string, error) { return f.launchTemplate, nil }
 
 type firstResult struct {
 	isError bool
@@ -239,7 +246,6 @@ func newFixture(t *testing.T) *fixture {
 		Windows:        []model.AutoStartWindow{{Days: []string{"mon"}, Start: "01:00", End: "06:00"}},
 		MaxWorking:     1,
 		ProjectIDs:     []string{"p1"},
-		Prompt:         "{id} をやって",
 		Model:          "sonnet",
 		Effort:         "high",
 		PermissionMode: "acceptEdits",
@@ -249,6 +255,7 @@ func newFixture(t *testing.T) *fixture {
 		now: time.Date(2026, 11, 2, 2, 0, 0, 0, loc), repo: t.TempDir()}
 	f.starter.repo = f.repo
 	f.s = New(st, f.starter, func() string { return f.reason }, func() time.Time { return f.now })
+	f.s.SetDefaultLanguage("Japanese")
 	return f
 }
 
@@ -299,7 +306,7 @@ func TestTickStartsUpToMax(t *testing.T) {
 	f.s.Tick(t.Context())
 	f.wantStarts("FUDA-1")
 	c := f.starter.calls[0]
-	want := agent.StartInput{Prompt: "FUDA-1 をやって", Backend: "claude", Model: "sonnet", Effort: "high",
+	want := agent.StartInput{Prompt: "Work on " + firstTask + ". Reply in Japanese.", Backend: "claude", Model: "sonnet", Effort: "high",
 		PermissionMode: "acceptEdits", Trigger: model.AgentTriggerSchedule}
 	if c.actor != "fuda-auto-start" || c.in != want {
 		t.Errorf("call = %+v, want actor fuda-auto-start and %+v", c, want)
@@ -314,7 +321,7 @@ func TestTickStartsUpToMax(t *testing.T) {
 
 func TestTickRendersURL(t *testing.T) {
 	f := newFixture(t)
-	f.st.settings.Prompt = "{title} {url}"
+	f.st.launchTemplate = "{title} {url}"
 	f.add(1)
 	f.s.Tick(t.Context())
 	f.wantStarts("FUDA-1")
@@ -325,7 +332,7 @@ func TestTickRendersURL(t *testing.T) {
 
 func TestRenderPromptIsOnePass(t *testing.T) {
 	c := model.AutoStartCandidate{DisplayID: model.DisplayID{Prefix: "FUDA", Number: 1}, Title: "{id}", Prefix: "FUDA"}
-	if got := renderPrompt("{id} {title} {other}", c, "https://h"); got != "FUDA-1 {id} {other}" {
+	if got := renderPrompt("{id} {title} {other}", c, "https://h", "English"); got != firstTask+" {id} {other}" {
 		t.Errorf("prompt = %q", got)
 	}
 }
@@ -1123,4 +1130,29 @@ func TestResumeAndStartShareSlotDuringSend(t *testing.T) {
 	<-resumed
 	<-started
 	f.wantStarts()
+}
+
+func TestTickLaunchTemplateOrder(t *testing.T) {
+	tests := []struct {
+		name, project, server, language, want string
+	}{
+		{"built-in", "", "", "", "Work on " + firstTask + ". Reply in Japanese."},
+		{"server", "", "Do {id} in {language}", "", "Do " + firstTask + " in Japanese"},
+		{"project wins", "P {id}", "Do {id}", "", "P " + firstTask},
+		{"project language", "", "{language}", "French", "French"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t)
+			f.st.launchTemplate = tt.server
+			f.add(1)
+			f.st.candidates[0].LaunchTemplate = tt.project
+			f.st.candidates[0].Language = tt.language
+			f.s.Tick(t.Context())
+			f.wantStarts(firstTask)
+			if got := f.starter.calls[0].in.Prompt; got != tt.want {
+				t.Errorf("prompt = %q, want %q", got, tt.want)
+			}
+		})
+	}
 }

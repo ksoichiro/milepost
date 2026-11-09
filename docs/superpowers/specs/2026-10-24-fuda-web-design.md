@@ -306,7 +306,8 @@ setting, edited in project settings and stored on the server, so every browser
 and device shows the same text), with `{id}`, `{title}`, and `{url}`
 substituted, where `{url}` is the absolute URL of the task's detail route on
 the current origin, is the first prompt of Start agent. An empty template means
-the default, `{id} をやって` (the owner's phrasing). It used to be a
+the server-wide template, else the built-in one (see
+`2026-11-10-fuda-launch-template-design.md`). It used to be a
 per-browser preference; stored browser values are ignored and not migrated. The
 "Copy launch text" button and its `Shift+y` shortcut were removed:
 the built-in agent made pasting the text into a terminal unnecessary.
@@ -477,7 +478,6 @@ Preferences. Without a token configured, the prompt never appears.
 Stored in `localStorage`, edited at `/preferences`:
 
 - Actor name sent as `X-Fuda-Actor` (default `owner`).
-- Launch text template (default `{id} をやって`).
 - Theme: system / light / dark (default system).
 - Fonts: a text font, a monospace font and a base font size. The two
   fonts are free text, a comma-separated list of family names (empty

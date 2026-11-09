@@ -184,14 +184,17 @@ status line with their reason.
 
 ### 3.7 Prompt template
 
-The prompt is a template with the placeholders of the web launch
+Superseded: automatic starts no longer have a prompt of their own. They use
+the Launch template, resolved as in `2026-11-10-fuda-launch-template-design.md`.
+The rest of this section still describes how `{url}` is built.
+
+The prompt was a template with the placeholders of the web launch
 template: `{id}` (display ID), `{title}` and `{url}` (the task's URL).
 The server does not know the address the owner reaches fuda at (its
 `url` config is the client's address of the server), so the setting
 stores `app_url`: the web client sends its own app URL (origin plus base
 path, the one the web launch template uses) with every save, and `{url}`
-is built from it as the web client builds it. Default `{id} をやって`, the web
-default. A blank template is rejected when auto start is turned on.
+is built from it as the web client builds it.
 
 ### 3.8 Records
 
@@ -227,7 +230,6 @@ the `settings` table and returned and changed through `GET`/`PATCH
   ],
   "max_working": 1,
   "project_ids": ["01M5S7..."],
-  "prompt": "{id} をやって",
   "model": "",
   "effort": "",
   "permission_mode": "auto",
@@ -241,8 +243,7 @@ the `settings` table and returned and changed through `GET`/`PATCH
   `permission_mode` defaults to `auto`, the start dialog's first choice,
   since nobody is there to approve.
 - Validation (422): times as `HH:MM`, at least one day per window,
-  start different from end, known weekdays, known option values, and a
-  non-blank prompt when `enabled`. Unknown project IDs are dropped when
+  start different from end, known weekdays, known option values. Unknown project IDs are dropped when
   read, so deleting a project needs no cleanup.
 - The PATCH replaces the whole `agent_auto_start` object.
 - `GET`/`PATCH /api/v1/settings` are served next to the refine

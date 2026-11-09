@@ -289,6 +289,11 @@ type Settings struct {
 	// and finish. The default is always "merge".
 	MergeMethod        *string `json:"merge_method"`
 	MergeMethodDefault string  `json:"merge_method_default"`
+	// LaunchTemplate is the stored server-wide Launch template, the first prompt
+	// of Start agent and of automatic starts for a project without its own. The
+	// default is the built-in text, never null.
+	LaunchTemplate        *string `json:"launch_template"`
+	LaunchTemplateDefault string  `json:"launch_template_default"`
 	// The agent defaults stored from Preferences, and the config values used
 	// when none is stored. They prefill the Start agent dialog.
 	AgentModel         *string `json:"agent_model"`
@@ -333,6 +338,7 @@ type UpdateSettingsInput struct {
 	// RefineAutoFallbacks replaces the whole list; an empty list clears it.
 	RefineAutoFallbacks *[]string `json:"refine_auto_fallbacks,omitempty" doc:"claude or codex, in priority order, tried by automatic refine while the project's Backend is at its usage limit; empty clears"`
 	MergeMethod         *string   `json:"merge_method,omitempty" doc:"merge, squash or rebase; empty clears"`
+	LaunchTemplate      *string   `json:"launch_template,omitempty" doc:"first prompt of Start agent, with {id}, {title}, {url} and {language}; empty restores the built-in text"`
 	// AgentAutoStart replaces the whole auto start setting.
 	AgentAutoStart   *AutoStartSettings `json:"agent_auto_start,omitempty"`
 	AgentModel       *string            `json:"agent_model,omitempty" doc:"fable, opus, sonnet or haiku; empty clears"`

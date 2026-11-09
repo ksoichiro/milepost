@@ -25,30 +25,39 @@ async function findField(name: string) {
   return field;
 }
 
+function settingsBody(
+  model: string | null,
+  modelDefault: string | null,
+  extra: Partial<Schemas["Settings"]> = {},
+): Schemas["Settings"] {
+  return {
+    refine_model: model,
+    refine_model_default: modelDefault,
+    refine_check_model: null,
+    refine_check_model_default: "haiku",
+    refine_codex_model: null,
+    refine_codex_model_default: null,
+    refine_codex_check_model: null,
+    refine_codex_check_model_default: null,
+    refine_auto_start_delay: null,
+    refine_auto_start_delay_default: "5m",
+    refine_auto_start_limit: null,
+    refine_auto_start_limit_default: 1,
+    refine_auto_fallbacks: [],
+    merge_method: null,
+    merge_method_default: "merge",
+    launch_template: null,
+    launch_template_default: "Work on {id}. Reply in {language}.",
+    pr_watch_minutes: 30,
+    ...autoStartFixture,
+    ...noAgentDefaults,
+    ...extra,
+  };
+}
+
 function settings(model: string | null, modelDefault: string | null) {
   server.use(
-    http.get("*/api/v1/settings", () =>
-      HttpResponse.json({
-        refine_model: model,
-        refine_model_default: modelDefault,
-        refine_check_model: null,
-        refine_check_model_default: "haiku",
-        refine_codex_model: null,
-        refine_codex_model_default: null,
-        refine_codex_check_model: null,
-        refine_codex_check_model_default: null,
-        refine_auto_start_delay: null,
-        refine_auto_start_delay_default: "5m",
-        refine_auto_start_limit: null,
-        refine_auto_start_limit_default: 1,
-        refine_auto_fallbacks: [],
-        merge_method: null,
-        merge_method_default: "merge",
-        pr_watch_minutes: 30,
-        ...autoStartFixture,
-        ...noAgentDefaults,
-      } satisfies Schemas["Settings"]),
-    ),
+    http.get("*/api/v1/settings", () => HttpResponse.json(settingsBody(model, modelDefault))),
   );
 }
 
@@ -85,14 +94,22 @@ test("saveSendsTheModelAndShowsItAfterwards", async () => {
   });
   server.use(
     http.get("*/api/v1/settings", () =>
-      HttpResponse.json({ refine_model: stored, refine_model_default: null }),
+      HttpResponse.json({
+        refine_model: stored,
+        refine_model_default: null,
+        launch_template_default: "Work on {id}.",
+      }),
     ),
     http.patch("*/api/v1/settings", async ({ request }) => {
       const body = (await request.json()) as { refine_model: string };
       bodies = [...bodies, body];
       await gate;
       stored = body.refine_model;
-      return HttpResponse.json({ refine_model: stored, refine_model_default: null });
+      return HttpResponse.json({
+        refine_model: stored,
+        refine_model_default: null,
+        launch_template_default: "Work on {id}.",
+      });
     }),
   );
   renderWithProviders(<ServerSection />);
@@ -136,7 +153,11 @@ test("clearingAndSavingSendsAnEmptyModel", async () => {
   server.use(
     http.patch("*/api/v1/settings", async ({ request }) => {
       bodies.push(await request.json());
-      return HttpResponse.json({ refine_model: null, refine_model_default: null });
+      return HttpResponse.json({
+        refine_model: null,
+        refine_model_default: null,
+        launch_template_default: "Work on {id}.",
+      });
     }),
   );
   renderWithProviders(<ServerSection />);
@@ -155,7 +176,11 @@ test("enterSubmitsLikeSave", async () => {
   server.use(
     http.patch("*/api/v1/settings", async ({ request }) => {
       bodies.push(await request.json());
-      return HttpResponse.json({ refine_model: "opus", refine_model_default: null });
+      return HttpResponse.json({
+        refine_model: "opus",
+        refine_model_default: null,
+        launch_template_default: "Work on {id}.",
+      });
     }),
   );
   renderWithProviders(<ServerSection />);
@@ -200,6 +225,8 @@ test("savingTheWatchTimeSendsOnlyThatFieldAndNeverShowsChecking", async () => {
         refine_auto_fallbacks: [],
         merge_method: null,
         merge_method_default: "merge",
+        launch_template: null,
+        launch_template_default: "Work on {id}. Reply in {language}.",
         pr_watch_minutes: 10,
       });
     }),
@@ -281,6 +308,8 @@ function agentSettings(fields: Partial<Schemas["Settings"]>) {
         refine_auto_fallbacks: [],
         merge_method: null,
         merge_method_default: "merge",
+        launch_template: null,
+        launch_template_default: "Work on {id}. Reply in {language}.",
         pr_watch_minutes: 30,
         ...noAgentDefaults,
         ...autoStartFixture,
@@ -340,6 +369,8 @@ test("savingAgentDefaultsSendsAllThreeAndShowsChecking", async () => {
         refine_auto_fallbacks: [],
         merge_method: null,
         merge_method_default: "merge",
+        launch_template: null,
+        launch_template_default: "Work on {id}. Reply in {language}.",
         pr_watch_minutes: 30,
         ...noAgentDefaults,
         ...autoStartFixture,
@@ -428,6 +459,8 @@ test("savingTheRefineCheckModelSendsOnlyThatField", async () => {
         refine_auto_fallbacks: [],
         merge_method: null,
         merge_method_default: "merge",
+        launch_template: null,
+        launch_template_default: "Work on {id}. Reply in {language}.",
         pr_watch_minutes: 30,
         ...noAgentDefaults,
         ...autoStartFixture,
@@ -568,6 +601,8 @@ test("savingTheAutoStartDelaySendsOnlyThatFieldAndNeverShowsChecking", async () 
         refine_auto_fallbacks: [],
         merge_method: null,
         merge_method_default: "merge",
+        launch_template: null,
+        launch_template_default: "Work on {id}. Reply in {language}.",
         pr_watch_minutes: 30,
         ...autoStartFixture,
         ...noAgentDefaults,
@@ -635,6 +670,8 @@ test("savingTheAutoStartLimitSendsOnlyThatFieldAsANumber", async () => {
         refine_auto_fallbacks: [],
         merge_method: null,
         merge_method_default: "merge",
+        launch_template: null,
+        launch_template_default: "Work on {id}. Reply in {language}.",
         pr_watch_minutes: 30,
         ...autoStartFixture,
         ...noAgentDefaults,
@@ -671,6 +708,8 @@ test("clearingTheAutoStartLimitSendsZero", async () => {
         refine_auto_fallbacks: [],
         merge_method: null,
         merge_method_default: "merge",
+        launch_template: null,
+        launch_template_default: "Work on {id}. Reply in {language}.",
         pr_watch_minutes: 30,
         ...autoStartFixture,
         ...noAgentDefaults,
@@ -734,6 +773,8 @@ test("autoResumeShowsTheEffectiveValueAndSavesTheChange", async () => {
         refine_auto_fallbacks: [],
         merge_method: null,
         merge_method_default: "merge",
+        launch_template: null,
+        launch_template_default: "Work on {id}. Reply in {language}.",
         pr_watch_minutes: 30,
         ...autoStartFixture,
         ...noAgentDefaults,
@@ -769,6 +810,8 @@ function statefulSettings() {
     refine_auto_fallbacks: [],
     merge_method: null,
     merge_method_default: "merge",
+    launch_template: null,
+    launch_template_default: "Work on {id}. Reply in {language}.",
     pr_watch_minutes: 30,
     ...autoStartFixture,
     ...noAgentDefaults,
@@ -875,7 +918,7 @@ test("everySaveFormReportsUnsavedChangesAndSaved", async () => {
       () => user.selectOptions(screen.getByLabelText("Claude Code effort"), "low"),
       "Save agent defaults",
     ],
-    [() => user.type(screen.getByLabelText("Prompt"), " more"), "Save auto start"],
+    [() => user.selectOptions(screen.getByLabelText("Backend"), "codex"), "Save auto start"],
   ];
   for (const [edit, save] of edits) {
     await edit();
@@ -933,6 +976,8 @@ test("theBackendAndCodexDefaultsAreSavedApartFromClaudes", async () => {
         refine_auto_fallbacks: [],
         merge_method: null,
         merge_method_default: "merge",
+        launch_template: null,
+        launch_template_default: "Work on {id}. Reply in {language}.",
         pr_watch_minutes: 30,
         ...noAgentDefaults,
         ...autoStartFixture,
@@ -1004,6 +1049,8 @@ test("savingTheAutoFallbackBackendSendsAOneItemList", async () => {
         refine_auto_fallbacks: ["codex"],
         merge_method: null,
         merge_method_default: "merge",
+        launch_template: null,
+        launch_template_default: "Work on {id}. Reply in {language}.",
         pr_watch_minutes: 30,
         ...autoStartFixture,
         ...noAgentDefaults,
@@ -1094,7 +1141,11 @@ test("fieldsStayDisabledUntilTheSettingsArrive", async () => {
   server.use(
     http.get("*/api/v1/settings", async () => {
       await gate;
-      return HttpResponse.json({ refine_model: "opus", refine_model_default: null });
+      return HttpResponse.json({
+        refine_model: "opus",
+        refine_model_default: null,
+        launch_template_default: "Work on {id}.",
+      });
     }),
   );
   renderWithProviders(<ServerSection />);
@@ -1125,7 +1176,11 @@ test("savingTheStoredValueWithSpacesTrimsTheField", async () => {
   settings("opus", null);
   server.use(
     http.patch("*/api/v1/settings", () =>
-      HttpResponse.json({ refine_model: "opus", refine_model_default: null }),
+      HttpResponse.json({
+        refine_model: "opus",
+        refine_model_default: null,
+        launch_template_default: "Work on {id}.",
+      }),
     ),
   );
   renderWithProviders(<ServerSection />);
@@ -1156,4 +1211,41 @@ test("aRefineUnavailableAnswerOnSaveShowsTheMessageAndLeavesTheFieldEnabled", as
   expect(await screen.findByText(detail)).toBeInTheDocument();
   expect(screen.getByLabelText("Claude Code refine model")).toBeEnabled();
   expect(screen.getByLabelText("Claude Code refine model")).toHaveValue("opus");
+});
+
+test("launchTemplateSavesAndResetsToTheBuiltInText", async () => {
+  const user = userEvent.setup();
+  const patches: unknown[] = [];
+  let stored: string | null = null;
+  server.use(
+    http.get("*/api/v1/settings", () =>
+      HttpResponse.json(settingsBody(null, null, { launch_template: stored })),
+    ),
+    http.patch("*/api/v1/settings", async ({ request }) => {
+      const body = (await request.json()) as { launch_template: string };
+      patches.push(body);
+      stored = body.launch_template || null;
+      return HttpResponse.json(settingsBody(null, null, { launch_template: stored }));
+    }),
+  );
+  renderWithProviders(<ServerSection />);
+
+  const field = await findField("Launch template");
+  expect(field).toHaveAttribute("placeholder", "Work on {id}. Reply in {language}.");
+  await waitFor(() =>
+    expect(screen.getByTestId("server-launch-preview")).toHaveTextContent(
+      "Work on MOD-42. Reply in Japanese.",
+    ),
+  );
+  expect(screen.getByRole("button", { name: "Reset to default" })).toBeDisabled();
+
+  await user.type(field, "Do {{id}");
+  await waitFor(() => expect(patches).toContainEqual({ launch_template: "Do {id}" }), {
+    timeout: 3000,
+  });
+  const reset = screen.getByRole("button", { name: "Reset to default" });
+  await waitFor(() => expect(reset).toBeEnabled());
+  await user.click(reset);
+  await waitFor(() => expect(patches).toContainEqual({ launch_template: "" }));
+  await waitFor(() => expect(field).toHaveValue(""));
 });

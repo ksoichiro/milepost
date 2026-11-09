@@ -4,7 +4,8 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { errorMessage, useStartAgent } from "../../api/mutations";
 import { taskQueryOptions, useAgentRateLimit, useSettings } from "../../api/queries";
 import type { AgentSession, AgentStartInput } from "../../api/types";
-import { renderProjectLaunchText, taskUrl } from "../../lib/launchText";
+import { renderLaunchText, taskUrl } from "../../lib/launchText";
+import { useLaunchDefaults } from "../../lib/useLaunchDefaults";
 import { getPreferences, setPreferences } from "../../lib/preferences";
 import { useViewport } from "../../lib/useViewport";
 import { findBlanks } from "../refine/blanks";
@@ -31,18 +32,42 @@ type Props = {
   // Only what the dialog shows and the launch text needs, so a list row works.
   task: { display_id: string; title: string; body: string | null; prefix: string };
   repoPath: string;
-  // The project's Launch template; empty or missing means the default.
+  // The project's Launch template and refine language; empty or missing means
+  // the server's.
   launchTemplate?: string;
+  refineLanguage?: string | null;
   onClose(): void;
   onStarted(session: AgentSession): void;
 };
 
-export function StartAgentDialog({ task, repoPath, launchTemplate, onClose, onStarted }: Props) {
+export function StartAgentDialog({
+  task,
+  repoPath,
+  launchTemplate,
+  refineLanguage,
+  onClose,
+  onStarted,
+}: Props) {
   const phone = useViewport() === "phone";
   const start = useStartAgent();
-  const [prompt, setPrompt] = useState(() =>
-    renderProjectLaunchText(launchTemplate, task, taskUrl(task.prefix, task.display_id)),
-  );
+  const launch = useLaunchDefaults({
+    launch_template: launchTemplate,
+    refine_language: refineLanguage,
+  });
+  // null until the owner types, so the text follows the template when the
+  // settings arrive after the dialog opened. Until then it is empty and Start
+  // is disabled.
+  const [editedPrompt, setPrompt] = useState<string | null>(null);
+  const prompt =
+    editedPrompt ??
+    (launch.template !== undefined && launch.language !== undefined
+      ? renderLaunchText(
+          launch.template,
+          task,
+          taskUrl(task.prefix, task.display_id),
+          launch.language,
+        )
+      : "");
   const [saved] = useState(() => getPreferences());
   const settings = useSettings();
   const backendDefault = settings.data ? effectiveAgentBackend(settings.data) : null;
