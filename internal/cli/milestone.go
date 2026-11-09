@@ -13,7 +13,7 @@ func newMilestoneCmd(a *app) *cobra.Command {
 	cmd := &cobra.Command{Use: "milestone", Short: "Manage milestones"}
 	cmd.AddCommand(
 		newMilestoneListCmd(a), newMilestoneCreateCmd(a), newMilestoneUpdateCmd(a),
-		newMilestoneMoveCmd(a), newMilestoneCompleteCmd(a),
+		newMilestoneMoveCmd(a), newMilestoneCompleteCmd(a), newMilestoneDeleteCmd(a),
 	)
 	return cmd
 }
@@ -191,5 +191,30 @@ func newMilestoneCompleteCmd(a *app) *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&reopen, "reopen", false, "reopen a completed milestone")
+	return cmd
+}
+
+func newMilestoneDeleteCmd(a *app) *cobra.Command {
+	var yes bool
+	cmd := &cobra.Command{
+		Use: "delete <MILESTONE_ID> --yes", Short: "Delete a milestone", Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if !yes {
+				return fmt.Errorf("refusing to delete without --yes")
+			}
+			m, err := a.client.GetMilestone(ctx(cmd), args[0])
+			if err != nil {
+				return err
+			}
+			if err := a.client.DeleteMilestone(ctx(cmd), args[0]); err != nil {
+				return err
+			}
+			if a.json {
+				return printJSON(cmd.OutOrStdout(), map[string]string{"deleted": args[0]})
+			}
+			return printMilestoneLine(cmd.OutOrStdout(), "deleted", m)
+		},
+	}
+	cmd.Flags().BoolVar(&yes, "yes", false, "confirm deletion")
 	return cmd
 }

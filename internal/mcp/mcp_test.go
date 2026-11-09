@@ -95,7 +95,7 @@ func TestToolsListed(t *testing.T) {
 	want := []string{
 		"list_projects", "list_tasks", "search_tasks", "get_task", "create_task", "update_task",
 		"move_task", "delete_task", "add_comment", "update_comment", "delete_comment", "link_tasks", "unlink_tasks", "link_pull_request", "record_branch", "list_milestones",
-		"create_milestone", "update_milestone", "list_statuses", "list_task_types",
+		"create_milestone", "update_milestone", "delete_milestone", "list_statuses", "list_task_types",
 	}
 	for _, n := range want {
 		if _, ok := got[n]; !ok {
@@ -262,6 +262,10 @@ func TestOtherToolsSmoke(t *testing.T) {
 	if res := call(t, cs, "update_milestone", map[string]any{"id": id, "completed": true}); res.IsError {
 		t.Errorf("update_milestone: %s", text(t, res))
 	}
+	if res := call(t, cs, "delete_milestone", map[string]any{"id": id}); res.IsError || structured(t, res)["deleted"] != id {
+		t.Errorf("delete_milestone: %s", text(t, res))
+	}
+
 }
 
 func TestReadTaskResource(t *testing.T) {

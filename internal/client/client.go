@@ -540,6 +540,14 @@ func (c *Client) UpdateMilestone(ctx context.Context, id string, in model.Update
 	return &out, nil
 }
 
+func (c *Client) GetMilestone(ctx context.Context, id string) (*model.Milestone, error) {
+	var out model.Milestone
+	if err := c.do(ctx, http.MethodGet, "/api/v1/milestones/"+url.PathEscape(id), nil, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 func (c *Client) DeleteMilestone(ctx context.Context, id string) error {
 	return c.do(ctx, http.MethodDelete, "/api/v1/milestones/"+url.PathEscape(id), nil, nil, nil)
 }

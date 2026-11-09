@@ -49,6 +49,15 @@ func (s *server) registerMilestones(api huma.API) {
 			}
 			return &milestonesOutput{Body: ms}, nil
 		})
+	huma.Register(api, huma.Operation{OperationID: "get-milestone", Method: http.MethodGet,
+		Path: "/api/v1/milestones/{id}", Summary: "Get a milestone", Tags: tags},
+		func(ctx context.Context, in *deleteMilestoneInput) (*milestoneOutput, error) {
+			m, err := s.st.GetMilestone(ctx, in.ID)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &milestoneOutput{Body: m}, nil
+		})
 	huma.Register(api, huma.Operation{OperationID: "create-milestone", Method: http.MethodPost,
 		Path: "/api/v1/projects/{prefix}/milestones", Summary: "Create a milestone", Tags: tags,
 		DefaultStatus: http.StatusCreated},

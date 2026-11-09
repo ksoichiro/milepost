@@ -359,3 +359,24 @@ test("completedMilestonesAreNotDropTargets", async () => {
   expect(droppableOptions(idOfMilestone("0.1.0"))?.disabled).toBe(true);
   expect(droppableOptions(idOfMilestone("0.2.0"))?.disabled).toBe(false);
 });
+
+test.each(["0.2.0", "0.1.0"])("confirms and deletes milestone %s", async (name) => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD/milestones");
+  await screen.findByRole("list", { name: "Open milestones" });
+  const id = idOfMilestone(name);
+  if (name === "0.1.0") await user.click(screen.getByText(/^Completed/));
+  await user.click(within(rowOf(name)).getByRole("button", { name: "Delete" }));
+  const dialog = screen.getByRole("alertdialog");
+  expect(
+    within(dialog).getByText(`${name} is removed from its tasks. The tasks are kept.`),
+  ).toBeInTheDocument();
+  await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  expect(writes).toHaveLength(0);
+  await user.click(within(rowOf(name)).getByRole("button", { name: "Delete" }));
+  await user.click(
+    within(screen.getByRole("alertdialog")).getByRole("button", { name: "Delete milestone" }),
+  );
+  await waitFor(() => expect(writes).toContainEqual({ method: "DELETE", id, body: null }));
+  await waitFor(() => expect(screen.queryByRole("link", { name })).not.toBeInTheDocument());
+});

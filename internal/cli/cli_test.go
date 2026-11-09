@@ -522,11 +522,23 @@ func TestMilestoneCreateAndComplete(t *testing.T) {
 			t.Errorf("v1 = %+v", m)
 		}
 	}
+	if _, err := runCLI(t, srv, "milestone", "delete", v2); err == nil || !strings.Contains(err.Error(), "refusing to delete without --yes") {
+		t.Fatalf("delete without --yes: %v", err)
+	}
+	if out := mustRun(t, srv, "milestone", "delete", v2, "--yes"); out != "deleted "+v2+"  v2\n" {
+		t.Fatalf("delete output = %q", out)
+	}
 	mustRun(t, srv, "milestone", "complete", v1, "--reopen")
 	out := mustRun(t, srv, "--json", "milestone", "complete", v1)
 	if !strings.Contains(out, "completed_at") {
 		t.Errorf("json = %q", out)
 	}
+	out = mustRun(t, srv, "--json", "milestone", "delete", v1, "--yes")
+	var deleted map[string]string
+	if err := json.Unmarshal([]byte(out), &deleted); err != nil || deleted["deleted"] != v1 {
+		t.Fatalf("delete JSON = %q, %v", out, err)
+	}
+
 }
 
 func TestSearchFindsComment(t *testing.T) {

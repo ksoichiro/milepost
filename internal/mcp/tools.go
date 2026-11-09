@@ -451,6 +451,14 @@ func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext)
 			return result{m, fmt.Sprintf("Updated milestone %s%s", m.Name, milestoneSuffix(*m))}, nil
 		})
 
+	add(s, c, "delete_milestone", "Delete a milestone. Tasks are kept and only their milestone assignment is removed.",
+		func(ctx context.Context, c *client.Client, in idArg) (result, error) {
+			if err := c.DeleteMilestone(ctx, in.ID); err != nil {
+				return result{}, err
+			}
+			return result{map[string]any{"deleted": in.ID}, "Deleted " + in.ID}, nil
+		})
+
 	add(s, c, "list_statuses", "List a project's workflow statuses with their fixed categories "+
 		"(backlog, todo, in_progress, waiting, done, canceled). `waiting` is open work blocked on someone outside, "+
 		"such as an answer to a question. Task `status` fields take the status name.",

@@ -1,7 +1,8 @@
+import * as Dialog from "@radix-ui/react-dialog";
 import { Link } from "@tanstack/react-router";
-import { ArrowDown, ArrowUp, GripVertical, Pencil } from "lucide-react";
+import { ArrowDown, ArrowUp, GripVertical, Pencil, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { useMoveMilestone, useUpdateMilestone } from "../../api/mutations";
+import { useDeleteMilestone, useMoveMilestone, useUpdateMilestone } from "../../api/mutations";
 import type { components } from "../../api/schema";
 import { useReorderRow } from "../../components/dnd/reorder";
 import { useAutosave } from "../../lib/useAutosave";
@@ -33,6 +34,8 @@ export function MilestoneRow({
   // Autosave reports its own failures (see useAutosave).
   const autosave = useUpdateMilestone(prefix, { quiet: true });
   const move = useMoveMilestone(prefix);
+  const remove = useDeleteMilestone(prefix);
+  const [confirming, setConfirming] = useState(false);
   const { rowRef, handleRef, handleProps, dragging, dropSide } = useReorderRow(milestone.id);
   const [editing, setEditing] = useState(startEditing);
   // The date being edited; null when the field shows the server's value.
@@ -185,7 +188,41 @@ export function MilestoneRow({
         >
           {completed ? "Reopen" : "Complete"}
         </button>
+        <button
+          type="button"
+          className={styles.icon}
+          aria-label="Delete"
+          onClick={() => setConfirming(true)}
+        >
+          <Trash2 size={14} aria-hidden="true" />
+        </button>
       </div>
+      <Dialog.Root open={confirming} onOpenChange={setConfirming}>
+        <Dialog.Portal>
+          <Dialog.Overlay className={styles.overlay} />
+          <Dialog.Content className={styles.dialog} role="alertdialog">
+            <Dialog.Title className={styles.dialogTitle}>Delete milestone</Dialog.Title>
+            <Dialog.Description className={styles.dialogText}>
+              {milestone.name} is removed from its tasks. The tasks are kept.
+            </Dialog.Description>
+            <div className={styles.dialogActions}>
+              <Dialog.Close className={styles.button} type="button">
+                Cancel
+              </Dialog.Close>
+              <button
+                type="button"
+                className={styles.danger}
+                disabled={remove.isPending}
+                onClick={() =>
+                  remove.mutate(milestone.id, { onSuccess: () => setConfirming(false) })
+                }
+              >
+                Delete milestone
+              </button>
+            </div>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
     </li>
   );
 }
