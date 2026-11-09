@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/ksoichiro/fuda/internal/agent"
 	"github.com/ksoichiro/fuda/internal/model"
 	"github.com/ksoichiro/fuda/internal/store"
 )
@@ -31,6 +33,11 @@ func (f *fakeStore) RestoreAgentResume(_ context.Context, id string, at time.Tim
 	defer f.mu.Unlock()
 	f.restored = append(f.restored, fmt.Sprintf("%s@%d", id, at.Unix()))
 	return nil
+}
+
+func (f *fakeStore) AgentRestartInput(context.Context, string) (model.AgentRestartInput, error) {
+	return model.AgentRestartInput{Actor: "fuda-auto-start", Backend: "claude", Model: "opus", Effort: "high",
+		PermissionMode: "auto", Prompt: "do it", Trigger: model.AgentTriggerSchedule}, nil
 }
 
 func (f *fakeStore) AnnounceAgentResumed(_ context.Context, id string) error {
@@ -303,5 +310,89 @@ func TestTickSignInExpired(t *testing.T) {
 	exp := "fuda-auto-resume FUD-1: Auto resume stopped: the sign-in was not restored within 24 hours."
 	if fmt.Sprint(st.comments) != fmt.Sprint([]string{exp}) {
 		t.Fatalf("comments = %v, want %q", st.comments, exp)
+	}
+}
+
+type fakeStarter struct {
+	st    *fakeStore
+	err   error
+	calls []string
+	// onStart runs before Start returns, to cancel the context mid-start.
+	onStart func()
+}
+
+func (f *fakeStarter) Start(_ context.Context, actor string, id model.DisplayID, in agent.StartInput) (*model.AgentSession, error) {
+	f.calls = append(f.calls, fmt.Sprintf("%s %s %+v", actor, id, in))
+	if f.onStart != nil {
+		f.onStart()
+	}
+	if f.err != nil {
+		return nil, f.err
+	}
+	return &model.AgentSession{ID: "new"}, nil
+}
+
+func restartFixture(err error) (*fakeStore, *fakeSender, *fakeStarter, *Resumer) {
+	st, snd, r, _ := newFixture(2, "a")
+	st.due[0].Kind, st.due[0].Restart = model.ResumeKindSignIn, true
+	starter := &fakeStarter{st: st, err: err}
+	r.SetStarter(starter)
+	return st, snd, starter, r
+}
+
+func TestTickRestartsFailedStartInsteadOfSending(t *testing.T) {
+	st, snd, starter, r := restartFixture(nil)
+	r.Tick(t.Context())
+	want(t, snd.ids())
+	exp := "fuda-auto-start FUD-1 {Prompt:do it Model:opus Effort:high PermissionMode:auto Backend:claude Trigger:schedule BaseBranch:}"
+	if fmt.Sprint(starter.calls) != fmt.Sprint([]string{exp}) {
+		t.Fatalf("starts = %v, want %q", starter.calls, exp)
+	}
+	if len(st.comments) != 1 || !strings.Contains(st.comments[0], "started agent session `new` again") {
+		t.Fatalf("comments = %v", st.comments)
+	}
+}
+
+func TestTickRestartStillSignedOutStaysQuiet(t *testing.T) {
+	st, _, starter, r := restartFixture(fmt.Errorf("%w: Not logged in", agent.ErrStartFailed))
+	r.Tick(t.Context())
+	if len(starter.calls) != 1 || len(st.comments) != 0 {
+		t.Fatalf("starts = %v, comments = %v, want one start and no comment", starter.calls, st.comments)
+	}
+}
+
+func TestTickRestartOtherFailureIsCommented(t *testing.T) {
+	st, _, _, r := restartFixture(errors.New("repository path is gone"))
+	r.Tick(t.Context())
+	exp := "fuda-auto-resume FUD-1: Auto resume failed: repository path is gone"
+	if fmt.Sprint(st.comments) != fmt.Sprint([]string{exp}) {
+		t.Fatalf("comments = %v, want %q", st.comments, exp)
+	}
+}
+
+func TestTickRestartExpiredDoesNotStart(t *testing.T) {
+	st, _, starter, r := restartFixture(nil)
+	st.outcomes["a"] = store.ResumeExpired
+	r.Tick(t.Context())
+	if len(starter.calls) != 0 || len(st.comments) != 1 {
+		t.Fatalf("starts = %v, comments = %v", starter.calls, st.comments)
+	}
+}
+
+func TestTickRestartConflictStaysQuiet(t *testing.T) {
+	st, _, _, r := restartFixture(fmt.Errorf("%w: task FUD-1 already has a live agent session", store.ErrConflict))
+	r.Tick(t.Context())
+	if len(st.comments) != 0 {
+		t.Fatalf("comments = %v, want none", st.comments)
+	}
+}
+
+func TestTickRestartCanceledRestoresWithoutComment(t *testing.T) {
+	st, _, starter, r := restartFixture(fmt.Errorf("%w: start was canceled", agent.ErrStartFailed))
+	ctx, cancel := context.WithCancel(t.Context())
+	starter.onStart = cancel
+	r.Tick(ctx)
+	if len(st.comments) != 0 || len(st.restored) != 1 {
+		t.Fatalf("comments = %v, restored = %v, want no comment and one restore", st.comments, st.restored)
 	}
 }

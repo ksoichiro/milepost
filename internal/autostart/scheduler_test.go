@@ -1091,6 +1091,9 @@ func (s resumeStore) TakeAgentResume(_ context.Context, _ string, _ time.Time, _
 }
 func (s resumeStore) RestoreAgentResume(context.Context, string, time.Time, string) error { return nil }
 func (s resumeStore) AnnounceAgentResumed(context.Context, string) error                  { return nil }
+func (s resumeStore) AgentRestartInput(context.Context, string) (model.AgentRestartInput, error) {
+	return model.AgentRestartInput{}, nil
+}
 
 type blockingSender struct {
 	st               *fakeStore
