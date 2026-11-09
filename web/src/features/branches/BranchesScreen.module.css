@@ -106,3 +106,32 @@
 .taskLink:hover {
   text-decoration: underline;
 }
+
+.button {
+  padding: 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-raised);
+  color: var(--fg);
+  font: inherit;
+  font-size: calc(13px * var(--font-scale));
+  cursor: pointer;
+}
+
+.button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+.button:hover:enabled {
+  border-color: var(--fg-faint);
+}
+
+.button:active:enabled {
+  border-color: var(--fg-faint);
+  background: color-mix(in srgb, var(--fg) 10%, var(--bg-raised));
+}

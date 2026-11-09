@@ -219,7 +219,11 @@ export function BranchesScreen({ prefix, highlight }: { prefix: string; highligh
           {hasNextPage && (
             <li ref={sentinel} className={styles.hint} aria-label="Loading more branches">
               {isFetchNextPageError ? (
-                <button type="button" onClick={() => void fetchNextPage()}>
+                <button
+                  type="button"
+                  className={styles.button}
+                  onClick={() => void fetchNextPage()}
+                >
                   Could not load more. Retry
                 </button>
               ) : (

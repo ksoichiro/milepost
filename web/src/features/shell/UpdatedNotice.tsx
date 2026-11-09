@@ -13,7 +13,7 @@ export function UpdatedNotice() {
   return (
     <div className={styles.updatedNotice} role="status">
       Updated to {version}.{" "}
-      <button type="button" onClick={() => window.location.reload()}>
+      <button type="button" className={styles.button} onClick={() => window.location.reload()}>
         Reload
       </button>
     </div>
