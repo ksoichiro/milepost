@@ -215,7 +215,12 @@ test("agent: an image picked with the file picker is sent and survives a reload"
   await startAgent(page, id, "hello");
   await expect(page.getByText("Your turn").first()).toBeVisible(timeout);
 
-  await page.locator('input[type="file"]').setInputFiles({
+  // The task description has its own hidden file input, so go through the
+  // button of the agent input box instead of matching every file input.
+  const chooserPromise = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Attach images", exact: true }).click();
+  const chooser = await chooserPromise;
+  await chooser.setFiles({
     name: "shot.png",
     mimeType: "image/png",
     buffer: png,
