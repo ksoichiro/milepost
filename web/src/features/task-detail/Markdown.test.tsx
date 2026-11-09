@@ -1,5 +1,13 @@
 import { render, screen } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
+import type { ReactNode } from "react";
 import { Markdown } from "./Markdown";
 
 test("rendersImagesAsLinksWithoutLoadingThem", () => {
@@ -72,4 +80,43 @@ test("linksOpenInANewTab", () => {
     expect(link).toHaveAttribute("target", "_blank");
     expect(link).toHaveAttribute("rel", "noopener noreferrer");
   }
+});
+
+// The splat route of renderWithProviders has no prefix param, so this one
+// mirrors the task detail route.
+function renderAtTask(ui: ReactNode) {
+  const root = createRootRoute();
+  const task = createRoute({
+    getParentRoute: () => root,
+    path: "/p/$prefix/tasks/$id",
+    component: () => ui,
+  });
+  const router = createRouter({
+    routeTree: root.addChildren([task]),
+    history: createMemoryHistory({ initialEntries: ["/p/DEMO/tasks/DEMO-1"] }),
+  });
+  return render(<RouterProvider router={router} />);
+}
+
+describe("taskIdLinks", () => {
+  const text = "See DEMO-12, `DEMO-13`, OTHER-4, UTF-8, XDEMO-5 and\n\n```\nDEMO-14\n```";
+
+  test("linksIdsOfTheCurrentProject", async () => {
+    renderAtTask(<Markdown>{text}</Markdown>);
+    const a = await screen.findByRole("link", { name: "DEMO-12" });
+    expect(a).toHaveAttribute("href", "/p/DEMO/tasks/DEMO-12");
+    expect(a).not.toHaveAttribute("target");
+    expect(screen.getByRole("link", { name: "DEMO-13" })).toHaveAttribute(
+      "href",
+      "/p/DEMO/tasks/DEMO-13",
+    );
+    expect(screen.queryByRole("link", { name: "OTHER-4" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "DEMO-14" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("link")).toHaveLength(2);
+  });
+
+  test("leavesIdsAloneWithoutAProject", () => {
+    render(<Markdown>{text}</Markdown>);
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
 });
