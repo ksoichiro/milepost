@@ -74,6 +74,10 @@
   background: var(--bg-raised);
 }
 
+.button:active:enabled {
+  background: color-mix(in srgb, var(--fg) 10%, var(--bg-raised));
+}
+
 .button:disabled {
   color: var(--fg-muted);
   cursor: default;
