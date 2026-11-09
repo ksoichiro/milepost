@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
@@ -303,6 +304,19 @@ func parseObjection(raw json.RawMessage) *model.Objection {
 	return &model.Objection{Kind: kind, Reason: o.Reason}
 }
 
+// usageLimitText matches how the backends word a usage limit. A bare "limit"
+// is too broad: other failures contain it, and a usage limit starts the
+// automatic switch cooldown. Keep it in step with autostart.usageLimitText.
+var usageLimitText = regexp.MustCompile(`(?i)usage limit|rate limit|limit reached`)
+
+// isAuthExpired reports whether a lower-cased claude result says the login
+// failed or expired, as opposed to the plain "Not logged in".
+func isAuthExpired(lower string) bool {
+	return strings.Contains(lower, "failed to authenticate") ||
+		strings.Contains(lower, "claude auth login") ||
+		strings.Contains(lower, "setup-token")
+}
+
 // classify maps a finished process to a failure kind, or nil when the run
 // succeeded. unknownModelReason is the reason used when claude rejects the
 // model, which callers word differently. Patterns come from the recorded
@@ -320,7 +334,12 @@ func classify(exitCode int, stdout, stderr []byte, timedOut bool, timeout time.D
 			return &Error{Kind: model.RefineErrorAuth, Reason: reasonAuth}
 		case strings.Contains(res.Result, unknownModelMarker):
 			return &Error{Kind: model.RefineErrorAPI, Reason: unknownModelReason}
-		case strings.Contains(lower, "limit"):
+		case isAuthExpired(lower):
+			// Claude words an expired login differently from a missing one, and
+			// the text contains "limit" ("reached its time limit"), so it must
+			// be checked before the usage limit patterns.
+			return &Error{Kind: model.RefineErrorAuth, Reason: reasonAuth + " (" + res.Result + ")"}
+		case usageLimitText.MatchString(res.Result):
 			return &Error{Kind: model.RefineErrorUsageLimit, Reason: "Claude usage limit reached. (" + res.Result + ")"}
 		default:
 			return &Error{Kind: model.RefineErrorAPI, Reason: res.Result}
