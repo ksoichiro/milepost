@@ -316,6 +316,15 @@ session are marked void and can no longer be answered. The next message
 resumes the conversation as usual. Hosts are not restarted on their own,
 so agents survive a fuda restart but not a reboot.
 
+In `auto` permission mode claude can resolve a permission request itself and
+run the tool while the owner has not answered. A `tool_result` that carries
+the request's `tool_use_id` and follows the request then withdraws it: the
+card becomes a one-line "auto-allowed" (not "void", which means the turn ended
+unanswered), and a session in `requires_action` returns to `running` once no
+other request of the turn is still open. Claude's own cancellation event, if
+it sends one, has not been observed, so the match on `tool_use_id` is the
+only signal.
+
 The spool and the log do not grow without bound. A host that starts
 and finds lines the server already has (seq up to the server's
 `last_seq`) writes the rest to `<session id>.jsonl.tmp` and renames it

@@ -168,10 +168,15 @@ function CardRow({
         : "allowed";
   const label =
     item.answer === undefined
-      ? "void"
+      ? item.selfResolved
+        ? "auto-allowed"
+        : "void"
       : `${verb}${item.answer.text !== "" ? `: ${item.answer.text}` : ""}`;
   return (
-    <div className={styles.card} data-state={item.answer === undefined ? "void" : "answered"}>
+    <div
+      className={styles.card}
+      data-state={item.answer === undefined && !item.selfResolved ? "void" : "answered"}
+    >
       <span className={styles.toolName}>{item.toolName}</span>
       <span>{label}</span>
       <Stamp at={item.at} />

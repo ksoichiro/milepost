@@ -773,6 +773,32 @@ func derivedState(cur model.AgentState, ev model.AgentEvent, stateEvents, backgr
 	return "", "", false
 }
 
+// openApprovalCount counts the permission requests of the current turn that
+// neither the owner answered nor claude resolved by running the tool (a
+// tool_result with the request's tool_use_id). A request without a
+// tool_use_id can only be closed by the owner.
+func openApprovalCount(tx *sql.Tx, sessionID string) (int, error) {
+	var n int
+	err := tx.QueryRow(
+		`SELECT COUNT(*) FROM agent_events r
+		 WHERE r.session_id = ?1 AND r.source = 'claude' AND r.type = 'control_request/can_use_tool'
+		   AND r.seq > (SELECT COALESCE(MAX(seq), 0) FROM agent_events
+		                WHERE session_id = ?1 AND source = 'claude' AND (type = 'result' OR type LIKE 'result/%'))
+		   AND NOT EXISTS (SELECT 1 FROM agent_events o
+		                   WHERE o.session_id = r.session_id AND o.source = 'owner' AND o.type = 'control_response'
+		                     AND o.seq > r.seq
+		                     AND json_extract(o.payload, '$.response.request_id') = json_extract(r.payload, '$.request_id'))
+		   AND NOT EXISTS (SELECT 1 FROM agent_events u,
+		                     json_each(CASE WHEN json_type(u.payload, '$.message.content') = 'array'
+		                                    THEN json_extract(u.payload, '$.message.content') ELSE '[]' END) c
+		                   WHERE u.session_id = r.session_id AND u.source = 'claude' AND u.type = 'user'
+		                     AND u.seq > r.seq
+		                     AND json_extract(c.value, '$.type') = 'tool_result'
+		                     AND json_extract(c.value, '$.tool_use_id') = json_extract(r.payload, '$.request.tool_use_id'))`,
+		sessionID).Scan(&n)
+	return n, err
+}
+
 // backgroundTasksRunning reads the task list of a background_tasks_changed
 // event. ok is false when the payload is not one.
 func backgroundTasksRunning(payload json.RawMessage) (running, ok bool) {
@@ -925,6 +951,18 @@ func (s *Store) AppendAgentEvents(ctx context.Context, sessionID string, evs []m
 			}
 			if st, d, ok := derivedState(state, ev, stateEvents, background); ok {
 				state, detail = st, d
+			}
+			// Claude can run a tool without waiting for the owner (auto mode
+			// resolves the request itself). Its tool_result then proves the
+			// request is gone, which only the owner's response did before.
+			if state == model.AgentRequiresAction && ev.Source == "claude" && ev.Type == "user" {
+				open, err := openApprovalCount(tx, sessionID)
+				if err != nil {
+					return err
+				}
+				if open == 0 {
+					state, detail = model.AgentRunning, ""
+				}
 			}
 			if ev.Source == "claude" && ev.Type == "system/session_state_changed" {
 				stateEvents = true
