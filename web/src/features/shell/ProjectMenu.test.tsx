@@ -6,7 +6,7 @@ import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
 import { ProjectMenu } from "./ProjectMenu";
 
-test("askItemLinksToTheChatListAfterLabelsAndBeforeSettings", async () => {
+test("askItemLinksToTheChatListBetweenBranchesAndRefine", async () => {
   renderWithProviders(<ProjectMenu currentPrefix="MOD" />, { route: "/p/MOD" });
 
   await userEvent.click(await screen.findByRole("button", { name: "Project menu" }));
@@ -14,9 +14,25 @@ test("askItemLinksToTheChatListAfterLabelsAndBeforeSettings", async () => {
   const ask = await screen.findByRole("menuitem", { name: "Ask" });
   expect(ask).toHaveAttribute("href", "/p/MOD/ask");
   const names = screen.getAllByRole("menuitem").map((item) => item.textContent);
-  expect(names.indexOf("Ask")).toBe(names.indexOf("Labels") + 1);
   expect(names.indexOf("Labels")).toBe(names.indexOf("Milestones") + 1);
-  expect(names.indexOf("Settings")).toBe(names.indexOf("Ask") + 1);
+  expect(names.indexOf("Ask")).toBe(names.indexOf("Branches") + 1);
+  expect(names.indexOf("Settings")).toBe(names.indexOf("Refine") + 1);
+});
+
+test("branchesAndRefineItemsMatchTheRailOrderAndLinks", async () => {
+  renderWithProviders(<ProjectMenu currentPrefix="MOD" />, { route: "/p/MOD" });
+
+  await userEvent.click(await screen.findByRole("button", { name: "Project menu" }));
+
+  expect(await screen.findByRole("menuitem", { name: "Branches" })).toHaveAttribute(
+    "href",
+    "/p/MOD/branches",
+  );
+  expect(screen.getByRole("menuitem", { name: "Refine" })).toHaveAttribute("href", "/p/MOD/refine");
+  const names = screen.getAllByRole("menuitem").map((item) => item.textContent);
+  expect(names.indexOf("Branches")).toBe(names.indexOf("Labels") + 1);
+  expect(names.indexOf("Ask")).toBe(names.indexOf("Branches") + 1);
+  expect(names.indexOf("Refine")).toBe(names.indexOf("Ask") + 1);
 });
 
 test("showsNeedsYouCountsOnTasksAndAsk", async () => {
