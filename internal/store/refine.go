@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -627,10 +628,15 @@ func (s *Store) DismissRefinement(ctx context.Context, actor string, id model.Di
 }
 
 // ReviewRefinement records that the owner read an auto-applied proposal. The
-// task itself is left alone, so its updated_at does not move. A manual Apply is
-// already the owner's review, so only auto-applied ones can be reviewed. The
-// refinement need not be the newest: reviewing an older one is harmless and
-// avoids a race with a run that just finished.
+// task is left alone, so its updated_at does not move, except when the project
+// has refine_review_to_todo on and the task is in the backlog: then it moves to
+// the project's first todo status in the same transaction. The web UI only
+// enables the review when no blank is left, so this is where the server learns
+// that the task is ready without parsing the body. A project without a todo
+// status keeps the task where it is. A manual Apply is already the owner's
+// review, so only auto-applied ones can be reviewed. The refinement need not be
+// the newest: reviewing an older one is harmless and avoids a race with a run
+// that just finished.
 func (s *Store) ReviewRefinement(ctx context.Context, actor string, id model.DisplayID, rid string) (*model.Task, error) {
 	var out *model.Task
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
@@ -662,6 +668,9 @@ func (s *Store) ReviewRefinement(ctx context.Context, actor string, id model.Dis
 		if err := refinementEvent(tx, actor, "refinement.reviewed", t, rid); err != nil {
 			return err
 		}
+		if err := moveReviewedToTodo(tx, actor, id, t); err != nil {
+			return err
+		}
 		out, err = taskByID(tx, t.ID)
 		return err
 	})
@@ -669,6 +678,33 @@ func (s *Store) ReviewRefinement(ctx context.Context, actor string, id model.Dis
 		return nil, err
 	}
 	return out, nil
+}
+
+// moveReviewedToTodo moves a backlog task to the project's first todo status
+// when the project asks for it. It goes through updateTaskTx so the move
+// follows the rules of any status change.
+func moveReviewedToTodo(tx *sql.Tx, actor string, id model.DisplayID, t *model.Task) error {
+	if t.StatusCategory != model.CategoryBacklog {
+		return nil
+	}
+	var on int
+	if err := tx.QueryRow(`SELECT refine_review_to_todo FROM projects WHERE id = ?`, t.ProjectID).Scan(&on); err != nil {
+		return fmt.Errorf("read refine_review_to_todo: %w", err)
+	}
+	if on == 0 {
+		return nil
+	}
+	var name string
+	err := tx.QueryRow(`SELECT name FROM statuses WHERE project_id = ? AND category = ? ORDER BY rank LIMIT 1`,
+		t.ProjectID, string(model.CategoryTodo)).Scan(&name)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return nil
+	case err != nil:
+		return fmt.Errorf("find todo status: %w", err)
+	}
+	_, err = updateTaskTx(tx, actor, id, model.UpdateTaskInput{Status: &name}, "", false, moveTarget{})
+	return err
 }
 
 // RefineAutoStartCandidates returns the tasks that automatic refine should

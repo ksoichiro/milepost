@@ -1976,6 +1976,7 @@ export interface components {
             refine_auto_start?: boolean;
             refine_instructions?: string;
             refine_language?: string;
+            refine_review_to_todo?: boolean;
             repo_path?: string;
         };
         CreateRefineAnalysisInput: {
@@ -2367,6 +2368,7 @@ export interface components {
             refine_auto_start?: boolean;
             refine_instructions?: string;
             refine_language?: string | null;
+            refine_review_to_todo?: boolean;
             repo_path?: string | null;
             /** Format: date-time */
             updated_at: string;
@@ -2424,6 +2426,7 @@ export interface components {
             refine_auto_start?: boolean;
             refine_instructions?: string;
             refine_language?: string | null;
+            refine_review_to_todo?: boolean;
             repo_path?: string | null;
             statuses: components["schemas"]["Status"][] | null;
             task_types: components["schemas"]["TaskType"][] | null;
@@ -2455,6 +2458,7 @@ export interface components {
             refine_auto_start?: boolean;
             refine_instructions?: string;
             refine_language?: string | null;
+            refine_review_to_todo?: boolean;
             repo_path?: string | null;
             /** Format: date-time */
             updated_at: string;
@@ -3092,6 +3096,7 @@ export interface components {
             refine_auto_start?: boolean;
             refine_instructions?: string;
             refine_language?: string;
+            refine_review_to_todo?: boolean;
             repo_path?: string;
         };
         UpdateRefineSuggestionInput: {

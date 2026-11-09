@@ -858,6 +858,11 @@ func TestReviewRefinement(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	id := autoSetup(t, s, "AUT", ptr("some body"))
+	// With refine_review_to_todo on, a backlog task moves; that is covered in
+	// refine_review_todo_test.go. Here the review alone must leave it untouched.
+	if _, err := s.UpdateProject(t.Context(), "tester", "AUT", model.UpdateProjectInput{RefineReviewToTodo: ptr(false)}); err != nil {
+		t.Fatal(err)
+	}
 	r := succeededRefinement(t, s, id)
 	before, err := s.GetTask(t.Context(), id)
 	if err != nil {

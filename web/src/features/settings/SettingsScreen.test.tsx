@@ -317,6 +317,23 @@ test("refineAutoApplyCheckboxReflectsAndSavesTheProject", async () => {
   );
 });
 
+test("refineReviewToTodoBoxSavesTheProject", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD/settings");
+
+  const box = await screen.findByLabelText("Move to Todo when a refinement is marked reviewed");
+  expect(box).toBeChecked();
+  await user.click(box);
+
+  await waitFor(() =>
+    expect(writes).toContainEqual({
+      method: "PATCH",
+      id: "MOD",
+      body: { refine_review_to_todo: false },
+    }),
+  );
+});
+
 test("weeklyRefineAnalysisSwitchSavesTheProject", async () => {
   const user = userEvent.setup();
   renderApp("/p/MOD/settings");

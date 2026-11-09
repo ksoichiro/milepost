@@ -182,3 +182,17 @@ func TestProjectCarriesRefineAnalysisEnabled(t *testing.T) {
 		t.Errorf("patch = %d %s", code, b)
 	}
 }
+
+func TestProjectCarriesRefineReviewToTodo(t *testing.T) {
+	t.Parallel()
+	ts, c := newTestServer(t)
+	setupProject(t, c)
+	code, b := doJSON(t, http.MethodGet, ts.URL+"/api/v1/projects/MOD", "")
+	if code != http.StatusOK || !strings.Contains(string(b), `"refine_review_to_todo":true`) {
+		t.Fatalf("get = %d %s", code, b)
+	}
+	code, b = doJSON(t, http.MethodPatch, ts.URL+"/api/v1/projects/MOD", `{"refine_review_to_todo":false}`)
+	if code != http.StatusOK || !strings.Contains(string(b), `"refine_review_to_todo":false`) {
+		t.Errorf("patch = %d %s", code, b)
+	}
+}

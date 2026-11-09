@@ -835,3 +835,34 @@ func TestProjectUpdateRefineAnalysis(t *testing.T) {
 		t.Error("--refine-analysis did not turn it on")
 	}
 }
+
+func TestProjectUpdateRefineReviewToTodo(t *testing.T) {
+	srv := newTestServer(t)
+	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
+	show := func() model.Project {
+		var p model.Project
+		if err := json.Unmarshal([]byte(mustRun(t, srv, "--json", "project", "show", "MOD")), &p); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	if !show().RefineReviewToTodo {
+		t.Fatal("refine review to todo should start on")
+	}
+	mustRun(t, srv, "project", "update", "MOD", "--refine-review-to-todo=false")
+	if show().RefineReviewToTodo {
+		t.Error("--refine-review-to-todo=false did not turn it off")
+	}
+	if out := mustRun(t, srv, "project", "show", "MOD"); !strings.Contains(out, "refine review to todo: no") {
+		t.Errorf("show = %s", out)
+	}
+	// Another flag leaves it alone.
+	mustRun(t, srv, "project", "update", "MOD", "--name", "Renamed")
+	if show().RefineReviewToTodo {
+		t.Error("an unrelated update turned it back on")
+	}
+	mustRun(t, srv, "project", "update", "MOD", "--refine-review-to-todo")
+	if !show().RefineReviewToTodo {
+		t.Error("--refine-review-to-todo did not turn it on")
+	}
+}

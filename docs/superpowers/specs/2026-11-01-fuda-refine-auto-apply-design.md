@@ -143,7 +143,17 @@ shaped like `DismissRefinement`:
 - Sets `reviewed_at` and `updated_at` on the refinement.
 - Appends activity `refine` with new value `reviewed`, with the caller's
   actor, and writes event `refinement.reviewed`.
-- Does not change the task's title, body or `updated_at`.
+- Does not change the task's title or body. It leaves `updated_at` alone too,
+  except for the move below.
+- When the project's `refine_review_to_todo` is on (default) and the task's
+  status category is `backlog`, moves the task to the project's first `todo`
+  status (lowest rank) through `updateTaskTx`, in the same transaction and with
+  the caller's actor, so activity and `task.updated` follow as for any status
+  change and `updated_at` moves. Other categories stay put, and a project
+  without a `todo` status only records the review. The store still does not
+  look at blanks: the web UI enables Mark reviewed only when none are left,
+  and that click is the trigger. A manual Apply does not move the task, since
+  blanks may remain in the applied body.
 - Returns the task.
 
 It does not require the refinement to be the newest. Reviewing an older

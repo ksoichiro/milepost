@@ -123,6 +123,7 @@ func newProjectShowCmd(a *app) *cobra.Command {
 				_, _ = fmt.Fprintf(w, "launch template:\n%s\n", p.LaunchTemplate)
 			}
 			_, _ = fmt.Fprintf(w, "refine analysis: %s\n", yesNo(p.RefineAnalysisEnabled))
+			_, _ = fmt.Fprintf(w, "refine review to todo: %s\n", yesNo(p.RefineReviewToTodo))
 			_, _ = fmt.Fprintf(w, "Archived: %s\n", yesNo(p.ArchivedAt != nil))
 			_, _ = fmt.Fprintln(w, "\nTask types:")
 			typeRows := make([][]string, 0, len(types))
@@ -150,7 +151,7 @@ func defaultMark(b bool) string {
 
 func newProjectUpdateCmd(a *app) *cobra.Command {
 	var name, description, prefix, repoPath, refineInstructions, launchTemplate string
-	var archive, unarchive, clearLocalFiles, refineAnalysis bool
+	var archive, unarchive, clearLocalFiles, refineAnalysis, refineReviewToTodo bool
 	var localFiles []string
 	cmd := &cobra.Command{
 		Use:   "update <PREFIX>",
@@ -192,6 +193,9 @@ func newProjectUpdateCmd(a *app) *cobra.Command {
 			if f.Changed("refine-analysis") {
 				in.RefineAnalysisEnabled = &refineAnalysis
 			}
+			if f.Changed("refine-review-to-todo") {
+				in.RefineReviewToTodo = &refineReviewToTodo
+			}
 			if archive || unarchive {
 				in.Archived = &archive
 			}
@@ -214,6 +218,7 @@ func newProjectUpdateCmd(a *app) *cobra.Command {
 	f.StringVar(&refineInstructions, "refine-instructions", "", "text appended to the refine prompt (empty clears it)")
 	f.StringVar(&launchTemplate, "launch-template", "", "first prompt of Start agent, with {id}, {title} and {url} (empty restores the default)")
 	f.BoolVar(&refineAnalysis, "refine-analysis", true, "run the weekly refine analysis (--refine-analysis=false turns it off)")
+	f.BoolVar(&refineReviewToTodo, "refine-review-to-todo", true, "move a backlog task to Todo when its refinement is marked reviewed (--refine-review-to-todo=false turns it off)")
 	f.StringArrayVar(&localFiles, "agent-local-file", nil, "git-ignored file pattern to copy into agent worktrees (repeatable, replaces the list)")
 	f.BoolVar(&clearLocalFiles, "clear-agent-local-files", false, "clear the agent local files list")
 	f.BoolVar(&archive, "archive", false, "archive the project")
