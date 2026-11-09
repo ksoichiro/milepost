@@ -5815,6 +5815,42 @@
         },
         "type": "object"
       },
+      "UpdaterCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/UpdaterCheck.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "advanced": {
+            "description": "True when local main moved to origin/main",
+            "type": "boolean"
+          },
+          "message": {
+            "description": "Why main did not move, or that it is current; empty when it moved",
+            "type": "string"
+          },
+          "sha": {
+            "description": "Local main after the check",
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sha",
+          "subject",
+          "advanced",
+          "message"
+        ],
+        "type": "object"
+      },
       "UpdaterInfo": {
         "additionalProperties": false,
         "properties": {
@@ -11422,6 +11458,57 @@
           }
         },
         "summary": "Read the state of the remote update",
+        "tags": [
+          "updater"
+        ]
+      }
+    },
+    "/api/v1/updater/check": {
+      "post": {
+        "operationId": "check-updates",
+        "parameters": [
+          {
+            "description": "Who is asking; an agent actor is refused",
+            "in": "header",
+            "name": "X-Fuda-Actor",
+            "schema": {
+              "description": "Who is asking; an agent actor is refused",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Set by agent sessions; any value is refused",
+            "in": "header",
+            "name": "X-Fuda-Agent",
+            "schema": {
+              "description": "Set by agent sessions; any value is refused",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdaterCheck"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Fetch origin and bring the local main branch up to origin/main",
         "tags": [
           "updater"
         ]

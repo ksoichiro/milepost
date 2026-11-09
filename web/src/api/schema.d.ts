@@ -1376,6 +1376,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/updater/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Fetch origin and bring the local main branch up to origin/main */
+        post: operations["check-updates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/updater/logs/{name}": {
         parameters: {
             query?: never;
@@ -3280,6 +3297,21 @@ export interface components {
             readonly $schema?: string;
             is_default?: boolean;
             name?: string;
+        };
+        UpdaterCheck: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/UpdaterCheck.json
+             */
+            readonly $schema?: string;
+            /** @description True when local main moved to origin/main */
+            advanced: boolean;
+            /** @description Why main did not move, or that it is current; empty when it moved */
+            message: string;
+            /** @description Local main after the check */
+            sha: string;
+            subject: string;
         };
         UpdaterInfo: {
             /**
@@ -7057,6 +7089,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UpdaterInfo"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "check-updates": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is asking; an agent actor is refused */
+                "X-Fuda-Actor"?: string;
+                /** @description Set by agent sessions; any value is refused */
+                "X-Fuda-Agent"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdaterCheck"];
                 };
             };
             /** @description Error */

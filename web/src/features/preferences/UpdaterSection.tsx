@@ -1,6 +1,6 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { useState } from "react";
-import { errorMessage, useRequestUpdate } from "../../api/mutations";
+import { errorMessage, useCheckUpdates, useRequestUpdate } from "../../api/mutations";
 import { updaterFinal, useUpdater, useUpdaterLog } from "../../api/queries";
 import dialogStyles from "../agent/StartDialog.module.css";
 import styles from "./PreferencesScreen.module.css";
@@ -45,6 +45,7 @@ function LogTail({ name }: { name: string }) {
 export function UpdaterSection() {
   const updater = useUpdater();
   const request = useRequestUpdate();
+  const check = useCheckUpdates();
   const [confirming, setConfirming] = useState(false);
   const info = updater.data;
   if (info === undefined || !info.configured) return null;
@@ -103,12 +104,30 @@ export function UpdaterSection() {
         <button
           type="button"
           className={styles.saveButton}
+          disabled={running || check.isPending}
+          onClick={() => check.mutate()}
+        >
+          {check.isPending ? "Checking…" : "Check for updates"}
+        </button>{" "}
+        <button
+          type="button"
+          className={styles.saveButton}
           disabled={running || main === undefined || upToDate}
           onClick={() => setConfirming(true)}
         >
           Update
         </button>
       </div>
+      {check.isError && (
+        <div role="alert" className={styles.error}>
+          {errorMessage(check.error)}
+        </div>
+      )}
+      {check.isSuccess && !running && (
+        <div role="status" data-testid="update-check-result">
+          {check.data.advanced ? `main moved to ${shortSha(check.data.sha)}.` : check.data.message}
+        </div>
+      )}
       {confirming && main !== undefined && (
         <Dialog.Root
           open

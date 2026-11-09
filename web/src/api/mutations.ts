@@ -331,6 +331,15 @@ export function useRequestUpdate() {
   });
 }
 
+// Fetches origin and moves the local main branch. Online only, like the update.
+export function useCheckUpdates() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: whenOnline(async () => expectData(await api.POST("/api/v1/updater/check"))),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: queryKeys.updater }),
+  });
+}
+
 // A plain mutation like the settings one: the Preferences section reports the
 // failure in place. The server switches Refine and agent sessions to what it
 // finds, so their status is refreshed too.

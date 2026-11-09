@@ -169,3 +169,67 @@ func TestUpdaterInfoAndLogs(t *testing.T) {
 		t.Errorf("log status = %d", r.StatusCode)
 	}
 }
+
+func postCheck(t *testing.T, url string, headers map[string]string) (int, server.UpdaterCheck) {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodPost, url+"/api/v1/updater/check", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var out server.UpdaterCheck
+	_ = json.NewDecoder(resp.Body).Decode(&out)
+	return resp.StatusCode, out
+}
+
+func TestUpdaterCheckFetchesAndAdvancesMain(t *testing.T) {
+	t.Parallel()
+	origin, clone := t.TempDir(), t.TempDir()
+	git := func(dir string, args ...string) string {
+		t.Helper()
+		out, err := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"}, args...)...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	git(origin, "init", "-q", "--bare", "-b", "main")
+	if out, err := exec.Command("git", "clone", "-q", origin, clone).CombinedOutput(); err != nil {
+		t.Fatalf("clone: %v\n%s", err, out)
+	}
+	git(clone, "checkout", "-q", "-b", "main")
+	git(clone, "commit", "-q", "--allow-empty", "-m", "first")
+	git(clone, "push", "-q", "origin", "main")
+	other := t.TempDir()
+	if out, err := exec.Command("git", "clone", "-q", origin, other).CombinedOutput(); err != nil {
+		t.Fatalf("clone: %v\n%s", err, out)
+	}
+	git(other, "commit", "-q", "--allow-empty", "-m", "second")
+	git(other, "push", "-q", "origin", "main")
+	want := git(other, "rev-parse", "HEAD")
+
+	ts, _ := newTestServer(t, func(o *server.Options) { o.UpdaterDir, o.UpdaterRepo = t.TempDir(), clone })
+	if code, _ := postCheck(t, ts.URL, map[string]string{"X-Fuda-Actor": "agent"}); code != http.StatusForbidden {
+		t.Errorf("agent actor: status = %d, want 403", code)
+	}
+	code, out := postCheck(t, ts.URL, map[string]string{"X-Fuda-Actor": "ksoichiro"})
+	if code != http.StatusOK || !out.Advanced || out.SHA != want || out.Subject != "second" {
+		t.Errorf("check = %d %+v, want advanced to %s", code, out, want)
+	}
+}
+
+func TestUpdaterCheckFetchFailureIs502(t *testing.T) {
+	t.Parallel()
+	repo, _, _ := updaterRepo(t) // has no origin remote
+	ts, _ := newTestServer(t, func(o *server.Options) { o.UpdaterDir, o.UpdaterRepo = t.TempDir(), repo })
+	if code, _ := postCheck(t, ts.URL, map[string]string{"X-Fuda-Actor": "ksoichiro"}); code != http.StatusBadGateway {
+		t.Errorf("status = %d, want 502", code)
+	}
+}

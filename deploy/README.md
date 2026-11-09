@@ -309,6 +309,13 @@ are in `<data dir>/updater/logs/` and in the Web UI. The agent replaces its own
 binary by `rename`, then restarts itself as the last step. `make deploy` stays
 as the manual path and as the recovery when the updater itself is broken.
 
+"Check for updates" fetches `origin` in `repo_path` and fast-forwards the local
+`main` to `origin/main`, so a PR merged on GitHub shows up as the latest commit.
+The server runs `git fetch` as the launchd user, so `origin` must be reachable
+without a prompt (an SSH key in the agent or Keychain, or an HTTPS credential
+helper). If it is not, the button shows git's error. A local `main` that has
+commits not on `origin`, or has diverged, is not moved.
+
 The update API is not exposed through MCP or the CLI, and the server accepts it
 only from a human actor (a request with `X-Fuda-Actor` unset, `agent`,
 `claude-code` or `codex`, or any request with an `X-Fuda-Agent` header, gets 403). The
