@@ -77,6 +77,24 @@
   outline: 2px solid var(--accent);
 }
 
+/* The base is already --bg-raised, so hover changes the border and press darkens the fill. */
+.button:hover:enabled {
+  border-color: var(--fg-faint);
+}
+
+.button:active:enabled {
+  border-color: var(--fg-faint);
+  background: color-mix(in srgb, var(--fg) 10%, var(--bg-raised));
+}
+
+.danger:hover:enabled {
+  background: color-mix(in srgb, var(--danger) 10%, var(--bg-raised));
+}
+
+.danger:active:enabled {
+  background: color-mix(in srgb, var(--danger) 20%, var(--bg-raised));
+}
+
 .section {
   display: flex;
   flex-direction: column;
@@ -131,6 +149,15 @@
 
 .saveButton:focus-visible {
   outline: 2px solid var(--accent);
+}
+
+.saveButton:hover:enabled {
+  border-color: var(--fg-faint);
+}
+
+.saveButton:active:enabled {
+  border-color: var(--fg-faint);
+  background: color-mix(in srgb, var(--fg) 10%, var(--bg-raised));
 }
 
 .saveRow {

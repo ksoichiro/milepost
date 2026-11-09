@@ -67,3 +67,11 @@
   font: inherit;
   cursor: pointer;
 }
+
+.primary:hover:enabled {
+  background: color-mix(in srgb, var(--fg) 15%, var(--accent));
+}
+
+.primary:active:enabled {
+  background: color-mix(in srgb, var(--fg) 30%, var(--accent));
+}

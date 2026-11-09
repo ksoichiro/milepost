@@ -215,6 +215,23 @@
   cursor: default;
 }
 
+.button:hover:enabled {
+  border-color: var(--fg-faint);
+}
+
+.button:active:enabled {
+  border-color: var(--fg-faint);
+  background: color-mix(in srgb, var(--fg) 10%, var(--bg-raised));
+}
+
+.danger:hover:enabled {
+  background: color-mix(in srgb, var(--danger) 10%, var(--bg-raised));
+}
+
+.danger:active:enabled {
+  background: color-mix(in srgb, var(--danger) 20%, var(--bg-raised));
+}
+
 .overlay {
   position: fixed;
   inset: 0;
