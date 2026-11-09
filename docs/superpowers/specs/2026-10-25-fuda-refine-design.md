@@ -470,7 +470,12 @@ recorded in tests.
 | `interrupted` | server stopped during the run, or found a run left `running` at startup | "The server stopped while refining." on shutdown, "The server restarted while refining." when found at startup |
 | `other` | anything else | "Refine failed." with stderr excerpt |
 
-Every failure comment has the Retry button. No automatic retry.
+Every failure comment has the Retry button. No automatic retry, with two
+exceptions that apply to automatic refine only: a usage limit switches to a
+fallback Backend (`2026-11-07-fuda-refine-auto-fallback-design.md`), and a
+missing sign-in switches too or, when there is nothing to switch to, waits and
+tries again (`2026-11-10-fuda-refine-auto-sign-in-retry-design.md`). Manual
+Refine and Retry never retry by themselves.
 
 ### 4.7 Web UI
 
