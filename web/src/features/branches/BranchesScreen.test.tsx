@@ -1,6 +1,6 @@
 import { screen, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import type { components } from "../../api/schema";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/server";
@@ -29,7 +29,7 @@ function serve(body: Partial<ProjectBranches>) {
       HttpResponse.json({
         repo_path: "/repo",
         branches: [],
-        truncated: false,
+        next_cursor: "",
         ...body,
       }),
     ),
@@ -88,11 +88,10 @@ test("highlightsTheBranchNamedInTheSearch", async () => {
 });
 
 test("showsGitNotesWithoutFailing", async () => {
-  serve({ error: "git for-each-ref failed (exit 128)", truncated: true, branches: [branch()] });
+  serve({ error: "git for-each-ref failed (exit 128)", branches: [branch()] });
   renderApp("/p/MOD/branches");
 
   expect(await screen.findByText("git for-each-ref failed (exit 128)")).toBeInTheDocument();
-  expect(screen.getByText("Only the newest 1 branches are shown.")).toBeInTheDocument();
   expect(screen.getByText(/not detected and stay at Branch/)).toBeInTheDocument();
 });
 
@@ -110,4 +109,79 @@ test("showsAnAlertWhenTheRequestFails", async () => {
   renderApp("/p/MOD/branches");
 
   expect(await screen.findByRole("alert")).toHaveTextContent("Could not load branches.");
+});
+
+function servePages(pages: Record<string, ProjectBranches>, seen: string[] = []) {
+  server.use(
+    http.get("*/api/v1/projects/:prefix/branches", ({ request }) => {
+      const cursor = new URL(request.url).searchParams.get("cursor") ?? "";
+      seen.push(cursor);
+      return HttpResponse.json(pages[cursor]);
+    }),
+  );
+}
+
+test("followsNextCursorUntilTheLastPage", async () => {
+  const seen: string[] = [];
+  servePages(
+    {
+      "": { repo_path: "/repo", branches: [branch({ name: "p1" })], next_cursor: "c1" },
+      c1: { repo_path: "/repo", branches: [branch({ name: "p2" })], next_cursor: "c2" },
+      c2: { repo_path: "/repo", branches: [branch({ name: "p3" })], next_cursor: "" },
+    },
+    seen,
+  );
+  renderApp("/p/MOD/branches");
+
+  // jsdom has no IntersectionObserver, so every page loads at once.
+  expect(await screen.findByRole("listitem", { name: "Branch p3" })).toBeInTheDocument();
+  expect(screen.getByRole("listitem", { name: "Branch p1" })).toBeInTheDocument();
+  expect(screen.getByRole("listitem", { name: "Branch p2" })).toBeInTheDocument();
+  expect(seen).toEqual(["", "c1", "c2"]);
+  expect(screen.queryByText("Loading more…")).not.toBeInTheDocument();
+});
+
+test("keepsLoadingUntilTheHighlightedBranchAppears", async () => {
+  servePages({
+    "": { repo_path: "/repo", branches: [branch({ name: "p1" })], next_cursor: "c1" },
+    c1: { repo_path: "/repo", branches: [branch({ name: "target" })], next_cursor: "" },
+  });
+  renderApp("/p/MOD/branches?branch=target");
+
+  const row = await screen.findByRole("listitem", { name: "Branch target" });
+  expect(row).toHaveAttribute("aria-current", "true");
+});
+
+test("loadsTheNextPageWhenTheEndComesIntoView", async () => {
+  const observers: Array<(entries: Array<{ isIntersecting: boolean }>) => void> = [];
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(cb: (entries: Array<{ isIntersecting: boolean }>) => void) {
+        observers.push(cb);
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  try {
+    const seen: string[] = [];
+    servePages(
+      {
+        "": { repo_path: "/repo", branches: [branch({ name: "p1" })], next_cursor: "c1" },
+        c1: { repo_path: "/repo", branches: [branch({ name: "p2" })], next_cursor: "" },
+      },
+      seen,
+    );
+    renderApp("/p/MOD/branches");
+
+    expect(await screen.findByText("Loading more…")).toBeInTheDocument();
+    expect(seen).toEqual([""]);
+    observers.at(-1)?.([{ isIntersecting: true }]);
+    expect(await screen.findByRole("listitem", { name: "Branch p2" })).toBeInTheDocument();
+    expect(seen).toEqual(["", "c1"]);
+    expect(screen.queryByText("Loading more…")).not.toBeInTheDocument();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

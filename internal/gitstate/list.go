@@ -10,27 +10,41 @@ import (
 	"github.com/ksoichiro/fuda/internal/model"
 )
 
-// MaxListed caps how many local branches List inspects. Each one costs a few
-// git commands, so a repository with hundreds of branches would be slow.
-const MaxListed = 100
-
-// ListDeadline bounds one whole List call.
+// ListDeadline bounds one List call, that is one page of branches.
 const ListDeadline = 30 * time.Second
 
 // Lister reads the branch structure of a repository. The store looks for it
 // on its Evaluator, so a fake Evaluator that does not implement it still works.
 type Lister interface {
-	// List describes every local branch except main, newest first.
-	List(ctx context.Context, repoPath string) ListResult
+	// List describes one page of the local branches except main, newest first.
+	List(ctx context.Context, repoPath string, page ListPage) ListResult
 	// Base reports where one branch was cut from, nil when it cannot tell.
 	Base(ctx context.Context, repoPath, branch string) *model.BranchBase
 }
 
+// Position is where a page stopped: the last branch it returned.
+type Position struct {
+	At   time.Time
+	Name string
+}
+
+// ListPage selects the branches List inspects. Each branch costs a few git
+// commands, so only one page is judged per call. Limit <= 0 judges none and
+// only reports Names.
+type ListPage struct {
+	// After continues behind a previous page; nil starts at the newest branch.
+	After *Position
+	Limit int
+}
+
 // ListResult is what List found. Error is a note, not a failure.
 type ListResult struct {
-	Branches  []Branch
-	Truncated bool
-	Error     string
+	Branches []Branch
+	// Names holds every local branch name, main included, whatever the page.
+	Names map[string]bool
+	// More tells that older branches follow the page.
+	More  bool
+	Error string
 }
 
 // Branch is one local branch.
@@ -52,7 +66,7 @@ type ref struct {
 }
 
 // List never fails: a git problem is reported in ListResult.Error.
-func (g Git) List(ctx context.Context, repoPath string) ListResult {
+func (g Git) List(ctx context.Context, repoPath string, page ListPage) ListResult {
 	var res ListResult
 	ctx, cancel := context.WithTimeout(ctx, ListDeadline)
 	defer cancel()
@@ -65,6 +79,13 @@ func (g Git) List(ctx context.Context, repoPath string) ListResult {
 		res.Error = err.Error()
 		return res
 	}
+	res.Names = map[string]bool{}
+	for _, r := range refs {
+		res.Names[r.name] = true
+	}
+	if page.Limit <= 0 {
+		return res
+	}
 	trees, err := g.worktrees(ctx, repoPath)
 	if err != nil {
 		res.Error = err.Error()
@@ -75,13 +96,27 @@ func (g Git) List(ctx context.Context, repoPath string) ListResult {
 			feature = append(feature, r)
 		}
 	}
-	sort.SliceStable(feature, func(i, j int) bool { return feature[i].at.After(feature[j].at) })
-	if len(feature) > MaxListed {
-		feature, res.Truncated = feature[:MaxListed], true
-	}
+	// The name breaks ties so that a cursor names exactly one place.
+	sort.SliceStable(feature, func(i, j int) bool {
+		if !feature[i].at.Equal(feature[j].at) {
+			return feature[i].at.After(feature[j].at)
+		}
+		return feature[i].name < feature[j].name
+	})
+	// base needs the tips of all branches, not only those of the page.
 	tips := map[string]string{}
 	for _, r := range feature {
 		tips[r.name] = r.tip
+	}
+	if a := page.After; a != nil {
+		start := sort.Search(len(feature), func(i int) bool {
+			r := feature[i]
+			return r.at.Before(a.At) || (r.at.Equal(a.At) && r.name > a.Name)
+		})
+		feature = feature[start:]
+	}
+	if len(feature) > page.Limit {
+		feature, res.More = feature[:page.Limit], true
 	}
 	for _, r := range feature {
 		b := Branch{Name: r.name, Tip: r.tip, Subject: r.subject, CommittedAt: r.at, Worktree: trees[r.name]}
@@ -90,6 +125,8 @@ func (g Git) List(ctx context.Context, repoPath string) ListResult {
 		res.Branches = append(res.Branches, b)
 		if ctx.Err() != nil {
 			res.Error = "stopped early: the branch overview took too long"
+			// The unjudged rest of the page is still ahead.
+			res.More = res.More || len(res.Branches) < len(feature)
 			break
 		}
 	}

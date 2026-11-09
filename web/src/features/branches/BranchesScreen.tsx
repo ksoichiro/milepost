@@ -136,10 +136,50 @@ function Row({
   );
 }
 
+// Calls onNear while the sentinel is within reach of the viewport. The
+// observer is created again after each page, so a sentinel that is still in
+// view after the page arrived asks for the next one. Without
+// IntersectionObserver (old browsers, jsdom) every page loads at once.
+function useLoadMore(enabled: boolean, pages: number, onNear: () => void) {
+  const ref = useRef<HTMLLIElement>(null);
+  const callback = useRef(onNear);
+  useEffect(() => {
+    callback.current = onNear;
+  });
+  useEffect(() => {
+    if (!enabled) return;
+    if (typeof IntersectionObserver === "undefined") {
+      callback.current();
+      return;
+    }
+    const el = ref.current;
+    if (el === null) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) callback.current();
+      },
+      { rootMargin: "200px" },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [enabled, pages]);
+  return ref;
+}
+
 export function BranchesScreen({ prefix, highlight }: { prefix: string; highlight?: string }) {
   const query = useProjectBranches(prefix);
+  const { data, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = query;
+  const rows = (data?.pages ?? []).flatMap((page) => page.branches ?? []);
+  // A branch the task page linked to may sit on a later page: keep loading
+  // until it shows up, so it can be highlighted and scrolled to.
+  const seeking = highlight !== undefined && !rows.some((b) => b.name === highlight);
+  const canLoad = hasNextPage && !isFetchingNextPage && !isFetchNextPageError;
+  const sentinel = useLoadMore(canLoad, data?.pages.length ?? 0, () => void fetchNextPage());
+  useEffect(() => {
+    if (seeking && canLoad) void fetchNextPage();
+  }, [seeking, canLoad, fetchNextPage]);
 
-  if (query.data === undefined) {
+  if (data === undefined) {
     return (
       <section className={styles.screen}>
         <h1 className={styles.heading}>Branches</h1>
@@ -148,8 +188,8 @@ export function BranchesScreen({ prefix, highlight }: { prefix: string; highligh
     );
   }
 
-  const { branches, error, truncated, repo_path: repoPath } = query.data;
-  const rows = branches ?? [];
+  const repoPath = data.pages[0]?.repo_path ?? "";
+  const errors = [...new Set(data.pages.map((page) => page.error ?? "").filter((e) => e !== ""))];
   return (
     <section className={styles.screen}>
       <h1 className={styles.heading}>Branches</h1>
@@ -159,16 +199,11 @@ export function BranchesScreen({ prefix, highlight }: { prefix: string; highligh
           " · Local branches, newest first. Squash, rebase and fast-forward merges are not detected and stay at Branch."
         }
       </p>
-      {error !== undefined && error !== "" && (
-        <p role="status" className={styles.error}>
+      {errors.map((error) => (
+        <p key={error} role="status" className={styles.error}>
           {error}
         </p>
-      )}
-      {truncated && (
-        <p role="status" className={styles.hint}>
-          Only the newest {rows.length} branches are shown.
-        </p>
-      )}
+      ))}
       {rows.length === 0 ? (
         <p className={styles.empty}>No branches.</p>
       ) : (
@@ -181,6 +216,17 @@ export function BranchesScreen({ prefix, highlight }: { prefix: string; highligh
               highlighted={branch.name === highlight}
             />
           ))}
+          {hasNextPage && (
+            <li ref={sentinel} className={styles.hint} aria-label="Loading more branches">
+              {isFetchNextPageError ? (
+                <button type="button" onClick={() => void fetchNextPage()}>
+                  Could not load more. Retry
+                </button>
+              ) : (
+                "Loading more…"
+              )}
+            </li>
+          )}
         </ul>
       )}
     </section>

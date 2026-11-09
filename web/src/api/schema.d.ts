@@ -2397,8 +2397,8 @@ export interface components {
             readonly $schema?: string;
             branches: components["schemas"]["ProjectBranch"][] | null;
             error?: string;
+            next_cursor: string;
             repo_path: string;
-            truncated: boolean;
         };
         ProjectSnapshot: {
             agent_local_files?: string[] | null;
@@ -4810,7 +4810,12 @@ export interface operations {
     };
     "list-project-branches": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Opaque cursor from a previous page's next_cursor */
+                cursor?: string;
+                /** @description Page size, at most 100; 0 uses the default of 20 */
+                limit?: number;
+            };
             header?: never;
             path: {
                 /** @description Project prefix (case-insensitive) */

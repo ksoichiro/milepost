@@ -1,4 +1,4 @@
-import { queryOptions, useQueries, useQuery } from "@tanstack/react-query";
+import { queryOptions, useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { ApiError, api, expectData } from "./client";
 import { overlayTask, overlayTasks } from "../offline/overlay";
 import type { components } from "./schema";
@@ -217,19 +217,25 @@ export function useBinaries() {
   });
 }
 
-// The branch overview runs git, so it is read only on its own screen and is
-// refreshed by visiting again, never polled.
+// The branch overview runs git, so it is read page by page on its own screen
+// and is refreshed by visiting again, never polled. The cache is dropped on
+// leaving (gcTime 0) and not refetched on focus, because refetching an
+// infinite query would run git again for every page loaded so far.
 export function useProjectBranches(prefix: string) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: queryKeys.branches(prefix),
-    queryFn: async ({ signal }) =>
+    queryFn: async ({ pageParam, signal }) =>
       expectData(
         await api.GET("/api/v1/projects/{prefix}/branches", {
-          params: { path: { prefix } },
+          params: { path: { prefix }, query: pageParam === "" ? {} : { cursor: pageParam } },
           signal,
         }),
       ),
+    initialPageParam: "",
+    getNextPageParam: (last) => (last.next_cursor === "" ? undefined : last.next_cursor),
     staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
   });
 }
 

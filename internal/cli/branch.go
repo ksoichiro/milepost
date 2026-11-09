@@ -90,9 +90,6 @@ func newBranchListCmd(a *app) *cobra.Command {
 					p("    worktree: %s\n", b.Worktree)
 				}
 			}
-			if pb.Truncated {
-				p("note: only the newest %d branches are shown\n", len(pb.Branches))
-			}
 			p("note: squash, rebase and fast-forward merges are not detected and stay at \"branch\"\n")
 			return nil
 		},

@@ -138,3 +138,30 @@ func TestAgentHeader(t *testing.T) {
 		t.Error("agent header must be omitted when empty")
 	}
 }
+
+func TestListProjectBranchesFollowsCursors(t *testing.T) {
+	var cursors []string
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c := r.URL.Query().Get("cursor")
+		cursors = append(cursors, c)
+		w.Header().Set("Content-Type", "application/json")
+		switch c {
+		case "":
+			_, _ = w.Write([]byte(`{"repo_path":"/r","branches":[{"name":"a"}],"next_cursor":"c1"}`))
+		default:
+			_, _ = w.Write([]byte(`{"repo_path":"/r","branches":[{"name":"b"}],"next_cursor":"","error":"note"}`))
+		}
+	}))
+	defer ts.Close()
+
+	got, err := client.New(ts.URL, "", "").ListProjectBranches(context.Background(), "MOD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Branches) != 2 || got.Branches[0].Name != "a" || got.Branches[1].Name != "b" || got.Error != "note" || got.NextCursor != "" {
+		t.Fatalf("got %+v", got)
+	}
+	if len(cursors) != 2 || cursors[0] != "" || cursors[1] != "c1" {
+		t.Fatalf("cursors = %v", cursors)
+	}
+}

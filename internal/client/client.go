@@ -797,11 +797,30 @@ func (c *Client) EditComment(ctx context.Context, commentID string, in model.Upd
 	return &out, nil
 }
 
-// ListProjectBranches returns the branch overview of a project.
+// ListProjectBranches returns every branch of a project, following the pages
+// of the branch overview until the last one.
 func (c *Client) ListProjectBranches(ctx context.Context, prefix string) (*model.ProjectBranches, error) {
-	var out model.ProjectBranches
-	if err := c.do(ctx, http.MethodGet, "/api/v1/projects/"+url.PathEscape(prefix)+"/branches", nil, nil, &out); err != nil {
-		return nil, err
+	var all model.ProjectBranches
+	all.Branches = []model.ProjectBranch{}
+	cursor := ""
+	for {
+		q := url.Values{}
+		if cursor != "" {
+			q.Set("cursor", cursor)
+		}
+		var page model.ProjectBranches
+		if err := c.do(ctx, http.MethodGet, "/api/v1/projects/"+url.PathEscape(prefix)+"/branches", q, nil, &page); err != nil {
+			return nil, err
+		}
+		all.RepoPath = page.RepoPath
+		all.Branches = append(all.Branches, page.Branches...)
+		// A note on any page stays visible; the first one is the most telling.
+		if all.Error == "" {
+			all.Error = page.Error
+		}
+		if page.NextCursor == "" || page.NextCursor == cursor {
+			return &all, nil
+		}
+		cursor = page.NextCursor
 	}
-	return &out, nil
 }
