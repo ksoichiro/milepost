@@ -58,6 +58,17 @@ func milestoneEvent(tx *sql.Tx, typ, actor string, m *model.Milestone) error {
 	return namedEvent(tx, actor, typ, m.ProjectID, m.ID, m.Name)
 }
 
+// GetMilestone returns a milestone by ID.
+func (s *Store) GetMilestone(ctx context.Context, id string) (*model.Milestone, error) {
+	var m *model.Milestone
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		var err error
+		m, err = milestoneByID(tx, id)
+		return err
+	})
+	return m, err
+}
+
 // ListMilestones lists the milestones of a project in rank order.
 func (s *Store) ListMilestones(ctx context.Context, prefix string) ([]model.Milestone, error) {
 	return listByRank(ctx, s, "milestones", milestoneCols, prefix, scanMilestone)

@@ -191,3 +191,31 @@
     flex-basis: calc(100% - 40px);
   }
 }
+
+.button {
+  composes: button from "../settings/SettingsScreen.module.css";
+}
+
+.danger {
+  composes: danger from "../settings/SettingsScreen.module.css";
+}
+
+.overlay {
+  composes: overlay from "../settings/SettingsScreen.module.css";
+}
+
+.dialog {
+  composes: dialog from "../settings/SettingsScreen.module.css";
+}
+
+.dialogTitle {
+  composes: dialogTitle from "../settings/SettingsScreen.module.css";
+}
+
+.dialogText {
+  composes: dialogText from "../settings/SettingsScreen.module.css";
+}
+
+.dialogActions {
+  composes: dialogActions from "../settings/SettingsScreen.module.css";
+}
