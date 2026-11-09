@@ -55,12 +55,12 @@
 **Interfaces:**
 - Produces: `datarestore.Restore(dataDir, backupPath string, now time.Time) (replaced []string, err error)`. The CLI is `fuda data restore <backup>` with annotation `noClientAnnotation` (it needs no server). It reads the data dir from `config.Load()` and `--data-dir`, like `server run`.
 
-- [ ] **Step 1: Write the failing tests** in `restore_test.go`: `TestRestoreReplacesDatabase` (a backup made by `store.Backup` of a DB with one task replaces a DB with none, and `store.Open` on the result lists that task), `TestRestoreKeepsReplacedFiles` (the old `fuda.db`, `fuda.db-wal`, `fuda.db-shm` are renamed to `<name>.replaced-<YYYYMMDD-HHMMSS>` and returned), `TestRestoreRefusesRunningServer` (a listener answering `GET /api/v1/health` at the configured URL makes it return `ErrServerRunning`, files untouched), `TestRestoreRejectsNonSQLite` (a text file as backup is an error, files untouched).
-- [ ] **Step 2: Run** `go test ./internal/datarestore/` and see it fail to compile.
-- [ ] **Step 3: Implement** `Restore` plus `var ErrServerRunning`. Check the server by `GET <url>/api/v1/health` (url argument added to the signature: `Restore(dataDir, backupPath, serverURL string, now time.Time)`; update the tests). Validate the backup by opening it read-only with `modernc.org/sqlite` and `PRAGMA integrity_check`. Copy the backup to a temp file in `dataDir`, then rename over `fuda.db`.
-- [ ] **Step 4: Wire the command** in `data.go`; `--json` prints `{"restored": path, "replaced": [...]}`. Add a CLI test in `cli_test.go` style for the success output.
-- [ ] **Step 5: AGENTS.md**: change the "Only `fuda server run` opens the SQLite file" rule to also name `fuda data restore` (offline maintenance), add `internal/updater/` and `internal/datarestore/` to Layout.
-- [ ] **Step 6: Run** `go test ./internal/datarestore/ ./internal/cli/` and expect PASS, then commit `feat(cli): add fuda data restore`.
+- [x] **Step 1: Write the failing tests** in `restore_test.go`: `TestRestoreReplacesDatabase` (a backup made by `store.Backup` of a DB with one task replaces a DB with none, and `store.Open` on the result lists that task), `TestRestoreKeepsReplacedFiles` (the old `fuda.db`, `fuda.db-wal`, `fuda.db-shm` are renamed to `<name>.replaced-<YYYYMMDD-HHMMSS>` and returned), `TestRestoreRefusesRunningServer` (a listener answering `GET /api/v1/health` at the configured URL makes it return `ErrServerRunning`, files untouched), `TestRestoreRejectsNonSQLite` (a text file as backup is an error, files untouched).
+- [x] **Step 2: Run** `go test ./internal/datarestore/` and see it fail to compile.
+- [x] **Step 3: Implement** `Restore` plus `var ErrServerRunning`. Check the server by `GET <url>/api/v1/health` (url argument added to the signature: `Restore(dataDir, backupPath, serverURL string, now time.Time)`; update the tests). Validate the backup by opening it read-only with `modernc.org/sqlite` and `PRAGMA integrity_check`. Copy the backup to a temp file in `dataDir`, then rename over `fuda.db`.
+- [x] **Step 4: Wire the command** in `data.go`; `--json` prints `{"restored": path, "replaced": [...]}`. Add a CLI test in `cli_test.go` style for the success output.
+- [x] **Step 5: AGENTS.md**: change the "Only `fuda server run` opens the SQLite file" rule to also name `fuda data restore` (offline maintenance), add `internal/updater/` and `internal/datarestore/` to Layout.
+- [x] **Step 6: Run** `go test ./internal/datarestore/ ./internal/cli/` and expect PASS, then commit `feat(cli): add fuda data restore`.
 
 ### Task 2: Updater state files and SHA helpers
 
