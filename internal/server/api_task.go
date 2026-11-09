@@ -435,13 +435,19 @@ func (s *server) registerPullRequests(api huma.API) {
 
 type projectBranchesOutput struct{ Body *model.ProjectBranches }
 
+type projectBranchesInput struct {
+	Prefix string `path:"prefix" doc:"Project prefix (case-insensitive)"`
+	Cursor string `query:"cursor" doc:"Opaque cursor from a previous page's next_cursor"`
+	Limit  int    `query:"limit" doc:"Page size, at most 100; 0 uses the default of 20"`
+}
+
 func (s *server) registerBranches(api huma.API) {
 	tags := []string{"branches"}
 	huma.Register(api, huma.Operation{OperationID: "list-project-branches", Method: http.MethodGet,
 		Path: "/api/v1/projects/{prefix}/branches", Tags: tags,
 		Summary: "List the branches of a project's repository with their base, merge state and tasks"},
-		func(ctx context.Context, in *prefixInput) (*projectBranchesOutput, error) {
-			b, err := s.st.ListProjectBranches(ctx, upper(in.Prefix))
+		func(ctx context.Context, in *projectBranchesInput) (*projectBranchesOutput, error) {
+			b, err := s.st.ListProjectBranches(ctx, upper(in.Prefix), in.Cursor, in.Limit)
 			if err != nil {
 				return nil, mapErr(err)
 			}

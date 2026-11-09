@@ -3,9 +3,13 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/oklog/ulid/v2"
 
@@ -232,14 +236,57 @@ func (s *Store) branchTaskIDs(ctx context.Context, projectID, branch, exceptTask
 	return ids
 }
 
-// ListProjectBranches describes the branches of a project: every local branch
-// of its repository, plus recorded branches that no longer exist (usually
-// merged and deleted). Git problems are notes in the result, never errors.
-func (s *Store) ListProjectBranches(ctx context.Context, prefix string) (*model.ProjectBranches, error) {
+// Page sizes of ListProjectBranches. Each branch costs a few git commands.
+const (
+	DefaultBranchPage = 20
+	MaxBranchPage     = 100
+)
+
+// branchCursor says where a page of ListProjectBranches stopped. Section "g"
+// is behind the git branch Name committed at At (unix seconds), section "d"
+// behind the recorded-only branch Name ("" is the start of that section).
+type branchCursor struct {
+	Section string `json:"s"`
+	At      int64  `json:"t,omitempty"`
+	Name    string `json:"n"`
+}
+
+func encodeBranchCursor(c branchCursor) string {
+	b, _ := json.Marshal(c)
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+func decodeBranchCursor(raw string) (branchCursor, error) {
+	if raw == "" {
+		return branchCursor{Section: "g"}, nil
+	}
+	b, err := base64.RawURLEncoding.DecodeString(raw)
+	var c branchCursor
+	if err != nil || json.Unmarshal(b, &c) != nil || (c.Section != "g" && c.Section != "d") {
+		return c, fmt.Errorf("%w: malformed cursor", ErrInvalid)
+	}
+	return c, nil
+}
+
+// ListProjectBranches describes one page of the branches of a project: the
+// local branches of its repository, newest first, then recorded branches that
+// no longer exist (usually merged and deleted). limit 0 uses
+// DefaultBranchPage. Git problems are notes in the result, never errors.
+func (s *Store) ListProjectBranches(ctx context.Context, prefix, cursor string, limit int) (*model.ProjectBranches, error) {
+	if limit == 0 {
+		limit = DefaultBranchPage
+	}
+	if limit < 0 || limit > MaxBranchPage {
+		return nil, fmt.Errorf("%w: limit must be between 1 and %d", ErrInvalid, MaxBranchPage)
+	}
+	cur, err := decodeBranchCursor(cursor)
+	if err != nil {
+		return nil, err
+	}
 	var p *model.Project
 	records := map[string][]recordedBranch{}
 	var order []string
-	err := s.readTx(ctx, func(tx *sql.Tx) error {
+	err = s.readTx(ctx, func(tx *sql.Tx) error {
 		var err error
 		if p, err = projectByPrefix(tx, prefix); err != nil {
 			return err
@@ -284,11 +331,16 @@ func (s *Store) ListProjectBranches(ctx context.Context, prefix string) (*model.
 		out.Error = "branch overview is not available"
 		return out, nil
 	}
-	res := l.List(ctx, out.RepoPath)
-	out.Truncated, out.Error = res.Truncated, res.Error
-	seen := map[string]bool{}
+	page := gitstate.ListPage{}
+	if cur.Section == "g" {
+		page.Limit = limit
+		if cur.Name != "" || cur.At != 0 {
+			page.After = &gitstate.Position{At: time.Unix(cur.At, 0).UTC(), Name: cur.Name}
+		}
+	}
+	res := l.List(ctx, out.RepoPath, page)
+	out.Error = res.Error
 	for _, b := range res.Branches {
-		seen[b.Name] = true
 		at := b.CommittedAt
 		pb := model.ProjectBranch{Name: b.Name, Exists: true, Tip: b.Tip, Subject: b.Subject, CommittedAt: &at,
 			Base: b.Base, Merge: b.Merge, Worktree: b.Worktree, Tasks: tasksOf(b.Name)}
@@ -297,24 +349,50 @@ func (s *Store) ListProjectBranches(ctx context.Context, prefix string) (*model.
 		}
 		out.Branches = append(out.Branches, pb)
 	}
+	if res.More {
+		if n := len(res.Branches); n > 0 {
+			last := res.Branches[n-1]
+			out.NextCursor = encodeBranchCursor(branchCursor{Section: "g", At: last.CommittedAt.Unix(), Name: last.Name})
+		}
+		return out, nil
+	}
 	// Recorded branches whose git branch is gone: judge them by the recorded SHA.
 	// Only when the listing worked, so a broken repository is not buried in rows.
-	if res.Error == "" {
-		for _, name := range order {
-			if seen[name] {
-				continue
-			}
-			rs := records[name]
-			sha := ""
-			for _, r := range rs {
-				if r.headSHA != "" {
-					sha = r.headSHA
-				}
-			}
-			m := s.git.Evaluate(ctx, out.RepoPath, name, sha)
-			out.Branches = append(out.Branches, model.ProjectBranch{Name: name, Tip: m.Tip, Merge: m,
-				Tasks: tasksOf(name)})
+	if res.Error != "" {
+		return out, nil
+	}
+	var gone []string
+	for _, name := range order {
+		if !res.Names[name] {
+			gone = append(gone, name)
 		}
+	}
+	if cur.Section == "d" && cur.Name != "" {
+		// A record removed since the last page leaves nothing to continue from.
+		pos := slices.Index(order, cur.Name)
+		gone = slices.DeleteFunc(gone, func(n string) bool { return pos < 0 || slices.Index(order, n) <= pos })
+	}
+	take := gone
+	if room := limit - len(out.Branches); len(take) > room {
+		take = take[:room]
+	}
+	for _, name := range take {
+		sha := ""
+		for _, r := range records[name] {
+			if r.headSHA != "" {
+				sha = r.headSHA
+			}
+		}
+		m := s.git.Evaluate(ctx, out.RepoPath, name, sha)
+		out.Branches = append(out.Branches, model.ProjectBranch{Name: name, Tip: m.Tip, Merge: m,
+			Tasks: tasksOf(name)})
+	}
+	if len(gone) > len(take) {
+		last := ""
+		if n := len(take); n > 0 {
+			last = take[n-1]
+		}
+		out.NextCursor = encodeBranchCursor(branchCursor{Section: "d", Name: last})
 	}
 	return out, nil
 }

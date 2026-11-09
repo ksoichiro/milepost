@@ -27,14 +27,25 @@ task detail.
 ### 2.1 Data and API
 
 `GET /api/v1/projects/{prefix}/branches` returns `ProjectBranches`:
-`repo_path`, `branches`, `truncated`, `error`. Each `ProjectBranch` has the
+`repo_path`, `branches`, `next_cursor`, `error`. Each `ProjectBranch` has the
 name, `exists`, tip SHA, tip subject and time, `base`, `merge` (the existing
 `BranchMerge`), `worktree` and `tasks` (display ID, title, record ID).
 
-The rows are the local branches except `main` (newest tip first, at most 100,
-`truncated` says so), then recorded branches whose git branch is gone
-(`exists=false`, judged from the recorded SHA), which is how a merged and
-deleted branch stays visible. The second group is skipped when listing failed.
+The rows are the local branches except `main` (newest tip first, ties by
+name), then recorded branches whose git branch is gone (`exists=false`, judged
+from the recorded SHA), which is how a merged and deleted branch stays visible.
+The second group is skipped when listing failed.
+
+The list is paged because every branch costs several git commands. The query
+takes `limit` (default 20, at most 100) and `cursor`. `next_cursor` is the
+opaque position behind the last row and is empty on the last page. The cursor
+names the last branch (tip time and name, or the recorded name in the second
+group), so branches created or deleted between pages do not shift rows. Only
+the rows of the page are judged, but the tips of all branches are read for the
+base lookup. The 30 second limit applies to one page. The web screen loads the
+next page when the end of the list nears the viewport, and keeps loading until
+the branch named by `?branch=` appears. `fuda branch list` and the Go client
+follow the cursors and print every branch.
 Git is run like branch tracking does (5 second limit per command, no shell, no
 fetch). Any git problem becomes `error` text with a 200 response.
 

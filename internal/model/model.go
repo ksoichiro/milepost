@@ -759,11 +759,12 @@ type ProjectBranch struct {
 	Tasks    []ProjectBranchTask `json:"tasks"`
 }
 
-// ProjectBranches is the branch overview of a project. Error and Truncated
-// are notes for the screen, never a failed response.
+// ProjectBranches is one page of the branch overview of a project. Error is a
+// note for the screen, never a failed response. NextCursor is empty on the
+// last page.
 type ProjectBranches struct {
-	RepoPath  string          `json:"repo_path"`
-	Branches  []ProjectBranch `json:"branches"`
-	Truncated bool            `json:"truncated"`
-	Error     string          `json:"error,omitempty"`
+	RepoPath   string          `json:"repo_path"`
+	Branches   []ProjectBranch `json:"branches"`
+	NextCursor string          `json:"next_cursor"`
+	Error      string          `json:"error,omitempty"`
 }

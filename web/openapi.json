@@ -2931,17 +2931,17 @@
           "error": {
             "type": "string"
           },
-          "repo_path": {
+          "next_cursor": {
             "type": "string"
           },
-          "truncated": {
-            "type": "boolean"
+          "repo_path": {
+            "type": "string"
           }
         },
         "required": [
           "repo_path",
           "branches",
-          "truncated"
+          "next_cursor"
         ],
         "type": "object"
       },
@@ -8012,6 +8012,27 @@
             "schema": {
               "description": "Project prefix (case-insensitive)",
               "type": "string"
+            }
+          },
+          {
+            "description": "Opaque cursor from a previous page's next_cursor",
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "description": "Opaque cursor from a previous page's next_cursor",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size, at most 100; 0 uses the default of 20",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "description": "Page size, at most 100; 0 uses the default of 20",
+              "format": "int64",
+              "type": "integer"
             }
           }
         ],

@@ -243,7 +243,7 @@ func TestOverallDeadline(t *testing.T) {
 
 func listed(t *testing.T, r *repo) map[string]Branch {
 	t.Helper()
-	res := Git{}.List(context.Background(), r.dir)
+	res := Git{}.List(context.Background(), r.dir, ListPage{Limit: 100})
 	if res.Error != "" {
 		t.Fatalf("list error: %s", res.Error)
 	}
@@ -327,7 +327,55 @@ func TestListWorktreeAndBase(t *testing.T) {
 }
 
 func TestListWithoutRepoPath(t *testing.T) {
-	if res := (Git{}).List(context.Background(), ""); res.Error == "" {
+	if res := (Git{}).List(context.Background(), "", ListPage{Limit: 10}); res.Error == "" {
 		t.Fatal("want an error note")
+	}
+}
+
+func TestListPages(t *testing.T) {
+	r := newRepo(t)
+	// Same commit time for all, so the name order decides.
+	for _, n := range []string{"b", "a", "c", "d", "e"} {
+		r.feature(n)
+	}
+	var names []string
+	var after *Position
+	for pages := 0; ; pages++ {
+		if pages > 5 {
+			t.Fatal("paging does not end")
+		}
+		res := Git{}.List(context.Background(), r.dir, ListPage{After: after, Limit: 2})
+		if res.Error != "" {
+			t.Fatalf("list error: %s", res.Error)
+		}
+		if !res.Names["main"] || !res.Names["e"] {
+			t.Fatalf("names = %v", res.Names)
+		}
+		for _, b := range res.Branches {
+			names = append(names, b.Name)
+		}
+		if !res.More {
+			if want := pages == 2; !want {
+				t.Fatalf("last page at %d", pages)
+			}
+			break
+		}
+		last := res.Branches[len(res.Branches)-1]
+		after = &Position{At: last.CommittedAt, Name: last.Name}
+	}
+	if len(names) != 5 {
+		t.Fatalf("names = %v", names)
+	}
+	seen := map[string]bool{}
+	for _, n := range names {
+		if seen[n] {
+			t.Fatalf("duplicate %s in %v", n, names)
+		}
+		seen[n] = true
+	}
+	// Limit 0 judges nothing but still names every branch.
+	res := Git{}.List(context.Background(), r.dir, ListPage{})
+	if len(res.Branches) != 0 || res.More || len(res.Names) != 6 {
+		t.Fatalf("names only = %+v", res)
 	}
 }

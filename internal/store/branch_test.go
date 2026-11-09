@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/ksoichiro/fuda/internal/gitstate"
 	"github.com/ksoichiro/fuda/internal/model"
@@ -287,9 +289,18 @@ type listerGit struct {
 	fakeGit
 	list gitstate.ListResult
 	base *model.BranchBase
+	// pager, when set, answers List per page. pages records the requests.
+	pager func(gitstate.ListPage) gitstate.ListResult
+	pages []gitstate.ListPage
 }
 
-func (f *listerGit) List(context.Context, string) gitstate.ListResult { return f.list }
+func (f *listerGit) List(_ context.Context, _ string, page gitstate.ListPage) gitstate.ListResult {
+	f.pages = append(f.pages, page)
+	if f.pager != nil {
+		return f.pager(page)
+	}
+	return f.list
+}
 func (f *listerGit) Base(context.Context, string, string) *model.BranchBase {
 	if f.base == nil {
 		return nil
@@ -309,7 +320,7 @@ func TestListProjectBranches(t *testing.T) {
 			{Name: "dep", Tip: "d1", Worktree: "/wt/dep", Merge: model.BranchMerge{Stage: model.BranchStageBranch, Known: true},
 				Base: &model.BranchBase{Branch: "pre", Commit: "p1", TaskIDs: []string{}}},
 			{Name: "manual", Tip: "x1", Merge: model.BranchMerge{Stage: model.BranchStageBranch, Known: true}},
-		}},
+		}, Names: map[string]bool{"main": true, "pre": true, "dep": true, "manual": true}},
 		base: &model.BranchBase{Branch: "pre", Commit: "p1", TaskIDs: []string{}},
 	}
 	s.SetGitState(fake)
@@ -326,7 +337,7 @@ func TestListProjectBranches(t *testing.T) {
 		}
 	}
 
-	got, err := s.ListProjectBranches(t.Context(), "MOD")
+	got, err := s.ListProjectBranches(t.Context(), "MOD", "", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -364,11 +375,103 @@ func TestListProjectBranchesNotes(t *testing.T) {
 	s := newTestStore(t)
 	s.SetGitState(&listerGit{list: gitstate.ListResult{Error: "git for-each-ref failed (exit 128)"}})
 	mustProject(t, s, "MOD")
-	got, err := s.ListProjectBranches(t.Context(), "MOD")
+	got, err := s.ListProjectBranches(t.Context(), "MOD", "", 0)
 	if err != nil || got.Error == "" || got.Branches == nil {
 		t.Fatalf("got %+v, %v", got, err)
 	}
-	if _, err := s.ListProjectBranches(t.Context(), "NOPE"); !errors.Is(err, ErrNotFound) {
+	if _, err := s.ListProjectBranches(t.Context(), "NOPE", "", 0); !errors.Is(err, ErrNotFound) {
 		t.Errorf("unknown project err = %v", err)
+	}
+}
+
+func TestListProjectBranchesPaging(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	at := time.Unix(1000, 0).UTC()
+	branch := func(n string) gitstate.Branch {
+		return gitstate.Branch{Name: n, Tip: n + "1", CommittedAt: at, Merge: model.BranchMerge{Stage: model.BranchStageBranch, Known: true}}
+	}
+	all := []gitstate.Branch{branch("a"), branch("b"), branch("c")}
+	fake := &listerGit{fakeGit: fakeGit{res: model.BranchMerge{Stage: model.BranchStageMerged, Known: true}}}
+	fake.pager = func(p gitstate.ListPage) gitstate.ListResult {
+		res := gitstate.ListResult{Names: map[string]bool{"main": true, "a": true, "b": true, "c": true}}
+		if p.Limit <= 0 {
+			return res
+		}
+		rest := all
+		if p.After != nil {
+			for i, b := range all {
+				if b.Name == p.After.Name {
+					rest = all[i+1:]
+				}
+			}
+		}
+		if len(rest) > p.Limit {
+			rest, res.More = rest[:p.Limit], true
+		}
+		res.Branches = rest
+		return res
+	}
+	s.SetGitState(fake)
+	repo := t.TempDir()
+	if _, err := s.CreateProject(t.Context(), "me", model.CreateProjectInput{Prefix: "MOD", Name: "m", RepoPath: &repo}); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"x", "y", "z"} {
+		mustTask(t, s, "MOD", model.CreateTaskInput{Title: n})
+	}
+	for id, branch := range map[string]string{"MOD-1": "gone1", "MOD-2": "gone2", "MOD-3": "a"} {
+		if _, err := s.RecordBranch(t.Context(), "me", mustDisplayID(t, id), model.RecordBranchInput{Branch: branch}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Git branches come first, then the recorded ones whose branch is gone.
+	var got []string
+	cursor := ""
+	for i := 0; i < 10; i++ {
+		page, err := s.ListProjectBranches(t.Context(), "MOD", cursor, 2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(page.Branches) == 0 || len(page.Branches) > 2 {
+			t.Fatalf("page %d = %+v", i, page.Branches)
+		}
+		for _, b := range page.Branches {
+			got = append(got, b.Name)
+		}
+		if page.NextCursor == "" {
+			break
+		}
+		cursor = page.NextCursor
+	}
+	// Records made within one tick have no fixed order, so only the pages must agree.
+	if len(got) == 5 {
+		slices.Sort(got[3:])
+	}
+	if want := []string{"a", "b", "c", "gone1", "gone2"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if cursor == "" {
+		t.Fatal("no cursor was followed")
+	}
+
+	// Exactly full pages must not end with an empty page.
+	page, err := s.ListProjectBranches(t.Context(), "MOD", "", 3)
+	if err != nil || len(page.Branches) != 3 || page.NextCursor == "" {
+		t.Fatalf("page of 3 = %+v, %v", page, err)
+	}
+	page, err = s.ListProjectBranches(t.Context(), "MOD", page.NextCursor, 3)
+	if err != nil || len(page.Branches) != 2 || page.NextCursor != "" {
+		t.Fatalf("last page = %+v, %v", page, err)
+	}
+
+	for _, c := range []struct {
+		cursor string
+		limit  int
+	}{{"not-a-cursor", 0}, {"", -1}, {"", MaxBranchPage + 1}} {
+		if _, err := s.ListProjectBranches(t.Context(), "MOD", c.cursor, c.limit); !errors.Is(err, ErrInvalid) {
+			t.Errorf("cursor %q limit %d err = %v, want ErrInvalid", c.cursor, c.limit, err)
+		}
 	}
 }
