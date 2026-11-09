@@ -313,14 +313,49 @@ func (m *Manager) start(ctx context.Context, actor string, id model.DisplayID, n
 		return nil, err
 	}
 	if skipped != "" {
-		m.noteSwitch(*rc, skipped, name)
+		m.noteSwitch(*rc, skipped, name, model.RefineErrorUsageLimit)
 	}
 	m.wg.Add(1)
-	go m.run(*rc, b, name, rest)
+	go m.run(*rc, b, name, rest, false)
 	return r, nil
 }
 
-func (m *Manager) run(rc model.RefineContext, b *backend, name string, rest []string) {
+// RetryAuto starts the retry of an automatic run that failed for want of a
+// sign-in, on the backend that run used and with no fallback left to switch to.
+// ErrConflict means the retry is no longer wanted, for instance because the
+// owner pressed Retry first.
+func (m *Manager) RetryAuto(ctx context.Context, retry store.SignInRetry) (*model.Refinement, error) {
+	b, name, err := m.pick(retry.Backend)
+	if err != nil {
+		return nil, err
+	}
+	p, err := m.st.GetProject(ctx, retry.Task.Prefix)
+	if err != nil {
+		return nil, err
+	}
+	if p.RepoPath != nil {
+		if err := checkRepo(*p.RepoPath); err != nil {
+			return nil, fmt.Errorf("%w: repo_path %s: %v", store.ErrInvalid, *p.RepoPath, err)
+		}
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closed {
+		return nil, fmt.Errorf("%w: refine is shutting down", ErrUnavailable)
+	}
+	r, rc, err := m.st.StartSignInRetry(ctx, retry)
+	if err != nil {
+		return nil, err
+	}
+	m.wg.Add(1)
+	// An empty rest that is not nil marks the run as automatic.
+	go m.run(*rc, b, name, []string{}, true)
+	return r, nil
+}
+
+// run executes one refinement. retry marks the retry of a run that failed for
+// want of a sign-in (RetryAuto).
+func (m *Manager) run(rc model.RefineContext, b *backend, name string, rest []string, retry bool) {
 	defer m.wg.Done()
 	select {
 	case m.sem <- struct{}{}:
@@ -391,6 +426,9 @@ func (m *Manager) run(rc model.RefineContext, b *backend, name string, rest []st
 		if next, nextB, left, ok := m.switchOnLimit(rc, name, rest, re); ok {
 			b, name, rest = nextB, next, left
 			continue
+		}
+		if m.waitForSignIn(rc, rest, retry, re) {
+			return
 		}
 		m.fail(rc.RefinementID, re)
 		return
@@ -483,21 +521,24 @@ func (m *Manager) pickAuto(ctx context.Context, projectBackend string) (b *backe
 }
 
 // switchOnLimit decides what an automatic run does when its backend reports the
-// usage limit: it marks the backend limited and, when another backend of rest is
-// installed and free, moves the refinement there and returns it. ok is false for
-// any other error, for a manual run (rest is nil) and when nothing is left, which
-// leaves the usual failure.
+// usage limit or is not signed in: for the limit it marks the backend limited,
+// then, when another backend of rest is installed and free, it moves the
+// refinement there and returns it. ok is false for any other error, for a manual
+// run (rest is nil) and when nothing is left, which leaves the usual failure (or,
+// for a missing sign-in, the wait of waitForSignIn).
 func (m *Manager) switchOnLimit(rc model.RefineContext, name string, rest []string, re *Error) (next string, nb *backend, left []string, ok bool) {
-	if re.Kind != model.RefineErrorUsageLimit {
+	if re.Kind != model.RefineErrorUsageLimit && re.Kind != model.RefineErrorAuth {
 		return "", nil, nil, false
 	}
-	// Only automatic runs (rest is non-nil, possibly empty) record the limit.
+	// Only automatic runs (rest is non-nil, possibly empty) switch.
 	if rest == nil {
 		return "", nil, nil, false
 	}
-	m.lmu.Lock()
-	m.limited[name] = m.now().Add(usageLimitCooldown)
-	m.lmu.Unlock()
+	if re.Kind == model.RefineErrorUsageLimit {
+		m.lmu.Lock()
+		m.limited[name] = m.now().Add(usageLimitCooldown)
+		m.lmu.Unlock()
+	}
 	for i, n := range rest {
 		cb, _, err := m.pick(n)
 		if err != nil {
@@ -510,23 +551,52 @@ func (m *Manager) switchOnLimit(rc model.RefineContext, name string, rest []stri
 			slog.Warn("refine auto switch: could not move the refinement", "refinement_id", rc.RefinementID, "err", err)
 			return "", nil, nil, false
 		}
-		m.noteSwitch(rc, name, n)
+		m.noteSwitch(rc, name, n, re.Kind)
 		return n, cb, rest[i+1:], true
 	}
 	return "", nil, nil, false
 }
 
 // noteSwitch comments on the task that automatic refine used another backend
-// because the first was at its usage limit.
-func (m *Manager) noteSwitch(rc model.RefineContext, from, to string) {
+// because the first was at its usage limit or not signed in.
+func (m *Manager) noteSwitch(rc model.RefineContext, from, to string, why model.RefineErrorKind) {
 	id, err := model.ParseDisplayID(rc.DisplayID)
 	if err != nil {
 		return
 	}
-	body := model.RefineSwitchCommentPrefix + backendLabel(to) + " because " + backendLabel(from) + " hit its usage limit."
+	reason := " hit its usage limit."
+	if why == model.RefineErrorAuth {
+		reason = " is not signed in."
+	}
+	body := model.RefineSwitchCommentPrefix + backendLabel(to) + " because " + backendLabel(from) + reason
 	if _, err := m.st.AddComment(m.writeCtx, AutoActor, id, model.CreateCommentInput{Body: body}); err != nil {
 		slog.Warn("refine auto switch: could not comment", "refinement_id", rc.RefinementID, "err", err)
 	}
+}
+
+// waitForSignIn handles an automatic run that failed for want of a sign-in and
+// has no backend left to switch to. The owner signing in again fixes it, and a
+// refused call costs nothing, so instead of waiting for Retry the run is tried
+// again every store.SignInRetryInterval (see the sign-in retry design). The
+// first failure is recorded as usual, with the failure comment. A retry that
+// fails the same way is dropped so the comments do not pile up. It reports
+// whether it took over; false leaves the usual failure.
+func (m *Manager) waitForSignIn(rc model.RefineContext, rest []string, retry bool, re *Error) bool {
+	if re.Kind != model.RefineErrorAuth || rest == nil {
+		return false
+	}
+	if retry {
+		if err := m.st.AbandonSignInRetry(m.writeCtx, rc.RefinementID, m.now()); err != nil {
+			slog.Warn("refine sign-in retry: could not drop the retry", "refinement_id", rc.RefinementID, "err", err)
+			return false
+		}
+		return true
+	}
+	m.fail(rc.RefinementID, re)
+	if err := m.st.ScheduleSignInRetry(m.writeCtx, rc.RefinementID, m.now()); err != nil {
+		slog.Warn("refine sign-in retry: could not schedule", "refinement_id", rc.RefinementID, "err", err)
+	}
+	return true
 }
 
 func backendLabel(name string) string {

@@ -16,12 +16,16 @@ const AutoActor = model.RefineAutoActor
 // AutoStore finds the tasks automatic refine is due on.
 type AutoStore interface {
 	RefineAutoStartCandidates(ctx context.Context, before time.Time, limit int) ([]model.DisplayID, error)
+	// TakeSignInRetries returns the failed runs that wait for a sign-in and are
+	// due, and stops the ones that have waited too long.
+	TakeSignInRetries(ctx context.Context, now time.Time, limit int) ([]store.SignInRetry, error)
 }
 
 // AutoStartRunner starts a refinement on the backend the project chose for
 // automatic refine, as Manager does.
 type AutoStartRunner interface {
 	StartAuto(ctx context.Context, id model.DisplayID) (*model.Refinement, error)
+	RetryAuto(ctx context.Context, retry store.SignInRetry) (*model.Refinement, error)
 }
 
 var (
@@ -62,9 +66,15 @@ func (a *AutoStarter) Run(ctx context.Context, every time.Duration) {
 	}
 }
 
-// Tick starts a refinement on every task that is due. Runs beyond
-// max_concurrent wait in the Manager like manual ones.
+// Tick starts a refinement on every task that is due, then retries the runs
+// that were waiting for a sign-in. Runs beyond max_concurrent wait in the
+// Manager like manual ones.
 func (a *AutoStarter) Tick(ctx context.Context) {
+	a.startDue(ctx)
+	a.retrySignIn(ctx)
+}
+
+func (a *AutoStarter) startDue(ctx context.Context) {
 	delay, err := a.delay(ctx)
 	if err != nil {
 		slog.Error("refine auto start: read delay", "err", err)
@@ -92,6 +102,35 @@ func (a *AutoStarter) Tick(ctx context.Context) {
 			// A manual run or a delete got there first.
 		default:
 			slog.Warn("refine auto start: could not start", "task", id.String(), "err", err)
+		}
+	}
+}
+
+// retrySignIn tries again the runs that failed for want of a sign-in and whose
+// retry time has come. A run that fails the same way is scheduled again by the
+// Manager, so this keeps no state either.
+func (a *AutoStarter) retrySignIn(ctx context.Context) {
+	limit, err := a.limit(ctx)
+	if err != nil {
+		slog.Error("refine sign-in retry: read limit", "err", err)
+		return
+	}
+	due, err := a.st.TakeSignInRetries(ctx, a.now(), limit)
+	if err != nil {
+		slog.Error("refine sign-in retry: list due runs", "err", err)
+		return
+	}
+	for _, r := range due {
+		_, err := a.start.RetryAuto(ctx, r)
+		switch {
+		case err == nil:
+			slog.Info("refine sign-in retry: started", "task", r.Task.String())
+		case errors.Is(err, ErrUnavailable):
+			return
+		case errors.Is(err, store.ErrConflict), errors.Is(err, store.ErrNotFound):
+			// The owner started a run or the task is gone.
+		default:
+			slog.Warn("refine sign-in retry: could not start", "task", r.Task.String(), "err", err)
 		}
 	}
 }

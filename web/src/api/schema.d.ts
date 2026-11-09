@@ -2733,6 +2733,8 @@ export interface components {
             /** Format: date-time */
             reviewed_at: string | null;
             /** Format: date-time */
+            sign_in_retry_at: string | null;
+            /** Format: date-time */
             started_at: string;
             state: string;
             task_id: string;

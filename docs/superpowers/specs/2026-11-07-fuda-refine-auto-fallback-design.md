@@ -5,6 +5,8 @@ auto start fallback design (`2026-11-07-fuda-auto-start-fallback-design.md`,
 which left this out in its section 4). It changes one rule of the refine
 design (4.6, no automatic retry) and one non-goal of the auto resume design
 (`2026-11-01-fuda-agent-auto-resume-design.md`), for automatic refine only.
+The sign-in failure is a second exception to the same rule, described in
+`2026-11-10-fuda-refine-auto-sign-in-retry-design.md`.
 
 ## 1. Intent
 

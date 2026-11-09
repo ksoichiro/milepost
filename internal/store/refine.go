@@ -15,16 +15,16 @@ import (
 
 const refinementCols = `id, task_id, state, actor, backend, base_title, base_body, proposed_title, proposed_body,
 	objection_kind, objection_reason, proposed_label, error_kind, error_detail, comment_id, started_at, process_started_at,
-	finished_at, applied_at, dismissed_at, auto_applied, reviewed_at`
+	finished_at, applied_at, dismissed_at, auto_applied, reviewed_at, sign_in_retry_at`
 
 func scanRefinement(r rowScanner) (*model.Refinement, error) {
 	var x model.Refinement
 	var baseBody, propTitle, propBody, objKind, objReason, propLabel, kind, detail, commentID, processStarted, finished, applied,
-		dismissed, reviewed sql.NullString
+		dismissed, reviewed, signInRetry sql.NullString
 	var autoApplied int
 	var started string
 	if err := r.Scan(&x.ID, &x.TaskID, &x.State, &x.Actor, &x.Backend, &x.BaseTitle, &baseBody, &propTitle, &propBody,
-		&objKind, &objReason, &propLabel, &kind, &detail, &commentID, &started, &processStarted, &finished, &applied, &dismissed, &autoApplied, &reviewed); err != nil {
+		&objKind, &objReason, &propLabel, &kind, &detail, &commentID, &started, &processStarted, &finished, &applied, &dismissed, &autoApplied, &reviewed, &signInRetry); err != nil {
 		return nil, err
 	}
 	x.AutoApplied = autoApplied != 0
@@ -35,7 +35,7 @@ func scanRefinement(r rowScanner) (*model.Refinement, error) {
 	for _, f := range []struct {
 		src sql.NullString
 		dst **time.Time
-	}{{processStarted, &x.ProcessStartedAt}, {finished, &x.FinishedAt}, {applied, &x.AppliedAt}, {dismissed, &x.DismissedAt}, {reviewed, &x.ReviewedAt}} {
+	}{{processStarted, &x.ProcessStartedAt}, {finished, &x.FinishedAt}, {applied, &x.AppliedAt}, {dismissed, &x.DismissedAt}, {reviewed, &x.ReviewedAt}, {signInRetry, &x.SignInRetryAt}} {
 		if !f.src.Valid {
 			continue
 		}
@@ -132,6 +132,14 @@ func (s *Store) StartRefinement(ctx context.Context, actor string, id model.Disp
 // StartRefinementOn is StartRefinement for a run on the given backend, which the
 // refinement keeps so its comments and history show which CLI ran it.
 func (s *Store) StartRefinementOn(ctx context.Context, actor, backend string, id model.DisplayID) (*model.Refinement, *model.RefineContext, error) {
+	return s.startRefinement(ctx, actor, backend, id, "")
+}
+
+// startRefinement is StartRefinementOn. origin is the failed refinement an
+// automatic sign-in retry runs for (see StartSignInRetry), empty for any other
+// start. Every other start cancels the pending sign-in retry of the task: the
+// owner took over, or a newer run supersedes the failed one.
+func (s *Store) startRefinement(ctx context.Context, actor, backend string, id model.DisplayID, origin string) (*model.Refinement, *model.RefineContext, error) {
 	if !model.ValidRefineBackend(backend) {
 		return nil, nil, fmt.Errorf("%w: refine backend %q must be %q or %q", ErrInvalid, backend, model.RefineBackendClaude, model.RefineBackendCodex)
 	}
@@ -150,13 +158,30 @@ func (s *Store) StartRefinementOn(ctx context.Context, actor, backend string, id
 		}
 		rid, now := ulid.Make().String(), nowString()
 		if _, err := tx.Exec(
-			`INSERT INTO refinements (id, task_id, state, actor, backend, base_title, base_body, started_at, created_at, updated_at)
-			 VALUES (?, ?, 'running', ?, ?, ?, ?, ?, ?, ?)`,
-			rid, t.ID, actor, backend, t.Title, t.Body, now, now, now); err != nil {
+			`INSERT INTO refinements (id, task_id, state, actor, backend, base_title, base_body, started_at, created_at, updated_at, sign_in_origin)
+			 VALUES (?, ?, 'running', ?, ?, ?, ?, ?, ?, ?, ?)`,
+			rid, t.ID, actor, backend, t.Title, t.Body, now, now, now, origin); err != nil {
 			if isUniqueViolation(err) {
 				return fmt.Errorf("%w: %s already has a running refinement", ErrConflict, t.DisplayID)
 			}
 			return fmt.Errorf("insert refinement: %w", err)
+		}
+		if origin != "" {
+			var state string
+			var at sql.NullString
+			err := tx.QueryRow(`SELECT state, sign_in_retry_at FROM refinements WHERE id = ? AND task_id = ?`, origin, t.ID).Scan(&state, &at)
+			if errors.Is(err, sql.ErrNoRows) {
+				return fmt.Errorf("%w: refinement %s", ErrNotFound, origin)
+			}
+			if err != nil {
+				return err
+			}
+			if state != string(model.RefinementFailed) || !at.Valid {
+				return fmt.Errorf("%w: refinement %s is not waiting for a sign-in retry", ErrConflict, origin)
+			}
+		}
+		if _, err := tx.Exec(`UPDATE refinements SET sign_in_retry_at = NULL WHERE task_id = ? AND sign_in_retry_at IS NOT NULL`, t.ID); err != nil {
+			return fmt.Errorf("cancel sign-in retry: %w", err)
 		}
 		started := "started"
 		if err := appendActivity(tx, t.ID, actor, "refine", nil, &started); err != nil {
