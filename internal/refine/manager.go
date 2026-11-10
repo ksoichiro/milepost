@@ -53,6 +53,12 @@ type Config struct {
 	// AgentDefaults are the config or environment agent defaults, reported
 	// next to the stored ones. Settings lives here, so they do too.
 	AgentDefaults model.AgentDefaults
+	// SortReadTools are the [sort] read_tools entries: the tools the read step
+	// of an inbox sort may call with claude. Empty means no read step.
+	SortReadTools []string
+	// SortCodexRead lets the read step run with codex, with the owner's whole
+	// Codex configuration ([sort] codex_read).
+	SortCodexRead bool
 	// AgentAutoResume is the config value reported as the default of the
 	// agent_auto_resume setting. The server persists the same value in the
 	// store at startup, where task reads apply it.
@@ -752,8 +758,9 @@ func (m *Manager) Status(ctx context.Context) (*model.RefineStatus, error) {
 	}
 	s := &model.RefineStatus{
 		DefaultLanguage: m.cfg.Language, Running: running, DefaultBackend: m.defaultBackend,
-		Model:    nonEmpty(cmp.Or(stored, m.configModel(m.defaultBackend))),
-		Backends: []model.RefineBackendStatus{},
+		Model:         nonEmpty(cmp.Or(stored, m.configModel(m.defaultBackend))),
+		Backends:      []model.RefineBackendStatus{},
+		SortReadTools: append([]string{}, m.cfg.SortReadTools...), SortCodexRead: m.cfg.SortCodexRead,
 	}
 	for _, name := range []string{model.RefineBackendClaude, model.RefineBackendCodex} {
 		b := m.backend(name)
@@ -1084,6 +1091,13 @@ func (m *Manager) Recover(ctx context.Context) error {
 	}
 	if n > 0 {
 		slog.Info("interrupted relation scans from a previous run", "count", n)
+	}
+	n, err = m.st.InterruptInboxSorts(ctx)
+	if err != nil {
+		return err
+	}
+	if n > 0 {
+		slog.Info("interrupted inbox sorts from a previous run", "count", n)
 	}
 	return nil
 }

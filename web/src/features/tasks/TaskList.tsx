@@ -14,6 +14,7 @@ import {
   useRef,
   useState,
   type ComponentProps,
+  type ReactNode,
 } from "react";
 import type { Task } from "../../api/types";
 import {
@@ -43,6 +44,8 @@ type Props = {
   // Runs in flight by upper-case display ID; the value tells whether the run
   // is still queued. Optional so that a list without refine status type-checks.
   refining?: ReadonlyMap<string, boolean>;
+  // Controls added to each row, such as the inbox's sort state.
+  rowExtra?: (task: Task) => ReactNode;
   editing: { id: string; field: RowEdit } | null;
   lookups: PopoverLookups;
   onSelect(id: string): void;
@@ -132,6 +135,7 @@ export function TaskList({
   groups,
   selectedId,
   refining,
+  rowExtra,
   editing,
   lookups,
   onSelect,
@@ -250,6 +254,7 @@ export function TaskList({
               onEdit,
               onPick,
               onRename,
+              extra: rowExtra?.(task),
             };
             return (
               <DraggableTaskRow

@@ -686,6 +686,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{prefix}/inbox-sorts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get the newest inbox sort of every task in a project that has one */
+        get: operations["list-project-inbox-sorts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{prefix}/labels": {
         parameters: {
             query?: never;
@@ -1206,6 +1223,24 @@ export interface paths {
         get: operations["get-task-image"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{id}/inbox-sorts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get the newest inbox sort of a task (a list of zero or one) */
+        get: operations["list-task-inbox-sorts"];
+        put?: never;
+        /** Ask an AI to rewrite an inbox task and move it to the project it belongs to */
+        post: operations["start-inbox-sort"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2322,6 +2357,42 @@ export interface components {
             id: string;
             media_type: string;
         };
+        InboxSort: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/InboxSort.json
+             */
+            readonly $schema?: string;
+            actor: string;
+            backend: string;
+            base_body: string | null;
+            base_title: string;
+            candidates: components["schemas"]["SortCandidate"][] | null;
+            comment_id: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** @enum {string} */
+            decision: "" | "move" | "stay";
+            error_detail: string;
+            error_kind: string;
+            /** Format: date-time */
+            finished_at: string | null;
+            id: string;
+            moved_to: string;
+            /** @enum {string} */
+            outcome: "" | "moved" | "stayed" | "refused" | "discarded";
+            project: string;
+            proposed_body: string;
+            proposed_title: string;
+            /** @enum {string} */
+            read_state: "" | "none" | "unavailable" | "read" | "unread" | "failed";
+            reason: string;
+            rewritten: boolean;
+            /** @enum {string} */
+            state: "running" | "succeeded" | "failed";
+            task_id: string;
+        };
         Label: {
             /**
              * Format: uri
@@ -2561,6 +2632,7 @@ export interface components {
             description: string;
             id: string;
             inbox?: boolean;
+            inbox_auto_move?: boolean;
             integration?: string;
             launch_template?: string;
             /** @enum {string} */
@@ -2620,6 +2692,7 @@ export interface components {
             description: string;
             id: string;
             inbox?: boolean;
+            inbox_auto_move?: boolean;
             integration?: string;
             labels: components["schemas"]["Label"][] | null;
             launch_template?: string;
@@ -2656,6 +2729,7 @@ export interface components {
             description: string;
             id: string;
             inbox?: boolean;
+            inbox_auto_move?: boolean;
             integration?: string;
             launch_template?: string;
             /** @enum {string} */
@@ -2817,6 +2891,8 @@ export interface components {
             model: string | null;
             reason?: string;
             running: components["schemas"]["RunningRefinement"][] | null;
+            sort_codex_read?: boolean;
+            sort_read_tools?: string[] | null;
         };
         RefineSuggestion: {
             /**
@@ -2956,7 +3032,7 @@ export interface components {
         RunningWork: {
             detail: string;
             /** @enum {string} */
-            kind: "agent_session" | "agent_job" | "refine" | "relation_scan" | "refine_analysis";
+            kind: "agent_session" | "agent_job" | "refine" | "relation_scan" | "refine_analysis" | "inbox_sort";
             task_id: string;
         };
         SearchHit: {
@@ -3047,6 +3123,11 @@ export interface components {
             relations: components["schemas"]["Relation"][] | null;
             /** Format: int64 */
             version: number;
+        };
+        SortCandidate: {
+            /** @description Project prefix */
+            project: string;
+            reason: string;
         };
         StartAccepted: {
             /**
@@ -3320,6 +3401,7 @@ export interface components {
             archived?: boolean;
             description?: string;
             inbox?: boolean;
+            inbox_auto_move?: boolean;
             integration?: string;
             launch_template?: string;
             merge_method?: string;
@@ -5330,6 +5412,38 @@ export interface operations {
             };
         };
     };
+    "list-project-inbox-sorts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project prefix */
+                prefix: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxSort"][] | null;
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "list-labels": {
         parameters: {
             query?: never;
@@ -6844,6 +6958,76 @@ export interface operations {
                 };
                 content: {
                     "image/*": string;
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-task-inbox-sorts": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Fuda-Actor"?: string;
+            };
+            path: {
+                /** @description Task display ID such as MOD-42 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxSort"][] | null;
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "start-inbox-sort": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Fuda-Actor"?: string;
+            };
+            path: {
+                /** @description Task display ID such as MOD-42 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxSort"];
                 };
             };
             /** @description Error */

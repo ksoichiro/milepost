@@ -67,6 +67,8 @@ type UpdateProjectInput struct {
 	// Inbox true makes this project the inbox and clears the flag on the
 	// previous one. Refused for a project with repo_path or archived.
 	Inbox *bool `json:"inbox,omitempty" required:"false"`
+	// InboxAutoMove sets whether a sort moves the task to the project it picked.
+	InboxAutoMove *bool `json:"inbox_auto_move,omitempty" required:"false"`
 }
 
 // CreateTaskInput is the request body for creating a task.

@@ -155,6 +155,24 @@ directory.
 | --- | --- | --- |
 | `[repos] dir` | `FUDA_REPOS_DIR` | `~/.fuda/repos` |
 
+### Sorting the inbox
+
+"Sort" on a task of the inbox (or `fuda task sort ID`) runs the Refine
+backend on it: the run rewrites the task so it stands on its own and moves it
+to the project it belongs to. When it cannot decide, the task stays in the
+inbox with one button per candidate project, in its row and above its
+comments. "Move automatically" in the inbox's settings (on by default) decides
+whether a picked project is moved to or only offered. The comment the run
+writes says what it decided and why.
+
+A link in the task is read only with the tools you grant. Without them the
+run sorts from the text and the URL alone.
+
+| Key | Default |
+| --- | --- |
+| `[sort] read_tools` | none. The tools, in Claude Code's own syntax, the read step may call, for example `["mcp__slack__get_thread", "WebFetch(domain:docs.google.com)"]`. The read step loads your MCP servers and settings, and a hook denies every call this list does not grant, including `WebFetch` outside the listed domains. `Read`, `Grep`, `Glob`, `Write`, `Edit` and `Bash` are never granted. Pick read-only tools: the pages are untrusted text. |
+| `[sort] codex_read` | off. Lets the read step run with Codex. Codex has no per-tool list, so this applies your whole `config.toml` (MCP servers, network access) in the read-only sandbox. |
+
 ### Notifications
 
 The server sends a Web Push notification when an agent session's badge becomes

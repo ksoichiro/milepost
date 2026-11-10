@@ -1,7 +1,7 @@
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState } from "react";
 import { useUpdateTask } from "../../api/mutations";
-import { useLookups, useTask, useTaskChats } from "../../api/queries";
+import { useInbox, useLookups, useTask, useTaskChats } from "../../api/queries";
 import type { UpdateTaskInput } from "../../api/types";
 import { Skeleton } from "../../components/Skeleton";
 import { AgentBadge } from "../agent/AgentBadge";
@@ -12,6 +12,7 @@ import { copyTaskId } from "../../lib/launchText";
 import { useAgentStart } from "../agent/useAgentStart";
 import { useFinishJobWatch } from "../agent/useFinishJobWatch";
 import { useShortcuts } from "../../lib/useShortcuts";
+import { SortPanel } from "../inbox/SortPanel";
 import { Activity } from "./Activity";
 import { AskTab } from "./AskTab";
 import { askPrompt } from "./askPrompt";
@@ -34,6 +35,7 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
   const tabId = useId();
   const taskQuery = useTask(id);
   const lookups = useLookups(prefix);
+  const inbox = useInbox();
   const updateTask = useUpdateTask(prefix);
   // Autosave reports its own failures (see useAutosave).
   const autosaveTask = useUpdateTask(prefix, { quiet: true });
@@ -295,6 +297,9 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
             <Related task={task} />
             <PullRequests task={task} />
             <Branches task={task} />
+            {inbox !== undefined && inbox.prefix === task.prefix && (
+              <SortPanel inbox={inbox.prefix} task={task} />
+            )}
             <section className={styles.activity} aria-label="Activity">
               <h3 className={styles.heading}>Activity</h3>
               <Activity

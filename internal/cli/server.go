@@ -143,7 +143,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	// run it again.
 	det := newDetector(cfg.Refine)
 	det.Detect(sigCtx)
-	manager := newRefineManager(st, cfg.Refine, cfg.Agent, cfg.Language, images.NewTaskStore(cfg.DataDir), det)
+	manager := newRefineManager(st, cfg.Refine, cfg.Agent, cfg.Sort, cfg.Language, images.NewTaskStore(cfg.DataDir), det)
 	defer manager.Close()
 	manager.SetAnalysisNotifier(notifier.EnqueueAnalysis)
 	if err := manager.Recover(sigCtx); err != nil {
@@ -264,13 +264,24 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 // reason through the status endpoint and refuses runs on that backend. A later
 // detection swaps the runners in, so a CLI installed after the start is used
 // by the next run.
-func newRefineManager(st *store.Store, rc config.Refine, ac config.Agent, language string, taskImages *images.Store, det *binaries.Detector) *refine.Manager {
+func newRefineManager(st *store.Store, rc config.Refine, ac config.Agent, sc config.Sort, language string, taskImages *images.Store, det *binaries.Detector) *refine.Manager {
 	timeout := time.Duration(rc.Timeout)
+	// The read step of an inbox sort runs this binary's sort-guard as its tool
+	// guard. Without the path the step does not run.
+	guard, err := os.Executable()
+	if err != nil {
+		slog.Warn("inbox sort: the read step is off, the fuda binary was not found", "err", err)
+		guard = ""
+	}
+	readTools, dropped := refine.CleanReadTools(sc.ReadTools)
+	if len(dropped) > 0 {
+		slog.Warn("sort.read_tools: entries the read step must never get were dropped", "dropped", dropped)
+	}
 	mk := func(name, path string) refine.Runner {
 		if name == model.RefineBackendCodex {
 			return &refine.CodexRunner{Path: path, Timeout: timeout}
 		}
-		return &refine.ClaudeRunner{Path: path, Timeout: timeout}
+		return &refine.ClaudeRunner{Path: path, Timeout: timeout, GuardPath: guard}
 	}
 	type cli struct {
 		runner refine.Runner
@@ -294,7 +305,8 @@ func newRefineManager(st *store.Store, rc config.Refine, ac config.Agent, langua
 		refine.Config{ClaudePath: def.path, Backend: rc.Backend, Timeout: timeout, MaxConcurrent: rc.MaxConcurrent, Language: language,
 			Model: rc.Model, CheckModel: rc.CheckModel, CodexModel: rc.CodexModel, CodexCheckModel: rc.CodexCheckModel,
 			AutoStartDelay: time.Duration(rc.AutoStartDelay), AutoStartLimit: rc.AutoStartLimit,
-			AgentDefaults: model.AgentDefaults{Model: ac.Model, Effort: ac.Effort, Mode: ac.Mode}, AgentAutoResume: ac.AutoResume},
+			AgentDefaults: model.AgentDefaults{Model: ac.Model, Effort: ac.Effort, Mode: ac.Mode}, AgentAutoResume: ac.AutoResume,
+			SortReadTools: readTools, SortCodexRead: sc.CodexRead},
 		def.reason)
 	m.AddBackend(otherName, other.runner, other.path, other.reason)
 	m.SetImageLoader(taskImages.Open)

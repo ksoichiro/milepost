@@ -13,6 +13,14 @@ func TestRunningWork(t *testing.T) {
 	for _, title := range []string{"agent task", "refine task", "scan task", "finished task"} {
 		mustTask(t, s, "MOD", model.CreateTaskInput{Title: title})
 	}
+	mustProject(t, s, "INBOX")
+	if _, err := setInbox(t, s, "INBOX", true); err != nil {
+		t.Fatal(err)
+	}
+	mustTask(t, s, "INBOX", model.CreateTaskInput{Title: "sort task"})
+	if _, err := s.CreateInboxSort(t.Context(), "owner", mustDisplayID(t, "INBOX-1"), "claude"); err != nil {
+		t.Fatal(err)
+	}
 	_, err := s.CreateAgentSession(t.Context(), "owner", mustDisplayID(t, "MOD-1"), model.NewAgentSession{
 		Backend: model.AgentBackendClaude, WorktreePath: "/tmp/wt", Prompt: "Go"})
 	if err != nil {
@@ -48,6 +56,7 @@ func TestRunningWork(t *testing.T) {
 		model.WorkRefine:         "MOD-2",
 		model.WorkRelationScan:   "MOD-3",
 		model.WorkRefineAnalysis: "",
+		model.WorkInboxSort:      "INBOX-1",
 	}
 	if len(got) != len(want) {
 		t.Fatalf("RunningWork = %+v, want one of each kind and not the failed scan", got)

@@ -76,6 +76,7 @@ func NewRootCmd() *cobra.Command {
 		newUpdaterCmd(),
 		newMCPCmd(a),
 		newAgentCmd(a),
+		newSortGuardCmd(),
 	)
 	return root
 }

@@ -17,7 +17,7 @@ func newTaskCmd(a *app) *cobra.Command {
 	cmd := &cobra.Command{Use: "task", Short: "Manage tasks"}
 	cmd.AddCommand(
 		newTaskListCmd(a), newTaskShowCmd(a), newTaskCreateCmd(a),
-		newTaskUpdateCmd(a), newTaskMoveCmd(a), newTaskMoveProjectCmd(a), newTaskDeleteCmd(a),
+		newTaskUpdateCmd(a), newTaskMoveCmd(a), newTaskMoveProjectCmd(a), newTaskSortCmd(a), newTaskDeleteCmd(a),
 	)
 	return cmd
 }
@@ -418,6 +418,29 @@ func newTaskMoveProjectCmd(a *app) *cobra.Command {
 				}
 			}
 			return nil
+		},
+	}
+}
+
+func newTaskSortCmd(a *app) *cobra.Command {
+	return &cobra.Command{
+		Use:   "sort <ID>",
+		Short: "Ask an AI to rewrite an inbox task and move it to its project",
+		Long: "Start a sort of an inbox task. The run rewrites the task, reads its links with the\n" +
+			"tools in [sort] read_tools, and moves it to the project it belongs to, or leaves it\n" +
+			"in the inbox with candidate projects. It runs in the background: the result is a\n" +
+			"comment on the task.",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			x, err := a.client.StartInboxSort(ctx(cmd), args[0])
+			if err != nil {
+				return err
+			}
+			if a.json {
+				return printJSON(cmd.OutOrStdout(), x)
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "sorting %s (%s)\n", strings.ToUpper(args[0]), x.Backend)
+			return err
 		},
 	}
 }

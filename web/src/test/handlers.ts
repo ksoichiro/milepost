@@ -294,6 +294,39 @@ export const activity: Schemas["Activity"][] = [
 export const relations: { a: string; b: string; kind: string }[] = [];
 // The scan GET /tasks/:id/relation-scans returns; tests push one to set it up.
 export const relationScans: Schemas["RelationScan"][] = [];
+// Inbox sorts by task ULID; tests push one to set up a row's sort state.
+export const inboxSorts: Schemas["InboxSort"][] = [];
+
+export function inboxSortOf(
+  taskId: string,
+  fields: Partial<Schemas["InboxSort"]> = {},
+): Schemas["InboxSort"] {
+  return {
+    id: `sort-${taskId}-${inboxSorts.length}`,
+    task_id: taskId,
+    state: "succeeded",
+    actor: "owner",
+    backend: "claude",
+    base_title: "",
+    base_body: null,
+    read_state: "none",
+    decision: "stay",
+    project: "",
+    candidates: [],
+    reason: "",
+    proposed_title: "",
+    proposed_body: "",
+    outcome: "stayed",
+    moved_to: "",
+    rewritten: false,
+    comment_id: null,
+    error_kind: "",
+    error_detail: "",
+    created_at: "2026-01-01T00:00:00Z",
+    finished_at: null,
+    ...fields,
+  };
+}
 
 // Writes change the arrays above in place; each test starts from this copy.
 const pristineTasks = structuredClone(tasks);
@@ -314,6 +347,7 @@ export function resetFixtures(): void {
   labels.length = 0;
   relations.length = 0;
   relationScans.length = 0;
+  inboxSorts.length = 0;
   taskAliases.clear();
   writes.length = 0;
   hold = null;
@@ -1081,6 +1115,28 @@ export const handlers = [
     );
     if (index !== -1) relations.splice(index, 1);
     return new HttpResponse(null, { status: 204 });
+  }),
+  http.get("*/api/v1/projects/:prefix/inbox-sorts", ({ params }) => {
+    const prefix = String(params.prefix).toUpperCase();
+    const latest = new Map<string, Schemas["InboxSort"]>();
+    for (const sort of inboxSorts) latest.set(sort.task_id, sort);
+    return HttpResponse.json(
+      [...latest.values()].filter(
+        (sort) => tasks.find((t) => t.id === sort.task_id)?.prefix === prefix,
+      ),
+    );
+  }),
+  http.get("*/api/v1/tasks/:id/inbox-sorts", ({ params }) => {
+    const target = findTask(params.id);
+    return HttpResponse.json(inboxSorts.filter((sort) => sort.task_id === target?.id).slice(-1));
+  }),
+  http.post("*/api/v1/tasks/:id/inbox-sorts", ({ params }) => {
+    writes.push({ method: "POST", id: `${String(params.id)}/inbox-sorts`, body: null });
+    const target = findTask(params.id);
+    if (!target) return notFound("task not found");
+    const sort = inboxSortOf(target.id, { state: "running", decision: "", outcome: "" });
+    inboxSorts.push(sort);
+    return HttpResponse.json(sort, { status: 201 });
   }),
   http.get("*/api/v1/tasks/:id/relation-scans", () => HttpResponse.json(relationScans.slice(-1))),
   http.post("*/api/v1/tasks/:id/relation-scans", ({ params }) => {

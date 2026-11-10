@@ -22,6 +22,21 @@ function parseLocalFiles(text: string): string[] {
 
 type Confirm = "prefix" | "archive" | null;
 
+// How a sort reads the links of a task, from the server's [sort] config.
+function sortReadHint(
+  status: { sort_read_tools?: string[] | null; sort_codex_read?: boolean } | undefined,
+) {
+  const tools = status?.sort_read_tools ?? [];
+  const claude =
+    tools.length > 0
+      ? `With Claude Code, links are read with only these tools: ${tools.join(", ")}.`
+      : "With Claude Code, links are not read: list the tools in [sort] read_tools in config.toml.";
+  const codex = status?.sort_codex_read
+    ? "With Codex, links are read with your whole Codex configuration ([sort] codex_read), which trusts all its MCP servers and network access."
+    : "With Codex, links are read only when [sort] codex_read is on, which trusts your whole Codex configuration.";
+  return `${claude} ${codex}`;
+}
+
 export function ProjectSection({ project }: { project: Project }) {
   const update = useUpdateProject(project.prefix);
   // Autosave reports its own failures (see useAutosave).
@@ -102,6 +117,23 @@ export function ProjectSection({ project }: { project: Project }) {
             : "The inbox is listed first and is where Add to inbox puts tasks whose project is not decided yet. Only one project is the inbox: turning this on clears it on the other."}
         </small>
       </div>
+      {project.inbox && (
+        <div className={styles.field}>
+          <label className={styles.inline}>
+            <input
+              type="checkbox"
+              checked={project.inbox_auto_move ?? true}
+              disabled={update.isPending}
+              onChange={(changed) => update.mutate({ inbox_auto_move: changed.target.checked })}
+            />
+            Move automatically
+          </label>
+          <small className={styles.hint}>
+            When a sort picks a project, move the task there. Off, the pick is only offered as a
+            button on the task. {sortReadHint(refineStatus.data)}
+          </small>
+        </div>
+      )}
       {project.inbox ? (
         <div className={styles.field}>
           <span>Local repository path</span>
