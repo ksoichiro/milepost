@@ -25,6 +25,7 @@ import (
 	"github.com/ksoichiro/fuda/internal/prwatch"
 	"github.com/ksoichiro/fuda/internal/push"
 	"github.com/ksoichiro/fuda/internal/refine"
+	"github.com/ksoichiro/fuda/internal/repos"
 	"github.com/ksoichiro/fuda/internal/server"
 	"github.com/ksoichiro/fuda/internal/store"
 	"github.com/ksoichiro/fuda/internal/webui"
@@ -156,7 +157,10 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 
 	// One client for finishing tasks and, from the watcher, checking PRs.
 	gh := newGitHub(cfg)
-	agentMgr, agentReason, err := newAgentManager(st, cfg, gh, det)
+	// One manager for Create repository and session starts, so they share the
+	// per-project lock.
+	repoMgr := repos.New(cfg.Repos.Dir)
+	agentMgr, agentReason, err := newAgentManager(st, cfg, gh, det, repoMgr)
 	if err != nil {
 		return err
 	}
@@ -221,6 +225,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 		BasePath:        cfg.BasePath,
 		InstanceLabel:   cfg.InstanceLabel,
 		TaskImages:      images.NewTaskStore(cfg.DataDir),
+		Repos:           repoMgr,
 		UpdaterDir:      cfg.UpdaterDir(),
 		UpdaterRepo:     cfg.Updater.RepoPath,
 	}

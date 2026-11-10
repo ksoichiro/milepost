@@ -199,6 +199,9 @@ func Start(ctx context.Context, o StartOptions) (Entry, error) {
 		"FUDA_AGENT_STUB=1",
 		"FUDA_AGENT_HOST_URL="+hostURL,
 		"FUDA_AGENT_WORKTREE_DIR="+filepath.Join(data, "worktrees"),
+		// Create repository in a preview must not write into the owner's
+		// ~/.fuda/repos.
+		"FUDA_REPOS_DIR="+filepath.Join(data, "repos"),
 	)
 	cmd.Stdout = logf
 	cmd.Stderr = logf

@@ -32,6 +32,13 @@ type CreateProjectInput struct {
 	MergeMethod *string `json:"merge_method,omitempty" required:"false"`
 }
 
+// CreateRepositoryInput is the request body of Create repository.
+type CreateRepositoryInput struct {
+	// URL is the remote to clone (https://, ssh:// or user@host:path). Empty
+	// creates a new local repository with git init.
+	URL string `json:"url,omitempty" required:"false"`
+}
+
 // UpdateProjectInput is the request body for updating a project.
 type UpdateProjectInput struct {
 	Prefix      *string `json:"prefix,omitempty"`

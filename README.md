@@ -138,6 +138,23 @@ a signed-in `gh`. Configure it in the `[agent]` and `[github]` sections of
 | `[agent] auto_resume` | `FUDA_AGENT_AUTO_RESUME` | on. Resumes a session that stopped on the Claude or Codex usage limit once the limit resets. A Codex session is resumed only when Codex reported when its limit resets. The value set in Preferences wins. |
 | `[github] gh_path` | `FUDA_GH_PATH` | `gh` from `PATH`, then `/opt/homebrew/bin/gh` |
 
+### Repositories fuda creates
+
+A project without a local repository path can get one from "Create
+repository" in its settings. Without a remote URL, fuda runs `git init` with
+a README commit and switches the project to local merge, which suits a project
+of notes and results with no source code. Nothing is pushed, so backing the
+directory up is up to you. With a remote URL (`https://`, `ssh://` or
+`user@host:path`), fuda clones it. In both cases the directory is
+`<repos dir>/<prefix in lowercase>` and must not exist yet. When a cloned
+directory goes missing later (a new machine, say), fuda clones it again
+before the next agent session or chat starts. fuda never deletes the
+directory.
+
+| Key | Environment | Default |
+| --- | --- | --- |
+| `[repos] dir` | `FUDA_REPOS_DIR` | `~/.fuda/repos` |
+
 ### Notifications
 
 The server sends a Web Push notification when an agent session's badge becomes

@@ -99,6 +99,7 @@ async function startServer(
       // Agent sessions run against the stub claude too.
       FUDA_AGENT_STUB: "1",
       FUDA_AGENT_WORKTREE_DIR: join(dir, "worktrees"),
+      FUDA_REPOS_DIR: join(dir, "repos"),
       ...extraEnv,
     },
     stdio: ["ignore", log, log],

@@ -740,6 +740,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{prefix}/repository": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create or clone the project's repository
+         * @description Runs git init (no url) or git clone under the server's repos directory and sets repo_path. Refused when the project already has a repo_path (409) or the directory exists (422).
+         */
+        post: operations["create-project-repository"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{prefix}/statuses": {
         parameters: {
             query?: never;
@@ -2095,6 +2115,15 @@ export interface components {
             /** Format: int64 */
             period_days?: number;
         };
+        CreateRepositoryInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/CreateRepositoryInput.json
+             */
+            readonly $schema?: string;
+            url?: string;
+        };
         CreateStatusInput: {
             /**
              * Format: uri
@@ -2473,6 +2502,8 @@ export interface components {
             refine_instructions?: string;
             refine_language?: string | null;
             refine_review_to_todo?: boolean;
+            repo_clone_url?: string;
+            repo_managed?: boolean;
             repo_path?: string | null;
             /** Format: date-time */
             updated_at: string;
@@ -2531,6 +2562,8 @@ export interface components {
             refine_instructions?: string;
             refine_language?: string | null;
             refine_review_to_todo?: boolean;
+            repo_clone_url?: string;
+            repo_managed?: boolean;
             repo_path?: string | null;
             statuses: components["schemas"]["Status"][] | null;
             task_types: components["schemas"]["TaskType"][] | null;
@@ -2563,6 +2596,8 @@ export interface components {
             refine_instructions?: string;
             refine_language?: string | null;
             refine_review_to_todo?: boolean;
+            repo_clone_url?: string;
+            repo_managed?: boolean;
             repo_path?: string | null;
             repo_url?: string;
             /** Format: date-time */
@@ -5410,6 +5445,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RefineAnalysis"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "create-project-repository": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Fuda-Actor"?: string;
+            };
+            path: {
+                /** @description Project prefix (case-insensitive) */
+                prefix: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRepositoryInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
                 };
             };
             /** @description Error */
