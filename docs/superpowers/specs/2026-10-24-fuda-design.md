@@ -212,7 +212,10 @@ All records have an internal ULID primary key, `created_at`, and
   IDs is kept. (Low blast radius because IDs are never written into
   tracked repositories, see 4.12.)
 - `name`, `description`.
-- Tasks cannot be moved between projects in the initial version.
+- Tasks could not be moved between projects in the initial version. A
+  move that gives the task a new ID and keeps the old one resolving is
+  designed in [the inbox design](2026-11-11-fuda-inbox-design.md),
+  together with an inbox project and AI sorting.
 - `next_task_number`: counter for task numbers in this project.
 - `archived_at`: nullable.
 - Owns its own task types, statuses, and milestones.
