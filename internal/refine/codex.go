@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -109,6 +110,18 @@ func (r CodexRunner) CheckBlanks(ctx context.Context, in CheckInput) (map[int]st
 // live in their own temporary directory, not in workDir, so a refine run never
 // leaves files in the repository it reads.
 func (r CodexRunner) exec(ctx context.Context, name, workDir, schema, stdin string, timeout time.Duration, cancelReason, unknownModelReason string) (json.RawMessage, error) {
+	return r.execOpt(ctx, false, name, workDir, schema, stdin, timeout, cancelReason, unknownModelReason)
+}
+
+// readArgv is argv with the owner's config.toml applied (no
+// --ignore-user-config), for the read step of an inbox sort, which needs the
+// owner's MCP servers and network settings. The read-only sandbox stays.
+func (r CodexRunner) readArgv(model, workDir, schemaPath, outPath string) []string {
+	return slices.DeleteFunc(r.argv(model, workDir, schemaPath, outPath), func(a string) bool { return a == "--ignore-user-config" })
+}
+
+// execOpt is exec, with userConfig choosing readArgv over argv.
+func (r CodexRunner) execOpt(ctx context.Context, userConfig bool, name, workDir, schema, stdin string, timeout time.Duration, cancelReason, unknownModelReason string) (json.RawMessage, error) {
 	tmp, err := os.MkdirTemp("", "fuda-codex-")
 	if err != nil {
 		return nil, &Error{Kind: model.RefineErrorOther, Reason: reasonOther, Detail: err.Error()}
@@ -122,7 +135,11 @@ func (r CodexRunner) exec(ctx context.Context, name, workDir, schema, stdin stri
 		}
 	}
 	outPath := filepath.Join(tmp, "last-message.txt")
-	p, err := execBinary(ctx, r.Path, "codex", r.argv(name, workDir, schemaPath, outPath), stdin, workDir, timeout, cancelReason, &capBuffer{})
+	argv := r.argv(name, workDir, schemaPath, outPath)
+	if userConfig {
+		argv = r.readArgv(name, workDir, schemaPath, outPath)
+	}
+	p, err := execBinary(ctx, r.Path, "codex", argv, stdin, workDir, timeout, cancelReason, &capBuffer{})
 	if err != nil {
 		return nil, err
 	}

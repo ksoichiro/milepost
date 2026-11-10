@@ -2262,6 +2262,153 @@
         ],
         "type": "object"
       },
+      "InboxSort": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/InboxSort.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "backend": {
+            "type": "string"
+          },
+          "base_body": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "base_title": {
+            "type": "string"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/SortCandidate"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "comment_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "decision": {
+            "enum": [
+              "",
+              "move",
+              "stay"
+            ],
+            "type": "string"
+          },
+          "error_detail": {
+            "type": "string"
+          },
+          "error_kind": {
+            "type": "string"
+          },
+          "finished_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "moved_to": {
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "",
+              "moved",
+              "stayed",
+              "refused",
+              "discarded"
+            ],
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "proposed_body": {
+            "type": "string"
+          },
+          "proposed_title": {
+            "type": "string"
+          },
+          "read_state": {
+            "enum": [
+              "",
+              "none",
+              "unavailable",
+              "read",
+              "unread",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "rewritten": {
+            "type": "boolean"
+          },
+          "state": {
+            "enum": [
+              "running",
+              "succeeded",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "task_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "task_id",
+          "state",
+          "actor",
+          "backend",
+          "base_title",
+          "base_body",
+          "read_state",
+          "decision",
+          "project",
+          "candidates",
+          "reason",
+          "proposed_title",
+          "proposed_body",
+          "outcome",
+          "moved_to",
+          "rewritten",
+          "comment_id",
+          "error_kind",
+          "error_detail",
+          "created_at",
+          "finished_at"
+        ],
+        "type": "object"
+      },
       "Label": {
         "additionalProperties": false,
         "properties": {
@@ -2945,6 +3092,9 @@
           "inbox": {
             "type": "boolean"
           },
+          "inbox_auto_move": {
+            "type": "boolean"
+          },
           "integration": {
             "type": "string"
           },
@@ -3166,6 +3316,9 @@
           "inbox": {
             "type": "boolean"
           },
+          "inbox_auto_move": {
+            "type": "boolean"
+          },
           "integration": {
             "type": "string"
           },
@@ -3333,6 +3486,9 @@
             "type": "string"
           },
           "inbox": {
+            "type": "boolean"
+          },
+          "inbox_auto_move": {
             "type": "boolean"
           },
           "integration": {
@@ -3839,6 +3995,18 @@
               "array",
               "null"
             ]
+          },
+          "sort_codex_read": {
+            "type": "boolean"
+          },
+          "sort_read_tools": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           }
         },
         "required": [
@@ -4337,7 +4505,8 @@
               "agent_job",
               "refine",
               "relation_scan",
-              "refine_analysis"
+              "refine_analysis",
+              "inbox_sort"
             ],
             "type": "string"
           },
@@ -4720,6 +4889,23 @@
           "exported_at",
           "projects",
           "relations"
+        ],
+        "type": "object"
+      },
+      "SortCandidate": {
+        "additionalProperties": false,
+        "properties": {
+          "project": {
+            "description": "Project prefix",
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "project",
+          "reason"
         ],
         "type": "object"
       },
@@ -5747,6 +5933,9 @@
             "type": "string"
           },
           "inbox": {
+            "type": "boolean"
+          },
+          "inbox_auto_move": {
             "type": "boolean"
           },
           "integration": {
@@ -8842,6 +9031,55 @@
         ]
       }
     },
+    "/api/v1/projects/{prefix}/inbox-sorts": {
+      "get": {
+        "operationId": "list-project-inbox-sorts",
+        "parameters": [
+          {
+            "description": "Project prefix",
+            "in": "path",
+            "name": "prefix",
+            "required": true,
+            "schema": {
+              "description": "Project prefix",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/InboxSort"
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get the newest inbox sort of every task in a project that has one",
+        "tags": [
+          "inbox"
+        ]
+      }
+    },
     "/api/v1/projects/{prefix}/labels": {
       "get": {
         "operationId": "list-labels",
@@ -11128,6 +11366,114 @@
         "summary": "An image attached to the description or a comment",
         "tags": [
           "tasks"
+        ]
+      }
+    },
+    "/api/v1/tasks/{id}/inbox-sorts": {
+      "get": {
+        "operationId": "list-task-inbox-sorts",
+        "parameters": [
+          {
+            "description": "Who is making the change; defaults to unknown",
+            "in": "header",
+            "name": "X-Fuda-Actor",
+            "schema": {
+              "description": "Who is making the change; defaults to unknown",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Task display ID such as MOD-42",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Task display ID such as MOD-42",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/InboxSort"
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get the newest inbox sort of a task (a list of zero or one)",
+        "tags": [
+          "inbox"
+        ]
+      },
+      "post": {
+        "operationId": "start-inbox-sort",
+        "parameters": [
+          {
+            "description": "Who is making the change; defaults to unknown",
+            "in": "header",
+            "name": "X-Fuda-Actor",
+            "schema": {
+              "description": "Who is making the change; defaults to unknown",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Task display ID such as MOD-42",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Task display ID such as MOD-42",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxSort"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Ask an AI to rewrite an inbox task and move it to the project it belongs to",
+        "tags": [
+          "inbox"
         ]
       }
     },

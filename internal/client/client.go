@@ -361,6 +361,28 @@ func (c *Client) MoveTaskToProject(ctx context.Context, id, project string) (*mo
 	return &out, nil
 }
 
+// StartInboxSort asks the server to sort an inbox task; the run continues in
+// the background.
+func (c *Client) StartInboxSort(ctx context.Context, id string) (*model.InboxSort, error) {
+	var out model.InboxSort
+	if err := c.do(ctx, http.MethodPost, "/api/v1/tasks/"+url.PathEscape(id)+"/inbox-sorts", nil, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// LatestInboxSort returns the newest sort of a task, nil when it was never sorted.
+func (c *Client) LatestInboxSort(ctx context.Context, id string) (*model.InboxSort, error) {
+	var out []model.InboxSort
+	if err := c.do(ctx, http.MethodGet, "/api/v1/tasks/"+url.PathEscape(id)+"/inbox-sorts", nil, nil, &out); err != nil {
+		return nil, err
+	}
+	if len(out) == 0 {
+		return nil, nil
+	}
+	return &out[0], nil
+}
+
 // --- refine ---
 
 // StartRefinement asks the server to refine a task; the run continues in the background.

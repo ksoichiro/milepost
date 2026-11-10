@@ -49,6 +49,19 @@ type Config struct {
 	Push     Push    `toml:"push"`
 	Updater  Updater `toml:"updater"`
 	Repos    Repos   `toml:"repos"`
+	Sort     Sort    `toml:"sort"`
+}
+
+// Sort configures how inbox sorting reads the links of a task (design:
+// fuda-inbox, section 6.1).
+type Sort struct {
+	// ReadTools are the tools, in claude's own syntax, the read step may call,
+	// for example "mcp__slack__get_thread" or "WebFetch(domain:docs.google.com)".
+	// Empty means no read step with claude.
+	ReadTools []string `toml:"read_tools"`
+	// CodexRead lets the read step run with codex, with the owner's whole Codex
+	// configuration (its MCP servers and network access).
+	CodexRead bool `toml:"codex_read"`
 }
 
 // Repos configures the repositories fuda creates and clones for projects

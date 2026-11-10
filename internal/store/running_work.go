@@ -34,6 +34,9 @@ func (s *Store) RunningWork(ctx context.Context) ([]model.RunningWork, error) {
 			{model.WorkRelationScan, `SELECT p.prefix || '-' || t.number, t.title
 				FROM relation_scans r JOIN tasks t ON t.id = r.task_id JOIN projects p ON p.id = t.project_id
 				WHERE r.state = 'running' ORDER BY r.created_at, r.id`},
+			{model.WorkInboxSort, `SELECT p.prefix || '-' || t.number, t.title
+				FROM inbox_sorts x JOIN tasks t ON t.id = x.task_id JOIN projects p ON p.id = t.project_id
+				WHERE x.state = 'running' ORDER BY x.created_at, x.id`},
 			{model.WorkRefineAnalysis, `SELECT '', p.prefix
 				FROM refine_analyses r JOIN projects p ON p.id = r.project_id
 				WHERE r.state = 'running' ORDER BY r.created_at, r.id`},

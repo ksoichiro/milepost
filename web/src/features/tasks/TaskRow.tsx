@@ -69,6 +69,8 @@ type Props = {
   dragHandle?: DragHandle;
   dragging?: boolean;
   dropSide?: Side | null;
+  // Controls a list adds to the row, such as the inbox's sort state.
+  extra?: ReactNode;
 };
 
 function ResumeTime({ at }: { at: string }) {
@@ -95,6 +97,7 @@ export function TaskRow({
   dragHandle,
   dragging,
   dropSide,
+  extra,
 }: Props) {
   // Phones get two lines per row; the markup is the same and CSS reorders it.
   const stacked = useViewport() === "phone";
@@ -254,6 +257,7 @@ export function TaskRow({
           )}
         </span>
       )}
+      {extra}
       {task.agent_state != null && (
         <span className={styles.agentBadge}>
           <AgentBadge state={task.agent_state} />

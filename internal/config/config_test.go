@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -50,7 +51,7 @@ func TestConfigEnvOverrides(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := Config{Listen: "0.0.0.0:9000", DataDir: "/data/x", URL: "http://example:9000", Actor: "me", Token: "tok", BasePath: "/", Language: "English", Refine: Default().Refine, Agent: Default().Agent, Push: Default().Push, Repos: Default().Repos}
-	if c != want {
+	if !reflect.DeepEqual(c, want) {
 		t.Errorf("got %+v, want %+v", c, want)
 	}
 }
@@ -709,5 +710,30 @@ func TestUpdaterEnv(t *testing.T) {
 	}
 	if c.UpdaterDir() != "/data/x/updater" {
 		t.Errorf("UpdaterDir = %q", c.UpdaterDir())
+	}
+}
+
+func TestSortSection(t *testing.T) {
+	home := isolate(t)
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Sort.ReadTools) != 0 || c.Sort.CodexRead {
+		t.Errorf("default Sort = %+v, want no read step", c.Sort)
+	}
+	cfgDir := filepath.Join(home, "cfg", "fuda")
+	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	text := "[sort]\nread_tools = [\"mcp__slack__get_thread\", \"WebFetch(domain:docs.google.com)\"]\ncodex_read = true\n"
+	if err := os.WriteFile(filepath.Join(cfgDir, "config.toml"), []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if c, err = Load(); err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Sort.ReadTools) != 2 || c.Sort.ReadTools[1] != "WebFetch(domain:docs.google.com)" || !c.Sort.CodexRead {
+		t.Errorf("Sort = %+v", c.Sort)
 	}
 }

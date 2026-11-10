@@ -747,3 +747,52 @@ func TestImportRejectsInvalidTaskAliases(t *testing.T) {
 		})
 	}
 }
+
+func TestExportImportCarriesInboxAutoMove(t *testing.T) {
+	t.Parallel()
+	src := newTestStore(t)
+	mustProject(t, src, "OFF")
+	mustProject(t, src, "ONN")
+	off := false
+	if _, err := src.UpdateProject(t.Context(), "me", "OFF", model.UpdateProjectInput{InboxAutoMove: &off}); err != nil {
+		t.Fatal(err)
+	}
+	snap, err := src.Export(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A snapshot from before the setting has no key and must import as on.
+	var raw map[string]any
+	if err := json.Unmarshal(b, &raw); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range raw["projects"].([]any) {
+		if m := p.(map[string]any); m["prefix"] == "ONN" {
+			delete(m, "inbox_auto_move")
+		}
+	}
+	if b, err = json.Marshal(raw); err != nil {
+		t.Fatal(err)
+	}
+	var back model.Snapshot
+	if err := json.Unmarshal(b, &back); err != nil {
+		t.Fatal(err)
+	}
+	dst := newTestStore(t)
+	if err := dst.Import(t.Context(), &back); err != nil {
+		t.Fatal(err)
+	}
+	for prefix, want := range map[string]bool{"OFF": false, "ONN": true} {
+		p, err := dst.GetProject(t.Context(), prefix)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.InboxAutoMove != want {
+			t.Errorf("%s: inbox_auto_move = %v, want %v", prefix, p.InboxAutoMove, want)
+		}
+	}
+}

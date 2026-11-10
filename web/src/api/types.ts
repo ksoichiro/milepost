@@ -13,6 +13,7 @@ export type Milestone = Schemas["MilestoneSummary"];
 export type Label = Schemas["LabelSummary"];
 export type UpdateLabelInput = Schemas["UpdateLabelInput"];
 export type Project = Schemas["ProjectSummary"];
+export type InboxSort = Schemas["InboxSort"];
 export type SearchHit = Schemas["SearchHit"];
 export type UpdateTaskInput = Schemas["UpdateTaskInput"];
 export type CreateTaskInput = Schemas["CreateTaskInput"];

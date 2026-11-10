@@ -51,6 +51,9 @@ type ClaudeRunner struct {
 	// ProbeTimeout bounds CheckModel. Zero means defaultProbeTimeout. A field
 	// rather than a constant so tests can shorten it.
 	ProbeTimeout time.Duration
+	// GuardPath is the fuda binary whose sort-guard command the read step of
+	// an inbox sort runs as its tool guard. Empty disables the read step.
+	GuardPath string
 }
 
 // argv is pinned by a test. --restricted and --safe-mode confine reads to the

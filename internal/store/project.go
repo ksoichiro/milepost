@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	projectCols = `id, prefix, name, description, next_task_number, archived_at, created_at, updated_at, repo_path, refine_language, refine_auto_apply, refine_auto_start, refine_auto_backend, refine_instructions, refine_analysis_enabled, refine_review_to_todo, agent_local_files, integration, merge_method, launch_template, repo_managed, repo_clone_url, inbox`
+	projectCols = `id, prefix, name, description, next_task_number, archived_at, created_at, updated_at, repo_path, refine_language, refine_auto_apply, refine_auto_start, refine_auto_backend, refine_instructions, refine_analysis_enabled, refine_review_to_todo, agent_local_files, integration, merge_method, launch_template, repo_managed, repo_clone_url, inbox, inbox_auto_move`
 	typeCols    = `id, project_id, name, rank, is_default, created_at, updated_at`
 	statusCols  = `id, project_id, name, category, rank, is_default, created_at, updated_at`
 )
@@ -63,9 +63,9 @@ type rowScanner interface{ Scan(dest ...any) error }
 func scanProject(r rowScanner) (*model.Project, error) {
 	var p model.Project
 	var archived, repoPath, refineLang sql.NullString
-	var autoApply, autoStart, analysisEnabled, reviewToTodo, managed, inbox int
+	var autoApply, autoStart, analysisEnabled, reviewToTodo, managed, inbox, inboxAutoMove int
 	var created, updated, localFiles string
-	if err := r.Scan(&p.ID, &p.Prefix, &p.Name, &p.Description, &p.NextTaskNumber, &archived, &created, &updated, &repoPath, &refineLang, &autoApply, &autoStart, &p.RefineAutoBackend, &p.RefineInstructions, &analysisEnabled, &reviewToTodo, &localFiles, &p.Integration, &p.MergeMethod, &p.LaunchTemplate, &managed, &p.RepoCloneURL, &inbox); err != nil {
+	if err := r.Scan(&p.ID, &p.Prefix, &p.Name, &p.Description, &p.NextTaskNumber, &archived, &created, &updated, &repoPath, &refineLang, &autoApply, &autoStart, &p.RefineAutoBackend, &p.RefineInstructions, &analysisEnabled, &reviewToTodo, &localFiles, &p.Integration, &p.MergeMethod, &p.LaunchTemplate, &managed, &p.RepoCloneURL, &inbox, &inboxAutoMove); err != nil {
 		return nil, err
 	}
 	if err := json.Unmarshal([]byte(localFiles), &p.AgentLocalFiles); err != nil {
@@ -80,6 +80,7 @@ func scanProject(r rowScanner) (*model.Project, error) {
 	p.RefineReviewToTodo = reviewToTodo != 0
 	p.RepoManaged = managed != 0
 	p.Inbox = inbox != 0
+	p.InboxAutoMove = inboxAutoMove != 0
 	if repoPath.Valid {
 		p.RepoPath = &repoPath.String
 	}
@@ -701,8 +702,12 @@ func (s *Store) UpdateProject(ctx context.Context, actor, prefix string, in mode
 				}
 			}
 		}
-		_, err = tx.Exec(`UPDATE projects SET prefix = ?, name = ?, description = ?, archived_at = ?, repo_path = ?, refine_language = ?, refine_auto_apply = ?, refine_auto_start = ?, refine_auto_backend = ?, refine_instructions = ?, refine_analysis_enabled = ?, refine_review_to_todo = ?, agent_local_files = ?, integration = ?, merge_method = ?, launch_template = ?, repo_managed = ?, repo_clone_url = ?, inbox = ?, updated_at = ? WHERE id = ?`,
-			newPrefix, name, desc, archived, repoPath, refineLang, autoApply, autoStart, autoBackend, instructions, analysisEnabled, reviewToTodo, string(localFilesJSON), integration, mergeMethod, launchTemplate, managed, cloneURL, inbox, nowString(), p.ID)
+		inboxAutoMove := p.InboxAutoMove
+		if in.InboxAutoMove != nil {
+			inboxAutoMove = *in.InboxAutoMove
+		}
+		_, err = tx.Exec(`UPDATE projects SET prefix = ?, name = ?, description = ?, archived_at = ?, repo_path = ?, refine_language = ?, refine_auto_apply = ?, refine_auto_start = ?, refine_auto_backend = ?, refine_instructions = ?, refine_analysis_enabled = ?, refine_review_to_todo = ?, agent_local_files = ?, integration = ?, merge_method = ?, launch_template = ?, repo_managed = ?, repo_clone_url = ?, inbox = ?, inbox_auto_move = ?, updated_at = ? WHERE id = ?`,
+			newPrefix, name, desc, archived, repoPath, refineLang, autoApply, autoStart, autoBackend, instructions, analysisEnabled, reviewToTodo, string(localFilesJSON), integration, mergeMethod, launchTemplate, managed, cloneURL, inbox, inboxAutoMove, nowString(), p.ID)
 		if err != nil {
 			if isUniqueViolation(err) {
 				return fmt.Errorf("%w: project prefix %s already exists", ErrConflict, newPrefix)

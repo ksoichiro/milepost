@@ -15,6 +15,7 @@ import { useCreateTask, useMoveTask, useUpdateTask } from "../../api/mutations";
 import {
   queryTouchesFinished,
   useInbox,
+  useInboxSorts,
   useLookups,
   useRefineStatus,
   useTasks,
@@ -26,6 +27,8 @@ import { rememberListState } from "../../lib/lastVisited";
 import { useAgentStart } from "../agent/useAgentStart";
 import { AskFab } from "../chat/AskFab";
 import { SortedRecently } from "../inbox/SortedRecently";
+import { SortRowControls } from "../inbox/SortRowControls";
+import { useSettleFinishedSorts } from "../inbox/sorting";
 import { useViewport } from "../../lib/useViewport";
 import { useShortcuts } from "../../lib/useShortcuts";
 import type { PopoverField } from "./FieldPopover";
@@ -94,6 +97,15 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
   const listScroll = useRef<number | null>(null);
   const tasksQuery = useTasks(prefix, q, done);
   const isInbox = useInbox()?.prefix === prefix;
+  const inboxSorts = useInboxSorts(prefix, isInbox).data;
+  useSettleFinishedSorts(prefix, inboxSorts);
+  const rowExtra = useMemo(() => {
+    if (!isInbox) return undefined;
+    const byTask = new Map((inboxSorts ?? []).map((sort) => [sort.task_id, sort]));
+    return (task: Task) => (
+      <SortRowControls inbox={prefix} task={task} sort={byTask.get(task.id)} />
+    );
+  }, [isInbox, inboxSorts, prefix]);
   const lookups = useLookups(prefix);
   // The status query already polls while a run is in flight, so rows follow a
   // run without the task list itself being refetched.
@@ -442,6 +454,7 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
         groups={groups}
         selectedId={selectedId}
         refining={refining}
+        rowExtra={rowExtra}
         editing={editing}
         lookups={popoverLookups}
         onSelect={onSelect}

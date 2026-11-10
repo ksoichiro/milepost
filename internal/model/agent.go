@@ -334,11 +334,12 @@ const (
 	WorkRefine         = "refine"
 	WorkRelationScan   = "relation_scan"
 	WorkRefineAnalysis = "refine_analysis"
+	WorkInboxSort      = "inbox_sort"
 )
 
 // RunningWork is one thing a server restart would interrupt.
 type RunningWork struct {
-	Kind string `json:"kind" enum:"agent_session,agent_job,refine,relation_scan,refine_analysis"`
+	Kind string `json:"kind" enum:"agent_session,agent_job,refine,relation_scan,refine_analysis,inbox_sort"`
 	// TaskID is the display ID of the task, empty for a chat or an analysis.
 	TaskID string `json:"task_id"`
 	// Detail names what runs: the task or chat title, or the project prefix of

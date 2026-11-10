@@ -11,7 +11,7 @@ function serverUrl(): string {
 
 const headers = { "X-Fuda-Actor": "e2e" };
 
-test("inbox: flag a project, add from the palette, sort out and move back", async ({
+test("inbox: flag a project, add from the palette, sort out, move back and sort", async ({
   page,
   request,
 }, testInfo) => {
@@ -71,6 +71,13 @@ test("inbox: flag a project, add from the palette, sort out and move back", asyn
     // Back in the inbox under a new ID.
     await expect(page.getByRole("option").filter({ hasText: title })).toBeVisible();
     await expect(rowOf(page, id ?? "")).toHaveCount(0);
+
+    // Sorting it moves it out again, rewritten (the stub claude picks TOYS).
+    const back = page.getByRole("option").filter({ hasText: title });
+    await back.getByRole("button", { name: /^Sort / }).click();
+    // The list polls a running sort every 3 seconds.
+    await expect(back).toHaveCount(0, { timeout: 15_000 });
+    await expect(sorted).toContainText("Sorted toy request");
   } finally {
     // Later specs open "/" and expect MOD, the first project by prefix.
     await request.patch(`${serverUrl()}/api/v1/projects/XIN`, {

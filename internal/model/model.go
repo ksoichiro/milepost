@@ -142,6 +142,9 @@ type Project struct {
 	// Inbox marks the one project tasks go to before anyone has chosen their
 	// project. It cannot have RepoPath or be archived.
 	Inbox bool `json:"inbox" required:"false"`
+	// InboxAutoMove makes a sort that picked a project move the task there.
+	// Off, the pick is only offered as a choice. It matters for the inbox only.
+	InboxAutoMove bool `json:"inbox_auto_move" required:"false"`
 }
 
 // MovedOutTask is a task moved out of a project, for the inbox's "Sorted
@@ -632,12 +635,12 @@ type ProjectSnapshot struct {
 	TaskAliases []TaskAlias `json:"task_aliases,omitempty"`
 }
 
-// UnmarshalJSON defaults refine_auto_apply, refine_analysis_enabled and refine_review_to_todo to true and agent_local_files to
+// UnmarshalJSON defaults refine_auto_apply, refine_analysis_enabled, refine_review_to_todo and inbox_auto_move to true and agent_local_files to
 // DefaultAgentLocalFiles when the key is missing, so snapshots written before
 // the settings existed import the same as a migrated project.
 func (p *ProjectSnapshot) UnmarshalJSON(b []byte) error {
 	type plain ProjectSnapshot // drops this method to avoid recursion
-	v := plain{Project: Project{RefineAutoApply: true, RefineAnalysisEnabled: true, RefineReviewToTodo: true, AgentLocalFiles: slices.Clone(DefaultAgentLocalFiles), Integration: IntegrationPR}}
+	v := plain{Project: Project{RefineAutoApply: true, RefineAnalysisEnabled: true, RefineReviewToTodo: true, InboxAutoMove: true, AgentLocalFiles: slices.Clone(DefaultAgentLocalFiles), Integration: IntegrationPR}}
 	if err := json.Unmarshal(b, &v); err != nil {
 		return err
 	}

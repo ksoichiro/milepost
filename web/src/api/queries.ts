@@ -21,6 +21,8 @@ export const queryKeys = {
   relationScan: (id: string) => ["task", id, "relation-scan"] as const,
   branches: (prefix: string) => ["projects", prefix, "branches"] as const,
   movedOut: (prefix: string) => ["projects", prefix, "moved-out"] as const,
+  inboxSorts: (prefix: string) => ["projects", prefix, "inbox-sorts"] as const,
+  inboxSort: (id: string) => ["task", id, "inbox-sort"] as const,
   refineAnalyses: (prefix: string) => ["projects", prefix, "refine-analyses"] as const,
   binaries: ["binaries"] as const,
   settings: ["settings"] as const,
@@ -92,6 +94,37 @@ export function useMovedOut(prefix: string, enabled: boolean) {
         }),
       ) ?? [],
     enabled,
+  });
+}
+
+// The newest sort of every task of the inbox that has one. A sort finishes
+// on the server by itself, so the list is polled only while one runs.
+export function useInboxSorts(prefix: string, enabled: boolean) {
+  return useQuery({
+    queryKey: queryKeys.inboxSorts(prefix),
+    queryFn: async ({ signal }) =>
+      expectData(
+        await api.GET("/api/v1/projects/{prefix}/inbox-sorts", {
+          params: { path: { prefix } },
+          signal,
+        }),
+      ) ?? [],
+    enabled,
+    refetchInterval: (query) =>
+      query.state.data?.some((sort) => sort.state === "running") ? refinePollMs : false,
+  });
+}
+
+// The newest sort of one task, or null when it was never sorted.
+export function useInboxSort(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: queryKeys.inboxSort(id),
+    queryFn: async ({ signal }) =>
+      (expectData(
+        await api.GET("/api/v1/tasks/{id}/inbox-sorts", { params: { path: { id } }, signal }),
+      ) ?? [])[0] ?? null,
+    enabled,
+    refetchInterval: (query) => (query.state.data?.state === "running" ? refinePollMs : false),
   });
 }
 

@@ -24,6 +24,22 @@ func (s *Store) MoveTaskToProject(ctx context.Context, actor string, id model.Di
 	}
 	var out *model.MoveTaskToProjectResult
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
+		var err error
+		out, err = moveTaskTx(tx, actor, id, prefix)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// moveTaskTx is MoveTaskToProject inside a transaction, so an inbox sort can
+// move the task in the transaction that records its result. Every refusal
+// comes before the first write, so a refused move leaves tx usable.
+func moveTaskTx(tx *sql.Tx, actor string, id model.DisplayID, prefix string) (*model.MoveTaskToProjectResult, error) {
+	var out *model.MoveTaskToProjectResult
+	err := func() error {
 		cur, err := taskByDisplayID(tx, id)
 		if err != nil {
 			return err
@@ -135,7 +151,7 @@ func (s *Store) MoveTaskToProject(ctx context.Context, actor string, id model.Di
 		}
 		out = &model.MoveTaskToProjectResult{Task: *t, OldDisplayID: cur.DisplayID, Changes: changes}
 		return nil
-	})
+	}()
 	if err != nil {
 		return nil, err
 	}

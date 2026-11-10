@@ -21,6 +21,7 @@ const workLabels: Record<string, string> = {
   refine: "Refine run",
   relation_scan: "Relation scan",
   refine_analysis: "Refine analysis",
+  inbox_sort: "Inbox sort",
 };
 
 // The agent polls every 2 seconds, so a request older than this means it is

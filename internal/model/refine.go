@@ -250,6 +250,11 @@ type RefineStatus struct {
 	// Backends lists claude and codex with whether each CLI was found.
 	Backends []RefineBackendStatus `json:"backends"`
 	Running  []RunningRefinement   `json:"running"`
+	// SortReadTools are the [sort] read_tools the read step of an inbox sort
+	// may call with claude. Never null.
+	SortReadTools []string `json:"sort_read_tools" required:"false"`
+	// SortCodexRead says whether the read step runs with codex ([sort] codex_read).
+	SortCodexRead bool `json:"sort_codex_read" required:"false"`
 }
 
 // RefineBackendStatus says whether one refine CLI can run.
