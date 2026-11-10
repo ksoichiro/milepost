@@ -54,6 +54,8 @@ type ChatInput struct {
 	// Task is the display ID of the task the chat asks about; empty for a
 	// plain project chat.
 	Task string
+	// ImageIDs are images uploaded with SavePendingImage, sent with the prompt.
+	ImageIDs []string
 }
 
 //go:embed chat_prompt.tmpl
@@ -137,9 +139,17 @@ func (m *Manager) StartChat(ctx context.Context, actor, prefix string, in ChatIn
 	if m.cfg.Spawn == nil {
 		return nil, errors.New("agent sessions have no host spawner")
 	}
+	if _, err := m.checkPendingImages(p.ID, in.ImageIDs); err != nil {
+		return nil, err
+	}
 	a, err := m.st.CreateAgentChat(ctx, actor, prefix, model.NewAgentChat{
-		Backend: in.Backend, ConversationID: newConversationID(in.Backend), Model: in.Model, Effort: in.Effort, Prompt: in.Prompt, Task: in.Task})
+		Backend: in.Backend, ConversationID: newConversationID(in.Backend), Model: in.Model, Effort: in.Effort, Prompt: in.Prompt, Task: in.Task,
+		PromptImages: uniqueIDs(in.ImageIDs)})
 	if err != nil {
+		return nil, err
+	}
+	if err := m.adoptPendingImages(p.ID, a.ID, in.ImageIDs); err != nil {
+		m.failBeforeWorktree(context.WithoutCancel(ctx), a.ID, err.Error())
 		return nil, err
 	}
 	// Held while the host starts so a delete waits for it instead of racing it:

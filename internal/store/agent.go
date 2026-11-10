@@ -148,10 +148,11 @@ func (s *Store) CreateAgentSession(ctx context.Context, actor string, id model.D
 		now := nowString()
 		if _, err := tx.Exec(
 			`INSERT INTO agent_sessions (id, task_id, project_id, conversation_id, worktree_path, branch, base_commit, model, effort,
-			   permission_mode, state, actor, prompt, start_trigger, created_at, updated_at, backend)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			   permission_mode, state, actor, prompt, start_trigger, created_at, updated_at, backend, prompt_images)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			sid, t.ID, t.ProjectID, in.ConversationID, in.WorktreePath, in.Branch, in.BaseCommit, in.Model, in.Effort,
-			in.PermissionMode, string(model.AgentStarting), actor, in.Prompt, trigger, now, now, backendOrClaude(in.Backend)); err != nil {
+			in.PermissionMode, string(model.AgentStarting), actor, in.Prompt, trigger, now, now, backendOrClaude(in.Backend),
+			strings.Join(in.PromptImages, ",")); err != nil {
 			return fmt.Errorf("insert agent session: %w", err)
 		}
 		// The scheduler's start gets its own field so the activity can say so.
@@ -200,12 +201,12 @@ func (s *Store) AgentHostInfo(ctx context.Context, sessionID string) (*model.Age
 		if err != nil {
 			return err
 		}
-		var prompt string
+		var prompt, promptImages string
 		var hasClaude bool
 		if err := tx.QueryRow(
-			`SELECT prompt, EXISTS (SELECT 1 FROM agent_events WHERE session_id = s.id AND source = 'claude'),
+			`SELECT prompt, prompt_images, EXISTS (SELECT 1 FROM agent_events WHERE session_id = s.id AND source = 'claude'),
 			   MAX((SELECT COALESCE(MAX(seq), 0) FROM agent_events WHERE session_id = s.id), s.rate_limit_seq)
-			 FROM agent_sessions s WHERE id = ?`, sessionID).Scan(&prompt, &hasClaude, &out.LastSeq); err != nil {
+			 FROM agent_sessions s WHERE id = ?`, sessionID).Scan(&prompt, &promptImages, &hasClaude, &out.LastSeq); err != nil {
 			return err
 		}
 		out.Worktree, out.ConversationID, out.Kind, out.Backend = a.WorktreePath, a.ConversationID, a.Kind, a.Backend
@@ -224,6 +225,9 @@ func (s *Store) AgentHostInfo(ctx context.Context, sessionID string) (*model.Age
 		out.Resume = hasClaude && (a.Backend != model.AgentBackendCodex || a.ConversationID != "")
 		if !out.Resume {
 			out.Prompt = prompt
+			if promptImages != "" {
+				out.PromptImages = strings.Split(promptImages, ",")
+			}
 		}
 		return nil
 	})

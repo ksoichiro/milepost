@@ -81,13 +81,14 @@ export function useChatStart(
   if (!online) blocked = "You are offline";
   else if (status?.available === false) blocked = status.reason;
 
-  function submit(prompt: string) {
+  function submit(prompt: string, imageIds: string[] = []) {
     const text = prompt.trim();
     if (text === "" || start.isPending || blocked !== null || noRepository) return;
     // Empty values are left out so the CLI uses its own defaults, and the
     // backend is left out for Claude Code, which a request without one means.
     const input: ChatStartInput = {
       prompt: text,
+      ...(imageIds.length > 0 && { image_ids: imageIds }),
       ...(backend === "codex" && { backend }),
       ...(opts.task !== undefined && { task: opts.task }),
       ...(choices.model !== "" && { model: choices.model }),

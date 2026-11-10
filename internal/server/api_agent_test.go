@@ -65,7 +65,7 @@ func newAgentAPIQueueGrace(t *testing.T, mod func(*server.Options), q *agent.Que
 	// Without a queue no host answers a stop, so finishing a live session gives
 	// up on it after StopGrace; callers keep it short for those tests.
 	o := server.Options{Version: "test", Token: agentToken,
-		Agent: agent.NewManager(st, agent.ManagerConfig{Queue: q, StopGrace: grace, Images: images.New(t.TempDir()),
+		Agent: agent.NewManager(st, agent.ManagerConfig{Queue: q, StopGrace: grace, Images: images.New(t.TempDir()), PendingImages: images.NewPendingStore(t.TempDir()),
 			Spawn: func(string) (agent.HostProcess, error) { return agent.HostProcess{}, nil }})}
 	if mod != nil {
 		mod(&o)

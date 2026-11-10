@@ -475,6 +475,16 @@
             "description": "First message of a new conversation; empty on resume",
             "type": "string"
           },
+          "prompt_images": {
+            "description": "Ids of the images sent with the prompt, in the session's image directory; empty on resume",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "read_only": {
             "description": "The session may not write (chats); a Codex host runs it in a read-only sandbox",
             "type": "boolean"
@@ -1078,6 +1088,17 @@
             "description": "Effort level; empty means the model's default",
             "type": "string"
           },
+          "image_ids": {
+            "description": "Ids of images uploaded with upload-pending-image, sent with the prompt",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "model": {
             "description": "Claude model; empty means the Claude Code default",
             "type": "string"
@@ -1591,6 +1612,17 @@
           "effort": {
             "description": "Effort level; empty means the model's default",
             "type": "string"
+          },
+          "image_ids": {
+            "description": "Ids of images uploaded with upload-pending-image, sent with the prompt",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5,
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "model": {
             "description": "Claude model; empty means the Claude Code default",
@@ -8419,6 +8451,71 @@
         "summary": "List the branches of a project's repository with their base, merge state and tasks",
         "tags": [
           "branches"
+        ]
+      }
+    },
+    "/api/v1/projects/{prefix}/chat-images": {
+      "post": {
+        "description": "For a chat or a task session that does not exist yet. The body is the image itself (PNG, JPEG, GIF or WebP, up to 3.5 MB). Pass the id in image_ids when starting; an image that is not sent within an hour is removed.",
+        "operationId": "upload-pending-image",
+        "parameters": [
+          {
+            "description": "Who is making the change; defaults to unknown",
+            "in": "header",
+            "name": "X-Fuda-Actor",
+            "schema": {
+              "description": "Who is making the change; defaults to unknown",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project prefix (case-insensitive)",
+            "in": "path",
+            "name": "prefix",
+            "required": true,
+            "schema": {
+              "description": "Project prefix (case-insensitive)",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentImageInfo"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Upload an image to attach to a first prompt",
+        "tags": [
+          "agent-sessions"
         ]
       }
     },

@@ -65,8 +65,9 @@ The owner's decisions (task description, 2026-11-01 and 2026-11-02):
 ### Non-goals (stage 1)
 
 - Chats across several projects.
-- Editing or branching past messages, searching across chats, image
-  attachments.
+- Editing or branching past messages, searching across chats. (Image
+  attachments were a non-goal here and were added later: see "Images on the
+  first prompt" in the agent images design.)
 - A title written by an AI. The title is the start of the first question
   and can be renamed.
 - Auto resume after the Claude usage limit (sessions auto-resume design).

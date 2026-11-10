@@ -1,7 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { components } from "../../api/schema";
 import { getPreferences, setPreferences } from "../../lib/preferences";
 import { agentJob, autoStartFixture, noAgentDefaults, tasks } from "../../test/handlers";
@@ -384,4 +384,45 @@ test("noLimitNoticeBelowTheLimit", async () => {
   await screen.findByLabelText("Prompt");
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(screen.queryByRole("status")).not.toBeInTheDocument();
+});
+
+// jsdom cannot decode images; only the type check matters here.
+vi.mock("../../lib/downscaleImage", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../lib/downscaleImage")>();
+  return {
+    ...actual,
+    downscaleImage: (file: File) =>
+      actual.downscaleImage(file, {
+        decode: async () => ({ width: 10, height: 10 }),
+        encode: async () => new Blob(),
+      }),
+  };
+});
+
+beforeEach(() => {
+  URL.createObjectURL = vi.fn(() => "blob:fuda-test");
+  URL.revokeObjectURL = vi.fn();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+test("attachedImagesGoWithThePrompt", async () => {
+  const user = userEvent.setup();
+  server.use(
+    http.post("*/api/v1/projects/MOD/chat-images", () =>
+      HttpResponse.json({ id: "img1", media_type: "image/png", size: 4 }),
+    ),
+  );
+  const bodies = capture();
+  renderDialog();
+  await waitFor(() => expect(screen.getByLabelText("Prompt")).toHaveValue(PROMPT));
+  const file = new File([new Uint8Array([137, 80, 78, 71])], "shot.png", { type: "image/png" });
+  await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, file);
+  expect(await screen.findByRole("img", { name: "shot.png" })).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByText("Uploading…")).not.toBeInTheDocument());
+  await user.click(screen.getByRole("button", { name: "Start" }));
+  await waitFor(() => expect(bodies).toHaveLength(1));
+  expect(bodies[0]).toMatchObject({ prompt: PROMPT, image_ids: ["img1"] });
 });

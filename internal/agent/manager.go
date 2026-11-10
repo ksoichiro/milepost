@@ -70,6 +70,8 @@ type StartInput struct {
 	// means Claude Code. Model, Effort and PermissionMode are checked against
 	// the choices of this backend.
 	Backend string
+	// ImageIDs are images uploaded with SavePendingImage, sent with the prompt.
+	ImageIDs []string
 	// Trigger is model.AgentTriggerSchedule for the scheduler; empty means manual.
 	Trigger string
 	// BaseBranch is a recorded branch of one of the task's prerequisites to
@@ -126,6 +128,10 @@ type ManagerConfig struct {
 	// Images keeps the images attached to messages; nil means attaching is not
 	// available.
 	Images *images.Store
+	// PendingImages keeps the images attached to a first prompt until the
+	// session that owns them starts; nil means attaching to a first prompt is
+	// not configured.
+	PendingImages *images.Store
 	// DefaultLanguage is the language a chat replies in when its project has
 	// no refine language: the server's refine language.
 	DefaultLanguage string
@@ -454,6 +460,9 @@ func (m *Manager) prepareStart(ctx context.Context, id model.DisplayID, in Start
 	if err != nil {
 		return nil, nil, "", nil, nil, err
 	}
+	if _, err = m.checkPendingImages(d.ProjectID, in.ImageIDs); err != nil {
+		return nil, nil, "", nil, nil, err
+	}
 	repo = *p.RepoPath
 	if err = m.checkRepoPath(repo); err != nil {
 		return nil, nil, "", nil, nil, err
@@ -557,8 +566,13 @@ func (m *Manager) Start(ctx context.Context, actor string, id model.DisplayID, i
 	a, err := m.st.CreateAgentSession(ctx, actor, id, model.NewAgentSession{
 		Backend: in.Backend, ConversationID: newConversationID(in.Backend), WorktreePath: wt.Path, Branch: wt.Branch, BaseCommit: wt.BaseCommit,
 		Model: in.Model, Effort: in.Effort, PermissionMode: in.PermissionMode, Prompt: in.Prompt,
-		Trigger: in.Trigger})
+		PromptImages: uniqueIDs(in.ImageIDs), Trigger: in.Trigger})
 	if err != nil {
+		m.removeWorktree(bg, repo, wt)
+		return nil, err
+	}
+	if err := m.adoptPendingImages(p.ID, a.ID, in.ImageIDs); err != nil {
+		m.failBeforeWorktree(bg, a.ID, err.Error())
 		m.removeWorktree(bg, repo, wt)
 		return nil, err
 	}
@@ -630,8 +644,13 @@ func (m *Manager) StartAsync(ctx context.Context, actor string, id model.Display
 	a, err := m.st.CreateAgentSession(bg, actor, id, model.NewAgentSession{
 		Backend: in.Backend, ConversationID: newConversationID(in.Backend),
 		Model: in.Model, Effort: in.Effort, PermissionMode: in.PermissionMode, Prompt: in.Prompt,
-		Trigger: in.Trigger})
+		PromptImages: uniqueIDs(in.ImageIDs), Trigger: in.Trigger})
 	if err != nil {
+		unlock()
+		return nil, err
+	}
+	if err := m.adoptPendingImages(p.ID, a.ID, in.ImageIDs); err != nil {
+		m.failBeforeWorktree(bg, a.ID, err.Error())
 		unlock()
 		return nil, err
 	}
@@ -1087,6 +1106,87 @@ func (m *Manager) Send(ctx context.Context, sessionID, text string, imageIDs []s
 	}
 	return nil
 }
+
+// checkPendingImages validates the ids of images attached to a first prompt
+// against the project's pending directory and returns them without repeats.
+func (m *Manager) checkPendingImages(projectID string, ids []string) ([]string, error) {
+	ids = uniqueIDs(ids)
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	if len(ids) > MaxMessageImages {
+		return nil, fmt.Errorf("%w: at most %d images per message", store.ErrInvalid, MaxMessageImages)
+	}
+	for _, id := range ids {
+		if images.MediaType(id) == "" || m.cfg.PendingImages == nil || !m.cfg.PendingImages.Has(projectID, id) {
+			return nil, fmt.Errorf("%w: unknown image %q", store.ErrInvalid, id)
+		}
+	}
+	return ids, nil
+}
+
+// adoptPendingImages moves the images of a first prompt into the new session's
+// directory, where the host fetches them. It runs before the host starts.
+func (m *Manager) adoptPendingImages(projectID, sessionID string, ids []string) error {
+	for _, id := range uniqueIDs(ids) {
+		if err := m.cfg.Images.Adopt(m.cfg.PendingImages, projectID, sessionID, id); err != nil {
+			return fmt.Errorf("attach image %s to the first message: %w", id, err)
+		}
+	}
+	return nil
+}
+
+// SavePendingImage stores an image the owner attaches to a first prompt of the
+// project, before any session exists. An unsupported type or a too large image
+// is store.ErrInvalid.
+func (m *Manager) SavePendingImage(ctx context.Context, prefix string, data []byte) (images.Info, error) {
+	p, err := m.st.GetProject(ctx, prefix)
+	if err != nil {
+		return images.Info{}, err
+	}
+	if m.cfg.PendingImages == nil {
+		return images.Info{}, errImagesUnavailable
+	}
+	info, err := m.cfg.PendingImages.Save(p.ID, data)
+	return info, mapImageErr(err)
+}
+
+// removePendingImages removes the images attached to a first prompt that was
+// never sent. The grace period leaves time to type the question.
+func (m *Manager) removePendingImages(maxAge time.Duration) {
+	if m.cfg.PendingImages == nil {
+		return
+	}
+	dirs, err := m.cfg.PendingImages.Sessions()
+	if err != nil {
+		slog.Warn("list pending agent images", "err", err)
+		return
+	}
+	cutoff := time.Now().Add(-maxAge)
+	for _, dir := range dirs {
+		files, err := m.cfg.PendingImages.List(dir)
+		if err != nil {
+			continue
+		}
+		left := len(files)
+		for _, f := range files {
+			if f.ModTime.Before(cutoff) {
+				if err := m.cfg.PendingImages.Remove(dir, f.ID); err != nil {
+					slog.Warn("remove pending agent image", "project", dir, "err", err)
+					continue
+				}
+				left--
+			}
+		}
+		if left == 0 {
+			_ = m.cfg.PendingImages.RemoveSession(dir)
+		}
+	}
+}
+
+// pendingImageGrace is how long an image attached to a first prompt may wait
+// for it to be sent.
+const pendingImageGrace = time.Hour
 
 // imageRefs checks the ids against the session's own directory, so a message
 // cannot reference another session's image or a path.
@@ -1710,6 +1810,7 @@ func (m *Manager) RunFileCleaner(ctx context.Context, every time.Duration) {
 		if err := m.RemoveOldFiles(ctx); err != nil && ctx.Err() == nil {
 			slog.Error("remove old agent session files", "err", err)
 		}
+		m.removePendingImages(pendingImageGrace)
 	}
 	clean()
 	t := time.NewTicker(every)

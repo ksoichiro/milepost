@@ -1,7 +1,7 @@
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AgentSession } from "../../api/types";
 import { readDraft } from "../../lib/drafts";
 import { getPreferences } from "../../lib/preferences";
@@ -241,4 +241,110 @@ test("clearsTheSavedDraftWhenTheFormWasLeftWhileStarting", async () => {
   view.unmount();
   release();
   await waitFor(() => expect(readDraft("chat", "MOD")).toBe(""));
+});
+
+// Images
+
+// jsdom cannot decode images, so the real scaling is covered in
+// downscaleImage.test.ts. Here only the type check matters.
+vi.mock("../../lib/downscaleImage", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../lib/downscaleImage")>();
+  return {
+    ...actual,
+    downscaleImage: (file: File) =>
+      actual.downscaleImage(file, {
+        decode: async () => ({ width: 10, height: 10 }),
+        encode: async () => new Blob(),
+      }),
+  };
+});
+
+function png(name = "a.png") {
+  return new File([new Uint8Array([137, 80, 78, 71])], name, { type: "image/png" });
+}
+
+function captureUploads(release?: Promise<void>) {
+  const uploaded: number[] = [];
+  let n = 0;
+  server.use(
+    http.post("*/api/v1/projects/MOD/chat-images", async ({ request }) => {
+      uploaded.push((await request.arrayBuffer()).byteLength);
+      await release;
+      n += 1;
+      return HttpResponse.json({ id: `img${n}`, media_type: "image/png", size: 4 });
+    }),
+  );
+  return uploaded;
+}
+
+function fileInput() {
+  return document.querySelector<HTMLInputElement>('input[type="file"]')!;
+}
+
+beforeEach(() => {
+  // jsdom has no object URLs.
+  URL.createObjectURL = vi.fn(() => "blob:fuda-test");
+  URL.revokeObjectURL = vi.fn();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+test("attachedImagesGoWithTheQuestion", async () => {
+  const user = userEvent.setup();
+  const uploaded = captureUploads();
+  const bodies = capture();
+  renderForm();
+  const box = await screen.findByPlaceholderText("Ask about this project");
+  await waitFor(() => expect(box).toBeEnabled());
+  await user.type(box, "What is this?");
+  await user.upload(fileInput(), png("picked.png"));
+  expect(await screen.findByRole("img", { name: "picked.png" })).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByText("Uploading…")).not.toBeInTheDocument());
+  expect(uploaded).toEqual([4]);
+  await user.click(screen.getByRole("button", { name: "Send" }));
+  await waitFor(() => expect(bodies).toEqual([{ prompt: "What is this?", image_ids: ["img1"] }]));
+});
+
+test("pasteAndDropAttachToo", async () => {
+  const uploaded = captureUploads();
+  const { container } = renderForm();
+  const box = await screen.findByPlaceholderText("Ask about this project");
+  await waitFor(() => expect(box).toBeEnabled());
+  fireEvent.paste(box, { clipboardData: { files: [png("pasted.png")], getData: () => "" } });
+  expect(await screen.findByRole("img", { name: "pasted.png" })).toBeInTheDocument();
+  fireEvent.drop(container.querySelector("form")!, {
+    dataTransfer: { files: [png("dropped.png")], types: ["Files"] },
+  });
+  expect(await screen.findByRole("img", { name: "dropped.png" })).toBeInTheDocument();
+  await waitFor(() => expect(uploaded).toEqual([4, 4]));
+});
+
+test("sendWaitsForTheUpload", async () => {
+  const user = userEvent.setup();
+  let finish: () => void = () => {};
+  captureUploads(new Promise<void>((resolve) => (finish = resolve)));
+  const bodies = capture();
+  renderForm();
+  const box = await screen.findByPlaceholderText("Ask about this project");
+  await waitFor(() => expect(box).toBeEnabled());
+  await user.type(box, "Look");
+  await user.upload(fileInput(), png());
+  expect(await screen.findByText("Uploading…")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+  await user.keyboard("{Meta>}{Enter}{/Meta}");
+  expect(bodies).toEqual([]);
+  finish();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeEnabled());
+});
+
+test("anImageAloneDoesNotStartAChat", async () => {
+  const user = userEvent.setup();
+  captureUploads();
+  renderForm();
+  await waitFor(() => expect(screen.getByPlaceholderText("Ask about this project")).toBeEnabled());
+  await user.upload(fileInput(), png());
+  await waitFor(() => expect(screen.queryByText("Uploading…")).not.toBeInTheDocument());
+  expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
 });

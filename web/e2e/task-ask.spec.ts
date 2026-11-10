@@ -76,3 +76,49 @@ test("task ask: start from the task, approve, reload, list and label", async ({
     chats.getByRole("listitem").filter({ hasText: titlePrefix }).getByRole("link", { name: id }),
   ).toBeVisible(timeout);
 });
+
+// 1x1 PNG: small enough that the client sends it as picked.
+const png = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+test("task ask: an image attached to the first question reaches the agent and survives a reload", async ({
+  page,
+  request,
+}, testInfo) => {
+  const title = `${titlePrefix} image ${Date.now()}-${testInfo.retry}`;
+  const created = await request.post(`${serverUrl()}/api/v1/projects/MOD/tasks`, {
+    headers: { "X-Fuda-Actor": "e2e" },
+    data: { title },
+  });
+  expect(created.ok()).toBeTruthy();
+  const id = (await created.json()).display_id as string;
+
+  await page.goto(`/p/MOD/tasks/${id}`);
+  await expect(page.getByRole("button", { name: "Start agent" })).toBeVisible();
+  await page.keyboard.press("q");
+  const ask = page.getByRole("region", { name: "Ask", exact: true });
+  await expect(ask).toBeVisible();
+
+  await ask.getByRole("textbox", { name: "Question" }).fill(`${title} look`);
+  const chooserPromise = page.waitForEvent("filechooser");
+  await ask.getByRole("button", { name: "Attach images", exact: true }).click();
+  const chooser = await chooserPromise;
+  await chooser.setFiles({ name: "shot.png", mimeType: "image/png", buffer: png });
+  await expect(ask.getByRole("button", { name: "Remove shot.png" })).toBeVisible();
+  await expect(ask.getByText("Uploading…")).toHaveCount(0, timeout);
+  await ask.getByRole("button", { name: "Send", exact: true }).click();
+
+  const reply = page.getByText(`Stub reply to: ${title} look (1 image)`);
+  await expect(reply).toBeVisible(timeout);
+  await expect(page.getByRole("button", { name: "Open image" }).locator("img")).toBeVisible(
+    timeout,
+  );
+
+  await page.reload();
+  await expect(reply).toBeVisible(timeout);
+  await expect(page.getByRole("button", { name: "Open image" }).locator("img")).toBeVisible(
+    timeout,
+  );
+});

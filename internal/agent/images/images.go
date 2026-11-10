@@ -76,6 +76,14 @@ func NewTaskStore(dataDir string) *Store {
 	return &Store{root: filepath.Join(dataDir, "task-images")}
 }
 
+// NewPendingStore returns a Store rooted at <dataDir>/agent-images-pending,
+// where the "session" is a project's ID. It holds the images attached to a
+// first prompt before the session that will own them exists. They move to the
+// session's directory when it starts; the rest is swept by age.
+func NewPendingStore(dataDir string) *Store {
+	return &Store{root: filepath.Join(dataDir, "agent-images-pending")}
+}
+
 // detect reports the file extension for data, or "" when the type is not
 // accepted. SVG is refused on purpose: it can carry script.
 func detect(data []byte) string {
@@ -258,4 +266,18 @@ func (s *Store) List(sid string) ([]File, error) {
 		out = append(out, File{ID: e.Name(), ModTime: info.ModTime()})
 	}
 	return out, nil
+}
+
+// Adopt moves the image id from another store's directory fromSid into this
+// store's directory sid. The bytes are checked again by Save, so the id stays
+// the same. A missing source is ErrNotFound.
+func (s *Store) Adopt(from *Store, fromSid, sid, id string) error {
+	data, _, err := from.Open(fromSid, id)
+	if err != nil {
+		return err
+	}
+	if _, err := s.Save(sid, data); err != nil {
+		return err
+	}
+	return from.Remove(fromSid, id)
 }

@@ -37,12 +37,13 @@ type agentAttentionOutput struct {
 type agentRateLimitOutput struct{ Body model.AgentRateLimit }
 
 type agentStartRequest struct {
-	Prompt         string `json:"prompt" doc:"First message to the agent; must not be blank"`
-	Model          string `json:"model,omitempty" doc:"Claude model; empty means the Claude Code default"`
-	Effort         string `json:"effort,omitempty" doc:"Effort level; empty means the model's default"`
-	PermissionMode string `json:"permission_mode,omitempty" doc:"Claude Code: auto, acceptEdits, manual or plan. Codex: workspace-write, read-only, auto-review or full-access. Empty means the backend's default"`
-	Backend        string `json:"backend,omitempty" doc:"claude or codex; empty means claude"`
-	BaseBranch     string `json:"base_branch,omitempty" doc:"A recorded branch of one of the task's blocks prerequisites to start from; empty means the default branch"`
+	Prompt         string   `json:"prompt" doc:"First message to the agent; must not be blank"`
+	Model          string   `json:"model,omitempty" doc:"Claude model; empty means the Claude Code default"`
+	Effort         string   `json:"effort,omitempty" doc:"Effort level; empty means the model's default"`
+	PermissionMode string   `json:"permission_mode,omitempty" doc:"Claude Code: auto, acceptEdits, manual or plan. Codex: workspace-write, read-only, auto-review or full-access. Empty means the backend's default"`
+	Backend        string   `json:"backend,omitempty" doc:"claude or codex; empty means claude"`
+	ImageIDs       []string `json:"image_ids,omitempty" maxItems:"5" doc:"Ids of images uploaded with upload-pending-image, sent with the prompt"`
+	BaseBranch     string   `json:"base_branch,omitempty" doc:"A recorded branch of one of the task's blocks prerequisites to start from; empty means the default branch"`
 }
 
 type agentStartInput struct {
@@ -54,11 +55,12 @@ type agentStartInput struct {
 type agentSessionOutput struct{ Body *model.AgentSession }
 
 type chatStartRequest struct {
-	Prompt  string `json:"prompt" doc:"First message to the agent; must not be blank"`
-	Model   string `json:"model,omitempty" doc:"Claude model; empty means the Claude Code default"`
-	Effort  string `json:"effort,omitempty" doc:"Effort level; empty means the model's default"`
-	Backend string `json:"backend,omitempty" doc:"claude or codex; empty means claude"`
-	Task    string `json:"task,omitempty" doc:"Display ID of a task of this project the chat asks about; the chat then starts after a git fetch and carries instructions for checking the task"`
+	Prompt   string   `json:"prompt" doc:"First message to the agent; must not be blank"`
+	Model    string   `json:"model,omitempty" doc:"Claude model; empty means the Claude Code default"`
+	Effort   string   `json:"effort,omitempty" doc:"Effort level; empty means the model's default"`
+	Backend  string   `json:"backend,omitempty" doc:"claude or codex; empty means claude"`
+	Task     string   `json:"task,omitempty" doc:"Display ID of a task of this project the chat asks about; the chat then starts after a git fetch and carries instructions for checking the task"`
+	ImageIDs []string `json:"image_ids,omitempty" maxItems:"5" doc:"Ids of images uploaded with upload-pending-image, sent with the prompt"`
 }
 
 type chatStartInput struct {
@@ -123,6 +125,12 @@ type agentImageInfo struct {
 }
 
 type agentImageUploadOutput struct{ Body agentImageInfo }
+
+type pendingImageUploadInput struct {
+	Actor   string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Prefix  string `path:"prefix" doc:"Project prefix (case-insensitive)"`
+	RawBody []byte
+}
 
 type agentImageInput struct {
 	SID string `path:"sid" doc:"Agent session ID"`
@@ -351,7 +359,7 @@ func (s *server) registerAgent(api huma.API) {
 			}
 			acc, err := m.StartAsync(ctx, actorFrom(in.Actor), id, agent.StartInput{
 				Prompt: in.Body.Prompt, Model: in.Body.Model, Effort: in.Body.Effort, PermissionMode: in.Body.PermissionMode,
-				Backend: in.Body.Backend, BaseBranch: in.Body.BaseBranch})
+				Backend: in.Body.Backend, BaseBranch: in.Body.BaseBranch, ImageIDs: in.Body.ImageIDs})
 			if err != nil {
 				return nil, mapErr(err)
 			}
@@ -385,7 +393,7 @@ func (s *server) registerAgent(api huma.API) {
 				return nil, huma.Error503ServiceUnavailable(reason)
 			}
 			a, err := m.StartChat(ctx, actorFrom(in.Actor), in.Prefix, agent.ChatInput{
-				Prompt: in.Body.Prompt, Model: in.Body.Model, Effort: in.Body.Effort, Backend: in.Body.Backend, Task: in.Body.Task})
+				Prompt: in.Body.Prompt, Model: in.Body.Model, Effort: in.Body.Effort, Backend: in.Body.Backend, Task: in.Body.Task, ImageIDs: in.Body.ImageIDs})
 			if errors.Is(err, agent.ErrStartFailed) {
 				return nil, huma.Error502BadGateway(strings.TrimPrefix(err.Error(), agent.ErrStartFailed.Error()+": "))
 			}
@@ -506,6 +514,26 @@ func (s *server) registerAgent(api huma.API) {
 				return nil, err
 			}
 			info, err := m.SaveImage(in.SID, in.RawBody)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &agentImageUploadOutput{Body: agentImageInfo{ID: info.ID, MediaType: info.MediaType, Size: info.Size}}, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "upload-pending-image", Method: http.MethodPost,
+		Path: "/api/v1/projects/{prefix}/chat-images", Summary: "Upload an image to attach to a first prompt", Tags: tags,
+		Description: "For a chat or a task session that does not exist yet. The body is the image itself (PNG, JPEG, " +
+			"GIF or WebP, up to 3.5 MB). Pass the id in image_ids when starting; an image that is not sent within " +
+			"an hour is removed.",
+		RequestBody: &huma.RequestBody{Content: map[string]*huma.MediaType{
+			"application/octet-stream": {Schema: &huma.Schema{Type: "string", Format: "binary"}}}},
+		MaxBodyBytes: agentImageUploadLimit},
+		func(ctx context.Context, in *pendingImageUploadInput) (*agentImageUploadOutput, error) {
+			m, err := s.agentGate()
+			if err != nil {
+				return nil, err
+			}
+			info, err := m.SavePendingImage(ctx, in.Prefix, in.RawBody)
 			if err != nil {
 				return nil, mapErr(err)
 			}
