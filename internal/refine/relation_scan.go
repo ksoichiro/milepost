@@ -68,7 +68,7 @@ func (m *Manager) runRelationScan(sc model.RelationScan, id model.DisplayID, b *
 		fail("The "+backendLabel(name)+" backend cannot compare tasks.", nil)
 		return
 	}
-	p, err := m.st.GetProject(m.writeCtx, id.Prefix)
+	p, err := m.st.TaskProject(m.writeCtx, id)
 	if err != nil {
 		fail("The project could not be read.", err)
 		return

@@ -5,7 +5,15 @@ import { expect, test, vi } from "vitest";
 import { toast } from "../../components/Toast";
 import { markNetworkError, markNetworkOk } from "../../lib/online";
 import { refinement } from "../refine/fixtures";
-import { agentJob, failWith500, projects, seedLabels, tasks, writes } from "../../test/handlers";
+import {
+  agentJob,
+  failWith500,
+  projects,
+  seedLabels,
+  taskAliases,
+  tasks,
+  writes,
+} from "../../test/handlers";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/server";
 
@@ -966,4 +974,59 @@ test("labelPickerEnterOnAnExactMatchTogglesInsteadOfCreating", async () => {
     expect(writes).toContainEqual({ method: "PATCH", id: "MOD-1", body: { labels: ["bug"] } }),
   );
   expect(writes.some((write) => write.method === "POST")).toBe(false);
+});
+
+test("anOldIdOfAMovedTaskIsReplacedByItsCurrentId", async () => {
+  const first = tasks[0];
+  if (!first) throw new Error("no fixtures");
+  taskAliases.set("MOD-77", first.id);
+  const { router } = await openDetail("/p/MOD/tasks/MOD-77?group=status");
+
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/tasks/MOD-1"));
+  expect(router.state.location.search).toMatchObject({ group: "status" });
+});
+
+test("moveToProjectMovesTheTaskAndOpensItUnderItsNewId", async () => {
+  const user = userEvent.setup();
+  const mod = projects[0];
+  if (!mod) throw new Error("no fixtures");
+  projects.push({ ...mod, id: "01PROJTOYS", prefix: "TOYS", name: "ToyBox", next_task_number: 1 });
+  const { router, detail } = await openDetail();
+
+  await user.click(within(detail).getByRole("button", { name: "Move" }));
+  const dialog = await screen.findByRole("dialog", { name: "Move MOD-1 to another project" });
+  // The task's own project is not offered.
+  const select = within(dialog).getByRole("combobox", { name: "Project" });
+  expect(
+    within(select)
+      .getAllByRole("option")
+      .map((o) => o.textContent),
+  ).toEqual(["FUDA · fuda", "TOYS · ToyBox"]);
+  await user.selectOptions(select, "TOYS");
+  await user.click(within(dialog).getByRole("button", { name: "Move" }));
+
+  await waitFor(() =>
+    expect(writes).toContainEqual({
+      method: "POST",
+      id: "MOD-1/project",
+      body: { project: "TOYS" },
+    }),
+  );
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/TOYS/tasks/TOYS-1"));
+  expect(await screen.findByText("Moved MOD-1 to TOYS-1")).toBeInTheDocument();
+});
+
+test("moveToProjectExplainsWhyATaskWithChildrenCannotMove", async () => {
+  const user = userEvent.setup();
+  const [first, second] = tasks;
+  if (!first || !second) throw new Error("no fixtures");
+  second.parent_id = first.id;
+  second.parent_display_id = first.display_id;
+  const { detail } = await openDetail();
+
+  await user.click(within(detail).getByRole("button", { name: "Move" }));
+  const dialog = await screen.findByRole("dialog", { name: "Move MOD-1 to another project" });
+
+  expect(within(dialog).getByRole("alert")).toHaveTextContent(/parent or children/);
+  expect(within(dialog).getByRole("button", { name: "Move" })).toBeDisabled();
 });

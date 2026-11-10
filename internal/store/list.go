@@ -100,7 +100,13 @@ func buildWhere(f query.Filter, withIDs, withText bool) (string, []any) {
 	add(f.Priority, "t.priority = ?", upper)
 	add(f.Milestone, "lower(m.name) = lower(?)", same)
 	add(f.Label, "t.id IN (SELECT tl.task_id FROM task_labels tl JOIN labels l ON l.id = tl.label_id WHERE lower(l.name) = lower(?))", same)
-	add(f.Parent, "pp.prefix || '-' || pt.number = ?", upper)
+	// The parent is named by its current ID or by an old one it kept as an
+	// alias when it moved between projects. One placeholder per term, so the
+	// two are unioned instead of OR-ed.
+	add(f.Parent, `t.parent_id IN (SELECT id FROM (
+		SELECT x.id, xp.prefix || '-' || x.number AS did FROM tasks x JOIN projects xp ON xp.id = x.project_id
+		UNION ALL SELECT a.task_id, ap.prefix || '-' || a.number FROM task_aliases a JOIN projects ap ON ap.id = a.project_id)
+		WHERE did = ?)`, upper)
 	// normalizePRFilterValue yields digits or a URL, so each term can use its
 	// own index (number or url) instead of a combined predicate that cannot.
 	addBy(f.PR, func(v string) string {
@@ -136,8 +142,10 @@ func buildWhere(f query.Filter, withIDs, withText bool) (string, []any) {
 	if withIDs && len(f.IDs) > 0 {
 		var ors []string
 		for _, id := range f.IDs {
-			ors = append(ors, "(p.prefix = ? AND t.number = ?)")
-			args = append(args, id.Prefix, id.Number)
+			// A task that moved to another project is found by its old ID too.
+			ors = append(ors, `(p.prefix = ? AND t.number = ?) OR t.id IN (SELECT a.task_id FROM task_aliases a
+				JOIN projects ap ON ap.id = a.project_id WHERE ap.prefix = ? AND a.number = ?)`)
+			args = append(args, id.Prefix, id.Number, id.Prefix, id.Number)
 		}
 		conds = append(conds, "("+strings.Join(ors, " OR ")+")")
 	}

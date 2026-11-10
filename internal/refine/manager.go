@@ -288,7 +288,9 @@ func (m *Manager) start(ctx context.Context, actor string, id model.DisplayID, n
 		}
 	}
 	// Looked up before StartRefinement so a bad path leaves no row behind.
-	p, err := m.st.GetProject(ctx, id.Prefix)
+	// The task's project, not id.Prefix: an old ID of a moved task names
+	// another project.
+	p, err := m.st.TaskProject(ctx, id)
 	if err != nil {
 		return nil, err
 	}

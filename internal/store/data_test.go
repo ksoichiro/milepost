@@ -652,3 +652,65 @@ func TestExportImportKeepsLaunchTemplate(t *testing.T) {
 		t.Fatalf("LaunchTemplate = %q, want %q", p.LaunchTemplate, tmpl)
 	}
 }
+
+// aliasFixture moves AAA-1 to BBB, so AAA keeps the alias 1.
+func aliasFixture(t *testing.T) (*Store, *model.Snapshot) {
+	t.Helper()
+	src := moveSetup(t)
+	mustMove(t, src, "AAA-1", "BBB")
+	snap, err := src.Export(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return src, snap
+}
+
+func TestExportImportCarriesTaskAliases(t *testing.T) {
+	t.Parallel()
+	_, snap := aliasFixture(t)
+	aliases := snap.Projects[0].TaskAliases
+	if snap.Projects[0].Prefix != "AAA" || len(aliases) != 1 || aliases[0].Number != 1 {
+		t.Fatalf("exported aliases = %+v", aliases)
+	}
+	if len(snap.Projects[1].TaskAliases) != 0 {
+		t.Fatalf("BBB aliases = %+v, want none", snap.Projects[1].TaskAliases)
+	}
+	dst := newTestStore(t)
+	if err := dst.Import(t.Context(), snap); err != nil {
+		t.Fatal(err)
+	}
+	d, err := dst.GetTask(t.Context(), mustDisplayID(t, "AAA-1"))
+	if err != nil || d.DisplayID != "BBB-4" {
+		t.Fatalf("GetTask(AAA-1) after import = %v, %v", d, err)
+	}
+	got, err := dst.Export(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got.Projects[0].TaskAliases, aliases) {
+		t.Fatalf("re-exported aliases = %+v, want %+v", got.Projects[0].TaskAliases, aliases)
+	}
+}
+
+func TestImportRejectsInvalidTaskAliases(t *testing.T) {
+	t.Parallel()
+	cases := map[string]func(s *model.Snapshot){
+		"number not below next": func(s *model.Snapshot) { s.Projects[0].TaskAliases[0].Number = s.Projects[0].NextTaskNumber },
+		"number of a live task": func(s *model.Snapshot) { s.Projects[0].TaskAliases[0].Number = 2 },
+		"unknown task":          func(s *model.Snapshot) { s.Projects[0].TaskAliases[0].TaskID = "nope" },
+		"duplicate number": func(s *model.Snapshot) {
+			s.Projects[0].TaskAliases = append(s.Projects[0].TaskAliases, s.Projects[0].TaskAliases[0])
+		},
+		"non-positive number": func(s *model.Snapshot) { s.Projects[0].TaskAliases[0].Number = 0 },
+	}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, snap := aliasFixture(t)
+			mutate(snap)
+			dst := newTestStore(t)
+			if err := dst.Import(t.Context(), snap); !errors.Is(err, ErrInvalid) {
+				t.Fatalf("Import = %v, want ErrInvalid", err)
+			}
+		})
+	}
+}

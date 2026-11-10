@@ -1,4 +1,4 @@
-import { ArrowLeft, Copy, Play, X } from "lucide-react";
+import { ArrowLeft, Copy, FolderInput, Play, X } from "lucide-react";
 import { useRef, useState } from "react";
 import type { TaskDetail } from "../../api/types";
 import { copyTaskId } from "../../lib/launchText";
@@ -16,10 +16,18 @@ type Props = {
   agentReason: string | null;
   onStartAgent(): void;
   onSaveTitle(title: string): Promise<void>;
+  onMoveProject(): void;
   onClose(): void;
 };
 
-export function TaskHeader({ task, agentReason, onStartAgent, onSaveTitle, onClose }: Props) {
+export function TaskHeader({
+  task,
+  agentReason,
+  onStartAgent,
+  onSaveTitle,
+  onMoveProject,
+  onClose,
+}: Props) {
   const [title, setTitle] = useState(task.title);
   // An empty title is not a valid value, so it is never sent.
   const { status, flush } = useAutosave(title, (value) => onSaveTitle(value.trim()), {
@@ -69,6 +77,14 @@ export function TaskHeader({ task, agentReason, onStartAgent, onSaveTitle, onClo
           title="Copy ID (y)"
         >
           <Copy size={14} aria-hidden /> Copy ID
+        </button>
+        <button
+          type="button"
+          className={styles.action}
+          onClick={onMoveProject}
+          title="Move to another project"
+        >
+          <FolderInput size={14} aria-hidden /> Move
         </button>
         <button type="button" className={styles.close} aria-label="Close" onClick={onClose}>
           <X size={16} aria-hidden />

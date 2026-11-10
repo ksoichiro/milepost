@@ -83,6 +83,11 @@ func exportAll(tx *sql.Tx, snap *model.Snapshot) error {
 	if err != nil {
 		return err
 	}
+	aliases, err := queryAll(tx,
+		`SELECT project_id, number, task_id, created_at FROM task_aliases ORDER BY project_id, number`, scanAliasRow)
+	if err != nil {
+		return err
+	}
 
 	byProject := map[string]*model.ProjectSnapshot{}
 	for _, p := range projects {
@@ -161,8 +166,32 @@ func exportAll(tx *sql.Tx, snap *model.Snapshot) error {
 		t := byTask[b.TaskID]
 		t.Branches = append(t.Branches, b)
 	}
+	for _, a := range aliases {
+		p := byProject[a.projectID]
+		p.TaskAliases = append(p.TaskAliases, a.alias)
+	}
 	snap.Relations = append(snap.Relations, relations...)
 	return nil
+}
+
+// aliasRow is a task_aliases row with the project it belongs to.
+type aliasRow struct {
+	projectID string
+	alias     model.TaskAlias
+}
+
+func scanAliasRow(r rowScanner) (*aliasRow, error) {
+	var a aliasRow
+	var created string
+	if err := r.Scan(&a.projectID, &a.alias.Number, &a.alias.TaskID, &created); err != nil {
+		return nil, err
+	}
+	at, err := parseTime(created)
+	if err != nil {
+		return nil, err
+	}
+	a.alias.CreatedAt = at
+	return &a, nil
 }
 
 // queryAll runs q and scans every row with scan.
@@ -465,6 +494,25 @@ func validateSnapshot(snap *model.Snapshot) error {
 			}
 		}
 	}
+	// Aliases are checked once every task ID is known: an alias points at a
+	// task that now lives in another project.
+	for _, p := range snap.Projects {
+		numbers := map[int64]bool{}
+		for _, t := range p.Tasks {
+			numbers[t.Number] = true
+		}
+		for _, a := range p.TaskAliases {
+			switch {
+			case a.Number <= 0 || a.Number >= p.NextTaskNumber:
+				return invalid("task alias %s-%d is not between 1 and next_task_number %d", p.Prefix, a.Number, p.NextTaskNumber)
+			case numbers[a.Number]:
+				return invalid("task alias %s-%d duplicates a task or alias number", p.Prefix, a.Number)
+			case !taskIDs[a.TaskID]:
+				return invalid("task alias %s-%d references an unknown task %s", p.Prefix, a.Number, a.TaskID)
+			}
+			numbers[a.Number] = true
+		}
+	}
 	for _, r := range snap.Relations {
 		if !taskIDs[r.TaskAID] || !taskIDs[r.TaskBID] {
 			return invalid("relation %s/%s references an unknown task", r.TaskAID, r.TaskBID)
@@ -525,6 +573,15 @@ func insertSnapshot(tx *sql.Tx, snap *model.Snapshot) error {
 		for _, t := range p.Tasks {
 			if err := insertTask(tx, t); err != nil {
 				return err
+			}
+		}
+	}
+	// After every project's tasks, since an alias points into another project.
+	for _, p := range snap.Projects {
+		for _, a := range p.TaskAliases {
+			if _, err := tx.Exec(`INSERT INTO task_aliases (project_id, number, task_id, created_at) VALUES (?, ?, ?, ?)`,
+				p.ID, a.Number, a.TaskID, formatTime(a.CreatedAt)); err != nil {
+				return fmt.Errorf("insert task alias %s-%d: %w", p.Prefix, a.Number, err)
 			}
 		}
 	}

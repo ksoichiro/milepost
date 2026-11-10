@@ -132,6 +132,11 @@ type moveIn struct {
 	Position string `json:"position,omitempty" jsonschema:"top or bottom"`
 }
 
+type moveProjectIn struct {
+	ID      string `json:"id" jsonschema:"task ID such as MOD-42"`
+	Project string `json:"project" jsonschema:"prefix of the target project"`
+}
+
 type commentIn struct {
 	ID     string   `json:"id" jsonschema:"task ID such as MOD-42"`
 	Body   string   `json:"body,omitempty" jsonschema:"Markdown comment; may be empty when images is set"`
@@ -302,6 +307,23 @@ func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext)
 				return result{}, err
 			}
 			return result{t, "Moved " + taskLine(*t)}, nil
+		})
+
+	add(s, c, "move_task_to_project", "Move a task to another project, where it gets the next number and a new ID. "+
+		"The old ID keeps resolving. Type, status and labels are matched by name, the milestone is cleared, "+
+		"and changes lists what the move changed. A task with a parent, children, blocks links, agent sessions, "+
+		"branches or pull requests cannot be moved. "+idNote,
+		func(ctx context.Context, c *client.Client, in moveProjectIn) (result, error) {
+			res, err := c.MoveTaskToProject(ctx, in.ID, in.Project)
+			if err != nil {
+				return result{}, err
+			}
+			var b strings.Builder
+			fmt.Fprintf(&b, "Moved %s to %s", res.OldDisplayID, taskLine(res.Task))
+			for _, ch := range res.Changes {
+				fmt.Fprintf(&b, "\n- %s: %s -> %s", ch.Field, noneIfNil(ch.Old), noneIfNil(ch.New))
+			}
+			return result{res, b.String()}, nil
 		})
 
 	add(s, c, "delete_task", "Permanently delete a task. Its agent sessions are stopped and their worktrees removed first. "+
@@ -501,4 +523,12 @@ func orNone(s string) string {
 		return "(none)\n"
 	}
 	return s
+}
+
+// noneIfNil prints an unset value as "none".
+func noneIfNil(s *string) string {
+	if s == nil || *s == "" {
+		return "none"
+	}
+	return *s
 }

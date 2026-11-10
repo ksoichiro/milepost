@@ -117,8 +117,16 @@ func scanTask(r rowScanner) (*model.Task, error) {
 	return &t, nil
 }
 
+// taskByDisplayID is the one resolver from a display ID to a task: a live
+// task with that number in the project, else a task that moved out of the
+// project and kept the number as an alias. The task comes back under its
+// current display ID, which differs from id in the second case.
 func taskByDisplayID(tx *sql.Tx, id model.DisplayID) (*model.Task, error) {
 	t, err := scanTask(tx.QueryRow(taskSelect+` WHERE p.prefix = ? AND t.number = ?`, id.Prefix, id.Number))
+	if errors.Is(err, sql.ErrNoRows) {
+		t, err = scanTask(tx.QueryRow(taskSelect+` WHERE t.id = (SELECT a.task_id FROM task_aliases a
+			JOIN projects ap ON ap.id = a.project_id WHERE ap.prefix = ? AND a.number = ?)`, id.Prefix, id.Number))
+	}
 	if err != nil {
 		return nil, notFoundIfNoRows(err, "task "+id.String())
 	}
@@ -262,12 +270,13 @@ func resolveParent(tx *sql.Tx, prefix, selfID, parent string) (*model.Task, erro
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
-	if did.Prefix != prefix {
-		return nil, fmt.Errorf("%w: parent %s belongs to another project", ErrInvalid, did)
-	}
 	p, err := taskByDisplayID(tx, did)
 	if err != nil {
 		return nil, invalidIfNotFound(err)
+	}
+	// Compared after resolving: an old ID may name a task that moved here.
+	if p.Prefix != prefix {
+		return nil, fmt.Errorf("%w: parent %s belongs to another project", ErrInvalid, did)
 	}
 	for cur := p; cur != nil; {
 		if selfID != "" && cur.ID == selfID {

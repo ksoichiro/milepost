@@ -898,3 +898,23 @@ func TestDataRestoreReplacesDatabase(t *testing.T) {
 		t.Errorf("kept files = %v, want the old database", kept)
 	}
 }
+
+func TestTaskMoveProject(t *testing.T) {
+	srv := newTestServer(t)
+	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
+	mustRun(t, srv, "project", "create", "OTH", "--name", "Other")
+	mustRun(t, srv, "task", "create", "-p", "MOD", "one")
+	mustRun(t, srv, "milestone", "create", "-p", "MOD", "v1")
+	mustRun(t, srv, "task", "update", "MOD-1", "--milestone", "v1")
+	out := mustRun(t, srv, "task", "move-project", "mod-1", "oth")
+	if !strings.Contains(out, "moved MOD-1 to OTH-1  one") || !strings.Contains(out, "milestone: v1 -> none") {
+		t.Errorf("output = %q", out)
+	}
+	show := mustRun(t, srv, "task", "show", "MOD-1")
+	if !strings.Contains(show, "OTH-1") {
+		t.Errorf("show MOD-1 = %q, want the moved task", show)
+	}
+	if _, err := runCLI(t, srv, "task", "move-project", "OTH-1", "OTH"); err == nil {
+		t.Error("move to the same project should fail")
+	}
+}

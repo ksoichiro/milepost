@@ -33,7 +33,7 @@ func (m *Manager) CheckClose(ctx context.Context, id model.DisplayID, status str
 	if err != nil || d.StatusCategory.IsFinished() {
 		return false, nil
 	}
-	statuses, err := m.st.ListStatuses(ctx, id.Prefix)
+	statuses, err := m.st.ListStatuses(ctx, d.Prefix)
 	if err != nil {
 		return false, nil
 	}

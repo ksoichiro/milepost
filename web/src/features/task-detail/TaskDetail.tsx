@@ -21,6 +21,7 @@ import { Branches } from "./Branches";
 import { PullRequests } from "./PullRequests";
 import { Related } from "./Related";
 import { TaskBody } from "./TaskBody";
+import { MoveProjectDialog } from "./MoveProjectDialog";
 import { TaskHeader } from "./TaskHeader";
 import { TaskSelectors } from "./TaskSelectors";
 import styles from "./TaskDetail.module.css";
@@ -70,6 +71,7 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
   }
 
   const [labelsOpen, setLabelsOpen] = useState(false);
+  const [moveOpen, setMoveOpen] = useState(false);
   const selectorsShown =
     task !== undefined && !(hasSessions && tab === "agent") && tab !== "file" && tab !== "ask";
 
@@ -95,6 +97,23 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
     // selectTab only closes over navigate.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [task === undefined, hasSessions, requestedTab]);
+
+  // An old ID of a task that moved to another project resolves on the
+  // server; the address bar then shows the ID the task has now.
+  const currentId = task?.display_id;
+  const currentPrefix = task?.prefix;
+  useEffect(() => {
+    if (currentId === undefined || currentPrefix === undefined) return;
+    if (currentId === id.toUpperCase()) return;
+    void navigate({
+      to: "/p/$prefix/tasks/$id",
+      params: { prefix: currentPrefix, id: currentId },
+      search: true,
+      replace: true,
+    });
+    // navigate is stable; only a different resolved ID matters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentId, currentPrefix, id]);
 
   // j/k and Escape come from the list scope, which lets its keys through (see
   // TaskListPage); only the detail's own keys live here. "global" because
@@ -173,6 +192,7 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
         agentReason={agent.reason}
         onStartAgent={agent.request}
         onSaveTitle={(title) => save({ title })}
+        onMoveProject={() => setMoveOpen(true)}
         onClose={() =>
           // The list puts its own scroll back (see TaskListPage).
           void navigate({ to: "/p/$prefix", params: { prefix }, search: true, resetScroll: false })
@@ -291,6 +311,7 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
         )}
       </div>
       {agent.dialog}
+      {moveOpen && <MoveProjectDialog task={task} open onOpenChange={setMoveOpen} />}
     </section>
   );
 }

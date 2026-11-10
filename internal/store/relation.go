@@ -160,12 +160,13 @@ func linkNewTask(tx *sql.Tx, actor string, p *model.Project, id string, in model
 		if err != nil {
 			return fmt.Errorf("%w: related_to: %v", ErrInvalid, err)
 		}
-		if did.Prefix != p.Prefix {
-			return fmt.Errorf("%w: related_to %s belongs to another project", ErrInvalid, did)
-		}
 		o, err := taskByDisplayID(tx, did)
 		if err != nil {
 			return invalidIfNotFound(err)
+		}
+		// Compared after resolving: an old ID may name a task that moved here.
+		if o.ProjectID != p.ID {
+			return fmt.Errorf("%w: related_to %s belongs to another project", ErrInvalid, did)
 		}
 		others = append(others, o)
 	}

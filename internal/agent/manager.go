@@ -2101,7 +2101,7 @@ func (m *Manager) prepareFinish(ctx context.Context, id model.DisplayID, merge [
 	}
 	// Checked before any merge, which cannot be undone.
 	if status != "" {
-		statuses, err := m.st.ListStatuses(ctx, id.Prefix)
+		statuses, err := m.st.ListStatuses(ctx, d.Prefix)
 		if err != nil {
 			return nil, nil, nil, nil, err
 		}
