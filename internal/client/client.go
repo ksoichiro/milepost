@@ -339,6 +339,17 @@ func (c *Client) MoveTask(ctx context.Context, id string, in model.MoveInput) (*
 	return &out, nil
 }
 
+// MoveTaskToProject moves a task to the project with the given prefix, where
+// it gets a new display ID.
+func (c *Client) MoveTaskToProject(ctx context.Context, id, project string) (*model.MoveTaskToProjectResult, error) {
+	var out model.MoveTaskToProjectResult
+	in := model.MoveTaskToProjectInput{Project: project}
+	if err := c.do(ctx, http.MethodPost, "/api/v1/tasks/"+url.PathEscape(id)+"/project", nil, in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // --- refine ---
 
 // StartRefinement asks the server to refine a task; the run continues in the background.

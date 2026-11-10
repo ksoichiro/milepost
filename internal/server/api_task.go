@@ -43,6 +43,16 @@ type moveTaskInput struct {
 	Body  model.MoveInput
 }
 
+type moveTaskToProjectInput struct {
+	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	ID    string `path:"id" doc:"Task display ID (case-insensitive); an old ID of a moved task works too"`
+	Body  model.MoveTaskToProjectInput
+}
+
+type moveTaskToProjectOutput struct {
+	Body *model.MoveTaskToProjectResult
+}
+
 type addCommentInput struct {
 	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
 	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
@@ -220,6 +230,22 @@ func (s *server) registerTasks(api huma.API) {
 				return nil, mapErr(err)
 			}
 			return &taskOutput{Body: t}, nil
+		})
+	huma.Register(api, huma.Operation{OperationID: "move-task-to-project", Method: http.MethodPost,
+		Path: "/api/v1/tasks/{id}/project", Summary: "Move a task to another project",
+		Description: "The task gets the next number in the target project. Its old display ID keeps resolving. " +
+			"Type, status and labels are matched by name, the milestone is cleared; changes lists what the move changed.",
+		Tags: tags},
+		func(ctx context.Context, in *moveTaskToProjectInput) (*moveTaskToProjectOutput, error) {
+			id, err := parseID(in.ID)
+			if err != nil {
+				return nil, err
+			}
+			res, err := s.st.MoveTaskToProject(ctx, actorFrom(in.Actor), id, in.Body)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &moveTaskToProjectOutput{Body: res}, nil
 		})
 	s.registerComments(api)
 	s.registerRelations(api)

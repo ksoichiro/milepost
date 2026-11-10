@@ -314,6 +314,7 @@ export function resetFixtures(): void {
   labels.length = 0;
   relations.length = 0;
   relationScans.length = 0;
+  taskAliases.clear();
   writes.length = 0;
   hold = null;
 }
@@ -355,8 +356,14 @@ function knownProject(prefix: unknown) {
   return projects.some((candidate) => candidate.prefix === String(prefix).toUpperCase());
 }
 
+// Old display IDs of tasks moved to another project, mapped to their task ID.
+export const taskAliases = new Map<string, string>();
+
 function findTask(id: unknown): Schemas["Task"] | undefined {
-  return tasks.find((candidate) => candidate.display_id.toUpperCase() === String(id).toUpperCase());
+  const key = String(id).toUpperCase();
+  const alias = taskAliases.get(key);
+  if (alias !== undefined) return tasks.find((candidate) => candidate.id === alias);
+  return tasks.find((candidate) => candidate.display_id.toUpperCase() === key);
 }
 
 function named<T extends { name: string }>(list: T[], name: string): T | undefined {
@@ -976,6 +983,26 @@ export const handlers = [
     if (!target) return notFound("task not found");
     const problem = applyMove(target, body);
     return problem === null ? HttpResponse.json(target) : invalid(problem);
+  }),
+  http.post("*/api/v1/tasks/:id/project", async ({ params, request }) => {
+    const body = (await request.json()) as Schemas["MoveTaskToProjectInput"];
+    writes.push({ method: "POST", id: `${String(params.id)}/project`, body });
+    await hold;
+    const target = findTask(params.id);
+    if (!target) return notFound("task not found");
+    const to = projects.find((p) => p.prefix === body.project.toUpperCase());
+    if (!to || to.prefix === target.prefix) return invalid(`cannot move to ${body.project}`);
+    const old = target.display_id;
+    taskAliases.set(old, target.id);
+    const number = to.next_task_number;
+    to.next_task_number += 1;
+    Object.assign(target, {
+      project_id: to.id,
+      prefix: to.prefix,
+      number,
+      display_id: `${to.prefix}-${number}`,
+    });
+    return HttpResponse.json({ task: target, old_display_id: old, changes: [] });
   }),
   http.get("*/api/v1/tasks/:id", ({ params }) => {
     const target = findTask(params.id);

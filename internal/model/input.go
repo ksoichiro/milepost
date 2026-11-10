@@ -132,6 +132,27 @@ type MoveInput struct {
 	Position *string `json:"position,omitempty"`
 }
 
+// MoveTaskToProjectInput names the project a task moves to.
+type MoveTaskToProjectInput struct {
+	Project string `json:"project" doc:"prefix of the target project"`
+}
+
+// MoveChange is a field the move to another project changed or dropped
+// because the target has no matching value. Nil means unset.
+type MoveChange struct {
+	Field string  `json:"field" enum:"type,status,milestone,labels"`
+	Old   *string `json:"old"`
+	New   *string `json:"new"`
+}
+
+// MoveTaskToProjectResult is the task under its new display ID, the ID it
+// had before, and the fields the move changed.
+type MoveTaskToProjectResult struct {
+	Task         Task         `json:"task"`
+	OldDisplayID string       `json:"old_display_id"`
+	Changes      []MoveChange `json:"changes"`
+}
+
 // CreateTypeInput is the request body for creating a task type.
 type CreateTypeInput struct {
 	Name      string `json:"name"`

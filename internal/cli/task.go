@@ -17,7 +17,7 @@ func newTaskCmd(a *app) *cobra.Command {
 	cmd := &cobra.Command{Use: "task", Short: "Manage tasks"}
 	cmd.AddCommand(
 		newTaskListCmd(a), newTaskShowCmd(a), newTaskCreateCmd(a),
-		newTaskUpdateCmd(a), newTaskMoveCmd(a), newTaskDeleteCmd(a),
+		newTaskUpdateCmd(a), newTaskMoveCmd(a), newTaskMoveProjectCmd(a), newTaskDeleteCmd(a),
 	)
 	return cmd
 }
@@ -389,6 +389,45 @@ func newTaskMoveCmd(a *app) *cobra.Command {
 	f.BoolVar(&top, "top", false, "move to the top")
 	f.BoolVar(&bottom, "bottom", false, "move to the bottom")
 	return cmd
+}
+
+func newTaskMoveProjectCmd(a *app) *cobra.Command {
+	return &cobra.Command{
+		Use:   "move-project <ID> <PREFIX>",
+		Short: "Move a task to another project, where it gets a new ID",
+		Long: "Move a task to another project, where it gets the next number. The old ID keeps\n" +
+			"resolving. Type, status and labels are matched by name; the milestone is cleared.\n" +
+			"A task with a parent, children, blocks links, agent sessions, branches or pull\n" +
+			"requests cannot be moved.",
+		Args: cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			res, err := a.client.MoveTaskToProject(ctx(cmd), args[0], args[1])
+			if err != nil {
+				return err
+			}
+			if a.json {
+				return printJSON(cmd.OutOrStdout(), res)
+			}
+			w := cmd.OutOrStdout()
+			if _, err := fmt.Fprintf(w, "moved %s to %s  %s\n", res.OldDisplayID, res.Task.DisplayID, res.Task.Title); err != nil {
+				return err
+			}
+			for _, c := range res.Changes {
+				if _, err := fmt.Fprintf(w, "  %s: %s -> %s\n", c.Field, orNone(c.Old), orNone(c.New)); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+	}
+}
+
+// orNone prints an unset value as "none".
+func orNone(s *string) string {
+	if s == nil || *s == "" {
+		return "none"
+	}
+	return *s
 }
 
 func newTaskDeleteCmd(a *app) *cobra.Command {

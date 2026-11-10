@@ -603,3 +603,32 @@ func TestAgentHeaderReachesStore(t *testing.T) {
 		t.Errorf("without the header = %d %s, want 200", status, body)
 	}
 }
+
+func TestMoveTaskToProject(t *testing.T) {
+	t.Parallel()
+	_, c := newTestServer(t)
+	ctx := context.Background()
+	setupProject(t, c)
+	if _, err := c.CreateProject(ctx, model.CreateProjectInput{Prefix: "OTH", Name: "Other"}); err != nil {
+		t.Fatal(err)
+	}
+	a := mkTask(t, c, "A")
+	mkTask(t, c, "B")
+	res, err := c.MoveTaskToProject(ctx, "mod-1", "oth")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Task.DisplayID != "OTH-1" || res.OldDisplayID != "MOD-1" || res.Task.ID != a.ID || res.Changes == nil {
+		t.Fatalf("result = %+v", res)
+	}
+	d, err := c.GetTask(ctx, "MOD-1")
+	if err != nil || d.DisplayID != "OTH-1" {
+		t.Fatalf("GetTask(MOD-1) = %v, %v", d, err)
+	}
+	if _, err := c.MoveTaskToProject(ctx, "MOD-2", "MOD"); apiStatus(t, err) != http.StatusUnprocessableEntity {
+		t.Fatalf("same project: err = %v, want 422", err)
+	}
+	if _, err := c.MoveTaskToProject(ctx, "MOD-9", "OTH"); apiStatus(t, err) != http.StatusNotFound {
+		t.Fatalf("unknown task: err = %v, want 404", err)
+	}
+}

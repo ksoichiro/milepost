@@ -2650,6 +2650,38 @@
         ],
         "type": "object"
       },
+      "MoveChange": {
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "enum": [
+              "type",
+              "status",
+              "milestone",
+              "labels"
+            ],
+            "type": "string"
+          },
+          "new": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "old": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "field",
+          "old",
+          "new"
+        ],
+        "type": "object"
+      },
       "MoveInput": {
         "additionalProperties": false,
         "properties": {
@@ -2672,6 +2704,63 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "MoveTaskToProjectInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/MoveTaskToProjectInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "project": {
+            "description": "prefix of the target project",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project"
+        ],
+        "type": "object"
+      },
+      "MoveTaskToProjectResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/MoveTaskToProjectResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/MoveChange"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "old_display_id": {
+            "type": "string"
+          },
+          "task": {
+            "$ref": "#/components/schemas/Task"
+          }
+        },
+        "required": [
+          "task",
+          "old_display_id",
+          "changes"
+        ],
         "type": "object"
       },
       "PRBadge": {
@@ -3132,6 +3221,15 @@
           "statuses": {
             "items": {
               "$ref": "#/components/schemas/Status"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "task_aliases": {
+            "items": {
+              "$ref": "#/components/schemas/TaskAlias"
             },
             "type": [
               "array",
@@ -4857,6 +4955,28 @@
           "labels",
           "refine_pending",
           "refine_failed"
+        ],
+        "type": "object"
+      },
+      "TaskAlias": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "number": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "task_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "task_id",
+          "created_at"
         ],
         "type": "object"
       },
@@ -11084,6 +11204,69 @@
           }
         },
         "summary": "Reposition a task",
+        "tags": [
+          "tasks"
+        ]
+      }
+    },
+    "/api/v1/tasks/{id}/project": {
+      "post": {
+        "description": "The task gets the next number in the target project. Its old display ID keeps resolving. Type, status and labels are matched by name, the milestone is cleared; changes lists what the move changed.",
+        "operationId": "move-task-to-project",
+        "parameters": [
+          {
+            "description": "Who is making the change; defaults to unknown",
+            "in": "header",
+            "name": "X-Fuda-Actor",
+            "schema": {
+              "description": "Who is making the change; defaults to unknown",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Task display ID (case-insensitive); an old ID of a moved task works too",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Task display ID (case-insensitive); an old ID of a moved task works too",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveTaskToProjectInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoveTaskToProjectResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Move a task to another project",
         "tags": [
           "tasks"
         ]

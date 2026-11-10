@@ -94,7 +94,7 @@ func TestToolsListed(t *testing.T) {
 	}
 	want := []string{
 		"list_projects", "list_tasks", "search_tasks", "get_task", "create_task", "update_task",
-		"move_task", "delete_task", "add_comment", "update_comment", "delete_comment", "link_tasks", "unlink_tasks", "link_pull_request", "record_branch", "list_milestones",
+		"move_task", "move_task_to_project", "delete_task", "add_comment", "update_comment", "delete_comment", "link_tasks", "unlink_tasks", "link_pull_request", "record_branch", "list_milestones",
 		"create_milestone", "update_milestone", "delete_milestone", "list_statuses", "list_task_types",
 	}
 	for _, n := range want {
@@ -574,5 +574,24 @@ func TestNoUpdaterTool(t *testing.T) {
 		if strings.Contains(tool.Name, "updater") || strings.Contains(tool.Name, "server") {
 			t.Errorf("tool %q looks like a server update", tool.Name)
 		}
+	}
+}
+
+func TestMoveTaskToProjectTool(t *testing.T) {
+	cs, c := newSession(t, "claude-code")
+	if _, err := c.CreateProject(context.Background(), model.CreateProjectInput{Prefix: "OTH", Name: "Other"}); err != nil {
+		t.Fatal(err)
+	}
+	call(t, cs, "create_task", map[string]any{"project": "MOD", "title": "Wanderer"})
+	res := call(t, cs, "move_task_to_project", map[string]any{"id": "MOD-1", "project": "OTH"})
+	if res.IsError || !strings.Contains(text(t, res), "Moved MOD-1 to OTH-1") {
+		t.Fatalf("move_task_to_project: %s", text(t, res))
+	}
+	got := call(t, cs, "get_task", map[string]any{"id": "MOD-1"})
+	if got.IsError || structured(t, got)["display_id"] != "OTH-1" {
+		t.Fatalf("get_task MOD-1 = %v", got.StructuredContent)
+	}
+	if res := call(t, cs, "move_task_to_project", map[string]any{"id": "OTH-1", "project": "OTH"}); !res.IsError {
+		t.Fatal("moving to the same project should be an error")
 	}
 }

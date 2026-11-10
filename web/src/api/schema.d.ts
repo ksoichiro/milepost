@@ -1229,6 +1229,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{id}/project": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move a task to another project
+         * @description The task gets the next number in the target project. Its old display ID keeps resolving. Type, status and labels are matched by name, the milestone is cleared; changes lists what the move changed.
+         */
+        post: operations["move-task-to-project"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{id}/pull-requests": {
         parameters: {
             query?: never;
@@ -2429,6 +2449,12 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        MoveChange: {
+            /** @enum {string} */
+            field: "type" | "status" | "milestone" | "labels";
+            new: string | null;
+            old: string | null;
+        };
         MoveInput: {
             /**
              * Format: uri
@@ -2439,6 +2465,27 @@ export interface components {
             after?: string;
             before?: string;
             position?: string;
+        };
+        MoveTaskToProjectInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/MoveTaskToProjectInput.json
+             */
+            readonly $schema?: string;
+            /** @description prefix of the target project */
+            project: string;
+        };
+        MoveTaskToProjectResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/MoveTaskToProjectResult.json
+             */
+            readonly $schema?: string;
+            changes: components["schemas"]["MoveChange"][] | null;
+            old_display_id: string;
+            task: components["schemas"]["Task"];
         };
         PRBadge: {
             /** Format: date-time */
@@ -2566,6 +2613,7 @@ export interface components {
             repo_managed?: boolean;
             repo_path?: string | null;
             statuses: components["schemas"]["Status"][] | null;
+            task_aliases?: components["schemas"]["TaskAlias"][] | null;
             task_types: components["schemas"]["TaskType"][] | null;
             tasks: components["schemas"]["TaskSnapshot"][] | null;
             /** Format: date-time */
@@ -3051,6 +3099,13 @@ export interface components {
             type_name: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        TaskAlias: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: int64 */
+            number: number;
+            task_id: string;
         };
         TaskBranch: {
             actor: string;
@@ -6847,6 +6902,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Task"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "move-task-to-project": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Fuda-Actor"?: string;
+            };
+            path: {
+                /** @description Task display ID (case-insensitive); an old ID of a moved task works too */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveTaskToProjectInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoveTaskToProjectResult"];
                 };
             };
             /** @description Error */

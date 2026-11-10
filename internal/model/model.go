@@ -613,6 +613,9 @@ type ProjectSnapshot struct {
 	Milestones []Milestone    `json:"milestones"`
 	Labels     []Label        `json:"labels"`
 	Tasks      []TaskSnapshot `json:"tasks"`
+	// TaskAliases are the old numbers in this project of tasks that moved
+	// out of it. Snapshots written before moves existed lack the key.
+	TaskAliases []TaskAlias `json:"task_aliases,omitempty"`
 }
 
 // UnmarshalJSON defaults refine_auto_apply, refine_analysis_enabled and refine_review_to_todo to true and agent_local_files to
@@ -636,6 +639,14 @@ type TaskSnapshot struct {
 	Activity     []Activity            `json:"activity"`
 	PullRequests []PullRequestSnapshot `json:"pull_requests"`
 	Branches     []TaskBranchSnapshot  `json:"branches"`
+}
+
+// TaskAlias is a number a task had in a project before it moved to another
+// one. The old display ID resolves to the task through it.
+type TaskAlias struct {
+	Number    int64     `json:"number"`
+	TaskID    string    `json:"task_id"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 // PRStatusText describes the last GitHub status seen for a pull request, for
