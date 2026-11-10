@@ -142,7 +142,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	// run it again.
 	det := newDetector(cfg.Refine)
 	det.Detect(sigCtx)
-	manager := newRefineManager(st, cfg.Refine, cfg.Agent, images.NewTaskStore(cfg.DataDir), det)
+	manager := newRefineManager(st, cfg.Refine, cfg.Agent, cfg.Language, images.NewTaskStore(cfg.DataDir), det)
 	defer manager.Close()
 	manager.SetAnalysisNotifier(notifier.EnqueueAnalysis)
 	if err := manager.Recover(sigCtx); err != nil {
@@ -259,7 +259,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 // reason through the status endpoint and refuses runs on that backend. A later
 // detection swaps the runners in, so a CLI installed after the start is used
 // by the next run.
-func newRefineManager(st *store.Store, rc config.Refine, ac config.Agent, taskImages *images.Store, det *binaries.Detector) *refine.Manager {
+func newRefineManager(st *store.Store, rc config.Refine, ac config.Agent, language string, taskImages *images.Store, det *binaries.Detector) *refine.Manager {
 	timeout := time.Duration(rc.Timeout)
 	mk := func(name, path string) refine.Runner {
 		if name == model.RefineBackendCodex {
@@ -286,7 +286,7 @@ func newRefineManager(st *store.Store, rc config.Refine, ac config.Agent, taskIm
 		def, other, otherName = codex, claude, model.RefineBackendClaude
 	}
 	m := refine.NewManager(st, def.runner,
-		refine.Config{ClaudePath: def.path, Backend: rc.Backend, Timeout: timeout, MaxConcurrent: rc.MaxConcurrent, Language: rc.Language,
+		refine.Config{ClaudePath: def.path, Backend: rc.Backend, Timeout: timeout, MaxConcurrent: rc.MaxConcurrent, Language: language,
 			Model: rc.Model, CheckModel: rc.CheckModel, CodexModel: rc.CodexModel, CodexCheckModel: rc.CodexCheckModel,
 			AutoStartDelay: time.Duration(rc.AutoStartDelay), AutoStartLimit: rc.AutoStartLimit,
 			AgentDefaults: model.AgentDefaults{Model: ac.Model, Effort: ac.Effort, Mode: ac.Mode}, AgentAutoResume: ac.AutoResume},
