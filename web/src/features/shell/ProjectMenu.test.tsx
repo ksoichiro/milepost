@@ -2,6 +2,7 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { expect, test } from "vitest";
+import { projects } from "../../test/handlers";
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
 import { ProjectMenu } from "./ProjectMenu";
@@ -61,4 +62,16 @@ test("showsNeedsYouCountsOnTasksAndAsk", async () => {
   expect(await screen.findByRole("menuitem", { name: /^Ask/ })).toHaveTextContent("Ask2");
   expect(screen.getByRole("menuitem", { name: /^Tasks/ })).toHaveTextContent("Tasks1");
   expect(screen.getByRole("menuitem", { name: "Labels" })).toBeInTheDocument();
+});
+
+test("listsTheInboxFirst", async () => {
+  const fuda = projects.find((project) => project.prefix === "FUDA");
+  if (fuda) fuda.inbox = true;
+  renderWithProviders(<ProjectMenu currentPrefix="MOD" />, { route: "/p/MOD" });
+
+  await userEvent.click(await screen.findByRole("button", { name: "Project menu" }));
+
+  const items = await screen.findAllByRole("menuitem");
+  expect(items[0]).toHaveAttribute("href", "/p/FUDA");
+  expect(screen.getByRole("img", { name: "Inbox FUDA" })).toBeInTheDocument();
 });

@@ -36,3 +36,4 @@ export type ProjectBranch = Schemas["ProjectBranch"];
 export type BranchBase = Schemas["BranchBase"];
 export type MoveTaskToProjectResult = Schemas["MoveTaskToProjectResult"];
 export type MoveChange = Schemas["MoveChange"];
+export type MovedOutTask = Schemas["MovedOutTask"];

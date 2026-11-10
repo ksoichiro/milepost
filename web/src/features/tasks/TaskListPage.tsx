@@ -12,13 +12,20 @@ import {
 } from "react";
 import { ApiError } from "../../api/client";
 import { useCreateTask, useMoveTask, useUpdateTask } from "../../api/mutations";
-import { queryTouchesFinished, useLookups, useRefineStatus, useTasks } from "../../api/queries";
+import {
+  queryTouchesFinished,
+  useInbox,
+  useLookups,
+  useRefineStatus,
+  useTasks,
+} from "../../api/queries";
 import type { CreateTaskInput, Task, UpdateTaskInput } from "../../api/types";
 import { Skeleton } from "../../components/Skeleton";
 import { copyText } from "../../lib/clipboard";
 import { rememberListState } from "../../lib/lastVisited";
 import { useAgentStart } from "../agent/useAgentStart";
 import { AskFab } from "../chat/AskFab";
+import { SortedRecently } from "../inbox/SortedRecently";
 import { useViewport } from "../../lib/useViewport";
 import { useShortcuts } from "../../lib/useShortcuts";
 import type { PopoverField } from "./FieldPopover";
@@ -86,6 +93,7 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
   // scroll the list and the detail pane on their own and never move the page.
   const listScroll = useRef<number | null>(null);
   const tasksQuery = useTasks(prefix, q, done);
+  const isInbox = useInbox()?.prefix === prefix;
   const lookups = useLookups(prefix);
   // The status query already polls while a run is in flight, so rows follow a
   // run without the task list itself being refetched.
@@ -479,6 +487,7 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
             onChange={onSearchChange}
           />
           {body}
+          {isInbox && tasks !== undefined && <SortedRecently prefix={prefix} />}
           {tasks !== undefined && <AskFab prefix={prefix} stacked />}
           {tasks !== undefined && (
             <button

@@ -29,21 +29,22 @@ of it. Sorting itself is slice 3.
   alias): old display ID, moved-at time, and the task as it is now. `GET
   /api/v1/projects/{prefix}/moved-out?days=7` (1 to 30, default 7),
   `Client.ListMovedOut`. Tests in store and server.
-- [x] **5. CLI and MCP.** `fuda project show` prints `inbox: yes|no`.
+- [x] **5. CLI and MCP.** `fuda project show` prints `inbox: yes|no`, and
+  `fuda project update --inbox[=false]` sets it.
   `list_projects` marks the inbox (`[inbox]`) in its text. The MCP server
   instructions say tasks with no clear project go to the inbox, within
   1500 bytes. Regenerate `web/openapi.json` and the web schema. Tests.
-- [ ] **6. Settings.** "Use as inbox" checkbox in the project settings.
+- [x] **6. Settings.** "Use as inbox" checkbox in the project settings.
   While it is on, the repository path field and Create repository are
   replaced by a note, and "Archive project" is disabled with the reason.
   Component tests.
-- [ ] **7. Rail and phone menu.** The inbox is listed first (the server
+- [x] **7. Rail and phone menu.** The inbox is listed first (the server
   order) with a `lucide-react` `Inbox` icon in place of the prefix chip and
   its open count. Component tests.
-- [ ] **8. Palette "Add to inbox".** Offered only when an inbox exists. It
+- [x] **8. Palette "Add to inbox".** Offered only when an inbox exists. It
   opens the quick-add sheet (`NewTaskSheet`) over the current page and
   creates the task in the inbox's default status. Component tests.
-- [ ] **9. "Sorted recently".** Below the open tasks of the inbox list, the
+- [x] **9. "Sorted recently".** Below the open tasks of the inbox list, the
   moved-out list of the last 7 days (old ID, new ID linked, target project,
   title), each with "Move back", which calls the move operation with the
   inbox as target and shows a refusal's message inline. Component tests and

@@ -85,25 +85,52 @@ export function ProjectSection({ project }: { project: Project }) {
         />
       </div>
       <div className={styles.field}>
-        <span>Local repository path</span>
-        <AutosaveInput
-          className={styles.input}
-          label="Local repository path"
-          value={project.repo_path ?? ""}
-          save={(repo_path) => autosave.mutateAsync({ repo_path }).then(() => {})}
-        />
-        {project.repo_path ? (
-          project.repo_managed && (
-            <small className={styles.hint}>
-              {project.repo_clone_url
-                ? `fuda cloned this repository from ${project.repo_clone_url} and clones it again if the directory goes missing.`
-                : "fuda created this repository. It has no remote and fuda never pushes it, so back the directory up yourself."}
-            </small>
-          )
-        ) : (
-          <CreateRepository prefix={project.prefix} />
-        )}
+        <label className={styles.inline}>
+          <input
+            type="checkbox"
+            checked={project.inbox ?? false}
+            // The server refuses the flag on a project with a repository. A
+            // project that already has it stays enabled so it can be cleared.
+            disabled={update.isPending || (!!project.repo_path && !project.inbox)}
+            onChange={(changed) => update.mutate({ inbox: changed.target.checked })}
+          />
+          Use as inbox
+        </label>
+        <small className={styles.hint}>
+          {project.repo_path && !project.inbox
+            ? "Clear the repository path first: the inbox has no repository."
+            : "The inbox is listed first and is where Add to inbox puts tasks whose project is not decided yet. Only one project is the inbox: turning this on clears it on the other."}
+        </small>
       </div>
+      {project.inbox ? (
+        <div className={styles.field}>
+          <span>Local repository path</span>
+          <small className={styles.hint}>
+            The inbox has no repository. Agents work in the project a task is moved to.
+          </small>
+        </div>
+      ) : (
+        <div className={styles.field}>
+          <span>Local repository path</span>
+          <AutosaveInput
+            className={styles.input}
+            label="Local repository path"
+            value={project.repo_path ?? ""}
+            save={(repo_path) => autosave.mutateAsync({ repo_path }).then(() => {})}
+          />
+          {project.repo_path ? (
+            project.repo_managed && (
+              <small className={styles.hint}>
+                {project.repo_clone_url
+                  ? `fuda cloned this repository from ${project.repo_clone_url} and clones it again if the directory goes missing.`
+                  : "fuda created this repository. It has no remote and fuda never pushes it, so back the directory up yourself."}
+              </small>
+            )
+          ) : (
+            <CreateRepository prefix={project.prefix} />
+          )}
+        </div>
+      )}
       <div className={styles.field}>
         <span>Language</span>
         <AutosaveInput
@@ -327,10 +354,22 @@ export function ProjectSection({ project }: { project: Project }) {
           </button>
         </div>
       </div>
-      <div>
-        <button type="button" className={styles.danger} onClick={() => setConfirm("archive")}>
-          Archive project
-        </button>
+      <div className={styles.field}>
+        <div>
+          <button
+            type="button"
+            className={styles.danger}
+            disabled={project.inbox}
+            onClick={() => setConfirm("archive")}
+          >
+            Archive project
+          </button>
+        </div>
+        {project.inbox && (
+          <small className={styles.hint}>
+            Clear "Use as inbox" before archiving: the inbox cannot be archived.
+          </small>
+        )}
       </div>
 
       <Dialog.Root open={confirm !== null} onOpenChange={(open) => !open && setConfirm(null)}>

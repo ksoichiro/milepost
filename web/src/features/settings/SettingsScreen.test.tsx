@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { expect, test, vi } from "vitest";
 import { toast } from "../../components/Toast";
-import { writes } from "../../test/handlers";
+import { projects, writes } from "../../test/handlers";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/server";
 
@@ -547,4 +547,33 @@ test("projectWithRepoPathOffersNoCreate", async () => {
   expect(await screen.findByLabelText("Local repository path")).toHaveValue("/work/mod");
   expect(screen.queryByRole("button", { name: "Create repository" })).not.toBeInTheDocument();
   expect(screen.queryByText(/back the directory up/)).not.toBeInTheDocument();
+});
+
+test("useAsInboxLocksRepositoryAndArchive", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD/settings");
+
+  const box = await screen.findByRole("checkbox", { name: "Use as inbox" });
+  expect(box).not.toBeChecked();
+  expect(screen.getByRole("button", { name: "Archive project" })).toBeEnabled();
+  await user.click(box);
+
+  await waitFor(() =>
+    expect(writes).toContainEqual({ method: "PATCH", id: "MOD", body: { inbox: true } }),
+  );
+  await waitFor(() => expect(box).toBeChecked());
+  // The inbox cannot have a repository or be archived.
+  expect(screen.queryByLabelText("Local repository path")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Create repository" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Archive project" })).toBeDisabled();
+  expect(screen.getByText(/Clear "Use as inbox" before archiving/)).toBeInTheDocument();
+});
+
+test("useAsInboxIsOffWhileTheProjectHasARepository", async () => {
+  const mod = projects.find((project) => project.prefix === "MOD");
+  if (mod) mod.repo_path = "/src/mod";
+  renderApp("/p/MOD/settings");
+
+  expect(await screen.findByRole("checkbox", { name: "Use as inbox" })).toBeDisabled();
+  expect(screen.getByText(/Clear the repository path first/)).toBeInTheDocument();
 });

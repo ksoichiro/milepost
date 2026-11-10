@@ -20,6 +20,7 @@ export const queryKeys = {
   refineStatus: ["refine-status"] as const,
   relationScan: (id: string) => ["task", id, "relation-scan"] as const,
   branches: (prefix: string) => ["projects", prefix, "branches"] as const,
+  movedOut: (prefix: string) => ["projects", prefix, "moved-out"] as const,
   refineAnalyses: (prefix: string) => ["projects", prefix, "refine-analyses"] as const,
   binaries: ["binaries"] as const,
   settings: ["settings"] as const,
@@ -70,6 +71,28 @@ export const projectsQueryOptions = queryOptions({
 
 export function useProjects() {
   return useQuery(projectsQueryOptions);
+}
+
+// The project flagged as the inbox, when there is one. The server lists it
+// first, but the flag is what decides.
+export function useInbox(): Schemas["ProjectSummary"] | undefined {
+  return useProjects().data?.find((project) => project.inbox && project.archived_at === null);
+}
+
+// Tasks moved out of the project in the last 7 days, for the inbox's "Sorted
+// recently" list.
+export function useMovedOut(prefix: string, enabled: boolean) {
+  return useQuery({
+    queryKey: queryKeys.movedOut(prefix),
+    queryFn: async ({ signal }) =>
+      expectData(
+        await api.GET("/api/v1/projects/{prefix}/moved-out", {
+          params: { path: { prefix }, query: { days: 7 } },
+          signal,
+        }),
+      ) ?? [],
+    enabled,
+  });
 }
 
 type Lookups = {
