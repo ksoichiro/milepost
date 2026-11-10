@@ -2763,6 +2763,27 @@
         ],
         "type": "object"
       },
+      "MovedOutTask": {
+        "additionalProperties": false,
+        "properties": {
+          "moved_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "old_display_id": {
+            "type": "string"
+          },
+          "task": {
+            "$ref": "#/components/schemas/Task"
+          }
+        },
+        "required": [
+          "old_display_id",
+          "moved_at",
+          "task"
+        ],
+        "type": "object"
+      },
       "PRBadge": {
         "additionalProperties": false,
         "properties": {
@@ -2920,6 +2941,9 @@
           },
           "id": {
             "type": "string"
+          },
+          "inbox": {
+            "type": "boolean"
           },
           "integration": {
             "type": "string"
@@ -3139,6 +3163,9 @@
           "id": {
             "type": "string"
           },
+          "inbox": {
+            "type": "boolean"
+          },
           "integration": {
             "type": "string"
           },
@@ -3304,6 +3331,9 @@
           },
           "id": {
             "type": "string"
+          },
+          "inbox": {
+            "type": "boolean"
           },
           "integration": {
             "type": "string"
@@ -5715,6 +5745,9 @@
           },
           "description": {
             "type": "string"
+          },
+          "inbox": {
+            "type": "boolean"
           },
           "integration": {
             "type": "string"
@@ -9024,6 +9057,70 @@
         "summary": "Create a milestone",
         "tags": [
           "milestones"
+        ]
+      }
+    },
+    "/api/v1/projects/{prefix}/moved-out": {
+      "get": {
+        "description": "Tasks moved to another project in the last days and not moved back, newest first, with the ID they had here. The inbox shows them as Sorted recently.",
+        "operationId": "list-moved-out-tasks",
+        "parameters": [
+          {
+            "description": "Project prefix (case-insensitive)",
+            "in": "path",
+            "name": "prefix",
+            "required": true,
+            "schema": {
+              "description": "Project prefix (case-insensitive)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many days back to list",
+            "explode": false,
+            "in": "query",
+            "name": "days",
+            "schema": {
+              "default": 7,
+              "description": "How many days back to list",
+              "format": "int64",
+              "maximum": 30,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MovedOutTask"
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List tasks recently moved out of a project",
+        "tags": [
+          "projects"
         ]
       }
     },

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/ksoichiro/fuda/internal/model"
 )
@@ -229,6 +230,63 @@ func (s *Store) TaskProject(ctx context.Context, id model.DisplayID) (*model.Pro
 		}
 		out, err = scanProject(tx.QueryRow(`SELECT `+projectCols+` FROM projects WHERE id = ?`, t.ProjectID))
 		return err
+	})
+	return out, err
+}
+
+// ListMovedOut lists the tasks moved out of the project since the given time
+// that are not back in it, newest move first, one row per task with the
+// latest ID it had in the project. The inbox's "Sorted recently" list uses it.
+func (s *Store) ListMovedOut(ctx context.Context, prefix string, since time.Time) ([]model.MovedOutTask, error) {
+	out := []model.MovedOutTask{}
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		p, err := projectByPrefix(tx, prefix)
+		if err != nil {
+			return err
+		}
+		// Aliases of one task in one project are ordered by number, which
+		// only grows, so the largest is the latest move out.
+		rows, err := tx.Query(`SELECT a.task_id, a.number, a.created_at FROM task_aliases a
+			JOIN tasks t ON t.id = a.task_id
+			WHERE a.project_id = ? AND t.project_id <> a.project_id AND a.created_at >= ?
+			AND a.number = (SELECT MAX(b.number) FROM task_aliases b WHERE b.project_id = a.project_id AND b.task_id = a.task_id)
+			ORDER BY a.created_at DESC, a.number DESC`, p.ID, formatTime(since))
+		if err != nil {
+			return err
+		}
+		type row struct {
+			taskID string
+			number int64
+			at     string
+		}
+		var found []row
+		for rows.Next() {
+			var r row
+			if err := rows.Scan(&r.taskID, &r.number, &r.at); err != nil {
+				_ = rows.Close()
+				return err
+			}
+			found = append(found, r)
+		}
+		if err := rows.Close(); err != nil {
+			return err
+		}
+		for _, r := range found {
+			t, err := taskWithLabels(tx, r.taskID)
+			if err != nil {
+				return err
+			}
+			at, err := parseTime(r.at)
+			if err != nil {
+				return err
+			}
+			out = append(out, model.MovedOutTask{
+				OldDisplayID: model.DisplayID{Prefix: p.Prefix, Number: r.number}.String(),
+				MovedAt:      at,
+				Task:         *t,
+			})
+		}
+		return nil
 	})
 	return out, err
 }

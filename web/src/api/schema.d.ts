@@ -722,6 +722,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{prefix}/moved-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List tasks recently moved out of a project
+         * @description Tasks moved to another project in the last days and not moved back, newest first, with the ID they had here. The inbox shows them as Sorted recently.
+         */
+        get: operations["list-moved-out-tasks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{prefix}/refine-analyses": {
         parameters: {
             query?: never;
@@ -2487,6 +2507,12 @@ export interface components {
             old_display_id: string;
             task: components["schemas"]["Task"];
         };
+        MovedOutTask: {
+            /** Format: date-time */
+            moved_at: string;
+            old_display_id: string;
+            task: components["schemas"]["Task"];
+        };
         PRBadge: {
             /** Format: date-time */
             checked_at: string | null;
@@ -2534,6 +2560,7 @@ export interface components {
             created_at: string;
             description: string;
             id: string;
+            inbox?: boolean;
             integration?: string;
             launch_template?: string;
             /** @enum {string} */
@@ -2592,6 +2619,7 @@ export interface components {
             created_at: string;
             description: string;
             id: string;
+            inbox?: boolean;
             integration?: string;
             labels: components["schemas"]["Label"][] | null;
             launch_template?: string;
@@ -2627,6 +2655,7 @@ export interface components {
             created_at: string;
             description: string;
             id: string;
+            inbox?: boolean;
             integration?: string;
             launch_template?: string;
             /** @enum {string} */
@@ -3290,6 +3319,7 @@ export interface components {
             agent_local_files?: string[];
             archived?: boolean;
             description?: string;
+            inbox?: boolean;
             integration?: string;
             launch_template?: string;
             merge_method?: string;
@@ -5429,6 +5459,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Milestone"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-moved-out-tasks": {
+        parameters: {
+            query?: {
+                /** @description How many days back to list */
+                days?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Project prefix (case-insensitive) */
+                prefix: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MovedOutTask"][] | null;
                 };
             };
             /** @description Error */

@@ -166,6 +166,22 @@ func TestProjectShowPrintsAgentLocalFiles(t *testing.T) {
 	}
 }
 
+func TestProjectInboxFlag(t *testing.T) {
+	srv := newTestServer(t)
+	mustRun(t, srv, "project", "create", "IN", "--name", "Inbox")
+	if show := mustRun(t, srv, "project", "show", "IN"); !strings.Contains(show, "inbox: no\n") {
+		t.Errorf("show missing inbox line:\n%s", show)
+	}
+	mustRun(t, srv, "project", "update", "IN", "--inbox")
+	if show := mustRun(t, srv, "project", "show", "IN"); !strings.Contains(show, "inbox: yes\n") {
+		t.Errorf("show after --inbox:\n%s", show)
+	}
+	mustRun(t, srv, "project", "update", "IN", "--inbox=false")
+	if show := mustRun(t, srv, "project", "show", "IN"); !strings.Contains(show, "inbox: no\n") {
+		t.Errorf("show after --inbox=false:\n%s", show)
+	}
+}
+
 func TestTaskCreateShowUpdate(t *testing.T) {
 	srv := newTestServer(t)
 	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")

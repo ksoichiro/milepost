@@ -64,6 +64,9 @@ type UpdateProjectInput struct {
 	Integration *string `json:"integration,omitempty" required:"false"`
 	// MergeMethod is "merge", "squash" or "rebase"; empty clears it.
 	MergeMethod *string `json:"merge_method,omitempty" required:"false"`
+	// Inbox true makes this project the inbox and clears the flag on the
+	// previous one. Refused for a project with repo_path or archived.
+	Inbox *bool `json:"inbox,omitempty" required:"false"`
 }
 
 // CreateTaskInput is the request body for creating a task.

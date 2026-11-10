@@ -307,7 +307,7 @@ func TestSearchTasksTextHasNoControlCharacters(t *testing.T) {
 func TestServerAdvertisesInstructions(t *testing.T) {
 	cs, _ := newSession(t, "agent")
 	got := cs.InitializeResult().Instructions
-	for _, want := range []string{"repo_path", "refine_language", "commit", "task IDs", "search_tasks", "call link_pull_request", "related_to"} {
+	for _, want := range []string{"repo_path", "refine_language", "commit", "task IDs", "search_tasks", "call link_pull_request", "related_to", "inbox"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("instructions missing %q:\n%s", want, got)
 		}
@@ -336,6 +336,14 @@ func TestListProjectsTextShowsRepoPath(t *testing.T) {
 	}
 	if !strings.Contains(out, "- BARE: Bare\n") {
 		t.Errorf("project without repo_path should have no parentheses: %q", out)
+	}
+	on := true
+	if _, err := c.UpdateProject(ctx, "BARE", model.UpdateProjectInput{Inbox: &on}); err != nil {
+		t.Fatal(err)
+	}
+	out = text(t, call(t, cs, "list_projects", nil))
+	if !strings.HasPrefix(out, "- BARE: Bare [inbox]\n") {
+		t.Errorf("list_projects should list the inbox first and mark it: %q", out)
 	}
 }
 

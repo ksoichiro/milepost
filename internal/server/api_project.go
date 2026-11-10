@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -79,6 +80,13 @@ type deleteInput struct {
 	ID          string `path:"id"`
 	ReplaceWith string `query:"replace_with" doc:"ID of the row to move tasks to"`
 }
+
+type movedOutInput struct {
+	Prefix string `path:"prefix" doc:"Project prefix (case-insensitive)"`
+	Days   int    `query:"days" minimum:"1" maximum:"30" default:"7" doc:"How many days back to list"`
+}
+
+type movedOutOutput struct{ Body []model.MovedOutTask }
 
 type projectOutput struct{ Body *model.Project }
 type projectsOutput struct{ Body []model.ProjectSummary }
@@ -158,6 +166,19 @@ func (s *server) registerProjects(api huma.API) {
 				return nil, mapErr(err)
 			}
 			return &projectOutput{Body: p}, nil
+		})
+	huma.Register(api, huma.Operation{OperationID: "list-moved-out-tasks", Method: http.MethodGet,
+		Path: "/api/v1/projects/{prefix}/moved-out", Summary: "List tasks recently moved out of a project",
+		Description: "Tasks moved to another project in the last days and not moved back, newest first, " +
+			"with the ID they had here. The inbox shows them as Sorted recently.",
+		Tags: tags},
+		func(ctx context.Context, in *movedOutInput) (*movedOutOutput, error) {
+			since := time.Now().AddDate(0, 0, -in.Days)
+			out, err := s.st.ListMovedOut(ctx, upper(in.Prefix), since)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &movedOutOutput{Body: out}, nil
 		})
 	s.registerTypes(api)
 	s.registerStatuses(api)

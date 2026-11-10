@@ -210,6 +210,17 @@ func (c *Client) CreateProjectRepository(ctx context.Context, prefix string, in 
 	return &out, nil
 }
 
+// ListMovedOut lists the tasks moved out of the project in the last days
+// and not moved back.
+func (c *Client) ListMovedOut(ctx context.Context, prefix string, days int) ([]model.MovedOutTask, error) {
+	var out []model.MovedOutTask
+	q := url.Values{"days": {strconv.Itoa(days)}}
+	if err := c.do(ctx, http.MethodGet, "/api/v1/projects/"+url.PathEscape(prefix)+"/moved-out", q, nil, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // --- task types ---
 
 func (c *Client) ListTaskTypes(ctx context.Context, prefix string) ([]model.TaskType, error) {

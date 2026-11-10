@@ -5,7 +5,7 @@ package mcp
 // named by their short names because clients add their own prefixes.
 const Instructions = `fuda is a personal issue tracker. Agents write tasks during the day and one human triages them.
 
-Projects: each project has a prefix and may have a repo_path. The project for the current repository is the one whose repo_path equals the repository's main checkout. In a git worktree, the main checkout is the parent directory of the output of "git rev-parse --git-common-dir". list_projects shows each repo_path. If no project matches, ask the user. Do not create a project unasked.
+Projects: the project for the current repository is the one whose repo_path (shown by list_projects) equals the repository's main checkout. In a git worktree, that is the parent directory of "git rev-parse --git-common-dir". If no project matches, ask the user. A task with no clear project goes to the inbox project (marked in list_projects), not a guessed one. Do not create a project unasked.
 
 Language: write task titles, descriptions and comments in the project's refine_language, or in the server's default language when it is unset. list_projects shows the language to use for each project.
 
