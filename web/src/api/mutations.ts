@@ -61,6 +61,22 @@ function invalidateAnalyses(qc: QueryClient, prefix: string) {
   void qc.invalidateQueries({ queryKey: queryKeys.refineAnalyses(prefix) });
 }
 
+// git's message (bad URL, no access, directory exists) is shown next to the
+// form, where the owner fixes the URL, so it is not toasted.
+export function useCreateProjectRepository(prefix: string) {
+  return useReportedMutation(
+    async (input: Schemas["CreateRepositoryInput"]) =>
+      expectData(
+        await api.POST("/api/v1/projects/{prefix}/repository", {
+          params: { path: { prefix } },
+          body: input,
+        }),
+      ),
+    invalidateProjects,
+    () => true,
+  );
+}
+
 // The screen shows a refusal (already running, out of range, refine
 // unavailable) next to the form, so none of them is toasted.
 export function useStartRefineAnalysis(prefix: string) {

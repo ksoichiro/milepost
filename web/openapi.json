@@ -1876,6 +1876,24 @@
         },
         "type": "object"
       },
+      "CreateRepositoryInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/CreateRepositoryInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "CreateStatusInput": {
         "additionalProperties": false,
         "properties": {
@@ -2952,6 +2970,12 @@
           "refine_review_to_todo": {
             "type": "boolean"
           },
+          "repo_clone_url": {
+            "type": "string"
+          },
+          "repo_managed": {
+            "type": "boolean"
+          },
           "repo_path": {
             "type": [
               "string",
@@ -3182,6 +3206,12 @@
           "refine_review_to_todo": {
             "type": "boolean"
           },
+          "repo_clone_url": {
+            "type": "string"
+          },
+          "repo_managed": {
+            "type": "boolean"
+          },
           "repo_path": {
             "type": [
               "string",
@@ -3326,6 +3356,12 @@
             ]
           },
           "refine_review_to_todo": {
+            "type": "boolean"
+          },
+          "repo_clone_url": {
+            "type": "string"
+          },
+          "repo_managed": {
             "type": "boolean"
           },
           "repo_path": {
@@ -9097,6 +9133,69 @@
         "summary": "Analyse past refine blanks and propose instructions",
         "tags": [
           "refine"
+        ]
+      }
+    },
+    "/api/v1/projects/{prefix}/repository": {
+      "post": {
+        "description": "Runs git init (no url) or git clone under the server's repos directory and sets repo_path. Refused when the project already has a repo_path (409) or the directory exists (422).",
+        "operationId": "create-project-repository",
+        "parameters": [
+          {
+            "description": "Who is making the change; defaults to unknown",
+            "in": "header",
+            "name": "X-Fuda-Actor",
+            "schema": {
+              "description": "Who is making the change; defaults to unknown",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project prefix (case-insensitive)",
+            "in": "path",
+            "name": "prefix",
+            "required": true,
+            "schema": {
+              "description": "Project prefix (case-insensitive)",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRepositoryInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Create or clone the project's repository",
+        "tags": [
+          "projects"
         ]
       }
     },

@@ -455,3 +455,96 @@ test("everySectionSaysHowItSaves", async () => {
     expect(section).toHaveTextContent(text);
   }
 });
+
+test("createRepositoryWithoutUrlInitsAndShowsBackupNote", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD/settings");
+
+  await user.click(await screen.findByRole("button", { name: "Create repository" }));
+
+  await waitFor(() =>
+    expect(writes).toContainEqual({ method: "POST", id: "MOD/repository", body: {} }),
+  );
+  expect(await screen.findByText(/back the directory up yourself/)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Create repository" })).not.toBeInTheDocument();
+  expect(await screen.findByLabelText("Local repository path")).toHaveValue("/repos/mod");
+});
+
+test("createRepositoryClonesTheUrl", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD/settings");
+
+  await user.type(await screen.findByLabelText("Remote URL"), " git@github.com:me/notes.git ");
+  await user.click(screen.getByRole("button", { name: "Create repository" }));
+
+  await waitFor(() =>
+    expect(writes).toContainEqual({
+      method: "POST",
+      id: "MOD/repository",
+      body: { url: "git@github.com:me/notes.git" },
+    }),
+  );
+  expect(
+    await screen.findByText(/cloned this repository from git@github.com:me\/notes.git/),
+  ).toBeInTheDocument();
+});
+
+test("createRepositoryShowsGitsMessageInline", async () => {
+  const toastError = vi.spyOn(toast, "error");
+  try {
+    server.use(
+      http.post(
+        "*/api/v1/projects/:prefix/repository",
+        () =>
+          HttpResponse.json(
+            {
+              title: "Unprocessable Entity",
+              status: 422,
+              detail: "git clone https://example.com/x failed: repository not found",
+            },
+            { status: 422 },
+          ),
+        { once: true },
+      ),
+    );
+    const user = userEvent.setup();
+    renderApp("/p/MOD/settings");
+
+    await user.type(await screen.findByLabelText("Remote URL"), "https://example.com/x");
+    await user.click(screen.getByRole("button", { name: "Create repository" }));
+
+    // Toasts left by earlier tests are alerts too, so match the text.
+    expect(await screen.findByText(/repository not found/)).toHaveAttribute("role", "alert");
+    expect(toastError).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Create repository" })).toBeEnabled();
+  } finally {
+    toastError.mockRestore();
+  }
+});
+
+test("projectWithRepoPathOffersNoCreate", async () => {
+  server.use(
+    http.get("*/api/v1/projects", () =>
+      HttpResponse.json([
+        {
+          id: "01PROJMOD",
+          prefix: "MOD",
+          name: "Minecraft mod",
+          description: "",
+          next_task_number: 1,
+          archived_at: null,
+          created_at: "2026-10-24T00:00:00Z",
+          updated_at: "2026-10-24T00:00:00Z",
+          repo_path: "/work/mod",
+          refine_language: null,
+          open_task_count: 0,
+        },
+      ]),
+    ),
+  );
+  renderApp("/p/MOD/settings");
+
+  expect(await screen.findByLabelText("Local repository path")).toHaveValue("/work/mod");
+  expect(screen.queryByRole("button", { name: "Create repository" })).not.toBeInTheDocument();
+  expect(screen.queryByText(/back the directory up/)).not.toBeInTheDocument();
+});

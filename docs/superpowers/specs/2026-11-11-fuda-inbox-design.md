@@ -394,7 +394,11 @@ off by default for a new project as for any other. Reasons:
 - New config `[repos] dir`, default `~/.fuda/repos` (next to
   `~/.fuda/worktrees`), env `FUDA_REPOS_DIR`.
 - New project columns `repo_managed INTEGER NOT NULL DEFAULT 0` and
-  `repo_url TEXT` (nullable).
+  `repo_clone_url TEXT NOT NULL DEFAULT ''`, with the same names in the API.
+  Not `repo_url`: the project list already has a `repo_url` field, the GitHub
+  URL read from the origin remote.
+- Changing `repo_path` by hand clears both: the directory is no longer the
+  one fuda made or cloned.
 - `repo_path` keeps its meaning: the main checkout fuda works with. For a
   managed repository it is `<repos dir>/<lowercase prefix at creation>`,
   stored absolute. After a prefix rename the directory keeps its old name,
@@ -431,7 +435,7 @@ Rules for both:
 ### 8.3 Using
 
 Nothing else changes: agent sessions create worktrees from `repo_path`,
-Refine snapshots it, branch tracking reads it. When `repo_url` is set and
+Refine snapshots it, branch tracking reads it. When `repo_clone_url` is set and
 the directory is missing (a new machine, a deleted folder), the agent
 manager clones it under the same lock before the first session instead of
 failing on the missing path.

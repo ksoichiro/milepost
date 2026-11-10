@@ -452,6 +452,7 @@ func TestPreviewEnvSetsAgentStub(t *testing.T) {
 	t.Setenv("FUDA_AGENT_STUB", "0")
 	t.Setenv("FUDA_AGENT_WORKTREE_DIR", "/prod/worktrees")
 	t.Setenv("FUDA_AGENT_IDLE_TIMEOUT", "1h")
+	t.Setenv("FUDA_REPOS_DIR", "/prod/repos")
 	reg, name, _, o := startFixture(t)
 	e, err := Start(context.Background(), o)
 	if err != nil {
@@ -465,13 +466,17 @@ func TestPreviewEnvSetsAgentStub(t *testing.T) {
 	childEnv := strings.Split(strings.TrimSpace(string(b)), "\n")
 	wantDir := "FUDA_AGENT_WORKTREE_DIR=" + filepath.Join(reg.DataDir(name), "worktrees")
 	wantHost := "FUDA_AGENT_HOST_URL=http://127.0.0.1:3833/" + name
-	for _, want := range []string{"FUDA_AGENT_STUB=1", wantDir, wantHost} {
+	wantRepos := "FUDA_REPOS_DIR=" + filepath.Join(reg.DataDir(name), "repos")
+	for _, want := range []string{"FUDA_AGENT_STUB=1", wantDir, wantHost, wantRepos} {
 		if !contains(childEnv, want) {
 			t.Errorf("child env lacks %q", want)
 		}
 	}
 	for _, kv := range childEnv {
 		if strings.HasPrefix(kv, "FUDA_AGENT_") && kv != "FUDA_AGENT_STUB=1" && kv != wantDir && kv != wantHost {
+			t.Errorf("child env leaks %q", kv)
+		}
+		if strings.HasPrefix(kv, "FUDA_REPOS_DIR=") && kv != wantRepos {
 			t.Errorf("child env leaks %q", kv)
 		}
 	}

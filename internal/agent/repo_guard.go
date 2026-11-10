@@ -1,12 +1,31 @@
 package agent
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 	"strings"
 
+	"github.com/ksoichiro/fuda/internal/model"
 	"github.com/ksoichiro/fuda/internal/store"
 )
+
+// ensureCheckout lets the repos manager clone a missing checkout before a
+// session starts (design: fuda-inbox, section 8.3). With a restricted root
+// only a path inside it is cloned; checkRepoPath then refuses the rest as
+// before.
+func (m *Manager) ensureCheckout(ctx context.Context, p *model.Project) error {
+	if m.cfg.Repos == nil || p.RepoPath == nil {
+		return nil
+	}
+	if root := m.cfg.RestrictedRepoRoot; root != "" {
+		rel, err := filepath.Rel(root, *p.RepoPath)
+		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+			return nil
+		}
+	}
+	return m.cfg.Repos.EnsureCheckout(ctx, p)
+}
 
 func (m *Manager) checkRepoPath(repo string) error {
 	root := m.cfg.RestrictedRepoRoot

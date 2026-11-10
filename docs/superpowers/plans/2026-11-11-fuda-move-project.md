@@ -6,7 +6,7 @@ to another project under a new ID, with the old ID kept as an alias.
 
 ## Tasks
 
-- [x] **1. Migration and resolver.** Migration `00043_task_aliases.sql`
+- [x] **1. Migration and resolver.** Migration `00044_task_aliases.sql`
   creates `task_aliases(project_id, number, task_id)` with primary key
   `(project_id, number)`, `project_id` and `task_id` cascading on delete.
   `taskByDisplayID` looks up a live task first, then an alias, so every

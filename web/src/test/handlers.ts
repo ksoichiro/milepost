@@ -700,6 +700,17 @@ const lookupHandlers = [
     comments.splice(at, 1);
     return new HttpResponse(null, { status: 204 });
   }),
+  http.post("*/api/v1/projects/:prefix/repository", async ({ params, request }) => {
+    const body = (await request.json()) as Schemas["CreateRepositoryInput"];
+    writes.push({ method: "POST", id: `${String(params.prefix)}/repository`, body });
+    const target = projects.find((candidate) => candidate.prefix === params.prefix);
+    if (!target) return notFound("project not found");
+    target.repo_path = `/repos/${target.prefix.toLowerCase()}`;
+    target.repo_managed = true;
+    target.repo_clone_url = body.url ?? "";
+    if (!body.url) target.integration = "local-merge";
+    return HttpResponse.json(target);
+  }),
   http.patch("*/api/v1/projects/:prefix", async ({ params, request }) => {
     const body = (await request.json()) as Schemas["UpdateProjectInput"];
     writes.push({ method: "PATCH", id: String(params.prefix), body });
