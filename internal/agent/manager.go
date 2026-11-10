@@ -135,6 +135,16 @@ type ManagerConfig struct {
 	// DefaultLanguage is the language a chat replies in when its project has
 	// no refine language: the server's refine language.
 	DefaultLanguage string
+	// Repos clones a project's repository again when its checkout is missing;
+	// nil leaves a missing checkout to the directory checks.
+	Repos Repos
+}
+
+// Repos is what the manager needs from the repos manager.
+type Repos interface {
+	// EnsureCheckout clones p's repository when it has a clone URL and its
+	// directory is missing, and does nothing otherwise.
+	EnsureCheckout(ctx context.Context, p *model.Project) error
 }
 
 // Manager is the server side of agent sessions.
@@ -461,6 +471,9 @@ func (m *Manager) prepareStart(ctx context.Context, id model.DisplayID, in Start
 		return nil, nil, "", nil, nil, err
 	}
 	if _, err = m.checkPendingImages(d.ProjectID, in.ImageIDs); err != nil {
+		return nil, nil, "", nil, nil, err
+	}
+	if err = m.ensureCheckout(ctx, p); err != nil {
 		return nil, nil, "", nil, nil, err
 	}
 	repo = *p.RepoPath

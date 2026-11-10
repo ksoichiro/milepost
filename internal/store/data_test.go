@@ -652,3 +652,36 @@ func TestExportImportKeepsLaunchTemplate(t *testing.T) {
 		t.Fatalf("LaunchTemplate = %q, want %q", p.LaunchTemplate, tmpl)
 	}
 }
+
+func TestExportImportKeepsManagedRepository(t *testing.T) {
+	t.Parallel()
+	src := dataFixture(t)
+	mustProject(t, src, "REC")
+	dir := t.TempDir()
+	if _, err := src.SetProjectRepository(t.Context(), "tester", "REC", dir, "ssh://git@example.com/a/b.git"); err != nil {
+		t.Fatal(err)
+	}
+	snap, err := src.Export(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back model.Snapshot
+	if err := json.Unmarshal(b, &back); err != nil {
+		t.Fatal(err)
+	}
+	dst := newTestStore(t)
+	if err := dst.Import(t.Context(), &back); err != nil {
+		t.Fatal(err)
+	}
+	p, err := dst.GetProject(t.Context(), "REC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.RepoManaged || p.RepoCloneURL != "ssh://git@example.com/a/b.git" {
+		t.Fatalf("project = %+v", p)
+	}
+}

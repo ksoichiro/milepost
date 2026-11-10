@@ -48,6 +48,15 @@ type Config struct {
 	GitHub   GitHub  `toml:"github"`
 	Push     Push    `toml:"push"`
 	Updater  Updater `toml:"updater"`
+	Repos    Repos   `toml:"repos"`
+}
+
+// Repos configures the repositories fuda creates and clones for projects
+// (design: fuda-inbox, section 8).
+type Repos struct {
+	// Dir holds one directory per managed repository. A leading "~/" is
+	// expanded at load.
+	Dir string `toml:"dir"`
 }
 
 // Updater configures the remote update (design: fuda-remote-update). The
@@ -168,6 +177,7 @@ func Default() Config {
 		Refine: Refine{Timeout: Duration(5 * time.Minute), MaxConcurrent: 2, AutoStartDelay: Duration(model.DefaultRefineAutoStartDelay), AutoStartLimit: model.DefaultRefineAutoStartLimit},
 		Push:   Push{Subject: "mailto:fuda@localhost"},
 		Agent:  Agent{IdleTimeout: Duration(12 * time.Hour), LogRetention: Duration(7 * 24 * time.Hour), WorktreeDir: filepath.Join(homeDir(), ".fuda", "worktrees"), AutoResume: true},
+		Repos:  Repos{Dir: filepath.Join(homeDir(), ".fuda", "repos")},
 	}
 }
 
@@ -240,6 +250,7 @@ func loadInto(unknown *[]string) (Config, error) {
 		"FUDA_REFINE_CODEX_CHECK_MODEL": &c.Refine.CodexCheckModel,
 
 		"FUDA_AGENT_WORKTREE_DIR": &c.Agent.WorktreeDir,
+		"FUDA_REPOS_DIR":          &c.Repos.Dir,
 		"FUDA_AGENT_MODEL":        &c.Agent.Model,
 		"FUDA_AGENT_EFFORT":       &c.Agent.Effort,
 		"FUDA_AGENT_MODE":         &c.Agent.Mode,
@@ -327,16 +338,17 @@ func loadInto(unknown *[]string) (Config, error) {
 	if c.Agent.LogRetention <= 0 {
 		return Config{}, errors.New("agent log_retention (config key agent.log_retention or FUDA_AGENT_LOG_RETENTION) must be positive")
 	}
-	if rest, ok := strings.CutPrefix(c.Agent.WorktreeDir, "~/"); ok {
-		c.Agent.WorktreeDir = filepath.Join(homeDir(), rest)
-	}
 	// A relative root would resolve against the repository in git -C, which
 	// puts worktrees inside it.
-	abs, err := filepath.Abs(c.Agent.WorktreeDir)
+	abs, err := absDir(c.Agent.WorktreeDir)
 	if err != nil {
 		return Config{}, fmt.Errorf("agent worktree_dir %q: %w", c.Agent.WorktreeDir, err)
 	}
 	c.Agent.WorktreeDir = abs
+	// Stored in projects.repo_path, which must be absolute.
+	if c.Repos.Dir, err = absDir(c.Repos.Dir); err != nil {
+		return Config{}, fmt.Errorf("repos dir %q: %w", c.Repos.Dir, err)
+	}
 	// Checked after the env pass so the message names whichever source was wrong.
 	if c.Refine.Timeout <= 0 {
 		return Config{}, errors.New("refine timeout (config key refine.timeout or FUDA_REFINE_TIMEOUT) must be positive")
@@ -424,6 +436,14 @@ func NormalizeBasePath(s string) (string, error) {
 func isSegmentChar(r rune) bool {
 	return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' ||
 		r == '.' || r == '_' || r == '~' || r == '-'
+}
+
+// absDir expands a leading "~/" and makes p absolute.
+func absDir(p string) (string, error) {
+	if rest, ok := strings.CutPrefix(p, "~/"); ok {
+		p = filepath.Join(homeDir(), rest)
+	}
+	return filepath.Abs(p)
 }
 
 func configFilePath() string {

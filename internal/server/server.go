@@ -25,6 +25,7 @@ import (
 	"github.com/ksoichiro/fuda/internal/model"
 	"github.com/ksoichiro/fuda/internal/prwatch"
 	"github.com/ksoichiro/fuda/internal/refine"
+	"github.com/ksoichiro/fuda/internal/repos"
 	"github.com/ksoichiro/fuda/internal/store"
 )
 
@@ -95,6 +96,9 @@ type Options struct {
 	// TaskImages stores the images attached to task descriptions and comments.
 	// When nil, the image endpoints answer 503 and writes that name images fail.
 	TaskImages *images.Store
+	// Repos creates and clones project repositories. When nil, Create
+	// repository answers 503.
+	Repos *repos.Manager
 	// TaskImageGrace is how long an image that nothing owns is kept before a
 	// sweep removes it. Zero means one hour; tests shorten it.
 	TaskImageGrace time.Duration
@@ -123,6 +127,7 @@ type server struct {
 	hasToken        bool
 	autoStart       AutoStartScheduler
 	taskImages      *images.Store
+	repos           *repos.Manager
 	imageGrace      time.Duration
 	version         string
 	updaterDir      string
@@ -227,7 +232,7 @@ func registerAPI(r chi.Router, st *store.Store, opts Options) huma.API {
 
 	s := &server{st: st, backupDir: opts.BackupDir, refine: opts.Refine,
 		agent: opts.Agent, agentStub: opts.AgentStub, agentReason: opts.AgentReason, agentReasonFunc: opts.AgentReasonFunc, binaries: opts.Binaries, prwatch: opts.PRWatch, pushPublicKey: opts.PushPublicKey, hasToken: opts.Token != "", autoStart: opts.AutoStart,
-		taskImages: opts.TaskImages, imageGrace: opts.TaskImageGrace,
+		taskImages: opts.TaskImages, imageGrace: opts.TaskImageGrace, repos: opts.Repos,
 		version: opts.Version, updaterDir: opts.UpdaterDir, updaterRepo: opts.UpdaterRepo}
 	s.registerData(api, opts.Version)
 	s.registerProjects(api)

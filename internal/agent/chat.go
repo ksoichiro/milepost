@@ -126,6 +126,9 @@ func (m *Manager) StartChat(ctx context.Context, actor, prefix string, in ChatIn
 	if err != nil {
 		return nil, err
 	}
+	if err := m.ensureCheckout(ctx, p); err != nil {
+		return nil, err
+	}
 	repo := ""
 	if p.RepoPath != nil {
 		repo = *p.RepoPath

@@ -15,7 +15,7 @@ func isolate(t *testing.T) string {
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "cfg"))
 	t.Setenv("XDG_DATA_HOME", "")
-	for _, k := range []string{"FUDA_LISTEN", "FUDA_DATA_DIR", "FUDA_URL", "FUDA_ACTOR", "FUDA_TOKEN", "FUDA_MCP_REMOTE", "FUDA_BASE_PATH", "FUDA_INSTANCE_LABEL", "FUDA_REFINE_CLAUDE_PATH", "FUDA_REFINE_BACKEND", "FUDA_REFINE_CODEX_PATH", "FUDA_REFINE_TIMEOUT", "FUDA_REFINE_MAX_CONCURRENT", "FUDA_REFINE_LANGUAGE", "FUDA_LANGUAGE", "FUDA_REFINE_MODEL", "FUDA_AGENT_IDLE_TIMEOUT", "FUDA_AGENT_LOG_RETENTION", "FUDA_AGENT_WORKTREE_DIR", "FUDA_AGENT_STUB", "FUDA_AGENT_HOST_URL", "FUDA_AGENT_AUTO_RESUME", "FUDA_AGENT_MODEL", "FUDA_AGENT_EFFORT", "FUDA_AGENT_MODE", "FUDA_AGENT_BACKEND", "FUDA_AGENT_CODEX_MODEL", "FUDA_AGENT_CODEX_EFFORT", "FUDA_AGENT_CODEX_MODE", "FUDA_GH_PATH"} {
+	for _, k := range []string{"FUDA_LISTEN", "FUDA_DATA_DIR", "FUDA_URL", "FUDA_ACTOR", "FUDA_TOKEN", "FUDA_MCP_REMOTE", "FUDA_BASE_PATH", "FUDA_INSTANCE_LABEL", "FUDA_REFINE_CLAUDE_PATH", "FUDA_REFINE_BACKEND", "FUDA_REFINE_CODEX_PATH", "FUDA_REFINE_TIMEOUT", "FUDA_REFINE_MAX_CONCURRENT", "FUDA_REFINE_LANGUAGE", "FUDA_LANGUAGE", "FUDA_REFINE_MODEL", "FUDA_AGENT_IDLE_TIMEOUT", "FUDA_AGENT_LOG_RETENTION", "FUDA_AGENT_WORKTREE_DIR", "FUDA_REPOS_DIR", "FUDA_AGENT_STUB", "FUDA_AGENT_HOST_URL", "FUDA_AGENT_AUTO_RESUME", "FUDA_AGENT_MODEL", "FUDA_AGENT_EFFORT", "FUDA_AGENT_MODE", "FUDA_AGENT_BACKEND", "FUDA_AGENT_CODEX_MODEL", "FUDA_AGENT_CODEX_EFFORT", "FUDA_AGENT_CODEX_MODE", "FUDA_GH_PATH"} {
 		t.Setenv(k, "")
 	}
 	return home
@@ -49,7 +49,7 @@ func TestConfigEnvOverrides(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Config{Listen: "0.0.0.0:9000", DataDir: "/data/x", URL: "http://example:9000", Actor: "me", Token: "tok", BasePath: "/", Language: "English", Refine: Default().Refine, Agent: Default().Agent, Push: Default().Push}
+	want := Config{Listen: "0.0.0.0:9000", DataDir: "/data/x", URL: "http://example:9000", Actor: "me", Token: "tok", BasePath: "/", Language: "English", Refine: Default().Refine, Agent: Default().Agent, Push: Default().Push, Repos: Default().Repos}
 	if c != want {
 		t.Errorf("got %+v, want %+v", c, want)
 	}
@@ -483,6 +483,41 @@ func TestAgentEnv(t *testing.T) {
 	t.Setenv("FUDA_AGENT_IDLE_TIMEOUT", "soon")
 	if _, err := Load(); err == nil {
 		t.Error("bad idle timeout accepted")
+	}
+}
+
+func TestReposDir(t *testing.T) {
+	home := isolate(t)
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(home, ".fuda", "repos"); c.Repos.Dir != want {
+		t.Errorf("default Repos.Dir = %q, want %q", c.Repos.Dir, want)
+	}
+
+	cfgDir := filepath.Join(home, "cfg", "fuda")
+	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cfgDir, "config.toml"), []byte("[repos]\ndir = \"~/records\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if c, err = Load(); err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(home, "records"); c.Repos.Dir != want {
+		t.Errorf("file Repos.Dir = %q, want %q", c.Repos.Dir, want)
+	}
+
+	// The env wins, and a relative path is made absolute because it is stored
+	// in repo_path.
+	t.Setenv("FUDA_REPOS_DIR", "rel/repos")
+	if c, err = Load(); err != nil {
+		t.Fatal(err)
+	}
+	if !filepath.IsAbs(c.Repos.Dir) || !strings.HasSuffix(c.Repos.Dir, filepath.Join("rel", "repos")) {
+		t.Errorf("env Repos.Dir = %q", c.Repos.Dir)
 	}
 }
 

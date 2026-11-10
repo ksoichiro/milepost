@@ -2,7 +2,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { useUpdateProject } from "../../api/mutations";
+import { errorMessage, useCreateProjectRepository, useUpdateProject } from "../../api/mutations";
 import { queryKeys, useRefineStatus } from "../../api/queries";
 import type { Project } from "../../api/types";
 import { AutosaveInput } from "../../components/AutosaveInput";
@@ -92,6 +92,17 @@ export function ProjectSection({ project }: { project: Project }) {
           value={project.repo_path ?? ""}
           save={(repo_path) => autosave.mutateAsync({ repo_path }).then(() => {})}
         />
+        {project.repo_path ? (
+          project.repo_managed && (
+            <small className={styles.hint}>
+              {project.repo_clone_url
+                ? `fuda cloned this repository from ${project.repo_clone_url} and clones it again if the directory goes missing.`
+                : "fuda created this repository. It has no remote and fuda never pushes it, so back the directory up yourself."}
+            </small>
+          )
+        ) : (
+          <CreateRepository prefix={project.prefix} />
+        )}
       </div>
       <div className={styles.field}>
         <span>Language</span>
@@ -353,5 +364,44 @@ export function ProjectSection({ project }: { project: Project }) {
         </Dialog.Portal>
       </Dialog.Root>
     </section>
+  );
+}
+
+// Shown while a project has no repository path. Without a URL the server runs
+// git init and switches the project to local merge; with one it clones.
+function CreateRepository({ prefix }: { prefix: string }) {
+  const create = useCreateProjectRepository(prefix);
+  const [url, setUrl] = useState("");
+  return (
+    <>
+      <div className={styles.inline}>
+        <input
+          className={styles.input}
+          aria-label="Remote URL"
+          placeholder="Remote URL to clone (optional)"
+          value={url}
+          disabled={create.isPending}
+          onChange={(changed) => setUrl(changed.target.value)}
+        />
+        <button
+          type="button"
+          className={styles.button}
+          disabled={create.isPending}
+          onClick={() => create.mutate({ url: url.trim() || undefined })}
+        >
+          {create.isPending ? "Creating…" : "Create repository"}
+        </button>
+      </div>
+      {create.error && (
+        <small className={styles.hint} role="alert">
+          {errorMessage(create.error)}
+        </small>
+      )}
+      <small className={styles.hint}>
+        Or let fuda make one in its repos directory. Without a URL it creates an empty git
+        repository for notes and results and switches the project to local merge. With an https://,
+        ssh:// or user@host:path URL it clones the repository.
+      </small>
+    </>
   );
 }

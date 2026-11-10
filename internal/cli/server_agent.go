@@ -18,6 +18,7 @@ import (
 	"github.com/ksoichiro/fuda/internal/agent/images"
 	"github.com/ksoichiro/fuda/internal/binaries"
 	"github.com/ksoichiro/fuda/internal/config"
+	"github.com/ksoichiro/fuda/internal/repos"
 	"github.com/ksoichiro/fuda/internal/store"
 )
 
@@ -26,7 +27,7 @@ import (
 // sessions that already run keep working. The returned func gives the current
 // reason ("" when sessions can start), which changes when a re-detection finds
 // claude, and each new host gets the CLI paths of the latest detection.
-func newAgentManager(st *store.Store, cfg config.Config, gh agent.GitHub, det *binaries.Detector) (*agent.Manager, func() string, error) {
+func newAgentManager(st *store.Store, cfg config.Config, gh agent.GitHub, det *binaries.Detector, rp *repos.Manager) (*agent.Manager, func() string, error) {
 	exe, err := os.Executable()
 	if err != nil {
 		return nil, nil, fmt.Errorf("find own executable: %w", err)
@@ -82,6 +83,7 @@ func newAgentManager(st *store.Store, cfg config.Config, gh agent.GitHub, det *b
 		DefaultLanguage:    cfg.Language,
 		Images:             images.New(cfg.DataDir),
 		PendingImages:      images.NewPendingStore(cfg.DataDir),
+		Repos:              rp,
 	}), reason, nil
 }
 

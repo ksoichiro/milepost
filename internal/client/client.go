@@ -200,6 +200,16 @@ func (c *Client) UpdateProject(ctx context.Context, prefix string, in model.Upda
 	return &out, nil
 }
 
+// CreateProjectRepository creates (in.URL empty) or clones the project's
+// repository under the server's repos directory.
+func (c *Client) CreateProjectRepository(ctx context.Context, prefix string, in model.CreateRepositoryInput) (*model.Project, error) {
+	var out model.Project
+	if err := c.do(ctx, http.MethodPost, "/api/v1/projects/"+url.PathEscape(prefix)+"/repository", nil, in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // --- task types ---
 
 func (c *Client) ListTaskTypes(ctx context.Context, prefix string) ([]model.TaskType, error) {

@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	projectCols = `id, prefix, name, description, next_task_number, archived_at, created_at, updated_at, repo_path, refine_language, refine_auto_apply, refine_auto_start, refine_auto_backend, refine_instructions, refine_analysis_enabled, refine_review_to_todo, agent_local_files, integration, merge_method, launch_template`
+	projectCols = `id, prefix, name, description, next_task_number, archived_at, created_at, updated_at, repo_path, refine_language, refine_auto_apply, refine_auto_start, refine_auto_backend, refine_instructions, refine_analysis_enabled, refine_review_to_todo, agent_local_files, integration, merge_method, launch_template, repo_managed, repo_clone_url`
 	typeCols    = `id, project_id, name, rank, is_default, created_at, updated_at`
 	statusCols  = `id, project_id, name, category, rank, is_default, created_at, updated_at`
 )
@@ -63,9 +63,9 @@ type rowScanner interface{ Scan(dest ...any) error }
 func scanProject(r rowScanner) (*model.Project, error) {
 	var p model.Project
 	var archived, repoPath, refineLang sql.NullString
-	var autoApply, autoStart, analysisEnabled, reviewToTodo int
+	var autoApply, autoStart, analysisEnabled, reviewToTodo, managed int
 	var created, updated, localFiles string
-	if err := r.Scan(&p.ID, &p.Prefix, &p.Name, &p.Description, &p.NextTaskNumber, &archived, &created, &updated, &repoPath, &refineLang, &autoApply, &autoStart, &p.RefineAutoBackend, &p.RefineInstructions, &analysisEnabled, &reviewToTodo, &localFiles, &p.Integration, &p.MergeMethod, &p.LaunchTemplate); err != nil {
+	if err := r.Scan(&p.ID, &p.Prefix, &p.Name, &p.Description, &p.NextTaskNumber, &archived, &created, &updated, &repoPath, &refineLang, &autoApply, &autoStart, &p.RefineAutoBackend, &p.RefineInstructions, &analysisEnabled, &reviewToTodo, &localFiles, &p.Integration, &p.MergeMethod, &p.LaunchTemplate, &managed, &p.RepoCloneURL); err != nil {
 		return nil, err
 	}
 	if err := json.Unmarshal([]byte(localFiles), &p.AgentLocalFiles); err != nil {
@@ -78,6 +78,7 @@ func scanProject(r rowScanner) (*model.Project, error) {
 	p.RefineAutoStart = autoStart != 0
 	p.RefineAnalysisEnabled = analysisEnabled != 0
 	p.RefineReviewToTodo = reviewToTodo != 0
+	p.RepoManaged = managed != 0
 	if repoPath.Valid {
 		p.RepoPath = &repoPath.String
 	}
@@ -579,8 +580,13 @@ func (s *Store) UpdateProject(ctx context.Context, actor, prefix string, in mode
 		if p.RefineLanguage != nil {
 			refineLang = *p.RefineLanguage
 		}
+		managed, cloneURL := p.RepoManaged, p.RepoCloneURL
 		if in.RepoPath != nil {
 			repoPath = nullIfEmpty(in.RepoPath)
+			// A hand-set path is no longer the directory fuda made or cloned.
+			if p.RepoPath == nil || *in.RepoPath != *p.RepoPath {
+				managed, cloneURL = false, ""
+			}
 		}
 		if in.RefineLanguage != nil {
 			refineLang = nullIfEmpty(in.RefineLanguage)
@@ -653,8 +659,8 @@ func (s *Store) UpdateProject(ctx context.Context, actor, prefix string, in mode
 				archived = nowString()
 			}
 		}
-		_, err = tx.Exec(`UPDATE projects SET prefix = ?, name = ?, description = ?, archived_at = ?, repo_path = ?, refine_language = ?, refine_auto_apply = ?, refine_auto_start = ?, refine_auto_backend = ?, refine_instructions = ?, refine_analysis_enabled = ?, refine_review_to_todo = ?, agent_local_files = ?, integration = ?, merge_method = ?, launch_template = ?, updated_at = ? WHERE id = ?`,
-			newPrefix, name, desc, archived, repoPath, refineLang, autoApply, autoStart, autoBackend, instructions, analysisEnabled, reviewToTodo, string(localFilesJSON), integration, mergeMethod, launchTemplate, nowString(), p.ID)
+		_, err = tx.Exec(`UPDATE projects SET prefix = ?, name = ?, description = ?, archived_at = ?, repo_path = ?, refine_language = ?, refine_auto_apply = ?, refine_auto_start = ?, refine_auto_backend = ?, refine_instructions = ?, refine_analysis_enabled = ?, refine_review_to_todo = ?, agent_local_files = ?, integration = ?, merge_method = ?, launch_template = ?, repo_managed = ?, repo_clone_url = ?, updated_at = ? WHERE id = ?`,
+			newPrefix, name, desc, archived, repoPath, refineLang, autoApply, autoStart, autoBackend, instructions, analysisEnabled, reviewToTodo, string(localFilesJSON), integration, mergeMethod, launchTemplate, managed, cloneURL, nowString(), p.ID)
 		if err != nil {
 			if isUniqueViolation(err) {
 				return fmt.Errorf("%w: project prefix %s already exists", ErrConflict, newPrefix)
@@ -669,6 +675,44 @@ func (s *Store) UpdateProject(ctx context.Context, actor, prefix string, in mode
 			return err
 		}
 		out, err = projectByPrefix(tx, newPrefix)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// SetProjectRepository records a repository fuda created (cloneURL empty) or
+// cloned at path for the project. A project that already has a repo_path is
+// refused with ErrConflict: Create repository is only for projects without
+// one. A repository without a remote has nowhere to open pull requests, so it
+// switches the project to local-merge.
+func (s *Store) SetProjectRepository(ctx context.Context, actor, prefix, path, cloneURL string) (*model.Project, error) {
+	if err := validateRepoPath(path); err != nil {
+		return nil, err
+	}
+	var out *model.Project
+	err := s.withTx(ctx, func(tx *sql.Tx) error {
+		p, err := projectByPrefix(tx, prefix)
+		if err != nil {
+			return err
+		}
+		if p.RepoPath != nil {
+			return fmt.Errorf("%w: project %s already has a repository at %s", ErrConflict, p.Prefix, *p.RepoPath)
+		}
+		integration := p.Integration
+		if cloneURL == "" {
+			integration = model.IntegrationLocalMerge
+		}
+		if _, err := tx.Exec(`UPDATE projects SET repo_path = ?, repo_managed = 1, repo_clone_url = ?, integration = ?, updated_at = ? WHERE id = ?`,
+			path, cloneURL, integration, nowString(), p.ID); err != nil {
+			return fmt.Errorf("set project repository: %w", err)
+		}
+		if err := appendEvent(tx, actor, "project.updated", p.ID, nil, map[string]any{"prefix": p.Prefix}); err != nil {
+			return err
+		}
+		out, err = projectByPrefix(tx, p.Prefix)
 		return err
 	})
 	if err != nil {

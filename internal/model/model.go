@@ -133,6 +133,12 @@ type Project struct {
 	// MergeMethod is how Merge and Merge and finish merge pull requests:
 	// "merge", "squash" or "rebase". Empty follows the server-wide setting.
 	MergeMethod string `json:"merge_method" required:"false" enum:",merge,squash,rebase"`
+	// RepoManaged means fuda created or cloned RepoPath under its repos
+	// directory (Create repository).
+	RepoManaged bool `json:"repo_managed" required:"false"`
+	// RepoCloneURL is the remote RepoPath was cloned from. When the directory
+	// is missing, the agent manager clones it again before a session starts.
+	RepoCloneURL string `json:"repo_clone_url" required:"false"`
 }
 
 // ProjectSummary is a Project with its open task count, for list responses.

@@ -32,6 +32,12 @@ type updateProjectInput struct {
 	Body   model.UpdateProjectInput
 }
 
+type createRepositoryInput struct {
+	Actor  string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Prefix string `path:"prefix" doc:"Project prefix (case-insensitive)"`
+	Body   model.CreateRepositoryInput
+}
+
 type createTypeInput struct {
 	Actor  string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
 	Prefix string `path:"prefix" doc:"Project prefix (case-insensitive)"`
@@ -133,6 +139,21 @@ func (s *server) registerProjects(api huma.API) {
 		Path: "/api/v1/projects/{prefix}", Summary: "Update a project", Tags: tags},
 		func(ctx context.Context, in *updateProjectInput) (*projectOutput, error) {
 			p, err := s.st.UpdateProject(ctx, actorFrom(in.Actor), upper(in.Prefix), in.Body)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &projectOutput{Body: p}, nil
+		})
+	huma.Register(api, huma.Operation{OperationID: "create-project-repository", Method: http.MethodPost,
+		Path: "/api/v1/projects/{prefix}/repository", Summary: "Create or clone the project's repository",
+		Description: "Runs git init (no url) or git clone under the server's repos directory and sets repo_path. " +
+			"Refused when the project already has a repo_path (409) or the directory exists (422).",
+		Tags: tags},
+		func(ctx context.Context, in *createRepositoryInput) (*projectOutput, error) {
+			if s.repos == nil {
+				return nil, huma.Error503ServiceUnavailable("repository creation is not configured on this server")
+			}
+			p, err := s.repos.Create(ctx, s.st, actorFrom(in.Actor), upper(in.Prefix), strings.TrimSpace(in.Body.URL))
 			if err != nil {
 				return nil, mapErr(err)
 			}
