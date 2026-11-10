@@ -66,6 +66,13 @@
   flex: 1;
 }
 
+/* A textarea directly in the column flex container: flex: 1 would give it a
+   zero flex-basis and ignore the height the resize handle sets inline. */
+.field > textarea.input {
+  flex: none;
+  resize: vertical;
+}
+
 .nameInput {
   flex: 1;
   border-color: transparent;

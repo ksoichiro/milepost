@@ -32,6 +32,10 @@
   font: inherit;
 }
 
+textarea.input {
+  resize: vertical;
+}
+
 .input:focus-visible {
   border-color: var(--accent);
   outline: none;
