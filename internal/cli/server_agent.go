@@ -81,6 +81,7 @@ func newAgentManager(st *store.Store, cfg config.Config, gh agent.GitHub, det *b
 		LogRetention:       time.Duration(cfg.Agent.LogRetention),
 		DefaultLanguage:    cfg.Language,
 		Images:             images.New(cfg.DataDir),
+		PendingImages:      images.NewPendingStore(cfg.DataDir),
 	}), reason, nil
 }
 

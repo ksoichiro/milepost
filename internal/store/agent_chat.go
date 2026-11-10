@@ -83,10 +83,11 @@ func (s *Store) CreateAgentChat(ctx context.Context, actor, prefix string, in mo
 		now := nowString()
 		if _, err := tx.Exec(
 			`INSERT INTO agent_sessions (id, task_id, project_id, kind, title, conversation_id, model, effort,
-			   permission_mode, state, actor, prompt, start_trigger, created_at, updated_at, subject_task_id, backend)
-			 VALUES (?, NULL, ?, 'chat', ?, ?, ?, ?, 'manual', ?, ?, ?, ?, ?, ?, ?, ?)`,
+			   permission_mode, state, actor, prompt, start_trigger, created_at, updated_at, subject_task_id, backend, prompt_images)
+			 VALUES (?, NULL, ?, 'chat', ?, ?, ?, ?, 'manual', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			sid, p.ID, chatTitle(in.Prompt), in.ConversationID, in.Model, in.Effort,
-			string(model.AgentStarting), actor, in.Prompt, model.AgentTriggerManual, now, now, subject, backendOrClaude(in.Backend)); err != nil {
+			string(model.AgentStarting), actor, in.Prompt, model.AgentTriggerManual, now, now, subject, backendOrClaude(in.Backend),
+			strings.Join(in.PromptImages, ",")); err != nil {
 			return fmt.Errorf("insert agent chat: %w", err)
 		}
 		// Activity rows belong to tasks, so a chat only writes the event.

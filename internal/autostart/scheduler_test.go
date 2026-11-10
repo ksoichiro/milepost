@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -308,7 +309,7 @@ func TestTickStartsUpToMax(t *testing.T) {
 	c := f.starter.calls[0]
 	want := agent.StartInput{Prompt: "Work on " + firstTask + ". Reply in Japanese.", Backend: "claude", Model: "sonnet", Effort: "high",
 		PermissionMode: "acceptEdits", Trigger: model.AgentTriggerSchedule}
-	if c.actor != "fuda-auto-start" || c.in != want {
+	if c.actor != "fuda-auto-start" || !reflect.DeepEqual(c.in, want) {
 		t.Errorf("call = %+v, want actor fuda-auto-start and %+v", c, want)
 	}
 	start := time.Date(2026, 11, 2, 1, 0, 0, 0, f.now.Location())

@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/ksoichiro/fuda/internal/model"
 )
@@ -37,3 +38,6 @@ func (m *Manager) AnsweringCount(sessionID string) int {
 	}
 	return n
 }
+
+// RemovePendingImages runs the sweep of unsent first-prompt images.
+func (m *Manager) RemovePendingImages(maxAge time.Duration) { m.removePendingImages(maxAge) }

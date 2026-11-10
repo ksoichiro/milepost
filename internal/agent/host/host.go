@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/ksoichiro/fuda/internal/agent/codex"
+	"github.com/ksoichiro/fuda/internal/agent/images"
 	"github.com/ksoichiro/fuda/internal/agent/stream"
 	"github.com/ksoichiro/fuda/internal/client"
 	"github.com/ksoichiro/fuda/internal/model"
@@ -318,7 +319,17 @@ func Run(ctx context.Context, cfg Config) error {
 	if !info.Resume && info.Prompt != "" {
 		// No ID: the prompt comes from the session, not from the queue, so
 		// there is nothing to ack.
-		h.enqueue(model.AgentCommand{Kind: "message", Line: stream.UserMessage(info.Prompt)})
+		line := stream.UserMessage(info.Prompt)
+		if len(info.PromptImages) > 0 {
+			// The images are in the session's directory already, where the
+			// write loop fetches them like those of any other message.
+			refs := make([]stream.ImageRef, len(info.PromptImages))
+			for i, id := range info.PromptImages {
+				refs[i] = stream.ImageRef{ID: id, MediaType: images.MediaType(id)}
+			}
+			line = stream.UserMessageWithImages(info.Prompt, refs)
+		}
+		h.enqueue(model.AgentCommand{Kind: "message", Line: line})
 	}
 
 	pollCtx, stopPoll := context.WithCancel(ctx)

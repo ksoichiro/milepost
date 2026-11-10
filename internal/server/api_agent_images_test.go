@@ -184,3 +184,33 @@ func TestMessageFailedByHostReturnsReason(t *testing.T) {
 		t.Errorf("failed message = %d %v, want 502 with the reason", status, resp)
 	}
 }
+
+func TestUploadPendingImage(t *testing.T) {
+	t.Parallel()
+	e := newAgentAPI(t, nil)
+	path := "/api/v1/projects/MOD/chat-images"
+
+	resp, body := e.raw(t, http.MethodPost, path, agentToken, "image/png", testPNG)
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), `"media_type":"image/png"`) {
+		t.Fatalf("upload = %d %s", resp.StatusCode, body)
+	}
+	if resp, _ := e.raw(t, http.MethodPost, path, agentToken, "image/svg+xml", []byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`)); resp.StatusCode != http.StatusUnprocessableEntity {
+		t.Errorf("svg = %d, want 422", resp.StatusCode)
+	}
+	if resp, _ := e.raw(t, http.MethodPost, "/api/v1/projects/NOPE/chat-images", agentToken, "image/png", testPNG); resp.StatusCode != http.StatusNotFound {
+		t.Errorf("unknown project = %d, want 404", resp.StatusCode)
+	}
+	if resp, _ := e.raw(t, http.MethodPost, path, "", "image/png", testPNG); resp.StatusCode != http.StatusUnauthorized {
+		t.Errorf("no bearer = %d, want 401", resp.StatusCode)
+	}
+}
+
+func TestStartChatWithUnknownImageIs422(t *testing.T) {
+	t.Parallel()
+	e := newAgentAPI(t, nil)
+	req := `{"prompt":"hi","image_ids":["` + strings.Repeat("a", 64) + `.png"]}`
+	resp, body := e.raw(t, http.MethodPost, "/api/v1/projects/MOD/chats", agentToken, "application/json", []byte(req))
+	if resp.StatusCode != http.StatusUnprocessableEntity {
+		t.Errorf("start chat = %d %s, want 422", resp.StatusCode, body)
+	}
+}

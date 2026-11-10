@@ -645,6 +645,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{prefix}/chat-images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload an image to attach to a first prompt
+         * @description For a chat or a task session that does not exist yet. The body is the image itself (PNG, JPEG, GIF or WebP, up to 3.5 MB). Pass the id in image_ids when starting; an image that is not sent within an hour is removed.
+         */
+        post: operations["upload-pending-image"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{prefix}/chats": {
         parameters: {
             query?: never;
@@ -1603,6 +1623,8 @@ export interface components {
             permission_mode: string;
             /** @description First message of a new conversation; empty on resume */
             prompt: string;
+            /** @description Ids of the images sent with the prompt, in the session's image directory; empty on resume */
+            prompt_images?: string[] | null;
             /** @description The session may not write (chats); a Codex host runs it in a read-only sandbox */
             read_only: boolean;
             /** @description Resume the conversation instead of starting it */
@@ -1815,6 +1837,8 @@ export interface components {
             base_branch?: string;
             /** @description Effort level; empty means the model's default */
             effort?: string;
+            /** @description Ids of images uploaded with upload-pending-image, sent with the prompt */
+            image_ids?: string[] | null;
             /** @description Claude model; empty means the Claude Code default */
             model?: string;
             /** @description Claude Code: auto, acceptEdits, manual or plan. Codex: workspace-write, read-only, auto-review or full-access. Empty means the backend's default */
@@ -1976,6 +2000,8 @@ export interface components {
             backend?: string;
             /** @description Effort level; empty means the model's default */
             effort?: string;
+            /** @description Ids of images uploaded with upload-pending-image, sent with the prompt */
+            image_ids?: string[] | null;
             /** @description Claude model; empty means the Claude Code default */
             model?: string;
             /** @description First message to the agent; must not be blank */
@@ -5040,6 +5066,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectBranches"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "upload-pending-image": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Fuda-Actor"?: string;
+            };
+            path: {
+                /** @description Project prefix (case-insensitive) */
+                prefix: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentImageInfo"];
                 };
             };
             /** @description Error */

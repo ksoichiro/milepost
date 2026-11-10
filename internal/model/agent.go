@@ -165,6 +165,9 @@ type NewAgentSession struct {
 	// Prompt is the first message. The host sends it when it starts a new
 	// conversation.
 	Prompt string
+	// PromptImages are the ids of the images sent with the prompt. They must
+	// already be in the session's image directory when the host starts.
+	PromptImages []string
 	// Trigger is AgentTriggerManual or AgentTriggerSchedule; empty means manual.
 	Trigger string
 }
@@ -182,6 +185,8 @@ type NewAgentChat struct {
 	// Prompt is the first message. The host sends it when it starts the
 	// conversation, and the chat's title is cut from it.
 	Prompt string
+	// PromptImages are the ids of the images sent with the prompt.
+	PromptImages []string
 }
 
 // AgentChat is one row of a project's chat list.
@@ -198,15 +203,16 @@ type AgentChat struct {
 
 // AgentHostInfo is what a host needs to start claude for a session.
 type AgentHostInfo struct {
-	Backend        string `json:"backend" enum:"claude,codex" doc:"The CLI the host runs"`
-	Worktree       string `json:"worktree"`
-	ConversationID string `json:"conversation_id"`
-	Model          string `json:"model"`
-	Effort         string `json:"effort"`
-	PermissionMode string `json:"permission_mode"`
-	Resume         bool   `json:"resume" doc:"Resume the conversation instead of starting it"`
-	Prompt         string `json:"prompt" doc:"First message of a new conversation; empty on resume"`
-	LastSeq        int64  `json:"last_seq" doc:"Highest stored event seq; the host numbers new events after it"`
+	Backend        string   `json:"backend" enum:"claude,codex" doc:"The CLI the host runs"`
+	Worktree       string   `json:"worktree"`
+	ConversationID string   `json:"conversation_id"`
+	Model          string   `json:"model"`
+	Effort         string   `json:"effort"`
+	PermissionMode string   `json:"permission_mode"`
+	Resume         bool     `json:"resume" doc:"Resume the conversation instead of starting it"`
+	Prompt         string   `json:"prompt" doc:"First message of a new conversation; empty on resume"`
+	PromptImages   []string `json:"prompt_images,omitempty" doc:"Ids of the images sent with the prompt, in the session's image directory; empty on resume"`
+	LastSeq        int64    `json:"last_seq" doc:"Highest stored event seq; the host numbers new events after it"`
 	// Kind is for the manager, which adds a chat's instructions; the host does
 	// not need it.
 	Kind AgentKind `json:"-"`

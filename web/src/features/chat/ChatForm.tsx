@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, Send } from "lucide-react";
 import { useState, type FormEvent, type KeyboardEvent } from "react";
+import { useUploadPendingImage } from "../../api/mutations";
 import { useProjects } from "../../api/queries";
 import { useDraft } from "../../lib/drafts";
 import { useViewport } from "../../lib/useViewport";
@@ -14,6 +15,8 @@ import {
 import styles from "./chat.module.css";
 import { useChatStart } from "./useChatStart";
 import { ButtonIcon } from "../../components/ButtonIcon";
+import { AttachButton, AttachmentErrors, AttachmentList } from "../agent/Attachments";
+import { useImageAttachments } from "../agent/useImageAttachments";
 
 // The new-chat form: one question, and the Backend, Model and Effort tucked under
 // Options since most questions take the defaults.
@@ -63,10 +66,15 @@ export function ChatForm({
         ? `Ask about ${projectName} project`
         : "Ask about this project");
   const disabled = pending || blocked !== null || noRepository;
+  const upload = useUploadPendingImage(prefix);
+  const attached = useImageAttachments((file) => upload.mutateAsync(file));
+  // A failed or unfinished image blocks sending, so the question never starts
+  // without an image the owner meant to include.
+  const canSend = prompt.trim() !== "" && !attached.uploading && !attached.failed;
 
   function onSubmit(formEvent: FormEvent<HTMLFormElement>) {
     formEvent.preventDefault();
-    submit(prompt);
+    if (canSend) submit(prompt, attached.imageIds);
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLFormElement>) {
@@ -74,7 +82,7 @@ export function ChatForm({
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
-      submit(prompt);
+      if (canSend) submit(prompt, attached.imageIds);
     }
   }
 
@@ -109,7 +117,13 @@ export function ChatForm({
         </p>
       )}
       {blocked !== null && <p className={styles.hint}>{blocked}</p>}
-      <form className={styles.formBody} onSubmit={onSubmit} onKeyDown={onKeyDown}>
+      <form
+        className={styles.formBody}
+        onSubmit={onSubmit}
+        onKeyDown={onKeyDown}
+        onDragOver={attached.onDragOver}
+        onDrop={attached.onDrop}
+      >
         <textarea
           className={styles.prompt}
           aria-label="Question"
@@ -118,7 +132,10 @@ export function ChatForm({
           value={prompt}
           disabled={disabled}
           onChange={(changeEvent) => setPrompt(changeEvent.target.value)}
+          onPaste={attached.onPaste}
         />
+        <AttachmentList attached={attached} />
+        <AttachmentErrors attached={attached} />
         <details className={styles.options}>
           <summary>Options</summary>
           <div className={styles.selects}>
@@ -179,6 +196,7 @@ export function ChatForm({
           </p>
         )}
         <div className={styles.actions}>
+          <AttachButton attached={attached} className={styles.attach} disabled={disabled} />
           {pending && (
             // claude takes up to 30 seconds to come up; the request waits for it.
             <span className={styles.starting} role="status">
@@ -186,11 +204,7 @@ export function ChatForm({
               Starting…
             </span>
           )}
-          <button
-            className={styles.primary}
-            type="submit"
-            disabled={disabled || prompt.trim() === ""}
-          >
+          <button className={styles.primary} type="submit" disabled={disabled || !canSend}>
             <ButtonIcon icon={Send} />
             Send
           </button>

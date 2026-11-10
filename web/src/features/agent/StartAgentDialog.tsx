@@ -1,7 +1,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { errorMessage, useStartAgent } from "../../api/mutations";
+import { errorMessage, useStartAgent, useUploadPendingImage } from "../../api/mutations";
 import { taskQueryOptions, useAgentRateLimit, useSettings } from "../../api/queries";
 import type { AgentSession, AgentStartInput } from "../../api/types";
 import { renderLaunchText, taskUrl } from "../../lib/launchText";
@@ -10,6 +10,8 @@ import { getPreferences, setPreferences } from "../../lib/preferences";
 import { useViewport } from "../../lib/useViewport";
 import { findBlanks } from "../refine/blanks";
 import styles from "./StartDialog.module.css";
+import { AttachButton, AttachmentErrors, AttachmentList } from "./Attachments";
+import { useImageAttachments } from "./useImageAttachments";
 import { limitResetsAt, resetLabel } from "./usage";
 import {
   BACKENDS,
@@ -50,6 +52,8 @@ export function StartAgentDialog({
 }: Props) {
   const phone = useViewport() === "phone";
   const start = useStartAgent();
+  const upload = useUploadPendingImage(task.prefix);
+  const attached = useImageAttachments((file) => upload.mutateAsync(file));
   const launch = useLaunchDefaults({
     launch_template: launchTemplate,
     refine_language: refineLanguage,
@@ -143,7 +147,7 @@ export function StartAgentDialog({
   useEffect(() => {
     if (pending) contentRef.current?.focus();
   }, [pending]);
-  const canStart = prompt.trim() !== "" && !pending;
+  const canStart = prompt.trim() !== "" && !pending && !attached.uploading && !attached.failed;
 
   function submit() {
     if (!canStart) return;
@@ -151,6 +155,7 @@ export function StartAgentDialog({
     // is left out for Claude Code, which is what a request without one means.
     const input: AgentStartInput = {
       prompt,
+      ...(attached.imageIds.length > 0 && { image_ids: attached.imageIds }),
       ...(backend === "codex" && { backend }),
       ...(choices.model !== "" && { model: choices.model }),
       ...(choices.effort !== "" && { effort: choices.effort }),
@@ -233,7 +238,13 @@ export function StartAgentDialog({
           <p className={styles.repo}>
             <code>{repoPath}</code> (new worktree)
           </p>
-          <form className={styles.form} onSubmit={onSubmit} onKeyDown={onKeyDown}>
+          <form
+            className={styles.form}
+            onSubmit={onSubmit}
+            onKeyDown={onKeyDown}
+            onDragOver={attached.onDragOver}
+            onDrop={attached.onDrop}
+          >
             <label className={styles.field}>
               Prompt
               <textarea
@@ -242,8 +253,11 @@ export function StartAgentDialog({
                 value={prompt}
                 disabled={pending}
                 onChange={(changeEvent) => setPrompt(changeEvent.target.value)}
+                onPaste={attached.onPaste}
               />
             </label>
+            <AttachmentList attached={attached} />
+            <AttachmentErrors attached={attached} />
             <div className={styles.selects}>
               <label className={styles.field}>
                 Backend
@@ -342,6 +356,11 @@ export function StartAgentDialog({
               </p>
             )}
             <div className={styles.actions}>
+              <AttachButton
+                attached={attached}
+                className={`${styles.secondary} ${styles.attach}`}
+                disabled={pending}
+              />
               <Dialog.Close className={styles.secondary} type="button" disabled={pending}>
                 Cancel
               </Dialog.Close>

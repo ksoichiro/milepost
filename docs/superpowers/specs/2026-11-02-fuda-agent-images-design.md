@@ -30,9 +30,9 @@ Goals:
 
 Non-goals:
 
-- Attaching images in the Start agent dialog (the first prompt). The
-  owner can send the screenshot as the first message after the session
-  starts.
+- Attaching images in the Start agent dialog (the first prompt) was a
+  non-goal at first. It was added later, see "Images on the first prompt"
+  at the end of this document.
 - Attaching images to task bodies or comments. That is a different
   feature (Markdown rendering, a different store) and gets its own task.
 - Showing images from tool results (for example the Read tool on a PNG).
@@ -302,3 +302,32 @@ Add a line to the `Status` list in `AGENTS.md` when the work is merged.
 - The `fuda_ref` form is fuda's own. Anything that replays stored events
   to claude would have to turn references back into data. Nothing does
   that today, since resume uses claude's own transcript.
+
+## Images on the first prompt
+
+The new-chat form (the Ask page, the task's Ask tab) and the Start agent
+dialog take images like the message box does: the same attach button, paste,
+drop, limits and thumbnails (`useImageAttachments`, `Attachments.tsx`). Text is
+still required, since a chat's title is cut from it.
+
+The upload endpoint of a started session needs a session ID, which the first
+prompt does not have. Images go to a project-scoped holding place instead:
+
+- `POST /api/v1/projects/{prefix}/chat-images` stores the bytes under
+  `<DataDir>/agent-images-pending/<project id>/<image id>` and returns the
+  same `{id, media_type, size}`.
+- `POST /api/v1/projects/{prefix}/chats` and `POST /api/v1/tasks/{id}/agent-sessions`
+  take `image_ids` (at most 5). The ids are checked against the project's
+  holding place before anything is created (unknown, malformed, another
+  project's or a sixth image is 422), and a repeated id counts once.
+- Once the session row exists, the server moves the files into the session's
+  directory and stores the ids in `agent_sessions.prompt_images`. The host reads
+  them with the prompt (`AgentHostInfo.prompt_images`) and sends the first
+  message as `UserMessageWithImages`, so it takes the same path as any other
+  message with images: fetched from the session, inlined for claude, stored as
+  `fuda_ref`.
+- Images that were never sent are removed an hour after upload by the file
+  cleaner.
+
+A session restarted in place by auto resume after a failed start does not carry
+the first prompt's images over.

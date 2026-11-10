@@ -480,6 +480,24 @@ export function useUploadAgentImage(sessionId: string) {
   );
 }
 
+// Uploads one image for the first prompt of a chat or an agent session that
+// does not exist yet. Reported by the thumbnail that failed, like the above.
+export function useUploadPendingImage(prefix: string) {
+  return useReportedMutation(
+    async (file: File) =>
+      expectData(
+        await api.POST("/api/v1/projects/{prefix}/chat-images", {
+          params: { path: { prefix } },
+          body: file as unknown as string,
+          bodySerializer: (body) => body as unknown as BodyInit,
+          headers: { "Content-Type": file.type || "application/octet-stream" },
+        }),
+      ),
+    () => {},
+    () => true,
+  );
+}
+
 export function useAnswerAgent(sessionId: string) {
   return useReportedMutation(
     async (answer: AgentAnswerInput) => {
