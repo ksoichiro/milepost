@@ -139,6 +139,20 @@ type Project struct {
 	// RepoCloneURL is the remote RepoPath was cloned from. When the directory
 	// is missing, the agent manager clones it again before a session starts.
 	RepoCloneURL string `json:"repo_clone_url" required:"false"`
+	// Inbox marks the one project tasks go to before anyone has chosen their
+	// project. It cannot have RepoPath or be archived.
+	Inbox bool `json:"inbox" required:"false"`
+}
+
+// MovedOutTask is a task moved out of a project, for the inbox's "Sorted
+// recently" list.
+type MovedOutTask struct {
+	// OldDisplayID is the ID the task had in the project (its latest one
+	// there, when it was moved out more than once).
+	OldDisplayID string    `json:"old_display_id"`
+	MovedAt      time.Time `json:"moved_at"`
+	// Task is the task as it is now, under its current ID.
+	Task Task `json:"task"`
 }
 
 // ProjectSummary is a Project with its open task count, for list responses.

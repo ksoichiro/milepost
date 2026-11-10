@@ -190,7 +190,7 @@ type updateMilestoneIn struct {
 type none struct{}
 
 func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext) {
-	add(s, c, "list_projects", "List all projects with their prefixes and the language to write in. "+idNote,
+	add(s, c, "list_projects", "List all projects with their prefixes, the language to write in, and which one is the inbox. "+idNote,
 		func(ctx context.Context, c *client.Client, _ none) (result, error) {
 			ps, err := c.ListProjects(ctx, false)
 			if err != nil {
@@ -208,6 +208,9 @@ func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext)
 				fmt.Fprintf(&b, "- %s: %s", p.Prefix, p.Name)
 				if p.RepoPath != nil && *p.RepoPath != "" {
 					fmt.Fprintf(&b, " (%s)", *p.RepoPath)
+				}
+				if p.Inbox {
+					b.WriteString(" [inbox]")
 				}
 				lang := defaultLang
 				if p.RefineLanguage != nil && *p.RefineLanguage != "" {

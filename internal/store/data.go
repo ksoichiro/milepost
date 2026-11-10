@@ -340,6 +340,7 @@ func validateSnapshot(snap *model.Snapshot) error {
 	}
 	prefixes := map[string]bool{}
 	taskIDs := map[string]bool{}
+	inbox := ""
 	for _, p := range snap.Projects {
 		if err := claim("project", p.ID); err != nil {
 			return err
@@ -358,6 +359,15 @@ func validateSnapshot(snap *model.Snapshot) error {
 		}
 		if _, err := normalizeMergeMethod(p.MergeMethod); err != nil {
 			return invalid("project %s has unknown merge method %q", p.Prefix, p.MergeMethod)
+		}
+		if p.Inbox {
+			if inbox != "" {
+				return invalid("projects %s and %s are both the inbox", inbox, p.Prefix)
+			}
+			inbox = p.Prefix
+			if err := checkInbox(p.Prefix, true, p.RepoPath != nil && *p.RepoPath != "", p.ArchivedAt != nil); err != nil {
+				return err
+			}
 		}
 		types, statuses, milestones := map[string]bool{}, map[string]bool{}, map[string]bool{}
 		for _, x := range p.TaskTypes {
@@ -538,9 +548,9 @@ func insertSnapshot(tx *sql.Tx, snap *model.Snapshot) error {
 		if integration == "" {
 			integration = model.IntegrationPR
 		}
-		if _, err := tx.Exec(`INSERT INTO projects (`+projectCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		if _, err := tx.Exec(`INSERT INTO projects (`+projectCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			p.ID, p.Prefix, p.Name, p.Description, p.NextTaskNumber, optTime(p.ArchivedAt),
-			formatTime(p.CreatedAt), formatTime(p.UpdatedAt), p.RepoPath, p.RefineLanguage, p.RefineAutoApply, p.RefineAutoStart, p.RefineAutoBackend, p.RefineInstructions, p.RefineAnalysisEnabled, p.RefineReviewToTodo, string(localFiles), integration, p.MergeMethod, p.LaunchTemplate, p.RepoManaged, p.RepoCloneURL); err != nil {
+			formatTime(p.CreatedAt), formatTime(p.UpdatedAt), p.RepoPath, p.RefineLanguage, p.RefineAutoApply, p.RefineAutoStart, p.RefineAutoBackend, p.RefineInstructions, p.RefineAnalysisEnabled, p.RefineReviewToTodo, string(localFiles), integration, p.MergeMethod, p.LaunchTemplate, p.RepoManaged, p.RepoCloneURL, p.Inbox); err != nil {
 			return fmt.Errorf("insert project %s: %w", p.Prefix, err)
 		}
 		for _, x := range p.TaskTypes {

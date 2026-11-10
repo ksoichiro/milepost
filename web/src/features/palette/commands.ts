@@ -3,6 +3,7 @@ import type { Theme } from "../../lib/preferences";
 export type CommandId =
   | "switch-project"
   | "new-task"
+  | "add-to-inbox"
   | "new-project"
   | "milestones"
   | "labels"
@@ -23,6 +24,8 @@ export type Command = {
   scoped: boolean;
   // Offered only while a manual auto start setting is in force.
   needsOverride?: boolean;
+  // Offered only when a project is flagged as the inbox.
+  needsInbox?: boolean;
   // The chat an "open-chat" command opens.
   sessionId?: string;
 };
@@ -34,6 +37,7 @@ export const recentChatCount = 3;
 const all: readonly Command[] = [
   { id: "switch-project", label: "Switch project…", scoped: false },
   { id: "new-task", label: "New task", scoped: true },
+  { id: "add-to-inbox", label: "Add to inbox", scoped: false, needsInbox: true },
   { id: "new-project", label: "New project", scoped: false },
   { id: "milestones", label: "Milestones", scoped: true },
   { id: "labels", label: "Go to Labels", scoped: true },
@@ -59,6 +63,7 @@ export function commandsFor(
   text: string,
   overrideActive = false,
   chats: readonly { id: string; title: string }[] = [],
+  hasInbox = false,
 ): Command[] {
   const needle = text.trim().toLowerCase();
   const chatCommands: Command[] = chats
@@ -76,6 +81,7 @@ export function commandsFor(
     (command) =>
       (!command.scoped || prefix !== undefined) &&
       (!command.needsOverride || overrideActive) &&
+      (!command.needsInbox || hasInbox) &&
       command.label.toLowerCase().includes(needle),
   );
 }

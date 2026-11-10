@@ -2,12 +2,13 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { useClearAutoStartOverride } from "../../api/mutations";
-import { useProjectChats, useProjects, useSearch, useSettings } from "../../api/queries";
+import { useInbox, useProjectChats, useProjects, useSearch, useSettings } from "../../api/queries";
 import type { Project, SearchHit } from "../../api/types";
 import { toast } from "../../components/Toast";
 import { getPreferences, setPreferences } from "../../lib/preferences";
 import { byRecentActivity } from "../chat/byRecentActivity";
 import { NewProjectDialog } from "../shell/NewProjectDialog";
+import { AddToInboxSheet } from "./AddToInboxSheet";
 import { AutoStartOverrideDialog } from "./AutoStartOverrideDialog";
 import { requestCreate } from "../tasks/createRequest";
 import styles from "./CommandPalette.module.css";
@@ -32,15 +33,18 @@ function Highlighted({ text }: { text: string }) {
 function PaletteBody({
   onNewProject,
   onAutoStartOverride,
+  onAddToInbox,
 }: {
   onNewProject(): void;
   onAutoStartOverride(mode: "on" | "off"): void;
+  onAddToInbox(): void;
 }) {
   const navigate = useNavigate();
   const overrideActive = useSettings().data?.agent_auto_start_status.override != null;
   const clearOverride = useClearAutoStartOverride();
   const { prefix } = useParams({ strict: false });
   const projects = (useProjects().data ?? []).filter((project) => project.archived_at === null);
+  const hasInbox = useInbox() !== undefined;
   // Sorted as the Ask page's list sorts them, so "most recent" means the same there.
   const chats = byRecentActivity(useProjectChats(prefix ?? "", prefix !== undefined).data ?? []);
   const [text, setText] = useState("");
@@ -74,7 +78,7 @@ function PaletteBody({
     }
   } else {
     for (const hit of hits) items.push({ kind: "hit", id: `hit-${hit.task.id}`, hit });
-    for (const command of commandsFor(prefix, text, overrideActive, chats)) {
+    for (const command of commandsFor(prefix, text, overrideActive, chats, hasInbox)) {
       const id =
         command.sessionId === undefined ? command.id : `${command.id}-${command.sessionId}`;
       items.push({ kind: "command", id: `command-${id}`, command });
@@ -105,6 +109,9 @@ function PaletteBody({
     } else if (command.id === "new-project") {
       closePalette();
       onNewProject();
+    } else if (command.id === "add-to-inbox") {
+      closePalette();
+      onAddToInbox();
     } else if (command.id === "toggle-theme") {
       setPreferences({ theme: nextTheme(getPreferences().theme) });
       closePalette();
@@ -265,6 +272,8 @@ export function CommandPalette() {
   const open = usePaletteOpen();
   const [newProjectOpen, setNewProjectOpen] = useState(false);
   const [overrideMode, setOverrideMode] = useState<"on" | "off" | null>(null);
+  const [addingToInbox, setAddingToInbox] = useState(false);
+  const inbox = useInbox();
   return (
     <>
       <Dialog.Root open={open} onOpenChange={(next) => !next && closePalette()}>
@@ -275,12 +284,16 @@ export function CommandPalette() {
             <PaletteBody
               onNewProject={() => setNewProjectOpen(true)}
               onAutoStartOverride={setOverrideMode}
+              onAddToInbox={() => setAddingToInbox(true)}
             />
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>
       <NewProjectDialog open={newProjectOpen} onOpenChange={setNewProjectOpen} />
       <AutoStartOverrideDialog mode={overrideMode} onClose={() => setOverrideMode(null)} />
+      {addingToInbox && inbox && (
+        <AddToInboxSheet inbox={inbox} onClose={() => setAddingToInbox(false)} />
+      )}
     </>
   );
 }

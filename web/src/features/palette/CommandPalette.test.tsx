@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
 import { afterEach, expect, test } from "vitest";
 import type { components } from "../../api/schema";
-import { autoStartFixture, noAgentDefaults, tasks } from "../../test/handlers";
+import { autoStartFixture, noAgentDefaults, projects, tasks, writes } from "../../test/handlers";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/server";
 import { closePalette } from "./paletteState";
@@ -417,4 +417,37 @@ test("typingATitleFindsChatsBeyondTheThreeMostRecent", async () => {
   await user.type(within(dialog).getByRole("combobox"), "first");
   await user.click(await within(dialog).findByRole("option", { name: "Open chat: First" }));
   await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/ask/c4"));
+});
+
+test("addToInboxIsOfferedOnlyWithAnInbox", async () => {
+  const user = userEvent.setup();
+  renderApp("/preferences");
+  await screen.findByRole("heading", { name: "Preferences" });
+  const dialog = await openPalette(user);
+
+  expect(within(dialog).queryByRole("option", { name: "Add to inbox" })).not.toBeInTheDocument();
+});
+
+test("addToInboxCreatesTheTaskInTheInboxFromAnyPage", async () => {
+  const fuda = projects.find((project) => project.prefix === "FUDA");
+  if (fuda) fuda.inbox = true;
+  const user = userEvent.setup();
+  const { router } = renderApp("/preferences");
+  await screen.findByRole("heading", { name: "Preferences" });
+  const dialog = await openPalette(user);
+
+  await user.click(within(dialog).getByRole("option", { name: "Add to inbox" }));
+  const sheet = await screen.findByRole("dialog", { name: "New task in fuda" });
+  await user.type(within(sheet).getByLabelText("Title"), "https://example.com/thread{Enter}");
+
+  await waitFor(() =>
+    expect(writes).toContainEqual({
+      method: "POST",
+      id: "FUDA",
+      body: { title: "https://example.com/thread" },
+    }),
+  );
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  // The owner stays where they were.
+  expect(router.state.location.pathname).toBe("/preferences");
 });

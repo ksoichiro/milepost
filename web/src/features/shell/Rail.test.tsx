@@ -2,6 +2,7 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { expect, test } from "vitest";
+import { projects } from "../../test/handlers";
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
 import { Rail } from "./Rail";
@@ -165,4 +166,17 @@ test("showsNoBadgeWhenNothingNeedsYou", async () => {
   await screen.findByRole("navigation", { name: "Project sections" });
   await screen.findByRole("link", { name: /MOD/ });
   expect(screen.queryByTestId("attention")).toBeNull();
+});
+
+test("listsTheInboxFirstWithAnInboxIcon", async () => {
+  const fuda = projects.find((project) => project.prefix === "FUDA");
+  if (fuda) fuda.inbox = true;
+  renderWithProviders(<Rail currentPrefix="MOD" />, { route: "/p/MOD" });
+
+  const nav = await screen.findByRole("navigation", { name: "Projects" });
+  const links = await within(nav).findAllByRole("link");
+  expect(links[0]).toHaveAttribute("href", "/p/FUDA");
+  expect(within(links[0]!).getByRole("img", { name: "Inbox FUDA" })).toBeInTheDocument();
+  expect(within(links[0]!).getByTestId("open-count")).toHaveTextContent("0");
+  expect(within(links[1]!).queryByRole("img")).not.toBeInTheDocument();
 });

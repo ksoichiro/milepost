@@ -326,3 +326,39 @@ func TestListProjectsReturnsRepoURL(t *testing.T) {
 		t.Fatalf("repo urls = %v", urls)
 	}
 }
+
+func TestProjectInboxAndMovedOut(t *testing.T) {
+	t.Parallel()
+	_, c := newTestServer(t)
+	ctx := context.Background()
+	setupProject(t, c)
+	if _, err := c.CreateProject(ctx, model.CreateProjectInput{Prefix: "IN", Name: "Inbox"}); err != nil {
+		t.Fatal(err)
+	}
+	on := true
+	p, err := c.UpdateProject(ctx, "in", model.UpdateProjectInput{Inbox: &on})
+	if err != nil || !p.Inbox {
+		t.Fatalf("set inbox = %+v, %v", p, err)
+	}
+	ps, err := c.ListProjects(ctx, false)
+	if err != nil || len(ps) != 2 || ps[0].Prefix != "IN" || !ps[0].Inbox {
+		t.Fatalf("ListProjects = %+v, %v; want the inbox first", ps, err)
+	}
+	if _, err := c.UpdateProject(ctx, "IN", model.UpdateProjectInput{Archived: &on}); apiStatus(t, err) != http.StatusUnprocessableEntity {
+		t.Fatalf("archive the inbox: err = %v, want 422", err)
+	}
+
+	if _, err := c.CreateTask(ctx, "IN", model.CreateTaskInput{Title: "loose"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.MoveTaskToProject(ctx, "IN-1", "MOD"); err != nil {
+		t.Fatal(err)
+	}
+	moved, err := c.ListMovedOut(ctx, "in", 7)
+	if err != nil || len(moved) != 1 || moved[0].OldDisplayID != "IN-1" || moved[0].Task.DisplayID != "MOD-1" {
+		t.Fatalf("ListMovedOut = %+v, %v", moved, err)
+	}
+	if _, err := c.ListMovedOut(ctx, "IN", 31); apiStatus(t, err) != http.StatusUnprocessableEntity {
+		t.Fatalf("days out of range: err = %v, want 422", err)
+	}
+}

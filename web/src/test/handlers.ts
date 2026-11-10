@@ -727,7 +727,19 @@ const lookupHandlers = [
       target.refine_instructions = body.refine_instructions;
     if (body.launch_template !== undefined) target.launch_template = body.launch_template;
     if (body.integration !== undefined) target.integration = body.integration;
-    if (body.archived !== undefined) target.archived_at = body.archived ? createdAt : null;
+    if (body.archived !== undefined) {
+      if (body.archived && target.inbox) {
+        return invalid(
+          `project ${target.prefix} is the inbox; clear the inbox flag before archiving it`,
+        );
+      }
+      target.archived_at = body.archived ? createdAt : null;
+    }
+    if (body.inbox !== undefined) {
+      // At most one inbox, as the server's unique index keeps it.
+      if (body.inbox) for (const other of projects) other.inbox = false;
+      target.inbox = body.inbox;
+    }
     return HttpResponse.json(target);
   }),
 ];
@@ -1003,6 +1015,20 @@ export const handlers = [
       display_id: `${to.prefix}-${number}`,
     });
     return HttpResponse.json({ task: target, old_display_id: old, changes: [] });
+  }),
+  // Newest move first, like the server; a task back in the project is left out.
+  http.get("*/api/v1/projects/:prefix/moved-out", ({ params }) => {
+    const prefix = String(params.prefix).toUpperCase();
+    const seen = new Set<string>();
+    const out: Schemas["MovedOutTask"][] = [];
+    for (const [old, id] of [...taskAliases].reverse()) {
+      const task = tasks.find((candidate) => candidate.id === id);
+      if (!task || !old.startsWith(`${prefix}-`) || task.prefix === prefix || seen.has(id))
+        continue;
+      seen.add(id);
+      out.push({ old_display_id: old, moved_at: createdAt, task });
+    }
+    return HttpResponse.json(out);
   }),
   http.get("*/api/v1/tasks/:id", ({ params }) => {
     const target = findTask(params.id);

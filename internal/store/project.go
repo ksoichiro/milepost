@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	projectCols = `id, prefix, name, description, next_task_number, archived_at, created_at, updated_at, repo_path, refine_language, refine_auto_apply, refine_auto_start, refine_auto_backend, refine_instructions, refine_analysis_enabled, refine_review_to_todo, agent_local_files, integration, merge_method, launch_template, repo_managed, repo_clone_url`
+	projectCols = `id, prefix, name, description, next_task_number, archived_at, created_at, updated_at, repo_path, refine_language, refine_auto_apply, refine_auto_start, refine_auto_backend, refine_instructions, refine_analysis_enabled, refine_review_to_todo, agent_local_files, integration, merge_method, launch_template, repo_managed, repo_clone_url, inbox`
 	typeCols    = `id, project_id, name, rank, is_default, created_at, updated_at`
 	statusCols  = `id, project_id, name, category, rank, is_default, created_at, updated_at`
 )
@@ -63,9 +63,9 @@ type rowScanner interface{ Scan(dest ...any) error }
 func scanProject(r rowScanner) (*model.Project, error) {
 	var p model.Project
 	var archived, repoPath, refineLang sql.NullString
-	var autoApply, autoStart, analysisEnabled, reviewToTodo, managed int
+	var autoApply, autoStart, analysisEnabled, reviewToTodo, managed, inbox int
 	var created, updated, localFiles string
-	if err := r.Scan(&p.ID, &p.Prefix, &p.Name, &p.Description, &p.NextTaskNumber, &archived, &created, &updated, &repoPath, &refineLang, &autoApply, &autoStart, &p.RefineAutoBackend, &p.RefineInstructions, &analysisEnabled, &reviewToTodo, &localFiles, &p.Integration, &p.MergeMethod, &p.LaunchTemplate, &managed, &p.RepoCloneURL); err != nil {
+	if err := r.Scan(&p.ID, &p.Prefix, &p.Name, &p.Description, &p.NextTaskNumber, &archived, &created, &updated, &repoPath, &refineLang, &autoApply, &autoStart, &p.RefineAutoBackend, &p.RefineInstructions, &analysisEnabled, &reviewToTodo, &localFiles, &p.Integration, &p.MergeMethod, &p.LaunchTemplate, &managed, &p.RepoCloneURL, &inbox); err != nil {
 		return nil, err
 	}
 	if err := json.Unmarshal([]byte(localFiles), &p.AgentLocalFiles); err != nil {
@@ -79,6 +79,7 @@ func scanProject(r rowScanner) (*model.Project, error) {
 	p.RefineAnalysisEnabled = analysisEnabled != 0
 	p.RefineReviewToTodo = reviewToTodo != 0
 	p.RepoManaged = managed != 0
+	p.Inbox = inbox != 0
 	if repoPath.Valid {
 		p.RepoPath = &repoPath.String
 	}
@@ -153,6 +154,25 @@ func validateRepoPath(p string) error {
 		return fmt.Errorf("%w: repo_path %q is not an existing directory", ErrInvalid, p)
 	}
 	return nil
+}
+
+// checkInbox refuses an inbox with a repository or archived (inbox design
+// 3.1). A repository would invite agent sessions, which belong in the target
+// project, and an archived inbox would leave tasks with nowhere to go.
+func checkInbox(prefix string, wasInbox, hasRepo, archived bool) error {
+	switch {
+	case hasRepo:
+		return errInboxRepo(prefix)
+	case archived && wasInbox:
+		return fmt.Errorf("%w: project %s is the inbox; clear the inbox flag before archiving it", ErrInvalid, prefix)
+	case archived:
+		return fmt.Errorf("%w: project %s is archived and cannot be the inbox", ErrInvalid, prefix)
+	}
+	return nil
+}
+
+func errInboxRepo(prefix string) error {
+	return fmt.Errorf("%w: project %s is the inbox, which cannot have a repository", ErrInvalid, prefix)
 }
 
 // errAutoStartNeedsRepo rejects auto start on a project without a repository:
@@ -452,13 +472,20 @@ func (s *Store) GetProject(ctx context.Context, prefix string) (*model.Project, 
 	return out, err
 }
 
-// ListProjects lists projects ordered by prefix, hiding archived ones unless includeArchived.
+// projectOrder lists the inbox first, so every client shows it above the
+// other projects, then the rest by prefix. alias is "" or a table alias with
+// its dot.
+func projectOrder(alias string) string {
+	return alias + "inbox DESC, " + alias + "prefix"
+}
+
+// ListProjects lists projects ordered by prefix (the inbox first), hiding archived ones unless includeArchived.
 func (s *Store) ListProjects(ctx context.Context, includeArchived bool) ([]model.Project, error) {
 	q := `SELECT ` + projectCols + ` FROM projects`
 	if !includeArchived {
 		q += ` WHERE archived_at IS NULL`
 	}
-	q += ` ORDER BY prefix`
+	q += ` ORDER BY ` + projectOrder("")
 	out := []model.Project{}
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.Query(q)
@@ -513,7 +540,7 @@ LEFT JOIN statuses s ON s.id = t.status_id`
 	if !includeArchived {
 		q += ` WHERE p.archived_at IS NULL`
 	}
-	q += ` GROUP BY p.id ORDER BY p.prefix`
+	q += ` GROUP BY p.id ORDER BY ` + projectOrder("p.")
 	out := []model.ProjectSummary{}
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.Query(q)
@@ -659,8 +686,23 @@ func (s *Store) UpdateProject(ctx context.Context, actor, prefix string, in mode
 				archived = nowString()
 			}
 		}
-		_, err = tx.Exec(`UPDATE projects SET prefix = ?, name = ?, description = ?, archived_at = ?, repo_path = ?, refine_language = ?, refine_auto_apply = ?, refine_auto_start = ?, refine_auto_backend = ?, refine_instructions = ?, refine_analysis_enabled = ?, refine_review_to_todo = ?, agent_local_files = ?, integration = ?, merge_method = ?, launch_template = ?, repo_managed = ?, repo_clone_url = ?, updated_at = ? WHERE id = ?`,
-			newPrefix, name, desc, archived, repoPath, refineLang, autoApply, autoStart, autoBackend, instructions, analysisEnabled, reviewToTodo, string(localFilesJSON), integration, mergeMethod, launchTemplate, managed, cloneURL, nowString(), p.ID)
+		inbox := p.Inbox
+		if in.Inbox != nil {
+			inbox = *in.Inbox
+		}
+		if inbox {
+			if err := checkInbox(p.Prefix, p.Inbox, repoPath != nil, archived != nil); err != nil {
+				return err
+			}
+			if !p.Inbox {
+				// Cleared first: the partial unique index never sees two.
+				if _, err := tx.Exec(`UPDATE projects SET inbox = 0, updated_at = ? WHERE inbox = 1`, nowString()); err != nil {
+					return fmt.Errorf("clear previous inbox: %w", err)
+				}
+			}
+		}
+		_, err = tx.Exec(`UPDATE projects SET prefix = ?, name = ?, description = ?, archived_at = ?, repo_path = ?, refine_language = ?, refine_auto_apply = ?, refine_auto_start = ?, refine_auto_backend = ?, refine_instructions = ?, refine_analysis_enabled = ?, refine_review_to_todo = ?, agent_local_files = ?, integration = ?, merge_method = ?, launch_template = ?, repo_managed = ?, repo_clone_url = ?, inbox = ?, updated_at = ? WHERE id = ?`,
+			newPrefix, name, desc, archived, repoPath, refineLang, autoApply, autoStart, autoBackend, instructions, analysisEnabled, reviewToTodo, string(localFilesJSON), integration, mergeMethod, launchTemplate, managed, cloneURL, inbox, nowString(), p.ID)
 		if err != nil {
 			if isUniqueViolation(err) {
 				return fmt.Errorf("%w: project prefix %s already exists", ErrConflict, newPrefix)
@@ -700,6 +742,9 @@ func (s *Store) SetProjectRepository(ctx context.Context, actor, prefix, path, c
 		}
 		if p.RepoPath != nil {
 			return fmt.Errorf("%w: project %s already has a repository at %s", ErrConflict, p.Prefix, *p.RepoPath)
+		}
+		if p.Inbox {
+			return errInboxRepo(p.Prefix)
 		}
 		integration := p.Integration
 		if cloneURL == "" {

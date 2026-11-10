@@ -15,12 +15,14 @@ import {
 import { useAttentionCounts, useProjects } from "../../api/queries";
 import { openPalette } from "../palette/paletteState";
 import { AttentionBadge } from "./AttentionBadge";
+import { inboxFirst } from "./inboxFirst";
+import { ProjectChip } from "./ProjectChip";
 import styles from "./ProjectMenu.module.css";
 
 // The phone replacement for the rail: the same destinations in one menu.
 export function ProjectMenu({ currentPrefix }: { currentPrefix?: string }) {
   const { data } = useProjects();
-  const projects = (data ?? []).filter((project) => project.archived_at === null);
+  const projects = inboxFirst((data ?? []).filter((project) => project.archived_at === null));
   const attention = useAttentionCounts();
   const here = attention.get(currentPrefix ?? "");
   const current = projects.find((project) => project.prefix === currentPrefix);
@@ -39,7 +41,7 @@ export function ProjectMenu({ currentPrefix }: { currentPrefix?: string }) {
             return (
               <DropdownMenu.Item key={project.id} className={styles.item} asChild>
                 <Link to="/p/$prefix" params={{ prefix: project.prefix }}>
-                  <span className={styles.prefix}>{project.prefix}</span>
+                  <ProjectChip project={project} className={styles.prefix} />
                   <span className={styles.name}>{project.name}</span>
                   <AttentionBadge
                     count={(needs?.tasks ?? 0) + (needs?.chats ?? 0)}

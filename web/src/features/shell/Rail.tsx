@@ -18,6 +18,8 @@ import { useAttentionCounts, useProjects } from "../../api/queries";
 import { openPalette } from "../palette/paletteState";
 import { RefineIndicator } from "../refine/RefineIndicator";
 import { AttentionBadge } from "./AttentionBadge";
+import { inboxFirst } from "./inboxFirst";
+import { ProjectChip } from "./ProjectChip";
 import { attentionLabel } from "./attentionLabel";
 import styles from "./Rail.module.css";
 
@@ -65,7 +67,7 @@ export function Rail({
   onHide?: () => void;
 }) {
   const { data } = useProjects();
-  const projects = (data ?? []).filter((project) => project.archived_at === null);
+  const projects = inboxFirst((data ?? []).filter((project) => project.archived_at === null));
   const attention = useAttentionCounts();
   const here = attention.get(currentPrefix ?? "");
   const taskAttention = here?.tasks ?? 0;
@@ -111,7 +113,7 @@ export function Rail({
                       className={styles.item}
                       aria-current={project.prefix === currentPrefix ? "page" : undefined}
                     >
-                      <span className={styles.prefix}>{project.prefix}</span>
+                      <ProjectChip project={project} className={styles.prefix} />
                       <span className={styles.label}>{project.name}</span>
                       <AttentionBadge count={needsCount} className={styles.attention} />
                       <span className={styles.count} data-testid="open-count">

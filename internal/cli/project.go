@@ -116,6 +116,7 @@ func newProjectShowCmd(a *app) *cobra.Command {
 				localFiles = strings.Join(p.AgentLocalFiles, ", ")
 			}
 			_, _ = fmt.Fprintf(w, "agent local files: %s\n", localFiles)
+			_, _ = fmt.Fprintf(w, "inbox: %s\n", yesNo(p.Inbox))
 			if p.RefineInstructions != "" {
 				_, _ = fmt.Fprintf(w, "refine instructions:\n%s\n", p.RefineInstructions)
 			}
@@ -151,7 +152,7 @@ func defaultMark(b bool) string {
 
 func newProjectUpdateCmd(a *app) *cobra.Command {
 	var name, description, prefix, repoPath, refineInstructions, launchTemplate string
-	var archive, unarchive, clearLocalFiles, refineAnalysis, refineReviewToTodo bool
+	var archive, unarchive, clearLocalFiles, refineAnalysis, refineReviewToTodo, inbox bool
 	var localFiles []string
 	cmd := &cobra.Command{
 		Use:   "update <PREFIX>",
@@ -196,6 +197,9 @@ func newProjectUpdateCmd(a *app) *cobra.Command {
 			if f.Changed("refine-review-to-todo") {
 				in.RefineReviewToTodo = &refineReviewToTodo
 			}
+			if f.Changed("inbox") {
+				in.Inbox = &inbox
+			}
 			if archive || unarchive {
 				in.Archived = &archive
 			}
@@ -221,6 +225,7 @@ func newProjectUpdateCmd(a *app) *cobra.Command {
 	f.BoolVar(&refineReviewToTodo, "refine-review-to-todo", true, "move a backlog task to Todo when its refinement is marked reviewed (--refine-review-to-todo=false turns it off)")
 	f.StringArrayVar(&localFiles, "agent-local-file", nil, "git-ignored file pattern to copy into agent worktrees (repeatable, replaces the list)")
 	f.BoolVar(&clearLocalFiles, "clear-agent-local-files", false, "clear the agent local files list")
+	f.BoolVar(&inbox, "inbox", true, "make the project the inbox, clearing the flag on the previous one (--inbox=false clears it)")
 	f.BoolVar(&archive, "archive", false, "archive the project")
 	f.BoolVar(&unarchive, "unarchive", false, "unarchive the project")
 	return cmd
