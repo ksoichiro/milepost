@@ -316,7 +316,7 @@ test("refineAutoBackendSelectDefaultsToServerDefaultAndSavesCodex", async () => 
 test("refineLanguagePlaceholderShowsDefault", async () => {
   renderApp("/p/MOD/settings");
 
-  const input = await screen.findByLabelText("Refine language");
+  const input = await screen.findByLabelText("Language");
   await waitFor(() => expect(input).toHaveAttribute("placeholder", "Japanese (default)"));
 });
 

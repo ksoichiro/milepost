@@ -62,7 +62,11 @@ Preferences, under "Claude Code and Codex", lists where the server found each
 CLI and its version. "Detect again" looks once more, for a CLI installed after
 the server started, and new Refine runs and agent sessions use what it finds.
 
-Configure it in the `[refine]` section of `~/.config/fuda/config.toml`, or
+The language that Refine, agent sessions, chat and the MCP instructions use
+when a project sets none is the top-level `language` key (`FUDA_LANGUAGE`),
+`English` by default. Set it to `Japanese` to keep the old default.
+
+Configure the rest in the `[refine]` section of `~/.config/fuda/config.toml`, or
 with the environment variables:
 
 | Key | Environment | Default |
@@ -72,7 +76,7 @@ with the environment variables:
 | `claude_path` | `FUDA_REFINE_CLAUDE_PATH` | `claude` from `PATH`, then the login shell `PATH`, then `~/.local/bin/claude`, then `/opt/homebrew/bin/claude` |
 | `timeout` | `FUDA_REFINE_TIMEOUT` | `5m` |
 | `max_concurrent` | `FUDA_REFINE_MAX_CONCURRENT` | `2` |
-| `language` | `FUDA_REFINE_LANGUAGE` | `Japanese` |
+| `language` | `FUDA_REFINE_LANGUAGE` | Deprecated. Use the top-level `language` above. Still read when that is unset, with a warning at startup. |
 | `model` | `FUDA_REFINE_MODEL` | none (the CLI's own default). A Claude alias such as `sonnet` or a model ID, for Claude Code runs. The value set in Preferences wins. |
 | `codex_model` | `FUDA_REFINE_CODEX_MODEL` | none (Codex chooses). The model of Codex runs. The value set in Preferences wins. |
 | `check_model` | `FUDA_REFINE_CHECK_MODEL` | `haiku`. Model that checks each open question reads on its own, for Claude Code runs. The value set in Preferences wins. |

@@ -79,7 +79,7 @@ func newAgentManager(st *store.Store, cfg config.Config, gh agent.GitHub, det *b
 		Spawn:              agentSpawner(exe, spoolDir, claudeArgv, codexArgv, cfg),
 		LogDir:             spoolDir,
 		LogRetention:       time.Duration(cfg.Agent.LogRetention),
-		DefaultLanguage:    cfg.Refine.Language,
+		DefaultLanguage:    cfg.Language,
 		Images:             images.New(cfg.DataDir),
 	}), reason, nil
 }

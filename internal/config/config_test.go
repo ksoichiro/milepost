@@ -15,7 +15,7 @@ func isolate(t *testing.T) string {
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "cfg"))
 	t.Setenv("XDG_DATA_HOME", "")
-	for _, k := range []string{"FUDA_LISTEN", "FUDA_DATA_DIR", "FUDA_URL", "FUDA_ACTOR", "FUDA_TOKEN", "FUDA_MCP_REMOTE", "FUDA_BASE_PATH", "FUDA_INSTANCE_LABEL", "FUDA_REFINE_CLAUDE_PATH", "FUDA_REFINE_BACKEND", "FUDA_REFINE_CODEX_PATH", "FUDA_REFINE_TIMEOUT", "FUDA_REFINE_MAX_CONCURRENT", "FUDA_REFINE_LANGUAGE", "FUDA_REFINE_MODEL", "FUDA_AGENT_IDLE_TIMEOUT", "FUDA_AGENT_LOG_RETENTION", "FUDA_AGENT_WORKTREE_DIR", "FUDA_AGENT_STUB", "FUDA_AGENT_HOST_URL", "FUDA_AGENT_AUTO_RESUME", "FUDA_AGENT_MODEL", "FUDA_AGENT_EFFORT", "FUDA_AGENT_MODE", "FUDA_AGENT_BACKEND", "FUDA_AGENT_CODEX_MODEL", "FUDA_AGENT_CODEX_EFFORT", "FUDA_AGENT_CODEX_MODE", "FUDA_GH_PATH"} {
+	for _, k := range []string{"FUDA_LISTEN", "FUDA_DATA_DIR", "FUDA_URL", "FUDA_ACTOR", "FUDA_TOKEN", "FUDA_MCP_REMOTE", "FUDA_BASE_PATH", "FUDA_INSTANCE_LABEL", "FUDA_REFINE_CLAUDE_PATH", "FUDA_REFINE_BACKEND", "FUDA_REFINE_CODEX_PATH", "FUDA_REFINE_TIMEOUT", "FUDA_REFINE_MAX_CONCURRENT", "FUDA_REFINE_LANGUAGE", "FUDA_LANGUAGE", "FUDA_REFINE_MODEL", "FUDA_AGENT_IDLE_TIMEOUT", "FUDA_AGENT_LOG_RETENTION", "FUDA_AGENT_WORKTREE_DIR", "FUDA_AGENT_STUB", "FUDA_AGENT_HOST_URL", "FUDA_AGENT_AUTO_RESUME", "FUDA_AGENT_MODEL", "FUDA_AGENT_EFFORT", "FUDA_AGENT_MODE", "FUDA_AGENT_BACKEND", "FUDA_AGENT_CODEX_MODEL", "FUDA_AGENT_CODEX_EFFORT", "FUDA_AGENT_CODEX_MODE", "FUDA_GH_PATH"} {
 		t.Setenv(k, "")
 	}
 	return home
@@ -49,7 +49,7 @@ func TestConfigEnvOverrides(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Config{Listen: "0.0.0.0:9000", DataDir: "/data/x", URL: "http://example:9000", Actor: "me", Token: "tok", BasePath: "/", Refine: Default().Refine, Agent: Default().Agent, Push: Default().Push}
+	want := Config{Listen: "0.0.0.0:9000", DataDir: "/data/x", URL: "http://example:9000", Actor: "me", Token: "tok", BasePath: "/", Language: "English", Refine: Default().Refine, Agent: Default().Agent, Push: Default().Push}
 	if c != want {
 		t.Errorf("got %+v, want %+v", c, want)
 	}
@@ -159,7 +159,10 @@ func TestLoadRefineDefaultsAndEnv(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Refine{Timeout: Duration(5 * time.Minute), MaxConcurrent: 2, Language: "Japanese", AutoStartDelay: Duration(5 * time.Minute), AutoStartLimit: 1}
+	if c.Language != "English" {
+		t.Errorf("default language = %q, want English", c.Language)
+	}
+	want := Refine{Timeout: Duration(5 * time.Minute), MaxConcurrent: 2, AutoStartDelay: Duration(5 * time.Minute), AutoStartLimit: 1}
 	if c.Refine != want {
 		t.Errorf("defaults = %+v, want %+v", c.Refine, want)
 	}
@@ -168,7 +171,7 @@ func TestLoadRefineDefaultsAndEnv(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	toml := "[refine]\nclaude_path = \"/x/claude\"\ntimeout = \"90s\"\nmax_concurrent = 4\nlanguage = \"English\"\n"
+	toml := "[refine]\nclaude_path = \"/x/claude\"\ntimeout = \"90s\"\nmax_concurrent = 4\nlanguage = \"German\"\n"
 	if err := os.WriteFile(filepath.Join(dir, "config.toml"), []byte(toml), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -176,9 +179,12 @@ func TestLoadRefineDefaultsAndEnv(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want = Refine{ClaudePath: "/x/claude", Timeout: Duration(90 * time.Second), MaxConcurrent: 4, Language: "English", AutoStartDelay: Duration(5 * time.Minute), AutoStartLimit: 1}
+	want = Refine{ClaudePath: "/x/claude", Timeout: Duration(90 * time.Second), MaxConcurrent: 4, Language: "German", AutoStartDelay: Duration(5 * time.Minute), AutoStartLimit: 1}
 	if c.Refine != want {
 		t.Errorf("file = %+v, want %+v", c.Refine, want)
+	}
+	if c.Language != "German" {
+		t.Errorf("legacy refine.language: language = %q, want German", c.Language)
 	}
 
 	t.Setenv("FUDA_REFINE_CLAUDE_PATH", "/y/claude")
@@ -192,6 +198,41 @@ func TestLoadRefineDefaultsAndEnv(t *testing.T) {
 	want = Refine{ClaudePath: "/y/claude", Timeout: Duration(2 * time.Minute), MaxConcurrent: 1, Language: "French", AutoStartDelay: Duration(5 * time.Minute), AutoStartLimit: 1}
 	if c.Refine != want {
 		t.Errorf("env = %+v, want %+v", c.Refine, want)
+	}
+	if c.Language != "French" {
+		t.Errorf("legacy env: language = %q, want French", c.Language)
+	}
+}
+
+func TestLoadLanguagePrecedence(t *testing.T) {
+	home := isolate(t)
+	dir := filepath.Join(home, "cfg", "fuda")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	toml := "language = \"Spanish\"\n[refine]\nlanguage = \"German\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "config.toml"), []byte(toml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Language != "Spanish" {
+		t.Errorf("file: language = %q, want the new key to win", c.Language)
+	}
+	t.Setenv("FUDA_LANGUAGE", "Korean")
+	t.Setenv("FUDA_REFINE_LANGUAGE", "French")
+	c, err = Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Language != "Korean" {
+		t.Errorf("env: language = %q, want FUDA_LANGUAGE to win", c.Language)
+	}
+	_, unknown, err := Check()
+	if err != nil || len(unknown) != 0 {
+		t.Errorf("Check = %v, %v; the deprecated key must not count as unknown", unknown, err)
 	}
 }
 

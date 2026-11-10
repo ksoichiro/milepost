@@ -39,4 +39,4 @@ and nothing offered a way back to the default.
 ## 3. Out of scope
 
 - The internal system prompts (`ask_prompt.txt`, `chat_prompt.tmpl`).
-- The default of `refine.language` (`Japanese`) for open source use.
+- The default of `refine.language` (`Japanese`) for open source use. Done later: the server-wide key is now the top-level `language` (`FUDA_LANGUAGE`, default `English`), and `refine.language` is a deprecated fallback.
