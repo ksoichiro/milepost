@@ -283,6 +283,7 @@ export function Timeline({
   hasOlder,
   loadingOlder,
   onNeedOlder,
+  jumpSignal = 0,
 }: {
   items: TimelineItem[];
   sessionState: string;
@@ -293,6 +294,9 @@ export function Timeline({
   hasOlder: boolean;
   loadingOlder: boolean;
   onNeedOlder(): void;
+  // Changes when the owner sent something from this browser: the view goes to
+  // the bottom and follows again.
+  jumpSignal?: number;
 }) {
   const live = liveStates.has(sessionState);
   const ref = useRef<HTMLDivElement>(null);
@@ -344,6 +348,17 @@ export function Timeline({
     // needOlder only reads the props listed here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, loaded, hasOlder, loadingOlder, onNeedOlder]);
+
+  const seenJump = useRef(jumpSignal);
+  useLayoutEffect(() => {
+    if (seenJump.current === jumpSignal) return;
+    seenJump.current = jumpSignal;
+    const el = ref.current;
+    if (el === null) return;
+    following.current = true;
+    el.scrollTop = el.scrollHeight;
+    fromBottom.current = el.scrollHeight - el.scrollTop;
+  }, [jumpSignal]);
 
   // A thumbnail grows from its placeholder once it loads, which moves the
   // bottom away under a view that is following it. No ResizeObserver (jsdom):

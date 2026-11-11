@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, type JSX, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from "react";
 import { queryKeys, useAgentStatus } from "../../api/queries";
 import type { AgentEvent, AgentSession } from "../../api/types";
 import styles from "./Conversation.module.css";
@@ -11,6 +11,7 @@ import { ResumeCard } from "./ResumeCard";
 import { buildTimeline, type TimelineItem } from "./timeline";
 import { needsOlder } from "./needsOlder";
 import { rewindTarget } from "./rewindTarget";
+import { SentProvider } from "./sentSignal";
 import { useAgentStream } from "./useAgentStream";
 
 // A turn ends with a result event. The files changed, the preview URL and the
@@ -77,6 +78,9 @@ export function Conversation({
     [events, state, worktree, effort, permissionMode],
   );
   useRefetchOnTurnEnd(initial.id, events);
+  // Counts the owner's own sends; the Timeline jumps to the bottom on each.
+  const [sentCount, setSentCount] = useState(0);
+  const notifySent = useCallback(() => setSentCount((n) => n + 1), []);
   useStateChange(state, onStateChange);
   const status = useAgentStatus().data;
   const unavailable = status?.available === false ? status.reason : undefined;
@@ -91,7 +95,7 @@ export function Conversation({
     if (loaded && hasOlder && !loadingOlder && !olderFailed && missing) loadOlder();
   }, [loaded, hasOlder, loadingOlder, olderFailed, missing, loadOlder]);
   return (
-    <>
+    <SentProvider value={notifySent}>
       {toolbar(live, question)}
       <Timeline
         items={items}
@@ -103,6 +107,7 @@ export function Conversation({
         hasOlder={hasOlder}
         loadingOlder={loadingOlder}
         onNeedOlder={loadOlder}
+        jumpSignal={sentCount}
       />
       {live.resume_at != null && <ResumeCard session={live} />}
       <div className={styles.dock}>
@@ -116,6 +121,6 @@ export function Conversation({
           unavailable={unavailable}
         />
       </div>
-    </>
+    </SentProvider>
   );
 }

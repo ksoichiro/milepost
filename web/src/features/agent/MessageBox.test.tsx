@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
 import { MessageBox } from "./MessageBox";
+import { SentProvider } from "./sentSignal";
 
 // jsdom cannot decode images, so the real scaling is covered in
 // downscaleImage.test.ts. Here only the type check matters.
@@ -66,6 +67,23 @@ test("keepsTextOnFailure", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Send" }));
   expect(await screen.findByText("The agent is not reachable")).toBeInTheDocument();
   expect(box).toHaveValue("hello");
+});
+
+test("notifiesSentOnlyWhenTheSendSucceeds", async () => {
+  const onSent = vi.fn();
+  capture(503, { title: "Service Unavailable", status: 503, detail: "The agent is not reachable" });
+  renderWithProviders(
+    <SentProvider value={onSent}>
+      <MessageBox sessionId="s1" finished={false} />
+    </SentProvider>,
+  );
+  await userEvent.type(screen.getByRole("textbox", { name: "Message to the agent" }), "hello");
+  await userEvent.click(screen.getByRole("button", { name: "Send" }));
+  expect(await screen.findByText("The agent is not reachable")).toBeInTheDocument();
+  expect(onSent).not.toHaveBeenCalled();
+  capture();
+  await userEvent.click(screen.getByRole("button", { name: "Send" }));
+  await waitFor(() => expect(onSent).toHaveBeenCalledTimes(1));
 });
 
 test("continueWhenFinished", () => {

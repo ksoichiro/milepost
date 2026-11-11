@@ -6,6 +6,7 @@ import styles from "./MessageBox.module.css";
 import { ButtonIcon } from "../../components/ButtonIcon";
 import { Play, Send } from "lucide-react";
 import { AttachButton, AttachmentErrors, AttachmentList } from "./Attachments";
+import { useNotifySent } from "./sentSignal";
 import { useImageAttachments } from "./useImageAttachments";
 
 type Props = {
@@ -22,6 +23,7 @@ export function MessageBox({ sessionId, finished, unavailable }: Props) {
   const upload = useUploadAgentImage(sessionId);
   const attached = useImageAttachments((file) => upload.mutateAsync(file));
   const online = useOnline();
+  const notifySent = useNotifySent();
   const ref = useRef<HTMLTextAreaElement>(null);
   // The text as of the last render, so a send can tell what was typed meanwhile.
   const textRef = useRef(text);
@@ -54,6 +56,7 @@ export function MessageBox({ sessionId, finished, unavailable }: Props) {
       const latest = textRef.current;
       setText(latest.startsWith(sentText) ? latest.slice(sentText.length).trimStart() : latest);
       attached.discard(sent);
+      notifySent();
     } catch {
       // Shown below; the text and images stay so they can be sent again.
     }

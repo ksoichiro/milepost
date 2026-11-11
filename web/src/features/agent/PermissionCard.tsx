@@ -4,6 +4,7 @@ import { useAnswerAgent } from "../../api/mutations";
 import { Markdown } from "../task-detail/Markdown";
 import { lineDiff } from "./lineDiff";
 import styles from "./PromptCard.module.css";
+import { useNotifySent } from "./sentSignal";
 import type { TimelineItem } from "./timeline";
 
 type Card = Extract<TimelineItem, { kind: "card" }>;
@@ -62,6 +63,7 @@ const DEFAULT_DENY_MESSAGE = "The user denied this request.";
 
 export function PermissionCard({ sessionId, item }: { sessionId: string; item: Card }) {
   const answer = useAnswerAgent(sessionId);
+  const notifySent = useNotifySent();
   const [message, setMessage] = useState("");
   const conflict = answer.error instanceof ApiError && answer.error.status === 409;
   // After success the card stays until the stream marks it answered, so keep it disabled
@@ -85,11 +87,14 @@ export function PermissionCard({ sessionId, item }: { sessionId: string; item: C
           className={styles.button}
           disabled={busy}
           onClick={() =>
-            answer.mutate({
-              request_id: item.requestId,
-              behavior: "allow",
-              updated_input: item.input,
-            })
+            answer.mutate(
+              {
+                request_id: item.requestId,
+                behavior: "allow",
+                updated_input: item.input,
+              },
+              { onSuccess: notifySent },
+            )
           }
         >
           Allow
@@ -99,12 +104,15 @@ export function PermissionCard({ sessionId, item }: { sessionId: string; item: C
           className={styles.button}
           disabled={busy}
           onClick={() =>
-            answer.mutate({
-              request_id: item.requestId,
-              behavior: "deny",
-              // An empty message reaches the agent as a refusal with no words.
-              message: message.trim() === "" ? DEFAULT_DENY_MESSAGE : message,
-            })
+            answer.mutate(
+              {
+                request_id: item.requestId,
+                behavior: "deny",
+                // An empty message reaches the agent as a refusal with no words.
+                message: message.trim() === "" ? DEFAULT_DENY_MESSAGE : message,
+              },
+              { onSuccess: notifySent },
+            )
           }
         >
           Deny

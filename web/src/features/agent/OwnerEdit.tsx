@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRewindAgentSession } from "../../api/mutations";
 import styles from "./OwnerEdit.module.css";
+import { useNotifySent } from "./sentSignal";
 
 // Edit of the owner's last message: the conversation goes back to before it
 // and the new text is sent in its place. The discarded replies disappear from
@@ -25,6 +26,7 @@ export function OwnerEdit({
   const [draft, setDraft] = useState(text);
   const [restoreFiles, setRestoreFiles] = useState(false);
   const rewind = useRewindAgentSession(sessionId);
+  const notifySent = useNotifySent();
 
   // Tells the timeline to keep this form mounted while it is open. The
   // callback goes through a ref so a new one each render does not close and
@@ -57,6 +59,7 @@ export function OwnerEdit({
     try {
       await rewind.mutateAsync({ text: draft.trim(), restoreFiles: restoreFiles && !chat });
       setEditing(false);
+      notifySent();
     } catch {
       // Shown below; the text stays so it can be sent again.
     }
