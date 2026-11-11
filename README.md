@@ -165,6 +165,11 @@ comments. "Move automatically" in the inbox's settings (on by default) decides
 whether a picked project is moved to or only offered. The comment the run
 writes says what it decided and why.
 
+The server also sorts a task on its own once it has not been edited for
+`[sort] delay`. A task you moved into the inbox by hand waits until you edit
+it, and a failed sort is not retried (press "Sort"). "Sort automatically" in
+the inbox's settings turns this off.
+
 A link in the task is read only with the tools you grant. Without them the
 run sorts from the text and the URL alone.
 
@@ -172,6 +177,7 @@ run sorts from the text and the URL alone.
 | --- | --- |
 | `[sort] read_tools` | none. The tools, in Claude Code's own syntax, the read step may call, for example `["mcp__slack__get_thread", "WebFetch(domain:docs.google.com)"]`. The read step loads your MCP servers and settings, and a hook denies every call this list does not grant, including `WebFetch` outside the listed domains. `Read`, `Grep`, `Glob`, `Write`, `Edit` and `Bash` are never granted. Pick read-only tools: the pages are untrusted text. |
 | `[sort] codex_read` | off. Lets the read step run with Codex. Codex has no per-tool list, so this applies your whole `config.toml` (MCP servers, network access) in the read-only sandbox. |
+| `[sort] delay` | `1m`, at least `1m`. How long an inbox task must stay unedited before the server sorts it on its own (`FUDA_SORT_DELAY`). Turn automatic sorting off per project with "Sort automatically" in the inbox settings. |
 
 ### Notifications
 

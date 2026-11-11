@@ -18,6 +18,27 @@ const (
 )
 
 const (
+	// DefaultSortDelay is how long an inbox task must stay unedited before the
+	// server sorts it. Shorter than Refine's wait: inbox items are typed in one
+	// go and should leave the inbox quickly.
+	DefaultSortDelay = time.Minute
+	// MinSortDelay is the Refine minimum, longer than the 30 second loop.
+	MinSortDelay = MinRefineAutoStartDelay
+)
+
+// ParseSortDelay parses a Go duration such as "1m" and enforces the minimum.
+func ParseSortDelay(s string) (time.Duration, error) {
+	d, err := time.ParseDuration(strings.TrimSpace(s))
+	if err != nil {
+		return 0, fmt.Errorf("sort delay %q: want a duration such as 1m", s)
+	}
+	if d < MinSortDelay {
+		return 0, fmt.Errorf("sort delay %q must be at least %s", s, FormatRefineAutoStartDelay(MinSortDelay))
+	}
+	return d, nil
+}
+
+const (
 	// DefaultRefineAutoStartLimit is how many runs one tick may start. One
 	// every 30 seconds is about what two concurrent runs finish, so the queue
 	// does not grow.

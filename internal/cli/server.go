@@ -208,6 +208,8 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	// Recover has already marked runs cut off by the last shutdown, so the loop
 	// never sees them as candidates.
 	go refine.NewAutoStarter(st, manager, manager.AutoStartDelay, manager.AutoStartLimit, time.Now).Run(sigCtx, 30*time.Second)
+	// Sorts of the inbox share the tick and the per-tick limit but count their own runs.
+	go refine.NewSortAutoStarter(st, manager, time.Duration(cfg.Sort.Delay), manager.AutoStartLimit, time.Now).Run(sigCtx, 30*time.Second)
 	// Recover has also failed the analyses the last shutdown cut off.
 	go refine.NewAnalysisScheduler(st, manager, time.Now).Run(sigCtx, 10*time.Minute)
 	opts := server.Options{

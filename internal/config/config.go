@@ -62,6 +62,10 @@ type Sort struct {
 	// CodexRead lets the read step run with codex, with the owner's whole Codex
 	// configuration (its MCP servers and network access).
 	CodexRead bool `toml:"codex_read"`
+	// Delay is how long an inbox task must stay unedited before the server
+	// sorts it on its own. It has no Preferences setting: it applies to the
+	// one inbox project.
+	Delay Duration `toml:"delay"`
 }
 
 // Repos configures the repositories fuda creates and clones for projects
@@ -191,6 +195,7 @@ func Default() Config {
 		Push:   Push{Subject: "mailto:fuda@localhost"},
 		Agent:  Agent{IdleTimeout: Duration(12 * time.Hour), LogRetention: Duration(7 * 24 * time.Hour), WorktreeDir: filepath.Join(homeDir(), ".fuda", "worktrees"), AutoResume: true},
 		Repos:  Repos{Dir: filepath.Join(homeDir(), ".fuda", "repos")},
+		Sort:   Sort{Delay: Duration(model.DefaultSortDelay)},
 	}
 }
 
@@ -295,6 +300,11 @@ func loadInto(unknown *[]string) (Config, error) {
 			return Config{}, fmt.Errorf("FUDA_REFINE_AUTO_START_DELAY=%q: want a duration such as 5m", v)
 		}
 	}
+	if v := os.Getenv("FUDA_SORT_DELAY"); v != "" {
+		if err := c.Sort.Delay.UnmarshalText([]byte(v)); err != nil {
+			return Config{}, fmt.Errorf("FUDA_SORT_DELAY=%q: want a duration such as 1m", v)
+		}
+	}
 	if v := os.Getenv("FUDA_REFINE_AUTO_START_LIMIT"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil {
@@ -371,6 +381,9 @@ func loadInto(unknown *[]string) (Config, error) {
 	}
 	if _, err := model.ParseRefineAutoStartDelay(time.Duration(c.Refine.AutoStartDelay).String()); err != nil {
 		return Config{}, fmt.Errorf("refine auto_start_delay (config key refine.auto_start_delay or FUDA_REFINE_AUTO_START_DELAY): %w", err)
+	}
+	if _, err := model.ParseSortDelay(time.Duration(c.Sort.Delay).String()); err != nil {
+		return Config{}, fmt.Errorf("sort delay (config key sort.delay or FUDA_SORT_DELAY): %w", err)
 	}
 	if err := model.ValidateRefineAutoStartLimit(c.Refine.AutoStartLimit); err != nil {
 		return Config{}, fmt.Errorf("refine auto_start_limit (config key refine.auto_start_limit or FUDA_REFINE_AUTO_START_LIMIT): %w", err)

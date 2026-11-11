@@ -140,6 +140,20 @@ test("settingsToggleMoveAutomatically", async () => {
   );
 });
 
+test("settingsToggleSortAutomatically", async () => {
+  inboxWithToys();
+  const user = userEvent.setup();
+  renderApp("/p/MOD/settings");
+
+  const box = await screen.findByRole("checkbox", { name: "Sort automatically" });
+  expect(box).toBeChecked();
+  await user.click(box);
+
+  await waitFor(() =>
+    expect(writes).toContainEqual({ method: "PATCH", id: "MOD", body: { inbox_auto_sort: false } }),
+  );
+});
+
 test("aSortThatMovedItsTaskRefreshesTheInbox", async () => {
   const task = inboxWithToys();
   inboxSorts.push(inboxSortOf(task.id, { state: "running", decision: "", outcome: "" }));

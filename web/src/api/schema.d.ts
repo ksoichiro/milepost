@@ -2633,6 +2633,7 @@ export interface components {
             id: string;
             inbox?: boolean;
             inbox_auto_move?: boolean;
+            inbox_auto_sort?: boolean;
             integration?: string;
             launch_template?: string;
             /** @enum {string} */
@@ -2693,6 +2694,7 @@ export interface components {
             id: string;
             inbox?: boolean;
             inbox_auto_move?: boolean;
+            inbox_auto_sort?: boolean;
             integration?: string;
             labels: components["schemas"]["Label"][] | null;
             launch_template?: string;
@@ -2730,6 +2732,7 @@ export interface components {
             id: string;
             inbox?: boolean;
             inbox_auto_move?: boolean;
+            inbox_auto_sort?: boolean;
             integration?: string;
             launch_template?: string;
             /** @enum {string} */
@@ -3402,6 +3405,7 @@ export interface components {
             description?: string;
             inbox?: boolean;
             inbox_auto_move?: boolean;
+            inbox_auto_sort?: boolean;
             integration?: string;
             launch_template?: string;
             merge_method?: string;
