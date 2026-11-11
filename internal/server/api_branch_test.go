@@ -112,8 +112,8 @@ func TestBranchGraphOverHTTP(t *testing.T) {
 		t.Errorf("graph = %+v", g)
 	}
 	url := ts.URL + "/api/v1/projects/MOD/branches/graph"
-	if status, body := doAsAgent(t, http.MethodGet, url+"?limit=1001", ""); status != http.StatusUnprocessableEntity {
-		t.Errorf("limit 1001 = %d %s, want 422", status, body)
+	if status, body := doAsAgent(t, http.MethodGet, url+"?limit=3001", ""); status != http.StatusUnprocessableEntity {
+		t.Errorf("limit 3001 = %d %s, want 422", status, body)
 	}
 	if status, _ := doAsAgent(t, http.MethodGet, ts.URL+"/api/v1/projects/NOPE/branches/graph", ""); status != http.StatusNotFound {
 		t.Errorf("unknown project = %d, want 404", status)

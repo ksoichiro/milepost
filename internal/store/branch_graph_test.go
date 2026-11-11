@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -130,5 +131,84 @@ func TestProjectBranchGraphBoundsAndNotes(t *testing.T) {
 	mustProject(t, plain, "MOD")
 	if got, err := plain.ProjectBranchGraph(t.Context(), "MOD", 0); err != nil || got.Error == "" {
 		t.Errorf("plain = %+v, %v", got, err)
+	}
+}
+
+func TestProjectBranchGraphCommitTasks(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	at := time.Unix(1000, 0).UTC()
+	commit := func(sha, subject string) model.GraphCommit {
+		return model.GraphCommit{SHA: sha, Parents: []string{}, Subject: subject, CommittedAt: at}
+	}
+	fake := &grapherGit{
+		fakeGit: fakeGit{res: model.BranchMerge{Stage: model.BranchStageBranch, Known: true}},
+		graph: gitstate.GraphResult{
+			WebURL: "https://github.com/owner/repo",
+			Commits: []model.GraphCommit{
+				commit("c1c1c1c", "Merge pull request #12 from owner/feat-a"),
+				commit("c2c2c2c", "fix: thing (#13)"),
+				commit("c3c3c3c", "Merge branch 'feat-b'"),
+				commit("c4c4c4c", "squashed work"),
+				commit("c5c5c5c", "Merge branch 'feat-d' into main"),
+			},
+			Refs: []gitstate.Branch{{Name: "feat-d", Tip: "c5c5c5c", CommittedAt: at}},
+		},
+	}
+	s.SetGitState(fake)
+	repo := t.TempDir()
+	if _, err := s.CreateProject(t.Context(), "me", model.CreateProjectInput{Prefix: "MOD", Name: "m", RepoPath: &repo}); err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i <= 6; i++ {
+		mustTask(t, s, "MOD", model.CreateTaskInput{Title: "t"})
+	}
+	prs := map[string]string{
+		"MOD-1": "https://github.com/owner/repo/pull/12",
+		// The same number in another repository is not this project's.
+		"MOD-3": "https://github.com/other/x/pull/13",
+	}
+	for id, u := range prs {
+		if _, err := s.LinkPullRequest(t.Context(), "me", mustDisplayID(t, id), model.LinkPullRequestInput{URL: u}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for id, b := range map[string]string{"MOD-2": "feat-a", "MOD-4": "feat-b", "MOD-5": "feat-c", "MOD-6": "feat-d"} {
+		if _, err := s.RecordBranch(t.Context(), "me", mustDisplayID(t, id), model.RecordBranchInput{Branch: b}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.DB().Exec(`UPDATE task_branches SET merge_commit = 'c4c4c4c' WHERE branch = 'feat-c'`); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := s.ProjectBranchGraph(t.Context(), "MOD", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.WebURL != "https://github.com/owner/repo" {
+		t.Errorf("web url = %q", got.WebURL)
+	}
+	ids := func(c model.GraphCommit) []string {
+		out := []string{}
+		for _, task := range c.Tasks {
+			out = append(out, task.DisplayID)
+		}
+		return out
+	}
+	want := [][]string{{"MOD-1", "MOD-2"}, {}, {"MOD-4"}, {"MOD-5"}, {}}
+	for i, c := range got.Commits {
+		if !reflect.DeepEqual(ids(c), want[i]) {
+			t.Errorf("commit %s tasks = %v, want %v", c.Subject, ids(c), want[i])
+		}
+		if c.PullRequests == nil {
+			t.Errorf("commit %s pull requests = nil", c.Subject)
+		}
+	}
+	if p := got.Commits[0].PullRequests; len(p) != 1 || p[0].Number != 12 || p[0].URL != prs["MOD-1"] {
+		t.Errorf("pull requests = %+v", p)
+	}
+	if p := got.Commits[1].PullRequests; len(p) != 0 {
+		t.Errorf("other repository's pull request = %+v", p)
 	}
 }
