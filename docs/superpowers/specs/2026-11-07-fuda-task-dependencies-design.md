@@ -46,8 +46,14 @@ this period):
 - No open prerequisite: unchanged, the task starts from `origin/HEAD`.
 - Otherwise the task is left out of the candidates for now when
   - any open prerequisite has no recorded branch with a head SHA (the SHA is
-    set when the agent calls `record_branch` after committing and again when
-    the session finishes), or
+    set when the agent calls `record_branch` after committing, when the
+    session finishes, and, in pull request mode, whenever the pull request
+    watcher reads the pull request head: the watcher checks right after
+    `link_pull_request` and follows later pushes. The watcher updates only an
+    existing branch record whose name equals the pull request's branch, writes
+    no activity, and clears the stored merge commit when the SHA changes. A
+    pull request without a matching branch record, such as one opened outside
+    a fuda session, changes nothing), or
   - more than one open prerequisite is left (one branch can only be derived
     from one base, so the task waits until at most one is open).
 - Otherwise the task is a candidate and its base is the branch of the single
