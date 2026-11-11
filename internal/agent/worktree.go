@@ -208,7 +208,7 @@ func (w Worktrees) Recreate(ctx context.Context, repo, path, branch string) (Wor
 	return Worktree{}, errors.New("no free branch name found")
 }
 
-// Remove deletes the worktree without --force. A worktree with uncommitted or
+// Remove deletes a clean worktree. A worktree with uncommitted or
 // untracked changes stays, with its branch, and gives ErrWorktreeDirty. With
 // deleteBranch the local branch is deleted too (git branch -D).
 func (w Worktrees) Remove(ctx context.Context, repo, path, branch string, deleteBranch bool) error {
@@ -237,14 +237,27 @@ func (w Worktrees) RemoveMerged(ctx context.Context, repo, path, branch, into st
 // the branch is deleted.
 func (w Worktrees) remove(ctx context.Context, repo, path, branch string, deleteBranch bool, into string) error {
 	if exists(path) {
-		out, err := w.git(ctx, path, "status", "--porcelain")
+		// none: diff.ignoreSubmodules or submodule.<name>.ignore must not hide a
+		// dirty submodule from this check.
+		out, err := w.git(ctx, path, "status", "--porcelain", "--ignore-submodules=none")
 		if err != nil {
 			return err
 		}
 		if strings.TrimSpace(out) != "" {
 			return ErrWorktreeDirty
 		}
-		if _, err := w.git(ctx, repo, "worktree", "remove", "--", path); err != nil {
+		lost, err := w.submoduleOnlyWork(ctx, path)
+		if err != nil {
+			return err
+		}
+		if lost {
+			return ErrWorktreeDirty
+		}
+		// --force: git refuses to remove a worktree with an initialized
+		// submodule even when clean. The checks above already cover what plain
+		// git would have refused for (tracked changes, untracked files).
+		// Locked worktrees still fail: --force given once does not override a lock.
+		if _, err := w.git(ctx, repo, "worktree", "remove", "--force", "--", path); err != nil {
 			return err
 		}
 	} else if _, err := w.git(ctx, repo, "worktree", "prune"); err != nil {
@@ -262,6 +275,22 @@ func (w Worktrees) remove(ctx context.Context, repo, path, branch string, delete
 		}
 	}
 	return nil
+}
+
+// submoduleOnlyWork reports whether an initialized submodule holds work that
+// status does not show and that deleting the worktree would lose: a git
+// directory under the worktree's admin directory goes with it. Stashes and
+// commits on local branches that no remote has are such work.
+func (w Worktrees) submoduleOnlyWork(ctx context.Context, path string) (bool, error) {
+	if !exists(filepath.Join(path, ".gitmodules")) {
+		return false, nil
+	}
+	out, err := w.git(ctx, path, "submodule", "foreach", "--quiet", "--recursive",
+		"git stash list; git log -n 1 --branches --not --remotes --format=%H")
+	if err != nil {
+		return false, err
+	}
+	return strings.TrimSpace(out) != "", nil
 }
 
 // RemoveForce deletes the worktree even with uncommitted changes, and its
