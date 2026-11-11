@@ -82,6 +82,6 @@ response). `fuda task show` prints a `base:` line per branch. MCP is unchanged.
 
 ## 3. Not done
 
-- Commit graph drawing.
+- Commit graph drawing (later done in `2026-11-11-fuda-branch-graph-design.md`).
 - Showing the base on the Agent tab.
 - Any write operation on branches (delete, rebase, merge).

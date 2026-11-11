@@ -97,3 +97,25 @@ func TestProjectIntegrationOverHTTP(t *testing.T) {
 		t.Errorf("create bad: err = %v, want 422", err)
 	}
 }
+
+func TestBranchGraphOverHTTP(t *testing.T) {
+	t.Parallel()
+	ts, c := newTestServer(t)
+	ctx := context.Background()
+	setupProject(t, c)
+	g, err := c.ProjectBranchGraph(ctx, "mod", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The test project has no repository: a note, not a failure.
+	if g.Error == "" || g.Commits == nil || g.Branches == nil || g.Unplaced == nil {
+		t.Errorf("graph = %+v", g)
+	}
+	url := ts.URL + "/api/v1/projects/MOD/branches/graph"
+	if status, body := doAsAgent(t, http.MethodGet, url+"?limit=1001", ""); status != http.StatusUnprocessableEntity {
+		t.Errorf("limit 1001 = %d %s, want 422", status, body)
+	}
+	if status, _ := doAsAgent(t, http.MethodGet, ts.URL+"/api/v1/projects/NOPE/branches/graph", ""); status != http.StatusNotFound {
+		t.Errorf("unknown project = %d, want 404", status)
+	}
+}

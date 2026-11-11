@@ -467,8 +467,25 @@ type projectBranchesInput struct {
 	Limit  int    `query:"limit" doc:"Page size, at most 100; 0 uses the default of 20"`
 }
 
+type branchGraphOutput struct{ Body *model.BranchGraph }
+
+type branchGraphInput struct {
+	Prefix string `path:"prefix" doc:"Project prefix (case-insensitive)"`
+	Limit  int    `query:"limit" doc:"Commits to read, at most 1000; 0 uses the default of 300"`
+}
+
 func (s *server) registerBranches(api huma.API) {
 	tags := []string{"branches"}
+	huma.Register(api, huma.Operation{OperationID: "get-project-branch-graph", Method: http.MethodGet,
+		Path: "/api/v1/projects/{prefix}/branches/graph", Tags: tags,
+		Summary: "Get the commit graph of a project's local branches with the branches as labels"},
+		func(ctx context.Context, in *branchGraphInput) (*branchGraphOutput, error) {
+			g, err := s.st.ProjectBranchGraph(ctx, upper(in.Prefix), in.Limit)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &branchGraphOutput{Body: g}, nil
+		})
 	huma.Register(api, huma.Operation{OperationID: "list-project-branches", Method: http.MethodGet,
 		Path: "/api/v1/projects/{prefix}/branches", Tags: tags,
 		Summary: "List the branches of a project's repository with their base, merge state and tasks"},

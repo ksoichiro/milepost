@@ -5,25 +5,10 @@ import type { BranchBase, ProjectBranch } from "../../api/types";
 import { Skeleton } from "../../components/Skeleton";
 import { baseOf } from "../../lib/branchBase";
 import { relativeTime } from "../../lib/relativeTime";
+import { BranchGraphView } from "./BranchGraphView";
+import { shortSha, stageLabels } from "./branchText";
+import { TaskLink } from "./TaskLink";
 import styles from "./BranchesScreen.module.css";
-
-const stageLabels: Record<string, string> = {
-  branch: "Branch",
-  merged: "Merged",
-  pushed: "Pushed",
-};
-
-function shortSha(sha: string): string {
-  return sha.slice(0, 7);
-}
-
-function TaskLink({ prefix, id }: { prefix: string; id: string }) {
-  return (
-    <Link to="/p/$prefix/tasks/$id" params={{ prefix, id }} className={styles.taskLink}>
-      {id}
-    </Link>
-  );
-}
 
 function BaseText({ prefix, base }: { prefix: string; base: BranchBase | null }) {
   if (base === null) return null;
@@ -166,7 +151,63 @@ function useLoadMore(enabled: boolean, pages: number, onNear: () => void) {
   return ref;
 }
 
-export function BranchesScreen({ prefix, highlight }: { prefix: string; highlight?: string }) {
+// The router marks the active link with aria-current; without an exact search
+// match the List link (no view) would count as active on the graph too.
+const exactSearch = { exact: true, includeSearch: true } as const;
+
+function ViewSwitch({ prefix, highlight }: { prefix: string; highlight?: string }) {
+  const branch = highlight === undefined ? {} : { branch: highlight };
+  return (
+    <div className={styles.switch} role="group" aria-label="View">
+      <Link
+        to="/p/$prefix/branches"
+        params={{ prefix }}
+        search={branch}
+        className={styles.switchButton}
+        activeOptions={exactSearch}
+      >
+        List
+      </Link>
+      <Link
+        to="/p/$prefix/branches"
+        params={{ prefix }}
+        search={{ ...branch, view: "graph" }}
+        className={styles.switchButton}
+        activeOptions={exactSearch}
+      >
+        Graph
+      </Link>
+    </div>
+  );
+}
+
+export type BranchesView = "list" | "graph";
+
+export function BranchesScreen({
+  prefix,
+  highlight,
+  view = "list",
+}: {
+  prefix: string;
+  highlight?: string;
+  view?: BranchesView;
+}) {
+  return (
+    <section className={styles.screen}>
+      <div className={styles.header}>
+        <h1 className={styles.heading}>Branches</h1>
+        <ViewSwitch prefix={prefix} highlight={highlight} />
+      </div>
+      {view === "graph" ? (
+        <BranchGraphView prefix={prefix} highlight={highlight} />
+      ) : (
+        <BranchList prefix={prefix} highlight={highlight} />
+      )}
+    </section>
+  );
+}
+
+function BranchList({ prefix, highlight }: { prefix: string; highlight?: string }) {
   const query = useProjectBranches(prefix);
   const { data, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = query;
   const rows = (data?.pages ?? []).flatMap((page) => page.branches ?? []);
@@ -180,19 +221,13 @@ export function BranchesScreen({ prefix, highlight }: { prefix: string; highligh
   }, [seeking, canLoad, fetchNextPage]);
 
   if (data === undefined) {
-    return (
-      <section className={styles.screen}>
-        <h1 className={styles.heading}>Branches</h1>
-        {query.isPending ? <Skeleton rows={4} /> : <p role="alert">Could not load branches.</p>}
-      </section>
-    );
+    return query.isPending ? <Skeleton rows={4} /> : <p role="alert">Could not load branches.</p>;
   }
 
   const repoPath = data.pages[0]?.repo_path ?? "";
   const errors = [...new Set(data.pages.map((page) => page.error ?? "").filter((e) => e !== ""))];
   return (
-    <section className={styles.screen}>
-      <h1 className={styles.heading}>Branches</h1>
+    <>
       <p className={styles.hint}>
         {repoPath !== "" ? <span className={styles.mono}>{repoPath}</span> : "No repo path"}
         {
@@ -233,6 +268,6 @@ export function BranchesScreen({ prefix, highlight }: { prefix: string; highligh
           )}
         </ul>
       )}
-    </section>
+    </>
   );
 }

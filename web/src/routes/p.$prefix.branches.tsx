@@ -1,17 +1,20 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { BranchesScreen } from "../features/branches/BranchesScreen";
 
-type BranchesSearch = { branch?: string };
+type BranchesSearch = { branch?: string; view?: "graph" };
 
 // `branch` marks one row, so the task detail can point at its own branch.
+// `view=graph` shows the commit graph instead of the list.
 export const Route = createFileRoute("/p/$prefix/branches")({
-  validateSearch: (search: Record<string, unknown>): BranchesSearch =>
-    typeof search.branch === "string" && search.branch !== "" ? { branch: search.branch } : {},
+  validateSearch: (search: Record<string, unknown>): BranchesSearch => ({
+    ...(typeof search.branch === "string" && search.branch !== "" ? { branch: search.branch } : {}),
+    ...(search.view === "graph" ? { view: "graph" as const } : {}),
+  }),
   component: BranchesPage,
 });
 
 function BranchesPage() {
   const { prefix } = Route.useParams();
-  const { branch } = Route.useSearch();
-  return <BranchesScreen prefix={prefix} highlight={branch} />;
+  const { branch, view } = Route.useSearch();
+  return <BranchesScreen prefix={prefix} highlight={branch} view={view ?? "list"} />;
 }
