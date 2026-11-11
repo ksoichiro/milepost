@@ -1499,6 +1499,64 @@
         ],
         "type": "object"
       },
+      "BranchGraph": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/BranchGraph.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "branches": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectBranch"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "commits": {
+            "items": {
+              "$ref": "#/components/schemas/GraphCommit"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "error": {
+            "type": "string"
+          },
+          "repo_path": {
+            "type": "string"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "unplaced": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectBranch"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "repo_path",
+          "commits",
+          "truncated",
+          "branches",
+          "unplaced"
+        ],
+        "type": "object"
+      },
       "BranchMerge": {
         "additionalProperties": false,
         "properties": {
@@ -2214,6 +2272,37 @@
         },
         "required": [
           "merge"
+        ],
+        "type": "object"
+      },
+      "GraphCommit": {
+        "additionalProperties": false,
+        "properties": {
+          "committed_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "parents": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "sha": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sha",
+          "parents",
+          "subject",
+          "committed_at"
         ],
         "type": "object"
       },
@@ -8839,6 +8928,60 @@
           }
         },
         "summary": "List the branches of a project's repository with their base, merge state and tasks",
+        "tags": [
+          "branches"
+        ]
+      }
+    },
+    "/api/v1/projects/{prefix}/branches/graph": {
+      "get": {
+        "operationId": "get-project-branch-graph",
+        "parameters": [
+          {
+            "description": "Project prefix (case-insensitive)",
+            "in": "path",
+            "name": "prefix",
+            "required": true,
+            "schema": {
+              "description": "Project prefix (case-insensitive)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Commits to read, at most 1000; 0 uses the default of 300",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "description": "Commits to read, at most 1000; 0 uses the default of 300",
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchGraph"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get the commit graph of a project's local branches with the branches as labels",
         "tags": [
           "branches"
         ]

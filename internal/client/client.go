@@ -859,6 +859,20 @@ func (c *Client) EditComment(ctx context.Context, commentID string, in model.Upd
 	return &out, nil
 }
 
+// ProjectBranchGraph returns the commit graph of a project's local branches.
+// limit 0 uses the server's default.
+func (c *Client) ProjectBranchGraph(ctx context.Context, prefix string, limit int) (*model.BranchGraph, error) {
+	q := url.Values{}
+	if limit != 0 {
+		q.Set("limit", strconv.Itoa(limit))
+	}
+	var out model.BranchGraph
+	if err := c.do(ctx, http.MethodGet, "/api/v1/projects/"+url.PathEscape(prefix)+"/branches/graph", q, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // ListProjectBranches returns every branch of a project, following the pages
 // of the branch overview until the last one.
 func (c *Client) ListProjectBranches(ctx context.Context, prefix string) (*model.ProjectBranches, error) {

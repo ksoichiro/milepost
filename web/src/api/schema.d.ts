@@ -645,6 +645,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{prefix}/branches/graph": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get the commit graph of a project's local branches with the branches as labels */
+        get: operations["get-project-branch-graph"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{prefix}/chat-images": {
         parameters: {
             query?: never;
@@ -2051,6 +2068,20 @@ export interface components {
             commit: string;
             task_ids: string[] | null;
         };
+        BranchGraph: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/BranchGraph.json
+             */
+            readonly $schema?: string;
+            branches: components["schemas"]["ProjectBranch"][] | null;
+            commits: components["schemas"]["GraphCommit"][] | null;
+            error?: string;
+            repo_path: string;
+            truncated: boolean;
+            unplaced: components["schemas"]["ProjectBranch"][] | null;
+        };
         BranchMerge: {
             error?: string;
             known: boolean;
@@ -2341,6 +2372,13 @@ export interface components {
             merge_method?: "" | "merge" | "squash" | "rebase";
             /** @description Name of a status of the task's project to move the task to. Defaults to the project's first done status. The task's current status leaves it as is */
             status?: string;
+        };
+        GraphCommit: {
+            /** Format: date-time */
+            committed_at: string;
+            parents: string[] | null;
+            sha: string;
+            subject: string;
         };
         HealthOutputBody: {
             /**
@@ -5272,6 +5310,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectBranches"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-project-branch-graph": {
+        parameters: {
+            query?: {
+                /** @description Commits to read, at most 1000; 0 uses the default of 300 */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Project prefix (case-insensitive) */
+                prefix: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BranchGraph"];
                 };
             };
             /** @description Error */

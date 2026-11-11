@@ -283,35 +283,7 @@ func (s *Store) ListProjectBranches(ctx context.Context, prefix, cursor string, 
 	if err != nil {
 		return nil, err
 	}
-	var p *model.Project
-	records := map[string][]recordedBranch{}
-	var order []string
-	err = s.readTx(ctx, func(tx *sql.Tx) error {
-		var err error
-		if p, err = projectByPrefix(tx, prefix); err != nil {
-			return err
-		}
-		rows, err := tx.Query(
-			`SELECT b.id, b.branch, b.head_sha, b.merge_commit, p.prefix || '-' || t.number, t.title
-			 FROM task_branches b JOIN tasks t ON t.id = b.task_id
-			 JOIN projects p ON p.id = t.project_id
-			 WHERE t.project_id = ? ORDER BY b.created_at, b.id`, p.ID)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = rows.Close() }()
-		for rows.Next() {
-			var r recordedBranch
-			if err := rows.Scan(&r.recordID, &r.branch, &r.headSHA, &r.mergeCommit, &r.displayID, &r.title); err != nil {
-				return err
-			}
-			if _, seen := records[r.branch]; !seen {
-				order = append(order, r.branch)
-			}
-			records[r.branch] = append(records[r.branch], r)
-		}
-		return rows.Err()
-	})
+	p, records, order, err := s.projectBranchRecords(ctx, prefix)
 	if err != nil {
 		return nil, err
 	}
@@ -319,13 +291,7 @@ func (s *Store) ListProjectBranches(ctx context.Context, prefix, cursor string, 
 	if p.RepoPath != nil {
 		out.RepoPath = *p.RepoPath
 	}
-	tasksOf := func(branch string) []model.ProjectBranchTask {
-		ts := []model.ProjectBranchTask{}
-		for _, r := range records[branch] {
-			ts = append(ts, model.ProjectBranchTask{DisplayID: r.displayID, Title: r.title, RecordID: r.recordID})
-		}
-		return ts
-	}
+	tasksOf := func(branch string) []model.ProjectBranchTask { return branchTasks(records[branch]) }
 	l, ok := s.git.(gitstate.Lister)
 	if !ok {
 		out.Error = "branch overview is not available"
@@ -377,13 +343,7 @@ func (s *Store) ListProjectBranches(ctx context.Context, prefix, cursor string, 
 		take = take[:room]
 	}
 	for _, name := range take {
-		sha := ""
-		for _, r := range records[name] {
-			if r.headSHA != "" {
-				sha = r.headSHA
-			}
-		}
-		m := s.git.Evaluate(ctx, out.RepoPath, name, sha)
+		m := s.git.Evaluate(ctx, out.RepoPath, name, recordedHead(records[name]))
 		out.Branches = append(out.Branches, model.ProjectBranch{Name: name, Tip: m.Tip, Merge: m,
 			Tasks: tasksOf(name)})
 	}
@@ -395,6 +355,60 @@ func (s *Store) ListProjectBranches(ctx context.Context, prefix, cursor string, 
 		out.NextCursor = encodeBranchCursor(branchCursor{Section: "d", Name: last})
 	}
 	return out, nil
+}
+
+// projectBranchRecords reads the project and its recorded branches, grouped
+// by name. order lists the names in the order they were first recorded.
+func (s *Store) projectBranchRecords(ctx context.Context, prefix string) (*model.Project, map[string][]recordedBranch, []string, error) {
+	var p *model.Project
+	records := map[string][]recordedBranch{}
+	var order []string
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		var err error
+		if p, err = projectByPrefix(tx, prefix); err != nil {
+			return err
+		}
+		rows, err := tx.Query(
+			`SELECT b.id, b.branch, b.head_sha, b.merge_commit, p.prefix || '-' || t.number, t.title
+			 FROM task_branches b JOIN tasks t ON t.id = b.task_id
+			 JOIN projects p ON p.id = t.project_id
+			 WHERE t.project_id = ? ORDER BY b.created_at, b.id`, p.ID)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var r recordedBranch
+			if err := rows.Scan(&r.recordID, &r.branch, &r.headSHA, &r.mergeCommit, &r.displayID, &r.title); err != nil {
+				return err
+			}
+			if _, seen := records[r.branch]; !seen {
+				order = append(order, r.branch)
+			}
+			records[r.branch] = append(records[r.branch], r)
+		}
+		return rows.Err()
+	})
+	return p, records, order, err
+}
+
+func branchTasks(rs []recordedBranch) []model.ProjectBranchTask {
+	ts := []model.ProjectBranchTask{}
+	for _, r := range rs {
+		ts = append(ts, model.ProjectBranchTask{DisplayID: r.displayID, Title: r.title, RecordID: r.recordID})
+	}
+	return ts
+}
+
+// recordedHead is the last head SHA recorded for a branch, "" when none was.
+func recordedHead(rs []recordedBranch) string {
+	sha := ""
+	for _, r := range rs {
+		if r.headSHA != "" {
+			sha = r.headSHA
+		}
+	}
+	return sha
 }
 
 type recordedBranch struct {

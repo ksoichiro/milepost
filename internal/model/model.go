@@ -811,3 +811,27 @@ type ProjectBranches struct {
 	NextCursor string          `json:"next_cursor"`
 	Error      string          `json:"error,omitempty"`
 }
+
+// GraphCommit is one commit of the branch graph.
+type GraphCommit struct {
+	SHA string `json:"sha"`
+	// Parents are full SHAs, first parent first. Some may lie outside the graph.
+	Parents     []string  `json:"parents"`
+	Subject     string    `json:"subject"`
+	CommittedAt time.Time `json:"committed_at"`
+}
+
+// BranchGraph is the commit graph of a project's local branches, newest
+// first in topological order. Branches are the labels on its commits;
+// Unplaced are recorded branches that are gone and whose commit is not in
+// the graph, with their merge state not judged. Error is a note for the
+// screen, never a failed response.
+type BranchGraph struct {
+	RepoPath string        `json:"repo_path"`
+	Commits  []GraphCommit `json:"commits"`
+	// Truncated tells that older commits exist behind the last one.
+	Truncated bool            `json:"truncated"`
+	Branches  []ProjectBranch `json:"branches"`
+	Unplaced  []ProjectBranch `json:"unplaced"`
+	Error     string          `json:"error,omitempty"`
+}
