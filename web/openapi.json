@@ -3095,6 +3095,9 @@
           "inbox_auto_move": {
             "type": "boolean"
           },
+          "inbox_auto_sort": {
+            "type": "boolean"
+          },
           "integration": {
             "type": "string"
           },
@@ -3319,6 +3322,9 @@
           "inbox_auto_move": {
             "type": "boolean"
           },
+          "inbox_auto_sort": {
+            "type": "boolean"
+          },
           "integration": {
             "type": "string"
           },
@@ -3489,6 +3495,9 @@
             "type": "boolean"
           },
           "inbox_auto_move": {
+            "type": "boolean"
+          },
+          "inbox_auto_sort": {
             "type": "boolean"
           },
           "integration": {
@@ -5936,6 +5945,9 @@
             "type": "boolean"
           },
           "inbox_auto_move": {
+            "type": "boolean"
+          },
+          "inbox_auto_sort": {
             "type": "boolean"
           },
           "integration": {

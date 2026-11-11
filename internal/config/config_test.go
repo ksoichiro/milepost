@@ -50,7 +50,7 @@ func TestConfigEnvOverrides(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Config{Listen: "0.0.0.0:9000", DataDir: "/data/x", URL: "http://example:9000", Actor: "me", Token: "tok", BasePath: "/", Language: "English", Refine: Default().Refine, Agent: Default().Agent, Push: Default().Push, Repos: Default().Repos}
+	want := Config{Listen: "0.0.0.0:9000", DataDir: "/data/x", URL: "http://example:9000", Actor: "me", Token: "tok", BasePath: "/", Language: "English", Refine: Default().Refine, Agent: Default().Agent, Push: Default().Push, Repos: Default().Repos, Sort: Default().Sort}
 	if !reflect.DeepEqual(c, want) {
 		t.Errorf("got %+v, want %+v", c, want)
 	}
@@ -591,6 +591,41 @@ func TestLoadRefineAutoStartDelayInvalidIsError(t *testing.T) {
 				t.Fatalf("err = %v", err)
 			}
 		})
+	}
+}
+
+func TestLoadSortDelay(t *testing.T) {
+	home := isolate(t)
+	c, err := Load()
+	if err != nil || time.Duration(c.Sort.Delay) != time.Minute {
+		t.Fatalf("default = %v, %v", c.Sort.Delay, err)
+	}
+	writeConfig(t, home, "[sort]\ndelay = \"3m\"\n")
+	if c, err = Load(); err != nil || time.Duration(c.Sort.Delay) != 3*time.Minute {
+		t.Fatalf("file = %v, %v", c.Sort.Delay, err)
+	}
+	t.Setenv("FUDA_SORT_DELAY", "2m")
+	if c, err = Load(); err != nil || time.Duration(c.Sort.Delay) != 2*time.Minute {
+		t.Fatalf("env = %v, %v", c.Sort.Delay, err)
+	}
+}
+
+func TestLoadSortDelayInvalidIsError(t *testing.T) {
+	for _, v := range []string{"soon", "30s", "0s", "-5m"} {
+		t.Run(v, func(t *testing.T) {
+			isolate(t)
+			t.Setenv("FUDA_SORT_DELAY", v)
+			_, err := Load()
+			if err == nil || !strings.Contains(err.Error(), "FUDA_SORT_DELAY") {
+				t.Fatalf("err = %v", err)
+			}
+		})
+	}
+	// A bad file value names the key.
+	home := isolate(t)
+	writeConfig(t, home, "[sort]\ndelay = \"10s\"\n")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "sort.delay") {
+		t.Fatalf("file err = %v", err)
 	}
 }
 

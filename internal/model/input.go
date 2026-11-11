@@ -69,6 +69,8 @@ type UpdateProjectInput struct {
 	Inbox *bool `json:"inbox,omitempty" required:"false"`
 	// InboxAutoMove sets whether a sort moves the task to the project it picked.
 	InboxAutoMove *bool `json:"inbox_auto_move,omitempty" required:"false"`
+	// InboxAutoSort sets whether the server sorts the inbox's tasks on its own.
+	InboxAutoSort *bool `json:"inbox_auto_sort,omitempty" required:"false"`
 }
 
 // CreateTaskInput is the request body for creating a task.

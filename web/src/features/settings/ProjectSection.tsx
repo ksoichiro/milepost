@@ -122,6 +122,20 @@ export function ProjectSection({ project }: { project: Project }) {
           <label className={styles.inline}>
             <input
               type="checkbox"
+              checked={project.inbox_auto_sort ?? true}
+              disabled={update.isPending}
+              onChange={(changed) => update.mutate({ inbox_auto_sort: changed.target.checked })}
+            />
+            Sort automatically
+          </label>
+          <small className={styles.hint}>
+            Sort a task on its own once it has not been edited for a while (
+            <code>[sort] delay</code> in config.toml, one minute by default). Off, only the Sort
+            button runs a sort.
+          </small>
+          <label className={styles.inline}>
+            <input
+              type="checkbox"
               checked={project.inbox_auto_move ?? true}
               disabled={update.isPending}
               onChange={(changed) => update.mutate({ inbox_auto_move: changed.target.checked })}
