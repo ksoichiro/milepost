@@ -76,6 +76,16 @@ so two markers with the same text stay apart) with
 `**<label>:** <answer>`. The answer is one line, trimmed. An empty
 answer cannot be submitted.
 
+A label that carries the recommendation mark refine adds after the
+recommended option (`（推奨）`, `(推奨)` or `(recommended)`, case
+insensitive) also gets an "Accept" button after "Answer". It answers
+with a fixed line in the mark's language, "推奨案で" or "As
+recommended", through the same path as "Answer". The label already
+names the option, so the line reads unambiguously, and nothing has to
+guess where the option's name starts. Rows without the mark have no
+button. It sits in the input row, as the third button, so the wrapped
+row keeps the label on its own line.
+
 ### 3.3 Where it shows
 
 Inside the Description section, above its header row, so it moves with
@@ -84,7 +94,8 @@ the body and works on the text being edited:
 - Hidden when the body has no blank.
 - Otherwise a bordered box titled "Open questions (N)" with the hint
   "Answer these before starting work." and one row per blank: the label
-  and a one-line input with an "Answer" button (Enter submits).
+  and a one-line input with an "Answer" button (Enter submits) and, for
+  a recommended label, "Accept" (3.2).
 - The list follows the textarea text, not the saved body, so it reacts
   to typing and an answer goes through the normal autosave. An answer
   replaces the marker in the current text, so an unsaved edit is kept.

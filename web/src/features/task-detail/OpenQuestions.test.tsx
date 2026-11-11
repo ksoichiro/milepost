@@ -171,3 +171,25 @@ test("noAskButtonWithoutOnAsk", () => {
   render(<OpenQuestions text={blank} onChange={() => {}} />);
   expect(screen.queryByRole("button", { name: /^Ask about/ })).not.toBeInTheDocument();
 });
+
+test("acceptButtonOnlyForRecommendedLabels", () => {
+  const text = "**[TBD: version]**\n\n**[TBD: store in SQLite (recommended) or JSON]**";
+  render(<OpenQuestions text={text} onChange={() => {}} />);
+  expect(screen.getAllByRole("button", { name: "Accept" })).toHaveLength(1);
+});
+
+test.each([
+  [
+    "**[要確認: 保存先は SQLite（推奨）か JSON か]**",
+    "**保存先は SQLite（推奨）か JSON か:** 推奨案で",
+  ],
+  [
+    "**[TBD: store in SQLite (recommended) or JSON]**",
+    "**store in SQLite (recommended) or JSON:** As recommended",
+  ],
+])("acceptWritesFixedAnswer %#", async (marker, expected) => {
+  const onChange = vi.fn();
+  render(<OpenQuestions text={marker} onChange={onChange} />);
+  await userEvent.click(screen.getByRole("button", { name: "Accept" }));
+  expect(onChange).toHaveBeenCalledWith(expected);
+});
