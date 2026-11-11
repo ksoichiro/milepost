@@ -819,6 +819,18 @@ type GraphCommit struct {
 	Parents     []string  `json:"parents"`
 	Subject     string    `json:"subject"`
 	CommittedAt time.Time `json:"committed_at"`
+	// Tasks are what fuda recorded for this commit (its pull request, the
+	// branch it merges, or the merge commit of a branch), except those already
+	// on a label of the commit.
+	Tasks []ProjectBranchTask `json:"tasks"`
+	// PullRequests are recorded pull requests named as #N in the subject.
+	PullRequests []GraphPullRequest `json:"pull_requests"`
+}
+
+// GraphPullRequest is a pull request of the project named in a commit subject.
+type GraphPullRequest struct {
+	Number int64  `json:"number"`
+	URL    string `json:"url"`
 }
 
 // BranchGraph is the commit graph of a project's local branches, newest
@@ -827,8 +839,10 @@ type GraphCommit struct {
 // the graph, with their merge state not judged. Error is a note for the
 // screen, never a failed response.
 type BranchGraph struct {
-	RepoPath string        `json:"repo_path"`
-	Commits  []GraphCommit `json:"commits"`
+	RepoPath string `json:"repo_path"`
+	// WebURL is the web address of the repository's origin, "" when unknown.
+	WebURL  string        `json:"web_url"`
+	Commits []GraphCommit `json:"commits"`
 	// Truncated tells that older commits exist behind the last one.
 	Truncated bool            `json:"truncated"`
 	Branches  []ProjectBranch `json:"branches"`

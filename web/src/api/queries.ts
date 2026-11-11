@@ -1,4 +1,10 @@
-import { queryOptions, useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  queryOptions,
+  useInfiniteQuery,
+  useQueries,
+  useQuery,
+} from "@tanstack/react-query";
 import { ApiError, api, expectData } from "./client";
 import { overlayTask, overlayTasks } from "../offline/overlay";
 import type { components } from "./schema";
@@ -20,7 +26,8 @@ export const queryKeys = {
   refineStatus: ["refine-status"] as const,
   relationScan: (id: string) => ["task", id, "relation-scan"] as const,
   branches: (prefix: string) => ["projects", prefix, "branches"] as const,
-  branchGraph: (prefix: string) => ["projects", prefix, "branch-graph"] as const,
+  branchGraph: (prefix: string, limit: number) =>
+    ["projects", prefix, "branch-graph", limit] as const,
   movedOut: (prefix: string) => ["projects", prefix, "moved-out"] as const,
   inboxSorts: (prefix: string) => ["projects", prefix, "inbox-sorts"] as const,
   inboxSort: (id: string) => ["task", id, "inbox-sort"] as const,
@@ -299,17 +306,20 @@ export function useProjectBranches(prefix: string) {
 }
 
 // Like the list, the graph is read fresh on every visit: git changes outside
-// fuda, so a cached picture would mislead.
-export function useBranchGraph(prefix: string) {
+// fuda, so a cached picture would mislead. A larger limit reads the newer
+// commits again (the lanes need all rows), so the rows already on screen stay
+// while it loads.
+export function useBranchGraph(prefix: string, limit: number) {
   return useQuery({
-    queryKey: queryKeys.branchGraph(prefix),
+    queryKey: queryKeys.branchGraph(prefix, limit),
     queryFn: async ({ signal }) =>
       expectData(
         await api.GET("/api/v1/projects/{prefix}/branches/graph", {
-          params: { path: { prefix } },
+          params: { path: { prefix }, query: { limit } },
           signal,
         }),
       ),
+    placeholderData: keepPreviousData,
     staleTime: 0,
     gcTime: 0,
     refetchOnWindowFocus: false,

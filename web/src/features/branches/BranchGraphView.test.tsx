@@ -8,6 +8,7 @@ import { server } from "../../test/server";
 
 type BranchGraph = components["schemas"]["BranchGraph"];
 type ProjectBranch = components["schemas"]["ProjectBranch"];
+type GraphCommit = components["schemas"]["GraphCommit"];
 
 const sha = (c: string) => c.repeat(40);
 const at = "2026-11-08T10:00:00Z";
@@ -26,15 +27,38 @@ function label(over: Partial<ProjectBranch>): ProjectBranch {
   };
 }
 
+function commit(
+  c: string,
+  parents: string[],
+  subject: string,
+  over: Partial<GraphCommit> = {},
+): GraphCommit {
+  return {
+    sha: sha(c),
+    parents: parents.map(sha),
+    subject,
+    committed_at: at,
+    tasks: [],
+    pull_requests: [],
+    ...over,
+  };
+}
+
 // main merged feat; open is still a branch; gone was merged and deleted.
 const graph: BranchGraph = {
   repo_path: "/repo",
+  web_url: "https://github.com/o/r",
   commits: [
-    { sha: sha("e"), parents: [sha("c")], subject: "open work", committed_at: at },
-    { sha: sha("d"), parents: [sha("c"), sha("b")], subject: "merge feat", committed_at: at },
-    { sha: sha("b"), parents: [sha("a")], subject: "feat work", committed_at: at },
-    { sha: sha("c"), parents: [sha("a")], subject: "main work", committed_at: at },
-    { sha: sha("a"), parents: [sha("9")], subject: "base", committed_at: at },
+    commit("e", ["c"], "open work"),
+    commit("d", ["c", "b"], "Merge pull request #12 from o/feat", {
+      tasks: [{ display_id: "MOD-4", title: "Merged by PR", record_id: "p4" }],
+      pull_requests: [{ number: 12, url: "https://github.com/o/r/pull/12" }],
+    }),
+    commit("b", ["a"], "feat work"),
+    commit("c", ["a"], "fix: unrecorded (#7)", {
+      tasks: [{ display_id: "MOD-5", title: "Merged in place", record_id: "p5" }],
+    }),
+    commit("a", ["9"], "base"),
   ],
   truncated: true,
   branches: [
@@ -170,4 +194,76 @@ test("switchesBetweenListAndGraph", async () => {
   await userEvent.click(screen.getByRole("link", { name: "List" }));
   await waitFor(() => expect(router.state.location.search).toEqual({ branch: "feat" }));
   expect(await screen.findByText("No branches.")).toBeInTheDocument();
+});
+
+test("linksPullRequestNumbersAndListsCommitTasks", async () => {
+  serve();
+  const { router } = renderApp("/p/MOD/branches?view=graph");
+
+  const merge = await screen.findByRole("listitem", { name: "Commit ddddddd" });
+  expect(within(merge).getByRole("link", { name: "#12" })).toHaveAttribute(
+    "href",
+    "https://github.com/o/r/pull/12",
+  );
+  expect(within(merge).getByLabelText("Tasks of this commit")).toHaveTextContent(
+    "MOD-4 Merged by PR",
+  );
+  // Not recorded in fuda: the origin's pull request page.
+  const fix = screen.getByRole("listitem", { name: "Commit ccccccc" });
+  expect(within(fix).getByRole("link", { name: "#7" })).toHaveAttribute(
+    "href",
+    "https://github.com/o/r/pull/7",
+  );
+  // A commit task counts for the row click.
+  await userEvent.click(within(fix).getByText("Merged in place"));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/tasks/MOD-5"));
+});
+
+test("leavesPullRequestNumbersAsTextWithoutAWebUrl", async () => {
+  serve({ web_url: "", commits: [commit("c", ["a"], "fix: unrecorded (#7)")] });
+  renderApp("/p/MOD/branches?view=graph");
+
+  const row = await screen.findByRole("listitem", { name: "Commit ccccccc" });
+  expect(row).toHaveTextContent("fix: unrecorded (#7)");
+  expect(within(row).queryByRole("link", { name: "#7" })).not.toBeInTheDocument();
+});
+
+test("loadsOlderCommitsKeepingTheShownRows", async () => {
+  const limits: string[] = [];
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  server.use(
+    http.get("*/api/v1/projects/:prefix/branches/graph", async ({ request }) => {
+      const limit = new URL(request.url).searchParams.get("limit") ?? "";
+      limits.push(limit);
+      if (limit === "300") return HttpResponse.json(graph);
+      await held;
+      return HttpResponse.json({
+        ...graph,
+        truncated: false,
+        commits: [...(graph.commits ?? []), commit("9", [], "older root")],
+      });
+    }),
+  );
+  renderApp("/p/MOD/branches?view=graph");
+
+  await userEvent.click(await screen.findByRole("button", { name: "Load older" }));
+  // The rows stay while the larger page loads.
+  expect(await screen.findByRole("button", { name: "Loading…" })).toBeDisabled();
+  expect(screen.getByRole("listitem", { name: "Commit eeeeeee" })).toBeInTheDocument();
+  release();
+  expect(await screen.findByText("older root")).toBeInTheDocument();
+  expect(screen.queryByText(/Older history hidden/)).not.toBeInTheDocument();
+  expect(limits).toEqual(["300", "600"]);
+});
+
+test("saysWhenTheHighlightedTipIsOlderThanTheLoadedHistory", async () => {
+  serve({ branches: [...(graph.branches ?? []), label({ name: "old-tip", tip: sha("1") })] });
+  renderApp("/p/MOD/branches?view=graph&branch=old-tip");
+
+  expect(await screen.findByText(/older than the loaded history/)).toHaveTextContent(
+    "Branch old-tip is older than the loaded history.",
+  );
 });

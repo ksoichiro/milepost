@@ -2,6 +2,7 @@ package gitstate
 
 import (
 	"context"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -22,8 +23,10 @@ type GraphResult struct {
 	// Truncated tells that older commits exist behind the last one.
 	Truncated bool
 	// Refs are all local branches, main included. Merge and Base are unset.
-	Refs  []Branch
-	Error string
+	Refs []Branch
+	// WebURL is the web address of origin, "" when there is none.
+	WebURL string
+	Error  string
 }
 
 var _ Grapher = Git{}
@@ -48,6 +51,10 @@ func (g Git) Graph(ctx context.Context, repoPath string, limit int) GraphResult 
 	}
 	for _, r := range refs {
 		res.Refs = append(res.Refs, Branch{Name: r.name, Tip: r.tip, Subject: r.subject, CommittedAt: r.at, Worktree: trees[r.name]})
+	}
+	// A missing origin exits non-zero: no link, not a problem.
+	if out, code, err := g.run(ctx, repoPath, "remote", "get-url", "origin"); err == nil && code == 0 {
+		res.WebURL = webURL(strings.TrimSpace(out))
 	}
 	// One commit more than asked tells whether older history exists.
 	out, code, err := g.run(ctx, repoPath, "log", "--branches", "--topo-order",
@@ -78,4 +85,30 @@ func (g Git) Graph(ctx context.Context, repoPath string, limit int) GraphResult 
 		res.Commits, res.Truncated = res.Commits[:limit], true
 	}
 	return res
+}
+
+// webURL turns a remote URL into the https address of the repository:
+// git@host:o/r.git, ssh://git@host:22/o/r.git and https://user@host/o/r.git
+// all become https://host/o/r. Local paths and file URLs have none.
+func webURL(remote string) string {
+	if host, path, ok := strings.Cut(remote, ":"); ok && !strings.Contains(remote, "://") {
+		// scp-like syntax: [user@]host:path
+		if _, h, found := strings.Cut(host, "@"); found {
+			host = h
+		}
+		return joinWebURL(host, path)
+	}
+	u, err := url.Parse(remote)
+	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http" && u.Scheme != "ssh" && u.Scheme != "git") {
+		return ""
+	}
+	return joinWebURL(u.Hostname(), u.Path)
+}
+
+func joinWebURL(host, path string) string {
+	path = strings.TrimSuffix(strings.Trim(path, "/"), ".git")
+	if host == "" || path == "" {
+		return ""
+	}
+	return "https://" + host + "/" + path
 }

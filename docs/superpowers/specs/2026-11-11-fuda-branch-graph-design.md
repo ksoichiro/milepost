@@ -32,16 +32,30 @@ needed for that is in the repository.
 - `commits`: `sha`, `parents` (full SHAs), `subject`, `committed_at`, in
   `git log --branches --topo-order` order (newest first). One git command
   reads them, limited to 5 seconds like every other git command.
-- `truncated`: more commits exist behind the last one. The screen says
-  "Older history hidden". `limit` defaults to 300 and is at most 1000. There
-  is no paging: a cursor over topological order would need its own design,
-  and the newest few hundred commits cover the open branches.
+- `truncated`: more commits exist behind the last one. `limit` defaults to
+  300 and is at most 3000. "Load older" on the screen asks again with 300
+  more. It reads the newer commits again instead of continuing behind a
+  cursor: the lanes are laid out over all rows anyway, and one `git log` of a
+  few thousand commits is cheap. Refs that moved in between therefore never
+  leave a gap.
+- `web_url`: the web address of the repository, from `git remote get-url
+  origin` (`git@host:o/r.git` and `https://host/o/r.git` both become
+  `https://host/o/r`). Empty when there is no `origin`.
 - `branches`: labels, as `ProjectBranch` rows (the list type, `base` unset):
   every local branch including `main` (merge judged as in the list, except
   for `main`), and recorded branches whose git branch is gone but whose
   recorded SHA is among `commits` (`exists=false`, judged from that SHA). The
   whole call is bounded by the 30 second limit of a list page; labels left
   unjudged when it runs out say so in their merge error.
+- Each commit also has `tasks` and `pull_requests`, read from what fuda
+  recorded, so the merge commits that make up most of a history point at
+  their task:
+  - `#123` in the subject that matches a pull request recorded on a task of
+    the project gives that pull request (its recorded URL) and its task.
+  - "Merge pull request #123 from owner/name" and "Merge branch 'name'"
+    give the tasks that recorded branch `name`.
+  - A commit that is the recorded merge commit of a branch gives its tasks.
+  A task already shown by a label on the same commit is not repeated.
 - `unplaced`: recorded branches whose git branch is gone and whose commit is
   not among `commits` (older, or no SHA recorded). Only name and tasks, the
   merge state is not judged, because there can be hundreds of them. The
@@ -66,15 +80,22 @@ the bottom.
 - A label shows the branch name, the merge state (Merged and Pushed in green,
   Branch in yellow, Deleted for a gone branch) and the task display IDs with
   titles. `main` shows only its name.
+- Under the labels, a row lists the tasks of its commit (2.1).
+- `#123` in a subject links to the pull request: the recorded URL when fuda
+  knows it, else `<web_url>/pull/123`, else plain text.
 - Clicking a row with a task opens the first task; the task IDs are links.
 - `?branch=<name>` marks the row of that branch's tip and scrolls to it. When
-  the branch is not in the graph, the screen says so.
-- Phone width: three lanes at full width, the fourth and later are squeezed
-  into thin lines next to them. No virtual scrolling: 300 rows render fine,
-  and the limit keeps it that way.
+  the branch is not in the graph, or its tip is older than the loaded
+  commits, the screen says so.
+- "Load older" under the last row while `truncated` and below the limit.
+  The loaded rows stay on screen while the next request runs.
+- Lanes beyond the tenth are squeezed into thin lines next to the others,
+  as older history can leave twenty or more lines open. On a phone this
+  starts after the third lane, and the lanes are narrower. No virtual scrolling: a few thousand plain
+  rows render fine, and the limit keeps it that way.
 
 ## 3. Not done
 
-- Paging or "load older" for the graph.
+- More than 3000 commits, or virtual scrolling.
 - Remote branches (`origin/*`) in the graph.
 - The graph in the CLI or MCP.

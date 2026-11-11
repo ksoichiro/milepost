@@ -2081,6 +2081,7 @@ export interface components {
             repo_path: string;
             truncated: boolean;
             unplaced: components["schemas"]["ProjectBranch"][] | null;
+            web_url: string;
         };
         BranchMerge: {
             error?: string;
@@ -2377,8 +2378,15 @@ export interface components {
             /** Format: date-time */
             committed_at: string;
             parents: string[] | null;
+            pull_requests: components["schemas"]["GraphPullRequest"][] | null;
             sha: string;
             subject: string;
+            tasks: components["schemas"]["ProjectBranchTask"][] | null;
+        };
+        GraphPullRequest: {
+            /** Format: int64 */
+            number: number;
+            url: string;
         };
         HealthOutputBody: {
             /**
@@ -5326,7 +5334,7 @@ export interface operations {
     "get-project-branch-graph": {
         parameters: {
             query?: {
-                /** @description Commits to read, at most 1000; 0 uses the default of 300 */
+                /** @description Commits to read, at most 3000; 0 uses the default of 300 */
                 limit?: number;
             };
             header?: never;

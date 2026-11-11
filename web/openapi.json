@@ -1546,10 +1546,14 @@
               "array",
               "null"
             ]
+          },
+          "web_url": {
+            "type": "string"
           }
         },
         "required": [
           "repo_path",
+          "web_url",
           "commits",
           "truncated",
           "branches",
@@ -2291,18 +2295,55 @@
               "null"
             ]
           },
+          "pull_requests": {
+            "items": {
+              "$ref": "#/components/schemas/GraphPullRequest"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "sha": {
             "type": "string"
           },
           "subject": {
             "type": "string"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectBranchTask"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           }
         },
         "required": [
           "sha",
           "parents",
           "subject",
-          "committed_at"
+          "committed_at",
+          "tasks",
+          "pull_requests"
+        ],
+        "type": "object"
+      },
+      "GraphPullRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "number": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "url"
         ],
         "type": "object"
       },
@@ -8948,12 +8989,12 @@
             }
           },
           {
-            "description": "Commits to read, at most 1000; 0 uses the default of 300",
+            "description": "Commits to read, at most 3000; 0 uses the default of 300",
             "explode": false,
             "in": "query",
             "name": "limit",
             "schema": {
-              "description": "Commits to read, at most 1000; 0 uses the default of 300",
+              "description": "Commits to read, at most 3000; 0 uses the default of 300",
               "format": "int64",
               "type": "integer"
             }

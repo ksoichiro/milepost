@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useBranchGraph } from "../../api/queries";
 import type { GraphCommit, ProjectBranch } from "../../api/types";
 import { Skeleton } from "../../components/Skeleton";
@@ -18,17 +18,23 @@ const SQUEEZED = 3;
 const PAD = 8;
 const DOT_Y = 14;
 const BEND = 28;
+// Matches the server's default page and limit.
+export const GRAPH_PAGE = 300;
+export const GRAPH_MAX = 3000;
 const COLORS = ["var(--accent)", "var(--ok)", "var(--warn)", "#a35bd6", "#d2546b", "#2aa0a8"];
 
 function laneColor(lane: number): string {
   return COLORS[lane % COLORS.length] ?? "var(--fg-muted)";
 }
 
-// On a phone (a finite `full`) lanes are narrower, the first `full` keep
-// that width and the rest are squeezed into thin lines next to them, so the
-// subjects keep most of the row.
+// The first `full` lanes keep their width and the rest are squeezed into thin
+// lines next to them, so the subjects keep most of the row even when older
+// history leaves many lines open. Phone lanes are narrower too.
+const DESKTOP_FULL = 10;
+const PHONE_FULL = 3;
+
 function laneX(lane: number, full: number): number {
-  const step = Number.isFinite(full) ? PHONE_LANE : LANE;
+  const step = full === PHONE_FULL ? PHONE_LANE : LANE;
   if (lane < full) return PAD + lane * step;
   return PAD + full * step + (lane - full) * SQUEEZED;
 }
@@ -131,6 +137,28 @@ function Label({ prefix, branch }: { prefix: string; branch: ProjectBranch }) {
   );
 }
 
+// #N in a subject links to the pull request: the URL fuda recorded, else the
+// origin's pull request page, else it stays text.
+function Subject({ commit, webUrl }: { commit: GraphCommit; webUrl: string }) {
+  const parts = commit.subject.split(/(#\d+\b)/);
+  return (
+    <span className={styles.subject} title={commit.subject}>
+      {parts.map((part, i) => {
+        const n = /^#(\d+)$/.exec(part)?.[1];
+        if (n === undefined) return part;
+        const recorded = (commit.pull_requests ?? []).find((pr) => String(pr.number) === n)?.url;
+        const href = recorded ?? (webUrl !== "" ? `${webUrl}/pull/${n}` : undefined);
+        if (href === undefined) return part;
+        return (
+          <a key={i} href={href} target="_blank" rel="noreferrer" className={styles.prLink}>
+            {part}
+          </a>
+        );
+      })}
+    </span>
+  );
+}
+
 function CommitRow({
   prefix,
   commit,
@@ -139,8 +167,10 @@ function CommitRow({
   width,
   labels,
   highlighted,
+  webUrl,
 }: {
   prefix: string;
+  webUrl: string;
   commit: GraphCommit;
   row: GraphRow;
   full: number;
@@ -154,7 +184,8 @@ function CommitRow({
     // jsdom has no scrollIntoView.
     if (highlighted) ref.current?.scrollIntoView?.({ block: "center" });
   }, [highlighted]);
-  const task = labels.flatMap((b) => b.tasks ?? [])[0];
+  const commitTasks = commit.tasks ?? [];
+  const task = [...labels.flatMap((b) => b.tasks ?? []), ...commitTasks][0];
   return (
     <li
       ref={ref}
@@ -173,9 +204,7 @@ function CommitRow({
       <div className={styles.content}>
         <div className={styles.line}>
           <span className={styles.sha}>{shortSha(commit.sha)}</span>
-          <span className={styles.subject} title={commit.subject}>
-            {commit.subject}
-          </span>
+          <Subject commit={commit} webUrl={webUrl} />
           <time
             className={styles.time}
             dateTime={commit.committed_at}
@@ -191,13 +220,23 @@ function CommitRow({
             ))}
           </div>
         )}
+        {commitTasks.length > 0 && (
+          <div className={styles.labels} aria-label="Tasks of this commit">
+            {commitTasks.map((t) => (
+              <span key={t.record_id} className={styles.task}>
+                <TaskLink prefix={prefix} id={t.display_id} /> {t.title}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
     </li>
   );
 }
 
 export function BranchGraphView({ prefix, highlight }: { prefix: string; highlight?: string }) {
-  const query = useBranchGraph(prefix);
+  const [limit, setLimit] = useState(GRAPH_PAGE);
+  const query = useBranchGraph(prefix, limit);
   const phone = useViewport() === "phone";
   const data = query.data;
   const commits = useMemo(() => data?.commits ?? [], [data]);
@@ -217,12 +256,16 @@ export function BranchGraphView({ prefix, highlight }: { prefix: string; highlig
       <p role="alert">Could not load the branch graph.</p>
     );
   }
-  const full = phone ? 3 : Number.POSITIVE_INFINITY;
+  const full = phone ? PHONE_FULL : DESKTOP_FULL;
   // One width for all rows keeps the subjects aligned.
   const width = Math.max(1, ...rows.map((r) => r.width));
   const unplaced = data.unplaced ?? [];
   const highlightTip = branches.find((b) => b.name === highlight)?.tip;
   const missing = highlight !== undefined && highlightTip === undefined;
+  // A local branch always has a label, but its tip may be older than the
+  // loaded commits.
+  const older = highlightTip !== undefined && !commits.some((c) => c.sha === highlightTip);
+  const loadingOlder = query.isPlaceholderData;
   return (
     <>
       <p className={styles.hint}>
@@ -245,6 +288,11 @@ export function BranchGraphView({ prefix, highlight }: { prefix: string; highlig
           Branch <span className={styles.mono}>{highlight}</span> is not in the graph.
         </p>
       )}
+      {older && (
+        <p role="status" className={styles.hint}>
+          Branch <span className={styles.mono}>{highlight}</span> is older than the loaded history.
+        </p>
+      )}
       {commits.length === 0 ? (
         <p className={styles.empty}>No commits.</p>
       ) : (
@@ -262,11 +310,24 @@ export function BranchGraphView({ prefix, highlight }: { prefix: string; highlig
                 width={width}
                 labels={labelsBySha.get(commit.sha) ?? []}
                 highlighted={highlightTip === commit.sha}
+                webUrl={data.web_url}
               />
             );
           })}
           {data.truncated && (
-            <li className={styles.more}>Older history hidden, {commits.length} commits shown.</li>
+            <li className={styles.more}>
+              Older history hidden, {commits.length} commits shown.
+              {limit < GRAPH_MAX && (
+                <button
+                  type="button"
+                  className={styles.button}
+                  disabled={loadingOlder}
+                  onClick={() => setLimit((n) => Math.min(n + GRAPH_PAGE, GRAPH_MAX))}
+                >
+                  {loadingOlder ? "Loading…" : "Load older"}
+                </button>
+              )}
+            </li>
           )}
         </ol>
       )}

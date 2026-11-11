@@ -91,3 +91,33 @@ func TestGraphErrors(t *testing.T) {
 		t.Fatal("want a note outside a repository")
 	}
 }
+
+func TestWebURL(t *testing.T) {
+	for in, want := range map[string]string{
+		"git@github.com:owner/repo.git":          "https://github.com/owner/repo",
+		"git@github.com:owner/repo":              "https://github.com/owner/repo",
+		"https://github.com/owner/repo.git":      "https://github.com/owner/repo",
+		"https://github.com/owner/repo/":         "https://github.com/owner/repo",
+		"https://user@github.com/owner/repo.git": "https://github.com/owner/repo",
+		"ssh://git@github.com/owner/repo.git":    "https://github.com/owner/repo",
+		"ssh://git@github.com:22/owner/repo.git": "https://github.com/owner/repo",
+		"/srv/git/repo.git":                      "",
+		"file:///srv/git/repo.git":               "",
+		"":                                       "",
+	} {
+		if got := webURL(in); got != want {
+			t.Errorf("webURL(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestGraphWebURL(t *testing.T) {
+	r := newRepo(t)
+	if res := (Git{}).Graph(context.Background(), r.dir, 10); res.WebURL != "" || res.Error != "" {
+		t.Fatalf("no origin = %+v", res)
+	}
+	r.git("remote", "add", "origin", "git@github.com:owner/repo.git")
+	if res := (Git{}).Graph(context.Background(), r.dir, 10); res.WebURL != "https://github.com/owner/repo" {
+		t.Fatalf("web url = %q", res.WebURL)
+	}
+}

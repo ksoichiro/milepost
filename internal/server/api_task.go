@@ -471,7 +471,7 @@ type branchGraphOutput struct{ Body *model.BranchGraph }
 
 type branchGraphInput struct {
 	Prefix string `path:"prefix" doc:"Project prefix (case-insensitive)"`
-	Limit  int    `query:"limit" doc:"Commits to read, at most 1000; 0 uses the default of 300"`
+	Limit  int    `query:"limit" doc:"Commits to read, at most 3000; 0 uses the default of 300"`
 }
 
 func (s *server) registerBranches(api huma.API) {
