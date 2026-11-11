@@ -33,7 +33,7 @@ func TestNewRefineManagerUsesTopLevelLanguage(t *testing.T) {
 			cfg := config.Default()
 			cfg.Language = tc.lang
 			cfg.Refine.Language = tc.refineLang
-			m := newRefineManager(st, cfg.Refine, cfg.Agent, cfg.Sort, cfg.Language, images.NewTaskStore(t.TempDir()), newDetector(cfg.Refine))
+			m := newRefineManager(st, t.TempDir(), cfg.Refine, cfg.Agent, cfg.Sort, cfg.Language, images.NewTaskStore(t.TempDir()), newDetector(cfg.Refine))
 			status, err := m.Status(t.Context())
 			if err != nil {
 				t.Fatal(err)

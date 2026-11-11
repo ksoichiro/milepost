@@ -85,6 +85,15 @@ func (r ClaudeRunner) argvImages(model string) []string {
 	return append([]string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"}, args[3:]...)
 }
 
+// argvStream is argv with stream-json output, for a run without images. The
+// stream shows each tool call as it happens, so the run log of a run that is
+// killed on timeout says where it was. The reply is read the same way as for
+// images, from the "result" line.
+func (r ClaudeRunner) argvStream(model string) []string {
+	args := r.argv(model)
+	return append([]string{"-p", "--output-format", "stream-json", "--verbose"}, args[3:]...)
+}
+
 // probeArgv keeps refine's confinement but grants no tools and no schema, so
 // the probe cannot touch files and costs almost nothing.
 func (r ClaudeRunner) probeArgv(model string) []string {
@@ -105,7 +114,7 @@ func (r ClaudeRunner) Run(ctx context.Context, in Input, workDir string) (Output
 	if err != nil {
 		return Output{}, &Error{Kind: model.RefineErrorOther, Reason: reasonOther, Detail: err.Error()}
 	}
-	args, stdin, stdout := r.argv(in.Model), text, outCapture(&capBuffer{})
+	args, stdin, stdout := r.argvStream(in.Model), text, outCapture(&resultCapture{})
 	if len(ids) > 0 {
 		refs := make([]stream.ImageRef, len(ids))
 		for i, id := range ids {
@@ -187,6 +196,11 @@ func (r ClaudeRunner) exec(ctx context.Context, args []string, stdin, workDir st
 func execBinary(ctx context.Context, path, name string, args []string, stdin, workDir string, timeout time.Duration, cancelReason string, stdout outCapture) (processResult, error) {
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+
+	if lf := openRunLog(ctx); lf != nil {
+		defer func() { _ = lf.Close() }()
+		stdout = teeCapture{outCapture: stdout, log: lf}
+	}
 
 	var stderr capBuffer
 	cmd := exec.CommandContext(runCtx, path, args...) //nolint:gosec // path comes from owner config
@@ -323,7 +337,9 @@ func isAuthExpired(lower string) bool { return signin.Expired(lower) }
 // samples in testdata.
 func classify(exitCode int, stdout, stderr []byte, timedOut bool, timeout time.Duration, unknownModelReason string) *Error {
 	if timedOut {
-		return &Error{Kind: model.RefineErrorTimeout, Reason: "Took longer than " + formatDuration(timeout) + "."}
+		// The reason stays one fixed line (design 4.6). What the process had
+		// written goes in the detail, since the kill discards it otherwise.
+		return &Error{Kind: model.RefineErrorTimeout, Reason: "Took longer than " + formatDuration(timeout) + ".", Detail: timeoutDetail(stdout, stderr)}
 	}
 	var res resultJSON
 	parsed := json.Unmarshal(stdout, &res) == nil

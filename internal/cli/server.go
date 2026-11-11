@@ -143,7 +143,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	// run it again.
 	det := newDetector(cfg.Refine)
 	det.Detect(sigCtx)
-	manager := newRefineManager(st, cfg.Refine, cfg.Agent, cfg.Sort, cfg.Language, images.NewTaskStore(cfg.DataDir), det)
+	manager := newRefineManager(st, cfg.DataDir, cfg.Refine, cfg.Agent, cfg.Sort, cfg.Language, images.NewTaskStore(cfg.DataDir), det)
 	defer manager.Close()
 	manager.SetAnalysisNotifier(notifier.EnqueueAnalysis)
 	if err := manager.Recover(sigCtx); err != nil {
@@ -180,6 +180,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	}
 	go watcher.Run(prwatch.Interval)
 	go agentMgr.RunFileCleaner(sigCtx, time.Hour)
+	go cleanRefineLogs(sigCtx, filepath.Join(cfg.DataDir, "refine-logs"), time.Duration(cfg.Agent.LogRetention), time.Hour)
 	hasToken := cfg.Token != ""
 	agentUnavailable := func() string {
 		return server.AgentUnavailableReason(hasToken, cfg.Agent.Stub, agentMgr != nil, agentReason())
@@ -264,7 +265,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 // reason through the status endpoint and refuses runs on that backend. A later
 // detection swaps the runners in, so a CLI installed after the start is used
 // by the next run.
-func newRefineManager(st *store.Store, rc config.Refine, ac config.Agent, sc config.Sort, language string, taskImages *images.Store, det *binaries.Detector) *refine.Manager {
+func newRefineManager(st *store.Store, dataDir string, rc config.Refine, ac config.Agent, sc config.Sort, language string, taskImages *images.Store, det *binaries.Detector) *refine.Manager {
 	timeout := time.Duration(rc.Timeout)
 	// The read step of an inbox sort runs this binary's sort-guard as its tool
 	// guard. Without the path the step does not run.
@@ -306,7 +307,7 @@ func newRefineManager(st *store.Store, rc config.Refine, ac config.Agent, sc con
 			Model: rc.Model, CheckModel: rc.CheckModel, CodexModel: rc.CodexModel, CodexCheckModel: rc.CodexCheckModel,
 			AutoStartDelay: time.Duration(rc.AutoStartDelay), AutoStartLimit: rc.AutoStartLimit,
 			AgentDefaults: model.AgentDefaults{Model: ac.Model, Effort: ac.Effort, Mode: ac.Mode}, AgentAutoResume: ac.AutoResume,
-			SortReadTools: readTools, SortCodexRead: sc.CodexRead},
+			SortReadTools: readTools, SortCodexRead: sc.CodexRead, LogDir: filepath.Join(dataDir, "refine-logs")},
 		def.reason)
 	m.AddBackend(otherName, other.runner, other.path, other.reason)
 	m.SetImageLoader(taskImages.Open)
@@ -334,5 +335,26 @@ func newServerStatusCmd(a *app) *cobra.Command {
 			_, err = fmt.Fprintf(cmd.OutOrStdout(), "ok %s at %s\n", h.Version, a.url)
 			return err
 		},
+	}
+}
+
+// cleanRefineLogs removes run logs older than retention, once now and then
+// every interval until ctx ends. They share the agent sessions' retention.
+func cleanRefineLogs(ctx context.Context, dir string, retention, every time.Duration) {
+	clean := func() {
+		if err := refine.RemoveOldRunLogs(dir, retention, time.Now()); err != nil {
+			slog.Error("remove old refine run logs", "err", err)
+		}
+	}
+	clean()
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			clean()
+		}
 	}
 }
