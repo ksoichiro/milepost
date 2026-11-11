@@ -29,7 +29,7 @@ Implements [the branch graph design](../specs/2026-11-11-fuda-branch-graph-desig
   with recorded branch names, and commit SHAs with recorded merge commits,
   and fills `tasks` and `pull_requests` per commit, skipping tasks already on
   a label of that commit. Store tests for each rule and the dedupe.
-- [ ] **6. Links and Load older on the screen.** `#N` in subjects becomes a
+- [x] **6. Links and Load older on the screen.** `#N` in subjects becomes a
   link (recorded URL, else `web_url`), commit tasks show under the labels and
   count for the row click. `useBranchGraph(prefix, limit)` keeps the previous
   data while loading; "Load older" adds 300 up to 3000. A highlighted branch

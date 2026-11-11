@@ -89,8 +89,9 @@ the bottom.
   commits, the screen says so.
 - "Load older" under the last row while `truncated` and below the limit.
   The loaded rows stay on screen while the next request runs.
-- Phone width: three lanes at full width, the fourth and later are squeezed
-  into thin lines next to them. No virtual scrolling: a few thousand plain
+- Lanes beyond the tenth are squeezed into thin lines next to the others,
+  as older history can leave twenty or more lines open. On a phone this
+  starts after the third lane, and the lanes are narrower. No virtual scrolling: a few thousand plain
   rows render fine, and the limit keeps it that way.
 
 ## 3. Not done
