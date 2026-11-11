@@ -109,3 +109,27 @@ test("stickyInfoToastStaysUntilDismissed", () => {
     vi.useRealTimers();
   }
 });
+
+test("warningAndErrorToastsTakeAnAction", () => {
+  render(<ToastHost />);
+  const calls: string[] = [];
+
+  act(() => {
+    raised.push(
+      toast.warning("MOD-1 kept", { action: { label: "Open", onClick: () => calls.push("warn") } }),
+    );
+  });
+  act(() => {
+    screen.getByRole("button", { name: "Open" }).click();
+  });
+  act(() => {
+    raised.push(
+      toast.error("MOD-1 failed", { action: { label: "Open", onClick: () => calls.push("err") } }),
+    );
+  });
+  act(() => {
+    screen.getByRole("button", { name: "Open" }).click();
+  });
+
+  expect(calls).toEqual(["warn", "err"]);
+});

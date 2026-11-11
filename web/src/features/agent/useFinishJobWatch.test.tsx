@@ -8,6 +8,9 @@ import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
 import { useFinishJobWatch } from "./useFinishJobWatch";
 
+let routerRef: { state: { location: { pathname: string; search: unknown } } } | undefined;
+const opens = { action: { label: "Open", onClick: expect.any(Function) } };
+
 function Probe() {
   useFinishJobWatch("MOD-1");
   return null;
@@ -25,7 +28,9 @@ async function run(
   const error = vi.spyOn(toast, "error");
   let job = start;
   serve(() => job);
-  const { queryClient: client } = renderWithProviders(<Probe />);
+  const rendered = renderWithProviders(<Probe />, { route: "/" });
+  const client = rendered.queryClient;
+  routerRef = "router" in rendered ? rendered.router : undefined;
   // The first load is history: no toast for a job seen only as it is.
   await waitFor(() => expect(client.getQueryData(["agent-jobs", "MOD-1"])).toBeDefined());
   expect(info).not.toHaveBeenCalled();
@@ -42,7 +47,9 @@ test("toastsOnceWhenAJobSucceeds", async () => {
       merged: ["https://github.com/o/r/pull/1", "https://github.com/o/r/pull/2"],
     }),
   );
-  await waitFor(() => expect(info).toHaveBeenCalledWith("Finished MOD-1, merged 2 pull requests"));
+  await waitFor(() =>
+    expect(info).toHaveBeenCalledWith("Finished MOD-1, merged 2 pull requests", opens),
+  );
   expect(info).toHaveBeenCalledTimes(1);
 });
 
@@ -57,13 +64,16 @@ test("warnsWhenAFinishedJobKeptWorktrees", async () => {
     }),
   );
   await waitFor(() =>
-    expect(warning).toHaveBeenCalledWith("Finished MOD-1, merged 1 pull request, 1 worktree kept"),
+    expect(warning).toHaveBeenCalledWith(
+      "Finished MOD-1, merged 1 pull request, 1 worktree kept",
+      opens,
+    ),
   );
 });
 
 test("toastsTheErrorWhenAJobFails", async () => {
   const { error } = await run(agentJob(), agentJob({ state: "failed", error: "merge #2 failed" }));
-  await waitFor(() => expect(error).toHaveBeenCalledWith("merge #2 failed"));
+  await waitFor(() => expect(error).toHaveBeenCalledWith("merge #2 failed", opens));
 });
 
 test("usesSingularAndOmitsTheCountWhenNothingMerged", async () => {
@@ -72,13 +82,13 @@ test("usesSingularAndOmitsTheCountWhenNothingMerged", async () => {
     agentJob({ state: "succeeded", merged: ["https://github.com/o/r/pull/1"] }),
   );
   await waitFor(() =>
-    expect(one.info).toHaveBeenCalledWith("Finished MOD-1, merged 1 pull request"),
+    expect(one.info).toHaveBeenCalledWith("Finished MOD-1, merged 1 pull request", opens),
   );
 });
 
 test("fallsBackWhenAFailedJobHasNoError", async () => {
   const { error } = await run(agentJob(), agentJob({ state: "failed", error: "" }));
-  await waitFor(() => expect(error).toHaveBeenCalledWith("Finish failed"));
+  await waitFor(() => expect(error).toHaveBeenCalledWith("Finish failed", opens));
 });
 
 test("toastsTheReasonWhenAStartJobFails", async () => {
@@ -86,8 +96,8 @@ test("toastsTheReasonWhenAStartJobFails", async () => {
     agentJob({ kind: "start" }),
     agentJob({ kind: "start", state: "failed", error: "create worktree: boom" }),
   );
-  await waitFor(() => expect(error).toHaveBeenCalledWith("create worktree: boom"));
-  expect(error).not.toHaveBeenCalledWith("Finish failed");
+  await waitFor(() => expect(error).toHaveBeenCalledWith("create worktree: boom", opens));
+  expect(error).not.toHaveBeenCalledWith("Finish failed", opens);
 });
 
 test("fallsBackWhenAFailedStartJobHasNoError", async () => {
@@ -95,7 +105,7 @@ test("fallsBackWhenAFailedStartJobHasNoError", async () => {
     agentJob({ kind: "start" }),
     agentJob({ kind: "start", state: "failed", error: "" }),
   );
-  await waitFor(() => expect(error).toHaveBeenCalledWith("Start failed"));
+  await waitFor(() => expect(error).toHaveBeenCalledWith("Start failed", opens));
 });
 
 test("saysNothingWhenAStartJobSucceeds", async () => {
@@ -113,14 +123,16 @@ test("toastsAStartJobThatFailedBeforeItWasSeenRunning", async () => {
   const error = vi.spyOn(toast, "error");
   let jobs = [agentJob({ id: "OLD", kind: "start", state: "succeeded" })];
   server.use(http.get("*/api/v1/agent-jobs", () => HttpResponse.json({ items: jobs })));
-  const { queryClient: client } = renderWithProviders(<Probe />);
+  const rendered = renderWithProviders(<Probe />, { route: "/" });
+  const client = rendered.queryClient;
+  routerRef = "router" in rendered ? rendered.router : undefined;
   await waitFor(() => expect(client.getQueryData(["agent-jobs", "MOD-1"])).toBeDefined());
   jobs = [
     agentJob({ id: "NEW", kind: "start", state: "failed", error: "create worktree: boom" }),
     ...jobs,
   ];
   await client.invalidateQueries({ queryKey: ["agent-jobs", "MOD-1"] });
-  await waitFor(() => expect(error).toHaveBeenCalledWith("create worktree: boom"));
+  await waitFor(() => expect(error).toHaveBeenCalledWith("create worktree: boom", opens));
   expect(error).toHaveBeenCalledTimes(1);
 });
 
@@ -138,4 +150,14 @@ test("aRunningFinishJobIsARunningFinish", async () => {
   serve(() => agentJob());
   renderWithProviders(<RunningProbe />);
   expect(await screen.findByText("finish running")).toBeInTheDocument();
+});
+
+test("openButtonShowsTheAgentTabOfTheTask", async () => {
+  const warning = vi.spyOn(toast, "warning");
+  await run(agentJob(), agentJob({ state: "succeeded", kept_worktrees: ["/w/a"] }));
+  await waitFor(() => expect(warning).toHaveBeenCalled());
+  const action = warning.mock.calls[0]?.[1]?.action;
+  action?.onClick();
+  await waitFor(() => expect(routerRef?.state.location.pathname).toBe("/p/MOD/tasks/MOD-1"));
+  expect(routerRef?.state.location.search).toEqual({ tab: "agent" });
 });

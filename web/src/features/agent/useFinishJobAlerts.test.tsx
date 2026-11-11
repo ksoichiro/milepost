@@ -37,8 +37,12 @@ test("announcesAFinishThatEndedBeforeAnyPollSawItRunning", async () => {
       }),
     ),
   );
-  renderWithProviders(<Probe />);
-  await userEvent.setup().click(screen.getByRole("button", { name: "go" }));
-  await waitFor(() => expect(info).toHaveBeenCalledWith("Finished MOD-1, merged 1 pull request"));
+  renderWithProviders(<Probe />, { route: "/" });
+  await userEvent.setup().click(await screen.findByRole("button", { name: "go" }));
+  await waitFor(() =>
+    expect(info).toHaveBeenCalledWith("Finished MOD-1, merged 1 pull request", {
+      action: { label: "Open", onClick: expect.any(Function) },
+    }),
+  );
   expect(info).toHaveBeenCalledTimes(1);
 });

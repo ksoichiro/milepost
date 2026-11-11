@@ -3,12 +3,13 @@ import { useEffect, useSyncExternalStore } from "react";
 import { pendingFinishJobs, subscribeFinishJobs, untrackFinishJob } from "../../api/finishJobs";
 import { api, expectData } from "../../api/client";
 import { jobPollMs, queryKeys } from "../../api/queries";
-import { outcome } from "./jobOutcome";
+import { outcome, useOpenJobTask } from "./jobOutcome";
 
 // Announces the outcome of each finish started from this tab, wherever the
 // owner is in the app: the task view's own watch only sees the task it shows.
 export function useFinishJobAlerts(): void {
   const qc = useQueryClient();
+  const openTask = useOpenJobTask();
   const pending = useSyncExternalStore(subscribeFinishJobs, pendingFinishJobs);
   const results = useQueries({
     queries: pending.map((tracked) => ({
@@ -44,10 +45,10 @@ export function useFinishJobAlerts(): void {
       if (job === undefined || job.state === "running") return;
       // One announcement per job, however many renders see it ended.
       if (tracked === undefined || !untrackFinishJob(tracked.id)) return;
-      outcome(job);
+      outcome(job, openTask(job));
       void qc.invalidateQueries({ queryKey: queryKeys.task(tracked.taskId) });
       void qc.invalidateQueries({ queryKey: ["tasks"] });
       void qc.invalidateQueries({ queryKey: queryKeys.agentJobs(tracked.taskId) });
     });
-  }, [results, pending, qc]);
+  }, [results, pending, qc, openTask]);
 }

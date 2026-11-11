@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { queryKeys, useAgentJobs } from "../../api/queries";
 import { isOwnFinishJob } from "../../api/finishJobs";
-import { outcome } from "./jobOutcome";
+import { outcome, useOpenJobTask } from "./jobOutcome";
 
 // Tells the owner how a finish or start ended and refreshes what it changed. A job is
 // announced only when it was seen running and then ended: the first load is
@@ -10,6 +10,7 @@ import { outcome } from "./jobOutcome";
 // reached the owner as a push.
 export function useFinishJobWatch(taskId: string) {
   const qc = useQueryClient();
+  const openTask = useOpenJobTask();
   const jobs = useAgentJobs(taskId).data;
   const seen = useRef<Map<string, string> | null>(null);
   useEffect(() => {
@@ -26,9 +27,10 @@ export function useFinishJobWatch(taskId: string) {
     );
     if (ended.length === 0) return;
     // A finish started from this tab is announced by the app-wide alert.
-    for (const job of ended) if (!(job.kind === "finish" && isOwnFinishJob(job.id))) outcome(job);
+    for (const job of ended)
+      if (!(job.kind === "finish" && isOwnFinishJob(job.id))) outcome(job, openTask(job));
     void qc.invalidateQueries({ queryKey: queryKeys.task(taskId) });
     void qc.invalidateQueries({ queryKey: ["tasks"] });
     void qc.invalidateQueries({ queryKey: queryKeys.agentJobs(taskId) });
-  }, [qc, taskId, jobs]);
+  }, [qc, taskId, jobs, openTask]);
 }

@@ -46,8 +46,16 @@ function push(item: Omit<ToastItem, "id">): number {
 export const toast = {
   // Errors stay until the user reacts: a failed write is something they
   // need to see, not something that should vanish while they look away.
-  error(message: string, opts: { retry?: () => void } = {}): number {
-    return push({ kind: "error", message, ...(opts.retry && { retry: opts.retry }) });
+  error(
+    message: string,
+    opts: { retry?: () => void; action?: { label: string; onClick: () => void } } = {},
+  ): number {
+    return push({
+      kind: "error",
+      message,
+      ...(opts.retry && { retry: opts.retry }),
+      ...(opts.action && { action: opts.action }),
+    });
   },
   // A sticky info toast stays like an error: for news the user may only
   // look at after finishing something else, such as a background run.
@@ -63,8 +71,8 @@ export const toast = {
   },
   // Like an error it stays, but the work itself succeeded: something is left
   // for the user to tidy up.
-  warning(message: string): number {
-    return push({ kind: "warning", message });
+  warning(message: string, opts: { action?: { label: string; onClick: () => void } } = {}): number {
+    return push({ kind: "warning", message, ...(opts.action && { action: opts.action }) });
   },
   dismiss,
 };
