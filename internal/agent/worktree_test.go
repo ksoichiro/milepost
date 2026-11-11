@@ -478,3 +478,85 @@ func TestCreateReturnsOtherWorktreeAddFailure(t *testing.T) {
 		t.Errorf("adds = %d, want 1", adds)
 	}
 }
+
+// newWorktreeWithSubmodule returns a repository that has the submodule "sub",
+// and a worktree of it with the submodule initialized. git refuses to remove
+// such a worktree without --force, even when nothing changed.
+func newWorktreeWithSubmodule(t *testing.T) (repo string, w Worktrees, wt Worktree) {
+	t.Helper()
+	sub := newRepo(t)
+	repo = newRepo(t)
+	gitIn(t, repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", sub, "sub")
+	gitIn(t, repo, "commit", "-q", "-m", "add sub")
+	w = Worktrees{Root: t.TempDir()}
+	wt, err := w.Create(context.Background(), repo, "mod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, wt.Path, "-c", "protocol.file.allow=always", "submodule", "update", "--init", "-q")
+	return repo, w, wt
+}
+
+func TestRemoveCleanWorktreeWithSubmodule(t *testing.T) {
+	repo, w, wt := newWorktreeWithSubmodule(t)
+	if err := w.Remove(context.Background(), repo, wt.Path, wt.Branch, true); err != nil {
+		t.Fatalf("Remove = %v", err)
+	}
+	if _, err := os.Stat(wt.Path); !os.IsNotExist(err) {
+		t.Errorf("directory remains: %v", err)
+	}
+}
+
+func TestRemoveKeepsWorktreeWithDirtySubmodule(t *testing.T) {
+	for _, ignoreAll := range []bool{false, true} {
+		name := "default"
+		if ignoreAll {
+			name = "ignore=all"
+		}
+		t.Run(name, func(t *testing.T) {
+			repo, w, wt := newWorktreeWithSubmodule(t)
+			if ignoreAll {
+				gitIn(t, repo, "config", "submodule.sub.ignore", "all")
+			}
+			if err := os.WriteFile(filepath.Join(wt.Path, "sub", "a.txt"), []byte("changed\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := w.Remove(context.Background(), repo, wt.Path, wt.Branch, true); !errors.Is(err, ErrWorktreeDirty) {
+				t.Fatalf("Remove = %v, want ErrWorktreeDirty", err)
+			}
+			if _, err := os.Stat(wt.Path); err != nil {
+				t.Errorf("directory is gone: %v", err)
+			}
+		})
+	}
+}
+
+// The submodule's git directory lives inside the worktree's admin directory
+// and goes with it, so what only that directory holds must keep the worktree.
+func TestRemoveKeepsWorktreeWithSubmoduleOnlyWork(t *testing.T) {
+	cases := map[string]func(t *testing.T, subDir string){
+		"stash": func(t *testing.T, subDir string) {
+			if err := os.WriteFile(filepath.Join(subDir, "a.txt"), []byte("wip\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			gitIn(t, subDir, "stash", "push", "-q")
+		},
+		"unpushed branch": func(t *testing.T, subDir string) {
+			gitIn(t, subDir, "checkout", "-q", "-b", "topic")
+			gitIn(t, subDir, "commit", "-q", "--allow-empty", "-m", "local work")
+			gitIn(t, subDir, "checkout", "-q", "--detach", "HEAD~1")
+		},
+	}
+	for name, setup := range cases {
+		t.Run(name, func(t *testing.T) {
+			repo, w, wt := newWorktreeWithSubmodule(t)
+			setup(t, filepath.Join(wt.Path, "sub"))
+			if err := w.Remove(context.Background(), repo, wt.Path, wt.Branch, true); !errors.Is(err, ErrWorktreeDirty) {
+				t.Fatalf("Remove = %v, want ErrWorktreeDirty", err)
+			}
+			if _, err := os.Stat(wt.Path); err != nil {
+				t.Errorf("directory is gone: %v", err)
+			}
+		})
+	}
+}
