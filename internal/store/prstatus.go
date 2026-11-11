@@ -132,8 +132,33 @@ func (s *Store) RecordPullRequestCheck(ctx context.Context, prID string, c model
 			c.State, draft, c.Checks, c.Mergeable, formatTime(at), c.HeadSHA,
 			c.State, model.PRStateMerged, model.PRStateClosed,
 			c.State, model.PRStateMerged, model.PRStateClosed, prID)
-		return err
+		if err != nil {
+			return err
+		}
+		return syncBranchHead(tx, prID, c.HeadSHA)
 	})
+}
+
+// syncBranchHead copies a pull request's head SHA to the task_branches row of
+// its branch. Without it a prerequisite task whose work sits in a pull request
+// has no head SHA until it finishes, and auto start (which needs one) cannot
+// start its dependents overnight. Only an existing row is updated: a pull
+// request opened outside a fuda session, or one recorded without a branch,
+// leaves task_branches alone. Like the check itself it writes no activity or
+// event. A new SHA clears merge_commit, which is only final for the SHA it was
+// computed from (same rule as RecordBranch).
+func syncBranchHead(tx *sql.Tx, prID, head string) error {
+	sha, err := normalizeHeadSHA(head)
+	if err != nil || sha == "" {
+		return nil // an unreadable head must not erase a recorded one
+	}
+	_, err = tx.Exec(`UPDATE task_branches SET
+			merge_commit = CASE WHEN head_sha <> ? THEN '' ELSE merge_commit END,
+			head_sha = ?
+		WHERE head_sha <> ?
+		  AND (task_id, branch) IN (SELECT task_id, branch FROM pull_requests WHERE id = ? AND branch <> '')`,
+		sha, sha, sha, prID)
+	return err
 }
 
 // StopPullRequestWatch ends the watch of a pull request.

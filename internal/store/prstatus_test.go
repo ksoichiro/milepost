@@ -453,3 +453,111 @@ func TestAgentTurnEndedAfterWhileRunning(t *testing.T) {
 		t.Errorf("result then idle: %v, %v", ok, err)
 	}
 }
+
+const (
+	branchSHA1 = "1111111111111111111111111111111111111111"
+	branchSHA2 = "2222222222222222222222222222222222222222"
+)
+
+func branchHead(t *testing.T, s *Store, taskID, branch string) (string, string) {
+	t.Helper()
+	var sha, merge string
+	if err := s.DB().QueryRow(`SELECT head_sha, merge_commit FROM task_branches tb JOIN tasks t ON t.id = tb.task_id
+		WHERE t.number = 1 AND tb.branch = ?`, branch).Scan(&sha, &merge); err != nil {
+		t.Fatalf("read branch %s of %s: %v", branch, taskID, err)
+	}
+	return sha, merge
+}
+
+// A check that reads the pull request head copies it to the task's branch
+// record, so a dependent task can start before the prerequisite finishes. It
+// follows later pushes and clears the merge commit computed for the old SHA.
+func TestRecordPullRequestCheckUpdatesBranchHead(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	id := mustDisplayID(t, "MOD-1")
+	ctx := t.Context()
+	if _, err := s.RecordBranch(ctx, "me", id, model.RecordBranchInput{Branch: "feat"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.LinkPullRequest(ctx, "me", id, model.LinkPullRequestInput{URL: prURL, Branch: "feat"}); err != nil {
+		t.Fatal(err)
+	}
+	d, err := s.GetTask(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prID := d.PullRequests[0].ID
+	if sha, _ := branchHead(t, s, "MOD-1", "feat"); sha != "" {
+		t.Fatalf("head before any check = %q", sha)
+	}
+	if err := s.RecordPullRequestCheck(ctx, prID, model.PRCheck{State: "OPEN", HeadSHA: branchSHA1}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if sha, _ := branchHead(t, s, "MOD-1", "feat"); sha != branchSHA1 {
+		t.Errorf("head after first check = %q", sha)
+	}
+	if _, err := s.DB().Exec(`UPDATE task_branches SET merge_commit = 'abc1234'`); err != nil {
+		t.Fatal(err)
+	}
+	// Same SHA: the merge commit stays.
+	if err := s.RecordPullRequestCheck(ctx, prID, model.PRCheck{State: "OPEN", HeadSHA: branchSHA1}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, merge := branchHead(t, s, "MOD-1", "feat"); merge != "abc1234" {
+		t.Errorf("merge commit = %q, want kept", merge)
+	}
+	// A push: new SHA, merge commit cleared.
+	if err := s.RecordPullRequestCheck(ctx, prID, model.PRCheck{State: "OPEN", HeadSHA: branchSHA2}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if sha, merge := branchHead(t, s, "MOD-1", "feat"); sha != branchSHA2 || merge != "" {
+		t.Errorf("after push: head = %q, merge = %q", sha, merge)
+	}
+	// An empty or malformed head never erases the recorded one.
+	for _, h := range []string{"", "not-hex"} {
+		if err := s.RecordPullRequestCheck(ctx, prID, model.PRCheck{State: "OPEN", HeadSHA: h}, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		if sha, _ := branchHead(t, s, "MOD-1", "feat"); sha != branchSHA2 {
+			t.Errorf("head after check with %q = %q", h, sha)
+		}
+	}
+	// The watcher is not an edit: no activity for the branch update.
+	var n int
+	if err := s.DB().QueryRow(`SELECT COUNT(*) FROM activity WHERE field = 'branch'`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Errorf("branch activity rows = %d, want 1 (from RecordBranch only)", n)
+	}
+}
+
+// A pull request without a recorded branch row (made outside a fuda session)
+// leaves task_branches alone: fuda does not invent a branch from it.
+func TestRecordPullRequestCheckWithoutBranchRow(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	id := mustDisplayID(t, "MOD-1")
+	ctx := t.Context()
+	for _, branch := range []string{"", "other"} {
+		if _, err := s.LinkPullRequest(ctx, "me", id, model.LinkPullRequestInput{URL: prURL, Branch: branch}); err != nil {
+			t.Fatal(err)
+		}
+		d, err := s.GetTask(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.RecordPullRequestCheck(ctx, d.PullRequests[0].ID, model.PRCheck{State: "OPEN", HeadSHA: branchSHA1}, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		var n int
+		if err := s.DB().QueryRow(`SELECT COUNT(*) FROM task_branches`).Scan(&n); err != nil || n != 0 {
+			t.Errorf("branch %q: task_branches rows = %d, err = %v", branch, n, err)
+		}
+	}
+}
