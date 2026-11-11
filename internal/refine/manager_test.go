@@ -282,6 +282,38 @@ func TestManagerFailureFlow(t *testing.T) {
 	}
 }
 
+func TestManagerTimeoutCommentCarriesElapsedAndRunLog(t *testing.T) {
+	s := newStore(t)
+	newProject(t, s, "MGR", model.CreateProjectInput{})
+	id := newTask(t, s, "MGR")
+	f := newFakeRunner()
+	logDir := t.TempDir()
+	m := newTestManager(t, s, f, Config{MaxConcurrent: 1, LogDir: logDir})
+
+	r, err := m.Start(t.Context(), "owner", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := f.next(t)
+	// The runner writes the log through the context, as the real one does.
+	logPath := RunLogPath(logDir, r.ID)
+	if err := os.WriteFile(logPath, []byte("{}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c.reply <- result{err: &Error{Kind: model.RefineErrorTimeout, Reason: "Took longer than 5m.", Detail: "stdout (end):\nreading files"}}
+
+	waitState(t, s, id, model.RefinementFailed)
+	cm := lastComment(t, s, id)
+	if cm == nil || !strings.HasPrefix(cm.Body, "Refine failed: Took longer than 5m.\n") {
+		t.Fatalf("comment = %+v", cm)
+	}
+	for _, want := range []string{"Elapsed: ", "Run log: " + logPath, "reading files"} {
+		if !strings.Contains(cm.Body, want) {
+			t.Errorf("comment lacks %q: %s", want, cm.Body)
+		}
+	}
+}
+
 func TestManagerPlainErrorIsOther(t *testing.T) {
 	s := newStore(t)
 	newProject(t, s, "MGR", model.CreateProjectInput{})

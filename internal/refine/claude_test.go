@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/ksoichiro/fuda/internal/model"
 )
@@ -601,14 +602,73 @@ func TestClaudeRunnerSendsImagesAsStreamJSON(t *testing.T) {
 	}
 }
 
-func TestClaudeRunnerWithoutImagesKeepsPlainText(t *testing.T) {
+func TestClaudeRunnerWithoutImagesKeepsPlainTextInput(t *testing.T) {
 	r, stubDir := stubRunner(t, "stub-ok.sh", time.Minute)
 	if _, err := r.Run(context.Background(), testInput(), t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
 	args, _ := os.ReadFile(filepath.Join(stubDir, "args.txt"))
-	if strings.Contains(string(args), "stream-json") {
-		t.Errorf("a task without images switched to stream-json: %s", args)
+	if strings.Contains(string(args), "--input-format") {
+		t.Errorf("a task without images switched to stream-json input: %s", args)
+	}
+	// Output is a stream so a run killed on timeout leaves a record of its steps.
+	if !strings.Contains(string(args), "--output-format stream-json --verbose") {
+		t.Errorf("a task without images does not stream its output: %s", args)
+	}
+}
+
+func TestClaudeRunnerTimeoutKeepsRunLogAndTail(t *testing.T) {
+	r, _ := stubRunner(t, "stub-slow-stream.sh", 500*time.Millisecond)
+	logPath := RunLogPath(t.TempDir(), "rid1")
+	_, err := r.Run(withRunLog(context.Background(), logPath), testInput(), t.TempDir())
+	var e *Error
+	if !errors.As(err, &e) || e.Kind != model.RefineErrorTimeout {
+		t.Fatalf("got %v", err)
+	}
+	if e.Reason != "Took longer than 500ms." {
+		t.Errorf("reason = %q", e.Reason)
+	}
+	if !strings.Contains(e.Detail, "tool_use Grep") || !strings.Contains(e.Detail, "warming up") {
+		t.Errorf("detail lacks the stdout/stderr tail: %q", e.Detail)
+	}
+	got, _ := os.ReadFile(logPath)
+	if !strings.Contains(string(got), "tool_use Read") || !strings.Contains(string(got), "tool_use Grep") {
+		t.Errorf("run log = %q", got)
+	}
+}
+
+func TestTailString(t *testing.T) {
+	if got := tailString([]byte("  short \n"), 10); got != "short" {
+		t.Errorf("got %q", got)
+	}
+	got := tailString([]byte(strings.Repeat("あ", 100)), 10)
+	if !strings.HasPrefix(got, "...") || len(got) > 13 || !utf8.ValidString(got) {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestRemoveOldRunLogs(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Now()
+	for name, age := range map[string]time.Duration{"old.jsonl": 10 * time.Hour, "new.jsonl": time.Hour, "other.txt": 10 * time.Hour} {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(p, now.Add(-age), now.Add(-age)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := RemoveOldRunLogs(dir, 5*time.Hour, now); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]bool{"old.jsonl": false, "new.jsonl": true, "other.txt": true} {
+		if _, err := os.Stat(filepath.Join(dir, name)); (err == nil) != want {
+			t.Errorf("%s exists = %v, want %v", name, err == nil, want)
+		}
+	}
+	if err := RemoveOldRunLogs(filepath.Join(dir, "missing"), time.Hour, now); err != nil {
+		t.Errorf("missing dir: %v", err)
 	}
 }
 

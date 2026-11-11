@@ -470,6 +470,8 @@ recorded in tests.
 | `interrupted` | server stopped during the run, or found a run left `running` at startup | "The server stopped while refining." on shutdown, "The server restarted while refining." when found at startup |
 | `other` | anything else | "Refine failed." with stderr excerpt |
 
+On `timeout` the reason and kind stay as above. The failure detail adds the elapsed time, the path of the run log, and the end of stderr and stdout from before the kill. A Refine run with claude always uses stream-json output and copies it to `<data dir>/refine-logs/<refinement id>.jsonl`, removed after `[agent] log_retention`. Every failed run also writes one `refine run failed` line to the server log.
+
 Every failure comment has the Retry button. No automatic retry, with two
 exceptions that apply to automatic refine only: a usage limit switches to a
 fallback Backend (`2026-11-07-fuda-refine-auto-fallback-design.md`), and a

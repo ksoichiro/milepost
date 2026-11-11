@@ -56,6 +56,9 @@ type Config struct {
 	// SortReadTools are the [sort] read_tools entries: the tools the read step
 	// of an inbox sort may call with claude. Empty means no read step.
 	SortReadTools []string
+	// LogDir is where the run log of each refinement is kept. Empty means no
+	// run logs.
+	LogDir string
 	// SortCodexRead lets the read step run with codex, with the owner's whole
 	// Codex configuration ([sort] codex_read).
 	SortCodexRead bool
@@ -418,7 +421,9 @@ func (m *Manager) run(rc model.RefineContext, b *backend, name string, rest []st
 		rc.Attached = nil
 		imageWarning = m.attachImages(&rc, name)
 
-		out, err = b.runner.Run(m.ctx, rc, workDir)
+		logPath := RunLogPath(m.cfg.LogDir, rc.RefinementID)
+		began := time.Now()
+		out, err = b.runner.Run(withRunLog(m.ctx, logPath), rc, workDir)
 		if err == nil {
 			break
 		}
@@ -438,6 +443,7 @@ func (m *Manager) run(rc model.RefineContext, b *backend, name string, rest []st
 		if m.waitForSignIn(rc, rest, retry, re) {
 			return
 		}
+		re = m.noteRunFailure(rc, name, re, time.Since(began), logPath)
 		m.fail(rc.RefinementID, re)
 		return
 	}
@@ -457,6 +463,24 @@ func (m *Manager) run(rc model.RefineContext, b *backend, name string, rest []st
 	if err := m.succeed(m.writeCtx, rc.RefinementID, out.Title, out.Body, out.Label, out.Objection, ProposalComment(out)); err != nil {
 		m.finishFailed(rc.RefinementID, err)
 	}
+}
+
+// noteRunFailure logs a failed run and, for a timeout, puts the elapsed time
+// and the run log's place in front of the detail. The one-line reason stays as
+// the design words it. Nothing else in the failure record says what the run did.
+func (m *Manager) noteRunFailure(rc model.RefineContext, backend string, re *Error, elapsed time.Duration, logPath string) *Error {
+	_, statErr := os.Stat(logPath)
+	hasLog := logPath != "" && statErr == nil
+	slog.Warn("refine run failed", "refinement_id", rc.RefinementID, "task", rc.DisplayID, "backend", backend, "model", rc.Model,
+		"kind", re.Kind, "reason", truncateUTF8(re.Reason, maxReasonBytes), "elapsed", elapsed.Round(time.Second), "run_log", logPath)
+	if re.Kind != model.RefineErrorTimeout {
+		return re
+	}
+	head := "Elapsed: " + elapsed.Round(time.Second).String() + "."
+	if hasLog {
+		head += "\nRun log: " + logPath
+	}
+	return &Error{Kind: re.Kind, Reason: re.Reason, Detail: strings.TrimSpace(head + "\n\n" + re.Detail)}
 }
 
 // usageLimitCooldown is how long an automatic run avoids a backend whose CLI

@@ -172,7 +172,7 @@ func codexModelReason(name string) string {
 // on stdout; the patterns come from the samples in testdata.
 func classifyCodex(exitCode int, stdout, stderr []byte, timedOut bool, timeout time.Duration, unknownModelReason string) *Error {
 	if timedOut {
-		return &Error{Kind: model.RefineErrorTimeout, Reason: "Took longer than " + formatDuration(timeout) + "."}
+		return &Error{Kind: model.RefineErrorTimeout, Reason: "Took longer than " + formatDuration(timeout) + ".", Detail: timeoutDetail(stdout, stderr)}
 	}
 	if msg := codexFailure(stdout); msg != "" {
 		lower := strings.ToLower(msg)
