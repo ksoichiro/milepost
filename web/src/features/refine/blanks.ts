@@ -87,3 +87,17 @@ export function labelParts(label: string): LabelPart[] {
   if (rest < label.length) parts.push({ code: false, text: label.slice(rest) });
   return parts;
 }
+
+// The mark refine puts right after the recommended option in a choice
+// question (refine design 4.4), in either bracket width. The answer follows
+// the mark's language so the body stays in one language.
+const recommendedMark = /[(（](推奨|recommended)[)）]/i;
+
+// The fixed answer for the Accept button, or null when the label names no
+// recommendation. Extracting the option's name instead would mean guessing
+// where it starts in a Japanese sentence.
+export function recommendedAnswer(label: string): string | null {
+  const match = recommendedMark.exec(label);
+  if (!match) return null;
+  return match[1] === "推奨" ? "推奨案で" : "As recommended";
+}
