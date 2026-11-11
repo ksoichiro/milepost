@@ -1,0 +1,176 @@
+.hint {
+  color: var(--fg-muted);
+  font-size: calc(12px * var(--font-scale));
+}
+
+.mono,
+.sha {
+  font-family: var(--font-mono);
+}
+
+.error {
+  margin: 8px 0 0;
+  color: var(--danger);
+  font-size: calc(12px * var(--font-scale));
+}
+
+.empty {
+  margin: 12px 0 0;
+  color: var(--fg-muted);
+}
+
+.graph {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: stretch;
+  min-height: 28px;
+  scroll-margin: 16px;
+}
+
+.row[data-clickable="true"] {
+  cursor: pointer;
+}
+
+.row[data-clickable="true"]:hover {
+  background: var(--bg-raised);
+}
+
+.row[data-highlighted="true"] {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+/* The svg fills the cell, which stretches with the row. */
+.cell {
+  position: relative;
+  flex: none;
+}
+
+.svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+  padding: 5px 0 5px 4px;
+}
+
+.line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  font-size: calc(13px * var(--font-scale));
+}
+
+.sha {
+  flex: none;
+  color: var(--fg-muted);
+  font-size: calc(12px * var(--font-scale));
+}
+
+.subject {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.time {
+  flex: none;
+  color: var(--fg-muted);
+  font-size: calc(12px * var(--font-scale));
+}
+
+.labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: calc(12px * var(--font-scale));
+}
+
+.label {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 6px;
+  min-width: 0;
+}
+
+.name {
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.name[data-stage="main"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.name[data-stage="merged"],
+.name[data-stage="pushed"] {
+  border-color: var(--ok);
+}
+
+.name[data-stage="branch"] {
+  border-color: var(--warn);
+}
+
+.name[data-stage="deleted"] {
+  border-style: dashed;
+}
+
+.stage {
+  color: var(--fg-muted);
+}
+
+.stage[data-stage="merged"],
+.stage[data-stage="pushed"] {
+  color: var(--ok);
+}
+
+.stage[data-stage="branch"] {
+  color: var(--warn);
+}
+
+.task {
+  min-width: 0;
+  color: var(--fg-muted);
+  overflow-wrap: anywhere;
+}
+
+.more {
+  padding: 6px 0 0 8px;
+  color: var(--fg-muted);
+  font-size: calc(12px * var(--font-scale));
+}
+
+.unplaced {
+  margin: 16px 0 0;
+  color: var(--fg-muted);
+  font-size: calc(12px * var(--font-scale));
+}
+
+.unplaced ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding: 0 0 0 16px;
+}

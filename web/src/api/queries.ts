@@ -20,6 +20,7 @@ export const queryKeys = {
   refineStatus: ["refine-status"] as const,
   relationScan: (id: string) => ["task", id, "relation-scan"] as const,
   branches: (prefix: string) => ["projects", prefix, "branches"] as const,
+  branchGraph: (prefix: string) => ["projects", prefix, "branch-graph"] as const,
   movedOut: (prefix: string) => ["projects", prefix, "moved-out"] as const,
   inboxSorts: (prefix: string) => ["projects", prefix, "inbox-sorts"] as const,
   inboxSort: (id: string) => ["task", id, "inbox-sort"] as const,
@@ -291,6 +292,24 @@ export function useProjectBranches(prefix: string) {
       ),
     initialPageParam: "",
     getNextPageParam: (last) => (last.next_cursor === "" ? undefined : last.next_cursor),
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  });
+}
+
+// Like the list, the graph is read fresh on every visit: git changes outside
+// fuda, so a cached picture would mislead.
+export function useBranchGraph(prefix: string) {
+  return useQuery({
+    queryKey: queryKeys.branchGraph(prefix),
+    queryFn: async ({ signal }) =>
+      expectData(
+        await api.GET("/api/v1/projects/{prefix}/branches/graph", {
+          params: { path: { prefix } },
+          signal,
+        }),
+      ),
     staleTime: 0,
     gcTime: 0,
     refetchOnWindowFocus: false,

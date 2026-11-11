@@ -15,11 +15,11 @@ Implements [the branch graph design](../specs/2026-11-11-fuda-branch-graph-desig
   `gitstate.ListDeadline`. `GET /api/v1/projects/{prefix}/branches/graph`,
   client method, OpenAPI regenerated. Tests with a fake Grapher in the store
   and through the API (limit bounds, unknown project).
-- [ ] **3. Lane layout.** `web/src/features/branches/graphLayout.ts`, a pure
+- [x] **3. Lane layout.** `web/src/features/branches/graphLayout.ts`, a pure
   function from commits to rows of lanes and edges. Unit tests: linear
   history, a feature branch forking and merging, two branches converging on
   one parent, a parent outside the window, `main` on lane 0.
-- [ ] **4. Graph view.** List / Graph switch (`?view=graph`), `BranchGraph`
+- [x] **4. Graph view.** List / Graph switch (`?view=graph`), `BranchGraph`
   component with SVG rows, labels, row click, `?branch=` highlight and
   scroll, unplaced branches, phone lane squeeze. Component tests with MSW,
   an e2e step, a look at the preview on desktop and phone widths.
