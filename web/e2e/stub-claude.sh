@@ -17,5 +17,5 @@ JSON
   ;;
 esac
 cat <<'JSON'
-{"type":"result","subtype":"success","is_error":false,"result":"{}","structured_output":{"title":"Crash when entering the time dimension","body":"The game crashes when the player enters the time dimension.\n\n**[TBD: Minecraft version]**"}}
+{"type":"result","subtype":"success","is_error":false,"result":"{}","structured_output":{"title":"Crash when entering the time dimension","body":"The game crashes when the player enters the time dimension.\n\n**[TBD: Minecraft version]**\n\n**[TBD: Store data in SQLite (recommended) or JSON]**"}}
 JSON

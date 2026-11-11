@@ -103,9 +103,14 @@ test("refine: auto-applied result, mark reviewed", async ({ page, request }, tes
   await expect(marker).toBeVisible();
 
   // The stub leaves a blank, so the box asks for it before review is possible.
-  await expect(page.getByRole("heading", { name: "Open questions (1)" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Open questions (2)" })).toBeVisible();
   await page.getByRole("textbox", { name: "Answer Minecraft version" }).fill("1.21");
-  await page.getByRole("button", { name: "Answer", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Answer", description: "Minecraft version", exact: true })
+    .click();
+  // Only the choice question names a recommendation, so only it has Accept.
+  await expect(page.getByRole("button", { name: "Accept" })).toHaveCount(1);
+  await page.getByRole("button", { name: "Accept" }).click();
 
   await page.getByRole("button", { name: "Mark reviewed" }).click();
   await expect(page.getByRole("button", { name: "Mark reviewed" })).toHaveCount(0);

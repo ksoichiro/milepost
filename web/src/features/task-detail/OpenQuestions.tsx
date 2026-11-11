@@ -1,5 +1,11 @@
 import { useId, useState } from "react";
-import { answerBlank, findBlanks, labelParts, type Blank } from "../refine/blanks";
+import {
+  answerBlank,
+  findBlanks,
+  labelParts,
+  recommendedAnswer,
+  type Blank,
+} from "../refine/blanks";
 import styles from "./OpenQuestions.module.css";
 
 type Props = {
@@ -25,6 +31,7 @@ function Row({
   const ready = answer.trim() !== "";
   const parts = labelParts(blank.label);
   const plain = parts.map((part) => part.text).join("");
+  const recommended = recommendedAnswer(blank.label);
   const submit = () => {
     if (ready) onAnswer(answer);
   };
@@ -69,6 +76,16 @@ function Row({
       >
         Answer
       </button>
+      {recommended && (
+        <button
+          type="button"
+          className={styles.button}
+          aria-describedby={id}
+          onClick={() => onAnswer(recommended)}
+        >
+          Accept
+        </button>
+      )}
       {onAsk && (
         <button
           type="button"
