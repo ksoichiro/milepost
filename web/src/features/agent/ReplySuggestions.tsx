@@ -11,6 +11,7 @@ import {
 import type { TimelineItem } from "./timeline";
 import { ButtonIcon } from "../../components/ButtonIcon";
 import { Send } from "lucide-react";
+import { useNotifySent } from "./sentSignal";
 
 // Buttons for the numbered options in the agent's last message, so a choice
 // is one tap instead of typing "2" on a phone.
@@ -40,6 +41,7 @@ function Strip({
 }): JSX.Element {
   const send = useSendAgentMessage(sessionId);
   const online = useOnline();
+  const notifySent = useNotifySent();
   const [picks, setPicks] = useState<(number | undefined)[]>([]);
   // The old result stays the newest event until the owner's message arrives
   // on the stream, so after a successful send the buttons must stay off.
@@ -51,7 +53,10 @@ function Strip({
     if (!isOnline() || send.isPending || sent) return;
     send
       .mutateAsync({ text: replyText(topics, next), imageIds: [] })
-      .then(() => setSent(true))
+      .then(() => {
+        setSent(true);
+        notifySent();
+      })
       .catch(() => {
         // The failure is shown below from send.error; the choices stay.
       });

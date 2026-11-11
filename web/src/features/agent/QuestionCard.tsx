@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ApiError } from "../../api/client";
 import { useAnswerAgent } from "../../api/mutations";
 import styles from "./PromptCard.module.css";
+import { useNotifySent } from "./sentSignal";
 import type { TimelineItem } from "./timeline";
 
 type Card = Extract<TimelineItem, { kind: "card" }>;
@@ -33,6 +34,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export function QuestionCard({ sessionId, item }: { sessionId: string; item: Card }) {
   const answer = useAnswerAgent(sessionId);
+  const notifySent = useNotifySent();
   const questions = parseQuestions(item.input);
   // Chosen labels and the typed text, by question index.
   const [chosen, setChosen] = useState<Record<number, string[]>>({});
@@ -65,11 +67,14 @@ export function QuestionCard({ sessionId, item }: { sessionId: string; item: Car
     questions.forEach((q, i) => {
       answers[q.question] = valueOf(i);
     });
-    answer.mutate({
-      request_id: item.requestId,
-      behavior: "allow",
-      updated_input: { ...(item.input as object), answers },
-    });
+    answer.mutate(
+      {
+        request_id: item.requestId,
+        behavior: "allow",
+        updated_input: { ...(item.input as object), answers },
+      },
+      { onSuccess: notifySent },
+    );
   }
 
   return (

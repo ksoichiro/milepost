@@ -171,6 +171,30 @@ test("stopsFollowingWhenScrolledUp", () => {
   expect(el.scrollTop).toBe(1000);
 });
 
+test("jumpsToBottomAndFollowsAgainWhenJumpSignalChanges", () => {
+  const { rerender } = render(<T items={[first]} sessionState="running" sessionId="s1" />);
+  const el = screen.getByTestId("timeline");
+  geometry(el, 1000, 300);
+  el.scrollTop = 100;
+  fireEvent.scroll(el);
+  rerender(<T items={[first]} sessionState="running" sessionId="s1" jumpSignal={1} />);
+  expect(el.scrollTop).toBe(1000);
+  // Following again: a new item keeps the bottom.
+  rerender(<T items={[first, second]} sessionState="running" sessionId="s1" jumpSignal={1} />);
+  expect(el.scrollTop).toBe(1000);
+});
+
+test("staysPutWhenJumpSignalIsUnchanged", () => {
+  const { rerender } = render(<T items={[first]} sessionState="running" sessionId="s1" />);
+  const el = screen.getByTestId("timeline");
+  geometry(el, 1000, 300);
+  el.scrollTop = 100;
+  fireEvent.scroll(el);
+  // A message from another client arrives: no jump.
+  rerender(<T items={[first, second]} sessionState="running" sessionId="s1" />);
+  expect(el.scrollTop).toBe(100);
+});
+
 test("twoTextBlocksOfOneEventShowWithoutKeyWarnings", () => {
   const error = vi.spyOn(console, "error").mockImplementation(() => {});
   const payload = {
