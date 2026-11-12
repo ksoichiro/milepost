@@ -4,10 +4,17 @@ import { join } from "node:path";
 
 // Agent hosts outlive the server by design, so finish (without merging) the
 // sessions of the tasks the specs recorded before the servers are killed, or
-// each run would leave a host and a stub claude behind.
+// each run would leave a host and a stub claude behind. Flows that finished
+// their own session are skipped: the server rejects a Finish with nothing to
+// finish as 422, which would otherwise be warned about on every green run.
 async function finishAgents(url: string, ids: string[]): Promise<void> {
   for (const id of ids) {
     try {
+      const task = await fetch(`${url}/api/v1/tasks/${id}`);
+      if (task.ok) {
+        const body = (await task.json()) as { agent_sessions?: { state: string }[] };
+        if (!(body.agent_sessions ?? []).some((s) => s.state !== "finished")) continue;
+      }
       const response = await fetch(`${url}/api/v1/tasks/${id}/finish`, {
         method: "POST",
         headers: { "X-Fuda-Actor": "e2e-teardown", "Content-Type": "application/json" },
