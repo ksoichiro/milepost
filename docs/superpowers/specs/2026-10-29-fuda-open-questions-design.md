@@ -78,7 +78,9 @@ answer cannot be submitted.
 
 A label that carries the recommendation mark refine adds after the
 recommended option (`（推奨）`, `(推奨)` or `(recommended)`, case
-insensitive) also gets an "Accept" button after "Answer". It answers
+insensitive) also gets an "Accept" button after "Answer". The mark may
+include an explanation after punctuation or whitespace, such as
+`（推奨。移行が不要）` or `(recommended, no migration)`. It answers
 with a fixed line in the mark's language, "推奨案で" or "As
 recommended", through the same path as "Answer". The label already
 names the option, so the line reads unambiguously, and nothing has to

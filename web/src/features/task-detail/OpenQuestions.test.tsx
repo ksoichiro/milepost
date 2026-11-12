@@ -203,6 +203,14 @@ test.each([
     "**[TBD: store in SQLite (recommended) or JSON]**",
     "**store in SQLite (recommended) or JSON:** As recommended",
   ],
+  [
+    "**[要確認: 保存先は SQLite（推奨。移行が不要）か JSON か]**",
+    "**保存先は SQLite（推奨。移行が不要）か JSON か:** 推奨案で",
+  ],
+  [
+    "**[TBD: store in SQLite (recommended, no migration) or JSON]**",
+    "**store in SQLite (recommended, no migration) or JSON:** As recommended",
+  ],
 ])("acceptWritesFixedAnswer %#", async (marker, expected) => {
   const onChange = vi.fn();
   render(<OpenQuestions text={marker} onChange={onChange} />);

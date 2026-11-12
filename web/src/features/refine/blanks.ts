@@ -91,7 +91,7 @@ export function labelParts(label: string): LabelPart[] {
 // The mark refine puts right after the recommended option in a choice
 // question (refine design 4.4), in either bracket width. The answer follows
 // the mark's language so the body stays in one language.
-const recommendedMark = /[(（](推奨|recommended)[)）]/i;
+const recommendedMark = /[(（](推奨|recommended)(?:[\s。、,.：:;；][^()（）]*)?[)）]/i;
 
 // The fixed answer for the Accept button, or null when the label names no
 // recommendation. Extracting the option's name instead would mean guessing
