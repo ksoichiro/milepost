@@ -2006,7 +2006,6 @@ export interface components {
             max_working: number;
             model: string;
             permission_mode: string;
-            project_ids: string[] | null;
             windows: components["schemas"]["AutoStartWindow"][] | null;
         };
         AutoStartStatus: {
@@ -2194,6 +2193,7 @@ export interface components {
              * @example https://example.com/schemas/CreateProjectInput.json
              */
             readonly $schema?: string;
+            agent_auto_start?: boolean;
             agent_local_files?: string[];
             description?: string;
             integration?: string;
@@ -2670,6 +2670,7 @@ export interface components {
              * @example https://example.com/schemas/Project.json
              */
             readonly $schema?: string;
+            agent_auto_start?: boolean;
             agent_local_files?: string[] | null;
             /** Format: date-time */
             archived_at: string | null;
@@ -2731,6 +2732,7 @@ export interface components {
             repo_path: string;
         };
         ProjectSnapshot: {
+            agent_auto_start?: boolean;
             agent_local_files?: string[] | null;
             /** Format: date-time */
             archived_at: string | null;
@@ -2769,6 +2771,7 @@ export interface components {
             updated_at: string;
         };
         ProjectSummary: {
+            agent_auto_start?: boolean;
             agent_local_files?: string[] | null;
             /** Format: date-time */
             archived_at: string | null;
@@ -3446,6 +3449,7 @@ export interface components {
              * @example https://example.com/schemas/UpdateProjectInput.json
              */
             readonly $schema?: string;
+            agent_auto_start?: boolean;
             agent_local_files?: string[];
             archived?: boolean;
             description?: string;

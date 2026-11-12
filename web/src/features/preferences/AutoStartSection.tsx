@@ -1,6 +1,6 @@
 import { useState, type SubmitEvent } from "react";
 import { useUpdateSettings } from "../../api/mutations";
-import { useProjects, useSettings } from "../../api/queries";
+import { useSettings } from "../../api/queries";
 import type { components } from "../../api/schema";
 import { appUrl } from "../../lib/base";
 import { clock, serverTime } from "../../lib/serverClock";
@@ -101,7 +101,6 @@ function statusText(status: Schemas["AutoStartStatus"] | undefined): string {
 // refine model probe.
 export function AutoStartSection() {
   const settings = useSettings();
-  const projects = useProjects();
   const update = useUpdateSettings();
   const stored = settings.data?.agent_auto_start;
   const [draft, setDraft] = useState<Draft | undefined>(stored);
@@ -115,7 +114,6 @@ export function AutoStartSection() {
 
   if (draft === undefined) return null;
   const windows = draft.windows ?? [];
-  const chosen = draft.project_ids ?? [];
 
   function change(patch: Partial<Draft>) {
     setDraft((current) => (current === undefined ? current : { ...current, ...patch }));
@@ -174,10 +172,6 @@ export function AutoStartSection() {
     changeWindow(index, {
       days: on ? [...days, day] : days.filter((existing) => existing !== day),
     });
-  }
-
-  function toggleProject(id: string, on: boolean) {
-    change({ project_ids: on ? [...chosen, id] : chosen.filter((existing) => existing !== id) });
   }
 
   function submit(event: SubmitEvent<HTMLFormElement>) {
@@ -281,26 +275,9 @@ export function AutoStartSection() {
           agents working at once
         </label>
       </div>
-      <fieldset className={styles.fieldset}>
-        <legend>Projects</legend>
-        {(projects.data ?? []).map((project) => {
-          const noRepo = !project.repo_path;
-          return (
-            <label key={project.id} className={styles.radio}>
-              <input
-                type="checkbox"
-                disabled={noRepo}
-                checked={chosen.includes(project.id)}
-                onChange={(changed) => toggleProject(project.id, changed.target.checked)}
-              />
-              {project.prefix} {project.name}
-              {noRepo && " (No repository path)"}
-            </label>
-          );
-        })}
-      </fieldset>
       <p className={styles.hint}>
-        Automatic starts use the Launch template of the project, else the one set above.
+        Choose the projects in the Settings of each project. Automatic starts use the Launch
+        template of the project, else the one set above.
       </p>
       <div className={styles.field}>
         <label htmlFor="pref-auto-backend">Backend</label>

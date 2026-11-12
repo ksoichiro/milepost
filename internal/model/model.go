@@ -148,6 +148,10 @@ type Project struct {
 	// InboxAutoSort makes the server sort the inbox's tasks on its own once
 	// they have not been edited for [sort] delay. Manual sorts work either way.
 	InboxAutoSort bool `json:"inbox_auto_sort" required:"false"`
+	// AgentAutoStart lets the agent auto start scheduler start sessions on the
+	// project's todo tasks. It needs RepoPath. The schedule and limits are
+	// server-wide (AutoStartSettings).
+	AgentAutoStart bool `json:"agent_auto_start" required:"false"`
 }
 
 // MovedOutTask is a task moved out of a project, for the inbox's "Sorted

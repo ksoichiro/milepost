@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -217,5 +218,62 @@ func TestMigrationMovesAutoStartPromptToLaunchTemplate(t *testing.T) {
 				t.Errorf("agent_auto_start = %s, want the prompt removed and the rest kept", kept)
 			}
 		})
+	}
+}
+
+// The projects chosen in the server-wide setting become the projects with
+// agent_auto_start on, and the setting loses project_ids.
+func TestMigrationMovesAutoStartProjectIDsToProjects(t *testing.T) {
+	t.Parallel()
+	db, err := openDB(t.Context(), filepath.Join(t.TempDir(), "fuda.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	provider, err := newMigrationProvider(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const version = 48
+	if _, err := provider.UpTo(t.Context(), version-1); err != nil {
+		t.Fatal(err)
+	}
+	const now = "2026-11-12T00:00:00.000000000Z"
+	for _, id := range []string{"p1", "p2", "p3"} {
+		if _, err := db.ExecContext(t.Context(),
+			`INSERT INTO projects (id, prefix, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`, id, strings.ToUpper(id), id, now, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	raw, _ := json.Marshal(map[string]any{"enabled": true, "max_working": 2, "project_ids": []string{"p1", "p3", "gone"}})
+	if _, err := db.ExecContext(t.Context(),
+		`INSERT INTO settings (key, value, updated_by, updated_at) VALUES ('agent_auto_start', ?, 'owner', 'now')`, string(raw)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.UpTo(t.Context(), version); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := db.QueryContext(t.Context(), `SELECT id FROM projects WHERE agent_auto_start = 1 ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	var got []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, id)
+	}
+	if fmt.Sprint(got) != "[p1 p3]" {
+		t.Errorf("projects with agent_auto_start = %v, want [p1 p3]", got)
+	}
+	var kept string
+	if err := db.QueryRowContext(t.Context(), `SELECT value FROM settings WHERE key = 'agent_auto_start'`).Scan(&kept); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(kept, "project_ids") || !strings.Contains(kept, `"max_working":2`) {
+		t.Errorf("agent_auto_start = %s, want project_ids removed and the rest kept", kept)
 	}
 }

@@ -17,7 +17,6 @@ export const autoStartFixture = {
     max_working: 1,
     model: "",
     permission_mode: "auto",
-    project_ids: null,
     windows: [],
   },
   agent_auto_start_status: {

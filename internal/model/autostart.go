@@ -33,7 +33,6 @@ type AutoStartSettings struct {
 	Enabled        bool              `json:"enabled"`
 	Windows        []AutoStartWindow `json:"windows"`
 	MaxWorking     int               `json:"max_working"`
-	ProjectIDs     []string          `json:"project_ids"`
 	Backend        string            `json:"backend" enum:",claude,codex" doc:"The CLI that runs the sessions; empty means claude"`
 	Model          string            `json:"model"`
 	Effort         string            `json:"effort"`
@@ -68,7 +67,6 @@ func DefaultAutoStartSettings() AutoStartSettings {
 	return AutoStartSettings{
 		Windows:        []AutoStartWindow{},
 		MaxWorking:     MinAutoStartMaxWorking,
-		ProjectIDs:     []string{},
 		PermissionMode: DefaultAutoStartPermissionMode,
 		Fallbacks:      []AutoStartBackend{},
 	}

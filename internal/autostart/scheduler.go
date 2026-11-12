@@ -38,7 +38,7 @@ type Store interface {
 	ExpireAutoStartOverride(ctx context.Context, until time.Time) error
 	WorkingAgentSessions(ctx context.Context) (int, error)
 	DueAgentResumes(ctx context.Context, now time.Time) ([]model.AgentResumeCandidate, error)
-	AutoStartCandidates(ctx context.Context, projectIDs []string, triedSince time.Time) ([]model.AutoStartCandidate, error)
+	AutoStartCandidates(ctx context.Context, triedSince time.Time) ([]model.AutoStartCandidate, error)
 	AgentRateLimitRejectedUntil(ctx context.Context, since time.Time, backend string) (bool, time.Time, error)
 	LatestAgentRateLimit(ctx context.Context, backend string) (model.AgentRateLimit, error)
 	AddComment(ctx context.Context, actor string, id model.DisplayID, in model.CreateCommentInput) (*model.Comment, error)
@@ -527,7 +527,7 @@ func (s *Scheduler) fail(ctx context.Context, id model.DisplayID, reason string)
 // next returns the first candidate not tried in this period whose
 // repository exists.
 func (s *Scheduler) next(ctx context.Context, cfg model.AutoStartSettings, start time.Time) (model.AutoStartCandidate, bool) {
-	cands, err := s.st.AutoStartCandidates(ctx, cfg.ProjectIDs, start)
+	cands, err := s.st.AutoStartCandidates(ctx, start)
 	if err != nil {
 		slog.Error("auto start: list candidates", "err", err)
 		return model.AutoStartCandidate{}, false

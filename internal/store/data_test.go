@@ -499,6 +499,39 @@ func TestExportImportKeepsRefineAutoStart(t *testing.T) {
 	}
 }
 
+func TestExportImportKeepsAgentAutoStart(t *testing.T) {
+	t.Parallel()
+	src := newTestStore(t)
+	if _, err := src.CreateProject(t.Context(), "me", model.CreateProjectInput{
+		Prefix: "AAA", Name: "a", RepoPath: ptr(t.TempDir()), AgentAutoStart: ptr(true),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	snap, err := src.Export(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back model.Snapshot
+	if err := json.Unmarshal(b, &back); err != nil {
+		t.Fatal(err)
+	}
+	dst := newTestStore(t)
+	if err := dst.Import(t.Context(), &back); err != nil {
+		t.Fatal(err)
+	}
+	p, err := dst.GetProject(t.Context(), "AAA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.AgentAutoStart {
+		t.Fatal("imported AgentAutoStart = false, want true")
+	}
+}
+
 func TestExportImportKeepsAgentLocalFiles(t *testing.T) {
 	t.Parallel()
 	for name, list := range map[string][]string{"custom": {"x.md", "dir/*.json"}, "empty": {}} {

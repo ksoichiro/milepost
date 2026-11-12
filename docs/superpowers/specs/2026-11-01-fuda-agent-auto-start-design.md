@@ -218,6 +218,15 @@ is built from it as the web client builds it.
 
 ### 3.9 Settings
 
+Superseded: the target projects are no longer `project_ids` in this setting.
+Each project has an `agent_auto_start` flag (the `projects.agent_auto_start`
+column, changed with the project's `PATCH /api/v1/projects/{prefix}` and the
+checkbox in its Settings, as for `refine_auto_start`). The server answers 422
+when it is turned on for a project without a `repo_path`, and the scheduler
+only looks at projects with the flag on. Migration 00048 carried the old
+`project_ids` over, and an old `project_ids` key in a stored value is ignored (a PATCH
+body that still carries it is rejected as an unknown field). Read the JSON below and the bullets without that field.
+
 One server setting, stored as JSON under the `agent_auto_start` key of
 the `settings` table and returned and changed through `GET`/`PATCH
 /api/v1/settings` as `agent_auto_start`:
@@ -259,8 +268,8 @@ The "Server" section of Preferences gets an "Agent auto start" group:
 - Windows: one row per window with weekday toggles (Mon to Sun), start
   and end time inputs and a remove button, plus "Add window".
 - "At most N agents working at once" number input.
-- Projects: a checkbox per project. Projects without a repository path
-  are listed disabled with "No repository path".
+- Projects: superseded, see 3.9. Preferences only says that the projects are
+  chosen in each project's Settings.
 - Prompt (textarea, as the launch template is, with the same placeholder
   hint, a preview filled with the launch template's sample task, and a note
   that it is separate from the Launch template in project settings, which
