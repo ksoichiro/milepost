@@ -118,6 +118,9 @@ type Project struct {
 	// LaunchTemplate is the first prompt of Start agent for this project's
 	// tasks, with {id}, {title} and {url} placeholders. Empty means the default.
 	LaunchTemplate string `json:"launch_template" required:"false"`
+	// WorkKinds are the names of the server-wide work kinds the project uses,
+	// in the owner's order. Never null.
+	WorkKinds []string `json:"work_kinds" required:"false"`
 	// RefineAnalysisEnabled turns on the weekly automatic analysis of past
 	// refine blanks.
 	RefineAnalysisEnabled bool `json:"refine_analysis_enabled" required:"false"`
@@ -634,6 +637,9 @@ type Snapshot struct {
 	ExportedAt time.Time         `json:"exported_at"`
 	Projects   []ProjectSnapshot `json:"projects"`
 	Relations  []Relation        `json:"relations"`
+	// WorkKinds are the server-wide work kinds. Snapshots written before they
+	// existed lack the key.
+	WorkKinds []WorkKind `json:"work_kinds,omitempty"`
 }
 
 // ProjectSnapshot is a project with everything that belongs to it.

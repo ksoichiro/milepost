@@ -217,8 +217,13 @@ func (s *Store) startRefinement(ctx context.Context, actor, backend string, id m
 		if err != nil {
 			return err
 		}
+		workKinds, err := refineWorkKindsTx(tx, t.ProjectID, t.ID)
+		if err != nil {
+			return err
+		}
 		rc = &model.RefineContext{
 			Learned:      learned,
+			WorkKinds:    workKinds,
 			RefinementID: rid, DisplayID: t.DisplayID, Title: t.Title, Body: derefStr(t.Body),
 			ProjectName: projectName, ProjectDescription: desc,
 			RepoPath: repoPath.String, Language: lang.String, Instructions: instructions, Images: len(descImages), TaskID: t.ID, ImageIDs: imageIDs(descImages), Comments: comments, Related: related,
@@ -319,22 +324,30 @@ func (s *Store) SucceedRefinement(ctx context.Context, rid, title, body string, 
 // An empty or unknown label proposes none.
 func (s *Store) SucceedRefinementLabeled(ctx context.Context, rid, title, body, label string, obj *model.Objection, comment string) error {
 	set := map[string]any{"proposed_title": title, "proposed_body": body}
-	if l, ok := model.RefineLabelNamed(label); ok {
-		set["proposed_label"] = l.Name
-	}
 	if obj != nil {
 		set["objection_kind"] = string(obj.Kind)
 		set["objection_reason"] = obj.Reason
 	}
 	var fin *model.RefineFinished
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
+		// A work kind is a label only in the projects that use it.
+		var projectID string
+		if err := tx.QueryRow(`SELECT t.project_id FROM refinements r JOIN tasks t ON t.id = r.task_id WHERE r.id = ?`, rid).Scan(&projectID); err != nil {
+			return notFoundIfNoRows(err, "refinement "+rid)
+		}
+		l, ok, err := refineLabelTx(tx, projectID, label)
+		if err != nil {
+			return err
+		}
+		if ok {
+			set["proposed_label"] = l.Name
+		}
 		if err := finishRefinement(tx, rid, string(model.RefinementSucceeded), "refinement.succeeded", comment, set); err != nil {
 			return err
 		}
 		if err := autoApplyTx(tx, rid, title, body, obj); err != nil {
 			return err
 		}
-		var err error
 		fin, err = refineFinishedOf(tx, rid)
 		return err
 	})
@@ -860,9 +873,9 @@ func proposedLabels(tx *sql.Tx, actor string, t *model.Task, rid string) (*[]str
 	if err := tx.QueryRow(`SELECT proposed_label FROM refinements WHERE id = ?`, rid).Scan(&prop); err != nil {
 		return nil, err
 	}
-	l, ok := model.RefineLabelNamed(prop.String)
-	if !ok {
-		return nil, nil
+	l, ok, err := refineLabelTx(tx, t.ProjectID, prop.String)
+	if err != nil || !ok {
+		return nil, err
 	}
 	var n int
 	if err := tx.QueryRow(`SELECT COUNT(*) FROM labels WHERE project_id = ? AND lower(name) = lower(?)`, t.ProjectID, l.Name).Scan(&n); err != nil {

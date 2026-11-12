@@ -123,6 +123,11 @@ func newProjectShowCmd(a *app) *cobra.Command {
 			if p.LaunchTemplate != "" {
 				_, _ = fmt.Fprintf(w, "launch template:\n%s\n", p.LaunchTemplate)
 			}
+			workKinds := "none"
+			if len(p.WorkKinds) > 0 {
+				workKinds = strings.Join(p.WorkKinds, ", ")
+			}
+			_, _ = fmt.Fprintf(w, "work kinds: %s\n", workKinds)
 			_, _ = fmt.Fprintf(w, "refine analysis: %s\n", yesNo(p.RefineAnalysisEnabled))
 			_, _ = fmt.Fprintf(w, "refine review to todo: %s\n", yesNo(p.RefineReviewToTodo))
 			_, _ = fmt.Fprintf(w, "Archived: %s\n", yesNo(p.ArchivedAt != nil))
@@ -151,7 +156,7 @@ func defaultMark(b bool) string {
 }
 
 func newProjectUpdateCmd(a *app) *cobra.Command {
-	var name, description, prefix, repoPath, refineInstructions, launchTemplate string
+	var name, description, prefix, repoPath, refineInstructions, launchTemplate, workKinds string
 	var archive, unarchive, clearLocalFiles, refineAnalysis, refineReviewToTodo, inbox bool
 	var localFiles []string
 	cmd := &cobra.Command{
@@ -191,6 +196,15 @@ func newProjectUpdateCmd(a *app) *cobra.Command {
 			if f.Changed("launch-template") {
 				in.LaunchTemplate = &launchTemplate
 			}
+			if f.Changed("work-kinds") {
+				names := []string{}
+				for _, n := range strings.Split(workKinds, ",") {
+					if n = strings.TrimSpace(n); n != "" {
+						names = append(names, n)
+					}
+				}
+				in.WorkKinds = &names
+			}
 			if f.Changed("refine-analysis") {
 				in.RefineAnalysisEnabled = &refineAnalysis
 			}
@@ -221,6 +235,7 @@ func newProjectUpdateCmd(a *app) *cobra.Command {
 	f.StringVar(&repoPath, "repo-path", "", "absolute path of the project's repository (empty clears it)")
 	f.StringVar(&refineInstructions, "refine-instructions", "", "text appended to the refine prompt (empty clears it)")
 	f.StringVar(&launchTemplate, "launch-template", "", "first prompt of Start agent, with {id}, {title} and {url} (empty restores the default)")
+	f.StringVar(&workKinds, "work-kinds", "", "comma-separated names of the work kinds the project uses, replacing the list (empty clears it)")
 	f.BoolVar(&refineAnalysis, "refine-analysis", true, "run the weekly refine analysis (--refine-analysis=false turns it off)")
 	f.BoolVar(&refineReviewToTodo, "refine-review-to-todo", true, "move a backlog task to Todo when its refinement is marked reviewed (--refine-review-to-todo=false turns it off)")
 	f.StringArrayVar(&localFiles, "agent-local-file", nil, "git-ignored file pattern to copy into agent worktrees (repeatable, replaces the list)")

@@ -39,3 +39,9 @@ Each entry has a fixed color and description, used when the label is created.
   activity entry through `setTaskLabels`.
 - The task type `Feature` (hierarchy) and the `feat` label (change kind) are
   separate concepts and coexist. Refine does not change the task type.
+
+## Work kinds
+
+A project can add labels to this set by opting into work kinds
+(`2026-11-13-fuda-work-kinds-design.md`). Their names never repeat a fixed
+label.

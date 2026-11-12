@@ -1322,7 +1322,7 @@ func (s *Store) AutoStartCandidates(ctx context.Context, triedSince time.Time) (
 	out := []model.AutoStartCandidate{}
 	args := []any{model.AgentTriggerSchedule, formatTime(triedSince)}
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.Query(`SELECT p.prefix, t.number, t.title, p.repo_path, p.launch_template, COALESCE(p.refine_language, '')
+		rows, err := tx.Query(`SELECT p.prefix, t.number, t.title, p.repo_path, p.launch_template, COALESCE(p.refine_language, ''), t.id, p.work_kinds
 			FROM tasks t
 			JOIN projects p ON p.id = t.project_id
 			JOIN statuses st ON st.id = t.status_id
@@ -1341,16 +1341,34 @@ func (s *Store) AutoStartCandidates(ctx context.Context, triedSince time.Time) (
 		if err != nil {
 			return fmt.Errorf("auto start candidates: %w", err)
 		}
-		defer func() { _ = rows.Close() }()
+		var taskIDs, projectKinds []string
 		for rows.Next() {
 			var c model.AutoStartCandidate
-			if err := rows.Scan(&c.Prefix, &c.DisplayID.Number, &c.Title, &c.RepoPath, &c.LaunchTemplate, &c.Language); err != nil {
+			var taskID, kinds string
+			if err := rows.Scan(&c.Prefix, &c.DisplayID.Number, &c.Title, &c.RepoPath, &c.LaunchTemplate, &c.Language, &taskID, &kinds); err != nil {
+				_ = rows.Close()
 				return err
 			}
 			c.DisplayID.Prefix = c.Prefix
 			out = append(out, c)
+			taskIDs = append(taskIDs, taskID)
+			projectKinds = append(projectKinds, kinds)
 		}
-		return rows.Err()
+		if err := rows.Close(); err != nil {
+			return err
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		// After the rows are closed: one result set at a time on the transaction.
+		for i := range out {
+			text, err := agentWorkKindInstructionsTx(tx, projectKinds[i], taskIDs[i])
+			if err != nil {
+				return err
+			}
+			out[i].WorkKindInstructions = text
+		}
+		return nil
 	})
 	return out, err
 }

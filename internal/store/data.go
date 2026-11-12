@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/ksoichiro/fuda/internal/cron"
@@ -194,6 +195,9 @@ func exportAll(tx *sql.Tx, snap *model.Snapshot) error {
 		p.TaskAliases = append(p.TaskAliases, a.alias)
 	}
 	snap.Relations = append(snap.Relations, relations...)
+	if snap.WorkKinds, err = listWorkKindsTx(tx); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -217,9 +221,9 @@ func scanAliasRow(r rowScanner) (*aliasRow, error) {
 	return &a, nil
 }
 
-// queryAll runs q and scans every row with scan.
-func queryAll[T any](tx *sql.Tx, q string, scan func(rowScanner) (*T, error)) ([]T, error) {
-	rows, err := tx.Query(q)
+// queryAll runs q with args and scans every row with scan.
+func queryAll[T any](tx *sql.Tx, q string, scan func(rowScanner) (*T, error), args ...any) ([]T, error) {
+	rows, err := tx.Query(q, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -360,6 +364,27 @@ func validateSnapshot(snap *model.Snapshot) error {
 		}
 		seen[id] = kind
 		return nil
+	}
+	kindNames := map[string]bool{}
+	for _, k := range snap.WorkKinds {
+		if err := claim("work kind", k.ID); err != nil {
+			return err
+		}
+		if _, err := model.NormalizeWorkKind(model.CreateWorkKindInput{Name: k.Name, Color: k.Color, Description: k.Description,
+			RefineInstructions: k.RefineInstructions, AgentInstructions: k.AgentInstructions}); err != nil {
+			return invalid("%s", err.Error())
+		}
+		if kindNames[strings.ToLower(k.Name)] {
+			return invalid("duplicate work kind %q", k.Name)
+		}
+		kindNames[strings.ToLower(k.Name)] = true
+	}
+	for _, p := range snap.Projects {
+		for _, n := range p.WorkKinds {
+			if !kindNames[strings.ToLower(n)] {
+				return invalid("project %s uses work kind %q, which the snapshot does not define", p.Prefix, n)
+			}
+		}
 	}
 	prefixes := map[string]bool{}
 	taskIDs := map[string]bool{}
@@ -606,6 +631,13 @@ func validateSnapshot(snap *model.Snapshot) error {
 }
 
 func insertSnapshot(tx *sql.Tx, snap *model.Snapshot) error {
+	for _, k := range snap.WorkKinds {
+		if _, err := tx.Exec(`INSERT INTO work_kinds (`+workKindCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			k.ID, k.Name, k.Color, k.Description, k.RefineInstructions, k.AgentInstructions,
+			formatTime(k.CreatedAt), formatTime(k.UpdatedAt)); err != nil {
+			return fmt.Errorf("insert work kind %s: %w", k.Name, err)
+		}
+	}
 	for _, p := range snap.Projects {
 		files := p.AgentLocalFiles
 		if files == nil {
@@ -615,13 +647,21 @@ func insertSnapshot(tx *sql.Tx, snap *model.Snapshot) error {
 		if err != nil {
 			return fmt.Errorf("encode agent_local_files of %s: %w", p.Prefix, err)
 		}
+		kinds := p.WorkKinds
+		if kinds == nil {
+			kinds = []string{}
+		}
+		workKinds, err := json.Marshal(kinds)
+		if err != nil {
+			return fmt.Errorf("encode work_kinds of %s: %w", p.Prefix, err)
+		}
 		integration := p.Integration
 		if integration == "" {
 			integration = model.IntegrationPR
 		}
-		if _, err := tx.Exec(`INSERT INTO projects (`+projectCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		if _, err := tx.Exec(`INSERT INTO projects (`+projectCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			p.ID, p.Prefix, p.Name, p.Description, p.NextTaskNumber, optTime(p.ArchivedAt),
-			formatTime(p.CreatedAt), formatTime(p.UpdatedAt), p.RepoPath, p.RefineLanguage, p.RefineAutoApply, p.RefineAutoStart, p.RefineAutoBackend, p.RefineInstructions, p.RefineAnalysisEnabled, p.RefineReviewToTodo, string(localFiles), integration, p.MergeMethod, p.LaunchTemplate, p.RepoManaged, p.RepoCloneURL, p.Inbox, p.InboxAutoMove, p.InboxAutoSort, p.AgentAutoStart); err != nil {
+			formatTime(p.CreatedAt), formatTime(p.UpdatedAt), p.RepoPath, p.RefineLanguage, p.RefineAutoApply, p.RefineAutoStart, p.RefineAutoBackend, p.RefineInstructions, p.RefineAnalysisEnabled, p.RefineReviewToTodo, string(localFiles), integration, p.MergeMethod, p.LaunchTemplate, p.RepoManaged, p.RepoCloneURL, p.Inbox, p.InboxAutoMove, p.InboxAutoSort, p.AgentAutoStart, string(workKinds)); err != nil {
 			return fmt.Errorf("insert project %s: %w", p.Prefix, err)
 		}
 		for _, x := range p.TaskTypes {

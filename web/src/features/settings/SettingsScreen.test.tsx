@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { expect, test, vi } from "vitest";
 import { toast } from "../../components/Toast";
-import { projects, writes } from "../../test/handlers";
+import { projects, workKind, workKinds, writes } from "../../test/handlers";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/server";
 
@@ -215,6 +215,26 @@ test("saves the refine instructions", async () => {
         body: { refine_instructions: "Skip naming questions" },
       }),
     { timeout: 3000 },
+  );
+});
+
+test("workKindsChecklistSavesTheCheckedKindsInOrder", async () => {
+  const user = userEvent.setup();
+  workKinds.push(workKind(1, { name: "review" }), workKind(2, { name: "spike" }));
+  renderApp("/p/MOD/settings");
+
+  await user.click(await screen.findByRole("checkbox", { name: "spike" }));
+  await waitFor(() =>
+    expect(writes).toContainEqual({ method: "PATCH", id: "MOD", body: { work_kinds: ["spike"] } }),
+  );
+  await waitFor(() => expect(screen.getByRole("checkbox", { name: "spike" })).toBeChecked());
+  await user.click(screen.getByRole("checkbox", { name: "review" }));
+  await waitFor(() =>
+    expect(writes).toContainEqual({
+      method: "PATCH",
+      id: "MOD",
+      body: { work_kinds: ["spike", "review"] },
+    }),
   );
 });
 

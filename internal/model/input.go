@@ -32,6 +32,8 @@ type CreateProjectInput struct {
 	Integration *string `json:"integration,omitempty" required:"false"`
 	// MergeMethod is "merge", "squash" or "rebase"; empty (default) follows the server-wide setting.
 	MergeMethod *string `json:"merge_method,omitempty" required:"false"`
+	// WorkKinds are names of existing work kinds; omitted means none.
+	WorkKinds *[]string `json:"work_kinds,omitempty" required:"false"`
 }
 
 // CreateRepositoryInput is the request body of Create repository.
@@ -74,6 +76,9 @@ type UpdateProjectInput struct {
 	InboxAutoMove *bool `json:"inbox_auto_move,omitempty" required:"false"`
 	// InboxAutoSort sets whether the server sorts the inbox's tasks on its own.
 	InboxAutoSort *bool `json:"inbox_auto_sort,omitempty" required:"false"`
+	// WorkKinds replaces the list of work kind names when set (an empty array
+	// clears it).
+	WorkKinds *[]string `json:"work_kinds,omitempty" required:"false"`
 }
 
 // CreateTaskInput is the request body for creating a task.

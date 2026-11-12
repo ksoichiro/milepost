@@ -680,9 +680,11 @@ func TestParseResultLabel(t *testing.T) {
 		raw  []byte
 		want string
 	}{
-		"known":       {in(`"bug"`), "bug"},
-		"other case":  {in(`" Feat "`), "feat"},
-		"outside set": {in(`"enhancement"`), ""},
+		"known":      {in(`"bug"`), "bug"},
+		"other case": {in(`" Feat "`), "feat"},
+		// The store keeps it only when it is one of the project's work kinds.
+		"outside set": {in(`" review "`), "review"},
+		"too long":    {in(`"` + strings.Repeat("x", model.MaxWorkKindName+1) + `"`), ""},
 		"null":        {in(`null`), ""},
 		"not string":  {in(`{"x":1}`), ""},
 		"absent":      {[]byte(`{"structured_output":{"title":"a","body":"b"}}`), ""},

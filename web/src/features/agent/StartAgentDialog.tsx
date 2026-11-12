@@ -2,9 +2,14 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { errorMessage, useStartAgent, useUploadPendingImage } from "../../api/mutations";
-import { taskQueryOptions, useAgentRateLimit, useSettings } from "../../api/queries";
+import { taskQueryOptions, useAgentRateLimit, useSettings, useWorkKinds } from "../../api/queries";
 import type { AgentSession, AgentStartInput } from "../../api/types";
-import { renderLaunchText, taskUrl } from "../../lib/launchText";
+import {
+  appendWorkKindInstructions,
+  renderLaunchText,
+  taskUrl,
+  workKindInstructions,
+} from "../../lib/launchText";
 import { useLaunchDefaults } from "../../lib/useLaunchDefaults";
 import { getPreferences, setPreferences } from "../../lib/preferences";
 import { useViewport } from "../../lib/useViewport";
@@ -38,6 +43,8 @@ type Props = {
   // the server's.
   launchTemplate?: string;
   refineLanguage?: string | null;
+  // The names of the work kinds the project uses; missing means none.
+  workKinds?: ReadonlyArray<string>;
   onClose(): void;
   onStarted(session: AgentSession): void;
 };
@@ -47,6 +54,7 @@ export function StartAgentDialog({
   repoPath,
   launchTemplate,
   refineLanguage,
+  workKinds = [],
   onClose,
   onStarted,
 }: Props) {
@@ -62,14 +70,32 @@ export function StartAgentDialog({
   // settings arrive after the dialog opened. Until then it is empty and Start
   // is disabled.
   const [editedPrompt, setPrompt] = useState<string | null>(null);
+  const detail = useQuery(taskQueryOptions(task.display_id)).data;
+  const kinds = useWorkKinds();
+  // The work kinds' instructions need the task's labels and the definitions.
+  // Without kinds in the project neither is waited for; a failed definitions
+  // request leaves the text without them rather than blocking Start.
+  const kindText =
+    workKinds.length === 0
+      ? ""
+      : detail !== undefined && (kinds.data !== undefined || kinds.isError)
+        ? workKindInstructions(
+            kinds.data?.work_kinds ?? [],
+            workKinds,
+            (detail.labels ?? []).map((label) => label.name),
+          )
+        : undefined;
   const prompt =
     editedPrompt ??
-    (launch.template !== undefined && launch.language !== undefined
-      ? renderLaunchText(
-          launch.template,
-          task,
-          taskUrl(task.prefix, task.display_id),
-          launch.language,
+    (launch.template !== undefined && launch.language !== undefined && kindText !== undefined
+      ? appendWorkKindInstructions(
+          renderLaunchText(
+            launch.template,
+            task,
+            taskUrl(task.prefix, task.display_id),
+            launch.language,
+          ),
+          kindText,
         )
       : "");
   const [saved] = useState(() => getPreferences());
@@ -120,7 +146,6 @@ export function StartAgentDialog({
   // Branches of the tasks that block this one: a new session may start from
   // one of them instead of the default branch. The newest branch of an open
   // prerequisite is preselected, which is what auto start does.
-  const detail = useQuery(taskQueryOptions(task.display_id)).data;
   const prerequisites = useQueries({
     queries: (detail?.related ?? [])
       .filter((other) => other.kind === "blocked_by")

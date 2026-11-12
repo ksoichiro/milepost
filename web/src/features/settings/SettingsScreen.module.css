@@ -275,3 +275,10 @@
   justify-content: flex-end;
   gap: 8px;
 }
+
+/* The work kinds checklist is a fieldset only for its legend. */
+fieldset.field {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}

@@ -1633,6 +1633,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/work-kinds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the work kinds and the built-in presets */
+        get: operations["list-work-kinds"];
+        put?: never;
+        /** Create a work kind */
+        post: operations["create-work-kind"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/work-kinds/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a work kind and remove it from the projects that use it */
+        delete: operations["delete-work-kind"];
+        options?: never;
+        head?: never;
+        /** Update a work kind; a new name is written to the projects that use it */
+        patch: operations["update-work-kind"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2282,6 +2318,7 @@ export interface components {
             refine_language?: string;
             refine_review_to_todo?: boolean;
             repo_path?: string;
+            work_kinds?: string[];
         };
         CreateRefineAnalysisInput: {
             /**
@@ -2356,6 +2393,19 @@ export interface components {
             readonly $schema?: string;
             is_default?: boolean;
             name: string;
+        };
+        CreateWorkKindInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/CreateWorkKindInput.json
+             */
+            readonly $schema?: string;
+            agent_instructions?: string;
+            color?: string;
+            description?: string;
+            name: string;
+            refine_instructions?: string;
         };
         CronPreviewOutputBody: {
             /**
@@ -2798,6 +2848,7 @@ export interface components {
             repo_path?: string | null;
             /** Format: date-time */
             updated_at: string;
+            work_kinds?: string[] | null;
         };
         ProjectBranch: {
             base?: components["schemas"]["BranchBase"];
@@ -2868,6 +2919,7 @@ export interface components {
             tasks: components["schemas"]["TaskSnapshot"][] | null;
             /** Format: date-time */
             updated_at: string;
+            work_kinds?: string[] | null;
         };
         ProjectSummary: {
             agent_auto_start?: boolean;
@@ -2904,6 +2956,7 @@ export interface components {
             repo_url?: string;
             /** Format: date-time */
             updated_at: string;
+            work_kinds?: string[] | null;
         };
         PullRequest: {
             actor: string;
@@ -3330,6 +3383,7 @@ export interface components {
             relations: components["schemas"]["Relation"][] | null;
             /** Format: int64 */
             version: number;
+            work_kinds?: components["schemas"]["WorkKind"][] | null;
         };
         SortCandidate: {
             /** @description Project prefix */
@@ -3636,6 +3690,7 @@ export interface components {
             refine_language?: string;
             refine_review_to_todo?: boolean;
             repo_path?: string;
+            work_kinds?: string[];
         };
         UpdateRefineSuggestionInput: {
             /**
@@ -3767,6 +3822,19 @@ export interface components {
             is_default?: boolean;
             name?: string;
         };
+        UpdateWorkKindInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/UpdateWorkKindInput.json
+             */
+            readonly $schema?: string;
+            agent_instructions?: string;
+            color?: string;
+            description?: string;
+            name?: string;
+            refine_instructions?: string;
+        };
         UpdaterCheck: {
             /**
              * Format: uri
@@ -3844,6 +3912,41 @@ export interface components {
             /** @enum {string} */
             state: "idle" | "testing" | "building" | "backing_up" | "swapping" | "verifying" | "rolling_back" | "succeeded" | "failed" | "rolled_back";
             to_version?: string;
+        };
+        WorkKind: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/WorkKind.json
+             */
+            readonly $schema?: string;
+            agent_instructions: string;
+            color: string;
+            /** Format: date-time */
+            created_at: string;
+            description: string;
+            id: string;
+            name: string;
+            refine_instructions: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        WorkKindPreset: {
+            agent_instructions: string;
+            color: string;
+            description: string;
+            name: string;
+            refine_instructions: string;
+        };
+        WorkKindsResponse: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/WorkKindsResponse.json
+             */
+            readonly $schema?: string;
+            presets: components["schemas"]["WorkKindPreset"][] | null;
+            work_kinds: components["schemas"]["WorkKind"][] | null;
         };
     };
     responses: never;
@@ -8223,6 +8326,141 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-work-kinds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkKindsResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "create-work-kind": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Fuda-Actor"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateWorkKindInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkKind"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "delete-work-kind": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Fuda-Actor"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "update-work-kind": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Fuda-Actor"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateWorkKindInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkKind"];
+                };
             };
             /** @description Error */
             default: {

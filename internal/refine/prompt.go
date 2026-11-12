@@ -41,6 +41,8 @@ type promptData struct {
 	Related []model.RefineRelated
 	// BodyImageNote is promptComment.ImageNote for the body.
 	BodyImageNote string
+	// WorkKindRules are the work kinds that have refine instructions.
+	WorkKindRules []model.RefineWorkKind
 }
 
 // Prompt renders the instructions and the task text for a runner that cannot
@@ -78,6 +80,11 @@ func render(in Input, attach bool) (string, []string, error) {
 	d.BodyImageNote = note("The body", in.Images, in.ImageIDs)
 	for i := range d.Comments {
 		d.Comments[i].ImageNote = note("This comment", d.Comments[i].Images, d.Comments[i].ids)
+	}
+	for _, k := range in.WorkKinds {
+		if k.Instructions != "" {
+			d.WorkKindRules = append(d.WorkKindRules, k)
+		}
 	}
 	d.Related = make([]model.RefineRelated, len(in.Related))
 	for i, r := range in.Related {

@@ -59,3 +59,6 @@ Non-goals (later slices, tracked as fuda tasks):
   instructions". The CLI gets `fuda project update --refine-instructions` and
   `project show` prints it.
 - Export and import carry the column.
+
+Work kinds (`2026-11-13-fuda-work-kinds-design.md`) add their own refine
+instructions after this section, for the kinds the project uses.

@@ -18,7 +18,7 @@ first, one commit per task.
 
 ## Task 2: Store
 
-- [x] Migration `00051_schedules.sql` with `schedules` and `schedule_runs`.
+- [x] Migration `00052_schedules.sql` with `schedules` and `schedule_runs`.
 - [x] `internal/store/schedule.go`: list (with last run), create (template
   task plus schedule in one transaction, 422 in the inbox project or on a bad
   expression), update (expression or enable resets `handled_until`), delete
