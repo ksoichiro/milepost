@@ -9,7 +9,7 @@
 	<array>
 		<string>/bin/sh</string>
 		<string>-c</string>
-		<string>exec "$HOME/go/bin/fuda" data backup &gt;&gt; "$HOME/Library/Logs/fuda.log" 2&gt;&amp;1</string>
+		<string>exec @INSTALL_DIR@/fuda data backup &gt;&gt; "$HOME/Library/Logs/fuda.log" 2&gt;&amp;1</string>
 	</array>
 	<key>StartCalendarInterval</key>
 	<dict>

@@ -10,8 +10,28 @@ connects Claude Code to it.
 make install
 ```
 
-This builds the web UI and the binary and writes it to `$(go env GOPATH)/bin/fuda`, which is
-`~/go/bin/fuda` with the default GOPATH. The plists below assume that path.
+This builds the web UI and installs the binary at `~/.local/bin/fuda`,
+independent of GOPATH. Add this directory to your shell's PATH if needed:
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+Put that line in your shell configuration to keep it across sessions. To use a
+different directory, pass the same absolute `INSTALL_DIR` to `make install`,
+`make install-preview`, `make install-plists`, and later deploy commands:
+
+```sh
+make install INSTALL_DIR=/absolute/path/to/bin
+make install-plists INSTALL_DIR=/absolute/path/to/bin
+```
+
+When migrating an existing installation, unload the registered fuda, backup,
+updater and preview agents that you use with `launchctl bootout` as shown
+below. Install the binaries, regenerate the plists and bootstrap those agents
+again using the instructions in this guide. Once the new agents work, remove
+the old `~/go/bin/fuda` and `~/go/bin/fuda-preview` binaries if present, so an
+older binary on PATH does not take precedence.
 
 To update a running install, run `make deploy` on `main`. It refuses to run
 on any other branch. It first checks that the migrations apply to a fresh
@@ -26,12 +46,11 @@ without the backup (branch check, migration check, install, restart).
 
 ## Run at login with launchd
 
-Copy the two plists and load them:
+Generate the plists and load the server and backup agents:
 
 ```sh
 mkdir -p ~/Library/LaunchAgents ~/Library/Logs
-cp deploy/launchd/com.ksoichiro.fuda.plist ~/Library/LaunchAgents/
-cp deploy/launchd/com.ksoichiro.fuda-backup.plist ~/Library/LaunchAgents/
+make install-plists
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.fuda.plist
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.fuda-backup.plist
 ```
@@ -45,8 +64,11 @@ launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.fuda-backup.
 
 Both plists run the command through `/bin/sh -c`. launchd expands neither `~`
 nor `$HOME` in `ProgramArguments` or `StandardOutPath`, so the shell expands
-`$HOME` and also handles the redirection into `~/Library/Logs/fuda.log`. If the
-binary lives elsewhere, edit the path inside the plist.
+`$HOME` and also handles the redirection into `~/Library/Logs/fuda.log`.
+`make install-plists` embeds the selected installation directory in all four
+plists, replacing any existing files at those paths. Save any local plist
+customizations before running it, then reapply them. Regenerate and reload the
+agents when the directory changes.
 
 The server plist has `RunAtLoad` and `KeepAlive`, so it starts at login and
 restarts if it exits. Check it with `fuda server status` or read the log:
@@ -94,7 +116,7 @@ For a nightly Markdown export as well, copy the backup plist under a new
 label and replace `data backup` with
 `data export --format markdown --out "$HOME/fuda-export"`
 in its command string. Keep the full binary path and the log redirect, since
-launchd does not put `~/go/bin` on the PATH.
+launchd does not include the installation directory on the PATH.
 
 ## HTTPS and remote access with Tailscale Serve
 
@@ -128,7 +150,7 @@ Install the binary and load the proxy plist:
 
 ```sh
 make install-preview
-cp deploy/launchd/com.ksoichiro.fuda-preview.plist ~/Library/LaunchAgents/
+make install-plists
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.fuda-preview.plist
 ```
 
@@ -302,7 +324,7 @@ an unknown key. `make deploy` and the updater run it before they swap the
 binary.
 
 ```sh
-cp deploy/launchd/com.ksoichiro.fuda-updater.plist ~/Library/LaunchAgents/
+make install-plists
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ksoichiro.fuda-updater.plist
 ```
 
@@ -361,7 +383,7 @@ Requirements:
   `fuda project update PREFIX --repo-path /abs/path`.
 
 The plugin finds the binary through the plugin option `fuda_path`, then `fuda`
-on `PATH`, then `$GOBIN/fuda`, then `~/go/bin/fuda`. Claude Code started from
+on `PATH`, then `~/.local/bin/fuda`, `$GOBIN/fuda`, and `~/go/bin/fuda`. Claude Code started from
 a GUI may not have your shell's `PATH`, so set the option when the
 binary is elsewhere:
 
@@ -376,7 +398,7 @@ Change it later with `/plugin configure fuda@fuda`.
 Without the plugin, add the server by hand:
 
 ```sh
-claude mcp add fuda -- ~/go/bin/fuda mcp stdio --actor claude-code
+claude mcp add fuda -- ~/.local/bin/fuda mcp stdio --actor claude-code
 ```
 
 stdio is the recommended transport for Claude Code because the actor is fixed
@@ -436,7 +458,7 @@ trust requirements apply to that hook too.
 
 Codex plugins have no options, so the binary is found through `FUDA_PATH`
 (absolute path, set it in the environment Codex starts in), then `fuda` on
-`PATH`, then `$GOBIN/fuda`, then `~/go/bin/fuda`. The requirements above apply.
+`PATH`, then `~/.local/bin/fuda`, `$GOBIN/fuda`, and `~/go/bin/fuda`. The requirements above apply.
 
 ## Instructions for tracked repositories
 
