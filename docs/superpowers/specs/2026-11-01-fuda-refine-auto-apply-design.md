@@ -111,7 +111,7 @@ snapshot without it (older exports) imports with auto-apply on.
 
 `refine_pending` in `taskCols` becomes, for the newest succeeded
 refinement: `dismissed_at IS NULL AND (applied_at IS NULL OR
-reviewed_at IS NULL)`. A later change (migration `00048`) let a manual Apply
+reviewed_at IS NULL)`. A later change (migration `00049`) let a manual Apply
 be reviewed too and set `reviewed_at = applied_at` on manually applied rows
 that already existed, so they do not all turn pending at once.
 
