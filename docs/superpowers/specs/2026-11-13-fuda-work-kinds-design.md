@@ -2,8 +2,8 @@
 
 ## 1. Problem
 
-Some tasks are not implementation work, for example "answer the review
-comments on this pull request". The owner can only write instructions per
+Some tasks are not implementation work, for example "review this pull
+request". The owner can only write instructions per
 project (Refine instructions, Launch template), so every agent session starts
 as if it had a new feature to build, and refine rewrites every body into an
 implementation plan.
@@ -46,8 +46,13 @@ enough. The owner needs to define kinds and choose which projects use them.
 
 ### 2.3 Presets
 
-- `model.WorkKindPresets` holds built-in kinds. The first is `review`: respond
-  to the review comments on an existing pull request.
+- `model.WorkKindPresets` holds built-in kinds:
+  - `review`: review someone else's pull request as the reviewer. The agent
+    changes no code and reports its findings in the conversation and as a task
+    comment. It posts nothing on GitHub unless the owner asks: a review there
+    speaks for the owner in public.
+  - `review-fix`: respond to review comments received on an existing pull
+    request, pushing to its branch.
 - The API lists presets next to the kinds. Adding a preset creates an ordinary
   kind from its fields; afterwards it is edited like any other. Adding a preset
   whose name exists is a 409 like any duplicate name.

@@ -48,7 +48,22 @@ var WorkKindPresets = []WorkKindPreset{
 	{
 		Name:        "review",
 		Color:       "#bc4c00",
-		Description: "Responds to review comments on an existing pull request",
+		Description: "Reviews someone else's pull request as the reviewer",
+		RefineInstructions: "This task asks for a code review of an existing pull request as the reviewer; it does not build or change anything. " +
+			"Do not turn the body into an implementation plan. Write down the target pull request (its URL or number), " +
+			"what the review should focus on, and when the review is done. " +
+			"When the target pull request is not named, leave a blank asking for it.",
+		// Posting to GitHub speaks for the owner in public, so the agent only
+		// reports and the owner decides what to post.
+		AgentInstructions: "This task is a code review of an existing pull request, as the reviewer. Do not change the code, commit, push or open a pull request. " +
+			"Find the target pull request in the task and read its description, diff and existing discussion (for example with gh pr view and gh pr diff). " +
+			"Report your findings in this conversation and as a comment on the task, most important first, each with the file and line and a suggested fix. " +
+			"Do not post comments or reviews on GitHub unless the owner asks you to.",
+	},
+	{
+		Name:        "review-fix",
+		Color:       "#9a6700",
+		Description: "Responds to review comments received on an existing pull request",
 		RefineInstructions: "This task responds to review comments on an existing pull request; it does not build something new. " +
 			"Do not turn the body into an implementation plan. Write down the target pull request (its URL or number), " +
 			"the review comments to address, and when the task is done. " +

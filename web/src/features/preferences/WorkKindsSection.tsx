@@ -43,8 +43,8 @@ export function WorkKindsSection() {
         Work kinds
       </h2>
       <span className={styles.hint}>
-        Kinds of work that need other instructions than building something new, such as answering
-        review comments. Each is a label: a project that uses it (project settings) lets refine pick
+        Kinds of work that need other instructions than building something new, such as reviewing a
+        pull request. Each is a label: a project that uses it (project settings) lets refine pick
         the label and follow the refine instructions, and Start agent and automatic starts add the
         agent instructions for tasks with the label. Text fields save by themselves.
       </span>

@@ -58,9 +58,11 @@ recorded design, the proposal carries an "Objection" with the files that show
 it. The proposal can still be applied, and canceling the task stays a manual
 choice. A failed run posts a "Refine failed" comment with Retry.
 
-Work kinds give tasks that are not new implementation work, such as answering
-review comments on a pull request, their own instructions. Define them in
-Preferences under "Work kinds" (the `review` preset is one click) or with
+Work kinds give tasks that are not new implementation work, such as reviewing
+someone's pull request, their own instructions. Define them in Preferences
+under "Work kinds" (the `review` preset reviews a pull request and reports the
+findings without posting on GitHub, `review-fix` answers the review comments a
+pull request received) or with
 `fuda work-kind add`, then check the ones a project uses in its settings
 (`fuda project update --work-kinds review`). In that project Refine may pick
 the kind as the task's label and follows the kind's refine instructions, and
