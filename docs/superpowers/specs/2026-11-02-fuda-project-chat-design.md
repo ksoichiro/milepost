@@ -231,13 +231,22 @@ The write tools are removed, the rest is gated by the normal approval cards:
   `claude` lists MultiEdit among its file-writing tools).
 - The permission mode is the default one (`manual` in fuda's list): reading
   with Read, Grep and Glob needs no approval, Bash and the fuda tools that
-  write go through `can_use_tool` cards unless the owner's own Claude Code
+  delete or restart go through `can_use_tool` cards unless the owner's own Claude Code
   settings allow them already. The mode is not offered in the chat's start
   form, and `auto` is not used, so a surprising Bash command is shown to the
   owner before it runs.
-- The fuda tools that only read (`list_projects`, `list_tasks`, `search_tasks`,
-  `get_task`, `list_milestones`, `list_statuses`, `list_task_types`) are passed
-  as `--allowedTools`, so they run without a card. The chat loads the owner's
+- The fuda tools that read or edit are passed as `--allowedTools`, so they run
+  without a card: `list_projects`, `list_tasks`, `search_tasks`, `get_task`,
+  `list_milestones`, `list_statuses`, `list_task_types`, `create_task`,
+  `update_task`, `move_task`, `move_task_to_project`, `add_comment`,
+  `update_comment`, `link_tasks`, `unlink_tasks`, `link_pull_request`,
+  `record_branch`, `create_milestone`, `update_milestone`. Everything in fuda
+  can be edited back, so these need no gate. `delete_task`, `delete_comment`,
+  `delete_milestone` (not undoable, a task delete takes its comments and links
+  along) and `restart_agent_session` (affects the running session) keep their
+  card. One list (`host.ChatFudaTools`) feeds both Claude's `--allowedTools`
+  and Codex's `enabled_tools`; Codex never asks, so it simply cannot call the
+  tools left out. The chat loads the owner's
   own settings, so both names are listed: `mcp__plugin_fuda_fuda__*` and
   `mcp__fuda__*`. `allowed_tools` in the host info carries them, empty for a
   task session.

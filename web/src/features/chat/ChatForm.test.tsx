@@ -159,7 +159,9 @@ test("aTaskFormShowsThePrefillAndSendsTheTask", async () => {
   );
   expect(await screen.findByText("Ask about this task")).toBeInTheDocument();
   expect(screen.getByText(/The agent reads the task and the repository/)).toBeInTheDocument();
-  expect(screen.getByText(/asks for approval/)).toBeInTheDocument();
+  expect(
+    screen.getByText(/Deleting a task, comment or milestone asks for approval/),
+  ).toBeInTheDocument();
   const box = await screen.findByLabelText("Question");
   expect(box).toHaveValue("What blocks this?");
   await waitFor(() => expect(box).toBeEnabled());

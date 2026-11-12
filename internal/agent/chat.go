@@ -14,6 +14,7 @@ import (
 	"text/template"
 	"time"
 
+	"github.com/ksoichiro/fuda/internal/agent/host"
 	"github.com/ksoichiro/fuda/internal/model"
 	"github.com/ksoichiro/fuda/internal/store"
 )
@@ -25,19 +26,14 @@ import (
 // Anything else that writes, such as Bash, goes through the owner's approval.
 var ChatDisallowedTools = []string{"Edit", "MultiEdit", "Write", "NotebookEdit"}
 
-// chatReadTools are the fuda MCP tools that only read. A chat runs them
-// without an approval card, while every other fuda tool still asks. The list
-// matches the host's codexReadTools.
-var chatReadTools = []string{"list_projects", "list_tasks", "search_tasks", "get_task", "list_milestones", "list_statuses", "list_task_types"}
-
-// ChatAllowedTools returns chatReadTools under both names claude gives the
+// ChatAllowedTools returns host.ChatFudaTools under both names claude gives the
 // fuda server. A chat loads the owner's own Claude Code settings instead of
 // the embedded plugin, so the tools are named mcp__plugin_fuda_fuda__* when
 // fuda was installed as a plugin and mcp__fuda__* after `claude mcp add`.
 func ChatAllowedTools() []string {
-	out := make([]string, 0, 2*len(chatReadTools))
+	out := make([]string, 0, 2*len(host.ChatFudaTools))
 	for _, prefix := range []string{"mcp__plugin_fuda_fuda__", "mcp__fuda__"} {
-		for _, t := range chatReadTools {
+		for _, t := range host.ChatFudaTools {
 			out = append(out, prefix+t)
 		}
 	}
