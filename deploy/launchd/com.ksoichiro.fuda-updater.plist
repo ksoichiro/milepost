@@ -13,7 +13,7 @@
 	<array>
 		<string>/bin/sh</string>
 		<string>-c</string>
-		<string>export PATH="$HOME/.local/share/mise/shims:$HOME/go/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"; exec "$HOME/go/bin/fuda" updater run &gt;&gt; "$HOME/Library/Logs/fuda-updater.log" 2&gt;&amp;1</string>
+		<string>export PATH="$HOME/.local/share/mise/shims":@INSTALL_DIR@:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin; exec @INSTALL_DIR@/fuda updater run &gt;&gt; "$HOME/Library/Logs/fuda-updater.log" 2&gt;&amp;1</string>
 	</array>
 	<key>RunAtLoad</key>
 	<true/>

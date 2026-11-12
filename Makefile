@@ -1,10 +1,11 @@
 BINARY := bin/fuda
 VERSION ?= $(shell git describe --tags --always --dirty)
 # Where `install` puts fuda. The remote updater stages a build elsewhere first.
-INSTALL_DIR ?= $(shell go env GOPATH)/bin
+INSTALL_DIR ?= $(HOME)/.local/bin
+export INSTALL_DIR
 LDFLAGS := -X github.com/ksoichiro/fuda/internal/cli.Version=$(VERSION)
 
-.PHONY: test-load-check build install deploy deploy-nobackup restart test lint ci openapi openapi-check web web-lint web-test web-e2e web-size extension-test seed preview preview-stop install-preview deploy-preview restart-preview
+.PHONY: test-load-check build install deploy deploy-nobackup restart test lint ci openapi openapi-check web web-lint web-test web-e2e web-size extension-test seed preview preview-stop install-preview deploy-preview restart-preview install-plists
 
 FUDA_URL ?= http://127.0.0.1:3832
 FUDA_TEST_MAX_RUNS ?= 2
@@ -16,7 +17,7 @@ build: web
 # The web UI is embedded at build time, so install must rebuild it too or the
 # installed binary serves whatever internal/webui/dist last held.
 install: web
-	go build -ldflags "$(LDFLAGS)" -o $(INSTALL_DIR)/fuda ./cmd/fuda
+	go build -ldflags "$(LDFLAGS)" -o "$(INSTALL_DIR)/fuda" ./cmd/fuda
 
 # Check the migrations first, then back up through the running server, because
 # the new binary applies pending migrations on start. A failed check or backup
@@ -30,7 +31,7 @@ deploy:
 	@test "$$(git branch --show-current)" = main || { echo "deploy runs only on main (on $$(git branch --show-current))" >&2; exit 1; }
 	go test -count=1 -run TestMigrationsApplyToFreshDatabase ./internal/store/
 	go run ./cmd/fuda config check
-	$(shell go env GOPATH)/bin/fuda data backup
+	"$(INSTALL_DIR)/fuda" data backup
 	$(MAKE) install
 	$(MAKE) restart
 
@@ -107,8 +108,11 @@ preview: build
 preview-stop:
 	go run ./cmd/fuda-preview stop
 
+install-plists:
+	python3 scripts/install-plists.py
+
 install-preview:
-	go build -o $(shell go env GOPATH)/bin/fuda-preview ./cmd/fuda-preview
+	go build -o "$(INSTALL_DIR)/fuda-preview" ./cmd/fuda-preview
 
 # Like deploy, only main is installed: the proxy serves every worktree's
 # preview, so it must not run a branch's unmerged code. Restarting the proxy

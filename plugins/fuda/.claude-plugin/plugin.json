@@ -10,7 +10,7 @@
     "fuda_path": {
       "type": "string",
       "title": "fuda binary",
-      "description": "Absolute path to the fuda binary. Leave empty to use fuda from PATH or ~/go/bin.",
+      "description": "Absolute path to the fuda binary. Leave empty to use fuda from PATH, ~/.local/bin, $GOBIN, or ~/go/bin.",
       "default": ""
     }
   }
