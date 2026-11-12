@@ -3229,7 +3229,7 @@ export interface components {
             cron: string;
             enabled: boolean;
             id: string;
-            last_task: components["schemas"]["ScheduleLastTask"];
+            last_task: components["schemas"]["ScheduleLastTask"] | null;
             next_runs: string[] | null;
             skip_if_open: boolean;
             status: string | null;
@@ -3492,8 +3492,8 @@ export interface components {
             refine_pending: boolean;
             refinements: components["schemas"]["Refinement"][] | null;
             related: components["schemas"]["RelatedTask"][] | null;
-            schedule_run: components["schemas"]["TaskScheduleRun"];
-            schedule_template: components["schemas"]["TaskScheduleTemplate"];
+            schedule_run?: components["schemas"]["TaskScheduleRun"];
+            schedule_template?: components["schemas"]["TaskScheduleTemplate"];
             status_category: string;
             status_id: string;
             status_name: string;

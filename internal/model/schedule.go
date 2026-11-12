@@ -1,6 +1,10 @@
 package model
 
-import "time"
+import (
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+)
 
 // ScheduleActor is the actor of the tasks a schedule creates.
 const ScheduleActor = "fuda-schedule"
@@ -103,4 +107,18 @@ type TaskScheduleRun struct {
 	TemplateDisplayID string    `json:"template_display_id"`
 	TemplateTitle     string    `json:"template_title"`
 	SlotAt            time.Time `json:"slot_at"`
+}
+
+// TransformSchema declares last_task nullable. Huma leaves a pointer to a
+// struct as a bare $ref, so the generated TypeScript would not allow the null
+// the API returns.
+func (ScheduleSummary) TransformSchema(r huma.Registry, s *huma.Schema) *huma.Schema {
+	target := s
+	if s.Ref != "" {
+		target = r.SchemaFromRef(s.Ref)
+	}
+	if p := target.Properties["last_task"]; p != nil && p.Ref != "" {
+		target.Properties["last_task"] = &huma.Schema{OneOf: []*huma.Schema{p, {Type: "null"}}}
+	}
+	return s
 }

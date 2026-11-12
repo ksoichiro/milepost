@@ -5,6 +5,7 @@ import {
   useQueries,
   useQuery,
 } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { ApiError, api, expectData } from "./client";
 import { overlayTask, overlayTasks } from "../offline/overlay";
 import type { components } from "./schema";
@@ -18,6 +19,8 @@ export const queryKeys = {
   types: (prefix: string) => ["projects", prefix, "types"] as const,
   milestones: (prefix: string) => ["projects", prefix, "milestones"] as const,
   labels: (prefix: string) => ["projects", prefix, "labels"] as const,
+  schedules: (prefix: string) => ["projects", prefix, "schedules"] as const,
+  cronPreview: (expr: string) => ["cron-preview", expr] as const,
   // Matches every cached list of a project, whatever its filter.
   tasksPrefix: (prefix: string) => ["tasks", prefix] as const,
   tasks: (prefix: string, q: string, done: boolean) => ["tasks", prefix, { q, done }] as const,
@@ -134,6 +137,56 @@ export function useInboxSort(id: string, enabled: boolean) {
     enabled,
     refetchInterval: (query) => (query.state.data?.state === "running" ? refinePollMs : false),
   });
+}
+
+export function useSchedules(prefix: string) {
+  return useQuery({
+    queryKey: queryKeys.schedules(prefix),
+    queryFn: async ({ signal }) =>
+      expectData(
+        await api.GET("/api/v1/projects/{prefix}/schedules", {
+          params: { path: { prefix } },
+          signal,
+        }),
+      ) ?? [],
+  });
+}
+
+const cronPreviewDebounceMs = 300;
+
+// The next slots of an expression, asked for once typing pauses. `ready` is
+// true only when the answer is for the text now in the field, so a stale
+// preview never enables a save. An invalid expression comes back as 422 and
+// its message is `error`.
+export function useCronPreview(expr: string): {
+  next: string[];
+  error: string | null;
+  ready: boolean;
+} {
+  const trimmed = expr.trim();
+  const [debounced, setDebounced] = useState(trimmed);
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(trimmed), cronPreviewDebounceMs);
+    return () => clearTimeout(timer);
+  }, [trimmed]);
+  const query = useQuery({
+    queryKey: queryKeys.cronPreview(debounced),
+    queryFn: async ({ signal }) =>
+      expectData(
+        await api.GET("/api/v1/cron/preview", { params: { query: { expr: debounced } }, signal }),
+      ),
+    enabled: debounced !== "",
+    retry: false,
+    staleTime: 60_000,
+  });
+  const current = debounced === trimmed && trimmed !== "";
+  const error = current && query.error ? errorText(query.error) : null;
+  const ready = current && query.data !== undefined && !query.error;
+  return { next: ready ? (query.data?.next ?? []) : [], error, ready };
+}
+
+function errorText(error: Error): string {
+  return error instanceof ApiError ? error.detail : error.message;
 }
 
 type Lookups = {

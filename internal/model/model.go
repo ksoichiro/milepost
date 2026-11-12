@@ -580,9 +580,12 @@ type TaskDetail struct {
 	// AgentSessions are the task's agent sessions without events, newest first.
 	AgentSessions []AgentSession `json:"agent_sessions"`
 	// ScheduleTemplate is set when the task is the template of a schedule.
-	ScheduleTemplate *TaskScheduleTemplate `json:"schedule_template"`
+	// omitempty because Huma emits a pointer to a struct as a required, non-null
+	// property, which the generated TypeScript would then enforce on every
+	// fixture and reader.
+	ScheduleTemplate *TaskScheduleTemplate `json:"schedule_template,omitempty"`
 	// ScheduleRun is set when a schedule created the task.
-	ScheduleRun *TaskScheduleRun `json:"schedule_run"`
+	ScheduleRun *TaskScheduleRun `json:"schedule_run,omitempty"`
 }
 
 // Snippet markers wrap matched terms in SearchHit.Snippet. Control characters

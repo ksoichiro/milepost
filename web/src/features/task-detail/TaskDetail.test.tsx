@@ -9,7 +9,10 @@ import {
   agentJob,
   failWith500,
   projects,
+  scheduleRuns,
+  schedules,
   seedLabels,
+  seedSchedules,
   taskAliases,
   tasks,
   writes,
@@ -1029,4 +1032,36 @@ test("moveToProjectExplainsWhyATaskWithChildrenCannotMove", async () => {
 
   expect(within(dialog).getByRole("alert")).toHaveTextContent(/parent or children/);
   expect(within(dialog).getByRole("button", { name: "Move" })).toBeDisabled();
+});
+
+test("aTemplateTaskSaysItsEditsApplyToTheNextTasksAndLinksToSchedules", async () => {
+  seedSchedules();
+  const schedule = schedules[0];
+  if (!schedule) throw new Error("no fixture schedule");
+  schedule.template.display_id = "MOD-1";
+  const { detail } = await openDetail();
+
+  const notice = await within(detail).findByText(/This task is the template of a schedule/);
+  expect(notice).toHaveTextContent("Edits apply to the tasks it creates next.");
+  expect(within(detail).getByRole("link", { name: "Schedules" })).toHaveAttribute(
+    "href",
+    "/p/MOD/schedules",
+  );
+});
+
+test("aTaskCreatedByAScheduleLinksToItsTemplate", async () => {
+  scheduleRuns.set("MOD-1", {
+    schedule_id: "01SCHED0",
+    slot_at: new Date().toISOString(),
+    template_display_id: "MOD-90",
+    template_title: "Weekly review {date}",
+  });
+  const { detail } = await openDetail();
+
+  expect(await within(detail).findByText(/Created by schedule/)).toBeInTheDocument();
+  expect(within(detail).getByRole("link", { name: "MOD-90 Weekly review {date}" })).toHaveAttribute(
+    "href",
+    "/p/MOD/tasks/MOD-90",
+  );
+  expect(within(detail).queryByText(/template of a schedule/)).not.toBeInTheDocument();
 });

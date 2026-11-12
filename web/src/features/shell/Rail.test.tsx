@@ -33,7 +33,7 @@ test("marksCurrentProject", async () => {
   );
 });
 
-test("placesLabelsAfterMilestonesAndRefineBeforeSettings", async () => {
+test("placesLabelsAndSchedulesAfterMilestonesAndRefineBeforeSettings", async () => {
   renderWithProviders(<Rail currentPrefix="MOD" />, { route: "/p/MOD" });
 
   const sections = await screen.findByRole("navigation", { name: "Project sections" });
@@ -44,6 +44,7 @@ test("placesLabelsAfterMilestonesAndRefineBeforeSettings", async () => {
     "Tasks",
     "Milestones",
     "Labels",
+    "Schedules",
     "Branches",
     "Ask",
     "Refine",
@@ -59,6 +60,16 @@ test("marksBranchesCurrentOnItsPage", async () => {
   const branches = within(sections).getByRole("link", { name: "Branches" });
   expect(branches).toHaveAttribute("href", "/p/MOD/branches");
   expect(branches).toHaveAttribute("aria-current", "page");
+  expect(within(sections).getByRole("link", { name: "Tasks" })).not.toHaveAttribute("aria-current");
+});
+
+test("marksSchedulesCurrentOnItsPage", async () => {
+  renderWithProviders(<Rail currentPrefix="MOD" />, { route: "/p/MOD/schedules" });
+
+  const sections = await screen.findByRole("navigation", { name: "Project sections" });
+  const schedules = within(sections).getByRole("link", { name: "Schedules" });
+  expect(schedules).toHaveAttribute("href", "/p/MOD/schedules");
+  expect(schedules).toHaveAttribute("aria-current", "page");
   expect(within(sections).getByRole("link", { name: "Tasks" })).not.toHaveAttribute("aria-current");
 });
 

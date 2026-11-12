@@ -4883,7 +4883,14 @@
             "type": "string"
           },
           "last_task": {
-            "$ref": "#/components/schemas/ScheduleLastTask"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ScheduleLastTask"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "next_runs": {
             "items": {
@@ -5955,8 +5962,6 @@
           "pull_requests",
           "branches",
           "agent_sessions",
-          "schedule_template",
-          "schedule_run",
           "id",
           "project_id",
           "prefix",

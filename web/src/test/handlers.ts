@@ -145,6 +145,34 @@ export function seedLabels(): void {
   );
 }
 
+// Empty by default: tests that need schedules call seedSchedules().
+export const schedules: Schemas["ScheduleSummary"][] = [];
+// Tasks that a schedule created, by display ID, for the "Created by schedule"
+// notice of the task detail.
+export const scheduleRuns = new Map<string, Schemas["TaskScheduleRun"]>();
+
+export function seedSchedules(): void {
+  const at = new Date(Date.now() + 3_600_000).toISOString();
+  schedules.splice(0, schedules.length, {
+    id: "01SCHED0",
+    template: { id: "01TASKMOD90", display_id: "MOD-90", title: "Weekly review {date}" },
+    cron: "0 9 * * 1",
+    status: null,
+    enabled: true,
+    skip_if_open: false,
+    next_runs: [at],
+    last_task: {
+      id: "01TASKMOD91",
+      display_id: "MOD-91",
+      title: "Weekly review 2026-11-09",
+      status_category: "todo",
+      slot_at: createdAt,
+    },
+    created_at: createdAt,
+    updated_at: createdAt,
+  });
+}
+
 // The agent fields of Settings, all unset.
 export const noAgentDefaults = {
   agent_model: null,
@@ -344,6 +372,8 @@ export function resetFixtures(): void {
   taskTypes.splice(0, taskTypes.length, ...structuredClone(pristineTaskTypes));
   milestones.length = 0;
   labels.length = 0;
+  schedules.length = 0;
+  scheduleRuns.clear();
   relations.length = 0;
   relationScans.length = 0;
   inboxSorts.length = 0;
@@ -578,6 +608,12 @@ function detailOf(target: Schemas["Task"]): Schemas["TaskDetail"] {
     branches: [],
     agent_sessions: [],
     images: [],
+    schedule_template: schedules.some((item) => item.template.display_id === target.display_id)
+      ? {
+          schedule_id: schedules.find((item) => item.template.display_id === target.display_id)!.id,
+        }
+      : undefined,
+    schedule_run: scheduleRuns.get(target.display_id),
   };
 }
 
@@ -1003,6 +1039,63 @@ export const handlers = [
     if (index === -1) return notFound("label not found");
     labels.splice(index, 1);
     return new HttpResponse(null, { status: 204 });
+  }),
+  http.get("*/api/v1/projects/:prefix/schedules", ({ params }) =>
+    knownProject(params.prefix) ? HttpResponse.json(schedules) : notFound("project not found"),
+  ),
+  http.post("*/api/v1/projects/:prefix/schedules", async ({ params, request }) => {
+    const body = (await request.json()) as Schemas["CreateScheduleInput"];
+    writes.push({ method: "POST", id: `${String(params.prefix)}/schedules`, body });
+    createSeq += 1;
+    const created: Schemas["ScheduleSummary"] = {
+      id: `01SCHED${100 + createSeq}`,
+      template: {
+        id: `01TASKMOD${100 + createSeq}`,
+        display_id: `MOD-${100 + createSeq}`,
+        title: body.title,
+      },
+      cron: body.cron,
+      status: body.status ?? null,
+      enabled: body.enabled ?? true,
+      skip_if_open: body.skip_if_open ?? false,
+      next_runs: [new Date(Date.now() + 3_600_000).toISOString()],
+      last_task: null,
+      created_at: createdAt,
+      updated_at: createdAt,
+    };
+    schedules.push(created);
+    return HttpResponse.json(created);
+  }),
+  http.patch("*/api/v1/schedules/:id", async ({ params, request }) => {
+    const body = (await request.json()) as Schemas["UpdateScheduleInput"];
+    writes.push({ method: "PATCH", id: String(params.id), body });
+    const target = schedules.find((candidate) => candidate.id === params.id);
+    if (!target) return notFound("schedule not found");
+    if (body.cron !== undefined) target.cron = body.cron;
+    if (body.status !== undefined) target.status = body.status;
+    if (body.clear_status) target.status = null;
+    if (body.skip_if_open !== undefined) target.skip_if_open = body.skip_if_open;
+    if (body.enabled !== undefined) {
+      target.enabled = body.enabled;
+      target.next_runs = body.enabled ? [new Date(Date.now() + 3_600_000).toISOString()] : [];
+    }
+    return HttpResponse.json(target);
+  }),
+  http.delete("*/api/v1/schedules/:id", ({ params }) => {
+    writes.push({ method: "DELETE", id: String(params.id), body: null });
+    const index = schedules.findIndex((candidate) => candidate.id === params.id);
+    if (index === -1) return notFound("schedule not found");
+    schedules.splice(index, 1);
+    return new HttpResponse(null, { status: 204 });
+  }),
+  // "bad" stands for any expression the server rejects.
+  http.get("*/api/v1/cron/preview", ({ request }) => {
+    const expr = new URL(request.url).searchParams.get("expr") ?? "";
+    if (expr === "" || expr.includes("bad")) return invalid("cron: expected five fields");
+    const base = Date.UTC(2030, 0, 1, 9, 0);
+    return HttpResponse.json({
+      next: [0, 1, 2, 3, 4].map((day) => new Date(base + day * 86_400_000).toISOString()),
+    });
   }),
   http.post("*/api/v1/projects/:prefix/tasks", async ({ params, request }) => {
     const body = (await request.json()) as CreateInput;

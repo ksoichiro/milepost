@@ -1,0 +1,93 @@
+.row {
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.title {
+  overflow: hidden;
+  color: var(--fg);
+  font-size: calc(14px * var(--font-scale));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meta {
+  color: var(--fg-muted);
+  font-size: calc(12px * var(--font-scale));
+}
+
+.cron {
+  font-family: var(--font-mono, monospace);
+}
+
+.toggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  font-size: calc(12px * var(--font-scale));
+}
+
+.button {
+  composes: button from "../settings/SettingsScreen.module.css";
+}
+
+.danger {
+  composes: danger from "../settings/SettingsScreen.module.css";
+}
+
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 0 4px;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+}
+
+.overlay {
+  composes: overlay from "../settings/SettingsScreen.module.css";
+}
+
+.dialog {
+  composes: dialog from "../settings/SettingsScreen.module.css";
+}
+
+.dialogTitle {
+  composes: dialogTitle from "../settings/SettingsScreen.module.css";
+}
+
+.dialogText {
+  composes: dialogText from "../settings/SettingsScreen.module.css";
+}
+
+.dialogActions {
+  composes: dialogActions from "../settings/SettingsScreen.module.css";
+}
+
+@media (max-width: 767px) {
+  .line {
+    flex-wrap: wrap;
+  }
+
+  .main {
+    flex-basis: 100%;
+  }
+}

@@ -21,6 +21,7 @@ import { CommentBox } from "./CommentBox";
 import { Branches } from "./Branches";
 import { PullRequests } from "./PullRequests";
 import { Related } from "./Related";
+import { ScheduleNotice } from "./ScheduleNotice";
 import { TaskBody } from "./TaskBody";
 import { MoveProjectDialog } from "./MoveProjectDialog";
 import { TaskHeader } from "./TaskHeader";
@@ -272,6 +273,7 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
           />
         ) : (
           <>
+            <ScheduleNotice task={task} />
             {!lookups.isPending && (
               <TaskSelectors
                 task={task}
