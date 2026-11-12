@@ -114,6 +114,8 @@ type ManagerConfig struct {
 	// LogDir holds the hosts' logs, <session>.log; a start failure quotes the
 	// tail of the log.
 	LogDir string
+	// HelpDir is the empty working directory of help chats; created on use.
+	HelpDir string
 	// LogRetention is how long the spool and log of a finished session stay
 	// in LogDir; zero keeps them.
 	LogRetention time.Duration
@@ -319,6 +321,23 @@ func (m *Manager) hostInfo(ctx context.Context, sessionID string) (*model.AgentH
 			}
 			info.AppendSystemPrompt = CodexTaskInstructions(p, m.cfg.DefaultLanguage)
 		}
+		return info, nil
+	}
+	if info.Help {
+		dir, err := m.helpDir()
+		if err != nil {
+			return nil, err
+		}
+		info.Worktree = dir
+		info.AppendSystemPrompt = strings.TrimRight(HelpSystemPrompt(m.cfg.DefaultLanguage), "\n") + "\n\n" + AskInstruction
+		info.DisallowedTools = helpDisallowedTools()
+		info.AllowedTools = helpAllowedTools()
+		info.FudaTools = slices.Clone(host.HelpFudaTools)
+		// The embedded plugin gives the chat the fuda MCP server under a name
+		// known here, so the allow and deny lists above match it. Claude Code
+		// loads it for the documentation tool only; the rest are denied.
+		info.InjectPlugin = true
+		info.ReadOnly = true
 		return info, nil
 	}
 	// An empty worktree would make the host run claude in its own working
@@ -1340,6 +1359,11 @@ func (m *Manager) resumeLocked(bg context.Context, a *model.AgentSession) error 
 	var recreated *Worktree
 	var warnings []string
 	switch {
+	case a.Help:
+		// A help chat has no repository, only its empty directory.
+		if _, err := m.helpDir(); err != nil {
+			return err
+		}
 	case a.Kind == model.AgentKindChat:
 		// A chat is never finished and has no worktree; it runs in the
 		// project's repository, which must still be there.

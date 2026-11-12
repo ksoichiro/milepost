@@ -13,6 +13,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/ksoichiro/fuda/internal/agent/host"
 	"github.com/ksoichiro/fuda/internal/client"
 	fudamcp "github.com/ksoichiro/fuda/internal/mcp"
 	"github.com/ksoichiro/fuda/internal/model"
@@ -108,6 +109,26 @@ func TestToolsListed(t *testing.T) {
 	for _, n := range []string{"MOD-42", "category:", "open:true", "commit SHAs", "Never write"} {
 		if !strings.Contains(got["list_tasks"]+got["create_task"]+got["update_task"], n) {
 			t.Errorf("descriptions lack %q", n)
+		}
+	}
+}
+
+// A help chat denies every fuda tool except get_usage_docs by name, so a tool
+// the server gains must be added to host.AllFudaTools or it would ask the owner.
+func TestAllFudaToolsCoversServerTools(t *testing.T) {
+	cs, _ := newSession(t, "claude-code")
+	res, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range res.Tools {
+		if !slices.Contains(host.AllFudaTools, tool.Name) {
+			t.Errorf("tool %s is missing from host.AllFudaTools", tool.Name)
+		}
+	}
+	for _, n := range host.HelpFudaTools {
+		if !slices.Contains(host.AllFudaTools, n) {
+			t.Errorf("help tool %s is missing from host.AllFudaTools", n)
 		}
 	}
 }

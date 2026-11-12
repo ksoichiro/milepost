@@ -127,6 +127,8 @@ function PaletteBody({
       closePalette();
     } else if (command.id === "preferences") {
       go(() => navigate({ to: "/preferences" }));
+    } else if (command.id === "help") {
+      go(() => navigate({ to: "/help", search: { new: true } }));
     } else if (prefix === undefined) {
       // The remaining commands are scoped and are not offered without a project.
       closePalette();

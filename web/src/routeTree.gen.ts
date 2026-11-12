@@ -10,7 +10,9 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as HelpRouteImport } from './routes/help'
 import { Route as PreferencesRouteImport } from './routes/preferences'
+import { Route as HelpSessionIdRouteImport } from './routes/help.$sessionId'
 import { Route as PPrefixRouteImport } from './routes/p.$prefix'
 import { Route as PPrefixTasksRouteImport } from './routes/p.$prefix._tasks'
 import { Route as PPrefixAskRouteImport } from './routes/p.$prefix.ask'
@@ -29,10 +31,20 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const HelpRoute = HelpRouteImport.update({
+  id: '/help',
+  path: '/help',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PreferencesRoute = PreferencesRouteImport.update({
   id: '/preferences',
   path: '/preferences',
   getParentRoute: () => rootRouteImport,
+} as any)
+const HelpSessionIdRoute = HelpSessionIdRouteImport.update({
+  id: '/$sessionId',
+  path: '/$sessionId',
+  getParentRoute: () => HelpRoute,
 } as any)
 const PPrefixRoute = PPrefixRouteImport.update({
   id: '/p/$prefix',
@@ -96,7 +108,9 @@ const PPrefixTasksTasksIdRoute = PPrefixTasksTasksIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/help': typeof HelpRouteWithChildren
   '/preferences': typeof PreferencesRoute
+  '/help/$sessionId': typeof HelpSessionIdRoute
   '/p/$prefix': typeof PPrefixRouteWithChildren
   '/p/$prefix/ask': typeof PPrefixAskRouteWithChildren
   '/p/$prefix/branches': typeof PPrefixBranchesRoute
@@ -111,7 +125,9 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/help': typeof HelpRouteWithChildren
   '/preferences': typeof PreferencesRoute
+  '/help/$sessionId': typeof HelpSessionIdRoute
   '/p/$prefix': typeof PPrefixTasksIndexRoute
   '/p/$prefix/ask': typeof PPrefixAskRouteWithChildren
   '/p/$prefix/branches': typeof PPrefixBranchesRoute
@@ -126,7 +142,9 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/help': typeof HelpRouteWithChildren
   '/preferences': typeof PreferencesRoute
+  '/help/$sessionId': typeof HelpSessionIdRoute
   '/p/$prefix': typeof PPrefixRouteWithChildren
   '/p/$prefix/_tasks': typeof PPrefixTasksRouteWithChildren
   '/p/$prefix/ask': typeof PPrefixAskRouteWithChildren
@@ -144,7 +162,9 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/help'
     | '/preferences'
+    | '/help/$sessionId'
     | '/p/$prefix'
     | '/p/$prefix/ask'
     | '/p/$prefix/branches'
@@ -159,7 +179,9 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/help'
     | '/preferences'
+    | '/help/$sessionId'
     | '/p/$prefix'
     | '/p/$prefix/ask'
     | '/p/$prefix/branches'
@@ -173,7 +195,9 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/help'
     | '/preferences'
+    | '/help/$sessionId'
     | '/p/$prefix'
     | '/p/$prefix/_tasks'
     | '/p/$prefix/ask'
@@ -190,6 +214,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  HelpRoute: typeof HelpRouteWithChildren
   PreferencesRoute: typeof PreferencesRoute
   PPrefixRoute: typeof PPrefixRouteWithChildren
 }
@@ -203,12 +228,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/help': {
+      id: '/help'
+      path: '/help'
+      fullPath: '/help'
+      preLoaderRoute: typeof HelpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/preferences': {
       id: '/preferences'
       path: '/preferences'
       fullPath: '/preferences'
       preLoaderRoute: typeof PreferencesRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/help/$sessionId': {
+      id: '/help/$sessionId'
+      path: '/$sessionId'
+      fullPath: '/help/$sessionId'
+      preLoaderRoute: typeof HelpSessionIdRouteImport
+      parentRoute: typeof HelpRoute
     }
     '/p/$prefix': {
       id: '/p/$prefix'
@@ -297,6 +336,16 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface HelpRouteChildren {
+  HelpSessionIdRoute: typeof HelpSessionIdRoute
+}
+
+const HelpRouteChildren: HelpRouteChildren = {
+  HelpSessionIdRoute: HelpSessionIdRoute,
+}
+
+const HelpRouteWithChildren = HelpRoute._addFileChildren(HelpRouteChildren)
+
 interface PPrefixTasksRouteChildren {
   PPrefixTasksIndexRoute: typeof PPrefixTasksIndexRoute
   PPrefixTasksTasksIdRoute: typeof PPrefixTasksTasksIdRoute
@@ -350,6 +399,7 @@ const PPrefixRouteWithChildren =
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  HelpRoute: HelpRouteWithChildren,
   PreferencesRoute: PreferencesRoute,
   PPrefixRoute: PPrefixRouteWithChildren,
 }

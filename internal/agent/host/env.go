@@ -223,19 +223,47 @@ var ChatFudaTools = []string{
 	"create_milestone", "update_milestone",
 }
 
+// HelpFudaTools are the fuda MCP tools a help chat may call: only the one that
+// returns fuda's own documentation. The chat answers questions about using
+// fuda, so it needs no task data, and it gets no approval cards.
+var HelpFudaTools = []string{"get_usage_docs"}
+
+// AllFudaTools is every tool of the fuda MCP server. A help chat denies each
+// one that HelpFudaTools does not name, since Claude Code asks the owner about
+// a tool that is neither allowed nor denied. A test in internal/mcp fails when
+// the server gains a tool this list lacks.
+var AllFudaTools = []string{
+	"get_usage_docs",
+	"list_projects", "list_tasks", "search_tasks", "get_task", "list_milestones", "list_statuses", "list_task_types",
+	"create_task", "update_task", "move_task", "move_task_to_project", "delete_task",
+	"add_comment", "update_comment", "delete_comment",
+	"link_tasks", "unlink_tasks", "link_pull_request", "record_branch",
+	"create_milestone", "update_milestone", "delete_milestone",
+	"restart_agent_session",
+}
+
 // CodexMCPArgs returns the `-c` overrides that give a Codex process the fuda
 // MCP server, run through the wrapper script that holds the server URL and
 // token (WritePlugin). Codex starts MCP servers itself, outside its shell
 // sandbox, so the server reaches 127.0.0.1 without any network setting.
 // readOnly limits the server to ChatFudaTools.
 func CodexMCPArgs(wrapper string, readOnly bool) []string {
+	if readOnly {
+		return CodexMCPArgsFor(wrapper, ChatFudaTools)
+	}
+	return CodexMCPArgsFor(wrapper, nil)
+}
+
+// CodexMCPArgsFor is CodexMCPArgs with the tool list given: nil leaves every
+// tool enabled, anything else limits the server to those tools.
+func CodexMCPArgsFor(wrapper string, tools []string) []string {
 	args := []string{
 		"-c", "mcp_servers.fuda.command=" + strconv.Quote(wrapper),
 		"-c", `mcp_servers.fuda.args=["mcp","stdio","--actor","` + CodexActor + `"]`,
 	}
-	if readOnly {
-		quoted := make([]string, len(ChatFudaTools))
-		for i, n := range ChatFudaTools {
+	if tools != nil {
+		quoted := make([]string, len(tools))
+		for i, n := range tools {
 			quoted[i] = strconv.Quote(n)
 		}
 		args = append(args, "-c", "mcp_servers.fuda.enabled_tools=["+strings.Join(quoted, ",")+"]")

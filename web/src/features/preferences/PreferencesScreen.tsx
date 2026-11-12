@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { retryFontStylesheet, webFontUrl } from "../../lib/fonts";
 import { useFontStatus, type FontSlot } from "../../lib/fontStatus";
@@ -122,6 +123,20 @@ export function PreferencesScreen() {
   return (
     <div className={styles.screen}>
       <h1 className={styles.heading}>Preferences</h1>
+      <section className={styles.group} aria-labelledby="pref-help-heading">
+        <h2 id="pref-help-heading" className={styles.groupHeading}>
+          Help
+        </h2>
+        <span className={styles.hint}>
+          Ask how to configure and use fuda itself. The answers come from the documentation in this
+          version of fuda.
+        </span>
+        <div>
+          <Link to="/help" search={{ new: true }} className={styles.button}>
+            Ask about fuda
+          </Link>
+        </div>
+      </section>
       <section className={styles.group} aria-labelledby="pref-browser-heading">
         <h2 id="pref-browser-heading" className={styles.groupHeading}>
           This browser

@@ -1183,7 +1183,7 @@ func chatServer(t *testing.T, spawn func(*agent.Manager, string) (agent.HostProc
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	var m *agent.Manager
-	m = agent.NewManager(st, agent.ManagerConfig{StartWait: 5 * time.Second, StopGrace: 200 * time.Millisecond,
+	m = agent.NewManager(st, agent.ManagerConfig{StartWait: 5 * time.Second, StopGrace: 200 * time.Millisecond, HelpDir: filepath.Join(t.TempDir(), "help"),
 		Spawn: func(sid string) (agent.HostProcess, error) { return spawn(m, sid) }})
 	h := server.New(st, server.Options{Version: "test", Token: agentToken, Agent: m})
 	ts := httptest.NewServer(h)
@@ -1220,6 +1220,30 @@ func TestStartProjectChatSucceeds(t *testing.T) {
 		map[string]any{"prompt": "What does this do?", "model": "sonnet", "effort": "low"})
 	if status != http.StatusOK || out["kind"] != "chat" || out["title"] != "What does this do?" || out["task_id"] != nil {
 		t.Errorf("start chat = %d %v", status, out)
+	}
+}
+
+func TestStartAndListHelpChat(t *testing.T) {
+	t.Parallel()
+	e := chatServer(t, initHost)
+	const path = "/api/v1/help-chats"
+	if status, _ := e.do(t, http.MethodPost, path, agentToken, map[string]any{"prompt": "  "}); status != http.StatusUnprocessableEntity {
+		t.Errorf("blank prompt = %d, want 422", status)
+	}
+	status, out := e.do(t, http.MethodPost, path, agentToken, map[string]any{"prompt": "How do I configure the port?"})
+	if status != http.StatusOK || out["kind"] != "chat" || out["help"] != true || out["project_id"] != "" || out["task_id"] != nil {
+		t.Fatalf("start help chat = %d %v", status, out)
+	}
+	id := out["id"].(string)
+	status, out = e.do(t, http.MethodGet, path, agentToken, nil)
+	items, _ := out["items"].([]any)
+	if status != http.StatusOK || len(items) != 1 || items[0].(map[string]any)["id"] != id {
+		t.Errorf("help chats = %d %v", status, out)
+	}
+	// It is not one of the project's chats.
+	status, out = e.do(t, http.MethodGet, "/api/v1/projects/MOD/chats", agentToken, nil)
+	if items, _ := out["items"].([]any); status != http.StatusOK || len(items) != 0 {
+		t.Errorf("project chats = %d %v, want none", status, out)
 	}
 }
 

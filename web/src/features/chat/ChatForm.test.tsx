@@ -350,3 +350,25 @@ test("anImageAloneDoesNotStartAChat", async () => {
   await waitFor(() => expect(screen.queryByText("Uploading…")).not.toBeInTheDocument());
   expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
 });
+
+test("helpFormStartsAHelpChatWithoutAProject", async () => {
+  const user = userEvent.setup();
+  const bodies: unknown[] = [];
+  server.use(
+    http.post("*/api/v1/help-chats", async ({ request }) => {
+      bodies.push(await request.json());
+      return HttpResponse.json(created);
+    }),
+  );
+  const { router } = withRouter(renderWithProviders(<ChatForm />, { route: "/help" }));
+  expect(await screen.findByRole("heading", { name: "Ask about fuda" })).toBeInTheDocument();
+  // No repository to ask about, so nothing blocks the form, and no images.
+  expect(screen.queryByText(/repository path/)).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /attach/i })).not.toBeInTheDocument();
+  const box = screen.getByLabelText("Question");
+  await waitFor(() => expect(box).toBeEnabled());
+  await user.type(box, "How do I set the port?");
+  await user.click(screen.getByRole("button", { name: "Send" }));
+  await waitFor(() => expect(bodies).toEqual([{ prompt: "How do I set the port?" }]));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/help/c9"));
+});

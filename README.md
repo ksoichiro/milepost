@@ -229,6 +229,17 @@ an "Ask" button that opens the tab with that question filled in, so the agent
 explains what it asks. It does not answer the question for you. The chat appears in the project's Ask list
 with the task ID.
 
+### Ask about fuda
+
+To ask how to install, configure, deploy or use fuda itself, open "Ask about
+fuda" from the Help section of Preferences or from the command palette. The
+chat belongs to no project and has its own list. It runs in an empty directory
+of its own (`help-chat` in the data directory), so it cannot read your
+repositories. It cannot call any fuda tool except `get_usage_docs`, which
+returns the documents embedded in the running binary, so the answers match the
+version you run. Bash and the file editing tools are removed, and no approval
+card is shown. It uses the same `[agent]` backend and model settings as Ask.
+
 ## Export
 
 ```sh

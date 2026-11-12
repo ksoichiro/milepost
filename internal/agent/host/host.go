@@ -268,7 +268,15 @@ func Run(ctx context.Context, cfg Config) error {
 		}
 		argv = slices.Clone(codexArgv)
 		if pluginDir != "" {
-			argv = append(argv, CodexMCPArgs(filepath.Join(pluginDir, "scripts", "fuda"), info.ReadOnly)...)
+			var tools []string
+			if info.ReadOnly {
+				// A help chat lists its own tools; a project chat gets the default.
+				tools = info.FudaTools
+				if len(tools) == 0 {
+					tools = ChatFudaTools
+				}
+			}
+			argv = append(argv, CodexMCPArgsFor(filepath.Join(pluginDir, "scripts", "fuda"), tools)...)
 			if !info.ReadOnly {
 				argv = append(argv, CodexGuardArgs(filepath.Join(pluginDir, "scripts", "fuda"))...)
 			}

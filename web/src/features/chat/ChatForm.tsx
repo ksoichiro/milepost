@@ -27,7 +27,9 @@ export function ChatForm({
   onStarted,
   heading,
 }: {
-  prefix: string;
+  // Absent for a help chat: a question about fuda itself, which belongs to no
+  // project and takes no images.
+  prefix?: string;
   task?: { id: string; title: string };
   initialPrompt?: string;
   onStarted?: (sessionId: string) => void;
@@ -36,7 +38,7 @@ export function ChatForm({
   const phone = useViewport() === "phone";
   // A question about a task starts from the given prompt and is not kept as a
   // draft: the saved draft belongs to the project's own new-chat form.
-  const [savedPrompt, setSavedPrompt, clearSavedPrompt] = useDraft("chat", prefix);
+  const [savedPrompt, setSavedPrompt, clearSavedPrompt] = useDraft("chat", prefix ?? "help");
   const [taskPrompt, setTaskPrompt] = useState(initialPrompt ?? "");
   const prompt = task ? taskPrompt : savedPrompt;
   const setPrompt = task ? setTaskPrompt : setSavedPrompt;
@@ -58,15 +60,18 @@ export function ChatForm({
   // Name the project so the owner sees what the question is about. Until the
   // project list arrives the heading stays generic instead of showing the prefix.
   const projectName = useProjects().data?.find((candidate) => candidate.prefix === prefix)?.name;
+  const help = prefix === undefined;
   const title =
     heading ??
-    (task
-      ? "Ask about this task"
-      : projectName
-        ? `Ask about ${projectName} project`
-        : "Ask about this project");
+    (help
+      ? "Ask about fuda"
+      : task
+        ? "Ask about this task"
+        : projectName
+          ? `Ask about ${projectName} project`
+          : "Ask about this project");
   const disabled = pending || blocked !== null || noRepository;
-  const upload = useUploadPendingImage(prefix);
+  const upload = useUploadPendingImage(prefix ?? "");
   const attached = useImageAttachments((file) => upload.mutateAsync(file));
   // A failed or unfinished image blocks sending, so the question never starts
   // without an image the owner meant to include.
@@ -89,7 +94,12 @@ export function ChatForm({
   return (
     <section className={styles.form} aria-label={title}>
       <div className={styles.formHeader}>
-        {phone && !task && (
+        {phone && !task && prefix === undefined && (
+          <Link to="/help" className={styles.back} aria-label="Back to chats">
+            <ArrowLeft size={16} aria-hidden />
+          </Link>
+        )}
+        {phone && !task && prefix !== undefined && (
           <Link
             to="/p/$prefix/ask"
             params={{ prefix }}
@@ -109,7 +119,14 @@ export function ChatForm({
           Claude Code settings allow it.
         </p>
       )}
-      {noRepository && (
+      {help && (
+        <p className={styles.hint}>
+          Ask how to install, configure, deploy and use fuda. The answers come from the
+          documentation embedded in this version of fuda. This chat cannot see your projects or
+          tasks, and cannot change anything.
+        </p>
+      )}
+      {prefix !== undefined && noRepository && (
         <p className={styles.hint}>
           Set the repository path in Settings to ask about the repository.{" "}
           <Link to="/p/$prefix/settings" params={{ prefix }}>
@@ -128,7 +145,9 @@ export function ChatForm({
         <textarea
           className={styles.prompt}
           aria-label="Question"
-          placeholder="Ask about this project"
+          placeholder={
+            help ? "Ask about fuda, for example how to set the port" : "Ask about this project"
+          }
           rows={8}
           value={prompt}
           disabled={disabled}
@@ -197,7 +216,9 @@ export function ChatForm({
           </p>
         )}
         <div className={styles.actions}>
-          <AttachButton attached={attached} className={styles.attach} disabled={disabled} />
+          {!help && (
+            <AttachButton attached={attached} className={styles.attach} disabled={disabled} />
+          )}
           {pending && (
             // claude takes up to 30 seconds to come up; the request waits for it.
             <span className={styles.starting} role="status">
