@@ -288,7 +288,13 @@ test("markReviewedPostsToTheReviewEndpoint", async () => {
   );
   const task = {
     ...detail("Make veins configurable."),
-    refinements: [refinement({ id: "01REFAUTO", auto_applied: true })],
+    refinements: [
+      refinement({
+        id: "01REFAUTO",
+        auto_applied: true,
+        applied_at: "2026-10-25T10:00:00.000000000Z",
+      }),
+    ],
   };
   renderWithProviders(
     <TaskBody task={task} onSave={vi.fn().mockResolvedValue(undefined)} onSaveImages={noImages} />,
@@ -310,7 +316,13 @@ test("reviewPendingFlipKeepsHalfTypedAnswers", () => {
 
   const pending = {
     ...detail(body),
-    refinements: [refinement({ id: "01REFAUTO", auto_applied: true })],
+    refinements: [
+      refinement({
+        id: "01REFAUTO",
+        auto_applied: true,
+        applied_at: "2026-10-25T10:00:00.000000000Z",
+      }),
+    ],
   };
   rerender(<TaskBody task={pending} onSave={onSave} onSaveImages={noImages} />);
 

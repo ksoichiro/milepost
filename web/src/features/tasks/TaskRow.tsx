@@ -225,7 +225,7 @@ export function TaskRow({
           <Sparkles size={14} aria-hidden="true" />
         </span>
       ) : // The pending marker wins over running: refine_pending is one boolean
-      // for both a proposal waiting for Apply and an auto-applied result
+      // for both a proposal waiting for Apply and an applied result
       // waiting for review, and either is what the owner has to act on.
       // A run in flight (or the next one queued) beats the failure mark: the
       // retry is already under way, so the old failure is no longer what

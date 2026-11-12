@@ -39,7 +39,7 @@ const (
 		t.type_id, ty.name, t.status_id, st.name, st.category, t.priority, t.rank,
 		t.parent_id, pp.prefix, pt.number, t.milestone_id, m.name,
 		t.completed_at, t.created_at, t.updated_at,
-		COALESCE((SELECT r.dismissed_at IS NULL AND (r.applied_at IS NULL OR (r.auto_applied = 1 AND r.reviewed_at IS NULL)) FROM refinements r
+		COALESCE((SELECT r.dismissed_at IS NULL AND (r.applied_at IS NULL OR r.reviewed_at IS NULL) FROM refinements r
 			WHERE r.task_id = t.id AND r.state = 'succeeded'
 			ORDER BY r.started_at DESC, r.id DESC LIMIT 1), 0),
 		COALESCE((SELECT r.state = 'failed' FROM refinements r

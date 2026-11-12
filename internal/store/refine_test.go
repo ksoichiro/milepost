@@ -552,9 +552,12 @@ func TestRefinePending(t *testing.T) {
 			}
 		}, false},
 		{"succeeded", func(id model.DisplayID) { succeededRefinement(t, s, id) }, true},
-		{"applied", func(id model.DisplayID) {
+		{"applied and reviewed", func(id model.DisplayID) {
 			r := succeededRefinement(t, s, id)
 			if _, err := s.ApplyRefinement(ctx, "owner", id, r.ID); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.ReviewRefinement(ctx, "owner", id, r.ID); err != nil {
 				t.Fatal(err)
 			}
 		}, false},
@@ -580,7 +583,16 @@ func TestRefinePending(t *testing.T) {
 			if _, err := s.ApplyRefinement(ctx, "owner", id, r.ID); err != nil {
 				t.Fatal(err)
 			}
+			if _, err := s.ReviewRefinement(ctx, "owner", id, r.ID); err != nil {
+				t.Fatal(err)
+			}
 		}, false},
+		{"manually applied, not reviewed", func(id model.DisplayID) {
+			r := succeededRefinement(t, s, id)
+			if _, err := s.ApplyRefinement(ctx, "owner", id, r.ID); err != nil {
+				t.Fatal(err)
+			}
+		}, true},
 		{"superseded by open", func(id model.DisplayID) {
 			old := succeededRefinement(t, s, id)
 			if _, err := s.DismissRefinement(ctx, "owner", id, old.ID); err != nil {
@@ -915,8 +927,11 @@ func TestReviewRefinementConflicts(t *testing.T) {
 	if _, err := s.ApplyRefinement(ctx, "alice", mid, manual.ID); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := s.ReviewRefinement(ctx, "alice", mid, manual.ID); err != nil {
+		t.Errorf("manually applied err = %v, want nil", err)
+	}
 	if _, err := s.ReviewRefinement(ctx, "alice", mid, manual.ID); !errors.Is(err, ErrConflict) {
-		t.Errorf("manually applied err = %v, want ErrConflict", err)
+		t.Errorf("second review of manual err = %v, want ErrConflict", err)
 	}
 
 	if _, err := s.ReviewRefinement(ctx, "alice", id, "missing"); !errors.Is(err, ErrNotFound) {
