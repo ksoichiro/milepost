@@ -14,6 +14,8 @@ type CreateProjectInput struct {
 	RefineAutoApply *bool `json:"refine_auto_apply,omitempty" required:"false"`
 	// RefineAutoStart defaults to false when omitted and needs RepoPath.
 	RefineAutoStart *bool `json:"refine_auto_start,omitempty" required:"false"`
+	// AgentAutoStart defaults to false when omitted and needs RepoPath.
+	AgentAutoStart *bool `json:"agent_auto_start,omitempty" required:"false"`
 	// RefineAutoBackend is "claude", "codex" or empty (the server default).
 	RefineAutoBackend *string `json:"refine_auto_backend,omitempty" required:"false"`
 	// RefineInstructions is appended to the refine prompt; empty means none.
@@ -50,6 +52,7 @@ type UpdateProjectInput struct {
 	RefineLanguage  *string `json:"refine_language,omitempty"`
 	RefineAutoApply *bool   `json:"refine_auto_apply,omitempty" required:"false"`
 	RefineAutoStart *bool   `json:"refine_auto_start,omitempty" required:"false"`
+	AgentAutoStart  *bool   `json:"agent_auto_start,omitempty" required:"false"`
 	// RefineAutoBackend is "claude", "codex"; empty clears (the server default).
 	RefineAutoBackend *string `json:"refine_auto_backend,omitempty" required:"false"`
 	// RefineInstructions replaces the text when set (an empty string clears it).

@@ -256,12 +256,10 @@ func TestAutoStartSettingsRoundTrip(t *testing.T) {
 		t.Fatalf("no row: got %+v, want defaults", got)
 	}
 
-	p := mustProject(t, s, "MOD")
 	in := model.DefaultAutoStartSettings()
 	in.Enabled = true
 	in.Windows = []model.AutoStartWindow{{Days: []string{"mon", "tue"}, Start: "01:00", End: "06:00"}}
 	in.MaxWorking = 3
-	in.ProjectIDs = []string{p.ID}
 	in.Model = "opus"
 	in.Fallbacks = []model.AutoStartBackend{{Backend: "codex", Model: "gpt-5.5", Effort: "high", PermissionMode: "workspace-write"}}
 	in.AppURL = "https://fuda.example.ts.net/"
@@ -287,23 +285,16 @@ func TestAutoStartSettingsRoundTrip(t *testing.T) {
 		t.Fatalf("after invalid set: %+v, want %+v", got, in)
 	}
 
-	// A deleted project is dropped on read.
-	// No delete-project API exists, so remove the rows directly.
-	for _, q := range []string{
-		`DELETE FROM statuses WHERE project_id = ?`,
-		`DELETE FROM task_types WHERE project_id = ?`,
-		`DELETE FROM projects WHERE id = ?`,
-	} {
-		if _, err := s.DB().Exec(q, p.ID); err != nil {
-			t.Fatalf("%s: %v", q, err)
-		}
+	// A project_ids key stored by an older version is ignored.
+	if _, err := s.DB().Exec(`UPDATE settings SET value = json_set(value, '$.project_ids', json('["gone"]')) WHERE key = 'agent_auto_start'`); err != nil {
+		t.Fatal(err)
 	}
 	got, err = s.AutoStartSettings(ctx)
 	if err != nil {
-		t.Fatalf("AutoStartSettings: %v", err)
+		t.Fatalf("AutoStartSettings with project_ids: %v", err)
 	}
-	if got.ProjectIDs == nil || len(got.ProjectIDs) != 0 {
-		t.Fatalf("ProjectIDs = %#v, want empty non-nil", got.ProjectIDs)
+	if !reflect.DeepEqual(got, in) {
+		t.Fatalf("with legacy project_ids: %+v, want %+v", got, in)
 	}
 }
 

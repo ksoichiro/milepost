@@ -974,9 +974,19 @@ func mustRepoProject(t *testing.T, s *Store, prefix string) *model.Project {
 	return p
 }
 
-func candidateIDs(t *testing.T, s *Store, projectIDs []string, triedSince time.Time) []string {
+// enableAgentAutoStart turns agent_auto_start on for the projects.
+func enableAgentAutoStart(t *testing.T, s *Store, prefixes ...string) {
 	t.Helper()
-	got, err := s.AutoStartCandidates(t.Context(), projectIDs, triedSince)
+	for _, prefix := range prefixes {
+		if _, err := s.UpdateProject(t.Context(), "tester", prefix, model.UpdateProjectInput{AgentAutoStart: ptr(true)}); err != nil {
+			t.Fatalf("enable agent_auto_start on %s: %v", prefix, err)
+		}
+	}
+}
+
+func candidateIDs(t *testing.T, s *Store, triedSince time.Time) []string {
+	t.Helper()
+	got, err := s.AutoStartCandidates(t.Context(), triedSince)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -991,10 +1001,15 @@ func TestAutoStartCandidates(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	a := mustRepoProject(t, s, "AAA")
-	b := mustRepoProject(t, s, "BBB")
-	norepo := mustProject(t, s, "NOR")
-	mustRepoProject(t, s, "OTH")
-	archived := mustRepoProject(t, s, "ARC")
+	mustRepoProject(t, s, "BBB")
+	mustProject(t, s, "NOR")
+	mustRepoProject(t, s, "OTH") // agent_auto_start stays off
+	mustRepoProject(t, s, "ARC")
+	enableAgentAutoStart(t, s, "AAA", "BBB", "ARC")
+	// A project without a repository cannot be switched on.
+	if _, err := s.UpdateProject(t.Context(), "tester", "NOR", model.UpdateProjectInput{AgentAutoStart: ptr(true)}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("agent_auto_start without repo_path err = %v, want ErrInvalid", err)
+	}
 	todo := func(prefix, title, prio string) {
 		t.Helper()
 		in := model.CreateTaskInput{Title: title, Status: ptr("Todo")}
@@ -1033,27 +1048,33 @@ func TestAutoStartCandidates(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ids := []string{a.ID, b.ID, norepo.ID, archived.ID}
-	got := candidateIDs(t, s, ids, time.Now().Add(-time.Hour))
+	got := candidateIDs(t, s, time.Now().Add(-time.Hour))
 	want := []string{"BBB-1", "AAA-3", "AAA-2", "BBB-3", "AAA-1"}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("candidates since an hour ago = %v, want %v", got, want)
 	}
-	got = candidateIDs(t, s, ids, time.Now().Add(time.Hour))
+	got = candidateIDs(t, s, time.Now().Add(time.Hour))
 	want = []string{"BBB-1", "AAA-3", "AAA-2", "BBB-3", "BBB-4", "AAA-1"}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("candidates since an hour ahead = %v, want %v", got, want)
 	}
 
-	all, err := s.AutoStartCandidates(t.Context(), []string{a.ID}, time.Now())
+	all, err := s.AutoStartCandidates(t.Context(), time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(all) == 0 || all[0].Title != "p2 second" || all[0].Prefix != "AAA" || all[0].RepoPath != *a.RepoPath {
-		t.Errorf("first candidate = %+v", all)
+	// BBB-1 (P1) is first, then the reordered AAA-3.
+	if len(all) < 2 || all[1].Title != "p2 second" || all[1].Prefix != "AAA" || all[1].RepoPath != *a.RepoPath {
+		t.Errorf("candidates = %+v", all)
 	}
-	if got := candidateIDs(t, s, nil, time.Now()); len(got) != 0 {
-		t.Errorf("no projects: %v", got)
+	// Switched off, a project drops out.
+	if _, err := s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{AgentAutoStart: ptr(false)}); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range candidateIDs(t, s, time.Now()) {
+		if strings.HasPrefix(id, "AAA-") {
+			t.Errorf("AAA is off but %s is a candidate", id)
+		}
 	}
 }
 
@@ -1248,7 +1269,8 @@ func TestCodexSessionWithoutThreadIDStartsOver(t *testing.T) {
 func TestAutoStartCandidatesWaitForPrerequisites(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
-	proj := mustRepoProject(t, s, "AAA")
+	mustRepoProject(t, s, "AAA")
+	enableAgentAutoStart(t, s, "AAA")
 	for _, title := range []string{"a", "b", "c", "d"} {
 		mustTask(t, s, "AAA", model.CreateTaskInput{Title: title, Status: ptr("Todo")})
 	}
@@ -1265,7 +1287,7 @@ func TestAutoStartCandidatesWaitForPrerequisites(t *testing.T) {
 	link(c, d) // d waits for two open prerequisites
 	ids := func() string {
 		t.Helper()
-		cands, err := s.AutoStartCandidates(t.Context(), []string{proj.ID}, time.Now())
+		cands, err := s.AutoStartCandidates(t.Context(), time.Now())
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -346,6 +346,24 @@ export function ProjectSection({ project }: { project: Project }) {
         </small>
       </div>
       <div className={styles.field}>
+        <label className={styles.inline}>
+          <input
+            type="checkbox"
+            checked={project.agent_auto_start ?? false}
+            // Same rule as automatic refine: the server refuses it without a
+            // repository, and a project that has it on can still turn it off.
+            disabled={update.isPending || (!project.repo_path && !project.agent_auto_start)}
+            onChange={(changed) => update.mutate({ agent_auto_start: changed.target.checked })}
+          />
+          Start agents on Todo tasks automatically
+        </label>
+        <small className={styles.hint}>
+          {project.repo_path
+            ? "The schedule, the number of agents at once and the backend are set in Preferences, under Agent auto start."
+            : "Set a repository path first: an agent works in a worktree of the repository."}
+        </small>
+      </div>
+      <div className={styles.field}>
         <label htmlFor="project-refine-auto-backend">Automatic refine runs on</label>
         <select
           id="project-refine-auto-backend"

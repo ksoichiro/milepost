@@ -1287,30 +1287,22 @@ const openBlockers = `SELECT b.id FROM relations r
 	JOIN statuses bs ON bs.id = b.status_id
 	WHERE r.kind = 'blocks' AND r.task_b_id = t.id AND bs.category NOT IN ('done', 'canceled')`
 
-// AutoStartCandidates returns the todo tasks of the given projects that the
-// scheduler may start, in the order of the Priority view. Archived projects,
-// projects without a repo_path, tasks with a live session and tasks with a scheduled session
-// created at or after triedSince (tried in this period, also before a
+// AutoStartCandidates returns the todo tasks of the projects with
+// agent_auto_start on that the scheduler may start, in the order of the
+// Priority view. Archived projects, projects without a repo_path, tasks with
+// a live session and tasks with a scheduled session created at or after triedSince (tried in this period, also before a
 // restart) are left out. So are tasks that must wait for a prerequisite: one
 // open prerequisite has no branch with a head SHA yet, or more than one is
 // open (a branch is cut from one base only; design 2.2 of task dependencies).
-func (s *Store) AutoStartCandidates(ctx context.Context, projectIDs []string, triedSince time.Time) ([]model.AutoStartCandidate, error) {
+func (s *Store) AutoStartCandidates(ctx context.Context, triedSince time.Time) ([]model.AutoStartCandidate, error) {
 	out := []model.AutoStartCandidate{}
-	if len(projectIDs) == 0 {
-		return out, nil
-	}
-	marks := strings.TrimSuffix(strings.Repeat("?,", len(projectIDs)), ",")
-	args := make([]any, 0, len(projectIDs)+1)
-	for _, id := range projectIDs {
-		args = append(args, id)
-	}
-	args = append(args, model.AgentTriggerSchedule, formatTime(triedSince))
+	args := []any{model.AgentTriggerSchedule, formatTime(triedSince)}
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.Query(`SELECT p.prefix, t.number, t.title, p.repo_path, p.launch_template, COALESCE(p.refine_language, '')
 			FROM tasks t
 			JOIN projects p ON p.id = t.project_id
 			JOIN statuses st ON st.id = t.status_id
-			WHERE t.project_id IN (`+marks+`)
+			WHERE p.agent_auto_start = 1
 			  AND p.repo_path IS NOT NULL
 			  AND p.archived_at IS NULL
 			  AND st.category = 'todo'

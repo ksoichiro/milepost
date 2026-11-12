@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/ksoichiro/fuda/internal/model"
@@ -412,8 +411,8 @@ func setStringTx(tx *sql.Tx, actor, key, value string) error {
 }
 
 // AutoStartSettings returns the agent auto start setting, or the defaults
-// when none is saved. Project IDs that no longer exist are dropped so that
-// deleting a project needs no cleanup here.
+// when none is saved. A project_ids key left by older versions is ignored:
+// the target projects are projects.agent_auto_start.
 func (s *Store) AutoStartSettings(ctx context.Context) (model.AutoStartSettings, error) {
 	out := model.DefaultAutoStartSettings()
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
@@ -436,38 +435,6 @@ func (s *Store) AutoStartSettings(ctx context.Context) (model.AutoStartSettings,
 		if out.Fallbacks == nil {
 			out.Fallbacks = []model.AutoStartBackend{}
 		}
-		if len(out.ProjectIDs) == 0 {
-			out.ProjectIDs = []string{}
-			return nil
-		}
-		marks := strings.TrimSuffix(strings.Repeat("?,", len(out.ProjectIDs)), ",")
-		args := make([]any, len(out.ProjectIDs))
-		for i, id := range out.ProjectIDs {
-			args[i] = id
-		}
-		rows, err := tx.Query(`SELECT id FROM projects WHERE id IN (`+marks+`)`, args...)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = rows.Close() }()
-		live := map[string]bool{}
-		for rows.Next() {
-			var id string
-			if err := rows.Scan(&id); err != nil {
-				return err
-			}
-			live[id] = true
-		}
-		if err := rows.Err(); err != nil {
-			return err
-		}
-		kept := []string{}
-		for _, id := range out.ProjectIDs {
-			if live[id] {
-				kept = append(kept, id)
-			}
-		}
-		out.ProjectIDs = kept
 		return nil
 	})
 	if err != nil {

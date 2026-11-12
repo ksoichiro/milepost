@@ -74,13 +74,12 @@ test("togglesAndAddsAndRemovesWindows", async () => {
   expect(screen.queryByRole("group", { name: "Window 1" })).toBeNull();
 });
 
-test("projectWithoutRepositoryPathIsDisabled", async () => {
-  const withRepo = { ...projects[0], repo_path: "/repo/mod" };
-  server.use(http.get("*/api/v1/projects", () => HttpResponse.json([withRepo, projects[1]])));
+test("projectsAreChosenInSettingsNotHere", async () => {
   renderWithProviders(<AutoStartSection />);
-
-  expect(await screen.findByRole("checkbox", { name: /MOD/ })).toBeEnabled();
-  expect(screen.getByRole("checkbox", { name: /FUDA.*No repository path/ })).toBeDisabled();
+  expect(
+    await screen.findByText(/Choose the projects in the Settings of each project/),
+  ).toBeInTheDocument();
+  expect(screen.queryByRole("group", { name: "Projects" })).toBeNull();
 });
 
 test("saveSendsTheWholeObject", async () => {
@@ -121,7 +120,6 @@ test("saveSendsTheWholeObject", async () => {
     await screen.findByRole("checkbox", { name: "Start agents on Todo tasks automatically" }),
   );
   await user.click(screen.getByRole("button", { name: "Add window" }));
-  await user.click(await screen.findByRole("checkbox", { name: /MOD/ }));
   await user.click(screen.getByRole("button", { name: "Save auto start" }));
 
   await waitFor(() => expect(body.agent_auto_start).toBeDefined());
@@ -131,7 +129,6 @@ test("saveSendsTheWholeObject", async () => {
     windows: [
       { days: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], start: "01:00", end: "06:00" },
     ],
-    project_ids: ["01PROJMOD"],
     app_url: appUrl("/"),
   });
 });

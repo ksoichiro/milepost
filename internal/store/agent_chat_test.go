@@ -275,7 +275,8 @@ func TestChatDoesNotTouchTaskViews(t *testing.T) {
 	if len(rows.Items) != 1 || rows.Items[0].AgentState == nil || *rows.Items[0].AgentState != "your_turn" {
 		t.Errorf("list rows = %+v", rows.Items)
 	}
-	if got := candidateIDs(t, s, []string{p.ID}, task.CreatedAt); len(got) != 0 {
+	enableAgentAutoStart(t, s, p.Prefix)
+	if got := candidateIDs(t, s, task.CreatedAt); len(got) != 0 {
 		t.Errorf("candidates = %v, want none while the task session is live", got)
 	}
 	// Only the task session counts as working. Attention lists the chat as its
@@ -553,7 +554,8 @@ func TestTaskChatInvisibleToTaskViews(t *testing.T) {
 	if n, err := s.WorkingAgentSessions(t.Context()); err != nil || n != 0 {
 		t.Errorf("working = %d, %v", n, err)
 	}
-	if got := candidateIDs(t, s, []string{p.ID}, chat.CreatedAt); len(got) != 1 {
+	enableAgentAutoStart(t, s, p.Prefix)
+	if got := candidateIDs(t, s, chat.CreatedAt); len(got) != 1 {
 		t.Errorf("candidates = %v, want MOD-1", got)
 	}
 }

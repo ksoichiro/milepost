@@ -1251,15 +1251,6 @@
           "permission_mode": {
             "type": "string"
           },
-          "project_ids": {
-            "items": {
-              "type": "string"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
           "windows": {
             "items": {
               "$ref": "#/components/schemas/AutoStartWindow"
@@ -1274,7 +1265,6 @@
           "enabled",
           "windows",
           "max_working",
-          "project_ids",
           "backend",
           "model",
           "effort",
@@ -1855,6 +1845,9 @@
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "agent_auto_start": {
+            "type": "boolean"
           },
           "agent_local_files": {
             "items": {
@@ -3193,6 +3186,9 @@
             "readOnly": true,
             "type": "string"
           },
+          "agent_auto_start": {
+            "type": "boolean"
+          },
           "agent_local_files": {
             "items": {
               "type": "string"
@@ -3420,6 +3416,9 @@
       "ProjectSnapshot": {
         "additionalProperties": false,
         "properties": {
+          "agent_auto_start": {
+            "type": "boolean"
+          },
           "agent_local_files": {
             "items": {
               "type": "string"
@@ -3595,6 +3594,9 @@
       "ProjectSummary": {
         "additionalProperties": false,
         "properties": {
+          "agent_auto_start": {
+            "type": "boolean"
+          },
           "agent_local_files": {
             "items": {
               "type": "string"
@@ -6058,6 +6060,9 @@
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "agent_auto_start": {
+            "type": "boolean"
           },
           "agent_local_files": {
             "items": {

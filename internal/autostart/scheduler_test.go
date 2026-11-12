@@ -125,7 +125,7 @@ func (f *fakeStore) DueAgentResumes(_ context.Context, now time.Time) ([]model.A
 	return due, nil
 }
 
-func (f *fakeStore) AutoStartCandidates(_ context.Context, _ []string, triedSince time.Time) ([]model.AutoStartCandidate, error) {
+func (f *fakeStore) AutoStartCandidates(_ context.Context, triedSince time.Time) ([]model.AutoStartCandidate, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.since = append(f.since, triedSince)
@@ -246,7 +246,6 @@ func newFixture(t *testing.T) *fixture {
 		Enabled:        true,
 		Windows:        []model.AutoStartWindow{{Days: []string{"mon"}, Start: "01:00", End: "06:00"}},
 		MaxWorking:     1,
-		ProjectIDs:     []string{"p1"},
 		Model:          "sonnet",
 		Effort:         "high",
 		PermissionMode: "acceptEdits",
