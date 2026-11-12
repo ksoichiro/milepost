@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func fakeResolve(found map[string]string) ResolveFunc {
@@ -77,6 +78,11 @@ func TestSnapshotBeforeDetectIsEmpty(t *testing.T) {
 }
 
 func TestExecVersionTakesFirstLine(t *testing.T) {
+	// Do not depend on the production 5 second wall clock: a loaded machine can
+	// take longer than that to start the script.
+	old := versionTimeout
+	versionTimeout = time.Minute
+	t.Cleanup(func() { versionTimeout = old })
 	dir := t.TempDir()
 	script := filepath.Join(dir, "tool")
 	if err := os.WriteFile(script, []byte("#!/bin/sh\necho '1.2.3 (Test)'\necho second\n"), 0o755); err != nil { //nolint:gosec // test script

@@ -15,9 +15,13 @@ const (
 	Claude = "claude"
 	Codex  = "codex"
 
-	versionTimeout = 5 * time.Second
-	maxVersionLen  = 200
+	maxVersionLen = 200
 )
+
+// versionTimeout bounds `--version` so a hung CLI cannot stall detection. It is
+// a variable only so a test can lengthen it: under heavy machine load, starting
+// even a trivial script can exceed 5 seconds and kill it.
+var versionTimeout = 5 * time.Second
 
 // Info is the detection result of one CLI.
 type Info struct {
