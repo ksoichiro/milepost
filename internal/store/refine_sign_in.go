@@ -59,6 +59,7 @@ func (s *Store) TakeSignInRetries(ctx context.Context, now time.Time, limit int)
 			   JOIN statuses st ON st.id = t.status_id
 			  WHERE r.sign_in_retry_at IS NOT NULL AND r.sign_in_retry_at <= ?
 			    AND r.state = 'failed' AND r.error_kind = 'auth'
+			    AND `+scheduleTemplateCond+`
 			    AND p.refine_auto_start = 1 AND p.archived_at IS NULL AND st.category = 'backlog'
 			  ORDER BY r.sign_in_retry_at, r.id`, formatTime(now))
 		if err != nil {

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ksoichiro/fuda/internal/model"
 )
@@ -875,6 +876,106 @@ func TestExportImportCarriesInboxAutoSort(t *testing.T) {
 		}
 		if p.InboxAutoSort != want {
 			t.Errorf("%s: inbox_auto_sort = %v, want %v", prefix, p.InboxAutoSort, want)
+		}
+	}
+}
+
+func TestExportImportCarriesSchedules(t *testing.T) {
+	t.Parallel()
+	src := newTestStore(t)
+	mustProject(t, src, "AAA")
+	mustProject(t, src, "BBB")
+	sc := mustSchedule(t, src, "AAA", model.CreateScheduleInput{Title: "Report {date}", Status: ptr("Todo"), SkipIfOpen: ptr(true)})
+	mustSchedule(t, src, "BBB", model.CreateScheduleInput{Title: "off", Enabled: ptr(false)})
+	gen, err := src.FireSchedule(t.Context(), sc.ID, scheduleNow.Add(time.Minute), scheduleNow)
+	if err != nil || gen == nil {
+		t.Fatal(gen, err)
+	}
+	want, err := src.Export(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(want.Projects[0].Schedules) != 1 || len(want.Projects[0].ScheduleRuns) != 1 || len(want.Projects[1].ScheduleRuns) != 0 {
+		t.Fatalf("export schedules = %+v", want.Projects)
+	}
+	b, err := json.Marshal(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded model.Snapshot
+	if err := json.Unmarshal(b, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	dst := newTestStore(t)
+	if err := dst.Import(t.Context(), &decoded); err != nil {
+		t.Fatalf("Import: %v", err)
+	}
+	got, err := dst.Export(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got.ExportedAt = want.ExportedAt
+	if !reflect.DeepEqual(got, want) {
+		gb, _ := json.MarshalIndent(got, "", " ")
+		wb, _ := json.MarshalIndent(want, "", " ")
+		t.Errorf("round trip differs\ngot:  %s\nwant: %s", gb, wb)
+	}
+	// The imported template is still hidden and the run still resolves.
+	page, err := dst.ListTasks(t.Context(), model.ListOptions{})
+	if err != nil || len(page.Items) != 1 || page.Items[0].DisplayID != gen.DisplayID {
+		t.Errorf("tasks after import = %+v, %v", page, err)
+	}
+	d, err := dst.GetTask(t.Context(), mustDisplayID(t, gen.DisplayID))
+	if err != nil || d.ScheduleRun == nil {
+		t.Errorf("run after import = %+v, %v", d, err)
+	}
+
+	// Snapshots written before schedules existed lack both keys.
+	var old map[string]any
+	if err := json.Unmarshal(b, &old); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range old["projects"].([]any) {
+		delete(p.(map[string]any), "schedules")
+		delete(p.(map[string]any), "schedule_runs")
+	}
+	ob, _ := json.Marshal(old)
+	var oldSnap model.Snapshot
+	if err := json.Unmarshal(ob, &oldSnap); err != nil {
+		t.Fatal(err)
+	}
+	if err := newTestStore(t).Import(t.Context(), &oldSnap); err != nil {
+		t.Errorf("Import without schedules: %v", err)
+	}
+}
+
+func TestImportRejectsInvalidSchedules(t *testing.T) {
+	t.Parallel()
+	src := newTestStore(t)
+	mustProject(t, src, "AAA")
+	sc := mustSchedule(t, src, "AAA", model.CreateScheduleInput{})
+	if _, err := src.FireSchedule(t.Context(), sc.ID, scheduleNow.Add(time.Minute), scheduleNow); err != nil {
+		t.Fatal(err)
+	}
+	cases := map[string]func(p *model.ProjectSnapshot){
+		"unknown template":     func(p *model.ProjectSnapshot) { p.Schedules[0].TemplateTaskID = "nope" },
+		"bad cron":             func(p *model.ProjectSnapshot) { p.Schedules[0].Cron = "x" },
+		"unknown status":       func(p *model.ProjectSnapshot) { p.Schedules[0].StatusID = ptr("nope") },
+		"other project":        func(p *model.ProjectSnapshot) { p.Schedules[0].ProjectID = "nope" },
+		"run unknown schedule": func(p *model.ProjectSnapshot) { p.ScheduleRuns[0].ScheduleID = "nope" },
+		"run unknown task":     func(p *model.ProjectSnapshot) { p.ScheduleRuns[0].TaskID = "nope" },
+		"duplicate run": func(p *model.ProjectSnapshot) {
+			p.ScheduleRuns = append(p.ScheduleRuns, p.ScheduleRuns[0])
+		},
+	}
+	for name, mutate := range cases {
+		snap, err := src.Export(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		mutate(&snap.Projects[0])
+		if err := newTestStore(t).Import(t.Context(), snap); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s: err = %v, want ErrInvalid", name, err)
 		}
 	}
 }

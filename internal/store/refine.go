@@ -761,6 +761,7 @@ func (s *Store) RefineAutoStartCandidates(ctx context.Context, before time.Time,
 			   JOIN projects p ON p.id = t.project_id
 			   JOIN statuses st ON st.id = t.status_id
 			  WHERE p.refine_auto_start = 1 AND p.repo_path IS NOT NULL AND p.repo_path <> ''
+			    AND `+scheduleTemplateCond+`
 			    AND p.archived_at IS NULL AND st.category = 'backlog'
 			    AND NOT EXISTS (SELECT 1 FROM refinements r WHERE r.task_id = t.id)
 			    AND `+lastEdit+` <= ?

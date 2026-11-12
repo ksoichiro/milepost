@@ -61,7 +61,7 @@ func (s *Store) ListLabelSummaries(ctx context.Context, prefix string) ([]model.
 		rows, err := tx.Query(`SELECT `+aliasCols("l", labelCols)+`, `+openCountExpr+`, `+doneCountExpr+`
 FROM labels l
 LEFT JOIN task_labels tl ON tl.label_id = l.id
-LEFT JOIN tasks t ON t.id = tl.task_id
+LEFT JOIN tasks t ON t.id = tl.task_id AND `+scheduleTemplateCond+`
 LEFT JOIN statuses s ON s.id = t.status_id
 WHERE l.project_id = ? GROUP BY l.id ORDER BY lower(l.name), l.id`, p.ID)
 		if err != nil {

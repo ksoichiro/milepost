@@ -1,0 +1,61 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 16px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.formHeading {
+  margin: 0;
+  font-size: calc(14px * var(--font-scale));
+}
+
+.field {
+  composes: field from "../settings/SettingsScreen.module.css";
+}
+
+.input {
+  composes: input from "../settings/SettingsScreen.module.css";
+}
+
+.select {
+  composes: select from "../settings/SettingsScreen.module.css";
+}
+
+.hint {
+  composes: hint from "../settings/SettingsScreen.module.css";
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: calc(13px * var(--font-scale));
+}
+
+.error {
+  margin: 0;
+  color: var(--danger);
+  font-size: calc(12px * var(--font-scale));
+}
+
+.preview {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--fg-muted);
+  font-size: calc(12px * var(--font-scale));
+  font-variant-numeric: tabular-nums;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+}
+
+.button {
+  composes: button from "../settings/SettingsScreen.module.css";
+}

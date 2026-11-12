@@ -31,7 +31,8 @@ test("branchesAndRefineItemsMatchTheRailOrderAndLinks", async () => {
   );
   expect(screen.getByRole("menuitem", { name: "Refine" })).toHaveAttribute("href", "/p/MOD/refine");
   const names = screen.getAllByRole("menuitem").map((item) => item.textContent);
-  expect(names.indexOf("Branches")).toBe(names.indexOf("Labels") + 1);
+  expect(names.indexOf("Schedules")).toBe(names.indexOf("Labels") + 1);
+  expect(names.indexOf("Branches")).toBe(names.indexOf("Schedules") + 1);
   expect(names.indexOf("Ask")).toBe(names.indexOf("Branches") + 1);
   expect(names.indexOf("Refine")).toBe(names.indexOf("Ask") + 1);
 });

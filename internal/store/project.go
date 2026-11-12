@@ -554,7 +554,7 @@ const (
 func (s *Store) ListProjectSummaries(ctx context.Context, includeArchived bool) ([]model.ProjectSummary, error) {
 	q := `SELECT ` + aliasCols("p", projectCols) + `, ` + openCountExpr + `
 FROM projects p
-LEFT JOIN tasks t ON t.project_id = p.id
+LEFT JOIN tasks t ON t.project_id = p.id AND ` + scheduleTemplateCond + `
 LEFT JOIN statuses s ON s.id = t.status_id`
 	if !includeArchived {
 		q += ` WHERE p.archived_at IS NULL`

@@ -1955,6 +1955,43 @@
         },
         "type": "object"
       },
+      "CreateScheduleInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/CreateScheduleInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "cron": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "skip_if_open": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "cron"
+        ],
+        "type": "object"
+      },
       "CreateStatusInput": {
         "additionalProperties": false,
         "properties": {
@@ -2091,6 +2128,35 @@
         },
         "required": [
           "name"
+        ],
+        "type": "object"
+      },
+      "CronPreviewOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/CronPreviewOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "next": {
+            "description": "The next five slots in the server's local time zone",
+            "items": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "next"
         ],
         "type": "object"
       },
@@ -3581,6 +3647,24 @@
               "null"
             ]
           },
+          "schedule_runs": {
+            "items": {
+              "$ref": "#/components/schemas/ScheduleRun"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "schedules": {
+            "items": {
+              "$ref": "#/components/schemas/Schedule"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "statuses": {
             "items": {
               "$ref": "#/components/schemas/Status"
@@ -3637,6 +3721,8 @@
           "milestones",
           "labels",
           "tasks",
+          "schedules",
+          "schedule_runs",
           "id",
           "prefix",
           "name",
@@ -4728,6 +4814,211 @@
         ],
         "type": "object"
       },
+      "Schedule": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "cron": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "handled_until": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "skip_if_open": {
+            "type": "boolean"
+          },
+          "status_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "template_task_id": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "template_task_id",
+          "cron",
+          "status_id",
+          "enabled",
+          "skip_if_open",
+          "handled_until",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "ScheduleLastTask": {
+        "additionalProperties": false,
+        "properties": {
+          "display_id": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "slot_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status_category": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "display_id",
+          "title",
+          "status_category",
+          "slot_at"
+        ],
+        "type": "object"
+      },
+      "ScheduleRun": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "schedule_id": {
+            "type": "string"
+          },
+          "slot_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "task_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "task_id",
+          "schedule_id",
+          "slot_at",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "ScheduleSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/ScheduleSummary.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "cron": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "last_task": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ScheduleLastTask"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "next_runs": {
+            "items": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "skip_if_open": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "template": {
+            "$ref": "#/components/schemas/ScheduleTemplateRef"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "template",
+          "cron",
+          "status",
+          "enabled",
+          "skip_if_open",
+          "next_runs",
+          "last_task",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "ScheduleTemplateRef": {
+        "additionalProperties": false,
+        "properties": {
+          "display_id": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "display_id",
+          "title"
+        ],
+        "type": "object"
+      },
       "SearchHit": {
         "additionalProperties": false,
         "properties": {
@@ -5706,6 +5997,12 @@
               "null"
             ]
           },
+          "schedule_run": {
+            "$ref": "#/components/schemas/TaskScheduleRun"
+          },
+          "schedule_template": {
+            "$ref": "#/components/schemas/TaskScheduleTemplate"
+          },
           "status_category": {
             "type": "string"
           },
@@ -5784,6 +6081,43 @@
           "id",
           "name",
           "color"
+        ],
+        "type": "object"
+      },
+      "TaskScheduleRun": {
+        "additionalProperties": false,
+        "properties": {
+          "schedule_id": {
+            "type": "string"
+          },
+          "slot_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "template_display_id": {
+            "type": "string"
+          },
+          "template_title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "schedule_id",
+          "template_display_id",
+          "template_title",
+          "slot_at"
+        ],
+        "type": "object"
+      },
+      "TaskScheduleTemplate": {
+        "additionalProperties": false,
+        "properties": {
+          "schedule_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "schedule_id"
         ],
         "type": "object"
       },
@@ -6258,6 +6592,36 @@
         "required": [
           "status"
         ],
+        "type": "object"
+      },
+      "UpdateScheduleInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/UpdateScheduleInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "clear_status": {
+            "type": "boolean"
+          },
+          "cron": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "skip_if_open": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "UpdateSettingsInput": {
@@ -8584,6 +8948,49 @@
         ]
       }
     },
+    "/api/v1/cron/preview": {
+      "get": {
+        "operationId": "preview-cron",
+        "parameters": [
+          {
+            "description": "Five-field cron expression: minute, hour, day of month, month, day of week",
+            "explode": false,
+            "in": "query",
+            "name": "expr",
+            "schema": {
+              "description": "Five-field cron expression: minute, hour, day of month, month, day of week",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CronPreviewOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Preview the next slots of a cron expression",
+        "tags": [
+          "schedules"
+        ]
+      }
+    },
     "/api/v1/data/backup": {
       "post": {
         "operationId": "backup-data",
@@ -10041,6 +10448,115 @@
         ]
       }
     },
+    "/api/v1/projects/{prefix}/schedules": {
+      "get": {
+        "operationId": "list-schedules",
+        "parameters": [
+          {
+            "description": "Project prefix (case-insensitive)",
+            "in": "path",
+            "name": "prefix",
+            "required": true,
+            "schema": {
+              "description": "Project prefix (case-insensitive)",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ScheduleSummary"
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List schedules",
+        "tags": [
+          "schedules"
+        ]
+      },
+      "post": {
+        "operationId": "create-schedule",
+        "parameters": [
+          {
+            "description": "Who is making the change; defaults to unknown",
+            "in": "header",
+            "name": "X-Fuda-Actor",
+            "schema": {
+              "description": "Who is making the change; defaults to unknown",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project prefix (case-insensitive)",
+            "in": "path",
+            "name": "prefix",
+            "required": true,
+            "schema": {
+              "description": "Project prefix (case-insensitive)",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateScheduleInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleSummary"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Create a schedule and its template task",
+        "tags": [
+          "schedules"
+        ]
+      }
+    },
     "/api/v1/projects/{prefix}/statuses": {
       "get": {
         "operationId": "list-statuses",
@@ -10584,6 +11100,107 @@
         "summary": "Link, dismiss or reopen a relation candidate",
         "tags": [
           "relations"
+        ]
+      }
+    },
+    "/api/v1/schedules/{id}": {
+      "delete": {
+        "operationId": "delete-schedule",
+        "parameters": [
+          {
+            "description": "Who is making the change; defaults to unknown",
+            "in": "header",
+            "name": "X-Fuda-Actor",
+            "schema": {
+              "description": "Who is making the change; defaults to unknown",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete a schedule; its template task and generated tasks stay",
+        "tags": [
+          "schedules"
+        ]
+      },
+      "patch": {
+        "operationId": "update-schedule",
+        "parameters": [
+          {
+            "description": "Who is making the change; defaults to unknown",
+            "in": "header",
+            "name": "X-Fuda-Actor",
+            "schema": {
+              "description": "Who is making the change; defaults to unknown",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateScheduleInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleSummary"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Update a schedule",
+        "tags": [
+          "schedules"
         ]
       }
     },

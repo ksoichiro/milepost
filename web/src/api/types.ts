@@ -12,6 +12,7 @@ export type TaskType = Schemas["TaskType"];
 export type Milestone = Schemas["MilestoneSummary"];
 export type Label = Schemas["LabelSummary"];
 export type UpdateLabelInput = Schemas["UpdateLabelInput"];
+export type Schedule = Schemas["ScheduleSummary"];
 export type WorkKind = Schemas["WorkKind"];
 export type WorkKindPreset = Schemas["WorkKindPreset"];
 export type Project = Schemas["ProjectSummary"];

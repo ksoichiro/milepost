@@ -207,6 +207,49 @@ export function useDeleteLabel(prefix: string) {
   );
 }
 
+// Schedules
+//
+// A schedule's template is a task, so deleting a schedule also drops that task
+// from the lists and any open detail. Creating one adds a template the lists
+// hide, so they are left alone.
+
+export function useCreateSchedule(prefix: string) {
+  return useReportedMutation(
+    async (input: Schemas["CreateScheduleInput"]) =>
+      expectData(
+        await api.POST("/api/v1/projects/{prefix}/schedules", {
+          params: { path: { prefix } },
+          body: input,
+        }),
+      ),
+    (qc) => void qc.invalidateQueries({ queryKey: queryKeys.schedules(prefix) }),
+  );
+}
+
+export function useUpdateSchedule(prefix: string) {
+  return useReportedMutation(
+    async ({ id, patch }: { id: string; patch: Schemas["UpdateScheduleInput"] }) =>
+      expectData(
+        await api.PATCH("/api/v1/schedules/{id}", { params: { path: { id } }, body: patch }),
+      ),
+    (qc) => void qc.invalidateQueries({ queryKey: queryKeys.schedules(prefix) }),
+  );
+}
+
+export function useDeleteSchedule(prefix: string) {
+  return useReportedMutation(
+    async (id: string) => {
+      await api.DELETE("/api/v1/schedules/{id}", { params: { path: { id } } });
+    },
+    (qc) => {
+      void qc.invalidateQueries({ queryKey: queryKeys.schedules(prefix) });
+      void qc.invalidateQueries({ queryKey: queryKeys.tasksPrefix(prefix) });
+      void qc.invalidateQueries({ queryKey: ["task"] });
+      void qc.invalidateQueries({ queryKey: queryKeys.projects });
+    },
+  );
+}
+
 // Work kinds
 //
 // A rename or delete rewrites the projects' work_kinds, so projects refresh too.
