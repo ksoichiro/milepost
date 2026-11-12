@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -74,6 +75,9 @@ type Options struct {
 	// Binaries reports and re-detects the claude and codex binaries. When nil
 	// the binaries endpoints answer 503.
 	Binaries *binaries.Detector
+	// UsageProbe reads the current plan usage of a backend from its CLI. When
+	// nil the usage refresh endpoint answers 503.
+	UsageProbe func(ctx context.Context, backend string) (json.RawMessage, error)
 	// AgentStub means agent sessions run the stub claude, so the agent
 	// endpoints work without a server token (previews, e2e).
 	AgentStub bool
@@ -124,6 +128,8 @@ type server struct {
 	agentReason     string
 	agentReasonFunc func() string
 	binaries        *binaries.Detector
+	usageProbe      func(ctx context.Context, backend string) (json.RawMessage, error)
+	usageProbeMu    sync.Mutex // one CLI run at a time: each one spends a little usage
 	hasToken        bool
 	autoStart       AutoStartScheduler
 	taskImages      *images.Store
@@ -231,7 +237,7 @@ func registerAPI(r chi.Router, st *store.Store, opts Options) huma.API {
 	api := humachi.New(r, cfg)
 
 	s := &server{st: st, backupDir: opts.BackupDir, refine: opts.Refine,
-		agent: opts.Agent, agentStub: opts.AgentStub, agentReason: opts.AgentReason, agentReasonFunc: opts.AgentReasonFunc, binaries: opts.Binaries, prwatch: opts.PRWatch, pushPublicKey: opts.PushPublicKey, hasToken: opts.Token != "", autoStart: opts.AutoStart,
+		agent: opts.Agent, agentStub: opts.AgentStub, agentReason: opts.AgentReason, agentReasonFunc: opts.AgentReasonFunc, binaries: opts.Binaries, usageProbe: opts.UsageProbe, prwatch: opts.PRWatch, pushPublicKey: opts.PushPublicKey, hasToken: opts.Token != "", autoStart: opts.AutoStart,
 		taskImages: opts.TaskImages, imageGrace: opts.TaskImageGrace, repos: opts.Repos,
 		version: opts.Version, updaterDir: opts.UpdaterDir, updaterRepo: opts.UpdaterRepo}
 	s.registerData(api, opts.Version)

@@ -1,0 +1,107 @@
+.popover {
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(340px, calc(100vw - 16px));
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: calc(12px * var(--font-scale));
+}
+
+.backend {
+  display: grid;
+  gap: 6px;
+}
+
+.heading {
+  margin: 0;
+  font-size: calc(12px * var(--font-scale));
+  font-weight: 600;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 24px 1fr 40px;
+  align-items: center;
+  gap: 2px 8px;
+}
+
+.rowLabel {
+  color: var(--fg-muted);
+}
+
+.track {
+  display: block;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--border);
+}
+
+.fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.percent {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.detail {
+  grid-column: 2 / -1;
+  color: var(--fg-muted);
+  font-size: calc(11px * var(--font-scale));
+}
+
+.row[data-level="warn"] .percent {
+  color: var(--warn);
+}
+
+.row[data-level="danger"] .percent {
+  color: var(--danger);
+}
+
+.row[data-level="warn"] .fill {
+  background: var(--warn);
+}
+
+.row[data-level="danger"] .fill {
+  background: var(--danger);
+}
+
+.error {
+  color: var(--danger);
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.refresh {
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-raised);
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.refresh:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.note {
+  color: var(--fg-muted);
+  font-size: calc(11px * var(--font-scale));
+}

@@ -20,6 +20,7 @@ import { useViewport } from "../../lib/useViewport";
 import { useAgentPushAlerts } from "../agent/agentPushAlerts";
 import { CommandPalette } from "../palette/CommandPalette";
 import { useFinishJobAlerts } from "../agent/useFinishJobAlerts";
+import { UsageButton } from "../usage/UsageButton";
 import { RefineIndicator } from "../refine/RefineIndicator";
 import { useRefineCompletionAlerts } from "../refine/refineTracking";
 import { closePalette, openPalette, usePaletteOpen } from "../palette/paletteState";
@@ -128,6 +129,7 @@ export function AppLayout() {
           <OfflineBadge />
           <QueueBadge />
           <RefineIndicator variant="topbar" />
+          {(phone || railHidden) && <UsageButton className={styles.iconButton} />}
           <button
             type="button"
             className={styles.iconButton}

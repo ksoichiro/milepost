@@ -39,9 +39,10 @@ turns when the agent is idle.
   model's context window. The owner's 70 to 80 percent rule already leaves
   room before compact.
 - Notifications, history or charts of usage.
-- Plan usage outside the Agent tab (task list, header).
-- Fetching plan usage from anywhere but claude's own stream (no polling of
-  an Anthropic API).
+- Plan usage outside the Agent tab (task list, header). Revised in section
+  7: a usage button now shows it on every screen.
+- Fetching plan usage from anywhere but the CLIs themselves (no polling of
+  an Anthropic API). Revised in section 7: a refresh runs the CLI once.
 
 ### Anti-goals
 
@@ -217,3 +218,35 @@ Approved layout: option C of
 - Exact bar size, spacing and the popover component.
 - Names of the Go and TypeScript identifiers and of the migration file.
 - Whether the context computation lives in `timeline.ts` or a new module.
+
+## 7. Usage from any screen (added 2026-11-12)
+
+The owner decides whether to run a task from how much of each plan is left,
+and used to open the Claude and Codex usage pages for that. Sections 2 and 3
+kept the numbers in the Agent tab and in the session stream only, so a
+backend with no running session showed an old value or a dash. This section
+revises those two non-goals.
+
+- **Where.** A usage button sits in the footer of the rail (desktop) and in
+  the top bar (phone, and desktop while the rail is hidden). It opens a
+  popover with the 5-hour and weekly windows of Claude Code and Codex: the
+  same percentages, colors (80% yellow, 90% red) and "Resets / Updated"
+  details as the Agent tab meters.
+- **When it fetches.** Only while the popover is open (the stored value, then
+  every 60 seconds like the Agent tab). There is no polling when it is closed.
+- **Refresh.** The popover has a Refresh button. It asks the server to read
+  the usage from each CLI now: `POST /api/v1/agent-sessions/rate-limit/refresh?backend=`.
+  Codex: `codex app-server`, `initialize`, then `account/rateLimits/read`, no
+  thread, nothing spent. Claude: one `claude -p` run with no tools, no MCP and
+  the prompt "Reply with OK."; the first `rate_limit_event` it prints is read
+  and the process ended. This spends a little Claude usage, which the popover
+  says.
+- **Storage.** The result is kept in `agent_rate_limit_snapshots`, one row
+  per backend, in the same `rate_limit_info` shape as a session's. The usage
+  read (`LatestAgentRateLimit`) returns the newer of that and the sessions'
+  own value, so auto start and Refine, which read the same value, see a
+  refresh too.
+- **Failures.** A CLI that is not installed answers 503 and one that cannot be
+  run, is not signed in or reports no window answers 502. The popover shows
+  the reason under that backend and keeps the stored value.
+- Still out of scope: live updates, history, charts, notifications.

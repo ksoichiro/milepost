@@ -17,6 +17,7 @@ import (
 	"github.com/ksoichiro/fuda/internal/agent/stream"
 	"github.com/ksoichiro/fuda/internal/model"
 	"github.com/ksoichiro/fuda/internal/store"
+	"github.com/ksoichiro/fuda/internal/usageprobe"
 )
 
 type agentStatus struct {
@@ -331,6 +332,36 @@ func (s *server) registerAgent(api huma.API) {
 		func(ctx context.Context, in *struct {
 			Backend string `query:"backend" enum:"claude,codex" default:"claude" doc:"The CLI whose plan usage to return"`
 		}) (*agentRateLimitOutput, error) {
+			rl, err := s.st.LatestAgentRateLimit(ctx, in.Backend)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &agentRateLimitOutput{Body: rl}, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "refresh-agent-rate-limit", Method: http.MethodPost,
+		Path: "/api/v1/agent-sessions/rate-limit/refresh", Summary: "Read the current plan usage of a backend from its CLI", Tags: tags,
+		Errors: []int{http.StatusBadGateway, http.StatusServiceUnavailable},
+		Description: "Runs the CLI once (claude spends a little usage on a one-line prompt, codex spends none), stores " +
+			"what it reports like a session's report and returns it, so a backend without a running session shows a current value."},
+		func(ctx context.Context, in *struct {
+			Backend string `query:"backend" enum:"claude,codex" default:"claude" doc:"The CLI whose plan usage to read"`
+		}) (*agentRateLimitOutput, error) {
+			if s.usageProbe == nil {
+				return nil, huma.Error503ServiceUnavailable("usage refresh is not configured")
+			}
+			s.usageProbeMu.Lock()
+			defer s.usageProbeMu.Unlock()
+			info, err := s.usageProbe(ctx, in.Backend)
+			if errors.Is(err, usageprobe.ErrUnavailable) {
+				return nil, huma.Error503ServiceUnavailable(err.Error())
+			}
+			if err != nil {
+				return nil, huma.Error502BadGateway("could not read usage from " + in.Backend + ": " + err.Error())
+			}
+			if err := s.st.StoreAgentRateLimitSnapshot(ctx, in.Backend, info); err != nil {
+				return nil, mapErr(err)
+			}
 			rl, err := s.st.LatestAgentRateLimit(ctx, in.Backend)
 			if err != nil {
 				return nil, mapErr(err)

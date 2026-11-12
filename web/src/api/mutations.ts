@@ -371,6 +371,24 @@ export function useDetectBinaries() {
   });
 }
 
+// Asks the server to read the plan usage from the CLI itself, for a backend
+// with no session running. Claude spends a little usage on a one-line prompt.
+// The answer replaces the cached value that useAgentRateLimit shows.
+export function useRefreshAgentRateLimit(backend: "claude" | "codex") {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () =>
+      expectData(
+        await api.POST("/api/v1/agent-sessions/rate-limit/refresh", {
+          params: { query: { backend } },
+        }),
+      ),
+    onSuccess: (data) => {
+      qc.setQueryData([...queryKeys.agentRateLimit, backend], data);
+    },
+  });
+}
+
 // The manual on/off of agent auto start. Plain mutations like the settings
 // one: the Preferences section and the palette dialog show a refusal in place,
 // and the palette's clear command toasts it. Successes are toasted here.
