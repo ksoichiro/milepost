@@ -93,7 +93,8 @@ latest row of a schedule is its last created task.
   The form uses it to show the coming slots while the owner types.
 - Task detail gains `schedule_template` (`{schedule_id}` when the task is a
   template) and `schedule_run` (`{schedule_id, template_display_id,
-  template_title, slot_at}` when a schedule created it), both nullable.
+  template_title, slot_at}` when a schedule created it). Each is left out
+  of the JSON when it does not apply.
 - Events: `schedule.created`, `schedule.updated`, `schedule.deleted` (id and
   template display ID).
 - Export carries `schedules` and `schedule_runs` per project. Import accepts
