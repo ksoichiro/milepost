@@ -435,6 +435,13 @@ token = "..."
 clients holding the token can reach the API and MCP. stdio needs none of this
 because `fuda mcp stdio` talks to the server over the API.
 
+### Asking about fuda itself
+
+The MCP tool `get_usage_docs` returns the user documentation embedded in the
+running binary, so an agent can answer "how do I set this config key" without
+the repository. Without the tool, `fuda docs` lists the documents and
+`fuda docs deploy` prints one. Neither needs a registered project.
+
 ## Connect Codex
 
 Install the same plugin from Codex:

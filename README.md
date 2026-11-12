@@ -288,6 +288,11 @@ codex plugin marketplace add ksoichiro/fuda
 codex plugin add fuda@fuda
 ```
 
+Agents can also answer questions about fuda itself, such as how to set a
+config key, without the repository: the MCP tool `get_usage_docs` and the
+`fuda docs` command return the documents embedded in the running binary
+(`fuda docs readme`, `fuda docs deploy`).
+
 See [deploy/README.md](deploy/README.md) for requirements, the manual
 `claude mcp add` alternative and migration. See [AGENTS.md](AGENTS.md) if you
 are working on fuda itself.

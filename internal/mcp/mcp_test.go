@@ -95,7 +95,7 @@ func TestToolsListed(t *testing.T) {
 	want := []string{
 		"list_projects", "list_tasks", "search_tasks", "get_task", "create_task", "update_task",
 		"move_task", "move_task_to_project", "delete_task", "add_comment", "update_comment", "delete_comment", "link_tasks", "unlink_tasks", "link_pull_request", "record_branch", "list_milestones",
-		"create_milestone", "update_milestone", "delete_milestone", "list_statuses", "list_task_types",
+		"create_milestone", "update_milestone", "delete_milestone", "list_statuses", "list_task_types", "get_usage_docs",
 	}
 	for _, n := range want {
 		if _, ok := got[n]; !ok {
@@ -304,10 +304,30 @@ func TestSearchTasksTextHasNoControlCharacters(t *testing.T) {
 	}
 }
 
+func TestGetUsageDocs(t *testing.T) {
+	cs, _ := newSession(t, "claude-code")
+	idx := call(t, cs, "get_usage_docs", map[string]any{})
+	if idx.IsError {
+		t.Fatal(text(t, idx))
+	}
+	for _, n := range []string{"readme", "deploy", "skill"} {
+		if !strings.Contains(text(t, idx), "- "+n+": ") {
+			t.Errorf("index lacks %q:\n%s", n, text(t, idx))
+		}
+	}
+	doc := call(t, cs, "get_usage_docs", map[string]any{"name": "deploy"})
+	if doc.IsError || !strings.Contains(text(t, doc), "[updater]") {
+		t.Errorf("deploy doc = %q", text(t, doc))
+	}
+	if res := call(t, cs, "get_usage_docs", map[string]any{"name": "nope"}); !res.IsError {
+		t.Error("unknown name: expected IsError")
+	}
+}
+
 func TestServerAdvertisesInstructions(t *testing.T) {
 	cs, _ := newSession(t, "agent")
 	got := cs.InitializeResult().Instructions
-	for _, want := range []string{"repo_path", "refine_language", "commit", "task IDs", "search_tasks", "call link_pull_request", "related_to", "inbox"} {
+	for _, want := range []string{"repo_path", "refine_language", "commit", "task IDs", "search_tasks", "call link_pull_request", "related_to", "inbox", "get_usage_docs"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("instructions missing %q:\n%s", want, got)
 		}

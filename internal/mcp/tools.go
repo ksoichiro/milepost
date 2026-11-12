@@ -9,6 +9,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/ksoichiro/fuda"
 	"github.com/ksoichiro/fuda/internal/client"
 	"github.com/ksoichiro/fuda/internal/model"
 )
@@ -189,7 +190,24 @@ type updateMilestoneIn struct {
 
 type none struct{}
 
+type usageDocsIn struct {
+	Name string `json:"name,omitempty" jsonschema:"document to return (readme, deploy or skill); omit to list them"`
+}
+
 func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext) {
+	add(s, c, "get_usage_docs", "Return fuda's own user documentation, the version embedded in this binary: how to install, "+
+		"configure (config.toml keys and environment variables), deploy and use fuda. Call it when the user asks how to use "+
+		"or set up fuda itself. Without `name` it lists the documents. It needs no server access.",
+		func(_ context.Context, _ *client.Client, in usageDocsIn) (result, error) {
+			if strings.TrimSpace(in.Name) == "" {
+				return result{data: map[string]any{"docs": fuda.Names()}, text: fuda.Index()}, nil
+			}
+			d, ok := fuda.Get(in.Name)
+			if !ok {
+				return result{}, fmt.Errorf("unknown document %q, want one of %s", in.Name, strings.Join(fuda.Names(), ", "))
+			}
+			return result{data: map[string]any{"name": d.Name, "content": d.Content}, text: d.Content}, nil
+		})
 	add(s, c, "list_projects", "List all projects with their prefixes, the language to write in, and which one is the inbox. "+idNote,
 		func(ctx context.Context, c *client.Client, _ none) (result, error) {
 			ps, err := c.ListProjects(ctx, false)
