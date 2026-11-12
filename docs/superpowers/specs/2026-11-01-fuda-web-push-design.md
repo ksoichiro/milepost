@@ -82,6 +82,14 @@ The payload also carries the project prefix and display ID (to build the
 click URL) and `silent` (3.4). It is the same for every subscription
 except `silent`.
 
+It also carries `needs_you`, the number of sessions waiting for the owner
+(badge `needs_you` or `failed`, all projects, tasks and chats) when the push
+was sent. The worker passes it to `navigator.setAppBadge` (or `clearAppBadge`
+for 0) so the installed app's icon shows the count while no page is open. A
+push without the field, from an older server, leaves the badge alone, and so
+does a browser without the Badging API. A drop in the count sends no push,
+so the badge catches up the next time the app is open.
+
 ### 3.3 Service worker
 
 - `push` shows the notification with the given title, body, tag and

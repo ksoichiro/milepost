@@ -16,6 +16,7 @@ import { applyFonts } from "../../lib/fonts";
 import { useFontStylesheets } from "../../lib/useFontStylesheets";
 import { applyTheme } from "../../lib/theme";
 import { ShortcutProvider, useShortcuts } from "../../lib/useShortcuts";
+import { useAppBadge } from "../../lib/useAppBadge";
 import { useViewport } from "../../lib/useViewport";
 import { useAgentPushAlerts } from "../agent/agentPushAlerts";
 import { CommandPalette } from "../palette/CommandPalette";
@@ -83,6 +84,7 @@ export function AppLayout() {
   useRefineCompletionAlerts();
   useFinishJobAlerts();
   useAgentPushAlerts();
+  useAppBadge();
 
   useEffect(() => {
     applyTheme(theme);

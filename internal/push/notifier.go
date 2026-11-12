@@ -133,6 +133,9 @@ func (n *Notifier) handle(ctx context.Context, e event) {
 		slog.Error("list push subscriptions", "err", err)
 		return
 	}
+	if count, ok := n.needsYou(ctx); ok {
+		p.NeedsYou = &count
+	}
 	// One goroutine per endpoint, and wait, so a slow push service delays
 	// only itself and the next event starts after this one has settled.
 	var wg sync.WaitGroup
@@ -144,6 +147,24 @@ func (n *Notifier) handle(ctx context.Context, e event) {
 		}()
 	}
 	wg.Wait()
+}
+
+// needsYou counts the sessions that wait for the owner, the same set the web
+// UI counts for its rail (needs_you and failed, tasks and chats). It reports
+// false on a read error, so the badge is left alone instead of cleared.
+func (n *Notifier) needsYou(ctx context.Context) (int, bool) {
+	items, err := n.st.AgentAttention(ctx)
+	if err != nil {
+		slog.Warn("count sessions that need the owner", "err", err)
+		return 0, false
+	}
+	count := 0
+	for _, it := range items {
+		if it.Badge == "needs_you" || it.Badge == "failed" {
+			count++
+		}
+	}
+	return count, true
 }
 
 func (n *Notifier) deliver(ctx context.Context, sub model.PushSubscription, p Payload) {

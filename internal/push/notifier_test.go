@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -254,5 +255,32 @@ func TestEnqueueAnalysisIsSent(t *testing.T) {
 	defer rec.mu.Unlock()
 	if p := rec.seen["https://a.example/1"]; p.Kind != "analysis" || p.ProjectPrefix != "FUD" || p.Title != "2 refine suggestions to review" {
 		t.Errorf("payload = %+v", p)
+	}
+}
+
+func TestRunAddsNeedsYouCountToPayload(t *testing.T) {
+	st := newStore(t)
+	n, err := New(t.Context(), st, "mailto:a@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := &sendRec{seen: map[string]Payload{}}
+	n.send = rec.send
+	_ = st.PutPushSubscription(t.Context(), sub("https://a.example/1", "", "", ""))
+	runOnce(t, n)
+	got := rec.seen["https://a.example/1"].NeedsYou
+	// No sessions exist, so the count is zero, which must differ from absent.
+	if got == nil || *got != 0 {
+		t.Fatalf("NeedsYou = %v, want 0", got)
+	}
+}
+
+func TestPayloadOmitsNeedsYouWhenUnset(t *testing.T) {
+	b, err := json.Marshal(Payload{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), "needs_you") {
+		t.Fatalf("payload = %s", b)
 	}
 }
