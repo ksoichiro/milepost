@@ -490,6 +490,23 @@ export interface paths {
         patch: operations["update-comment"];
         trace?: never;
     };
+    "/api/v1/cron/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview the next slots of a cron expression */
+        get: operations["preview-cron"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/data/backup": {
         parameters: {
             query?: never;
@@ -834,6 +851,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{prefix}/schedules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List schedules */
+        get: operations["list-schedules"];
+        put?: never;
+        /** Create a schedule and its template task */
+        post: operations["create-schedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{prefix}/statuses": {
         parameters: {
             query?: never;
@@ -971,6 +1006,24 @@ export interface paths {
         head?: never;
         /** Link, dismiss or reopen a relation candidate */
         patch: operations["update-relation-candidate"];
+        trace?: never;
+    };
+    "/api/v1/schedules/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a schedule; its template task and generated tasks stay */
+        delete: operations["delete-schedule"];
+        options?: never;
+        head?: never;
+        /** Update a schedule */
+        patch: operations["update-schedule"];
         trace?: never;
     };
     "/api/v1/search": {
@@ -2251,6 +2304,20 @@ export interface components {
             readonly $schema?: string;
             url?: string;
         };
+        CreateScheduleInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/CreateScheduleInput.json
+             */
+            readonly $schema?: string;
+            body?: string;
+            cron: string;
+            enabled?: boolean;
+            skip_if_open?: boolean;
+            status?: string;
+            title: string;
+        };
         CreateStatusInput: {
             /**
              * Format: uri
@@ -2289,6 +2356,16 @@ export interface components {
             readonly $schema?: string;
             is_default?: boolean;
             name: string;
+        };
+        CronPreviewOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/CronPreviewOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description The next five slots in the server's local time zone */
+            next: string[] | null;
         };
         DeleteTaskResult: {
             /**
@@ -2783,6 +2860,8 @@ export interface components {
             repo_clone_url?: string;
             repo_managed?: boolean;
             repo_path?: string | null;
+            schedule_runs: components["schemas"]["ScheduleRun"][] | null;
+            schedules: components["schemas"]["Schedule"][] | null;
             statuses: components["schemas"]["Status"][] | null;
             task_aliases?: components["schemas"]["TaskAlias"][] | null;
             task_types: components["schemas"]["TaskType"][] | null;
@@ -3107,6 +3186,62 @@ export interface components {
             kind: "agent_session" | "agent_job" | "refine" | "relation_scan" | "refine_analysis" | "inbox_sort";
             task_id: string;
         };
+        Schedule: {
+            /** Format: date-time */
+            created_at: string;
+            cron: string;
+            enabled: boolean;
+            /** Format: date-time */
+            handled_until: string;
+            id: string;
+            project_id: string;
+            skip_if_open: boolean;
+            status_id: string | null;
+            template_task_id: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ScheduleLastTask: {
+            display_id: string;
+            id: string;
+            /** Format: date-time */
+            slot_at: string;
+            status_category: string;
+            title: string;
+        };
+        ScheduleRun: {
+            /** Format: date-time */
+            created_at: string;
+            schedule_id: string;
+            /** Format: date-time */
+            slot_at: string;
+            task_id: string;
+        };
+        ScheduleSummary: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/ScheduleSummary.json
+             */
+            readonly $schema?: string;
+            /** Format: date-time */
+            created_at: string;
+            cron: string;
+            enabled: boolean;
+            id: string;
+            last_task: components["schemas"]["ScheduleLastTask"];
+            next_runs: string[] | null;
+            skip_if_open: boolean;
+            status: string | null;
+            template: components["schemas"]["ScheduleTemplateRef"];
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ScheduleTemplateRef: {
+            display_id: string;
+            id: string;
+            title: string;
+        };
         SearchHit: {
             snippet: string;
             task: components["schemas"]["Task"];
@@ -3357,6 +3492,8 @@ export interface components {
             refine_pending: boolean;
             refinements: components["schemas"]["Refinement"][] | null;
             related: components["schemas"]["RelatedTask"][] | null;
+            schedule_run: components["schemas"]["TaskScheduleRun"];
+            schedule_template: components["schemas"]["TaskScheduleTemplate"];
             status_category: string;
             status_id: string;
             status_name: string;
@@ -3370,6 +3507,16 @@ export interface components {
             color: string;
             id: string;
             name: string;
+        };
+        TaskScheduleRun: {
+            schedule_id: string;
+            /** Format: date-time */
+            slot_at: string;
+            template_display_id: string;
+            template_title: string;
+        };
+        TaskScheduleTemplate: {
+            schedule_id: string;
         };
         TaskSnapshot: {
             activity: components["schemas"]["Activity"][] | null;
@@ -3510,6 +3657,19 @@ export interface components {
             readonly $schema?: string;
             /** @enum {string} */
             status: "pending" | "linked" | "dismissed";
+        };
+        UpdateScheduleInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/UpdateScheduleInput.json
+             */
+            readonly $schema?: string;
+            clear_status?: boolean;
+            cron?: string;
+            enabled?: boolean;
+            skip_if_open?: boolean;
+            status?: string;
         };
         UpdateSettingsInput: {
             /**
@@ -4909,6 +5069,38 @@ export interface operations {
             };
         };
     };
+    "preview-cron": {
+        parameters: {
+            query?: {
+                /** @description Five-field cron expression: minute, hour, day of month, month, day of week */
+                expr?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CronPreviewOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "backup-data": {
         parameters: {
             query?: never;
@@ -5899,6 +6091,77 @@ export interface operations {
             };
         };
     };
+    "list-schedules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project prefix (case-insensitive) */
+                prefix: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleSummary"][] | null;
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "create-schedule": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Fuda-Actor"?: string;
+            };
+            path: {
+                /** @description Project prefix (case-insensitive) */
+                prefix: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateScheduleInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleSummary"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "list-statuses": {
         parameters: {
             query?: never;
@@ -6279,6 +6542,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RelationCandidate"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "delete-schedule": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Fuda-Actor"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "update-schedule": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Fuda-Actor"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateScheduleInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleSummary"];
                 };
             };
             /** @description Error */

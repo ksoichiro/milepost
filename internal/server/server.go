@@ -246,6 +246,7 @@ func registerAPI(r chi.Router, st *store.Store, opts Options) huma.API {
 	s.registerTaskImages(api)
 	s.registerMilestones(api)
 	s.registerLabels(api)
+	s.registerSchedules(api)
 	s.registerList(api)
 	s.registerRefine(api)
 	s.registerRefineAnalysis(api)

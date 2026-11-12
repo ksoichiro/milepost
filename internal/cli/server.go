@@ -26,6 +26,7 @@ import (
 	"github.com/ksoichiro/fuda/internal/push"
 	"github.com/ksoichiro/fuda/internal/refine"
 	"github.com/ksoichiro/fuda/internal/repos"
+	"github.com/ksoichiro/fuda/internal/schedule"
 	"github.com/ksoichiro/fuda/internal/server"
 	"github.com/ksoichiro/fuda/internal/store"
 	"github.com/ksoichiro/fuda/internal/usageprobe"
@@ -213,6 +214,7 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 	go refine.NewSortAutoStarter(st, manager, time.Duration(cfg.Sort.Delay), manager.AutoStartLimit, time.Now).Run(sigCtx, 30*time.Second)
 	// Recover has also failed the analyses the last shutdown cut off.
 	go refine.NewAnalysisScheduler(st, manager, time.Now).Run(sigCtx, 10*time.Minute)
+	go schedule.New(st, time.Now).Run(sigCtx, time.Minute)
 	opts := server.Options{
 		Version:         Version,
 		Token:           cfg.Token,
