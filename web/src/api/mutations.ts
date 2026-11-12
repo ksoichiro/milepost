@@ -207,6 +207,41 @@ export function useDeleteLabel(prefix: string) {
   );
 }
 
+// Work kinds
+//
+// A rename or delete rewrites the projects' work_kinds, so projects refresh too.
+
+function settleWorkKinds(qc: QueryClient) {
+  void qc.invalidateQueries({ queryKey: queryKeys.workKinds });
+  invalidateProjects(qc);
+}
+
+export function useCreateWorkKind() {
+  return useReportedMutation(
+    async (input: Schemas["CreateWorkKindInput"]) =>
+      expectData(await api.POST("/api/v1/work-kinds", { body: input })),
+    settleWorkKinds,
+  );
+}
+
+export function useUpdateWorkKind(opts: WriteOptions = {}) {
+  return useReportedMutation(
+    async ({ id, patch }: { id: string; patch: Schemas["UpdateWorkKindInput"] }) =>
+      expectData(
+        await api.PATCH("/api/v1/work-kinds/{id}", { params: { path: { id } }, body: patch }),
+      ),
+    settleWorkKinds,
+    undefined,
+    opts,
+  );
+}
+
+export function useDeleteWorkKind() {
+  return useReportedMutation(async (id: string) => {
+    await api.DELETE("/api/v1/work-kinds/{id}", { params: { path: { id } } });
+  }, settleWorkKinds);
+}
+
 // Statuses
 
 export function useCreateStatus(prefix: string) {

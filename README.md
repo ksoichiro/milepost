@@ -58,6 +58,15 @@ recorded design, the proposal carries an "Objection" with the files that show
 it. The proposal can still be applied, and canceling the task stays a manual
 choice. A failed run posts a "Refine failed" comment with Retry.
 
+Work kinds give tasks that are not new implementation work, such as answering
+review comments on a pull request, their own instructions. Define them in
+Preferences under "Work kinds" (the `review` preset is one click) or with
+`fuda work-kind add`, then check the ones a project uses in its settings
+(`fuda project update --work-kinds review`). In that project Refine may pick
+the kind as the task's label and follows the kind's refine instructions, and
+Start agent and automatic starts add the kind's agent instructions after the
+Launch template for tasks with that label.
+
 Preferences, under "Claude Code and Codex", lists where the server found each
 CLI and its version. "Detect again" looks once more, for a CLI installed after
 the server started, and new Refine runs and agent sessions use what it finds.

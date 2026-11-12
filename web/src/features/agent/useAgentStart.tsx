@@ -127,6 +127,7 @@ export function useAgentStart(prefix: string, task: StartableTask | undefined) {
         repoPath={project.repo_path}
         launchTemplate={project.launch_template}
         refineLanguage={project.refine_language}
+        workKinds={project.work_kinds ?? []}
         onClose={() => setTarget(null)}
         onStarted={(session) => void started(session)}
       />

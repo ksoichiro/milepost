@@ -1137,12 +1137,13 @@ func TestResumeAndStartShareSlotDuringSend(t *testing.T) {
 
 func TestTickLaunchTemplateOrder(t *testing.T) {
 	tests := []struct {
-		name, project, server, language, want string
+		name, project, server, language, kinds, want string
 	}{
-		{"built-in", "", "", "", "Work on " + firstTask + ". Reply in Japanese."},
-		{"server", "", "Do {id} in {language}", "", "Do " + firstTask + " in Japanese"},
-		{"project wins", "P {id}", "Do {id}", "", "P " + firstTask},
-		{"project language", "", "{language}", "French", "French"},
+		{"built-in", "", "", "", "", "Work on " + firstTask + ". Reply in Japanese."},
+		{"server", "", "Do {id} in {language}", "", "", "Do " + firstTask + " in Japanese"},
+		{"project wins", "P {id}", "Do {id}", "", "", "P " + firstTask},
+		{"project language", "", "{language}", "French", "", "French"},
+		{"work kinds follow", "P {id}\n", "", "", "Answer the {id} review.", "P " + firstTask + "\n\nAnswer the {id} review."},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1151,6 +1152,7 @@ func TestTickLaunchTemplateOrder(t *testing.T) {
 			f.add(1)
 			f.st.candidates[0].LaunchTemplate = tt.project
 			f.st.candidates[0].Language = tt.language
+			f.st.candidates[0].WorkKindInstructions = tt.kinds
 			f.s.Tick(t.Context())
 			f.wantStarts(firstTask)
 			if got := f.starter.calls[0].in.Prompt; got != tt.want {

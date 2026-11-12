@@ -139,6 +139,8 @@ type RefineContext struct {
 	Language           string `json:"language"`
 	// Instructions is the project's refine_instructions.
 	Instructions string `json:"instructions"`
+	// WorkKinds are the work kinds the project uses, in its order.
+	WorkKinds []RefineWorkKind `json:"work_kinds"`
 	// Learned are the approved suggestions of the project's analyses, oldest
 	// first, within MaxLearnedBytes.
 	Learned []string `json:"learned"`
@@ -159,6 +161,15 @@ type RefineContext struct {
 	// Related are the tasks linked to the task (related links, parent and
 	// children), at most RefineMaxRelated.
 	Related []RefineRelated `json:"related"`
+}
+
+// RefineWorkKind is a work kind as the refine prompt shows it. OnTask is set
+// when the task already has its label.
+type RefineWorkKind struct {
+	Name         string `json:"name"`
+	Description  string `json:"description"`
+	Instructions string `json:"instructions"`
+	OnTask       bool   `json:"on_task"`
 }
 
 // Limits on what the refine prompt carries about related tasks.

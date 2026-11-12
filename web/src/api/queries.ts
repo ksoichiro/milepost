@@ -34,6 +34,7 @@ export const queryKeys = {
   refineAnalyses: (prefix: string) => ["projects", prefix, "refine-analyses"] as const,
   binaries: ["binaries"] as const,
   settings: ["settings"] as const,
+  workKinds: ["work-kinds"] as const,
   serverVersion: ["server-version"] as const,
   updater: ["updater"] as const,
   updaterLog: (name: string) => ["updater", "log", name] as const,
@@ -426,6 +427,15 @@ export const settingsQueryOptions = queryOptions({
 
 export function useSettings() {
   return useQuery(settingsQueryOptions);
+}
+
+// The server-wide work kinds and the built-in presets.
+export function useWorkKinds() {
+  return useQuery({
+    queryKey: queryKeys.workKinds,
+    queryFn: async ({ signal }) => expectData(await api.GET("/api/v1/work-kinds", { signal })),
+    staleTime: 60_000,
+  });
 }
 
 export function useAgentStatus() {

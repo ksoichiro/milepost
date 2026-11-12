@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { errorMessage, useCreateProjectRepository, useUpdateProject } from "../../api/mutations";
-import { queryKeys, useRefineStatus } from "../../api/queries";
+import { queryKeys, useRefineStatus, useWorkKinds } from "../../api/queries";
 import type { Project } from "../../api/types";
 import { AutosaveInput } from "../../components/AutosaveInput";
 import { forgetProject } from "../../lib/lastVisited";
@@ -208,6 +208,7 @@ export function ProjectSection({ project }: { project: Project }) {
           questions not to ask. Up to 4000 bytes.
         </small>
       </div>
+      <WorkKindsField project={project} />
       <div className={styles.field}>
         <span>Launch template</span>
         <AutosaveInput
@@ -506,5 +507,50 @@ function CreateRepository({ prefix }: { prefix: string }) {
         ssh:// or user@host:path URL it clones the repository.
       </small>
     </>
+  );
+}
+
+// The server-wide work kinds this project uses. Checking one lets refine pick
+// its label and adds its instructions for tasks with that label.
+function WorkKindsField({ project }: { project: Project }) {
+  const kinds = useWorkKinds();
+  const update = useUpdateProject(project.prefix);
+  // Servers that predate the setting omit it.
+  const used = project.work_kinds ?? [];
+  const defined = kinds.data?.work_kinds ?? [];
+
+  function toggle(name: string, on: boolean) {
+    // Kept in the order the owner checked them: the instructions follow it.
+    const next = on ? [...used, name] : used.filter((n) => n.toLowerCase() !== name.toLowerCase());
+    update.mutate({ work_kinds: next });
+  }
+
+  return (
+    <fieldset className={styles.field} aria-label="Work kinds">
+      <legend>Work kinds</legend>
+      {defined.length === 0 ? (
+        <small className={styles.hint}>
+          {kinds.isPending ? "Loading work kinds…" : "No work kinds yet. Add them in Preferences."}
+        </small>
+      ) : (
+        defined.map((kind) => (
+          <label key={kind.id} className={styles.inline}>
+            <input
+              type="checkbox"
+              checked={used.some((n) => n.toLowerCase() === kind.name.toLowerCase())}
+              disabled={update.isPending}
+              onChange={(changed) => toggle(kind.name, changed.target.checked)}
+            />
+            {kind.name}
+            {kind.description !== "" && <small className={styles.hint}> {kind.description}</small>}
+          </label>
+        ))
+      )}
+      <small className={styles.hint}>
+        Refine can pick these labels for this project's tasks and follows their refine instructions.
+        Start agent and automatic starts add their agent instructions after the Launch template for
+        tasks with the label. The kinds are defined in Preferences.
+      </small>
+    </fieldset>
   );
 }

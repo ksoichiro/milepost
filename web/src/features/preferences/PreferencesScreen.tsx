@@ -14,6 +14,7 @@ import { LeaveGuard } from "./LeaveGuard";
 import styles from "./PreferencesScreen.module.css";
 import { ServerSection } from "./ServerSection";
 import { UpdaterSection } from "./UpdaterSection";
+import { WorkKindsSection } from "./WorkKindsSection";
 
 const themes: { value: Theme; label: string }[] = [
   { value: "system", label: "System" },
@@ -270,6 +271,7 @@ export function PreferencesScreen() {
         )}
       </section>
       <ServerSection />
+      <WorkKindsSection />
       <BinariesSection />
       <UpdaterSection />
       <LeaveGuard />

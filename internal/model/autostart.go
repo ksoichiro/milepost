@@ -192,6 +192,9 @@ type AutoStartCandidate struct {
 	// LaunchTemplate and Language are the project's own, empty when unset.
 	LaunchTemplate string
 	Language       string
+	// WorkKindInstructions are the agent instructions of the task's work
+	// kinds, added after the rendered template. Empty when none apply.
+	WorkKindInstructions string
 }
 
 // Auto start states for the status line.

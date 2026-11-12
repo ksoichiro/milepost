@@ -614,6 +614,36 @@ func (c *Client) MoveMilestone(ctx context.Context, id string, in model.MoveInpu
 	return &out, nil
 }
 
+// --- work kinds ---
+
+func (c *Client) ListWorkKinds(ctx context.Context) (*model.WorkKindsResponse, error) {
+	var out model.WorkKindsResponse
+	if err := c.do(ctx, http.MethodGet, "/api/v1/work-kinds", nil, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *Client) CreateWorkKind(ctx context.Context, in model.CreateWorkKindInput) (*model.WorkKind, error) {
+	var out model.WorkKind
+	if err := c.do(ctx, http.MethodPost, "/api/v1/work-kinds", nil, in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *Client) UpdateWorkKind(ctx context.Context, id string, in model.UpdateWorkKindInput) (*model.WorkKind, error) {
+	var out model.WorkKind
+	if err := c.do(ctx, http.MethodPatch, "/api/v1/work-kinds/"+url.PathEscape(id), nil, in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *Client) DeleteWorkKind(ctx context.Context, id string) error {
+	return c.do(ctx, http.MethodDelete, "/api/v1/work-kinds/"+url.PathEscape(id), nil, nil, nil)
+}
+
 // --- list, search and data ---
 
 // ListTasks lists tasks; zero-valued options are omitted from the request.
