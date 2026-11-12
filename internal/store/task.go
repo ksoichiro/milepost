@@ -218,6 +218,7 @@ func recordChange(tx *sql.Tx, taskID, actor string, c fieldChange) error {
 //     and display_id are the task with the smaller ULID, other_display_id is
 //     the other one.
 //   - milestone.*, task_type.*, status.*: id and name
+//   - schedule.*: id and template_display_id; task_id is the template
 //   - project.*: prefix, plus old_prefix on project.updated when it changed
 func appendEvent(tx *sql.Tx, actor, eventType, projectID string, taskID *string, payload any) error {
 	b, err := json.Marshal(payload)
@@ -302,6 +303,22 @@ func invalidIfNotFound(err error) error {
 
 // CreateTask creates a task in the project with the given prefix.
 func (s *Store) CreateTask(ctx context.Context, actor, prefix string, in model.CreateTaskInput) (*model.Task, error) {
+	var out *model.Task
+	err := s.withTx(ctx, func(tx *sql.Tx) error {
+		var err error
+		out, err = createTaskTx(tx, actor, prefix, in)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// createTaskTx is CreateTask inside a transaction, so a schedule can create
+// its template and its generated tasks together with its own rows. Input is
+// validated before the first write, so a refusal leaves tx usable.
+func createTaskTx(tx *sql.Tx, actor, prefix string, in model.CreateTaskInput) (*model.Task, error) {
 	title := strings.TrimSpace(in.Title)
 	if title == "" {
 		return nil, fmt.Errorf("%w: title is required", ErrInvalid)
@@ -313,86 +330,78 @@ func (s *Store) CreateTask(ctx context.Context, actor, prefix string, in model.C
 	if in.Position != "" && in.Position != "top" && in.Position != "bottom" {
 		return nil, fmt.Errorf("%w: position must be top or bottom", ErrInvalid)
 	}
-	var out *model.Task
-	err = s.withTx(ctx, func(tx *sql.Tx) error {
-		p, err := projectByPrefix(tx, prefix)
-		if err != nil {
-			return err
-		}
-		var typ *model.TaskType
-		if in.Type != nil {
-			typ, err = resolveType(tx, p.ID, *in.Type)
-		} else {
-			typ, err = defaultType(tx, p.ID)
-		}
-		if err != nil {
-			return err
-		}
-		var st *model.Status
-		if in.Status != nil {
-			st, err = resolveStatus(tx, p.ID, *in.Status)
-		} else {
-			st, err = defaultStatus(tx, p.ID)
-		}
-		if err != nil {
-			return err
-		}
-		var milestoneID, parentID any
-		if in.Milestone != nil {
-			m, err := resolveMilestone(tx, p.ID, *in.Milestone)
-			if err != nil {
-				return err
-			}
-			milestoneID = m.ID
-		}
-		if in.Parent != nil {
-			parent, err := resolveParent(tx, p.Prefix, "", *in.Parent)
-			if err != nil {
-				return err
-			}
-			parentID = parent.ID
-		}
-		rnk, err := newTaskRank(tx, p.ID, in.Position == "top")
-		if err != nil {
-			return err
-		}
-		now := nowString()
-		var completed any
-		if st.Category.IsFinished() {
-			completed = now
-		}
-		id := ulid.Make().String()
-		if _, err := tx.Exec(
-			`INSERT INTO tasks (id, project_id, number, title, body, type_id, status_id, priority, rank,
-			                    parent_id, milestone_id, completed_at, created_at, updated_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			id, p.ID, p.NextTaskNumber, title, derefStr(in.Body), typ.ID, st.ID, prio, rnk,
-			parentID, milestoneID, completed, now, now); err != nil {
-			return fmt.Errorf("insert task: %w", err)
-		}
-		if _, err := tx.Exec(`UPDATE projects SET next_task_number = next_task_number + 1 WHERE id = ?`, p.ID); err != nil {
-			return fmt.Errorf("advance task number: %w", err)
-		}
-		if err := appendActivity(tx, id, actor, "created", nil, nil); err != nil {
-			return err
-		}
-		did := model.DisplayID{Prefix: p.Prefix, Number: p.NextTaskNumber}.String()
-		if err := appendEvent(tx, actor, "task.created", p.ID, &id, map[string]any{"display_id": did}); err != nil {
-			return err
-		}
-		if err := upsertFTS(tx, id); err != nil {
-			return err
-		}
-		if err := linkNewTask(tx, actor, p, id, in); err != nil {
-			return err
-		}
-		out, err = taskWithLabels(tx, id)
-		return err
-	})
+	p, err := projectByPrefix(tx, prefix)
 	if err != nil {
 		return nil, err
 	}
-	return out, nil
+	var typ *model.TaskType
+	if in.Type != nil {
+		typ, err = resolveType(tx, p.ID, *in.Type)
+	} else {
+		typ, err = defaultType(tx, p.ID)
+	}
+	if err != nil {
+		return nil, err
+	}
+	var st *model.Status
+	if in.Status != nil {
+		st, err = resolveStatus(tx, p.ID, *in.Status)
+	} else {
+		st, err = defaultStatus(tx, p.ID)
+	}
+	if err != nil {
+		return nil, err
+	}
+	var milestoneID, parentID any
+	if in.Milestone != nil {
+		m, err := resolveMilestone(tx, p.ID, *in.Milestone)
+		if err != nil {
+			return nil, err
+		}
+		milestoneID = m.ID
+	}
+	if in.Parent != nil {
+		parent, err := resolveParent(tx, p.Prefix, "", *in.Parent)
+		if err != nil {
+			return nil, err
+		}
+		parentID = parent.ID
+	}
+	rnk, err := newTaskRank(tx, p.ID, in.Position == "top")
+	if err != nil {
+		return nil, err
+	}
+	now := nowString()
+	var completed any
+	if st.Category.IsFinished() {
+		completed = now
+	}
+	id := ulid.Make().String()
+	if _, err := tx.Exec(
+		`INSERT INTO tasks (id, project_id, number, title, body, type_id, status_id, priority, rank,
+		                    parent_id, milestone_id, completed_at, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, p.ID, p.NextTaskNumber, title, derefStr(in.Body), typ.ID, st.ID, prio, rnk,
+		parentID, milestoneID, completed, now, now); err != nil {
+		return nil, fmt.Errorf("insert task: %w", err)
+	}
+	if _, err := tx.Exec(`UPDATE projects SET next_task_number = next_task_number + 1 WHERE id = ?`, p.ID); err != nil {
+		return nil, fmt.Errorf("advance task number: %w", err)
+	}
+	if err := appendActivity(tx, id, actor, "created", nil, nil); err != nil {
+		return nil, err
+	}
+	did := model.DisplayID{Prefix: p.Prefix, Number: p.NextTaskNumber}.String()
+	if err := appendEvent(tx, actor, "task.created", p.ID, &id, map[string]any{"display_id": did}); err != nil {
+		return nil, err
+	}
+	if err := upsertFTS(tx, id); err != nil {
+		return nil, err
+	}
+	if err := linkNewTask(tx, actor, p, id, in); err != nil {
+		return nil, err
+	}
+	return taskWithLabels(tx, id)
 }
 
 // newTaskRank returns a rank above the first or below the last task of the project.
@@ -460,6 +469,9 @@ func (s *Store) GetTask(ctx context.Context, id model.DisplayID) (*model.TaskDet
 			}
 		}
 		if d.AgentSessions, err = s.loadAgentSessions(tx, t.ID); err != nil {
+			return err
+		}
+		if err := loadScheduleLinks(tx, d); err != nil {
 			return err
 		}
 		out = d
@@ -771,21 +783,26 @@ func (s *Store) DeleteTask(ctx context.Context, actor string, id model.DisplayID
 		if err != nil {
 			return err
 		}
-		var n int
-		if err := tx.QueryRow(`SELECT COUNT(*) FROM tasks WHERE parent_id = ?`, t.ID).Scan(&n); err != nil {
-			return err
-		}
-		if n > 0 {
-			return fmt.Errorf("%w: task %s has %d child task(s)", ErrConflict, id, n)
-		}
-		// comments, activity, relations and pull requests go with the task through ON DELETE CASCADE.
-		if _, err := tx.Exec(`DELETE FROM tasks WHERE id = ?`, t.ID); err != nil {
-			return fmt.Errorf("delete task: %w", err)
-		}
-		if err := deleteFTS(tx, t.ID); err != nil {
-			return err
-		}
-		return appendEvent(tx, actor, "task.deleted", t.ProjectID, &t.ID,
-			map[string]any{"display_id": t.DisplayID})
+		return deleteTaskTx(tx, actor, t)
 	})
+}
+
+// deleteTaskTx is DeleteTask for a resolved task, shared with DeleteSchedule.
+func deleteTaskTx(tx *sql.Tx, actor string, t *model.Task) error {
+	var n int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM tasks WHERE parent_id = ?`, t.ID).Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return fmt.Errorf("%w: task %s has %d child task(s)", ErrConflict, t.DisplayID, n)
+	}
+	// comments, activity, relations and pull requests go with the task through ON DELETE CASCADE.
+	if _, err := tx.Exec(`DELETE FROM tasks WHERE id = ?`, t.ID); err != nil {
+		return fmt.Errorf("delete task: %w", err)
+	}
+	if err := deleteFTS(tx, t.ID); err != nil {
+		return err
+	}
+	return appendEvent(tx, actor, "task.deleted", t.ProjectID, &t.ID,
+		map[string]any{"display_id": t.DisplayID})
 }

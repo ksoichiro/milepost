@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/ksoichiro/fuda/internal/cron"
 	"github.com/ksoichiro/fuda/internal/model"
 )
 
@@ -89,15 +90,27 @@ func exportAll(tx *sql.Tx, snap *model.Snapshot) error {
 		return err
 	}
 
+	schedules, err := queryAll(tx, `SELECT `+scheduleCols+` FROM schedules ORDER BY created_at, id`, scanSchedule)
+	if err != nil {
+		return err
+	}
+	scheduleRuns, err := queryAll(tx,
+		`SELECT task_id, schedule_id, slot_at, created_at FROM schedule_runs ORDER BY schedule_id, slot_at, task_id`, scanScheduleRun)
+	if err != nil {
+		return err
+	}
+
 	byProject := map[string]*model.ProjectSnapshot{}
 	for _, p := range projects {
 		snap.Projects = append(snap.Projects, model.ProjectSnapshot{
-			Project:    p,
-			TaskTypes:  []model.TaskType{},
-			Statuses:   []model.Status{},
-			Milestones: []model.Milestone{},
-			Labels:     []model.Label{},
-			Tasks:      []model.TaskSnapshot{},
+			Project:      p,
+			TaskTypes:    []model.TaskType{},
+			Statuses:     []model.Status{},
+			Milestones:   []model.Milestone{},
+			Labels:       []model.Label{},
+			Tasks:        []model.TaskSnapshot{},
+			Schedules:    []model.Schedule{},
+			ScheduleRuns: []model.ScheduleRun{},
 		})
 	}
 	for i := range snap.Projects {
@@ -165,6 +178,16 @@ func exportAll(tx *sql.Tx, snap *model.Snapshot) error {
 	for _, b := range branches {
 		t := byTask[b.TaskID]
 		t.Branches = append(t.Branches, b)
+	}
+	scheduleProject := map[string]string{}
+	for _, x := range schedules {
+		p := byProject[x.ProjectID]
+		p.Schedules = append(p.Schedules, x)
+		scheduleProject[x.ID] = x.ProjectID
+	}
+	for _, x := range scheduleRuns {
+		p := byProject[scheduleProject[x.ScheduleID]]
+		p.ScheduleRuns = append(p.ScheduleRuns, x)
 	}
 	for _, a := range aliases {
 		p := byProject[a.projectID]
@@ -523,6 +546,54 @@ func validateSnapshot(snap *model.Snapshot) error {
 			numbers[a.Number] = true
 		}
 	}
+	// Schedules come after every task ID is known: a run points at a task that
+	// may be in another project than its schedule.
+	scheduleIDs := map[string]bool{}
+	templates := map[string]bool{}
+	for _, p := range snap.Projects {
+		statusIDs := map[string]bool{}
+		for _, x := range p.Statuses {
+			statusIDs[x.ID] = true
+		}
+		inProject := map[string]bool{}
+		for _, t := range p.Tasks {
+			inProject[t.ID] = true
+		}
+		for _, x := range p.Schedules {
+			if err := claim("schedule", x.ID); err != nil {
+				return err
+			}
+			switch {
+			case x.ProjectID != p.ID:
+				return invalid("schedule %s belongs to another project", x.ID)
+			case !inProject[x.TemplateTaskID]:
+				return invalid("schedule %s has unknown template task %s", x.ID, x.TemplateTaskID)
+			case templates[x.TemplateTaskID]:
+				return invalid("schedule %s shares template task %s", x.ID, x.TemplateTaskID)
+			case x.StatusID != nil && !statusIDs[*x.StatusID]:
+				return invalid("schedule %s has unknown status %s", x.ID, *x.StatusID)
+			}
+			if _, err := cron.Parse(x.Cron); err != nil {
+				return invalid("schedule %s: %v", x.ID, err)
+			}
+			templates[x.TemplateTaskID] = true
+			scheduleIDs[x.ID] = true
+		}
+	}
+	runTasks := map[string]bool{}
+	for _, p := range snap.Projects {
+		for _, x := range p.ScheduleRuns {
+			switch {
+			case !scheduleIDs[x.ScheduleID]:
+				return invalid("schedule run of task %s references an unknown schedule %s", x.TaskID, x.ScheduleID)
+			case !taskIDs[x.TaskID]:
+				return invalid("schedule run references an unknown task %s", x.TaskID)
+			case runTasks[x.TaskID]:
+				return invalid("task %s has more than one schedule run", x.TaskID)
+			}
+			runTasks[x.TaskID] = true
+		}
+	}
 	for _, r := range snap.Relations {
 		if !taskIDs[r.TaskAID] || !taskIDs[r.TaskBID] {
 			return invalid("relation %s/%s references an unknown task", r.TaskAID, r.TaskBID)
@@ -592,6 +663,24 @@ func insertSnapshot(tx *sql.Tx, snap *model.Snapshot) error {
 			if _, err := tx.Exec(`INSERT INTO task_aliases (project_id, number, task_id, created_at) VALUES (?, ?, ?, ?)`,
 				p.ID, a.Number, a.TaskID, formatTime(a.CreatedAt)); err != nil {
 				return fmt.Errorf("insert task alias %s-%d: %w", p.Prefix, a.Number, err)
+			}
+		}
+	}
+	// After every task, since a run may point at a task of another project.
+	for _, p := range snap.Projects {
+		for _, x := range p.Schedules {
+			if _, err := tx.Exec(`INSERT INTO schedules (`+scheduleCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				x.ID, x.ProjectID, x.TemplateTaskID, x.Cron, x.StatusID, x.Enabled, x.SkipIfOpen,
+				formatTime(x.HandledUntil), formatTime(x.CreatedAt), formatTime(x.UpdatedAt)); err != nil {
+				return fmt.Errorf("insert schedule %s: %w", x.ID, err)
+			}
+		}
+	}
+	for _, p := range snap.Projects {
+		for _, x := range p.ScheduleRuns {
+			if _, err := tx.Exec(`INSERT INTO schedule_runs (task_id, schedule_id, slot_at, created_at) VALUES (?, ?, ?, ?)`,
+				x.TaskID, x.ScheduleID, formatTime(x.SlotAt), formatTime(x.CreatedAt)); err != nil {
+				return fmt.Errorf("insert schedule run of %s: %w", x.TaskID, err)
 			}
 		}
 	}

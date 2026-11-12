@@ -32,7 +32,7 @@ func (s *Store) SortAutoStartCandidates(ctx context.Context, before time.Time, l
 			   FROM tasks t
 			   JOIN projects p ON p.id = t.project_id
 			   JOIN statuses st ON st.id = t.status_id
-			  WHERE p.inbox = 1 AND p.inbox_auto_sort = 1 AND p.archived_at IS NULL AND st.category = 'backlog'
+			  WHERE `+scheduleTemplateCond+` AND p.inbox = 1 AND p.inbox_auto_sort = 1 AND p.archived_at IS NULL AND st.category = 'backlog'
 			    AND `+lastEdit+` <= ?
 			    AND NOT EXISTS (SELECT 1 FROM activity m WHERE m.task_id = t.id AND m.field = 'project' AND m.at >= `+lastEdit+`)
 			    AND (NOT EXISTS (SELECT 1 FROM inbox_sorts x WHERE x.task_id = t.id)

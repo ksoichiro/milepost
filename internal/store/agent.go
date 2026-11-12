@@ -1327,6 +1327,7 @@ func (s *Store) AutoStartCandidates(ctx context.Context, triedSince time.Time) (
 			JOIN projects p ON p.id = t.project_id
 			JOIN statuses st ON st.id = t.status_id
 			WHERE p.agent_auto_start = 1
+			  AND `+scheduleTemplateCond+`
 			  AND p.repo_path IS NOT NULL
 			  AND p.archived_at IS NULL
 			  AND st.category = 'todo'

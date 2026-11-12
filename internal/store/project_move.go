@@ -165,6 +165,13 @@ func checkMovable(tx *sql.Tx, t *model.Task) error {
 	if t.ParentID != nil {
 		return fmt.Errorf("%w: %s has a parent; detach it first", ErrInvalid, t.DisplayID)
 	}
+	var isTemplate bool
+	if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM schedules WHERE template_task_id = ?)`, t.ID).Scan(&isTemplate); err != nil {
+		return fmt.Errorf("check schedule template: %w", err)
+	}
+	if isTemplate {
+		return fmt.Errorf("%w: task is the template of a schedule", ErrConflict)
+	}
 	checks := []struct {
 		query, reason string
 	}{

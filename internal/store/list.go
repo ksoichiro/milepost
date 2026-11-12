@@ -175,9 +175,8 @@ func buildWhere(f query.Filter, withIDs, withText bool) (string, []any) {
 		conds = append(conds, c)
 		args = append(args, a...)
 	}
-	if len(conds) == 0 {
-		return "1 = 1", nil
-	}
+	// Schedule templates are not work items, so no listing or search shows them.
+	conds = append(conds, scheduleTemplateCond)
 	return strings.Join(conds, " AND "), args
 }
 

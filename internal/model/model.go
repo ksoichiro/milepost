@@ -579,6 +579,10 @@ type TaskDetail struct {
 	Branches []TaskBranch `json:"branches"`
 	// AgentSessions are the task's agent sessions without events, newest first.
 	AgentSessions []AgentSession `json:"agent_sessions"`
+	// ScheduleTemplate is set when the task is the template of a schedule.
+	ScheduleTemplate *TaskScheduleTemplate `json:"schedule_template"`
+	// ScheduleRun is set when a schedule created the task.
+	ScheduleRun *TaskScheduleRun `json:"schedule_run"`
 }
 
 // Snippet markers wrap matched terms in SearchHit.Snippet. Control characters
@@ -637,6 +641,10 @@ type ProjectSnapshot struct {
 	Milestones []Milestone    `json:"milestones"`
 	Labels     []Label        `json:"labels"`
 	Tasks      []TaskSnapshot `json:"tasks"`
+	// Schedules and ScheduleRuns are absent from snapshots written before
+	// schedules existed.
+	Schedules    []Schedule    `json:"schedules"`
+	ScheduleRuns []ScheduleRun `json:"schedule_runs"`
 	// TaskAliases are the old numbers in this project of tasks that moved
 	// out of it. Snapshots written before moves existed lack the key.
 	TaskAliases []TaskAlias `json:"task_aliases,omitempty"`

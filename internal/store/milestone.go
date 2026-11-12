@@ -84,7 +84,7 @@ func (s *Store) ListMilestoneSummaries(ctx context.Context, prefix string) ([]mo
 		}
 		rows, err := tx.Query(`SELECT `+aliasCols("m", milestoneCols)+`, `+openCountExpr+`, `+doneCountExpr+`
 FROM milestones m
-LEFT JOIN tasks t ON t.milestone_id = m.id
+LEFT JOIN tasks t ON t.milestone_id = m.id AND `+scheduleTemplateCond+`
 LEFT JOIN statuses s ON s.id = t.status_id
 WHERE m.project_id = ? GROUP BY m.id ORDER BY m.rank`, p.ID)
 		if err != nil {
