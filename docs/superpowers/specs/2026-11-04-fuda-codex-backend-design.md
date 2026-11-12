@@ -84,8 +84,10 @@ Slice 3 decisions:
   and the Agent tab shows that string as is; the host already passes the
   owner's login shell environment, so no PATH is added.
 - Ask runs Codex in a read-only sandbox with approvals off. Codex sessions use
-  the actor `codex`, run without the fuda plugin, and never see OpenAI API
-  keys. `FUDA_AGENT_CODEX` carries the codex argv to the host like
+  the actor `codex`, load no fuda plugin (the MCP server and the Bash guard
+  are registered with `-c`, and the skill and project context travel in
+  `DeveloperInstructions`, see the plugin injection design section 7), and
+  never see OpenAI API keys. `FUDA_AGENT_CODEX` carries the codex argv to the host like
   `FUDA_AGENT_CLAUDE`; the path is `refine.codex_path`.
 - Auto start has a backend setting, with Model, Effort and Mode validated
   against it.

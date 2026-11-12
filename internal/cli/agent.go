@@ -11,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/ksoichiro/fuda/internal/agent"
 	"github.com/ksoichiro/fuda/internal/model"
 )
 
@@ -75,9 +76,6 @@ func runAgentContext(cmd *cobra.Command, a *app, dir string) error {
 		_, err = fmt.Fprintln(out, "No fuda project has this repository as its repo_path. Set repo_path in the project's settings to link it.")
 		return err
 	}
-	if _, err := fmt.Fprintf(out, "This repository is tracked in fuda as project %s (%s).\n", p.Prefix, p.Name); err != nil {
-		return err
-	}
 	language := ""
 	if p.RefineLanguage != nil {
 		language = *p.RefineLanguage
@@ -88,12 +86,7 @@ func runAgentContext(cmd *cobra.Command, a *app, dir string) error {
 			language = st.DefaultLanguage
 		}
 	}
-	if language != "" {
-		if _, err := fmt.Fprintf(out, "Write fuda task titles, bodies and comments in %s.\n", language); err != nil {
-			return err
-		}
-	}
-	_, err = fmt.Fprintln(out, "When you register a task that came out of the task you are working on, pass that task's ID in related_to of create_task (--related-to of fuda task create) and name that task in its body.")
+	_, err = fmt.Fprint(out, agent.ProjectContext(p, language))
 	return err
 }
 

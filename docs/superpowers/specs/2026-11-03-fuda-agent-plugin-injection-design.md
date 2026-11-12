@@ -120,3 +120,22 @@ previews and `make web-e2e` keep working.
   longer required for agent sessions, still needed for terminal sessions).
 - Plugin design: one line saying fuda-started sessions get the plugin
   without installing it.
+
+## 7. Codex task sessions
+
+Codex loads no plugin, so it gets three things by other routes: the MCP
+server and the Bash guard through `-c` (`CodexMCPArgs`, `CodexGuardArgs`),
+and the rest through `DeveloperInstructions`.
+
+- For a Codex task session, `hostInfo` sets `AppendSystemPrompt` to
+  `CodexTaskInstructions`: the ask instruction, the SessionStart context and
+  the `fuda-workflow` skill body. Claude Code task sessions, chats and Ask
+  stay as they were.
+- One source for the wording. The context comes from `agent.ProjectContext`,
+  which `fuda agent context` prints too. The skill body is read from the
+  embedded `plugins/fuda/skills/fuda-workflow/SKILL.md` at run time with its
+  frontmatter cut off, so `SKILL.md` is the only copy.
+- Language and working preferences are not added here. They stay in the
+  Launch Template or `AGENTS.md`.
+- Passing a skill to Codex with `-c` was not tried. Nothing in the repository
+  does it, and embedding in the instructions needs no Codex feature.

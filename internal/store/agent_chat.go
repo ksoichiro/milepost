@@ -196,6 +196,21 @@ func (s *Store) AgentChatProject(ctx context.Context, sessionID string) (*model.
 	return out, err
 }
 
+// AgentSessionProject returns the project of a session of any kind, for the
+// instructions a Codex task session gets in place of the plugin's context.
+func (s *Store) AgentSessionProject(ctx context.Context, sessionID string) (*model.Project, error) {
+	var out *model.Project
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		a, err := agentSessionByID(tx, sessionID)
+		if err != nil {
+			return err
+		}
+		out, err = scanProject(tx.QueryRow(`SELECT `+projectCols+` FROM projects WHERE id = ?`, a.ProjectID))
+		return notFoundIfNoRows(err, "project of agent session "+sessionID)
+	})
+	return out, err
+}
+
 // RenameAgentChat sets a chat's title.
 func (s *Store) RenameAgentChat(ctx context.Context, sessionID, title string) error {
 	title = strings.TrimSpace(title)
