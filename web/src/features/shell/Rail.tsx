@@ -17,6 +17,7 @@ import type { ReactElement } from "react";
 import { useAttentionCounts, useProjects } from "../../api/queries";
 import { openPalette } from "../palette/paletteState";
 import { RefineIndicator } from "../refine/RefineIndicator";
+import { UsageButton } from "../usage/UsageButton";
 import { AttentionBadge } from "./AttentionBadge";
 import { inboxFirst } from "./inboxFirst";
 import { ProjectChip } from "./ProjectChip";
@@ -230,6 +231,9 @@ export function Rail({
 
         <div className={styles.footer}>
           <RefineIndicator variant="rail" />
+          <UsageButton className={styles.item} align="start" side="right">
+            <span className={styles.label}>Usage</span>
+          </UsageButton>
           <RailTip label="Search (⌘K)">
             <button type="button" className={styles.item} onClick={openPalette}>
               <Search size={16} aria-hidden className={styles.icon} />

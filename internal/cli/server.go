@@ -28,6 +28,7 @@ import (
 	"github.com/ksoichiro/fuda/internal/repos"
 	"github.com/ksoichiro/fuda/internal/server"
 	"github.com/ksoichiro/fuda/internal/store"
+	"github.com/ksoichiro/fuda/internal/usageprobe"
 	"github.com/ksoichiro/fuda/internal/webui"
 )
 
@@ -221,16 +222,20 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 		Agent:           agentMgr,
 		AgentReasonFunc: agentReason,
 		Binaries:        det,
-		AgentStub:       cfg.Agent.Stub,
-		PRWatch:         watcher,
-		PushPublicKey:   notifier.PublicKey(),
-		AutoStart:       sched,
-		BasePath:        cfg.BasePath,
-		InstanceLabel:   cfg.InstanceLabel,
-		TaskImages:      images.NewTaskStore(cfg.DataDir),
-		Repos:           repoMgr,
-		UpdaterDir:      cfg.UpdaterDir(),
-		UpdaterRepo:     cfg.Updater.RepoPath,
+		UsageProbe: usageprobe.Prober{
+			Path:   det.Path,
+			Reason: det.Reason,
+		}.Probe,
+		AgentStub:     cfg.Agent.Stub,
+		PRWatch:       watcher,
+		PushPublicKey: notifier.PublicKey(),
+		AutoStart:     sched,
+		BasePath:      cfg.BasePath,
+		InstanceLabel: cfg.InstanceLabel,
+		TaskImages:    images.NewTaskStore(cfg.DataDir),
+		Repos:         repoMgr,
+		UpdaterDir:    cfg.UpdaterDir(),
+		UpdaterRepo:   cfg.Updater.RepoPath,
 	}
 	if f, ok := webui.FS(); ok {
 		opts.Static = f

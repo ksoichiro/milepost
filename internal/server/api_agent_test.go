@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -26,6 +27,7 @@ import (
 	"github.com/ksoichiro/fuda/internal/server"
 	"github.com/ksoichiro/fuda/internal/store"
 	"github.com/ksoichiro/fuda/internal/store/storetest"
+	"github.com/ksoichiro/fuda/internal/usageprobe"
 )
 
 type agentAPIEnv struct {
@@ -743,6 +745,56 @@ func TestAgentRateLimitEndpoint(t *testing.T) {
 	}
 	if _, err := time.Parse(time.RFC3339, five["resets_at"].(string)); err != nil {
 		t.Errorf("resets_at = %v: %v", five["resets_at"], err)
+	}
+}
+
+func TestRefreshAgentRateLimit(t *testing.T) {
+	t.Parallel()
+	var calls []string
+	var failWith error
+	e := newAgentAPI(t, func(o *server.Options) {
+		o.UsageProbe = func(_ context.Context, backend string) (json.RawMessage, error) {
+			calls = append(calls, backend)
+			if failWith != nil {
+				return nil, failWith
+			}
+			return json.RawMessage(`{"status":"allowed","unifiedWindows":{"five_hour":{"utilization":0.42,"resetsAt":1793422800,"status":"allowed"}}}`), nil
+		}
+	})
+	const path = "/api/v1/agent-sessions/rate-limit/refresh"
+	status, out := e.do(t, http.MethodPost, path+"?backend=codex", agentToken, nil)
+	five, _ := out["five_hour"].(map[string]any)
+	if status != http.StatusOK || five == nil || five["utilization"] != 0.42 || out["seven_day"] != nil || out["received_at"] == nil {
+		t.Fatalf("refresh = %d %v", status, out)
+	}
+	if len(calls) != 1 || calls[0] != "codex" {
+		t.Errorf("probe calls = %v", calls)
+	}
+	// The value is kept: a plain read of the same backend sees it, the other does not.
+	_, out = e.do(t, http.MethodGet, "/api/v1/agent-sessions/rate-limit?backend=codex", agentToken, nil)
+	if five, _ := out["five_hour"].(map[string]any); five == nil || five["utilization"] != 0.42 {
+		t.Errorf("stored codex usage = %v", out)
+	}
+	_, out = e.do(t, http.MethodGet, "/api/v1/agent-sessions/rate-limit", agentToken, nil)
+	if out["five_hour"] != nil {
+		t.Errorf("claude usage leaked from codex: %v", out)
+	}
+
+	failWith = usageprobe.ErrUnavailable
+	if status, _ := e.do(t, http.MethodPost, path, agentToken, nil); status != http.StatusServiceUnavailable {
+		t.Errorf("missing cli = %d, want 503", status)
+	}
+	failWith = errors.New("not signed in")
+	if status, out := e.do(t, http.MethodPost, path, agentToken, nil); status != http.StatusBadGateway || !strings.Contains(fmt.Sprint(out), "not signed in") {
+		t.Errorf("probe failure = %d %v, want 502 with the reason", status, out)
+	}
+}
+
+func TestRefreshAgentRateLimitNotConfigured(t *testing.T) {
+	t.Parallel()
+	e := newAgentAPI(t, nil)
+	if status, _ := e.do(t, http.MethodPost, "/api/v1/agent-sessions/rate-limit/refresh", agentToken, nil); status != http.StatusServiceUnavailable {
+		t.Errorf("status = %d, want 503", status)
 	}
 }
 

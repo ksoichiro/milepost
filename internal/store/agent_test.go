@@ -1,6 +1,7 @@
 package store
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
@@ -1408,4 +1409,41 @@ func TestFinishClearsStateDetail(t *testing.T) {
 			t.Errorf("state_detail = %q, want empty", got)
 		}
 	})
+}
+
+func TestAgentRateLimitSnapshot(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := t.Context()
+	if rl := latestRateLimit(t, s); rl.FiveHour != nil {
+		t.Fatalf("empty store has usage: %+v", rl)
+	}
+	info := json.RawMessage(`{"status":"allowed","unifiedWindows":{"five_hour":{"utilization":0.3,"resetsAt":1793422800,"status":"allowed"}}}`)
+	if err := s.StoreAgentRateLimitSnapshot(ctx, "", info); err != nil {
+		t.Fatal(err)
+	}
+	rl := latestRateLimit(t, s)
+	if rl.FiveHour == nil || rl.FiveHour.Utilization != 0.3 || rl.SevenDay != nil || rl.ReceivedAt == nil {
+		t.Fatalf("snapshot not read: %+v", rl)
+	}
+	if other, err := s.LatestAgentRateLimit(ctx, model.AgentBackendCodex); err != nil || other.FiveHour != nil {
+		t.Fatalf("codex must not see the claude snapshot: %+v %v", other, err)
+	}
+	// A session that reports later wins over the snapshot.
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	a := newSession(t, s, "MOD-1")
+	time.Sleep(2 * time.Millisecond)
+	mustAppend(t, s, a.ID, claudeEvent(1, "rate_limit_event", rateLimit("allowed", 0.5, 0.6, 1793422800)))
+	if rl := latestRateLimit(t, s); rl.FiveHour.Utilization != 0.5 {
+		t.Errorf("newer session value lost: %+v", rl.FiveHour)
+	}
+	// And a newer snapshot wins over the session.
+	time.Sleep(2 * time.Millisecond)
+	if err := s.StoreAgentRateLimitSnapshot(ctx, "claude", info); err != nil {
+		t.Fatal(err)
+	}
+	if rl := latestRateLimit(t, s); rl.FiveHour.Utilization != 0.3 {
+		t.Errorf("newer snapshot lost: %+v", rl.FiveHour)
+	}
 }

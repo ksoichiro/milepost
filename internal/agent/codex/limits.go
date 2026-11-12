@@ -50,9 +50,18 @@ func (l *limitState) merge(raw json.RawMessage) {
 // says when it resets. Without a reset time the event stays allowed: the store
 // would guess a time, and an unreadable reset time means no automatic resume.
 func (t *translator) emitRateLimit(b *batch) {
+	info := t.limits.info()
+	if info == nil {
+		return
+	}
+	b.emit(obj{"type": "rate_limit_event", "rate_limit_info": info, "session_id": t.threadID})
+}
+
+// info is the rate_limit_info of the snapshot, nil when no window is known.
+func (l *limitState) info() obj {
 	windows := obj{}
 	status, resetsAt, limitType := "allowed", 0.0, ""
-	for _, w := range []*limitWindow{t.limits.primary, t.limits.secondary} {
+	for _, w := range []*limitWindow{l.primary, l.secondary} {
 		if w == nil || w.WindowDurationMins == nil {
 			continue
 		}
@@ -81,7 +90,7 @@ func (t *translator) emitRateLimit(b *batch) {
 		windows[name] = obj{"utilization": w.UsedPercent / 100, "resetsAt": at, "status": ws}
 	}
 	if len(windows) == 0 {
-		return
+		return nil
 	}
 	info := obj{"status": status, "unifiedWindows": windows}
 	if status == "rejected" {
@@ -90,5 +99,5 @@ func (t *translator) emitRateLimit(b *batch) {
 			info["rateLimitType"] = limitType
 		}
 	}
-	b.emit(obj{"type": "rate_limit_event", "rate_limit_info": info, "session_id": t.threadID})
+	return info
 }
