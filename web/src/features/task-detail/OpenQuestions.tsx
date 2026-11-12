@@ -11,7 +11,7 @@ import styles from "./OpenQuestions.module.css";
 type Props = {
   text: string;
   onChange(text: string): void;
-  // Present only while an auto-applied refine awaits the owner's review.
+  // Present only while an applied refine awaits the owner's review.
   review?: { onReview(): void; saved: boolean; busy: boolean };
   // Opens the Ask tab about one question, given its plain text.
   onAsk?(question: string): void;

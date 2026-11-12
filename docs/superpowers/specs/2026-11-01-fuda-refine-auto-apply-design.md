@@ -24,7 +24,7 @@ proposal waiting for Apply is marked today.
 
 - A refine run that succeeds is applied without a click, when nothing
   suggests the owner should decide first (3, "Auto-apply").
-- A task whose auto-applied proposal the owner has not reviewed carries
+- A task whose applied proposal the owner has not reviewed carries
   the same list marker as a task with a proposal waiting for Apply.
 - The owner ends the review with an explicit "Mark reviewed" action, in
   the Open questions box above the description. The action is not
@@ -76,7 +76,8 @@ Otherwise the proposal is stored as today and waits for Apply or
 Dismiss.
 
 **Review pending.** The newest `succeeded` refinement of a task (by
-`started_at`, then `id`) was auto-applied and has no `reviewed_at`.
+`started_at`, then `id`) was applied, automatically or by hand, and has no
+`reviewed_at`.
 
 **Pending (`refine_pending`).** The newest `succeeded` refinement is
 either waiting for Apply (not applied, not dismissed, as today) or
@@ -110,8 +111,9 @@ snapshot without it (older exports) imports with auto-apply on.
 
 `refine_pending` in `taskCols` becomes, for the newest succeeded
 refinement: `dismissed_at IS NULL AND (applied_at IS NULL OR
-(auto_applied = 1 AND reviewed_at IS NULL))`. Rows written before this
-change have `auto_applied = 0`, so their result does not change.
+reviewed_at IS NULL)`. A later change (migration `00048`) let a manual Apply
+be reviewed too and set `reviewed_at = applied_at` on manually applied rows
+that already existed, so they do not all turn pending at once.
 
 ### 4.2 Store
 
@@ -138,8 +140,9 @@ an owner edit cannot land between the check and the write.
 shaped like `DismissRefinement`:
 
 - Not found, or the refinement belongs to another task: `ErrNotFound`.
-- Not `auto_applied`, or `reviewed_at` already set: `ErrConflict`.
-  (A manual Apply is already the owner's review.)
+- Not applied (`applied_at` is null), or `reviewed_at` already set:
+  `ErrConflict`. A manual Apply can be reviewed too: it may leave blanks, so
+  the owner still ends it with Mark reviewed.
 - Sets `reviewed_at` and `updated_at` on the refinement.
 - Appends activity `refine` with new value `reviewed`, with the caller's
   actor, and writes event `refinement.reviewed`.
@@ -152,8 +155,8 @@ shaped like `DismissRefinement`:
   change and `updated_at` moves. Other categories stay put, and a project
   without a `todo` status only records the review. The store still does not
   look at blanks: the web UI enables Mark reviewed only when none are left,
-  and that click is the trigger. A manual Apply does not move the task, since
-  blanks may remain in the applied body.
+  and that click is the trigger. Apply itself, manual or automatic, does not
+  move the task, since blanks may remain in the applied body.
 - Returns the task.
 
 It does not require the refinement to be the newest. Reviewing an older
@@ -177,7 +180,7 @@ and the generated TypeScript types are regenerated.
 **Open questions box (review).** The box above the description also
 shows while the task is review pending (3), even with no blanks. It
 finds the refinement from the task detail: the newest succeeded
-refinement, auto-applied, without `reviewed_at`.
+refinement, applied (automatically or by hand), without `reviewed_at`.
 
 - With blanks: as today ("Open questions (n)", the rows), plus a
   disabled **Mark reviewed** button and a hint that it becomes

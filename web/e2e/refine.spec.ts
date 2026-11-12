@@ -76,6 +76,17 @@ test("refine: run, see the progress badge, apply the proposal", async ({
   await expect(page.getByText(original, { exact: true })).toBeHidden();
   await fold.getByText("Original text", { exact: true }).click();
   await expect(page.getByText(original, { exact: true })).toBeVisible();
+
+  // A manual Apply is reviewed like an automatic one: once the stub's
+  // questions are answered, Mark reviewed ends the review.
+  await expect(page.getByRole("heading", { name: "Open questions (2)" })).toBeVisible();
+  await page.getByRole("textbox", { name: "Answer Minecraft version" }).fill("1.21");
+  await page
+    .getByRole("button", { name: "Answer", description: "Minecraft version", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Accept" }).click();
+  await page.getByRole("button", { name: "Mark reviewed" }).click();
+  await expect(page.getByRole("button", { name: "Mark reviewed" })).toHaveCount(0);
 });
 
 test("refine: auto-applied result, mark reviewed", async ({ page, request }, testInfo) => {

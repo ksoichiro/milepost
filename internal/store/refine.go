@@ -96,7 +96,7 @@ func loadRefinements(tx *sql.Tx, taskID string) ([]model.Refinement, error) {
 
 // omitDecidedBodies clears the bodies of every refinement except the one
 // refine_pending is about (see taskCols): the newest succeeded run, if it is
-// neither dismissed nor applied, or auto-applied and not yet reviewed. runs is
+// neither dismissed nor applied, or applied and not yet reviewed. runs is
 // newest first. The titles and the comment link stay, since the activity feed
 // ties history to comments through them.
 func omitDecidedBodies(runs []model.Refinement) {
@@ -104,7 +104,7 @@ func omitDecidedBodies(runs []model.Refinement) {
 	for i := range runs {
 		if runs[i].State == model.RefinementSucceeded {
 			r := runs[i]
-			if r.DismissedAt == nil && (r.AppliedAt == nil || (r.AutoApplied && r.ReviewedAt == nil)) {
+			if r.DismissedAt == nil && (r.AppliedAt == nil || r.ReviewedAt == nil) {
 				keep = i
 			}
 			break
@@ -652,14 +652,14 @@ func (s *Store) DismissRefinement(ctx context.Context, actor string, id model.Di
 	return out, nil
 }
 
-// ReviewRefinement records that the owner read an auto-applied proposal. The
+// ReviewRefinement records that the owner read an applied proposal. The
 // task is left alone, so its updated_at does not move, except when the project
 // has refine_review_to_todo on and the task is in the backlog: then it moves to
 // the project's first todo status in the same transaction. The web UI only
 // enables the review when no blank is left, so this is where the server learns
 // that the task is ready without parsing the body. A project without a todo
-// status keeps the task where it is. A manual Apply is already the owner's
-// review, so only auto-applied ones can be reviewed. The refinement need not be
+// status keeps the task where it is. A manual Apply can be reviewed too: it may
+// leave blanks, so Apply alone never moves the task. The refinement need not be
 // the newest: reviewing an older one is harmless and avoids a race with a run
 // that just finished.
 func (s *Store) ReviewRefinement(ctx context.Context, actor string, id model.DisplayID, rid string) (*model.Task, error) {
@@ -670,16 +670,15 @@ func (s *Store) ReviewRefinement(ctx context.Context, actor string, id model.Dis
 			return err
 		}
 		var taskID string
-		var auto int
-		var reviewed sql.NullString
-		if err := tx.QueryRow(`SELECT task_id, auto_applied, reviewed_at FROM refinements WHERE id = ?`, rid).
-			Scan(&taskID, &auto, &reviewed); err != nil {
+		var applied, reviewed sql.NullString
+		if err := tx.QueryRow(`SELECT task_id, applied_at, reviewed_at FROM refinements WHERE id = ?`, rid).
+			Scan(&taskID, &applied, &reviewed); err != nil {
 			return notFoundIfNoRows(err, "refinement "+rid)
 		}
 		if taskID != t.ID {
 			return fmt.Errorf("%w: refinement %s on %s", ErrNotFound, rid, id)
 		}
-		if auto == 0 || reviewed.Valid {
+		if !applied.Valid || reviewed.Valid {
 			return fmt.Errorf("%w: refinement %s cannot be reviewed", ErrConflict, rid)
 		}
 		now := nowString()

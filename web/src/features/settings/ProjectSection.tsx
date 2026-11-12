@@ -322,8 +322,8 @@ export function ProjectSection({ project }: { project: Project }) {
           Move to Todo when a refinement is marked reviewed
         </label>
         <small className={styles.hint}>
-          Mark reviewed on an auto-applied refinement moves a Backlog task to the first Todo status.
-          Tasks in any other status stay where they are.
+          Mark reviewed on an applied refinement, automatic or manual, moves a Backlog task to the
+          first Todo status. Tasks in any other status stay where they are.
         </small>
       </div>
       <div className={styles.field}>

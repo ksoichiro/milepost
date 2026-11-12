@@ -129,28 +129,44 @@ function detail(refinements: TaskDetail["refinements"]): TaskDetail {
 }
 
 test("reviewPendingReturnsNewestAutoAppliedUnreviewed", () => {
-  const older = refinement({ id: "01REF1", auto_applied: true });
+  const older = refinement({ id: "01REF1", applied_at: "2026-10-25T10:00:00.000000000Z" });
   const newer = refinement({
     id: "01REF2",
-    auto_applied: true,
+    applied_at: "2026-10-25T10:00:00.000000000Z",
     started_at: "2026-10-25T11:00:00.000000000Z",
   });
   expect(reviewPendingRefinement(detail([older, newer]))?.id).toBe("01REF2");
 });
 
+test("reviewPendingIncludesManuallyAppliedUnreviewed", () => {
+  const manual = refinement({
+    id: "01REF1",
+    auto_applied: false,
+    applied_at: "2026-10-25T10:00:00.000000000Z",
+  });
+  expect(reviewPendingRefinement(detail([manual]))?.id).toBe("01REF1");
+});
+
+test("reviewPendingIgnoresUnapplied", () => {
+  expect(reviewPendingRefinement(detail([refinement({ id: "01REF1" })]))).toBeUndefined();
+});
+
 test("reviewPendingIgnoresOlderWhenNewerReviewed", () => {
-  const older = refinement({ id: "01REF1", auto_applied: true });
+  const older = refinement({ id: "01REF1", applied_at: "2026-10-25T10:00:00.000000000Z" });
   const newer = refinement({
     id: "01REF2",
-    auto_applied: true,
+    applied_at: "2026-10-25T10:00:00.000000000Z",
     reviewed_at: "2026-10-25T12:00:00.000000000Z",
     started_at: "2026-10-25T11:00:00.000000000Z",
   });
   expect(reviewPendingRefinement(detail([older, newer]))).toBeUndefined();
 });
 
-test("reviewPendingIgnoresManualApply", () => {
-  const manual = refinement({ applied_at: "2026-10-24T11:02:00.000000000Z" });
+test("reviewPendingIgnoresReviewedManualApply", () => {
+  const manual = refinement({
+    applied_at: "2026-10-24T11:02:00.000000000Z",
+    reviewed_at: "2026-10-24T11:03:00.000000000Z",
+  });
   expect(reviewPendingRefinement(detail([manual]))).toBeUndefined();
 });
 
