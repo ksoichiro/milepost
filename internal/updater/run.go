@@ -55,6 +55,8 @@ type Config struct {
 	Runner        Runner
 	Now           func() time.Time
 	HealthTimeout time.Duration
+	// UnloadTimeout bounds the wait for a booted-out agent to leave launchd.
+	UnloadTimeout time.Duration
 	PollInterval  time.Duration
 	// PATH is set for every command: launchd's own PATH has no go or pnpm.
 	PATH string
@@ -79,6 +81,10 @@ func New(cfg Config) *Updater {
 	}
 	if cfg.HealthTimeout == 0 {
 		cfg.HealthTimeout = 60 * time.Second
+	}
+	if cfg.UnloadTimeout == 0 {
+		// The server's graceful shutdown alone takes up to 5 seconds.
+		cfg.UnloadTimeout = 30 * time.Second
 	}
 	if cfg.PollInterval == 0 {
 		cfg.PollInterval = time.Second
@@ -274,8 +280,7 @@ func (r *run) swapAndVerify(ctx context.Context, version string) error {
 	if err := r.setState(StateSwapping); err != nil {
 		return err
 	}
-	// The agent may already be stopped; bootout then fails and that is fine.
-	_ = r.sh(ctx, "", nil, "launchctl", "bootout", r.target(c.Label))
+	r.stopServer(ctx)
 	if err := os.Rename(c.BinaryPath, r.prev()); err != nil {
 		return fmt.Errorf("keep the previous binary: %w", err)
 	}
@@ -292,6 +297,35 @@ func (r *run) swapAndVerify(ctx context.Context, version string) error {
 		return fmt.Errorf("the new server did not become healthy: %w", err)
 	}
 	return nil
+}
+
+// stopServer boots the production agent out and waits until launchd has
+// dropped it. bootout returns while the old process is still shutting down,
+// and a bootstrap of the same label in that window fails with "Input/output
+// error", which used to roll back the first attempt of an update. A timeout
+// is only logged: the bootstrap that follows reports the real failure.
+func (r *run) stopServer(ctx context.Context) {
+	c := r.u.cfg
+	target := r.target(c.Label)
+	// The agent may already be stopped; bootout then fails and that is fine.
+	_ = r.sh(ctx, "", nil, "launchctl", "bootout", target)
+	deadline := time.Now().Add(c.UnloadTimeout)
+	for {
+		// print fails once the label is gone. Run it directly so the polling
+		// does not fill the update log.
+		if err := c.Runner.Run(ctx, "", io.Discard, r.env(), "launchctl", "print", target); err != nil {
+			return
+		}
+		if time.Now().After(deadline) {
+			_, _ = fmt.Fprintf(r.log, "%s still loaded after %s\n", target, c.UnloadTimeout)
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(c.PollInterval):
+		}
+	}
 }
 
 func (r *run) waitHealth(ctx context.Context, ok func(string) bool) error {
@@ -327,7 +361,7 @@ func (r *run) rollBack(ctx context.Context, cause error) error {
 	r.st.Message = cause.Error()
 	_ = r.setState(StateRollingBack)
 	_, _ = fmt.Fprintf(r.log, "rolling back: %v\n", cause)
-	_ = r.sh(ctx, "", nil, "launchctl", "bootout", r.target(c.Label))
+	r.stopServer(ctx)
 	// The staged binary restores the database, not the previous release,
 	// which may not have the command yet. Once the swap moved it into place
 	// the installed binary is the same file.

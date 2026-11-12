@@ -21,13 +21,35 @@ type fakeRunner struct {
 	failOn  string // substring of the command line that fails
 	newBin  string // content of the staged binary
 	binPath string
+	// stopLag is how many `launchctl print` calls still find the label after a
+	// bootout. While it is above zero, bootstrap fails like launchd's
+	// "Input/output error" for a label whose old process is still exiting.
+	stopLag int
+	lag     int
 }
 
 func (f *fakeRunner) Run(_ context.Context, _ string, out io.Writer, _ []string, name string, args ...string) error {
 	line := name + " " + strings.Join(args, " ")
+	launchctl := ""
+	if name == "launchctl" && len(args) > 0 {
+		launchctl = args[0]
+	}
 	f.mu.Lock()
 	f.calls = append(f.calls, line)
+	loaded := f.lag > 0
+	switch {
+	case launchctl == "bootout":
+		f.lag = f.stopLag
+	case launchctl == "print" && loaded:
+		f.lag--
+	}
 	f.mu.Unlock()
+	if launchctl == "print" && !loaded {
+		return errors.New("could not find service")
+	}
+	if launchctl == "bootstrap" && loaded {
+		return errors.New("Bootstrap failed: 5: Input/output error")
+	}
 	if f.failOn != "" && strings.Contains(line, f.failOn) {
 		return errors.New("fake failure")
 	}
@@ -177,6 +199,24 @@ func TestRunRollbackOnHealthFailure(t *testing.T) {
 	}
 	if f.has("launchctl kickstart") >= 0 {
 		t.Error("the updater restarted itself after a rollback")
+	}
+}
+
+// A bootstrap right after bootout fails while the old server is still shutting
+// down. The update must wait for the label to leave launchd instead of rolling
+// back, which is what made the first attempt fail and the retry succeed.
+func TestRunWaitsForOldServerToUnloadBeforeBootstrap(t *testing.T) {
+	t.Parallel()
+	f := &fakeRunner{newBin: "v2", stopLag: 3}
+	u, cfg, sha := newUpdater(t, f, "v2")
+	if err := u.Run(t.Context(), Request{SHA: sha}); err != nil {
+		t.Fatal(err)
+	}
+	if st := ReadStatus(cfg.StateDir); st.State != StateSucceeded {
+		t.Errorf("status = %+v", st)
+	}
+	if f.has("data restore") >= 0 {
+		t.Error("rolled back although the old server only needed time to exit")
 	}
 }
 
