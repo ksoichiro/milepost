@@ -206,25 +206,36 @@ func CodexPnpmStore(env []string, goos string) ([]string, string) {
 	return out, store
 }
 
-// codexReadTools are the fuda MCP tools that only read. An Ask chat gets
-// these and nothing else: Codex has no per-tool deny list like Claude's
-// --disallowedTools, the chat never asks for approval, and the other tools can
-// write tasks.
-var codexReadTools = []string{"list_projects", "list_tasks", "search_tasks", "get_task", "list_milestones", "list_statuses", "list_task_types"}
+// ChatFudaTools are the fuda MCP tools an Ask chat may call without an
+// approval card. Everything fuda holds can be edited back afterwards, so the
+// tools that create or change tasks, comments, links, branches and milestones
+// are listed along with the ones that read. The delete tools (not undoable,
+// and a task delete takes its comments and links with it) and
+// restart_agent_session (affects the running session) are left out on purpose.
+// Claude's --allowedTools and Codex's enabled_tools both take this one list.
+// Codex has no per-tool deny list and never asks, so a tool missing here is
+// unusable there.
+var ChatFudaTools = []string{
+	"list_projects", "list_tasks", "search_tasks", "get_task", "list_milestones", "list_statuses", "list_task_types",
+	"create_task", "update_task", "move_task", "move_task_to_project",
+	"add_comment", "update_comment",
+	"link_tasks", "unlink_tasks", "link_pull_request", "record_branch",
+	"create_milestone", "update_milestone",
+}
 
 // CodexMCPArgs returns the `-c` overrides that give a Codex process the fuda
 // MCP server, run through the wrapper script that holds the server URL and
 // token (WritePlugin). Codex starts MCP servers itself, outside its shell
 // sandbox, so the server reaches 127.0.0.1 without any network setting.
-// readOnly limits the server to codexReadTools.
+// readOnly limits the server to ChatFudaTools.
 func CodexMCPArgs(wrapper string, readOnly bool) []string {
 	args := []string{
 		"-c", "mcp_servers.fuda.command=" + strconv.Quote(wrapper),
 		"-c", `mcp_servers.fuda.args=["mcp","stdio","--actor","` + CodexActor + `"]`,
 	}
 	if readOnly {
-		quoted := make([]string, len(codexReadTools))
-		for i, n := range codexReadTools {
+		quoted := make([]string, len(ChatFudaTools))
+		for i, n := range ChatFudaTools {
 			quoted[i] = strconv.Quote(n)
 		}
 		args = append(args, "-c", "mcp_servers.fuda.enabled_tools=["+strings.Join(quoted, ",")+"]")

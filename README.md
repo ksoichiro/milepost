@@ -203,8 +203,8 @@ repository, with no task and no worktree. Open it from "Ask" in the Rail, the
 speech bubble button on the phone's Tasks and Milestones pages, "Ask about this
 project" in the command palette, or `Shift+Q`. The agent runs in the project's
 repository and cannot edit files (Edit, Write, NotebookEdit and MultiEdit are
-removed). Reading is free, including the fuda tools that read (list, search and get). Bash and the fuda tools that write show approval
-cards. It reads and writes tasks through the fuda MCP tools. A Codex chat runs in a read-only sandbox and asks for nothing, so it gets only the fuda tools that read (list, search and get). Chats are kept in
+removed). The fuda tools that read or edit (list, search, get, create, update, move, comment, link and milestone changes) run without a card. Bash and the fuda tools that delete a task, comment or milestone, or restart the agent session, show approval
+cards. It reads and writes tasks through the fuda MCP tools. A Codex chat runs in a read-only sandbox and asks for nothing, so it gets the same fuda tools without a card and none of the delete or restart tools. Chats are kept in
 the list: you can rename or delete them, and a message to a stopped chat
 resumes it. The conversation, approvals, usage meters and notifications work as
 in the Agent tab. It needs the same setup as agent sessions.

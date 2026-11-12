@@ -104,8 +104,9 @@ export function ChatForm({
       {task && (
         <p className={styles.hint}>
           Ask questions about this task. The agent reads the task and the repository and can comment
-          on and update the task. It does not start work. Reading tasks needs no approval. Each
-          comment or change asks for approval first, unless your Claude Code settings allow it.
+          on and update the task. It does not start work. Reading and editing tasks needs no
+          approval. Deleting a task, comment or milestone asks for approval first, unless your
+          Claude Code settings allow it.
         </p>
       )}
       {noRepository && (

@@ -269,6 +269,18 @@ func TestHostInfoChatKeepsRulesAndAsksWithAskUserQuestion(t *testing.T) {
 	if !slices.Equal(info.AllowedTools, agent.ChatAllowedTools()) {
 		t.Errorf("AllowedTools = %v", info.AllowedTools)
 	}
+	for _, n := range []string{"mcp__plugin_fuda_fuda__add_comment", "mcp__fuda__create_task"} {
+		if !slices.Contains(info.AllowedTools, n) {
+			t.Errorf("AllowedTools lacks %s", n)
+		}
+	}
+	for _, n := range []string{"delete_task", "delete_comment", "delete_milestone", "restart_agent_session"} {
+		for _, prefix := range []string{"mcp__plugin_fuda_fuda__", "mcp__fuda__"} {
+			if slices.Contains(info.AllowedTools, prefix+n) {
+				t.Errorf("AllowedTools contains %s%s", prefix, n)
+			}
+		}
+	}
 }
 
 func TestRemoveOldFilesChat(t *testing.T) {

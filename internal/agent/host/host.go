@@ -249,7 +249,7 @@ func Run(ctx context.Context, cfg Config) error {
 	pluginDir, pluginErr := "", error(nil)
 	// A Codex session cannot load the Claude Code plugin, but it gets the same
 	// wrapper script as an MCP server (CodexMCPArgs). That includes an Ask
-	// chat, limited to the tools that read.
+	// chat, limited to ChatFudaTools.
 	if (info.InjectPlugin || (isCodex && info.ReadOnly)) && cfg.SpoolDir != "" {
 		pluginDir = filepath.Join(cfg.SpoolDir, "plugin", cfg.SessionID)
 		if pluginErr = WritePlugin(plugins.FS(), pluginDir, cfg.Binary, cfg.URL, cfg.Token); pluginErr != nil {
