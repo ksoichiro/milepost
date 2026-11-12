@@ -1,0 +1,58 @@
+package agent
+
+import (
+	"fmt"
+	"io/fs"
+	"strings"
+
+	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/fuda/plugins"
+)
+
+// ProjectContext is what `fuda agent context` prints at session start: the
+// project of the repository, the language for fuda text and how to relate
+// follow-up tasks. defaultLanguage is used when the project has none. Claude
+// Code gets it from the SessionStart hook, Codex from CodexTaskInstructions.
+func ProjectContext(p *model.Project, defaultLanguage string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "This repository is tracked in fuda as project %s (%s).\n", p.Prefix, p.Name)
+	lang := defaultLanguage
+	if p.RefineLanguage != nil && *p.RefineLanguage != "" {
+		lang = *p.RefineLanguage
+	}
+	if lang != "" {
+		fmt.Fprintf(&b, "Write fuda task titles, bodies and comments in %s.\n", lang)
+	}
+	b.WriteString("When you register a task that came out of the task you are working on, pass that task's ID in related_to of create_task (--related-to of fuda task create) and name that task in its body.\n")
+	return b.String()
+}
+
+// workflowSkill returns the body of the embedded fuda-workflow skill without
+// its frontmatter. The skill file stays the only place the wording lives.
+func workflowSkill() (string, error) {
+	raw, err := fs.ReadFile(plugins.FS(), "skills/fuda-workflow/SKILL.md")
+	if err != nil {
+		return "", err
+	}
+	s := string(raw)
+	if rest, ok := strings.CutPrefix(s, "---\n"); ok {
+		if _, body, found := strings.Cut(rest, "\n---\n"); found {
+			s = body
+		}
+	}
+	return strings.TrimSpace(s) + "\n", nil
+}
+
+// CodexTaskInstructions is the developer instructions of a Codex task
+// session: the ask instruction, the project context and the fuda-workflow
+// skill. A Codex session runs without the fuda plugin, so none of the last
+// two would reach it otherwise.
+func CodexTaskInstructions(p *model.Project, defaultLanguage string) string {
+	out := AskInstruction + "\n" + ProjectContext(p, defaultLanguage)
+	// The skill is embedded and checked by a test, so a read error is a build
+	// defect. Keep the session usable with the rest.
+	if skill, err := workflowSkill(); err == nil {
+		out += "\n" + skill
+	}
+	return out
+}

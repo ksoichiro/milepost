@@ -310,6 +310,15 @@ func (m *Manager) hostInfo(ctx context.Context, sessionID string) (*model.AgentH
 	if info.Kind != model.AgentKindChat {
 		info.AppendSystemPrompt = AskInstruction
 		info.InjectPlugin = true
+		if info.Backend == model.AgentBackendCodex {
+			// Codex loads no plugin, so the skill and the SessionStart context
+			// that Claude Code gets from it travel in the instructions.
+			p, err := m.st.AgentSessionProject(ctx, sessionID)
+			if err != nil {
+				return nil, err
+			}
+			info.AppendSystemPrompt = CodexTaskInstructions(p, m.cfg.DefaultLanguage)
+		}
 		return info, nil
 	}
 	// An empty worktree would make the host run claude in its own working

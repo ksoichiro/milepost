@@ -766,3 +766,26 @@ func TestCancelAutoResumeRejectsChat(t *testing.T) {
 		t.Errorf("CancelAutoResume on an unknown session = %v, want ErrNotFound", err)
 	}
 }
+
+func TestHostInfoCodexTaskSessionGetsFudaContext(t *testing.T) {
+	e := newStartEnv(t, time.Second, nil, nil)
+	ctx := t.Context()
+	id, _ := model.ParseDisplayID("MOD-1")
+	a, err := e.st.CreateAgentSession(ctx, "tester", id, model.NewAgentSession{
+		Backend: model.AgentBackendCodex, ConversationID: newUUID("MOD-1"), WorktreePath: "/tmp/x", Branch: "b", PermissionMode: "auto", Prompt: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := e.m.HostInfo(ctx, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{agent.AskInstruction, "project MOD", "related_to", "## Starting work on a task", "link_pull_request"} {
+		if !strings.Contains(info.AppendSystemPrompt, want) {
+			t.Errorf("codex prompt lacks %q: %q", want, info.AppendSystemPrompt)
+		}
+	}
+	if strings.Contains(info.AppendSystemPrompt, "name: fuda-workflow") {
+		t.Errorf("frontmatter leaked into the prompt")
+	}
+}
