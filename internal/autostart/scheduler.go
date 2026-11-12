@@ -570,7 +570,7 @@ func (s *Scheduler) startOne(ctx context.Context, cfg model.AutoStartSettings, c
 		tmpl = model.DefaultLaunchTemplate
 	}
 	in := agent.StartInput{
-		Prompt:         renderPrompt(tmpl, c, cfg.AppURL, cmp.Or(c.Language, s.defaultLanguage)),
+		Prompt:         model.AppendWorkKindInstructions(renderPrompt(tmpl, c, cfg.AppURL, cmp.Or(c.Language, s.defaultLanguage)), c.WorkKindInstructions),
 		Backend:        b.Backend,
 		Model:          b.Model,
 		Effort:         b.Effort,

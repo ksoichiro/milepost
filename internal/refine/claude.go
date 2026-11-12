@@ -294,15 +294,23 @@ func parseProposal(raw json.RawMessage) (Output, error) {
 	return Output{Title: out.Title, Body: out.Body, Objection: parseObjection(out.Objection), Label: parseLabel(out.Label)}, nil
 }
 
-// parseLabel returns the canonical name of a label in the kind set, or "" for
-// anything else. A wrong label must not cost the owner the proposal.
+// parseLabel returns the canonical name of a fixed kind label, any other name
+// as written (the store keeps it only when it is one of the project's work
+// kinds), or "" for no label. A wrong label must not cost the owner the
+// proposal.
 func parseLabel(raw json.RawMessage) string {
 	var name string
 	if len(raw) == 0 || json.Unmarshal(raw, &name) != nil {
 		return ""
 	}
-	l, _ := model.RefineLabelNamed(name)
-	return l.Name
+	if l, ok := model.RefineLabelNamed(name); ok {
+		return l.Name
+	}
+	name = strings.TrimSpace(name)
+	if len(name) > model.MaxWorkKindName {
+		return ""
+	}
+	return name
 }
 
 // parseObjection returns nil for anything but a known kind with a reason. A

@@ -114,7 +114,10 @@ The process snapshot is advisory: simultaneous starts can pass the check togethe
   handlers only map requests and errors. `store.ErrNotFound`,
   `ErrConflict`, `ErrInvalid` map to 404, 409, 422.
 - Task types are labels with no behavior. Status semantics come from the
-  fixed `category`, never from the status name.
+  fixed `category`, never from the status name. Instructions that depend on
+  the kind of work come from work kinds: server-wide label definitions that a
+  project opts into (`docs/superpowers/specs/2026-11-13-fuda-work-kinds-design.md`),
+  never from the task type.
 - Every write carries an actor (`X-Fuda-Actor`). When you call the API as
   an agent, send your own name (for example `claude-code`).
 - Commits: English, Conventional Commits (`feat(store): ...`,

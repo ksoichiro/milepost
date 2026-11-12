@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	projectCols = `id, prefix, name, description, next_task_number, archived_at, created_at, updated_at, repo_path, refine_language, refine_auto_apply, refine_auto_start, refine_auto_backend, refine_instructions, refine_analysis_enabled, refine_review_to_todo, agent_local_files, integration, merge_method, launch_template, repo_managed, repo_clone_url, inbox, inbox_auto_move, inbox_auto_sort, agent_auto_start`
+	projectCols = `id, prefix, name, description, next_task_number, archived_at, created_at, updated_at, repo_path, refine_language, refine_auto_apply, refine_auto_start, refine_auto_backend, refine_instructions, refine_analysis_enabled, refine_review_to_todo, agent_local_files, integration, merge_method, launch_template, repo_managed, repo_clone_url, inbox, inbox_auto_move, inbox_auto_sort, agent_auto_start, work_kinds`
 	typeCols    = `id, project_id, name, rank, is_default, created_at, updated_at`
 	statusCols  = `id, project_id, name, category, rank, is_default, created_at, updated_at`
 )
@@ -64,8 +64,12 @@ func scanProject(r rowScanner) (*model.Project, error) {
 	var p model.Project
 	var archived, repoPath, refineLang sql.NullString
 	var autoApply, autoStart, analysisEnabled, reviewToTodo, managed, inbox, inboxAutoMove, inboxAutoSort, agentAutoStart int
-	var created, updated, localFiles string
-	if err := r.Scan(&p.ID, &p.Prefix, &p.Name, &p.Description, &p.NextTaskNumber, &archived, &created, &updated, &repoPath, &refineLang, &autoApply, &autoStart, &p.RefineAutoBackend, &p.RefineInstructions, &analysisEnabled, &reviewToTodo, &localFiles, &p.Integration, &p.MergeMethod, &p.LaunchTemplate, &managed, &p.RepoCloneURL, &inbox, &inboxAutoMove, &inboxAutoSort, &agentAutoStart); err != nil {
+	var created, updated, localFiles, workKinds string
+	if err := r.Scan(&p.ID, &p.Prefix, &p.Name, &p.Description, &p.NextTaskNumber, &archived, &created, &updated, &repoPath, &refineLang, &autoApply, &autoStart, &p.RefineAutoBackend, &p.RefineInstructions, &analysisEnabled, &reviewToTodo, &localFiles, &p.Integration, &p.MergeMethod, &p.LaunchTemplate, &managed, &p.RepoCloneURL, &inbox, &inboxAutoMove, &inboxAutoSort, &agentAutoStart, &workKinds); err != nil {
+		return nil, err
+	}
+	var err error
+	if p.WorkKinds, err = decodeWorkKinds(workKinds); err != nil {
 		return nil, err
 	}
 	if err := json.Unmarshal([]byte(localFiles), &p.AgentLocalFiles); err != nil {
@@ -89,7 +93,6 @@ func scanProject(r rowScanner) (*model.Project, error) {
 	if refineLang.Valid {
 		p.RefineLanguage = &refineLang.String
 	}
-	var err error
 	if archived.Valid {
 		t, err := parseTime(archived.String)
 		if err != nil {
@@ -435,6 +438,11 @@ func (s *Store) CreateProject(ctx context.Context, actor string, in model.Create
 			}
 			return fmt.Errorf("insert project: %w", err)
 		}
+		if in.WorkKinds != nil {
+			if err := setProjectWorkKindsTx(tx, id, *in.WorkKinds); err != nil {
+				return err
+			}
+		}
 		prev := ""
 		for _, n := range defaultTypeNames {
 			r, err := rankAfter(prev)
@@ -734,6 +742,11 @@ func (s *Store) UpdateProject(ctx context.Context, actor, prefix string, in mode
 				return fmt.Errorf("%w: project prefix %s already exists", ErrConflict, newPrefix)
 			}
 			return fmt.Errorf("update project: %w", err)
+		}
+		if in.WorkKinds != nil {
+			if err := setProjectWorkKindsTx(tx, p.ID, *in.WorkKinds); err != nil {
+				return err
+			}
 		}
 		payload := map[string]any{"prefix": newPrefix}
 		if newPrefix != p.Prefix {

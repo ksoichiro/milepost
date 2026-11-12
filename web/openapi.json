@@ -1896,6 +1896,12 @@
           },
           "repo_path": {
             "type": "string"
+          },
+          "work_kinds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -2047,6 +2053,39 @@
             "type": "boolean"
           },
           "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "CreateWorkKindInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/CreateWorkKindInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "agent_instructions": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "refine_instructions": {
             "type": "string"
           }
         },
@@ -3288,6 +3327,15 @@
           "updated_at": {
             "format": "date-time",
             "type": "string"
+          },
+          "work_kinds": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           }
         },
         "required": [
@@ -3572,6 +3620,15 @@
           "updated_at": {
             "format": "date-time",
             "type": "string"
+          },
+          "work_kinds": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           }
         },
         "required": [
@@ -3703,6 +3760,15 @@
           "updated_at": {
             "format": "date-time",
             "type": "string"
+          },
+          "work_kinds": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           }
         },
         "required": [
@@ -5023,6 +5089,15 @@
           "version": {
             "format": "int64",
             "type": "integer"
+          },
+          "work_kinds": {
+            "items": {
+              "$ref": "#/components/schemas/WorkKind"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           }
         },
         "required": [
@@ -6123,6 +6198,12 @@
           },
           "repo_path": {
             "type": "string"
+          },
+          "work_kinds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "type": "object"
@@ -6395,6 +6476,36 @@
         },
         "type": "object"
       },
+      "UpdateWorkKindInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/UpdateWorkKindInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "agent_instructions": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "refine_instructions": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "UpdaterCheck": {
         "additionalProperties": false,
         "properties": {
@@ -6620,6 +6731,122 @@
         },
         "required": [
           "state"
+        ],
+        "type": "object"
+      },
+      "WorkKind": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/WorkKind.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "agent_instructions": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "refine_instructions": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "color",
+          "description",
+          "refine_instructions",
+          "agent_instructions",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "WorkKindPreset": {
+        "additionalProperties": false,
+        "properties": {
+          "agent_instructions": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "refine_instructions": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "color",
+          "description",
+          "refine_instructions",
+          "agent_instructions"
+        ],
+        "type": "object"
+      },
+      "WorkKindsResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/WorkKindsResponse.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "presets": {
+            "items": {
+              "$ref": "#/components/schemas/WorkKindPreset"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "work_kinds": {
+            "items": {
+              "$ref": "#/components/schemas/WorkKind"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "work_kinds",
+          "presets"
         ],
         "type": "object"
       }
@@ -12804,6 +13031,188 @@
         "summary": "Ask the updater to update the server to a commit of main",
         "tags": [
           "updater"
+        ]
+      }
+    },
+    "/api/v1/work-kinds": {
+      "get": {
+        "operationId": "list-work-kinds",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkKindsResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List the work kinds and the built-in presets",
+        "tags": [
+          "work-kinds"
+        ]
+      },
+      "post": {
+        "operationId": "create-work-kind",
+        "parameters": [
+          {
+            "description": "Who is making the change; defaults to unknown",
+            "in": "header",
+            "name": "X-Fuda-Actor",
+            "schema": {
+              "description": "Who is making the change; defaults to unknown",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateWorkKindInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkKind"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Create a work kind",
+        "tags": [
+          "work-kinds"
+        ]
+      }
+    },
+    "/api/v1/work-kinds/{id}": {
+      "delete": {
+        "operationId": "delete-work-kind",
+        "parameters": [
+          {
+            "description": "Who is making the change; defaults to unknown",
+            "in": "header",
+            "name": "X-Fuda-Actor",
+            "schema": {
+              "description": "Who is making the change; defaults to unknown",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete a work kind and remove it from the projects that use it",
+        "tags": [
+          "work-kinds"
+        ]
+      },
+      "patch": {
+        "operationId": "update-work-kind",
+        "parameters": [
+          {
+            "description": "Who is making the change; defaults to unknown",
+            "in": "header",
+            "name": "X-Fuda-Actor",
+            "schema": {
+              "description": "Who is making the change; defaults to unknown",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateWorkKindInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkKind"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Update a work kind; a new name is written to the projects that use it",
+        "tags": [
+          "work-kinds"
         ]
       }
     }

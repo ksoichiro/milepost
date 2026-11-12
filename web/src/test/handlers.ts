@@ -135,6 +135,31 @@ function label(
 
 // Empty by default, like milestones: tests that need labels call seedLabels().
 export const labels: Schemas["LabelSummary"][] = [];
+// The server-wide work kinds; empty unless a test adds some.
+export const workKinds: Schemas["WorkKind"][] = [];
+export const workKindPresets: Schemas["WorkKindPreset"][] = [
+  {
+    name: "review",
+    color: "#bc4c00",
+    description: "Responds to review comments on an existing pull request",
+    refine_instructions: "Keep it to the comments.",
+    agent_instructions: "Answer the review comments.",
+  },
+];
+
+export function workKind(id: number, fields: Partial<Schemas["WorkKind"]>): Schemas["WorkKind"] {
+  return {
+    id: `wk${id}`,
+    name: `kind${id}`,
+    color: "",
+    description: "",
+    refine_instructions: "",
+    agent_instructions: "",
+    created_at: createdAt,
+    updated_at: createdAt,
+    ...fields,
+  };
+}
 
 export function seedLabels(): void {
   labels.splice(
@@ -344,6 +369,7 @@ export function resetFixtures(): void {
   taskTypes.splice(0, taskTypes.length, ...structuredClone(pristineTaskTypes));
   milestones.length = 0;
   labels.length = 0;
+  workKinds.length = 0;
   relations.length = 0;
   relationScans.length = 0;
   inboxSorts.length = 0;
@@ -760,6 +786,7 @@ const lookupHandlers = [
       target.refine_instructions = body.refine_instructions;
     if (body.launch_template !== undefined) target.launch_template = body.launch_template;
     if (body.integration !== undefined) target.integration = body.integration;
+    if (body.work_kinds !== undefined) target.work_kinds = body.work_kinds;
     if (body.archived !== undefined) {
       if (body.archived && target.inbox) {
         return invalid(
@@ -1002,6 +1029,35 @@ export const handlers = [
     const index = labels.findIndex((candidate) => candidate.id === params.id);
     if (index === -1) return notFound("label not found");
     labels.splice(index, 1);
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.get("*/api/v1/work-kinds", () =>
+    HttpResponse.json({ work_kinds: workKinds, presets: workKindPresets }),
+  ),
+  http.post("*/api/v1/work-kinds", async ({ request }) => {
+    const body = (await request.json()) as Schemas["CreateWorkKindInput"];
+    writes.push({ method: "POST", id: "work-kinds", body });
+    if (workKinds.some((kind) => kind.name.toLowerCase() === body.name.toLowerCase())) {
+      return conflict(`work kind ${body.name} exists`);
+    }
+    createSeq += 1;
+    const created = workKind(100 + createSeq, body);
+    workKinds.push(created);
+    return HttpResponse.json(created, { status: 201 });
+  }),
+  http.patch("*/api/v1/work-kinds/:id", async ({ params, request }) => {
+    const body = (await request.json()) as Schemas["UpdateWorkKindInput"];
+    writes.push({ method: "PATCH", id: String(params.id), body });
+    const target = workKinds.find((candidate) => candidate.id === params.id);
+    if (!target) return notFound("work kind not found");
+    Object.assign(target, body);
+    return HttpResponse.json(target);
+  }),
+  http.delete("*/api/v1/work-kinds/:id", ({ params }) => {
+    writes.push({ method: "DELETE", id: String(params.id), body: null });
+    const index = workKinds.findIndex((candidate) => candidate.id === params.id);
+    if (index === -1) return notFound("work kind not found");
+    workKinds.splice(index, 1);
     return new HttpResponse(null, { status: 204 });
   }),
   http.post("*/api/v1/projects/:prefix/tasks", async ({ params, request }) => {

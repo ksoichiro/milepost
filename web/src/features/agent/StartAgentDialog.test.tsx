@@ -4,7 +4,14 @@ import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { components } from "../../api/schema";
 import { getPreferences, setPreferences } from "../../lib/preferences";
-import { agentJob, autoStartFixture, noAgentDefaults, tasks } from "../../test/handlers";
+import {
+  agentJob,
+  autoStartFixture,
+  noAgentDefaults,
+  tasks,
+  workKind,
+  workKinds,
+} from "../../test/handlers";
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
 import { StartAgentDialog } from "./StartAgentDialog";
@@ -66,6 +73,39 @@ test("promptUsesTheServerLaunchTemplateAndTheProjectLanguage", async () => {
   agentSettings({ launch_template: "Do {id} in {language}" });
   renderDialog(vi.fn(), vi.fn(), "", "French");
   await waitFor(() => expect(screen.getByLabelText("Prompt")).toHaveValue("Do MOD-1 in French"));
+});
+
+test("promptAddsTheAgentInstructionsOfTheTasksWorkKinds", async () => {
+  workKinds.push(
+    workKind(1, { name: "review", agent_instructions: "Answer the review comments." }),
+    workKind(2, { name: "spike", agent_instructions: "Not used by the project." }),
+  );
+  server.use(
+    http.get("*/api/v1/tasks/MOD-1", () =>
+      HttpResponse.json({
+        ...base,
+        labels: [
+          { id: "l1", name: "Review", color: "" },
+          { id: "l2", name: "spike", color: "" },
+        ],
+        related: [],
+        branches: [],
+        agent_sessions: [],
+      }),
+    ),
+  );
+  renderWithProviders(
+    <StartAgentDialog
+      task={{ ...base, prefix: "MOD" }}
+      repoPath="/repo/mod"
+      workKinds={["review"]}
+      onClose={vi.fn()}
+      onStarted={vi.fn()}
+    />,
+  );
+  await waitFor(() =>
+    expect(screen.getByLabelText("Prompt")).toHaveValue(PROMPT + "\n\nAnswer the review comments."),
+  );
 });
 
 test("startSendsChoices", async () => {

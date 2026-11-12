@@ -309,6 +309,43 @@ func TestPromptInstructions(t *testing.T) {
 	}
 }
 
+func TestPromptWorkKinds(t *testing.T) {
+	in := testInput()
+	got, err := Prompt(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(got, "<work_kind") {
+		t.Error("no work kinds rendered a section")
+	}
+	in.Instructions = "Owner text."
+	in.WorkKinds = []model.RefineWorkKind{
+		{Name: "review", Description: "Answers review comments", Instructions: "List the {{comments}}."},
+		{Name: "spike"},
+		{Name: "docs-only", Instructions: "Keep it short.", OnTask: true},
+	}
+	got, err = Prompt(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, "chore (maintenance that fits no other kind), review (Answers review comments), spike, docs-only.") {
+		t.Errorf("label rule lacks the work kinds:\n%s", got)
+	}
+	review := "<work_kind label=\"review\">\nList the {{comments}}.\n</work_kind>"
+	onTask := "<work_kind label=\"docs-only\" on_task=\"true\">\nKeep it short.\n</work_kind>"
+	for _, want := range []string{review, onTask} {
+		if !strings.Contains(got, want) {
+			t.Errorf("prompt lacks %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "label=\"spike\"") {
+		t.Error("a kind without instructions got a block")
+	}
+	if strings.Index(got, "</owner_instructions>") > strings.Index(got, review) || strings.Index(got, review) > strings.Index(got, "Task title:") {
+		t.Error("work kinds are not between the owner instructions and the task text")
+	}
+}
+
 func TestPromptDropsOriginalTextFolds(t *testing.T) {
 	in := testInput()
 	inner := "first\n\n<details>\n<summary>Original text</summary>\n\nraw idea\n\n</details>"

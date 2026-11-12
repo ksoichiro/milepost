@@ -40,3 +40,8 @@ and nothing offered a way back to the default.
 
 - The internal system prompts (`ask_prompt.txt`, `chat_prompt.tmpl`).
 - The default of `refine.language` (`Japanese`) for open source use. Done later: the server-wide key is now the top-level `language` (`FUDA_LANGUAGE`, default `English`), and `refine.language` is a deprecated fallback.
+
+## 4. Work kinds
+
+The agent instructions of the task's work kinds follow the rendered template
+(`2026-11-13-fuda-work-kinds-design.md`). The template itself is unchanged.
