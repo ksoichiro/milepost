@@ -40,6 +40,10 @@ type Payload struct {
 	// SessionID is set for a chat, whose click opens the chat and not a task.
 	SessionID string `json:"session_id"`
 	Tab       string `json:"tab"`
+	// NeedsYou is the number of sessions waiting for the owner when the push
+	// was sent, for the app icon badge. A pointer so that zero (clear the
+	// badge) differs from absent (leave it alone).
+	NeedsYou *int `json:"needs_you,omitempty"`
 }
 
 // NewRefinePayload builds the notification for a refinement that finished. The

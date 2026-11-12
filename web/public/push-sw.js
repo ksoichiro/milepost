@@ -46,7 +46,20 @@ self.addEventListener("push", (event) => {
         client.postMessage({ type, displayId, tag, kind, sessionId });
       }
     });
-  event.waitUntil(Promise.all([show, notify]));
+  // The count is absent in pushes from an older server: leave the badge alone.
+  // Badging is missing in some browsers and can be refused, so failures are
+  // ignored.
+  const nav = self.navigator;
+  let badge = Promise.resolve();
+  if (typeof payload.needs_you === "number" && nav && "setAppBadge" in nav) {
+    const n = payload.needs_you;
+    try {
+      badge = (n > 0 ? nav.setAppBadge(n) : nav.clearAppBadge()).catch(() => undefined);
+    } catch {
+      badge = Promise.resolve();
+    }
+  }
+  event.waitUntil(Promise.all([show, notify, badge]));
 });
 
 self.addEventListener("notificationclick", (event) => {

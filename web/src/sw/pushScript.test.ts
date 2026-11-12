@@ -21,7 +21,12 @@ function load(scope = "https://h.example/") {
   const navigate = vi.fn(async () => undefined);
   const client = { postMessage, focus, navigate };
   const state = { windows: [client] as unknown[] };
+  const navigator = {
+    setAppBadge: vi.fn<(count: number) => Promise<void>>(async () => undefined),
+    clearAppBadge: vi.fn(async () => undefined),
+  };
   const self = {
+    navigator,
     addEventListener: (type: string, fn: Listener) => {
       listeners[type] = fn;
     },
@@ -451,4 +456,49 @@ test("click on an analysis notification without a project falls back to the scop
   fire(listeners, "notificationclick", event);
   await Promise.all(waits);
   expect(self.clients.openWindow).toHaveBeenCalledWith("https://h.example/");
+});
+
+test("a push with a count sets the app badge", async () => {
+  const { listeners, self } = load();
+  const { event, waits } = pushEvent(JSON.stringify({ ...payload, needs_you: 3 }));
+  fire(listeners, "push", event);
+  await Promise.all(waits);
+  expect(self.navigator.setAppBadge).toHaveBeenCalledWith(3);
+  expect(self.navigator.clearAppBadge).not.toHaveBeenCalled();
+});
+
+test("a push with a count of zero clears the app badge", async () => {
+  const { listeners, self } = load();
+  const { event, waits } = pushEvent(JSON.stringify({ ...payload, needs_you: 0 }));
+  fire(listeners, "push", event);
+  await Promise.all(waits);
+  expect(self.navigator.clearAppBadge).toHaveBeenCalled();
+  expect(self.navigator.setAppBadge).not.toHaveBeenCalled();
+});
+
+test("a push without a count leaves the app badge alone", async () => {
+  const { listeners, self } = load();
+  const { event, waits } = pushEvent(JSON.stringify(payload));
+  fire(listeners, "push", event);
+  await Promise.all(waits);
+  expect(self.navigator.setAppBadge).not.toHaveBeenCalled();
+  expect(self.navigator.clearAppBadge).not.toHaveBeenCalled();
+});
+
+test("a rejected badge update still shows the notification", async () => {
+  const { listeners, self } = load();
+  self.navigator.setAppBadge.mockRejectedValue(new Error("denied"));
+  const { event, waits } = pushEvent(JSON.stringify({ ...payload, needs_you: 2 }));
+  fire(listeners, "push", event);
+  await Promise.all(waits);
+  expect(self.registration.showNotification).toHaveBeenCalled();
+});
+
+test("a worker without the Badging API ignores the count", async () => {
+  const { listeners, self } = load();
+  delete (self as { navigator?: unknown }).navigator;
+  const { event, waits } = pushEvent(JSON.stringify({ ...payload, needs_you: 2 }));
+  fire(listeners, "push", event);
+  await Promise.all(waits);
+  expect(self.registration.showNotification).toHaveBeenCalled();
 });
