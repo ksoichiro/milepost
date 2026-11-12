@@ -104,6 +104,35 @@ func (s *Store) CreateAgentChat(ctx context.Context, actor, prefix string, in mo
 	return out, nil
 }
 
+// CreateHelpChat adds a help chat in the starting state: a question about fuda
+// itself, with no project, task, worktree or branch. It writes no event row
+// because events belong to a project.
+func (s *Store) CreateHelpChat(ctx context.Context, actor string, in model.NewAgentChat) (*model.AgentSession, error) {
+	if strings.TrimSpace(in.Prompt) == "" {
+		return nil, fmt.Errorf("%w: a chat needs a first message", ErrInvalid)
+	}
+	var out *model.AgentSession
+	err := s.withTx(ctx, func(tx *sql.Tx) error {
+		sid := ulid.Make().String()
+		now := nowString()
+		if _, err := tx.Exec(
+			`INSERT INTO agent_sessions (id, task_id, project_id, kind, title, conversation_id, model, effort,
+			   permission_mode, state, actor, prompt, start_trigger, created_at, updated_at, subject_task_id, backend, prompt_images)
+			 VALUES (?, NULL, NULL, 'chat', ?, ?, ?, ?, 'manual', ?, ?, ?, ?, ?, ?, NULL, ?, '')`,
+			sid, chatTitle(in.Prompt), in.ConversationID, in.Model, in.Effort,
+			string(model.AgentStarting), actor, in.Prompt, model.AgentTriggerManual, now, now, backendOrClaude(in.Backend)); err != nil {
+			return fmt.Errorf("insert help chat: %w", err)
+		}
+		var err error
+		out, err = agentSessionByID(tx, sid)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ListAgentChats returns the chats of a project, the most recently active
 // first. Activity is the newest event, not the row's updated_at: the host's
 // heartbeat bumps updated_at every few seconds for as long as an idle chat
@@ -134,38 +163,57 @@ func (s *Store) ListAgentChats(ctx context.Context, prefix, task string) ([]mode
 			}
 			where, args = " AND a.subject_task_id = ?", append(args, t.ID)
 		}
-		// A done chat has no "Your turn" either, but keeps the badges of
-		// something happening now (project chat design 4.1).
-		rows, err := tx.Query(`SELECT id, title, task, state, badge, done, created_at, active_at FROM (
-			SELECT a.id, a.title, a.state,
-				COALESCE((SELECT sp.prefix || '-' || st.number FROM tasks st JOIN projects sp ON sp.id = st.project_id
-				  WHERE st.id = a.subject_task_id), '') AS task,
-				CASE WHEN a.state = 'stopped' OR (a.done_at <> '' AND `+agentBadge+` = 'your_turn') THEN ''
-					ELSE `+agentBadge+` END AS badge,
-				a.done_at <> '' AS done,
-				a.created_at,
-				COALESCE((SELECT MAX(e.created_at) FROM agent_events e WHERE e.session_id = a.id), a.created_at) AS active_at
-			FROM agent_sessions a WHERE a.project_id = ? AND a.kind = 'chat'`+where+`)
-			ORDER BY active_at DESC, id DESC`, args...)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = rows.Close() }()
-		for rows.Next() {
-			var c model.AgentChat
-			var state, created, updated string
-			if err := rows.Scan(&c.ID, &c.Title, &c.Task, &state, &c.Badge, &c.Done, &created, &updated); err != nil {
-				return err
-			}
-			c.State = model.AgentState(state)
-			if c.CreatedAt, c.UpdatedAt, err = parseTimes(created, updated); err != nil {
-				return err
-			}
-			out = append(out, c)
-		}
-		return rows.Err()
+		out, err = listChats(tx, "a.project_id = ?"+where, args...)
+		return err
 	})
 	return out, err
+}
+
+// ListHelpChats returns the help chats (questions about fuda itself, which
+// belong to no project), the most recently active first.
+func (s *Store) ListHelpChats(ctx context.Context) ([]model.AgentChat, error) {
+	out := []model.AgentChat{}
+	err := s.readTx(ctx, func(tx *sql.Tx) (err error) {
+		out, err = listChats(tx, "a.project_id IS NULL")
+		return err
+	})
+	return out, err
+}
+
+// listChats runs the chat list query; where selects the chats and is joined to
+// "kind = 'chat'" with AND.
+func listChats(tx *sql.Tx, where string, args ...any) ([]model.AgentChat, error) {
+	out := []model.AgentChat{}
+	// A done chat has no "Your turn" either, but keeps the badges of
+	// something happening now (project chat design 4.1).
+	rows, err := tx.Query(`SELECT id, title, task, state, badge, done, created_at, active_at FROM (
+		SELECT a.id, a.title, a.state,
+			COALESCE((SELECT sp.prefix || '-' || st.number FROM tasks st JOIN projects sp ON sp.id = st.project_id
+			  WHERE st.id = a.subject_task_id), '') AS task,
+			CASE WHEN a.state = 'stopped' OR (a.done_at <> '' AND `+agentBadge+` = 'your_turn') THEN ''
+				ELSE `+agentBadge+` END AS badge,
+			a.done_at <> '' AS done,
+			a.created_at,
+			COALESCE((SELECT MAX(e.created_at) FROM agent_events e WHERE e.session_id = a.id), a.created_at) AS active_at
+		FROM agent_sessions a WHERE a.kind = 'chat' AND `+where+`)
+		ORDER BY active_at DESC, id DESC`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var c model.AgentChat
+		var state, created, updated string
+		if err := rows.Scan(&c.ID, &c.Title, &c.Task, &state, &c.Badge, &c.Done, &created, &updated); err != nil {
+			return nil, err
+		}
+		c.State = model.AgentState(state)
+		if c.CreatedAt, c.UpdatedAt, err = parseTimes(created, updated); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
 }
 
 // chatByID returns the session when it is a chat. A task session is
@@ -190,6 +238,9 @@ func (s *Store) AgentChatProject(ctx context.Context, sessionID string) (*model.
 		if err != nil {
 			return err
 		}
+		if a.ProjectID == "" {
+			return fmt.Errorf("%w: agent session %s belongs to no project", ErrNotFound, sessionID)
+		}
 		out, err = scanProject(tx.QueryRow(`SELECT `+projectCols+` FROM projects WHERE id = ?`, a.ProjectID))
 		return notFoundIfNoRows(err, "project of agent session "+sessionID)
 	})
@@ -204,6 +255,9 @@ func (s *Store) AgentSessionProject(ctx context.Context, sessionID string) (*mod
 		a, err := agentSessionByID(tx, sessionID)
 		if err != nil {
 			return err
+		}
+		if a.ProjectID == "" {
+			return fmt.Errorf("%w: agent session %s belongs to no project", ErrNotFound, sessionID)
 		}
 		out, err = scanProject(tx.QueryRow(`SELECT `+projectCols+` FROM projects WHERE id = ?`, a.ProjectID))
 		return notFoundIfNoRows(err, "project of agent session "+sessionID)

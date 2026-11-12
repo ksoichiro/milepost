@@ -9,6 +9,7 @@ export type CommandId =
   | "labels"
   | "branches"
   | "ask"
+  | "help"
   | "open-chat"
   | "settings"
   | "preferences"
@@ -43,6 +44,7 @@ const all: readonly Command[] = [
   { id: "labels", label: "Go to Labels", scoped: true },
   { id: "branches", label: "Show branch status", scoped: true },
   { id: "ask", label: "Ask about this project", scoped: true },
+  { id: "help", label: "Ask about fuda", scoped: false },
   { id: "settings", label: "Settings", scoped: true },
   { id: "preferences", label: "Preferences", scoped: false },
   { id: "toggle-theme", label: "Toggle theme", scoped: false },

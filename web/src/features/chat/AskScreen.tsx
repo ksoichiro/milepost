@@ -12,7 +12,8 @@ export function AskScreen({
   composing,
   chat,
 }: {
-  prefix: string;
+  // Absent for the help chats, which belong to no project.
+  prefix?: string;
   sessionId: string | undefined;
   composing: boolean;
   chat: ReactNode;

@@ -47,7 +47,8 @@ type AgentSession struct {
 	ID             string     `json:"id"`
 	TaskID         *string    `json:"task_id" doc:"The task of a task session; null for a chat"`
 	SubjectTaskID  *string    `json:"subject_task_id" doc:"The task a chat asks about; null for a task session and for a plain project chat"`
-	ProjectID      string     `json:"project_id"`
+	ProjectID      string     `json:"project_id" doc:"Empty for a help chat, which belongs to no project"`
+	Help           bool       `json:"help" doc:"True for a help chat: a question about fuda itself, with no project"`
 	Kind           AgentKind  `json:"kind" enum:"task,chat"`
 	Title          string     `json:"title" doc:"The title of a chat; empty for a task session"`
 	Done           bool       `json:"done" doc:"True when the owner marked the chat done; always false for a task session"`
@@ -216,6 +217,8 @@ type AgentHostInfo struct {
 	// Kind is for the manager, which adds a chat's instructions; the host does
 	// not need it.
 	Kind AgentKind `json:"-"`
+	// Help marks a help chat, which has no project; for the manager.
+	Help bool `json:"-"`
 	// The instructions appended to claude's system prompt and the tools it may
 	// not use, both passed on every start and resume. A task session gets only
 	// the ask instruction and no disallowed tools. A chat also gets its rules
@@ -229,6 +232,9 @@ type AgentHostInfo struct {
 	// ReadOnly is set for a chat. Claude Code is kept from writing by
 	// DisallowedTools, Codex by a read-only sandbox.
 	ReadOnly bool `json:"read_only" doc:"The session may not write (chats); a Codex host runs it in a read-only sandbox"`
+	// FudaTools limits the fuda MCP tools a read-only Codex session may call.
+	// Empty means ChatFudaTools.
+	FudaTools []string `json:"fuda_tools,omitempty" doc:"fuda MCP tools a read-only Codex session may call; empty means the default chat list"`
 	// Rewind is set for one host start only: the host resumes a conversation
 	// cut back to before the owner's last message.
 	Rewind *AgentRewind `json:"rewind,omitempty" doc:"Cut the resumed conversation back to before the owner's last message (claude only)"`

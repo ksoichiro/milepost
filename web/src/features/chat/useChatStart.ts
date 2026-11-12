@@ -21,8 +21,9 @@ import {
 // Owns what starting a chat needs: whether it can start, the Backend, Model and Effort
 // choices (remembered per device apart from the task start dialog, prefilled
 // by the server-wide agent defaults), the request and the move to the chat.
+// A missing prefix starts a help chat (a question about fuda, with no project).
 export function useChatStart(
-  prefix: string,
+  prefix: string | undefined,
   opts: {
     task?: string;
     // The question left the form, so its saved draft can go.
@@ -32,7 +33,9 @@ export function useChatStart(
 ) {
   const online = useOnline();
   const status = useAgentStatus().data;
-  const project = useProjects().data?.find((candidate) => candidate.prefix === prefix);
+  const projects = useProjects().data;
+  const project =
+    prefix === undefined ? undefined : projects?.find((candidate) => candidate.prefix === prefix);
   const settings = useSettings();
   const backendDefault = settings.data ? effectiveAgentBackend(settings.data) : null;
   // Each backend has its own defaults, since its choices differ.
@@ -110,6 +113,10 @@ export function useChatStart(
         // takes over from the move to the chat page.
         if (opts.onStarted) {
           opts.onStarted(session.id);
+          return;
+        }
+        if (prefix === undefined) {
+          void navigate({ to: "/help/$sessionId", params: { sessionId: session.id } });
           return;
         }
         void navigate({

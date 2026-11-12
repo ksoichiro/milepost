@@ -48,6 +48,7 @@ export const queryKeys = {
   agentChanges: (id: string) => ["agent-session", id, "changes"] as const,
   agentFile: (id: string, path: string) => ["agent-session", id, "file", path] as const,
   projectChats: (prefix: string) => ["projects", prefix, "chats"] as const,
+  helpChats: ["help-chats"] as const,
   agentJobs: (taskId: string) => ["agent-jobs", taskId] as const,
   finishCandidates: (taskId: string) => ["task", taskId, "finish-candidates"] as const,
 };
@@ -618,6 +619,25 @@ export function useProjectChats(prefix: string, enabled = true) {
     refetchInterval: (query) => chatRefetchInterval(query.state.data),
     refetchIntervalInBackground: false,
   });
+}
+
+// The help chats: questions about fuda itself, which belong to no project.
+export function useHelpChats(enabled = true) {
+  return useQuery({
+    enabled,
+    queryKey: queryKeys.helpChats,
+    queryFn: async ({ signal }) =>
+      expectData(await api.GET("/api/v1/help-chats", { signal })).items ?? [],
+    refetchInterval: (query) => chatRefetchInterval(query.state.data),
+    refetchIntervalInBackground: false,
+  });
+}
+
+// The chat list of a project, or the help chats when there is no prefix.
+export function useChatList(prefix: string | undefined) {
+  const project = useProjectChats(prefix ?? "", prefix !== undefined);
+  const help = useHelpChats(prefix === undefined);
+  return prefix === undefined ? help : project;
 }
 
 // The chats about one task (a filter on the project's chat list). Its key

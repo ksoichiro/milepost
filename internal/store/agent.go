@@ -35,13 +35,16 @@ func scanAgentSession(r rowScanner) (*model.AgentSession, error) {
 	var seen, finished sql.NullString
 	var resume string
 	var created, updated string
+	var project sql.NullString
 	if err := r.Scan(&a.ID, &a.TaskID, &a.ConversationID, &a.WorktreePath, &a.Branch, &a.BaseCommit,
 		&a.Model, &a.Effort, &a.PermissionMode, &state, &a.StateDetail, &a.HostPID, &seen, &a.Actor,
-		&a.Trigger, &created, &updated, &finished, &resume, &a.ResumeKind, &a.Attention, &a.ProjectID, &kind, &a.Title, &a.SubjectTaskID, &a.Done, &a.Backend); err != nil {
+		&a.Trigger, &created, &updated, &finished, &resume, &a.ResumeKind, &a.Attention, &project, &kind, &a.Title, &a.SubjectTaskID, &a.Done, &a.Backend); err != nil {
 		return nil, err
 	}
 	a.State = model.AgentState(state)
 	a.Kind = model.AgentKind(kind)
+	a.ProjectID = project.String
+	a.Help = !project.Valid && a.Kind == model.AgentKindChat
 	var err error
 	if a.CreatedAt, a.UpdatedAt, err = parseTimes(created, updated); err != nil {
 		return nil, err
@@ -209,8 +212,12 @@ func (s *Store) AgentHostInfo(ctx context.Context, sessionID string) (*model.Age
 			 FROM agent_sessions s WHERE id = ?`, sessionID).Scan(&prompt, &promptImages, &hasClaude, &out.LastSeq); err != nil {
 			return err
 		}
-		out.Worktree, out.ConversationID, out.Kind, out.Backend = a.WorktreePath, a.ConversationID, a.Kind, a.Backend
-		if a.Kind == model.AgentKindChat {
+		out.Worktree, out.ConversationID, out.Kind, out.Backend, out.Help = a.WorktreePath, a.ConversationID, a.Kind, a.Backend, a.Help
+		if a.Help {
+			// A help chat has no repository: the manager gives it an empty
+			// directory of its own.
+			out.Worktree = ""
+		} else if a.Kind == model.AgentKindChat {
 			// A chat runs in the project's repository, read now rather than
 			// stored, so a moved repository is followed on the next resume.
 			var repo sql.NullString
@@ -689,13 +696,13 @@ func (s *Store) changeAttention(ctx context.Context, sessionID string, fn func(*
 }
 
 // AgentSessionRepo returns the repository path of the session's project, or ""
-// when the project has none.
+// when the project has none or the session (a help chat) has no project.
 func (s *Store) AgentSessionRepo(ctx context.Context, sessionID string) (string, error) {
 	var repo sql.NullString
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
 		err := tx.QueryRow(
 			`SELECT p.repo_path FROM agent_sessions s
-			 JOIN projects p ON p.id = s.project_id WHERE s.id = ?`, sessionID).Scan(&repo)
+			 LEFT JOIN projects p ON p.id = s.project_id WHERE s.id = ?`, sessionID).Scan(&repo)
 		if errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("%w: agent session %s", ErrNotFound, sessionID)
 		}

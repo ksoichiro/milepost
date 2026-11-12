@@ -40,6 +40,36 @@ func ChatAllowedTools() []string {
 	return out
 }
 
+// helpDisallowedTools are claude's tools a help chat may not use: the file
+// writing tools and Bash, plus every fuda tool but the documentation one under
+// both names claude gives the fuda server. Bash is denied outright instead of
+// going through an approval card: a help chat asks the owner for nothing.
+func helpDisallowedTools() []string {
+	out := slices.Clone(ChatDisallowedTools)
+	out = append(out, "Bash")
+	for _, prefix := range fudaToolPrefixes {
+		for _, t := range host.AllFudaTools {
+			if !slices.Contains(host.HelpFudaTools, t) {
+				out = append(out, prefix+t)
+			}
+		}
+	}
+	return out
+}
+
+// helpAllowedTools is host.HelpFudaTools under both server names.
+func helpAllowedTools() []string {
+	var out []string
+	for _, prefix := range fudaToolPrefixes {
+		for _, t := range host.HelpFudaTools {
+			out = append(out, prefix+t)
+		}
+	}
+	return out
+}
+
+var fudaToolPrefixes = []string{"mcp__plugin_fuda_fuda__", "mcp__fuda__"}
+
 // ChatInput is what the owner chooses when starting a chat. A chat always
 // runs in the manual permission mode, so there is no mode to choose.
 type ChatInput struct {
@@ -91,6 +121,79 @@ func ChatSystemPrompt(p *model.Project, defaultLanguage string, subject *model.T
 		Subject                *model.Task
 	}{p.Name, p.Prefix, lang, subject})
 	return buf.String()
+}
+
+//go:embed help_prompt.tmpl
+var helpPromptTmpl string
+
+var helpPrompt = template.Must(template.New("help").Parse(helpPromptTmpl))
+
+// HelpSystemPrompt is the text appended to the system prompt of a help chat.
+// Replies are in the server's default language, or in the language the owner
+// writes in when there is none.
+func HelpSystemPrompt(defaultLanguage string) string {
+	lang := defaultLanguage
+	if lang == "" {
+		lang = "the language the owner writes in"
+	}
+	var buf bytes.Buffer
+	// The template is fixed and its data is a string, so it cannot fail.
+	_ = helpPrompt.Execute(&buf, struct{ Language string }{lang})
+	return buf.String()
+}
+
+// helpDir returns the working directory of help chats, an empty directory of
+// their own so that nothing of the owner's is within reach, and creates it.
+func (m *Manager) helpDir() (string, error) {
+	dir := m.cfg.HelpDir
+	if dir == "" {
+		return "", errors.New("help chats have no working directory")
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", fmt.Errorf("create help chat directory: %w", err)
+	}
+	return dir, nil
+}
+
+// StartHelpChat records a help chat, a question about fuda itself that belongs
+// to no project, and starts its host in an empty directory. Like StartChat it
+// waits for claude's system/init and leaves a failed chat and ErrStartFailed
+// when the host does not get there. A help chat takes no images with its first
+// prompt: those are stored per project.
+func (m *Manager) StartHelpChat(ctx context.Context, actor string, in ChatInput) (*model.AgentSession, error) {
+	if strings.TrimSpace(in.Prompt) == "" {
+		return nil, fmt.Errorf("%w: prompt must not be blank", store.ErrInvalid)
+	}
+	if in.Task != "" || len(in.ImageIDs) > 0 {
+		return nil, fmt.Errorf("%w: a help chat takes no task and no images with its first message", store.ErrInvalid)
+	}
+	if err := checkBackendChoices(StartInput{Backend: in.Backend, Model: in.Model, Effort: in.Effort}); err != nil {
+		return nil, fmt.Errorf("%w: %v", store.ErrInvalid, err)
+	}
+	if m.cfg.Spawn == nil {
+		return nil, errors.New("agent sessions have no host spawner")
+	}
+	if _, err := m.helpDir(); err != nil {
+		return nil, err
+	}
+	a, err := m.st.CreateHelpChat(ctx, actor, model.NewAgentChat{
+		Backend: in.Backend, ConversationID: newConversationID(in.Backend), Model: in.Model, Effort: in.Effort, Prompt: in.Prompt})
+	if err != nil {
+		return nil, err
+	}
+	// Held while the host starts, as in StartChat.
+	release, err := m.lockResume(context.WithoutCancel(ctx), a.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	if _, err := m.st.GetAgentSession(ctx, a.ID); err != nil {
+		return nil, err
+	}
+	if err := m.launch(ctx, a.ID, "", nil); err != nil {
+		return nil, err
+	}
+	return m.Session(context.WithoutCancel(ctx), a.ID)
 }
 
 // repoDir checks that a chat's working directory still exists. The path was

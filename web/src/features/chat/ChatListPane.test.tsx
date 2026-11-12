@@ -197,3 +197,16 @@ test("taskChatRowLinksToTheTaskAskTab", async () => {
   expect(link.getAttribute("href")).toContain(`session=${chats[0]!.id}`);
   expect(within(plainRow).getAllByRole("link")).toHaveLength(1);
 });
+
+test("helpListShowsTheHelpChatsAndLinksUnderHelp", async () => {
+  server.use(http.get("*/api/v1/help-chats", () => HttpResponse.json({ items: chats })));
+  const { router } = withRouter(renderWithProviders(<ChatListPane />, { route: "/help" }));
+  expect(await screen.findByRole("heading", { name: "Ask about fuda" })).toBeInTheDocument();
+  const list = await screen.findByRole("list", { name: "Chats" });
+  const link = await within(list).findByRole("link", { name: /Newer question/ });
+  expect(link).toHaveAttribute("href", "/help/c2");
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "New chat" }));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/help"));
+  expect(router.state.location.search).toEqual({ new: true });
+});

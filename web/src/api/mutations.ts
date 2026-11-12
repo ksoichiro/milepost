@@ -662,10 +662,15 @@ export function useCancelAgentResume(sessionId: string) {
 
 // Project chats
 
-type ChatRef = { prefix: string; sessionId: string };
+// No prefix means a help chat, which belongs to no project.
+type ChatRef = { prefix?: string; sessionId: string };
 
-function settleChat(qc: QueryClient, prefix: string, sessionId: string | undefined) {
-  void qc.invalidateQueries({ queryKey: queryKeys.projectChats(prefix) });
+function chatListKey(prefix: string | undefined): QueryKey {
+  return prefix === undefined ? queryKeys.helpChats : queryKeys.projectChats(prefix);
+}
+
+function settleChat(qc: QueryClient, prefix: string | undefined, sessionId: string | undefined) {
+  void qc.invalidateQueries({ queryKey: chatListKey(prefix) });
   if (sessionId !== undefined) {
     void qc.invalidateQueries({ queryKey: queryKeys.agentSession(sessionId) });
   }
@@ -673,13 +678,15 @@ function settleChat(qc: QueryClient, prefix: string, sessionId: string | undefin
 
 export function useStartChat() {
   return useReportedMutation(
-    async ({ prefix, input }: { prefix: string; input: ChatStartInput }) =>
-      expectData(
-        await api.POST("/api/v1/projects/{prefix}/chats", {
-          params: { path: { prefix } },
-          body: input,
-        }),
-      ),
+    async ({ prefix, input }: { prefix?: string; input: ChatStartInput }) =>
+      prefix === undefined
+        ? expectData(await api.POST("/api/v1/help-chats", { body: input }))
+        : expectData(
+            await api.POST("/api/v1/projects/{prefix}/chats", {
+              params: { path: { prefix } },
+              body: input,
+            }),
+          ),
     (qc, { prefix }) => settleChat(qc, prefix, undefined),
     // The form shows the failure (a 502 carries why claude did not come up)
     // and keeps the question for another try.
@@ -736,7 +743,7 @@ export function useDeleteChat() {
       await api.DELETE("/api/v1/agent-sessions/{sid}", { params: { path: { sid: sessionId } } });
     },
     (qc, { prefix, sessionId }) => {
-      void qc.invalidateQueries({ queryKey: queryKeys.projectChats(prefix) });
+      void qc.invalidateQueries({ queryKey: chatListKey(prefix) });
       // A refetch would only answer 404; whoever showed the chat moves away.
       removeWhenUnobserved(qc, queryKeys.agentSession(sessionId));
     },

@@ -9,14 +9,17 @@ import styles from "./chat.module.css";
 import { ChatToolbar } from "./ChatToolbar";
 
 // One chat: the Agent tab's conversation under the chat's own toolbar.
-export function ChatPage({ prefix, sessionId }: { prefix: string; sessionId: string }) {
+// No prefix means a help chat.
+export function ChatPage({ prefix, sessionId }: { prefix?: string; sessionId: string }) {
   const phone = useViewport() === "phone";
   const session = useAgentSession(sessionId);
   const qc = useQueryClient();
   // The list's badge polls only while a chat works; a turn that ends or an
   // approval that comes up refreshes it at once.
   const refreshList = useCallback(() => {
-    void qc.invalidateQueries({ queryKey: queryKeys.projectChats(prefix) });
+    void qc.invalidateQueries({
+      queryKey: prefix === undefined ? queryKeys.helpChats : queryKeys.projectChats(prefix),
+    });
   }, [qc, prefix]);
 
   const data = session.data;
@@ -28,9 +31,13 @@ export function ChatPage({ prefix, sessionId }: { prefix: string; sessionId: str
         ) : (
           <p role="alert" className={styles.hint}>
             This chat could not be loaded.{" "}
-            <Link to="/p/$prefix/ask" params={{ prefix }}>
-              Back to chats
-            </Link>
+            {prefix === undefined ? (
+              <Link to="/help">Back to chats</Link>
+            ) : (
+              <Link to="/p/$prefix/ask" params={{ prefix }}>
+                Back to chats
+              </Link>
+            )}
           </p>
         )}
       </section>

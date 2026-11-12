@@ -99,7 +99,8 @@ function ChatTitleButton({
 }
 
 type Props = {
-  prefix: string;
+  // Absent for a help chat, which belongs to no project.
+  prefix?: string;
   // The chat as fresh as the stream has it, for the state.
   session: AgentSession;
   // From the session query, which a rename refreshes; the stream's copy keeps
@@ -131,6 +132,7 @@ export function ChatToolbar({ prefix, session, title, done, question, back, onDe
       {
         onSuccess: () => {
           if (onDeleted) onDeleted();
+          else if (prefix === undefined) void navigate({ to: "/help" });
           else void navigate({ to: "/p/$prefix/ask", params: { prefix } });
         },
       },
@@ -139,16 +141,21 @@ export function ChatToolbar({ prefix, session, title, done, question, back, onDe
 
   return (
     <div className={toolbarStyles.toolbar} role="toolbar" aria-label="Chat">
-      {back && (
-        <Link
-          to="/p/$prefix/ask"
-          params={{ prefix }}
-          className={styles.back}
-          aria-label="Back to chats"
-        >
-          <ArrowLeft size={16} aria-hidden />
-        </Link>
-      )}
+      {back &&
+        (prefix === undefined ? (
+          <Link to="/help" className={styles.back} aria-label="Back to chats">
+            <ArrowLeft size={16} aria-hidden />
+          </Link>
+        ) : (
+          <Link
+            to="/p/$prefix/ask"
+            params={{ prefix }}
+            className={styles.back}
+            aria-label="Back to chats"
+          >
+            <ArrowLeft size={16} aria-hidden />
+          </Link>
+        ))}
       {editing ? (
         <ChatTitleInput
           initial={title}

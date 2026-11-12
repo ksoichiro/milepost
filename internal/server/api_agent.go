@@ -70,6 +70,16 @@ type chatStartInput struct {
 	Body   chatStartRequest
 }
 
+type helpChatStartInput struct {
+	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Body  struct {
+		Prompt  string `json:"prompt" doc:"The first question; must not be blank"`
+		Model   string `json:"model,omitempty" doc:"Model to use; empty means the backend's default"`
+		Effort  string `json:"effort,omitempty" doc:"Reasoning effort; empty means the backend's default"`
+		Backend string `json:"backend,omitempty" doc:"claude or codex; empty means claude"`
+	}
+}
+
 type chatListInput struct {
 	Prefix string `path:"prefix" doc:"Project prefix (case-insensitive)"`
 	Task   string `query:"task" doc:"Only the chats about this task (display ID); an unknown one gives an empty list"`
@@ -432,6 +442,42 @@ func (s *server) registerAgent(api huma.API) {
 				return nil, mapErr(err)
 			}
 			return &agentSessionOutput{Body: a}, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "start-help-chat", Method: http.MethodPost,
+		Path: "/api/v1/help-chats", Summary: "Start a chat that answers questions about fuda itself", Tags: tags,
+		Description: "A help chat belongs to no project. It runs in an empty directory, may only read fuda's embedded documentation " +
+			"and asks the owner for no approval. Answers 502 with the reason when the agent does not come up.",
+		Errors: []int{http.StatusBadGateway}},
+		func(ctx context.Context, in *helpChatStartInput) (*agentSessionOutput, error) {
+			m, err := s.agentGate()
+			if err != nil {
+				return nil, err
+			}
+			if reason := s.currentAgentReason(); reason != "" {
+				return nil, huma.Error503ServiceUnavailable(reason)
+			}
+			a, err := m.StartHelpChat(ctx, actorFrom(in.Actor), agent.ChatInput{
+				Prompt: in.Body.Prompt, Model: in.Body.Model, Effort: in.Body.Effort, Backend: in.Body.Backend})
+			if errors.Is(err, agent.ErrStartFailed) {
+				return nil, huma.Error502BadGateway(strings.TrimPrefix(err.Error(), agent.ErrStartFailed.Error()+": "))
+			}
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &agentSessionOutput{Body: a}, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "list-help-chats", Method: http.MethodGet,
+		Path: "/api/v1/help-chats", Summary: "List the help chats, the most recently active first", Tags: tags},
+		func(ctx context.Context, _ *struct{}) (*chatListOutput, error) {
+			items, err := s.st.ListHelpChats(ctx)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			out := &chatListOutput{}
+			out.Body.Items = items
+			return out, nil
 		})
 
 	// Read-only and without the agent gate, like the other reads.

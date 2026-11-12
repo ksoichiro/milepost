@@ -3,7 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { MoreHorizontal, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 import { useDeleteChat, useRenameChat, useSetChatDone } from "../../api/mutations";
-import { useProjectChats } from "../../api/queries";
+import { useChatList } from "../../api/queries";
 import type { AgentChat } from "../../api/types";
 import { Skeleton } from "../../components/Skeleton";
 import { useOnline } from "../../lib/online";
@@ -71,10 +71,56 @@ function RowMenu({
   );
 }
 
+function RowLink({
+  prefix,
+  chat,
+  selected,
+}: {
+  prefix: string | undefined;
+  chat: AgentChat;
+  selected: boolean;
+}) {
+  const content = (
+    <>
+      <span className={styles.rowTitle}>{chat.title}</span>
+      <span className={styles.rowMeta}>
+        <AgentBadge state={chat.badge} />
+        <time dateTime={chat.updated_at} title={chat.updated_at}>
+          {relativeTime(chat.updated_at)}
+        </time>
+      </span>
+    </>
+  );
+  const current = selected ? ("page" as const) : undefined;
+  if (prefix === undefined) {
+    return (
+      <Link
+        to="/help/$sessionId"
+        params={{ sessionId: chat.id }}
+        className={styles.rowLink}
+        aria-current={current}
+      >
+        {content}
+      </Link>
+    );
+  }
+  return (
+    <Link
+      to="/p/$prefix/ask/$sessionId"
+      params={{ prefix, sessionId: chat.id }}
+      className={styles.rowLink}
+      aria-current={current}
+    >
+      {content}
+    </Link>
+  );
+}
+
 // The project's chats, the most recently active first (the order the server
 // sends; sorted here too so a refetch never reshuffles what is on screen).
-export function ChatListPane({ prefix, selected }: { prefix: string; selected?: string }) {
-  const chats = useProjectChats(prefix);
+// No prefix lists the help chats, which belong to no project.
+export function ChatListPane({ prefix, selected }: { prefix?: string; selected?: string }) {
+  const chats = useChatList(prefix);
   const online = useOnline();
   const navigate = useNavigate();
   const rename = useRenameChat();
@@ -89,7 +135,9 @@ export function ChatListPane({ prefix, selected }: { prefix: string; selected?: 
       { prefix, sessionId: chat.id },
       {
         onSuccess: () => {
-          if (chat.id === selected) void navigate({ to: "/p/$prefix/ask", params: { prefix } });
+          if (chat.id !== selected) return;
+          if (prefix === undefined) void navigate({ to: "/help" });
+          else void navigate({ to: "/p/$prefix/ask", params: { prefix } });
         },
       },
     );
@@ -98,12 +146,14 @@ export function ChatListPane({ prefix, selected }: { prefix: string; selected?: 
   return (
     <div className={styles.listPane}>
       <div className={styles.header}>
-        <h1 className={styles.heading}>Ask</h1>
+        <h1 className={styles.heading}>{prefix === undefined ? "Ask about fuda" : "Ask"}</h1>
         <button
           type="button"
           className={styles.add}
           onClick={() =>
-            void navigate({ to: "/p/$prefix/ask", params: { prefix }, search: { new: true } })
+            void (prefix === undefined
+              ? navigate({ to: "/help", search: { new: true } })
+              : navigate({ to: "/p/$prefix/ask", params: { prefix }, search: { new: true } }))
           }
         >
           <Plus size={14} aria-hidden="true" />
@@ -131,22 +181,9 @@ export function ChatListPane({ prefix, selected }: { prefix: string; selected?: 
                   onDone={() => setRenamingId(null)}
                 />
               ) : (
-                <Link
-                  to="/p/$prefix/ask/$sessionId"
-                  params={{ prefix, sessionId: chat.id }}
-                  className={styles.rowLink}
-                  aria-current={chat.id === selected ? "page" : undefined}
-                >
-                  <span className={styles.rowTitle}>{chat.title}</span>
-                  <span className={styles.rowMeta}>
-                    <AgentBadge state={chat.badge} />
-                    <time dateTime={chat.updated_at} title={chat.updated_at}>
-                      {relativeTime(chat.updated_at)}
-                    </time>
-                  </span>
-                </Link>
+                <RowLink prefix={prefix} chat={chat} selected={chat.id === selected} />
               )}
-              {chat.task !== undefined && chat.task !== "" && (
+              {prefix !== undefined && chat.task !== undefined && chat.task !== "" && (
                 <Link
                   to="/p/$prefix/tasks/$id"
                   params={{ prefix, id: chat.task }}

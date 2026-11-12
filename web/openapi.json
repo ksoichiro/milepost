@@ -452,6 +452,16 @@
           "effort": {
             "type": "string"
           },
+          "fuda_tools": {
+            "description": "fuda MCP tools a read-only Codex session may call; empty means the default chat list",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "host_token": {
             "description": "Identifies this host; send it as X-Fuda-Host-Token. A newer host's token replaces it",
             "type": "string"
@@ -940,6 +950,10 @@
               "null"
             ]
           },
+          "help": {
+            "description": "True for a help chat: a question about fuda itself, with no project",
+            "type": "boolean"
+          },
           "host_pid": {
             "format": "int64",
             "type": "integer"
@@ -974,6 +988,7 @@
             ]
           },
           "project_id": {
+            "description": "Empty for a help chat, which belongs to no project",
             "type": "string"
           },
           "resume_at": {
@@ -1038,6 +1053,7 @@
           "task_id",
           "subject_task_id",
           "project_id",
+          "help",
           "kind",
           "title",
           "done",
@@ -2467,6 +2483,40 @@
         "required": [
           "status",
           "version"
+        ],
+        "type": "object"
+      },
+      "HelpChatStartInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/HelpChatStartInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "backend": {
+            "description": "claude or codex; empty means claude",
+            "type": "string"
+          },
+          "effort": {
+            "description": "Reasoning effort; empty means the backend's default",
+            "type": "string"
+          },
+          "model": {
+            "description": "Model to use; empty means the backend's default",
+            "type": "string"
+          },
+          "prompt": {
+            "description": "The first question; must not be blank",
+            "type": "string"
+          }
+        },
+        "required": [
+          "prompt"
         ],
         "type": "object"
       },
@@ -9115,6 +9165,108 @@
         "summary": "Health check",
         "tags": [
           "system"
+        ]
+      }
+    },
+    "/api/v1/help-chats": {
+      "get": {
+        "operationId": "list-help-chats",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatListOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List the help chats, the most recently active first",
+        "tags": [
+          "agent-sessions"
+        ]
+      },
+      "post": {
+        "description": "A help chat belongs to no project. It runs in an empty directory, may only read fuda's embedded documentation and asks the owner for no approval. Answers 502 with the reason when the agent does not come up.",
+        "operationId": "start-help-chat",
+        "parameters": [
+          {
+            "description": "Who is making the change; defaults to unknown",
+            "in": "header",
+            "name": "X-Fuda-Actor",
+            "schema": {
+              "description": "Who is making the change; defaults to unknown",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HelpChatStartInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentSession"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Start a chat that answers questions about fuda itself",
+        "tags": [
+          "agent-sessions"
         ]
       }
     },

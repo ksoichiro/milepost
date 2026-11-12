@@ -575,6 +575,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/help-chats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the help chats, the most recently active first */
+        get: operations["list-help-chats"];
+        put?: never;
+        /**
+         * Start a chat that answers questions about fuda itself
+         * @description A help chat belongs to no project. It runs in an empty directory, may only read fuda's embedded documentation and asks the owner for no approval. Answers 502 with the reason when the agent does not come up.
+         */
+        post: operations["start-help-chat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/labels/{id}": {
         parameters: {
             query?: never;
@@ -1831,6 +1852,8 @@ export interface components {
             /** @description Tools claude may not use; empty for a task session */
             disallowed_tools: string[] | null;
             effort: string;
+            /** @description fuda MCP tools a read-only Codex session may call; empty means the default chat list */
+            fuda_tools?: string[] | null;
             /** @description Identifies this host; send it as X-Fuda-Host-Token. A newer host's token replaces it */
             host_token: string;
             /** @description The host loads the embedded fuda plugin into claude (task sessions) */
@@ -2007,6 +2030,8 @@ export interface components {
             effort: string;
             /** Format: date-time */
             finished_at: string | null;
+            /** @description True for a help chat: a question about fuda itself, with no project */
+            help: boolean;
             /** Format: int64 */
             host_pid: number;
             /** Format: date-time */
@@ -2017,6 +2042,7 @@ export interface components {
             model: string;
             permission_mode: string;
             preview_url: string | null;
+            /** @description Empty for a help chat, which belongs to no project */
             project_id: string;
             /**
              * Format: date-time
@@ -2544,6 +2570,22 @@ export interface components {
             readonly $schema?: string;
             status: string;
             version: string;
+        };
+        HelpChatStartInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/HelpChatStartInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description claude or codex; empty means claude */
+            backend?: string;
+            /** @description Reasoning effort; empty means the backend's default */
+            effort?: string;
+            /** @description Model to use; empty means the backend's default */
+            model?: string;
+            /** @description The first question; must not be blank */
+            prompt: string;
         };
         Image: {
             data?: string;
@@ -5313,6 +5355,89 @@ export interface operations {
             };
             /** @description Error */
             default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-help-chats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatListOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "start-help-chat": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Fuda-Actor"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HelpChatStartInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentSession"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };
