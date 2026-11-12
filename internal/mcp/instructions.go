@@ -9,10 +9,12 @@ Projects: the project for the current repository is the one whose repo_path (sho
 
 Language: write task titles, descriptions and comments in the project's refine_language, or in the server's default language when it is unset. list_projects shows the language to use for each project.
 
-Duplicates: run search_tasks or list_tasks before creating a task. If a matching task exists, add a comment instead of creating another.
+Duplicates: run search_tasks or list_tasks before creating a task. If one matches, comment on it instead.
 
-Finishing work: after creating a pull request for a task, call link_pull_request with its URL. When pull requests are not used (the project merges locally, or there is no PR), call record_branch instead. Comment the commit SHAs on the task in both cases.
+Finishing work: after creating a pull request for a task, call link_pull_request with its URL. When pull requests are not used (the project merges locally, or there is no PR), call record_branch instead. Comment the commit SHAs in both cases.
 
 Task IDs such as ABC-12 belong to fuda only. Never write task IDs into files, commit messages (merge commits included), branch names, or PR titles and bodies of the tracked repository.
 
-Register follow-up work, deferred items, known problems and anything the user said to do later as tasks. When the work came from a task, pass that task's ID in related_to of create_task and name that task in the body.`
+Register follow-up work, deferred items, known problems and anything the user said to do later as tasks. When the work came from a task, pass that task's ID in related_to of create_task and name that task in the body.
+
+For fuda's own usage and config: get_usage_docs.`
