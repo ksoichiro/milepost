@@ -59,10 +59,9 @@ answer to a question or feedback from a user.
 - Use `update_task` for title, body, priority, or status changes the
   user asked for.
 - MCP servers, `CLAUDE.md`, plugins and hooks are read only when the
-  session starts. In a session started from fuda, after you or the owner
-  changed one of them, call `restart_agent_session` and end your turn. The
-  session restarts when the turn ends and keeps the conversation. The tool
-  is missing or fails outside such a session.
+  session starts. You cannot restart your own session: after you or the
+  owner changed one of them, say so and ask the owner to press Restart in
+  the Agent tab. Do not work around this.
 - When the work cannot go on until someone outside answers, and the user
   agrees to wait, move the task to a `waiting` status and comment what it
   waits for.

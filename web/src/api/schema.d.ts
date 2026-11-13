@@ -1849,7 +1849,7 @@ export interface components {
              */
             backend: "claude" | "codex";
             conversation_id: string;
-            /** @description Tools claude may not use; empty for a task session */
+            /** @description Tools claude may not use; a task session may not restart itself */
             disallowed_tools: string[] | null;
             effort: string;
             /** @description fuda MCP tools a read-only Codex session may call; empty means the default chat list */

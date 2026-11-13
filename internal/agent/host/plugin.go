@@ -11,11 +11,11 @@ import (
 // WritePlugin writes the fuda Claude Code plugin from src to dir, replacing
 // whatever was there, so a session always runs the plugin that matches this
 // binary. scripts/fuda is replaced by a wrapper that carries the server URL,
-// the token and the absolute path of this binary: the plugin's MCP server and
+// the token, the session ID and the absolute path of this binary: the plugin's MCP server and
 // hook both run that script, and claude's own environment has no token on
 // purpose (AgentEnv), so the wrapper is the only place that holds it. That is
 // also why every path here is 0700.
-func WritePlugin(src fs.FS, dir, binary, url, token string) error {
+func WritePlugin(src fs.FS, dir, binary, url, token, sessionID string) error {
 	if err := os.RemoveAll(dir); err != nil {
 		return err
 	}
@@ -50,6 +50,12 @@ func WritePlugin(src fs.FS, dir, binary, url, token string) error {
 		return err
 	}
 	env := "FUDA_URL=" + shellQuote(url)
+	// Set here as well as inherited from the agent process: Codex may filter the
+	// environment it gives an MCP server, and FUDA_AGENT_ID is what ties the
+	// tasks, pull requests and branches this server writes to the session.
+	if sessionID != "" {
+		env += " FUDA_AGENT_ID=" + shellQuote(sessionID)
+	}
 	if token != "" {
 		env += " FUDA_TOKEN=" + shellQuote(token)
 	}

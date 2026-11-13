@@ -231,8 +231,12 @@ func TestHostInfoTaskSessionAsksWithAskUserQuestion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Worktree != "/tmp/x" || info.PermissionMode != "auto" || info.Prompt != "p" || info.DisallowedTools != nil || info.AllowedTools != nil {
+	if info.Worktree != "/tmp/x" || info.PermissionMode != "auto" || info.Prompt != "p" || info.AllowedTools != nil {
 		t.Errorf("host info = %+v", info)
+	}
+	// A task session may not restart itself; the owner does it from the Agent tab.
+	if want := []string{"mcp__plugin_fuda_fuda__restart_agent_session", "mcp__fuda__restart_agent_session"}; !slices.Equal(info.DisallowedTools, want) {
+		t.Errorf("DisallowedTools = %v, want %v", info.DisallowedTools, want)
 	}
 	if info.AppendSystemPrompt != agent.AskInstruction || !strings.Contains(info.AppendSystemPrompt, "AskUserQuestion") {
 		t.Errorf("prompt = %q, want exactly the ask instruction", info.AppendSystemPrompt)

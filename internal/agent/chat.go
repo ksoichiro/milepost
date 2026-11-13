@@ -57,6 +57,16 @@ func helpDisallowedTools() []string {
 	return out
 }
 
+// taskDisallowedTools denies restart_agent_session to a task session under both
+// names claude gives the fuda server (see host.TaskFudaTools for why).
+func taskDisallowedTools() []string {
+	var out []string
+	for _, prefix := range fudaToolPrefixes {
+		out = append(out, prefix+"restart_agent_session")
+	}
+	return out
+}
+
 // helpAllowedTools is host.HelpFudaTools under both server names.
 func helpAllowedTools() []string {
 	var out []string

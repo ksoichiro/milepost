@@ -312,6 +312,7 @@ func (m *Manager) hostInfo(ctx context.Context, sessionID string) (*model.AgentH
 	if info.Kind != model.AgentKindChat {
 		info.AppendSystemPrompt = AskInstruction
 		info.InjectPlugin = true
+		info.DisallowedTools = taskDisallowedTools()
 		if info.Backend == model.AgentBackendCodex {
 			// Codex loads no plugin, so the skill and the SessionStart context
 			// that Claude Code gets from it travel in the instructions.

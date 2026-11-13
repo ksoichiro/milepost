@@ -220,11 +220,12 @@ type AgentHostInfo struct {
 	// Help marks a help chat, which has no project; for the manager.
 	Help bool `json:"-"`
 	// The instructions appended to claude's system prompt and the tools it may
-	// not use, both passed on every start and resume. A task session gets only
-	// the ask instruction and no disallowed tools. A chat also gets its rules
+	// not use, both passed on every start and resume. A task session gets the
+	// ask instruction and only the tool that restarts its own session as
+	// disallowed. A chat also gets its rules
 	// and the write tools it may not use.
 	AppendSystemPrompt string   `json:"append_system_prompt" doc:"Text appended to claude's system prompt; the ask instruction, after the chat rules for a chat"`
-	DisallowedTools    []string `json:"disallowed_tools" doc:"Tools claude may not use; empty for a task session"`
+	DisallowedTools    []string `json:"disallowed_tools" doc:"Tools claude may not use; a task session may not restart itself"`
 	AllowedTools       []string `json:"allowed_tools" doc:"Tools claude may use without an approval card; empty for a task session"`
 	// InjectPlugin is set by the server for task sessions only. A chat is
 	// read-only and the plugin's MCP tools can write tasks.

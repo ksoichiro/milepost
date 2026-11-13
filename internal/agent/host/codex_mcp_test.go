@@ -51,3 +51,14 @@ func TestCodexMCPArgsQuotesPath(t *testing.T) {
 		t.Fatalf("got %q", got[1])
 	}
 }
+
+func TestTaskFudaToolsExcludesRestart(t *testing.T) {
+	t.Parallel()
+	tools := TaskFudaTools()
+	if slices.Contains(tools, "restart_agent_session") {
+		t.Errorf("TaskFudaTools lists restart_agent_session: %v", tools)
+	}
+	if len(tools) != len(AllFudaTools)-1 {
+		t.Errorf("TaskFudaTools dropped more than one tool: %d of %d", len(tools), len(AllFudaTools))
+	}
+}
