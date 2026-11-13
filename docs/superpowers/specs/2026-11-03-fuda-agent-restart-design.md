@@ -33,8 +33,11 @@ Non-goals:
 
 These were settled by the owner on the task.
 
-- Both entry points: a "Restart" button in the Agent tab and an MCP tool the
-  agent calls on its own session.
+- Entry points: a "Restart" button in the Agent tab and an MCP tool the
+  agent calls on its own session. Amended: task sessions no longer get the
+  tool (see 3.4). The owner decides when instructions are reloaded, because
+  an agent that changes its own CLAUDE.md, hooks or plugin and reloads them at
+  once escapes review, and auto-run sessions make that a real path.
 - Chats are included. They share the session routes, so no extra route.
 - The new host starts at once. The session does not wait for the next message.
 - Only an `idle` session restarts. The button is disabled otherwise and the API
@@ -113,6 +116,15 @@ The description tells the agent that the restart happens after the current
 turn, that the conversation continues, and that it should end its turn
 promptly. Plugin usage text (`plugins/fuda`, MCP instructions) mentions the
 tool once, for the case of changed MCP or CLAUDE.md files.
+
+Amendment: the tool exists on the server, but a task session cannot call it.
+Claude gets it in `--disallowedTools` (both server names) and Codex gets an
+`enabled_tools` list without it (`host.TaskFudaTools`), the same exclusion
+chats already had through `ChatFudaTools`. The plugin skill tells the agent to
+ask the owner to press Restart. The error above therefore only shows for a
+session that is not from fuda. The host also writes `FUDA_AGENT_ID` into the
+wrapper script (next to `FUDA_URL` and `FUDA_TOKEN`) so the stdio server does
+not depend on the agent process passing its environment on.
 
 ### 3.5 Web
 

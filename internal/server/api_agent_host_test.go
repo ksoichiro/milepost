@@ -118,7 +118,9 @@ func TestHostInfoResumeFlag(t *testing.T) {
 	}
 	want := client.AgentHostInfo{Backend: "claude", Worktree: "/tmp/wt", ConversationID: e.a.ConversationID, Model: "opus", Effort: "high",
 		PermissionMode: "auto", Resume: false, Prompt: "Do the thing", LastSeq: 0,
-		AppendSystemPrompt: agent.AskInstruction, InjectPlugin: true, HostToken: info.HostToken}
+		AppendSystemPrompt: agent.AskInstruction, InjectPlugin: true, HostToken: info.HostToken,
+		// A task session may not restart itself.
+		DisallowedTools: []string{"mcp__plugin_fuda_fuda__restart_agent_session", "mcp__fuda__restart_agent_session"}}
 	if info.HostToken == "" || !reflect.DeepEqual(*info, want) {
 		t.Errorf("new session info = %+v", info)
 	}

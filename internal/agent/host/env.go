@@ -242,6 +242,15 @@ var AllFudaTools = []string{
 	"restart_agent_session",
 }
 
+// TaskFudaTools is every fuda MCP tool except restart_agent_session. An agent
+// does not restart its own session: it could change its instructions (CLAUDE.md,
+// hooks, the plugin) and load them at once, with nobody reviewing the change.
+// The owner restarts from the Agent tab. Claude gets the same exclusion as a
+// deny rule (internal/agent), Codex as this enabled_tools list.
+func TaskFudaTools() []string {
+	return slices.DeleteFunc(slices.Clone(AllFudaTools), func(n string) bool { return n == "restart_agent_session" })
+}
+
 // CodexMCPArgs returns the `-c` overrides that give a Codex process the fuda
 // MCP server, run through the wrapper script that holds the server URL and
 // token (WritePlugin). Codex starts MCP servers itself, outside its shell

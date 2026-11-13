@@ -252,7 +252,7 @@ func Run(ctx context.Context, cfg Config) error {
 	// chat, limited to ChatFudaTools.
 	if (info.InjectPlugin || (isCodex && info.ReadOnly)) && cfg.SpoolDir != "" {
 		pluginDir = filepath.Join(cfg.SpoolDir, "plugin", cfg.SessionID)
-		if pluginErr = WritePlugin(plugins.FS(), pluginDir, cfg.Binary, cfg.URL, cfg.Token); pluginErr != nil {
+		if pluginErr = WritePlugin(plugins.FS(), pluginDir, cfg.Binary, cfg.URL, cfg.Token, cfg.SessionID); pluginErr != nil {
 			pluginDir = ""
 		}
 	}
@@ -275,6 +275,10 @@ func Run(ctx context.Context, cfg Config) error {
 				if len(tools) == 0 {
 					tools = ChatFudaTools
 				}
+			} else {
+				// Codex has no deny list, so a task session names every tool
+				// but the one it may not call.
+				tools = TaskFudaTools()
 			}
 			argv = append(argv, CodexMCPArgsFor(filepath.Join(pluginDir, "scripts", "fuda"), tools)...)
 			if !info.ReadOnly {

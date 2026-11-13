@@ -1366,3 +1366,38 @@ func TestRestoreFilesStopsWithTheHost(t *testing.T) {
 		t.Errorf("events = %+v, want one interruption warning", h.pending)
 	}
 }
+
+func TestHostCodexTaskCannotRestartItself(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	out := filepath.Join(dir, "out")
+	script := filepath.Join(dir, "codex")
+	body := "#!/bin/sh\nprintf '%s\\n' \"$@\" > " + out + "\n"
+	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	info := newInfo("hello")
+	info.Backend = model.AgentBackendCodex
+	info.InjectPlugin = true
+	_, c := newFakeServer(t, info)
+	r := startHost(t, c, func(cfg *Config) {
+		cfg.CodexArgv = []string{script}
+		cfg.SpoolDir = filepath.Join(dir, "spool")
+	})
+	if err := r.wait(t, 15*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var enabled string
+	for _, l := range strings.Split(string(b), "\n") {
+		if strings.HasPrefix(l, "mcp_servers.fuda.enabled_tools=") {
+			enabled = l
+		}
+	}
+	if enabled == "" || strings.Contains(enabled, "restart_agent_session") || !strings.Contains(enabled, `"update_task"`) {
+		t.Errorf("enabled_tools = %q", enabled)
+	}
+}

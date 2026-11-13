@@ -440,7 +440,7 @@
             "type": "string"
           },
           "disallowed_tools": {
-            "description": "Tools claude may not use; empty for a task session",
+            "description": "Tools claude may not use; a task session may not restart itself",
             "items": {
               "type": "string"
             },
