@@ -131,7 +131,14 @@ migrations, and FTS indexing straightforward.
 Deployment: launchd user agent that runs `fuda server run`. The server binds to
 `127.0.0.1` only by default (bind address configurable). It is never
 exposed to the public internet. An optional static bearer token can be
-enabled in config for defense in depth; it is off by default.
+enabled for defense in depth. It is off by default. The token is read from, in
+order, the `FUDA_TOKEN` environment variable, the output of `token_command`
+(a shell command such as a keychain lookup), a token file (`token` next to
+`config.toml`, or `token_file`), and the deprecated `token` key of
+`config.toml`, which still works with a warning. Keeping the secret out of
+`config.toml` means an agent asked to read the config does not see it. A
+configured `token_command` or `token_file` that fails is an error, not a fall
+through, so the server never starts unauthenticated by mistake.
 
 TLS and remote access: the server speaks plain HTTP. Tailscale Serve
 terminates TLS in front of it (`tailscale serve --bg 127.0.0.1:<port>`),

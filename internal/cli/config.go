@@ -25,9 +25,12 @@ func newConfigCheckCmd() *cobra.Command {
 		Args:        cobra.NoArgs,
 		Annotations: map[string]string{noClientAnnotation: "true"},
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			path, unknown, err := config.Check()
+			path, unknown, warnings, err := config.Check()
 			if err != nil {
 				return err
+			}
+			for _, w := range warnings {
+				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "warning: "+w)
 			}
 			if len(unknown) > 0 {
 				return fmt.Errorf("%s: unknown keys: %v", path, unknown)

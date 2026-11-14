@@ -191,9 +191,28 @@ will not see those previews.
 
 ## Optional bearer token
 
-To require a token, set `FUDA_TOKEN` or `token = "..."` in
-`~/.config/fuda/config.toml`. Clients send it as a bearer token. Set the same
-value on the server and on every machine that runs the CLI.
+To require a token, give the server one. Clients send it as a bearer token. Set
+the same value on the server and on every machine that runs the CLI. fuda looks
+for it in this order and uses the first it finds:
+
+1. The `FUDA_TOKEN` environment variable.
+2. `token_command` in `~/.config/fuda/config.toml`: a shell command (run with
+   `/bin/sh -c`) whose output is the token, for a keychain or password manager.
+3. A token file: `~/.config/fuda/token` (next to `config.toml`, following
+   `XDG_CONFIG_HOME`), or the path in `token_file`. A relative `token_file` is
+   relative to the config directory.
+4. `token = "..."` in `config.toml`. Deprecated: it is still read, with a
+   warning on every start and from `fuda config check`.
+
+Keep the token out of `config.toml` itself. Agents are sometimes asked to read
+that file, and a token in it ends up in the conversation. This keeps the token
+from being shown by accident. It does not stop an agent running as the same
+user from reading the token on purpose, wherever it is stored.
+
+When `token_command` is set and fails or prints nothing, or `token_file` is set
+and cannot be read, fuda stops with an error instead of trying the next source,
+so the server never starts without authentication by mistake. An empty token
+file is an error too. Only a missing default token file is skipped.
 
 ## Starting agents from fuda
 
@@ -201,23 +220,41 @@ The web UI can start an agent session on a task. This runs commands on the
 Mac, so the server enables it only when it has a token. Without one the button
 stays hidden and the API answers 403.
 
-Put the token in `~/.config/fuda/config.toml` as a real file, not a link into
-your dotfiles, and keep it private:
+Create the token file as a real file, not a link into your dotfiles, and keep
+it private:
 
 ```sh
 mkdir -p ~/.config/fuda
-grep -q '^token' ~/.config/fuda/config.toml 2>/dev/null ||
-  printf 'token = "%s"\n' "$(openssl rand -hex 32)" >> ~/.config/fuda/config.toml
-chmod 600 ~/.config/fuda/config.toml
+[ -s ~/.config/fuda/token ] || openssl rand -hex 32 > ~/.config/fuda/token
+chmod 600 ~/.config/fuda/token
 ```
 
-The `grep` guard keeps an existing token: a second `token` key would make the
-file invalid TOML and the server would not start. After you set or change the
-token, each browser and installed web app asks for it once.
+The `-s` test keeps an existing token. fuda warns when the file is readable by
+other users. After you set or change the token, each browser and installed web
+app asks for it once.
 
-The same file serves the server, the CLI and `fuda mcp stdio`, so on this Mac
-the token lives in one place. Other machines that run the CLI need the same
-value (see [Optional bearer token](#optional-bearer-token)).
+To keep the token in the macOS keychain instead, store it once and point
+`token_command` at it:
+
+```sh
+security add-generic-password -a "$USER" -s fuda -w "$(openssl rand -hex 32)"
+```
+
+```toml
+token_command = "/usr/bin/security find-generic-password -s fuda -w"
+```
+
+Use absolute paths in `token_command`: launchd starts the server with a minimal
+`PATH`. The command runs every time the server or a CLI command starts (up to
+30 seconds), so a helper that asks to unlock (such as 1Password's `op read`)
+asks on every CLI call. The token file avoids that.
+
+If `config.toml` still has a `token` key from an earlier setup, move the value
+into the token file and delete the line.
+
+The same token serves the server, the CLI and `fuda mcp stdio`, so on this Mac
+it lives in one place. Other machines that run the CLI need the same value (see
+[Optional bearer token](#optional-bearer-token)).
 
 ## Agent sessions
 
@@ -428,11 +465,11 @@ server machine and restart the server:
 
 ```toml
 mcp_remote = true
-token = "..."
 ```
 
-`FUDA_MCP_REMOTE=1` does the same. Set `token` alongside it so that only
-clients holding the token can reach the API and MCP. stdio needs none of this
+`FUDA_MCP_REMOTE=1` does the same. Set a token alongside it (a token file or
+`token_command`, see [Optional bearer token](#optional-bearer-token)) so that
+only clients holding the token can reach the API and MCP. stdio needs none of this
 because `fuda mcp stdio` talks to the server over the API.
 
 ### Asking about fuda itself
