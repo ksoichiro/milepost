@@ -691,10 +691,7 @@ func TestFinishChecksMergedPullRequests(t *testing.T) {
 	if status != http.StatusAccepted {
 		t.Fatalf("finish = %d %v", status, out)
 	}
-	deadline := time.Now().Add(3 * time.Second)
-	for len(chk.seen()) == 0 && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
-	}
+	chk.waitChecked(t)
 	if got := chk.seen(); len(got) != 1 || got[0] != pr {
 		t.Errorf("checked = %v, want [%s]", got, pr)
 	}
@@ -1370,10 +1367,7 @@ func TestMergeChecksMergedPullRequestsAndKeepsSession(t *testing.T) {
 			t.Errorf("session %s finished by a merge", s.ID)
 		}
 	}
-	deadline := time.Now().Add(3 * time.Second)
-	for len(chk.seen()) == 0 && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
-	}
+	chk.waitChecked(t)
 	if got := chk.seen(); len(got) != 1 || got[0] != pr {
 		t.Errorf("checked = %v, want [%s]", got, pr)
 	}

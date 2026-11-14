@@ -417,17 +417,40 @@ func TestPullRequestErrorsAndUnlink(t *testing.T) {
 
 // fakePRChecker records the URLs it is asked about.
 type fakePRChecker struct {
-	mu   sync.Mutex
-	urls []string
-	err  error
-	c    model.PRCheck
+	mu    sync.Mutex
+	urls  []string
+	err   error
+	c     model.PRCheck
+	first chan struct{} // closed on the first Check; created lazily
+}
+
+// firstCh returns the channel closed by the first Check. Callers hold mu.
+func (f *fakePRChecker) firstCh() chan struct{} {
+	if f.first == nil {
+		f.first = make(chan struct{})
+	}
+	return f.first
 }
 
 func (f *fakePRChecker) Check(_ context.Context, url string) (model.PRCheck, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.urls = append(f.urls, url)
+	if len(f.urls) == 1 {
+		close(f.firstCh())
+	}
 	return f.c, f.err
+}
+
+// waitChecked blocks until the first Check happened. It waits on the call
+// itself, not a fixed deadline, so a slow machine cannot make it flake. The
+// test binary's own timeout bounds a Check that never comes.
+func (f *fakePRChecker) waitChecked(t *testing.T) {
+	t.Helper()
+	f.mu.Lock()
+	ch := f.firstCh()
+	f.mu.Unlock()
+	<-ch
 }
 
 func (f *fakePRChecker) seen() []string {
@@ -473,10 +496,7 @@ func TestLinkPullRequestChecksSoon(t *testing.T) {
 	if _, err := c.LinkPullRequest(context.Background(), "MOD-1", model.LinkPullRequestInput{URL: "https://GitHub.com/o/r/pull/7/files"}); err != nil {
 		t.Fatal(err)
 	}
-	deadline := time.Now().Add(5 * time.Second)
-	for len(chk.seen()) == 0 && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
-	}
+	chk.waitChecked(t)
 	got := chk.seen()
 	if len(got) != 1 || got[0] != "https://github.com/o/r/pull/7" {
 		t.Errorf("checked = %v, want the normalized URL once", got)
