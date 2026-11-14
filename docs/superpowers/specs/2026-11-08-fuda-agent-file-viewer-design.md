@@ -16,9 +16,12 @@ enough. It stays read only: editing is out of scope.
   exists only while a file is open (`?tab=file&file=<path>&session=<id>`) and
   "Back to Agent" closes it.
 - Markdown files are rendered with the existing `Markdown` component. Every
-  other text file is shown as monospace plain text. There is no syntax
-  highlighting: it needs a dependency and the main use is reviewing Markdown.
-  It can be added later.
+  other text file is shown as monospace text with syntax highlighting
+  (highlight.js, each grammar loaded on demand so the entry bundle does not
+  grow; an unknown extension stays plain). A file that changed against the
+  session base is drawn whole, with added lines and deleted lines (in place)
+  tinted, and the code of both is highlighted. Fenced code blocks of the
+  `Markdown` component use the same highlighting.
 - Links to a file come from three places: the rows of the Changes popover
   (a deleted file, status `D`, is shown as "(deleted)" and not linked), the
   expanded body of a Read / Edit / Write / MultiEdit / NotebookEdit tool call,
@@ -34,9 +37,15 @@ enough. It stays read only: editing is out of scope.
 `GET /api/v1/agent-sessions/{sid}/file?path=<relative path>`, behind the same
 `agentGate` and token as the other agent session endpoints.
 
-Response: `{path, kind, size, content}`. `kind` is `text` (content set),
+Response: `{path, kind, size, content, change, diff}`. `kind` is `text` (content set),
 `binary` (a NUL byte or invalid UTF-8) or `too_large` (over 512 KiB). The last
 two return no content.
+
+For a `text` file, `change` is its status against the session's base commit
+(`A`, `M`, `R`, or `?` for an untracked file) and empty when unchanged. `diff`
+is `git diff <base> -U<large> -- <path>`, so the single hunk holds the whole
+file with deleted lines in place. An untracked file has no `diff`: every line
+is new. A git failure leaves both empty and does not fail the read.
 
 ### 3.1 Path safety
 
@@ -74,5 +83,5 @@ reconnect, scroll position) when the owner goes back. This is accepted.
 
 ## 5. Not covered
 
-Editing, syntax highlighting, following a file as it changes, files outside the
+Editing, side by side diffs, following a file as it changes, files outside the
 worktree, relative links between rendered Markdown files.

@@ -1,0 +1,46 @@
+.code {
+  margin: 0;
+  padding: 8px;
+  border-radius: 6px;
+  background: var(--bg-raised);
+  font-family: var(--font-mono);
+  font-size: calc(12px * var(--font-scale));
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.code code {
+  font: inherit;
+}
+
+/* Rows are full width so the tint reaches the edge; the marker sits in the
+   padding and is not part of the copied text. */
+.row {
+  position: relative;
+  min-height: 1.4em;
+  margin: 0 -8px;
+  padding: 0 8px 0 18px;
+}
+
+.row::before {
+  position: absolute;
+  left: 6px;
+  color: var(--fg-muted);
+  user-select: none;
+}
+
+.add {
+  background: var(--diff-add-bg);
+}
+
+.add::before {
+  content: "+";
+}
+
+.del {
+  background: var(--diff-del-bg);
+}
+
+.del::before {
+  content: "-";
+}

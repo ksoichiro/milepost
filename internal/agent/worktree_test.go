@@ -560,3 +560,41 @@ func TestRemoveKeepsWorktreeWithSubmoduleOnlyWork(t *testing.T) {
 		})
 	}
 }
+
+func TestFileDiff(t *testing.T) {
+	repo := newRepo(t)
+	w := Worktrees{Root: t.TempDir()}
+	ctx := context.Background()
+	wt, err := w.Create(ctx, repo, "mod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(name, s string) {
+		if err := os.WriteFile(filepath.Join(wt.Path, name), []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("a.txt", "changed\n")
+	write("c.txt", "untracked\n")
+	write("b.txt", "committed\n")
+	gitIn(t, wt.Path, "add", "b.txt")
+	gitIn(t, wt.Path, "commit", "-q", "-m", "b")
+
+	status, diff, err := w.FileDiff(ctx, wt.Path, wt.BaseCommit, "a.txt")
+	if err != nil || status != "M" || !strings.Contains(diff, "@@") || !strings.Contains(diff, "+changed") {
+		t.Errorf("a.txt = %q %q %v", status, diff, err)
+	}
+	status, diff, err = w.FileDiff(ctx, wt.Path, wt.BaseCommit, "b.txt")
+	if err != nil || status != "A" || !strings.Contains(diff, "+committed") {
+		t.Errorf("b.txt = %q %q %v", status, diff, err)
+	}
+	// An untracked file has no patch: every line is new.
+	status, diff, err = w.FileDiff(ctx, wt.Path, wt.BaseCommit, "c.txt")
+	if err != nil || status != "?" || diff != "" {
+		t.Errorf("c.txt = %q %q %v", status, diff, err)
+	}
+	status, diff, err = w.FileDiff(ctx, wt.Path, wt.BaseCommit, "nothing.txt")
+	if err != nil || status != "" || diff != "" {
+		t.Errorf("nothing.txt = %q %q %v", status, diff, err)
+	}
+}

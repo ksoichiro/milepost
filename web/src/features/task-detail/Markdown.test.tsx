@@ -1,5 +1,5 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -146,5 +146,18 @@ describe("prLinks", () => {
   test("leavesNumbersAloneWithoutARepositoryUrl", () => {
     render(<Markdown>{text}</Markdown>);
     expect(screen.queryByRole("link", { name: /^#/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("fenced code", () => {
+  test("highlightsABlockOfAKnownLanguage", async () => {
+    const { container } = render(<Markdown>{"```go\npackage a\n```"}</Markdown>);
+    await vi.waitFor(() => expect(container.querySelector("code .hljs-keyword")).not.toBeNull());
+  });
+
+  test("leavesABlockOfAnUnknownLanguagePlain", () => {
+    const { container } = render(<Markdown>{"```nope\npackage a\n```"}</Markdown>);
+    expect(container.querySelector("code")?.textContent).toBe("package a\n");
+    expect(container.querySelector(".hljs-keyword")).toBeNull();
   });
 });

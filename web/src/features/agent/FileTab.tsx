@@ -2,6 +2,7 @@ import { ApiError } from "../../api/client";
 import { useAgentFile } from "../../api/queries";
 import { Skeleton } from "../../components/Skeleton";
 import { Markdown } from "../task-detail/Markdown";
+import { CodeView } from "./CodeView";
 import styles from "./FileTab.module.css";
 import { isMarkdownPath } from "./filePaths";
 
@@ -20,7 +21,8 @@ function formatSize(bytes: number): string {
 }
 
 // Read-only view of one file of a session's worktree. Markdown is rendered,
-// anything else is shown as plain text. Not live: it shows the file as it was
+// anything else is shown with syntax highlighting, and with its changes against
+// the session base when it has any. Not live: it shows the file as it was
 // when opened, and opening it again reads it again.
 export function FileTab({
   sessionId,
@@ -54,7 +56,12 @@ export function FileTab({
         ) : isMarkdownPath(path) ? (
           <Markdown>{file.data.content}</Markdown>
         ) : (
-          <pre className={styles.text}>{file.data.content}</pre>
+          <CodeView
+            path={path}
+            content={file.data.content}
+            change={file.data.change}
+            diff={file.data.diff}
+          />
         )}
       </div>
     </section>
