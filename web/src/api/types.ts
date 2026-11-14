@@ -40,6 +40,7 @@ export type ProjectBranch = Schemas["ProjectBranch"];
 export type BranchBase = Schemas["BranchBase"];
 export type BranchGraph = Schemas["BranchGraph"];
 export type GraphCommit = Schemas["GraphCommit"];
+export type GraphTag = Schemas["GraphTag"];
 export type MoveTaskToProjectResult = Schemas["MoveTaskToProjectResult"];
 export type MoveChange = Schemas["MoveChange"];
 export type MovedOutTask = Schemas["MovedOutTask"];

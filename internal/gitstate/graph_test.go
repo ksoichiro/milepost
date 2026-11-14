@@ -121,3 +121,31 @@ func TestGraphWebURL(t *testing.T) {
 		t.Fatalf("web url = %q", res.WebURL)
 	}
 }
+
+func TestGraphTagsResolveToCommits(t *testing.T) {
+	r := newRepo(t)
+	base := r.git("rev-parse", "HEAD")
+	r.git("tag", "light")
+	head := r.commit("release work")
+	r.git("tag", "-a", "-m", "release", "v1.0")
+
+	res := Git{}.Graph(context.Background(), r.dir, 10)
+	if res.Error != "" {
+		t.Fatalf("graph = %+v", res)
+	}
+	got := map[string]string{}
+	for _, tag := range res.Tags {
+		got[tag.Name] = tag.SHA
+	}
+	// The annotated tag points at the commit, not at its own object.
+	if len(got) != 2 || got["light"] != base || got["v1.0"] != head {
+		t.Fatalf("tags = %+v", res.Tags)
+	}
+}
+
+func TestGraphWithoutTags(t *testing.T) {
+	r := newRepo(t)
+	if res := (Git{}).Graph(context.Background(), r.dir, 10); res.Tags == nil || len(res.Tags) != 0 {
+		t.Fatalf("tags = %#v", res.Tags)
+	}
+}

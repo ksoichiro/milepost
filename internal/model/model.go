@@ -868,5 +868,15 @@ type BranchGraph struct {
 	Truncated bool            `json:"truncated"`
 	Branches  []ProjectBranch `json:"branches"`
 	Unplaced  []ProjectBranch `json:"unplaced"`
-	Error     string          `json:"error,omitempty"`
+	// Tags are the Git tags of the repository. The screen puts each on the
+	// commit with its SHA, if that commit is in Commits.
+	Tags  []GraphTag `json:"tags"`
+	Error string     `json:"error,omitempty"`
+}
+
+// GraphTag is a Git tag. SHA is the commit it points at: an annotated tag is
+// resolved to the commit behind the tag object.
+type GraphTag struct {
+	Name string `json:"name"`
+	SHA  string `json:"sha"`
 }

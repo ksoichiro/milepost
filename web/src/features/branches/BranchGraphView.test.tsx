@@ -85,6 +85,11 @@ const graph: BranchGraph = {
       merge: { known: true, stage: "merged", merge_commit: "", tip: sha("a") },
     }),
   ],
+  tags: [
+    { name: "v1.0", sha: sha("b") },
+    { name: "v1.0-rc", sha: sha("b") },
+    { name: "old", sha: sha("zz") },
+  ],
   unplaced: [
     label({
       name: "ancient",
@@ -266,4 +271,20 @@ test("saysWhenTheHighlightedTipIsOlderThanTheLoadedHistory", async () => {
   expect(await screen.findByText(/older than the loaded history/)).toHaveTextContent(
     "Branch old-tip is older than the loaded history.",
   );
+});
+
+test("showsTagsAfterTheBranchLabelsOfTheirCommit", async () => {
+  serve();
+  renderApp("/p/MOD/branches?view=graph");
+
+  const row = await screen.findByRole("listitem", { name: "Commit bbbbbbb" });
+  const tags = within(row).getAllByLabelText(/^Tag /);
+  expect(tags.map((t) => t.textContent)).toEqual(["⌖ v1.0", "⌖ v1.0-rc"]);
+  // The branch label comes first.
+  const branch = within(row).getByLabelText("Branch feat");
+  expect(branch.compareDocumentPosition(tags[0] as HTMLElement)).toBe(
+    Node.DOCUMENT_POSITION_FOLLOWING,
+  );
+  // A tag on a commit outside the graph is not drawn.
+  expect(screen.queryByLabelText("Tag old")).not.toBeInTheDocument();
 });

@@ -2213,6 +2213,7 @@ export interface components {
             commits: components["schemas"]["GraphCommit"][] | null;
             error?: string;
             repo_path: string;
+            tags: components["schemas"]["GraphTag"][] | null;
             truncated: boolean;
             unplaced: components["schemas"]["ProjectBranch"][] | null;
             web_url: string;
@@ -2560,6 +2561,10 @@ export interface components {
             /** Format: int64 */
             number: number;
             url: string;
+        };
+        GraphTag: {
+            name: string;
+            sha: string;
         };
         HealthOutputBody: {
             /**

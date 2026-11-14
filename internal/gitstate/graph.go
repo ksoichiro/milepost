@@ -26,7 +26,9 @@ type GraphResult struct {
 	Refs []Branch
 	// WebURL is the web address of origin, "" when there is none.
 	WebURL string
-	Error  string
+	// Tags are all tags of the repository, pointing at commits.
+	Tags  []model.GraphTag
+	Error string
 }
 
 var _ Grapher = Git{}
@@ -52,6 +54,11 @@ func (g Git) Graph(ctx context.Context, repoPath string, limit int) GraphResult 
 	for _, r := range refs {
 		res.Refs = append(res.Refs, Branch{Name: r.name, Tip: r.tip, Subject: r.subject, CommittedAt: r.at, Worktree: trees[r.name]})
 	}
+	tags, err := g.tags(ctx, repoPath)
+	if err != nil {
+		res.Error = err.Error()
+	}
+	res.Tags = tags
 	// A missing origin exits non-zero: no link, not a problem.
 	if out, code, err := g.run(ctx, repoPath, "remote", "get-url", "origin"); err == nil && code == 0 {
 		res.WebURL = webURL(strings.TrimSpace(out))
@@ -85,6 +92,33 @@ func (g Git) Graph(ctx context.Context, repoPath string, limit int) GraphResult 
 		res.Commits, res.Truncated = res.Commits[:limit], true
 	}
 	return res
+}
+
+// tags lists the tags with the commit each points at. For an annotated tag
+// %(objectname) is the tag object and %(*objectname) the object behind it, so
+// the latter wins when it is set.
+func (g Git) tags(ctx context.Context, repo string) ([]model.GraphTag, error) {
+	out, code, err := g.run(ctx, repo, "for-each-ref",
+		"--format=%(refname)%09%(objectname)%09%(*objectname)", "refs/tags/")
+	if err != nil {
+		return nil, err
+	}
+	if code != 0 {
+		return nil, errGit("for-each-ref", code)
+	}
+	tags := []model.GraphTag{}
+	for _, line := range strings.Split(out, "\n") {
+		f := strings.SplitN(line, "\t", 3)
+		if len(f) < 3 {
+			continue
+		}
+		sha := f[1]
+		if f[2] != "" {
+			sha = f[2]
+		}
+		tags = append(tags, model.GraphTag{Name: strings.TrimPrefix(f[0], "refs/tags/"), SHA: sha})
+	}
+	return tags, nil
 }
 
 // webURL turns a remote URL into the https address of the repository:

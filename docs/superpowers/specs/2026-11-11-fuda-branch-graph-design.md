@@ -47,6 +47,12 @@ needed for that is in the repository.
   recorded SHA is among `commits` (`exists=false`, judged from that SHA). The
   whole call is bounded by the 30 second limit of a list page; labels left
   unjudged when it runs out say so in their merge error.
+- `tags`: `name` and `sha` of every Git tag, read with one `git for-each-ref
+  refs/tags/` (the same 5 second limit; a failure is the `error` note). An
+  annotated tag carries the SHA of the commit behind the tag object. Tags are
+  not commits of their own: the graph still comes from `--branches` only, so a
+  tag on a commit no local branch reaches, or older than the loaded commits,
+  is not drawn. The release tags sit on `main`, which is what the screen is for.
 - Each commit also has `tasks` and `pull_requests`, read from what fuda
   recorded, so the merge commits that make up most of a history point at
   their task:
@@ -80,6 +86,9 @@ the bottom.
 - A label shows the branch name, the merge state (Merged and Pushed in green,
   Branch in yellow, Deleted for a gone branch) and the task display IDs with
   titles. `main` shows only its name.
+- Tags are drawn after the branch labels of their commit, as a rounded chip
+  with the tag name only (no merge state, no tasks), so they differ from the
+  branch labels. A commit with several tags shows all of them.
 - Under the labels, a row lists the tasks of its commit (2.1).
 - `#123` in a subject links to the pull request: the recorded URL when fuda
   knows it, else `<web_url>/pull/123`, else plain text.
