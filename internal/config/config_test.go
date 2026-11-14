@@ -97,7 +97,7 @@ func TestCheckReportsUnknownKeys(t *testing.T) {
 	if err := os.WriteFile(file, []byte("listen = \"127.0.0.1:1\"\n[updater]\nrepo_path = \"/x\"\nnope = 1\n[future]\nk = 1\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	path, unknown, err := Check()
+	path, unknown, _, err := Check()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +115,7 @@ func TestCheckReportsUnknownKeys(t *testing.T) {
 	if _, err := Load(); err == nil {
 		t.Error("invalid TOML should fail")
 	}
-	if _, _, err := Check(); err == nil {
+	if _, _, _, err := Check(); err == nil {
 		t.Error("Check should fail on invalid TOML")
 	}
 }
@@ -231,7 +231,7 @@ func TestLoadLanguagePrecedence(t *testing.T) {
 	if c.Language != "Korean" {
 		t.Errorf("env: language = %q, want FUDA_LANGUAGE to win", c.Language)
 	}
-	_, unknown, err := Check()
+	_, unknown, _, err := Check()
 	if err != nil || len(unknown) != 0 {
 		t.Errorf("Check = %v, %v; the deprecated key must not count as unknown", unknown, err)
 	}

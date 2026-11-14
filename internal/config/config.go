@@ -29,7 +29,15 @@ type Config struct {
 	DataDir string `toml:"data_dir"`
 	URL     string `toml:"url"`
 	Actor   string `toml:"actor"`
-	Token   string `toml:"token"`
+	// Token is the resolved bearer token. Load fills it from FUDA_TOKEN,
+	// TokenCommand, the token file, then the deprecated config key "token".
+	Token string `toml:"token"`
+	// TokenCommand is a shell command whose standard output is the token, so
+	// that config.toml holds no secret (a keychain or password manager lookup).
+	TokenCommand string `toml:"token_command"`
+	// TokenFile is the file holding the token. Empty means "token" next to
+	// config.toml, which may be absent.
+	TokenFile string `toml:"token_file"`
 	// MCPRemote lets /mcp answer requests forwarded with a non-loopback Host,
 	// as Tailscale Serve does. Off by default (DNS rebinding protection).
 	MCPRemote bool `toml:"mcp_remote"`
@@ -208,9 +216,12 @@ func (c Config) DBPath() string { return filepath.Join(c.DataDir, "fuda.db") }
 // one (after a rollback, or before a deploy) must still start with. Typos are
 // caught by Check instead.
 func Load() (Config, error) {
-	c, unknown, err := load()
-	if len(unknown) > 0 {
-		fmt.Fprintf(os.Stderr, "warning: %s: ignoring unknown keys %v\n", configFilePath(), unknown)
+	c, n, err := load()
+	if len(n.unknown) > 0 {
+		fmt.Fprintf(os.Stderr, "warning: %s: ignoring unknown keys %v\n", configFilePath(), n.unknown)
+	}
+	for _, w := range n.warnings {
+		fmt.Fprintln(os.Stderr, "warning: "+w)
 	}
 	// Still honored, but a note is needed so that the old name gets replaced.
 	if err == nil && c.Refine.Language != "" {
@@ -220,21 +231,28 @@ func Load() (Config, error) {
 }
 
 // Check loads the configuration like Load and returns the config file's
-// unknown keys instead of ignoring them, for `fuda config check`.
-func Check() (path string, unknown []string, err error) {
-	_, unknown, err = load()
-	return configFilePath(), unknown, err
+// unknown keys instead of ignoring them, for `fuda config check`. Warnings are
+// the notes Load prints that do not stop a start.
+func Check() (path string, unknown, warnings []string, err error) {
+	_, n, err := load()
+	return configFilePath(), n.unknown, n.warnings, err
 }
 
-func load() (Config, []string, error) {
-	var unknown []string
-	c, err := loadInto(&unknown)
-	return c, unknown, err
+// loadNotes are what load finds besides errors.
+type loadNotes struct {
+	unknown  []string
+	warnings []string
 }
 
-// loadInto records the file's unknown keys in unknown, so that the many error
-// returns below stay two-valued.
-func loadInto(unknown *[]string) (Config, error) {
+func load() (Config, loadNotes, error) {
+	var n loadNotes
+	c, err := loadInto(&n)
+	return c, n, err
+}
+
+// loadInto records its notes in n, so that the many error returns below stay
+// two-valued.
+func loadInto(n *loadNotes) (Config, error) {
 	c := Default()
 	path := configFilePath()
 	md, err := toml.DecodeFile(path, &c)
@@ -244,9 +262,15 @@ func loadInto(unknown *[]string) (Config, error) {
 		return Config{}, fmt.Errorf("read %s: %w", path, err)
 	default:
 		for _, k := range md.Undecoded() {
-			*unknown = append(*unknown, k.String())
+			n.unknown = append(n.unknown, k.String())
 		}
 	}
+	tok, warnings, err := resolveToken(c, path)
+	if err != nil {
+		return Config{}, err
+	}
+	c.Token = tok
+	n.warnings = append(n.warnings, warnings...)
 	for env, dst := range map[string]*string{
 		"FUDA_BASE_PATH":      &c.BasePath,
 		"FUDA_INSTANCE_LABEL": &c.InstanceLabel,
@@ -254,7 +278,6 @@ func loadInto(unknown *[]string) (Config, error) {
 		"FUDA_DATA_DIR":       &c.DataDir,
 		"FUDA_URL":            &c.URL,
 		"FUDA_ACTOR":          &c.Actor,
-		"FUDA_TOKEN":          &c.Token,
 
 		"FUDA_REFINE_BACKEND":     &c.Refine.Backend,
 		"FUDA_REFINE_CODEX_PATH":  &c.Refine.CodexPath,

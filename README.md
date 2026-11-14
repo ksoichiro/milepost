@@ -149,6 +149,18 @@ a signed-in `gh`. Configure it in the `[agent]` and `[github]` sections of
 | `[agent] auto_resume` | `FUDA_AGENT_AUTO_RESUME` | on. Resumes a session that stopped on the Claude or Codex usage limit once the limit resets. A Codex session is resumed only when Codex reported when its limit resets. The value set in Preferences wins. |
 | `[github] gh_path` | `FUDA_GH_PATH` | `gh` from `PATH`, then `/opt/homebrew/bin/gh` |
 
+### Server token
+
+The token that agent sessions need is read from the first of these that is
+set. Keep it out of `config.toml` itself, which agents may be asked to read.
+[deploy/README.md](deploy/README.md#optional-bearer-token) has the setup steps.
+
+| Key | Environment | Default |
+| --- | --- | --- |
+| `token_command` | | none. A shell command whose output is the token, such as `/usr/bin/security find-generic-password -s fuda -w`. Used when `FUDA_TOKEN` is unset. Runs on every server and CLI start, and an error or empty output stops fuda. |
+| `token_file` | | `token` next to `config.toml` (`~/.config/fuda/token`), skipped when absent. Used when neither `FUDA_TOKEN` nor `token_command` is set. A `token_file` that cannot be read stops fuda. |
+| `token` | `FUDA_TOKEN` | none. The environment variable wins over everything. The config key is deprecated: it is still read last, with a warning. |
+
 ### Repositories fuda creates
 
 A project without a local repository path can get one from "Create
