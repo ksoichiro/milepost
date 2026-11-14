@@ -312,7 +312,14 @@ test("agent: the working agents indicator shows while a turn runs and goes when 
   ).toBeVisible();
   await page.keyboard.press("Escape");
 
-  await page.getByRole("button", { name: "Interrupt" }).click();
+  // The Interrupt button re-renders with every stub event and never settles
+  // for a click, so end the turn through the API.
+  const task = await request.get(`${serverUrl()}/api/v1/tasks/${id}`);
+  const sid = ((await task.json()).agent_sessions as { id: string }[])[0]?.id;
+  const interrupt = await request.post(`${serverUrl()}/api/v1/agent-sessions/${sid}/interrupt`, {
+    headers: { "X-Fuda-Actor": "e2e" },
+  });
+  expect(interrupt.ok()).toBeTruthy();
   await expect(page.getByText("Your turn").first()).toBeVisible(timeout);
   // The list is polled every 10 seconds, so allow a full cycle.
   await expect(indicator).toHaveCount(0, { timeout: 20_000 });
