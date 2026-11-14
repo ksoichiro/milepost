@@ -18,20 +18,27 @@ function serve(body: object | null, status = 200) {
 }
 
 it("rendersAMarkdownFile", async () => {
-  serve({ path: "docs/a.md", kind: "text", size: 8, content: "# Heading\n" });
+  serve({ path: "docs/a.md", kind: "text", size: 8, content: "# Heading\n", change: "", diff: "" });
   renderWithProviders(<FileTab sessionId="s1" path="docs/a.md" onClose={() => {}} />);
   expect(await screen.findByRole("heading", { name: "Heading" })).toBeInTheDocument();
 });
 
 it("showsOtherFilesAsPlainText", async () => {
-  serve({ path: "a.go", kind: "text", size: 8, content: "# not a heading\n" });
+  serve({
+    path: "a.go",
+    kind: "text",
+    size: 8,
+    content: "# not a heading\n",
+    change: "",
+    diff: "",
+  });
   renderWithProviders(<FileTab sessionId="s1" path="a.go" onClose={() => {}} />);
   expect(await screen.findByText(/# not a heading/)).toBeInTheDocument();
   expect(screen.queryByRole("heading")).toBeNull();
 });
 
 it("explainsABinaryAndAnOversizeFile", async () => {
-  serve({ path: "a.png", kind: "binary", size: 2048, content: "" });
+  serve({ path: "a.png", kind: "binary", size: 2048, content: "", change: "", diff: "" });
   renderWithProviders(<FileTab sessionId="s1" path="a.png" onClose={() => {}} />);
   expect(await screen.findByText(/binary file \(2 KB\)/)).toBeInTheDocument();
 });
@@ -43,9 +50,66 @@ it("explainsAFileThatIsGone", async () => {
 });
 
 it("goesBackToTheAgentTab", async () => {
-  serve({ path: "a.md", kind: "text", size: 1, content: "x" });
+  serve({ path: "a.md", kind: "text", size: 1, content: "x", change: "", diff: "" });
   const onClose = vi.fn();
   renderWithProviders(<FileTab sessionId="s1" path="a.md" onClose={onClose} />);
   await userEvent.click(screen.getByRole("button", { name: "Back to Agent" }));
   expect(onClose).toHaveBeenCalled();
+});
+
+it("highlightsAFileAndMarksItsChangedLines", async () => {
+  const diff = [
+    "diff --git a/a.go b/a.go",
+    "--- a/a.go",
+    "+++ b/a.go",
+    "@@ -1,3 +1,3 @@",
+    " package a",
+    "-var old = 1",
+    "+var added = 2",
+    " ",
+  ].join("\n");
+  serve({
+    path: "a.go",
+    kind: "text",
+    size: 30,
+    content: "package a\nvar added = 2\n\n",
+    change: "M",
+    diff,
+  });
+  const { container } = renderWithProviders(
+    <FileTab sessionId="s1" path="a.go" onClose={() => {}} />,
+  );
+  await screen.findByRole("table", { name: "Changes in this file" });
+  const rows = container.querySelectorAll("[role=row]");
+  expect([...rows].map((r) => r.getAttribute("data-kind"))).toEqual([
+    "context",
+    "del",
+    "add",
+    "context",
+  ]);
+  // Both the deleted and the added line are highlighted.
+  await vi.waitFor(() => {
+    expect(rows[1]!.querySelector(".hljs-keyword")).not.toBeNull();
+    expect(rows[2]!.querySelector(".hljs-keyword")).not.toBeNull();
+  });
+});
+
+it("marksEveryLineOfAnUntrackedFileAsAdded", async () => {
+  serve({ path: "n.txt", kind: "text", size: 4, content: "a\nb\n", change: "?", diff: "" });
+  const { container } = renderWithProviders(
+    <FileTab sessionId="s1" path="n.txt" onClose={() => {}} />,
+  );
+  await screen.findByRole("table", { name: "Changes in this file" });
+  expect(
+    [...container.querySelectorAll("[role=row]")].map((r) => r.getAttribute("data-kind")),
+  ).toEqual(["add", "add"]);
+});
+
+it("showsAnUnchangedFileWithoutDiffMarks", async () => {
+  serve({ path: "a.go", kind: "text", size: 12, content: "package a\n", change: "", diff: "" });
+  const { container } = renderWithProviders(
+    <FileTab sessionId="s1" path="a.go" onClose={() => {}} />,
+  );
+  await vi.waitFor(() => expect(container.querySelector(".hljs-keyword")).not.toBeNull());
+  expect(screen.queryByRole("table")).toBeNull();
 });

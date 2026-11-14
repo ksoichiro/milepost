@@ -2506,8 +2506,12 @@ export interface components {
              * @example https://example.com/schemas/FileContent.json
              */
             readonly $schema?: string;
+            /** @description Status against the session base: A, M, R or ? (untracked, every line new); empty when unchanged or not text */
+            change: string;
             /** @description The file text; empty unless kind is text */
             content: string;
+            /** @description Unified patch against the session base with the whole file as context; empty unless the file is tracked and changed */
+            diff: string;
             /**
              * @description text carries content; binary and too_large do not
              * @enum {string}

@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -33,6 +34,8 @@ type FileContent struct {
 	Kind    string `json:"kind" enum:"text,binary,too_large" doc:"text carries content; binary and too_large do not"`
 	Size    int64  `json:"size" doc:"Size in bytes"`
 	Content string `json:"content" doc:"The file text; empty unless kind is text"`
+	Change  string `json:"change" doc:"Status against the session base: A, M, R or ? (untracked, every line new); empty when unchanged or not text"`
+	Diff    string `json:"diff" doc:"Unified patch against the session base with the whole file as context; empty unless the file is tracked and changed"`
 }
 
 // ReadFile returns a file of the session's worktree. Only paths inside the
@@ -51,7 +54,19 @@ func (m *Manager) ReadFile(ctx context.Context, sessionID, rel string) (FileCont
 	if fi, err := os.Stat(a.WorktreePath); a.State == model.AgentFinished || err != nil || !fi.IsDir() {
 		return FileContent{}, fmt.Errorf("%w: the worktree of this session is gone", store.ErrNotFound)
 	}
-	return readWorktreeFile(a.WorktreePath, rel)
+	f, err := readWorktreeFile(a.WorktreePath, rel)
+	if err != nil || f.Kind != FileText {
+		return f, err
+	}
+	// The diff is an extra: a git failure (a broken worktree, a base that is
+	// gone) must not hide a file that was read fine, so it is shown without
+	// one. The path is clean here, so it is safe as a git pathspec argument.
+	if change, diff, err := m.cfg.Worktrees.FileDiff(ctx, a.WorktreePath, a.BaseCommit, f.Path); err != nil {
+		slog.Warn("agent file diff failed", "session", sessionID, "path", f.Path, "err", err)
+	} else {
+		f.Change, f.Diff = change, diff
+	}
+	return f, nil
 }
 
 func readWorktreeFile(root, rel string) (FileContent, error) {

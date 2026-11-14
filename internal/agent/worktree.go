@@ -334,3 +334,30 @@ func (w Worktrees) Changes(ctx context.Context, path, base string) ([]Change, er
 	}
 	return changes, nil
 }
+
+// fileDiffContext is the number of context lines asked of git. It is larger
+// than any file the viewer returns, so the single hunk holds the whole file
+// with the deleted lines in place, which is what the viewer draws.
+const fileDiffContext = 1000000
+
+// FileDiff returns the change status of one file against base (as in Changes)
+// and, for a tracked file that changed, its patch with the whole file as
+// context. An untracked file has status "?" and no patch: all its lines are
+// new. An unchanged file has an empty status. rel must already be cleaned.
+func (w Worktrees) FileDiff(ctx context.Context, path, base, rel string) (status, diff string, err error) {
+	changes, err := w.Changes(ctx, path, base)
+	if err != nil {
+		return "", "", err
+	}
+	for _, c := range changes {
+		if c.Path == rel {
+			status = c.Status
+		}
+	}
+	if status == "" || status == "?" {
+		return status, "", nil
+	}
+	diff, err = w.git(ctx, path, "diff", "--no-color", "--no-ext-diff", "--no-renames",
+		"-U"+strconv.Itoa(fileDiffContext), "--end-of-options", base, "--", rel)
+	return status, diff, err
+}

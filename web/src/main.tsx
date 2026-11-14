@@ -10,6 +10,7 @@ import { applyTheme } from "./lib/theme";
 import { createAppRouter } from "./router";
 import { followNetworkReports } from "./pwa";
 import "./styles/tokens.css";
+import "./styles/highlight.css";
 import "./styles/global.css";
 
 const root = document.getElementById("root");

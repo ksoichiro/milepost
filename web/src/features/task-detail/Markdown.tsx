@@ -2,6 +2,7 @@ import { Link as RouterLink, useParams, useRouter } from "@tanstack/react-router
 import { createElement, useContext } from "react";
 import ReactMarkdown, { defaultUrlTransform, type Components, type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { HighlightedCode } from "./HighlightedCode";
 import styles from "./Markdown.module.css";
 import { remarkOriginalFold } from "./remarkOriginalFold";
 import { remarkPrLinks } from "./remarkPrLinks";
@@ -100,7 +101,7 @@ function MarkdownView({
             ? url
             : (urlTransform ?? defaultUrlTransform)(url, key, node)
         }
-        components={{ ...components, a: Anchor, img: ImageLink }}
+        components={{ code: HighlightedCode, ...components, a: Anchor, img: ImageLink }}
       >
         {children}
       </ReactMarkdown>

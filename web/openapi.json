@@ -2296,8 +2296,16 @@
             "readOnly": true,
             "type": "string"
           },
+          "change": {
+            "description": "Status against the session base: A, M, R or ? (untracked, every line new); empty when unchanged or not text",
+            "type": "string"
+          },
           "content": {
             "description": "The file text; empty unless kind is text",
+            "type": "string"
+          },
+          "diff": {
+            "description": "Unified patch against the session base with the whole file as context; empty unless the file is tracked and changed",
             "type": "string"
           },
           "kind": {
@@ -2323,7 +2331,9 @@
           "path",
           "kind",
           "size",
-          "content"
+          "content",
+          "change",
+          "diff"
         ],
         "type": "object"
       },
