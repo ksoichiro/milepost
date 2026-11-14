@@ -46,7 +46,7 @@ func TestNotifierWorkingToNeedsYou(t *testing.T) {
 		t.Fatalf("notifications = %+v, want 1", got)
 	}
 	want := model.AgentAttention{SessionID: a.ID, DisplayID: "MOD-1", ProjectPrefix: "MOD",
-		Title: "Fix the thing", Badge: "needs_you", Question: true, Kind: "task"}
+		Title: "Fix the thing", Badge: "needs_you", Question: true, Kind: "task", StartedAt: a.CreatedAt}
 	if got[0] != want {
 		t.Errorf("got %+v, want %+v", got[0], want)
 	}

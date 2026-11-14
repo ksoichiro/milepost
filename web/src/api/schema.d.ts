@@ -1739,6 +1739,8 @@ export interface components {
              */
             resume_kind?: "usage_limit" | "sign_in" | "";
             session_id: string;
+            /** Format: date-time */
+            started_at: string;
             title: string;
         };
         AgentAttentionOutputBody: {

@@ -357,7 +357,7 @@ const attentionCols = agentBadge + `,
 				json_extract(e.payload, '$.request.tool_name') = 'AskUserQuestion'
 				FROM agent_events e WHERE e.session_id = a.id AND e.source = 'claude'
 				  AND e.type = 'control_request/can_use_tool'
-				ORDER BY e.seq DESC LIMIT 1), 0), a.attention`
+				ORDER BY e.seq DESC LIMIT 1), 0), a.attention, a.created_at`
 
 func scanAttention(tx *sql.Tx, kind model.AgentKind, query string, args ...any) ([]model.AgentAttention, error) {
 	rows, err := tx.Query(query, args...)
@@ -369,8 +369,12 @@ func scanAttention(tx *sql.Tx, kind model.AgentKind, query string, args ...any) 
 	for rows.Next() {
 		var a model.AgentAttention
 		var number int64
-		var resume string
-		if err := rows.Scan(&a.SessionID, &a.ProjectPrefix, &number, &a.Title, &a.Badge, &resume, &a.ResumeKind, &a.Question, &a.Reason); err != nil {
+		var resume, started string
+		if err := rows.Scan(&a.SessionID, &a.ProjectPrefix, &number, &a.Title, &a.Badge, &resume, &a.ResumeKind, &a.Question, &a.Reason, &started); err != nil {
+			return nil, err
+		}
+		var err error
+		if a.StartedAt, err = parseTime(started); err != nil {
 			return nil, err
 		}
 		if resume != "" {

@@ -956,6 +956,9 @@ func TestAgentAttention(t *testing.T) {
 			if a.DisplayID != "MOD-1" || a.Question {
 				t.Errorf("working row = %+v", a)
 			}
+			if a.StartedAt.IsZero() || time.Since(a.StartedAt) > time.Minute {
+				t.Errorf("working row StartedAt = %v, want the session start", a.StartedAt)
+			}
 			continue
 		}
 		rows = append(rows, row{a.SessionID, a.DisplayID, a.ProjectPrefix, a.Title, a.Badge, a.Question})
