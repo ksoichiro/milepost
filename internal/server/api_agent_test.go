@@ -524,21 +524,29 @@ func TestFinishAccepted(t *testing.T) {
 
 func TestFinishStillRejects(t *testing.T) {
 	t.Parallel()
-	e := newAgentAPI(t, nil)
-	e.liveSession(t)
+	// A long StopGrace keeps the first job waiting for the host until the test
+	// stops the session, so the 409 below does not depend on how fast the second
+	// request arrives under load.
+	e := newAgentAPIQueueGrace(t, nil, nil, hostPlayedGrace)
+	live := e.liveSession(t)
 	if status, _ := e.do(t, http.MethodPost, "/api/v1/tasks/MOD-1/finish", agentToken, map[string]any{"merge": []string{}, "status": "Nope"}); status != http.StatusUnprocessableEntity {
 		t.Errorf("unknown status = %d", status)
 	}
 	if status, _ := e.do(t, http.MethodPost, "/api/v1/tasks/MOD-1/finish", "", map[string]any{"merge": []string{}}); status != http.StatusUnauthorized {
 		t.Errorf("without token = %d", status)
 	}
-	// The live session takes StopGrace to stop, so the first job still runs.
+	// Nobody answers the stop, so the first job waits for the host until the
+	// session is marked stopped below.
 	status, out := e.do(t, http.MethodPost, "/api/v1/tasks/MOD-1/finish", agentToken, map[string]any{"merge": []string{}})
 	if status != http.StatusAccepted {
 		t.Fatalf("first finish = %d %v", status, out)
 	}
 	if status, _ := e.do(t, http.MethodPost, "/api/v1/tasks/MOD-1/finish", agentToken, map[string]any{"merge": []string{}}); status != http.StatusConflict {
 		t.Errorf("concurrent finish = %d", status)
+	}
+	stopped := model.AgentStopped
+	if err := e.st.UpdateAgentSession(t.Context(), live.ID, model.AgentSessionUpdate{State: &stopped}); err != nil {
+		t.Fatal(err)
 	}
 	waitJob(t, e, out["id"].(string), "succeeded")
 }
