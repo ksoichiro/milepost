@@ -136,6 +136,16 @@
   border-style: dashed;
 }
 
+.tag {
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-raised);
+  color: var(--fg-muted);
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
 .stage {
   color: var(--fg-muted);
 }

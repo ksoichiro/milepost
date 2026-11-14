@@ -35,7 +35,7 @@ func (s *Store) ProjectBranchGraph(ctx context.Context, prefix string, limit int
 		return nil, err
 	}
 	out := &model.BranchGraph{Commits: []model.GraphCommit{}, Branches: []model.ProjectBranch{},
-		Unplaced: []model.ProjectBranch{}}
+		Unplaced: []model.ProjectBranch{}, Tags: []model.GraphTag{}}
 	if p.RepoPath != nil {
 		out.RepoPath = *p.RepoPath
 	}
@@ -51,6 +51,9 @@ func (s *Store) ProjectBranchGraph(ctx context.Context, prefix string, limit int
 	out.Error = res.Error
 	out.Truncated = res.Truncated
 	out.WebURL = res.WebURL
+	if res.Tags != nil {
+		out.Tags = res.Tags
+	}
 	if res.Commits != nil {
 		out.Commits = res.Commits
 	}

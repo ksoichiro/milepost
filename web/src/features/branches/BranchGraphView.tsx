@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useBranchGraph } from "../../api/queries";
-import type { GraphCommit, ProjectBranch } from "../../api/types";
+import type { GraphCommit, GraphTag, ProjectBranch } from "../../api/types";
 import { Skeleton } from "../../components/Skeleton";
 import { relativeTime } from "../../lib/relativeTime";
 import { useViewport } from "../../lib/useViewport";
@@ -137,6 +137,15 @@ function Label({ prefix, branch }: { prefix: string; branch: ProjectBranch }) {
   );
 }
 
+function TagLabel({ tag }: { tag: GraphTag }) {
+  return (
+    <span className={styles.tag} aria-label={`Tag ${tag.name}`}>
+      <span aria-hidden="true">⌖ </span>
+      {tag.name}
+    </span>
+  );
+}
+
 // #N in a subject links to the pull request: the URL fuda recorded, else the
 // origin's pull request page, else it stays text.
 function Subject({ commit, webUrl }: { commit: GraphCommit; webUrl: string }) {
@@ -166,6 +175,7 @@ function CommitRow({
   full,
   width,
   labels,
+  tags,
   highlighted,
   webUrl,
 }: {
@@ -176,6 +186,7 @@ function CommitRow({
   full: number;
   width: number;
   labels: ProjectBranch[];
+  tags: GraphTag[];
   highlighted: boolean;
 }) {
   const ref = useRef<HTMLLIElement>(null);
@@ -213,10 +224,13 @@ function CommitRow({
             {relativeTime(commit.committed_at)}
           </time>
         </div>
-        {labels.length > 0 && (
+        {(labels.length > 0 || tags.length > 0) && (
           <div className={styles.labels}>
             {labels.map((b) => (
               <Label key={b.name} prefix={prefix} branch={b} />
+            ))}
+            {tags.map((t) => (
+              <TagLabel key={t.name} tag={t} />
             ))}
           </div>
         )}
@@ -248,6 +262,11 @@ export function BranchGraphView({ prefix, highlight }: { prefix: string; highlig
     for (const b of branches) m.set(b.tip, [...(m.get(b.tip) ?? []), b]);
     return m;
   }, [branches]);
+  const tagsBySha = useMemo(() => {
+    const m = new Map<string, GraphTag[]>();
+    for (const t of data?.tags ?? []) m.set(t.sha, [...(m.get(t.sha) ?? []), t]);
+    return m;
+  }, [data]);
 
   if (data === undefined) {
     return query.isPending ? (
@@ -309,6 +328,7 @@ export function BranchGraphView({ prefix, highlight }: { prefix: string; highlig
                 full={full}
                 width={width}
                 labels={labelsBySha.get(commit.sha) ?? []}
+                tags={tagsBySha.get(commit.sha) ?? []}
                 highlighted={highlightTip === commit.sha}
                 webUrl={data.web_url}
               />

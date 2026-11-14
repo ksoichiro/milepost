@@ -36,6 +36,7 @@ func TestProjectBranchGraph(t *testing.T) {
 				{SHA: "a1a1a1a", Parents: []string{"a0a0a0a"}, Subject: "base", CommittedAt: at},
 			},
 			Truncated: true,
+			Tags:      []model.GraphTag{{Name: "v1.0", SHA: "a1a1a1a"}},
 			Refs: []gitstate.Branch{
 				{Name: "main", Tip: "a2a2a2a", Subject: "merge feat", CommittedAt: at},
 				{Name: "feat", Tip: "f1f1f1f", Subject: "feat work", CommittedAt: at, Worktree: "/wt/feat"},
@@ -72,6 +73,9 @@ func TestProjectBranchGraph(t *testing.T) {
 	}
 	if got.RepoPath != repo || got.Error != "" || !got.Truncated || len(got.Commits) != 3 {
 		t.Fatalf("got %+v", got)
+	}
+	if len(got.Tags) != 1 || got.Tags[0].Name != "v1.0" || got.Tags[0].SHA != "a1a1a1a" {
+		t.Errorf("tags = %+v", got.Tags)
 	}
 	by := map[string]model.ProjectBranch{}
 	for _, b := range got.Branches {

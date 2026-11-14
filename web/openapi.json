@@ -1541,6 +1541,15 @@
           "repo_path": {
             "type": "string"
           },
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/GraphTag"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "truncated": {
             "type": "boolean"
           },
@@ -1563,7 +1572,8 @@
           "commits",
           "truncated",
           "branches",
-          "unplaced"
+          "unplaced",
+          "tags"
         ],
         "type": "object"
       },
@@ -2468,6 +2478,22 @@
         "required": [
           "number",
           "url"
+        ],
+        "type": "object"
+      },
+      "GraphTag": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "sha": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "sha"
         ],
         "type": "object"
       },
