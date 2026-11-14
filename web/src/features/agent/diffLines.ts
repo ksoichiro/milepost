@@ -32,6 +32,11 @@ export function allAdded(content: string): DiffRow[] {
   return lines.map((text) => ({ kind: "add", text }));
 }
 
+// Rows for a file that did not change: every line is context.
+export function plainRows(content: string): DiffRow[] {
+  return allAdded(content).map((r) => ({ ...r, kind: "context" }));
+}
+
 // Text of the old and of the new side, for highlighting each as one piece.
 export function sides(rows: DiffRow[]): { oldText: string; newText: string } {
   const join = (keep: DiffRow["kind"]) =>

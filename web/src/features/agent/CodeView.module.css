@@ -17,9 +17,24 @@
    padding and is not part of the copied text. */
 .row {
   position: relative;
+  display: flex;
+  gap: 1ch;
   min-height: 1.4em;
   margin: 0 -8px;
   padding: 0 8px 0 18px;
+}
+
+/* One number per row, so a wrapped line does not get a second one. */
+.num {
+  flex: none;
+  text-align: right;
+  color: var(--fg-muted);
+  user-select: none;
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
 }
 
 .row::before {

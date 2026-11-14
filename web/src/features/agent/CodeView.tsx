@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { allAdded, parseDiff, sides, type DiffRow } from "./diffLines";
+import { allAdded, parseDiff, plainRows, sides, type DiffRow } from "./diffLines";
 import { languageFor } from "./highlight";
 import { useHighlight } from "./useHighlight";
 import styles from "./CodeView.module.css";
@@ -20,33 +20,27 @@ export function CodeView({
   diff: string;
 }) {
   const lang = languageFor(path);
-  const rows = useMemo<DiffRow[] | null>(() => {
+  const changed = change === "?" || diff !== "";
+  const rows = useMemo<DiffRow[]>(() => {
     if (change === "?") return allAdded(content);
     if (diff !== "") return parseDiff(diff);
-    return null;
+    return plainRows(content);
   }, [change, content, diff]);
-  const { oldText, newText } = useMemo(
-    () => (rows ? sides(rows) : { oldText: "", newText: content }),
-    [rows, content],
-  );
+  const { oldText, newText } = useMemo(() => sides(rows), [rows]);
   const newLines = useHighlight(newText, lang);
-  const oldLines = useHighlight(oldText, rows?.some((r) => r.kind === "del") ? lang : undefined);
+  const oldLines = useHighlight(oldText, rows.some((r) => r.kind === "del") ? lang : undefined);
 
-  if (rows === null) {
-    return (
-      <pre className={styles.code}>
-        {newLines ? (
-          <code dangerouslySetInnerHTML={{ __html: newLines.join("\n") }} />
-        ) : (
-          <code>{content}</code>
-        )}
-      </pre>
-    );
-  }
+  // Line numbers are those of the new file; a deleted line has none. The
+  // gutter is as wide as the largest one so the numbers line up.
+  const total = rows.filter((r) => r.kind !== "del").length;
+  const width = `${String(Math.max(total, 1)).length}ch`;
   let n = 0;
   let o = 0;
   return (
-    <div className={styles.code} role="table" aria-label="Changes in this file">
+    <div
+      className={styles.code}
+      {...(changed ? { role: "table", "aria-label": "Changes in this file" } : {})}
+    >
       {rows.map((row, i) => {
         const html = row.kind === "del" ? oldLines?.[o] : newLines?.[n];
         if (row.kind !== "add") o++;
@@ -54,14 +48,17 @@ export function CodeView({
         return (
           <div
             key={i}
-            role="row"
-            className={`${styles.row} ${styles[row.kind]}`}
+            {...(changed ? { role: "row" } : {})}
+            className={`${styles.row} ${changed ? styles[row.kind] : ""}`}
             data-kind={row.kind}
           >
+            <span className={styles.num} style={{ width }} aria-hidden="true">
+              {row.kind === "del" ? "" : n}
+            </span>
             {html !== undefined ? (
-              <span dangerouslySetInnerHTML={{ __html: html }} />
+              <span className={styles.text} dangerouslySetInnerHTML={{ __html: html }} />
             ) : (
-              <span>{row.text}</span>
+              <span className={styles.text}>{row.text}</span>
             )}
           </div>
         );
