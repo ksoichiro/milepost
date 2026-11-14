@@ -76,6 +76,14 @@ answer to a question or feedback from a user.
   work seems finished, say so and ask.
 - Use a `canceled` category status only when the user decides to drop the
   task.
+- Inside a task session hosted by fuda (the Agent tab), you cannot close your
+  own task: moving it to `done` or `canceled` would stop your own session, so
+  the server refuses with 409. Do not ask whether to mark it Done and do not
+  call `update_task` for it. When the work is finished, record the pull
+  request or branch and the final comment, then tell the owner it is
+  finished and that they can close it with Merge and finish in the Agent tab
+  (or by changing the status). Do not retry after a 409. Outside such a
+  session the rules above apply unchanged.
 
 ## End of session
 
