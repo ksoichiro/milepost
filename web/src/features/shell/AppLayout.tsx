@@ -23,6 +23,7 @@ import { CommandPalette } from "../palette/CommandPalette";
 import { useFinishJobAlerts } from "../agent/useFinishJobAlerts";
 import { UsageButton } from "../usage/UsageButton";
 import { RefineIndicator } from "../refine/RefineIndicator";
+import { WorkingAgentsIndicator } from "../agent/WorkingAgentsIndicator";
 import { useRefineCompletionAlerts } from "../refine/refineTracking";
 import { closePalette, openPalette, usePaletteOpen } from "../palette/paletteState";
 import styles from "./AppLayout.module.css";
@@ -130,6 +131,7 @@ export function AppLayout() {
           <InstanceBadge label={instanceLabel} />
           <OfflineBadge />
           <QueueBadge />
+          <WorkingAgentsIndicator variant="topbar" />
           <RefineIndicator variant="topbar" />
           {(phone || railHidden) && <UsageButton className={styles.iconButton} />}
           <button

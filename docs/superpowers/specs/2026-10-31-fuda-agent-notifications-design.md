@@ -98,7 +98,8 @@ the list badge describes.
       "project_prefix": "FUDA",
       "title": "...",
       "badge": "your_turn",
-      "question": false
+      "question": false,
+      "started_at": "2026-11-14T05:02:38Z"
     }
   ]
 }
@@ -107,7 +108,10 @@ the list badge describes.
 `badge` uses the mapping of the task list (`working`, `needs_you`,
 `your_turn`, `failed`). `question` is true when the badge is `needs_you`
 and the newest `control_request/can_use_tool` event of the session asks
-for `AskUserQuestion`. Items are ordered by task display ID. The
+for `AskUserQuestion`. `started_at` is when the session was created. The
+rail and the top bar count the `working` task items with it and list them
+with their run time, so the owner sees how many agents run on this machine
+(chats and sessions that wait for the owner are left out). Items are ordered by task display ID. The
 endpoint is read-only and works whether or not agent sessions can be
 started (no token check), like the task list's `agent_state`.
 

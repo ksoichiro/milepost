@@ -295,3 +295,25 @@ test("agent: reply suggestions answer a plain-text question with one tap", async
 
   await finishAgent(page);
 });
+
+test("agent: the working agents indicator shows while a turn runs and goes when it ends", async ({
+  page,
+  request,
+}, testInfo) => {
+  const id = await createTask(request, `working indicator ${Date.now()}-${testInfo.retry}`);
+  await startAgent(page, id, "STUB-SLOW");
+
+  // Flows run one at a time and the others leave no running turn behind.
+  const indicator = page.getByRole("button", { name: "1 agent working" });
+  await expect(indicator).toBeVisible(timeout);
+  await indicator.click();
+  await expect(
+    page.getByRole("list", { name: "Agents working" }).getByRole("link", { name: new RegExp(id) }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: "Interrupt" }).click();
+  await expect(page.getByText("Your turn").first()).toBeVisible(timeout);
+  // The list is polled every 10 seconds, so allow a full cycle.
+  await expect(indicator).toHaveCount(0, { timeout: 20_000 });
+});

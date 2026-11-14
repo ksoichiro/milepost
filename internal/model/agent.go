@@ -89,8 +89,11 @@ type AgentAttention struct {
 	ProjectPrefix string `json:"project_prefix"`
 	Title         string `json:"title"`
 	Badge         string `json:"badge" doc:"The task list's agent_state: working, needs_you, your_turn or failed"`
-	Question      bool   `json:"question" doc:"Whether a needs_you session waits on an AskUserQuestion rather than a permission"`
-	Reason        string `json:"reason" doc:"Why fuda waits for the owner; empty otherwise"`
+	// StartedAt is when the session was created, so a list of working
+	// sessions can show how long each has run.
+	StartedAt time.Time `json:"started_at"`
+	Question  bool      `json:"question" doc:"Whether a needs_you session waits on an AskUserQuestion rather than a permission"`
+	Reason    string    `json:"reason" doc:"Why fuda waits for the owner; empty otherwise"`
 	// ResumeAt is when the server resumes the session after the usage limit,
 	// null when none is pending or auto resume is off.
 	ResumeAt *time.Time `json:"resume_at"`

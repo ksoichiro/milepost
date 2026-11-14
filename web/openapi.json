@@ -129,6 +129,10 @@
           "session_id": {
             "type": "string"
           },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
           "title": {
             "type": "string"
           }
@@ -140,6 +144,7 @@
           "project_prefix",
           "title",
           "badge",
+          "started_at",
           "question",
           "reason",
           "resume_at"
