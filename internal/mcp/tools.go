@@ -28,6 +28,21 @@ const (
 		"Never write fuda IDs into the tracked repository (code, docs, commit messages, branch names, PR titles or bodies). "
 )
 
+// explainCloseConflict rewords the 409 that closing a task with a running agent
+// turn returns. The server tells callers to repeat with stop_sessions, but MCP
+// has no such flag on purpose (close cleanup design 2.2), so an agent that read
+// the original text would have no way to act on it. Other errors pass through.
+func explainCloseConflict(err error) error {
+	var ae *client.APIError
+	if errors.As(err, &ae) && ae.Status == 409 && strings.Contains(ae.Detail, "agent turn in progress") {
+		return errors.New("409 Conflict: this task has a running agent session (possibly yours), and closing it " +
+			"(done or canceled) would stop that session. An agent cannot close its own task and must not retry. " +
+			"Record the PR or branch and a final comment, then tell the owner the work is finished so they can " +
+			"close it from the Agent tab (Merge and finish) or by changing the status")
+	}
+	return err
+}
+
 // result is what a tool handler produces: the API value and its Markdown rendering.
 type result struct {
 	data any
@@ -316,7 +331,7 @@ func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext)
 			}
 			t, err := c.UpdateTaskAppendingImages(ctx, in.ID, u, in.Images)
 			if err != nil {
-				return result{}, err
+				return result{}, explainCloseConflict(err)
 			}
 			return result{t, "Updated " + taskLine(*t)}, nil
 		})

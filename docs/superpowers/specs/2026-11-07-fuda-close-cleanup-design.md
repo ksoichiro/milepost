@@ -35,6 +35,12 @@ The web UI asks with `window.confirm` (its own wording) and repeats the
 request with the flag. An agent that gets the 409 should not repeat it by
 itself: closing a task is the owner's decision (fuda-workflow skill).
 
+An agent in a task session never closes its own task, since that stops its
+own session. The skill's Finishing section tells it not to ask about Done and
+to tell the owner to use Merge and finish instead. As a last guard, the MCP
+`update_task` tool rewords this 409 (it has no `stop_sessions`) to say that
+an agent cannot close its own task and must not retry.
+
 ### 2.3 The cleanup
 
 The status change commits first. The cleanup then runs in a goroutine on a
