@@ -78,6 +78,11 @@ its target exists.
   `AgentMarkdown` renders as buttons. The `Markdown` component takes extra
   remark plugins and a `urlTransform` for this.
 
+`CodeView` draws every text file as one row per line, with a line number in a
+gutter that is not selectable. Numbers are those of the new file: a deleted
+line has an empty gutter, and a wrapped line keeps its single number. Markdown
+files are rendered, not numbered.
+
 Opening a file leaves the Agent tab, so the conversation is rebuilt (stream
 reconnect, scroll position) when the owner goes back. This is accepted.
 

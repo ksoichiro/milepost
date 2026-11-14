@@ -113,3 +113,39 @@ it("showsAnUnchangedFileWithoutDiffMarks", async () => {
   await vi.waitFor(() => expect(container.querySelector(".hljs-keyword")).not.toBeNull());
   expect(screen.queryByRole("table")).toBeNull();
 });
+
+it("numbersTheLinesOfAnUnchangedFile", async () => {
+  serve({ path: "a.txt", kind: "text", size: 6, content: "a\nb\nc\n", change: "", diff: "" });
+  const { container } = renderWithProviders(
+    <FileTab sessionId="s1" path="a.txt" onClose={() => {}} />,
+  );
+  await screen.findByText("c");
+  const nums = [...container.querySelectorAll("[data-kind=context] > [aria-hidden=true]")];
+  expect(nums.map((e) => e.textContent)).toEqual(["1", "2", "3"]);
+});
+
+it("numbersTheNewSideOfAChangedFileAndLeavesDeletedLinesBlank", async () => {
+  const diff = [
+    "diff --git a/a.go b/a.go",
+    "--- a/a.go",
+    "+++ b/a.go",
+    "@@ -1,2 +1,2 @@",
+    " package a",
+    "-var old = 1",
+    "+var added = 2",
+  ].join("\n");
+  serve({
+    path: "a.go",
+    kind: "text",
+    size: 30,
+    content: "package a\nvar added = 2\n",
+    change: "M",
+    diff,
+  });
+  const { container } = renderWithProviders(
+    <FileTab sessionId="s1" path="a.go" onClose={() => {}} />,
+  );
+  await screen.findByRole("table", { name: "Changes in this file" });
+  const nums = [...container.querySelectorAll("[role=row] > [aria-hidden=true]")];
+  expect(nums.map((e) => e.textContent)).toEqual(["1", "", "2"]);
+});
