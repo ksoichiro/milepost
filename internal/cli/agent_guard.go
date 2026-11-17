@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/ksoichiro/fuda/internal/idguard"
+	"github.com/ksoichiro/fuda/internal/model"
 )
 
 const idguardEnv = idguard.EnvAllow
@@ -20,7 +21,9 @@ const idguardEnv = idguard.EnvAllow
 // newAgentGuardCmd is the plugin's PreToolUse hook for the Bash tool. It stops
 // git push and gh pr create/edit when the commits, branch name, PR title or PR
 // body about to reach the remote carry a task ID of the repository's project
-// (spec section 4.12). Git hooks would also catch humans and tools that are
+// (spec section 4.12). It also stops git merge and gh pr merge when the
+// merge brings in a change to the project's instruction paths (CLAUDE.md,
+// skills, hooks), which the owner must confirm. Git hooks would also catch humans and tools that are
 // not fuda agents, so the check lives in the agent plugin only. It fails open
 // on anything it cannot determine: a broken guard must not block all work.
 func newAgentGuardCmd(a *app) *cobra.Command {
@@ -65,11 +68,14 @@ func runAgentGuard(cmd *cobra.Command, a *app) (string, error) {
 		return "", err
 	}
 	command := in.ToolInput.Command
-	if in.ToolName != "Bash" || idguard.Allowed(command, os.Getenv(idguard.EnvAllow)) {
+	if in.ToolName != "Bash" {
 		return "", nil
 	}
 	check := idguard.Classify(command)
-	if !check.Push && check.Text == "" {
+	checkIDs := !idguard.Allowed(command, os.Getenv(idguard.EnvAllow)) && (check.Push || check.Text != "")
+	merge := classifyMerge(command)
+	checkMerge := merge.any() && !instructionMergeAllowed(command, os.Getenv(instructionEnvAllow))
+	if !checkIDs && !checkMerge {
 		return "", nil
 	}
 
@@ -94,6 +100,22 @@ func runAgentGuard(cmd *cobra.Command, a *app) (string, error) {
 		return "", nil
 	}
 
+	var reasons []string
+	if checkMerge {
+		if r := instructionMergeReason(c, dir, p, merge); r != "" {
+			reasons = append(reasons, r)
+		}
+	}
+	if checkIDs {
+		if r := taskIDReason(c, dir, p, check); r != "" {
+			reasons = append(reasons, r)
+		}
+	}
+	return strings.Join(reasons, "\n\n"), nil
+}
+
+// taskIDReason is the denial for task IDs in what reaches the remote, or "".
+func taskIDReason(c context.Context, dir string, p *model.Project, check idguard.Check) string {
 	var found []string
 	add := func(where, text string) {
 		if ids := idguard.Scan(p.Prefix, text); len(ids) > 0 {
@@ -113,13 +135,13 @@ func runAgentGuard(cmd *cobra.Command, a *app) (string, error) {
 		found = append(found, unpushedIDs(c, dir, p.Prefix)...)
 	}
 	if len(found) == 0 {
-		return "", nil
+		return ""
 	}
 	return "Task IDs must not reach the repository's remote (fuda design 4.12). Found:\n" +
 		strings.Join(found, "\n") +
 		"\nRemove them (reword the commit, rename the branch, edit the PR text) and retry. " +
 		"Link the work to the task with a comment, record_branch or link_pull_request instead. " +
-		"Only if the owner explicitly says to let it through, run the same command with " + idguard.EnvAllow + "=1 in front.", nil
+		"Only if the owner explicitly says to let it through, run the same command with " + idguard.EnvAllow + "=1 in front."
 }
 
 // unpushedIDs scans what git push would newly publish: the current branch name

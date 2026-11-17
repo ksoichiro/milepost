@@ -40,6 +40,14 @@ type fakeGitHub struct {
 	mergePanic string
 	// heads are the head commits GitHub reports for a PR whose status has none.
 	heads map[string]string
+	// files are the changed files Files reports per PR URL.
+	files map[string][]string
+}
+
+func (f *fakeGitHub) Files(_ context.Context, u string) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.files[u], nil
 }
 
 func (f *fakeGitHub) View(_ context.Context, u string) (agent.PRStatus, error) {
@@ -978,5 +986,39 @@ func TestFinishKeepsBranchWithCommitsOutsideMergedPR(t *testing.T) {
 	}
 	if !strings.Contains(e.branches(t), e.a.Branch+"\n") {
 		t.Error("branch with a commit outside the merged PR was deleted")
+	}
+}
+
+func TestFinishPullRequestNeedsConfirmationForInstructionFiles(t *testing.T) {
+	e := newFinishEnv(t)
+	e.link(t, 1, "", e.a.ID)
+	e.link(t, 2, e.b.Branch, "")
+	e.gh.set(1, open(1, true))
+	e.gh.set(2, open(2, true))
+	e.gh.files = map[string][]string{prURLOf(1): {"main.go", ".claude/settings.json"}, prURLOf(2): {"main.go"}}
+
+	got, err := e.m.FinishCandidates(t.Context(), e.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{".claude/settings.json"}; !slices.Equal(got[0].InstructionFiles, want) || !got[0].Mergeable {
+		t.Errorf("first = %+v", got[0])
+	}
+	if got[1].InstructionFiles == nil || len(got[1].InstructionFiles) != 0 {
+		t.Errorf("second InstructionFiles = %#v, want empty and not nil", got[1].InstructionFiles)
+	}
+
+	_, err = e.m.StartFinish(t.Context(), "tester", e.id, []string{prURLOf(1), prURLOf(2)}, "", "")
+	if !errors.Is(err, store.ErrInvalid) || !strings.Contains(err.Error(), ".claude/settings.json") {
+		t.Fatalf("err = %v, want ErrInvalid naming the file", err)
+	}
+	if len(e.gh.merged) != 0 {
+		t.Fatalf("merged %v before the confirmation", e.gh.merged)
+	}
+	if _, err = e.m.Merge(t.Context(), "tester", e.id, []string{prURLOf(1)}, "", agent.ConfirmInstructionChanges()); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{prURLOf(1)}; !slices.Equal(e.gh.merged, want) {
+		t.Errorf("merged = %v, want %v", e.gh.merged, want)
 	}
 }

@@ -19,6 +19,7 @@ function pr(n: number, over: Partial<Schemas["PRStatus"]> = {}): Schemas["PRStat
     state: "OPEN",
     mergeable: true,
     reason: "",
+    instruction_files: [],
     ...over,
   };
 }
@@ -196,4 +197,25 @@ test("finishSendsTheChosenStatus", async () => {
   await user.selectOptions(select, "In Progress");
   await user.click(screen.getByRole("button", { name: "Finish without merging" }));
   await waitFor(() => expect(bodies).toEqual([{ merge: [], status: "In Progress" }]));
+});
+
+test("finishWaitsForConfirmationOfInstructionChangesAndSendsIt", async () => {
+  const user = userEvent.setup();
+  candidates([pr(1, { instruction_files: ["CLAUDE.md"] })]);
+  const bodies = finishWith();
+  renderWithProviders(<FinishDialog taskId="MOD-1" onClose={vi.fn()} />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("CLAUDE.md");
+  const finish = screen.getByRole("button", { name: "Merge and finish" });
+  expect(finish).toBeDisabled();
+  await user.click(screen.getByRole("checkbox", { name: /I reviewed these changes/ }));
+  await waitFor(() => expect(finish).toBeEnabled());
+  await user.click(finish);
+  await waitFor(() =>
+    expect(bodies).toContainEqual(
+      expect.objectContaining({
+        merge: ["https://github.com/o/r/pull/1"],
+        confirm_instruction_changes: true,
+      }),
+    ),
+  );
 });

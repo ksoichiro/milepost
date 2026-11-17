@@ -44,6 +44,14 @@ type LocalGit interface {
 	Merge(ctx context.Context, repo, branch string) error
 }
 
+// BranchFiles is implemented by a LocalGit that can list the files a branch
+// changes. One without it reports no instruction files.
+type BranchFiles interface {
+	// ChangedFiles returns the paths branch changes relative to main, as
+	// `git diff main...branch` shows them.
+	ChangedFiles(ctx context.Context, repo, branch string) ([]string, error)
+}
+
 // GitMerger runs git. It never pushes. The merge commit is made by the git of
 // the server process, so commit.gpgsign or a hook that needs a TTY or a
 // passphrase prompt can keep it waiting until localMergeTimeout.
@@ -124,6 +132,25 @@ func (g GitMerger) Reason(ctx context.Context, repo, branch string) (string, err
 		return ReasonNoBranch, nil
 	}
 	return "", nil
+}
+
+var _ BranchFiles = GitMerger{}
+
+func (g GitMerger) ChangedFiles(ctx context.Context, repo, branch string) ([]string, error) {
+	out, code, err := g.run(ctx, repo, "diff", "--name-only", "-z", "main...refs/heads/"+branch)
+	if err != nil {
+		return nil, err
+	}
+	if code != 0 {
+		return nil, fmt.Errorf("git diff: %s", strings.TrimSpace(out))
+	}
+	var files []string
+	for _, f := range strings.Split(out, "\x00") {
+		if f != "" {
+			files = append(files, f)
+		}
+	}
+	return files, nil
 }
 
 func (g GitMerger) Merge(ctx context.Context, repo, branch string) error {
@@ -233,20 +260,30 @@ func branchIsMerged(b model.TaskBranch) bool {
 }
 
 // branchCandidates lists the task's session branches that are not merged yet.
-func (m *Manager) branchCandidates(ctx context.Context, d *model.TaskDetail, repo string) []PRStatus {
+func (m *Manager) branchCandidates(ctx context.Context, d *model.TaskDetail, repo string, patterns []string) []PRStatus {
 	out := []PRStatus{}
 	first := m.unmergedPrerequisite(ctx, d)
 	for _, b := range d.Branches {
 		if _, ok := sessionBranch(d, b.Branch); !ok || b.Merge.Stage != model.BranchStageBranch {
 			continue
 		}
-		s := PRStatus{URL: BranchURLPrefix + b.Branch, Title: b.Branch, State: "OPEN"}
+		s := PRStatus{URL: BranchURLPrefix + b.Branch, Title: b.Branch, State: "OPEN", InstructionFiles: []string{}}
 		reason, err := m.localGit().Reason(ctx, repo, b.Branch)
 		if err != nil {
 			reason = "Could not check: " + err.Error()
 		}
 		if reason == "" && first != "" {
 			reason = ReasonPrerequisitePrefix + first + ReasonPrerequisiteSuffix
+		}
+		if reason == "" {
+			if lister, ok := m.localGit().(BranchFiles); ok {
+				files, err := lister.ChangedFiles(ctx, repo, b.Branch)
+				if err != nil {
+					// Not knowing what the branch changes must not let it through.
+					reason = "Could not check: " + err.Error()
+				}
+				s.InstructionFiles = model.MatchInstructionPaths(patterns, files)
+			}
 		}
 		s.Reason, s.Mergeable = reason, reason == ""
 		out = append(out, s)

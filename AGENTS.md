@@ -165,6 +165,11 @@ the PR-related rules above and the PR steps in `CLAUDE.md`.
 - Skip `link_pull_request`. Record the branch with `record_branch` (or
   `fuda branch add`) and comment the commit SHAs on the fuda task instead.
   fuda shows whether the branch reached `main` and `origin/main` from git.
+- Do not merge a branch that changes the files that tell agents what to do
+  (`CLAUDE.md`, `AGENTS.md`, `.claude/**`, `**/SKILL.md`, `**/hooks/**`,
+  `.codex/**`, or the project's "Agent instruction paths"). Ask the owner and
+  stop. The `fuda agent guard` hook denies the merge, and "Merge" in the web UI
+  asks for a confirmation.
 - Set the project's `integration` to `local-merge` (project settings) to use
   fuda's "Merge and finish": it runs `git merge --no-ff` in the project's
   `repo_path` (must be on `main` and clean) and never pushes. See

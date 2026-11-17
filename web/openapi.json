@@ -1889,6 +1889,12 @@
           "description": {
             "type": "string"
           },
+          "instruction_paths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "integration": {
             "type": "string"
           },
@@ -2390,6 +2396,10 @@
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "confirm_instruction_changes": {
+            "description": "Required to merge a candidate whose instruction_files is not empty: the owner saw which files change what agents are told or allowed to do",
+            "type": "boolean"
           },
           "merge": {
             "description": "URLs of the pull requests to merge; each must be one of the finish candidates. Empty finishes without merging",
@@ -2936,6 +2946,10 @@
             "readOnly": true,
             "type": "string"
           },
+          "confirm_instruction_changes": {
+            "description": "Required to merge a candidate whose instruction_files is not empty: the owner saw which files change what agents are told or allowed to do",
+            "type": "boolean"
+          },
           "merge": {
             "description": "URLs of the pull requests to merge; each must be one of the finish candidates",
             "items": {
@@ -3307,6 +3321,13 @@
       "PRStatus": {
         "additionalProperties": false,
         "properties": {
+          "instruction_files": {
+            "description": "Changed files that alter what an agent is told or allowed to do; merging needs confirm_instruction_changes when not empty",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "mergeable": {
             "type": "boolean"
           },
@@ -3335,7 +3356,8 @@
           "title",
           "state",
           "mergeable",
-          "reason"
+          "reason",
+          "instruction_files"
         ],
         "type": "object"
       },
@@ -3419,6 +3441,15 @@
           },
           "inbox_auto_sort": {
             "type": "boolean"
+          },
+          "instruction_paths": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "integration": {
             "type": "string"
@@ -3659,6 +3690,15 @@
           "inbox_auto_sort": {
             "type": "boolean"
           },
+          "instruction_paths": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "integration": {
             "type": "string"
           },
@@ -3865,6 +3905,15 @@
           },
           "inbox_auto_sort": {
             "type": "boolean"
+          },
+          "instruction_paths": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "integration": {
             "type": "string"
@@ -6584,6 +6633,12 @@
           },
           "inbox_auto_sort": {
             "type": "boolean"
+          },
+          "instruction_paths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "integration": {
             "type": "string"

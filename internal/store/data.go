@@ -408,6 +408,9 @@ func validateSnapshot(snap *model.Snapshot) error {
 		if _, err := normalizeMergeMethod(p.MergeMethod); err != nil {
 			return invalid("project %s has unknown merge method %q", p.Prefix, p.MergeMethod)
 		}
+		if _, err := normalizeInstructionPaths(p.InstructionPaths); err != nil {
+			return invalid("project %s: %v", p.Prefix, err)
+		}
 		if p.Inbox {
 			if inbox != "" {
 				return invalid("projects %s and %s are both the inbox", inbox, p.Prefix)
@@ -647,6 +650,14 @@ func insertSnapshot(tx *sql.Tx, snap *model.Snapshot) error {
 		if err != nil {
 			return fmt.Errorf("encode agent_local_files of %s: %w", p.Prefix, err)
 		}
+		paths := p.InstructionPaths
+		if paths == nil {
+			paths = []string{}
+		}
+		instructionPaths, err := json.Marshal(paths)
+		if err != nil {
+			return fmt.Errorf("encode instruction_paths of %s: %w", p.Prefix, err)
+		}
 		kinds := p.WorkKinds
 		if kinds == nil {
 			kinds = []string{}
@@ -659,9 +670,9 @@ func insertSnapshot(tx *sql.Tx, snap *model.Snapshot) error {
 		if integration == "" {
 			integration = model.IntegrationPR
 		}
-		if _, err := tx.Exec(`INSERT INTO projects (`+projectCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		if _, err := tx.Exec(`INSERT INTO projects (`+projectCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			p.ID, p.Prefix, p.Name, p.Description, p.NextTaskNumber, optTime(p.ArchivedAt),
-			formatTime(p.CreatedAt), formatTime(p.UpdatedAt), p.RepoPath, p.RefineLanguage, p.RefineAutoApply, p.RefineAutoStart, p.RefineAutoBackend, p.RefineInstructions, p.RefineAnalysisEnabled, p.RefineReviewToTodo, string(localFiles), integration, p.MergeMethod, p.LaunchTemplate, p.RepoManaged, p.RepoCloneURL, p.Inbox, p.InboxAutoMove, p.InboxAutoSort, p.AgentAutoStart, string(workKinds)); err != nil {
+			formatTime(p.CreatedAt), formatTime(p.UpdatedAt), p.RepoPath, p.RefineLanguage, p.RefineAutoApply, p.RefineAutoStart, p.RefineAutoBackend, p.RefineInstructions, p.RefineAnalysisEnabled, p.RefineReviewToTodo, string(localFiles), string(instructionPaths), integration, p.MergeMethod, p.LaunchTemplate, p.RepoManaged, p.RepoCloneURL, p.Inbox, p.InboxAutoMove, p.InboxAutoSort, p.AgentAutoStart, string(workKinds)); err != nil {
 			return fmt.Errorf("insert project %s: %w", p.Prefix, err)
 		}
 		for _, x := range p.TaskTypes {

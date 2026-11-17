@@ -2334,6 +2334,7 @@ export interface components {
             agent_auto_start?: boolean;
             agent_local_files?: string[];
             description?: string;
+            instruction_paths?: string[];
             integration?: string;
             launch_template?: string;
             merge_method?: string;
@@ -2544,6 +2545,8 @@ export interface components {
              * @example https://example.com/schemas/FinishInputBody.json
              */
             readonly $schema?: string;
+            /** @description Required to merge a candidate whose instruction_files is not empty: the owner saw which files change what agents are told or allowed to do */
+            confirm_instruction_changes?: boolean;
             /** @description URLs of the pull requests to merge; each must be one of the finish candidates. Empty finishes without merging */
             merge: string[];
             /**
@@ -2730,6 +2733,8 @@ export interface components {
              * @example https://example.com/schemas/MergeInputBody.json
              */
             readonly $schema?: string;
+            /** @description Required to merge a candidate whose instruction_files is not empty: the owner saw which files change what agents are told or allowed to do */
+            confirm_instruction_changes?: boolean;
             /** @description URLs of the pull requests to merge; each must be one of the finish candidates */
             merge: string[];
             /**
@@ -2843,6 +2848,8 @@ export interface components {
             watching: boolean;
         };
         PRStatus: {
+            /** @description Changed files that alter what an agent is told or allowed to do; merging needs confirm_instruction_changes when not empty */
+            instruction_files: string[];
             mergeable: boolean;
             /** Format: int64 */
             number: number;
@@ -2881,6 +2888,7 @@ export interface components {
             inbox?: boolean;
             inbox_auto_move?: boolean;
             inbox_auto_sort?: boolean;
+            instruction_paths?: string[] | null;
             integration?: string;
             launch_template?: string;
             /** @enum {string} */
@@ -2944,6 +2952,7 @@ export interface components {
             inbox?: boolean;
             inbox_auto_move?: boolean;
             inbox_auto_sort?: boolean;
+            instruction_paths?: string[] | null;
             integration?: string;
             labels: components["schemas"]["Label"][] | null;
             launch_template?: string;
@@ -2986,6 +2995,7 @@ export interface components {
             inbox?: boolean;
             inbox_auto_move?: boolean;
             inbox_auto_sort?: boolean;
+            instruction_paths?: string[] | null;
             integration?: string;
             launch_template?: string;
             /** @enum {string} */
@@ -3730,6 +3740,7 @@ export interface components {
             inbox?: boolean;
             inbox_auto_move?: boolean;
             inbox_auto_sort?: boolean;
+            instruction_paths?: string[];
             integration?: string;
             launch_template?: string;
             merge_method?: string;

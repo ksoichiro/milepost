@@ -1,0 +1,108 @@
+package cli
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func TestClassifyMerge(t *testing.T) {
+	tests := []struct {
+		name    string
+		command string
+		refs    []string
+		gitDir  string
+		pr      bool
+		prArgs  []string
+	}{
+		{"unrelated", "make ci && git push", nil, "", false, nil},
+		{"plain", "git merge --no-ff feat", []string{"feat"}, "", false, nil},
+		{"message flag value is not a ref", `git merge --no-ff -m "Merge x" feat`, []string{"feat"}, "", false, nil},
+		{"abort has no ref", "git merge --abort", nil, "", false, nil},
+		{"cd first", "cd /repo && git merge feat", []string{"feat"}, "/repo", false, nil},
+		{"git -C", "git -C /repo merge feat", []string{"feat"}, "/repo", false, nil},
+		{"stops at separator", "git merge feat && git push", []string{"feat"}, "", false, nil},
+		{"gh pr merge number", "gh pr merge 5 --squash", nil, "", true, []string{"5"}},
+		{"gh pr merge without argument", "gh pr merge --merge", nil, "", true, nil},
+		{"gh pr merge with repo and body", `gh pr merge https://github.com/o/r/pull/5 -b "x y" -R o/r`, nil, "", true, []string{"https://github.com/o/r/pull/5", "-R", "o/r"}},
+		{"gh pr view is ignored", "gh pr view 5", nil, "", false, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := classifyMerge(tt.command)
+			if !reflect.DeepEqual(c.refs, tt.refs) || c.gitDir != tt.gitDir || c.pr != tt.pr || !reflect.DeepEqual(c.prArgs, tt.prArgs) {
+				t.Errorf("classifyMerge = %+v", c)
+			}
+		})
+	}
+}
+
+// instructionRepo is a repository on main with a branch that changes the files.
+func instructionRepo(t *testing.T, branchFiles ...string) string {
+	t.Helper()
+	repo := gitInit(t)
+	gitRun(t, repo, "branch", "-M", "main")
+	gitRun(t, repo, "checkout", "-q", "-b", "feat")
+	for _, f := range branchFiles {
+		path := filepath.Join(repo, f)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("x\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		gitRun(t, repo, "add", f)
+	}
+	gitRun(t, repo, "commit", "-m", "work")
+	gitRun(t, repo, "checkout", "-q", "main")
+	return repo
+}
+
+func TestGuardMergeStopsInstructionChanges(t *testing.T) {
+	srv := newTestServer(t)
+	repo := instructionRepo(t, "main.go", "plugins/fuda/skills/x/SKILL.md")
+	agentProject(t, srv, repo, "")
+	d, r := runGuard(t, srv, repo, "git merge --no-ff feat")
+	if d != "deny" || !strings.Contains(r, "plugins/fuda/skills/x/SKILL.md") || strings.Contains(r, "main.go") || !strings.Contains(r, instructionEnvAllow) {
+		t.Errorf("decision = %q, reason = %q", d, r)
+	}
+	// Also when the agent changes directory first, like the main checkout merge does.
+	wt := filepath.Join(t.TempDir(), "wt")
+	gitRun(t, repo, "worktree", "add", "-q", wt, "-b", "work")
+	if d, _ := runGuard(t, srv, wt, "cd "+repo+" && git merge --no-ff feat"); d != "deny" {
+		t.Errorf("cd form: decision = %q", d)
+	}
+}
+
+func TestGuardMergeAllowsOtherChangesAndEscapeHatch(t *testing.T) {
+	srv := newTestServer(t)
+	repo := instructionRepo(t, "main.go", "README.md")
+	agentProject(t, srv, repo, "")
+	if d, r := runGuard(t, srv, repo, "git merge --no-ff feat"); d != "" {
+		t.Errorf("ordinary change: decision = %q (%s)", d, r)
+	}
+
+	srv2 := newTestServer(t)
+	repo2 := instructionRepo(t, "CLAUDE.md")
+	agentProject(t, srv2, repo2, "")
+	if d, _ := runGuard(t, srv2, repo2, "git merge --no-ff feat"); d != "deny" {
+		t.Fatalf("decision = %q", d)
+	}
+	if d, r := runGuard(t, srv2, repo2, instructionEnvAllow+"=1 git merge --no-ff feat"); d != "" {
+		t.Errorf("inline escape hatch: decision = %q (%s)", d, r)
+	}
+}
+
+func TestGuardMergeFailsOpen(t *testing.T) {
+	srv := newTestServer(t)
+	repo := instructionRepo(t, "CLAUDE.md")
+	agentProject(t, srv, repo, "")
+	if d, r := runGuard(t, srv, repo, "git merge --no-ff no-such-branch"); d != "" {
+		t.Errorf("unknown ref: decision = %q (%s)", d, r)
+	}
+	if d, r := runGuard(t, srv, t.TempDir(), "git merge --no-ff feat"); d != "" {
+		t.Errorf("outside a tracked repository: decision = %q (%s)", d, r)
+	}
+}

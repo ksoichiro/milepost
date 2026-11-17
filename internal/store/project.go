@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	projectCols = `id, prefix, name, description, next_task_number, archived_at, created_at, updated_at, repo_path, refine_language, refine_auto_apply, refine_auto_start, refine_auto_backend, refine_instructions, refine_analysis_enabled, refine_review_to_todo, agent_local_files, integration, merge_method, launch_template, repo_managed, repo_clone_url, inbox, inbox_auto_move, inbox_auto_sort, agent_auto_start, work_kinds`
+	projectCols = `id, prefix, name, description, next_task_number, archived_at, created_at, updated_at, repo_path, refine_language, refine_auto_apply, refine_auto_start, refine_auto_backend, refine_instructions, refine_analysis_enabled, refine_review_to_todo, agent_local_files, instruction_paths, integration, merge_method, launch_template, repo_managed, repo_clone_url, inbox, inbox_auto_move, inbox_auto_sort, agent_auto_start, work_kinds`
 	typeCols    = `id, project_id, name, rank, is_default, created_at, updated_at`
 	statusCols  = `id, project_id, name, category, rank, is_default, created_at, updated_at`
 )
@@ -64,8 +64,8 @@ func scanProject(r rowScanner) (*model.Project, error) {
 	var p model.Project
 	var archived, repoPath, refineLang sql.NullString
 	var autoApply, autoStart, analysisEnabled, reviewToTodo, managed, inbox, inboxAutoMove, inboxAutoSort, agentAutoStart int
-	var created, updated, localFiles, workKinds string
-	if err := r.Scan(&p.ID, &p.Prefix, &p.Name, &p.Description, &p.NextTaskNumber, &archived, &created, &updated, &repoPath, &refineLang, &autoApply, &autoStart, &p.RefineAutoBackend, &p.RefineInstructions, &analysisEnabled, &reviewToTodo, &localFiles, &p.Integration, &p.MergeMethod, &p.LaunchTemplate, &managed, &p.RepoCloneURL, &inbox, &inboxAutoMove, &inboxAutoSort, &agentAutoStart, &workKinds); err != nil {
+	var created, updated, localFiles, instructionPaths, workKinds string
+	if err := r.Scan(&p.ID, &p.Prefix, &p.Name, &p.Description, &p.NextTaskNumber, &archived, &created, &updated, &repoPath, &refineLang, &autoApply, &autoStart, &p.RefineAutoBackend, &p.RefineInstructions, &analysisEnabled, &reviewToTodo, &localFiles, &instructionPaths, &p.Integration, &p.MergeMethod, &p.LaunchTemplate, &managed, &p.RepoCloneURL, &inbox, &inboxAutoMove, &inboxAutoSort, &agentAutoStart, &workKinds); err != nil {
 		return nil, err
 	}
 	var err error
@@ -77,6 +77,12 @@ func scanProject(r rowScanner) (*model.Project, error) {
 	}
 	if p.AgentLocalFiles == nil {
 		p.AgentLocalFiles = []string{}
+	}
+	if err := json.Unmarshal([]byte(instructionPaths), &p.InstructionPaths); err != nil {
+		return nil, fmt.Errorf("decode instruction_paths of %s: %w", p.Prefix, err)
+	}
+	if p.InstructionPaths == nil {
+		p.InstructionPaths = []string{}
 	}
 	p.RefineAutoApply = autoApply != 0
 	p.RefineAutoStart = autoStart != 0
@@ -192,6 +198,15 @@ var errAgentAutoStartNeedsRepo = fmt.Errorf("%w: agent_auto_start needs a repo_p
 // normalizeLocalFiles maps a pattern list the model rejects to ErrInvalid.
 func normalizeLocalFiles(in []string) ([]string, error) {
 	out, err := model.NormalizeAgentLocalFiles(in)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %s", ErrInvalid, err)
+	}
+	return out, nil
+}
+
+// normalizeInstructionPaths maps a pattern list the model rejects to ErrInvalid.
+func normalizeInstructionPaths(in []string) ([]string, error) {
+	out, err := model.NormalizeInstructionPaths(in)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s", ErrInvalid, err)
 	}
@@ -406,6 +421,16 @@ func (s *Store) CreateProject(ctx context.Context, actor string, in model.Create
 	if err != nil {
 		return nil, fmt.Errorf("encode agent_local_files: %w", err)
 	}
+	instructionPaths := []string{}
+	if in.InstructionPaths != nil {
+		if instructionPaths, err = normalizeInstructionPaths(*in.InstructionPaths); err != nil {
+			return nil, err
+		}
+	}
+	instructionPathsJSON, err := json.Marshal(instructionPaths)
+	if err != nil {
+		return nil, fmt.Errorf("encode instruction_paths: %w", err)
+	}
 	integration := model.IntegrationPR
 	if in.Integration != nil {
 		if integration, err = normalizeIntegration(*in.Integration); err != nil {
@@ -429,9 +454,9 @@ func (s *Store) CreateProject(ctx context.Context, actor string, in model.Create
 		now := nowString()
 		id := ulid.Make().String()
 		_, err := tx.Exec(
-			`INSERT INTO projects (id, prefix, name, description, next_task_number, created_at, updated_at, repo_path, refine_language, refine_auto_apply, refine_auto_start, refine_auto_backend, refine_instructions, refine_analysis_enabled, refine_review_to_todo, agent_local_files, integration, merge_method, launch_template, agent_auto_start)
-			 VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, in.Prefix, name, in.Description, now, now,
-			nullIfEmpty(in.RepoPath), nullIfEmpty(in.RefineLanguage), autoApply, autoStart, autoBackend, instructions, analysisEnabled, reviewToTodo, string(localFilesJSON), integration, mergeMethod, launchTemplate, agentAutoStart)
+			`INSERT INTO projects (id, prefix, name, description, next_task_number, created_at, updated_at, repo_path, refine_language, refine_auto_apply, refine_auto_start, refine_auto_backend, refine_instructions, refine_analysis_enabled, refine_review_to_todo, agent_local_files, instruction_paths, integration, merge_method, launch_template, agent_auto_start)
+			 VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, in.Prefix, name, in.Description, now, now,
+			nullIfEmpty(in.RepoPath), nullIfEmpty(in.RefineLanguage), autoApply, autoStart, autoBackend, instructions, analysisEnabled, reviewToTodo, string(localFilesJSON), string(instructionPathsJSON), integration, mergeMethod, launchTemplate, agentAutoStart)
 		if err != nil {
 			if isUniqueViolation(err) {
 				return fmt.Errorf("%w: project prefix %s already exists", ErrConflict, in.Prefix)
@@ -679,6 +704,16 @@ func (s *Store) UpdateProject(ctx context.Context, actor, prefix string, in mode
 		if err != nil {
 			return fmt.Errorf("encode agent_local_files: %w", err)
 		}
+		instructionPaths := p.InstructionPaths
+		if in.InstructionPaths != nil {
+			if instructionPaths, err = normalizeInstructionPaths(*in.InstructionPaths); err != nil {
+				return err
+			}
+		}
+		instructionPathsJSON, err := json.Marshal(instructionPaths)
+		if err != nil {
+			return fmt.Errorf("encode instruction_paths: %w", err)
+		}
 		integration := p.Integration
 		if in.Integration != nil {
 			integration = *in.Integration
@@ -735,8 +770,8 @@ func (s *Store) UpdateProject(ctx context.Context, actor, prefix string, in mode
 		if in.InboxAutoSort != nil {
 			inboxAutoSort = *in.InboxAutoSort
 		}
-		_, err = tx.Exec(`UPDATE projects SET prefix = ?, name = ?, description = ?, archived_at = ?, repo_path = ?, refine_language = ?, refine_auto_apply = ?, refine_auto_start = ?, refine_auto_backend = ?, refine_instructions = ?, refine_analysis_enabled = ?, refine_review_to_todo = ?, agent_local_files = ?, integration = ?, merge_method = ?, launch_template = ?, repo_managed = ?, repo_clone_url = ?, inbox = ?, inbox_auto_move = ?, inbox_auto_sort = ?, agent_auto_start = ?, updated_at = ? WHERE id = ?`,
-			newPrefix, name, desc, archived, repoPath, refineLang, autoApply, autoStart, autoBackend, instructions, analysisEnabled, reviewToTodo, string(localFilesJSON), integration, mergeMethod, launchTemplate, managed, cloneURL, inbox, inboxAutoMove, inboxAutoSort, agentAutoStart, nowString(), p.ID)
+		_, err = tx.Exec(`UPDATE projects SET prefix = ?, name = ?, description = ?, archived_at = ?, repo_path = ?, refine_language = ?, refine_auto_apply = ?, refine_auto_start = ?, refine_auto_backend = ?, refine_instructions = ?, refine_analysis_enabled = ?, refine_review_to_todo = ?, agent_local_files = ?, instruction_paths = ?, integration = ?, merge_method = ?, launch_template = ?, repo_managed = ?, repo_clone_url = ?, inbox = ?, inbox_auto_move = ?, inbox_auto_sort = ?, agent_auto_start = ?, updated_at = ? WHERE id = ?`,
+			newPrefix, name, desc, archived, repoPath, refineLang, autoApply, autoStart, autoBackend, instructions, analysisEnabled, reviewToTodo, string(localFilesJSON), string(instructionPathsJSON), integration, mergeMethod, launchTemplate, managed, cloneURL, inbox, inboxAutoMove, inboxAutoSort, agentAutoStart, nowString(), p.ID)
 		if err != nil {
 			if isUniqueViolation(err) {
 				return fmt.Errorf("%w: project prefix %s already exists", ErrConflict, newPrefix)

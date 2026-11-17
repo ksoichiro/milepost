@@ -981,3 +981,29 @@ func TestProjectLaunchTemplateTooLong(t *testing.T) {
 		t.Fatalf("create err = %v, want ErrInvalid", err)
 	}
 }
+
+func TestProjectInstructionPathsReplaceAndClear(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	p := mustProject(t, s, "AAA")
+	if p.InstructionPaths == nil || len(p.InstructionPaths) != 0 {
+		t.Fatalf("new project InstructionPaths = %#v, want empty", p.InstructionPaths)
+	}
+	p, err := s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{InstructionPaths: &[]string{" docs/** ", "docs/**", "X.md"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(p.InstructionPaths, []string{"docs/**", "X.md"}) {
+		t.Fatalf("InstructionPaths = %v", p.InstructionPaths)
+	}
+	if _, err := s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{InstructionPaths: &[]string{"/abs"}}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("absolute pattern: err = %v, want ErrInvalid", err)
+	}
+	p, err = s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{InstructionPaths: &[]string{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.InstructionPaths == nil || len(p.InstructionPaths) != 0 {
+		t.Fatalf("cleared InstructionPaths = %#v", p.InstructionPaths)
+	}
+}

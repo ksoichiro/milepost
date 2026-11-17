@@ -37,6 +37,11 @@ type PRStatus struct {
 	State     string `json:"state" doc:"OPEN, CLOSED or MERGED; empty when gh could not check the pull request"`
 	Mergeable bool   `json:"mergeable"`
 	Reason    string `json:"reason" doc:"Why the pull request cannot be merged; empty when it can"`
+	// InstructionFiles are the changed files that match the project's
+	// instruction paths (CLAUDE.md, skills, hooks and the like). The candidate
+	// stays mergeable, but Merge and Merge and finish need the owner's
+	// confirmation for it. Never null.
+	InstructionFiles []string `json:"instruction_files" nullable:"false" doc:"Changed files that alter what an agent is told or allowed to do; merging needs confirm_instruction_changes when not empty"`
 	// HeadSHA is the pull request's head commit. Finish compares it with the
 	// local branch before deleting the branch, so it stays out of the API.
 	HeadSHA string `json:"-"`
@@ -49,6 +54,13 @@ type GitHub interface {
 	View(ctx context.Context, url string) (PRStatus, error)
 	// Merge merges the pull request with a model.MergeMethod*.
 	Merge(ctx context.Context, url, method string) error
+}
+
+// PRFiles is implemented by a GitHub client that can list the files a pull
+// request changes. A client without it reports no instruction files.
+type PRFiles interface {
+	// Files returns the changed file paths relative to the repository root.
+	Files(ctx context.Context, url string) ([]string, error)
 }
 
 // PRChecker reads the status the watcher records.
@@ -323,6 +335,23 @@ func (v ghView) status(url string) PRStatus {
 	}
 	s.Mergeable = s.Reason == ""
 	return s
+}
+
+// Files lists the paths the pull request changes. -z is not available for
+// gh pr diff --name-only, so a path with a newline would be split, which only
+// makes the match stricter.
+func (g ghCLI) Files(ctx context.Context, url string) ([]string, error) {
+	out, err := g.run(ctx, "pr", "diff", url, "--name-only")
+	if err != nil {
+		return nil, err
+	}
+	var files []string
+	for _, l := range strings.Split(string(out), "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			files = append(files, l)
+		}
+	}
+	return files, nil
 }
 
 func (g ghCLI) Merge(ctx context.Context, url, method string) error {

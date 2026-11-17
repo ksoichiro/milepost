@@ -13,6 +13,7 @@ import (
 
 	"github.com/ksoichiro/fuda/internal/agent"
 	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/fuda/internal/store"
 )
 
 // gitIn runs git in dir with the user's configuration isolated.
@@ -43,6 +44,14 @@ type fakeLocalGit struct {
 	reasons  map[string]string
 	mergeErr map[string]error
 	merged   []string
+	// files are the changed files ChangedFiles reports per branch.
+	files map[string][]string
+}
+
+func (f *fakeLocalGit) ChangedFiles(_ context.Context, _, branch string) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.files[branch], nil
 }
 
 func (f *fakeLocalGit) Reason(_ context.Context, _, branch string) (string, error) {
@@ -380,5 +389,86 @@ func TestGitMergerRefusesWhileMergeInProgress(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(repo, ".git", "MERGE_HEAD")); err != nil {
 		t.Errorf("the merge in progress was aborted: %v", err)
+	}
+}
+
+func TestLocalMergeCandidateListsInstructionFiles(t *testing.T) {
+	e, lg := newLocalEnv(t)
+	lg.files = map[string][]string{e.a.Branch: {"internal/x.go", "CLAUDE.md", "plugins/fuda/skills/s/SKILL.md"}, e.b.Branch: {"internal/y.go"}}
+	got, err := e.m.FinishCandidates(t.Context(), e.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"CLAUDE.md", "plugins/fuda/skills/s/SKILL.md"}; !slices.Equal(got[0].InstructionFiles, want) || !got[0].Mergeable {
+		t.Errorf("first = %+v, want mergeable with %v", got[0], want)
+	}
+	if got[1].InstructionFiles == nil || len(got[1].InstructionFiles) != 0 {
+		t.Errorf("second InstructionFiles = %#v, want empty and not nil", got[1].InstructionFiles)
+	}
+}
+
+func TestLocalMergeNeedsConfirmationForInstructionFiles(t *testing.T) {
+	e, lg := newLocalEnv(t)
+	lg.files = map[string][]string{e.a.Branch: {"AGENTS.md"}}
+	_, err := e.m.Merge(t.Context(), "tester", e.id, []string{branchURL(e.a)}, "")
+	if !errors.Is(err, store.ErrInvalid) || !strings.Contains(err.Error(), "AGENTS.md") {
+		t.Fatalf("err = %v, want ErrInvalid naming AGENTS.md", err)
+	}
+	if len(lg.merged) != 0 {
+		t.Fatalf("merged %v without confirmation", lg.merged)
+	}
+	// A candidate without instruction files needs no confirmation.
+	if _, err := e.m.Merge(t.Context(), "tester", e.id, []string{branchURL(e.b)}, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.m.Merge(t.Context(), "tester", e.id, []string{branchURL(e.a)}, "", agent.ConfirmInstructionChanges()); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{e.b.Branch, e.a.Branch}; !slices.Equal(lg.merged, want) {
+		t.Errorf("merged = %v, want %v", lg.merged, want)
+	}
+}
+
+func TestLocalMergeUsesProjectInstructionPaths(t *testing.T) {
+	e, lg := newLocalEnv(t)
+	lg.files = map[string][]string{e.a.Branch: {"AGENTS.md", "docs/rules.md"}}
+	paths := []string{"docs/**"}
+	if _, err := e.st.UpdateProject(t.Context(), "tester", "MOD", model.UpdateProjectInput{InstructionPaths: &paths}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.m.FinishCandidates(t.Context(), e.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"docs/rules.md"}; !slices.Equal(got[0].InstructionFiles, want) {
+		t.Errorf("InstructionFiles = %v, want %v", got[0].InstructionFiles, want)
+	}
+}
+
+func TestGitMergerChangedFiles(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_SYSTEM", os.DevNull)
+	t.Setenv("GIT_AUTHOR_NAME", "t")
+	t.Setenv("GIT_AUTHOR_EMAIL", "t@example.com")
+	t.Setenv("GIT_COMMITTER_NAME", "t")
+	t.Setenv("GIT_COMMITTER_EMAIL", "t@example.com")
+	repo := newGitRepo(t)
+	gitIn(t, repo, "checkout", "-q", "-b", "feat")
+	commitFile(t, repo, "feat.txt")
+	commitFile(t, repo, "CLAUDE.md")
+	gitIn(t, repo, "checkout", "-q", "main")
+	// Work that reached main after the branch point must not show up.
+	commitFile(t, repo, "later.txt")
+
+	var g agent.GitMerger
+	got, err := g.ChangedFiles(t.Context(), repo, "feat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"CLAUDE.md", "feat.txt"}; !slices.Equal(got, want) {
+		t.Errorf("ChangedFiles = %v, want %v", got, want)
+	}
+	if _, err := g.ChangedFiles(t.Context(), repo, "nope"); err == nil {
+		t.Error("missing branch accepted")
 	}
 }

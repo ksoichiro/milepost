@@ -6,6 +6,7 @@ import type { MergeMethod } from "../../api/types";
 import { toast } from "../../components/Toast";
 import { useViewport } from "../../lib/useViewport";
 import { CandidateList } from "./CandidateList";
+import { InstructionChangesConfirm } from "./InstructionChangesConfirm";
 import { MergeMethodField } from "./MergeMethodField";
 import styles from "./StartDialog.module.css";
 import { useCandidateSelection } from "./useCandidateSelection";
@@ -26,7 +27,16 @@ export function FinishDialog({ taskId, onClose }: Props) {
   const [failure, setFailure] = useState<string | null>(null);
 
   const candidates = candidatesQuery.data;
-  const { cleared, mergeable, selected, toggle } = useCandidateSelection(candidates);
+  const {
+    cleared,
+    mergeable,
+    selected,
+    toggle,
+    instructionFiles,
+    confirmed,
+    setConfirmed,
+    confirmReady,
+  } = useCandidateSelection(candidates);
   // Waits for the statuses so the request carries the one on display. A
   // failed lookup must not block finishing.
   const pending = finish.isPending;
@@ -39,6 +49,9 @@ export function FinishDialog({ taskId, onClose }: Props) {
         merge,
         ...(status === "" ? {} : { status }),
         ...(method === "" ? {} : { merge_method: method }),
+        ...(merge.length > 0 && instructionFiles.length > 0
+          ? { confirm_instruction_changes: true }
+          : {}),
       },
       {
         // The server only accepted the job; the outcome comes as a toast
@@ -115,6 +128,12 @@ export function FinishDialog({ taskId, onClose }: Props) {
                 ))}
               </select>
             </label>
+            <InstructionChangesConfirm
+              files={instructionFiles}
+              confirmed={confirmed}
+              disabled={pending}
+              onChange={setConfirmed}
+            />
             {stillOpen && (
               <p role="alert" className={styles.error}>
                 Merge or close every open pull request before finishing.
@@ -156,6 +175,7 @@ export function FinishDialog({ taskId, onClose }: Props) {
                     statusesLoading ||
                     candidates === undefined ||
                     selected.length === 0 ||
+                    !confirmReady ||
                     stillOpen
                   }
                   onClick={() => run(selected)}

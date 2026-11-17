@@ -85,6 +85,18 @@ answer to a question or feedback from a user.
   (or by changing the status). Do not retry after a 409. Outside such a
   session the rules above apply unchanged.
 
+## Changes to agent instructions
+
+Never merge a branch or pull request that changes what agents are told or
+allowed to do: `CLAUDE.md`, `AGENTS.md`, `.claude/**`, `**/SKILL.md`,
+`**/hooks/**`, `.codex/**` by default (the project can set its own list under
+"Agent instruction paths"). This covers `git merge`, `gh pr merge` and the
+local merge in the repository's own rules. Tell the owner which files change
+and stop until they confirm. The `fuda agent guard` hook denies such a merge,
+and Merge and Merge and finish in the web UI ask the owner to confirm. Run the
+merge with `FUDA_ALLOW_INSTRUCTION_CHANGES=1` in front only when the owner
+explicitly says to let it through.
+
 ## End of session
 
 Before the session ends, list unfinished items: work left half done,
