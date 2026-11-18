@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -803,5 +804,128 @@ func TestHostInfoCodexTaskSessionGetsFudaContext(t *testing.T) {
 	}
 	if strings.Contains(info.AppendSystemPrompt, "name: fuda-workflow") {
 		t.Errorf("frontmatter leaked into the prompt")
+	}
+}
+
+func mapTask(id, parent, prefix, status, title, summary string) model.Task {
+	t := model.Task{ID: id, Prefix: prefix, DisplayID: prefix + "-" + id, StatusName: status, Title: title, Summary: summary}
+	if parent != "" {
+		t.ParentID = &parent
+	}
+	return t
+}
+
+func TestRenderTaskMap(t *testing.T) {
+	t.Parallel()
+	subject := mapTask("1", "", "PLAN", "In Progress", "Undertaking title", "the summary")
+	desc := []model.Task{
+		mapTask("2", "1", "PLAN", "Waiting", "Ask the API team", "asked Yamada"),
+		mapTask("3", "2", "PLAN", "Todo", "Deeper", ""),
+		mapTask("4", "1", "WEB", "Todo", "Implement the client", ""),
+	}
+	want := "- PLAN-1 [In Progress] Undertaking title: the summary\n" +
+		"  - PLAN-2 [Waiting] Ask the API team: asked Yamada\n" +
+		"    - PLAN-3 [Todo] Deeper\n" +
+		"  - WEB-4 [Todo] Implement the client\n"
+	if got := agent.RenderTaskMap(subject, desc); got != want {
+		t.Errorf("map =\n%s\nwant\n%s", got, want)
+	}
+	if got, want := agent.RenderTaskMap(subject, nil), "- PLAN-1 [In Progress] Undertaking title: the summary\n"; got != want {
+		t.Errorf("subject-only map = %q, want %q", got, want)
+	}
+}
+
+func TestRenderTaskMapCut(t *testing.T) {
+	t.Parallel()
+	subject := mapTask("1", "", "PLAN", "Todo", "Root", "")
+	var desc []model.Task
+	for i := 2; i <= 251; i++ {
+		desc = append(desc, mapTask(strconv.Itoa(i), "1", "PLAN", "Todo", "Child", ""))
+	}
+	got := agent.RenderTaskMap(subject, desc)
+	lines := strings.Split(strings.TrimRight(got, "\n"), "\n")
+	// 200 task lines plus the note.
+	if len(lines) != 201 {
+		t.Fatalf("got %d lines, want 201", len(lines))
+	}
+	if !strings.Contains(lines[200], "51") || !strings.Contains(lines[200], "get_task") {
+		t.Errorf("note = %q", lines[200])
+	}
+	if !strings.Contains(lines[199], "PLAN-200") || strings.Contains(got, "PLAN-201 ") {
+		t.Errorf("cut at the wrong place: %q", lines[199])
+	}
+	exact := agent.RenderTaskMap(subject, desc[:199])
+	if strings.Contains(exact, "get_task") {
+		t.Errorf("200 lines need no note:\n%s", exact)
+	}
+}
+
+func TestChatSystemPromptWithMap(t *testing.T) {
+	t.Parallel()
+	p := &model.Project{Prefix: "MOD", Name: "Module"}
+	subject := &model.Task{DisplayID: "MOD-1", Title: "Tidy"}
+	got := agent.ChatSystemPromptWithMap(p, "English", subject, "- MOD-1 [Todo] Tidy\n  - WEB-2 [Todo] Child\n")
+	for _, want := range []string{"- MOD-1 [Todo] Tidy\n  - WEB-2 [Todo] Child", "read at the start or resume", "the map first", "blocks",
+		"Never move any item of the map to in_progress", "plain project chats only"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("prompt lacks %q:\n%s", want, got)
+		}
+	}
+	if plain := agent.ChatSystemPromptWithMap(p, "English", nil, "ignored"); strings.Contains(plain, "ignored") {
+		t.Errorf("a plain chat carries the map:\n%s", plain)
+	}
+}
+
+func TestChatHostInfoCarriesMapAndAddDirs(t *testing.T) {
+	e, _ := newTaskChatEnv(t)
+	ctx := t.Context()
+	other := addChatProject(t, e)
+	// A project whose repository disappeared from the server.
+	gone := filepath.Join(t.TempDir(), "gone")
+	if err := os.Mkdir(gone, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.st.CreateProject(ctx, "tester", model.CreateProjectInput{Prefix: "GON", Name: "Gone", RepoPath: &gone}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(gone); err != nil {
+		t.Fatal(err)
+	}
+	parent := "MOD-1"
+	a1, err := e.st.CreateTask(ctx, "tester", "CHT", model.CreateTaskInput{Title: "Implement it", Parent: &parent, Summary: ptrTo("sum here")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.st.CreateTask(ctx, "tester", "GON", model.CreateTaskInput{Title: "Lost repo", Parent: &parent}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.st.CreateTask(ctx, "tester", "MOD", model.CreateTaskInput{Title: "Own child", Parent: &parent}); err != nil {
+		t.Fatal(err)
+	}
+	a, err := e.m.StartChat(ctx, "tester", "MOD", agent.ChatInput{Prompt: "hi", Task: "MOD-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "idle", func() bool { return e.state(t, a.ID) == model.AgentIdle })
+	info, err := e.m.HostInfo(ctx, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"- MOD-1 [", "  - " + a1.DisplayID + " [", "Implement it: sum here", "  - GON-1 [", "Own child"} {
+		if !strings.Contains(info.AppendSystemPrompt, want) {
+			t.Errorf("append_system_prompt lacks %q:\n%s", want, info.AppendSystemPrompt)
+		}
+	}
+	if !slices.Equal(info.AddDirs, []string{other}) {
+		t.Errorf("AddDirs = %q, want [%q]", info.AddDirs, other)
+	}
+	// A plain chat has none.
+	b, err := e.m.StartChat(ctx, "tester", "MOD", agent.ChatInput{Prompt: "hi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "idle", func() bool { return e.state(t, b.ID) == model.AgentIdle })
+	if info, err := e.m.HostInfo(ctx, b.ID); err != nil || len(info.AddDirs) != 0 {
+		t.Errorf("plain chat AddDirs = %q, %v", info.AddDirs, err)
 	}
 }

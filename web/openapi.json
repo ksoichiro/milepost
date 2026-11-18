@@ -419,6 +419,16 @@
             "readOnly": true,
             "type": "string"
           },
+          "add_dirs": {
+            "description": "Directories on the server claude may read besides its working directory: the repositories of the other projects in the map of a chat about a task",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "allowed_tools": {
             "description": "Tools claude may use without an approval card; empty for a task session",
             "items": {

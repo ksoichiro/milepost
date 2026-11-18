@@ -117,6 +117,48 @@ var chatPrompt = template.Must(template.New("chat").Parse(chatPromptTmpl))
 // A non-nil subject is the task the chat asks about; it adds the rules for
 // checking and improving that task.
 func ChatSystemPrompt(p *model.Project, defaultLanguage string, subject *model.Task) string {
+	return ChatSystemPromptWithMap(p, defaultLanguage, subject, "")
+}
+
+// maxMapLines is how many task lines the chat instructions carry; a larger
+// undertaking is cut so the prompt stays small.
+const maxMapLines = 200
+
+// RenderTaskMap renders the map of an undertaking for the chat instructions:
+// the subject and every descendant, one line each, indented two spaces per
+// level. desc must be depth first, as store.Descendants returns it. Lines past
+// maxMapLines are replaced by a note saying how many were left out.
+func RenderTaskMap(subject model.Task, desc []model.Task) string {
+	depth := map[string]int{subject.ID: 0}
+	var b strings.Builder
+	line := func(t model.Task) {
+		b.WriteString(strings.Repeat("  ", depth[t.ID]))
+		fmt.Fprintf(&b, "- %s [%s] %s", t.DisplayID, t.StatusName, t.Title)
+		if t.Summary != "" {
+			b.WriteString(": " + t.Summary)
+		}
+		b.WriteString("\n")
+	}
+	line(subject)
+	for i, t := range desc {
+		if i+1 >= maxMapLines {
+			fmt.Fprintf(&b, "(%d more items are left out. Read them with get_task.)\n", len(desc)-i)
+			break
+		}
+		d := 1
+		if t.ParentID != nil {
+			d = depth[*t.ParentID] + 1
+		}
+		depth[t.ID] = d
+		line(t)
+	}
+	return b.String()
+}
+
+// ChatSystemPromptWithMap is ChatSystemPrompt for a chat about a task whose
+// map (RenderTaskMap) is given to the agent. taskMap is ignored without a
+// subject.
+func ChatSystemPromptWithMap(p *model.Project, defaultLanguage string, subject *model.Task, taskMap string) string {
 	lang := defaultLanguage
 	if p.RefineLanguage != nil && *p.RefineLanguage != "" {
 		lang = *p.RefineLanguage
@@ -129,7 +171,8 @@ func ChatSystemPrompt(p *model.Project, defaultLanguage string, subject *model.T
 	_ = chatPrompt.Execute(&buf, struct {
 		Name, Prefix, Language string
 		Subject                *model.Task
-	}{p.Name, p.Prefix, lang, subject})
+		Map                    string
+	}{p.Name, p.Prefix, lang, subject, taskMap})
 	return buf.String()
 }
 

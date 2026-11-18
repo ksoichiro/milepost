@@ -355,7 +355,20 @@ func (m *Manager) hostInfo(ctx context.Context, sessionID string) (*model.AgentH
 	if err != nil {
 		return nil, err
 	}
-	info.AppendSystemPrompt = strings.TrimRight(ChatSystemPrompt(p, m.cfg.DefaultLanguage, subject), "\n") + "\n\n" + AskInstruction
+	taskMap := ""
+	if subject != nil {
+		id, err := model.ParseDisplayID(subject.DisplayID)
+		if err != nil {
+			return nil, err
+		}
+		desc, err := m.st.Descendants(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		taskMap = RenderTaskMap(*subject, desc)
+		info.AddDirs = m.mapRepoDirs(ctx, p.Prefix, append([]model.Task{*subject}, desc...))
+	}
+	info.AppendSystemPrompt = strings.TrimRight(ChatSystemPromptWithMap(p, m.cfg.DefaultLanguage, subject, taskMap), "\n") + "\n\n" + AskInstruction
 	info.DisallowedTools = slices.Clone(ChatDisallowedTools)
 	info.AllowedTools = ChatAllowedTools()
 	info.ReadOnly = true
@@ -2618,4 +2631,29 @@ func (m *Manager) prMerged(ctx context.Context, d *model.TaskDetail, a model.Age
 		}
 	}
 	return "", false
+}
+
+// mapRepoDirs returns the repository directories of the projects that have a
+// task in the map, other than the chat's own project, so the host can let the
+// chat read them. Directories are not fetched or checked out, and a project
+// whose repository is not a directory on the server is skipped without an
+// error. The result is sorted so the argv is stable across resumes.
+func (m *Manager) mapRepoDirs(ctx context.Context, own string, tasks []model.Task) []string {
+	seen := map[string]bool{own: true}
+	var dirs []string
+	for _, t := range tasks {
+		if seen[t.Prefix] {
+			continue
+		}
+		seen[t.Prefix] = true
+		p, err := m.st.GetProject(ctx, t.Prefix)
+		if err != nil || p.RepoPath == nil {
+			continue
+		}
+		if fi, err := os.Stat(*p.RepoPath); err == nil && fi.IsDir() && !slices.Contains(dirs, *p.RepoPath) {
+			dirs = append(dirs, *p.RepoPath)
+		}
+	}
+	slices.Sort(dirs)
+	return dirs
 }

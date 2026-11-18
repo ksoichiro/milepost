@@ -1861,6 +1861,8 @@ export interface components {
              * @example https://example.com/schemas/AgentHostInfo.json
              */
             readonly $schema?: string;
+            /** @description Directories on the server claude may read besides its working directory: the repositories of the other projects in the map of a chat about a task */
+            add_dirs?: string[] | null;
             /** @description Tools claude may use without an approval card; empty for a task session */
             allowed_tools: string[] | null;
             /** @description Text appended to claude's system prompt; the ask instruction, after the chat rules for a chat */
