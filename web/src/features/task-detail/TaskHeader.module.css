@@ -105,3 +105,26 @@
   border: 1px solid transparent;
   font-size: calc(18px * var(--font-scale));
 }
+
+.summary {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 2px 4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: calc(13px * var(--font-scale));
+  text-overflow: ellipsis;
+}
+
+.summary:hover {
+  border-color: var(--border);
+}
+
+.summary:focus-visible {
+  border-color: var(--accent);
+  color: var(--fg);
+  outline: none;
+}

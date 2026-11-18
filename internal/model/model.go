@@ -260,6 +260,7 @@ type Task struct {
 	Number          int64      `json:"number"`
 	DisplayID       string     `json:"display_id"`
 	Title           string     `json:"title"`
+	Summary         string     `json:"summary" doc:"One line shown on the task map; empty when unset"`
 	Body            *string    `json:"body"`
 	TypeID          string     `json:"type_id"`
 	TypeName        string     `json:"type_name"`

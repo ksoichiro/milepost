@@ -2431,6 +2431,8 @@ export interface components {
             priority?: string;
             related_to?: string[] | null;
             status?: string;
+            /** @description One line, at most 200 characters, no line break */
+            summary?: string;
             title: string;
             type?: string;
         };
@@ -3548,6 +3550,8 @@ export interface components {
             status_category: string;
             status_id: string;
             status_name: string;
+            /** @description One line shown on the task map; empty when unset */
+            summary: string;
             title: string;
             type_id: string;
             type_name: string;
@@ -3634,6 +3638,8 @@ export interface components {
             status_category: string;
             status_id: string;
             status_name: string;
+            /** @description One line shown on the task map; empty when unset */
+            summary: string;
             title: string;
             type_id: string;
             type_name: string;
@@ -3688,6 +3694,8 @@ export interface components {
             status_category: string;
             status_id: string;
             status_name: string;
+            /** @description One line shown on the task map; empty when unset */
+            summary: string;
             title: string;
             type_id: string;
             type_name: string;
@@ -3893,6 +3901,8 @@ export interface components {
             priority?: string;
             status?: string;
             stop_sessions?: boolean;
+            /** @description One line, at most 200 characters, no line break; empty clears it */
+            summary?: string;
             title?: string;
             type?: string;
         };

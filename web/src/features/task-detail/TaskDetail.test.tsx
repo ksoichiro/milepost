@@ -289,6 +289,44 @@ test("titleEditIsSavedAndEmptyTitleIsNot", async () => {
   );
 });
 
+test("summaryEditIsSavedAndCanBeCleared", async () => {
+  const user = userEvent.setup();
+  const { detail } = await openDetail();
+  const summary = within(detail).getByRole("textbox", { name: "Summary" });
+  expect(summary).toHaveAttribute(
+    "placeholder",
+    "One line for the map: who was asked what, or what was decided and why",
+  );
+
+  await user.type(summary, "Asked Bob about the plan");
+  await user.tab();
+  await waitFor(() =>
+    expect(writes).toEqual([
+      { method: "PATCH", id: "MOD-1", body: { summary: "Asked Bob about the plan" } },
+    ]),
+  );
+
+  writes.length = 0;
+  await user.clear(summary);
+  await user.tab();
+  await waitFor(() =>
+    expect(writes).toEqual([{ method: "PATCH", id: "MOD-1", body: { summary: "" } }]),
+  );
+});
+
+test("childrenShowEachSummaryAfterTheTitle", async () => {
+  const [first, second] = tasks;
+  if (!first || !second) throw new Error("no fixtures");
+  second.parent_id = first.id;
+  second.parent_display_id = first.display_id;
+  second.summary = "Asked Bob which ore to add";
+  const { detail } = await openDetail();
+
+  const children = within(within(detail).getByRole("region", { name: "Children" }));
+  const row = await children.findByRole("button", { name: /Fix the crafting recipe/ });
+  expect(within(row).getByText("Asked Bob which ore to add")).toBeInTheDocument();
+});
+
 test("enterThatConfirmsAnImeConversionKeepsTheTitleFocused", async () => {
   const user = userEvent.setup();
   const { detail } = await openDetail();

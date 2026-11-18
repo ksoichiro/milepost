@@ -754,10 +754,10 @@ func insertTask(tx *sql.Tx, t model.TaskSnapshot) error {
 		priority = string(*t.Priority)
 	}
 	if _, err := tx.Exec(
-		`INSERT INTO tasks (id, project_id, number, title, body, type_id, status_id, priority, rank,
+		`INSERT INTO tasks (id, project_id, number, title, summary, body, type_id, status_id, priority, rank,
 		                    parent_id, milestone_id, completed_at, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		t.ID, t.ProjectID, t.Number, t.Title, derefStr(t.Body), t.TypeID, t.StatusID, priority, t.Rank,
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		t.ID, t.ProjectID, t.Number, t.Title, t.Summary, derefStr(t.Body), t.TypeID, t.StatusID, priority, t.Rank,
 		t.ParentID, t.MilestoneID, optTime(t.CompletedAt), formatTime(t.CreatedAt), formatTime(t.UpdatedAt)); err != nil {
 		return fmt.Errorf("insert task %s: %w", t.DisplayID, err)
 	}

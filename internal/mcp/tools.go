@@ -118,6 +118,7 @@ type createTaskIn struct {
 	Priority  string `json:"priority,omitempty" jsonschema:"P0 (highest) to P3"`
 	Parent    string `json:"parent,omitempty" jsonschema:"parent task ID, in any project"`
 	Milestone string `json:"milestone,omitempty" jsonschema:"milestone name"`
+	Summary   string `json:"summary,omitempty" jsonschema:"one line shown on the task map: who was asked what while waiting, or what was decided and why"`
 	Position  string `json:"position,omitempty" jsonschema:"top or bottom (default)"`
 	// RelatedTo links the new task as related to these tasks (any project) in
 	// the same call, so no separate link_tasks is needed.
@@ -133,6 +134,8 @@ type updateTaskIn struct {
 	Priority          string   `json:"priority,omitempty"`
 	Parent            string   `json:"parent,omitempty"`
 	Milestone         string   `json:"milestone,omitempty"`
+	Summary           string   `json:"summary,omitempty" jsonschema:"one line shown on the task map: who was asked what while waiting, or what was decided and why"`
+	ClearSummary      bool     `json:"clear_summary,omitempty" jsonschema:"remove the summary"`
 	ClearBody         bool     `json:"clear_body,omitempty"`
 	ClearPriority     bool     `json:"clear_priority,omitempty"`
 	ClearParent       bool     `json:"clear_parent,omitempty"`
@@ -303,7 +306,7 @@ func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext)
 		func(ctx context.Context, c *client.Client, in createTaskIn) (result, error) {
 			t, err := c.CreateTask(ctx, in.Project, local.FillTask(model.CreateTaskInput{
 				Title: in.Title, Body: opt(in.Body), Type: opt(in.Type), Status: opt(in.Status),
-				Priority: opt(in.Priority), Parent: opt(in.Parent), Milestone: opt(in.Milestone), Position: in.Position,
+				Priority: opt(in.Priority), Parent: opt(in.Parent), Milestone: opt(in.Milestone), Summary: opt(in.Summary), Position: in.Position,
 				RelatedTo: in.RelatedTo,
 			}))
 			if err != nil {
@@ -321,6 +324,11 @@ func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext)
 				Priority: opt(in.Priority), Parent: opt(in.Parent), Milestone: opt(in.Milestone),
 				ClearBody: in.ClearBody, ClearPriority: in.ClearPriority,
 				ClearParent: in.ClearParent, ClearMilestone: in.ClearMilestone,
+				Summary: opt(in.Summary),
+			}
+			if in.ClearSummary {
+				// The server reads an empty summary as "clear it".
+				u.Summary = new(string)
 			}
 			if in.ExpectedUpdatedAt != "" {
 				ts, err := time.Parse(time.RFC3339Nano, in.ExpectedUpdatedAt)

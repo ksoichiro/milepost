@@ -203,6 +203,26 @@ func TestTaskCreateShowUpdate(t *testing.T) {
 	mustRun(t, srv, "task", "update", "MOD-1", "--no-priority")
 }
 
+func TestTaskSummaryFlags(t *testing.T) {
+	srv := newTestServer(t)
+	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")
+	mustRun(t, srv, "task", "create", "-p", "MOD", "Title", "--summary", "asked Bob about the plan")
+	if out := mustRun(t, srv, "--json", "task", "show", "MOD-1"); !strings.Contains(out, `"summary": "asked Bob about the plan"`) {
+		t.Errorf("show after create:\n%s", out)
+	}
+	mustRun(t, srv, "task", "update", "MOD-1", "--summary", "decided: SQLite")
+	if out := mustRun(t, srv, "--json", "task", "show", "MOD-1"); !strings.Contains(out, `"summary": "decided: SQLite"`) {
+		t.Errorf("show after update:\n%s", out)
+	}
+	if _, _, err := runCLIErr(t, srv, "task", "update", "MOD-1", "--summary", "x", "--no-summary"); err == nil {
+		t.Error("--summary with --no-summary should be refused")
+	}
+	mustRun(t, srv, "task", "update", "MOD-1", "--no-summary")
+	if out := mustRun(t, srv, "--json", "task", "show", "MOD-1"); !strings.Contains(out, `"summary": ""`) {
+		t.Errorf("show after --no-summary:\n%s", out)
+	}
+}
+
 func TestTaskShowBodyChangeOmitsValues(t *testing.T) {
 	srv := newTestServer(t)
 	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")

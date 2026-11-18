@@ -195,6 +195,7 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
         agentReason={agent.reason}
         onStartAgent={agent.request}
         onSaveTitle={(title) => save({ title })}
+        onSaveSummary={(summary) => save({ summary })}
         onMoveProject={() => setMoveOpen(true)}
         onClose={() =>
           // The list puts its own scroll back (see TaskListPage).

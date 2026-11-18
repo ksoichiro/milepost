@@ -89,6 +89,7 @@ type UpdateProjectInput struct {
 // Type, Status and Milestone are names, Parent is a display ID.
 type CreateTaskInput struct {
 	Title     string  `json:"title"`
+	Summary   *string `json:"summary,omitempty" maxLength:"200" doc:"One line, at most 200 characters, no line break"`
 	Body      *string `json:"body,omitempty"`
 	Type      *string `json:"type,omitempty"`
 	Status    *string `json:"status,omitempty"`
@@ -109,6 +110,7 @@ type CreateTaskInput struct {
 // The Clear* flags set the corresponding field to null.
 type UpdateTaskInput struct {
 	Title          *string `json:"title,omitempty"`
+	Summary        *string `json:"summary,omitempty" doc:"One line, at most 200 characters, no line break; empty clears it"`
 	Body           *string `json:"body,omitempty"`
 	Type           *string `json:"type,omitempty"`
 	Status         *string `json:"status,omitempty"`

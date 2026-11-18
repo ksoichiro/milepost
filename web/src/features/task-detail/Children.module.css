@@ -12,3 +12,15 @@
   color: var(--fg-muted);
   font-size: calc(12px * var(--font-scale));
 }
+
+/* The summary shares the row with the title and the status, so it gives way
+   first: one line, cut with an ellipsis. */
+.summary {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg-muted);
+  font-size: calc(12px * var(--font-scale));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

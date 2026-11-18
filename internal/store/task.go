@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/oklog/ulid/v2"
 
@@ -35,7 +36,7 @@ const (
 				WHEN 'requires_action' THEN 'needs_you'
 				WHEN 'idle' THEN 'your_turn' WHEN 'stopped' THEN 'your_turn'
 				WHEN 'failed' THEN 'failed' END END`
-	taskCols = `t.id, t.project_id, p.prefix, t.number, t.title, t.body,
+	taskCols = `t.id, t.project_id, p.prefix, t.number, t.title, t.summary, t.body,
 		t.type_id, ty.name, t.status_id, st.name, st.category, t.priority, t.rank,
 		t.parent_id, pp.prefix, pt.number, t.milestone_id, m.name,
 		t.completed_at, t.created_at, t.updated_at,
@@ -69,7 +70,7 @@ func scanTask(r rowScanner) (*model.Task, error) {
 	var parentNumber sql.NullInt64
 	var agentState, agentResume sql.NullString
 	var created, updated string
-	if err := r.Scan(&t.ID, &t.ProjectID, &t.Prefix, &t.Number, &t.Title, &body,
+	if err := r.Scan(&t.ID, &t.ProjectID, &t.Prefix, &t.Number, &t.Title, &t.Summary, &body,
 		&t.TypeID, &t.TypeName, &t.StatusID, &t.StatusName, &cat, &prio, &t.Rank,
 		&parentID, &parentPrefix, &parentNumber, &milestoneID, &milestoneName,
 		&completed, &created, &updated, &t.RefinePending, &t.RefineFailed, &agentState, &agentResume); err != nil {
@@ -164,7 +165,7 @@ var activityMergeWindow = 10 * time.Minute
 // within activityMergeWindow. Only the newest row qualifies, so a status change
 // in between keeps the history in order.
 func recordChange(tx *sql.Tx, taskID, actor string, c fieldChange) error {
-	if c.field != "title" && c.field != "body" {
+	if c.field != "title" && c.field != "summary" && c.field != "body" {
 		return appendActivity(tx, taskID, actor, c.field, c.old, c.new)
 	}
 	var id, lastActor, field, at string
@@ -320,6 +321,10 @@ func createTaskTx(tx *sql.Tx, actor, prefix string, in model.CreateTaskInput) (*
 	if title == "" {
 		return nil, fmt.Errorf("%w: title is required", ErrInvalid)
 	}
+	summary, err := normalizeSummary(in.Summary)
+	if err != nil {
+		return nil, err
+	}
 	prio, err := parseOptionalPriority(in.Priority)
 	if err != nil {
 		return nil, err
@@ -375,10 +380,10 @@ func createTaskTx(tx *sql.Tx, actor, prefix string, in model.CreateTaskInput) (*
 	}
 	id := ulid.Make().String()
 	if _, err := tx.Exec(
-		`INSERT INTO tasks (id, project_id, number, title, body, type_id, status_id, priority, rank,
+		`INSERT INTO tasks (id, project_id, number, title, summary, body, type_id, status_id, priority, rank,
 		                    parent_id, milestone_id, completed_at, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		id, p.ID, p.NextTaskNumber, title, derefStr(in.Body), typ.ID, st.ID, prio, rnk,
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, p.ID, p.NextTaskNumber, title, summary, derefStr(in.Body), typ.ID, st.ID, prio, rnk,
 		parentID, milestoneID, completed, now, now); err != nil {
 		return nil, fmt.Errorf("insert task: %w", err)
 	}
@@ -634,6 +639,18 @@ func updateTaskTx(tx *sql.Tx, actor string, id model.DisplayID, in model.UpdateT
 		changes = append(changes, fieldChange{"title", &cur.Title, &nt})
 		title = nt
 	}
+	summary := cur.Summary
+	if in.Summary != nil {
+		ns, err := normalizeSummary(in.Summary)
+		if err != nil {
+			return nil, err
+		}
+		if ns != cur.Summary {
+			old := cur.Summary
+			changes = append(changes, fieldChange{"summary", &old, &ns})
+			summary = ns
+		}
+	}
 	bodyChanged := false
 	if in.Body != nil && *in.Body != body {
 		body, bodyChanged = *in.Body, true
@@ -734,9 +751,9 @@ func updateTaskTx(tx *sql.Tx, actor string, id model.DisplayID, in model.UpdateT
 			completedAt = now
 		}
 		if _, err := tx.Exec(
-			`UPDATE tasks SET title = ?, body = ?, type_id = ?, status_id = ?, priority = ?, parent_id = ?,
+			`UPDATE tasks SET title = ?, summary = ?, body = ?, type_id = ?, status_id = ?, priority = ?, parent_id = ?,
 			                  milestone_id = ?, completed_at = ?, updated_at = ? WHERE id = ?`,
-			title, body, typeID, statusID, priority, parentID, milestoneID, completedAt, now, cur.ID); err != nil {
+			title, summary, body, typeID, statusID, priority, parentID, milestoneID, completedAt, now, cur.ID); err != nil {
 			return nil, fmt.Errorf("update task: %w", err)
 		}
 		fields := make([]string, 0, len(changes))
@@ -843,4 +860,23 @@ func deleteTaskTx(tx *sql.Tx, actor string, t *model.Task) error {
 	}
 	return appendEvent(tx, actor, "task.deleted", t.ProjectID, &t.ID,
 		map[string]any{"display_id": t.DisplayID})
+}
+
+// maxSummaryLen is the longest summary in characters (runes, not bytes).
+const maxSummaryLen = 200
+
+// normalizeSummary trims a summary and refuses what would not fit on one map
+// row. A nil summary is the empty one.
+func normalizeSummary(in *string) (string, error) {
+	if in == nil {
+		return "", nil
+	}
+	s := strings.TrimSpace(*in)
+	if strings.ContainsAny(s, "\r\n") {
+		return "", fmt.Errorf("%w: summary must be one line", ErrInvalid)
+	}
+	if utf8.RuneCountInString(s) > maxSummaryLen {
+		return "", fmt.Errorf("%w: summary must be at most %d characters", ErrInvalid, maxSummaryLen)
+	}
+	return s, nil
 }
