@@ -9,6 +9,8 @@ type Props = {
   onPatch(patch: UpdateTaskInput): void;
 };
 
+// The picker searches every project: an undertaking groups tasks of several
+// repositories under one parent.
 export function ParentPicker({ task, onPatch }: Props) {
   const [open, setOpen] = useState(false);
   const online = useOnline();
@@ -27,7 +29,6 @@ export function ParentPicker({ task, onPatch }: Props) {
       </button>
       {open && online && (
         <TaskSearchPicker
-          prefix={task.prefix}
           exclude={task.display_id}
           onClose={() => setOpen(false)}
           onPick={(parent) => {

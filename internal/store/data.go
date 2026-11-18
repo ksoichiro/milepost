@@ -464,13 +464,11 @@ func validateSnapshot(snap *model.Snapshot) error {
 			}
 			labelIDs[x.ID] = true
 		}
-		inProject := map[string]bool{}
 		for _, t := range p.Tasks {
 			if err := claim("task", t.ID); err != nil {
 				return err
 			}
 			taskIDs[t.ID] = true
-			inProject[t.ID] = true
 		}
 		for _, t := range p.Tasks {
 			switch {
@@ -484,8 +482,6 @@ func validateSnapshot(snap *model.Snapshot) error {
 				return invalid("task %s has unknown status %s", t.ID, t.StatusID)
 			case t.MilestoneID != nil && !milestones[*t.MilestoneID]:
 				return invalid("task %s has unknown milestone %s", t.ID, *t.MilestoneID)
-			case t.ParentID != nil && !inProject[*t.ParentID]:
-				return invalid("task %s has unknown parent %s", t.ID, *t.ParentID)
 			}
 			for _, l := range t.Labels {
 				if !labelIDs[l.ID] {
@@ -620,6 +616,14 @@ func validateSnapshot(snap *model.Snapshot) error {
 				return invalid("task %s has more than one schedule run", x.TaskID)
 			}
 			runTasks[x.TaskID] = true
+		}
+	}
+	// After every project: a parent may be a task of any project.
+	for _, p := range snap.Projects {
+		for _, t := range p.Tasks {
+			if t.ParentID != nil && !taskIDs[*t.ParentID] {
+				return invalid("task %s has unknown parent %s", t.ID, *t.ParentID)
+			}
 		}
 	}
 	for _, r := range snap.Relations {

@@ -219,7 +219,8 @@ const (
 // blocks d) that is not done or canceled and still has a branch that is not
 // merged, or "". Merging in dependency order keeps main's history in order
 // (design 2.6 of task dependencies). A prerequisite that cannot be read does
-// not block.
+// not block, and neither does one in another project: its branch is in
+// another repository.
 func (m *Manager) unmergedPrerequisite(ctx context.Context, d *model.TaskDetail) string {
 	for _, r := range d.Related {
 		if r.Kind != "blocked_by" {
@@ -230,7 +231,8 @@ func (m *Manager) unmergedPrerequisite(ctx context.Context, d *model.TaskDetail)
 			continue
 		}
 		pd, err := m.st.GetTask(ctx, id)
-		if err != nil || pd.StatusCategory == model.CategoryDone || pd.StatusCategory == model.CategoryCanceled {
+		if err != nil || pd.ProjectID != d.ProjectID ||
+			pd.StatusCategory == model.CategoryDone || pd.StatusCategory == model.CategoryCanceled {
 			continue
 		}
 		for _, b := range pd.Branches {

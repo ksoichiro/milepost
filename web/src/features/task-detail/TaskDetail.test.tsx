@@ -141,6 +141,74 @@ test("childClickNavigates", async () => {
   await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/tasks/MOD-2"));
 });
 
+// A task of another project, for the map and the parent picker.
+function toysTask(number: number, title: string, parent: (typeof tasks)[number] | null) {
+  const base = tasks[0];
+  if (!base) throw new Error("no fixtures");
+  const task = {
+    ...base,
+    id: `01TASKTOYS${number}`,
+    project_id: "01PROJTOYS",
+    prefix: "TOYS",
+    number,
+    display_id: `TOYS-${number}`,
+    title,
+    rank: "a0",
+    parent_id: parent?.id ?? null,
+    parent_display_id: parent?.display_id ?? null,
+  };
+  tasks.push(task);
+  return task;
+}
+
+test("childrenShowTheWholeTreeAcrossProjectsWithCounts", async () => {
+  const user = userEvent.setup();
+  const [first, second] = tasks;
+  if (!first || !second) throw new Error("no fixtures");
+  const mod = projects[0];
+  if (!mod) throw new Error("no fixtures");
+  projects.push({ ...mod, id: "01PROJTOYS", prefix: "TOYS", name: "ToyBox", next_task_number: 2 });
+  // MOD-1
+  // └─ TOYS-1
+  //    └─ MOD-2
+  const impl = toysTask(1, "Implement the toy box", first);
+  second.parent_id = impl.id;
+  second.parent_display_id = impl.display_id;
+  const { router, detail } = await openDetail();
+
+  const region = within(detail).getByRole("region", { name: "Children" });
+  const children = within(region);
+  const toy = await children.findByRole("button", { name: /TOYS-1.*Implement the toy box/ });
+  const grandchild = await children.findByRole("button", { name: /MOD-2.*hammer/ });
+  // Depth first: the grandchild follows its parent, indented one level more.
+  const items = children.getAllByRole("listitem");
+  expect(items.map((item) => item.textContent)).toEqual([
+    expect.stringContaining("TOYS-1"),
+    expect.stringContaining("MOD-2"),
+  ]);
+  expect(items[1]).toHaveStyle({ paddingLeft: "16px" });
+  expect(grandchild).toBeInTheDocument();
+  // MOD-1 is in progress and TOYS-1 copies it; MOD-2 is todo.
+  expect(region).toHaveTextContent("1 in progress · 1 todo");
+
+  await user.click(toy);
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/TOYS/tasks/TOYS-1"));
+});
+
+test("parentPickerOffersTasksOfOtherProjects", async () => {
+  const user = userEvent.setup();
+  toysTask(1, "Undertaking for toys", null);
+  const { detail } = await openDetail("/p/MOD/tasks/MOD-2");
+
+  await user.click(within(detail).getByRole("button", { name: "Parent: none" }));
+  await user.type(screen.getByRole("combobox", { name: "Search tasks" }), "undertaking");
+  await user.click(await pickerOption(/TOYS-1.*Undertaking/));
+
+  await waitFor(() =>
+    expect(writes).toEqual([{ method: "PATCH", id: "MOD-2", body: { parent: "TOYS-1" } }]),
+  );
+});
+
 test("addChildCreatesUnderThisTaskAndOpensIt", async () => {
   const user = userEvent.setup();
   const { router, detail } = await openDetail();
@@ -1019,7 +1087,7 @@ test("moveToProjectMovesTheTaskAndOpensItUnderItsNewId", async () => {
   expect(await screen.findByText("Moved MOD-1 to TOYS-1")).toBeInTheDocument();
 });
 
-test("moveToProjectExplainsWhyATaskWithChildrenCannotMove", async () => {
+test("moveToProjectKeepsTheParentAndChildren", async () => {
   const user = userEvent.setup();
   const [first, second] = tasks;
   if (!first || !second) throw new Error("no fixtures");
@@ -1030,8 +1098,8 @@ test("moveToProjectExplainsWhyATaskWithChildrenCannotMove", async () => {
   await user.click(within(detail).getByRole("button", { name: "Move" }));
   const dialog = await screen.findByRole("dialog", { name: "Move MOD-1 to another project" });
 
-  expect(within(dialog).getByRole("alert")).toHaveTextContent(/parent or children/);
-  expect(within(dialog).getByRole("button", { name: "Move" })).toBeDisabled();
+  expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
+  expect(within(dialog).getByRole("button", { name: "Move" })).toBeEnabled();
 });
 
 test("aTemplateTaskSaysItsEditsApplyToTheNextTasksAndLinksToSchedules", async () => {

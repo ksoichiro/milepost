@@ -425,3 +425,15 @@ func TestDirectedRelationsHaveTheirOwnKeys(t *testing.T) {
 		t.Errorf("MOD-2 front matter:\n%s", m["MOD/MOD-2.md"])
 	}
 }
+
+func TestRenderListsChildrenInOtherProjects(t *testing.T) {
+	snap := fixture()
+	web := &snap.Projects[0]
+	web.Tasks[0].ParentID = sp("t-mod-1")
+	web.Tasks[0].ParentDisplayID = sp("MOD-1")
+	// The child's project is filtered out, and MOD-1 still lists it.
+	got := render(t, snap, []string{"MOD"})["MOD/MOD-1.md"]
+	if !strings.Contains(got, `children: ["MOD-2", "WEB-1"]`+"\n") {
+		t.Errorf("child in another project missing:\n%s", got)
+	}
+}

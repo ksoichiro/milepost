@@ -105,18 +105,15 @@ func TestCreateTaskInvalidInputs(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "MOD")
-	mustProject(t, s, "OTH")
-	other := mustTask(t, s, "OTH", model.CreateTaskInput{Title: "other"})
 	cases := map[string]model.CreateTaskInput{
-		"empty title":     {Title: ""},
-		"blank title":     {Title: "   "},
-		"unknown type":    {Title: "x", Type: ptr("Nope")},
-		"bad priority":    {Title: "x", Priority: ptr("P9")},
-		"bad position":    {Title: "x", Position: "middle"},
-		"unknown ms":      {Title: "x", Milestone: ptr("nope")},
-		"missing parent":  {Title: "x", Parent: ptr("MOD-99")},
-		"other proj par.": {Title: "x", Parent: ptr(other.DisplayID)},
-		"garbage parent":  {Title: "x", Parent: ptr("???")},
+		"empty title":    {Title: ""},
+		"blank title":    {Title: "   "},
+		"unknown type":   {Title: "x", Type: ptr("Nope")},
+		"bad priority":   {Title: "x", Priority: ptr("P9")},
+		"bad position":   {Title: "x", Position: "middle"},
+		"unknown ms":     {Title: "x", Milestone: ptr("nope")},
+		"missing parent": {Title: "x", Parent: ptr("MOD-99")},
+		"garbage parent": {Title: "x", Parent: ptr("???")},
 	}
 	for name, in := range cases {
 		if _, err := s.CreateTask(t.Context(), "tester", "MOD", in); !errors.Is(err, ErrInvalid) {
@@ -345,19 +342,6 @@ func TestUpdateTaskParentCycleRejected(t *testing.T) {
 	b, _ := s.GetTask(t.Context(), mustDisplayID(t, "MOD-2"))
 	if a.ParentID != nil || b.ParentDisplayID == nil || *b.ParentDisplayID != "MOD-1" {
 		t.Errorf("tasks changed: A parent %v, B parent %v", a.ParentID, b.ParentDisplayID)
-	}
-}
-
-func TestUpdateTaskParentOtherProjectRejected(t *testing.T) {
-	t.Parallel()
-	s := newTestStore(t)
-	mustProject(t, s, "MOD")
-	mustProject(t, s, "OTH")
-	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "a"})
-	mustTask(t, s, "OTH", model.CreateTaskInput{Title: "b"})
-	_, err := s.UpdateTask(t.Context(), "tester", mustDisplayID(t, "MOD-1"), model.UpdateTaskInput{Parent: ptr("OTH-1")})
-	if !errors.Is(err, ErrInvalid) {
-		t.Fatalf("err = %v, want ErrInvalid", err)
 	}
 }
 

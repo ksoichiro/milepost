@@ -243,8 +243,9 @@ All records have an internal ULID primary key, `created_at`, and
   the `fractional-indexing` scheme) used for manual ordering within a
   project. Independent of priority. Drag and drop and "move above / move
   below" operations rewrite `rank` for one task only.
-- `parent_id`: nullable reference to another task in the same project.
-  Forms a tree of arbitrary depth. The parent's type does not restrict
+- `parent_id`: nullable reference to another task, in any project
+  (`2026-11-18-fuda-cross-project-tree-design.md`). Forms a tree of
+  arbitrary depth. The parent's type does not restrict
   the child's type. Cycles are rejected.
 - `milestone_id`: nullable.
 - `completed_at`: nullable. Set automatically when the task enters a

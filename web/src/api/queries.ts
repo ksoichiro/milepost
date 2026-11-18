@@ -25,6 +25,8 @@ export const queryKeys = {
   tasksPrefix: (prefix: string) => ["tasks", prefix] as const,
   tasks: (prefix: string, q: string, done: boolean) => ["tasks", prefix, { q, done }] as const,
   task: (id: string) => ["task", id] as const,
+  // Under task(id), so invalidating a task refreshes its map too.
+  descendants: (id: string) => ["task", id, "descendants"] as const,
   search: (q: string) => ["search", q] as const,
   refineStatus: ["refine-status"] as const,
   relationScan: (id: string) => ["task", id, "relation-scan"] as const,
@@ -289,6 +291,21 @@ export function useTasks(prefix: string, q: string, done: boolean) {
     // list current without a push channel.
     refetchInterval: (query) => taskRefetchInterval(query.state.data),
     refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
+  });
+}
+
+// Every task below a task, in any project, depth first: the map of an
+// undertaking. Refetched on focus because children change in other projects
+// and sessions without touching this task.
+export function useDescendants(id: string, enabled = true) {
+  return useQuery({
+    enabled,
+    queryKey: queryKeys.descendants(id),
+    queryFn: async ({ signal }) =>
+      expectData(
+        await api.GET("/api/v1/tasks/{id}/descendants", { params: { path: { id } }, signal }),
+      ),
     refetchOnWindowFocus: true,
   });
 }

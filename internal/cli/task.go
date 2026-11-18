@@ -272,7 +272,7 @@ func newTaskCreateCmd(a *app) *cobra.Command {
 	f.StringVar(&priority, "priority", "", "priority P0-P3")
 	f.StringVar(&parent, "parent", "", "parent task ID")
 	f.StringVar(&milestone, "milestone", "", "milestone name")
-	f.StringSliceVar(&relatedTo, "related-to", nil, "link as related to this task ID (same project, repeatable)")
+	f.StringSliceVar(&relatedTo, "related-to", nil, "link as related to this task ID (repeatable)")
 	f.StringVar(&body, "body", "", "task body (Markdown)")
 	f.StringVar(&bodyFile, "body-file", "", "read the body from a file ('-' for stdin)")
 	f.BoolVar(&top, "top", false, "put the task at the top of the rank order")
@@ -397,8 +397,8 @@ func newTaskMoveProjectCmd(a *app) *cobra.Command {
 		Short: "Move a task to another project, where it gets a new ID",
 		Long: "Move a task to another project, where it gets the next number. The old ID keeps\n" +
 			"resolving. Type, status and labels are matched by name; the milestone is cleared.\n" +
-			"A task with a parent, children, blocks links, agent sessions, branches or pull\n" +
-			"requests cannot be moved.",
+			"Its parent, children and links are kept. A task with agent sessions, branches or\n" +
+			"pull requests cannot be moved.",
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			res, err := a.client.MoveTaskToProject(ctx(cmd), args[0], args[1])

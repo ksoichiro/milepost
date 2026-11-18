@@ -324,6 +324,15 @@ func (c *Client) GetTask(ctx context.Context, id string) (*model.TaskDetail, err
 	return &out, nil
 }
 
+// Descendants lists every task below id, in any project, depth first.
+func (c *Client) Descendants(ctx context.Context, id string) ([]model.Task, error) {
+	var out []model.Task
+	if err := c.do(ctx, http.MethodGet, "/api/v1/tasks/"+url.PathEscape(id)+"/descendants", nil, nil, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *Client) UpdateTask(ctx context.Context, id string, in model.UpdateTaskInput) (*model.Task, error) {
 	var out model.Task
 	if err := c.do(ctx, http.MethodPatch, "/api/v1/tasks/"+url.PathEscape(id), nil, in, &out); err != nil {

@@ -44,7 +44,7 @@ type agentStartRequest struct {
 	PermissionMode string   `json:"permission_mode,omitempty" doc:"Claude Code: auto, acceptEdits, manual or plan. Codex: workspace-write, read-only, auto-review or full-access. Empty means the backend's default"`
 	Backend        string   `json:"backend,omitempty" doc:"claude or codex; empty means claude"`
 	ImageIDs       []string `json:"image_ids,omitempty" maxItems:"5" doc:"Ids of images uploaded with upload-pending-image, sent with the prompt"`
-	BaseBranch     string   `json:"base_branch,omitempty" doc:"A recorded branch of one of the task's blocks prerequisites to start from; empty means the default branch"`
+	BaseBranch     string   `json:"base_branch,omitempty" doc:"A recorded branch of one of the task's blocks prerequisites in its project to start from; empty means the default branch"`
 }
 
 type agentStartInput struct {

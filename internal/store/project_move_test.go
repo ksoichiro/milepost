@@ -209,14 +209,11 @@ func TestMoveTaskToProjectRefusals(t *testing.T) {
 	if _, err := s.UpdateProject(ctx, "tester", "OLD", model.UpdateProjectInput{Archived: ptr(true)}); err != nil {
 		t.Fatal(err)
 	}
-	// AAA-3 is a child of AAA-2, AAA-4 blocks AAA-5, AAA-6 has a pull request,
-	// AAA-7 a branch, AAA-8 an agent session, AAA-9 a running refinement.
+	// AAA-6 has a pull request, AAA-7 a branch, AAA-8 an agent session, AAA-9
+	// a running refinement. A parent, children and blocks links no longer
+	// refuse a move (TestMoveTaskKeepsParentChildrenAndBlocks).
 	for i := 3; i <= 9; i++ {
 		mustTask(t, s, "AAA", model.CreateTaskInput{Title: "x"})
-	}
-	mustUpdate(t, s, "AAA-3", model.UpdateTaskInput{Parent: ptr("AAA-2")})
-	if err := s.LinkTasks(ctx, "tester", mustDisplayID(t, "AAA-4"), mustDisplayID(t, "AAA-5"), "blocks"); err != nil {
-		t.Fatal(err)
 	}
 	if _, err := s.LinkPullRequest(ctx, "tester", mustDisplayID(t, "AAA-6"),
 		model.LinkPullRequestInput{URL: "https://github.com/o/r/pull/1"}); err != nil {
@@ -239,10 +236,6 @@ func TestMoveTaskToProjectRefusals(t *testing.T) {
 		{"AAA-1", "OLD", ErrInvalid},
 		{"AAA-1", "NOPE", ErrInvalid},
 		{"AAA-1", "", ErrInvalid},
-		{"AAA-2", "BBB", ErrInvalid},
-		{"AAA-3", "BBB", ErrInvalid},
-		{"AAA-4", "BBB", ErrInvalid},
-		{"AAA-5", "BBB", ErrInvalid},
 		{"AAA-6", "BBB", ErrInvalid},
 		{"AAA-7", "BBB", ErrInvalid},
 		{"AAA-8", "BBB", ErrInvalid},
@@ -291,11 +284,6 @@ func TestOldIDResolvesInRelatedToParentAndSearch(t *testing.T) {
 	rel, err := s.ListRelated(ctx, mustDisplayID(t, got.DisplayID))
 	if err != nil || len(rel) != 1 || rel[0].DisplayID != "BBB-4" {
 		t.Fatalf("related = %+v, %v", rel, err)
-	}
-	// An old ID of the task's current project is refused like any other
-	// task of another project: AAA-2 still lives in AAA.
-	if _, err := s.CreateTask(ctx, "tester", "BBB", model.CreateTaskInput{Title: "x", RelatedTo: []string{"AAA-2"}}); !errors.Is(err, ErrInvalid) {
-		t.Fatalf("related_to another project: err = %v, want ErrInvalid", err)
 	}
 	hits, err := s.SearchTasks(ctx, "AAA-1", 0)
 	if err != nil || len(hits) != 1 || hits[0].Task.DisplayID != "BBB-4" {

@@ -183,11 +183,9 @@ only the current prefix is linked) is a separate improvement.
 The move fails with 409 or 422, and nothing changes, when:
 
 - the target is the same project, archived, or does not exist (422),
-- the task has a parent or children (422). Parent and child must share a
-  project. Moving a subtree is left for later, and the owner can detach
-  first.
-- the task has a `blocks` link (422). Blocks are same-project only, and
-  silently dropping one would hide a dependency.
+- (no longer refused) a parent, children or `blocks` links. They may join
+  tasks of different projects since
+  `2026-11-18-fuda-cross-project-tree-design.md`, so the move keeps them.
 - the task has an agent session, a recorded branch or a linked pull
   request (422). These belong to the old project's repository: branch
   merge state is computed against the project's `repo_path`, and a
@@ -463,8 +461,9 @@ Slice 5 does not depend on 1 to 4 and can go first or in parallel.
 ## 10. Non-goals
 
 - Tasks without a project.
-- Moving a parent with its children, or a task with `blocks` links,
-  branches, pull requests or agent sessions.
+- Moving a parent together with its children, or a task with branches,
+  pull requests or agent sessions. (A task with a parent, children or
+  `blocks` links moves alone and keeps them, see 4.4.)
 - Splitting one inbox item into several tasks.
 - Inbox entry points other than the Web UI (a PWA share target, a CLI or
   Chrome shortcut that targets the inbox without naming it).

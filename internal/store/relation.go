@@ -92,13 +92,10 @@ func relationTasks(tx *sql.Tx, a, b model.DisplayID, kind string) (first, second
 	return ta, tb, relationRelated, nil
 }
 
-// checkBlocks rejects a blocks link between projects and one that closes a
-// cycle: a branch can only be derived inside one repository, and a cycle has
-// no task to start first.
+// checkBlocks rejects a blocks link that closes a cycle: a cycle has no task
+// to start first. Links across projects are allowed; only a prerequisite in
+// the dependent task's project can give it a branch to start from.
 func checkBlocks(tx *sql.Tx, prereq, dependent *model.Task) error {
-	if prereq.ProjectID != dependent.ProjectID {
-		return fmt.Errorf("%w: %s and %s are in different projects", ErrInvalid, prereq.DisplayID, dependent.DisplayID)
-	}
 	var cycle int
 	err := tx.QueryRow(`WITH RECURSIVE reach(id) AS (
 		SELECT task_b_id FROM relations WHERE kind = 'blocks' AND task_a_id = ?1
@@ -148,7 +145,8 @@ func recordRelationChange(tx *sql.Tx, actor, eventType, kind string, x, y *model
 }
 
 // linkNewTask relates the task just inserted to the tasks named in
-// in.RelatedTo, inside the creating transaction. Without RelatedTo, the task of
+// in.RelatedTo, inside the creating transaction. They may be in any project.
+// Without RelatedTo, the task of
 // the caller's agent session (in.AgentID) is used when it is in the same
 // project, so an agent that forgets related_to still leaves a trail. An unknown
 // or foreign session is skipped, never an error: the ID comes from the caller's
@@ -163,10 +161,6 @@ func linkNewTask(tx *sql.Tx, actor string, p *model.Project, id string, in model
 		o, err := taskByDisplayID(tx, did)
 		if err != nil {
 			return invalidIfNotFound(err)
-		}
-		// Compared after resolving: an old ID may name a task that moved here.
-		if o.ProjectID != p.ID {
-			return fmt.Errorf("%w: related_to %s belongs to another project", ErrInvalid, did)
 		}
 		others = append(others, o)
 	}
