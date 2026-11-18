@@ -116,12 +116,12 @@ type createTaskIn struct {
 	Type      string `json:"type,omitempty" jsonschema:"task type name"`
 	Status    string `json:"status,omitempty" jsonschema:"status name"`
 	Priority  string `json:"priority,omitempty" jsonschema:"P0 (highest) to P3"`
-	Parent    string `json:"parent,omitempty" jsonschema:"parent task ID"`
+	Parent    string `json:"parent,omitempty" jsonschema:"parent task ID, in any project"`
 	Milestone string `json:"milestone,omitempty" jsonschema:"milestone name"`
 	Position  string `json:"position,omitempty" jsonschema:"top or bottom (default)"`
-	// RelatedTo links the new task as related to these tasks (same project) in
+	// RelatedTo links the new task as related to these tasks (any project) in
 	// the same call, so no separate link_tasks is needed.
-	RelatedTo []string `json:"related_to,omitempty" jsonschema:"IDs of tasks in the same project to link as related, e.g. the task this one came out of"`
+	RelatedTo []string `json:"related_to,omitempty" jsonschema:"IDs of tasks to link as related, e.g. the task this one came out of"`
 }
 
 type updateTaskIn struct {
@@ -347,7 +347,7 @@ func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext)
 
 	add(s, c, "move_task_to_project", "Move a task to another project, where it gets the next number and a new ID. "+
 		"The old ID keeps resolving. Type, status and labels are matched by name, the milestone is cleared, "+
-		"and changes lists what the move changed. A task with a parent, children, blocks links, agent sessions, "+
+		"and changes lists what the move changed. Its parent, children and links are kept. A task with agent sessions, "+
 		"branches or pull requests cannot be moved. "+idNote,
 		func(ctx context.Context, c *client.Client, in moveProjectIn) (result, error) {
 			res, err := c.MoveTaskToProject(ctx, in.ID, in.Project)
@@ -415,7 +415,7 @@ func registerTools(s *mcp.Server, c *client.Client, local client.LocalPRContext)
 			return result{map[string]any{"deleted": in.CommentID}, "Deleted comment " + in.CommentID}, nil
 		})
 
-	add(s, c, "link_tasks", "Link two tasks as related, or with kind blocks or blocked_by to say which one must be done first (auto start then starts the later one from the earlier one's branch), or with kind duplicates to say a task repeats another (its status is not changed). "+idNote,
+	add(s, c, "link_tasks", "Link two tasks as related, or with kind blocks or blocked_by to say which one must be done first (auto start waits for the earlier one, and in the same project starts the later one from its branch), or with kind duplicates to say a task repeats another (its status is not changed). "+idNote,
 		func(ctx context.Context, c *client.Client, in linkIn) (result, error) {
 			if err := c.LinkTasks(ctx, in.A, in.B, in.Kind); err != nil {
 				return result{}, err

@@ -1,0 +1,14 @@
+.counts {
+  margin-right: 12px;
+  margin-left: auto;
+  color: var(--fg-muted);
+  font-size: calc(12px * var(--font-scale));
+}
+
+.status {
+  flex: none;
+  margin-left: auto;
+  padding-left: 8px;
+  color: var(--fg-muted);
+  font-size: calc(12px * var(--font-scale));
+}

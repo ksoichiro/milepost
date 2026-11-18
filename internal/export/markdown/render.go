@@ -112,18 +112,23 @@ func Render(snap *model.Snapshot, prefixes []string) ([]File, error) {
 		}
 	}
 
+	// A parent may be in another project, so children are collected over the
+	// whole snapshot, not only the selected projects.
+	children := map[string][]string{}
+	for _, p := range snap.Projects {
+		for _, t := range p.Tasks {
+			if t.ParentID != nil {
+				children[*t.ParentID] = append(children[*t.ParentID], t.ID)
+			}
+		}
+	}
+
 	var files []File
 	for _, p := range selected {
 		files = append(files, File{p.Prefix + "/README.md", []byte(renderReadme(p))})
 
 		tasks := append([]model.TaskSnapshot(nil), p.Tasks...)
 		sort.Slice(tasks, func(i, j int) bool { return tasks[i].Number < tasks[j].Number })
-		children := map[string][]string{}
-		for _, t := range tasks {
-			if t.ParentID != nil {
-				children[*t.ParentID] = append(children[*t.ParentID], t.ID)
-			}
-		}
 		for _, t := range tasks {
 			// The display ID becomes a file name, so it must be the project's
 			// prefix, a hyphen and a number, in canonical form.

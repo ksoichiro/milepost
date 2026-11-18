@@ -1263,6 +1263,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{id}/descendants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List every task below a task
+         * @description Children, their children and so on, in any project. Depth first, siblings in rank order. Build the tree from parent_id.
+         */
+        get: operations["list-descendants"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{id}/finish": {
         parameters: {
             query?: never;
@@ -2082,7 +2102,7 @@ export interface components {
             readonly $schema?: string;
             /** @description claude or codex; empty means claude */
             backend?: string;
-            /** @description A recorded branch of one of the task's blocks prerequisites to start from; empty means the default branch */
+            /** @description A recorded branch of one of the task's blocks prerequisites in its project to start from; empty means the default branch */
             base_branch?: string;
             /** @description Effort level; empty means the model's default */
             effort?: string;
@@ -7538,6 +7558,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Comment"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-descendants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Task display ID, e.g. MOD-12 (case-insensitive) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"][] | null;
                 };
             };
             /** @description Error */

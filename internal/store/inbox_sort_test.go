@@ -195,14 +195,16 @@ func TestFinishInboxSortAutoMoveOff(t *testing.T) {
 func TestFinishInboxSortRefusedMove(t *testing.T) {
 	t.Parallel()
 	s := sortSetup(t)
-	parent := "IN-1"
-	mustTask(t, s, "IN", model.CreateTaskInput{Title: "child", Parent: &parent})
+	// A recorded branch ties the task to its project's repository.
+	if _, err := s.RecordBranch(t.Context(), "tester", mustDisplayID(t, "IN-1"), model.RecordBranchInput{Branch: "topic"}); err != nil {
+		t.Fatal(err)
+	}
 	x := mustStartSort(t, s, "IN-1")
 	got := mustFinishSort(t, s, x.ID, model.SortResult{Decision: model.SortMove, Project: "AAA", Reason: "A", Title: "t", Body: "b"})
 	if got.Outcome != model.SortRefused || got.MovedTo != "" || len(got.Candidates) != 1 {
 		t.Fatalf("sort = %+v, want refused with AAA offered", got)
 	}
-	if c := lastComment(t, s, "IN-1"); !strings.Contains(c, "the move was refused: IN-1 has child tasks") {
+	if c := lastComment(t, s, "IN-1"); !strings.Contains(c, "the move was refused: IN-1 has recorded branches") {
 		t.Fatalf("comment = %q", c)
 	}
 }

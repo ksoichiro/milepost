@@ -178,7 +178,7 @@ func TestLinkTasksBlocksIsDirected(t *testing.T) {
 	}
 }
 
-func TestLinkTasksBlocksRejectsCycleAndOtherProject(t *testing.T) {
+func TestLinkTasksBlocksRejectsCycle(t *testing.T) {
 	t.Parallel()
 	s := relSetup(t)
 	mustTask(t, s, "AAA", model.CreateTaskInput{Title: "three"})
@@ -190,9 +190,6 @@ func TestLinkTasksBlocksRejectsCycleAndOtherProject(t *testing.T) {
 	}
 	if err := s.LinkTasks(t.Context(), "me", c, a, "blocks"); !errors.Is(err, ErrInvalid) {
 		t.Errorf("cycle err = %v, want ErrInvalid", err)
-	}
-	if err := s.LinkTasks(t.Context(), "me", a, mustDisplayID(t, "BBB-1"), "blocks"); !errors.Is(err, ErrInvalid) {
-		t.Errorf("cross-project err = %v, want ErrInvalid", err)
 	}
 }
 

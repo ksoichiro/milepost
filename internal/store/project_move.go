@@ -158,13 +158,11 @@ func moveTaskTx(tx *sql.Tx, actor string, id model.DisplayID, prefix string) (*m
 	return out, nil
 }
 
-// checkMovable refuses a task whose parent, children, blocks links, agent
-// sessions, branches or pull requests tie it to its project, and a task with
-// a refinement in progress, whose result would land in the wrong project.
+// checkMovable refuses a task whose agent sessions, branches or pull requests
+// tie it to its project's repository, and a task with a refinement in
+// progress, whose result would land in the wrong project. A parent, children
+// and blocks links may cross projects, so the move keeps them.
 func checkMovable(tx *sql.Tx, t *model.Task) error {
-	if t.ParentID != nil {
-		return fmt.Errorf("%w: %s has a parent; detach it first", ErrInvalid, t.DisplayID)
-	}
 	var isTemplate bool
 	if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM schedules WHERE template_task_id = ?)`, t.ID).Scan(&isTemplate); err != nil {
 		return fmt.Errorf("check schedule template: %w", err)
@@ -175,8 +173,6 @@ func checkMovable(tx *sql.Tx, t *model.Task) error {
 	checks := []struct {
 		query, reason string
 	}{
-		{`SELECT EXISTS (SELECT 1 FROM tasks WHERE parent_id = ?)`, "has child tasks"},
-		{`SELECT EXISTS (SELECT 1 FROM relations WHERE kind = 'blocks' AND (task_a_id = ?1 OR task_b_id = ?1))`, "has blocks links"},
 		{`SELECT EXISTS (SELECT 1 FROM agent_sessions WHERE task_id = ?)`, "has agent sessions"},
 		{`SELECT EXISTS (SELECT 1 FROM task_branches WHERE task_id = ?)`, "has recorded branches"},
 		{`SELECT EXISTS (SELECT 1 FROM pull_requests WHERE task_id = ?)`, "has linked pull requests"},

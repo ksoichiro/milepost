@@ -123,6 +123,8 @@ type taskDetailOutput struct{ Body *model.TaskDetail }
 type commentOutput struct{ Body *model.Comment }
 type commentsOutput struct{ Body []model.Comment }
 
+type tasksOutput struct{ Body []model.Task }
+
 // parseID maps a path display ID to the store type; a bad ID is a 422.
 func parseID(s string) (model.DisplayID, error) {
 	id, err := model.ParseDisplayID(s)
@@ -156,6 +158,21 @@ func (s *server) registerTasks(api huma.API) {
 				return nil, mapErr(err)
 			}
 			return &taskDetailOutput{Body: d}, nil
+		})
+	huma.Register(api, huma.Operation{OperationID: "list-descendants", Method: http.MethodGet,
+		Path: "/api/v1/tasks/{id}/descendants", Summary: "List every task below a task", Tags: tags,
+		Description: "Children, their children and so on, in any project. Depth first, siblings in rank " +
+			"order. Build the tree from parent_id."},
+		func(ctx context.Context, in *taskIDInput) (*tasksOutput, error) {
+			id, err := parseID(in.ID)
+			if err != nil {
+				return nil, err
+			}
+			ts, err := s.st.Descendants(ctx, id)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &tasksOutput{Body: ts}, nil
 		})
 	huma.Register(api, huma.Operation{OperationID: "update-task", Method: http.MethodPatch,
 		Path: "/api/v1/tasks/{id}", Summary: "Update a task", Tags: tags},

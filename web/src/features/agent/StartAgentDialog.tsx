@@ -145,14 +145,16 @@ export function StartAgentDialog({
   }
   // Branches of the tasks that block this one: a new session may start from
   // one of them instead of the default branch. The newest branch of an open
-  // prerequisite is preselected, which is what auto start does.
+  // prerequisite is preselected, which is what auto start does. Only
+  // prerequisites in this task's project count: a branch of another
+  // repository can be no base.
   const prerequisites = useQueries({
     queries: (detail?.related ?? [])
       .filter((other) => other.kind === "blocked_by")
       .map((other) => taskQueryOptions(other.display_id)),
   });
   const baseOptions = prerequisites.flatMap((query) =>
-    query.data
+    query.data && query.data.project_id === detail?.project_id
       ? (query.data.branches ?? []).map((branch) => ({
           value: branch.branch,
           label: `${branch.branch} (${query.data.display_id})`,

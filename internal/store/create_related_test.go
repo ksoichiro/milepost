@@ -41,7 +41,7 @@ func TestCreateTaskRelatedTo(t *testing.T) {
 func TestCreateTaskRelatedToRejectedCreatesNothing(t *testing.T) {
 	t.Parallel()
 	s := relSetup(t)
-	for _, bad := range []string{"AAA-99", "BBB-1", "nope"} {
+	for _, bad := range []string{"AAA-99", "nope"} {
 		_, err := s.CreateTask(t.Context(), "me", "AAA", model.CreateTaskInput{Title: "x", RelatedTo: []string{"AAA-1", bad}})
 		if !errors.Is(err, ErrInvalid) {
 			t.Errorf("related_to %q: err = %v, want ErrInvalid", bad, err)

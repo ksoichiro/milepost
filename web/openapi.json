@@ -1102,7 +1102,7 @@
             "type": "string"
           },
           "base_branch": {
-            "description": "A recorded branch of one of the task's blocks prerequisites to start from; empty means the default branch",
+            "description": "A recorded branch of one of the task's blocks prerequisites in its project to start from; empty means the default branch",
             "type": "string"
           },
           "effort": {
@@ -12473,6 +12473,56 @@
         "summary": "Add a comment",
         "tags": [
           "comments"
+        ]
+      }
+    },
+    "/api/v1/tasks/{id}/descendants": {
+      "get": {
+        "description": "Children, their children and so on, in any project. Depth first, siblings in rank order. Build the tree from parent_id.",
+        "operationId": "list-descendants",
+        "parameters": [
+          {
+            "description": "Task display ID, e.g. MOD-12 (case-insensitive)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Task display ID, e.g. MOD-12 (case-insensitive)",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Task"
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List every task below a task",
+        "tags": [
+          "tasks"
         ]
       }
     },

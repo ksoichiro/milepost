@@ -263,10 +263,11 @@ func parseOptionalPriority(p *string) (string, error) {
 	return string(v), nil
 }
 
-// resolveParent resolves a parent display ID within the project of a task.
-// selfID is the task being updated ("" on create); the walk up from the
-// proposed parent rejects the task itself and any descendant of it.
-func resolveParent(tx *sql.Tx, prefix, selfID, parent string) (*model.Task, error) {
+// resolveParent resolves a parent display ID. The parent may be in any
+// project (an undertaking groups tasks of several repositories). selfID is the
+// task being updated ("" on create); the walk up from the proposed parent
+// rejects the task itself and any descendant of it.
+func resolveParent(tx *sql.Tx, selfID, parent string) (*model.Task, error) {
 	did, err := model.ParseDisplayID(parent)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
@@ -274,10 +275,6 @@ func resolveParent(tx *sql.Tx, prefix, selfID, parent string) (*model.Task, erro
 	p, err := taskByDisplayID(tx, did)
 	if err != nil {
 		return nil, invalidIfNotFound(err)
-	}
-	// Compared after resolving: an old ID may name a task that moved here.
-	if p.Prefix != prefix {
-		return nil, fmt.Errorf("%w: parent %s belongs to another project", ErrInvalid, did)
 	}
 	for cur := p; cur != nil; {
 		if selfID != "" && cur.ID == selfID {
@@ -361,7 +358,7 @@ func createTaskTx(tx *sql.Tx, actor, prefix string, in model.CreateTaskInput) (*
 		milestoneID = m.ID
 	}
 	if in.Parent != nil {
-		parent, err := resolveParent(tx, p.Prefix, "", *in.Parent)
+		parent, err := resolveParent(tx, "", *in.Parent)
 		if err != nil {
 			return nil, err
 		}
@@ -482,6 +479,47 @@ func (s *Store) GetTask(ctx context.Context, id model.DisplayID) (*model.TaskDet
 	}
 	s.fillBranchMerge(ctx, repoPath, out.Branches)
 	s.fillBranchBases(ctx, out.ProjectID, repoPath, out.Branches)
+	return out, nil
+}
+
+// Descendants returns every task below the given one, in any project, depth
+// first with siblings in rank order: the map of an undertaking (cross-project
+// tree design 2.5). The callers build the tree from parent_id.
+func (s *Store) Descendants(ctx context.Context, id model.DisplayID) ([]model.Task, error) {
+	out := []model.Task{}
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		root, err := taskByDisplayID(tx, id)
+		if err != nil {
+			return err
+		}
+		// The path joins rank and ID per level with a space, which sorts below
+		// every base62 rank digit, so a parent comes before its children and
+		// a shorter rank before a longer one it prefixes. The ID breaks ties
+		// between projects, whose ranks are independent.
+		rows, err := tx.Query(`WITH RECURSIVE tree(id, path) AS (
+				SELECT id, rank || ' ' || id FROM tasks WHERE parent_id = ?
+				UNION ALL
+				SELECT c.id, tree.path || ' ' || c.rank || ' ' || c.id FROM tasks c JOIN tree ON c.parent_id = tree.id
+				-- Writes refuse cycles, but a restored snapshot is not checked for
+				-- them, and an unbounded walk would never end.
+				WHERE instr(tree.path, c.id) = 0)
+			`+taskSelect+` JOIN tree ON tree.id = t.id ORDER BY tree.path`, root.ID)
+		if err != nil {
+			return fmt.Errorf("descendants: %w", err)
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			t, err := scanTask(rows)
+			if err != nil {
+				return err
+			}
+			out = append(out, *t)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return nil, err
+	}
 	return out, nil
 }
 
@@ -644,7 +682,7 @@ func updateTaskTx(tx *sql.Tx, actor string, id model.DisplayID, in model.UpdateT
 		milestoneID = nil
 	}
 	if in.Parent != nil {
-		pt, err := resolveParent(tx, cur.Prefix, cur.ID, *in.Parent)
+		pt, err := resolveParent(tx, cur.ID, *in.Parent)
 		if err != nil {
 			return nil, err
 		}

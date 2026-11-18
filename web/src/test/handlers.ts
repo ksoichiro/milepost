@@ -1219,6 +1219,17 @@ export const handlers = [
     const target = findTask(params.id);
     return target ? HttpResponse.json(detailOf(target)) : notFound("task not found");
   }),
+  http.get("*/api/v1/tasks/:id/descendants", ({ params }) => {
+    const target = findTask(params.id);
+    if (!target) return notFound("task not found");
+    // Depth first in rank order, like the server.
+    const below = (id: string): Schemas["Task"][] =>
+      tasks
+        .filter((candidate) => candidate.parent_id === id)
+        .sort((a, b) => (a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : 0))
+        .flatMap((child) => [child, ...below(child.id)]);
+    return HttpResponse.json(below(target.id));
+  }),
   http.post("*/api/v1/tasks/:id/pull-requests/refresh", ({ params }) => {
     const target = findTask(params.id);
     return target ? HttpResponse.json(detailOf(target)) : notFound("task not found");

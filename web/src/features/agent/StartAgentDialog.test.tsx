@@ -374,6 +374,36 @@ test("startBranchesFromPrerequisite", async () => {
   expect(bodies[0]).toMatchObject({ base_branch: "prereq-work" });
 });
 
+test("prerequisiteInAnotherProjectOffersNoBranch", async () => {
+  const prerequisite = {
+    ...base,
+    id: "t9",
+    project_id: "01PROJTOYS",
+    prefix: "TOYS",
+    display_id: "TOYS-1",
+    status_category: "in_progress",
+    branches: [{ branch: "toys-work", head_sha: "abc1234", merge: { stage: "branch" } }],
+    related: [],
+  };
+  server.use(
+    http.get("*/api/v1/tasks/MOD-1", () =>
+      HttpResponse.json({
+        ...base,
+        related: [{ display_id: "TOYS-1", title: "study", kind: "blocked_by" }],
+        branches: [],
+        agent_sessions: [],
+      }),
+    ),
+    http.get("*/api/v1/tasks/TOYS-1", () => HttpResponse.json(prerequisite)),
+  );
+  capture();
+  renderDialog();
+  await screen.findByLabelText("Prompt");
+  // Its branch is in another repository and can be no base.
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(screen.queryByLabelText("Branch from")).toBeNull();
+});
+
 test("startWithoutPrerequisitesHasNoBranchSelect", async () => {
   capture();
   renderDialog();

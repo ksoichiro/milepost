@@ -1315,12 +1315,21 @@ func (s *Store) WorkingAgentSessions(ctx context.Context) (int, error) {
 // and projects as p.
 const priorityViewOrder = `CASE WHEN t.priority = '' THEN 1 ELSE 0 END, t.priority, t.rank, p.prefix, t.number`
 
-// openBlockers selects the prerequisites (blocks relations) of task t that are
-// neither done nor canceled. It needs tasks as t.
+// openBlockers selects the prerequisites (blocks relations) of task t in its
+// own project that are neither done nor canceled. It needs tasks as t.
 const openBlockers = `SELECT b.id FROM relations r
 	JOIN tasks b ON b.id = r.task_a_id
 	JOIN statuses bs ON bs.id = b.status_id
-	WHERE r.kind = 'blocks' AND r.task_b_id = t.id AND bs.category NOT IN ('done', 'canceled')`
+	WHERE r.kind = 'blocks' AND r.task_b_id = t.id AND b.project_id = t.project_id
+	  AND bs.category NOT IN ('done', 'canceled')`
+
+// openForeignBlockers is openBlockers for prerequisites in other projects.
+// Their branches live in another repository, so they only make t wait.
+const openForeignBlockers = `SELECT b.id FROM relations r
+	JOIN tasks b ON b.id = r.task_a_id
+	JOIN statuses bs ON bs.id = b.status_id
+	WHERE r.kind = 'blocks' AND r.task_b_id = t.id AND b.project_id <> t.project_id
+	  AND bs.category NOT IN ('done', 'canceled')`
 
 // AutoStartCandidates returns the todo tasks of the projects with
 // agent_auto_start on that the scheduler may start, in the order of the
@@ -1328,7 +1337,8 @@ const openBlockers = `SELECT b.id FROM relations r
 // a live session and tasks with a scheduled session created at or after triedSince (tried in this period, also before a
 // restart) are left out. So are tasks that must wait for a prerequisite: one
 // open prerequisite has no branch with a head SHA yet, or more than one is
-// open (a branch is cut from one base only; design 2.2 of task dependencies).
+// open (a branch is cut from one base only; design 2.2 of task dependencies),
+// or one in another project is open (cross-project tree design 2.3).
 func (s *Store) AutoStartCandidates(ctx context.Context, triedSince time.Time) ([]model.AutoStartCandidate, error) {
 	out := []model.AutoStartCandidate{}
 	args := []any{model.AgentTriggerSchedule, formatTime(triedSince)}
@@ -1345,6 +1355,7 @@ func (s *Store) AutoStartCandidates(ctx context.Context, triedSince time.Time) (
 			  AND NOT EXISTS (SELECT 1 FROM agent_sessions a WHERE a.task_id = t.id AND a.state IN `+liveStates+`)
 			  AND NOT EXISTS (SELECT 1 FROM agent_sessions a WHERE a.task_id = t.id
 			    AND a.start_trigger = ? AND a.created_at >= ?)
+			  AND NOT EXISTS (`+openForeignBlockers+`)
 			  AND (SELECT COUNT(*) FROM (`+openBlockers+`)) <= 1
 			  AND NOT EXISTS (SELECT 1 FROM (`+openBlockers+`) ob
 			    WHERE NOT EXISTS (SELECT 1 FROM task_branches tb WHERE tb.task_id = ob.id AND tb.head_sha <> ''))
@@ -1434,9 +1445,11 @@ func storeConversationID(tx *sql.Tx, sessionID string, payload []byte) error {
 	return err
 }
 
-// Prerequisites returns the tasks that block the given task, ordered by
-// display ID. Branch and HeadSHA are the newest recorded branch that has a
-// head SHA, empty when there is none.
+// Prerequisites returns the tasks of the same project that block the given
+// task, ordered by display ID. Prerequisites in other projects are left out:
+// their branches belong to another repository and can be no base. Branch and
+// HeadSHA are the newest recorded branch that has a head SHA, empty when there
+// is none.
 func (s *Store) Prerequisites(ctx context.Context, id model.DisplayID) ([]model.Prerequisite, error) {
 	out := []model.Prerequisite{}
 	err := s.readTx(ctx, func(tx *sql.Tx) error {
@@ -1453,8 +1466,8 @@ func (s *Store) Prerequisites(ctx context.Context, id model.DisplayID) ([]model.
 			JOIN tasks b ON b.id = r.task_a_id
 			JOIN projects p ON p.id = b.project_id
 			JOIN statuses bs ON bs.id = b.status_id
-			WHERE r.kind = 'blocks' AND r.task_b_id = ?
-			ORDER BY p.prefix, b.number`, t.ID)
+			WHERE r.kind = 'blocks' AND r.task_b_id = ? AND b.project_id = ?
+			ORDER BY p.prefix, b.number`, t.ID, t.ProjectID)
 		if err != nil {
 			return fmt.Errorf("prerequisites: %w", err)
 		}
