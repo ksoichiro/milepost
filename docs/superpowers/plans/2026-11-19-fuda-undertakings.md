@@ -18,13 +18,13 @@ One branch, test first in each task.
 - [x] 4. Summary, Web: a one-line Summary field under the title in the task
   detail, autosaved like the title. The map rows show the summary after the
   title. Component tests.
-- [ ] 5. Ask chat over a map: `ChatSystemPrompt` takes the map lines and
+- [x] 5. Ask chat over a map: `ChatSystemPrompt` takes the map lines and
   renders them with the new rules (spec 4.1 and 4.2). The manager reads the
   descendants on every start and resume. Tests for the prompt, the cut at
   200 lines and the manager wiring.
-- [ ] 6. Ask chat, repositories of the map: `AgentHostInfo.AddDirs`, filled
+- [x] 6. Ask chat, repositories of the map: `AgentHostInfo.AddDirs`, filled
   by the manager for a chat about a task (spec 4.3). The Claude host passes
   `--add-dir` for each. Tests for the collection (other projects only,
   existing directories only) and the host arguments.
-- [ ] 7. README "Undertakings" section (spec 5). An e2e flow for the summary
+- [x] 7. README "Undertakings" section (spec 5). An e2e flow for the summary
   on the map.
