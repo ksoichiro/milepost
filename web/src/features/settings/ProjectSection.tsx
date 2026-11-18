@@ -257,6 +257,24 @@ export function ProjectSection({ project }: { project: Project }) {
         </small>
       </div>
       <div className={styles.field}>
+        <span>Agent instruction paths</span>
+        <AutosaveInput
+          className={styles.input}
+          label="Agent instruction paths"
+          multiline
+          // Servers that predate the setting omit it; empty means the default list.
+          value={(project.instruction_paths ?? []).join("\n")}
+          save={(text) =>
+            autosave.mutateAsync({ instruction_paths: parseLocalFiles(text) }).then(() => {})
+          }
+        />
+        <small className={styles.hint}>
+          One glob per line, relative to the repository root. Merging a branch or pull request that
+          changes one of these files asks you to confirm first. Empty uses the default: CLAUDE.md,
+          AGENTS.md, .claude/**, **/SKILL.md, **/hooks/**, .codex/**
+        </small>
+      </div>
+      <div className={styles.field}>
         <label htmlFor="project-integration">Integration</label>
         <select
           id="project-integration"

@@ -818,6 +818,7 @@ const lookupHandlers = [
     if (body.repo_path !== undefined) target.repo_path = body.repo_path || null;
     if (body.refine_language !== undefined) target.refine_language = body.refine_language || null;
     if (body.agent_local_files !== undefined) target.agent_local_files = body.agent_local_files;
+    if (body.instruction_paths !== undefined) target.instruction_paths = body.instruction_paths;
     if (body.refine_instructions !== undefined)
       target.refine_instructions = body.refine_instructions;
     if (body.launch_template !== undefined) target.launch_template = body.launch_template;

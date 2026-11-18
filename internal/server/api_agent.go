@@ -195,9 +195,10 @@ type finishInput struct {
 	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
 	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
 	Body  struct {
-		Merge       []string `json:"merge" nullable:"false" doc:"URLs of the pull requests to merge; each must be one of the finish candidates. Empty finishes without merging"`
-		Status      string   `json:"status,omitempty" doc:"Name of a status of the task's project to move the task to. Defaults to the project's first done status. The task's current status leaves it as is"`
-		MergeMethod string   `json:"merge_method,omitempty" enum:",merge,squash,rebase" doc:"How to merge the pull requests. Defaults to the project's merge method, then the server-wide one, then merge"`
+		Merge                     []string `json:"merge" nullable:"false" doc:"URLs of the pull requests to merge; each must be one of the finish candidates. Empty finishes without merging"`
+		Status                    string   `json:"status,omitempty" doc:"Name of a status of the task's project to move the task to. Defaults to the project's first done status. The task's current status leaves it as is"`
+		MergeMethod               string   `json:"merge_method,omitempty" enum:",merge,squash,rebase" doc:"How to merge the pull requests. Defaults to the project's merge method, then the server-wide one, then merge"`
+		ConfirmInstructionChanges bool     `json:"confirm_instruction_changes,omitempty" doc:"Required to merge a candidate whose instruction_files is not empty: the owner saw which files change what agents are told or allowed to do"`
 	}
 }
 
@@ -209,8 +210,9 @@ type mergeInput struct {
 	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
 	ID    string `path:"id" doc:"Task display ID (case-insensitive)"`
 	Body  struct {
-		Merge       []string `json:"merge" nullable:"false" minItems:"1" doc:"URLs of the pull requests to merge; each must be one of the finish candidates"`
-		MergeMethod string   `json:"merge_method,omitempty" enum:",merge,squash,rebase" doc:"How to merge the pull requests. Defaults to the project's merge method, then the server-wide one, then merge"`
+		Merge                     []string `json:"merge" nullable:"false" minItems:"1" doc:"URLs of the pull requests to merge; each must be one of the finish candidates"`
+		MergeMethod               string   `json:"merge_method,omitempty" enum:",merge,squash,rebase" doc:"How to merge the pull requests. Defaults to the project's merge method, then the server-wide one, then merge"`
+		ConfirmInstructionChanges bool     `json:"confirm_instruction_changes,omitempty" doc:"Required to merge a candidate whose instruction_files is not empty: the owner saw which files change what agents are told or allowed to do"`
 	}
 }
 
@@ -744,7 +746,7 @@ func (s *server) registerAgent(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			job, err := m.StartFinish(ctx, actorFrom(in.Actor), id, in.Body.Merge, in.Body.Status, in.Body.MergeMethod)
+			job, err := m.StartFinish(ctx, actorFrom(in.Actor), id, in.Body.Merge, in.Body.Status, in.Body.MergeMethod, confirmOpts(in.Body.ConfirmInstructionChanges)...)
 			if err != nil {
 				return nil, mapErr(err)
 			}
@@ -815,7 +817,7 @@ func (s *server) registerAgent(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			res, err := m.Merge(ctx, actorFrom(in.Actor), id, in.Body.Merge, in.Body.MergeMethod)
+			res, err := m.Merge(ctx, actorFrom(in.Actor), id, in.Body.Merge, in.Body.MergeMethod, confirmOpts(in.Body.ConfirmInstructionChanges)...)
 			var fe *agent.FinishError
 			// Merged pull requests are usually no longer watched, so record
 			// their new state now, also when a later step failed.
@@ -1003,4 +1005,12 @@ func (s *server) checkMergedSoon(ctx context.Context, id model.DisplayID, merged
 		return
 	}
 	s.checkPullRequestsSoon(d, merged...)
+}
+
+// confirmOpts turns the request's confirmation flag into the manager option.
+func confirmOpts(confirmed bool) []agent.MergeOption {
+	if !confirmed {
+		return nil
+	}
+	return []agent.MergeOption{agent.ConfirmInstructionChanges()}
 }

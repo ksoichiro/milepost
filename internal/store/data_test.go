@@ -568,6 +568,38 @@ func TestExportImportKeepsAgentLocalFiles(t *testing.T) {
 	}
 }
 
+func TestExportImportKeepsInstructionPaths(t *testing.T) {
+	t.Parallel()
+	src := dataFixture(t)
+	list := []string{"docs/**", "X.md"}
+	if _, err := src.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{InstructionPaths: &list}); err != nil {
+		t.Fatal(err)
+	}
+	snap, err := src.Export(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back model.Snapshot
+	if err := json.Unmarshal(b, &back); err != nil {
+		t.Fatal(err)
+	}
+	dst := newTestStore(t)
+	if err := dst.Import(t.Context(), &back); err != nil {
+		t.Fatal(err)
+	}
+	p, err := dst.GetProject(t.Context(), "AAA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(p.InstructionPaths, list) {
+		t.Fatalf("InstructionPaths = %#v, want %#v", p.InstructionPaths, list)
+	}
+}
+
 func TestImportWithoutAgentLocalFilesGetsDefault(t *testing.T) {
 	t.Parallel()
 	src := dataFixture(t)

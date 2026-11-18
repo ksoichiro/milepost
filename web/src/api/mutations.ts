@@ -753,7 +753,12 @@ export function useDeleteChat() {
 export function useFinishTask(taskId: string) {
   const client = useQueryClient();
   return useReportedMutation(
-    async (input: { merge: string[]; status?: string; merge_method?: MergeMethod }) => {
+    async (input: {
+      merge: string[];
+      status?: string;
+      merge_method?: MergeMethod;
+      confirm_instruction_changes?: boolean;
+    }) => {
       const job = expectData(
         await api.POST("/api/v1/tasks/{id}/finish", {
           params: { path: { id: taskId } },
@@ -787,7 +792,11 @@ export function useFinishTask(taskId: string) {
 // the task, its pull requests and the finish candidates need a refetch.
 export function useMergeTask(taskId: string) {
   return useReportedMutation(
-    async (input: { merge: string[]; merge_method?: MergeMethod }) =>
+    async (input: {
+      merge: string[];
+      merge_method?: MergeMethod;
+      confirm_instruction_changes?: boolean;
+    }) =>
       expectData(
         await api.POST("/api/v1/tasks/{id}/merge", {
           params: { path: { id: taskId } },

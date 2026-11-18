@@ -1,0 +1,181 @@
+package cli
+
+import (
+	"context"
+	"fmt"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+
+	"github.com/ksoichiro/fuda/internal/model"
+)
+
+// instructionEnvAllow lets a merge through that the guard stopped because it
+// changes the files that tell agents what to do. Only the owner may say so.
+const instructionEnvAllow = "FUDA_ALLOW_INSTRUCTION_CHANGES"
+
+var (
+	gitMergeRe = regexp.MustCompile(`(?:\bcd\s+("[^"]*"|'[^']*'|[^\s;&|]+)\s*&&\s*)?\bgit\s+((?:-C\s+(?:"[^"]*"|'[^']*'|\S+)\s+)?)merge\b([^;&|\n]*)`)
+	ghMergeRe  = regexp.MustCompile(`\bgh\s+pr\s+merge\b([^;&|\n]*)`)
+	gitCFlagRe = regexp.MustCompile(`-C\s+("[^"]*"|'[^']*'|\S+)`)
+)
+
+// mergeCheck says what a shell command merges. The zero value means it merges
+// nothing the guard looks at.
+type mergeCheck struct {
+	// gitDir is where git merge runs when the command changes directory first
+	// (cd X && git merge, git -C X merge); empty means the hook's cwd.
+	gitDir string
+	// refs are the branches or commits given to git merge.
+	refs []string
+	// pr is set for gh pr merge; prArgs are the arguments for gh pr diff.
+	pr     bool
+	prArgs []string
+}
+
+func (m mergeCheck) any() bool { return len(m.refs) > 0 || m.pr }
+
+// Options of git merge and gh pr merge that take a value, which must not be
+// mistaken for the branch or pull request.
+var (
+	gitMergeValueFlags = map[string]bool{"-m": true, "-F": true, "-s": true, "-X": true, "--file": true, "--strategy": true, "--strategy-option": true}
+	ghMergeValueFlags  = map[string]bool{"-t": true, "--subject": true, "-b": true, "--body": true, "-F": true, "--body-file": true, "-A": true, "--author-email": true, "--match-head-commit": true}
+)
+
+// classifyMerge reads a Bash command line for git merge and gh pr merge.
+func classifyMerge(command string) mergeCheck {
+	var c mergeCheck
+	if m := gitMergeRe.FindStringSubmatch(command); m != nil {
+		args := shellFields(m[3])
+		for i := 0; i < len(args); i++ {
+			a := args[i]
+			switch {
+			case gitMergeValueFlags[a]:
+				i++
+			case strings.HasPrefix(a, "-"):
+			default:
+				c.refs = append(c.refs, a)
+			}
+		}
+		switch {
+		case m[2] != "":
+			if f := gitCFlagRe.FindStringSubmatch(m[2]); f != nil {
+				c.gitDir = strings.Trim(f[1], `"'`)
+			}
+		case m[1] != "":
+			c.gitDir = strings.Trim(m[1], `"'`)
+		}
+	}
+	if m := ghMergeRe.FindStringSubmatch(command); m != nil {
+		c.pr = true
+		args := shellFields(m[1])
+		for i := 0; i < len(args); i++ {
+			a := args[i]
+			switch {
+			case a == "-R" || a == "--repo":
+				if i+1 < len(args) {
+					c.prArgs = append(c.prArgs, "-R", args[i+1])
+				}
+				i++
+			case strings.HasPrefix(a, "--repo="):
+				c.prArgs = append(c.prArgs, "-R", strings.TrimPrefix(a, "--repo="))
+			case ghMergeValueFlags[a]:
+				i++
+			case strings.HasPrefix(a, "-"):
+			default:
+				c.prArgs = append([]string{a}, c.prArgs...)
+			}
+		}
+	}
+	return c
+}
+
+// shellFields splits on blanks and keeps quoted text together, which is all
+// the guard needs to find the branch name in a merge command.
+func shellFields(s string) []string {
+	var out []string
+	var cur strings.Builder
+	var quote rune
+	started := false
+	for _, r := range s {
+		switch {
+		case quote != 0:
+			if r == quote {
+				quote = 0
+			} else {
+				cur.WriteRune(r)
+			}
+		case r == '"' || r == '\'':
+			quote, started = r, true
+		case r == ' ' || r == '\t':
+			if started || cur.Len() > 0 {
+				out = append(out, cur.String())
+				cur.Reset()
+				started = false
+			}
+		default:
+			cur.WriteRune(r)
+		}
+	}
+	if started || cur.Len() > 0 {
+		out = append(out, cur.String())
+	}
+	return out
+}
+
+// instructionMergeAllowed reports whether the owner's escape hatch is on: the
+// variable in the hook's own environment, or set inline in the command.
+func instructionMergeAllowed(command, env string) bool {
+	return env == "1" || strings.Contains(command, instructionEnvAllow+"=1")
+}
+
+// instructionMergeReason lists what the merge would change among the project's
+// instruction paths. It is empty when nothing matches, and also when the
+// changed files cannot be listed: a broken guard must not block all work.
+func instructionMergeReason(c context.Context, dir string, p *model.Project, m mergeCheck) string {
+	patterns := model.EffectiveInstructionPaths(p.InstructionPaths)
+	if m.gitDir != "" {
+		if filepath.IsAbs(m.gitDir) {
+			dir = m.gitDir
+		} else {
+			dir = filepath.Join(dir, m.gitDir)
+		}
+	}
+	var found []string
+	for _, ref := range m.refs {
+		// main is what fuda merges into; HEAD covers a repository without it.
+		out, err := commandOut(c, dir, "git", "diff", "--name-only", "-z", "main..."+ref)
+		if err != nil {
+			if out, err = commandOut(c, dir, "git", "diff", "--name-only", "-z", "HEAD..."+ref); err != nil {
+				continue
+			}
+		}
+		for _, f := range model.MatchInstructionPaths(patterns, strings.Split(out, "\x00")) {
+			found = append(found, fmt.Sprintf("- %s (merging %s)", f, ref))
+		}
+	}
+	if m.pr {
+		args := append([]string{"pr", "diff"}, m.prArgs...)
+		out, err := commandOut(c, dir, "gh", append(args, "--name-only")...)
+		if err == nil {
+			for _, f := range model.MatchInstructionPaths(patterns, strings.Split(out, "\n")) {
+				found = append(found, fmt.Sprintf("- %s (pull request)", f))
+			}
+		}
+	}
+	if len(found) == 0 {
+		return ""
+	}
+	return "This merge changes files that alter what agents are told or allowed to do (CLAUDE.md, skills, hooks and the like):\n" +
+		strings.Join(found, "\n") +
+		"\nDo not merge it. Tell the owner which files changed and stop until they confirm. " +
+		"Only if the owner explicitly says to let it through, run the same command with " + instructionEnvAllow + "=1 in front."
+}
+
+func commandOut(c context.Context, dir, name string, args ...string) (string, error) {
+	cmd := exec.CommandContext(c, name, args...)
+	cmd.Dir = dir
+	out, err := cmd.Output()
+	return strings.TrimSpace(string(out)), err
+}

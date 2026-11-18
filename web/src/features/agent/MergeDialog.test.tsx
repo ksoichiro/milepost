@@ -17,6 +17,7 @@ function pr(n: number, over: Partial<Schemas["PRStatus"]> = {}): Schemas["PRStat
     state: "OPEN",
     mergeable: true,
     reason: "",
+    instruction_files: [],
     ...over,
   };
 }
@@ -183,4 +184,36 @@ test("partial merge failure refreshes candidates before allowing retry", async (
   expect(screen.queryByRole("checkbox", { name: /#1/ })).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Merge" }));
   await waitFor(() => expect(bodies[1]).toEqual({ merge: ["https://github.com/o/r/pull/2"] }));
+});
+
+test("mergeWaitsForConfirmationOfInstructionChangesAndSendsIt", async () => {
+  const user = userEvent.setup();
+  candidates([pr(1, { instruction_files: ["CLAUDE.md", "plugins/x/hooks/hooks.json"] }), pr(2)]);
+  const bodies = mergeWith(["https://github.com/o/r/pull/1"]);
+  renderDialog();
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "CLAUDE.md, plugins/x/hooks/hooks.json",
+  );
+  const merge = screen.getByRole("button", { name: "Merge" });
+  expect(merge).toBeDisabled();
+  await user.click(screen.getByRole("checkbox", { name: /I reviewed these changes/ }));
+  expect(merge).toBeEnabled();
+  await user.click(merge);
+  await waitFor(() =>
+    expect(bodies).toEqual([
+      {
+        merge: ["https://github.com/o/r/pull/1", "https://github.com/o/r/pull/2"],
+        confirm_instruction_changes: true,
+      },
+    ]),
+  );
+});
+
+test("mergeAsksNoConfirmationOnceThePullRequestWithInstructionChangesIsCleared", async () => {
+  const user = userEvent.setup();
+  candidates([pr(1, { instruction_files: ["AGENTS.md"] }), pr(2)]);
+  renderDialog();
+  await user.click(await screen.findByRole("checkbox", { name: /#1/ }));
+  expect(screen.queryByRole("checkbox", { name: /I reviewed these changes/ })).toBeNull();
+  expect(screen.getByRole("button", { name: "Merge" })).toBeEnabled();
 });

@@ -643,3 +643,22 @@ test("useAsInboxIsOffWhileTheProjectHasARepository", async () => {
   expect(await screen.findByRole("checkbox", { name: "Use as inbox" })).toBeDisabled();
   expect(screen.getByText(/Clear the repository path first/)).toBeInTheDocument();
 });
+
+test("saves the agent instruction paths one per line", async () => {
+  server.use(projectWithLocalFiles(null));
+  const user = userEvent.setup();
+  renderApp("/p/MOD/settings");
+
+  const field = await screen.findByLabelText("Agent instruction paths");
+  await user.type(field, "docs/**\n\n RULES.md ");
+
+  await waitFor(
+    () =>
+      expect(writes).toContainEqual({
+        method: "PATCH",
+        id: "MOD",
+        body: { instruction_paths: ["docs/**", "RULES.md"] },
+      }),
+    { timeout: 3000 },
+  );
+});

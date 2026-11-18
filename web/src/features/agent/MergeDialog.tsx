@@ -6,6 +6,7 @@ import { useFinishCandidates } from "../../api/queries";
 import type { MergeMethod, MergeResult } from "../../api/types";
 import { useViewport } from "../../lib/useViewport";
 import { CandidateList } from "./CandidateList";
+import { InstructionChangesConfirm } from "./InstructionChangesConfirm";
 import { MergeMethodField } from "./MergeMethodField";
 import styles from "./StartDialog.module.css";
 import { useCandidateSelection } from "./useCandidateSelection";
@@ -25,22 +26,30 @@ export function MergeDialog({ taskId, onClose }: Props) {
   const [failure, setFailure] = useState<string | null>(null);
 
   const candidates = candidatesQuery.data;
-  const { cleared, selected, toggle } = useCandidateSelection(candidates);
+  const { cleared, selected, toggle, instructionFiles, confirmed, setConfirmed, confirmReady } =
+    useCandidateSelection(candidates);
   const pending = merge.isPending;
 
   function run() {
     setFailure(null);
-    merge.mutate(method === "" ? { merge: selected } : { merge: selected, merge_method: method }, {
-      onSuccess: (done) => setResult(done),
-      onError: (error) => {
-        const merged = error instanceof ApiError ? (error.merged ?? []) : [];
-        setFailure(
-          merged.length > 0
-            ? `${errorMessage(error)} Already merged: ${merged.join(", ")}`
-            : errorMessage(error),
-        );
+    merge.mutate(
+      {
+        merge: selected,
+        ...(method === "" ? {} : { merge_method: method }),
+        ...(instructionFiles.length > 0 ? { confirm_instruction_changes: true } : {}),
       },
-    });
+      {
+        onSuccess: (done) => setResult(done),
+        onError: (error) => {
+          const merged = error instanceof ApiError ? (error.merged ?? []) : [];
+          setFailure(
+            merged.length > 0
+              ? `${errorMessage(error)} Already merged: ${merged.join(", ")}`
+              : errorMessage(error),
+          );
+        },
+      },
+    );
   }
 
   const mergedCount = result?.merged?.length ?? 0;
@@ -98,6 +107,12 @@ export function MergeDialog({ taskId, onClose }: Props) {
                   disabled={pending}
                 />
               )}
+              <InstructionChangesConfirm
+                files={instructionFiles}
+                confirmed={confirmed}
+                disabled={pending}
+                onChange={setConfirmed}
+              />
               {failure !== null && (
                 <p role="alert" className={styles.error}>
                   {failure}
@@ -114,7 +129,8 @@ export function MergeDialog({ taskId, onClose }: Props) {
                     pending ||
                     candidatesQuery.isFetching ||
                     candidatesQuery.isError ||
-                    selected.length === 0
+                    selected.length === 0 ||
+                    !confirmReady
                   }
                   onClick={run}
                 >

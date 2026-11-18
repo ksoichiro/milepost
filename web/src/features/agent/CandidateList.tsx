@@ -26,6 +26,9 @@ export function CandidateList({ candidates, cleared, disabled, onToggle }: Props
             <span>{candidateLabel(pr)}</span>
           </label>
           {!pr.mergeable && pr.reason !== "" && <span className={styles.error}>{pr.reason}</span>}
+          {pr.mergeable && (pr.instruction_files ?? []).length > 0 && (
+            <span className={styles.error}>Changes agent instructions</span>
+          )}
         </li>
       ))}
     </ul>

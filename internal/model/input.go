@@ -28,6 +28,8 @@ type CreateProjectInput struct {
 	RefineReviewToTodo *bool `json:"refine_review_to_todo,omitempty" required:"false"`
 	// AgentLocalFiles defaults to DefaultAgentLocalFiles when omitted.
 	AgentLocalFiles *[]string `json:"agent_local_files,omitempty" required:"false"`
+	// InstructionPaths defaults to none, which means DefaultInstructionPaths.
+	InstructionPaths *[]string `json:"instruction_paths,omitempty" required:"false"`
 	// Integration is "pr" (default) or "local-merge".
 	Integration *string `json:"integration,omitempty" required:"false"`
 	// MergeMethod is "merge", "squash" or "rebase"; empty (default) follows the server-wide setting.
@@ -65,6 +67,8 @@ type UpdateProjectInput struct {
 	RefineReviewToTodo    *bool   `json:"refine_review_to_todo,omitempty" required:"false"`
 	// AgentLocalFiles replaces the list when set (an empty array clears it).
 	AgentLocalFiles *[]string `json:"agent_local_files,omitempty" required:"false"`
+	// InstructionPaths replaces the list when set (an empty array restores the default).
+	InstructionPaths *[]string `json:"instruction_paths,omitempty" required:"false"`
 	// Integration is "pr" or "local-merge".
 	Integration *string `json:"integration,omitempty" required:"false"`
 	// MergeMethod is "merge", "squash" or "rebase"; empty clears it.

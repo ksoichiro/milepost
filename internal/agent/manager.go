@@ -1968,8 +1968,13 @@ func (m *Manager) candidates(ctx context.Context, d *model.TaskDetail) ([]PRStat
 	if err != nil {
 		return nil, err
 	}
+	proj, err := m.st.GetProject(ctx, d.Prefix)
+	if err != nil {
+		return nil, err
+	}
+	patterns := model.EffectiveInstructionPaths(proj.InstructionPaths)
 	if repo != "" {
-		return m.branchCandidates(ctx, d, repo), nil
+		return m.branchCandidates(ctx, d, repo, patterns), nil
 	}
 	out := []PRStatus{}
 	// In the order the PRs were recorded, whichever session found them.
@@ -1988,10 +1993,47 @@ func (m *Manager) candidates(ctx context.Context, d *model.TaskDetail) ([]PRStat
 			continue
 		}
 		if s.State == "OPEN" {
+			s.InstructionFiles = []string{}
+			if lister, ok := m.github().(PRFiles); ok && s.Mergeable {
+				files, err := lister.Files(ctx, pr.URL)
+				if err != nil {
+					// Not knowing what the pull request changes must not let it through.
+					s.Reason, s.Mergeable = "Could not check: "+firstLine(err), false
+				}
+				s.InstructionFiles = model.MatchInstructionPaths(patterns, files)
+			}
 			out = append(out, s)
 		}
 	}
 	return out, nil
+}
+
+// firstLine is the first line of err, cut to maxCheckErr runes.
+func firstLine(err error) string {
+	msg, _, _ := strings.Cut(strings.TrimSpace(err.Error()), "\n")
+	if r := []rune(msg); len(r) > maxCheckErr {
+		msg = string(r[:maxCheckErr]) + "..."
+	}
+	return msg
+}
+
+// MergeOption changes how a finish or merge request is checked.
+type MergeOption func(*mergeOpts)
+
+type mergeOpts struct{ confirmInstructions bool }
+
+// ConfirmInstructionChanges says the owner saw which instruction files a
+// candidate changes and accepts merging it.
+func ConfirmInstructionChanges() MergeOption {
+	return func(o *mergeOpts) { o.confirmInstructions = true }
+}
+
+func newMergeOpts(opts []MergeOption) mergeOpts {
+	var o mergeOpts
+	for _, f := range opts {
+		f(&o)
+	}
+	return o
 }
 
 // maxCheckErr bounds the gh error quoted in a PRStatus reason.
@@ -2003,7 +2045,7 @@ func uncheckedPR(url string, err error) PRStatus {
 	if r := []rune(msg); len(r) > maxCheckErr {
 		msg = string(r[:maxCheckErr]) + "..."
 	}
-	s := PRStatus{URL: url, Reason: "Could not check: " + msg}
+	s := PRStatus{URL: url, Reason: "Could not check: " + msg, InstructionFiles: []string{}}
 	if i := strings.LastIndex(url, "/pull/"); i >= 0 {
 		s.Number, _ = strconv.ParseInt(strings.TrimSuffix(url[i+len("/pull/"):], "/"), 10, 64)
 	}
@@ -2034,8 +2076,8 @@ func (m *Manager) SetFinishHook(fn func(job model.AgentJob)) {
 // a partial failure counts it as merged and skips it. The errors before the job
 // exists are store.ErrNotFound, store.ErrInvalid and store.ErrConflict. A
 // failure afterwards is recorded on the job and as a comment on the task.
-func (m *Manager) StartFinish(ctx context.Context, actor string, id model.DisplayID, merge []string, status, method string) (*model.AgentJob, error) {
-	d, toMerge, merged, unlock, err := m.prepareFinish(ctx, id, merge, status)
+func (m *Manager) StartFinish(ctx context.Context, actor string, id model.DisplayID, merge []string, status, method string, opts ...MergeOption) (*model.AgentJob, error) {
+	d, toMerge, merged, unlock, err := m.prepareFinish(ctx, id, merge, status, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -2141,7 +2183,7 @@ func (m *Manager) mergeMethod(ctx context.Context, d *model.TaskDetail, requeste
 // prepareFinish is the checking part of Finish: everything up to and including
 // validating the merge URLs. On success the caller holds the task lock and
 // must call unlock.
-func (m *Manager) prepareFinish(ctx context.Context, id model.DisplayID, merge []string, status string) (d *model.TaskDetail, toMerge, merged []string, unlock func(), err error) {
+func (m *Manager) prepareFinish(ctx context.Context, id model.DisplayID, merge []string, status string, opts ...MergeOption) (d *model.TaskDetail, toMerge, merged []string, unlock func(), err error) {
 	d, err = m.st.GetTask(ctx, id)
 	if err != nil {
 		return nil, nil, nil, nil, err
@@ -2166,7 +2208,7 @@ func (m *Manager) prepareFinish(ctx context.Context, id model.DisplayID, merge [
 		unlock()
 		return nil, nil, nil, nil, fmt.Errorf("%w: nothing to finish: no unfinished agent session on %s and nothing to merge", store.ErrInvalid, d.DisplayID)
 	}
-	toMerge, merged, err = m.checkMergeList(ctx, d, merge)
+	toMerge, merged, err = m.checkMergeList(ctx, d, merge, opts...)
 	if err != nil {
 		unlock()
 		return nil, nil, nil, nil, err
@@ -2204,10 +2246,11 @@ func (m *Manager) checkNoOpenLeft(ctx context.Context, d *model.TaskDetail, toMe
 // candidate, or a session pull request merged already (a retry after a partial
 // merge). It returns the URLs still to merge and the ones merged already,
 // shared by finish and merge only.
-func (m *Manager) checkMergeList(ctx context.Context, d *model.TaskDetail, merge []string) (toMerge, merged []string, err error) {
+func (m *Manager) checkMergeList(ctx context.Context, d *model.TaskDetail, merge []string, opts ...MergeOption) (toMerge, merged []string, err error) {
 	if len(merge) == 0 {
 		return nil, nil, nil
 	}
+	o := newMergeOpts(opts)
 	cands, err := m.candidates(ctx, d)
 	if err != nil {
 		return nil, nil, err
@@ -2227,6 +2270,10 @@ func (m *Manager) checkMergeList(ctx context.Context, d *model.TaskDetail, merge
 		}
 		if !cands[i].Mergeable {
 			return nil, nil, fmt.Errorf("%w: %s cannot be merged: %s", store.ErrInvalid, u, cands[i].Reason)
+		}
+		// Checked before any merge, which cannot be undone.
+		if files := cands[i].InstructionFiles; len(files) > 0 && !o.confirmInstructions {
+			return nil, nil, fmt.Errorf("%w: %s changes files that alter what agents are told or allowed to do (%s); confirm_instruction_changes is required", store.ErrInvalid, u, strings.Join(files, ", "))
 		}
 		toMerge = append(toMerge, u)
 	}
@@ -2336,7 +2383,7 @@ type MergeResult struct {
 // the owner can deploy and check before finishing (design: merge only). The
 // rules for the URLs and for failures are Finish's, and an empty list is
 // store.ErrInvalid because there is nothing else to do.
-func (m *Manager) Merge(ctx context.Context, actor string, id model.DisplayID, merge []string, method string) (*MergeResult, error) {
+func (m *Manager) Merge(ctx context.Context, actor string, id model.DisplayID, merge []string, method string, opts ...MergeOption) (*MergeResult, error) {
 	if len(merge) == 0 {
 		return nil, fmt.Errorf("%w: merge must list at least one pull request", store.ErrInvalid)
 	}
@@ -2350,7 +2397,7 @@ func (m *Manager) Merge(ctx context.Context, actor string, id model.DisplayID, m
 	}
 	defer unlock()
 
-	toMerge, merged, err := m.checkMergeList(ctx, d, merge)
+	toMerge, merged, err := m.checkMergeList(ctx, d, merge, opts...)
 	if err != nil {
 		return nil, err
 	}

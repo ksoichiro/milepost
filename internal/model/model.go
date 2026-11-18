@@ -130,6 +130,10 @@ type Project struct {
 	// AgentLocalFiles are glob patterns, relative to the repository root, of
 	// untracked files copied into an agent session's worktree. Never null.
 	AgentLocalFiles []string `json:"agent_local_files" required:"false"`
+	// InstructionPaths are glob patterns, relative to the repository root, of
+	// files that change what an agent is told or allowed to do. Empty means
+	// DefaultInstructionPaths. Never null.
+	InstructionPaths []string `json:"instruction_paths" required:"false"`
 	// Integration is how finished work reaches main: "pr" (default) or
 	// "local-merge".
 	Integration string `json:"integration" required:"false"`
