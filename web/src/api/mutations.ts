@@ -557,6 +557,22 @@ export function useSendAgentMessage(sessionId: string) {
   );
 }
 
+// Runs a shell command ("!" in the message box) in the session's worktree. The
+// output arrives as a host/shell event on the stream.
+export function useRunAgentShell(sessionId: string) {
+  return useReportedMutation(
+    async (command: string) => {
+      await api.POST("/api/v1/agent-sessions/{sid}/shell", {
+        params: { path: { sid: sessionId } },
+        body: { command },
+      });
+    },
+    (qc) => settleAgent(qc, undefined, sessionId),
+    // The message box shows the failure next to the text it keeps.
+    () => true,
+  );
+}
+
 // Replaces the owner's last message and redoes the conversation from there.
 export function useRewindAgentSession(sessionId: string) {
   return useReportedMutation(

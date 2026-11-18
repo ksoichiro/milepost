@@ -5,6 +5,7 @@ import type { AgentEvent, AgentSession } from "../../api/types";
 import styles from "./Conversation.module.css";
 import { ActivityBar } from "./ActivityBar";
 import { Timeline } from "./ConversationTimeline";
+import { slashCommands } from "./slashCommands";
 import { MessageBox } from "./MessageBox";
 import { ReplySuggestions } from "./ReplySuggestions";
 import { ResumeCard } from "./ResumeCard";
@@ -78,6 +79,7 @@ export function Conversation({
     [events, state, worktree, effort, permissionMode],
   );
   useRefetchOnTurnEnd(initial.id, events);
+  const commands = useMemo(() => slashCommands(events), [events]);
   // Counts the owner's own sends; the Timeline jumps to the bottom on each.
   const [sentCount, setSentCount] = useState(0);
   const notifySent = useCallback(() => setSentCount((n) => n + 1), []);
@@ -119,6 +121,7 @@ export function Conversation({
           sessionId={initial.id}
           finished={state === "finished"}
           unavailable={unavailable}
+          commands={commands}
         />
       </div>
     </SentProvider>

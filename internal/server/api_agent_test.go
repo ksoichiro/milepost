@@ -275,6 +275,9 @@ func TestAgentCommandsOnSessionWithoutHost(t *testing.T) {
 	if status, _ := e.do(t, http.MethodPost, base+"/messages", agentToken, map[string]any{"text": "  "}); status != http.StatusUnprocessableEntity {
 		t.Errorf("blank message = %d", status)
 	}
+	if status, _ := e.do(t, http.MethodPost, base+"/shell", agentToken, map[string]any{"command": ""}); status != http.StatusUnprocessableEntity {
+		t.Errorf("blank shell command = %d, want 422", status)
+	}
 }
 
 func TestStreamSendsNewEvents(t *testing.T) {

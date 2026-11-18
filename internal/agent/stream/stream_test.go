@@ -518,3 +518,24 @@ func TestResponseRequestID(t *testing.T) {
 		}
 	}
 }
+
+func TestPrependText(t *testing.T) {
+	t.Parallel()
+	plain, err := PrependText(UserMessage("hi"), "notes\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(plain, []byte(`"content":"notes\nhi"`)) {
+		t.Errorf("plain = %s", plain)
+	}
+	img, err := PrependText(UserMessageWithImages("hi", []ImageRef{{"a.png", "image/png"}}), "notes")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(img, []byte(`"content":[{"type":"text","text":"notes"},{"type":"text","text":"hi"}`)) {
+		t.Errorf("with images = %s", img)
+	}
+	if _, err := PrependText([]byte(`{"type":"user"}`), "x"); err == nil {
+		t.Error("a line without a message was accepted")
+	}
+}

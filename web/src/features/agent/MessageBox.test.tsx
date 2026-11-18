@@ -373,3 +373,75 @@ test("keepsTheDraftOnFailure", async () => {
   expect(await screen.findByText("The agent is not reachable")).toBeInTheDocument();
   expect(localStorage.length).toBe(1);
 });
+
+const commands = ["compact", "fuda:fuda-workflow", "review"];
+
+test("slashListsMatchingCommandsAndInsertsTheChosenOne", async () => {
+  const sent = capture();
+  renderWithProviders(<MessageBox sessionId="s1" finished={false} commands={commands} />);
+  const box = screen.getByRole("textbox", { name: "Message to the agent" });
+  await userEvent.type(box, "/re");
+  expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["/review"]);
+  await userEvent.type(box, "{Enter}");
+  expect(box).toHaveValue("/review ");
+  // Picking does not send.
+  expect(sent).toEqual([]);
+  expect(screen.queryByRole("listbox")).toBeNull();
+});
+
+test("slashArrowKeysMoveAndEscapeClosesTheListFirst", async () => {
+  renderWithProviders(<MessageBox sessionId="s1" finished={false} commands={commands} />);
+  const box = screen.getByRole("textbox", { name: "Message to the agent" });
+  await userEvent.type(box, "/");
+  expect(screen.getAllByRole("option")).toHaveLength(3);
+  await userEvent.keyboard("{ArrowDown}{Tab}");
+  expect(box).toHaveValue("/fuda:fuda-workflow ");
+  await userEvent.clear(box);
+  await userEvent.type(box, "/");
+  await userEvent.keyboard("{Escape}");
+  expect(screen.queryByRole("listbox")).toBeNull();
+  expect(box).toHaveFocus();
+  await userEvent.keyboard("{Escape}");
+  expect(box).not.toHaveFocus();
+});
+
+test("slashShowsNothingWithoutCommandsOrAfterASpace", async () => {
+  renderWithProviders(<MessageBox sessionId="s1" finished={false} />);
+  const box = screen.getByRole("textbox", { name: "Message to the agent" });
+  await userEvent.type(box, "/x");
+  expect(screen.queryByRole("listbox")).toBeNull();
+});
+
+test("slashEnterDuringImeConversionDoesNotPick", async () => {
+  renderWithProviders(<MessageBox sessionId="s1" finished={false} commands={commands} />);
+  const box = screen.getByRole("textbox", { name: "Message to the agent" });
+  await userEvent.type(box, "/re");
+  fireEvent.keyDown(box, { key: "Enter", isComposing: true });
+  expect(box).toHaveValue("/re");
+});
+
+test("bangRunsAShellCommandInsteadOfSendingAMessage", async () => {
+  const sent = capture();
+  const shells: unknown[] = [];
+  server.use(
+    http.post("*/api/v1/agent-sessions/s1/shell", async ({ request }) => {
+      shells.push(await request.json());
+      return new HttpResponse(null, { status: 204 });
+    }),
+  );
+  renderWithProviders(<MessageBox sessionId="s1" finished={false} />);
+  const box = screen.getByRole("textbox", { name: "Message to the agent" });
+  await userEvent.type(box, "!git status");
+  expect(screen.getByText("Shell command in the worktree")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Run" })).toBeEnabled();
+  fireEvent.keyDown(box, { key: "Enter", metaKey: true });
+  await waitFor(() => expect(shells).toEqual([{ command: "git status" }]));
+  await waitFor(() => expect(box).toHaveValue(""));
+  expect(sent).toEqual([]);
+});
+
+test("bangAloneCannotBeRun", async () => {
+  renderWithProviders(<MessageBox sessionId="s1" finished={false} />);
+  await userEvent.type(screen.getByRole("textbox", { name: "Message to the agent" }), "!  ");
+  expect(screen.getByRole("button", { name: "Run" })).toBeDisabled();
+});

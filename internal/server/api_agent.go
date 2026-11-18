@@ -108,6 +108,14 @@ type agentMessageInput struct {
 	}
 }
 
+type agentShellInput struct {
+	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	SID   string `path:"sid" doc:"Agent session ID"`
+	Body  struct {
+		Command string `json:"command" minLength:"1" maxLength:"4000" doc:"The shell command to run in the session's worktree"`
+	}
+}
+
 type agentRewindInput struct {
 	Actor string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
 	SID   string `path:"sid" doc:"Agent session ID"`
@@ -554,6 +562,23 @@ func (s *server) registerAgent(api huma.API) {
 				return nil, mapAgentErr(err)
 			}
 			if err := m.Send(ctx, in.SID, in.Body.Text, in.Body.ImageIDs); err != nil {
+				return nil, mapAgentErr(err)
+			}
+			return &noContent{}, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "run-agent-shell-command", Method: http.MethodPost,
+		Path: agentSessionsBasePath + "/shell", Summary: "Run a shell command in the session's worktree", Tags: tags,
+		Description: "Starts a host that resumes the conversation when the session has none. Answers when the host " +
+			"took the command; the output arrives as a host/shell event, and the agent sees it with the next message. " +
+			"Answers 503 when the host does not take the command in time.",
+		DefaultStatus: http.StatusNoContent, Errors: []int{http.StatusServiceUnavailable}},
+		func(ctx context.Context, in *agentShellInput) (*noContent, error) {
+			m, err := s.agentGate()
+			if err != nil {
+				return nil, err
+			}
+			if err := m.Shell(ctx, in.SID, in.Body.Command); err != nil {
 				return nil, mapAgentErr(err)
 			}
 			return &noContent{}, nil

@@ -544,4 +544,30 @@ describe("buildTimeline", () => {
       expect(items).toEqual([]);
     });
   });
+
+  it("shows a host/shell event as a shell item", () => {
+    const items = buildTimeline(
+      [
+        ev(1, "host", "host/shell", {
+          command: "git status",
+          output: "clean\n",
+          exit_code: 1,
+          duration_ms: 1500,
+          timed_out: false,
+        }),
+      ],
+      "idle",
+      wt,
+    );
+    expect(items).toEqual([
+      expect.objectContaining({
+        kind: "shell",
+        command: "git status",
+        output: "clean\n",
+        exitCode: 1,
+        durationMs: 1500,
+        timedOut: false,
+      }),
+    ]);
+  });
 });
