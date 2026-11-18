@@ -24,8 +24,11 @@ so the whole chain can be built inside one auto start period.
 prerequisite and `task_b_id` the dependent task, so the `task_a_id < task_b_id`
 check applies to `related` only (migration rebuilds the table). Rules:
 
-- Both tasks must be in the same project (a branch only makes sense in one
-  repository) and differ.
+- The tasks must differ. They may be in different projects
+  (`2026-11-18-fuda-cross-project-tree-design.md` 2.3). Branches only make
+  sense in one repository, so sections 2.2 to 2.6 apply to prerequisites in
+  the dependent task's project. A prerequisite in another project only keeps
+  auto start waiting while it is open.
 - A link that would close a cycle (A blocks B, B blocks C, C blocks A) is
   rejected with 422.
 - The API takes the kind from the point of view of `{id}`: `blocks` (`{id}`
