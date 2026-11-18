@@ -137,6 +137,12 @@ that are directories on the server, and passes them to the host:
 A repository is not fetched or checked out for this. A project whose
 repository is not on the server is left out without an error.
 
+What this widens: the paths are only `repo_path` values the owner set, the
+write tools stay disabled and Bash still asks for approval. But a child
+created in another project adds that repository to what the chat reads
+without asking on its next resume, untracked local secret files included,
+and Claude Code also loads the project skills of an added directory.
+
 ## 5. Documentation
 
 The README gets a section "Undertakings" under "Ask": what an undertaking

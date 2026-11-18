@@ -275,9 +275,9 @@ where the work happens.
   it has no children. On every start and resume the chat reads the map (up
   to 200 lines) into its instructions, and it can read the repositories of the
   projects in the map. It splits the task into children, records questions and
-  decisions as above, and links dependencies as the conversation goes. It
-  never moves an item to In Progress: start an agent session on an
-  implementation task for that.
+  decisions as above, and links dependencies as the conversation goes. It is
+  told not to move items to In Progress (only the chat's own task is refused
+  by the server): start an agent session on an implementation task for that.
 
 ### Ask about fuda
 

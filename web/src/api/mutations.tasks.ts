@@ -285,6 +285,7 @@ function changesFor(
   if (patch.title !== undefined) changes.title = patch.title;
   if (patch.body !== undefined) changes.body = patch.body;
   if (patch.clear_body) changes.body = null;
+  if (patch.summary !== undefined) changes.summary = patch.summary.trim();
   if (patch.priority !== undefined) changes.priority = patch.priority;
   if (patch.clear_priority) changes.priority = null;
 

@@ -866,7 +866,7 @@ func TestChatSystemPromptWithMap(t *testing.T) {
 	subject := &model.Task{DisplayID: "MOD-1", Title: "Tidy"}
 	got := agent.ChatSystemPromptWithMap(p, "English", subject, "- MOD-1 [Todo] Tidy\n  - WEB-2 [Todo] Child\n")
 	for _, want := range []string{"- MOD-1 [Todo] Tidy\n  - WEB-2 [Todo] Child", "read at the start or resume", "the map first", "blocks",
-		"Never move any item of the map to in_progress", "plain project chats only"} {
+		"any other task of the map to in_progress", "plain project chats only"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("prompt lacks %q:\n%s", want, got)
 		}

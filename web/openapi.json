@@ -2110,8 +2110,7 @@
             "type": "string"
           },
           "summary": {
-            "description": "One line, at most 200 characters, no line break",
-            "maxLength": 200,
+            "description": "One line, at most 200 characters after trimming, no line break",
             "type": "string"
           },
           "title": {

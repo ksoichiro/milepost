@@ -28,6 +28,8 @@ export function diffRows(patch: UpdateTaskInput, server: Task): DiffRow[] {
   if (patch.title !== undefined) add("Title", patch.title.trim(), server.title, true);
   if (patch.body !== undefined) add("Body", text(patch.body), text(server.body), true);
   if (patch.clear_body) add("Body", empty, text(server.body), true);
+  if (patch.summary !== undefined)
+    add("Summary", text(patch.summary.trim()), text(server.summary), true);
   if (patch.status !== undefined) add("Status", patch.status, server.status_name);
   if (patch.type !== undefined) add("Type", patch.type, server.type_name);
   if (patch.priority !== undefined) add("Priority", patch.priority, text(server.priority));

@@ -63,7 +63,9 @@ export function TaskHeader({
     setSeenSummary(task.summary);
     if (
       (summarySave.status === "idle" || summarySave.status === "saved") &&
-      task.summary !== summary
+      // The server trims, so its echo of what is being typed ("asked ")
+      // must not eat the trailing space.
+      task.summary !== summary.trim()
     ) {
       setSummary(task.summary);
     }
@@ -149,6 +151,7 @@ export function TaskHeader({
       <input
         className={styles.summary}
         aria-label="Summary"
+        maxLength={200}
         placeholder="One line for the map: who was asked what, or what was decided and why"
         value={summary}
         onChange={(event) => setSummary(event.target.value.replace(/[\r\n]+/g, " "))}

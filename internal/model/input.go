@@ -89,7 +89,7 @@ type UpdateProjectInput struct {
 // Type, Status and Milestone are names, Parent is a display ID.
 type CreateTaskInput struct {
 	Title     string  `json:"title"`
-	Summary   *string `json:"summary,omitempty" maxLength:"200" doc:"One line, at most 200 characters, no line break"`
+	Summary   *string `json:"summary,omitempty" doc:"One line, at most 200 characters after trimming, no line break"`
 	Body      *string `json:"body,omitempty"`
 	Type      *string `json:"type,omitempty"`
 	Status    *string `json:"status,omitempty"`

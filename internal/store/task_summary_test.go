@@ -139,3 +139,16 @@ func TestExportImportCarriesSummary(t *testing.T) {
 		t.Errorf("old snapshot summary = %+v, %v", got, err)
 	}
 }
+
+// The palette shows a title hit's snippet in place of the title, so the
+// summary must not run into it.
+func TestTitleSnippetLeavesTheSummaryOut(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "pelican survey", Summary: ptr("asked Quentin")})
+	hits := searchIDs(t, s, "pelican")
+	if len(hits) != 1 || strings.Contains(hits[0].Snippet, "Quentin") {
+		t.Fatalf("hits = %+v, want one whose snippet is the title alone", hits)
+	}
+}
