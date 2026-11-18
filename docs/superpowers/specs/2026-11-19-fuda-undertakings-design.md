@@ -56,7 +56,8 @@ means none.
   A change writes an activity row (field `summary`) and is part of the task
   `updated_at`, like the title.
 - Export and restore carry it. A snapshot without it restores as empty.
-- Full-text search covers it, like the title and body.
+- Full-text search covers it, like the title and body (indexed with the
+  title, no new FTS column).
 
 ### 3.2 Where it is written
 
@@ -64,8 +65,9 @@ means none.
   edited in place with the same autosave as the title. Placeholder:
   "One line for the map: who was asked what, or what was decided and why".
 - CLI: `fuda task create|update --summary <text>`, `--no-summary` clears.
-- MCP: `create_task` and `update_task` take `summary`. The tool descriptions
-  say what it is for.
+- MCP: `create_task` and `update_task` take `summary`, and `update_task`
+  takes `clear_summary` (an empty string means "not given" in the MCP tools).
+  The tool descriptions say what it is for.
 
 ### 3.3 Where it is shown
 

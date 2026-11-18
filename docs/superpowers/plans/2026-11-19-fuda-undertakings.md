@@ -3,19 +3,19 @@
 Spec: `docs/superpowers/specs/2026-11-19-fuda-undertakings-design.md`.
 One branch, test first in each task.
 
-- [ ] 1. Spec and plan.
-- [ ] 2. Summary, store: migration `00055_task_summary.sql` adds
+- [x] 1. Spec and plan.
+- [x] 2. Summary, store: migration `00055_task_summary.sql` adds
   `tasks.summary TEXT NOT NULL DEFAULT ''`. `model.Task.Summary`,
   `CreateTaskInput.Summary`, `UpdateTaskInput.Summary` (`*string`, empty
   clears). Validation (trim, no line break, at most 200 characters, else
   `ErrInvalid`), activity row `summary`, full-text search, export and
   restore. Tests in `internal/store`.
-- [ ] 3. Summary, API, CLI and MCP: the inputs reach the handlers through the
+- [x] 3. Summary, API, CLI and MCP: the inputs reach the handlers through the
   model. CLI `--summary` and `--no-summary` on `task create` and
   `task update`. MCP `create_task` and `update_task` take `summary`.
   Regenerate `web/openapi.json` and the web schema. Tests in
   `internal/server`, `internal/cli`, `internal/mcp`.
-- [ ] 4. Summary, Web: a one-line Summary field under the title in the task
+- [x] 4. Summary, Web: a one-line Summary field under the title in the task
   detail, autosaved like the title. The map rows show the summary after the
   title. Component tests.
 - [ ] 5. Ask chat over a map: `ChatSystemPrompt` takes the map lines and
