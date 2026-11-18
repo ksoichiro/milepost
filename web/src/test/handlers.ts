@@ -250,6 +250,7 @@ function task(
     number,
     display_id: `MOD-${number}`,
     title: fields.title,
+    summary: "",
     body: fields.body,
     type_id: type?.id ?? "",
     type_name: type?.name ?? "",
@@ -469,6 +470,7 @@ type Patch = Schemas["UpdateTaskInput"];
 // store rejects them.
 function applyPatch(target: Schemas["Task"], patch: Patch): string | null {
   if (patch.title !== undefined) target.title = patch.title;
+  if (patch.summary !== undefined) target.summary = patch.summary;
   if (patch.body !== undefined) target.body = patch.body;
   if (patch.clear_body) target.body = null;
   if (patch.priority !== undefined) target.priority = patch.priority;
@@ -590,6 +592,7 @@ function createTask(prefix: string, input: CreateInput): Schemas["Task"] | strin
     number,
     display_id: `${owner.prefix}-${number}`,
     title: input.title,
+    summary: input.summary ?? "",
     body: input.body ?? null,
     type_id: type.id,
     type_name: type.name,

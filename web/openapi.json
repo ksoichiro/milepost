@@ -419,6 +419,16 @@
             "readOnly": true,
             "type": "string"
           },
+          "add_dirs": {
+            "description": "Directories on the server claude may read besides its working directory: the repositories of the other projects in the map of a chat about a task",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "allowed_tools": {
             "description": "Tools claude may use without an approval card; empty for a task session",
             "items": {
@@ -2097,6 +2107,10 @@
             ]
           },
           "status": {
+            "type": "string"
+          },
+          "summary": {
+            "description": "One line, at most 200 characters after trimming, no line break",
             "type": "string"
           },
           "title": {
@@ -5779,6 +5793,10 @@
           "status_name": {
             "type": "string"
           },
+          "summary": {
+            "description": "One line shown on the task map; empty when unset",
+            "type": "string"
+          },
           "title": {
             "type": "string"
           },
@@ -5800,6 +5818,7 @@
           "number",
           "display_id",
           "title",
+          "summary",
           "body",
           "type_id",
           "type_name",
@@ -6152,6 +6171,10 @@
           "status_name": {
             "type": "string"
           },
+          "summary": {
+            "description": "One line shown on the task map; empty when unset",
+            "type": "string"
+          },
           "title": {
             "type": "string"
           },
@@ -6183,6 +6206,7 @@
           "number",
           "display_id",
           "title",
+          "summary",
           "body",
           "type_id",
           "type_name",
@@ -6421,6 +6445,10 @@
           "status_name": {
             "type": "string"
           },
+          "summary": {
+            "description": "One line shown on the task map; empty when unset",
+            "type": "string"
+          },
           "title": {
             "type": "string"
           },
@@ -6447,6 +6475,7 @@
           "number",
           "display_id",
           "title",
+          "summary",
           "body",
           "type_id",
           "type_name",
@@ -6955,6 +6984,10 @@
           },
           "stop_sessions": {
             "type": "boolean"
+          },
+          "summary": {
+            "description": "One line, at most 200 characters, no line break; empty clears it",
+            "type": "string"
           },
           "title": {
             "type": "string"

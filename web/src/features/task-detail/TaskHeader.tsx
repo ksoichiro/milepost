@@ -16,6 +16,7 @@ type Props = {
   agentReason: string | null;
   onStartAgent(): void;
   onSaveTitle(title: string): Promise<void>;
+  onSaveSummary(summary: string): Promise<void>;
   onMoveProject(): void;
   onClose(): void;
 };
@@ -25,6 +26,7 @@ export function TaskHeader({
   agentReason,
   onStartAgent,
   onSaveTitle,
+  onSaveSummary,
   onMoveProject,
   onClose,
 }: Props) {
@@ -48,6 +50,25 @@ export function TaskHeader({
   if (task.title !== seen) {
     setSeen(task.title);
     if ((status === "idle" || status === "saved") && task.title !== title) setTitle(task.title);
+  }
+
+  // An empty summary is valid: it clears the line on the map.
+  const [summary, setSummary] = useState(task.summary);
+  const summarySave = useAutosave(summary, (value) => onSaveSummary(value.trim()), {
+    baseline: task.summary,
+  });
+  const revertingSummary = useRef(false);
+  const [seenSummary, setSeenSummary] = useState(task.summary);
+  if (task.summary !== seenSummary) {
+    setSeenSummary(task.summary);
+    if (
+      (summarySave.status === "idle" || summarySave.status === "saved") &&
+      // The server trims, so its echo of what is being typed ("asked ")
+      // must not eat the trailing space.
+      task.summary !== summary.trim()
+    ) {
+      setSummary(task.summary);
+    }
   }
 
   return (
@@ -127,6 +148,32 @@ export function TaskHeader({
         />
         {marquee && <TitleMarquee text={title} shift={shift} className={styles.marquee} />}
       </div>
+      <input
+        className={styles.summary}
+        aria-label="Summary"
+        maxLength={200}
+        placeholder="One line for the map: who was asked what, or what was decided and why"
+        value={summary}
+        onChange={(event) => setSummary(event.target.value.replace(/[\r\n]+/g, " "))}
+        onBlur={() => {
+          if (revertingSummary.current) {
+            revertingSummary.current = false;
+            return;
+          }
+          void summarySave.flush();
+        }}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing || event.defaultPrevented) return;
+          if (event.key === "Enter") event.currentTarget.blur();
+          else if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            revertingSummary.current = true;
+            setSummary(task.summary);
+            event.currentTarget.blur();
+          }
+        }}
+      />
     </header>
   );
 }

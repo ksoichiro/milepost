@@ -1861,6 +1861,8 @@ export interface components {
              * @example https://example.com/schemas/AgentHostInfo.json
              */
             readonly $schema?: string;
+            /** @description Directories on the server claude may read besides its working directory: the repositories of the other projects in the map of a chat about a task */
+            add_dirs?: string[] | null;
             /** @description Tools claude may use without an approval card; empty for a task session */
             allowed_tools: string[] | null;
             /** @description Text appended to claude's system prompt; the ask instruction, after the chat rules for a chat */
@@ -2431,6 +2433,8 @@ export interface components {
             priority?: string;
             related_to?: string[] | null;
             status?: string;
+            /** @description One line, at most 200 characters after trimming, no line break */
+            summary?: string;
             title: string;
             type?: string;
         };
@@ -3548,6 +3552,8 @@ export interface components {
             status_category: string;
             status_id: string;
             status_name: string;
+            /** @description One line shown on the task map; empty when unset */
+            summary: string;
             title: string;
             type_id: string;
             type_name: string;
@@ -3634,6 +3640,8 @@ export interface components {
             status_category: string;
             status_id: string;
             status_name: string;
+            /** @description One line shown on the task map; empty when unset */
+            summary: string;
             title: string;
             type_id: string;
             type_name: string;
@@ -3688,6 +3696,8 @@ export interface components {
             status_category: string;
             status_id: string;
             status_name: string;
+            /** @description One line shown on the task map; empty when unset */
+            summary: string;
             title: string;
             type_id: string;
             type_name: string;
@@ -3893,6 +3903,8 @@ export interface components {
             priority?: string;
             status?: string;
             stop_sessions?: boolean;
+            /** @description One line, at most 200 characters, no line break; empty clears it */
+            summary?: string;
             title?: string;
             type?: string;
         };

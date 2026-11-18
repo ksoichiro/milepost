@@ -30,7 +30,10 @@ export function entryText(entry: Entry): string | undefined {
     case "create":
       return [entry.input.title, entry.input.body].filter(Boolean).join("\n\n");
     case "update":
-      return [entry.patch.title, entry.patch.body].filter(Boolean).join("\n\n") || undefined;
+      return (
+        [entry.patch.title, entry.patch.summary, entry.patch.body].filter(Boolean).join("\n\n") ||
+        undefined
+      );
     case "move":
       return undefined;
   }

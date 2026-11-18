@@ -32,3 +32,13 @@ describe("alreadyApplied", () => {
     expect(alreadyApplied({ title: "Server title", after: "MOD-2" }, server)).toBe(false);
   });
 });
+
+describe("summary", () => {
+  it("isComparedLikeTheTitle", () => {
+    const withSummary = { ...server, summary: "asked Bob" };
+    expect(diffRows({ summary: " asked Ann " }, withSummary)).toEqual([
+      { field: "Summary", mine: "asked Ann", server: "asked Bob", same: false },
+    ]);
+    expect(alreadyApplied({ summary: "asked Bob" }, withSummary)).toBe(true);
+  });
+});

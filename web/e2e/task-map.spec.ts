@@ -37,3 +37,36 @@ test("task map: children of other projects show as one tree under the parent", a
   await expect(page).toHaveURL(new RegExp(`/p/TOYS/tasks/${impl}`));
   await expect(page.getByRole("textbox", { name: "Task title" })).toHaveValue(`toy impl ${stamp}`);
 });
+
+test("task map: the summary of an item shows on its row", async ({ page, request }, testInfo) => {
+  const stamp = `${Date.now()}-${testInfo.retry}`;
+  const headers = { "X-Fuda-Actor": "e2e" };
+  const root = await request.post(`${serverUrl()}/api/v1/projects/MOD/tasks`, {
+    headers,
+    data: { title: `undertaking ${stamp}` },
+  });
+  expect(root.ok()).toBeTruthy();
+  const rootId = (await root.json()).display_id as string;
+  const item = await request.post(`${serverUrl()}/api/v1/projects/MOD/tasks`, {
+    headers,
+    data: { title: `question ${stamp}`, parent: rootId },
+  });
+  expect(item.ok()).toBeTruthy();
+  const itemId = (await item.json()).display_id as string;
+
+  // The summary is written in the item's own detail and read on the map.
+  await page.goto(`/p/MOD/tasks/${itemId}`);
+  const summary = page.getByRole("textbox", { name: "Summary" });
+  await summary.fill(`asked the API team ${stamp}`);
+  await summary.press("Enter");
+  await expect
+    .poll(async () => {
+      const res = await request.get(`${serverUrl()}/api/v1/tasks/${itemId}`);
+      return (await res.json()).summary as string;
+    })
+    .toBe(`asked the API team ${stamp}`);
+
+  await page.goto(`/p/MOD/tasks/${rootId}`);
+  const row = page.getByRole("region", { name: "Children" }).getByRole("listitem");
+  await expect(row).toContainText(`asked the API team ${stamp}`);
+});

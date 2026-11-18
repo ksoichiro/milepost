@@ -175,6 +175,25 @@ func TestCreateTaskRelatedToTool(t *testing.T) {
 	}
 }
 
+func TestTaskSummaryTools(t *testing.T) {
+	cs, _ := newSession(t, "claude-code")
+	res := call(t, cs, "create_task", map[string]any{"project": "MOD", "title": "First", "summary": "asked Bob"})
+	if res.IsError {
+		t.Fatalf("create: %s", text(t, res))
+	}
+	if got := structured(t, res)["summary"]; got != "asked Bob" {
+		t.Errorf("created summary = %v", got)
+	}
+	res = call(t, cs, "update_task", map[string]any{"id": "MOD-1", "summary": "decided: SQLite"})
+	if res.IsError || structured(t, res)["summary"] != "decided: SQLite" {
+		t.Fatalf("update: %s", text(t, res))
+	}
+	res = call(t, cs, "update_task", map[string]any{"id": "MOD-1", "clear_summary": true})
+	if res.IsError || structured(t, res)["summary"] != "" {
+		t.Fatalf("clear: %s", text(t, res))
+	}
+}
+
 func range3(s ...string) []string { return s }
 
 func TestListTasksToolCategoryQuery(t *testing.T) {

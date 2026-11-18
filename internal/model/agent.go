@@ -217,6 +217,7 @@ type AgentHostInfo struct {
 	Prompt         string   `json:"prompt" doc:"First message of a new conversation; empty on resume"`
 	PromptImages   []string `json:"prompt_images,omitempty" doc:"Ids of the images sent with the prompt, in the session's image directory; empty on resume"`
 	LastSeq        int64    `json:"last_seq" doc:"Highest stored event seq; the host numbers new events after it"`
+	AddDirs        []string `json:"add_dirs,omitempty" doc:"Directories on the server claude may read besides its working directory: the repositories of the other projects in the map of a chat about a task"`
 	// Kind is for the manager, which adds a chat's instructions; the host does
 	// not need it.
 	Kind AgentKind `json:"-"`

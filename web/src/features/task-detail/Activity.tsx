@@ -70,7 +70,8 @@ function describe(change: Schemas["Activity"]): ReactNode {
       </>
     );
   }
-  return `${change.actor} changed ${change.field} from ${change.old_value ?? "none"} to ${change.new_value ?? "none"}`;
+  // An empty summary is stored as "" rather than null; both mean none.
+  return `${change.actor} changed ${change.field} from ${change.old_value || "none"} to ${change.new_value || "none"}`;
 }
 
 const SIGN = { add: "+", del: "-", same: " " } as const;

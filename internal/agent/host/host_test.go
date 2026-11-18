@@ -1401,3 +1401,14 @@ func TestHostCodexTaskCannotRestartItself(t *testing.T) {
 		t.Errorf("enabled_tools = %q", enabled)
 	}
 }
+
+func TestClaudeArgsAddDirs(t *testing.T) {
+	t.Parallel()
+	got := strings.Join(ClaudeArgs(client.AgentHostInfo{ConversationID: "u1", AddDirs: []string{"/a", "/b"}}, ""), "\x00")
+	if !strings.Contains(got, "--add-dir\x00/a\x00--add-dir\x00/b") {
+		t.Errorf("args lack the --add-dir pairs: %q", got)
+	}
+	if got := ClaudeArgs(client.AgentHostInfo{ConversationID: "u1"}, ""); slices.Contains(got, "--add-dir") {
+		t.Errorf("args = %q, want no --add-dir", got)
+	}
+}

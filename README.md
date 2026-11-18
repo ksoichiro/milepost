@@ -241,6 +241,44 @@ an "Ask" button that opens the tab with that question filled in, so the agent
 explains what it asks. It does not answer the question for you. The chat appears in the project's Ask list
 with the task ID.
 
+### Undertakings
+
+An undertaking is work that is studied for days or weeks before code is
+written, often across several repositories: understanding the problem,
+splitting it, asking people, deciding, then handing implementation to the
+projects involved. In fuda it is one task with children, and its Ask chat is
+where the work happens.
+
+- **Where to keep them.** Any project works. A project made for undertakings
+  should have a repository, because the Ask chat runs in one: create it
+  without a repository path and use "Create repository" in its settings for a
+  record repository. Leave agent auto start off there.
+- **Children in any project.** A task's parent may be in another project.
+  Study, question and decision items stay in the undertaking's project.
+  Implementation and prototype tasks go in the project of the repository they
+  change, with the undertaking (or one of its items) as parent, and follow the
+  usual agent session, auto start and merge flow. Set the parent with the
+  Parent chip in the task detail, `fuda task create -p FUDA "..." --parent
+  PLAN-1`, or `parent` of the `create_task` MCP tool. `blocks` links may cross
+  projects too: an open prerequisite in another project keeps auto start from
+  starting the dependent task, without affecting its branch.
+- **The map.** The Children section of the task detail lists every task below
+  the task, indented, with the status, the full ID and the one-line summary,
+  and counts by status category next to the heading. Rows open in their own
+  project.
+- **The summary.** Every task has a one-line Summary under its title (CLI
+  `--summary`, MCP `summary`). Use it for what the map row should say: who
+  was asked what while the item is Waiting, or what was decided and why once
+  it is Done. The full question, the answer and the discussion go in
+  comments.
+- **The conversation.** Open the Ask tab of the undertaking's task, even while
+  it has no children. On every start and resume the chat reads the map (up
+  to 200 lines) into its instructions, and it can read the repositories of the
+  projects in the map. It splits the task into children, records questions and
+  decisions as above, and links dependencies as the conversation goes. It is
+  told not to move items to In Progress (only the chat's own task is refused
+  by the server): start an agent session on an implementation task for that.
+
 ### Ask about fuda
 
 To ask how to install, configure, deploy or use fuda itself, open "Ask about

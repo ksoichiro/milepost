@@ -15,8 +15,9 @@ const (
 	maxSearchLimit     = 200
 )
 
-// upsertFTS recomputes the tasks_fts row of a task from its title, body and
-// comment bodies. It is done in application code, not triggers, because the
+// upsertFTS recomputes the tasks_fts row of a task from its title, summary,
+// body and comment bodies. The summary is indexed ahead of the body, so the
+// index needs no migration and a title hit's snippet stays the title alone. It is done in application code, not triggers, because the
 // comments column aggregates several rows.
 func upsertFTS(tx *sql.Tx, taskID string) error {
 	if err := deleteFTS(tx, taskID); err != nil {
@@ -24,7 +25,7 @@ func upsertFTS(tx *sql.Tx, taskID string) error {
 	}
 	_, err := tx.Exec(
 		`INSERT INTO tasks_fts (task_id, title, body, comments)
-		 SELECT t.id, t.title, t.body,
+		 SELECT t.id, t.title, CASE WHEN t.summary = '' THEN t.body ELSE t.summary || char(10) || COALESCE(t.body, '') END,
 		        COALESCE((SELECT group_concat(body, char(10))
 		                    FROM (SELECT body FROM comments WHERE task_id = t.id ORDER BY created_at, id)), '')
 		   FROM tasks t WHERE t.id = ?`, taskID)

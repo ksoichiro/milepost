@@ -222,7 +222,7 @@ func printTaskDetail(w io.Writer, d *model.TaskDetail) {
 func ts(t time.Time) string { return t.Local().Format("2006-01-02 15:04") }
 
 func newTaskCreateCmd(a *app) *cobra.Command {
-	var project, typ, status, priority, parent, milestone, body, bodyFile string
+	var project, typ, status, priority, parent, milestone, summary, body, bodyFile string
 	var top bool
 	var relatedTo []string
 	cmd := &cobra.Command{
@@ -239,6 +239,7 @@ func newTaskCreateCmd(a *app) *cobra.Command {
 			}{
 				{"type", &typ, &in.Type}, {"status", &status, &in.Status}, {"priority", &priority, &in.Priority},
 				{"parent", &parent, &in.Parent}, {"milestone", &milestone, &in.Milestone},
+				{"summary", &summary, &in.Summary},
 			} {
 				if f.Changed(s.name) {
 					*s.dst = s.val
@@ -272,6 +273,7 @@ func newTaskCreateCmd(a *app) *cobra.Command {
 	f.StringVar(&priority, "priority", "", "priority P0-P3")
 	f.StringVar(&parent, "parent", "", "parent task ID")
 	f.StringVar(&milestone, "milestone", "", "milestone name")
+	f.StringVar(&summary, "summary", "", "one line for the task map: who was asked what, or what was decided and why")
 	f.StringSliceVar(&relatedTo, "related-to", nil, "link as related to this task ID (repeatable)")
 	f.StringVar(&body, "body", "", "task body (Markdown)")
 	f.StringVar(&bodyFile, "body-file", "", "read the body from a file ('-' for stdin)")
@@ -281,16 +283,16 @@ func newTaskCreateCmd(a *app) *cobra.Command {
 }
 
 func newTaskUpdateCmd(a *app) *cobra.Command {
-	var title, status, typ, priority, parent, milestone, body, bodyFile string
+	var title, status, typ, priority, parent, milestone, summary, body, bodyFile string
 	var imagePaths []string
-	var noPriority, noParent, noMilestone, stopSessions bool
+	var noPriority, noParent, noMilestone, noSummary, stopSessions bool
 	cmd := &cobra.Command{
 		Use:   "update <ID>",
 		Short: "Update a task",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			f := cmd.Flags()
-			for _, pair := range [][2]string{{"priority", "no-priority"}, {"parent", "no-parent"}, {"milestone", "no-milestone"}} {
+			for _, pair := range [][2]string{{"priority", "no-priority"}, {"parent", "no-parent"}, {"milestone", "no-milestone"}, {"summary", "no-summary"}} {
 				if f.Changed(pair[0]) && f.Changed(pair[1]) {
 					return fmt.Errorf("--%s and --%s are mutually exclusive", pair[0], pair[1])
 				}
@@ -303,10 +305,16 @@ func newTaskUpdateCmd(a *app) *cobra.Command {
 			}{
 				{"title", &title, &in.Title}, {"status", &status, &in.Status}, {"type", &typ, &in.Type},
 				{"priority", &priority, &in.Priority}, {"parent", &parent, &in.Parent}, {"milestone", &milestone, &in.Milestone},
+				{"summary", &summary, &in.Summary},
 			} {
 				if f.Changed(s.name) {
 					*s.dst = s.val
 				}
+			}
+			if noSummary {
+				// An empty summary clears it on the server.
+				empty := ""
+				in.Summary = &empty
 			}
 			text, set, err := readBody(cmd, body, bodyFile)
 			if err != nil {
@@ -335,6 +343,8 @@ func newTaskUpdateCmd(a *app) *cobra.Command {
 	f.BoolVar(&noParent, "no-parent", false, "clear the parent")
 	f.StringVar(&milestone, "milestone", "", "milestone name")
 	f.BoolVar(&noMilestone, "no-milestone", false, "clear the milestone")
+	f.StringVar(&summary, "summary", "", "one line for the task map: who was asked what, or what was decided and why")
+	f.BoolVar(&noSummary, "no-summary", false, "clear the summary")
 	f.BoolVar(&stopSessions, "stop-sessions", false, "confirm that closing the task may stop a running agent turn")
 	f.StringVar(&body, "body", "", "task body (Markdown)")
 	f.StringVar(&bodyFile, "body-file", "", "read the body from a file ('-' for stdin)")

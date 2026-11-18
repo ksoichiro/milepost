@@ -98,6 +98,7 @@ export function Children({ task }: { task: TaskDetail }) {
                 <StatusDot name={child.status_name} category={child.status_category} />
                 <span className={styles.id}>{child.display_id}</span>
                 <span className={styles.title}>{child.title}</span>
+                {child.summary !== "" && <span className={mapStyles.summary}>{child.summary}</span>}
                 <span className={mapStyles.status}>{child.status_name}</span>
               </button>
             </li>
