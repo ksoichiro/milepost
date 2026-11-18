@@ -60,6 +60,10 @@ function sameItem(a: TimelineItem, b: TimelineItem): boolean {
       return a.text === (b as typeof a).text;
     case "image":
       return a.id === (b as typeof a).id;
+    case "shell": {
+      const o = b as typeof a;
+      return a.output === o.output && a.exitCode === o.exitCode && a.timedOut === o.timedOut;
+    }
     case "turn": {
       const o = b as typeof a;
       return a.durationMs === o.durationMs && a.error === o.error;
@@ -132,6 +136,34 @@ function ToolRow({
               ))}
             </div>
           )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ShellRow({ item }: { item: Extract<TimelineItem, { kind: "shell" }> }) {
+  const [open, setOpen] = useState(false);
+  const failed = item.timedOut || item.exitCode !== 0;
+  const status = item.timedOut ? "timed out" : `exit ${item.exitCode}`;
+  return (
+    <div className={styles.tool} data-error={failed || undefined}>
+      <button
+        type="button"
+        className={styles.toolHead}
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <span className={styles.toolName}>!</span>
+        <span className={styles.toolSummary}>{item.command}</span>
+        <span className={styles.toolRunning}>
+          {status} · {(item.durationMs / 1000).toFixed(1)}s
+        </span>
+        <Stamp at={item.at} />
+      </button>
+      {open && (
+        <div className={styles.toolBody}>
+          <pre className={styles.pre}>{item.output === "" ? "(no output)" : item.output}</pre>
         </div>
       )}
     </div>
@@ -256,6 +288,8 @@ const Item = memo(
             {item.error !== undefined && <span className={styles.turnError}>{item.error}</span>}
           </div>
         );
+      case "shell":
+        return <ShellRow item={item} />;
       case "system":
         return (
           <div className={styles.system}>

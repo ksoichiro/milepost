@@ -1139,3 +1139,22 @@ func TestSendWhileHostStartsAndAfterFirstPoll(t *testing.T) {
 		t.Fatalf("Send after poll = %v, want ErrNotReachable", err)
 	}
 }
+
+func TestShellResumesStoppedSessionAndRecordsTheResult(t *testing.T) {
+	e := newStartEnvWithHosts(t, 10*time.Second)
+	a := startStopped(t, e)
+	if err := e.m.Shell(t.Context(), a.ID, "echo shell-ran-here"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "host/shell event", func() bool { return e.hasEvent(t, a.ID, "shell-ran-here") })
+}
+
+func TestShellRejectsBlankAndLongCommands(t *testing.T) {
+	e := newStartEnvWithHosts(t, 10*time.Second)
+	a := startStopped(t, e)
+	for _, cmd := range []string{"  ", strings.Repeat("x", agent.MaxShellCommand+1)} {
+		if err := e.m.Shell(t.Context(), a.ID, cmd); !errors.Is(err, store.ErrInvalid) {
+			t.Errorf("Shell(%d bytes) = %v, want ErrInvalid", len(cmd), err)
+		}
+	}
+}

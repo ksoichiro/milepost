@@ -438,6 +438,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent-sessions/{sid}/shell": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a shell command in the session's worktree
+         * @description Starts a host that resumes the conversation when the session has none. Answers when the host took the command; the output arrives as a host/shell event, and the agent sees it with the next message. Answers 503 when the host does not take the command in time.
+         */
+        post: operations["run-agent-shell-command"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/binaries": {
         parameters: {
             query?: never;
@@ -1801,7 +1821,7 @@ export interface components {
         AgentCommand: {
             id: string;
             /** @enum {string} */
-            kind: "message" | "answer" | "interrupt" | "stop";
+            kind: "message" | "answer" | "interrupt" | "shell" | "stop";
             line?: unknown;
         };
         AgentEvent: {
@@ -2094,6 +2114,16 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
             worktree_path: string;
+        };
+        AgentShellInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/AgentShellInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description The shell command to run in the session's worktree */
+            command: string;
         };
         AgentStartRequest: {
             /**
@@ -5090,6 +5120,61 @@ export interface operations {
                 content: {
                     "application/problem+json": components["schemas"]["ErrorModel"];
                 };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "run-agent-shell-command": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Fuda-Actor"?: string;
+            };
+            path: {
+                /** @description Agent session ID */
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentShellInputBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Unprocessable Entity */
             422: {

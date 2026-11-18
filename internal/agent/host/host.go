@@ -193,6 +193,12 @@ type host struct {
 	cmdMu   sync.Mutex
 	cmds    []model.AgentCommand
 	cmdKick chan struct{}
+
+	// worktree and environ are where and how "shell" commands run. They are
+	// set before the goroutines that use them start.
+	worktree string
+	environ  []string
+	notes    shellNotes
 }
 
 // Run starts claude for the session and returns when claude has exited and
@@ -316,6 +322,7 @@ func Run(ctx context.Context, cfg Config) error {
 		return errors.New(msg)
 	}
 	h.stdin, h.pid = cmd.stdin, cmd.Process.Pid
+	h.worktree, h.environ = info.Worktree, procEnv
 	if isCodex {
 		// The bridge makes the app-server look like a claude stream-json
 		// process, so everything below stays the same for both backends.
@@ -853,6 +860,9 @@ func (h *host) write(c model.AgentCommand) error {
 	// claude reads base64 images, the server and the events keep references.
 	// Fetching comes before the lock because it is slow.
 	toClaude := line.Bytes()
+	if c.Kind == "message" {
+		toClaude = h.withShellNotes(toClaude)
+	}
 	if ids := stream.RefIDs(toClaude); len(ids) > 0 {
 		var failed string
 		inlined, err := stream.InlineImages(toClaude, func(id string) ([]byte, string, error) {
@@ -1002,6 +1012,16 @@ func (h *host) pollLoop(ctx context.Context) {
 				// claude and an ack sent afterwards would be cut off.
 				h.ack(ctx, c.ID)
 				h.end("stop")
+			case "shell":
+				// Acked at once: the run may outlast the server's ack wait.
+				command, err := shellCommand(c.Line)
+				if err != nil {
+					h.logf("command %s: %v", c.ID, err)
+					h.fail(ctx, c.ID, "The shell command could not be read.")
+					continue
+				}
+				h.ack(ctx, c.ID)
+				h.startShell(ctx, command)
 			case "message", "answer", "interrupt":
 				h.enqueue(c)
 			default:

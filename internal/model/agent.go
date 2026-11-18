@@ -279,11 +279,12 @@ type AgentOpenRewind struct {
 }
 
 // AgentCommand is an instruction for a session's host. Kind is "message",
-// "answer", "interrupt" or "stop". Line is written to claude's stdin as is
-// and is empty for "stop".
+// "answer", "interrupt", "shell" or "stop". Line is written to claude's stdin
+// as is. It is empty for "stop" and {"command": ...} for "shell", which the
+// host runs in the worktree instead of writing it to claude.
 type AgentCommand struct {
 	ID   string          `json:"id"`
-	Kind string          `json:"kind" enum:"message,answer,interrupt,stop"`
+	Kind string          `json:"kind" enum:"message,answer,interrupt,shell,stop"`
 	Line json.RawMessage `json:"line,omitempty"`
 }
 

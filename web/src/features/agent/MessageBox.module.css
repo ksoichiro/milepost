@@ -64,3 +64,43 @@
   color: var(--fg-muted);
   font-size: calc(12px * var(--font-scale));
 }
+
+.textarea[data-mode="shell"] {
+  border-color: var(--accent);
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+
+.shellLabel {
+  align-self: stretch;
+  margin: 0;
+  color: var(--accent);
+  font-size: calc(11px * var(--font-scale));
+}
+
+.slashList {
+  align-self: stretch;
+  box-sizing: border-box;
+  max-height: 180px;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+}
+
+.slashItem {
+  padding: 4px 8px;
+  border-radius: 4px;
+  color: var(--fg);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: calc(12px * var(--font-scale));
+  cursor: pointer;
+}
+
+.slashItem[aria-selected="true"] {
+  background: var(--bg-raised);
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}

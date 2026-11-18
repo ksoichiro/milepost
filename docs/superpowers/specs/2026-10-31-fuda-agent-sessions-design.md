@@ -522,6 +522,10 @@ settings read only at startup are read again. See
 The input box can attach images (file picker, drop, paste), and the
 conversation shows them. See `2026-11-02-fuda-agent-images-design.md`.
 
+A leading `/` in the input box lists claude's commands and skills, and a
+leading `!` runs the rest as a shell command in the worktree. See
+`2026-11-19-fuda-message-box-commands-design.md`.
+
 Approved layout: option B of
 `.superpowers/brainstorm/18959-1793405339/content/layout.html` (local
 only). In words:

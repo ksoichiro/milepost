@@ -515,3 +515,30 @@ func rewriteValue(raw json.RawMessage, fn func(map[string]json.RawMessage) (json
 	}
 	return raw, false, nil
 }
+
+// PrependText puts text in front of the text of a user message line. The
+// content is a string for a plain message and a list of blocks when images
+// are attached.
+func PrependText(line []byte, text string) ([]byte, error) {
+	var top map[string]json.RawMessage
+	if err := json.Unmarshal(line, &top); err != nil {
+		return nil, err
+	}
+	var msg map[string]json.RawMessage
+	if err := json.Unmarshal(top["message"], &msg); err != nil {
+		return nil, fmt.Errorf("stream: message: %w", err)
+	}
+	var s string
+	if err := json.Unmarshal(msg["content"], &s); err == nil {
+		msg["content"] = marshal(text + s)
+	} else {
+		var blocks []json.RawMessage
+		if err := json.Unmarshal(msg["content"], &blocks); err != nil {
+			return nil, fmt.Errorf("stream: content: %w", err)
+		}
+		blocks = append([]json.RawMessage{marshal(textBlock{"text", text})}, blocks...)
+		msg["content"] = marshal(blocks)
+	}
+	top["message"] = marshal(msg)
+	return marshal(top), nil
+}

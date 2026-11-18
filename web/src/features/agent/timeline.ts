@@ -41,7 +41,19 @@ export type TimelineItem =
     }
   | { kind: "turn"; key: string; seq: number; at?: string; durationMs: number; error?: string }
   | { kind: "system"; key: string; seq: number; at?: string; text: string }
-  | { kind: "image"; key: string; id: string; mediaType: string };
+  | { kind: "image"; key: string; id: string; mediaType: string }
+  // A "!" command the owner ran in the worktree from the message box.
+  | {
+      kind: "shell";
+      key: string;
+      seq: number;
+      at?: string;
+      command: string;
+      output: string;
+      exitCode: number;
+      durationMs: number;
+      timedOut: boolean;
+    };
 
 export type ImageRef = { id: string; mediaType: string };
 
@@ -212,7 +224,19 @@ export function buildTimeline(
 
   for (const event of events) {
     const payload = rec(event.payload) ?? {};
-    if (event.source === "host") {
+    if (event.source === "host" && event.type === "host/shell") {
+      items.push({
+        kind: "shell",
+        key: `shell-${event.seq}`,
+        seq: event.seq,
+        at: event.created_at,
+        command: typeof payload.command === "string" ? payload.command : "",
+        output: typeof payload.output === "string" ? payload.output : "",
+        exitCode: typeof payload.exit_code === "number" ? payload.exit_code : -1,
+        durationMs: typeof payload.duration_ms === "number" ? payload.duration_ms : 0,
+        timedOut: payload.timed_out === true,
+      });
+    } else if (event.source === "host") {
       const text = hostText(event);
       if (text !== undefined)
         items.push({
