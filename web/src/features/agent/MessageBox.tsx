@@ -18,12 +18,21 @@ type Props = {
   unavailable?: string;
   // Names offered after a leading "/" (claude's commands and skills).
   commands?: string[];
+  // A chat (project chat or Ask) limits the agent's own tools, but a command
+  // typed here runs with the owner's access, so the label says so.
+  chat?: boolean;
 };
 
 // The longest command the server takes (4000 bytes; characters are never more).
 const maxShellLength = 4000;
 
-export function MessageBox({ sessionId, finished, unavailable, commands = [] }: Props) {
+export function MessageBox({
+  sessionId,
+  finished,
+  unavailable,
+  commands = [],
+  chat = false,
+}: Props) {
   const [text, setText] = useDraft("message", sessionId);
   const send = useSendAgentMessage(sessionId);
   const runShell = useRunAgentShell(sessionId);
@@ -150,7 +159,13 @@ export function MessageBox({ sessionId, finished, unavailable, commands = [] }: 
           ))}
         </ul>
       )}
-      {shellMode && <p className={styles.shellLabel}>Shell command in the worktree</p>}
+      {shellMode && (
+        <p className={styles.shellLabel}>
+          {chat
+            ? "Shell command. The agent in this chat is read-only, but this runs with your full access"
+            : "Shell command in the worktree"}
+        </p>
+      )}
       <textarea
         ref={ref}
         className={styles.textarea}
