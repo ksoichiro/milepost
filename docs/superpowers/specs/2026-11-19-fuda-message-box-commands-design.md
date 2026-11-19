@@ -60,6 +60,9 @@ text. Give it the two main behaviors.
   command, exit code and output. The recorded owner event keeps the typed
   text only. The notes live in the host, so a host that exits before the
   next message loses them; the output stays in the conversation.
+- Chats (project chat and Ask) restrict the agent's own tools, but a shell
+  command is typed by the owner, so it is allowed there too. It runs in the
+  chat's directory with the owner's access, and the label says so.
 - Like every action that runs commands, the shell mode is unavailable
   offline and when agent sessions are unavailable (the box is replaced by
   the reason then, as today).

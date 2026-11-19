@@ -445,3 +445,9 @@ test("bangAloneCannotBeRun", async () => {
   await userEvent.type(screen.getByRole("textbox", { name: "Message to the agent" }), "!  ");
   expect(screen.getByRole("button", { name: "Run" })).toBeDisabled();
 });
+
+test("bangInAChatWarnsThatTheCommandIsNotRestricted", async () => {
+  renderWithProviders(<MessageBox sessionId="s1" finished={false} chat />);
+  await userEvent.type(screen.getByRole("textbox", { name: "Message to the agent" }), "!ls");
+  expect(screen.getByText(/read-only, but this runs with your full access/)).toBeInTheDocument();
+});

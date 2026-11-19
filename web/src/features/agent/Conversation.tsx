@@ -122,6 +122,7 @@ export function Conversation({
           finished={state === "finished"}
           unavailable={unavailable}
           commands={commands}
+          chat={live.kind === "chat"}
         />
       </div>
     </SentProvider>
