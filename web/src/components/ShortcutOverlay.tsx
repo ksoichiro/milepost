@@ -32,6 +32,10 @@ const rows: { keys: string[][]; action: string }[] = [
     action: "Copy the selected task's display ID.",
   },
   {
+    keys: [["f"]],
+    action: "With the detail open on a wide screen, toggle full screen (hides the list).",
+  },
+  {
     keys: [
       ["Alt", "↑"],
       ["Alt", "↓"],

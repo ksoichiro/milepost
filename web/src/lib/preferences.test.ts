@@ -22,6 +22,7 @@ describe("preferences", () => {
       agentCodexMode: null,
       agentCodexChoiceDefaults: null,
       railCollapsed: false,
+      detailFullscreen: false,
       pushQuietStart: "",
       pushQuietEnd: "",
       fontSans: "",
@@ -51,6 +52,7 @@ describe("preferences", () => {
       agentCodexMode: null,
       agentCodexChoiceDefaults: null,
       railCollapsed: false,
+      detailFullscreen: false,
       pushQuietStart: "",
       pushQuietEnd: "",
       fontSans: "",
@@ -84,6 +86,7 @@ describe("preferences", () => {
       agentCodexMode: null,
       agentCodexChoiceDefaults: null,
       railCollapsed: false,
+      detailFullscreen: false,
       pushQuietStart: "",
       pushQuietEnd: "",
       fontSans: "",
@@ -138,6 +141,14 @@ describe("preferences", () => {
 
     localStorage.setItem(storageKey, JSON.stringify({ railCollapsed: "yes" }));
     expect(getPreferences().railCollapsed).toBe(false);
+  });
+
+  it("detailFullscreenRoundTripsAndBadValuesFallBack", () => {
+    setPreferences({ detailFullscreen: true });
+    expect(getPreferences().detailFullscreen).toBe(true);
+
+    localStorage.setItem(storageKey, JSON.stringify({ detailFullscreen: 1 }));
+    expect(getPreferences().detailFullscreen).toBe(false);
   });
 
   it("keeps valid font settings and falls back per field", () => {

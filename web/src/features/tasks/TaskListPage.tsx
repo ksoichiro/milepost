@@ -30,6 +30,7 @@ import { SortedRecently } from "../inbox/SortedRecently";
 import { SortRowControls } from "../inbox/SortRowControls";
 import { useSettleFinishedSorts } from "../inbox/sorting";
 import { useViewport } from "../../lib/useViewport";
+import { usePreferences } from "../../lib/preferences";
 import { useShortcuts } from "../../lib/useShortcuts";
 import type { PopoverField } from "./FieldPopover";
 import { flatten, groupTasks, type Group } from "./grouping";
@@ -328,6 +329,12 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
   // the list's place. The list is unmounted, not just hidden, so its rows and
   // the "+" are out of the accessibility tree too.
   const detailReplacesList = detail !== undefined && viewport !== "desktop";
+  // Full screen (desktop only, the owner's per-browser choice, toggled from the
+  // detail) also unmounts the list, for the same reasons. It leaves the saved
+  // width alone, so turning it off brings the pane back as it was.
+  const { detailFullscreen } = usePreferences();
+  const detailFullscreenOn = detail !== undefined && viewport === "desktop" && detailFullscreen;
+  const listHidden = detailReplacesList || detailFullscreenOn;
 
   useLayoutEffect(() => {
     if (detailReplacesList || listScroll.current === null) return;
@@ -367,7 +374,7 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
   useShortcuts([
     // The row keys edit rows on screen. While the detail replaces the list
     // there are none, and the edit would pop open once the detail closes.
-    ...(detailReplacesList
+    ...(listHidden
       ? []
       : [
           { keys: "c", when: "global" as const, handler: () => startCreate() },
@@ -482,13 +489,14 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
       ref={page}
       className={styles.page}
       data-detail={detail !== undefined || undefined}
+      data-fullscreen={detailFullscreenOn || undefined}
       style={
         detailWidth === null
           ? undefined
           : ({ "--detail-width": `${detailWidth}px` } as CSSProperties)
       }
     >
-      {!detailReplacesList && (
+      {!listHidden && (
         <section className={styles.listPane} aria-label="Task list">
           <h1 className={styles.visuallyHidden}>Tasks</h1>
           <TaskListToolbar
@@ -523,7 +531,7 @@ export function TaskListPage({ prefix, search, onSearchChange, openId, detail }:
           )}
         </section>
       )}
-      {detail !== undefined && (
+      {detail !== undefined && !detailFullscreenOn && (
         <div
           role="separator"
           aria-orientation="vertical"

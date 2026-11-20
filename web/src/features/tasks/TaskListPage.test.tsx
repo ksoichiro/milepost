@@ -255,6 +255,77 @@ test("desktopRestoresAndClampsTheStoredDetailWidth", async () => {
   ).toBe("960px");
 });
 
+test("desktopFullscreenHidesTheListAndDividerAndKeepsTheStoredWidth", async () => {
+  mockViewport(1280);
+  localStorage.setItem("fuda.detailWidth", "700");
+  const user = userEvent.setup();
+  const { container } = renderApp("/p/MOD/tasks/MOD-1");
+  await screen.findByRole("listbox", { name: "Tasks" });
+
+  const toggle = await screen.findByRole("button", { name: "Full screen" });
+  expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await user.click(toggle);
+
+  expect(screen.queryByRole("listbox", { name: "Tasks" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("separator", { name: "Resize detail pane" })).not.toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "Task MOD-1" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Full screen" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(localStorage.getItem("fuda.detailWidth")).toBe("700");
+
+  await user.click(screen.getByRole("button", { name: "Full screen" }));
+  expect(await screen.findByRole("listbox", { name: "Tasks" })).toBeInTheDocument();
+  expect(screen.getByRole("separator", { name: "Resize detail pane" })).toBeInTheDocument();
+  expect(
+    container.querySelector<HTMLElement>("[data-detail]")?.style.getPropertyValue("--detail-width"),
+  ).toBe("700px");
+});
+
+test("desktopFullscreenKeyTogglesAndStaysAcrossTasksAndReloads", async () => {
+  mockViewport(1280);
+  const user = userEvent.setup();
+  const { router } = renderApp("/p/MOD/tasks/MOD-1");
+  await screen.findByRole("listbox", { name: "Tasks" });
+
+  await user.keyboard("f");
+  await waitFor(() =>
+    expect(screen.queryByRole("listbox", { name: "Tasks" })).not.toBeInTheDocument(),
+  );
+  expect(JSON.parse(localStorage.getItem("fuda.preferences.v1") ?? "{}").detailFullscreen).toBe(
+    true,
+  );
+
+  // The list keys still move through the tasks without leaving full screen.
+  await user.keyboard("j");
+  await waitFor(() => expect(router.state.location.pathname).not.toBe("/p/MOD/tasks/MOD-1"));
+  expect(screen.queryByRole("listbox", { name: "Tasks" })).not.toBeInTheDocument();
+
+  await user.keyboard("f");
+  expect(await screen.findByRole("listbox", { name: "Tasks" })).toBeInTheDocument();
+});
+
+test("desktopFullscreenIsRestoredFromThePreference", async () => {
+  mockViewport(1280);
+  localStorage.setItem("fuda.preferences.v1", JSON.stringify({ detailFullscreen: true }));
+  renderApp("/p/MOD/tasks/MOD-1");
+
+  expect(await screen.findByRole("region", { name: "Task MOD-1" })).toBeInTheDocument();
+  expect(screen.queryByRole("listbox", { name: "Tasks" })).not.toBeInTheDocument();
+});
+
+test("tabletHasNoFullscreenToggleAndTheKeyDoesNothing", async () => {
+  mockViewport(900);
+  const user = userEvent.setup();
+  renderApp("/p/MOD/tasks/MOD-1");
+  await screen.findByRole("region", { name: "Task MOD-1" });
+
+  expect(screen.queryByRole("button", { name: "Full screen" })).not.toBeInTheDocument();
+  await user.keyboard("f");
+  expect(localStorage.getItem("fuda.preferences.v1")).toBeNull();
+});
+
 // Below 1024px the list is not rendered under the detail, so a field key
 // would edit a row nobody can see and pop open once the detail closes.
 test("tabletFieldShortcutsWaitWhileTheDetailReplacesTheList", async () => {

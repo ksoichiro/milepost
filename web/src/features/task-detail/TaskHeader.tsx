@@ -1,4 +1,4 @@
-import { ArrowLeft, Copy, FolderInput, Play, X } from "lucide-react";
+import { ArrowLeft, Copy, FolderInput, Maximize2, Minimize2, Play, X } from "lucide-react";
 import { useRef, useState } from "react";
 import type { TaskDetail } from "../../api/types";
 import { copyTaskId } from "../../lib/launchText";
@@ -19,6 +19,10 @@ type Props = {
   onSaveSummary(summary: string): Promise<void>;
   onMoveProject(): void;
   onClose(): void;
+  // Desktop only: whether the detail fills the page, and the toggle. Without
+  // onToggleFullscreen there is no button (below 1024px it is already full).
+  fullscreen?: boolean;
+  onToggleFullscreen?(): void;
 };
 
 export function TaskHeader({
@@ -29,6 +33,8 @@ export function TaskHeader({
   onSaveSummary,
   onMoveProject,
   onClose,
+  fullscreen = false,
+  onToggleFullscreen,
 }: Props) {
   const [title, setTitle] = useState(task.title);
   // An empty title is not a valid value, so it is never sent.
@@ -107,6 +113,18 @@ export function TaskHeader({
         >
           <FolderInput size={14} aria-hidden /> Move
         </button>
+        {onToggleFullscreen && (
+          <button
+            type="button"
+            className={styles.close}
+            aria-label="Full screen"
+            aria-pressed={fullscreen}
+            title={fullscreen ? "Exit full screen (f)" : "Full screen (f)"}
+            onClick={onToggleFullscreen}
+          >
+            {fullscreen ? <Minimize2 size={16} aria-hidden /> : <Maximize2 size={16} aria-hidden />}
+          </button>
+        )}
         <button type="button" className={styles.close} aria-label="Close" onClick={onClose}>
           <X size={16} aria-hidden />
         </button>
