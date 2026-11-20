@@ -81,7 +81,9 @@ docs/            specs and plans
 ```
 make build   # bin/fuda (runs make web first)
 make web     # build the web UI into internal/webui/dist
-make test    # go test -race ./...
+make test    # go test -race ./... with coverage, fails below the floor
+make web-test # vitest with coverage, fails below the floors
+make coverage-html # coverage.html from the profile of the last make test
 make lint    # golangci-lint run
 make seed    # demo data into an empty server (FUDA_URL, default :3832)
 make web-e2e # build, then Playwright flows against a seeded throwaway server
@@ -100,6 +102,24 @@ default limit is 2; set `FUDA_TEST_MAX_RUNS` in the environment or on the make
 command line to change it. Set `FUDA_SKIP_LOAD_CHECK=1` to bypass the guard.
 Direct `go test` invocations are counted but do not invoke the guard themselves.
 The process snapshot is advisory: simultaneous starts can pass the check together.
+
+### Coverage
+
+`make test` prints the Go statement coverage and `make web-test` prints the
+Vitest coverage summary. Each fails, and so does `make ci`, when coverage is
+below its floor. The floors are the measured values rounded down:
+
+- Go: one number in `scripts/go-coverage-floor`. `scripts/check-go-coverage.py`
+  computes the total from `coverage.out` and leaves out `cmd/`,
+  `internal/cmd/`, and `internal/agent/stubclaude/`, which run as separate
+  processes the profile never sees.
+- web: `test.coverage.thresholds` in `web/vitest.config.ts` (statements,
+  branches, functions, lines). The HTML report goes to `web/coverage/`.
+
+Only raise a floor. When coverage goes up by a whole point, raise it to the
+new value rounded down in the same commit (`make test` prints a hint for Go).
+When a change lowers coverage below a floor, add tests. Never lower a floor
+to get green: ask the owner instead.
 
 ## Rules
 
