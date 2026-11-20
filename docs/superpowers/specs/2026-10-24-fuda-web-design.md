@@ -122,6 +122,17 @@ their own, filling the window height, so opening, switching or closing a
 task never moves the list. Switching tasks starts the detail pane at its
 top.
 
+On wide screens (1024px and up) the detail pane has a full screen toggle: a
+button in its header bar and the `f` key. On, the list and the divider are
+not rendered and the detail takes the whole main pane, in every tab. The left
+rail is not touched (`Cmd+B` hides it separately). The saved detail width is
+left alone, so turning it off brings the list and the pane back as they were.
+`j`/`k` still switch tasks in full screen; the keys that edit a list row
+(`c`, `p`, `s`, `t`, `m`) are off, as when the detail replaces the list below
+1024px, and `Esc` still closes the detail. The choice is kept per browser
+(4.13), so it stays across tasks and reloads. Below 1024px there is no
+button, as the detail is already full width.
+
 On wide screens the left rail can be hidden to give the main and detail
 panes its width: a button at the top of the rail, to the right of the
 brand, hides it, and `Cmd+B` (`Ctrl+B`) toggles it. Hidden, the rail
@@ -359,6 +370,7 @@ or popover has focus, except Escape.
 | `r` | With the detail open, focus its comment box. |
 | `p`, `s`, `t`, `m` | Open the priority / status / type / milestone popover for the selected row. Inside: `0`-`3` and Backspace for priority, first letters or arrows and Enter elsewhere. |
 | `y` | Copy the selected task's display ID. |
+| `f` | With the detail open on a wide screen, toggle full screen (4.1). |
 | `Shift+s` | Start the selected task in Paseo, or say why it cannot be started. |
 | `Alt+↑` / `Alt+↓` | Move the selected task before / after its neighbor in the current group (rank move). `Alt+Shift+↑` / `Alt+Shift+↓` move to top / bottom. |
 | `/` | Focus the filter field. |
@@ -497,6 +509,8 @@ Stored in `localStorage`, edited at `/preferences`:
   design 3.4).
 - Left rail hidden: yes / no (default no, 4.1). Toggled from the rail
   and `Cmd+B`, not from `/preferences`.
+- Detail full screen: on / off (default off, 4.1). Toggled from the detail
+  header and `f`, not from `/preferences`.
 
 These are per browser on purpose; there is no server-side user record.
 

@@ -11,7 +11,9 @@ import type { DetailTab } from "../tasks/search";
 import { copyTaskId } from "../../lib/launchText";
 import { useAgentStart } from "../agent/useAgentStart";
 import { useFinishJobWatch } from "../agent/useFinishJobWatch";
+import { usePreferences, setPreferences } from "../../lib/preferences";
 import { useShortcuts } from "../../lib/useShortcuts";
+import { useViewport } from "../../lib/useViewport";
 import { SortPanel } from "../inbox/SortPanel";
 import { Activity } from "./Activity";
 import { AskTab } from "./AskTab";
@@ -122,8 +124,14 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
   // TaskListPage); only the detail's own keys live here. "global" because
   // opening the detail by URL mounts it before the list pushes its scope, so
   // it can sit below the list's and would otherwise never fire.
+  const viewport = useViewport();
+  const { detailFullscreen } = usePreferences();
+  // Below 1024px the detail is already a page of its own.
+  const canFullscreen = viewport === "desktop";
+  const toggleFullscreen = () => setPreferences({ detailFullscreen: !detailFullscreen });
   useShortcuts([
     { keys: "y", when: "global", handler: () => task && copyTaskId(task) },
+    { keys: "f", when: "global", handler: () => canFullscreen && toggleFullscreen() },
     {
       keys: "a",
       when: "global",
@@ -197,6 +205,8 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
         onSaveTitle={(title) => save({ title })}
         onSaveSummary={(summary) => save({ summary })}
         onMoveProject={() => setMoveOpen(true)}
+        fullscreen={detailFullscreen}
+        onToggleFullscreen={canFullscreen ? toggleFullscreen : undefined}
         onClose={() =>
           // The list puts its own scroll back (see TaskListPage).
           void navigate({ to: "/p/$prefix", params: { prefix }, search: true, resetScroll: false })

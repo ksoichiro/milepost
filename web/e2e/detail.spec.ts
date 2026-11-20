@@ -101,3 +101,27 @@ test("detail: opening and closing a task leaves the list where it was scrolled",
   await expect(page).not.toHaveURL(/\/tasks\//);
   expect(await listScroll()).toBe(before);
 });
+
+test("detail: full screen hides the list from the header button and the f key", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 700 });
+  await openProject(page);
+  await page.keyboard.press("j");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/tasks\//);
+  const list = page.getByRole("listbox", { name: "Tasks" });
+  const toggle = page.getByRole("button", { name: "Full screen" });
+  await expect(list).toBeVisible();
+
+  await toggle.click();
+  await expect(list).toHaveCount(0);
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+
+  // Still full screen on the next task, and f turns it off again.
+  await page.keyboard.press("j");
+  await expect(list).toHaveCount(0);
+  await page.keyboard.press("f");
+  await expect(list).toBeVisible();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+});
