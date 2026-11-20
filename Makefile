@@ -5,7 +5,7 @@ INSTALL_DIR ?= $(HOME)/.local/bin
 export INSTALL_DIR
 LDFLAGS := -X github.com/ksoichiro/fuda/internal/cli.Version=$(VERSION)
 
-.PHONY: test-load-check build install deploy deploy-nobackup restart test lint ci openapi openapi-check web web-lint web-test web-e2e web-size extension-test seed preview preview-stop install-preview deploy-preview restart-preview install-plists
+.PHONY: test-load-check build install deploy deploy-nobackup restart test coverage-html lint ci openapi openapi-check web web-lint web-test web-e2e web-size extension-test seed preview preview-stop install-preview deploy-preview restart-preview install-plists
 
 FUDA_URL ?= http://127.0.0.1:3832
 FUDA_TEST_MAX_RUNS ?= 2
@@ -54,9 +54,16 @@ restart:
 test-load-check:
 	@python3 scripts/check-test-load.py
 
+# Coverage needs -covermode=atomic next to -race. The floor lives in
+# scripts/go-coverage-floor (see "Coverage" in AGENTS.md).
 test: test-load-check
 	python3 -B -m unittest discover -s scripts/tests
-	go test -race ./...
+	go test -race -coverprofile=coverage.out -covermode=atomic ./...
+	python3 -B scripts/check-go-coverage.py coverage.out scripts/go-coverage-floor
+
+# HTML view of the profile the last `make test` wrote.
+coverage-html:
+	go tool cover -html=coverage.out -o coverage.html
 
 lint:
 	go -C tools build -o ../bin/golangci-lint github.com/golangci/golangci-lint/v2/cmd/golangci-lint
