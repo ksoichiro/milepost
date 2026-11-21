@@ -2,8 +2,11 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 
 // Rows far above or below the view do not fetch. Without IntersectionObserver
 // (old browsers, jsdom) the image loads at once.
-export function useNearViewport(): [RefObject<HTMLDivElement | null>, boolean] {
-  const ref = useRef<HTMLDivElement>(null);
+export function useNearViewport<T extends Element = HTMLDivElement>(): [
+  RefObject<T | null>,
+  boolean,
+] {
+  const ref = useRef<T>(null);
   const [near, setNear] = useState(typeof IntersectionObserver === "undefined");
   useEffect(() => {
     const el = ref.current;

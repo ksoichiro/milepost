@@ -71,7 +71,8 @@ test("palette: a scheme picked from the tinted-theming list is imported", async 
     });
   });
   const raw = "https://raw.githubusercontent.com/tinted-theming/schemes/spec-0.11/base16/nord.yaml";
-  await page.route(raw, (route) =>
+  // Every file, so the swatches of the other entries stay off the network too.
+  await page.route("https://raw.githubusercontent.com/**", (route) =>
     route.fulfill({
       body: `system: "base16"\nname: "Nord"\npalette:\n${colors.join("\n")}\n`,
       headers: cors,
@@ -83,7 +84,13 @@ test("palette: a scheme picked from the tinted-theming list is imported", async 
   await page.getByLabel("Search schemes").fill("nor");
   const list = page.getByRole("list", { name: "Schemes" });
   await expect(list.getByRole("button")).toHaveCount(2);
-  await list.getByRole("button", { name: "nord", exact: true }).click();
+  const nord = list.getByRole("button", { name: "nord", exact: true });
+  // The swatch starts with the background color, once the entry is in view.
+  await expect(nord.locator("[data-swatch] span").first()).toHaveCSS(
+    "background-color",
+    "rgb(46, 52, 64)",
+  );
+  await nord.click();
 
   await expect(page.locator("html")).toHaveAttribute("data-palette", `imported:${raw}`);
   expect(await bgOf(page)).toBe("#2e3440");

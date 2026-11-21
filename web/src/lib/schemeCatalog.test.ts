@@ -4,6 +4,7 @@ import {
   fetchSchemeCatalog,
   filterSchemes,
   loadSchemeCatalog,
+  loadSchemeColors,
   resetSchemeCatalog,
   type CatalogScheme,
 } from "./schemeCatalog";
@@ -101,5 +102,28 @@ describe("filterSchemes", () => {
     ]);
     expect(filterSchemes(list, "dark gruv").map((s) => s.name)).toEqual(["gruvbox-dark-hard"]);
     expect(filterSchemes(list, "solarized")).toEqual([]);
+  });
+});
+
+describe("loadSchemeColors", () => {
+  const url = "https://raw.githubusercontent.com/tinted-theming/schemes/spec-0.11/base16/a.yaml";
+  const yaml = Array.from({ length: 16 }, (_, index) => {
+    const key = `base0${index.toString(16).toUpperCase()}`;
+    return `${key}: "#${index.toString(16).repeat(6)}"`;
+  }).join("\n");
+
+  it("fetches a file once and shares its colors", async () => {
+    const fetcher = vi.fn(() => Promise.resolve(new Response(yaml)));
+    const first = await loadSchemeColors(url, fetcher);
+    expect(first).toMatchObject({ base00: "#000000", base0F: "#ffffff" });
+    expect(await loadSchemeColors(url, fetcher)).toBe(first);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("forgets a failure so the file can be asked for again", async () => {
+    const failing = vi.fn(() => Promise.resolve(new Response("", { status: 429 })));
+    await expect(loadSchemeColors(url, failing)).rejects.toThrow(/429/);
+    const fetcher = vi.fn(() => Promise.resolve(new Response(yaml)));
+    await expect(loadSchemeColors(url, fetcher)).resolves.toMatchObject({ base00: "#000000" });
   });
 });

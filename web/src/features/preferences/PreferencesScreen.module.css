@@ -234,7 +234,10 @@ textarea.input {
 }
 
 .schemeItem {
+  display: flex;
   width: 100%;
+  align-items: center;
+  gap: 8px;
   padding: 4px 8px;
   border: 0;
   border-radius: 4px;
@@ -249,6 +252,21 @@ textarea.input {
 .schemeItem:focus-visible {
   background: var(--bg-raised);
   outline: none;
+}
+
+/* Reserves its width before the colors arrive, so the names do not shift. */
+.swatch {
+  display: inline-flex;
+  width: 70px;
+  height: 14px;
+  flex: none;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+}
+
+.swatch > span {
+  flex: 1;
 }
 
 .schemeItem:disabled {
