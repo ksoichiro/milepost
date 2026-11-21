@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { TaskDetail } from "../../api/types";
+import { editorText, placeCursor, setEditorText } from "../../test/editor";
 import { tasks } from "../../test/handlers";
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
@@ -39,11 +40,7 @@ function detail(body: string | null): TaskDetail {
   };
 }
 
-// A description opens as a preview, so this opens the editor first when it
-// is not open yet.
-function textarea() {
-  const edit = screen.queryByRole("button", { name: "Edit" });
-  if (edit) fireEvent.click(edit);
+function field() {
   return screen.getByRole("textbox", { name: "Body" });
 }
 
@@ -56,9 +53,9 @@ async function advance(ms: number) {
 test("typingShowsEditedThenSaved", async () => {
   const onSave = vi.fn().mockResolvedValue(undefined);
   renderWithProviders(<TaskBody task={detail("old")} onSave={onSave} onSaveImages={noImages} />);
-  expect(textarea()).toHaveValue("old");
+  expect(editorText(field())).toBe("old");
 
-  fireEvent.change(textarea(), { target: { value: "new text" } });
+  setEditorText(field(), "new text");
   expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
   expect(onSave).not.toHaveBeenCalled();
 
@@ -73,11 +70,11 @@ test("backgroundRefreshDoesNotClobberDirtyText", async () => {
   const { rerender } = renderWithProviders(
     <TaskBody task={detail("old")} onSave={onSave} onSaveImages={noImages} />,
   );
-  fireEvent.change(textarea(), { target: { value: "my edit" } });
+  setEditorText(field(), "my edit");
 
   rerender(<TaskBody task={detail("agent wrote this")} onSave={onSave} onSaveImages={noImages} />);
 
-  expect(textarea()).toHaveValue("my edit");
+  expect(editorText(field())).toBe("my edit");
 });
 
 test("backgroundRefreshUpdatesCleanTextWithoutSaving", async () => {
@@ -89,19 +86,19 @@ test("backgroundRefreshUpdatesCleanTextWithoutSaving", async () => {
   rerender(<TaskBody task={detail("agent wrote this")} onSave={onSave} onSaveImages={noImages} />);
   await advance(2000);
 
-  expect(textarea()).toHaveValue("agent wrote this");
+  expect(editorText(field())).toBe("agent wrote this");
   expect(onSave).not.toHaveBeenCalled();
 });
 
 test("failedSaveShowsRetryAndKeepsText", async () => {
   const onSave = vi.fn().mockRejectedValueOnce(new Error("boom")).mockResolvedValue(undefined);
   renderWithProviders(<TaskBody task={detail("old")} onSave={onSave} onSaveImages={noImages} />);
-  fireEvent.change(textarea(), { target: { value: "precious" } });
+  setEditorText(field(), "precious");
 
   await advance(800);
 
   expect(screen.getByText("Save failed")).toBeInTheDocument();
-  expect(textarea()).toHaveValue("precious");
+  expect(editorText(field())).toBe("precious");
 
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
   await advance(0);
@@ -111,59 +108,66 @@ test("failedSaveShowsRetryAndKeepsText", async () => {
   expect(screen.getByText("Saved")).toBeInTheDocument();
 });
 
-test("previewRendersMarkdown", () => {
+test("theDescriptionIsRenderedAndEditableInOnePlace", () => {
   renderWithProviders(
     <TaskBody task={detail("- one\n- **two**")} onSave={vi.fn()} onSaveImages={noImages} />,
   );
 
-  expect(screen.queryByRole("textbox", { name: "Body" })).toBeNull();
-  expect(screen.getAllByRole("listitem")).toHaveLength(2);
-  expect(screen.getByText("two").tagName).toBe("STRONG");
-
-  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
-  expect(textarea()).toHaveValue("- one\n- **two**");
+  const body = field();
+  expect(editorText(body)).toBe("- one\n- **two**");
+  expect(body.querySelector(".cm-md-strong")?.textContent).toBe("two");
+  expect(body.textContent).toBe("• one• two");
+  expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
 });
 
-test("anEmptyDescriptionOpensInTheEditor", () => {
+test("anEmptyDescriptionShowsThePlaceholder", () => {
   renderWithProviders(<TaskBody task={detail("")} onSave={vi.fn()} onSaveImages={noImages} />);
 
-  expect(screen.getByRole("textbox", { name: "Body" })).toHaveValue("");
-  expect(screen.getByRole("button", { name: "Preview" })).toBeInTheDocument();
+  expect(editorText(field())).toBe("");
+  expect(field()).toHaveAttribute("data-shortcut", "body");
+  expect(screen.getByText("Add a description (Markdown)")).toBeInTheDocument();
 });
 
-test("doubleClickingThePreviewOpensAndFocusesTheEditor", () => {
+test("sourceShowsThePlainMarkdown", () => {
   renderWithProviders(
-    <TaskBody task={detail("- one\n- **two**")} onSave={vi.fn()} onSaveImages={noImages} />,
+    <TaskBody task={detail("- **two**")} onSave={vi.fn()} onSaveImages={noImages} />,
   );
+  const toggle = screen.getByRole("button", { name: "Source" });
+  expect(toggle).toHaveAttribute("aria-pressed", "false");
 
-  fireEvent.doubleClick(screen.getByText("two"));
+  fireEvent.click(toggle);
 
-  const field = screen.getByRole("textbox", { name: "Body" });
-  expect(field).toHaveFocus();
-  expect(field).toHaveValue("- one\n- **two**");
+  expect(toggle).toHaveAttribute("aria-pressed", "true");
+  expect(field().textContent).toBe("- **two**");
+  fireEvent.click(toggle);
+  expect(field().textContent).toBe("• two");
 });
 
-test("editButtonFocusesTheEditorToo", () => {
-  renderWithProviders(
-    <TaskBody task={detail("some text")} onSave={vi.fn()} onSaveImages={noImages} />,
-  );
-
-  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
-
-  expect(screen.getByRole("textbox", { name: "Body" })).toHaveFocus();
-});
-
-test("escapeReturnsToThePreviewAndKeepsTheEdit", async () => {
+test("escapeLeavesTheFieldAndKeepsTheEdit", async () => {
   const onSave = vi.fn().mockResolvedValue(undefined);
   renderWithProviders(<TaskBody task={detail("old")} onSave={onSave} onSaveImages={noImages} />);
-  fireEvent.change(textarea(), { target: { value: "**new**" } });
+  setEditorText(field(), "**new**");
+  expect(field()).toHaveFocus();
 
-  fireEvent.keyDown(textarea(), { key: "Escape" });
+  fireEvent.keyDown(field(), { key: "Escape" });
 
-  expect(screen.queryByRole("textbox", { name: "Body" })).toBeNull();
-  expect(screen.getByText("new").tagName).toBe("STRONG");
+  expect(field()).not.toHaveFocus();
   await advance(800);
   expect(onSave).toHaveBeenCalledWith("**new**");
+});
+
+test("anAnswerKeepsTheCursorOfTheEditor", () => {
+  renderWithProviders(
+    <TaskBody task={detail("start **[TBD: version]**")} onSave={vi.fn()} onSaveImages={noImages} />,
+  );
+  placeCursor(field(), 2);
+
+  fireEvent.change(screen.getByRole("textbox", { name: "Answer version" }), {
+    target: { value: "1.21" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Answer" }));
+
+  expect(editorText(field())).toBe("start **version:** 1.21");
 });
 
 test("noOpenQuestionsBoxWithoutBlanks", () => {
@@ -206,7 +210,7 @@ test("openQuestionsShowInlineCodeAsCode", () => {
   fireEvent.change(input, { target: { value: "yes" } });
   fireEvent.keyDown(input, { key: "Enter" });
 
-  expect(textarea()).toHaveValue("**use `--ok` or not:** yes");
+  expect(editorText(field())).toBe("**use `--ok` or not:** yes");
 });
 
 test("answeringReplacesTheMarkerAndAutosaves", async () => {
@@ -226,7 +230,7 @@ test("answeringReplacesTheMarkerAndAutosaves", async () => {
   });
   fireEvent.click(answer);
 
-  expect(textarea()).toHaveValue("V: **version:** 1.21\nB: **[TBD: biome]**");
+  expect(editorText(field())).toBe("V: **version:** 1.21\nB: **[TBD: biome]**");
   expect(screen.getByRole("region", { name: "Open questions (1)" })).toBeInTheDocument();
   await advance(800);
   expect(onSave).toHaveBeenCalledWith("V: **version:** 1.21\nB: **[TBD: biome]**");
@@ -241,7 +245,7 @@ test("enterSubmitsAnAnswer", () => {
   fireEvent.change(input, { target: { value: "1.21" } });
   fireEvent.keyDown(input, { key: "Enter" });
 
-  expect(textarea()).toHaveValue("**version:** 1.21");
+  expect(editorText(field())).toBe("**version:** 1.21");
 });
 
 test("answeringTheLastBlankSaysAllAnswered", () => {

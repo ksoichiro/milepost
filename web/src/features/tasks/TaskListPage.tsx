@@ -51,6 +51,7 @@ import { TaskList } from "./TaskList";
 import type { RowEdit } from "./TaskRow";
 import styles from "./TaskListPage.module.css";
 import { TaskListToolbar } from "./TaskListToolbar";
+import { focusEndEvent } from "../markdown-editor/focusEnd";
 
 type Props = {
   prefix: string;
@@ -66,15 +67,13 @@ type Props = {
 // The detail's fields are found by their data-shortcut name, as the filter
 // is, so the list does not reach into the detail's components.
 function focusDetailField(name: "body" | "detail-title" | "comment") {
-  const field = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(
-    `[data-shortcut="${name}"]`,
-  );
-  if (!field && name === "body") {
-    // The description shows its preview: "Edit" opens and focuses the editor.
-    document.querySelector<HTMLButtonElement>('[data-shortcut="body-edit"]')?.click();
+  const field = document.querySelector<HTMLElement>(`[data-shortcut="${name}"]`);
+  if (!field) return;
+  if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) {
+    // A Markdown editor places its own cursor at the end.
+    field.dispatchEvent(new CustomEvent(focusEndEvent));
     return;
   }
-  if (!field) return;
   field.focus();
   // The caret goes after the text, where an addition is typed.
   field.setSelectionRange(field.value.length, field.value.length);

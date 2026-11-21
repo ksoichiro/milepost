@@ -38,32 +38,6 @@
   cursor: pointer;
 }
 
-/* Android Chrome waits and zooms on a double tap unless told otherwise. */
-.preview {
-  touch-action: manipulation;
-}
-
-.textarea {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 8px;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--bg);
-  color: var(--fg);
-  font: inherit;
-  font-size: calc(13px * var(--font-scale));
-  line-height: 1.5;
-  resize: vertical;
-  field-sizing: content;
-  min-height: 6em;
-}
-
-.textarea:focus-visible {
-  outline: 1px solid var(--accent);
-  outline-offset: -1px;
-}
-
 .attachRow {
   display: flex;
 }

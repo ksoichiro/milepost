@@ -23,6 +23,11 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 };
 
+// CodeMirror measures text through Range rects, which jsdom leaves out.
+Range.prototype.getBoundingClientRect ??= () => new DOMRect();
+Range.prototype.getClientRects ??= () =>
+  Object.assign([], { item: () => null }) as unknown as DOMRectList;
+
 beforeAll(() => {
   // MSW 3 calls this option onUnhandledFrame (onUnhandledRequest in MSW 2).
   server.listen({ onUnhandledFrame: "error" });

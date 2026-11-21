@@ -1,10 +1,11 @@
-import { useState, type KeyboardEvent } from "react";
+import { useState } from "react";
 import { useDeleteComment, useUpdateComment, useUploadTaskImage } from "../../api/mutations";
 import type { components } from "../../api/schema";
 import { isOnline, useOnline } from "../../lib/online";
 import { AttachControls, AttachErrors, AttachmentList } from "./AttachmentList";
 import { useFileDragGuard, useImageAttach } from "./useImageAttach";
 import { Markdown } from "./Markdown";
+import { MarkdownEditor } from "../markdown-editor/MarkdownEditor";
 import styles from "./CommentActions.module.css";
 import { ButtonIcon } from "../../components/ButtonIcon";
 import { Check } from "lucide-react";
@@ -69,29 +70,17 @@ function CommentEditor({
     }
   }
 
-  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-      event.preventDefault();
-      void save();
-    } else if (event.key === "Escape") {
-      // Escape closes the editor instead of the detail.
-      event.preventDefault();
-      event.stopPropagation();
-      onDone();
-    }
-  }
-
   return (
     <div className={styles.editor} onDragOver={attach.onDragOver} onDrop={attach.onDrop}>
-      <textarea
-        className={styles.textarea}
-        aria-label="Edit comment"
-        rows={4}
+      <MarkdownEditor
+        label="Edit comment"
         value={text}
         autoFocus
-        onChange={(event) => setText(event.target.value)}
-        onKeyDown={onKeyDown}
-        onPaste={attach.onPaste}
+        onChange={setText}
+        onSubmit={() => void save()}
+        // Escape closes the editor instead of the detail.
+        onEscape={onDone}
+        onFiles={attach.addFiles}
       />
       <AttachmentList
         taskId={taskId}

@@ -6,6 +6,7 @@ import { setPreferences } from "../../lib/preferences";
 import { activity, comments, tasks, writes } from "../../test/handlers";
 import { renderWithProviders as render } from "../../test/render";
 import { Activity } from "./Activity";
+import { setEditorText, typeInEditor } from "../../test/editor";
 
 const base = tasks[0] as components["schemas"]["Task"];
 const detail: components["schemas"]["TaskDetail"] = {
@@ -268,8 +269,7 @@ test("editsACommentInPlace", async () => {
 
   await user.click(screen.getByRole("button", { name: "Edit" }));
   const box = screen.getByRole("textbox", { name: "Edit comment" });
-  await user.clear(box);
-  await user.type(box, "Fixed text");
+  setEditorText(box, "Fixed text");
   await user.click(screen.getByRole("button", { name: "Save" }));
 
   await waitFor(() =>
@@ -290,7 +290,7 @@ test("cancelLeavesTheCommentUntouched", async () => {
   render(<Activity comments={[...comments]} activity={[]} refinements={[]} task={detail} />);
 
   await user.click(screen.getByRole("button", { name: "Edit" }));
-  await user.type(screen.getByRole("textbox", { name: "Edit comment" }), " more");
+  typeInEditor(screen.getByRole("textbox", { name: "Edit comment" }), " more");
   await user.click(screen.getByRole("button", { name: "Cancel" }));
 
   expect(writes).toHaveLength(0);

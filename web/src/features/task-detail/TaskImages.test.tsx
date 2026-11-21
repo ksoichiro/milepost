@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -11,6 +11,7 @@ import { Activity } from "./Activity";
 import { CommentBody } from "./CommentActions";
 import { CommentBox } from "./CommentBox";
 import { TaskBody } from "./TaskBody";
+import { editorText } from "../../test/editor";
 
 type Schemas = components["schemas"];
 
@@ -131,7 +132,6 @@ test("description paste and drop upload too", async () => {
   captureUploads();
   const onSaveImages = vi.fn().mockResolvedValue(undefined);
   renderWithProviders(<TaskBody task={detail([])} onSave={vi.fn()} onSaveImages={onSaveImages} />);
-  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   const box = screen.getByRole("textbox", { name: "Body" });
   // fireEvent-style custom events carry the files the way a browser does.
   const paste = new Event("paste", { bubbles: true, cancelable: true });
@@ -141,8 +141,10 @@ test("description paste and drop upload too", async () => {
 
   const drop = new Event("drop", { bubbles: true, cancelable: true });
   Object.assign(drop, { dataTransfer: { types: ["Files"], files: [png("d.png")] } });
-  screen.getByRole("region", { name: "Description" }).dispatchEvent(drop);
+  // Dropped on the editor, the file is attached and its text not inserted.
+  box.dispatchEvent(drop);
   await waitFor(() => expect(onSaveImages).toHaveBeenCalledTimes(2));
+  expect(editorText(box)).toBe(detail([]).body ?? "");
 });
 
 test("description rejects an unsupported file with an error", async () => {

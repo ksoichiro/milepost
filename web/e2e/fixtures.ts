@@ -48,13 +48,9 @@ export async function selectedDisplayId(page: Page): Promise<string> {
   return match[0];
 }
 
-// A description with text opens as a preview, an empty one in the editor.
-// Returns the editor either way.
+// The description is always one live Markdown editor.
 export async function openBodyEditor(page: Page) {
-  const edit = page.getByRole("button", { name: "Edit", exact: true });
   const body = page.getByRole("textbox", { name: "Body", exact: true });
-  await expect(edit.or(body)).toBeVisible();
-  if (await edit.isVisible()) await edit.click();
   await expect(body).toBeVisible();
   return body;
 }
