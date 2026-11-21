@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { storageKey as namespaced } from "./base";
+import { isImportedPalette, type ImportedPalette, type ImportedPaletteId } from "./base16";
 import { paletteIds, type PaletteId } from "./palettes";
 import { DEFAULT_OVERRIDE_HOURS, MAX_OVERRIDE_HOURS } from "../features/preferences/overrideHours";
 
@@ -8,8 +9,11 @@ export type Theme = "system" | "light" | "dark";
 export type Preferences = {
   actor: string;
   theme: Theme;
-  // The color palette; its light or dark variant follows the theme.
-  palette: PaletteId;
+  // The color palette, bundled or imported; its light or dark variant follows
+  // the theme.
+  palette: PaletteId | ImportedPaletteId;
+  // base16 schemes imported from a URL, kept here so they apply offline.
+  importedPalettes: ImportedPalette[];
   token: string | null;
   autoStartOverrideHours: number;
   // Last choices in the Start agent dialog; null means the default.
@@ -58,6 +62,7 @@ const defaults: Preferences = {
   actor: "owner",
   theme: "system",
   palette: "default",
+  importedPalettes: [],
   token: null,
   autoStartOverrideHours: DEFAULT_OVERRIDE_HOURS,
   agentModel: null,
@@ -107,6 +112,9 @@ function parse(raw: string | null): Preferences {
   }
   if (typeof stored !== "object" || stored === null) return defaults;
   const fields = stored as Record<string, unknown>;
+  const importedPalettes = Array.isArray(fields.importedPalettes)
+    ? fields.importedPalettes.filter(isImportedPalette)
+    : defaults.importedPalettes;
   // Field by field, so one bad value (say, from an older version) does not
   // throw away the rest of the user's settings.
   return {
@@ -116,9 +124,12 @@ function parse(raw: string | null): Preferences {
         ? (fields.theme as Theme)
         : defaults.theme,
     palette:
-      typeof fields.palette === "string" && (paletteIds as string[]).includes(fields.palette)
-        ? (fields.palette as PaletteId)
+      typeof fields.palette === "string" &&
+      ((paletteIds as string[]).includes(fields.palette) ||
+        importedPalettes.some((entry) => entry.id === fields.palette))
+        ? (fields.palette as Preferences["palette"])
         : defaults.palette,
+    importedPalettes,
     token: optionalString(fields.token),
     autoStartOverrideHours:
       typeof fields.autoStartOverrideHours === "number" &&

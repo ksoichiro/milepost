@@ -1,4 +1,11 @@
-import { paletteVariant, type Mode, type PaletteId, type PaletteTokens } from "./palettes";
+import { importedPaletteTokens, type ImportedPalette } from "./base16";
+import {
+  paletteIds,
+  paletteVariant,
+  type Mode,
+  type PaletteId,
+  type PaletteTokens,
+} from "./palettes";
 import type { Theme } from "./preferences";
 
 // Keep in sync with --bg in tokens.css.
@@ -34,11 +41,27 @@ function syncThemeColor(color: string | null): void {
   if (!existing) head.prepend(meta);
 }
 
+// A bundled palette by id, or an imported one from the list; an id that is in
+// neither (an entry removed in another tab) is the default.
+function resolveTokens(
+  id: string,
+  mode: Mode,
+  imported: readonly ImportedPalette[],
+): PaletteTokens | null {
+  if ((paletteIds as string[]).includes(id)) return paletteVariant(id as PaletteId, mode);
+  const entry = imported.find((candidate) => candidate.id === id);
+  return entry?.mode === mode ? importedPaletteTokens(entry) : null;
+}
+
 // Only an explicit choice sets data-theme. Without it, tokens.css follows
 // prefers-color-scheme, which is what "system" means. A palette other than
 // the default is set as inline custom properties over tokens.css; when it has
 // no variant for the current mode, tokens.css shows through unchanged.
-export function applyTheme(pref: Theme, palette: PaletteId = "default"): void {
+export function applyTheme(
+  pref: Theme,
+  palette: string = "default",
+  imported: readonly ImportedPalette[] = [],
+): void {
   const root = document.documentElement;
   if (pref === "system") {
     root.removeAttribute("data-theme");
@@ -47,7 +70,7 @@ export function applyTheme(pref: Theme, palette: PaletteId = "default"): void {
   }
 
   const mode = pref === "system" ? osMode() : pref;
-  const tokens = paletteVariant(palette, mode);
+  const tokens = resolveTokens(palette, mode, imported);
   for (const name of applied) root.style.removeProperty(`--${name}`);
   applied = [];
   if (tokens === null) {
@@ -67,11 +90,15 @@ export function applyTheme(pref: Theme, palette: PaletteId = "default"): void {
 // applyTheme, then again whenever the OS switches between light and dark while
 // "system" is chosen: CSS follows the OS by itself, the palette variant does
 // not. Returns the function that stops listening.
-export function followTheme(pref: Theme, palette: PaletteId): () => void {
-  applyTheme(pref, palette);
+export function followTheme(
+  pref: Theme,
+  palette: string,
+  imported: readonly ImportedPalette[] = [],
+): () => void {
+  applyTheme(pref, palette, imported);
   if (pref !== "system" || typeof window.matchMedia !== "function") return () => {};
   const list = window.matchMedia(DARK_QUERY);
-  const onChange = () => applyTheme(pref, palette);
+  const onChange = () => applyTheme(pref, palette, imported);
   list.addEventListener("change", onChange);
   return () => list.removeEventListener("change", onChange);
 }

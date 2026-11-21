@@ -208,3 +208,17 @@ textarea.input {
   justify-content: flex-end;
   gap: 8px;
 }
+
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.importedList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

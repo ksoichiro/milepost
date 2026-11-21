@@ -1,10 +1,12 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { setFontStatus } from "../../lib/fontStatus";
 import { getPreferences, setPreferences } from "../../lib/preferences";
 import * as push from "../../lib/push";
 import { renderApp } from "../../test/render";
+import { server } from "../../test/server";
 import { hasUnsavedServerChanges } from "./unsaved";
 
 // The real module needs a service worker; the screen only needs its answers.
@@ -74,6 +76,100 @@ test("paletteChoicePersistsAndAppliesToThePage", async () => {
   await user.selectOptions(palette, "default");
   expect(getPreferences().palette).toBe("default");
   await waitFor(() => expect(document.documentElement).not.toHaveAttribute("data-palette"));
+});
+
+const schemeUrl = "https://example.test/schemes/ocean.yaml";
+const scheme = `name: "Ocean"
+variant: "dark"
+palette:
+${[
+  "2b303b",
+  "343d46",
+  "4f5b66",
+  "65737e",
+  "a7adba",
+  "c0c5ce",
+  "dfe1e8",
+  "eff1f5",
+  "bf616a",
+  "d08770",
+  "ebcb8b",
+  "a3be8c",
+  "96b5b4",
+  "8fa1b3",
+  "b48ead",
+  "ab7967",
+]
+  .map((hex, index) => `  base0${index.toString(16).toUpperCase()}: "#${hex}"`)
+  .join("\n")}
+`;
+
+function serveScheme(body: string, status = 200) {
+  server.use(http.get(schemeUrl, () => new HttpResponse(body, { status })));
+}
+
+test("importedPaletteIsAddedSelectedAndRemovable", async () => {
+  serveScheme(scheme);
+  const user = userEvent.setup();
+  setPreferences({ theme: "dark" });
+  renderApp("/preferences");
+
+  await user.type(await screen.findByLabelText("base16 scheme URL"), schemeUrl);
+  await user.click(screen.getByRole("button", { name: "Import" }));
+
+  const id = `imported:${schemeUrl}`;
+  await waitFor(() => expect(getPreferences().palette).toBe(id));
+  expect(getPreferences().importedPalettes).toHaveLength(1);
+  await waitFor(() =>
+    expect(document.documentElement.style.getPropertyValue("--bg")).toBe("#2b303b"),
+  );
+  expect(screen.getByLabelText("base16 scheme URL")).toHaveValue("");
+
+  const select = screen.getByLabelText("Palette");
+  const group = within(select).getByRole("group", { name: "Imported" });
+  expect(within(group).getByRole("option", { name: "Ocean (dark only)" })).toBeInTheDocument();
+  expect(within(select).getByRole("group", { name: "Bundled" })).toBeInTheDocument();
+
+  // Importing the same URL again replaces the entry instead of adding one.
+  await user.type(screen.getByLabelText("base16 scheme URL"), schemeUrl);
+  await user.click(screen.getByRole("button", { name: "Import" }));
+  await waitFor(() => expect(screen.getByLabelText("base16 scheme URL")).toHaveValue(""));
+  expect(getPreferences().importedPalettes).toHaveLength(1);
+
+  const list = screen.getByRole("list", { name: "Imported palettes" });
+  expect(within(list).getByText("Ocean", { exact: false })).toBeInTheDocument();
+  await user.click(within(list).getByRole("button", { name: "Remove Ocean" }));
+  expect(getPreferences().importedPalettes).toEqual([]);
+  expect(getPreferences().palette).toBe("default");
+  await waitFor(() => expect(document.documentElement).not.toHaveAttribute("data-palette"));
+  expect(screen.queryByRole("list", { name: "Imported palettes" })).not.toBeInTheDocument();
+});
+
+test("paletteImportErrorsKeepTheSettingsAndRetry", async () => {
+  const user = userEvent.setup();
+  setPreferences({ palette: "nord" });
+  renderApp("/preferences");
+  const input = await screen.findByLabelText("base16 scheme URL");
+
+  await user.type(input, "http://example.test/a.yaml");
+  await user.click(screen.getByRole("button", { name: "Import" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Enter an https:// URL");
+
+  await user.clear(input);
+  await user.type(input, schemeUrl);
+  serveScheme("<html>nope</html>");
+  await user.click(screen.getByRole("button", { name: "Import" }));
+  expect(await screen.findByText(/Not a base16 scheme/)).toBeInTheDocument();
+
+  serveScheme("", 404);
+  await user.click(screen.getByRole("button", { name: "Retry" }));
+  expect(await screen.findByText("The server answered 404.")).toBeInTheDocument();
+  expect(getPreferences()).toMatchObject({ palette: "nord", importedPalettes: [] });
+
+  serveScheme(scheme);
+  await user.click(screen.getByRole("button", { name: "Retry" }));
+  await waitFor(() => expect(getPreferences().palette).toBe(`imported:${schemeUrl}`));
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 
 test("hasNoLaunchTemplateField", async () => {
