@@ -22,6 +22,23 @@ test("palette: a choice recolors the page and survives a reload", async ({ page 
   expect(await bgOf(page)).toBe("#fbf1c7");
 });
 
+test("palette: a flavor switches to its theme's light variant with the OS", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/preferences");
+
+  await page.getByLabel("Palette").selectOption("catppuccin-macchiato");
+  await expect(page.locator("html")).toHaveAttribute("data-palette", "catppuccin-macchiato");
+  expect(await bgOf(page)).toBe("#24273a");
+
+  // Latte, the light flavor of Catppuccin, not the default light colors.
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect.poll(() => bgOf(page)).toBe("#eff1f5");
+
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(page.locator("html")).toHaveAttribute("data-palette", "catppuccin-macchiato");
+  expect(await bgOf(page)).toBe("#eff1f5");
+});
+
 test("palette: a base16 scheme imported from a URL applies after a reload", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   const colors = ["1d2021", "3c3836", "504945", "665c54", "bdae93", "d5c4a1", "ebdbb2", "fbf1c7"]
