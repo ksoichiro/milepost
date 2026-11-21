@@ -22,7 +22,7 @@ import (
 // waiting for Apply (neither applied nor dismissed) or was auto-applied and
 // not yet reviewed, the rule the detail's proposal card and Open questions
 // review box use. Then comes refine_failed: the newest refinement of any
-// state failed.
+// state failed, unless the owner stopped it.
 // After it comes agent_state: the badge of the newest session that is not
 // finished (design 4.6), or NULL. The last column is resume_at of that same
 // session ("" when none is pending).
@@ -43,7 +43,7 @@ const (
 		COALESCE((SELECT r.dismissed_at IS NULL AND (r.applied_at IS NULL OR r.reviewed_at IS NULL) FROM refinements r
 			WHERE r.task_id = t.id AND r.state = 'succeeded'
 			ORDER BY r.started_at DESC, r.id DESC LIMIT 1), 0),
-		COALESCE((SELECT r.state = 'failed' FROM refinements r
+		COALESCE((SELECT r.state = 'failed' AND COALESCE(r.error_kind, '') <> 'cancelled' FROM refinements r
 			WHERE r.task_id = t.id
 			ORDER BY r.started_at DESC, r.id DESC LIMIT 1), 0),
 		(SELECT ` + agentBadge + `

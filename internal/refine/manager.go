@@ -116,6 +116,10 @@ type Manager struct {
 	// Close could add to a WaitGroup that is already being waited on.
 	mu     sync.Mutex
 	closed bool
+	// runs holds each run in flight by refinement ID, for Stop. Guarded by mu,
+	// and filled under the same lock as the row is created, so a Stop that
+	// sees a running row also finds its entry.
+	runs map[string]*runHandle
 
 	// images loads the task images a run shows to claude. Nil means none.
 	images ImageLoader
@@ -137,6 +141,12 @@ type Manager struct {
 	succeed     func(ctx context.Context, rid, title, body string, label string, obj *model.Objection, comment string) error
 }
 
+// runHandle lets Stop cancel one run and wait until it recorded how it ended.
+type runHandle struct {
+	cancel context.CancelFunc
+	done   chan struct{}
+}
+
 // NewManager returns a manager. unavailableReason is shown by Status and in
 // ErrUnavailable when cfg.ClaudePath is empty.
 func NewManager(st *store.Store, r Runner, cfg Config, unavailableReason string) *Manager {
@@ -148,6 +158,7 @@ func NewManager(st *store.Store, r Runner, cfg Config, unavailableReason string)
 		ctx:      ctx, cancel: cancel, writeCtx: context.WithoutCancel(ctx),
 		sem:         make(chan struct{}, max(cfg.MaxConcurrent, 1)),
 		limited:     map[string]time.Time{},
+		runs:        map[string]*runHandle{},
 		now:         time.Now,
 		snapshot:    (&snapshotter{}).Take,
 		markStarted: st.MarkRefinementProcessStarted,
@@ -328,7 +339,7 @@ func (m *Manager) start(ctx context.Context, actor string, id model.DisplayID, n
 		m.noteSwitch(*rc, skipped, name, model.RefineErrorUsageLimit)
 	}
 	m.wg.Add(1)
-	go m.run(*rc, b, name, rest, false)
+	go m.run(m.track(rc.RefinementID), *rc, b, name, rest, false)
 	return r, nil
 }
 
@@ -361,19 +372,75 @@ func (m *Manager) RetryAuto(ctx context.Context, retry store.SignInRetry) (*mode
 	}
 	m.wg.Add(1)
 	// An empty rest that is not nil marks the run as automatic.
-	go m.run(*rc, b, name, []string{}, true)
+	go m.run(m.track(rc.RefinementID), *rc, b, name, []string{}, true)
 	return r, nil
 }
 
-// run executes one refinement. retry marks the retry of a run that failed for
-// want of a sign-in (RetryAuto).
-func (m *Manager) run(rc model.RefineContext, b *backend, name string, rest []string, retry bool) {
+// track registers a run for Stop and returns its context. Call it with mu held.
+func (m *Manager) track(rid string) context.Context {
+	ctx, cancel := context.WithCancel(m.ctx)
+	m.runs[rid] = &runHandle{cancel: cancel, done: make(chan struct{})}
+	return ctx
+}
+
+// untrack ends what track registered, after the run recorded its end.
+func (m *Manager) untrack(rid string) {
+	m.mu.Lock()
+	h := m.runs[rid]
+	delete(m.runs, rid)
+	m.mu.Unlock()
+	if h != nil {
+		h.cancel()
+		close(h.done)
+	}
+}
+
+// cutShort is how a run whose context ended is recorded: interrupted when the
+// server is stopping (Close), cancelled when the owner stopped this run.
+func (m *Manager) cutShort() *Error {
+	if m.ctx.Err() != nil {
+		return &Error{Kind: model.RefineErrorInterrupted, Reason: "The server stopped while refining."}
+	}
+	return &Error{Kind: model.RefineErrorCancelled, Reason: stoppedReason}
+}
+
+// Stop cancels the running refinement rid of task id, whether its process runs
+// or it still waits for a free slot, and waits until the run recorded how it
+// ended. It returns the refinement as stored then. ErrNotFound when the
+// refinement is not on the task, ErrConflict when it is not running.
+func (m *Manager) Stop(ctx context.Context, id model.DisplayID, rid string) (*model.Refinement, error) {
+	r, err := m.st.GetRefinement(ctx, id, rid)
+	if err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	h := m.runs[rid]
+	m.mu.Unlock()
+	if r.State != model.RefinementRunning || h == nil {
+		return nil, fmt.Errorf("%w: refinement %s is not running", store.ErrConflict, rid)
+	}
+	h.cancel()
+	select {
+	case <-h.done:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	return m.st.GetRefinement(ctx, id, rid)
+}
+
+// run executes one refinement. ctx is the run's own context (track), which
+// Stop and Close cancel. retry marks the retry of a run that failed for want
+// of a sign-in (RetryAuto).
+func (m *Manager) run(ctx context.Context, rc model.RefineContext, b *backend, name string, rest []string, retry bool) {
 	defer m.wg.Done()
+	// Deferred second so it runs after every other deferred cleanup: Stop
+	// returns only when the run is fully over.
+	defer m.untrack(rc.RefinementID)
 	select {
 	case m.sem <- struct{}{}:
 		defer func() { <-m.sem }()
-	case <-m.ctx.Done():
-		m.fail(rc.RefinementID, &Error{Kind: model.RefineErrorInterrupted, Reason: "The server stopped while refining."})
+	case <-ctx.Done():
+		m.fail(rc.RefinementID, m.cutShort())
 		return
 	}
 
@@ -392,7 +459,7 @@ func (m *Manager) run(rc model.RefineContext, b *backend, name string, rest []st
 	workDir := rc.RepoPath
 	var snap Snapshot
 	if workDir != "" {
-		snap = m.snapshot(m.ctx, rc.RepoPath)
+		snap = m.snapshot(ctx, rc.RepoPath)
 		defer snap.Close()
 		workDir = snap.Dir
 	} else {
@@ -421,26 +488,26 @@ func (m *Manager) run(rc model.RefineContext, b *backend, name string, rest []st
 		}
 		rc.Model = cmp.Or(stored, m.configModel(name))
 		if classifier, ok := b.runner.(difficultyClassifier); ok {
-			rc.Model, difficulty = m.selectDifficultyModel(m.ctx, rc, classifier, name)
+			rc.Model, difficulty = m.selectDifficultyModel(ctx, rc, classifier, name)
 			selectedModel = rc.Model
 			if selectedModel == "" {
 				selectedModel = "backend default"
 			}
 			slog.Info("refine model selected", "refinement_id", rc.RefinementID, "backend", name, "difficulty", difficulty, "model", selectedModel)
-			logDifficulty(withRunLog(m.ctx, RunLogPath(m.cfg.LogDir, rc.RefinementID)), name, difficulty, selectedModel)
+			logDifficulty(withRunLog(ctx, RunLogPath(m.cfg.LogDir, rc.RefinementID)), name, difficulty, selectedModel)
 		}
 		rc.Attached = nil
 		imageWarning = m.attachImages(&rc, name)
 
 		logPath := RunLogPath(m.cfg.LogDir, rc.RefinementID)
 		began := time.Now()
-		out, err = b.runner.Run(withRunLog(m.ctx, logPath), rc, workDir)
+		out, err = b.runner.Run(withRunLog(ctx, logPath), rc, workDir)
 		if err == nil {
 			break
 		}
-		if m.ctx.Err() != nil {
-			// Close cancelled the run, whatever the runner called it.
-			m.fail(rc.RefinementID, &Error{Kind: model.RefineErrorInterrupted, Reason: "The server stopped while refining."})
+		if ctx.Err() != nil {
+			// Close or Stop cancelled the run, whatever the runner called it.
+			m.fail(rc.RefinementID, m.cutShort())
 			return
 		}
 		var re *Error
@@ -470,7 +537,13 @@ func (m *Manager) run(rc model.RefineContext, b *backend, name string, rest []st
 		}
 	}
 	out.Note = strings.TrimSpace(out.Note + " " + imageWarning)
-	out.Body = m.checkBlanks(rc, out, b, name)
+	out.Body = m.checkBlanks(ctx, rc, out, b, name)
+	if ctx.Err() != nil && m.ctx.Err() == nil {
+		// The owner stopped the run during the blank check: no proposal should
+		// appear after Stop. Close still keeps the proposal (checkBlanks).
+		m.fail(rc.RefinementID, m.cutShort())
+		return
+	}
 	if difficulty != "" {
 		out.ModelInfo = fmt.Sprintf("Difficulty: %s. Model: %s (%s).", difficulty, selectedModel, name)
 	}
@@ -773,9 +846,9 @@ func (m *Manager) checkModel(ctx context.Context, name string) (string, error) {
 // checkBlanks returns out.Body with the blank labels that cannot stand alone
 // rewritten. Any failure, including Close cancelling the call, returns the body
 // unchanged: the proposal is already good and must not be lost over a polish step.
-func (m *Manager) checkBlanks(rc model.RefineContext, out Output, b *backend, name string) string {
+func (m *Manager) checkBlanks(ctx context.Context, rc model.RefineContext, out Output, b *backend, name string) string {
 	blanks := FindBlanks(out.Body)
-	if len(blanks) == 0 || m.ctx.Err() != nil {
+	if len(blanks) == 0 || ctx.Err() != nil {
 		return out.Body
 	}
 	mdl, err := m.checkModel(m.writeCtx, name)
@@ -787,7 +860,7 @@ func (m *Manager) checkBlanks(rc model.RefineContext, out Output, b *backend, na
 	for i, b := range blanks {
 		labels[i] = b.Label
 	}
-	rewrites, err := b.runner.CheckBlanks(m.ctx, CheckInput{
+	rewrites, err := b.runner.CheckBlanks(ctx, CheckInput{
 		Language: rc.Language, Title: out.Title, Body: out.Body, Model: mdl, Labels: labels,
 	})
 	if err != nil {

@@ -76,7 +76,8 @@ export function useRefineCompletionAlerts(): void {
         trackStarted(id);
         return;
       }
-      if (newest === undefined) return;
+      // Stopped by the owner, perhaps from another tab: nothing to announce.
+      if (newest === undefined || newest.error_kind === "cancelled") return;
       announce(id, detail.prefix, newest);
     }
 

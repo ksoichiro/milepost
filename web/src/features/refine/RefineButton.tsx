@@ -1,7 +1,7 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useStartRefine } from "../../api/mutations";
+import { useStartRefine, useStopRefinement } from "../../api/mutations";
 import { useRefineStatus } from "../../api/queries";
 import type { TaskDetail } from "../../api/types";
 import styles from "../task-detail/TaskHeader.module.css";
@@ -16,6 +16,7 @@ function elapsed(since: string, now: number): string {
 export function RefineButton({ task }: { task: TaskDetail }) {
   const status = useRefineStatus();
   const start = useStartRefine(task.display_id);
+  const stop = useStopRefinement();
   const running = task.refinements?.find((run) => run.state === "running");
   // Counted from started_at like the indicator, so both clocks agree: it
   // includes the wait for a free slot. process_started_at only tells whether
@@ -97,6 +98,19 @@ export function RefineButton({ task }: { task: TaskDetail }) {
             </DropdownMenu.Content>
           </DropdownMenu.Portal>
         </DropdownMenu.Root>
+      )}
+      {running !== undefined && (
+        // No confirmation: stopping is cheap and Retry starts it again.
+        <button
+          type="button"
+          className={styles.action}
+          disabled={stop.isPending}
+          onClick={() =>
+            stop.mutate({ id: task.display_id, prefix: task.prefix, refinementId: running.id })
+          }
+        >
+          Stop
+        </button>
       )}
     </span>
   );

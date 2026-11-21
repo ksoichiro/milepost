@@ -11,7 +11,7 @@ import { enqueue, getEntries } from "../offline/queue";
 import type { NewEntry } from "../offline/types";
 import { ApiError, api, expectData } from "./client";
 import { queryKeys } from "./queries";
-import { trackStarted } from "./refineRuns";
+import { trackStarted, untrackRun } from "./refineRuns";
 import { rankBetween } from "./rank";
 import type {
   CreateTaskInput,
@@ -613,6 +613,30 @@ export function useStartRefine(id: string) {
     },
     // Another client started a run first. Settling refetches the task, which
     // then shows that run, so there is nothing to report.
+    (error) => error instanceof ApiError && error.status === 409,
+  );
+}
+
+export type StopRefinementVariables = { id: string; prefix: string; refinementId: string };
+
+// Not bound to one task: the refine indicator stops runs of any task.
+export function useStopRefinement() {
+  return useReportedMutation(
+    async ({ id, refinementId }: StopRefinementVariables) => {
+      // The owner stopped it here, so its end raises no toast in this tab.
+      untrackRun(id);
+      return expectData(
+        await api.POST("/api/v1/tasks/{id}/refinements/{rid}/stop", {
+          params: { path: { id, rid: refinementId } },
+        }),
+      );
+    },
+    (qc, { id, prefix }) => {
+      invalidateTask(qc, prefix, id);
+      void qc.invalidateQueries({ queryKey: queryKeys.refineStatus });
+    },
+    // The run ended by itself first. Settling refetches the task, which then
+    // shows how it ended, so there is nothing to report.
     (error) => error instanceof ApiError && error.status === 409,
   );
 }

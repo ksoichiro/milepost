@@ -51,13 +51,16 @@ export function RefineCard({ refinement, comment, task, onAsk, beforeApply }: Pr
   const running = task.refinements?.some((run) => run.state === "running") ?? false;
 
   if (refinement.state === "failed") {
+    // The owner stopped the run: the heading says it all, and the comment
+    // ("Refine was stopped.") would only repeat it.
+    const stopped = refinement.error_kind === "cancelled";
     // The comment starts with the "Refine failed:" label the heading replaces.
     const reason = comment.body.replace(/^Refine failed:\s*/, "");
     return (
       <div className={`${styles.card} ${styles.failed}`}>
-        <h4 className={styles.heading}>Refine failed</h4>
+        <h4 className={styles.heading}>{stopped ? "Refine stopped" : "Refine failed"}</h4>
         <RanWith backend={refinement.backend} />
-        <Markdown>{reason}</Markdown>
+        {!stopped && <Markdown>{reason}</Markdown>}
         {refinement.sign_in_retry_at && (
           <small className={styles.backend}>
             Auto refine will try again after{" "}

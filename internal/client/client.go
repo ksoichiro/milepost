@@ -437,6 +437,16 @@ func (c *Client) DismissRefinement(ctx context.Context, id, rid string) (*model.
 	return &out, nil
 }
 
+// StopRefinement stops a running refinement and returns it as it ended.
+func (c *Client) StopRefinement(ctx context.Context, id, rid string) (*model.Refinement, error) {
+	var out model.Refinement
+	path := "/api/v1/tasks/" + url.PathEscape(id) + "/refinements/" + url.PathEscape(rid) + "/stop"
+	if err := c.do(ctx, http.MethodPost, path, nil, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // ReviewRefinement marks an auto-applied refinement as reviewed.
 func (c *Client) ReviewRefinement(ctx context.Context, id, rid string) (*model.Task, error) {
 	var out model.Task

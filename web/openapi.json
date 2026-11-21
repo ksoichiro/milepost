@@ -13712,6 +13712,69 @@
         ]
       }
     },
+    "/api/v1/tasks/{id}/refinements/{rid}/stop": {
+      "post": {
+        "description": "Cancels the run, whether its process runs or it waits for a free slot, and returns the refinement once it recorded the end: failed with error_kind cancelled. 409 when it is not running.",
+        "operationId": "stop-refinement",
+        "parameters": [
+          {
+            "description": "Who is making the change; defaults to unknown",
+            "in": "header",
+            "name": "X-Fuda-Actor",
+            "schema": {
+              "description": "Who is making the change; defaults to unknown",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Task display ID (case-insensitive)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Task display ID (case-insensitive)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Refinement ID",
+            "in": "path",
+            "name": "rid",
+            "required": true,
+            "schema": {
+              "description": "Refinement ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refinement"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Stop a running refinement",
+        "tags": [
+          "refine"
+        ]
+      }
+    },
     "/api/v1/tasks/{id}/relation-scans": {
       "get": {
         "operationId": "list-relation-scans",

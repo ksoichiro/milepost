@@ -357,6 +357,31 @@ func (s *Store) SucceedRefinementLabeled(ctx context.Context, rid, title, body, 
 	return err
 }
 
+// GetRefinement returns refinement rid of task id. ErrNotFound when either is
+// missing or the refinement belongs to another task.
+func (s *Store) GetRefinement(ctx context.Context, id model.DisplayID, rid string) (*model.Refinement, error) {
+	var out *model.Refinement
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		t, err := taskByDisplayID(tx, id)
+		if err != nil {
+			return err
+		}
+		r, err := scanRefinement(tx.QueryRow(`SELECT `+refinementCols+` FROM refinements WHERE id = ?`, rid))
+		if err != nil {
+			return notFoundIfNoRows(err, "refinement "+rid)
+		}
+		if r.TaskID != t.ID {
+			return fmt.Errorf("%w: refinement %s on %s", ErrNotFound, rid, id)
+		}
+		out = r
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // refineFinishedOf describes a refinement that finished in tx, for the
 // notifier. It reads after any auto-apply so the title and outcome match.
 func refineFinishedOf(tx *sql.Tx, rid string) (*model.RefineFinished, error) {
@@ -465,7 +490,8 @@ func (s *Store) FailRefinement(ctx context.Context, rid string, kind model.Refin
 		fin, err = refineFinishedOf(tx, rid)
 		return err
 	})
-	if err == nil {
+	// The owner stopped the run, so there is nothing to tell them.
+	if err == nil && kind != model.RefineErrorCancelled {
 		s.notifyRefine(fin)
 	}
 	return err
