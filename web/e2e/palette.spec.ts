@@ -53,3 +53,41 @@ test("palette: a base16 scheme imported from a URL applies after a reload", asyn
   await page.getByRole("button", { name: "Remove Hard" }).click();
   await expect(page.locator("html")).not.toHaveAttribute("data-palette");
 });
+
+test("palette: a scheme picked from the tinted-theming list is imported", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  const colors = ["2e3440", "3b4252", "434c5e", "4c566a", "d8dee9", "e5e9f0", "eceff4", "8fbcbb"]
+    .concat(["bf616a", "d08770", "ebcb8b", "a3be8c", "88c0d0", "81a1c1", "b48ead", "5e81ac"])
+    .map((hex, index) => `  base0${index.toString(16).toUpperCase()}: "#${hex}"`);
+  const cors = { "access-control-allow-origin": "*" };
+  let listRequests = 0;
+  await page.route("https://api.github.com/repos/tinted-theming/schemes/contents/**", (route) => {
+    listRequests += 1;
+    const dir = route.request().url().includes("/base24") ? "base24" : "base16";
+    const names = dir === "base16" ? ["gruvbox-dark-hard", "nord"] : ["nord"];
+    return route.fulfill({
+      json: names.map((name) => ({ name: `${name}.yaml`, type: "file", path: `${dir}/${name}` })),
+      headers: cors,
+    });
+  });
+  const raw = "https://raw.githubusercontent.com/tinted-theming/schemes/spec-0.11/base16/nord.yaml";
+  await page.route(raw, (route) =>
+    route.fulfill({
+      body: `system: "base16"\nname: "Nord"\npalette:\n${colors.join("\n")}\n`,
+      headers: cors,
+    }),
+  );
+  await page.goto("/preferences");
+
+  await page.getByRole("button", { name: "Browse tinted-theming schemes" }).click();
+  await page.getByLabel("Search schemes").fill("nor");
+  const list = page.getByRole("list", { name: "Schemes" });
+  await expect(list.getByRole("button")).toHaveCount(2);
+  await list.getByRole("button", { name: "nord", exact: true }).click();
+
+  await expect(page.locator("html")).toHaveAttribute("data-palette", `imported:${raw}`);
+  expect(await bgOf(page)).toBe("#2e3440");
+  await expect(page.getByRole("list", { name: "Imported palettes" })).toContainText("Nord");
+  // One request per directory, made when the list was opened.
+  expect(listRequests).toBe(2);
+});

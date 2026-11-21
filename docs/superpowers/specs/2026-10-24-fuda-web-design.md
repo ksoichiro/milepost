@@ -537,6 +537,23 @@ Stored in `localStorage`, edited at `/preferences`:
   selected one goes back to Default. A URL that is not https, a failed
   request, a non-2xx answer or a file without the 16 colors shows an
   error with Retry and changes nothing.
+- Scheme list: "Browse tinted-theming schemes" above the URL field
+  lists the files in `base16/` and `base24/` of
+  `tinted-theming/schemes` (branch `spec-0.11`), read from the GitHub
+  contents API (`api.github.com/repos/tinted-theming/schemes/contents/<dir>?ref=spec-0.11`,
+  which allows cross-origin requests). Unauthenticated, that API allows
+  60 requests an hour per IP, so the two lists are fetched when the
+  browser is first opened and kept in memory for the rest of the page
+  session; only a failed load is fetched again. A search field filters
+  the list by file name: case-insensitive, every space-separated word
+  must appear. At most 50 matches are shown, with a count of the rest.
+  Enter in the search field imports the first match. Picking a scheme
+  imports its `raw.githubusercontent.com` URL through the same path as
+  a typed URL, so its id is that raw URL and it is selected right away
+  (the page itself is the preview; Remove undoes it). The list shows
+  names only: a color swatch per entry would need one request per
+  file. A failed list (including the 403 of the rate limit) shows an
+  error with Retry, and the URL field keeps working.
 - Fonts: a text font, a monospace font and a base font size. The two
   fonts are free text, a comma-separated list of family names (empty
   means the system stack in `tokens.css`). The size is a base in px
