@@ -111,6 +111,54 @@ describe("MarkdownEditor", () => {
     expect(editorText(box())).toBe("- [x] one\n- [x] two");
   });
 
+  it("indents list items as the read-only view does, with the marker hanging", async () => {
+    const text = [
+      "- one",
+      "  more",
+      "  - nested",
+      "",
+      "1. first",
+      "",
+      "- [ ] task",
+      "",
+      "para",
+    ].join("\n");
+    render(<Controlled initial={text} />);
+    const content = box();
+    const lines = Array.from(content.querySelectorAll<HTMLElement>(".cm-line"));
+    const indent = (line: HTMLElement | undefined) =>
+      /--md-indent:\s*([\d.]+em)/.exec(line?.getAttribute("style") ?? "")?.[1];
+    const hang = (line: HTMLElement | undefined) =>
+      /--md-hang:\s*([\d.]+em)/.exec(line?.getAttribute("style") ?? "")?.[1];
+
+    // A bullet level is 1.5em and an ordered level 2em, as in Markdown.module.css.
+    expect(lines[0]).toHaveClass("cm-md-list", "cm-md-list-marker");
+    expect(indent(lines[0])).toBe("1.5em");
+    expect(hang(lines[0])).toBe("1.5em");
+    // A continuation line is indented to the item's text, without a hanging marker.
+    expect(lines[1]).toHaveClass("cm-md-list");
+    expect(lines[1]).not.toHaveClass("cm-md-list-marker");
+    expect(lines[1]?.textContent).toBe("more");
+    expect(indent(lines[2])).toBe("3em");
+    expect(lines[2]?.textContent).toBe("• nested");
+    expect(indent(lines[4])).toBe("2em");
+    expect(hang(lines[4])).toBe("2em");
+    expect(lines[4]?.textContent).toBe("1. first");
+    expect(lines[4]?.querySelector(".cm-md-list-mark")).not.toBeNull();
+    expect(indent(lines[6])).toBe("1.5em");
+    expect(lines[6]?.querySelector("input[type=checkbox]")).not.toBeNull();
+    expect(lines[8]).not.toHaveClass("cm-md-list");
+
+    // The cursor's line shows its source and keeps its indentation.
+    placeCursor(content, text.indexOf("nested"));
+    await waitFor(() => expect(content.textContent).toContain("  - nested"));
+    const active = content.querySelectorAll<HTMLElement>(".cm-line")[2];
+    expect(active).toHaveClass("cm-md-list-marker");
+    expect(indent(active)).toBe("3em");
+    // Its source marker sits in the drawn marker's box, so the text stays put.
+    expect(active?.querySelector(".cm-md-list-mark")?.textContent).toBe("  - ");
+  });
+
   it("links task IDs and pull requests and opens them only with Cmd/Ctrl+click", () => {
     const open = vi.spyOn(window, "open").mockReturnValue(null);
     render(

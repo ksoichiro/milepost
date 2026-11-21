@@ -126,3 +126,29 @@
   padding: 4px 0;
   cursor: text;
 }
+
+/* List lines are indented as the read-only view indents lists. The marker
+   hangs in the last level's width, so wrapped lines continue under the text. */
+.editor :global(.cm-md-list) {
+  padding-left: var(--md-indent);
+}
+
+.editor :global(.cm-md-quote.cm-md-list) {
+  padding-left: calc(8px + var(--md-indent));
+}
+
+.editor :global(.cm-md-list-marker) {
+  text-indent: calc(-1 * var(--md-hang));
+}
+
+.editor :global(.cm-md-list-mark) {
+  display: inline-block;
+  box-sizing: border-box;
+  /* A long source marker ("10. " nested) widens the box instead of
+     running into the text. */
+  min-width: var(--md-hang);
+  /* text-indent is inherited and would push the marker out of its box. */
+  text-indent: 0;
+  text-align: right;
+  white-space: pre;
+}
