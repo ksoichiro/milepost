@@ -57,7 +57,9 @@
   flex-direction: column;
   gap: 2px;
   width: min(320px, calc(100vw - 16px));
+  max-height: 60dvh;
   margin: 0;
+  overflow-y: auto;
   padding: 4px;
   border: 1px solid var(--border);
   border-radius: 6px;

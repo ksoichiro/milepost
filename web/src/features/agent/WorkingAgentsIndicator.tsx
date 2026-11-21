@@ -3,6 +3,7 @@ import { Bot } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { useWorkingAgents } from "../../api/queries";
+import { panelPosition } from "../refine/panelPosition";
 import styles from "../refine/RefineIndicator.module.css";
 
 type Variant = "rail" | "topbar";
@@ -10,15 +11,6 @@ type Variant = "rail" | "topbar";
 function elapsed(since: string, now: number): string {
   const seconds = Math.max(0, Math.floor((now - new Date(since).getTime()) / 1000));
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-}
-
-// Same placement rules as RefineIndicator: fixed from the trigger's rectangle
-// because the rail scrolls, and portaled so the rail's stacking context does
-// not hide the panel below the task list.
-function panelPosition(variant: Variant, rect: DOMRect): CSSProperties {
-  return variant === "rail"
-    ? { left: rect.right + 8, bottom: window.innerHeight - rect.bottom }
-    : { top: rect.bottom + 4, right: window.innerWidth - rect.right };
 }
 
 // How many agents run across all projects, so the owner can judge whether

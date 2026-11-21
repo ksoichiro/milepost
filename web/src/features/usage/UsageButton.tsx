@@ -127,7 +127,7 @@ export function UsageButton({
   className?: string;
   children?: ReactNode;
   align?: "start" | "end";
-  side?: "bottom" | "right";
+  side?: "top" | "bottom" | "right";
 }) {
   return (
     <Popover.Root>

@@ -3,19 +3,11 @@ import { BellRing } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { useWaitingSessions } from "../../api/queries";
+import { panelPosition } from "../refine/panelPosition";
 import styles from "../refine/RefineIndicator.module.css";
 import { waitingLabel } from "./stateLabel";
 
 type Variant = "rail" | "topbar";
-
-// Same placement rules as RefineIndicator: fixed from the trigger's rectangle
-// because the rail scrolls, and portaled so the rail's stacking context does
-// not hide the panel below the task list.
-function panelPosition(variant: Variant, rect: DOMRect): CSSProperties {
-  return variant === "rail"
-    ? { left: rect.right + 8, bottom: window.innerHeight - rect.bottom }
-    : { top: rect.bottom + 4, right: window.innerWidth - rect.right };
-}
 
 // The task sessions and chats of every project that wait for the owner, so
 // one click reaches each without opening the projects in turn. It looks like
