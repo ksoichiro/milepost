@@ -222,3 +222,36 @@ textarea.input {
   padding: 0;
   list-style: none;
 }
+
+.schemeList {
+  max-height: 240px;
+  margin: 0;
+  padding: 2px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  list-style: none;
+}
+
+.schemeItem {
+  width: 100%;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.schemeItem:hover,
+.schemeItem:focus-visible {
+  background: var(--bg-raised);
+  outline: none;
+}
+
+.schemeItem:disabled {
+  color: var(--fg-muted);
+  cursor: default;
+}

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { setFontStatus } from "../../lib/fontStatus";
 import { getPreferences, setPreferences } from "../../lib/preferences";
 import * as push from "../../lib/push";
+import { catalogApiUrl, resetSchemeCatalog } from "../../lib/schemeCatalog";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/server";
 import { hasUnsavedServerChanges } from "./unsaved";
@@ -26,6 +27,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  resetSchemeCatalog();
 });
 
 test("phoneBarPositionPersists", async () => {
@@ -169,6 +171,82 @@ test("paletteImportErrorsKeepTheSettingsAndRetry", async () => {
   serveScheme(scheme);
   await user.click(screen.getByRole("button", { name: "Retry" }));
   await waitFor(() => expect(getPreferences().palette).toBe(`imported:${schemeUrl}`));
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+const rawBase = "https://raw.githubusercontent.com/tinted-theming/schemes/spec-0.11";
+
+function serveCatalog(base16: HttpResponse<string> | string[]) {
+  let calls = 0;
+  const listing = (dir: string, names: string[]) =>
+    HttpResponse.json(names.map((name) => ({ name: `${name}.yaml`, type: "file", path: dir })));
+  server.use(
+    http.get(catalogApiUrl("base16").split("?")[0] ?? "", () => {
+      calls += 1;
+      return Array.isArray(base16) ? listing("base16", base16) : base16;
+    }),
+    http.get(catalogApiUrl("base24").split("?")[0] ?? "", () => listing("base24", ["ocean-24"])),
+    http.get(`${rawBase}/base16/ocean.yaml`, () => new HttpResponse(scheme)),
+  );
+  return { calls: () => calls };
+}
+
+test("schemeListIsSearchedAndPickedToImport", async () => {
+  const catalog = serveCatalog(["nord", "ocean", "ocean-light"]);
+  const user = userEvent.setup();
+  setPreferences({ theme: "dark" });
+  renderApp("/preferences");
+
+  await user.click(await screen.findByRole("button", { name: "Browse tinted-theming schemes" }));
+  const search = await screen.findByLabelText("Search schemes");
+  const list = await screen.findByRole("list", { name: "Schemes" });
+  expect(within(list).getAllByRole("button")).toHaveLength(4);
+
+  await user.type(search, "OCEAN");
+  expect(
+    within(list)
+      .getAllByRole("button")
+      .map((b) => b.textContent),
+  ).toEqual(["ocean", "ocean-24 base24", "ocean-light"]);
+  await user.click(within(list).getByRole("button", { name: "ocean" }));
+
+  const id = `imported:${rawBase}/base16/ocean.yaml`;
+  await waitFor(() => expect(getPreferences().palette).toBe(id));
+  expect(getPreferences().importedPalettes).toMatchObject([{ label: "Ocean" }]);
+
+  // Closing and opening again reuses the list instead of asking GitHub.
+  await user.click(screen.getByRole("button", { name: "Hide scheme list" }));
+  await user.click(screen.getByRole("button", { name: "Browse tinted-theming schemes" }));
+  expect(await screen.findByRole("list", { name: "Schemes" })).toBeInTheDocument();
+  expect(catalog.calls()).toBe(1);
+});
+
+test("schemeListEnterImportsTheFirstMatch", async () => {
+  serveCatalog(["nord", "ocean"]);
+  const user = userEvent.setup();
+  renderApp("/preferences");
+
+  await user.click(await screen.findByRole("button", { name: "Browse tinted-theming schemes" }));
+  await screen.findByRole("list", { name: "Schemes" });
+  await user.type(screen.getByLabelText("Search schemes"), "oce{Enter}");
+  await waitFor(() =>
+    expect(getPreferences().palette).toBe(`imported:${rawBase}/base16/ocean.yaml`),
+  );
+});
+
+test("schemeListFailureShowsRetryAndKeepsTheUrlField", async () => {
+  serveCatalog(new HttpResponse("", { status: 403 }));
+  const user = userEvent.setup();
+  renderApp("/preferences");
+
+  await user.click(await screen.findByRole("button", { name: "Browse tinted-theming schemes" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(/GitHub answered 403/);
+  expect(screen.getByLabelText("base16 scheme URL")).toBeEnabled();
+
+  serveCatalog(["ocean"]);
+  await user.click(screen.getByRole("button", { name: "Retry" }));
+  const list = await screen.findByRole("list", { name: "Schemes" });
+  expect(within(list).getByRole("button", { name: "ocean" })).toBeInTheDocument();
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 

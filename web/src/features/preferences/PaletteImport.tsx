@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { fetchScheme } from "../../lib/base16";
 import { getPreferences, setPreferences, usePreferences } from "../../lib/preferences";
 import styles from "./PreferencesScreen.module.css";
+import { SchemeBrowser } from "./SchemeBrowser";
 
 type ImportState =
   { kind: "idle" } | { kind: "loading" } | { kind: "error"; message: string; url: string };
@@ -49,6 +50,7 @@ export function PaletteImport() {
 
   return (
     <form className={styles.field} onSubmit={submit}>
+      <SchemeBrowser busy={state.kind === "loading"} onPick={(picked) => void importFrom(picked)} />
       <label htmlFor="pref-palette-url">base16 scheme URL</label>
       <div className={styles.saveRow}>
         <input
