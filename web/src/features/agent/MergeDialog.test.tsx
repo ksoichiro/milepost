@@ -217,3 +217,22 @@ test("mergeAsksNoConfirmationOnceThePullRequestWithInstructionChangesIsCleared",
   expect(screen.queryByRole("checkbox", { name: /I reviewed these changes/ })).toBeNull();
   expect(screen.getByRole("button", { name: "Merge" })).toBeEnabled();
 });
+
+test("mergeShowsASpinnerWhileCheckingPullRequests", async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  server.use(
+    http.get("*/api/v1/tasks/MOD-1/finish-candidates", async () => {
+      await gate;
+      return HttpResponse.json({ candidates: [pr(1)] });
+    }),
+  );
+  renderDialog();
+  expect(await screen.findByText("Checking pull requests...")).toBeInTheDocument();
+  expect(screen.getByTestId("candidates-spinner")).toBeInTheDocument();
+  release();
+  await screen.findByRole("checkbox", { name: /#1/ });
+  expect(screen.queryByTestId("candidates-spinner")).not.toBeInTheDocument();
+});

@@ -88,7 +88,14 @@ export function MergeDialog({ taskId, onClose }: Props) {
                   {errorMessage(candidatesQuery.error)}
                 </p>
               ) : candidatesQuery.isFetching || candidates === undefined ? (
-                <p className={styles.muted}>Checking pull requests...</p>
+                <p className={`${styles.muted} ${styles.checking}`}>
+                  <span
+                    className={styles.spinner}
+                    aria-hidden="true"
+                    data-testid="candidates-spinner"
+                  />
+                  Checking pull requests...
+                </p>
               ) : candidates.length === 0 ? (
                 <p className={styles.muted}>No open pull request on this task.</p>
               ) : (
