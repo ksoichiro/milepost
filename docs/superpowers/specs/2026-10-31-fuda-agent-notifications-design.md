@@ -111,7 +111,13 @@ and the newest `control_request/can_use_tool` event of the session asks
 for `AskUserQuestion`. `started_at` is when the session was created. The
 rail and the top bar count the `working` task items with it and list them
 with their run time, so the owner sees how many agents run on this machine
-(chats and sessions that wait for the owner are left out). Items are ordered by task display ID. The
+(chats and sessions that wait for the owner are left out). Next to it, an
+attention indicator lists the `needs_you` and `failed` items of every
+project, tasks and chats alike (the ones the rail's per-project counts
+show), each with the label a notification would use (`Approval needed`,
+`Question`, the `reason`, or `Failed`). A task row opens the task, a chat
+row opens the chat (`/p/<prefix>/ask/<session id>`). It is hidden when no
+session waits. Items are ordered by task display ID. The
 endpoint is read-only and works whether or not agent sessions can be
 started (no token check), like the task list's `agent_state`.
 

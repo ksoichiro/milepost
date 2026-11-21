@@ -18,6 +18,7 @@ import type { ReactElement } from "react";
 import { useAttentionCounts, useProjects } from "../../api/queries";
 import { openPalette } from "../palette/paletteState";
 import { RefineIndicator } from "../refine/RefineIndicator";
+import { WaitingSessionsIndicator } from "../agent/WaitingSessionsIndicator";
 import { WorkingAgentsIndicator } from "../agent/WorkingAgentsIndicator";
 import { UsageButton } from "../usage/UsageButton";
 import { AttentionBadge } from "./AttentionBadge";
@@ -247,6 +248,7 @@ export function Rail({
         )}
 
         <div className={styles.footer}>
+          <WaitingSessionsIndicator variant="rail" />
           <WorkingAgentsIndicator variant="rail" />
           <RefineIndicator variant="rail" />
           <UsageButton className={styles.item} align="start" side="right">

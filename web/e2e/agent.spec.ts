@@ -41,6 +41,15 @@ test("agent: approve, answer a question, merge and finish", async ({ page, reque
   await startAgent(page, id, "STUB-APPROVE");
 
   await expect(page.getByText("Needs you").first()).toBeVisible(timeout);
+  // Other flows may leave sessions waiting too, so look for this task's row.
+  // The attention list is polled, so the indicator can lag the tab.
+  await page.getByRole("button", { name: /waiting for you$/ }).click(timeout);
+  await expect(
+    page
+      .getByRole("list", { name: "Sessions waiting for you" })
+      .getByRole("link", { name: new RegExp(`${id}.*Approval needed`) }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Allow", exact: true }).click();
   await expect(page.getByText("Your turn").first()).toBeVisible(timeout);
 
