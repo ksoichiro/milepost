@@ -86,9 +86,10 @@ func (g Git) List(ctx context.Context, repoPath string, page ListPage) ListResul
 	if page.Limit <= 0 {
 		return res
 	}
-	main, err := g.MainBranch(ctx, repoPath)
-	if err != nil {
-		res.Error = err.Error()
+	env := g.mainEnv(ctx, repoPath)
+	main := env.main
+	if main == "" {
+		res.Error = env.err.Error()
 		return res
 	}
 	trees, err := g.worktrees(ctx, repoPath)
@@ -123,17 +124,28 @@ func (g Git) List(ctx context.Context, repoPath string, page ListPage) ListResul
 	if len(feature) > page.Limit {
 		feature, res.More = feature[:page.Limit], true
 	}
-	for _, r := range feature {
-		b := Branch{Name: r.name, Tip: r.tip, Subject: r.subject, CommittedAt: r.at, Worktree: trees[r.name]}
-		b.Merge = g.Evaluate(ctx, repoPath, r.name, "")
-		b.Base = g.base(ctx, repoPath, r, b.Merge, tips, main)
-		res.Branches = append(res.Branches, b)
+	// Every branch costs a few git commands that wait on each other, so the
+	// page is judged concurrently. The slots stay in page order.
+	done := make([]bool, len(feature))
+	judged := make([]Branch, len(feature))
+	g.forEach(len(feature), func(i int) {
 		if ctx.Err() != nil {
+			return
+		}
+		r := feature[i]
+		b := Branch{Name: r.name, Tip: r.tip, Subject: r.subject, CommittedAt: r.at, Worktree: trees[r.name]}
+		b.Merge = g.judgeTip(ctx, repoPath, r.tip, env)
+		b.Base = g.base(ctx, repoPath, r, b.Merge, tips, env)
+		judged[i], done[i] = b, true
+	})
+	for i := range judged {
+		if !done[i] {
 			res.Error = "stopped early: the branch overview took too long"
 			// The unjudged rest of the page is still ahead.
-			res.More = res.More || len(res.Branches) < len(feature)
+			res.More = true
 			break
 		}
+		res.Branches = append(res.Branches, judged[i])
 	}
 	return res
 }
@@ -157,11 +169,11 @@ func (g Git) Base(ctx context.Context, repoPath, branch string) *model.BranchBas
 			self = &refs[i]
 		}
 	}
-	main, err := g.MainBranch(ctx, repoPath)
-	if err != nil || self == nil || branch == main {
+	env := g.mainEnv(ctx, repoPath)
+	if env.main == "" || self == nil || branch == env.main {
 		return nil
 	}
-	return g.base(ctx, repoPath, *self, g.Evaluate(ctx, repoPath, branch, ""), tips, main)
+	return g.base(ctx, repoPath, *self, g.judgeTip(ctx, repoPath, self.tip, env), tips, env)
 }
 
 // base finds the branch r was cut from. It is the nearest other branch whose
@@ -169,7 +181,8 @@ func (g Git) Base(ctx context.Context, repoPath, branch string) *model.BranchBas
 // a branch sitting at a commit of main. Without one it is main at the merge
 // base. A branch that was already merged into main only counts when r forked
 // at exactly its tip, because later forks start from main.
-func (g Git) base(ctx context.Context, repo string, r ref, merge model.BranchMerge, tips map[string]string, main string) *model.BranchBase {
+func (g Git) base(ctx context.Context, repo string, r ref, merge model.BranchMerge, tips map[string]string, env *mainState) *model.BranchBase {
+	main := env.main
 	mb, code, err := g.run(ctx, repo, "merge-base", r.tip, "refs/heads/"+main)
 	if err != nil || code != 0 {
 		return nil
@@ -188,7 +201,7 @@ func (g Git) base(ctx context.Context, repo string, r ref, merge model.BranchMer
 		if f[1] == forkMain {
 			// Cut from this commit of main; only a branch that was merged here
 			// with its own commits is a real base.
-			if m := g.Evaluate(ctx, repo, f[0], ""); m.Stage == model.BranchStageBranch {
+			if m := g.judgeTip(ctx, repo, f[1], env); m.Stage == model.BranchStageBranch {
 				continue
 			}
 		} else if ok, err := g.isAncestor(ctx, repo, f[1], "refs/heads/"+main); err != nil || ok {

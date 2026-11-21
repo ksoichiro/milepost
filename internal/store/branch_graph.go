@@ -57,30 +57,47 @@ func (s *Store) ProjectBranchGraph(ctx context.Context, prefix string, limit int
 	if res.Commits != nil {
 		out.Commits = res.Commits
 	}
-	judge := func(name, sha string) model.BranchMerge {
-		if ctx.Err() != nil {
-			return model.BranchMerge{Stage: model.BranchStageBranch, Error: "not judged: the branch graph took too long"}
-		}
-		return s.git.Evaluate(ctx, out.RepoPath, name, sha)
-	}
+	// The labels are judged together: main is worked out once and the
+	// branches are checked concurrently.
+	type label struct{ name, sha string }
+	var labels []label
 	exists := map[string]bool{}
 	for _, b := range res.Refs {
 		exists[b.Name] = true
-		at := b.CommittedAt
-		pb := model.ProjectBranch{Name: b.Name, Exists: true, Tip: b.Tip, Subject: b.Subject, CommittedAt: &at,
-			Worktree: b.Worktree, Tasks: branchTasks(records[b.Name])}
 		// The main branch is what the others merge into; it has no merge state of its own.
-		if b.Name == res.Main {
-			pb.Merge = model.BranchMerge{Stage: model.BranchStageBranch, Tip: b.Tip}
-		} else {
-			pb.Merge = judge(b.Name, "")
+		if b.Name != res.Main {
+			labels = append(labels, label{b.Name, ""})
 		}
-		out.Branches = append(out.Branches, pb)
 	}
 	// A failed read has no refs either: listing every record as gone would
 	// bury the note.
+	var gone []goneBranch
 	if res.Error == "" {
-		placeGone(out, order, records, exists, judge)
+		gone = placeGone(out, order, records, exists)
+		for _, g := range gone {
+			labels = append(labels, label{g.name, g.sha})
+		}
+	}
+	merges := s.evaluateAll(ctx, out.RepoPath, len(labels), func(i int) (string, string) { return labels[i].name, labels[i].sha })
+	byLabel := make(map[string]model.BranchMerge, len(labels))
+	for i, l := range labels {
+		byLabel[l.name] = merges[i]
+	}
+	for _, b := range res.Refs {
+		at := b.CommittedAt
+		pb := model.ProjectBranch{Name: b.Name, Exists: true, Tip: b.Tip, Subject: b.Subject, CommittedAt: &at,
+			Worktree: b.Worktree, Tasks: branchTasks(records[b.Name])}
+		if b.Name == res.Main {
+			pb.Merge = model.BranchMerge{Stage: model.BranchStageBranch, Tip: b.Tip}
+		} else {
+			pb.Merge = byLabel[b.Name]
+		}
+		out.Branches = append(out.Branches, pb)
+	}
+	for _, g := range gone {
+		at := g.commit.CommittedAt
+		out.Branches = append(out.Branches, model.ProjectBranch{Name: g.name, Tip: g.sha, Subject: g.commit.Subject,
+			CommittedAt: &at, Merge: byLabel[g.name], Tasks: branchTasks(records[g.name])})
 	}
 	prs, err := s.projectPullRequests(ctx, p.ID, out.WebURL)
 	if err != nil {
@@ -90,14 +107,43 @@ func (s *Store) ProjectBranchGraph(ctx context.Context, prefix string, limit int
 	return out, nil
 }
 
-// placeGone puts recorded branches that git no longer has on their recorded
-// commit when it is in the graph, and lists the rest as unplaced.
-func placeGone(out *model.BranchGraph, order []string, records map[string][]recordedBranch, exists map[string]bool,
-	judge func(name, sha string) model.BranchMerge) {
+// evaluateAll judges n branches, item(i) naming the i-th. It uses the batch
+// interface when the evaluator has one and falls back to one call per branch.
+func (s *Store) evaluateAll(ctx context.Context, repo string, n int, item func(i int) (name, sha string)) []model.BranchMerge {
+	items := make([]gitstate.EvalItem, n)
+	for i := range items {
+		items[i].Branch, items[i].HeadSHA = item(i)
+	}
+	if b, ok := s.git.(gitstate.BatchEvaluator); ok {
+		return b.EvaluateMany(ctx, repo, items)
+	}
+	res := make([]model.BranchMerge, n)
+	for i, it := range items {
+		if ctx.Err() != nil {
+			res[i] = model.BranchMerge{Stage: model.BranchStageBranch, Error: "not judged: the branch graph took too long"}
+			continue
+		}
+		res[i] = s.git.Evaluate(ctx, repo, it.Branch, it.HeadSHA)
+	}
+	return res
+}
+
+// goneBranch is a recorded branch that git no longer has but whose recorded
+// commit is in the graph.
+type goneBranch struct {
+	name, sha string
+	commit    model.GraphCommit
+}
+
+// placeGone finds the recorded branches that git no longer has on their
+// recorded commit when it is in the graph, and lists the rest as unplaced.
+// The caller judges and adds the placed ones.
+func placeGone(out *model.BranchGraph, order []string, records map[string][]recordedBranch, exists map[string]bool) []goneBranch {
 	inGraph := map[string]model.GraphCommit{}
 	for _, c := range out.Commits {
 		inGraph[c.SHA] = c
 	}
+	var placedGone []goneBranch
 	for _, name := range order {
 		if exists[name] {
 			continue
@@ -109,10 +155,9 @@ func placeGone(out *model.BranchGraph, order []string, records map[string][]reco
 			out.Unplaced = append(out.Unplaced, model.ProjectBranch{Name: name, Tip: sha, Tasks: branchTasks(records[name])})
 			continue
 		}
-		at := c.CommittedAt
-		out.Branches = append(out.Branches, model.ProjectBranch{Name: name, Tip: sha, Subject: c.Subject,
-			CommittedAt: &at, Merge: judge(name, sha), Tasks: branchTasks(records[name])})
+		placedGone = append(placedGone, goneBranch{name: name, sha: sha, commit: c})
 	}
+	return placedGone
 }
 
 type recordedPR struct {
