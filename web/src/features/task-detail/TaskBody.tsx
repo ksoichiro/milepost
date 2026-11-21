@@ -3,7 +3,7 @@ import { useReviewRefinement, useUploadTaskImage } from "../../api/mutations";
 import type { TaskDetail } from "../../api/types";
 import { useAutosave, type AutosaveStatus } from "../../lib/useAutosave";
 import { AttachControls, AttachErrors, AttachmentList } from "./AttachmentList";
-import { Markdown } from "./Markdown";
+import { MarkdownEditor } from "../markdown-editor/MarkdownEditor";
 import { OpenQuestions } from "./OpenQuestions";
 import { reviewPendingRefinement } from "./reviewPending";
 import styles from "./TaskBody.module.css";
@@ -32,23 +32,8 @@ const statusLabels: Record<AutosaveStatus, string> = {
 export function TaskBody({ task, onSave, onSaveImages, onAsk, flushRef }: Props) {
   const serverBody = task.body ?? "";
   const [text, setText] = useState(serverBody);
-  // A task with a description is mostly read, so it opens as rendered
-  // Markdown. An empty one has nothing to show, so it opens in the editor.
-  const [preview, setPreview] = useState(serverBody !== "");
-  const fieldRef = useRef<HTMLTextAreaElement>(null);
-  const focusOnEdit = useRef(false);
-  useEffect(() => {
-    if (preview || !focusOnEdit.current) return;
-    focusOnEdit.current = false;
-    const field = fieldRef.current;
-    if (!field) return;
-    field.focus();
-    field.setSelectionRange(field.value.length, field.value.length);
-  }, [preview]);
-  function startEdit() {
-    focusOnEdit.current = true;
-    setPreview(false);
-  }
+  // The plain Markdown, for editing a table or a fold directly.
+  const [source, setSource] = useState(false);
   const review = useReviewRefinement(task.display_id, task.prefix);
   const { status, retry, flush } = useAutosave(text, onSave, {
     baseline: serverBody,
@@ -198,42 +183,21 @@ export function TaskBody({ task, onSave, onSaveImages, onAsk, flushRef }: Props)
         <button
           type="button"
           className={styles.link}
-          // The list's Enter key presses "Edit" through this attribute.
-          data-shortcut="body-edit"
-          onClick={() => (preview ? startEdit() : setPreview(true))}
+          aria-pressed={source}
+          onClick={() => setSource((value) => !value)}
         >
-          {preview ? "Edit" : "Preview"}
+          Source
         </button>
       </div>
-      {preview ? (
-        <div className={styles.preview} onDoubleClick={startEdit}>
-          <Markdown>{text === "" ? "_No description._" : text}</Markdown>
-        </div>
-      ) : (
-        <textarea
-          className={styles.textarea}
-          ref={fieldRef}
-          aria-label="Body"
-          placeholder="Add a description (Markdown)"
-          value={text}
-          // Rows follow the lines; browsers with field-sizing also follow
-          // wrapped lines through the stylesheet.
-          rows={Math.max(4, text.split("\n").length + 1)}
-          data-shortcut="body"
-          onChange={(event) => setText(event.target.value)}
-          onPaste={attach.onPaste}
-          onKeyDown={(event) => {
-            // Escape during IME composition cancels the conversion.
-            if (event.nativeEvent.isComposing || event.key !== "Escape") return;
-            // Escape leaves the field and shows the preview, so a second one
-            // closes the detail. Autosave still runs on the unsaved text.
-            event.preventDefault();
-            event.stopPropagation();
-            event.currentTarget.blur();
-            setPreview(true);
-          }}
-        />
-      )}
+      <MarkdownEditor
+        label="Body"
+        placeholder="Add a description (Markdown)"
+        shortcut="body"
+        value={text}
+        onChange={setText}
+        source={source}
+        onFiles={attach.addFiles}
+      />
       <AttachmentList
         taskId={task.display_id}
         images={images}

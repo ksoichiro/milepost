@@ -4,24 +4,6 @@
   gap: 6px;
 }
 
-.textarea {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 8px;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--bg);
-  color: var(--fg);
-  font: inherit;
-  font-size: calc(13px * var(--font-scale));
-  resize: vertical;
-}
-
-.textarea:focus-visible {
-  outline: 1px solid var(--accent);
-  outline-offset: -1px;
-}
-
 .buttons {
   display: flex;
   justify-content: flex-end;

@@ -1,8 +1,8 @@
-import type { KeyboardEvent } from "react";
 import { useAddComment, useUploadTaskImage } from "../../api/mutations";
 import { useDraft } from "../../lib/drafts";
 import { useOnline } from "../../lib/online";
 import { useQueueEntries } from "../../offline/queue";
+import { MarkdownEditor } from "../markdown-editor/MarkdownEditor";
 import { AttachControls, AttachErrors, AttachmentList } from "./AttachmentList";
 import { useFileDragGuard, useImageAttach } from "./useImageAttach";
 import styles from "./CommentBox.module.css";
@@ -43,32 +43,16 @@ export function CommentBox({ id }: { id: string }) {
     }
   }
 
-  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    // A key the drag guard already handled is not handled again.
-    if (event.defaultPrevented) return;
-    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-      event.preventDefault();
-      void submit();
-    } else if (event.key === "Escape") {
-      // Escape leaves the box instead of closing the detail.
-      event.preventDefault();
-      event.stopPropagation();
-      event.currentTarget.blur();
-    }
-  }
-
   return (
     <div className={styles.box} onDragOver={attach.onDragOver} onDrop={attach.onDrop}>
-      <textarea
-        className={styles.textarea}
-        aria-label="Comment"
-        data-shortcut="comment"
+      <MarkdownEditor
+        label="Comment"
+        shortcut="comment"
         placeholder="Write a comment (Markdown). Cmd/Ctrl+Enter to post"
-        rows={3}
         value={text}
-        onChange={(event) => setText(event.target.value)}
-        onKeyDown={onKeyDown}
-        onPaste={attach.onPaste}
+        onChange={setText}
+        onSubmit={() => void submit()}
+        onFiles={attach.addFiles}
       />
       <AttachmentList taskId={id} images={[]} attach={attach} />
       <AttachErrors attach={attach} />

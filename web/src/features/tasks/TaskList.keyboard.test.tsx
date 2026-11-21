@@ -5,6 +5,7 @@ import { toast } from "../../components/Toast";
 import { markNetworkError, markNetworkOk } from "../../lib/online";
 import { projects } from "../../test/handlers";
 import { renderApp } from "../../test/render";
+import { editorText, editorView } from "../../test/editor";
 
 async function waitForRows() {
   const list = await screen.findByRole("listbox", { name: "Tasks" });
@@ -101,19 +102,16 @@ test("enterWithTheDetailOpenFocusesTheDescription", async () => {
 
   await user.keyboard("j{Enter}");
   const detail = await screen.findByRole("region", { name: "Task MOD-1" });
-  // The description opens as a preview, and the first Enter only opens, so
-  // j/k keep browsing.
-  await within(detail).findByRole("button", { name: "Edit" });
-  expect(within(detail).queryByRole("textbox", { name: "Body" })).toBeNull();
+  // The first Enter only opens, so j/k keep browsing.
+  const body = await within(detail).findByRole("textbox", { name: "Body" });
+  expect(body).not.toHaveFocus();
 
   await user.keyboard("{Enter}");
 
-  const body = await within(detail).findByRole("textbox", { name: "Body" });
   expect(body).toHaveFocus();
   expect(router.state.location.pathname).toBe("/p/MOD/tasks/MOD-1");
   // The caret lands after the text, ready to add to it.
-  const text = (body as HTMLTextAreaElement).value;
-  expect((body as HTMLTextAreaElement).selectionStart).toBe(text.length);
+  expect(editorView(body).state.selection.main.head).toBe(editorText(body).length);
 });
 
 test("eWithTheDetailOpenFocusesTheDetailTitle", async () => {
@@ -140,7 +138,7 @@ test("rWithTheDetailOpenFocusesTheCommentBox", async () => {
 
   expect(comment).toHaveFocus();
   // The key that moved the focus is not typed into the box.
-  expect(comment).toHaveValue("");
+  expect(editorText(comment)).toBe("");
 });
 
 test("selectionFollowsHistory", async () => {

@@ -17,6 +17,7 @@ import {
   tasks,
   writes,
 } from "../../test/handlers";
+import { editorText, setEditorText, typeInEditor } from "../../test/editor";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/server";
 
@@ -33,10 +34,8 @@ function pickerOption(name: RegExp) {
   return within(screen.getByRole("listbox", { name: "Results" })).findByRole("option", { name });
 }
 
-// The description opens as a preview: press Edit to reach the textarea.
-async function openBody(user: ReturnType<typeof userEvent.setup>, detail: HTMLElement) {
-  await user.click(await within(detail).findByRole("button", { name: "Edit" }));
-  return within(detail).getByRole("textbox", { name: "Body" });
+function openBody(detail: HTMLElement) {
+  return within(detail).findByRole("textbox", { name: "Body" });
 }
 
 test("copyIdWritesDisplayId", async () => {
@@ -112,7 +111,7 @@ test("cmdEnterPostsComment", async () => {
   const { detail } = await openDetail();
   const box = within(detail).getByRole("textbox", { name: "Comment" });
 
-  await user.type(box, "Looks good");
+  typeInEditor(box, "Looks good");
   await user.keyboard("{Control>}{Enter}{/Control}");
 
   await waitFor(() =>
@@ -122,7 +121,7 @@ test("cmdEnterPostsComment", async () => {
       body: { body: "Looks good" },
     }),
   );
-  await waitFor(() => expect(box).toHaveValue(""));
+  await waitFor(() => expect(editorText(box)).toBe(""));
   expect(await within(detail).findByText("Looks good")).toBeInTheDocument();
 });
 
@@ -227,12 +226,10 @@ test("addChildCreatesUnderThisTaskAndOpensIt", async () => {
 });
 
 test("bodyEditIsSavedAfterTheDebounce", async () => {
-  const user = userEvent.setup();
   const { detail } = await openDetail();
 
-  const body = await openBody(user, detail);
-  await user.clear(body);
-  await user.type(body, "Rewritten");
+  const body = await openBody(detail);
+  setEditorText(body, "Rewritten");
   expect(writes).toEqual([]);
 
   await waitFor(
@@ -245,10 +242,9 @@ test("bodyEditIsSavedAfterTheDebounce", async () => {
 });
 
 test("emptyingTheBodySendsClearBody", async () => {
-  const user = userEvent.setup();
   const { detail } = await openDetail();
 
-  await user.clear(await openBody(user, detail));
+  setEditorText(await openBody(detail), "");
 
   await waitFor(
     () => expect(writes).toEqual([{ method: "PATCH", id: "MOD-1", body: { clear_body: true } }]),
@@ -261,7 +257,7 @@ test("emptyingTheBodySendsClearBody", async () => {
 test("closingFlushesAPendingBodyEdit", async () => {
   const user = userEvent.setup();
   const { detail } = await openDetail();
-  await user.type(await openBody(user, detail), " more");
+  typeInEditor(await openBody(detail), " more");
 
   await user.click(within(detail).getByRole("button", { name: "Close" }));
 
@@ -476,25 +472,25 @@ test("escapeInTheCommentBoxKeepsTheDraftAndTheDetail", async () => {
   const { router, detail } = await openDetail();
   const box = within(detail).getByRole("textbox", { name: "Comment" });
 
-  await user.type(box, "Half a thought");
+  typeInEditor(box, "Half a thought");
   await user.keyboard("{Escape}");
 
   expect(router.state.location.pathname).toBe("/p/MOD/tasks/MOD-1");
-  expect(box).toHaveValue("Half a thought");
+  expect(editorText(box)).toBe("Half a thought");
   expect(box).not.toHaveFocus();
 });
 
 test("escapeInTheDescriptionLeavesTheFieldWithoutClosing", async () => {
   const user = userEvent.setup();
   const { router, detail } = await openDetail();
-  const body = await openBody(user, detail);
+  const body = await openBody(detail);
 
-  await user.type(body, " more");
+  typeInEditor(body, " more");
   await user.keyboard("{Escape}");
 
   expect(router.state.location.pathname).toBe("/p/MOD/tasks/MOD-1");
   expect(body).not.toHaveFocus();
-  expect((body as HTMLTextAreaElement).value).toMatch(/ more$/);
+  expect(editorText(body)).toMatch(/ more$/);
 
   // A second Escape, now outside the field, closes the detail.
   await user.keyboard("{Escape}");
@@ -524,10 +520,9 @@ test("bodySaveFailureShowsNoToastWhileMounted", async () => {
   const toastError = vi.spyOn(toast, "error");
   try {
     server.use(failWith500("patch", "*/api/v1/tasks/:id"));
-    const user = userEvent.setup();
     const { detail, unmount } = await openDetail();
 
-    await user.type(await openBody(user, detail), " more");
+    typeInEditor(await openBody(detail), " more");
 
     expect(await within(detail).findByText("Save failed", {}, { timeout: 3000 })).toBeVisible();
     expect(toastError).not.toHaveBeenCalled();
@@ -565,7 +560,7 @@ test("aFailedFlushOnCloseToastsWithRetry", async () => {
     server.use(failWith500("patch", "*/api/v1/tasks/:id", { once: true }));
     const user = userEvent.setup();
     const { detail } = await openDetail();
-    await user.type(await openBody(user, detail), " more");
+    typeInEditor(await openBody(detail), " more");
 
     await user.click(within(detail).getByRole("button", { name: "Close" }));
 
@@ -697,10 +692,9 @@ test("qSwitchesToAskAndBack", async () => {
 });
 
 test("qIsIgnoredInInputs", async () => {
-  const user = userEvent.setup();
   const { detail, router } = await openDetail();
 
-  await user.type(within(detail).getByRole("textbox", { name: "Comment" }), "q");
+  typeInEditor(within(detail).getByRole("textbox", { name: "Comment" }), "q");
 
   expect(router.state.location.search).not.toHaveProperty("tab");
   expect(within(detail).queryByRole("region", { name: "Ask" })).not.toBeInTheDocument();
@@ -914,7 +908,7 @@ test("applyWithAnUnsavedBodyEditSavesItAndAsksForConfirmation", async () => {
     ),
   );
   const { detail } = await openDetail();
-  await user.type(await openBody(user, detail), " more");
+  typeInEditor(await openBody(detail), " more");
   expect(writes).toEqual([]);
 
   await user.click(await within(detail).findByRole("button", { name: "Apply" }));
@@ -1170,4 +1164,21 @@ test("aTaskCreatedByAScheduleLinksToItsTemplate", async () => {
     "/p/MOD/tasks/MOD-90",
   );
   expect(within(detail).queryByText(/template of a schedule/)).not.toBeInTheDocument();
+});
+
+test("cmdClickOnATaskIdInTheDescriptionOpensThatTask", async () => {
+  const { router, detail } = await openDetail();
+  const body = await openBody(detail);
+  typeInEditor(body, " MOD-3");
+
+  const link = await waitFor(() => {
+    const found = body.querySelector<HTMLElement>('[data-task="MOD-3"]');
+    if (!found) throw new Error("no task link");
+    return found;
+  });
+  fireEvent.mouseDown(link);
+  expect(router.state.location.pathname).toBe("/p/MOD/tasks/MOD-1");
+  fireEvent.mouseDown(link, { metaKey: true });
+
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/tasks/MOD-3"));
 });

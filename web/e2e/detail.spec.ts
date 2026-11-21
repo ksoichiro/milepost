@@ -125,3 +125,35 @@ test("detail: full screen hides the list from the header button and the f key", 
   await expect(list).toBeVisible();
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
 });
+
+test("detail: the description renders Markdown where it is edited and saves the source as typed", async ({
+  page,
+}) => {
+  await openProject(page);
+  await page.keyboard.press("j");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/tasks\//);
+  const id = /\/tasks\/([^/?]+)/.exec(page.url())?.[1];
+
+  // The stamp makes the text differ from what an earlier attempt saved.
+  const source = `# Live ${Date.now()}\n\nSome __bold__ and *slanted*  \n- [ ] open item\n\n\`\`\`go\nfunc main() {}\n\`\`\``;
+  const body = await openBodyEditor(page);
+  await body.fill(source);
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await page.getByRole("heading", { name: "Description" }).click();
+
+  // Away from the cursor, markers are hidden and the text is styled.
+  await expect(body.locator(".cm-md-h1")).toContainText("Live");
+  await expect(body.locator(".cm-md-h1")).not.toContainText("#");
+  await expect(body.locator(".cm-md-strong")).toHaveText("bold");
+  await expect(body.getByRole("checkbox", { name: "Open item" })).toBeVisible();
+  await expect(body.locator("pre code")).toContainText("func main() {}");
+
+  // The source view shows the plain Markdown.
+  await page.getByRole("button", { name: "Source" }).click();
+  await expect(body).toContainText("__bold__");
+  await page.getByRole("button", { name: "Source" }).click();
+
+  const saved = await page.request.get(new URL(`/api/v1/tasks/${id}`, page.url()).href);
+  expect(((await saved.json()) as { body: string }).body).toBe(source);
+});
