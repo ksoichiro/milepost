@@ -148,7 +148,9 @@ export function AppLayout() {
           <WaitingSessionsIndicator variant="topbar" />
           <WorkingAgentsIndicator variant="topbar" />
           <RefineIndicator variant="topbar" />
-          {(phone || railHidden) && <UsageButton className={styles.iconButton} />}
+          {(phone || railHidden) && (
+            <UsageButton className={styles.iconButton} side={barBottom ? "top" : "bottom"} />
+          )}
           <button
             type="button"
             className={styles.iconButton}
