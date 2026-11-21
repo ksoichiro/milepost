@@ -86,23 +86,27 @@ export function PaletteImport() {
         server has to allow cross-origin requests. The colors are kept in this browser.
       </span>
       {importedPalettes.length > 0 && (
-        <ul className={styles.importedList} aria-label="Imported palettes">
-          {importedPalettes.map((entry) => (
-            <li key={entry.id} className={styles.saveRow}>
-              <span className={styles.grow} title={entry.url}>
-                {entry.label} <span className={styles.hint}>({entry.mode})</span>
-              </span>
-              <button
-                type="button"
-                className={`${styles.button} ${styles.danger}`}
-                aria-label={`Remove ${entry.label}`}
-                onClick={() => remove(entry.id)}
-              >
-                Remove
-              </button>
-            </li>
-          ))}
-        </ul>
+        // Folded so that many imports do not stretch the screen.
+        <details className={styles.importedSection}>
+          <summary>Imported palettes ({importedPalettes.length})</summary>
+          <ul className={styles.importedList} aria-label="Imported palettes">
+            {importedPalettes.map((entry) => (
+              <li key={entry.id} className={`${styles.saveRow} ${styles.importedRow}`}>
+                <span className={styles.grow} title={entry.url}>
+                  {entry.label} <span className={styles.hint}>({entry.mode})</span>
+                </span>
+                <button
+                  type="button"
+                  className={`${styles.button} ${styles.danger}`}
+                  aria-label={`Remove ${entry.label}`}
+                  onClick={() => remove(entry.id)}
+                >
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
     </form>
   );

@@ -539,8 +539,11 @@ Stored in `localStorage`, edited at `/preferences`:
   as the bundled palettes. The select lists bundled and imported
   palettes in two groups, and an import selects the new palette.
   Importing the same URL again replaces its entry. Each imported
-  palette is listed with its variant and a Remove button; removing the
-  selected one goes back to Default. A URL that is not https, a failed
+  palette is listed with its variant and a Remove button, inside an
+  "Imported palettes (N)" section that starts folded so many imports do
+  not stretch the screen. A row is highlighted on hover and focus, so
+  the Remove button at its far end reads as part of that name. Removing
+  the selected one goes back to Default. A URL that is not https, a failed
   request, a non-2xx answer or a file without the 16 colors shows an
   error with Retry and changes nothing.
 - Scheme list: "Browse tinted-theming schemes" above the URL field

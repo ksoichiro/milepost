@@ -67,6 +67,7 @@ test("palette: a base16 scheme imported from a URL applies after a reload", asyn
   expect(await bgOf(page)).toBe("#1d2021");
   expect(requests).toBe(1);
 
+  await page.getByText("Imported palettes (1)").click();
   await page.getByRole("button", { name: "Remove Hard" }).click();
   await expect(page.locator("html")).not.toHaveAttribute("data-palette");
 });
@@ -111,6 +112,7 @@ test("palette: a scheme picked from the tinted-theming list is imported", async 
 
   await expect(page.locator("html")).toHaveAttribute("data-palette", `imported:${raw}`);
   expect(await bgOf(page)).toBe("#2e3440");
+  await page.getByText("Imported palettes (1)").click();
   await expect(page.getByRole("list", { name: "Imported palettes" })).toContainText("Nord");
   // One request per directory, made when the list was opened.
   expect(listRequests).toBe(2);
