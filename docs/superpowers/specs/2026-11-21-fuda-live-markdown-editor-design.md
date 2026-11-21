@@ -51,6 +51,12 @@ The editor tracks the lines the selection touches while it has focus (the
   URL when the alt text is empty, as `Markdown.tsx` does), block quotes,
   bullet markers (a bullet) and horizontal rules. Task list markers are
   checkboxes; clicking one toggles `[ ]` and `[x]` in the source.
+- List items are indented as `Markdown.tsx` indents them: each bullet list
+  level adds 1.5em and each ordered list level 2em. The marker (the bullet,
+  the number, or nothing before a checkbox) hangs in that space, so a wrapped
+  item continues under its text. The source indentation of a nested item or a
+  continuation line is hidden on lines that are not active. An active line
+  keeps the same left edge and shows its source from the marker's position.
 - Task IDs of the current project and `#123` pull request references (when
   the project has a GitHub repository) are links, with the rules of
   `remarkTaskLinks` and `remarkPrLinks`: not inside links or code, except an

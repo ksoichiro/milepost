@@ -60,14 +60,23 @@ function linkMark(attributes: Record<string, string>) {
 
 const hidden = Decoration.replace({});
 
-class BulletWidget extends WidgetType {
-  eq() {
-    return true;
+// A list marker drawn in the hanging space before the item's text: a bullet,
+// the number of an ordered item, or nothing before a task checkbox.
+class ListMarkWidget extends WidgetType {
+  readonly text: string;
+  readonly bullet: boolean;
+  constructor(text: string, bullet: boolean) {
+    super();
+    this.text = text;
+    this.bullet = bullet;
+  }
+  eq(other: ListMarkWidget) {
+    return other.text === this.text && other.bullet === this.bullet;
   }
   toDOM() {
     const span = document.createElement("span");
-    span.className = "cm-md-bullet";
-    span.textContent = "•";
+    span.className = this.bullet ? "cm-md-list-mark cm-md-bullet" : "cm-md-list-mark";
+    span.textContent = this.text;
     return span;
   }
 }
@@ -255,6 +264,18 @@ const noAutoLink = new Set([
   "LinkReference",
   "HTMLTag",
 ]);
+// The indentation each list level adds, as Markdown.module.css sets it.
+const listIndent: Record<string, number> = { BulletList: 1.5, OrderedList: 2 };
+
+type ListLine = {
+  // Left padding of the line and the width the marker hangs in, in em.
+  indent: number;
+  hang: number;
+  marker: boolean;
+  // The source column of the item's text, the most indentation hidden.
+  content: number;
+};
+
 const prPattern = /(?<![A-Za-z0-9])#\d+(?![A-Za-z0-9])/g;
 
 function childText(state: EditorState, node: SyntaxNodeRef, name: string): string | undefined {
@@ -285,6 +306,9 @@ export function buildDecorations(state: EditorState): DecorationSet {
   }
   const inBlock = (pos: number) => shown.some((block) => pos >= block.from && pos <= block.to);
   const active = (pos: number) => lines.has(state.doc.lineAt(pos).number);
+  // Each line of a list item by number. The tree is walked outside in, so a
+  // nested item replaces the entries of the item around it.
+  const listLines = new Map<number, ListLine>();
 
   tree.iterate({
     enter(node) {
@@ -308,6 +332,25 @@ export function buildDecorations(state: EditorState): DecorationSet {
           );
         }
         return false;
+      }
+      if (name === "ListItem") {
+        let indent = 0;
+        for (let list = node.node.parent; list; list = list.parent) {
+          indent += listIndent[list.name] ?? 0;
+        }
+        const hang = listIndent[node.node.parent?.name ?? ""] ?? 0;
+        const mark = node.node.getChild("ListMark");
+        let content = 0;
+        if (mark) {
+          const line = state.doc.lineAt(mark.from);
+          const spaces = /^ {0,4}/.exec(state.doc.sliceString(mark.to, line.to))?.[0].length ?? 0;
+          content = mark.to - line.from + spaces;
+        }
+        const [first, last] = lineSpan(state, node.from, node.to);
+        for (let n = first; n <= last; n++) {
+          listLines.set(n, { indent, hang, marker: n === first, content });
+        }
+        return;
       }
       if (name === "Blockquote") {
         const [first, last] = lineSpan(state, node.from, node.to);
@@ -345,19 +388,28 @@ export function buildDecorations(state: EditorState): DecorationSet {
         return;
       }
       if (name === "ListMark") {
-        const list = node.node.parent?.parent?.name;
-        if (isActive) return;
-        // A task item shows only its checkbox, as GitHub draws it.
-        if (node.node.nextSibling?.name === "Task") {
-          const end = state.doc.sliceString(node.to, node.to + 1) === " " ? node.to + 1 : node.to;
-          decorations.push(hidden.range(node.from, end));
+        // The source indentation before the marker goes too: the line's
+        // padding indents the item. Not when a quote mark comes first.
+        const line = state.doc.lineAt(node.from);
+        const from = /^[ \t]*$/.test(state.doc.sliceString(line.from, node.from))
+          ? line.from
+          : node.from;
+        const end = state.doc.sliceString(node.to, node.to + 1) === " " ? node.to + 1 : node.to;
+        if (isActive) {
+          // The source marker takes the drawn marker's place, so the text
+          // stays put when the cursor enters the line.
+          decorations.push(Decoration.mark({ class: "cm-md-list-mark" }).range(from, end));
           return;
         }
-        if (list === "BulletList") {
-          decorations.push(
-            Decoration.replace({ widget: new BulletWidget() }).range(node.from, node.to),
-          );
-        }
+        const marker = state.doc.sliceString(node.from, end);
+        // A task item shows only its checkbox, as GitHub draws it.
+        const widget =
+          node.node.nextSibling?.name === "Task"
+            ? new ListMarkWidget("", false)
+            : node.node.parent?.parent?.name === "BulletList"
+              ? new ListMarkWidget(marker.replace(/^[-+*]/, "•"), true)
+              : new ListMarkWidget(marker, false);
+        decorations.push(Decoration.replace({ widget }).range(from, end));
         return;
       }
       if (name === "TaskMarker") {
@@ -427,6 +479,21 @@ export function buildDecorations(state: EditorState): DecorationSet {
       decorations.push(hidden.range(marks[1].from, node.to));
     }
     return;
+  }
+
+  for (const [n, item] of listLines) {
+    const line = state.doc.line(n);
+    decorations.push(
+      Decoration.line({
+        class: item.marker ? "cm-md-list cm-md-list-marker" : "cm-md-list",
+        attributes: { style: `--md-indent: ${item.indent}em; --md-hang: ${item.hang}em` },
+      }).range(line.from),
+    );
+    // A continuation line's source indentation, up to the item's text.
+    if (!item.marker && !lines.has(n)) {
+      const spaces = Math.min(/^[ \t]*/.exec(line.text)?.[0].length ?? 0, item.content);
+      if (spaces > 0) decorations.push(hidden.range(line.from, line.from + spaces));
+    }
   }
 
   addReferenceLinks(state, tree, options, inBlock, decorations);
