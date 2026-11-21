@@ -21,7 +21,14 @@ const BEND = 28;
 // Matches the server's default page and limit.
 export const GRAPH_PAGE = 300;
 export const GRAPH_MAX = 3000;
-const COLORS = ["var(--accent)", "var(--ok)", "var(--warn)", "#a35bd6", "#d2546b", "#2aa0a8"];
+const COLORS = [
+  "var(--accent)",
+  "var(--ok)",
+  "var(--warn)",
+  "var(--lane-4)",
+  "var(--lane-5)",
+  "var(--lane-6)",
+];
 
 function laneColor(lane: number): string {
   return COLORS[lane % COLORS.length] ?? "var(--fg-muted)";

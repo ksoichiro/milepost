@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { storageKey as namespaced } from "./base";
+import { paletteIds, type PaletteId } from "./palettes";
 import { DEFAULT_OVERRIDE_HOURS, MAX_OVERRIDE_HOURS } from "../features/preferences/overrideHours";
 
 export type Theme = "system" | "light" | "dark";
@@ -7,6 +8,8 @@ export type Theme = "system" | "light" | "dark";
 export type Preferences = {
   actor: string;
   theme: Theme;
+  // The color palette; its light or dark variant follows the theme.
+  palette: PaletteId;
   token: string | null;
   autoStartOverrideHours: number;
   // Last choices in the Start agent dialog; null means the default.
@@ -54,6 +57,7 @@ const storageKey = namespaced("fuda.preferences.v1");
 const defaults: Preferences = {
   actor: "owner",
   theme: "system",
+  palette: "default",
   token: null,
   autoStartOverrideHours: DEFAULT_OVERRIDE_HOURS,
   agentModel: null,
@@ -111,6 +115,10 @@ function parse(raw: string | null): Preferences {
       typeof fields.theme === "string" && themes.includes(fields.theme)
         ? (fields.theme as Theme)
         : defaults.theme,
+    palette:
+      typeof fields.palette === "string" && (paletteIds as string[]).includes(fields.palette)
+        ? (fields.palette as PaletteId)
+        : defaults.palette,
     token: optionalString(fields.token),
     autoStartOverrideHours:
       typeof fields.autoStartOverrideHours === "number" &&

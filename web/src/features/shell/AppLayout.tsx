@@ -14,7 +14,7 @@ import { TokenPrompt } from "../../components/TokenPrompt";
 import { getPreferences, setPreferences, usePreferences } from "../../lib/preferences";
 import { applyFonts } from "../../lib/fonts";
 import { useFontStylesheets } from "../../lib/useFontStylesheets";
-import { applyTheme } from "../../lib/theme";
+import { followTheme } from "../../lib/theme";
 import { ShortcutProvider, useShortcuts } from "../../lib/useShortcuts";
 import { useAppBadge } from "../../lib/useAppBadge";
 import { useViewport } from "../../lib/useViewport";
@@ -76,6 +76,7 @@ function GlobalShortcuts({
 export function AppLayout() {
   const {
     theme,
+    palette,
     railCollapsed,
     topbarBottom,
     fontSans,
@@ -98,9 +99,7 @@ export function AppLayout() {
   useAgentPushAlerts();
   useAppBadge();
 
-  useEffect(() => {
-    applyTheme(theme);
-  }, [theme]);
+  useEffect(() => followTheme(theme, palette), [theme, palette]);
 
   useEffect(() => {
     applyFonts({ fontSans, fontMono, fontSize, fontSansUrl, fontMonoUrl });

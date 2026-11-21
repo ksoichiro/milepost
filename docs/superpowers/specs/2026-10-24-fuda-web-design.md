@@ -499,6 +499,18 @@ Stored in `localStorage`, edited at `/preferences`:
 
 - Actor name sent as `X-Fuda-Actor` (default `owner`).
 - Theme: system / light / dark (default system).
+- Palette: Default, Catppuccin (Latte / Mocha), Nord (dark only),
+  Solarized (light / dark), gruvbox (light / dark, medium contrast),
+  Tokyo Night (Day / Night) or Dracula (dark only); default Default. The
+  theme picks the light or dark variant, and "system" switches it when
+  the OS does. A palette without a variant for the current mode shows the
+  Default colors of that mode. The palettes ship with the app
+  (`web/src/lib/palettes.ts`) and set every color token of `tokens.css`
+  as inline custom properties on `<html>`; Default removes them. The
+  `theme-color` meta follows the palette's `--bg`. Theme and palette are
+  applied before the first render, so a reload does not flash the
+  default colors. "Toggle theme" in the command palette cycles the theme
+  only.
 - Fonts: a text font, a monospace font and a base font size. The two
   fonts are free text, a comma-separated list of family names (empty
   means the system stack in `tokens.css`). The size is a base in px

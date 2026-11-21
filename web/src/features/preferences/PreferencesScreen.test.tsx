@@ -56,6 +56,26 @@ test("editsPersistToPreferences", async () => {
   expect(getPreferences().theme).toBe("dark");
 });
 
+test("paletteChoicePersistsAndAppliesToThePage", async () => {
+  const user = userEvent.setup();
+  renderApp("/preferences");
+
+  await user.click(await screen.findByRole("radio", { name: "Dark" }));
+  const palette = screen.getByLabelText("Palette");
+  expect(within(palette).getByRole("option", { name: "Nord (dark only)" })).toBeInTheDocument();
+
+  await user.selectOptions(palette, "catppuccin");
+  expect(getPreferences().palette).toBe("catppuccin");
+  await waitFor(() =>
+    expect(document.documentElement).toHaveAttribute("data-palette", "catppuccin"),
+  );
+  expect(document.documentElement.style.getPropertyValue("--bg")).toBe("#1e1e2e");
+
+  await user.selectOptions(palette, "default");
+  expect(getPreferences().palette).toBe("default");
+  await waitFor(() => expect(document.documentElement).not.toHaveAttribute("data-palette"));
+});
+
 test("hasNoLaunchTemplateField", async () => {
   renderApp("/preferences");
 

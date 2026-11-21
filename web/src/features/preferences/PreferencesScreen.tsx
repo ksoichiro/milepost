@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { retryFontStylesheet, webFontUrl } from "../../lib/fonts";
 import { useFontStatus, type FontSlot } from "../../lib/fontStatus";
+import { paletteIds, paletteLabel, type PaletteId } from "../../lib/palettes";
 import {
   defaultFontSize,
   fontSizeRange,
@@ -168,6 +169,25 @@ export function PreferencesScreen() {
             </label>
           ))}
         </fieldset>
+        <div className={styles.field}>
+          <label htmlFor="pref-palette">Palette</label>
+          <select
+            id="pref-palette"
+            className={styles.input}
+            value={preferences.palette}
+            onChange={(changed) => setPreferences({ palette: changed.target.value as PaletteId })}
+          >
+            {paletteIds.map((id) => (
+              <option key={id} value={id}>
+                {paletteLabel(id)}
+              </option>
+            ))}
+          </select>
+          <span className={styles.hint}>
+            Colors for the theme above. A palette without a variant for the current theme shows the
+            default colors.
+          </span>
+        </div>
         <fieldset className={styles.fieldset}>
           <legend>Phone bar position</legend>
           {[
