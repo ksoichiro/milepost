@@ -117,7 +117,16 @@ test("indicatorPopoverClosesOnEscape", async () => {
 
   await user.click(await screen.findByRole("button", { name: "1 refining" }));
   expect(screen.getByRole("list", { name: "Refinements in progress" })).toBeInTheDocument();
+  // The shortcut layer skips a handled key, so Escape does not also close
+  // the task detail behind the popover.
+  let prevented = false;
+  const spy = (event: KeyboardEvent) => {
+    prevented = event.defaultPrevented;
+  };
+  window.addEventListener("keydown", spy);
   await user.keyboard("{Escape}");
+  window.removeEventListener("keydown", spy);
+  expect(prevented).toBe(true);
 
   expect(screen.queryByRole("list", { name: "Refinements in progress" })).toBeNull();
 });

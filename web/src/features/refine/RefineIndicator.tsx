@@ -37,6 +37,9 @@ export function RefineIndicator({ variant }: { variant: Variant }) {
     const onKeyDown = (event: KeyboardEvent) => {
       // A key the drag guard already handled is not handled again.
       if (event.key === "Escape" && !event.defaultPrevented) {
+        // The shortcuts listen on window, after this, and skip a handled key;
+        // otherwise the same Escape would close the task detail too.
+        event.preventDefault();
         setOpen(false);
         trigger.current?.focus();
       }
