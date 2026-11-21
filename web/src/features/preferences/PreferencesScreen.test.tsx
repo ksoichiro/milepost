@@ -138,7 +138,11 @@ test("importedPaletteIsAddedSelectedAndRemovable", async () => {
   await waitFor(() => expect(screen.getByLabelText("base16 scheme URL")).toHaveValue(""));
   expect(getPreferences().importedPalettes).toHaveLength(1);
 
+  // Folded by default, so a long list does not stretch the screen.
   const list = screen.getByRole("list", { name: "Imported palettes" });
+  expect(list).not.toBeVisible();
+  await user.click(screen.getByText("Imported palettes (1)"));
+  expect(list).toBeVisible();
   expect(within(list).getByText("Ocean", { exact: false })).toBeInTheDocument();
   await user.click(within(list).getByRole("button", { name: "Remove Ocean" }));
   expect(getPreferences().importedPalettes).toEqual([]);
