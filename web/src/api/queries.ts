@@ -477,6 +477,23 @@ export function useWorkingAgents() {
 
 const emptyWorking: Schemas["AgentAttention"][] = [];
 
+// The sessions behind useAttentionCounts, for listing them across projects.
+// The same badges count, so the list and the rail's counts agree.
+export function useWaitingSessions() {
+  const { data } = useQuery({
+    queryKey: queryKeys.agentAttention,
+    queryFn: async ({ signal }) =>
+      expectData(await api.GET("/api/v1/agent-sessions/attention", { signal })),
+    refetchInterval: taskListAgentRefreshMs,
+    refetchIntervalInBackground: false,
+    select: (body) =>
+      (body.items ?? []).filter((item) => item.badge === "needs_you" || item.badge === "failed"),
+  });
+  return data ?? emptyWaiting;
+}
+
+const emptyWaiting: Schemas["AgentAttention"][] = [];
+
 export function useRefineStatus() {
   return useQuery({
     queryKey: queryKeys.refineStatus,

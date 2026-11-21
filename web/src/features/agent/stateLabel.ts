@@ -1,3 +1,4 @@
+import type { components } from "../../api/schema";
 import type { AgentSession } from "../../api/types";
 
 // The tab labels of spec 4.6.
@@ -30,4 +31,12 @@ export function stateLabel(
     default:
       return String(state);
   }
+}
+
+// The label a notification uses for a session that waits for the owner
+// (internal/push), so a row reads like the notification that led here.
+export function waitingLabel(item: components["schemas"]["AgentAttention"]): string {
+  if (item.badge === "failed") return "Failed";
+  if (item.reason !== "") return item.reason;
+  return item.question ? "Question" : "Approval needed";
 }
