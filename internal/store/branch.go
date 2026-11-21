@@ -342,8 +342,11 @@ func (s *Store) ListProjectBranches(ctx context.Context, prefix, cursor string, 
 	if room := limit - len(out.Branches); len(take) > room {
 		take = take[:room]
 	}
-	for _, name := range take {
-		m := s.git.Evaluate(ctx, out.RepoPath, name, recordedHead(records[name]))
+	merges := s.evaluateAll(ctx, out.RepoPath, len(take), func(i int) (string, string) {
+		return take[i], recordedHead(records[take[i]])
+	})
+	for i, name := range take {
+		m := merges[i]
 		out.Branches = append(out.Branches, model.ProjectBranch{Name: name, Tip: m.Tip, Merge: m,
 			Tasks: tasksOf(name)})
 	}

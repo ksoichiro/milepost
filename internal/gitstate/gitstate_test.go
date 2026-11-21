@@ -426,3 +426,42 @@ func TestMainBranchDetection(t *testing.T) {
 		t.Error("repository without main or master was accepted")
 	}
 }
+
+func TestEvaluateManyMatchesEvaluate(t *testing.T) {
+	r := newRepo(t)
+	r.feature("open")
+	r.feature("done")
+	r.git("merge", "-q", "--no-ff", "--no-edit", "done")
+	items := []EvalItem{{Branch: "open"}, {Branch: "done"}, {Branch: "nope"}}
+	got := Git{}.EvaluateMany(context.Background(), r.dir, items)
+	if len(got) != len(items) {
+		t.Fatalf("got %d results", len(got))
+	}
+	for i, it := range items {
+		if want := r.eval(it.Branch, it.HeadSHA); got[i] != want {
+			t.Errorf("%s: got %+v, want %+v", it.Branch, got[i], want)
+		}
+	}
+	if got[1].Stage != model.BranchStageMerged {
+		t.Errorf("done: got %+v", got[1])
+	}
+}
+
+// The cache is keyed by the commits a judgement depends on, so a branch that
+// is merged after an earlier look must not keep its old answer.
+func TestEvaluateNotStaleAfterMergeOrPush(t *testing.T) {
+	r := newRepo(t)
+	r.feature("feat")
+	if got := r.eval("feat", ""); got.Stage != model.BranchStageBranch {
+		t.Fatalf("before merge: %+v", got)
+	}
+	r.git("merge", "-q", "--no-ff", "--no-edit", "feat")
+	if got := r.eval("feat", ""); got.Stage != model.BranchStageMerged {
+		t.Fatalf("after merge: %+v", got)
+	}
+	// Publishing main moves origin/main, which must show as pushed.
+	r.git("update-ref", "refs/remotes/origin/main", "refs/heads/main")
+	if got := r.eval("feat", ""); got.Stage != model.BranchStagePushed {
+		t.Fatalf("after push: %+v", got)
+	}
+}
