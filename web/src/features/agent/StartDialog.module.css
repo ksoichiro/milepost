@@ -104,6 +104,13 @@
   color: var(--fg-muted);
 }
 
+/* Lines the spinner up with the text, like the spinner on the primary button. */
+.checking {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
 .warning {
   margin: 0;
   color: var(--warn);
