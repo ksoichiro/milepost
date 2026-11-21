@@ -172,13 +172,6 @@ test("paletteImportErrorsKeepTheSettingsAndRetry", async () => {
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 
-test("hasNoLaunchTemplateField", async () => {
-  renderApp("/preferences");
-
-  await screen.findByLabelText("Actor name");
-  expect(screen.queryByLabelText("Launch template")).not.toBeInTheDocument();
-});
-
 test("splitsBrowserAndServerSettingsIntoNamedSections", async () => {
   renderApp("/preferences");
 
@@ -191,6 +184,10 @@ test("splitsBrowserAndServerSettingsIntoNamedSections", async () => {
   expect(within(server).getByText(/shared by every device/i)).toBeInTheDocument();
   expect(within(server).getByLabelText("Claude Code refine model")).toBeInTheDocument();
   expect(within(server).queryByLabelText("Actor name")).toBeNull();
+  // The server-wide launch template renders only after the settings fetch,
+  // so wait for it before asserting where it lives.
+  expect(await within(server).findByLabelText("Launch template")).toBeInTheDocument();
+  expect(within(browser).queryByLabelText("Launch template")).toBeNull();
   for (const group of ["Refine", "Agent", "Pull requests"]) {
     expect(within(server).getByRole("heading", { level: 3, name: group })).toBeInTheDocument();
   }
