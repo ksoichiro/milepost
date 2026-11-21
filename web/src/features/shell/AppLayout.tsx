@@ -77,6 +77,7 @@ export function AppLayout() {
   const {
     theme,
     palette,
+    importedPalettes,
     railCollapsed,
     topbarBottom,
     fontSans,
@@ -99,7 +100,10 @@ export function AppLayout() {
   useAgentPushAlerts();
   useAppBadge();
 
-  useEffect(() => followTheme(theme, palette), [theme, palette]);
+  useEffect(
+    () => followTheme(theme, palette, importedPalettes),
+    [theme, palette, importedPalettes],
+  );
 
   useEffect(() => {
     applyFonts({ fontSans, fontMono, fontSize, fontSansUrl, fontMonoUrl });

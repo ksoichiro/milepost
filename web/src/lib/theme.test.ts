@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterEach, expect, test } from "vitest";
+import { base16Keys, importedPaletteTokens, type ImportedPalette } from "./base16";
 import { palettes, paletteVariant } from "./palettes";
 import { applyTheme, followTheme } from "./theme";
 
@@ -128,15 +129,20 @@ test("followThemeIgnoresTheOsForAnExplicitMode", () => {
   stop();
 });
 
+// The color custom properties of tokens.css, without the leading "--".
+function colorTokensOfCss(): string[] {
+  const tokensCss = readFileSync("src/styles/tokens.css", "utf8");
+  const rootBlock = /:root\s*\{([^}]*)\}/.exec(tokensCss)?.[1] ?? "";
+  return [...rootBlock.matchAll(/--([\w-]+):/g)]
+    .map((match) => match[1] ?? "")
+    .filter((name) => !name.startsWith("font-"))
+    .sort();
+}
+
 // Every variant must set every color token, or a value from the default
 // palette would leak into it.
 test("everyPaletteVariantDefinesEveryColorToken", () => {
-  const tokensCss = readFileSync("src/styles/tokens.css", "utf8");
-  const rootBlock = /:root\s*\{([^}]*)\}/.exec(tokensCss)?.[1] ?? "";
-  const colorTokens = [...rootBlock.matchAll(/--([\w-]+):/g)]
-    .map((match) => match[1])
-    .filter((name) => !name?.startsWith("font-"))
-    .sort();
+  const colorTokens = colorTokensOfCss();
   expect(colorTokens).toContain("bg");
 
   for (const id of Object.keys(palettes) as (keyof typeof palettes)[]) {
@@ -146,4 +152,37 @@ test("everyPaletteVariantDefinesEveryColorToken", () => {
       expect(Object.keys(variant).sort(), `${id} ${mode}`).toEqual(colorTokens);
     }
   }
+});
+
+const imported: ImportedPalette = {
+  id: "imported:https://example.test/dark.yaml",
+  label: "Example Dark",
+  mode: "dark",
+  url: "https://example.test/dark.yaml",
+  colors: Object.fromEntries(
+    base16Keys.map((key, index) => [key, `#1010${index.toString(16).padStart(2, "0")}`]),
+  ) as ImportedPalette["colors"],
+};
+
+test("appliesAnImportedPaletteInItsModeOnly", () => {
+  const root = document.documentElement;
+
+  applyTheme("dark", imported.id, [imported]);
+  expect(root).toHaveAttribute("data-palette", imported.id);
+  expect(bg()).toBe("#101000");
+  expect(root.style.getPropertyValue("--lane-5")).toBe("#10100f");
+  expect(findMeta()?.content).toBe("#101000");
+
+  // A dark scheme has no light variant: tokens.css shows through.
+  applyTheme("light", imported.id, [imported]);
+  expect(root).not.toHaveAttribute("data-palette");
+  expect(bg()).toBe("");
+
+  // An id without its entry (removed in another tab, say) is the default.
+  applyTheme("dark", imported.id, []);
+  expect(bg()).toBe("");
+});
+
+test("importedTokensCoverEveryColorToken", () => {
+  expect(Object.keys(importedPaletteTokens(imported)).sort()).toEqual(colorTokensOfCss());
 });

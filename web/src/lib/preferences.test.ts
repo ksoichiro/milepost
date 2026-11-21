@@ -1,5 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { base16Keys } from "./base16";
 import { getPreferences, setPreferences, usePreferences } from "./preferences";
 
 const storageKey = "fuda.preferences.v1";
@@ -10,6 +11,7 @@ describe("preferences", () => {
       actor: "owner",
       theme: "system",
       palette: "default",
+      importedPalettes: [],
       token: null,
       autoStartOverrideHours: 8,
       agentModel: null,
@@ -42,6 +44,7 @@ describe("preferences", () => {
       actor: "soichiro",
       theme: "system",
       palette: "default",
+      importedPalettes: [],
       token: "secret",
       autoStartOverrideHours: 8,
       agentModel: null,
@@ -78,6 +81,7 @@ describe("preferences", () => {
       actor: "owner",
       theme: "system",
       palette: "default",
+      importedPalettes: [],
       token: null,
       autoStartOverrideHours: 8,
       agentModel: null,
@@ -126,6 +130,31 @@ describe("preferences", () => {
 
     localStorage.setItem(storageKey, JSON.stringify({ palette: "monokai" }));
     expect(getPreferences().palette).toBe("default");
+  });
+
+  it("keeps valid imported palettes and the choice of one", () => {
+    const colors = Object.fromEntries(base16Keys.map((key) => [key, "#123456"]));
+    const good = {
+      id: "imported:https://example.test/a.yaml",
+      label: "A",
+      mode: "dark",
+      url: "https://example.test/a.yaml",
+      colors,
+    };
+    const broken = { ...good, id: "imported:b", colors: { ...colors, base00: "red" } };
+    localStorage.setItem(
+      storageKey,
+      JSON.stringify({ palette: good.id, importedPalettes: [good, broken, "junk"] }),
+    );
+    expect(getPreferences().importedPalettes).toEqual([good]);
+    expect(getPreferences().palette).toBe(good.id);
+
+    // A choice of an imported palette that is gone falls back to the default.
+    localStorage.setItem(storageKey, JSON.stringify({ palette: broken.id, importedPalettes: [] }));
+    expect(getPreferences().palette).toBe("default");
+
+    localStorage.setItem(storageKey, JSON.stringify({ importedPalettes: "junk" }));
+    expect(getPreferences().importedPalettes).toEqual([]);
   });
 
   it("ignores stored fields of the wrong type", () => {

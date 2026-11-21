@@ -20,7 +20,7 @@ if (!root) {
 
 // Applied before the first render so a forced theme, palette or font does not flash
 // the default one while React mounts.
-applyTheme(getPreferences().theme, getPreferences().palette);
+applyTheme(getPreferences().theme, getPreferences().palette, getPreferences().importedPalettes);
 applyFonts(getPreferences());
 applyFontStylesheets(getPreferences());
 document.title = instanceTitle(instanceLabel);

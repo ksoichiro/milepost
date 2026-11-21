@@ -511,6 +511,32 @@ Stored in `localStorage`, edited at `/preferences`:
   applied before the first render, so a reload does not flash the
   default colors. "Toggle theme" in the command palette cycles the theme
   only.
+- Imported palettes: below the Palette select, an https URL of a base16
+  scheme (the tinted-theming YAML, or the older flat format with
+  `scheme:` and bare hex values) can be imported. A `github.com/.../blob/`
+  URL is read from `raw.githubusercontent.com`. The browser fetches the
+  file itself, so the host must allow cross-origin requests. base24
+  schemes import too: keys past `base0F` are ignored. The scheme has one
+  variant: its `variant: light|dark` when present, otherwise light when
+  the relative luminance of `base00` is above 0.179 (where black and
+  white text contrast equally). The 16 colors are stored in the
+  preferences, not the file, and mapped to the tokens on every apply, so
+  an imported palette works offline and after a reload without fetching
+  again. The mapping follows the base16 styling guideline: `bg`,
+  `bg-raised`, `border` are base00, base01, base02; `fg`, `fg-muted`,
+  `fg-faint` are base05, base04, base03; `accent` base0D, `danger`
+  base08; `p0` to `p3` base08, base09, base0D, base04 and `p-none`
+  base03; `ok`, `warn`, `merged` base0B, base0A, base0E; `hl-keyword`,
+  `hl-string`, `hl-number`, `hl-comment`, `hl-title`, `hl-attr` base0E,
+  base0B, base09, base03, base0D, base0A; `lane-4` to `lane-6` base0E,
+  base0F, base0C. The overlay and diff backgrounds use the same recipe
+  as the bundled palettes. The select lists bundled and imported
+  palettes in two groups, and an import selects the new palette.
+  Importing the same URL again replaces its entry. Each imported
+  palette is listed with its variant and a Remove button; removing the
+  selected one goes back to Default. A URL that is not https, a failed
+  request, a non-2xx answer or a file without the 16 colors shows an
+  error with Retry and changes nothing.
 - Fonts: a text font, a monospace font and a base font size. The two
   fonts are free text, a comma-separated list of family names (empty
   means the system stack in `tokens.css`). The size is a base in px

@@ -36,11 +36,12 @@ type ColorToken =
 
 export type PaletteTokens = Record<ColorToken, string>;
 
-type Base = Omit<PaletteTokens, "overlay" | "diff-add-bg" | "diff-del-bg">;
+export type Base = Omit<PaletteTokens, "overlay" | "diff-add-bg" | "diff-del-bg">;
 
 // The overlay and the diff backgrounds are the same recipe in every palette
 // (black scrim, translucent ok and danger), as they are in tokens.css.
-function variant(mode: Mode, base: Base): PaletteTokens {
+// Imported palettes (base16.ts) use it too.
+export function variant(mode: Mode, base: Base): PaletteTokens {
   const alpha = mode === "light" ? { add: "29", del: "24" } : { add: "2e", del: "2e" };
   return {
     ...base,
