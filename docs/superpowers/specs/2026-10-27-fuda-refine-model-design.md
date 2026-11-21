@@ -38,8 +38,8 @@ onto it.
 
 ### Non-goals
 
-- Choosing a model per refine run. The owner will switch the global value
-  for now and revisit this if switching back and forth gets tedious.
+- Choosing a model per refine run was originally out of scope. Automatic
+  selection is specified in `2026-11-21-fuda-refine-difficulty-design.md`.
 - Per-project models.
 - Moving the global refine language (or any other `config.toml` key) into
   the web UI. The new screen section makes that easy later.

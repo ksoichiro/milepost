@@ -22,6 +22,9 @@ func ValidRefineBackend(s string) bool { return s == RefineBackendClaude || s ==
 // the choice to Codex, because which models a ChatGPT plan offers changes.
 const DefaultCheckModel = "haiku"
 
+// DefaultLightModel is the Claude model used for simple refines.
+const DefaultLightModel = "haiku"
+
 // refineModelRe is deliberately narrow: the value reaches `claude --model` as
 // an argument, so a leading "-" or whitespace must never get through.
 var refineModelRe = regexp.MustCompile(`^[A-Za-z0-9._:\[\]][A-Za-z0-9._:\[\]-]{0,99}$`)

@@ -45,9 +45,13 @@ func checkPrompt(in CheckInput) (string, error) {
 // checkArgv grants no tools and keeps refine's confinement; the call only
 // rewrites text it is given.
 func (r ClaudeRunner) checkArgv(model string) []string {
+	return r.checkArgvWithSchema(model, checkSchema)
+}
+
+func (r ClaudeRunner) checkArgvWithSchema(model, schema string) []string {
 	return []string{
 		"-p", "--output-format", "json",
-		"--json-schema", checkSchema,
+		"--json-schema", schema,
 		"--restricted", "--safe-mode",
 		"--tools", "",
 		"--strict-mcp-config", "--mcp-config", `{"mcpServers":{}}`,

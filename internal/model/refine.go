@@ -278,8 +278,12 @@ type RefineBackendStatus struct {
 
 // Settings holds the server-wide settings. Nil means unset.
 type Settings struct {
-	RefineModel        *string `json:"refine_model"`
-	RefineModelDefault *string `json:"refine_model_default"`
+	RefineLightModel             *string `json:"refine_light_model"`
+	RefineLightModelDefault      string  `json:"refine_light_model_default"`
+	RefineCodexLightModel        *string `json:"refine_codex_light_model"`
+	RefineCodexLightModelDefault string  `json:"refine_codex_light_model_default"`
+	RefineModel                  *string `json:"refine_model"`
+	RefineModelDefault           *string `json:"refine_model_default"`
 	// RefineCheckModel is the stored model of the blank-label check. The
 	// default is never null: the config value, else DefaultCheckModel.
 	RefineCheckModel        *string `json:"refine_check_model"`
@@ -344,8 +348,10 @@ type Settings struct {
 // UpdateSettingsInput is the PATCH /settings body. Absent fields stay as they
 // are. An empty RefineModel or agent value clears the stored value.
 type UpdateSettingsInput struct {
-	RefineModel      *string `json:"refine_model,omitempty" doc:"claude model alias or ID; empty clears"`
-	RefineCheckModel *string `json:"refine_check_model,omitempty" doc:"claude model alias or ID; empty clears"`
+	RefineLightModel      *string `json:"refine_light_model,omitempty" doc:"model alias or ID; empty disables switching"`
+	RefineCodexLightModel *string `json:"refine_codex_light_model,omitempty" doc:"model ID; empty disables switching"`
+	RefineModel           *string `json:"refine_model,omitempty" doc:"claude model alias or ID; empty clears"`
+	RefineCheckModel      *string `json:"refine_check_model,omitempty" doc:"claude model alias or ID; empty clears"`
 	// The same for the codex backend.
 	RefineCodexModel      *string `json:"refine_codex_model,omitempty" doc:"codex model; empty clears"`
 	RefineCodexCheckModel *string `json:"refine_codex_check_model,omitempty" doc:"codex model; empty clears"`

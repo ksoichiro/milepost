@@ -90,8 +90,10 @@ with the environment variables:
 | `language` | `FUDA_REFINE_LANGUAGE` | Deprecated. Use the top-level `language` above. Still read when that is unset, with a warning at startup. |
 | `model` | `FUDA_REFINE_MODEL` | none (the CLI's own default). A Claude alias such as `sonnet` or a model ID, for Claude Code runs. The value set in Preferences wins. |
 | `codex_model` | `FUDA_REFINE_CODEX_MODEL` | none (Codex chooses). The model of Codex runs. The value set in Preferences wins. |
-| `check_model` | `FUDA_REFINE_CHECK_MODEL` | `haiku`. Model that checks each open question reads on its own, for Claude Code runs. The value set in Preferences wins. |
-| `codex_check_model` | `FUDA_REFINE_CODEX_CHECK_MODEL` | none (Codex chooses). The same check for Codex runs. The value set in Preferences wins. |
+| `light_model` | `FUDA_REFINE_LIGHT_MODEL` | `haiku`. Model for simple Claude Code refines. Empty disables automatic selection. The value set in Preferences wins. |
+| `codex_light_model` | `FUDA_REFINE_CODEX_LIGHT_MODEL` | empty (automatic selection disabled). Model for simple Codex refines. The value set in Preferences wins. |
+| `check_model` | `FUDA_REFINE_CHECK_MODEL` | `haiku`. Model for difficulty classification and checking open questions in Claude Code runs. The value set in Preferences wins. |
+| `codex_check_model` | `FUDA_REFINE_CODEX_CHECK_MODEL` | none (Codex chooses). The same checks for Codex runs. The value set in Preferences wins. |
 
 ## Agent sessions
 

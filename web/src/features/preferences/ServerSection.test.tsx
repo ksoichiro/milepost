@@ -35,6 +35,10 @@ function settingsBody(
     refine_model_default: modelDefault,
     refine_check_model: null,
     refine_check_model_default: "haiku",
+    refine_light_model: null,
+    refine_light_model_default: "haiku",
+    refine_codex_light_model: null,
+    refine_codex_light_model_default: "",
     refine_codex_model: null,
     refine_codex_model_default: null,
     refine_codex_check_model: null,
@@ -214,6 +218,10 @@ test("savingTheWatchTimeSendsOnlyThatFieldAndNeverShowsChecking", async () => {
         refine_model_default: null,
         refine_check_model: null,
         refine_check_model_default: "haiku",
+        refine_light_model: null,
+        refine_light_model_default: "haiku",
+        refine_codex_light_model: null,
+        refine_codex_light_model_default: "",
         refine_codex_model: null,
         refine_codex_model_default: null,
         refine_codex_check_model: null,
@@ -283,9 +291,10 @@ test("unavailableRefineDisablesTheFormAndShowsTheReason", async () => {
   );
   renderWithProviders(<ServerSection />);
 
-  // The reason shows under both refine fields.
-  expect(await screen.findAllByText("claude not found at /x.")).toHaveLength(2);
+  // The reason shows under each Claude refine model field.
+  expect(await screen.findAllByText("claude not found at /x.")).toHaveLength(3);
   expect(screen.getByLabelText("Claude Code refine model")).toBeDisabled();
+  expect(screen.getByLabelText("Claude Code refine lightweight model")).toBeDisabled();
   expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
 });
 
@@ -297,6 +306,10 @@ function agentSettings(fields: Partial<Schemas["Settings"]>) {
         refine_model_default: null,
         refine_check_model: null,
         refine_check_model_default: "haiku",
+        refine_light_model: null,
+        refine_light_model_default: "haiku",
+        refine_codex_light_model: null,
+        refine_codex_light_model_default: "",
         refine_codex_model: null,
         refine_codex_model_default: null,
         refine_codex_check_model: null,
@@ -358,6 +371,10 @@ test("savingAgentDefaultsSendsAllThreeAndShowsChecking", async () => {
         refine_model_default: null,
         refine_check_model: null,
         refine_check_model_default: "haiku",
+        refine_light_model: null,
+        refine_light_model_default: "haiku",
+        refine_codex_light_model: null,
+        refine_codex_light_model_default: "",
         refine_codex_model: null,
         refine_codex_model_default: null,
         refine_codex_check_model: null,
@@ -448,6 +465,10 @@ test("savingTheRefineCheckModelSendsOnlyThatField", async () => {
         refine_model_default: null,
         refine_check_model: "sonnet",
         refine_check_model_default: "haiku",
+        refine_light_model: null,
+        refine_light_model_default: "haiku",
+        refine_codex_light_model: null,
+        refine_codex_light_model_default: "",
         refine_codex_model: null,
         refine_codex_model_default: null,
         refine_codex_check_model: null,
@@ -566,7 +587,7 @@ test("unavailableRefineDisablesTheCheckModelField", async () => {
     expect(screen.getByLabelText("Claude Code refine check model")).toBeDisabled(),
   );
   expect(screen.getByRole("button", { name: "Save refine check model" })).toBeDisabled();
-  await waitFor(() => expect(screen.getAllByText("claude not found at /x.")).toHaveLength(2));
+  await waitFor(() => expect(screen.getAllByText("claude not found at /x.")).toHaveLength(3));
 });
 
 test("autoStartDelayShowsTheDefaultAsPlaceholder", async () => {
@@ -590,6 +611,10 @@ test("savingTheAutoStartDelaySendsOnlyThatFieldAndNeverShowsChecking", async () 
         refine_model_default: null,
         refine_check_model: null,
         refine_check_model_default: "haiku",
+        refine_light_model: null,
+        refine_light_model_default: "haiku",
+        refine_codex_light_model: null,
+        refine_codex_light_model_default: "",
         refine_codex_model: null,
         refine_codex_model_default: null,
         refine_codex_check_model: null,
@@ -659,6 +684,10 @@ test("savingTheAutoStartLimitSendsOnlyThatFieldAsANumber", async () => {
         refine_model_default: null,
         refine_check_model: null,
         refine_check_model_default: "haiku",
+        refine_light_model: null,
+        refine_light_model_default: "haiku",
+        refine_codex_light_model: null,
+        refine_codex_light_model_default: "",
         refine_codex_model: null,
         refine_codex_model_default: null,
         refine_codex_check_model: null,
@@ -697,6 +726,10 @@ test("clearingTheAutoStartLimitSendsZero", async () => {
         refine_model_default: null,
         refine_check_model: null,
         refine_check_model_default: "haiku",
+        refine_light_model: null,
+        refine_light_model_default: "haiku",
+        refine_codex_light_model: null,
+        refine_codex_light_model_default: "",
         refine_codex_model: null,
         refine_codex_model_default: null,
         refine_codex_check_model: null,
@@ -762,6 +795,10 @@ test("autoResumeShowsTheEffectiveValueAndSavesTheChange", async () => {
         refine_model_default: null,
         refine_check_model: null,
         refine_check_model_default: "haiku",
+        refine_light_model: null,
+        refine_light_model_default: "haiku",
+        refine_codex_light_model: null,
+        refine_codex_light_model_default: "",
         refine_codex_model: null,
         refine_codex_model_default: null,
         refine_codex_check_model: null,
@@ -799,6 +836,10 @@ function statefulSettings() {
     refine_model_default: null,
     refine_check_model: null,
     refine_check_model_default: "haiku",
+    refine_light_model: null,
+    refine_light_model_default: "haiku",
+    refine_codex_light_model: null,
+    refine_codex_light_model_default: "",
     refine_codex_model: null,
     refine_codex_model_default: null,
     refine_codex_check_model: null,
@@ -965,6 +1006,10 @@ test("theBackendAndCodexDefaultsAreSavedApartFromClaudes", async () => {
         refine_model_default: null,
         refine_check_model: null,
         refine_check_model_default: "haiku",
+        refine_light_model: null,
+        refine_light_model_default: "haiku",
+        refine_codex_light_model: null,
+        refine_codex_light_model_default: "",
         refine_codex_model: null,
         refine_codex_model_default: null,
         refine_codex_check_model: null,
@@ -1038,6 +1083,10 @@ test("savingTheAutoFallbackBackendSendsAOneItemList", async () => {
         refine_model_default: null,
         refine_check_model: null,
         refine_check_model_default: "haiku",
+        refine_light_model: null,
+        refine_light_model_default: "haiku",
+        refine_codex_light_model: null,
+        refine_codex_light_model_default: "",
         refine_codex_model: null,
         refine_codex_model_default: null,
         refine_codex_check_model: null,
@@ -1248,4 +1297,23 @@ test("launchTemplateSavesAndResetsToTheBuiltInText", async () => {
   await user.click(reset);
   await waitFor(() => expect(patches).toContainEqual({ launch_template: "" }));
   await waitFor(() => expect(field).toHaveValue(""));
+});
+
+test("lightweight model can be disabled by clearing its default", async () => {
+  const user = userEvent.setup();
+  const bodies: unknown[] = [];
+  server.use(
+    http.patch("*/api/v1/settings", async ({ request }) => {
+      bodies.push(await request.json());
+      return HttpResponse.json({});
+    }),
+  );
+  renderWithProviders(<ServerSection />);
+  const field = await findField("Claude Code refine lightweight model");
+  expect(field).toHaveValue("haiku");
+  await user.clear(field);
+  await user.click(
+    screen.getByRole("button", { name: "Save claude code refine lightweight model" }),
+  );
+  await waitFor(() => expect(bodies).toEqual([{ refine_light_model: "" }]));
 });

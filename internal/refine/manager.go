@@ -42,6 +42,7 @@ type Config struct {
 	// CodexModel and CodexCheckModel are the same for codex. Empty leaves the
 	// choice to Codex, because a Claude alias means nothing to it.
 	CodexModel, CodexCheckModel string
+	LightModel, CodexLightModel *string
 	// AutoStartDelay is the config or environment wait before automatic
 	// refine, used when none is stored. Zero falls back to
 	// model.DefaultRefineAutoStartDelay.
@@ -411,6 +412,7 @@ func (m *Manager) run(rc model.RefineContext, b *backend, name string, rest []st
 	// Runs already started keep the value they read.
 	var out Output
 	var imageWarning string
+	var difficulty, selectedModel string
 	for {
 		stored, err := m.refineModel(m.writeCtx, name)
 		if err != nil {
@@ -418,6 +420,15 @@ func (m *Manager) run(rc model.RefineContext, b *backend, name string, rest []st
 			return
 		}
 		rc.Model = cmp.Or(stored, m.configModel(name))
+		if classifier, ok := b.runner.(difficultyClassifier); ok {
+			rc.Model, difficulty = m.selectDifficultyModel(m.ctx, rc, classifier, name)
+			selectedModel = rc.Model
+			if selectedModel == "" {
+				selectedModel = "backend default"
+			}
+			slog.Info("refine model selected", "refinement_id", rc.RefinementID, "backend", name, "difficulty", difficulty, "model", selectedModel)
+			logDifficulty(withRunLog(m.ctx, RunLogPath(m.cfg.LogDir, rc.RefinementID)), name, difficulty, selectedModel)
+		}
 		rc.Attached = nil
 		imageWarning = m.attachImages(&rc, name)
 
@@ -460,6 +471,9 @@ func (m *Manager) run(rc model.RefineContext, b *backend, name string, rest []st
 	}
 	out.Note = strings.TrimSpace(out.Note + " " + imageWarning)
 	out.Body = m.checkBlanks(rc, out, b, name)
+	if difficulty != "" {
+		out.ModelInfo = fmt.Sprintf("Difficulty: %s. Model: %s (%s).", difficulty, selectedModel, name)
+	}
 	if err := m.succeed(m.writeCtx, rc.RefinementID, out.Title, out.Body, out.Label, out.Objection, ProposalComment(out)); err != nil {
 		m.finishFailed(rc.RefinementID, err)
 	}
@@ -688,6 +702,55 @@ func (m *Manager) configModel(name string) string {
 	return m.cfg.Model
 }
 
+type difficultyClassifier interface {
+	ClassifyDifficulty(context.Context, Input, string) (string, error)
+}
+
+func (m *Manager) lightModel(ctx context.Context, name string) (string, error) {
+	stored, err := m.st.RefineLightModel(ctx, name)
+	if err != nil {
+		return "", err
+	}
+	if stored != nil {
+		return *stored, nil
+	}
+	if name == model.RefineBackendCodex {
+		if m.cfg.CodexLightModel != nil {
+			return *m.cfg.CodexLightModel, nil
+		}
+		return "", nil
+	}
+	if m.cfg.LightModel != nil {
+		return *m.cfg.LightModel, nil
+	}
+	return model.DefaultLightModel, nil
+}
+
+func (m *Manager) selectDifficultyModel(ctx context.Context, rc model.RefineContext, runner difficultyClassifier, name string) (string, string) {
+	light, err := m.lightModel(ctx, name)
+	if err != nil {
+		slog.Warn("refine difficulty setting failed", "err", err)
+		return rc.Model, "failed"
+	}
+	if light == "" {
+		return rc.Model, "disabled"
+	}
+	check, err := m.checkModel(ctx, name)
+	if err != nil {
+		slog.Warn("refine difficulty check model failed", "err", err)
+		return rc.Model, "failed"
+	}
+	difficulty, err := runner.ClassifyDifficulty(ctx, rc, check)
+	if err != nil || (difficulty != "simple" && difficulty != "design") {
+		slog.Warn("refine difficulty classification failed", "refinement_id", rc.RefinementID, "backend", name, "err", err)
+		return rc.Model, "failed"
+	}
+	if difficulty == "simple" {
+		return light, difficulty
+	}
+	return rc.Model, difficulty
+}
+
 // checkModel resolves the model of the blank-label check at call time, like
 // the refine model, so a change applies to the next run.
 func (m *Manager) checkModel(ctx context.Context, name string) (string, error) {
@@ -832,6 +895,22 @@ func (m *Manager) Settings(ctx context.Context) (*model.Settings, error) {
 	if err != nil {
 		return nil, err
 	}
+	light, err := m.st.RefineLightModel(ctx, model.RefineBackendClaude)
+	if err != nil {
+		return nil, err
+	}
+	codexLight, err := m.st.RefineLightModel(ctx, model.RefineBackendCodex)
+	if err != nil {
+		return nil, err
+	}
+	lightDefault := model.DefaultLightModel
+	if m.cfg.LightModel != nil {
+		lightDefault = *m.cfg.LightModel
+	}
+	codexLightDefault := ""
+	if m.cfg.CodexLightModel != nil {
+		codexLightDefault = *m.cfg.CodexLightModel
+	}
 	watch, err := m.st.PRWatchMinutes(ctx)
 	if err != nil {
 		return nil, err
@@ -878,6 +957,7 @@ func (m *Manager) Settings(ctx context.Context) (*model.Settings, error) {
 		LaunchTemplate: nonEmpty(launchTemplate), LaunchTemplateDefault: model.DefaultLaunchTemplate,
 		MergeMethod: nonEmpty(mergeMethod), MergeMethodDefault: model.MergeMethodMerge,
 		AgentAutoResume: autoResume, AgentAutoResumeDefault: m.cfg.AgentAutoResume,
+		RefineLightModel: light, RefineLightModelDefault: lightDefault, RefineCodexLightModel: codexLight, RefineCodexLightModelDefault: codexLightDefault,
 		RefineModel: nonEmpty(stored), RefineModelDefault: nonEmpty(m.cfg.Model), PRWatchMinutes: watch,
 		RefineCheckModel: nonEmpty(storedCheck), RefineCheckModelDefault: cmp.Or(m.cfg.CheckModel, model.DefaultCheckModel),
 		RefineCodexModel: nonEmpty(storedCodex), RefineCodexModelDefault: nonEmpty(m.cfg.CodexModel),
@@ -938,6 +1018,20 @@ func (m *Manager) UpdateSettings(ctx context.Context, actor string, in model.Upd
 			return nil, fmt.Errorf("%w: %v", store.ErrInvalid, err)
 		}
 	}
+	var lightModel, codexLightModel string
+	for _, f := range []struct {
+		input *string
+		out   *string
+	}{{in.RefineLightModel, &lightModel}, {in.RefineCodexLightModel, &codexLightModel}} {
+		if f.input == nil {
+			continue
+		}
+		v, err := model.NormalizeRefineModel(*f.input)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %v", store.ErrInvalid, err)
+		}
+		*f.out = v
+	}
 	var autoStartDelay time.Duration
 	if in.RefineAutoStartDelay != nil && *in.RefineAutoStartDelay != "" {
 		var err error
@@ -971,6 +1065,7 @@ func (m *Manager) UpdateSettings(ctx context.Context, actor string, in model.Upd
 	for _, c := range []struct{ backend, value string }{
 		{model.RefineBackendClaude, refineModel}, {model.RefineBackendClaude, checkModel},
 		{model.RefineBackendCodex, codexModel}, {model.RefineBackendCodex, codexCheckModel},
+		{model.RefineBackendClaude, lightModel}, {model.RefineBackendCodex, codexLightModel},
 	} {
 		if c.value == "" {
 			continue
@@ -988,6 +1083,16 @@ func (m *Manager) UpdateSettings(ctx context.Context, actor string, in model.Upd
 			if err := m.probe(ctx, model.RefineBackendClaude, *agent.Model); err != nil {
 				return nil, err
 			}
+		}
+	}
+	if in.RefineLightModel != nil {
+		if err := m.st.SetRefineLightModel(ctx, actor, model.RefineBackendClaude, lightModel); err != nil {
+			return nil, err
+		}
+	}
+	if in.RefineCodexLightModel != nil {
+		if err := m.st.SetRefineLightModel(ctx, actor, model.RefineBackendCodex, codexLightModel); err != nil {
+			return nil, err
 		}
 	}
 	if in.RefineModel != nil {

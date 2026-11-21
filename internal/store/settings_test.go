@@ -548,3 +548,31 @@ func TestLaunchTemplateSetting(t *testing.T) {
 		t.Fatalf("too long: err = %v, want ErrInvalid", err)
 	}
 }
+
+func TestRefineLightModelDistinguishesUnsetAndDisabled(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	for _, backend := range []string{"claude", "codex"} {
+		got, err := s.RefineLightModel(ctx, backend)
+		if err != nil || got != nil {
+			t.Fatalf("%s unset = %v, %v", backend, got, err)
+		}
+		if err := s.SetRefineLightModel(ctx, "owner", backend, ""); err != nil {
+			t.Fatal(err)
+		}
+		got, err = s.RefineLightModel(ctx, backend)
+		if err != nil || got == nil || *got != "" {
+			t.Fatalf("%s disabled = %v, %v", backend, got, err)
+		}
+		if err := s.SetRefineLightModel(ctx, "owner", backend, " haiku "); err != nil {
+			t.Fatal(err)
+		}
+		got, err = s.RefineLightModel(ctx, backend)
+		if err != nil || got == nil || *got != "haiku" {
+			t.Fatalf("%s model = %v, %v", backend, got, err)
+		}
+		if err := s.SetRefineLightModel(ctx, "owner", backend, "-invalid"); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("invalid: %v", err)
+		}
+	}
+}
