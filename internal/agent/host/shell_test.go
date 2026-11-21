@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ksoichiro/fuda/internal/agent/stream"
+	"github.com/ksoichiro/fuda/internal/model"
 )
 
 func TestRunShell(t *testing.T) {
@@ -95,5 +96,39 @@ func TestShellResultIsRecordedAndPrependedToTheNextMessage(t *testing.T) {
 	}
 	if !acked {
 		t.Errorf("shell command %s not acked", id)
+	}
+}
+
+func TestResumeNoteIsPrependedToTheFirstMessageOnly(t *testing.T) {
+	t.Parallel()
+	info := newInfo("")
+	info.Resume = true
+	info.ResumeNote = "NOTE-RECREATED\n---\n"
+	f, c := newFakeServer(t, info)
+	mod, out := shellClaude(t, "")
+	r := startHost(t, c, mod)
+	f.push("message", stream.UserMessage("first"))
+	f.waitEvent(isType("owner", "user"))
+	f.push("message", stream.UserMessage("second"))
+	f.waitEvent(func(e model.AgentEvent) bool {
+		return e.Source == "owner" && strings.Contains(string(e.Payload), "second")
+	})
+	f.push("stop", nil)
+	if err := r.wait(t, 15*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	written, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(written)), "\n")
+	if len(lines) != 2 || !strings.Contains(lines[0], "NOTE-RECREATED") || !strings.Contains(lines[0], "first") ||
+		strings.Contains(lines[1], "NOTE-RECREATED") {
+		t.Errorf("claude read %s, want the note before the first message only", written)
+	}
+	for _, e := range f.sorted() {
+		if e.Source == "owner" && strings.Contains(string(e.Payload), "NOTE-RECREATED") {
+			t.Errorf("the owner event holds the note: %s", e.Payload)
+		}
 	}
 }

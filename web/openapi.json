@@ -519,6 +519,10 @@
             "description": "Resume the conversation instead of starting it",
             "type": "boolean"
           },
+          "resume_note": {
+            "description": "Text the host puts before the first message it sends: the worktree was recreated at another branch",
+            "type": "string"
+          },
           "rewind": {
             "$ref": "#/components/schemas/AgentRewind",
             "description": "Cut the resumed conversation back to before the owner's last message (claude only)"

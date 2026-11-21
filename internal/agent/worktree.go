@@ -176,17 +176,65 @@ func canonical(path string) string {
 var suffixRE = regexp.MustCompile(`-\d+$`)
 
 // Recreate makes the worktree at path again on a new branch, <branch>-2,
-// then -3 and so on, from a fresh base (design 4.5).
-func (w Worktrees) Recreate(ctx context.Context, repo, path, branch string) (Worktree, error) {
+// then -3 and so on, from a fresh base (design 4.5). A directory at path
+// without a .git entry is no worktree: hooks of the agent that ran there can
+// write into the path right after git removed it. It is moved aside and its
+// entries go into the new worktree; the warnings name what had to stay
+// behind. When path cannot be made, the worktree goes to the same name under
+// Root, so the returned path can differ from path.
+func (w Worktrees) Recreate(ctx context.Context, repo, path, branch string) (Worktree, []string, error) {
+	var stray string
 	if exists(path) {
-		return Worktree{}, fmt.Errorf("worktree path %s already exists", path)
+		if exists(filepath.Join(path, ".git")) {
+			return Worktree{}, nil, fmt.Errorf("worktree path %s already exists", path)
+		}
+		stray = fmt.Sprintf("%s.stale-%d", path, time.Now().Unix())
+		if err := os.Rename(path, stray); err != nil {
+			return Worktree{}, nil, fmt.Errorf("move aside %s: %w", path, err)
+		}
 	}
+	wt, err := w.recreate(ctx, repo, path, branch)
+	if err != nil {
+		if stray != "" {
+			_ = os.Rename(stray, path)
+		}
+		return Worktree{}, nil, err
+	}
+	if stray == "" {
+		return wt, nil, nil
+	}
+	if kept := moveInto(stray, wt.Path); len(kept) > 0 {
+		return wt, []string{fmt.Sprintf("Files left at the old worktree path clash with the recreated worktree and were kept in %s: %s",
+			stray, strings.Join(kept, ", "))}, nil
+	}
+	_ = os.RemoveAll(stray)
+	return wt, nil, nil
+}
+
+func (w Worktrees) recreate(ctx context.Context, repo, path, branch string) (Worktree, error) {
 	// Forget a registration whose directory is gone, or git refuses the path.
 	_, _ = w.git(ctx, repo, "worktree", "prune")
 	base, err := w.base(ctx, repo)
 	if err != nil {
 		return Worktree{}, err
 	}
+	wt, err := w.addSuffixed(ctx, repo, path, branch, base)
+	if err == nil || w.Root == "" {
+		return wt, err
+	}
+	// The path's last two elements are <lower prefix>/<name> (Create).
+	fallback := filepath.Join(w.Root, filepath.Base(filepath.Dir(path)), filepath.Base(path))
+	if fallback == path || exists(fallback) {
+		return Worktree{}, err
+	}
+	wt, ferr := w.addSuffixed(ctx, repo, fallback, branch, base)
+	if ferr != nil {
+		return Worktree{}, fmt.Errorf("%w; under the worktree root: %v", err, ferr)
+	}
+	return wt, nil
+}
+
+func (w Worktrees) addSuffixed(ctx context.Context, repo, path, branch, base string) (Worktree, error) {
 	stem := suffixRE.ReplaceAllString(branch, "")
 	for n := 2; n < 2+maxNameTries; n++ {
 		name := stem + "-" + strconv.Itoa(n)
@@ -206,6 +254,37 @@ func (w Worktrees) Recreate(ctx context.Context, repo, path, branch string) (Wor
 		return Worktree{Path: path, Branch: name, BaseCommit: base}, nil
 	}
 	return Worktree{}, errors.New("no free branch name found")
+}
+
+// moveInto moves the entries of src into dst, merging directories, and
+// returns the paths (relative to src) left in src because dst has them.
+func moveInto(src, dst string) []string {
+	var kept []string
+	var walk func(rel string)
+	walk = func(rel string) {
+		entries, err := os.ReadDir(filepath.Join(src, rel))
+		if err != nil {
+			kept = append(kept, rel)
+			return
+		}
+		for _, e := range entries {
+			r := filepath.Join(rel, e.Name())
+			to := filepath.Join(dst, r)
+			fi, err := os.Lstat(to)
+			switch {
+			case os.IsNotExist(err):
+				if err := os.Rename(filepath.Join(src, r), to); err != nil {
+					kept = append(kept, r)
+				}
+			case err == nil && fi.IsDir() && e.IsDir():
+				walk(r)
+			default:
+				kept = append(kept, r)
+			}
+		}
+	}
+	walk("")
+	return kept
 }
 
 // Remove deletes a clean worktree. A worktree with uncommitted or
@@ -360,4 +439,14 @@ func (w Worktrees) FileDiff(ctx context.Context, path, base, rel string) (status
 	diff, err = w.git(ctx, path, "diff", "--no-color", "--no-ext-diff", "--no-renames",
 		"-U"+strconv.Itoa(fileDiffContext), "--end-of-options", base, "--", rel)
 	return status, diff, err
+}
+
+// RecreatedWorktreeNote is what the host puts before the first message after
+// a recreate (design 4.5). Nothing else tells the agent that its directory
+// came back on another branch, and one that finds its old worktree gone makes
+// one of its own, which Merge does not see.
+func RecreatedWorktreeNote(path, branch string) string {
+	return "fuda recreated your worktree after the task was finished: work in " + path +
+		" on the new branch " + branch + ", which starts from the latest default branch," +
+		" not from your earlier branch. Do not create another worktree or branch for this work.\n\n---\n"
 }

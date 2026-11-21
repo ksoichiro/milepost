@@ -38,6 +38,9 @@ type shellResult struct {
 type shellNotes struct {
 	mu    sync.Mutex
 	notes []shellResult
+	// note is the server's resume note (AgentHostInfo.ResumeNote), put
+	// before the first message only.
+	note string
 }
 
 func (n *shellNotes) add(r shellResult) {
@@ -46,12 +49,12 @@ func (n *shellNotes) add(r shellResult) {
 	n.notes = append(n.notes, r)
 }
 
-func (n *shellNotes) take() []shellResult {
+func (n *shellNotes) take() (string, []shellResult) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	out := n.notes
-	n.notes = nil
-	return out
+	note, out := n.note, n.notes
+	n.note, n.notes = "", nil
+	return note, out
 }
 
 // shellCommand reads the command out of a "shell" command's line.
@@ -139,14 +142,17 @@ func shellPrefix(notes []shellResult) string {
 	return b.String()
 }
 
-// withShellNotes puts pending shell results in front of a message line. A line
-// that cannot be rewritten is returned unchanged.
+// withShellNotes puts the resume note and pending shell results in front of a
+// message line. A line that cannot be rewritten is returned unchanged.
 func (h *host) withShellNotes(line []byte) []byte {
-	notes := h.notes.take()
-	if len(notes) == 0 {
+	note, notes := h.notes.take()
+	if len(notes) > 0 {
+		note += shellPrefix(notes)
+	}
+	if note == "" {
 		return line
 	}
-	out, err := stream.PrependText(line, shellPrefix(notes))
+	out, err := stream.PrependText(line, note)
 	if err != nil {
 		h.logf("shell notes not added to the message: %v", err)
 		return line

@@ -1917,6 +1917,8 @@ export interface components {
             read_only: boolean;
             /** @description Resume the conversation instead of starting it */
             resume: boolean;
+            /** @description Text the host puts before the first message it sends: the worktree was recreated at another branch */
+            resume_note?: string;
             /** @description Cut the resumed conversation back to before the owner's last message (claude only) */
             rewind?: components["schemas"]["AgentRewind"];
             worktree: string;

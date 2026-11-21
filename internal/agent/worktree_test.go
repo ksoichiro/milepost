@@ -120,7 +120,7 @@ func TestRecreateAddsSuffix(t *testing.T) {
 	if err := w.Remove(ctx, repo, wt.Path, wt.Branch, false); err != nil {
 		t.Fatal(err)
 	}
-	r, err := w.Recreate(ctx, repo, wt.Path, wt.Branch)
+	r, _, err := w.Recreate(ctx, repo, wt.Path, wt.Branch)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +130,7 @@ func TestRecreateAddsSuffix(t *testing.T) {
 	if err := w.Remove(ctx, repo, r.Path, r.Branch, false); err != nil {
 		t.Fatal(err)
 	}
-	r, err = w.Recreate(ctx, repo, wt.Path, r.Branch)
+	r, _, err = w.Recreate(ctx, repo, wt.Path, r.Branch)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -370,7 +370,7 @@ func TestRemovePRMergedKeepsBranchWithoutHead(t *testing.T) {
 		if !w.branchExists(ctx, repo, wt.Branch) {
 			t.Fatalf("branch was deleted with unusable head %q", head)
 		}
-		if _, err := w.Recreate(ctx, repo, wt.Path, wt.Branch); err != nil {
+		if _, _, err := w.Recreate(ctx, repo, wt.Path, wt.Branch); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -596,5 +596,121 @@ func TestFileDiff(t *testing.T) {
 	status, diff, err = w.FileDiff(ctx, wt.Path, wt.BaseCommit, "nothing.txt")
 	if err != nil || status != "" || diff != "" {
 		t.Errorf("nothing.txt = %q %q %v", status, diff, err)
+	}
+}
+
+// Hooks of the agent that ran in a worktree can write into its path again
+// right after git removed it. Such a directory is no worktree and must not
+// stop the recreate; what it holds goes into the new worktree.
+func TestRecreateOverStrayDirectory(t *testing.T) {
+	repo := newRepo(t)
+	w := Worktrees{Root: t.TempDir()}
+	ctx := context.Background()
+	wt, err := w.Create(ctx, repo, "mod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Remove(ctx, repo, wt.Path, wt.Branch, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(wt.Path, ".remember", "logs"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wt.Path, ".remember", "now.md"), []byte("memo\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r, warnings, err := w.Recreate(ctx, repo, wt.Path, wt.Branch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Path != wt.Path || r.Branch != wt.Branch+"-2" || len(warnings) != 0 {
+		t.Errorf("Recreate = %+v, %q", r, warnings)
+	}
+	if got := gitIn(t, r.Path, "branch", "--show-current"); got != r.Branch {
+		t.Errorf("checked out branch = %q", got)
+	}
+	if b, err := os.ReadFile(filepath.Join(r.Path, ".remember", "now.md")); err != nil || string(b) != "memo\n" {
+		t.Errorf("moved back file = %q, %v", b, err)
+	}
+	if b, err := os.ReadFile(filepath.Join(r.Path, "a.txt")); err != nil || string(b) != "a\n" {
+		t.Errorf("checked out file = %q, %v", b, err)
+	}
+	if left, _ := filepath.Glob(wt.Path + ".stale-*"); len(left) != 0 {
+		t.Errorf("moved-aside directory left: %v", left)
+	}
+}
+
+// An entry of the stray directory whose name a checked out file has stays in
+// the moved-aside directory, and a warning names it.
+func TestRecreateOverStrayDirectoryKeepsClashes(t *testing.T) {
+	repo := newRepo(t)
+	w := Worktrees{Root: t.TempDir()}
+	ctx := context.Background()
+	wt, err := w.Create(ctx, repo, "mod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Remove(ctx, repo, wt.Path, wt.Branch, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(wt.Path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wt.Path, "a.txt"), []byte("stray\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r, warnings, err := w.Recreate(ctx, repo, wt.Path, wt.Branch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(r.Path, "a.txt")); string(b) != "a\n" {
+		t.Errorf("checked out a.txt = %q, want the repository's", b)
+	}
+	left, _ := filepath.Glob(wt.Path + ".stale-*")
+	if len(left) != 1 {
+		t.Fatalf("moved-aside directories = %v, want one", left)
+	}
+	if b, _ := os.ReadFile(filepath.Join(left[0], "a.txt")); string(b) != "stray\n" {
+		t.Errorf("kept a.txt = %q", b)
+	}
+	if len(warnings) != 1 || !strings.Contains(warnings[0], left[0]) {
+		t.Errorf("warnings = %q, want one naming %s", warnings, left[0])
+	}
+}
+
+func TestRecreateRefusesExistingWorktree(t *testing.T) {
+	repo := newRepo(t)
+	w := Worktrees{Root: t.TempDir()}
+	ctx := context.Background()
+	wt, err := w.Create(ctx, repo, "mod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := w.Recreate(ctx, repo, wt.Path, wt.Branch); err == nil {
+		t.Fatal("Recreate over a worktree succeeded")
+	}
+}
+
+// A path that cannot be made any more (the worktree root moved with an
+// install) falls back to the same name under the current root.
+func TestRecreateFallsBackToRoot(t *testing.T) {
+	repo := newRepo(t)
+	old := t.TempDir()
+	// A file where a parent directory should be: nothing can be made below it.
+	blocked := filepath.Join(old, "gone")
+	if err := os.WriteFile(blocked, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	w := Worktrees{Root: root}
+	r, _, err := w.Recreate(context.Background(), repo, filepath.Join(blocked, "mod", "brave-otter"), "brave-otter")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(root, "mod", "brave-otter"); r.Path != want {
+		t.Errorf("Path = %q, want %q", r.Path, want)
+	}
+	if got := gitIn(t, r.Path, "branch", "--show-current"); got != "brave-otter-2" {
+		t.Errorf("checked out branch = %q", got)
 	}
 }

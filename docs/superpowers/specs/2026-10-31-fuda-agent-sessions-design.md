@@ -414,6 +414,25 @@ claude -p
   directory works (spike 4). A worktree that finish kept (uncommitted
   changes) is still registered in the repository: continuing uses it as
   is, on its branch, without recreating it.
+  - A directory at the path without a `.git` entry is not a worktree.
+    Hooks of the agent that ran in it (a SessionEnd hook writing
+    `.remember/`, say) can make it again right after `git worktree
+    remove`. It counts as missing: it is moved aside, the worktree is
+    added at the path, and its entries are moved back into the new
+    worktree where no checked out file has the same name. Entries that
+    clash stay in the moved-aside directory, `<path>.stale-<unix time>`,
+    and a `host/warning` names it.
+  - When the path cannot be made (the worktree root moved with an
+    install, say), the worktree is recreated under the current root as
+    `<root>/<lower prefix>/<directory name>`, and the session's
+    `worktree_path` follows it.
+  - The agent is not told about the new directory or branch by anything
+    else, and an agent that finds its old worktree gone makes one of its
+    own, which Merge does not see. So the host puts a note in front of
+    the first message after a recreate: "fuda recreated your worktree at
+    <path> on the new branch <branch>, ..., keep working there and do not
+    create another worktree". The note is not part of the owner event;
+    the timeline shows the `host/worktree` line.
 
 ### 4.6 States and badges
 

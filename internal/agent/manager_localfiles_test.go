@@ -231,3 +231,58 @@ func TestSpoolMaxSeq(t *testing.T) {
 		t.Errorf("path-like ID = %d, want 0", got)
 	}
 }
+
+// A finished session's worktree path can hold a directory that is no
+// worktree: hooks of the agent wrote into it after Merge and finish removed
+// it. Continuing must recreate the worktree there, on a branch Merge knows,
+// and tell the agent where it works.
+func TestResumeFinishedOverStrayDirectory(t *testing.T) {
+	e := newStartEnvWithHosts(t, 10*time.Second)
+	a := startStopped(t, e)
+	if err := (agent.Worktrees{Root: e.root}).Remove(t.Context(), e.repo, a.WorktreePath, a.Branch, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(a.WorktreePath, ".remember"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(a.WorktreePath, ".remember", "now.md"), []byte("memo\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	id, _ := model.ParseDisplayID("MOD-1")
+	if _, err := e.st.RecordAgentFinish(t.Context(), "tester", id, "done", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.m.Send(t.Context(), a.ID, "follow up", nil); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "resumed reply", func() bool { return e.hasEvent(t, a.ID, "Resumed "+a.ConversationID) })
+	got, err := e.st.GetAgentSession(t.Context(), a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.WorktreePath != a.WorktreePath || got.Branch != a.Branch+"-2" {
+		t.Errorf("session worktree = %s on %s, want %s on %s-2", got.WorktreePath, got.Branch, a.WorktreePath, a.Branch)
+	}
+	if _, err := os.Stat(filepath.Join(a.WorktreePath, ".git")); err != nil {
+		t.Errorf("no worktree at the path: %v", err)
+	}
+	if b, err := os.ReadFile(filepath.Join(a.WorktreePath, ".remember", "now.md")); err != nil || string(b) != "memo\n" {
+		t.Errorf("stray file in the worktree = %q, %v", b, err)
+	}
+	if !e.hasEvent(t, a.ID, `"branch":"`+a.Branch+`-2"`) {
+		t.Error("no host/worktree event for the recreate")
+	}
+	note := agent.RecreatedWorktreeNote(a.WorktreePath, a.Branch+"-2")
+	waitFor(t, "the note in the agent's input", func() bool {
+		return e.hasEvent(t, a.ID, strings.TrimSuffix(note[:60], "\n"))
+	})
+	evs, err := e.st.AgentEvents(t.Context(), a.ID, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ev := range evs {
+		if ev.Source == "owner" && strings.Contains(string(ev.Payload), "fuda recreated") {
+			t.Errorf("the owner event holds the note: %s", ev.Payload)
+		}
+	}
+}
