@@ -30,6 +30,16 @@ afterEach(() => {
   resetSchemeCatalog();
 });
 
+test("askAboutFudaIsAButtonThatOpensANewHelpChat", async () => {
+  const user = userEvent.setup();
+  const { router } = renderApp("/preferences");
+
+  // A button (not a link) so it takes the same hover and press styles as the other buttons.
+  await user.click(await screen.findByRole("button", { name: "Ask about fuda" }));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/help"));
+  expect(router.state.location.search).toMatchObject({ new: true });
+});
+
 test("phoneBarPositionPersists", async () => {
   const user = userEvent.setup();
   renderApp("/preferences");

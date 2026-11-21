@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { retryFontStylesheet, webFontUrl } from "../../lib/fonts";
 import { useFontStatus, type FontSlot } from "../../lib/fontStatus";
@@ -62,6 +62,7 @@ function FontUrlError({ slot, value }: { slot: FontSlot; value: string }) {
 
 export function PreferencesScreen() {
   const preferences = usePreferences();
+  const navigate = useNavigate();
   const [pushState, setPushState] = useState<PushState | null>(null);
 
   const [pushBusy, setPushBusy] = useState(false);
@@ -142,9 +143,13 @@ export function PreferencesScreen() {
           version of fuda.
         </span>
         <div>
-          <Link to="/help" search={{ new: true }} className={styles.button}>
+          <button
+            type="button"
+            className={styles.button}
+            onClick={() => void navigate({ to: "/help", search: { new: true } })}
+          >
             Ask about fuda
-          </Link>
+          </button>
         </div>
       </section>
       <section className={styles.group} aria-labelledby="pref-browser-heading">
