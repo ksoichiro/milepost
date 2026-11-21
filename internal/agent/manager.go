@@ -23,6 +23,7 @@ import (
 	"github.com/ksoichiro/fuda/internal/agent/host"
 	"github.com/ksoichiro/fuda/internal/agent/images"
 	"github.com/ksoichiro/fuda/internal/agent/stream"
+	"github.com/ksoichiro/fuda/internal/gitstate"
 	"github.com/ksoichiro/fuda/internal/model"
 	"github.com/ksoichiro/fuda/internal/preview"
 	"github.com/ksoichiro/fuda/internal/signin"
@@ -2526,7 +2527,10 @@ func (m *Manager) finishSession(ctx context.Context, id model.DisplayID, d *mode
 	m.recordBranchTip(ctx, id, a)
 	if m.branchMergedLocally(d, a, mergedNow) {
 		// Commits made after the merge must survive the removal.
-		err = m.cfg.Worktrees.RemoveMerged(ctx, repo, a.WorktreePath, a.Branch, "main")
+		var main string
+		if main, err = (gitstate.Git{}).MainBranch(ctx, repo); err == nil {
+			err = m.cfg.Worktrees.RemoveMerged(ctx, repo, a.WorktreePath, a.Branch, main)
+		}
 	} else {
 		if head, merged := m.prMerged(ctx, d, a, mergedNow); merged {
 			// Commits that never reached the pull request must survive.

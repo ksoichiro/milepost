@@ -86,13 +86,18 @@ func (g Git) List(ctx context.Context, repoPath string, page ListPage) ListResul
 	if page.Limit <= 0 {
 		return res
 	}
+	main, err := g.MainBranch(ctx, repoPath)
+	if err != nil {
+		res.Error = err.Error()
+		return res
+	}
 	trees, err := g.worktrees(ctx, repoPath)
 	if err != nil {
 		res.Error = err.Error()
 	}
 	var feature []ref
 	for _, r := range refs {
-		if r.name != "main" {
+		if r.name != main {
 			feature = append(feature, r)
 		}
 	}
@@ -121,7 +126,7 @@ func (g Git) List(ctx context.Context, repoPath string, page ListPage) ListResul
 	for _, r := range feature {
 		b := Branch{Name: r.name, Tip: r.tip, Subject: r.subject, CommittedAt: r.at, Worktree: trees[r.name]}
 		b.Merge = g.Evaluate(ctx, repoPath, r.name, "")
-		b.Base = g.base(ctx, repoPath, r, b.Merge, tips)
+		b.Base = g.base(ctx, repoPath, r, b.Merge, tips, main)
 		res.Branches = append(res.Branches, b)
 		if ctx.Err() != nil {
 			res.Error = "stopped early: the branch overview took too long"
@@ -152,10 +157,11 @@ func (g Git) Base(ctx context.Context, repoPath, branch string) *model.BranchBas
 			self = &refs[i]
 		}
 	}
-	if self == nil || branch == "main" {
+	main, err := g.MainBranch(ctx, repoPath)
+	if err != nil || self == nil || branch == main {
 		return nil
 	}
-	return g.base(ctx, repoPath, *self, g.Evaluate(ctx, repoPath, branch, ""), tips)
+	return g.base(ctx, repoPath, *self, g.Evaluate(ctx, repoPath, branch, ""), tips, main)
 }
 
 // base finds the branch r was cut from. It is the nearest other branch whose
@@ -163,20 +169,20 @@ func (g Git) Base(ctx context.Context, repoPath, branch string) *model.BranchBas
 // a branch sitting at a commit of main. Without one it is main at the merge
 // base. A branch that was already merged into main only counts when r forked
 // at exactly its tip, because later forks start from main.
-func (g Git) base(ctx context.Context, repo string, r ref, merge model.BranchMerge, tips map[string]string) *model.BranchBase {
-	mb, code, err := g.run(ctx, repo, "merge-base", r.tip, "refs/heads/main")
+func (g Git) base(ctx context.Context, repo string, r ref, merge model.BranchMerge, tips map[string]string, main string) *model.BranchBase {
+	mb, code, err := g.run(ctx, repo, "merge-base", r.tip, "refs/heads/"+main)
 	if err != nil || code != 0 {
 		return nil
 	}
 	forkMain := strings.TrimSpace(mb)
 	out, code, err := g.run(ctx, repo, "for-each-ref", "--merged="+r.tip, "--format=%(refname:short) %(objectname)", "refs/heads/")
 	if err != nil || code != 0 {
-		return &model.BranchBase{Branch: "main", Commit: forkMain, TaskIDs: []string{}}
+		return &model.BranchBase{Branch: main, Commit: forkMain, TaskIDs: []string{}}
 	}
 	var cands []string
 	for _, line := range strings.Split(out, "\n") {
 		f := strings.Fields(line)
-		if len(f) != 2 || f[0] == r.name || f[0] == "main" || f[1] == r.tip {
+		if len(f) != 2 || f[0] == r.name || f[0] == main || f[1] == r.tip {
 			continue
 		}
 		if f[1] == forkMain {
@@ -185,7 +191,7 @@ func (g Git) base(ctx context.Context, repo string, r ref, merge model.BranchMer
 			if m := g.Evaluate(ctx, repo, f[0], ""); m.Stage == model.BranchStageBranch {
 				continue
 			}
-		} else if ok, err := g.isAncestor(ctx, repo, f[1], "refs/heads/main"); err != nil || ok {
+		} else if ok, err := g.isAncestor(ctx, repo, f[1], "refs/heads/"+main); err != nil || ok {
 			continue
 		}
 		cands = append(cands, f[0])
@@ -202,7 +208,7 @@ func (g Git) base(ctx context.Context, repo string, r ref, merge model.BranchMer
 		}
 	}
 	if best == "" {
-		return &model.BranchBase{Branch: "main", Commit: forkMain, TaskIDs: []string{}}
+		return &model.BranchBase{Branch: main, Commit: forkMain, TaskIDs: []string{}}
 	}
 	return &model.BranchBase{Branch: best, Commit: tips[best], TaskIDs: []string{}}
 }

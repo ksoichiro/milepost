@@ -22,6 +22,8 @@ type GraphResult struct {
 	Commits []model.GraphCommit
 	// Truncated tells that older commits exist behind the last one.
 	Truncated bool
+	// Main is the repository's main branch, "" when it cannot be told.
+	Main string
 	// Refs are all local branches, main included. Merge and Base are unset.
 	Refs []Branch
 	// WebURL is the web address of origin, "" when there is none.
@@ -47,6 +49,8 @@ func (g Git) Graph(ctx context.Context, repoPath string, limit int) GraphResult 
 		res.Error = err.Error()
 		return res
 	}
+	// Best effort: without it no ref is treated as main.
+	res.Main, _ = g.MainBranch(ctx, repoPath)
 	trees, err := g.worktrees(ctx, repoPath)
 	if err != nil {
 		res.Error = err.Error()

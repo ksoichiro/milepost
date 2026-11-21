@@ -30,6 +30,7 @@ func TestProjectBranchGraph(t *testing.T) {
 	fake := &grapherGit{
 		fakeGit: fakeGit{res: model.BranchMerge{Stage: model.BranchStageMerged, Known: true}},
 		graph: gitstate.GraphResult{
+			Main: "main",
 			Commits: []model.GraphCommit{
 				{SHA: "a2a2a2a", Parents: []string{"a1a1a1a", "f1f1f1f"}, Subject: "merge feat", CommittedAt: at},
 				{SHA: "f1f1f1f", Parents: []string{"a1a1a1a"}, Subject: "feat work", CommittedAt: at},
@@ -148,6 +149,7 @@ func TestProjectBranchGraphCommitTasks(t *testing.T) {
 	fake := &grapherGit{
 		fakeGit: fakeGit{res: model.BranchMerge{Stage: model.BranchStageBranch, Known: true}},
 		graph: gitstate.GraphResult{
+			Main:   "main",
 			WebURL: "https://github.com/owner/repo",
 			Commits: []model.GraphCommit{
 				commit("c1c1c1c", "Merge pull request #12 from owner/feat-a"),

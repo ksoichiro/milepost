@@ -128,7 +128,15 @@ With `local-merge`:
   stage is now `merged` as merged.
 - A project in `local-merge` mode ignores PR candidates for finishing.
 
-3.5.1 Reasons a branch is not mergeable: "Main checkout is not on main",
+3.5.1 The main branch is not fixed to `main`. It is the branch `origin/HEAD`
+points at, else the only one of `main` and `master` that exists locally. When
+both exist and `origin/HEAD` is unset it cannot be told, and the merge is
+refused with that reason. Every `main` in this design (merge detection, Base,
+the checkout check, the diff for instruction files, worktree removal) means
+this branch.
+
+3.5.2 Reasons a branch is not mergeable: "Main checkout is not on <main
+branch>" (for example "Main checkout is not on master"),
 "Main checkout has uncommitted changes", "Branch not found".
 
 ## 4. Documentation

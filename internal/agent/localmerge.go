@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ksoichiro/fuda/internal/gitstate"
 	"github.com/ksoichiro/fuda/internal/model"
 	"github.com/ksoichiro/fuda/internal/store"
 )
@@ -21,13 +22,18 @@ const BranchURLPrefix = "branch:"
 
 // Reasons a branch cannot be merged locally (PRStatus.Reason).
 const (
-	ReasonNotOnMain = "Main checkout is not on main"
 	ReasonDirtyMain = "Main checkout has uncommitted changes"
 	ReasonNoBranch  = "Branch not found"
 	// ReasonMergeInProgress: a merge is already under way in the checkout
 	// (MERGE_HEAD exists), started by hand or by something else.
 	ReasonMergeInProgress = "Main checkout has a merge in progress"
 )
+
+// ReasonNotOnMain is the reason when the main branch is "main". Other
+// repositories name theirs, as in "Main checkout is not on master".
+var ReasonNotOnMain = reasonNotOn("main")
+
+func reasonNotOn(main string) string { return "Main checkout is not on " + main }
 
 // localMergeTimeout bounds one git command; a signing prompt or a hook may
 // take a while, but nothing should hang finishing forever.
@@ -47,7 +53,7 @@ type LocalGit interface {
 // BranchFiles is implemented by a LocalGit that can list the files a branch
 // changes. One without it reports no instruction files.
 type BranchFiles interface {
-	// ChangedFiles returns the paths branch changes relative to main, as
+	// ChangedFiles returns the paths branch changes relative to the main branch, as
 	// `git diff main...branch` shows them.
 	ChangedFiles(ctx context.Context, repo, branch string) ([]string, error)
 }
@@ -101,12 +107,16 @@ func (GitMerger) run(ctx context.Context, repo string, args ...string) (string, 
 }
 
 func (g GitMerger) Reason(ctx context.Context, repo, branch string) (string, error) {
+	main, err := gitstate.Git{}.MainBranch(ctx, repo)
+	if err != nil {
+		return err.Error(), nil
+	}
 	out, code, err := g.run(ctx, repo, "symbolic-ref", "--short", "-q", "HEAD")
 	if err != nil {
 		return "", err
 	}
-	if code != 0 || strings.TrimSpace(out) != "main" {
-		return ReasonNotOnMain, nil
+	if code != 0 || strings.TrimSpace(out) != main {
+		return reasonNotOn(main), nil
 	}
 	// Before the dirty check: an unfinished merge also leaves the tree dirty.
 	if busy, err := g.mergeInProgress(ctx, repo); err != nil {
@@ -137,7 +147,11 @@ func (g GitMerger) Reason(ctx context.Context, repo, branch string) (string, err
 var _ BranchFiles = GitMerger{}
 
 func (g GitMerger) ChangedFiles(ctx context.Context, repo, branch string) ([]string, error) {
-	out, code, err := g.run(ctx, repo, "diff", "--name-only", "-z", "main...refs/heads/"+branch)
+	main, err := gitstate.Git{}.MainBranch(ctx, repo)
+	if err != nil {
+		return nil, err
+	}
+	out, code, err := g.run(ctx, repo, "diff", "--name-only", "-z", main+"...refs/heads/"+branch)
 	if err != nil {
 		return nil, err
 	}

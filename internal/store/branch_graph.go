@@ -69,8 +69,8 @@ func (s *Store) ProjectBranchGraph(ctx context.Context, prefix string, limit int
 		at := b.CommittedAt
 		pb := model.ProjectBranch{Name: b.Name, Exists: true, Tip: b.Tip, Subject: b.Subject, CommittedAt: &at,
 			Worktree: b.Worktree, Tasks: branchTasks(records[b.Name])}
-		// main is what the others merge into; it has no merge state of its own.
-		if b.Name == "main" {
+		// The main branch is what the others merge into; it has no merge state of its own.
+		if b.Name == res.Main {
 			pb.Merge = model.BranchMerge{Stage: model.BranchStageBranch, Tip: b.Tip}
 		} else {
 			pb.Merge = judge(b.Name, "")

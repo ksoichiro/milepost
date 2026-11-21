@@ -63,14 +63,19 @@ func (g Git) Evaluate(ctx context.Context, repoPath, branch, headSHA string) mod
 	}
 	res.Tip, res.Known = tip, true
 
-	if ok, err := g.refExists(ctx, repoPath, "refs/heads/main"); err != nil {
+	main, err := g.MainBranch(ctx, repoPath)
+	if err != nil {
+		res.Error = err.Error()
+		return res
+	}
+	if ok, err := g.refExists(ctx, repoPath, "refs/heads/"+main); err != nil {
 		res.Error = err.Error()
 		return res
 	} else if !ok {
-		res.Error = "branch main not found"
+		res.Error = "branch " + main + " not found"
 		return res
 	}
-	merge, err := g.findMerge(ctx, repoPath, tip)
+	merge, err := g.findMerge(ctx, repoPath, tip, main)
 	if err != nil {
 		res.Error = err.Error()
 		return res
@@ -80,7 +85,7 @@ func (g Git) Evaluate(ctx context.Context, repoPath, branch, headSHA string) mod
 	}
 	res.Stage, res.MergeCommit = model.BranchStageMerged, merge
 
-	ok, err := g.refExists(ctx, repoPath, "refs/remotes/origin/main")
+	ok, err := g.refExists(ctx, repoPath, "refs/remotes/origin/"+main)
 	if err != nil {
 		res.Error = err.Error()
 		return res
@@ -88,7 +93,7 @@ func (g Git) Evaluate(ctx context.Context, repoPath, branch, headSHA string) mod
 	if !ok {
 		return res
 	}
-	pushed, err := g.isAncestor(ctx, repoPath, merge, "refs/remotes/origin/main")
+	pushed, err := g.isAncestor(ctx, repoPath, merge, "refs/remotes/origin/"+main)
 	if err != nil {
 		res.Error = err.Error()
 		return res
@@ -132,8 +137,8 @@ func (g Git) tip(ctx context.Context, repo, branch, headSHA string) (string, err
 // One rev-list lists every commit on main that descends from tip, with its
 // parents. A parent "holds tip" exactly when it is tip or in that list, so
 // the check needs no further git calls.
-func (g Git) findMerge(ctx context.Context, repo, tip string) (string, error) {
-	out, code, err := g.run(ctx, repo, "rev-list", "--parents", "--ancestry-path", "--reverse", tip+"..refs/heads/main")
+func (g Git) findMerge(ctx context.Context, repo, tip, main string) (string, error) {
+	out, code, err := g.run(ctx, repo, "rev-list", "--parents", "--ancestry-path", "--reverse", tip+"..refs/heads/"+main)
 	if err != nil {
 		return "", err
 	}
@@ -154,7 +159,7 @@ func (g Git) findMerge(ctx context.Context, repo, tip string) (string, error) {
 	}
 	for i, f := range merges {
 		if i >= maxMerges {
-			return "", fmt.Errorf("gave up after checking %d merge commits on main", maxMerges)
+			return "", fmt.Errorf("gave up after checking %d merge commits on %s", maxMerges, main)
 		}
 		if holds[f[2]] && !holds[f[1]] {
 			return f[0], nil
