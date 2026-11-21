@@ -51,11 +51,10 @@ answer to a question or feedback from a user.
   a comment there. Otherwise call `create_task` in the project for the
   current repository. When the new task came out of the task you are
   working on, pass the source task's ID in `related_to` of `create_task`
-  (several IDs are allowed, all in the same project) and name the source
+  (several IDs from any project are allowed) and name the source
   task in the new task's body. A reader of the new task (the owner
   triaging, or refine) cannot see where it came from otherwise. Use
-  `link_tasks` only to relate tasks that already exist or sit in another
-  project.
+  `link_tasks` only to relate tasks that already exist.
 - Use `update_task` for title, body, priority, or status changes the
   user asked for.
 - MCP servers, `CLAUDE.md`, plugins and hooks are read only when the
