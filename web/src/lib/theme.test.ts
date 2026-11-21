@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, expect, test } from "vitest";
 import { base16Keys, importedPaletteTokens, type ImportedPalette } from "./base16";
-import { palettes, paletteVariant } from "./palettes";
+import { paletteIds, palettes, paletteVariant } from "./palettes";
 import { applyTheme, followTheme } from "./theme";
 
 type Listener = (event: MediaQueryListEvent) => void;
@@ -152,6 +152,49 @@ test("everyPaletteVariantDefinesEveryColorToken", () => {
       expect(Object.keys(variant).sort(), `${id} ${mode}`).toEqual(colorTokens);
     }
   }
+});
+
+// A flavor keeps the other mode of its theme, so "system" stays in the theme
+// when the OS switches instead of falling back to the default colors.
+test("flavorPalettesPairWithTheirThemeCounterpart", () => {
+  const pairs = [
+    ["catppuccin-frappe", "#eff1f5", "#303446"],
+    ["catppuccin-macchiato", "#eff1f5", "#24273a"],
+    ["gruvbox-hard", "#f9f5d7", "#1d2021"],
+    ["gruvbox-soft", "#f2e5bc", "#32302f"],
+    ["tokyo-night-storm", "#e1e2e7", "#24283b"],
+    ["tokyo-night-moon", "#e1e2e7", "#222436"],
+  ] as const;
+  for (const [id, light, dark] of pairs) {
+    expect(paletteVariant(id, "light")?.bg, `${id} light`).toBe(light);
+    expect(paletteVariant(id, "dark")?.bg, `${id} dark`).toBe(dark);
+  }
+  expect(paletteVariant("catppuccin-macchiato", "light")).toEqual(
+    paletteVariant("catppuccin", "light"),
+  );
+  expect(paletteVariant("tokyo-night-moon", "light")).toEqual(
+    paletteVariant("tokyo-night", "light"),
+  );
+});
+
+// The settings screen lists the palettes in this order, so a flavor sits
+// right after the base palette of its theme.
+test("flavorsFollowTheirBasePaletteInTheList", () => {
+  expect(paletteIds).toEqual([
+    "default",
+    "catppuccin",
+    "catppuccin-frappe",
+    "catppuccin-macchiato",
+    "nord",
+    "solarized",
+    "gruvbox",
+    "gruvbox-hard",
+    "gruvbox-soft",
+    "tokyo-night",
+    "tokyo-night-storm",
+    "tokyo-night-moon",
+    "dracula",
+  ]);
 });
 
 const imported: ImportedPalette = {

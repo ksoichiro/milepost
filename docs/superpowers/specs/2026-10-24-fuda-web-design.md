@@ -499,9 +499,15 @@ Stored in `localStorage`, edited at `/preferences`:
 
 - Actor name sent as `X-Fuda-Actor` (default `owner`).
 - Theme: system / light / dark (default system).
-- Palette: Default, Catppuccin (Latte / Mocha), Nord (dark only),
-  Solarized (light / dark), gruvbox (light / dark, medium contrast),
-  Tokyo Night (Day / Night) or Dracula (dark only); default Default. The
+- Palette: Default, Catppuccin (Latte / Mocha), Catppuccin Frappé
+  (Latte / Frappé), Catppuccin Macchiato (Latte / Macchiato), Nord (dark
+  only), Solarized (light / dark), gruvbox (light / dark, medium
+  contrast), gruvbox hard and gruvbox soft (light / dark at that
+  contrast), Tokyo Night (Day / Night), Tokyo Night Storm (Day / Storm),
+  Tokyo Night Moon (Day / Moon) or Dracula (dark only); default Default.
+  A flavor of a theme is a palette of its own, listed right after the
+  theme's base palette, and keeps the theme's variant for the other mode,
+  so "system" stays in the theme when the OS switches. The
   theme picks the light or dark variant, and "system" switches it when
   the OS does. A palette without a variant for the current mode shows the
   Default colors of that mode. The palettes ship with the app
