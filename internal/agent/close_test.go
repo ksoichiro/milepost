@@ -238,3 +238,42 @@ func TestDeleteTaskRefusesTurnInProgress(t *testing.T) {
 		t.Errorf("task gone: %v", err)
 	}
 }
+
+// Done, then back to In Progress, then a message: the closed session goes on
+// in a worktree at its old path, on a branch of its own, even when hooks of
+// the agent left a directory there after the cleanup removed the worktree.
+func TestReopenedTaskContinuesInRecreatedWorktree(t *testing.T) {
+	e := newFinishEnv(t)
+	e.setStatus(t, "Done")
+	e.m.StartCloseCleanup(t.Context(), "tester", e.id, false)
+	waitFor(t, "session finished", func() bool { return e.state(t, e.a.ID) == model.AgentFinished })
+	waitFor(t, "worktree removed", func() bool {
+		_, err := os.Stat(e.a.WorktreePath)
+		return os.IsNotExist(err)
+	})
+	if err := os.MkdirAll(e.a.WorktreePath+"/.remember", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	e.setStatus(t, "In Progress")
+
+	if err := e.m.Send(t.Context(), e.a.ID, "one more thing", nil); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "resumed reply", func() bool { return e.hasEvent(t, e.a.ID, "Resumed "+e.a.ConversationID) })
+	got, err := e.st.GetAgentSession(t.Context(), e.a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.WorktreePath != e.a.WorktreePath || got.Branch != e.a.Branch+"-2" || got.State == model.AgentFinished {
+		t.Errorf("session = %s on %s (%s), want %s on %s-2", got.WorktreePath, got.Branch, got.State, e.a.WorktreePath, e.a.Branch)
+	}
+	if _, err := os.Stat(e.a.WorktreePath + "/.git"); err != nil {
+		t.Errorf("no worktree at the old path: %v", err)
+	}
+	if !strings.Contains(e.branches(t), e.a.Branch+"-2") {
+		t.Errorf("branches = %q", e.branches(t))
+	}
+	if d, _ := e.st.GetTask(t.Context(), e.id); d.StatusName != "In Progress" {
+		t.Errorf("status = %s", d.StatusName)
+	}
+}

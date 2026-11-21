@@ -586,8 +586,8 @@ func TestSendResumesStoppedSession(t *testing.T) {
 }
 
 // A directory left at the worktree path that git no longer lists (for example
-// only an untracked .remember/ after a half-failed removal) is continued as
-// is, not refused with "already exists".
+// only an untracked .remember/ that a hook wrote after the removal) is not
+// refused with "already exists": the worktree is recreated there.
 func TestSendContinuesFinishedSessionWithUnregisteredDir(t *testing.T) {
 	e := newStartEnvWithHosts(t, 10*time.Second)
 	a := startStopped(t, e)
@@ -610,8 +610,14 @@ func TestSendContinuesFinishedSessionWithUnregisteredDir(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.WorktreePath != a.WorktreePath || got.Branch != a.Branch || got.State == model.AgentFinished || got.FinishedAt != nil {
+	if got.WorktreePath != a.WorktreePath || got.Branch != a.Branch+"-2" || got.State == model.AgentFinished || got.FinishedAt != nil {
 		t.Errorf("session = %+v, was %+v", got, a)
+	}
+	if _, err := os.Stat(a.WorktreePath + "/.git"); err != nil {
+		t.Errorf("no worktree at the path: %v", err)
+	}
+	if _, err := os.Stat(a.WorktreePath + "/.remember"); err != nil {
+		t.Errorf(".remember not moved into the worktree: %v", err)
 	}
 }
 

@@ -323,6 +323,7 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 	h.stdin, h.pid = cmd.stdin, cmd.Process.Pid
 	h.worktree, h.environ = info.Worktree, procEnv
+	h.notes.note = info.ResumeNote
 	if isCodex {
 		// The bridge makes the app-server look like a claude stream-json
 		// process, so everything below stays the same for both backends.

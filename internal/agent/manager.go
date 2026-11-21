@@ -184,6 +184,9 @@ type Manager struct {
 	// conversation (Rewind). HostInfo hands it out once. Not stored: a server
 	// restart drops it, and the owner sends the edit again.
 	rewinds map[string]model.AgentRewind
+	// resumeNotes holds the note about a recreated worktree for the next
+	// host of a session, which puts it before the first message.
+	resumeNotes map[string]string
 	// finishHook is called after a finish job is completed.
 	finishHook func(job model.AgentJob)
 }
@@ -208,7 +211,8 @@ func NewManager(st *store.Store, cfg ManagerConfig) *Manager {
 	}
 	return &Manager{st: st, queue: q, cfg: cfg, starting: map[string]struct{}{}, subs: map[string]map[chan struct{}]struct{}{},
 		started: cfg.StartedAt, resuming: map[string]chan struct{}{}, procs: map[string]HostProcess{}, awaitingPoll: map[string]struct{}{}, provisioning: map[string]struct{}{}, answering: map[string]int64{},
-		restartAfter: map[string]struct{}{}, rewinds: map[string]model.AgentRewind{}}
+		restartAfter: map[string]struct{}{}, rewinds: map[string]model.AgentRewind{},
+		resumeNotes: map[string]string{}}
 }
 
 // Subscribe returns a channel that gets a signal after events were stored for
@@ -309,6 +313,10 @@ func (m *Manager) hostInfo(ctx context.Context, sessionID string) (*model.AgentH
 		if r, ok := m.takeRewind(sessionID); ok {
 			info.Rewind = &r
 		}
+		m.mu.Lock()
+		info.ResumeNote = m.resumeNotes[sessionID]
+		delete(m.resumeNotes, sessionID)
+		m.mu.Unlock()
 	}
 	if info.Kind != model.AgentKindChat {
 		info.AppendSystemPrompt = AskInstruction
@@ -1437,15 +1445,17 @@ func (m *Manager) resumeLocked(bg context.Context, a *model.AgentSession) error 
 			return fmt.Errorf("%w: the project has no repository path", store.ErrInvalid)
 		}
 		upd.ClearFinishedAt = true
-		// A directory at the worktree path is continued as is, on its branch:
+		// A checkout at the worktree path is continued as is, on its branch:
 		// finish kept it (uncommitted changes), or a failed removal left it
-		// unlisted by git, and Recreate refuses an existing path. Only a
-		// missing one is made again.
-		if fi, err := os.Stat(a.WorktreePath); err != nil || !fi.IsDir() {
+		// unlisted by git. A missing one is made again, and so is a directory
+		// without .git, which hooks of the agent wrote after the removal: an
+		// agent started there finds no repository and makes a worktree of its
+		// own that Merge never sees.
+		if fi, err := os.Stat(a.WorktreePath); err != nil || !fi.IsDir() || !exists(filepath.Join(a.WorktreePath, ".git")) {
 			if err := m.checkRepoPath(repo); err != nil {
 				return err
 			}
-			wt, err := m.cfg.Worktrees.Recreate(bg, repo, a.WorktreePath, a.Branch)
+			wt, moved, err := m.cfg.Worktrees.Recreate(bg, repo, a.WorktreePath, a.Branch)
 			if err != nil {
 				return fmt.Errorf("%w: recreate worktree: %v", store.ErrInvalid, err)
 			}
@@ -1458,6 +1468,7 @@ func (m *Manager) resumeLocked(bg context.Context, a *model.AgentSession) error 
 			} else {
 				warnings = m.cfg.Worktrees.CopyLocalFiles(bg, repo, wt.Path, files)
 			}
+			warnings = append(moved, warnings...)
 			upd.WorktreePath, upd.Branch, upd.BaseCommit = &wt.Path, &wt.Branch, &wt.BaseCommit
 		}
 	default:
@@ -1476,6 +1487,10 @@ func (m *Manager) resumeLocked(bg context.Context, a *model.AgentSession) error 
 			slog.Error("record recreated worktree", "session", a.ID, "err", err)
 		}
 		m.appendWarnings(bg, a.ID, warnings)
+		// Taken by the host that starts next (hostInfo).
+		m.mu.Lock()
+		m.resumeNotes[a.ID] = RecreatedWorktreeNote(recreated.Path, recreated.Branch)
+		m.mu.Unlock()
 	}
 	proc, err := m.spawnHost(a.ID)
 	if err != nil {
