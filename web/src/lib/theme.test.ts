@@ -1,8 +1,39 @@
+import { readFileSync } from "node:fs";
 import { afterEach, expect, test } from "vitest";
-import { applyTheme } from "./theme";
+import { palettes, paletteVariant } from "./palettes";
+import { applyTheme, followTheme } from "./theme";
+
+type Listener = (event: MediaQueryListEvent) => void;
+
+const originalMatchMedia = window.matchMedia;
+let listeners: Listener[] = [];
+
+// jsdom has no matchMedia. This answers the dark-scheme query only, which is
+// the one theme.ts asks, and lets a test flip it like the OS would.
+function mockColorScheme(dark: boolean): (next: boolean) => void {
+  const list = {
+    matches: dark,
+    media: "(prefers-color-scheme: dark)",
+    addEventListener: (_: string, fn: Listener) => listeners.push(fn),
+    removeEventListener: (_: string, fn: Listener) => {
+      listeners = listeners.filter((entry) => entry !== fn);
+    },
+  };
+  window.matchMedia = (() => list) as unknown as typeof window.matchMedia;
+  return (next) => {
+    list.matches = next;
+    for (const fn of listeners) fn({ matches: next } as MediaQueryListEvent);
+  };
+}
+
+const findMeta = () => document.head.querySelector<HTMLMetaElement>("meta[data-fuda-theme-color]");
+const bg = () => document.documentElement.style.getPropertyValue("--bg");
 
 afterEach(() => {
-  document.documentElement.removeAttribute("data-theme");
+  applyTheme("system", "default");
+  listeners = [];
+  if (originalMatchMedia === undefined) Reflect.deleteProperty(window, "matchMedia");
+  else window.matchMedia = originalMatchMedia;
 });
 
 test("appliesDataThemeForExplicitChoiceOnly", () => {
@@ -20,16 +51,99 @@ test("appliesDataThemeForExplicitChoiceOnly", () => {
 });
 
 test("syncsThemeColorMetaWithExplicitChoice", () => {
-  const find = () => document.head.querySelector<HTMLMetaElement>("meta[data-fuda-theme-color]");
-
   applyTheme("dark");
-  expect(find()?.content).toBe("#16181b");
+  expect(findMeta()?.content).toBe("#16181b");
 
   applyTheme("light");
   expect(document.head.querySelectorAll("meta[data-fuda-theme-color]")).toHaveLength(1);
-  expect(find()?.content).toBe("#ffffff");
+  expect(findMeta()?.content).toBe("#ffffff");
 
   // "system" removes the override so the media-based metas apply again.
   applyTheme("system");
-  expect(find()).toBeNull();
+  expect(findMeta()).toBeNull();
+});
+
+test("appliesThePaletteVariantForTheMode", () => {
+  const root = document.documentElement;
+
+  applyTheme("light", "catppuccin");
+  expect(root).toHaveAttribute("data-palette", "catppuccin");
+  expect(bg()).toBe("#eff1f5");
+  expect(findMeta()?.content).toBe("#eff1f5");
+
+  applyTheme("dark", "catppuccin");
+  expect(bg()).toBe("#1e1e2e");
+  expect(findMeta()?.content).toBe("#1e1e2e");
+
+  // Back to the default palette, tokens.css applies as is again.
+  applyTheme("dark", "default");
+  expect(root).not.toHaveAttribute("data-palette");
+  expect(bg()).toBe("");
+  expect(findMeta()?.content).toBe("#16181b");
+});
+
+test("fallsBackToTheDefaultLightForADarkOnlyPalette", () => {
+  applyTheme("light", "nord");
+
+  expect(document.documentElement).not.toHaveAttribute("data-palette");
+  expect(bg()).toBe("");
+  expect(findMeta()?.content).toBe("#ffffff");
+});
+
+test("systemPicksTheVariantOfTheOsScheme", () => {
+  mockColorScheme(true);
+  applyTheme("system", "gruvbox");
+  expect(bg()).toBe("#282828");
+  // The media-based metas would show the default dark, so an override is set.
+  expect(findMeta()?.content).toBe("#282828");
+
+  mockColorScheme(false);
+  applyTheme("system", "gruvbox");
+  expect(bg()).toBe("#fbf1c7");
+  expect(findMeta()?.content).toBe("#fbf1c7");
+});
+
+test("followThemeReappliesWhenTheOsSchemeChanges", () => {
+  const setDark = mockColorScheme(false);
+  const stop = followTheme("system", "tokyo-night");
+  expect(bg()).toBe("#e1e2e7");
+
+  setDark(true);
+  expect(bg()).toBe("#1a1b26");
+
+  // Dracula has no light variant: the default light from tokens.css shows.
+  stop();
+  const stopDracula = followTheme("system", "dracula");
+  setDark(false);
+  expect(bg()).toBe("");
+  stopDracula();
+  expect(listeners).toHaveLength(0);
+});
+
+test("followThemeIgnoresTheOsForAnExplicitMode", () => {
+  mockColorScheme(false);
+  const stop = followTheme("dark", "solarized");
+  expect(bg()).toBe("#002b36");
+  expect(listeners).toHaveLength(0);
+  stop();
+});
+
+// Every variant must set every color token, or a value from the default
+// palette would leak into it.
+test("everyPaletteVariantDefinesEveryColorToken", () => {
+  const tokensCss = readFileSync("src/styles/tokens.css", "utf8");
+  const rootBlock = /:root\s*\{([^}]*)\}/.exec(tokensCss)?.[1] ?? "";
+  const colorTokens = [...rootBlock.matchAll(/--([\w-]+):/g)]
+    .map((match) => match[1])
+    .filter((name) => !name?.startsWith("font-"))
+    .sort();
+  expect(colorTokens).toContain("bg");
+
+  for (const id of Object.keys(palettes) as (keyof typeof palettes)[]) {
+    for (const mode of ["light", "dark"] as const) {
+      const variant = paletteVariant(id, mode);
+      if (variant === null) continue;
+      expect(Object.keys(variant).sort(), `${id} ${mode}`).toEqual(colorTokens);
+    }
+  }
 });

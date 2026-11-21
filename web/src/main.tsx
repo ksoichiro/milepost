@@ -18,9 +18,9 @@ if (!root) {
   throw new Error("missing #root element");
 }
 
-// Applied before the first render so a forced theme or font does not flash
+// Applied before the first render so a forced theme, palette or font does not flash
 // the default one while React mounts.
-applyTheme(getPreferences().theme);
+applyTheme(getPreferences().theme, getPreferences().palette);
 applyFonts(getPreferences());
 applyFontStylesheets(getPreferences());
 document.title = instanceTitle(instanceLabel);

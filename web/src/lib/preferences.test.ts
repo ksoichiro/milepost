@@ -9,6 +9,7 @@ describe("preferences", () => {
     expect(getPreferences()).toEqual({
       actor: "owner",
       theme: "system",
+      palette: "default",
       token: null,
       autoStartOverrideHours: 8,
       agentModel: null,
@@ -40,6 +41,7 @@ describe("preferences", () => {
     expect(getPreferences()).toEqual({
       actor: "soichiro",
       theme: "system",
+      palette: "default",
       token: "secret",
       autoStartOverrideHours: 8,
       agentModel: null,
@@ -75,6 +77,7 @@ describe("preferences", () => {
     expect(getPreferences()).toEqual({
       actor: "owner",
       theme: "system",
+      palette: "default",
       token: null,
       autoStartOverrideHours: 8,
       agentModel: null,
@@ -115,6 +118,14 @@ describe("preferences", () => {
     localStorage.setItem(storageKey, JSON.stringify({ pushQuietStart: 22, pushQuietEnd: "07:00" }));
 
     expect(getPreferences()).toMatchObject({ pushQuietStart: "", pushQuietEnd: "07:00" });
+  });
+
+  it("keeps a known palette and drops an unknown one", () => {
+    localStorage.setItem(storageKey, JSON.stringify({ palette: "nord" }));
+    expect(getPreferences().palette).toBe("nord");
+
+    localStorage.setItem(storageKey, JSON.stringify({ palette: "monokai" }));
+    expect(getPreferences().palette).toBe("default");
   });
 
   it("ignores stored fields of the wrong type", () => {

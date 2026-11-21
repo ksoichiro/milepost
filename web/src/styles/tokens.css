@@ -30,6 +30,10 @@
   --hl-attr: #116329;
   --diff-add-bg: rgb(31 138 76 / 16%);
   --diff-del-bg: rgb(198 47 47 / 14%);
+  /* Branch graph lanes beyond the accent, ok and warn colors. */
+  --lane-4: #a35bd6;
+  --lane-5: #d2546b;
+  --lane-6: #2aa0a8;
 }
 
 /* Follow the OS preference unless the user forced the light theme. */
