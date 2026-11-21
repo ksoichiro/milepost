@@ -70,7 +70,7 @@ export function ChatForm({
         : projectName
           ? `Ask about ${projectName} project`
           : "Ask about this project");
-  const disabled = pending || blocked !== null || noRepository;
+  const disabled = pending || blocked !== null;
   const upload = useUploadPendingImage(prefix ?? "");
   const attached = useImageAttachments((file) => upload.mutateAsync(file));
   // A failed or unfinished image blocks sending, so the question never starts
@@ -113,10 +113,10 @@ export function ChatForm({
       </div>
       {task && (
         <p className={styles.hint}>
-          Ask questions about this task. The agent reads the task and the repository and can comment
-          on and update the task. It does not start work. Reading and editing tasks needs no
-          approval. Deleting a task, comment or milestone asks for approval first, unless your
-          Claude Code settings allow it.
+          Ask questions about this task. The agent reads the task
+          {noRepository ? "" : " and the repository"} and can comment on and update the task. It
+          does not start work. Reading and editing tasks needs no approval. Deleting a task, comment
+          or milestone asks for approval first, unless your Claude Code settings allow it.
         </p>
       )}
       {help && (
@@ -128,10 +128,7 @@ export function ChatForm({
       )}
       {prefix !== undefined && noRepository && (
         <p className={styles.hint}>
-          Set the repository path in Settings to ask about the repository.{" "}
-          <Link to="/p/$prefix/settings" params={{ prefix }}>
-            Settings
-          </Link>
+          This project has no repository. The agent reads and writes its tasks only.
         </p>
       )}
       {blocked !== null && <p className={styles.hint}>{blocked}</p>}

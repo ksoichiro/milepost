@@ -49,8 +49,8 @@ func chatTitle(prompt string) string {
 
 // CreateAgentChat adds a chat of the project in the starting state. A chat has
 // no task, worktree or branch, runs in the manual permission mode and is never
-// finished. The project needs a repo_path since that is the chat's working
-// directory.
+// finished. Its working directory is the project's repo_path, or an empty
+// directory the manager provides when the project has none.
 func (s *Store) CreateAgentChat(ctx context.Context, actor, prefix string, in model.NewAgentChat) (*model.AgentSession, error) {
 	if strings.TrimSpace(in.Prompt) == "" {
 		return nil, fmt.Errorf("%w: a chat needs a first message", ErrInvalid)
@@ -60,9 +60,6 @@ func (s *Store) CreateAgentChat(ctx context.Context, actor, prefix string, in mo
 		p, err := projectByPrefix(tx, prefix)
 		if err != nil {
 			return err
-		}
-		if p.RepoPath == nil || *p.RepoPath == "" {
-			return fmt.Errorf("%w: project %s has no repo_path to chat about", ErrInvalid, prefix)
 		}
 		var subject *string
 		if in.Task != "" {

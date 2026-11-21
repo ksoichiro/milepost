@@ -121,14 +121,17 @@ test("showsTheReasonOfAFailedStart", async () => {
   expect(box).toHaveValue("Why?");
 });
 
-test("projectWithoutRepositoryShowsTheHintAndDisablesTheForm", async () => {
+test("projectWithoutRepositorySaysSoAndKeepsTheFormEnabled", async () => {
   server.use(http.get("*/api/v1/projects", () => HttpResponse.json(projects)));
   renderForm();
   expect(
-    await screen.findByText(/Set the repository path in Settings to ask about the repository/),
+    await screen.findByText(
+      "This project has no repository. The agent reads and writes its tasks only.",
+    ),
   ).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/p/MOD/settings");
-  expect(screen.getByPlaceholderText("Ask about this project")).toBeDisabled();
+  expect(screen.queryByText(/Set the repository path in Settings/)).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Settings" })).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.getByPlaceholderText("Ask about this project")).toBeEnabled());
 });
 
 test("unavailableAgentSessionsShowTheReason", async () => {

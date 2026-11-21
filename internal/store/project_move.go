@@ -128,6 +128,11 @@ func moveTaskTx(tx *sql.Tx, actor string, id model.DisplayID, prefix string) (*m
 				return fmt.Errorf("set label: %w", err)
 			}
 		}
+		// The chats about the task follow it, so its Ask tab keeps them. They run
+		// in the target's working directory from their next start on.
+		if _, err := tx.Exec(`UPDATE agent_sessions SET project_id = ? WHERE kind = 'chat' AND subject_task_id = ?`, target.ID, cur.ID); err != nil {
+			return fmt.Errorf("move chats: %w", err)
+		}
 
 		newID := model.DisplayID{Prefix: target.Prefix, Number: target.NextTaskNumber}.String()
 		if err := appendActivity(tx, cur.ID, actor, "project", &cur.DisplayID, &newID); err != nil {
@@ -161,7 +166,8 @@ func moveTaskTx(tx *sql.Tx, actor string, id model.DisplayID, prefix string) (*m
 // checkMovable refuses a task whose agent sessions, branches or pull requests
 // tie it to its project's repository, and a task with a refinement in
 // progress, whose result would land in the wrong project. A parent, children
-// and blocks links may cross projects, so the move keeps them.
+// and blocks links may cross projects, so the move keeps them. Chats about the
+// task (subject_task_id) are not task sessions: they move with it.
 func checkMovable(tx *sql.Tx, t *model.Task) error {
 	var isTemplate bool
 	if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM schedules WHERE template_task_id = ?)`, t.ID).Scan(&isTemplate); err != nil {

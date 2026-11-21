@@ -117,6 +117,10 @@ type ManagerConfig struct {
 	LogDir string
 	// HelpDir is the empty working directory of help chats; created on use.
 	HelpDir string
+	// ChatDir holds the empty working directories of the chats of projects
+	// without a repository, one per project ID; created on use. Empty refuses
+	// such chats.
+	ChatDir string
 	// LogRetention is how long the spool and log of a finished session stay
 	// in LogDir; zero keeps them.
 	LogRetention time.Duration
@@ -350,14 +354,20 @@ func (m *Manager) hostInfo(ctx context.Context, sessionID string) (*model.AgentH
 		info.ReadOnly = true
 		return info, nil
 	}
-	// An empty worktree would make the host run claude in its own working
-	// directory, outside the repository the chat is confined to.
-	if info.Worktree == "" {
-		return nil, fmt.Errorf("%w: the chat's project has no repo_path", store.ErrInvalid)
-	}
 	p, err := m.st.AgentChatProject(ctx, sessionID)
 	if err != nil {
 		return nil, err
+	}
+	// An empty worktree would make the host run claude in its own working
+	// directory, outside anything the chat is confined to: a project without
+	// a repository gets its empty chat directory instead.
+	noRepo := info.Worktree == ""
+	if noRepo {
+		dir, err := m.chatDir(p.ID)
+		if err != nil {
+			return nil, err
+		}
+		info.Worktree = dir
 	}
 	// Read on every start and resume, so a renamed task shows its new title.
 	subject, err := m.st.AgentChatSubject(ctx, sessionID)
@@ -377,7 +387,11 @@ func (m *Manager) hostInfo(ctx context.Context, sessionID string) (*model.AgentH
 		taskMap = RenderTaskMap(*subject, desc)
 		info.AddDirs = m.mapRepoDirs(ctx, p.Prefix, append([]model.Task{*subject}, desc...))
 	}
-	info.AppendSystemPrompt = strings.TrimRight(ChatSystemPromptWithMap(p, m.cfg.DefaultLanguage, subject, taskMap), "\n") + "\n\n" + AskInstruction
+	prompt := ChatSystemPromptWithMap
+	if noRepo {
+		prompt = RepolessChatSystemPrompt
+	}
+	info.AppendSystemPrompt = strings.TrimRight(prompt(p, m.cfg.DefaultLanguage, subject, taskMap), "\n") + "\n\n" + AskInstruction
 	info.DisallowedTools = slices.Clone(ChatDisallowedTools)
 	info.AllowedTools = ChatAllowedTools()
 	info.ReadOnly = true
@@ -1425,15 +1439,13 @@ func (m *Manager) resumeLocked(bg context.Context, a *model.AgentSession) error 
 		}
 	case a.Kind == model.AgentKindChat:
 		// A chat is never finished and has no worktree; it runs in the
-		// project's repository, which must still be there.
+		// project's repository, which must still be there, or in the
+		// project's empty chat directory when it has none.
 		repo, err := m.st.AgentSessionRepo(bg, a.ID)
 		if err != nil {
 			return err
 		}
-		if err := repoDir(repo); err != nil {
-			return err
-		}
-		if err := m.checkRepoPath(repo); err != nil {
+		if err := m.checkChatDir(a.ProjectID, repo); err != nil {
 			return err
 		}
 	case a.State == model.AgentFinished:

@@ -159,6 +159,17 @@ func RenderTaskMap(subject model.Task, desc []model.Task) string {
 // map (RenderTaskMap) is given to the agent. taskMap is ignored without a
 // subject.
 func ChatSystemPromptWithMap(p *model.Project, defaultLanguage string, subject *model.Task, taskMap string) string {
+	return chatSystemPrompt(p, defaultLanguage, subject, taskMap, false)
+}
+
+// RepolessChatSystemPrompt is ChatSystemPromptWithMap for a project without a
+// repository, whose chats run in an empty directory and work with fuda tasks
+// only (repoless chat design 3.3).
+func RepolessChatSystemPrompt(p *model.Project, defaultLanguage string, subject *model.Task, taskMap string) string {
+	return chatSystemPrompt(p, defaultLanguage, subject, taskMap, true)
+}
+
+func chatSystemPrompt(p *model.Project, defaultLanguage string, subject *model.Task, taskMap string, noRepo bool) string {
 	lang := defaultLanguage
 	if p.RefineLanguage != nil && *p.RefineLanguage != "" {
 		lang = *p.RefineLanguage
@@ -172,7 +183,8 @@ func ChatSystemPromptWithMap(p *model.Project, defaultLanguage string, subject *
 		Name, Prefix, Language string
 		Subject                *model.Task
 		Map                    string
-	}{p.Name, p.Prefix, lang, subject, taskMap})
+		NoRepo                 bool
+	}{p.Name, p.Prefix, lang, subject, taskMap, noRepo})
 	return buf.String()
 }
 
@@ -204,6 +216,22 @@ func (m *Manager) helpDir() (string, error) {
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", fmt.Errorf("create help chat directory: %w", err)
+	}
+	return dir, nil
+}
+
+// chatDir returns the working directory of the chats of a project without a
+// repository, an empty directory per project, and creates it. Without one the
+// host would run claude in the server's own working directory. A project per
+// directory keeps what an approved command leaves in one project's chats away
+// from the others.
+func (m *Manager) chatDir(projectID string) (string, error) {
+	if m.cfg.ChatDir == "" || projectID == "" {
+		return "", fmt.Errorf("%w: the project has no repository path", store.ErrInvalid)
+	}
+	dir := filepath.Join(m.cfg.ChatDir, projectID)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", fmt.Errorf("create chat directory: %w", err)
 	}
 	return dir, nil
 }
@@ -262,10 +290,25 @@ func repoDir(repo string) error {
 	return nil
 }
 
+// checkChatDir checks the working directory of a chat of project projectID
+// whose repo_path is repo: the repository must still be there, and a project
+// without one gets its empty chat directory.
+func (m *Manager) checkChatDir(projectID, repo string) error {
+	if repo == "" {
+		_, err := m.chatDir(projectID)
+		return err
+	}
+	if err := repoDir(repo); err != nil {
+		return err
+	}
+	return m.checkRepoPath(repo)
+}
+
 // StartChat records a chat about the project, starts its host in the
-// project's repository and waits for claude's system/init, as Start does for a
-// task but with no worktree and no task bookkeeping. A host that does not get
-// there leaves a failed chat and ErrStartFailed with the reason.
+// project's repository (or in the project's empty chat directory when it has
+// none) and waits for claude's system/init, as Start does for a task but with
+// no worktree and no task bookkeeping. A host that does not get there leaves a
+// failed chat and ErrStartFailed with the reason.
 func (m *Manager) StartChat(ctx context.Context, actor, prefix string, in ChatInput) (*model.AgentSession, error) {
 	if strings.TrimSpace(in.Prompt) == "" {
 		return nil, fmt.Errorf("%w: prompt must not be blank", store.ErrInvalid)
@@ -285,10 +328,7 @@ func (m *Manager) StartChat(ctx context.Context, actor, prefix string, in ChatIn
 	if p.RepoPath != nil {
 		repo = *p.RepoPath
 	}
-	if err := repoDir(repo); err != nil {
-		return nil, err
-	}
-	if err := m.checkRepoPath(repo); err != nil {
+	if err := m.checkChatDir(p.ID, repo); err != nil {
 		return nil, err
 	}
 	if m.cfg.Spawn == nil {
@@ -323,7 +363,7 @@ func (m *Manager) StartChat(ctx context.Context, actor, prefix string, in ChatIn
 	// After the store has accepted the task, so a refused one costs no fetch.
 	// The chat is told to compare the task with origin, not with whatever
 	// the checkout last fetched.
-	if in.Task != "" {
+	if in.Task != "" && repo != "" {
 		m.cfg.Worktrees.Fetch(ctx, repo)
 	}
 	if err := m.launch(ctx, a.ID, "", nil); err != nil {

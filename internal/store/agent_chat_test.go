@@ -304,13 +304,23 @@ func TestChatDoesNotTouchTaskViews(t *testing.T) {
 	}
 }
 
-func TestCreateAgentChatNeedsRepoPath(t *testing.T) {
+// A project without a repository can have chats: the manager gives them an
+// empty directory of their own (repoless chat design 3.2).
+func TestCreateAgentChatWithoutRepoPath(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	mustProject(t, s, "NOR")
-	_, err := s.CreateAgentChat(t.Context(), "owner", "NOR", model.NewAgentChat{ConversationID: "c", Prompt: "hi"})
-	if !errors.Is(err, ErrInvalid) {
-		t.Errorf("err = %v, want ErrInvalid", err)
+	mustTask(t, s, "NOR", model.CreateTaskInput{Title: "an idea"})
+	a, err := s.CreateAgentChat(t.Context(), "owner", "NOR", model.NewAgentChat{ConversationID: "c", Prompt: "hi", Task: "NOR-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.SubjectTaskID == nil {
+		t.Errorf("chat = %+v, want a subject task", a)
+	}
+	info, err := s.AgentHostInfo(t.Context(), a.ID)
+	if err != nil || info.Worktree != "" {
+		t.Errorf("host info = %+v, %v, want no worktree", info, err)
 	}
 }
 

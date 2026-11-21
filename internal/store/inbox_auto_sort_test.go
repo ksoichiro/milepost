@@ -239,3 +239,67 @@ func TestSortSignInRetryEnds(t *testing.T) {
 		t.Fatalf("a retry ran with automatic sorting off: %v", got)
 	}
 }
+
+// openChat starts a chat about task id of the inbox, in state state.
+func openChat(t *testing.T, s *Store, id string, state model.AgentState) *model.AgentSession {
+	t.Helper()
+	a, err := s.CreateAgentChat(t.Context(), "owner", mustDisplayID(t, id).Prefix, model.NewAgentChat{ConversationID: "c-" + id, Prompt: "work it out", Task: id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpdateAgentSession(t.Context(), a.ID, model.AgentSessionUpdate{State: &state}); err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
+// A conversation that edits the task must not have it sorted away under it
+// (repoless chat design 3.5).
+func TestSortAutoStartCandidatesSkipOpenChat(t *testing.T) {
+	t.Parallel()
+	s := sortSetup(t)
+	a := openChat(t, s, "IN-1", model.AgentIdle)
+	wantIDs(t, autoSortIDs(t, s, due(), 5))
+	for _, state := range []model.AgentState{model.AgentStarting, model.AgentRunning, model.AgentRequiresAction} {
+		if err := s.UpdateAgentSession(t.Context(), a.ID, model.AgentSessionUpdate{State: &state}); err != nil {
+			t.Fatal(err)
+		}
+		wantIDs(t, autoSortIDs(t, s, due(), 5))
+	}
+	for _, state := range []model.AgentState{model.AgentStopped, model.AgentFailed} {
+		if err := s.UpdateAgentSession(t.Context(), a.ID, model.AgentSessionUpdate{State: &state}); err != nil {
+			t.Fatal(err)
+		}
+		wantIDs(t, autoSortIDs(t, s, due(), 5), "IN-1")
+	}
+	idle := model.AgentIdle
+	if err := s.UpdateAgentSession(t.Context(), a.ID, model.AgentSessionUpdate{State: &idle}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetAgentChatDone(t.Context(), a.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	wantIDs(t, autoSortIDs(t, s, due(), 5), "IN-1")
+}
+
+func TestSortSignInRetrySkipsOpenChat(t *testing.T) {
+	t.Parallel()
+	s := sortSetup(t)
+	x := failAuth(t, s, "IN-1")
+	now := time.Now()
+	if err := s.ScheduleSortSignInRetry(t.Context(), x.ID, now); err != nil {
+		t.Fatal(err)
+	}
+	a := openChat(t, s, "IN-1", model.AgentRunning)
+	at := now.Add(SignInRetryInterval + time.Second)
+	if got, err := s.TakeSortSignInRetries(t.Context(), at, 5); err != nil || len(got) != 0 {
+		t.Fatalf("take with an open chat = %+v, %v", got, err)
+	}
+	stopped := model.AgentStopped
+	if err := s.UpdateAgentSession(t.Context(), a.ID, model.AgentSessionUpdate{State: &stopped}); err != nil {
+		t.Fatal(err)
+	}
+	if got := got0(t, s, at); got.SortID != x.ID {
+		t.Fatalf("take after the chat stopped = %+v", got)
+	}
+}
