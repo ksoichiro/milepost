@@ -114,3 +114,38 @@ test.describe("phone", () => {
     await expect(page.getByRole("link", { name: "Ask about this project" })).toHaveCount(0);
   });
 });
+
+test("chat: on a phone with the bar at the bottom the message box stays above it", async ({
+  page,
+}, testInfo) => {
+  // Short, so the page scrolls and the dock has to stick above the bar.
+  await page.setViewportSize({ width: 390, height: 420 });
+  await page.addInitScript(() => {
+    const key = Object.keys(localStorage).find((k) => k.endsWith("fuda.preferences.v1"));
+    const stored = key === undefined ? {} : JSON.parse(localStorage.getItem(key) ?? "{}");
+    localStorage.setItem(
+      key ?? "fuda.preferences.v1",
+      JSON.stringify({ ...stored, topbarBottom: true }),
+    );
+  });
+  const title = `${titlePrefix} phone bar ${Date.now()}-${testInfo.retry}`;
+  // A phone shows one pane at a time, so open the form directly.
+  await page.goto("/p/MOD/ask?new=true");
+  await page.getByRole("textbox", { name: "Question" }).fill(title);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page).toHaveURL(/\/p\/MOD\/ask\/[^/?]+$/, timeout);
+  await expect(page.getByText("Your turn").first()).toBeVisible(timeout);
+
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollHeight - window.innerHeight,
+  );
+  expect(overflow).toBeGreaterThan(0);
+  const bar = await page.getByRole("banner").first().boundingBox();
+  const send = await page.getByRole("button", { name: "Send", exact: true }).boundingBox();
+  expect(bar).not.toBeNull();
+  expect(send).not.toBeNull();
+  const gap = bar!.y - (send!.y + send!.height);
+  expect(gap).toBeGreaterThanOrEqual(0);
+  expect(gap).toBeLessThan(40);
+});

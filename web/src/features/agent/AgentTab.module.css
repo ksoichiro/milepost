@@ -19,6 +19,9 @@
   .tab {
     flex: 1;
     min-height: 0;
+    /* This tab is the scroller and already ends above a bottom bar, so the
+       conversation dock sticks to its own bottom edge. */
+    --dock-bottom: 0px;
     /* The start form can be taller than what is left; it scrolls here rather
        than moving the page. */
     overflow-y: auto;
