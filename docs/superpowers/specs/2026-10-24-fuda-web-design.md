@@ -59,7 +59,8 @@ reference: capabilities that exist only in certain views.
 - Cross-project task lists. Search is cross-project; the task list is
   per project.
 - Multi-user concerns (presence, per-user settings on the server).
-- A rich Markdown editor. A plain textarea with preview is enough.
+- A rich Markdown editor. A plain textarea with preview is enough. (Lifted
+  later: `2026-11-21-fuda-live-markdown-editor-design.md`.)
 
 ### Anti-goals
 
@@ -273,16 +274,16 @@ title (editable in place), a row of single-click selectors (status, priority, ty
 then the body, then Children, Related, and Activity sections, then a
 comment box.
 
-**Body editing.** The body is read more often than written, so a task with
-a description opens as rendered Markdown, and one with an empty body opens in
-the editor. Double-clicking (double-tapping) the preview, the "Edit" button,
-or `Enter` on the open row (see Shortcuts) switches to a Markdown textarea
-that auto-grows and focuses it. Escape in the textarea leaves the field and
-shows the preview again (a second Escape closes the detail). Blur alone does
-not switch back, and pending edits still autosave. Edits autosave: debounce 800ms after the last
+**Body editing.** The body is one live Markdown editor, read and written in
+the same place: lines away from the cursor show rendered Markdown, the lines
+the cursor is on show their source. A "Source" toggle shows the plain
+Markdown. `Enter` on the open row (see Shortcuts) focuses it with the cursor
+at the end. Escape leaves the field (a second Escape closes the detail).
+`2026-11-21-fuda-live-markdown-editor-design.md` has the details and covers
+comments too. Edits autosave: debounce 800ms after the last
 keystroke, and also on blur, on route change, and on `beforeunload`
 (best effort). A small indicator cycles "edited" to "saving" to "saved"
-and shows "failed, retry" with a retry action on error. The textarea
+and shows "failed, retry" with a retry action on error. The editor
 never loses user input on a failed save.
 
 Markdown images render as links using their alt text, or their URL when the
