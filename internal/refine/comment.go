@@ -3,7 +3,12 @@ package refine
 import (
 	"strings"
 	"unicode/utf8"
+
+	"github.com/ksoichiro/fuda/internal/model"
 )
+
+// stoppedReason is the comment of a run the owner stopped.
+const stoppedReason = "Refine was stopped."
 
 // maxDetailBytes keeps failure comments small: stderr can be large and the
 // comment is stored and may leave the machine through webhooks.
@@ -42,6 +47,10 @@ func ProposalComment(out Output) string {
 
 // FailureComment is the comment body for a failed run.
 func FailureComment(e *Error) string {
+	if e.Kind == model.RefineErrorCancelled {
+		// The owner asked for it, so it is no failure.
+		return stoppedReason
+	}
 	s := "Refine failed: " + e.Reason
 	if e.Detail == "" {
 		return s

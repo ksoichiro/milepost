@@ -125,6 +125,23 @@ test("completionToastReportsFailure", async () => {
   expect(await screen.findByText("MOD-2 refine failed")).toBeInTheDocument();
 });
 
+// Stopped from another tab: the owner did it, so this tab raises nothing.
+test("noToastForAStoppedRun", async () => {
+  const { queryClient } = await finishRun(
+    "MOD-2",
+    true,
+    refinement({ state: "failed", error_kind: "cancelled" }),
+  );
+
+  await waitFor(() =>
+    expect(
+      queryClient.getQueryData<Schemas["RefineStatus"]>(queryKeys.refineStatus)?.running,
+    ).toHaveLength(0),
+  );
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(infoSpy).not.toHaveBeenCalled();
+});
+
 test("successToastExpiresOnItsOwn", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   try {

@@ -235,6 +235,30 @@ test("failureCardRetries", async () => {
   await waitFor(() => expect(started).toHaveLength(1));
 });
 
+test("stoppedCardSaysStoppedAndRetries", async () => {
+  const user = userEvent.setup();
+  const run = refinement({ state: "failed", comment_id: "01CMTREF", error_kind: "cancelled" });
+  const started: string[] = [];
+  server.use(
+    http.post("*/api/v1/tasks/MOD-1/refinements", () => {
+      started.push("start");
+      return HttpResponse.json(refinement({ id: "01REF2", state: "running" }), { status: 202 });
+    }),
+  );
+  renderWithProviders(
+    <RefineCard
+      refinement={run}
+      comment={comment("Refine was stopped.")}
+      task={detail({ refinements: [run] })}
+    />,
+  );
+
+  expect(screen.getByText("Refine stopped")).toBeInTheDocument();
+  expect(screen.queryByText("Refine failed")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Retry" }));
+  await waitFor(() => expect(started).toHaveLength(1));
+});
+
 test("tbdBlankHighlighted", () => {
   const run = refinement({
     proposed_body: "**[TBD: version]** and **[要確認: version]** and **plain**",

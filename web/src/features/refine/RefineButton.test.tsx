@@ -289,3 +289,35 @@ test("taskPollsWhileRefining", async () => {
   await vi.advanceTimersByTimeAsync(10_000);
   expect(reads).toBe(afterFinish);
 });
+
+test("stopButtonStopsTheRunningRefinement", async () => {
+  const user = userEvent.setup();
+  let current = [refinement({ id: "01RUN", state: "running", process_started_at: null })];
+  const stopped: string[] = [];
+  server.use(
+    http.get("*/api/v1/tasks/MOD-1", () => HttpResponse.json(detailWith(current))),
+    http.post("*/api/v1/tasks/MOD-1/refinements/:rid/stop", ({ params }) => {
+      stopped.push(String(params.rid));
+      const ended = refinement({ id: "01RUN", state: "failed", error_kind: "cancelled" });
+      current = [ended];
+      return HttpResponse.json(ended);
+    }),
+  );
+  renderWithProviders(<Harness />);
+
+  expect(await screen.findByRole("button", { name: "Waiting..." })).toBeDisabled();
+  // No confirmation: stopping is cheap and Retry undoes it.
+  await user.click(screen.getByRole("button", { name: "Stop" }));
+
+  await waitFor(() => expect(stopped).toEqual(["01RUN"]));
+  expect(await screen.findByRole("button", { name: "Refine" })).toBeEnabled();
+  expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+});
+
+test("noStopButtonWhileIdle", async () => {
+  server.use(http.get("*/api/v1/tasks/MOD-1", () => HttpResponse.json(detailWith([]))));
+  renderWithProviders(<Harness />);
+
+  expect(await screen.findByRole("button", { name: "Refine" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+});

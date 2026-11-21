@@ -69,7 +69,39 @@
   list-style: none;
 }
 
+.item {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.stop {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+
+.stop:hover:not(:disabled) {
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.stop:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
 .row {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 8px;

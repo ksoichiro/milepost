@@ -1247,6 +1247,16 @@ func TestRefineFailed(t *testing.T) {
 			succeededRefinement(t, s, id)
 			fail(id)
 		}, true},
+		// The owner stopped the run, which is no failure to point out.
+		{"stopped", func(id model.DisplayID) {
+			r, _, err := s.StartRefinement(ctx, "owner", id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := s.FailRefinement(ctx, r.ID, model.RefineErrorCancelled, "", "c"); err != nil {
+				t.Fatal(err)
+			}
+		}, false},
 	}
 	for _, c := range cases {
 		task := mustTask(t, s, "MOD", model.CreateTaskInput{Title: c.name})

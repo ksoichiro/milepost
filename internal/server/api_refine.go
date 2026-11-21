@@ -117,6 +117,24 @@ func (s *server) registerRefine(api huma.API) {
 			}
 			return &taskOutput{Body: t}, nil
 		})
+	huma.Register(api, huma.Operation{OperationID: "stop-refinement", Method: http.MethodPost,
+		Path: "/api/v1/tasks/{id}/refinements/{rid}/stop", Summary: "Stop a running refinement", Tags: tags,
+		Description: "Cancels the run, whether its process runs or it waits for a free slot, and returns the " +
+			"refinement once it recorded the end: failed with error_kind cancelled. 409 when it is not running."},
+		func(ctx context.Context, in *applyRefinementInput) (*refinementOutput, error) {
+			if s.refine == nil {
+				return nil, errRefineNotConfigured()
+			}
+			id, err := parseID(in.ID)
+			if err != nil {
+				return nil, err
+			}
+			r, err := s.refine.Stop(ctx, id, in.RID)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &refinementOutput{Body: r}, nil
+		})
 	huma.Register(api, huma.Operation{OperationID: "get-refine-status", Method: http.MethodGet,
 		Path: "/api/v1/refine/status", Summary: "Report whether refine is available and what is running", Tags: tags},
 		func(ctx context.Context, _ *struct{}) (*refineStatusOutput, error) {

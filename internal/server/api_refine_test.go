@@ -439,10 +439,11 @@ func TestRefineEndpointsWithoutManagerAre503(t *testing.T) {
 	_, applyErr := c.ApplyRefinement(ctx, task.DisplayID, "x")
 	_, dismissErr := c.DismissRefinement(ctx, task.DisplayID, "x")
 	_, reviewErr := c.ReviewRefinement(ctx, task.DisplayID, "x")
+	_, stopErr := c.StopRefinement(ctx, task.DisplayID, "x")
 	_, statusErr := c.RefineStatus(ctx)
 	_, getSettingsErr := c.Settings(ctx)
 	_, updateSettingsErr := c.UpdateSettings(ctx, model.UpdateSettingsInput{RefineModel: new("opus")})
-	for name, err := range map[string]error{"start": startErr, "apply": applyErr, "dismiss": dismissErr, "review": reviewErr, "status": statusErr,
+	for name, err := range map[string]error{"start": startErr, "apply": applyErr, "dismiss": dismissErr, "review": reviewErr, "stop": stopErr, "status": statusErr,
 		"get settings": getSettingsErr, "update settings": updateSettingsErr} {
 		if got := apiStatus(t, err); got != http.StatusServiceUnavailable {
 			t.Errorf("%s: status = %d (%v), want 503", name, got, err)
@@ -452,13 +453,13 @@ func TestRefineEndpointsWithoutManagerAre503(t *testing.T) {
 		}
 	}
 	// 503 means refine is unavailable, not that the server is broken.
-	// The request is logged after the response is written, so wait for all seven.
+	// The request is logged after the response is written, so wait for all eight.
 	deadline := time.Now().Add(2 * time.Second)
-	for strings.Count(logs.String(), "level=WARN") < 7 && time.Now().Before(deadline) {
+	for strings.Count(logs.String(), "level=WARN") < 8 && time.Now().Before(deadline) {
 		time.Sleep(5 * time.Millisecond)
 	}
-	if got := logs.String(); strings.Count(got, "level=WARN") != 7 || strings.Contains(got, "level=ERROR") {
-		t.Errorf("want seven WARN lines and no ERROR for 503:\n%s", got)
+	if got := logs.String(); strings.Count(got, "level=WARN") != 8 || strings.Contains(got, "level=ERROR") {
+		t.Errorf("want eight WARN lines and no ERROR for 503:\n%s", got)
 	}
 }
 
@@ -478,4 +479,43 @@ func TestStartRefinementRepoMissingIs422(t *testing.T) {
 	if got := apiStatus(t, err); got != http.StatusUnprocessableEntity {
 		t.Errorf("status = %d (%v), want 422", got, err)
 	}
+}
+
+func TestStopRefinementOverHTTP(t *testing.T) {
+	t.Parallel()
+	g := newGateRunner()
+	c := newRefineServer(t, g, "/usr/bin/claude", "")
+	ctx := context.Background()
+	id := seedTask(t, c, "")
+	r, err := c.StartRefinement(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitStarted(t, g)
+
+	got, err := c.StopRefinement(ctx, id, r.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.State != model.RefinementFailed || got.ErrorKind == nil || *got.ErrorKind != model.RefineErrorCancelled {
+		t.Errorf("stop returned %+v", got)
+	}
+	d, err := c.GetTask(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.RefineFailed {
+		t.Error("a stopped run is marked as failed")
+	}
+	if _, err := c.StopRefinement(ctx, id, r.ID); apiStatus(t, err) != http.StatusConflict {
+		t.Errorf("second stop = %v, want 409", err)
+	}
+	if _, err := c.StopRefinement(ctx, id, "nope"); apiStatus(t, err) != http.StatusNotFound {
+		t.Errorf("stop of unknown refinement = %v, want 404", err)
+	}
+	// The task is free for a new run.
+	if _, err := c.StartRefinement(ctx, id); err != nil {
+		t.Errorf("start after stop: %v", err)
+	}
+	waitStarted(t, g)
 }

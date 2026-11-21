@@ -49,7 +49,9 @@ const (
 	RefineErrorInvalidOutput RefineErrorKind = "invalid_output"
 	RefineErrorAPI           RefineErrorKind = "api_error"
 	RefineErrorInterrupted   RefineErrorKind = "interrupted"
-	RefineErrorOther         RefineErrorKind = "other"
+	// RefineErrorCancelled: the owner stopped the run.
+	RefineErrorCancelled RefineErrorKind = "cancelled"
+	RefineErrorOther     RefineErrorKind = "other"
 )
 
 // ObjectionKind says how a task no longer fits the repository.

@@ -1,7 +1,8 @@
 import { Link } from "@tanstack/react-router";
-import { Clock, Sparkles } from "lucide-react";
+import { Clock, Sparkles, Square } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
+import { useStopRefinement } from "../../api/mutations";
 import { useRefineStatus } from "../../api/queries";
 import { panelPosition } from "./panelPosition";
 import styles from "./RefineIndicator.module.css";
@@ -15,6 +16,7 @@ function elapsed(since: string, now: number): string {
 
 export function RefineIndicator({ variant }: { variant: Variant }) {
   const running = useRefineStatus().data?.running ?? [];
+  const stop = useStopRefinement();
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState<CSSProperties>({});
   const [now, setNow] = useState(() => Date.now());
@@ -91,7 +93,7 @@ export function RefineIndicator({ variant }: { variant: Variant }) {
             aria-label="Refinements in progress"
           >
             {running.map((run) => (
-              <li key={run.refinement_id}>
+              <li key={run.refinement_id} className={styles.item}>
                 <Link
                   to="/p/$prefix/tasks/$id"
                   params={{ prefix: run.project_prefix, id: run.display_id }}
@@ -108,6 +110,23 @@ export function RefineIndicator({ variant }: { variant: Variant }) {
                   <span className={styles.title}>{run.title}</span>
                   <span className={styles.time}>{elapsed(run.started_at, now)}</span>
                 </Link>
+                {/* Beside the link, not in it, so stopping does not open the task. */}
+                <button
+                  type="button"
+                  className={styles.stop}
+                  aria-label={`Stop refining ${run.display_id}`}
+                  title="Stop"
+                  disabled={stop.isPending && stop.variables.refinementId === run.refinement_id}
+                  onClick={() =>
+                    stop.mutate({
+                      id: run.display_id,
+                      prefix: run.project_prefix,
+                      refinementId: run.refinement_id,
+                    })
+                  }
+                >
+                  <Square size={12} aria-hidden />
+                </button>
               </li>
             ))}
           </ul>,

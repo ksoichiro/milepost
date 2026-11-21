@@ -202,3 +202,24 @@ test("statusPollsFastOnlyWhileRunning", async () => {
     vi.useRealTimers();
   }
 });
+
+test("indicatorRowStopsItsRun", async () => {
+  const user = userEvent.setup();
+  serveStatus([running(1), running(2, { queued: true })]);
+  const stopped: string[] = [];
+  server.use(
+    http.post("*/api/v1/tasks/:id/refinements/:rid/stop", ({ params }) => {
+      stopped.push(`${String(params.id)} ${String(params.rid)}`);
+      return HttpResponse.json({});
+    }),
+  );
+  const rendered = renderWithProviders(<RefineIndicator variant="rail" />, { route: "/p/FUDA" });
+
+  await user.click(await screen.findByRole("button", { name: "1 refining, 1 waiting" }));
+  await user.click(screen.getByRole("button", { name: "Stop refining MOD-2" }));
+
+  await waitFor(() => expect(stopped).toEqual(["MOD-2 01REF2"]));
+  // Stopping does not open the task.
+  if (!("router" in rendered)) throw new Error("expected a router");
+  expect(rendered.router.state.location.pathname).toBe("/p/FUDA");
+});
