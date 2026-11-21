@@ -379,3 +379,50 @@ func TestListPages(t *testing.T) {
 		t.Fatalf("names only = %+v", res)
 	}
 }
+
+func TestMainBranchMaster(t *testing.T) {
+	r := newRepo(t)
+	r.git("branch", "-m", "master")
+	r.git("checkout", "-q", "-b", "feat")
+	tip := r.commit("feat work")
+	r.git("checkout", "-q", "master")
+	r.git("merge", "-q", "--no-ff", "-m", "merge feat", "feat")
+	main, err := Git{}.MainBranch(context.Background(), r.dir)
+	if err != nil || main != "master" {
+		t.Fatalf("MainBranch = %q, %v", main, err)
+	}
+	got := r.eval("feat", "")
+	if got.Stage != model.BranchStageMerged || got.Error != "" || got.Tip != tip {
+		t.Errorf("merge into master = %+v", got)
+	}
+	b := listed(t, r)
+	if _, ok := b["master"]; ok {
+		t.Error("master listed as a feature branch")
+	}
+	if base := (Git{}).Base(context.Background(), r.dir, "feat"); base == nil || base.Branch != "master" {
+		t.Errorf("base = %+v, want master", base)
+	}
+}
+
+func TestMainBranchDetection(t *testing.T) {
+	ctx := context.Background()
+	r := newRepo(t)
+	if m, err := (Git{}).MainBranch(ctx, r.dir); err != nil || m != "main" {
+		t.Errorf("only main: %q, %v", m, err)
+	}
+	r.git("branch", "master")
+	if _, err := (Git{}).MainBranch(ctx, r.dir); err == nil {
+		t.Error("both main and master without origin/HEAD was accepted")
+	}
+	r.git("remote", "add", "origin", r.dir)
+	r.git("update-ref", "refs/remotes/origin/master", "master")
+	r.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/master")
+	if m, err := (Git{}).MainBranch(ctx, r.dir); err != nil || m != "master" {
+		t.Errorf("origin/HEAD: %q, %v", m, err)
+	}
+	r2 := newRepo(t)
+	r2.git("branch", "-m", "trunk")
+	if _, err := (Git{}).MainBranch(ctx, r2.dir); err == nil {
+		t.Error("repository without main or master was accepted")
+	}
+}

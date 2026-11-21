@@ -130,7 +130,7 @@ test("mergeShowsBranchCandidatesAsBranches", async () => {
       number: 0,
       title: "feat/y",
       mergeable: false,
-      reason: "Main checkout is not on main",
+      reason: "Main checkout is not on master",
     }),
   ]);
   const bodies = mergeWith(["branch:feat/x"]);
@@ -139,7 +139,7 @@ test("mergeShowsBranchCandidatesAsBranches", async () => {
   expect(box).toBeChecked();
   expect(screen.queryByText(/#0/)).not.toBeInTheDocument();
   expect(screen.queryByRole("link")).not.toBeInTheDocument();
-  expect(screen.getByText("Main checkout is not on main")).toBeInTheDocument();
+  expect(screen.getByText("Main checkout is not on master")).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Merge" }));
   await waitFor(() => expect(bodies).toEqual([{ merge: ["branch:feat/x"] }]));
   expect(await screen.findByRole("status")).toHaveTextContent("Merged 1 branch.");

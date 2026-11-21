@@ -205,7 +205,7 @@ func (s *Store) fillBranchBases(ctx context.Context, projectID, repoPath string,
 		if base == nil {
 			continue
 		}
-		if base.Branch != "main" {
+		if !reservedBranches[base.Branch] {
 			base.TaskIDs = s.branchTaskIDs(ctx, projectID, base.Branch, branches[i].TaskID)
 		}
 		branches[i].Base = base
@@ -310,7 +310,7 @@ func (s *Store) ListProjectBranches(ctx context.Context, prefix, cursor string, 
 		at := b.CommittedAt
 		pb := model.ProjectBranch{Name: b.Name, Exists: true, Tip: b.Tip, Subject: b.Subject, CommittedAt: &at,
 			Base: b.Base, Merge: b.Merge, Worktree: b.Worktree, Tasks: tasksOf(b.Name)}
-		if pb.Base != nil && pb.Base.Branch != "main" {
+		if pb.Base != nil && !reservedBranches[pb.Base.Branch] {
 			pb.Base.TaskIDs = taskIDsOf(records[pb.Base.Branch])
 		}
 		out.Branches = append(out.Branches, pb)

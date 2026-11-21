@@ -472,3 +472,36 @@ func TestGitMergerChangedFiles(t *testing.T) {
 		t.Error("missing branch accepted")
 	}
 }
+
+func TestGitMergerMasterBranch(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_SYSTEM", os.DevNull)
+	t.Setenv("GIT_AUTHOR_NAME", "t")
+	t.Setenv("GIT_AUTHOR_EMAIL", "t@example.com")
+	t.Setenv("GIT_COMMITTER_NAME", "t")
+	t.Setenv("GIT_COMMITTER_EMAIL", "t@example.com")
+	repo := newGitRepo(t)
+	gitIn(t, repo, "branch", "-m", "master")
+	gitIn(t, repo, "checkout", "-q", "-b", "feat")
+	commitFile(t, repo, "feat.txt")
+	gitIn(t, repo, "checkout", "-q", "master")
+
+	var g agent.GitMerger
+	if r, err := g.Reason(t.Context(), repo, "feat"); err != nil || r != "" {
+		t.Fatalf("reason = %q, %v", r, err)
+	}
+	files, err := g.ChangedFiles(t.Context(), repo, "feat")
+	if err != nil || !slices.Equal(files, []string{"feat.txt"}) {
+		t.Errorf("ChangedFiles = %v, %v", files, err)
+	}
+	if err := g.Merge(t.Context(), repo, "feat"); err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Fields(gitIn(t, repo, "rev-list", "--merges", "--count", "master")); n[0] != "1" {
+		t.Errorf("merge commits = %v, want a --no-ff merge", n)
+	}
+	gitIn(t, repo, "checkout", "-q", "feat")
+	if r, _ := g.Reason(t.Context(), repo, "feat"); r != "Main checkout is not on master" {
+		t.Errorf("not on master: %q", r)
+	}
+}
