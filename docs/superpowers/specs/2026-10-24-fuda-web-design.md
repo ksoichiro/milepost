@@ -408,6 +408,14 @@ menu and reuse their wide layouts in one column. Nothing is read-only on
 the phone, but no effort goes into phone-specific editing ergonomics
 beyond "it works."
 
+The top bar can sit at the bottom edge instead, where a thumb reaches it
+(Preferences, "This browser", "Phone bar position"; kept per browser, top by
+default, ignored at 768px and wider). Only the position changes: the contents
+and their order stay, the project menu opens upward, and the detail header,
+the floating buttons, toasts and the conversation dock make room for the bar
+through the `--bar-top`, `--bar-bottom` and `--safe-bottom` variables that
+`AppLayout.module.css` sets on the shell.
+
 Tablet (768–1023px): the icon rail stays; an open task replaces the list
 area and its close control returns to the list. The side-by-side pane
 needs the 1024px breakpoint.

@@ -169,6 +169,26 @@ export function PreferencesScreen() {
           ))}
         </fieldset>
         <fieldset className={styles.fieldset}>
+          <legend>Phone bar position</legend>
+          {[
+            { value: false, label: "Top" },
+            { value: true, label: "Bottom" },
+          ].map((option) => (
+            <label key={option.label} className={styles.radio}>
+              <input
+                type="radio"
+                name="topbar-position"
+                checked={preferences.topbarBottom === option.value}
+                onChange={() => setPreferences({ topbarBottom: option.value })}
+              />
+              {option.label}
+            </label>
+          ))}
+          <span className={styles.hint}>
+            Where the bar with the project menu sits on a phone. Wider screens ignore it.
+          </span>
+        </fieldset>
+        <fieldset className={styles.fieldset}>
           <legend>Fonts</legend>
           <label htmlFor="pref-font-sans">Text font</label>
           <input

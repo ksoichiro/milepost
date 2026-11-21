@@ -26,6 +26,16 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+test("phoneBarPositionPersists", async () => {
+  const user = userEvent.setup();
+  renderApp("/preferences");
+
+  await user.click(await screen.findByRole("radio", { name: "Bottom" }));
+  expect(getPreferences().topbarBottom).toBe(true);
+  await user.click(screen.getByRole("radio", { name: "Top" }));
+  expect(getPreferences().topbarBottom).toBe(false);
+});
+
 // Each notification option has its own hint next to it.
 function hintOf(toggle: HTMLElement) {
   const field = toggle.closest("div");

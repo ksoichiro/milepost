@@ -57,18 +57,19 @@
   .host {
     left: 16px;
     max-width: none;
+    bottom: calc(16px + var(--bar-bottom, 0px) + var(--safe-bottom, env(safe-area-inset-bottom)));
   }
 
   /* Above the floating "+" button, as Material places snackbars: a toast
      that stays until dismissed would otherwise cover it. 16px margin, the
      48px button, then the same 16px above it. */
   :global(body:has([data-fab])) .host {
-    bottom: calc(80px + env(safe-area-inset-bottom));
+    bottom: calc(80px + var(--bar-bottom, 0px) + var(--safe-bottom, env(safe-area-inset-bottom)));
   }
 
   /* The "Ask" button stacked on the "+" (AskFab.module.css) ends at 124px:
      76px, then its 48px. The same 16px above that. */
   :global(body:has([data-fab-stacked])) .host {
-    bottom: calc(140px + env(safe-area-inset-bottom));
+    bottom: calc(140px + var(--bar-bottom, 0px) + var(--safe-bottom, env(safe-area-inset-bottom)));
   }
 }

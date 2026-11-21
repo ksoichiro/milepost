@@ -77,3 +77,17 @@ test("omitsTheVersionWhenHealthFails", async () => {
   await waitForRows();
   expect(screen.queryByTestId("server-version")).toBeNull();
 });
+
+test("barPositionPreferenceMovesThePhoneBarOnlyOnPhones", async () => {
+  setPreferences({ topbarBottom: true });
+  mockViewport(767);
+  const { container, unmount } = renderApp("/");
+  await screen.findByRole("banner");
+  expect(container.querySelector("[data-topbar-bottom]")).not.toBeNull();
+  unmount();
+
+  mockViewport(1280);
+  const wide = renderApp("/");
+  await screen.findByRole("navigation", { name: "Projects" });
+  expect(wide.container.querySelector("[data-topbar-bottom]")).toBeNull();
+});

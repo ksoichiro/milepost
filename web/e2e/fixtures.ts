@@ -64,7 +64,10 @@ export async function openBodyEditor(page: Page) {
 // detail pane, narrower ones the page.
 export async function expectHeaderPinned(page: Page, top: number): Promise<void> {
   const body = await openBodyEditor(page);
-  await body.fill(Array.from({ length: 80 }, (_, i) => `Line ${i + 1}`).join("\n"));
+  // The stamp keeps the text different from what an earlier test left in the
+  // same task, which would save nothing and so never show "Saved".
+  const lines = [`Pinned ${Date.now()}`, ...Array.from({ length: 80 }, (_, i) => `Line ${i + 1}`)];
+  await body.fill(lines.join("\n"));
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   await page.getByRole("heading", { name: "Description" }).click();
 

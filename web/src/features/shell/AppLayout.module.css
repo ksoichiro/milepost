@@ -108,6 +108,13 @@
        offset by it. */
     --topbar-height: 45px;
 
+    /* What the bar takes at each edge, for the pinned header (top) and for
+       the floating buttons, toasts and the conversation dock (bottom). The
+       bottom safe area is the bar's own padding when the bar is down there. */
+    --bar-top: var(--topbar-height);
+    --bar-bottom: 0px;
+    --safe-bottom: env(safe-area-inset-bottom);
+
     /* 100vh is the window with the browser bars hidden, taller than what is
        visible, so the page could still scroll under a detail sized in dvh. */
     min-height: 100dvh;
@@ -138,6 +145,29 @@
     padding: 4px 8px;
     border-bottom: 1px solid var(--border);
     background: var(--bg-raised);
+  }
+
+  /* The bar at the bottom edge (the "topbar" name stays: it is the same
+     element, and banner role). */
+  .shell[data-topbar-bottom] {
+    --topbar-height: calc(45px + env(safe-area-inset-bottom));
+    --bar-top: 0px;
+    --bar-bottom: var(--topbar-height);
+    --safe-bottom: 0px;
+
+    padding-bottom: 0;
+    grid-template-rows: 1fr auto;
+    grid-template-areas:
+      "main"
+      "topbar";
+  }
+
+  .shell[data-topbar-bottom] .topbar {
+    top: auto;
+    bottom: 0;
+    padding-bottom: calc(4px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--border);
+    border-bottom: 0;
   }
 
   .topbar > :first-child {
