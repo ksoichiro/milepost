@@ -170,6 +170,11 @@
     border-bottom: 0;
   }
 
+  /* scrollIntoView and keyboard focus must not leave a row under the bar. */
+  :global(html:has(.shell[data-topbar-bottom])) {
+    scroll-padding-bottom: calc(45px + env(safe-area-inset-bottom));
+  }
+
   .topbar > :first-child {
     flex: 1;
     min-width: 0;
