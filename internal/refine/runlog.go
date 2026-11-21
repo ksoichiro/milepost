@@ -2,6 +2,7 @@ package refine
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"os"
@@ -121,4 +122,13 @@ func RemoveOldRunLogs(dir string, retention time.Duration, now time.Time) error 
 		}
 	}
 	return nil
+}
+
+func logDifficulty(ctx context.Context, backend, difficulty, model string) {
+	f := openRunLog(ctx)
+	if f == nil {
+		return
+	}
+	defer func() { _ = f.Close() }()
+	_ = json.NewEncoder(f).Encode(map[string]string{"type": "fuda.refine_model_selection", "backend": backend, "difficulty": difficulty, "model": model})
 }

@@ -424,3 +424,25 @@ func TestLaunchTemplateSettingRoundTrip(t *testing.T) {
 		t.Errorf("after reset = %q, want null", *got.LaunchTemplate)
 	}
 }
+
+func TestLightModelSettingsRoundTrip(t *testing.T) {
+	t.Parallel()
+	c := newRefineServer(t, newGateRunner(), "/usr/bin/claude", "")
+	ctx := context.Background()
+	got, err := c.Settings(ctx)
+	if err != nil || got.RefineLightModel != nil || got.RefineLightModelDefault != "haiku" {
+		t.Fatalf("default = %+v, %v", got, err)
+	}
+	got, err = c.UpdateSettings(ctx, model.UpdateSettingsInput{RefineLightModel: new("")})
+	if err != nil || got.RefineLightModel == nil || *got.RefineLightModel != "" {
+		t.Fatalf("disabled = %+v, %v", got, err)
+	}
+	got, err = c.Settings(ctx)
+	if err != nil || got.RefineLightModel == nil || *got.RefineLightModel != "" {
+		t.Fatalf("get disabled = %+v, %v", got, err)
+	}
+	_, err = c.UpdateSettings(ctx, model.UpdateSettingsInput{RefineLightModel: new("-invalid")})
+	if got := apiStatus(t, err); got != http.StatusUnprocessableEntity {
+		t.Fatalf("status = %d (%v)", got, err)
+	}
+}

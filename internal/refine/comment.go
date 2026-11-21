@@ -34,6 +34,9 @@ func ProposalComment(out Output) string {
 	if out.Note != "" {
 		s += "\n\n> Note: " + out.Note
 	}
+	if out.ModelInfo != "" {
+		s += "\n\n> " + out.ModelInfo
+	}
 	return s
 }
 

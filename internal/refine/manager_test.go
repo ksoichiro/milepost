@@ -1625,3 +1625,95 @@ func TestManagerSkipsImagesForCodexAndWithoutLoader(t *testing.T) {
 		})
 	}
 }
+
+type difficultyRunner struct {
+	*fakeRunner
+	difficulty string
+	err        error
+}
+
+func (r *difficultyRunner) ClassifyDifficulty(_ context.Context, _ Input, _ string) (string, error) {
+	return r.difficulty, r.err
+}
+
+func TestSelectDifficultyModel(t *testing.T) {
+	s := newStore(t)
+	r := &difficultyRunner{fakeRunner: newFakeRunner(), difficulty: "simple"}
+	m := newTestManager(t, s, r.fakeRunner, Config{})
+	for _, tc := range []struct {
+		difficulty, light, wantModel, wantResult string
+		err                                      error
+	}{
+		{"simple", "haiku", "haiku", "simple", nil},
+		{"design", "haiku", "opus", "design", nil},
+		{"", "haiku", "opus", "failed", errors.New("unavailable")},
+		{"simple", "", "opus", "disabled", nil},
+	} {
+		r.difficulty, r.err = tc.difficulty, tc.err
+		if err := s.SetRefineLightModel(t.Context(), "owner", "claude", tc.light); err != nil {
+			t.Fatal(err)
+		}
+		got, result := m.selectDifficultyModel(t.Context(), model.RefineContext{Model: "opus"}, r, "claude")
+		if got != tc.wantModel || result != tc.wantResult {
+			t.Errorf("%+v: got %q %q", tc, got, result)
+		}
+	}
+}
+
+func TestManagerRecordsDifficultyAndSelectedModel(t *testing.T) {
+	s := newStore(t)
+	newProject(t, s, "MGR", model.CreateProjectInput{})
+	id := newTask(t, s, "MGR")
+	runner := &difficultyRunner{fakeRunner: newFakeRunner(), difficulty: "simple"}
+	dir := t.TempDir()
+	m := newTestManager(t, s, runner, Config{MaxConcurrent: 1, Model: "opus", LogDir: dir})
+	run, err := m.Start(t.Context(), "owner", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := runner.next(t)
+	if call.in.Model != "haiku" {
+		t.Fatalf("model = %q", call.in.Model)
+	}
+	call.reply <- result{out: Output{Title: "Title", Body: "Body"}}
+	waitState(t, s, id, model.RefinementSucceeded)
+	comment := lastComment(t, s, id)
+	if comment == nil || !strings.Contains(comment.Body, "simple") || !strings.Contains(comment.Body, "haiku") {
+		t.Fatalf("comment = %+v", comment)
+	}
+	log, err := os.ReadFile(RunLogPath(dir, run.ID))
+	if err != nil || !strings.Contains(string(log), "simple") || !strings.Contains(string(log), "haiku") {
+		t.Fatalf("log = %s, %v", log, err)
+	}
+}
+
+func TestLightModelSettings(t *testing.T) {
+	s := newStore(t)
+	m, _, _ := newBothManager(t, s, Config{})
+	got, err := m.Settings(t.Context())
+	if err != nil || got.RefineLightModel != nil || got.RefineLightModelDefault != "haiku" || got.RefineCodexLightModelDefault != "" {
+		t.Fatalf("defaults: %+v, %v", got, err)
+	}
+	got, err = m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{RefineLightModel: ptr(""), RefineCodexLightModel: ptr("mini")})
+	if err != nil || got.RefineLightModel == nil || *got.RefineLightModel != "" || got.RefineCodexLightModel == nil || *got.RefineCodexLightModel != "mini" {
+		t.Fatalf("saved: %+v, %v", got, err)
+	}
+}
+
+func TestLightModelProbeFailureDoesNotSave(t *testing.T) {
+	s := newStore(t)
+	m, claude, codex := newBothManager(t, s, Config{})
+	codex.checkErr = &Error{Kind: model.RefineErrorAPI, Reason: "unknown model"}
+	_, err := m.UpdateSettings(t.Context(), "owner", model.UpdateSettingsInput{RefineLightModel: ptr("haiku"), RefineCodexLightModel: ptr("missing")})
+	if err == nil || !strings.Contains(err.Error(), "unknown model") {
+		t.Fatalf("error = %v", err)
+	}
+	if len(claude.checkedModels()) != 1 || len(codex.checkedModels()) != 1 {
+		t.Fatalf("probes: %v %v", claude.checkedModels(), codex.checkedModels())
+	}
+	a, _ := s.RefineLightModel(t.Context(), "claude")
+	b, _ := s.RefineLightModel(t.Context(), "codex")
+	if a != nil || b != nil {
+		t.Fatalf("failed update saved values: %v, %v", a, b)
+	}
+}

@@ -541,3 +541,45 @@ func (s *Store) ExpireAutoStartOverride(ctx context.Context, until time.Time) er
 		return err
 	})
 }
+
+// RefineLightModel distinguishes an unset setting from an explicitly empty one.
+func (s *Store) RefineLightModel(ctx context.Context, backend string) (*string, error) {
+	key := "refine_light_model"
+	if backend == model.RefineBackendCodex {
+		key = "refine_codex_light_model"
+	}
+	var value string
+	var found bool
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		err := tx.QueryRow(`SELECT value FROM settings WHERE key = ?`, key).Scan(&value)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		found = err == nil
+		return err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read refine light model: %w", err)
+	}
+	if !found {
+		return nil, nil
+	}
+	return &value, nil
+}
+
+// SetRefineLightModel stores an empty value as an explicit opt-out.
+func (s *Store) SetRefineLightModel(ctx context.Context, actor, backend, value string) error {
+	value, err := model.NormalizeRefineModel(value)
+	if err != nil {
+		return fmt.Errorf("%w: %s", ErrInvalid, err)
+	}
+	key := "refine_light_model"
+	if backend == model.RefineBackendCodex {
+		key = "refine_codex_light_model"
+	}
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO settings (key, value, updated_by, updated_at) VALUES (?, ?, ?, ?)
+   ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at`, key, value, actor, nowString())
+		return err
+	})
+}

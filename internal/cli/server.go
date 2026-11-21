@@ -313,7 +313,7 @@ func newRefineManager(st *store.Store, dataDir string, rc config.Refine, ac conf
 	}
 	m := refine.NewManager(st, def.runner,
 		refine.Config{ClaudePath: def.path, Backend: rc.Backend, Timeout: timeout, MaxConcurrent: rc.MaxConcurrent, Language: language,
-			Model: rc.Model, CheckModel: rc.CheckModel, CodexModel: rc.CodexModel, CodexCheckModel: rc.CodexCheckModel,
+			Model: rc.Model, CheckModel: rc.CheckModel, CodexModel: rc.CodexModel, CodexCheckModel: rc.CodexCheckModel, LightModel: &rc.LightModel, CodexLightModel: &rc.CodexLightModel,
 			AutoStartDelay: time.Duration(rc.AutoStartDelay), AutoStartLimit: rc.AutoStartLimit,
 			AgentDefaults: model.AgentDefaults{Model: ac.Model, Effort: ac.Effort, Mode: ac.Mode}, AgentAutoResume: ac.AutoResume,
 			SortReadTools: readTools, SortCodexRead: sc.CodexRead, LogDir: filepath.Join(dataDir, "refine-logs")},

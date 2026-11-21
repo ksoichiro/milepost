@@ -651,6 +651,68 @@ function CodexModelField({
   );
 }
 
+function LightModelField({ backend }: { backend: "claude" | "codex" }) {
+  const settings = useSettings();
+  const refine = useRefineStatus();
+  const update = useUpdateSettings();
+  const field = backend === "claude" ? "refine_light_model" : "refine_codex_light_model";
+  const label =
+    backend === "claude"
+      ? "Claude Code refine lightweight model"
+      : "Codex refine lightweight model";
+  const id = `pref-${field}`;
+  const loading = settings.data === undefined;
+  const stored = settings.data?.[field] ?? settings.data?.[`${field}_default`] ?? "";
+  const [draft, setDraft] = useState(stored);
+  const [synced, setSynced] = useState(stored);
+  if (stored !== synced && !update.isPending) {
+    setSynced(stored);
+    setDraft(stored);
+  }
+  const status = refine.data?.backends?.find((entry) => entry.name === backend);
+  const unavailable =
+    backend === "claude" ? refine.data?.available === false : status?.available === false;
+  function submit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const value = draft.trim();
+    setDraft(value);
+    update.mutate({ [field]: value });
+  }
+  return (
+    <form className={styles.section} onSubmit={submit}>
+      <div className={styles.field}>
+        <label htmlFor={id}>{label}</label>
+        <input
+          id={id}
+          className={styles.input}
+          value={draft}
+          disabled={unavailable || loading}
+          onChange={(event) => {
+            clearError(update);
+            setDraft(event.target.value);
+          }}
+        />
+        <span className={styles.hint}>
+          {unavailable
+            ? backend === "claude"
+              ? refine.data?.reason
+              : status?.reason
+            : "Used for simple tasks. Clear to disable automatic model selection."}
+        </span>
+        <FieldError error={update.error} />
+      </div>
+      <SaveButton
+        dirty={draft.trim() !== stored}
+        draftKey={draft}
+        update={update}
+        ariaLabel={`Save ${label.toLowerCase()}`}
+        disabled={unavailable || loading}
+        pendingLabel="Checking…"
+      />
+    </form>
+  );
+}
+
 export function ServerSection() {
   const settings = useSettings();
   const refine = useRefineStatus();
@@ -714,6 +776,7 @@ export function ServerSection() {
         />
       </form>
       <RefineCheckModelField />
+      <LightModelField backend="claude" />
       <CodexModelField
         field="refine_codex_model"
         label="Codex refine model"
@@ -724,6 +787,7 @@ export function ServerSection() {
         label="Codex refine check model"
         id="pref-refine-codex-check-model"
       />
+      <LightModelField backend="codex" />
       <RefineAutoStartDelayField />
       <RefineAutoStartLimitField />
       <RefineAutoFallbackField />

@@ -20,7 +20,8 @@ type Output struct {
 	Label string
 	// Note is a warning for the owner that the manager sets after the run (the
 	// repository could not be fetched). The runner leaves it empty.
-	Note string
+	Note      string
+	ModelInfo string
 }
 
 // Error is a classified refine failure. Reason is plain words for the failure

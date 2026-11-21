@@ -3484,8 +3484,12 @@ export interface components {
             refine_check_model_default: string;
             refine_codex_check_model: string | null;
             refine_codex_check_model_default: string | null;
+            refine_codex_light_model: string | null;
+            refine_codex_light_model_default: string;
             refine_codex_model: string | null;
             refine_codex_model_default: string | null;
+            refine_light_model: string | null;
+            refine_light_model_default: string;
             refine_model: string | null;
             refine_model_default: string | null;
         };
@@ -3895,8 +3899,12 @@ export interface components {
             refine_check_model?: string;
             /** @description codex model; empty clears */
             refine_codex_check_model?: string;
+            /** @description model ID; empty disables switching */
+            refine_codex_light_model?: string;
             /** @description codex model; empty clears */
             refine_codex_model?: string;
+            /** @description model alias or ID; empty disables switching */
+            refine_light_model?: string;
             /** @description claude model alias or ID; empty clears */
             refine_model?: string;
         };

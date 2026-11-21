@@ -174,6 +174,8 @@ type Refine struct {
 	// the choice to Codex, as Claude aliases such as sonnet mean nothing to it.
 	CodexModel      string `toml:"codex_model"`
 	CodexCheckModel string `toml:"codex_check_model"`
+	LightModel      string `toml:"light_model"`
+	CodexLightModel string `toml:"codex_light_model"`
 	// AutoStartDelay is how long a task must stay unedited before automatic
 	// refine starts on it, when no delay is set in Preferences.
 	AutoStartDelay Duration `toml:"auto_start_delay"`
@@ -199,7 +201,7 @@ func (d *Duration) UnmarshalText(b []byte) error {
 func Default() Config {
 	return Config{
 		Listen: defaultListen, DataDir: defaultDataDir(), URL: defaultURL, BasePath: "/",
-		Refine: Refine{Timeout: Duration(5 * time.Minute), MaxConcurrent: 2, AutoStartDelay: Duration(model.DefaultRefineAutoStartDelay), AutoStartLimit: model.DefaultRefineAutoStartLimit},
+		Refine: Refine{LightModel: model.DefaultLightModel, Timeout: Duration(5 * time.Minute), MaxConcurrent: 2, AutoStartDelay: Duration(model.DefaultRefineAutoStartDelay), AutoStartLimit: model.DefaultRefineAutoStartLimit},
 		Push:   Push{Subject: "mailto:fuda@localhost"},
 		Agent:  Agent{IdleTimeout: Duration(12 * time.Hour), LogRetention: Duration(7 * 24 * time.Hour), WorktreeDir: filepath.Join(homeDir(), ".fuda", "worktrees"), AutoResume: true},
 		Repos:  Repos{Dir: filepath.Join(homeDir(), ".fuda", "repos")},
@@ -303,6 +305,11 @@ func loadInto(n *loadNotes) (Config, error) {
 		"FUDA_PUSH_SUBJECT":       &c.Push.Subject,
 	} {
 		if v := os.Getenv(env); v != "" {
+			*dst = v
+		}
+	}
+	for env, dst := range map[string]*string{"FUDA_REFINE_LIGHT_MODEL": &c.Refine.LightModel, "FUDA_REFINE_CODEX_LIGHT_MODEL": &c.Refine.CodexLightModel} {
+		if v, ok := os.LookupEnv(env); ok {
 			*dst = v
 		}
 	}
@@ -426,6 +433,16 @@ func loadInto(n *loadNotes) (Config, error) {
 		return Config{}, fmt.Errorf("refine check_model (config key refine.check_model or FUDA_REFINE_CHECK_MODEL): %w", err)
 	}
 	c.Refine.CheckModel = cm
+	for _, f := range []struct {
+		name string
+		dst  *string
+	}{{"refine.light_model / FUDA_REFINE_LIGHT_MODEL", &c.Refine.LightModel}, {"refine.codex_light_model / FUDA_REFINE_CODEX_LIGHT_MODEL", &c.Refine.CodexLightModel}} {
+		v, err := model.NormalizeRefineModel(*f.dst)
+		if err != nil {
+			return Config{}, fmt.Errorf("%s: %w", f.name, err)
+		}
+		*f.dst = v
+	}
 	for _, f := range []struct {
 		name, env string
 		dst       *string

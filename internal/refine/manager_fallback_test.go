@@ -208,3 +208,36 @@ func TestManualUsageLimitDoesNotLimitAutoRefine(t *testing.T) {
 		t.Errorf("atLimit = %v, %v; want a manual failure to leave claude free", limited, err)
 	}
 }
+
+func TestAutoRefineSelectsModelAgainAfterBackendSwitch(t *testing.T) {
+	s := newStore(t)
+	newProject(t, s, "MGR", model.CreateProjectInput{})
+	id := newTask(t, s, "MGR")
+	claude := &difficultyRunner{fakeRunner: newFakeRunner(), difficulty: "simple"}
+	codex := &difficultyRunner{fakeRunner: newFakeRunner(), difficulty: "simple"}
+	m := newTestManager(t, s, claude, Config{MaxConcurrent: 1, Model: "opus", CodexModel: "large"})
+	m.AddBackend(model.RefineBackendCodex, codex, "/usr/bin/codex", "")
+	if err := s.SetRefineLightModel(t.Context(), "owner", "codex", "mini"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetRefineAutoFallbacks(t.Context(), "owner", []string{model.RefineBackendCodex}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.StartAuto(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	first := claude.next(t)
+	if first.in.Model != "haiku" {
+		t.Fatalf("claude model = %q", first.in.Model)
+	}
+	first.reply <- usageLimit("Claude")
+	second := codex.next(t)
+	if second.in.Model != "mini" {
+		t.Fatalf("codex model = %q", second.in.Model)
+	}
+	second.reply <- result{out: Output{Title: "T", Body: "B"}}
+	waitState(t, s, id, model.RefinementSucceeded)
+	if cm := lastComment(t, s, id); cm == nil || !strings.Contains(cm.Body, "mini (codex)") {
+		t.Fatalf("comment = %+v", cm)
+	}
+}
