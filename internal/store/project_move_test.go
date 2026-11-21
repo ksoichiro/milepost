@@ -307,3 +307,34 @@ func TestTaskProjectFollowsTheMove(t *testing.T) {
 		t.Fatalf("unknown task: err = %v, want ErrNotFound", err)
 	}
 }
+
+// The chats about a task follow it, so its Ask tab keeps them (repoless chat
+// design 3.6). Other chats of the project stay.
+func TestMoveTaskToProjectTakesItsChats(t *testing.T) {
+	t.Parallel()
+	s := moveSetup(t)
+	about, err := s.CreateAgentChat(t.Context(), "owner", "AAA", model.NewAgentChat{ConversationID: "c1", Prompt: "about it", Task: "AAA-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, err := s.CreateAgentChat(t.Context(), "owner", "AAA", model.NewAgentChat{ConversationID: "c2", Prompt: "plain"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := mustMove(t, s, "AAA-1", "BBB")
+	if res.Task.DisplayID != "BBB-4" {
+		t.Fatalf("moved to %s", res.Task.DisplayID)
+	}
+	chats, err := s.ListAgentChats(t.Context(), "BBB", "BBB-4")
+	if err != nil || len(chats) != 1 || chats[0].ID != about.ID || chats[0].Task != "BBB-4" {
+		t.Fatalf("BBB-4 chats = %+v, %v", chats, err)
+	}
+	left, err := s.ListAgentChats(t.Context(), "AAA", "")
+	if err != nil || len(left) != 1 || left[0].ID != plain.ID {
+		t.Fatalf("AAA chats = %+v, %v", left, err)
+	}
+	p, err := s.AgentChatProject(t.Context(), about.ID)
+	if err != nil || p.Prefix != "BBB" {
+		t.Fatalf("chat project = %+v, %v", p, err)
+	}
+}

@@ -77,8 +77,8 @@ export function useChatStart(
     };
   }, []);
 
-  // The chat runs claude in the repository; without one there is nothing to
-  // ask about, and the form says where to set it.
+  // Without a repository the chat runs in an empty directory and works with
+  // the project's tasks only; the form says so but still sends.
   const noRepository = project !== undefined && !project.repo_path;
   let blocked: string | null = null;
   if (!online) blocked = "You are offline";
@@ -86,7 +86,7 @@ export function useChatStart(
 
   function submit(prompt: string, imageIds: string[] = []) {
     const text = prompt.trim();
-    if (text === "" || start.isPending || blocked !== null || noRepository) return;
+    if (text === "" || start.isPending || blocked !== null) return;
     // Empty values are left out so the CLI uses its own defaults, and the
     // backend is left out for Claude Code, which a request without one means.
     const input: ChatStartInput = {

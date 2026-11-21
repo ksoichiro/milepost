@@ -195,6 +195,9 @@ The move fails with 409 or 422, and nothing changes, when:
   usually caught before work starts on it.
 - a Refine run on the task is running (409).
 
+Ask chats about the task do not block the move: they move with it
+(`2026-11-21-fuda-repoless-chat-design.md` 3.6).
+
 A sorting run in progress does **not** block a manual move. The owner's
 move wins and the run's result is discarded when it finishes (5.3).
 
@@ -287,6 +290,9 @@ owner moves it to Todo.
 - A task moved **into** the inbox by hand is not sorted automatically
   until it is edited, so a task the owner pulled back does not bounce out
   again. "Sort" still works on it.
+- A task with an open Ask chat about it (not stopped, failed or done) is
+  not sorted automatically either, so a conversation that edits it does
+  not move it away (`2026-11-21-fuda-repoless-chat-design.md` 3.5).
 - **By hand** with "Sort" on the task row or detail (or `fuda task sort
   ID`). This works on any inbox task, sorted before or not.
 - A failed run is not retried automatically, except for the sign-in retry

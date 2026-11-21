@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -147,16 +148,10 @@ func TestStartChatNeedsRepoDirectory(t *testing.T) {
 	if _, err := e.m.StartChat(ctx, "tester", "CHT", agent.ChatInput{Prompt: "hi"}); !errors.Is(err, store.ErrInvalid) {
 		t.Fatalf("StartChat = %v, want ErrInvalid", err)
 	}
-	if _, err := e.st.CreateProject(ctx, "tester", model.CreateProjectInput{Prefix: "NOR", Name: "No repo"}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.m.StartChat(ctx, "tester", "NOR", agent.ChatInput{Prompt: "hi"}); !errors.Is(err, store.ErrInvalid) {
-		t.Fatalf("StartChat without repo_path = %v, want ErrInvalid", err)
-	}
 	if _, err := e.m.StartChat(ctx, "tester", "MOD", agent.ChatInput{Prompt: "  "}); !errors.Is(err, store.ErrInvalid) {
 		t.Fatalf("StartChat with a blank prompt = %v, want ErrInvalid", err)
 	}
-	for _, prefix := range []string{"CHT", "NOR", "MOD"} {
+	for _, prefix := range []string{"CHT", "MOD"} {
 		if chats, err := e.st.ListAgentChats(ctx, prefix, ""); err != nil || len(chats) != 0 {
 			t.Errorf("%s chats = %+v, %v", prefix, chats, err)
 		}
@@ -461,7 +456,9 @@ func TestDeleteChatWithoutHost(t *testing.T) {
 // A chat whose project lost its repo_path must not start a host: the host
 // would run claude in its own working directory, outside the repository the
 // chat promises to only read.
-func TestHostInfoChatWithoutRepoPath(t *testing.T) {
+// Without a configured ChatDir there is no directory to confine a chat of a
+// project without a repository to, so it does not run (repoless chat design 3.2).
+func TestHostInfoChatWithoutRepoPathNeedsChatDir(t *testing.T) {
 	e := newStartEnv(t, time.Second, nil, nil)
 	ctx := t.Context()
 	a, err := e.st.CreateAgentChat(ctx, "tester", "MOD", model.NewAgentChat{ConversationID: newUUID("norepo"), Prompt: "p"})
@@ -473,6 +470,72 @@ func TestHostInfoChatWithoutRepoPath(t *testing.T) {
 	}
 	if info, err := e.m.HostInfo(ctx, a.ID); !errors.Is(err, store.ErrInvalid) {
 		t.Errorf("HostInfo = %+v, %v, want ErrInvalid", info, err)
+	}
+	if _, err := e.m.StartChat(ctx, "tester", "MOD", agent.ChatInput{Prompt: "hi"}); !errors.Is(err, store.ErrInvalid) {
+		t.Errorf("StartChat = %v, want ErrInvalid", err)
+	}
+}
+
+// A project without a repository runs its chats in an empty directory of its
+// own under ChatDir, on start and on resume (repoless chat design 3.2).
+func TestStartChatWithoutRepository(t *testing.T) {
+	log := &gitLog{}
+	chats := filepath.Join(t.TempDir(), "ask-chat")
+	e := newStartEnv(t, 10*time.Second, func(c *agent.ManagerConfig) {
+		c.DefaultLanguage = "English"
+		c.Worktrees.Git = log.git
+		c.ChatDir = chats
+	}, hostSpawner(t))
+	ctx := t.Context()
+	p, err := e.st.CreateProject(ctx, "tester", model.CreateProjectInput{Prefix: "NOR", Name: "No repo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.st.CreateTask(ctx, "tester", "NOR", model.CreateTaskInput{Title: "an idea"}); err != nil {
+		t.Fatal(err)
+	}
+	a, err := e.m.StartChat(ctx, "tester", "NOR", agent.ChatInput{Prompt: "Let us work this out", Task: "NOR-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "idle", func() bool { return e.state(t, a.ID) == model.AgentIdle })
+	// There is no origin to compare the task with.
+	if calls := log.snapshot(); len(calls) != 0 {
+		t.Errorf("git calls = %q, want none", calls)
+	}
+	dir := filepath.Join(chats, p.ID)
+	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+		t.Fatalf("chat directory: %v", err)
+	}
+	// Read once the host is gone: HostInfo claims the session for its caller.
+	e.m.Stop(a.ID)
+	waitFor(t, "stopped", func() bool { return e.state(t, a.ID) == model.AgentStopped })
+	info, err := e.m.HostInfo(ctx, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Worktree != dir || !info.ReadOnly || info.InjectPlugin {
+		t.Errorf("host info = %+v", info)
+	}
+	if !strings.Contains(info.AppendSystemPrompt, "has no repository") || strings.Contains(info.AppendSystemPrompt, "git history") ||
+		!strings.Contains(info.AppendSystemPrompt, "NOR-1") {
+		t.Errorf("append_system_prompt = %q", info.AppendSystemPrompt)
+	}
+	if want := []string{"Edit", "MultiEdit", "Write", "NotebookEdit"}; !slices.Equal(info.DisallowedTools, want) {
+		t.Errorf("disallowed_tools = %q", info.DisallowedTools)
+	}
+
+	// A resume makes the directory again if it went.
+	if err := os.RemoveAll(chats); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.m.Send(ctx, a.ID, "again", nil); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "resumed reply", func() bool { return e.hasEvent(t, a.ID, "Resumed "+a.ConversationID) })
+	waitFor(t, "idle", func() bool { return e.state(t, a.ID) == model.AgentIdle })
+	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+		t.Errorf("chat directory after resume: %v", err)
 	}
 }
 
@@ -574,14 +637,45 @@ func TestChatSystemPromptWithSubject(t *testing.T) {
 		t.Fatal(err)
 	}
 	src := string(tmpl)
-	start, end := strings.Index(src, "{{if .Subject}}"), strings.Index(src, "{{end}}")
+	// The subject block holds conditionals of its own, so it ends at the last
+	// {{end}}.
+	start, end := strings.Index(src, "{{if .Subject}}"), strings.LastIndex(src, "{{end}}")
 	if start < 0 || end < start {
 		t.Fatalf("template has no subject block:\n%s", src)
 	}
 	base := src[:start] + src[end+len("{{end}}"):]
+	// A project with a repository takes the else branch of each NoRepo block.
+	base = regexp.MustCompile(`(?s)\{\{if \.NoRepo\}\}.*?\{\{else\}\}(.*?)\{\{end\}\}`).ReplaceAllString(base, "$1")
 	base = strings.NewReplacer("{{.Name}}", "Module", "{{.Prefix}}", "MOD", "{{.Language}}", "English").Replace(base)
 	if plain != base {
 		t.Errorf("nil-subject prompt differs from the base template:\n%s\n---\n%s", plain, base)
+	}
+}
+
+func TestChatSystemPromptWithoutRepository(t *testing.T) {
+	t.Parallel()
+	p := &model.Project{Prefix: "IN", Name: "Inbox"}
+	subject := &model.Task{DisplayID: "IN-1", Title: "An idea"}
+	for _, got := range []string{
+		agent.RepolessChatSystemPrompt(p, "English", nil, ""),
+		agent.RepolessChatSystemPrompt(p, "English", subject, "- IN-1 [Backlog] An idea\n"),
+	} {
+		for _, want := range []string{"has no repository", "empty directory", "fuda tasks only", "do not implement", "list_tasks", "English"} {
+			if !strings.Contains(strings.ToLower(got), strings.ToLower(want)) {
+				t.Errorf("prompt lacks %q:\n%s", want, got)
+			}
+		}
+		for _, absent := range []string{"Its repository is your working directory", "git history", "against the repository"} {
+			if strings.Contains(got, absent) {
+				t.Errorf("prompt has %q:\n%s", absent, got)
+			}
+		}
+	}
+	withRepo := agent.ChatSystemPromptWithMap(p, "English", subject, "")
+	for _, want := range []string{"Its repository is your working directory", "git history", "against the repository"} {
+		if !strings.Contains(withRepo, want) {
+			t.Errorf("prompt with a repository lacks %q:\n%s", want, withRepo)
+		}
 	}
 }
 

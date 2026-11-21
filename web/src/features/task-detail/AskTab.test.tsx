@@ -203,10 +203,20 @@ test("deleteStaysOnTheTabAndShowsTheForm", async () => {
   expect(router.state.location.pathname).toBe("/p/MOD/tasks/MOD-1");
 });
 
-test("withoutARepositoryTheFormShowsTheHint", async () => {
+test("withoutARepositoryTheTabSaysTheAgentReadsTheTaskOnly", async () => {
   withRepository("");
   renderTab();
-  expect(await screen.findByText(/Set the repository path in Settings/)).toBeInTheDocument();
+  expect(
+    await screen.findByText(
+      "This project has no repository. The agent reads and writes its tasks only.",
+    ),
+  ).toBeInTheDocument();
+  expect(
+    await screen.findByText("Ask: the agent reads this task and does not start work."),
+  ).toBeInTheDocument();
+  expect(screen.queryByText(/and the repository/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Set the repository path in Settings/)).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("textbox", { name: "Question" })).toBeEnabled());
 });
 
 test("unavailableAgentSessionsShowTheReason", async () => {

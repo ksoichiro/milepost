@@ -19,6 +19,8 @@ import (
 //     before the sort finishes, so it never counts as an edit.
 //   - that were edited after the last move, when they were moved into the
 //     inbox: a task the owner pulled back does not bounce out again.
+//   - that have no open chat about them (openChatCond): the agent of an Ask
+//     chat edits the task, which must not move away mid-conversation.
 //
 // A task whose newest sort is running or failed is not a candidate. A failed
 // sort is not retried here; only a missing sign-in is (TakeSortSignInRetries).
@@ -35,6 +37,7 @@ func (s *Store) SortAutoStartCandidates(ctx context.Context, before time.Time, l
 			  WHERE `+scheduleTemplateCond+` AND p.inbox = 1 AND p.inbox_auto_sort = 1 AND p.archived_at IS NULL AND st.category = 'backlog'
 			    AND `+lastEdit+` <= ?
 			    AND NOT EXISTS (SELECT 1 FROM activity m WHERE m.task_id = t.id AND m.field = 'project' AND m.at >= `+lastEdit+`)
+			    AND NOT `+openChatCond("t.id")+`
 			    AND (NOT EXISTS (SELECT 1 FROM inbox_sorts x WHERE x.task_id = t.id)
 			         OR EXISTS (SELECT 1 FROM inbox_sorts x
 			                     WHERE x.task_id = t.id AND x.state = 'succeeded'
@@ -59,6 +62,14 @@ func (s *Store) SortAutoStartCandidates(ctx context.Context, before time.Time, l
 		return nil, fmt.Errorf("list sort auto start candidates: %w", err)
 	}
 	return out, nil
+}
+
+// openChatCond is an SQL condition that holds when the task whose ID is the
+// column taskID has a chat about it that is not stopped, failed or done
+// (repoless chat design 3.5).
+func openChatCond(taskID string) string {
+	return `EXISTS (SELECT 1 FROM agent_sessions c WHERE c.subject_task_id = ` + taskID + ` AND c.kind = 'chat'
+	  AND c.state NOT IN ('stopped', 'failed') AND c.done_at = '')`
 }
 
 // SwitchInboxSortBackend moves a running sort to another backend, as an
@@ -110,7 +121,8 @@ func (s *Store) ScheduleSortSignInRetry(ctx context.Context, sortID string, now 
 // TakeSortSignInRetries returns at most limit failed sorts whose retry time has
 // come, when each is the newest sort of a backlog task of an inbox that sorts
 // automatically. A sort whose first failure is SignInGiveUp old is not
-// returned: its schedule is dropped.
+// returned: its schedule is dropped. A task with an open chat about it waits
+// until the chat ends, keeping its schedule.
 func (s *Store) TakeSortSignInRetries(ctx context.Context, now time.Time, limit int) ([]SortRetry, error) {
 	var out []SortRetry
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
@@ -124,6 +136,7 @@ func (s *Store) TakeSortSignInRetries(ctx context.Context, now time.Time, limit 
 			  WHERE x.sign_in_retry_at IS NOT NULL AND x.sign_in_retry_at <= ?
 			    AND x.state = 'failed' AND x.error_kind = 'auth'
 			    AND p.inbox = 1 AND p.inbox_auto_sort = 1 AND p.archived_at IS NULL AND st.category = 'backlog'
+			    AND NOT `+openChatCond("t.id")+`
 			    AND x.id = (SELECT y.id FROM inbox_sorts y WHERE y.task_id = x.task_id ORDER BY y.created_at DESC, y.id DESC LIMIT 1)
 			  ORDER BY x.sign_in_retry_at, x.id`, formatTime(now))
 		if err != nil {

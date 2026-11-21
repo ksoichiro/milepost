@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useState } from "react";
-import { queryKeys, useAgentSession, useTaskChats } from "../../api/queries";
+import { queryKeys, useAgentSession, useProjects, useTaskChats } from "../../api/queries";
 import type { AgentChat, TaskDetail } from "../../api/types";
 import { Skeleton } from "../../components/Skeleton";
 import { Conversation } from "../agent/Conversation";
@@ -105,6 +105,9 @@ export function AskTab({
   prompt?: string;
 }) {
   const chatsQuery = useTaskChats(prefix, task.display_id);
+  const project = useProjects().data?.find((candidate) => candidate.prefix === prefix);
+  // Until the projects arrive the banner keeps the usual text.
+  const noRepository = project !== undefined && !project.repo_path;
   const chats = chatsQuery.data ?? [];
   const [picked, setPicked] = useState<string | undefined>(undefined);
   // A given prompt (the Ask buttons) means the owner wants to write a new
@@ -185,7 +188,9 @@ export function AskTab({
   return (
     <section className={styles.tab} aria-label="Ask" data-task-id={task.display_id}>
       <p className={styles.banner}>
-        Ask: the agent reads this task and the repository and does not start work.
+        {noRepository
+          ? "Ask: the agent reads this task and does not start work."
+          : "Ask: the agent reads this task and the repository and does not start work."}
       </p>
       {body}
     </section>

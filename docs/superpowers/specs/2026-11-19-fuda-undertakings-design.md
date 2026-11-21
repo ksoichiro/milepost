@@ -37,10 +37,11 @@ a whole:
   details (the full question, the answer, the discussion) go in comments.
 - **The undertaking's conversation is the Ask chat of its root task**,
   extended (section 4). There is no new session kind.
-- **Where undertakings live**: any project. A project made for them should
-  have a record repository (`Create repository`), because a chat needs a
-  checkout to run in, and keep agent auto start off. This is configuration
-  and documentation only (section 5).
+- **Where undertakings live**: any project. A project made for them may
+  have a record repository (`Create repository`) to keep notes in, and keeps
+  agent auto start off. A chat no longer needs a checkout to run in
+  (`2026-11-21-fuda-repoless-chat-design.md`). This is configuration and
+  documentation only (section 5).
 
 ## 3. Summary
 

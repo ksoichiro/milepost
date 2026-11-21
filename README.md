@@ -190,8 +190,9 @@ writes says what it decided and why.
 
 The server also sorts a task on its own once it has not been edited for
 `[sort] delay`. A task you moved into the inbox by hand waits until you edit
-it, and a failed sort is not retried (press "Sort"). "Sort automatically" in
-the inbox's settings turns this off.
+it, a task with an open Ask chat about it waits until the chat stops or is
+marked done, and a failed sort is not retried (press "Sort"). "Sort
+automatically" in the inbox's settings turns this off.
 
 A link in the task is read only with the tools you grant. Without them the
 run sorts from the text and the URL alone.
@@ -232,6 +233,14 @@ the list: you can rename or delete them, and a message to a stopped chat
 resumes it. The conversation, approvals, usage meters and notifications work as
 in the Agent tab. It needs the same setup as agent sessions.
 
+A project without a repository path, such as the inbox, can use Ask too. Its
+chats run in an empty directory of their own (`ask-chat/<project ID>` in the
+data directory) and work with the project's tasks only. This is how an idea
+filed in the inbox is worked out in its Ask tab. While a chat about an inbox
+task is open (not stopped, failed or marked done), the server does not sort
+that task on its own; "Sort" still works. When a task moves to another
+project, its chats move with it and continue there.
+
 You can also ask about one task: open the Ask tab in the task detail (press
 `q`, or use the button on a Refine objection). The chat
 knows the task, can comment on and update it, and does not start work. It
@@ -249,10 +258,10 @@ splitting it, asking people, deciding, then handing implementation to the
 projects involved. In fuda it is one task with children, and its Ask chat is
 where the work happens.
 
-- **Where to keep them.** Any project works. A project made for undertakings
-  should have a repository, because the Ask chat runs in one: create it
-  without a repository path and use "Create repository" in its settings for a
-  record repository. Leave agent auto start off there.
+- **Where to keep them.** Any project works, with or without a repository.
+  To keep notes in git, create the project without a repository path and use
+  "Create repository" in its settings for a record repository. Leave agent
+  auto start off there.
 - **Children in any project.** A task's parent may be in another project.
   Study, question and decision items stay in the undertaking's project.
   Implementation and prototype tasks go in the project of the repository they

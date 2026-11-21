@@ -80,6 +80,7 @@ func newAgentManager(st *store.Store, cfg config.Config, gh agent.GitHub, det *b
 		Spawn:              agentSpawner(exe, spoolDir, claudeArgv, codexArgv, cfg),
 		LogDir:             spoolDir,
 		HelpDir:            filepath.Join(cfg.DataDir, "help-chat"),
+		ChatDir:            filepath.Join(cfg.DataDir, "ask-chat"),
 		LogRetention:       time.Duration(cfg.Agent.LogRetention),
 		DefaultLanguage:    cfg.Language,
 		Images:             images.New(cfg.DataDir),

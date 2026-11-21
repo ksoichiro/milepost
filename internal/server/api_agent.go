@@ -432,7 +432,7 @@ func (s *server) registerAgent(api huma.API) {
 
 	huma.Register(api, huma.Operation{OperationID: "start-project-chat", Method: http.MethodPost,
 		Path: "/api/v1/projects/{prefix}/chats", Summary: "Start a chat about a project", Tags: tags,
-		Description: "Starts claude in the project's repository, with no task and no worktree, and waits for it to come up. " +
+		Description: "Starts claude in the project's repository (an empty directory when the project has none), with no task and no worktree, and waits for it to come up. " +
 			"Answers 502 with the reason when it does not.",
 		Errors: []int{http.StatusBadGateway}},
 		func(ctx context.Context, in *chatStartInput) (*agentSessionOutput, error) {

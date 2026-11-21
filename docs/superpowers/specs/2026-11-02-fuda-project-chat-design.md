@@ -98,9 +98,9 @@ The owner's decisions (task description, 2026-11-01 and 2026-11-02):
   process and HTTP paths as task sessions.
 - A chat runs in the main checkout, which the owner may also use. It never
   creates a worktree or a branch, so `git worktree` code is not involved.
-- The project must have a `repo_path` that is a directory on the server
-  (422 otherwise, as the task start). A project without one shows a hint
-  to set it in Settings.
+- A `repo_path` that is set must be a directory on the server (422
+  otherwise, as the task start). A project without one runs its chats in an
+  empty directory (`2026-11-21-fuda-repoless-chat-design.md`).
 - Like task sessions, chat endpoints that run `claude` need the server
   token and `claude` on the machine (`GET /api/v1/agent-sessions/status`).
 - The agent loads the owner's normal Claude Code setup (sessions 4.4), so
