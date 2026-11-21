@@ -546,13 +546,16 @@ Stored in `localStorage`, edited at `/preferences`:
   browser is first opened and kept in memory for the rest of the page
   session; only a failed load is fetched again. A search field filters
   the list by file name: case-insensitive, every space-separated word
-  must appear. At most 50 matches are shown, with a count of the rest.
-  Enter in the search field imports the first match. Picking a scheme
+  must appear. Every match is listed in a scrolling box, with the
+  count below it. Enter in the search field imports the first match. Picking a scheme
   imports its `raw.githubusercontent.com` URL through the same path as
   a typed URL, so its id is that raw URL and it is selected right away
-  (the page itself is the preview; Remove undoes it). The list shows
-  names only: a color swatch per entry would need one request per
-  file. A failed list (including the 403 of the rate limit) shows an
+  (the page itself is the preview; Remove undoes it). Each entry shows
+  a swatch of base00, base05, base08, base0A, base0B, base0D and base0E.
+  Its file is read from `raw.githubusercontent.com`, which the API's
+  rate limit does not count, only once the entry scrolls into view,
+  and kept in memory for the page session; a file that fails shows no
+  swatch. A failed list (including the 403 of the rate limit) shows an
   error with Retry, and the URL field keeps working.
 - Fonts: a text font, a monospace font and a base font size. The two
   fonts are free text, a comma-separated list of family names (empty

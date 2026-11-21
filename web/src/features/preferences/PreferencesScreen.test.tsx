@@ -186,7 +186,8 @@ function serveCatalog(base16: HttpResponse<string> | string[]) {
       return Array.isArray(base16) ? listing("base16", base16) : base16;
     }),
     http.get(catalogApiUrl("base24").split("?")[0] ?? "", () => listing("base24", ["ocean-24"])),
-    http.get(`${rawBase}/base16/ocean.yaml`, () => new HttpResponse(scheme)),
+    // jsdom has no IntersectionObserver, so every swatch loads its file.
+    http.get(`${rawBase}/*`, () => new HttpResponse(scheme)),
   );
   return { calls: () => calls };
 }
@@ -201,6 +202,11 @@ test("schemeListIsSearchedAndPickedToImport", async () => {
   const search = await screen.findByLabelText("Search schemes");
   const list = await screen.findByRole("list", { name: "Schemes" });
   expect(within(list).getAllByRole("button")).toHaveLength(4);
+  // Each entry shows a few of its colors once its file is read.
+  const nord = within(list).getByRole("button", { name: "nord" });
+  await waitFor(() =>
+    expect(nord.querySelector("[data-swatch] span")).toHaveStyle({ background: "#2b303b" }),
+  );
 
   await user.type(search, "OCEAN");
   expect(
@@ -232,6 +238,18 @@ test("schemeListEnterImportsTheFirstMatch", async () => {
   await waitFor(() =>
     expect(getPreferences().palette).toBe(`imported:${rawBase}/base16/ocean.yaml`),
   );
+});
+
+test("schemeListShowsEveryMatch", async () => {
+  const names = Array.from({ length: 120 }, (_, index) => `s${String(index).padStart(3, "0")}`);
+  serveCatalog(names);
+  const user = userEvent.setup();
+  renderApp("/preferences");
+
+  await user.click(await screen.findByRole("button", { name: "Browse tinted-theming schemes" }));
+  const list = await screen.findByRole("list", { name: "Schemes" });
+  expect(within(list).getAllByRole("button")).toHaveLength(121);
+  expect(screen.getByText(/^121 schemes\./)).toBeInTheDocument();
 });
 
 test("schemeListFailureShowsRetryAndKeepsTheUrlField", async () => {

@@ -1,6 +1,9 @@
+import { fetchScheme, type Base16Colors } from "./base16";
+
 // The scheme files of tinted-theming/schemes, for picking one by name instead
-// of finding its URL. Only the names are listed: a swatch per entry would need
-// one request per file, and the GitHub API allows 60 an hour without a token.
+// of finding its URL. The list comes from the GitHub API, which allows 60
+// requests an hour without a token, so the colors of each entry are read from
+// raw.githubusercontent.com instead, which that limit does not count.
 
 const repo = "tinted-theming/schemes";
 const ref = "spec-0.11";
@@ -72,9 +75,30 @@ export function loadSchemeCatalog(fetcher: typeof fetch = fetch): Promise<Catalo
   return cached;
 }
 
+const colorsByUrl = new Map<string, Promise<Base16Colors>>();
+
+// The swatches ask for the entries in view, so scrolling back does not fetch
+// again. A failure is not kept, so the entry can try again when shown again.
+export function loadSchemeColors(
+  url: string,
+  fetcher: typeof fetch = fetch,
+): Promise<Base16Colors> {
+  let pending = colorsByUrl.get(url);
+  if (pending === undefined) {
+    const loading = fetchScheme(url, fetcher).then((palette) => palette.colors);
+    pending = loading;
+    colorsByUrl.set(url, loading);
+    loading.catch(() => {
+      if (colorsByUrl.get(url) === loading) colorsByUrl.delete(url);
+    });
+  }
+  return pending;
+}
+
 // For tests, which share the module between cases.
 export function resetSchemeCatalog(): void {
   cached = null;
+  colorsByUrl.clear();
 }
 
 export function filterSchemes(list: CatalogScheme[], query: string): CatalogScheme[] {
