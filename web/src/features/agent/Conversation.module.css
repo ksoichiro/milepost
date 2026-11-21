@@ -17,7 +17,9 @@
 @media (max-width: 1023px) {
   .dock {
     position: sticky;
-    bottom: var(--bar-bottom, 0px);
+    /* Not offset by the bottom bar: on a phone the tab is the scroller (it
+       ends above the bar), so the offset would leave a gap under the dock. */
+    bottom: 0;
     z-index: 5;
     padding-bottom: calc(8px + var(--safe-bottom, env(safe-area-inset-bottom)));
     border-radius: 6px 6px 0 0;

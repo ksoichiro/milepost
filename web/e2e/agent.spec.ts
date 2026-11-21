@@ -107,6 +107,37 @@ test("agent: a reload mid-session shows the same timeline", async ({ page, reque
   await expect(page.getByRole("status").filter({ hasText: "Finished" })).toBeVisible(timeout);
 });
 
+test("agent: on a phone with the bar at the bottom the dock ends right above it", async ({
+  page,
+  request,
+}, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    const key = Object.keys(localStorage).find((k) => k.endsWith("fuda.preferences.v1"));
+    const stored = key === undefined ? {} : JSON.parse(localStorage.getItem(key) ?? "{}");
+    localStorage.setItem(
+      key ?? "fuda.preferences.v1",
+      JSON.stringify({ ...stored, topbarBottom: true }),
+    );
+  });
+  const id = await createTask(request, `agent phone bar ${Date.now()}-${testInfo.retry}`);
+  await startAgent(page, id, "hello stub");
+  await expect(page.getByText("Your turn").first()).toBeVisible(timeout);
+
+  const bar = await page.getByRole("banner").first().boundingBox();
+  const send = await page.getByRole("button", { name: "Send", exact: true }).boundingBox();
+  expect(bar).not.toBeNull();
+  expect(send).not.toBeNull();
+  // Only the dock's padding and the page margin sit between them.
+  const gap = bar!.y - (send!.y + send!.height);
+  expect(gap).toBeGreaterThanOrEqual(0);
+  expect(gap).toBeLessThan(40);
+
+  await page.getByRole("button", { name: "Finish", exact: true }).click();
+  await page.getByRole("button", { name: "Finish without merging" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Finished" })).toBeVisible(timeout);
+});
+
 test("agent: a long conversation opens at its end", async ({ page, request }, testInfo) => {
   const id = await createTask(request, `agent long ${Date.now()}-${testInfo.retry}`);
   await startAgent(page, id, "STUB-LONG");
