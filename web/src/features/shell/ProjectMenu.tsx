@@ -21,7 +21,14 @@ import { ProjectChip } from "./ProjectChip";
 import styles from "./ProjectMenu.module.css";
 
 // The phone replacement for the rail: the same destinations in one menu.
-export function ProjectMenu({ currentPrefix }: { currentPrefix?: string }) {
+export function ProjectMenu({
+  currentPrefix,
+  side = "bottom",
+}: {
+  currentPrefix?: string;
+  // "top" when the bar sits at the bottom of the screen, so the menu opens up.
+  side?: "top" | "bottom";
+}) {
   const { data } = useProjects();
   const projects = inboxFirst((data ?? []).filter((project) => project.archived_at === null));
   const attention = useAttentionCounts();
@@ -35,7 +42,12 @@ export function ProjectMenu({ currentPrefix }: { currentPrefix?: string }) {
         <ChevronDown size={16} aria-hidden />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content className={styles.content} align="start" sideOffset={4}>
+        <DropdownMenu.Content
+          className={styles.content}
+          align="start"
+          side={side}
+          sideOffset={side === "top" ? 8 : 4}
+        >
           <DropdownMenu.Label className={styles.label}>Projects</DropdownMenu.Label>
           {projects.map((project) => {
             const needs = attention.get(project.prefix);

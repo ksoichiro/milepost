@@ -22,6 +22,7 @@ describe("preferences", () => {
       agentCodexMode: null,
       agentCodexChoiceDefaults: null,
       railCollapsed: false,
+      topbarBottom: false,
       detailFullscreen: false,
       pushQuietStart: "",
       pushQuietEnd: "",
@@ -52,6 +53,7 @@ describe("preferences", () => {
       agentCodexMode: null,
       agentCodexChoiceDefaults: null,
       railCollapsed: false,
+      topbarBottom: false,
       detailFullscreen: false,
       pushQuietStart: "",
       pushQuietEnd: "",
@@ -86,6 +88,7 @@ describe("preferences", () => {
       agentCodexMode: null,
       agentCodexChoiceDefaults: null,
       railCollapsed: false,
+      topbarBottom: false,
       detailFullscreen: false,
       pushQuietStart: "",
       pushQuietEnd: "",
@@ -141,6 +144,14 @@ describe("preferences", () => {
 
     localStorage.setItem(storageKey, JSON.stringify({ railCollapsed: "yes" }));
     expect(getPreferences().railCollapsed).toBe(false);
+  });
+
+  it("topbarBottomRoundTripsAndBadValuesFallBack", () => {
+    setPreferences({ topbarBottom: true });
+    expect(getPreferences().topbarBottom).toBe(true);
+
+    localStorage.setItem(storageKey, JSON.stringify({ topbarBottom: "yes" }));
+    expect(getPreferences().topbarBottom).toBe(false);
   });
 
   it("detailFullscreenRoundTripsAndBadValuesFallBack", () => {

@@ -74,8 +74,16 @@ function GlobalShortcuts({
 }
 
 export function AppLayout() {
-  const { theme, railCollapsed, fontSans, fontMono, fontSize, fontSansUrl, fontMonoUrl } =
-    usePreferences();
+  const {
+    theme,
+    railCollapsed,
+    topbarBottom,
+    fontSans,
+    fontMono,
+    fontSize,
+    fontSansUrl,
+    fontMonoUrl,
+  } = usePreferences();
   const { prefix } = useParams({ strict: false });
   useOfflineSync();
   const viewport = useViewport();
@@ -83,6 +91,8 @@ export function AppLayout() {
   const phone = viewport === "phone";
   const serverVersion = useServerVersion();
   const railHidden = wide && railCollapsed;
+  // Wider screens have no top bar to move, so the preference is ignored there.
+  const barBottom = phone && topbarBottom;
   useRefineCompletionAlerts();
   useFinishJobAlerts();
   useAgentPushAlerts();
@@ -102,7 +112,11 @@ export function AppLayout() {
     <ShortcutProvider>
       <GlobalShortcuts railToggles={wide} prefix={prefix} />
       <CommandPalette />
-      <div className={styles.shell} data-rail-hidden={railHidden || undefined}>
+      <div
+        className={styles.shell}
+        data-rail-hidden={railHidden || undefined}
+        data-topbar-bottom={barBottom || undefined}
+      >
         {railHidden ? (
           <button
             type="button"
@@ -123,7 +137,7 @@ export function AppLayout() {
           </div>
         )}
         <header className={styles.topbar}>
-          <ProjectMenu currentPrefix={prefix} />
+          <ProjectMenu currentPrefix={prefix} side={barBottom ? "top" : "bottom"} />
           {phone && serverVersion !== null && (
             <span className={styles.version} data-testid="server-version">
               {serverVersion}

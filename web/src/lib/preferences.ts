@@ -27,6 +27,8 @@ export type Preferences = {
   agentCodexChoiceDefaults: { model: string; effort: string; mode: string } | null;
   // The left rail is hidden on wide screens (Cmd+B or the rail's button).
   railCollapsed: boolean;
+  // Phones only: the top bar sits at the bottom edge, within thumb reach.
+  topbarBottom: boolean;
   // The detail pane hides the list and takes the whole main pane (desktop only).
   detailFullscreen: boolean;
   // Quiet hours for push notifications (HH:MM in the browser's time zone).
@@ -65,6 +67,7 @@ const defaults: Preferences = {
   agentCodexMode: null,
   agentCodexChoiceDefaults: null,
   railCollapsed: false,
+  topbarBottom: false,
   detailFullscreen: false,
   pushQuietStart: "",
   pushQuietEnd: "",
@@ -128,6 +131,8 @@ function parse(raw: string | null): Preferences {
     agentCodexChoiceDefaults: choiceDefaults(fields.agentCodexChoiceDefaults),
     railCollapsed:
       typeof fields.railCollapsed === "boolean" ? fields.railCollapsed : defaults.railCollapsed,
+    topbarBottom:
+      typeof fields.topbarBottom === "boolean" ? fields.topbarBottom : defaults.topbarBottom,
     detailFullscreen:
       typeof fields.detailFullscreen === "boolean"
         ? fields.detailFullscreen
