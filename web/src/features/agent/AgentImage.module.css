@@ -48,7 +48,9 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  width: min(96vw, max-content);
+  width: 96vw;
+  height: 92vh;
+  box-sizing: border-box;
   max-height: 92vh;
   padding: 12px;
   border: 1px solid var(--border);
@@ -75,10 +77,39 @@
   cursor: pointer;
 }
 
+.controls {
+  display: flex;
+  gap: 6px;
+}
+
+.viewport {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
+}
+
 .full {
   display: block;
   max-width: 100%;
-  max-height: calc(92vh - 60px);
-  margin: 0 auto;
+  max-height: 100%;
   object-fit: contain;
+}
+
+@media (max-width: 767px) {
+  .dialog {
+    inset: 0;
+    width: 100vw;
+    height: 100dvh;
+    max-height: none;
+    padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+      max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    border: 0;
+    border-radius: 0;
+    transform: none;
+  }
 }
