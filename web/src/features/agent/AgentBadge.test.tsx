@@ -19,3 +19,17 @@ test("rendersNothingForNullOrUnknown", () => {
   rerender(<AgentBadge state="mystery" />);
   expect(container).toBeEmptyDOMElement();
 });
+
+test.each([
+  ["working", "Working"],
+  ["needs_you", "Needs you"],
+  ["your_turn", "Your turn"],
+  ["failed", "Failed"],
+])("icon mode labels %s without visible text", (state, label) => {
+  render(<AgentBadge state={state} variant="icon" />);
+  const badge = screen.getByLabelText(label);
+  expect(badge).toHaveAttribute("title", `Agent: ${label}`);
+  expect(badge).toHaveAttribute("data-state", state);
+  expect(badge).toHaveTextContent("");
+  expect(badge.querySelector("svg")).toBeInTheDocument();
+});

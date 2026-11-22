@@ -43,7 +43,7 @@ test("chat: start, approve, reopen, rename and delete", async ({ page }, testInf
   await expect(page).toHaveURL(/\/p\/MOD\/ask\/[^/?]+$/, timeout);
   const chatUrl = page.url();
 
-  await expect(page.getByText("Needs you").first()).toBeVisible(timeout);
+  await expect(page.getByLabel("Needs you", { exact: true }).first()).toBeVisible(timeout);
   await page.getByRole("button", { name: "Allow", exact: true }).click();
   await expect(page.getByText("Your turn").first()).toBeVisible(timeout);
 
@@ -76,7 +76,7 @@ test("chat: the rail's Ask item shows Needs you while Tasks is open", async ({
   await page.getByRole("textbox", { name: "Question" }).fill(title);
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page).toHaveURL(/\/p\/MOD\/ask\/[^/?]+$/, timeout);
-  await expect(page.getByText("Needs you").first()).toBeVisible(timeout);
+  await expect(page.getByLabel("Needs you", { exact: true }).first()).toBeVisible(timeout);
 
   // The badge comes from the attention list, so it shows on pages that never
   // load the chats.

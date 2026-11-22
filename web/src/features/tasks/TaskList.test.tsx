@@ -156,8 +156,8 @@ test("runningMarkerWinsOverFailureMarker", () => {
 
 test("rowShowsAgentBadge", () => {
   renderList();
-  expect(within(row("MOD-1")).getByText("Your turn")).toBeInTheDocument();
-  expect(within(row("MOD-2")).queryByText("Your turn")).toBeNull();
+  expect(within(row("MOD-1")).getByLabelText("Your turn")).toBeInTheDocument();
+  expect(within(row("MOD-2")).queryByLabelText("Your turn")).toBeNull();
 });
 
 test("finishedRowsAreMarked", () => {
@@ -236,7 +236,7 @@ test("resumeTimeShowsNextToTheBadge", () => {
   renderList();
 
   const first = row("MOD-1");
-  expect(within(first).getByText("Your turn")).toBeInTheDocument();
+  expect(within(first).getByLabelText("Your turn")).toBeInTheDocument();
   const time = within(first).getByText("⏱ 15:03");
   expect(time).toHaveAttribute("title", today.toLocaleString());
 

@@ -40,7 +40,7 @@ test("agent: approve, answer a question, merge and finish", async ({ page, reque
   const id = await createTask(request, `agent flow ${Date.now()}-${testInfo.retry}`);
   await startAgent(page, id, "STUB-APPROVE");
 
-  await expect(page.getByText("Needs you").first()).toBeVisible(timeout);
+  await expect(page.getByLabel("Needs you", { exact: true }).first()).toBeVisible(timeout);
   // Other flows may leave sessions waiting too, so look for this task's row.
   // The attention list is polled, so the indicator can lag the tab.
   await page.getByRole("button", { name: /waiting for you$/ }).click(timeout);
@@ -88,7 +88,8 @@ test("agent: approve, answer a question, merge and finish", async ({ page, reque
   expect(response.ok()).toBeTruthy();
   expect((await response.json()).status_category).toBe("done");
   await expect(page.getByText("Your turn")).toHaveCount(0);
-  await expect(page.getByText("Needs you")).toHaveCount(0);
+  await expect(page.getByLabel("Needs you", { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("Your turn", { exact: true })).toHaveCount(0);
 });
 
 test("agent: a reload mid-session shows the same timeline", async ({ page, request }, testInfo) => {
@@ -141,7 +142,7 @@ test("agent: on a phone with the bar at the bottom the dock ends right above it"
 test("agent: a long conversation opens at its end", async ({ page, request }, testInfo) => {
   const id = await createTask(request, `agent long ${Date.now()}-${testInfo.retry}`);
   await startAgent(page, id, "STUB-LONG");
-  await expect(page.getByText("Needs you").first()).toBeVisible(timeout);
+  await expect(page.getByLabel("Needs you", { exact: true }).first()).toBeVisible(timeout);
 
   await page.reload();
   await expect(page.getByRole("button", { name: "Allow", exact: true })).toBeVisible(timeout);

@@ -84,7 +84,7 @@ function RowLink({
     <>
       <span className={styles.rowTitle}>{chat.title}</span>
       <span className={styles.rowMeta}>
-        <AgentBadge state={chat.badge} />
+        <AgentBadge state={chat.badge} variant="icon" />
         <time dateTime={chat.updated_at} title={chat.updated_at}>
           {relativeTime(chat.updated_at)}
         </time>

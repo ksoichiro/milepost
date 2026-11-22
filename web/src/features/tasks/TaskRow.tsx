@@ -260,7 +260,7 @@ export function TaskRow({
       {extra}
       {task.agent_state != null && (
         <span className={styles.agentBadge}>
-          <AgentBadge state={task.agent_state} />
+          <AgentBadge state={task.agent_state} variant="icon" />
           {task.agent_resume_at != null && <ResumeTime at={task.agent_resume_at} />}
         </span>
       )}

@@ -2,6 +2,7 @@
   display: inline-flex;
   flex: none;
   align-items: center;
+  gap: 4px;
   height: 18px;
   padding: 0 6px;
   border: 1px solid currentColor;
@@ -9,6 +10,12 @@
   font-size: calc(11px * var(--font-scale));
   line-height: 1;
   white-space: nowrap;
+}
+
+.icon {
+  height: 14px;
+  padding: 0;
+  border: 0;
 }
 
 /* Pulses in brightness only, with the same timing as the conversation's
