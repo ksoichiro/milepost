@@ -1,0 +1,202 @@
+# fuda: gated auto-merge of agent work
+
+Status: draft, 2026-11-23. Builds on `2026-11-06-fuda-branch-tracking-design.md`
+(local-merge), `2026-11-08-fuda-merge-method-design.md` and
+`2026-11-18-fuda-instruction-merge-guard-design.md`. This is a design only.
+The implementation is split into tasks (section 9).
+
+## 1. Goal
+
+A branch or pull request an agent produced reaches `main` without a click when
+every gate in section 3 holds. The owner stops confirming each small, safe
+change in the morning and looks at what was merged afterwards (the sampling
+view is a separate design).
+
+Auto-merge is only as safe as its checks, and it suits changes that are easy to
+undo. So it starts with the changes whose risk is set by their kind alone
+(documentation, tests) and widens to code only once the verification skill
+exists and its result can be read (section 5).
+
+## 2. Decisions
+
+- Per project, off by default. The setting sits next to `refine_auto_apply` in
+  the project settings and also picks the scope (section 5).
+- Stage 1 covers documentation-only and test-only changes (option A). Stage 2
+  adds code changes that carry a passing verification result. Code changes are
+  not in stage 1 (option B was rejected).
+- Both integrations are covered: `local-merge` (`git merge --no-ff`) and `pr`
+  (`gh pr merge`, with the project's merge method). Auto-merge calls the same
+  code as "Merge and finish", so every existing check still runs.
+- Auto-merge ends at `main`. It never pushes and never runs `make deploy`, which
+  stay manual (decided, see section 7).
+- fuda runs the checks itself instead of trusting the agent's report
+  (section 4).
+- The instruction-file guard is not relaxed. A branch that touches an
+  instruction path is never auto-merged, and `confirm_instruction_changes` is
+  never sent by fuda.
+
+## 3. Gates
+
+All of these must hold, evaluated in this order. The first failure decides the
+outcome (section 6).
+
+1. **Enabled.** The project's `auto_merge` is not `off`.
+2. **Scope.** The changed files (`git diff --name-only <main>...<branch>`, or
+   `gh pr diff --name-only`) fit the project's stage (section 5). A file that
+   cannot be classified counts as code.
+3. **No instruction files.** `model.MatchInstructionPaths` over the same file
+   list is empty. This reuses the guard as it is.
+4. **Order.** `unmergedPrerequisite` is empty: every `blocked_by` task's branch
+   is merged.
+5. **Mergeable.** The existing candidate check passes (`local-merge`: main
+   checkout on main, clean, no merge in progress, branch exists. `pr`: the pull
+   request is open and mergeable).
+6. **Size.** Changed files and changed lines (added plus deleted, from
+   `git diff --numstat`) are within the stage's limits. The starting values are
+   constants in the server, to be tuned once real data exists:
+
+   | Stage | Files | Lines |
+   | --- | --- | --- |
+   | 1 (docs and tests) | 20 | 500 |
+   | 2 (code) | 15 | 300 |
+
+7. **Checks passed** (section 4), for the current branch tip.
+8. **Verification passed** (stage 2 only, section 5), for the current branch
+   tip.
+
+Gates 1 to 6 are cheap and read git only. Gates 7 and 8 are the expensive ones
+and run last, so a change that fails early costs nothing.
+
+## 4. Where the check results come from
+
+Options for `make ci` and `make web-e2e`:
+
+- **A. The agent reports.** The agent comments that it ran them. Cheap, but the
+  gate then trusts the thing it is meant to restrain. A stale or untrue report
+  passes.
+- **B. fuda runs them (chosen).** After gates 1 to 6 hold, fuda creates a
+  throwaway detached worktree from `main`, merges the branch into it, runs the
+  project's `auto_merge_check_command`, and records the result against the
+  branch tip SHA. The check therefore covers the merge result, not just the
+  branch, which is what the merge will produce.
+- **C. Both.** Not worth the complexity.
+
+Details for B:
+
+- `auto_merge_check_command` is a project setting (empty means auto-merge cannot
+  pass gate 7, except for documentation-only changes below). For this
+  repository it is `make ci && make web-e2e`. fuda runs it with the repository's
+  existing test-load guard, so it waits behind other runs instead of piling on.
+- A documentation-only change (every file under `docs/`, a root `*.md`, or
+  `deploy/README.md`, the definition in `AGENTS.md`) skips the command, as
+  humans do today. This list is the same one as `paths-ignore` in the CI
+  workflow and moves to a single shared helper so the three places cannot
+  drift.
+- The result is stored on the branch record (tip SHA, command, exit status,
+  finished at, log tail). A new tip invalidates it. Results are not reused
+  across tips.
+- A run has a timeout (30 minutes) and at most one runs per project at a time.
+  Timeout and failure both count as "checks failed".
+- The worktree is removed afterwards, success or not.
+
+## 5. Scope and stages
+
+`auto_merge` takes one of `off`, `docs_tests` and `code`.
+
+| Value | Auto-merges | Needs |
+| --- | --- | --- |
+| `off` (default) | nothing | |
+| `docs_tests` | documentation-only or test-only changes | gates 1 to 7 |
+| `code` | the above, plus code changes | gates 1 to 8 |
+
+Classification, per changed file:
+
+- Documentation: the `AGENTS.md` definition above.
+- Test: `*_test.go`, `*.test.ts`, `*.test.tsx`, `web/e2e/**`, and `testdata/`
+  directories. A change is test-only when every file is a test file. A mix of
+  tests and documentation counts as `docs_tests`. Anything else is code, so a
+  change that touches one production file and one test is code.
+- Instruction paths are handled by gate 3 before any of this.
+
+Stage 2 and the verification skill. The verification skill (a separate task)
+makes the agent start a throwaway fuda, operate the change and comment the
+result. Auto-merge reads that result, so the skill's output needs a fixed shape.
+This design asks the skill for one line in a task comment:
+
+```
+Verification: pass <tip sha>
+```
+
+(`fail` and `skip` are the other values). fuda accepts a result only when the
+SHA equals the branch tip and the comment actor is the session's agent. Stage 2
+is not implemented until the skill exists and emits this line. If the skill
+design needs another shape, this section changes, not the skill's usefulness.
+
+## 6. Outcomes and failure handling
+
+Evaluation runs when an agent session for the task ends with a recorded branch,
+and again on a periodic sweep for candidates that were deferred.
+
+- **Out of scope** (gates 1, 2, 3, 4, 6, 8 when the result is simply absent): the
+  normal flow continues. The candidate stays for the owner's click, with the
+  reason shown. No alarm, because this is the common case.
+- **Waiting on the environment** (gate 5: main checkout dirty or busy): deferred
+  and retried by the sweep. After 1 hour the reason is surfaced as a task
+  comment once.
+- **Checks failed, verification failed, or the merge itself failed**: nothing is
+  merged and the session is marked `needs_you` with the unmet gate as the
+  reason, shown in the candidate reason. The owner decides.
+- A merge that failed halfway is aborted by the existing `GitMerger.Merge`, so
+  main is left as it was.
+
+Evaluation takes the same per-repository lock as `Merge`, and re-reads the
+branch tip inside it. A tip that moved since gate 7 means the result is stale
+and the evaluation restarts.
+
+## 7. Production: push and deploy are out of scope
+
+Decided with the owner: auto-merge stops at `main`. Pushing `main` needs the
+owner's go-ahead (`AGENTS.md`) and `make deploy` only runs by hand on `main`.
+A merged-but-not-pushed state is already shown from git (branch graph), so it
+needs no new surface.
+
+## 8. Record and revert
+
+Every auto-merge writes:
+
+- a task comment by the actor `fuda-auto-merge`: time, branch, merge commit,
+  method, which stage and which gates passed, changed files and lines, the check
+  result (command, exit status) and the verification line used,
+- an activity entry with the same actor, so queries by actor list them. The
+  sampling view builds on this.
+
+Revert is manual. For `local-merge`: `git revert -m 1 <merge commit>` on `main`,
+using the merge commit from the comment. For `pr` with the merge method: the
+GitHub revert button, or `git revert` of the merge or squash commit. fuda does
+not get a revert button in the first implementation. When the owner finds a
+problem in sampling, the revert goes in as an ordinary change, and the follow-up
+task is the existing "register what went wrong" flow. A revert button can be
+added if reverts turn out to be frequent.
+
+A project can switch auto-merge off at any time. Pending evaluations stop at
+the next gate 1 check, and already merged work is unaffected.
+
+## 9. Not covered, and implementation tasks
+
+Not covered: automatic push or deploy, auto-merge of branches that touch
+instruction files, merging into a branch other than the repository's main
+branch, and the sampling view.
+
+Implementation tasks, in order (each its own fuda task):
+
+1. Settings and classification: `auto_merge`, `auto_merge_check_command`, the
+   shared documentation and test classifier, size measurement, API and web
+   settings.
+2. Gate evaluation and the candidate reason text, wired into the finish
+   candidates without merging yet (dry run, visible to the owner).
+3. fuda-run checks: the throwaway merge worktree, the stored result, timeouts,
+   the shared load guard.
+4. The merge trigger on session end plus the sweep, both integrations, the
+   `needs_you` outcome and the record (section 8). Stage 1 is complete here.
+5. Stage 2: read the verification line, add the `code` value. Blocked on the
+   verification skill.
