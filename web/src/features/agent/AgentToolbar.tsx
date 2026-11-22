@@ -17,8 +17,8 @@ import { FINISH_RUNNING, START_RUNNING } from "./useAgentStart";
 import { stateLabel } from "./stateLabel";
 import styles from "./AgentToolbar.module.css";
 import { formatDateTime } from "../../lib/dateTime";
-import { ButtonIcon } from "../../components/ButtonIcon";
-import { GitMerge } from "lucide-react";
+import { ToolbarAction } from "../../components/ToolbarAction";
+import { Check, Clipboard, ExternalLink, GitMerge, GitPullRequestArrow } from "lucide-react";
 
 const MERGE_HINT = "Merge pull requests (keep sessions)";
 
@@ -94,46 +94,64 @@ export function AgentToolbar({ taskId, sessions, session, question = false, onSe
         {stateLabel(session.state, question, session.attention)}
       </span>
       {previewUrl !== null && previewUrl !== undefined && (
-        <a className={styles.button} href={previewUrl} target="_blank" rel="noopener">
-          Preview
-        </a>
+        <ToolbarAction label="Preview">
+          <a
+            aria-label="Preview"
+            className={styles.button}
+            href={previewUrl}
+            target="_blank"
+            rel="noopener"
+          >
+            <ExternalLink size={14} aria-hidden />
+          </a>
+        </ToolbarAction>
       )}
       {!finished && (
-        <button
-          type="button"
-          className={styles.button}
-          onClick={() => void copyText(session.worktree_path)}
-        >
-          Copy path
-        </button>
+        <ToolbarAction label="Copy path">
+          <button
+            type="button"
+            aria-label="Copy path"
+            className={styles.button}
+            onClick={() => void copyText(session.worktree_path)}
+          >
+            <Clipboard size={14} aria-hidden />
+          </button>
+        </ToolbarAction>
       )}
       {!finished && canRun && <ChangesPopover changes={changes.data ?? []} />}
       <AgentJobs taskId={taskId} />
       <span className={styles.spacer} />
       {canFinish && canMerge && (
-        <button
-          type="button"
-          className={styles.button}
-          disabled={blockedReason !== undefined}
-          // title, not aria-label: it becomes the accessible description and keeps
-          // the accessible name "Merge" that the visible label promises.
-          title={blockedReason ?? MERGE_HINT}
-          onClick={() => setMerging(true)}
-        >
-          <ButtonIcon icon={GitMerge} />
-          Merge
-        </button>
+        <ToolbarAction label={blockedReason ?? MERGE_HINT}>
+          <button
+            type="button"
+            aria-label="Merge"
+            title={blockedReason ?? MERGE_HINT}
+            className={styles.button}
+            disabled={blockedReason !== undefined}
+            onClick={() => setMerging(true)}
+          >
+            <GitMerge size={14} aria-hidden />
+          </button>
+        </ToolbarAction>
       )}
       {canFinish && canMerge && (
-        <button
-          type="button"
-          className={`${styles.button} ${styles.primary}`}
-          disabled={blockedReason !== undefined}
-          title={blockedReason}
-          onClick={() => setFinishing(true)}
-        >
-          {hasPullRequest ? "Merge and finish" : "Finish"}
-        </button>
+        <ToolbarAction label={blockedReason ?? (hasPullRequest ? "Merge and finish" : "Finish")}>
+          <button
+            type="button"
+            aria-label={hasPullRequest ? "Merge and finish" : "Finish"}
+            title={blockedReason}
+            className={`${styles.button} ${styles.primary}`}
+            disabled={blockedReason !== undefined}
+            onClick={() => setFinishing(true)}
+          >
+            {hasPullRequest ? (
+              <GitPullRequestArrow size={14} aria-hidden />
+            ) : (
+              <Check size={14} aria-hidden />
+            )}
+          </button>
+        </ToolbarAction>
       )}
       {merging && <MergeDialog taskId={taskId} onClose={() => setMerging(false)} />}
       {finishing && <FinishDialog taskId={taskId} onClose={() => setFinishing(false)} />}

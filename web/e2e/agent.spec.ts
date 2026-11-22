@@ -75,7 +75,7 @@ test("agent: approve, answer a question, merge and finish", async ({ page, reque
     page.getByRole("status").filter({ hasText: new RegExp(`^Finished ${id}`) }),
   ).toBeVisible(timeout);
 
-  await page.getByText("Job history").click();
+  await page.getByRole("button", { name: /Job history/ }).click();
   // The start job is in the history too, so look at the finish row.
   await expect(
     page
