@@ -339,6 +339,11 @@ Phone (under 768px):
   Opening a chat shows the conversation full screen with a back arrow and
   the title in the header. The new-chat form is full screen too, at
   `/p/<prefix>/ask?new=true`.
+- Like the task's Ask and Agent tabs, the Ask screen fills the window below
+  the top bar and only the pane scrolls: the timeline of an open chat (its
+  toolbar and the dock stay put), or the list under its heading and the
+  "New chat" button. The page itself has nothing to scroll, with the bar at
+  the top or the bottom. The help chats share the screen and the rule.
 - The owner's choice: a second floating button above the existing "new
   task" one. It is a 48px circle, the same size as the "new task" button, with the
   speech bubble icon and the accessible name "Ask about this project". It
