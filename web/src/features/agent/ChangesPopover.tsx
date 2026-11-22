@@ -1,3 +1,5 @@
+import { Files } from "lucide-react";
+import { ToolbarAction } from "../../components/ToolbarAction";
 import * as Popover from "@radix-ui/react-popover";
 import type { AgentChange } from "../../api/types";
 import styles from "./AgentToolbar.module.css";
@@ -7,7 +9,11 @@ export function ChangesPopover({ changes }: { changes: AgentChange[] }) {
   const opener = useOpenFile();
   return (
     <Popover.Root>
-      <Popover.Trigger className={styles.button}>Changes ({changes.length})</Popover.Trigger>
+      <ToolbarAction label={`Changes (${changes.length})`}>
+        <Popover.Trigger className={styles.button} aria-label={`Changes (${changes.length})`}>
+          <Files size={14} aria-hidden /> <span>{changes.length}</span>
+        </Popover.Trigger>
+      </ToolbarAction>
       <Popover.Portal>
         <Popover.Content className={styles.popover} align="start" sideOffset={4}>
           {changes.length === 0 ? (

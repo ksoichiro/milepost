@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Trash2 } from "lucide-react";
+import { ArrowLeft, Trash2, Check, RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useDeleteChat, useRenameChat, useSetChatDone } from "../../api/mutations";
 import type { AgentSession } from "../../api/types";
@@ -10,7 +10,7 @@ import toolbarStyles from "../agent/AgentToolbar.module.css";
 import { stateLabel } from "../agent/stateLabel";
 import styles from "./chat.module.css";
 import { deleteChatConfirmed } from "./confirmDelete";
-import { ButtonIcon } from "../../components/ButtonIcon";
+import { ToolbarAction } from "../../components/ToolbarAction";
 
 // Enter saves, Escape cancels, leaving the field saves. Shared by the toolbar
 // and the list row.
@@ -171,23 +171,28 @@ export function ChatToolbar({ prefix, session, title, done, question, back, onDe
           : stateLabel(session.state, question, session.attention)}
       </span>
       <span className={toolbarStyles.spacer} />
-      <button
-        type="button"
-        className={toolbarStyles.button}
-        disabled={!online || setDone.isPending}
-        onClick={() => setDone.mutate({ prefix, sessionId: session.id, done: !done })}
-      >
-        {done ? "Reopen" : "Mark done"}
-      </button>
-      <button
-        type="button"
-        className={toolbarStyles.button}
-        disabled={!online || remove.isPending}
-        onClick={onDelete}
-      >
-        <ButtonIcon icon={Trash2} />
-        Delete
-      </button>
+      <ToolbarAction label={done ? "Reopen" : "Mark done"}>
+        <button
+          type="button"
+          aria-label={done ? "Reopen" : "Mark done"}
+          className={toolbarStyles.button}
+          disabled={!online || setDone.isPending}
+          onClick={() => setDone.mutate({ prefix, sessionId: session.id, done: !done })}
+        >
+          {done ? <RotateCcw size={14} aria-hidden /> : <Check size={14} aria-hidden />}
+        </button>
+      </ToolbarAction>
+      <ToolbarAction label="Delete">
+        <button
+          type="button"
+          aria-label="Delete"
+          className={toolbarStyles.button}
+          disabled={!online || remove.isPending}
+          onClick={onDelete}
+        >
+          <Trash2 size={14} aria-hidden />
+        </button>
+      </ToolbarAction>
     </div>
   );
 }

@@ -1,3 +1,5 @@
+import { History } from "lucide-react";
+import { ToolbarAction } from "../../components/ToolbarAction";
 import * as Popover from "@radix-ui/react-popover";
 import { Copy } from "lucide-react";
 import { useAgentJobs } from "../../api/queries";
@@ -32,7 +34,11 @@ export function AgentJobs({ taskId }: { taskId: string }) {
   if (jobs.length === 0) return null;
   return (
     <Popover.Root>
-      <Popover.Trigger className={toolbar.button}>Job history ({jobs.length})</Popover.Trigger>
+      <ToolbarAction label={`Job history (${jobs.length})`}>
+        <Popover.Trigger className={toolbar.button} aria-label={`Job history (${jobs.length})`}>
+          <History size={14} aria-hidden /> <span>{jobs.length}</span>
+        </Popover.Trigger>
+      </ToolbarAction>
       <Popover.Portal>
         <Popover.Content className={toolbar.popover} align="start" sideOffset={4}>
           <ul className={styles.list}>

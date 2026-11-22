@@ -577,8 +577,10 @@ only). In words:
   own and the input box stays at the bottom without a gap below it. The
   list pane, the detail pane and the conversation use thin scrollbars.
 - Toolbar under the tabs: session select (when there are several),
-  state label, "Preview" (4.12), "Copy path", "Changes (n)" (4.13), and
-  "Merge and finish" (4.10).
+  state label, "Preview" (4.12), "Copy path", "Changes (n)" (4.13),
+  "Job history", "Merge", and "Finish" or "Merge and finish" (4.10).
+  Actions use icons with counts where applicable. Tooltips explain them on
+  hover, focus, or touch long press, including reasons an action is disabled.
 - Activity bar directly above the input box, shown while the session is
   `starting`, `running` or `requires_action`: a spinner with "Working…"
   (or "Starting…", "Waiting for your approval", "Waiting for your
