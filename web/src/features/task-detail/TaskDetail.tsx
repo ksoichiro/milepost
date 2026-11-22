@@ -198,66 +198,87 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
       }
       aria-label={`Task ${id}`}
     >
-      <TaskHeader
-        task={task}
-        agentReason={agent.reason}
-        onStartAgent={agent.request}
-        onSaveTitle={(title) => save({ title })}
-        onSaveSummary={(summary) => save({ summary })}
-        onMoveProject={() => setMoveOpen(true)}
-        fullscreen={detailFullscreen}
-        onToggleFullscreen={canFullscreen ? toggleFullscreen : undefined}
-        onClose={() =>
-          // The list puts its own scroll back (see TaskListPage).
-          void navigate({ to: "/p/$prefix", params: { prefix }, search: true, resetScroll: false })
-        }
-      />
-      <div className={styles.tabs} role="tablist" aria-label="Task view">
-        {tabs.map((name, index) => (
-          <button
-            key={name}
-            type="button"
-            role="tab"
-            id={`${tabId}-${name}`}
-            aria-controls={`${tabId}-${name}-panel`}
-            aria-selected={activeTab === name}
-            tabIndex={activeTab === name ? 0 : -1}
-            className={styles.tab}
-            onClick={() => selectTab(name)}
-            onKeyDown={(event) => {
-              let next: number;
-              switch (event.key) {
-                case "ArrowRight":
-                  next = (index + 1) % tabs.length;
-                  break;
-                case "ArrowLeft":
-                  next = (index + tabs.length - 1) % tabs.length;
-                  break;
-                case "Home":
-                  next = 0;
-                  break;
-                case "End":
-                  next = tabs.length - 1;
-                  break;
-                default:
-                  return;
-              }
-              event.preventDefault();
-              const nextName = tabs[next]!;
-              selectTab(nextName);
-              document.getElementById(`${tabId}-${nextName}`)?.focus();
+      <div className={styles.stickyHeader}>
+        <TaskHeader
+          task={task}
+          agentReason={agent.reason}
+          onStartAgent={agent.request}
+          onSaveTitle={(title) => save({ title })}
+          onSaveSummary={(summary) => save({ summary })}
+          onMoveProject={() => setMoveOpen(true)}
+          fullscreen={detailFullscreen}
+          onToggleFullscreen={canFullscreen ? toggleFullscreen : undefined}
+          onClose={() =>
+            // The list puts its own scroll back (see TaskListPage).
+            void navigate({
+              to: "/p/$prefix",
+              params: { prefix },
+              search: true,
+              resetScroll: false,
+            })
+          }
+        />
+        <div className={styles.tabs} role="tablist" aria-label="Task view">
+          {tabs.map((name, index) => (
+            <button
+              key={name}
+              type="button"
+              role="tab"
+              id={`${tabId}-${name}`}
+              aria-controls={`${tabId}-${name}-panel`}
+              aria-selected={activeTab === name}
+              tabIndex={activeTab === name ? 0 : -1}
+              className={styles.tab}
+              onClick={() => selectTab(name)}
+              onKeyDown={(event) => {
+                let next: number;
+                switch (event.key) {
+                  case "ArrowRight":
+                    next = (index + 1) % tabs.length;
+                    break;
+                  case "ArrowLeft":
+                    next = (index + tabs.length - 1) % tabs.length;
+                    break;
+                  case "Home":
+                    next = 0;
+                    break;
+                  case "End":
+                    next = tabs.length - 1;
+                    break;
+                  default:
+                    return;
+                }
+                event.preventDefault();
+                const nextName = tabs[next]!;
+                selectTab(nextName);
+                document.getElementById(`${tabId}-${nextName}`)?.focus();
+              }}
+            >
+              {name === "detail"
+                ? "Detail"
+                : name === "agent"
+                  ? "Agent"
+                  : name === "file"
+                    ? "File"
+                    : "Ask"}
+              {name === "ask" && askNeedsYou && <AgentBadge state="needs_you" />}
+            </button>
+          ))}
+        </div>
+        {activeTab === "detail" && !lookups.isPending && (
+          <TaskSelectors
+            task={task}
+            lookups={{
+              statuses: lookups.statuses ?? [],
+              types: lookups.types ?? [],
+              milestones: lookups.milestones ?? [],
             }}
-          >
-            {name === "detail"
-              ? "Detail"
-              : name === "agent"
-                ? "Agent"
-                : name === "file"
-                  ? "File"
-                  : "Ask"}
-            {name === "ask" && askNeedsYou && <AgentBadge state="needs_you" />}
-          </button>
-        ))}
+            labels={lookups.labels ?? []}
+            labelsOpen={labelsOpen}
+            onLabelsOpenChange={setLabelsOpen}
+            onPatch={(patch) => updateTask.mutate({ id: task.display_id, patch })}
+          />
+        )}
       </div>
       <div
         id={`${tabId}-${activeTab}-panel`}
@@ -285,20 +306,6 @@ export function TaskDetail({ id, prefix }: { id: string; prefix: string }) {
         ) : (
           <>
             <ScheduleNotice task={task} />
-            {!lookups.isPending && (
-              <TaskSelectors
-                task={task}
-                lookups={{
-                  statuses: lookups.statuses ?? [],
-                  types: lookups.types ?? [],
-                  milestones: lookups.milestones ?? [],
-                }}
-                labels={lookups.labels ?? []}
-                labelsOpen={labelsOpen}
-                onLabelsOpenChange={setLabelsOpen}
-                onPatch={(patch) => updateTask.mutate({ id: task.display_id, patch })}
-              />
-            )}
             <TaskBody
               task={task}
               onSave={(body) => save(body === "" ? { clear_body: true } : { body })}

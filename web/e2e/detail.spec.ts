@@ -48,6 +48,24 @@ test("detail: the header stays in view while the detail scrolls", async ({ page 
   await expectHeaderPinned(page, 0);
 });
 
+test("detail: the header stays in view on a tablet", async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 600 });
+  await openProject(page);
+  await page.keyboard.press("j");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/tasks\//);
+  await expectHeaderPinned(page, 0);
+});
+
+test("detail: the header stays in view in full screen", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 480 });
+  await openProject(page);
+  await page.keyboard.press("j");
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Full screen" }).click();
+  await expectHeaderPinned(page, 0);
+});
+
 test("detail: the list toolbar stays on one line beside the detail", async ({ page }) => {
   // Narrow enough that the filter, the grouping and the toggle cannot fit
   // side by side in the list column once the detail is open, on any font.
