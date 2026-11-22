@@ -112,9 +112,9 @@ func TestNewPayloadChat(t *testing.T) {
 		wantTag   string
 		wantOK    bool
 	}{
-		{"approval", "needs_you", false, false, "Approval needed: How does the cache work?", "agent-s1-needs_you", true},
-		{"question", "needs_you", true, false, "Question: How does the cache work?", "agent-s1-needs_you", true},
-		{"failed", "failed", false, false, "Failed: How does the cache work?", "agent-s1-failed", true},
+		{"approval", "needs_you", false, false, "Approval needed: FUD Ask", "agent-s1-needs_you", true},
+		{"question", "needs_you", true, false, "Question: FUD Ask", "agent-s1-needs_you", true},
+		{"failed", "failed", false, false, "Failed: FUD Ask", "agent-s1-failed", true},
 		{"your turn", "your_turn", false, false, "", "", false},
 		{"resumed", "your_turn", false, true, "", "", false},
 	}
