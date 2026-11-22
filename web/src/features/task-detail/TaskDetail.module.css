@@ -22,6 +22,16 @@
   }
 }
 
+.stickyHeader {
+  position: sticky;
+  top: var(--bar-top, var(--topbar-height, 0px));
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  background: var(--bg);
+}
+
 .activity {
   display: flex;
   flex-direction: column;
