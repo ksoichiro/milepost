@@ -3,7 +3,10 @@
  * >= 1024px: both panes scroll on their own within the window, and the
  * conversation fills the right pane so the message box sits at the bottom
  * (the Agent tab's rule, see AgentTab.module.css).
- * < 768px: one pane at a time (AskScreen picks it).
+ * < 768px: one pane at a time (AskScreen picks it). Like the task's
+ * conversation tabs (see TaskDetail.module.css), the screen fills the window
+ * below the top bar and only the pane scrolls, so the chat toolbar and the
+ * dock stay put.
  */
 .screen {
   display: grid;
@@ -35,6 +38,26 @@
   }
 }
 
+@media (max-width: 767px) {
+  .screen {
+    /* Less the main area's 12px padding at the top and the bottom. */
+    height: calc(100dvh - var(--topbar-height, 0px) - 24px);
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .listPane,
+  .main {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .main {
+    /* The pane is the scroller and already ends above a bottom bar, so the
+       conversation dock sticks to its own bottom edge. */
+    --dock-bottom: 0px;
+  }
+}
+
 @media (min-width: 1024px) {
   .screen {
     box-sizing: border-box;
@@ -50,11 +73,16 @@
   }
 }
 
+/* The list pane scrolls as a whole, so its heading and New chat stay on top. */
 .header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  background: var(--bg);
 }
 
 .heading {
@@ -219,7 +247,7 @@
   min-width: 0;
 }
 
-@media (min-width: 1024px) {
+@media (min-width: 1024px), (max-width: 767px) {
   .chat {
     flex: 1;
     min-height: 0;

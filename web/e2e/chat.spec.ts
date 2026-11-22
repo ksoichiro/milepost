@@ -118,7 +118,7 @@ test.describe("phone", () => {
 test("chat: on a phone with the bar at the bottom the message box stays above it", async ({
   page,
 }, testInfo) => {
-  // Short, so the page scrolls and the dock has to stick above the bar.
+  // Short, so the conversation overflows and the dock has to stay above the bar.
   await page.setViewportSize({ width: 390, height: 420 });
   await page.addInitScript(() => {
     const key = Object.keys(localStorage).find((k) => k.endsWith("fuda.preferences.v1"));
@@ -136,11 +136,12 @@ test("chat: on a phone with the bar at the bottom the message box stays above it
   await expect(page).toHaveURL(/\/p\/MOD\/ask\/[^/?]+$/, timeout);
   await expect(page.getByText("Your turn").first()).toBeVisible(timeout);
 
+  // The pane scrolls inside itself, so the window has nothing to scroll.
   await page.evaluate(() => window.scrollTo(0, 0));
   const overflow = await page.evaluate(
     () => document.documentElement.scrollHeight - window.innerHeight,
   );
-  expect(overflow).toBeGreaterThan(0);
+  expect(overflow).toBeLessThanOrEqual(0);
   const bar = await page.getByRole("banner").first().boundingBox();
   const send = await page.getByRole("button", { name: "Send", exact: true }).boundingBox();
   expect(bar).not.toBeNull();
@@ -148,4 +149,77 @@ test("chat: on a phone with the bar at the bottom the message box stays above it
   const gap = bar!.y - (send!.y + send!.height);
   expect(gap).toBeGreaterThanOrEqual(0);
   expect(gap).toBeLessThan(40);
+});
+
+// A phone shows the Ask view like the task's conversation tabs: the window
+// does not scroll, only the timeline or the list does, so the chat toolbar and
+// the list heading stay below (or above) the bar.
+test.describe("phone pinned", () => {
+  // Requests the service worker handles bypass page.route (the chat list).
+  test.use({ serviceWorkers: "block" });
+
+  for (const topbarBottom of [false, true]) {
+    test(`chat: on a phone the toolbar and the list heading stay in view (bar ${
+      topbarBottom ? "bottom" : "top"
+    })`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width: 390, height: 664 });
+      await page.addInitScript((bottom) => {
+        const key = Object.keys(localStorage).find((k) => k.endsWith("fuda.preferences.v1"));
+        const stored = key === undefined ? {} : JSON.parse(localStorage.getItem(key) ?? "{}");
+        localStorage.setItem(
+          key ?? "fuda.preferences.v1",
+          JSON.stringify({ ...stored, topbarBottom: bottom }),
+        );
+      }, topbarBottom);
+      const title = `${titlePrefix} phone pinned ${Date.now()}-${testInfo.retry} STUB-LONG`;
+      await page.goto("/p/MOD/ask?new=true");
+      await page.getByRole("textbox", { name: "Question" }).fill(title);
+      await page.getByRole("button", { name: "Send", exact: true }).click();
+      await expect(page).toHaveURL(/\/p\/MOD\/ask\/[^/?]+$/, timeout);
+      await expect(page.getByText("Filler 450", { exact: true })).toBeVisible(timeout);
+
+      const bar = await page.getByRole("banner").first().boundingBox();
+      expect(bar).not.toBeNull();
+      const viewport = page.viewportSize()!;
+      // The top edge the content can use, and the bottom one.
+      const top = topbarBottom ? 0 : bar!.y + bar!.height;
+      const bottom = topbarBottom ? bar!.y : viewport.height;
+
+      await page.mouse.wheel(0, 100_000);
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      expect(await page.evaluate(() => window.scrollY)).toBe(0);
+      const toolbar = page.getByRole("toolbar", { name: "Chat" });
+      const deleteBox = await toolbar.getByRole("button", { name: "Delete" }).boundingBox();
+      expect(deleteBox).not.toBeNull();
+      expect(deleteBox!.y).toBeGreaterThanOrEqual(top);
+      const send = await page.getByRole("button", { name: "Send", exact: true }).boundingBox();
+      expect(send).not.toBeNull();
+      expect(send!.y + send!.height).toBeLessThanOrEqual(bottom);
+
+      // Enough chats that the list is taller than the window.
+      await page.route("**/api/v1/projects/MOD/chats", async (route) => {
+        const response = await route.fetch();
+        const body = (await response.json()) as { items: { id: string; title: string }[] };
+        const [first] = body.items;
+        const items = Array.from({ length: 40 }, (_, i) => ({
+          ...first,
+          id: `${first.id}-${i}`,
+          title: `${titlePrefix} copy ${i}`,
+        }));
+        await route.fulfill({ response, json: { ...body, items } });
+      });
+      await page.goto("/p/MOD/ask");
+      const chats = page.getByRole("list", { name: "Chats" });
+      await expect(chats.getByRole("link", { name: /copy 39/ })).toBeAttached(timeout);
+      await chats.getByRole("link", { name: /copy 39/ }).scrollIntoViewIfNeeded();
+      expect(await page.evaluate(() => window.scrollY)).toBe(0);
+      const heading = await page.getByRole("heading", { name: "Ask", exact: true }).boundingBox();
+      const add = await page.getByRole("button", { name: "New chat" }).boundingBox();
+      expect(heading).not.toBeNull();
+      expect(add).not.toBeNull();
+      expect(heading!.y).toBeGreaterThanOrEqual(top);
+      expect(add!.y).toBeGreaterThanOrEqual(top);
+      expect(add!.y + add!.height).toBeLessThanOrEqual(bottom);
+    });
+  }
 });
