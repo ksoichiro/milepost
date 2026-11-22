@@ -127,10 +127,11 @@ func NewPayload(a model.AgentAttention) (Payload, bool) {
 	default:
 		return Payload{}, false
 	}
-	// A chat has no display ID, so its title names it.
+	// A chat has no display ID, so the project prefix names where it is. The
+	// chat's title is already in the body.
 	subject := a.DisplayID
 	if chat {
-		subject = a.Title
+		subject = a.ProjectPrefix + " Ask"
 	}
 	p := Payload{
 		Title:         label + ": " + subject,

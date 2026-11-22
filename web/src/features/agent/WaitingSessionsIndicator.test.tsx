@@ -112,7 +112,7 @@ test("waitingIndicatorChatRowOpensChat", async () => {
 
   await user.click(await screen.findByRole("button", { name: "1 session waiting for you" }));
   const row = within(screen.getByRole("list", { name: listName })).getByRole("link");
-  expect(row).toHaveTextContent("Ask");
+  expect(row).toHaveTextContent("OTH Ask");
   expect(row).toHaveTextContent("A chat");
 
   await user.click(row);

@@ -87,7 +87,7 @@ export function WaitingSessionsIndicator({ variant }: { variant: Variant }) {
               const content = (
                 <>
                   <span className={styles.id}>
-                    {item.kind === "chat" ? "Ask" : item.display_id}
+                    {item.kind === "chat" ? `${item.project_prefix} Ask` : item.display_id}
                   </span>
                   <span className={styles.title}>{item.title}</span>
                   <span className={styles.time}>{waitingLabel(item)}</span>
