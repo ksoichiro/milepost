@@ -1,0 +1,115 @@
+---
+name: verify-change
+description: Use after changing fuda (Web UI, API, CLI) and before reporting the work done or asking the owner to try it. Starts a throwaway seeded server from the worktree build, drives the change in a browser (desktop and phone width), curl or the CLI, and records what was checked, with screenshots, as a task comment.
+---
+
+# Verify a change against a running fuda
+
+Tests passing is not the same as the change working. Before you tell the owner
+a change is ready, run it and use it. This skill is for the fuda repository
+only (it relies on `scripts/`, `web/e2e/` and the seed). It does not replace
+`make ci` and `make web-e2e`, which stay the merge gate.
+
+## 1. Start a throwaway server
+
+Run from the worktree root. The build and the server need to run outside the
+Bash sandbox in Claude Code (pnpm store lock, background process, Chromium).
+
+```
+make build
+scripts/verify-server.sh start     # prints the URL, e.g. http://127.0.0.1:51755
+```
+
+The script mirrors `web/e2e/global-setup.ts`: its own `FUDA_DATA_DIR`, an empty
+`XDG_CONFIG_HOME`, the stub claude (`FUDA_AGENT_STUB=1`), and `scripts/seed.sh`
+data (projects `MOD` and `TOYS`). State is under `web/test-results/verify/`
+(git-ignored), the URL is in `web/test-results/verify/url`, the log in
+`server.log`. It never touches production data on `:3832`.
+
+If you need the real flow of a feature that depends on a base path or a second
+origin, read `web/e2e/basepath.spec.ts` for the extra env (`FUDA_BASE_PATH`).
+
+## 2. Drive the change
+
+Use the way that matches what you changed. Do all that apply.
+
+- **Web UI**: write a throwaway Playwright script under
+  `web/test-results/verify/` (git-ignored) and run it with
+  `node web/test-results/verify/check.mjs <URL>` outside the sandbox.
+  Pass the URL as an argument. Run it at both widths and take a screenshot of
+  each state that shows the change:
+
+  ```js
+  import { chromium, devices } from "@playwright/test";
+  const url = process.argv[2];
+  const browser = await chromium.launch();
+  const phone = { ...devices["iPhone 14"] };
+  delete phone.defaultBrowserType; // the preset names WebKit, we run Chromium
+  for (const [name, opts] of [["desktop", {}], ["phone", phone]]) {
+    const ctx = await browser.newContext(opts);
+    const page = await ctx.newPage();
+    await page.goto(url + "/");
+    await page.getByRole("option").first().waitFor();
+    // ...operate on the changed UI here, assert with page.locator(...)...
+    // A row opens its task on tap at phone width, but on desktop a click only
+    // selects it: press Enter (or j/k then Enter) to open the detail.
+    await page.screenshot({ path: `web/test-results/verify/shots/${name}.png` });
+    await ctx.close();
+  }
+  await browser.close();
+  ```
+
+  Reuse the helpers and selectors in `web/e2e/fixtures.ts` (`rowOf`,
+  `openProject`, `openBodyEditor`). `web/e2e/phone.spec.ts` shows phone-width
+  flows, `web/e2e/touch.ts` and `touch-dnd.spec.ts` touch gestures (Pixel 7),
+  and `web/e2e/offline.spec.ts` the offline banner (`context.setOffline`).
+  Look at the screenshots (Read the PNG) instead of assuming they are right.
+- **API**: `curl -s <URL>/api/v1/... -H 'X-Fuda-Actor: claude-code'`. Check the
+  status code and the body, including the error case.
+- **CLI**: `FUDA_URL=<URL> bin/fuda ...` and compare the output to what you
+  expect.
+
+Check the unhappy path and a neighbouring feature too, not only the one case
+the change was written for. When something does not match, fix it and run
+this again from step 2. Do not report a mismatch as done.
+
+## 3. What an agent cannot verify
+
+Say so in the comment and ask the owner for exactly these, nothing wider. The
+emulation above stands in for layout, touch and offline behaviour. It cannot
+stand in for:
+
+- The installed PWA on the Pixel 8: add to home screen, standalone window,
+  status bar and safe-area insets.
+- Web Push: permission prompt, delivery, tapping the notification.
+- IME input (Japanese composition): behaviour while text is being composed.
+  Playwright cannot drive a real IME, so a change to an editor or an input
+  that handles keys needs the owner to try it.
+- Anything that needs the real `claude` or `codex`, a real GitHub account or
+  the production data.
+
+## 4. Record the result
+
+Post one comment on the task with `add_comment`, written in the project's
+language, with the screenshots in `images`:
+
+- what you operated (screen, URL path, command) and at which widths,
+- expected versus actual for each check,
+- the screenshots (absolute paths under `web/test-results/verify/shots/`),
+- the items from step 3 that the change touches, as a request to the owner.
+
+If the change is something the owner should look at, also run `make preview`
+as `AGENTS.md` says. This skill replaces the owner's routine "does it work at
+all" check, not their review.
+
+## 5. Clean up
+
+```
+scripts/verify-server.sh stop
+```
+
+This stops the server and removes the data directory and
+`web/test-results/verify/`, scripts and screenshots included. Attach the
+screenshots to the comment first. Check that no `bin/fuda server run` of
+yours is left (`ps aux | grep "fuda server run"`), and that `git status` shows
+no stray files.
