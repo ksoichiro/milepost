@@ -37,51 +37,83 @@ func newRepo(t *testing.T) string {
 	return repo
 }
 
-func TestCreateUsesRootAndPrefix(t *testing.T) {
+func TestCreateNamesDirectoryAfterTask(t *testing.T) {
 	repo := newRepo(t)
 	root := t.TempDir()
 	w := Worktrees{Root: root}
-	wt, err := w.Create(context.Background(), repo, "MOD")
+	wt, err := w.Create(context.Background(), repo, "MOD-7")
 	if err != nil {
 		t.Fatal(err)
 	}
-	name := filepath.Base(wt.Path)
-	if want := filepath.Join(root, "mod", name); wt.Path != want {
+	if want := filepath.Join(root, "mod", "mod-7"); wt.Path != want {
 		t.Errorf("Path = %q, want %q", wt.Path, want)
 	}
-	if wt.Branch != name {
-		t.Errorf("Branch = %q, want %q", wt.Branch, name)
-	}
-	if !regexp.MustCompile(`^[a-z]+-[a-z]+$`).MatchString(name) {
-		t.Errorf("name %q is not lower-case words", name)
+	// The branch reaches the remote, so it carries no task ID.
+	if !regexp.MustCompile(`^[a-z]+-[a-z]+$`).MatchString(wt.Branch) {
+		t.Errorf("branch %q is not lower-case words", wt.Branch)
 	}
 	if head := gitIn(t, repo, "rev-parse", "HEAD"); wt.BaseCommit != head {
 		t.Errorf("BaseCommit = %q, want %q", wt.BaseCommit, head)
 	}
-	if got := gitIn(t, wt.Path, "branch", "--show-current"); got != name {
+	if got := gitIn(t, wt.Path, "branch", "--show-current"); got != wt.Branch {
 		t.Errorf("checked out branch = %q", got)
 	}
 }
 
-func TestCreateRetriesTakenName(t *testing.T) {
+func TestCreateSuffixesTakenDirectory(t *testing.T) {
+	repo := newRepo(t)
+	w := Worktrees{Root: t.TempDir()}
+	first, err := w.Create(context.Background(), repo, "MOD-7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A directory left behind that is no worktree counts as taken too.
+	if err := os.MkdirAll(first.Path+"-2", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	second, err := w.Create(context.Background(), repo, "MOD-7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := first.Path + "-3"; second.Path != want {
+		t.Errorf("Path = %q, want %q", second.Path, want)
+	}
+	if second.Branch == first.Branch {
+		t.Errorf("both worktrees are on branch %q", first.Branch)
+	}
+}
+
+func TestCreateRejectsInvalidTask(t *testing.T) {
+	repo := newRepo(t)
+	if _, err := (Worktrees{Root: t.TempDir()}).Create(context.Background(), repo, "MOD"); err == nil {
+		t.Fatal("expected an error")
+	}
+}
+
+func TestCreateRetriesTakenBranch(t *testing.T) {
 	repo := newRepo(t)
 	gitIn(t, repo, "branch", "taken-name")
 	names := []string{"taken-name", "taken-name", "free-name"}
 	old := pickName
 	t.Cleanup(func() { pickName = old })
 	pickName = func() string { n := names[0]; names = names[1:]; return n }
-	wt, err := Worktrees{Root: t.TempDir()}.Create(context.Background(), repo, "mod")
+	root := t.TempDir()
+	wt, err := Worktrees{Root: root}.Create(context.Background(), repo, "mod-1")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if wt.Branch != "free-name" {
 		t.Errorf("Branch = %q", wt.Branch)
 	}
+	// A taken branch does not move the directory to a suffix.
+	if want := filepath.Join(root, "mod", "mod-1"); wt.Path != want {
+		t.Errorf("Path = %q, want %q", wt.Path, want)
+	}
 }
 
 func TestCreateWithoutOrigin(t *testing.T) {
 	repo := newRepo(t)
-	wt, err := Worktrees{Root: t.TempDir()}.Create(context.Background(), repo, "mod")
+	wt, err := Worktrees{Root: t.TempDir()}.Create(context.Background(), repo, "mod-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +132,7 @@ func TestCreateBasesOnOriginHead(t *testing.T) {
 	}
 	gitIn(t, clone, "add", ".")
 	gitIn(t, clone, "commit", "-q", "-m", "local")
-	wt, err := Worktrees{Root: t.TempDir()}.Create(context.Background(), clone, "mod")
+	wt, err := Worktrees{Root: t.TempDir()}.Create(context.Background(), clone, "mod-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +145,7 @@ func TestRecreateAddsSuffix(t *testing.T) {
 	repo := newRepo(t)
 	w := Worktrees{Root: t.TempDir()}
 	ctx := context.Background()
-	wt, err := w.Create(ctx, repo, "mod")
+	wt, err := w.Create(ctx, repo, "mod-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +175,7 @@ func TestRemoveDirtyKeeps(t *testing.T) {
 	repo := newRepo(t)
 	w := Worktrees{Root: t.TempDir()}
 	ctx := context.Background()
-	wt, err := w.Create(ctx, repo, "mod")
+	wt, err := w.Create(ctx, repo, "mod-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +195,7 @@ func TestRemoveCleanDeletesBranch(t *testing.T) {
 	repo := newRepo(t)
 	w := Worktrees{Root: t.TempDir()}
 	ctx := context.Background()
-	wt, err := w.Create(ctx, repo, "mod")
+	wt, err := w.Create(ctx, repo, "mod-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +214,7 @@ func TestChangesIncludesUntracked(t *testing.T) {
 	repo := newRepo(t)
 	w := Worktrees{Root: t.TempDir()}
 	ctx := context.Background()
-	wt, err := w.Create(ctx, repo, "mod")
+	wt, err := w.Create(ctx, repo, "mod-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,7 +247,7 @@ func TestRemoveMergedKeepsBranchWithCommitsAfterMerge(t *testing.T) {
 	repo := newRepo(t)
 	w := Worktrees{Root: t.TempDir()}
 	ctx := context.Background()
-	wt, err := w.Create(ctx, repo, "mod")
+	wt, err := w.Create(ctx, repo, "mod-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,7 +279,7 @@ func TestRemoveMergedDeletesContainedBranch(t *testing.T) {
 	repo := newRepo(t)
 	w := Worktrees{Root: t.TempDir()}
 	ctx := context.Background()
-	wt, err := w.Create(ctx, repo, "mod")
+	wt, err := w.Create(ctx, repo, "mod-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -278,7 +310,7 @@ func TestCreateFromBranchTipOrSHA(t *testing.T) {
 	gitIn(t, repo, "switch", "-q", "main")
 	w := Worktrees{Root: t.TempDir()}
 
-	wt, err := w.CreateFrom(context.Background(), repo, "MOD", Base{Branch: "prereq", SHA: "0000000"})
+	wt, err := w.CreateFrom(context.Background(), repo, "MOD-1", Base{Branch: "prereq", SHA: "0000000"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -291,11 +323,11 @@ func TestCreateFromBranchTipOrSHA(t *testing.T) {
 
 	// The branch is gone: the recorded SHA still names the commit.
 	gitIn(t, repo, "branch", "-q", "-D", "prereq")
-	wt, err = w.CreateFrom(context.Background(), repo, "MOD", Base{Branch: "prereq", SHA: tip})
+	wt, err = w.CreateFrom(context.Background(), repo, "MOD-1", Base{Branch: "prereq", SHA: tip})
 	if err != nil || wt.BaseCommit != tip {
 		t.Errorf("from SHA = %+v, %v; want base %s", wt, err, tip)
 	}
-	if _, err := w.CreateFrom(context.Background(), repo, "MOD", Base{Branch: "prereq", SHA: "deadbeef"}); err == nil {
+	if _, err := w.CreateFrom(context.Background(), repo, "MOD-1", Base{Branch: "prereq", SHA: "deadbeef"}); err == nil {
 		t.Error("an unknown base created a worktree")
 	}
 }
@@ -304,7 +336,7 @@ func TestRemovePRMergedKeepsBranchWithUnpushedCommits(t *testing.T) {
 	repo := newRepo(t)
 	w := Worktrees{Root: t.TempDir()}
 	ctx := context.Background()
-	wt, err := w.Create(ctx, repo, "mod")
+	wt, err := w.Create(ctx, repo, "mod-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -336,7 +368,7 @@ func TestRemovePRMergedDeletesBranchAtPRHead(t *testing.T) {
 	repo := newRepo(t)
 	w := Worktrees{Root: t.TempDir()}
 	ctx := context.Background()
-	wt, err := w.Create(ctx, repo, "mod")
+	wt, err := w.Create(ctx, repo, "mod-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -359,7 +391,7 @@ func TestRemovePRMergedKeepsBranchWithoutHead(t *testing.T) {
 	repo := newRepo(t)
 	w := Worktrees{Root: t.TempDir()}
 	ctx := context.Background()
-	wt, err := w.Create(ctx, repo, "mod")
+	wt, err := w.Create(ctx, repo, "mod-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -451,12 +483,40 @@ func TestCreateRetriesWhenWorktreeAddCollides(t *testing.T) {
 		}
 		return Worktrees{}.git(ctx, dir, args...)
 	}
-	wt, err := w.Create(context.Background(), repo, "mod")
+	wt, err := w.Create(context.Background(), repo, "mod-1")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if wt.Branch != "free-name" || adds != 2 {
 		t.Errorf("Branch = %q, adds = %d", wt.Branch, adds)
+	}
+}
+
+// When worktree add fails because the directory was made in the meantime,
+// the next suffix is tried with the same branch name.
+func TestCreateRetriesWhenWorktreeDirectoryAppears(t *testing.T) {
+	repo := newRepo(t)
+	root := t.TempDir()
+	adds := 0
+	w := Worktrees{Root: root}
+	w.Git = func(ctx context.Context, dir string, args ...string) (string, error) {
+		if len(args) > 1 && args[0] == "worktree" && args[1] == "add" {
+			adds++
+			if adds == 1 {
+				if err := os.MkdirAll(filepath.Join(root, "mod", "mod-1"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				return "", errors.New("fatal: already exists")
+			}
+		}
+		return Worktrees{}.git(ctx, dir, args...)
+	}
+	wt, err := w.Create(context.Background(), repo, "mod-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(root, "mod", "mod-1-2"); wt.Path != want || adds != 2 {
+		t.Errorf("Path = %q, adds = %d, want %q", wt.Path, adds, want)
 	}
 }
 
@@ -471,7 +531,7 @@ func TestCreateReturnsOtherWorktreeAddFailure(t *testing.T) {
 		}
 		return Worktrees{}.git(ctx, dir, args...)
 	}
-	if _, err := w.Create(context.Background(), repo, "mod"); err == nil {
+	if _, err := w.Create(context.Background(), repo, "mod-1"); err == nil {
 		t.Fatal("expected an error")
 	}
 	if adds != 1 {
@@ -489,7 +549,7 @@ func newWorktreeWithSubmodule(t *testing.T) (repo string, w Worktrees, wt Worktr
 	gitIn(t, repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", sub, "sub")
 	gitIn(t, repo, "commit", "-q", "-m", "add sub")
 	w = Worktrees{Root: t.TempDir()}
-	wt, err := w.Create(context.Background(), repo, "mod")
+	wt, err := w.Create(context.Background(), repo, "mod-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -565,7 +625,7 @@ func TestFileDiff(t *testing.T) {
 	repo := newRepo(t)
 	w := Worktrees{Root: t.TempDir()}
 	ctx := context.Background()
-	wt, err := w.Create(ctx, repo, "mod")
+	wt, err := w.Create(ctx, repo, "mod-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -606,7 +666,7 @@ func TestRecreateOverStrayDirectory(t *testing.T) {
 	repo := newRepo(t)
 	w := Worktrees{Root: t.TempDir()}
 	ctx := context.Background()
-	wt, err := w.Create(ctx, repo, "mod")
+	wt, err := w.Create(ctx, repo, "mod-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -646,7 +706,7 @@ func TestRecreateOverStrayDirectoryKeepsClashes(t *testing.T) {
 	repo := newRepo(t)
 	w := Worktrees{Root: t.TempDir()}
 	ctx := context.Background()
-	wt, err := w.Create(ctx, repo, "mod")
+	wt, err := w.Create(ctx, repo, "mod-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -682,7 +742,7 @@ func TestRecreateRefusesExistingWorktree(t *testing.T) {
 	repo := newRepo(t)
 	w := Worktrees{Root: t.TempDir()}
 	ctx := context.Background()
-	wt, err := w.Create(ctx, repo, "mod")
+	wt, err := w.Create(ctx, repo, "mod-1")
 	if err != nil {
 		t.Fatal(err)
 	}

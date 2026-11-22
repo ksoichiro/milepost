@@ -2,9 +2,10 @@ package agent
 
 import "math/rand/v2"
 
-// Worktree and branch names are "<adjective>-<animal>". They
-// carry no task ID (main design 4.12) and no digits, so a name is also a
-// valid preview host label.
+// Branch names are "<adjective>-<animal>". They carry no task ID (main
+// design 4.12): a branch reaches the remote, in pushes, pull requests and
+// merge commit messages. The worktree directory is named after the task
+// instead (Worktrees.Create), as it stays on this machine.
 var adjectives = []string{
 	"agile", "amber", "brave", "bright", "calm", "clever", "cosmic", "crisp", "curious", "daring",
 	"eager", "fancy", "fierce", "gentle", "giant", "golden", "happy", "humble", "jolly", "keen",
