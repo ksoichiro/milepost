@@ -111,7 +111,8 @@ Feasibility was checked with throwaway spikes on 2026-10-30 and
   tell the agent, archive the workspace".
 - Merging anything the owner did not explicitly ask to merge.
 - Writing task IDs into the tracked repository (main design 4.12):
-  branch names, worktree directory names and commits stay free of them.
+  branch names and commits stay free of them. The worktree directory is
+  named after the task (4.5): it stays on this machine.
 
 ## 3. Constraints
 
@@ -387,17 +388,28 @@ claude -p
 
 ### 4.5 Worktrees
 
-- Location: `<worktree root>/<project prefix in lower case>/<name>`.
+- Location: `<worktree root>/<project prefix in lower case>/<directory name>`.
   The root is `[agent] worktree_dir` (env `FUDA_AGENT_WORKTREE_DIR`),
   default `~/.fuda/worktrees`, outside the repository like Paseo's
   `~/.paseo/worktrees` (owner's decision), so the main checkout gets no
   untracked directory whatever the repository's ignore rules are. The
   server creates the directories if needed. `deploy/README.md` notes that
   the root must be readable in the Claude Code sandbox settings.
-- Name: a generated two-word name (`adjective-animal`, as Paseo does),
-  retried until neither the directory nor the branch exists. The branch
-  has the same name. Neither contains the task ID (main design 4.12).
-  The preview name follows from the directory name as today.
+- Directory name: the task's display ID in lower case (`mod-42`), so the
+  owner can `cd` to it and complete it in a terminal. When the directory
+  exists (an earlier session of the same task kept it, say), `-2`, `-3`
+  and so on are appended until a free one is found (`mod-42-2`). The
+  preview name follows from the directory name as today, so the preview
+  list shows the task ID twice (`MOD-42 · mod-42`) when the preview
+  was started with `TASK=`. That is accepted.
+- Branch name: a generated two-word name (`adjective-animal`, as Paseo
+  does), retried until no branch has it. It does not contain the task ID
+  (main design 4.12): a branch reaches the remote in pushes, pull requests
+  and merge commit messages. The directory name reaches none of them. It
+  shows up only in the preview URL (tailnet only), in fuda itself (the
+  start comment, `worktree_path`), and in the agent's working directory.
+  An agent that copies that path into a commit or PR body is stopped by
+  `fuda agent guard` like any other task ID.
 - Base: the server runs `git fetch origin` in the repository (failure
   is logged and ignored), then branches from `origin/HEAD` when it
   resolves, else from the repository's current `HEAD`. The resolved
@@ -409,7 +421,7 @@ claude -p
   local branch is then deleted with `git branch -D`, but only after a
   successful merge or when its PR is already merged.
 - Recreate (continue after finish, 4.7): same path, new branch
-  `<name>-2` (then `-3`, ...) from a fresh base as above. A `host/worktree`
+  `<branch>-2` (then `-3`, ...) from a fresh base as above. A `host/worktree`
   event records it. Continuing the conversation in the recreated
   directory works (spike 4). A worktree that finish kept (uncommitted
   changes) is still registered in the repository: continuing uses it as

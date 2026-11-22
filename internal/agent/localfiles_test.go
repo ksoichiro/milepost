@@ -32,7 +32,7 @@ func localFilesRepo(t *testing.T) (repo, wt string) {
 	gitIn(t, repo, "add", ".gitignore")
 	gitIn(t, repo, "commit", "-q", "-m", "ignore")
 	w := Worktrees{Root: t.TempDir()}
-	created, err := w.Create(context.Background(), repo, "FUDA")
+	created, err := w.Create(context.Background(), repo, "MOD-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +104,7 @@ func TestCopyLocalFilesSkipsTracked(t *testing.T) {
 	write(t, filepath.Join(repo, "CLAUDE.local.md"), "committed\n", 0o644)
 	gitIn(t, repo, "add", "-f", "CLAUDE.local.md")
 	gitIn(t, repo, "commit", "-q", "-m", "track")
-	created, err := Worktrees{Root: t.TempDir()}.Create(context.Background(), repo, "FUDA")
+	created, err := Worktrees{Root: t.TempDir()}.Create(context.Background(), repo, "MOD-1")
 	if err != nil {
 		t.Fatal(err)
 	}

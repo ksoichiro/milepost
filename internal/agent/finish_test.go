@@ -584,7 +584,7 @@ func newOrphanEnv(t *testing.T, stopGrace time.Duration, exit func(e *orphanEnv)
 		c.StopGrace = stopGrace
 	}, nil)}
 	ctx := t.Context()
-	wt, err := (agent.Worktrees{Root: e.root}).Create(ctx, e.repo, "MOD")
+	wt, err := (agent.Worktrees{Root: e.root}).Create(ctx, e.repo, "MOD-1")
 	if err != nil {
 		t.Fatal(err)
 	}

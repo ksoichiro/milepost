@@ -211,7 +211,7 @@ func TestStartWaitsForInit(t *testing.T) {
 	if !strings.HasPrefix(a.WorktreePath, filepath.Join(e.root, "mod")+string(filepath.Separator)) {
 		t.Errorf("worktree %s is not under %s/mod", a.WorktreePath, e.root)
 	}
-	if a.Model != "opus" || a.Branch != filepath.Base(a.WorktreePath) {
+	if a.Model != "opus" || filepath.Base(a.WorktreePath) != "mod-1" || a.Branch == "" || strings.Contains(a.Branch, "mod-1") {
 		t.Errorf("session = %+v", a)
 	}
 }

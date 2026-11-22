@@ -634,7 +634,7 @@ func (m *Manager) Start(ctx context.Context, actor string, id model.DisplayID, i
 	}
 	defer unlock()
 
-	wt, err := m.createWorktree(ctx, repo, p.Prefix, base)
+	wt, err := m.createWorktree(ctx, repo, d.DisplayID, base)
 	if err != nil {
 		return nil, fmt.Errorf("%w: create worktree: %v", ErrStartFailed, err)
 	}
@@ -660,11 +660,11 @@ func (m *Manager) Start(ctx context.Context, actor string, id model.DisplayID, i
 	return m.Session(bg, a.ID)
 }
 
-func (m *Manager) createWorktree(ctx context.Context, repo, prefix string, base *startBase) (Worktree, error) {
+func (m *Manager) createWorktree(ctx context.Context, repo, task string, base *startBase) (Worktree, error) {
 	if base == nil {
-		return m.cfg.Worktrees.Create(ctx, repo, prefix)
+		return m.cfg.Worktrees.Create(ctx, repo, task)
 	}
-	return m.cfg.Worktrees.CreateFrom(ctx, repo, prefix, base.Base)
+	return m.cfg.Worktrees.CreateFrom(ctx, repo, task, base.Base)
 }
 
 // bringUp is what Start and the background start share once the session row
@@ -790,7 +790,7 @@ func (m *Manager) runStartJob(ctx context.Context, actor string, id model.Displa
 }
 
 func (m *Manager) provisionAndBringUp(ctx context.Context, actor string, id model.DisplayID, display string, in StartInput, base *startBase, p *model.Project, repo string, a *model.AgentSession) error {
-	wt, err := m.createWorktree(ctx, repo, p.Prefix, base)
+	wt, err := m.createWorktree(ctx, repo, display, base)
 	if err != nil {
 		reason := fmt.Sprintf("create worktree: %v", err)
 		m.failBeforeWorktree(ctx, a.ID, reason)

@@ -15,8 +15,9 @@ import (
 	"time"
 )
 
-// maxNameTries bounds the search for a free worktree name. The name space
-// holds 2500 names, so running out means something else is wrong.
+// maxNameTries bounds the search for a free worktree directory and branch
+// name. The branch name space holds 2500 names, so running out means
+// something else is wrong.
 const maxNameTries = 50
 
 // fetchTimeout keeps an unreachable remote from holding up a start.
@@ -26,7 +27,7 @@ const fetchTimeout = 30 * time.Second
 // untracked changes. The worktree and its branch are left alone.
 var ErrWorktreeDirty = errors.New("worktree has uncommitted changes")
 
-// pickName is a variable so tests can force name collisions.
+// pickName is a variable so tests can force branch name collisions.
 var pickName = randomName
 
 // Worktree is a git worktree made for a session.
@@ -121,15 +122,22 @@ func (w Worktrees) fromBase(ctx context.Context, repo string, b Base) (string, e
 	return "", fmt.Errorf("base branch %s not found in the repository", b.Branch)
 }
 
-// Create makes a worktree at <Root>/<lower prefix>/<name> on a new branch
-// <name> (design 4.5).
-func (w Worktrees) Create(ctx context.Context, repo, prefix string) (Worktree, error) {
-	return w.CreateFrom(ctx, repo, prefix, Base{})
+// Create makes a worktree at <Root>/<lower prefix>/<lower task> on a new
+// branch with a generated name (design 4.5). task is the display ID of the
+// task, such as MOD-7. When that directory is taken, <lower task>-2, -3 and
+// so on are tried. The branch carries no task ID: it reaches the remote.
+func (w Worktrees) Create(ctx context.Context, repo, task string) (Worktree, error) {
+	return w.CreateFrom(ctx, repo, task, Base{})
 }
 
 // CreateFrom is Create with the new branch starting at from. A zero from
 // means origin/HEAD, as in Create.
-func (w Worktrees) CreateFrom(ctx context.Context, repo, prefix string, from Base) (Worktree, error) {
+func (w Worktrees) CreateFrom(ctx context.Context, repo, task string, from Base) (Worktree, error) {
+	stem := strings.ToLower(task)
+	i := strings.LastIndex(stem, "-")
+	if i <= 0 {
+		return Worktree{}, fmt.Errorf("invalid task ID %q", task)
+	}
 	var base string
 	var err error
 	if from.Branch != "" {
@@ -140,26 +148,39 @@ func (w Worktrees) CreateFrom(ctx context.Context, repo, prefix string, from Bas
 	if err != nil {
 		return Worktree{}, err
 	}
-	dir := filepath.Join(w.Root, strings.ToLower(prefix))
+	dir := filepath.Join(w.Root, stem[:i])
+	// The directory and the branch are searched separately: the directory
+	// steps through suffixes of the task ID, the branch through random names.
+	n, branch := 1, ""
 	for range maxNameTries {
-		name := pickName()
+		name := stem
+		if n > 1 {
+			name += "-" + strconv.Itoa(n)
+		}
 		path := filepath.Join(dir, name)
-		if exists(path) || w.branchExists(ctx, repo, name) {
+		if exists(path) {
+			n++
 			continue
+		}
+		if branch == "" || w.branchExists(ctx, repo, branch) {
+			branch = pickName()
+			if w.branchExists(ctx, repo, branch) {
+				continue
+			}
 		}
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return Worktree{}, fmt.Errorf("create worktree root: %w", err)
 		}
-		if _, err := w.git(ctx, repo, "worktree", "add", "--no-track", "-b", name, "--", path, base); err != nil {
-			// Another session took the name since the check above. Judge by
-			// the state rather than git's message, so a real failure (no
-			// base commit, permissions) is still returned at once.
-			if exists(path) || w.branchExists(ctx, repo, name) {
+		if _, err := w.git(ctx, repo, "worktree", "add", "--no-track", "-b", branch, "--", path, base); err != nil {
+			// Another session took the path or the branch since the checks
+			// above. Judge by the state rather than git's message, so a real
+			// failure (no base commit, permissions) is still returned at once.
+			if exists(path) || w.branchExists(ctx, repo, branch) {
 				continue
 			}
 			return Worktree{}, err
 		}
-		return Worktree{Path: path, Branch: name, BaseCommit: base}, nil
+		return Worktree{Path: path, Branch: branch, BaseCommit: base}, nil
 	}
 	return Worktree{}, errors.New("no free worktree name found")
 }

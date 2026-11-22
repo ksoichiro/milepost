@@ -534,7 +534,11 @@ in the message of any merge commit made on it (`Merge branch 'main' into
 implement-mod-42`), and that message reaches `main`. Agents therefore
 never put the ID in branch names at all. Sessions started from fuda
 keep Paseo's generated worktree and branch names for the same reason
-(see the Paseo launch design).
+(see the Paseo launch design). fuda's own agent sessions keep generated
+branch names but name the worktree directory after the task: no git
+operation carries a directory name to the remote, and an agent that
+copies the path into a commit or PR is caught by the guard below (agent
+sessions design 4.5).
 
 Instructions alone do not stop a slip, so the Claude Code and Codex plugins also
 check mechanically. A `PreToolUse` hook on the Bash tool runs
