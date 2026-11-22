@@ -90,4 +90,13 @@ export async function expectHeaderPinned(page: Page, top: number): Promise<void>
   });
   expect(covered).toBe(false);
   await expect(page.getByRole("button", { name: "Copy ID" })).toBeInViewport();
+  const tab = page.getByRole("tab", { name: "Detail" });
+  const status = page.getByRole("button", { name: /^Status:/ });
+  await expect(tab).toBeInViewport();
+  await expect(status).toBeInViewport();
+  await status.click();
+  await expect(page.getByRole("dialog").last()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("tab", { name: "Ask" }).click();
+  await expect(page.getByRole("tab", { name: "Ask" })).toHaveAttribute("aria-selected", "true");
 }
