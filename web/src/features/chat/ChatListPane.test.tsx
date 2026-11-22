@@ -79,9 +79,9 @@ test("listsChatsNewestFirstWithBadgeAndTime", async () => {
     expect.stringContaining("Newer question"),
     expect.stringContaining("Older question"),
   ]);
-  expect(within(rows[0]!).getByText("Working")).toBeInTheDocument();
+  expect(within(rows[0]!).getByLabelText("Working")).toBeInTheDocument();
   expect(within(rows[0]!).getByText("5m ago")).toBeInTheDocument();
-  expect(within(rows[1]!).getByText("Your turn")).toBeInTheDocument();
+  expect(within(rows[1]!).getByLabelText("Your turn")).toBeInTheDocument();
   expect(within(rows[1]!).getByText("2h ago")).toBeInTheDocument();
   expect(within(rows[0]!).getByRole("link")).toHaveAttribute("href", "/p/MOD/ask/c2");
 });
