@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -153,4 +153,103 @@ test("returns focus to the thumbnail when the dialog closes", async () => {
   await userEvent.keyboard("{Escape}");
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(thumb).toHaveFocus();
+});
+
+test("zooms with controls and resets to fit", async () => {
+  server.use(http.get("*/api/v1/agent-sessions/s1/images/zoom1", png));
+  renderWithProviders(<AgentImage sessionId="s1" id="zoom1" size="reply" />);
+  await userEvent.click(await screen.findByRole("button", { name: "Open image" }));
+  const image = (await screen.findByRole("dialog")).querySelector("img")!;
+  await userEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+  expect(image.style.transform).toContain("scale(1.5)");
+  await userEvent.click(screen.getByRole("button", { name: "Reset zoom" }));
+  expect(image.style.transform).toContain("scale(1)");
+});
+
+test("wheel zoom is limited and double click returns to fit", async () => {
+  server.use(http.get("*/api/v1/agent-sessions/s1/images/wheel1", png));
+  renderWithProviders(<AgentImage sessionId="s1" id="wheel1" size="reply" />);
+  await userEvent.click(await screen.findByRole("button", { name: "Open image" }));
+  const image = (await screen.findByRole("dialog")).querySelector("img")!;
+  const viewport = image.parentElement!;
+  fireEvent.wheel(viewport, { deltaY: -10000 });
+  expect(image.style.transform).toContain("scale(8)");
+  fireEvent.doubleClick(viewport);
+  expect(image.style.transform).toContain("scale(1)");
+});
+
+test("pinches and drags the image within its bounds", async () => {
+  class TestPointerEvent extends MouseEvent {
+    pointerId: number;
+    pointerType: string;
+    constructor(type: string, init: PointerEventInit) {
+      super(type, init);
+      this.pointerId = init.pointerId ?? 0;
+      this.pointerType = init.pointerType ?? "touch";
+    }
+  }
+  vi.stubGlobal("PointerEvent", TestPointerEvent);
+  server.use(http.get("*/api/v1/agent-sessions/s1/images/pinch1", png));
+  renderWithProviders(<AgentImage sessionId="s1" id="pinch1" size="reply" />);
+  await userEvent.click(await screen.findByRole("button", { name: "Open image" }));
+  const image = (await screen.findByRole("dialog")).querySelector("img")!;
+  const viewport = image.parentElement!;
+  viewport.setPointerCapture = vi.fn();
+  vi.spyOn(viewport, "getBoundingClientRect").mockReturnValue({
+    width: 200,
+    height: 200,
+    left: 0,
+    top: 0,
+  } as DOMRect);
+  Object.defineProperties(image, { offsetWidth: { value: 200 }, offsetHeight: { value: 200 } });
+  fireEvent.pointerDown(viewport, {
+    pointerId: 1,
+    pointerType: "touch",
+    clientX: 50,
+    clientY: 100,
+  });
+  fireEvent.pointerDown(viewport, {
+    pointerId: 2,
+    pointerType: "touch",
+    clientX: 150,
+    clientY: 100,
+  });
+  fireEvent.pointerMove(viewport, {
+    pointerId: 2,
+    pointerType: "touch",
+    clientX: 250,
+    clientY: 100,
+  });
+  expect(image.style.transform).toContain("scale(2)");
+  fireEvent.pointerUp(viewport, { pointerId: 2, pointerType: "touch" });
+  fireEvent.pointerMove(viewport, {
+    pointerId: 1,
+    pointerType: "touch",
+    clientX: 1000,
+    clientY: 100,
+  });
+  expect(image.style.transform).toContain("translate(100px)");
+  fireEvent.pointerUp(viewport, { pointerId: 1, pointerType: "touch" });
+  await userEvent.click(screen.getByRole("button", { name: "Zoom out" }));
+  expect(image.style.transform).toContain("scale(1.33333)");
+});
+
+test("double tap toggles zoom without a synthetic double click undoing it", async () => {
+  class TestPointerEvent extends MouseEvent {
+    pointerId = 1;
+    pointerType = "touch";
+  }
+  vi.stubGlobal("PointerEvent", TestPointerEvent);
+  server.use(http.get("*/api/v1/agent-sessions/s1/images/tap1", png));
+  renderWithProviders(<AgentImage sessionId="s1" id="tap1" size="reply" />);
+  await userEvent.click(await screen.findByRole("button", { name: "Open image" }));
+  const image = (await screen.findByRole("dialog")).querySelector("img")!;
+  const viewport = image.parentElement!;
+  viewport.setPointerCapture = vi.fn();
+  for (let i = 0; i < 2; i++) {
+    fireEvent.pointerDown(viewport);
+    fireEvent.pointerUp(viewport);
+  }
+  fireEvent.doubleClick(viewport);
+  expect(image.style.transform).toContain("scale(2)");
 });

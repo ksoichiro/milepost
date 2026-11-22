@@ -107,3 +107,9 @@ editing) and a `useImageAttach` hook (drop, picker, paste, downscale, upload,
 errors shown at the input). Reuses `downscaleImage` and the object-URL cache
 pattern of `useAgentImage`. The description editor and the comment box
 (new and edit) use them. Saving sends `image_ids` with the text.
+
+The shared image dialog also serves agent conversation images. It fits the
+image initially and supports zoom up to eight times the fitted size with
+buttons, a wheel, or a pinch gesture. Dragging pans the image and a double
+click or double tap toggles zoom. On phones the dialog fills the screen and
+respects safe-area insets.
