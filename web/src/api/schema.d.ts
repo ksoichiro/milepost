@@ -2339,6 +2339,26 @@ export interface components {
             commit: string;
             task_ids: string[] | null;
         };
+        BranchCheck: {
+            /** @description Command run; empty when it did not run */
+            command: string;
+            /**
+             * Format: int64
+             * @description Exit status of the command; -1 when it did not run to completion
+             */
+            exit_code: number;
+            /** Format: date-time */
+            finished_at: string;
+            log_tail: string;
+            /** @enum {string} */
+            outcome: "passed" | "skipped" | "failed";
+            /** @description One line on why the check passed, was skipped or failed */
+            reason: string;
+            /** @description Branch tip the check ran for */
+            sha: string;
+            /** @description The branch tip moved since the check; the result does not apply */
+            stale: boolean;
+        };
         BranchGraph: {
             /**
              * Format: uri
@@ -3796,6 +3816,7 @@ export interface components {
             agent_id: string;
             base?: components["schemas"]["BranchBase"];
             branch: string;
+            check?: components["schemas"]["BranchCheck"];
             /** Format: date-time */
             created_at: string;
             head_sha: string;

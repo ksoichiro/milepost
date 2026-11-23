@@ -65,7 +65,8 @@ func normalizeHeadSHA(raw string) (string, error) {
 // zero Merge that fillBranchMerge computes from git.
 func loadBranches(tx *sql.Tx, taskID string) ([]model.TaskBranch, error) {
 	rows, err := tx.Query(
-		`SELECT id, task_id, branch, head_sha, agent_id, actor, merge_commit, created_at, updated_at
+		`SELECT id, task_id, branch, head_sha, agent_id, actor, merge_commit, created_at, updated_at,
+		   check_sha, check_outcome, check_reason, check_command, check_exit_code, check_log, check_finished_at
 		 FROM task_branches WHERE task_id = ? ORDER BY created_at, id`, taskID)
 	if err != nil {
 		return nil, err
@@ -74,12 +75,20 @@ func loadBranches(tx *sql.Tx, taskID string) ([]model.TaskBranch, error) {
 	out := []model.TaskBranch{}
 	for rows.Next() {
 		var b model.TaskBranch
-		var mergeCommit, created, updated string
-		if err := rows.Scan(&b.ID, &b.TaskID, &b.Branch, &b.HeadSHA, &b.AgentID, &b.Actor, &mergeCommit, &created, &updated); err != nil {
+		var mergeCommit, created, updated, checkFinished string
+		var c model.BranchCheck
+		if err := rows.Scan(&b.ID, &b.TaskID, &b.Branch, &b.HeadSHA, &b.AgentID, &b.Actor, &mergeCommit, &created, &updated,
+			&c.SHA, &c.Outcome, &c.Reason, &c.Command, &c.ExitCode, &c.LogTail, &checkFinished); err != nil {
 			return nil, err
 		}
 		if b.CreatedAt, b.UpdatedAt, err = parseTimes(created, updated); err != nil {
 			return nil, err
+		}
+		if c.SHA != "" {
+			if c.FinishedAt, err = parseTime(checkFinished); err != nil {
+				return nil, err
+			}
+			b.Check = &c
 		}
 		if mergeCommit != "" {
 			b.Merge = model.BranchMerge{Stage: model.BranchStagePushed, MergeCommit: mergeCommit, Tip: b.HeadSHA, Known: true}
@@ -97,9 +106,11 @@ func (s *Store) fillBranchMerge(ctx context.Context, repoPath string, branches [
 	for i := range branches {
 		b := &branches[i]
 		if b.Merge.Stage != "" {
+			markStaleCheck(b)
 			continue
 		}
 		b.Merge = s.git.Evaluate(ctx, repoPath, b.Branch, b.HeadSHA)
+		markStaleCheck(b)
 		if b.Merge.Stage != model.BranchStagePushed {
 			continue
 		}
@@ -108,6 +119,56 @@ func (s *Store) fillBranchMerge(ctx context.Context, repoPath string, branches [
 			return err
 		})
 	}
+}
+
+// markStaleCheck marks a check that ran for another tip than the branch's
+// current one. Without a known tip nothing shows that the result applies, so
+// it is stale too.
+func markStaleCheck(b *model.TaskBranch) {
+	if b.Check == nil {
+		return
+	}
+	tip := b.Merge.Tip
+	if tip == "" {
+		tip = b.HeadSHA
+	}
+	b.Check.Stale = tip == "" || tip != b.Check.SHA
+}
+
+// SetBranchCheck stores the result of an auto-merge check on a recorded
+// branch, replacing the previous one. It writes no activity: what the result
+// leads to (a merge, or the owner being asked) is recorded there.
+func (s *Store) SetBranchCheck(ctx context.Context, id model.DisplayID, branch string, c model.BranchCheck) error {
+	sha, err := normalizeHeadSHA(c.SHA)
+	if err != nil {
+		return err
+	}
+	if sha == "" {
+		return fmt.Errorf("%w: a check needs the branch tip it ran for", ErrInvalid)
+	}
+	switch c.Outcome {
+	case model.CheckPassed, model.CheckSkipped, model.CheckFailed:
+	default:
+		return fmt.Errorf("%w: unknown check outcome %q", ErrInvalid, c.Outcome)
+	}
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		t, err := taskByDisplayID(tx, id)
+		if err != nil {
+			return err
+		}
+		res, err := tx.Exec(
+			`UPDATE task_branches SET check_sha = ?, check_outcome = ?, check_reason = ?, check_command = ?,
+			   check_exit_code = ?, check_log = ?, check_finished_at = ?
+			 WHERE task_id = ? AND branch = ?`,
+			sha, c.Outcome, c.Reason, c.Command, c.ExitCode, c.LogTail, formatTime(c.FinishedAt), t.ID, branch)
+		if err != nil {
+			return fmt.Errorf("store branch check: %w", err)
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return fmt.Errorf("%w: branch %s is not recorded on %s", ErrNotFound, branch, t.DisplayID)
+		}
+		return nil
+	})
 }
 
 // RecordBranch records a branch on a task. Recording the same branch again

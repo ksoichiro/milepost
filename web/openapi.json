@@ -1568,6 +1568,58 @@
         ],
         "type": "object"
       },
+      "BranchCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "command": {
+            "description": "Command run; empty when it did not run",
+            "type": "string"
+          },
+          "exit_code": {
+            "description": "Exit status of the command; -1 when it did not run to completion",
+            "format": "int64",
+            "type": "integer"
+          },
+          "finished_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "log_tail": {
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "passed",
+              "skipped",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "description": "One line on why the check passed, was skipped or failed",
+            "type": "string"
+          },
+          "sha": {
+            "description": "Branch tip the check ran for",
+            "type": "string"
+          },
+          "stale": {
+            "description": "The branch tip moved since the check; the result does not apply",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "sha",
+          "outcome",
+          "reason",
+          "command",
+          "exit_code",
+          "log_tail",
+          "finished_at",
+          "stale"
+        ],
+        "type": "object"
+      },
       "BranchGraph": {
         "additionalProperties": false,
         "properties": {
@@ -6311,6 +6363,9 @@
           },
           "branch": {
             "type": "string"
+          },
+          "check": {
+            "$ref": "#/components/schemas/BranchCheck"
           },
           "created_at": {
             "format": "date-time",

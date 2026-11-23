@@ -475,3 +475,97 @@ func TestListProjectBranchesPaging(t *testing.T) {
 		}
 	}
 }
+
+func TestSetBranchCheck(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	fake := &fakeGit{res: model.BranchMerge{Stage: model.BranchStageBranch, Tip: "1111111", Known: true}}
+	s.SetGitState(fake)
+	repo := t.TempDir()
+	if _, err := s.CreateProject(t.Context(), "me", model.CreateProjectInput{Prefix: "MOD", Name: "m", RepoPath: &repo}); err != nil {
+		t.Fatal(err)
+	}
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	id := mustDisplayID(t, "MOD-1")
+	if _, err := s.RecordBranch(t.Context(), "me", id, model.RecordBranchInput{Branch: "feat"}); err != nil {
+		t.Fatal(err)
+	}
+	d, err := s.GetTask(t.Context(), id)
+	if err != nil || d.Branches[0].Check != nil {
+		t.Fatalf("check before any run = %+v, %v", d.Branches[0].Check, err)
+	}
+
+	at := time.Date(2026, 11, 23, 10, 0, 0, 0, time.UTC)
+	in := model.BranchCheck{SHA: "1111111", Outcome: model.CheckFailed, Reason: "Command exited with 2",
+		Command: "make ci", ExitCode: 2, LogTail: "FAIL\n", FinishedAt: at}
+	if err := s.SetBranchCheck(t.Context(), id, "feat", in); err != nil {
+		t.Fatal(err)
+	}
+	d, err = s.GetTask(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := d.Branches[0].Check; got == nil || *got != in || got.Passed() {
+		t.Fatalf("check = %+v, want %+v", got, in)
+	}
+
+	// A later run replaces the result.
+	in = model.BranchCheck{SHA: "1111111", Outcome: model.CheckPassed, Command: "make ci", FinishedAt: at.Add(time.Hour)}
+	if err := s.SetBranchCheck(t.Context(), id, "feat", in); err != nil {
+		t.Fatal(err)
+	}
+	d, _ = s.GetTask(t.Context(), id)
+	if got := d.Branches[0].Check; got == nil || *got != in || !got.Passed() {
+		t.Fatalf("second check = %+v", got)
+	}
+
+	// The tip moved: the result is kept for the record but no longer applies.
+	fake.mu.Lock()
+	fake.res.Tip = "2222222"
+	fake.mu.Unlock()
+	d, _ = s.GetTask(t.Context(), id)
+	if got := d.Branches[0].Check; got == nil || !got.Stale || got.Passed() {
+		t.Fatalf("check after the tip moved = %+v, want stale", got)
+	}
+
+	if err := s.SetBranchCheck(t.Context(), id, "other", in); !errors.Is(err, ErrNotFound) {
+		t.Errorf("unrecorded branch err = %v, want ErrNotFound", err)
+	}
+	if err := s.SetBranchCheck(t.Context(), id, "feat", model.BranchCheck{Outcome: model.CheckPassed}); !errors.Is(err, ErrInvalid) {
+		t.Errorf("no SHA err = %v, want ErrInvalid", err)
+	}
+	if err := s.SetBranchCheck(t.Context(), id, "feat", model.BranchCheck{SHA: "1111111", Outcome: "maybe"}); !errors.Is(err, ErrInvalid) {
+		t.Errorf("bad outcome err = %v, want ErrInvalid", err)
+	}
+}
+
+func TestBranchCheckStaleWithoutKnownTip(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	s.SetGitState(&fakeGit{})
+	mustProject(t, s, "MOD")
+	mustTask(t, s, "MOD", model.CreateTaskInput{Title: "x"})
+	id := mustDisplayID(t, "MOD-1")
+	if _, err := s.RecordBranch(t.Context(), "me", id, model.RecordBranchInput{Branch: "feat"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetBranchCheck(t.Context(), id, "feat", model.BranchCheck{SHA: "1111111", Outcome: model.CheckPassed, FinishedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	d, err := s.GetTask(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Neither git nor the record knows the tip, so nothing says the result applies.
+	if got := d.Branches[0].Check; got == nil || !got.Stale {
+		t.Fatalf("check = %+v, want stale", got)
+	}
+	// The recorded head SHA stands in for an unknown git tip.
+	if _, err := s.RecordBranch(t.Context(), "me", id, model.RecordBranchInput{Branch: "feat", HeadSHA: "1111111"}); err != nil {
+		t.Fatal(err)
+	}
+	d, _ = s.GetTask(t.Context(), id)
+	if got := d.Branches[0].Check; got == nil || got.Stale {
+		t.Fatalf("check with recorded tip = %+v, want current", got)
+	}
+}
