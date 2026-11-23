@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 
+	"github.com/ksoichiro/fuda/internal/backupprune"
 	"github.com/ksoichiro/fuda/internal/config"
 	"github.com/ksoichiro/fuda/internal/datarestore"
 	"github.com/ksoichiro/fuda/internal/export/markdown"
@@ -17,7 +19,7 @@ import (
 
 func newDataCmd(a *app) *cobra.Command {
 	cmd := &cobra.Command{Use: "data", Short: "Export, import and back up data"}
-	cmd.AddCommand(newDataExportCmd(a), newDataImportCmd(a), newDataBackupCmd(a), newDataRestoreCmd())
+	cmd.AddCommand(newDataExportCmd(a), newDataImportCmd(a), newDataBackupCmd(a), newDataRestoreCmd(), newDataPruneCmd())
 	return cmd
 }
 
@@ -180,4 +182,60 @@ func newDataRestoreCmd() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&dataDir, "data-dir", "", "data directory (env FUDA_DATA_DIR)")
 	return cmd
+}
+
+func backupPolicy(cfg config.Config) backupprune.Policy {
+	return backupprune.Policy{
+		Daily: cfg.Backup.Daily, Weekly: cfg.Backup.Weekly, Monthly: cfg.Backup.Monthly,
+		ReplacedRetention: time.Duration(cfg.Backup.ReplacedRetention),
+	}
+}
+
+// newDataPruneCmd works on the files like restore does: it needs only the data
+// directory, and the server prunes on its own after each backup, so this is
+// for checking a policy (--dry-run) and for cleaning up by hand.
+func newDataPruneCmd() *cobra.Command {
+	var dataDir string
+	var dryRun bool
+	cmd := &cobra.Command{
+		Use:         "prune",
+		Short:       "Delete backups the [backup] retention settings no longer keep",
+		Args:        cobra.NoArgs,
+		Annotations: map[string]string{noClientAnnotation: "true"},
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			cfg, err := config.Load()
+			if err != nil {
+				return err
+			}
+			if cmd.Flags().Changed("data-dir") {
+				cfg.DataDir = dataDir
+			}
+			res, err := backupprune.Prune(cfg.DataDir, filepath.Join(cfg.DataDir, "backups"), backupPolicy(cfg), time.Now(), dryRun)
+			if asJSON, _ := cmd.Flags().GetBool("json"); asJSON {
+				if jerr := printJSON(cmd.OutOrStdout(), map[string]any{"dry_run": dryRun, "kept": nonNil(res.Kept), "removed": nonNil(res.Removed)}); jerr != nil {
+					return jerr
+				}
+				return err
+			}
+			verb := "removed"
+			if dryRun {
+				verb = "would remove"
+			}
+			for _, p := range res.Removed {
+				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s %s\n", verb, p)
+			}
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%d kept, %d %s\n", len(res.Kept), len(res.Removed), strings.TrimPrefix(verb, "would "))
+			return err
+		},
+	}
+	cmd.Flags().StringVar(&dataDir, "data-dir", "", "data directory (env FUDA_DATA_DIR)")
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "list what would be removed and remove nothing")
+	return cmd
+}
+
+func nonNil(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
 }

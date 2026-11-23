@@ -84,6 +84,13 @@ func (s *server) registerData(api huma.API, version string) {
 			if err != nil {
 				return nil, mapErr(err)
 			}
+			// The new backup is already on disk, so a failed prune only
+			// leaves old copies behind until the next run.
+			if s.pruneBackups != nil {
+				if err := s.pruneBackups(); err != nil {
+					slog.Warn("prune backups", "err", err)
+				}
+			}
 			out := &backupOutput{}
 			out.Body.Path = p
 			return out, nil

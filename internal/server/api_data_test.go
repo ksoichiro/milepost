@@ -3,6 +3,7 @@ package server_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -80,6 +81,23 @@ func TestBackupReturnsPath(t *testing.T) {
 	}
 	if fi, err := os.Stat(p); err != nil || fi.Size() == 0 {
 		t.Errorf("backup file: %v", err)
+	}
+}
+
+func TestBackupRunsPruneAndSurvivesItsFailure(t *testing.T) {
+	t.Parallel()
+	dir := filepath.Join(t.TempDir(), "backups")
+	calls := 0
+	_, c := newTestServer(t, func(o *server.Options) {
+		o.BackupDir = dir
+		o.PruneBackups = func() error { calls++; return errors.New("disk on fire") }
+	})
+	setupProject(t, c)
+	if _, err := c.Backup(context.Background()); err != nil {
+		t.Fatalf("a failed prune must not fail the backup: %v", err)
+	}
+	if calls != 1 {
+		t.Errorf("prune calls = %d, want 1", calls)
 	}
 }
 

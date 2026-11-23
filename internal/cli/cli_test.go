@@ -935,6 +935,37 @@ func TestDataRestoreReplacesDatabase(t *testing.T) {
 	}
 }
 
+func TestDataPruneDryRunAndRun(t *testing.T) {
+	srv := newTestServer(t)
+	dataDir := t.TempDir()
+	dir := filepath.Join(dataDir, "backups")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Two backups of one day: the earlier one is not kept (default policy).
+	early := filepath.Join(dir, "fuda-"+"20260101-010000.db")
+	late := filepath.Join(dir, "fuda-"+"20260101-020000.db")
+	for _, p := range []string{early, late} {
+		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out := mustRun(t, srv, "data", "prune", "--dry-run", "--data-dir", dataDir)
+	if !strings.Contains(out, "would remove "+early) || !strings.Contains(out, "1 kept, 1 remove") {
+		t.Errorf("dry-run output = %q", out)
+	}
+	if _, err := os.Stat(early); err != nil {
+		t.Fatalf("dry-run removed the file: %v", err)
+	}
+	mustRun(t, srv, "data", "prune", "--data-dir", dataDir)
+	if _, err := os.Stat(early); !os.IsNotExist(err) {
+		t.Errorf("early backup still there: %v", err)
+	}
+	if _, err := os.Stat(late); err != nil {
+		t.Errorf("late backup gone: %v", err)
+	}
+}
+
 func TestTaskMoveProject(t *testing.T) {
 	srv := newTestServer(t)
 	mustRun(t, srv, "project", "create", "MOD", "--name", "Module")

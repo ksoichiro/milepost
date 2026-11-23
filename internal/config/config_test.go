@@ -63,7 +63,7 @@ func TestConfigEnvOverrides(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Config{Listen: "0.0.0.0:9000", DataDir: "/data/x", URL: "http://example:9000", Actor: "me", Token: "tok", BasePath: "/", Language: "English", Refine: Default().Refine, Agent: Default().Agent, Push: Default().Push, Repos: Default().Repos, Sort: Default().Sort}
+	want := Config{Listen: "0.0.0.0:9000", DataDir: "/data/x", URL: "http://example:9000", Actor: "me", Token: "tok", BasePath: "/", Language: "English", Refine: Default().Refine, Agent: Default().Agent, Push: Default().Push, Repos: Default().Repos, Sort: Default().Sort, Backup: Default().Backup}
 	if !reflect.DeepEqual(c, want) {
 		t.Errorf("got %+v, want %+v", c, want)
 	}
@@ -802,5 +802,28 @@ func TestRefineLightModelConfig(t *testing.T) {
 	c, err = Load()
 	if err != nil || c.Refine.LightModel != "sonnet" || c.Refine.CodexLightModel != "" {
 		t.Fatalf("env: %+v, %v", c.Refine, err)
+	}
+}
+
+func TestBackupSection(t *testing.T) {
+	home := isolate(t)
+	c, err := Load()
+	if err != nil || c.Backup.Daily != 14 || c.Backup.Weekly != 8 || c.Backup.Monthly != 12 {
+		t.Fatalf("default = %+v, %v", c.Backup, err)
+	}
+	writeConfig(t, home, "[backup]\ndaily = 3\nweekly = 0\nmonthly = 2\nreplaced_retention = \"48h\"\n")
+	c, err = Load()
+	if err != nil || c.Backup.Daily != 3 || c.Backup.Weekly != 0 || c.Backup.Monthly != 2 || time.Duration(c.Backup.ReplacedRetention) != 48*time.Hour {
+		t.Fatalf("file = %+v, %v", c.Backup, err)
+	}
+}
+
+func TestBackupSectionInvalidIsError(t *testing.T) {
+	for _, body := range []string{"daily = 0\nweekly = 0\nmonthly = 0", "daily = -1"} {
+		home := isolate(t)
+		writeConfig(t, home, "[backup]\n"+body+"\n")
+		if _, err := Load(); err == nil || !strings.Contains(err.Error(), "backup") {
+			t.Errorf("%q: err = %v", body, err)
+		}
 	}
 }
