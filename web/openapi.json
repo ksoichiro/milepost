@@ -3073,6 +3073,44 @@
         ],
         "type": "object"
       },
+      "MergeReviewSnapshot": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "merge_commit": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "verdict": {
+            "enum": [
+              "ok",
+              "problem"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "merge_commit",
+          "verdict",
+          "note",
+          "actor",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
       "MergedDiff": {
         "additionalProperties": false,
         "properties": {
@@ -4027,6 +4065,15 @@
               "rebase"
             ],
             "type": "string"
+          },
+          "merge_reviews": {
+            "items": {
+              "$ref": "#/components/schemas/MergeReviewSnapshot"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "milestones": {
             "items": {

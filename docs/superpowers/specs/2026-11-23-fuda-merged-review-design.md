@@ -145,6 +145,14 @@ the full SHA is stored. Writes carry the actor like every other write and log
 the events `merge_review.set` and `merge_review.removed`. Removing a mark that
 is not there is not an error.
 
+**Export and restore.** The marks are part of the JSON export, under
+`merge_reviews` of each project (the merge commit and the fields of the mark).
+The key is left out when a project has no mark, so snapshots written before
+marks existed still import, and the snapshot version stays the same. Restore
+checks that each merge commit looks like a SHA, that the verdict is `ok` or
+`problem`, and that no merge commit is marked twice in a project. It does not
+ask git whether the commit exists, since the repository may not be there yet.
+
 A mark does not change a task. In particular "problem" does not reopen it.
 The task status is the owner's decision and stays separate.
 

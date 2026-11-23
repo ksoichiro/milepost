@@ -679,6 +679,15 @@ type ProjectSnapshot struct {
 	// TaskAliases are the old numbers in this project of tasks that moved
 	// out of it. Snapshots written before moves existed lack the key.
 	TaskAliases []TaskAlias `json:"task_aliases,omitempty"`
+	// MergeReviews are the owner's marks on merge commits of the project's
+	// main branch. Snapshots written before marks existed lack the key.
+	MergeReviews []MergeReviewSnapshot `json:"merge_reviews,omitempty"`
+}
+
+// MergeReviewSnapshot is a MergedReview with the merge commit it marks.
+type MergeReviewSnapshot struct {
+	MergeCommit string `json:"merge_commit"`
+	MergedReview
 }
 
 // UnmarshalJSON defaults refine_auto_apply, refine_analysis_enabled, refine_review_to_todo, inbox_auto_move and inbox_auto_sort to true and agent_local_files to

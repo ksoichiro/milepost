@@ -91,6 +91,13 @@ func exportAll(tx *sql.Tx, snap *model.Snapshot) error {
 		return err
 	}
 
+	reviews, err := queryAll(tx,
+		`SELECT project_id, merge_commit, verdict, note, actor, created_at, updated_at FROM merge_reviews
+		 ORDER BY project_id, merge_commit`, scanMergeReviewRow)
+	if err != nil {
+		return err
+	}
+
 	schedules, err := queryAll(tx, `SELECT `+scheduleCols+` FROM schedules ORDER BY created_at, id`, scanSchedule)
 	if err != nil {
 		return err
@@ -194,6 +201,10 @@ func exportAll(tx *sql.Tx, snap *model.Snapshot) error {
 		p := byProject[a.projectID]
 		p.TaskAliases = append(p.TaskAliases, a.alias)
 	}
+	for _, r := range reviews {
+		p := byProject[r.projectID]
+		p.MergeReviews = append(p.MergeReviews, r.review)
+	}
 	snap.Relations = append(snap.Relations, relations...)
 	if snap.WorkKinds, err = listWorkKindsTx(tx); err != nil {
 		return err
@@ -219,6 +230,26 @@ func scanAliasRow(r rowScanner) (*aliasRow, error) {
 	}
 	a.alias.CreatedAt = at
 	return &a, nil
+}
+
+// mergeReviewRow is a merge_reviews row with the project it belongs to.
+type mergeReviewRow struct {
+	projectID string
+	review    model.MergeReviewSnapshot
+}
+
+func scanMergeReviewRow(r rowScanner) (*mergeReviewRow, error) {
+	var m mergeReviewRow
+	var created, updated string
+	if err := r.Scan(&m.projectID, &m.review.MergeCommit, &m.review.Verdict, &m.review.Note, &m.review.Actor,
+		&created, &updated); err != nil {
+		return nil, err
+	}
+	var err error
+	if m.review.CreatedAt, m.review.UpdatedAt, err = parseTimes(created, updated); err != nil {
+		return nil, err
+	}
+	return &m, nil
 }
 
 // queryAll runs q with args and scans every row with scan.
@@ -573,6 +604,20 @@ func validateSnapshot(snap *model.Snapshot) error {
 			numbers[a.Number] = true
 		}
 	}
+	for _, p := range snap.Projects {
+		commits := map[string]bool{}
+		for _, r := range p.MergeReviews {
+			switch {
+			case !shaPattern.MatchString(r.MergeCommit):
+				return invalid("merge review %q of %s has a malformed merge_commit", r.MergeCommit, p.Prefix)
+			case r.Verdict != model.MergedVerdictOK && r.Verdict != model.MergedVerdictProblem:
+				return invalid("merge review %s of %s has an unknown verdict %q", r.MergeCommit, p.Prefix, r.Verdict)
+			case commits[r.MergeCommit]:
+				return invalid("merge review %s of %s is duplicated", r.MergeCommit, p.Prefix)
+			}
+			commits[r.MergeCommit] = true
+		}
+	}
 	// Schedules come after every task ID is known: a run points at a task that
 	// may be in another project than its schedule.
 	scheduleIDs := map[string]bool{}
@@ -722,6 +767,15 @@ func insertSnapshot(tx *sql.Tx, snap *model.Snapshot) error {
 			if _, err := tx.Exec(`INSERT INTO task_aliases (project_id, number, task_id, created_at) VALUES (?, ?, ?, ?)`,
 				p.ID, a.Number, a.TaskID, formatTime(a.CreatedAt)); err != nil {
 				return fmt.Errorf("insert task alias %s-%d: %w", p.Prefix, a.Number, err)
+			}
+		}
+	}
+	for _, p := range snap.Projects {
+		for _, r := range p.MergeReviews {
+			if _, err := tx.Exec(`INSERT INTO merge_reviews (project_id, merge_commit, verdict, note, actor, created_at, updated_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?)`,
+				p.ID, r.MergeCommit, r.Verdict, r.Note, r.Actor, formatTime(r.CreatedAt), formatTime(r.UpdatedAt)); err != nil {
+				return fmt.Errorf("insert merge review %s of %s: %w", r.MergeCommit, p.Prefix, err)
 			}
 		}
 	}
