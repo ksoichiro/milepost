@@ -253,3 +253,22 @@ test("double tap toggles zoom without a synthetic double click undoing it", asyn
   fireEvent.doubleClick(viewport);
   expect(image.style.transform).toContain("scale(2)");
 });
+
+test("the page cannot be pinch zoomed while the dialog is open", async () => {
+  const meta = document.createElement("meta");
+  meta.name = "viewport";
+  meta.content = "width=device-width";
+  document.head.append(meta);
+  try {
+    server.use(http.get("*/api/v1/agent-sessions/s1/images/lock1", png));
+    renderWithProviders(<AgentImage sessionId="s1" id="lock1" size="reply" />);
+    await userEvent.click(await screen.findByRole("button", { name: "Open image" }));
+    await screen.findByRole("dialog");
+    expect(meta.content).toContain("user-scalable=no");
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(meta.content).toBe("width=device-width");
+  } finally {
+    meta.remove();
+  }
+});

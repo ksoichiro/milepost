@@ -6,6 +6,7 @@ import {
   type RefObject,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { usePageZoomLock } from "../../lib/pageZoomLock";
 import dialogStyles from "./StartDialog.module.css";
 import styles from "./AgentImage.module.css";
 import { useAgentImage } from "./useAgentImage";
@@ -45,6 +46,7 @@ export function ImageThumb({
   const lastTouch = useRef(0);
   const gestureMoved = useRef(false);
   const touchStart = useRef({ x: 0, y: 0 });
+  usePageZoomLock(open);
 
   const constrain = useCallback((next: typeof view) => {
     const bounds = area.current?.getBoundingClientRect();
