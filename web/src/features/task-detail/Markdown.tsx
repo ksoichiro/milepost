@@ -49,7 +49,7 @@ export function Markdown(props: MarkdownProps) {
   // Some tests and previews render Markdown outside a router. Then there is no
   // current project, so task IDs stay plain text.
   const router = useRouter({ warn: false });
-  if (!router) return <MarkdownView {...props} />;
+  if (!router) return <MarkdownView {...props} prefix={props.taskPrefix} />;
   return <RoutedMarkdown {...props} />;
 }
 
@@ -64,6 +64,8 @@ type MarkdownProps = {
   // Plugins that run after the built-in ones.
   remarkPlugins?: Options["remarkPlugins"];
   urlTransform?: Options["urlTransform"];
+  taskPrefix?: string;
+  onTaskClick?(id: string): void;
 };
 
 function MarkdownView({
@@ -71,14 +73,31 @@ function MarkdownView({
   components,
   remarkPlugins = [],
   urlTransform,
+  onTaskClick,
   prefix,
 }: MarkdownProps & { prefix?: string }) {
   const repoUrl = useContext(RepoUrlContext);
   const Anchor: Components["a"] = (anchorProps) =>
     prefix !== undefined && anchorProps.href?.startsWith(taskLinkScheme) ? (
-      <TaskLink href={anchorProps.href} prefix={prefix}>
-        {anchorProps.children}
-      </TaskLink>
+      onTaskClick &&
+      new RegExp(`^${taskIdPattern(prefix).source}$`).test(
+        anchorProps.href.slice(taskLinkScheme.length),
+      ) ? (
+        <a
+          href={`/p/${encodeURIComponent(prefix)}/tasks/${encodeURIComponent(anchorProps.href.slice(taskLinkScheme.length))}`}
+          onClick={(event) => {
+            if (event.defaultPrevented) return;
+            event.preventDefault();
+            onTaskClick(anchorProps.href!.slice(taskLinkScheme.length));
+          }}
+        >
+          {anchorProps.children}
+        </a>
+      ) : (
+        <TaskLink href={anchorProps.href} prefix={prefix}>
+          {anchorProps.children}
+        </TaskLink>
+      )
     ) : (
       createElement(components?.a ?? Link, anchorProps)
     );

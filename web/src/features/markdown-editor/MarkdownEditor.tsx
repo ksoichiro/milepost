@@ -59,12 +59,18 @@ function RoutedEditor(props: MarkdownEditorProps) {
   );
 }
 
-function renderBlockWith(repoUrl: string | undefined): LivePreviewOptions["renderBlock"] {
+function renderBlockWith(
+  repoUrl: string | undefined,
+  prefix: string | undefined,
+  openTask: (id: string) => void,
+): LivePreviewOptions["renderBlock"] {
   return (source, dom) => {
     const root = createRoot(dom);
     root.render(
       <RepoUrlContext.Provider value={repoUrl}>
-        <Markdown>{source}</Markdown>
+        <Markdown taskPrefix={prefix} onTaskClick={openTask}>
+          {source}
+        </Markdown>
       </RepoUrlContext.Provider>,
     );
     // CodeMirror drops widgets during its own updates, which can run inside a
@@ -158,6 +164,26 @@ function LiveEditor({
               drop(event) {
                 return Array.from(event.dataTransfer?.types ?? []).includes("Files");
               },
+              pointerdown(event, view) {
+                if (event.pointerType !== "touch" || view.hasFocus) return false;
+                const target = (event.target as HTMLElement | null)?.closest<HTMLElement>(
+                  "[data-href], [data-task], .cm-md-block a",
+                );
+                if (!target) return false;
+                const anchor = target instanceof HTMLAnchorElement ? target : null;
+                const task =
+                  target.dataset.task ??
+                  (anchor && anchor.target !== "_blank"
+                    ? decodeURIComponent(new URL(anchor.href).pathname.split("/").pop() ?? "")
+                    : undefined);
+                const href =
+                  target.dataset.href ?? (anchor?.target === "_blank" ? anchor.href : undefined);
+                if (!task && !href) return false;
+                event.preventDefault();
+                if (task) handlers.current.openTask?.(task);
+                else if (href) window.open(href, "_blank", "noopener,noreferrer");
+                return true;
+              },
               mousedown(event) {
                 if (!(event.metaKey || event.ctrlKey)) return false;
                 const target = (event.target as HTMLElement | null)?.closest<HTMLElement>(
@@ -183,7 +209,9 @@ function LiveEditor({
             livePreviewOptions.of({
               prefix: start.prefix,
               repoUrl: start.repoUrl,
-              renderBlock: renderBlockWith(start.repoUrl),
+              renderBlock: renderBlockWith(start.repoUrl, start.prefix, (id) =>
+                handlers.current.openTask?.(id),
+              ),
             }),
           ),
           preview.current.of(start.source ? [] : livePreview()),
@@ -246,7 +274,11 @@ function LiveEditor({
   useEffect(() => {
     viewRef.current?.dispatch({
       effects: options.current.reconfigure(
-        livePreviewOptions.of({ prefix, repoUrl, renderBlock: renderBlockWith(repoUrl) }),
+        livePreviewOptions.of({
+          prefix,
+          repoUrl,
+          renderBlock: renderBlockWith(repoUrl, prefix, (id) => handlers.current.openTask?.(id)),
+        }),
       ),
     });
   }, [prefix, repoUrl]);
