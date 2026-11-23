@@ -42,6 +42,13 @@ type PRStatus struct {
 	// stays mergeable, but Merge and Merge and finish need the owner's
 	// confirmation for it. Never null.
 	InstructionFiles []string `json:"instruction_files" nullable:"false" doc:"Changed files that alter what an agent is told or allowed to do; merging needs confirm_instruction_changes when not empty"`
+	// AutoMerge is how far the candidate gets through the auto-merge gates;
+	// nil when the project's auto-merge is off. It changes neither Mergeable
+	// nor Reason.
+	AutoMerge *AutoMergeEval `json:"auto_merge,omitempty" required:"false" doc:"Auto-merge gate evaluation; absent when the project's auto-merge is off"`
+	// Size is the pull request's change as GitHub counts it, for the size
+	// gate of the auto-merge.
+	Size model.DiffSize `json:"-"`
 	// HeadSHA is the pull request's head commit. Finish compares it with the
 	// local branch before deleting the branch, so it stays out of the API.
 	HeadSHA string `json:"-"`
@@ -201,6 +208,9 @@ type ghView struct {
 	MergeStateStatus string `json:"mergeStateStatus"`
 	HeadRefOid       string `json:"headRefOid"`
 	BaseRefName      string `json:"baseRefName"`
+	Additions        int    `json:"additions"`
+	Deletions        int    `json:"deletions"`
+	ChangedFiles     int    `json:"changedFiles"`
 	Rollup           []struct {
 		// A CheckRun has status and conclusion, a StatusContext has state.
 		Status     string `json:"status"`
@@ -211,7 +221,7 @@ type ghView struct {
 	} `json:"statusCheckRollup"`
 }
 
-const ghViewFields = "number,title,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup,headRefOid,baseRefName"
+const ghViewFields = "number,title,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup,headRefOid,baseRefName,additions,deletions,changedFiles"
 
 func (g ghCLI) view(ctx context.Context, url string) (ghView, error) {
 	out, err := g.run(ctx, "pr", "view", url, "--json", ghViewFields)
@@ -315,7 +325,8 @@ func (v ghView) check() model.PRCheck {
 }
 
 func (v ghView) status(url string) PRStatus {
-	s := PRStatus{URL: url, Number: v.Number, Title: v.Title, State: v.State, HeadSHA: v.HeadRefOid}
+	s := PRStatus{URL: url, Number: v.Number, Title: v.Title, State: v.State, HeadSHA: v.HeadRefOid,
+		Size: model.DiffSize{Files: v.ChangedFiles, Lines: v.Additions + v.Deletions}}
 	failing, pending := v.rollup()
 	switch {
 	case v.State == "MERGED":

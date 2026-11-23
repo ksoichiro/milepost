@@ -42,11 +42,16 @@ type fakeGitHub struct {
 	heads map[string]string
 	// files are the changed files Files reports per PR URL.
 	files map[string][]string
+	// filesErr makes Files of a PR URL fail.
+	filesErr map[string]error
 }
 
 func (f *fakeGitHub) Files(_ context.Context, u string) ([]string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if err := f.filesErr[u]; err != nil {
+		return nil, err
+	}
 	return f.files[u], nil
 }
 

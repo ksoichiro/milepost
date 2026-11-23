@@ -294,7 +294,7 @@ func branchIsMerged(b model.TaskBranch) bool {
 }
 
 // branchCandidates lists the task's session branches that are not merged yet.
-func (m *Manager) branchCandidates(ctx context.Context, d *model.TaskDetail, repo string, patterns []string) []PRStatus {
+func (m *Manager) branchCandidates(ctx context.Context, d *model.TaskDetail, repo, autoMerge string, patterns []string) []PRStatus {
 	out := []PRStatus{}
 	first := m.unmergedPrerequisite(ctx, d)
 	for _, b := range d.Branches {
@@ -306,20 +306,32 @@ func (m *Manager) branchCandidates(ctx context.Context, d *model.TaskDetail, rep
 		if err != nil {
 			reason = "Could not check: " + err.Error()
 		}
+		mergeReason := reason
 		if reason == "" && first != "" {
 			reason = ReasonPrerequisitePrefix + first + ReasonPrerequisiteSuffix
 		}
-		if reason == "" {
-			if lister, ok := m.localGit().(BranchFiles); ok {
-				files, err := lister.ChangedFiles(ctx, repo, b.Branch)
-				if err != nil {
-					// Not knowing what the branch changes must not let it through.
-					reason = "Could not check: " + err.Error()
-				}
-				s.InstructionFiles = model.MatchInstructionPaths(patterns, files)
+		lister, canList := m.localGit().(BranchFiles)
+		// The auto-merge gates need the files even of a candidate the owner
+		// cannot merge now, to tell which gate stops it first.
+		var files []string
+		filesErr := errFilesUnknown
+		if canList && (reason == "" || autoMergeOn(autoMerge)) {
+			files, filesErr = lister.ChangedFiles(ctx, repo, b.Branch)
+		}
+		if reason == "" && canList {
+			if filesErr != nil {
+				// Not knowing what the branch changes must not let it through.
+				reason = "Could not check: " + filesErr.Error()
 			}
+			s.InstructionFiles = model.MatchInstructionPaths(patterns, files)
 		}
 		s.Reason, s.Mergeable = reason, reason == ""
+		in := autoMergeInput{mode: autoMerge, files: files, filesErr: filesErr, patterns: patterns,
+			prerequisite: first, mergeReason: mergeReason}
+		if sizer, ok := m.localGit().(BranchSize); ok {
+			in.size = func() (model.DiffSize, error) { return sizer.DiffSize(ctx, repo, b.Branch) }
+		}
+		s.AutoMerge = evaluateAutoMerge(in)
 		out = append(out, s)
 	}
 	return out

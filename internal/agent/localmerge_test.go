@@ -46,12 +46,25 @@ type fakeLocalGit struct {
 	merged   []string
 	// files are the changed files ChangedFiles reports per branch.
 	files map[string][]string
+	// filesErr makes ChangedFiles of a branch fail.
+	filesErr map[string]error
+	// sizes are what DiffSize reports per branch.
+	sizes map[string]model.DiffSize
 }
 
 func (f *fakeLocalGit) ChangedFiles(_ context.Context, _, branch string) ([]string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if err := f.filesErr[branch]; err != nil {
+		return nil, err
+	}
 	return f.files[branch], nil
+}
+
+func (f *fakeLocalGit) DiffSize(_ context.Context, _, branch string) (model.DiffSize, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.sizes[branch], nil
 }
 
 func (f *fakeLocalGit) Reason(_ context.Context, _, branch string) (string, error) {

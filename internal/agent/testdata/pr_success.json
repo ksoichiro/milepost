@@ -1,1 +1,1 @@
-{"number":7,"title":"T","state":"OPEN","mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","statusCheckRollup":[{"__typename":"CheckRun","status":"COMPLETED","conclusion":"SUCCESS"},{"__typename":"StatusContext","state":"SUCCESS"}]}
+{"number":7,"title":"T","state":"OPEN","mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","additions":12,"deletions":3,"changedFiles":2,"statusCheckRollup":[{"__typename":"CheckRun","status":"COMPLETED","conclusion":"SUCCESS"},{"__typename":"StatusContext","state":"SUCCESS"}]}

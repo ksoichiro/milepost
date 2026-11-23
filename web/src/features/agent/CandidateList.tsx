@@ -29,6 +29,11 @@ export function CandidateList({ candidates, cleared, disabled, onToggle }: Props
           {pr.mergeable && (pr.instruction_files ?? []).length > 0 && (
             <span className={styles.error}>Changes agent instructions</span>
           )}
+          {pr.auto_merge && (
+            <span className={`${styles.muted} ${local.autoMerge}`}>
+              Auto-merge: {pr.auto_merge.reason}
+            </span>
+          )}
         </li>
       ))}
     </ul>

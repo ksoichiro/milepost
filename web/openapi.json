@@ -1208,6 +1208,25 @@
         ],
         "type": "object"
       },
+      "AutoMergeEval": {
+        "additionalProperties": false,
+        "properties": {
+          "gate": {
+            "description": "First unmet auto-merge gate (1 to 6), 0 when gates 1 to 6 pass",
+            "format": "int64",
+            "type": "integer"
+          },
+          "reason": {
+            "description": "Unmet gate and why, or that gates 1 to 6 pass",
+            "type": "string"
+          }
+        },
+        "required": [
+          "gate",
+          "reason"
+        ],
+        "type": "object"
+      },
       "AutoStartBackend": {
         "additionalProperties": false,
         "properties": {
@@ -3583,6 +3602,10 @@
       "PRStatus": {
         "additionalProperties": false,
         "properties": {
+          "auto_merge": {
+            "$ref": "#/components/schemas/AutoMergeEval",
+            "description": "Auto-merge gate evaluation; absent when the project's auto-merge is off"
+          },
           "instruction_files": {
             "description": "Changed files that alter what an agent is told or allowed to do; merging needs confirm_instruction_changes when not empty",
             "items": {
