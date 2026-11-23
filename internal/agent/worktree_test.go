@@ -83,6 +83,27 @@ func TestCreateSuffixesTakenDirectory(t *testing.T) {
 	}
 }
 
+// A directory removed with rm -rf leaves its registration in git, which would
+// refuse a new worktree at the same path.
+func TestCreateAfterDirectoryRemovedByHand(t *testing.T) {
+	repo := newRepo(t)
+	w := Worktrees{Root: t.TempDir()}
+	first, err := w.Create(context.Background(), repo, "MOD-7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(first.Path); err != nil {
+		t.Fatal(err)
+	}
+	second, err := w.Create(context.Background(), repo, "MOD-7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.Path != first.Path {
+		t.Errorf("Path = %q, want %q", second.Path, first.Path)
+	}
+}
+
 func TestCreateRejectsInvalidTask(t *testing.T) {
 	repo := newRepo(t)
 	if _, err := (Worktrees{Root: t.TempDir()}).Create(context.Background(), repo, "MOD"); err == nil {

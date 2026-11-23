@@ -434,6 +434,15 @@ claude -p
     worktree where no checked out file has the same name. Entries that
     clash stay in the moved-aside directory, `<path>.stale-<unix time>`,
     and a `host/warning` names it.
+  - A session that is not finished (stopped or failed) whose worktree
+    directory was removed by hand is restored on resume: git forgets the
+    stale registration (`git worktree prune`), and when its branch still
+    exists the worktree is checked out again on that branch, so committed
+    work is kept (uncommitted changes are lost) and `base_commit` stays.
+    When the branch is gone or checked out elsewhere, it is recreated on
+    a new branch as above. The same `host/worktree` event and a note to
+    the agent follow. Starting a new session prunes the same way before
+    `git worktree add`, so a deleted directory does not block its path.
   - When the path cannot be made (the worktree root moved with an
     install, say), the worktree is recreated under the current root as
     `<root>/<lower prefix>/<directory name>`, and the session's

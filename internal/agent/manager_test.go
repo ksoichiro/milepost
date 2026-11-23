@@ -621,6 +621,61 @@ func TestSendContinuesFinishedSessionWithUnregisteredDir(t *testing.T) {
 	}
 }
 
+// A stopped session whose directory the owner deleted by hand gets its
+// worktree back on the same branch, so the committed work is still there.
+func TestSendRestoresStoppedSessionWithRemovedWorktree(t *testing.T) {
+	e := newStartEnvWithHosts(t, 10*time.Second)
+	a := startStopped(t, e)
+	ctx := t.Context()
+	if err := os.RemoveAll(a.WorktreePath); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.m.Send(ctx, a.ID, "follow up", nil); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.st.GetAgentSession(ctx, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.WorktreePath != a.WorktreePath || got.Branch != a.Branch || got.BaseCommit != a.BaseCommit {
+		t.Errorf("session = %+v, was %+v", got, a)
+	}
+	if _, err := os.Stat(a.WorktreePath + "/.git"); err != nil {
+		t.Errorf("no worktree at the path: %v", err)
+	}
+	evs, err := e.st.AgentEvents(ctx, a.ID, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, ev := range evs {
+		found = found || ev.Type == "host/worktree"
+	}
+	if !found {
+		t.Error("no host/worktree event")
+	}
+}
+
+// With the branch gone too, the worktree is made on a new branch as after finish.
+func TestSendRecreatesStoppedSessionWithoutBranch(t *testing.T) {
+	e := newStartEnvWithHosts(t, 10*time.Second)
+	a := startStopped(t, e)
+	ctx := t.Context()
+	if err := (agent.Worktrees{Root: e.root}).Remove(ctx, e.repo, a.WorktreePath, a.Branch, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.m.Send(ctx, a.ID, "follow up", nil); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.st.GetAgentSession(ctx, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.WorktreePath != a.WorktreePath || got.Branch != a.Branch+"-2" {
+		t.Errorf("session = %+v, was %+v", got, a)
+	}
+}
+
 func TestSendContinuesFinishedSession(t *testing.T) {
 	e := newStartEnvWithHosts(t, 10*time.Second)
 	a := startStopped(t, e)

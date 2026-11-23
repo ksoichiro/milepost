@@ -1454,7 +1454,7 @@ func (m *Manager) resumeLocked(bg context.Context, a *model.AgentSession) error 
 		if err := m.checkChatDir(a.ProjectID, repo); err != nil {
 			return err
 		}
-	case a.State == model.AgentFinished:
+	case a.State == model.AgentFinished || !isDir(a.WorktreePath):
 		repo, err := m.st.AgentSessionRepo(bg, a.ID)
 		if err != nil {
 			return err
@@ -1462,7 +1462,7 @@ func (m *Manager) resumeLocked(bg context.Context, a *model.AgentSession) error 
 		if repo == "" {
 			return fmt.Errorf("%w: the project has no repository path", store.ErrInvalid)
 		}
-		upd.ClearFinishedAt = true
+		upd.ClearFinishedAt = a.State == model.AgentFinished
 		// A checkout at the worktree path is continued as is, on its branch:
 		// finish kept it (uncommitted changes), or a failed removal left it
 		// unlisted by git. A missing one is made again, and so is a directory
@@ -1473,7 +1473,16 @@ func (m *Manager) resumeLocked(bg context.Context, a *model.AgentSession) error 
 			if err := m.checkRepoPath(repo); err != nil {
 				return err
 			}
-			wt, moved, err := m.cfg.Worktrees.Recreate(bg, repo, a.WorktreePath, a.Branch)
+			var wt Worktree
+			var moved []string
+			var err error
+			if a.State == model.AgentFinished {
+				wt, moved, err = m.cfg.Worktrees.Recreate(bg, repo, a.WorktreePath, a.Branch)
+			} else {
+				// Not finished: the owner removed the directory by hand, so the
+				// branch and its commits are most likely still there.
+				wt, moved, err = m.cfg.Worktrees.Restore(bg, repo, a.WorktreePath, a.Branch, a.BaseCommit)
+			}
 			if err != nil {
 				return fmt.Errorf("%w: recreate worktree: %v", store.ErrInvalid, err)
 			}

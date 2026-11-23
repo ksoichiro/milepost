@@ -94,6 +94,11 @@ func (w Worktrees) branchExists(ctx context.Context, repo, branch string) bool {
 	return err == nil
 }
 
+func isDir(path string) bool {
+	fi, err := os.Stat(path)
+	return err == nil && fi.IsDir()
+}
+
 func exists(path string) bool {
 	_, err := os.Lstat(path)
 	return err == nil
@@ -133,6 +138,9 @@ func (w Worktrees) Create(ctx context.Context, repo, task string) (Worktree, err
 // CreateFrom is Create with the new branch starting at from. A zero from
 // means origin/HEAD, as in Create.
 func (w Worktrees) CreateFrom(ctx context.Context, repo, task string, from Base) (Worktree, error) {
+	// Forget a registration whose directory was removed by hand, or git
+	// refuses to add a worktree at the same path.
+	_, _ = w.git(ctx, repo, "worktree", "prune")
 	stem := strings.ToLower(task)
 	i := strings.LastIndex(stem, "-")
 	if i <= 0 {
@@ -230,6 +238,26 @@ func (w Worktrees) Recreate(ctx context.Context, repo, path, branch string) (Wor
 	}
 	_ = os.RemoveAll(stray)
 	return wt, nil, nil
+}
+
+// Restore makes the worktree at path again for a session that is not
+// finished, whose directory was removed by hand. It checks out branch again
+// when the branch still exists, so the committed work is there, and keeps
+// baseCommit. Otherwise (the branch is gone, or checked out elsewhere) it
+// falls back to Recreate.
+func (w Worktrees) Restore(ctx context.Context, repo, path, branch, baseCommit string) (Worktree, []string, error) {
+	if !exists(path) && branch != "" && baseCommit != "" {
+		// Forget a registration whose directory is gone, or git refuses the path.
+		_, _ = w.git(ctx, repo, "worktree", "prune")
+		if w.branchExists(ctx, repo, branch) {
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err == nil {
+				if _, err := w.git(ctx, repo, "worktree", "add", "--", path, branch); err == nil {
+					return Worktree{Path: path, Branch: branch, BaseCommit: baseCommit}, nil, nil
+				}
+			}
+		}
+	}
+	return w.Recreate(ctx, repo, path, branch)
 }
 
 func (w Worktrees) recreate(ctx context.Context, repo, path, branch string) (Worktree, error) {
@@ -470,4 +498,12 @@ func RecreatedWorktreeNote(path, branch string) string {
 	return "fuda recreated your worktree after the task was finished: work in " + path +
 		" on the new branch " + branch + ", which starts from the latest default branch," +
 		" not from your earlier branch. Do not create another worktree or branch for this work.\n\n---\n"
+}
+
+// RestoredWorktreeNote is RecreatedWorktreeNote for a worktree that came back
+// on its own branch after its directory was removed by hand.
+func RestoredWorktreeNote(path, branch string) string {
+	return "fuda restored your worktree after its directory was removed: work in " + path +
+		" on your earlier branch " + branch + ", with your committed work. Uncommitted changes are lost." +
+		" Do not create another worktree or branch for this work.\n\n---\n"
 }
