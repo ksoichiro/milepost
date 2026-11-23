@@ -6,6 +6,7 @@ import type { components } from "../../api/schema";
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
 import { MergeDialog } from "./MergeDialog";
+import { selectOption } from "../../test/select";
 
 type Schemas = components["schemas"];
 
@@ -74,9 +75,13 @@ test("mergeSendsTheMergeMethodOnlyWhenChosen", async () => {
   const bodies = mergeWith(["https://github.com/o/r/pull/1"]);
   renderDialog();
   const select = await screen.findByRole("combobox", { name: "Merge method" });
-  expect(select).toHaveValue("");
-  expect(screen.getByRole("option", { name: "Default (Merge commit)" })).toBeInTheDocument();
-  await user.selectOptions(select, "squash");
+  expect(select).toHaveAttribute("data-value", "");
+  await user.click(select);
+  expect(
+    screen.getByRole("option", { name: /^Default\s*Currently: Merge commit$/ }),
+  ).toBeInTheDocument();
+  await user.keyboard("{Escape}");
+  await selectOption(user, select, "squash");
   await user.click(screen.getByRole("button", { name: "Merge" }));
   await waitFor(() =>
     expect(bodies).toEqual([{ merge: ["https://github.com/o/r/pull/1"], merge_method: "squash" }]),

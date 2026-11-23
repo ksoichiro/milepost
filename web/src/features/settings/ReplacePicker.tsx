@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Select } from "../../components/Select";
 import styles from "./SettingsScreen.module.css";
 
 type Props = {
@@ -13,18 +14,12 @@ export function ReplacePicker({ options, busy, onConfirm, onCancel }: Props) {
   return (
     <div className={styles.picker} role="group" aria-label="Move tasks before deleting">
       <p className={styles.pickerText}>Tasks still use this item.</p>
-      <select
-        className={styles.select}
+      <Select
         aria-label="Move tasks to"
         value={choice}
-        onChange={(changed) => setChoice(changed.target.value)}
-      >
-        {options.map((option) => (
-          <option key={option.id} value={option.id}>
-            {option.name}
-          </option>
-        ))}
-      </select>
+        onChange={setChoice}
+        options={options.map((option) => ({ value: option.id, label: option.name }))}
+      />
       <button
         type="button"
         className={styles.danger}

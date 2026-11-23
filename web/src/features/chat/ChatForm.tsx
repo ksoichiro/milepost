@@ -14,6 +14,7 @@ import {
 } from "../agent/choices";
 import styles from "./chat.module.css";
 import { useChatStart } from "./useChatStart";
+import { Select } from "../../components/Select";
 import { ButtonIcon } from "../../components/ButtonIcon";
 import { AttachButton, AttachmentErrors, AttachmentList } from "../agent/Attachments";
 import { useImageAttachments } from "../agent/useImageAttachments";
@@ -158,52 +159,39 @@ export function ChatForm({
           <div className={styles.selects}>
             <label className={styles.field}>
               Backend
-              <select
-                className={styles.control}
+              <Select
+                className={styles.fill}
                 value={backend}
                 disabled={disabled}
-                onChange={(changeEvent) => setBackend(changeEvent.target.value as Backend)}
-              >
-                {BACKENDS.map((value) => (
-                  <option key={value} value={value}>
-                    {backendLabel(value)}
-                  </option>
-                ))}
-              </select>
+                onChange={(value) => setBackend(value as Backend)}
+                options={BACKENDS.map((value) => ({ value, label: backendLabel(value) }))}
+              />
             </label>
             <label className={styles.field}>
               Model
-              <select
-                className={styles.control}
+              <Select
+                className={styles.fill}
                 value={choices.model}
                 disabled={disabled}
-                onChange={(changeEvent) =>
-                  setChoices({ ...choices, model: changeEvent.target.value })
-                }
-              >
-                {BACKEND_CHOICES[backend].models.map((value) => (
-                  <option key={value} value={value}>
-                    {choiceLabel(value)}
-                  </option>
-                ))}
-              </select>
+                onChange={(value) => setChoices({ ...choices, model: value })}
+                options={BACKEND_CHOICES[backend].models.map((value) => ({
+                  value,
+                  label: choiceLabel(value),
+                }))}
+              />
             </label>
             <label className={styles.field}>
               Effort
-              <select
-                className={styles.control}
+              <Select
+                className={styles.fill}
                 value={choices.effort}
                 disabled={disabled}
-                onChange={(changeEvent) =>
-                  setChoices({ ...choices, effort: changeEvent.target.value })
-                }
-              >
-                {BACKEND_CHOICES[backend].efforts.map((value) => (
-                  <option key={value} value={value}>
-                    {choiceLabel(value)}
-                  </option>
-                ))}
-              </select>
+                onChange={(value) => setChoices({ ...choices, effort: value })}
+                options={BACKEND_CHOICES[backend].efforts.map((value) => ({
+                  value,
+                  label: choiceLabel(value),
+                }))}
+              />
             </label>
           </div>
         </details>

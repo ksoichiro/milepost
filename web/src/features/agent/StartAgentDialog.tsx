@@ -10,6 +10,7 @@ import {
   taskUrl,
   workKindInstructions,
 } from "../../lib/launchText";
+import { Select } from "../../components/Select";
 import { useLaunchDefaults } from "../../lib/useLaunchDefaults";
 import { getPreferences, setPreferences } from "../../lib/preferences";
 import { useViewport } from "../../lib/useViewport";
@@ -47,6 +48,16 @@ type Props = {
   workKinds?: ReadonlyArray<string>;
   onClose(): void;
   onStarted(session: AgentSession): void;
+};
+
+// What a Codex mode lets the agent do, from how it maps onto the sandbox and
+// approval policy. Claude's modes carry no description: the code does not
+// define them beyond their names.
+const MODE_DESCRIPTIONS: Record<string, string> = {
+  "workspace-write": "Edits files in the workspace sandbox, asks before anything else",
+  "read-only": "Reads only, asks before changing anything",
+  "auto-review": "Like workspace-write, with approvals reviewed automatically",
+  "full-access": "No sandbox and no approval prompts",
 };
 
 export function StartAgentDialog({
@@ -288,81 +299,66 @@ export function StartAgentDialog({
             <div className={styles.selects}>
               <label className={styles.field}>
                 Backend
-                <select
-                  className={styles.control}
+                <Select
+                  className={styles.fill}
                   value={backend}
                   disabled={pending}
-                  onChange={(changeEvent) => setEditedBackend(changeEvent.target.value as Backend)}
-                >
-                  {BACKENDS.map((value) => (
-                    <option key={value} value={value}>
-                      {backendLabel(value)}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(value) => setEditedBackend(value as Backend)}
+                  options={BACKENDS.map((value) => ({ value, label: backendLabel(value) }))}
+                />
               </label>
               <label className={styles.field}>
                 Model
-                <select
-                  className={styles.control}
+                <Select
+                  className={styles.fill}
                   value={choices.model}
                   disabled={pending}
-                  onChange={(changeEvent) => edit({ ...choices, model: changeEvent.target.value })}
-                >
-                  {options.models.map((value) => (
-                    <option key={value} value={value}>
-                      {choiceLabel(value)}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(value) => edit({ ...choices, model: value })}
+                  options={options.models.map((value) => ({ value, label: choiceLabel(value) }))}
+                />
               </label>
               <label className={styles.field}>
                 Effort
-                <select
-                  className={styles.control}
+                <Select
+                  className={styles.fill}
                   value={choices.effort}
                   disabled={pending}
-                  onChange={(changeEvent) => edit({ ...choices, effort: changeEvent.target.value })}
-                >
-                  {options.efforts.map((value) => (
-                    <option key={value} value={value}>
-                      {choiceLabel(value)}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(value) => edit({ ...choices, effort: value })}
+                  options={options.efforts.map((value) => ({ value, label: choiceLabel(value) }))}
+                />
               </label>
               <label className={styles.field}>
                 Mode
-                <select
-                  className={styles.control}
+                <Select
+                  className={styles.fill}
                   value={choices.mode}
                   disabled={pending}
-                  onChange={(changeEvent) => edit({ ...choices, mode: changeEvent.target.value })}
-                >
-                  {options.modes.map((value) => (
-                    <option key={value} value={value}>
-                      {value}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(value) => edit({ ...choices, mode: value })}
+                  options={options.modes.map((value) => ({
+                    value,
+                    label: value,
+                    description: MODE_DESCRIPTIONS[value],
+                  }))}
+                />
               </label>
             </div>
             {baseOptions.length > 0 && (
               <label className={styles.field}>
                 Branch from
-                <select
-                  className={styles.control}
+                <Select
+                  className={styles.fill}
                   value={baseBranch}
                   disabled={pending}
-                  onChange={(changeEvent) => setEditedBase(changeEvent.target.value)}
-                >
-                  <option value="">Default branch</option>
-                  {baseOptions.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setEditedBase}
+                  options={[
+                    {
+                      value: "",
+                      label: "Default branch",
+                      description: "The project's default branch",
+                    },
+                    ...baseOptions.map((option) => ({ value: option.value, label: option.label })),
+                  ]}
+                />
               </label>
             )}
             {limitNotice !== null && (

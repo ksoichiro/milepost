@@ -4,6 +4,7 @@ import { beforeEach, expect, test } from "vitest";
 import { formatDateTime } from "../../lib/dateTime";
 import { schedules, seedSchedules, writes } from "../../test/handlers";
 import { renderApp } from "../../test/render";
+import { selectOption } from "../../test/select";
 
 beforeEach(seedSchedules);
 
@@ -49,7 +50,7 @@ test("creatingSendsTheFormAndClearsIt", async () => {
 
   await user.type(within(form).getByLabelText("Title"), "Standup {{date}");
   await user.type(within(form).getByLabelText("Cron expression"), "0 9 * * 1-5");
-  await user.selectOptions(within(form).getByLabelText("Status of created tasks"), "Backlog");
+  await selectOption(user, within(form).getByLabelText("Status of created tasks"), "Backlog");
   await user.click(within(form).getByLabelText("Skip while the previous task is open"));
   await waitFor(() => expect(submit).toBeEnabled());
   await user.click(submit);
@@ -88,10 +89,10 @@ test("aTodoStatusShowsTheAutoStartHint", async () => {
   const form = await screen.findByRole("form", { name: "New schedule" });
   const select = within(form).getByLabelText("Status of created tasks");
 
-  await user.selectOptions(select, "Backlog");
+  await selectOption(user, select, "Backlog");
   expect(within(form).queryByText(/Agents start on these tasks only/)).not.toBeInTheDocument();
 
-  await user.selectOptions(select, "Todo");
+  await selectOption(user, select, "Todo");
   expect(within(form).getByText(/auto start is on for this project/)).toBeInTheDocument();
 });
 
@@ -122,7 +123,7 @@ test("editingSavesTheExpressionStatusAndSkipOption", async () => {
   const cron = within(row).getByLabelText("Cron expression");
   await user.clear(cron);
   await user.type(cron, "30 8 * * *");
-  await user.selectOptions(within(row).getByLabelText("Status of created tasks"), "Todo");
+  await selectOption(user, within(row).getByLabelText("Status of created tasks"), "Todo");
   await user.click(within(row).getByLabelText("Skip while the previous task is open"));
   const save = within(row).getByRole("button", { name: "Save" });
   await waitFor(() => expect(save).toBeEnabled());

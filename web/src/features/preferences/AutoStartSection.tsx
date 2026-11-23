@@ -2,6 +2,7 @@ import { useState, type SubmitEvent } from "react";
 import { useUpdateSettings } from "../../api/mutations";
 import { useSettings } from "../../api/queries";
 import type { components } from "../../api/schema";
+import { Select } from "../../components/Select";
 import { appUrl } from "../../lib/base";
 import { clock, serverTime } from "../../lib/serverClock";
 import {
@@ -281,18 +282,12 @@ export function AutoStartSection() {
       </p>
       <div className={styles.field}>
         <label htmlFor="pref-auto-backend">Backend</label>
-        <select
+        <Select
           id="pref-auto-backend"
-          className={styles.input}
           value={backend}
-          onChange={(changed) => changeBackend(changed.target.value as Backend)}
-        >
-          {BACKENDS.map((choice) => (
-            <option key={choice} value={choice}>
-              {backendLabel(choice)}
-            </option>
-          ))}
-        </select>
+          onChange={(next) => changeBackend(next as Backend)}
+          options={BACKENDS.map((choice) => ({ value: choice, label: backendLabel(choice) }))}
+        />
       </div>
       {(
         [
@@ -303,18 +298,12 @@ export function AutoStartSection() {
       ).map(([label, key, choices]) => (
         <div key={key} className={styles.field}>
           <label htmlFor={`pref-auto-${key}`}>{label}</label>
-          <select
+          <Select
             id={`pref-auto-${key}`}
-            className={styles.input}
             value={draft[key]}
-            onChange={(changed) => change({ [key]: changed.target.value })}
-          >
-            {choices.map((choice) => (
-              <option key={choice} value={choice}>
-                {choiceLabel(choice)}
-              </option>
-            ))}
-          </select>
+            onChange={(next) => change({ [key]: next })}
+            options={choices.map((choice) => ({ value: choice, label: choiceLabel(choice) }))}
+          />
         </div>
       ))}
       {fallbacks.map((fallback, index) => {
@@ -330,11 +319,10 @@ export function AutoStartSection() {
             <legend>{name}, used while the ones above are at their usage limit</legend>
             <label>
               {name} backend{" "}
-              <select
-                className={styles.input}
+              <Select
                 value={fallbackBackend}
-                onChange={(changed) => {
-                  const next = changed.target.value as Backend;
+                onChange={(value) => {
+                  const next = value as Backend;
                   changeFallback(index, {
                     backend: next,
                     model: "",
@@ -342,15 +330,10 @@ export function AutoStartSection() {
                     permission_mode: next === "codex" ? "workspace-write" : "auto",
                   });
                 }}
-              >
-                {BACKENDS.filter(
+                options={BACKENDS.filter(
                   (choice) => choice === fallbackBackend || !used.includes(choice),
-                ).map((choice) => (
-                  <option key={choice} value={choice}>
-                    {backendLabel(choice)}
-                  </option>
-                ))}
-              </select>
+                ).map((choice) => ({ value: choice, label: backendLabel(choice) }))}
+              />
             </label>
             {(
               [
@@ -361,17 +344,11 @@ export function AutoStartSection() {
             ).map(([label, key, choices]) => (
               <label key={key}>
                 {name} {label}{" "}
-                <select
-                  className={styles.input}
+                <Select
                   value={fallback[key]}
-                  onChange={(changed) => changeFallback(index, { [key]: changed.target.value })}
-                >
-                  {choices.map((choice) => (
-                    <option key={choice} value={choice}>
-                      {choiceLabel(choice)}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(next) => changeFallback(index, { [key]: next })}
+                  options={choices.map((choice) => ({ value: choice, label: choiceLabel(choice) }))}
+                />
               </label>
             ))}
             <button

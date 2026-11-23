@@ -2,6 +2,7 @@ import { Fragment, useState, type SubmitEvent } from "react";
 import { errorMessage, useUpdateSettings } from "../../api/mutations";
 import { useRefineStatus, useSettings } from "../../api/queries";
 import { AutosaveInput } from "../../components/AutosaveInput";
+import { Select } from "../../components/Select";
 import { renderSampleLaunchText } from "../../lib/launchText";
 import { AutoStartSection } from "./AutoStartSection";
 import { SaveButton } from "./SaveButton";
@@ -100,18 +101,34 @@ function MergeMethodField() {
     <div className={styles.section}>
       <div className={styles.field}>
         <label htmlFor="pref-merge-method">Merge method</label>
-        <select
+        <Select
           id="pref-merge-method"
-          className={styles.input}
           value={settings.data?.merge_method ?? ""}
           disabled={update.isPending || loading}
-          onChange={(changed) => update.mutate({ merge_method: changed.target.value })}
-        >
-          <option value="">Merge commit (default)</option>
-          <option value="merge">Merge commit</option>
-          <option value="squash">Squash and merge</option>
-          <option value="rebase">Rebase and merge</option>
-        </select>
+          onChange={(next) => update.mutate({ merge_method: next })}
+          options={[
+            {
+              value: "",
+              label: "Merge commit (default)",
+              description: "Keeps every commit and adds a merge commit",
+            },
+            {
+              value: "merge",
+              label: "Merge commit",
+              description: "Keeps every commit and adds a merge commit",
+            },
+            {
+              value: "squash",
+              label: "Squash and merge",
+              description: "Combines the branch into one commit",
+            },
+            {
+              value: "rebase",
+              label: "Rebase and merge",
+              description: "Replays the commits without a merge commit",
+            },
+          ]}
+        />
         <span className={styles.hint}>
           How Merge and Merge and finish merge pull requests. A project can choose its own, and the
           merge dialogs can override it once.
@@ -287,23 +304,22 @@ function AgentDefaultsField() {
           {"heading" in field && <h4 className={styles.minorHeading}>{field.heading}</h4>}
           <div className={styles.field}>
             <label htmlFor={`pref-agent-${field.key}`}>{field.label}</label>
-            <select
+            <Select
               id={`pref-agent-${field.key}`}
-              className={styles.input}
               value={draft[field.key]}
               disabled={loading}
-              onChange={(changed) => {
+              onChange={(next) => {
                 clearError(update);
-                setDraft({ ...draft, [field.key]: changed.target.value });
+                setDraft({ ...draft, [field.key]: next });
               }}
-            >
-              <option value="">{field.unset}</option>
-              {field.options.map((value) => (
-                <option key={value} value={value}>
-                  {"optionLabel" in field ? field.optionLabel(value as Backend) : value}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: "", label: field.unset },
+                ...field.options.map((value) => ({
+                  value,
+                  label: "optionLabel" in field ? field.optionLabel(value as Backend) : value,
+                })),
+              ]}
+            />
           </div>
         </Fragment>
       ))}
@@ -491,23 +507,19 @@ function RefineAutoFallbackField() {
     <form className={styles.section} onSubmit={submit} noValidate>
       <div className={styles.field}>
         <label htmlFor="pref-refine-auto-fallback">Refine auto fallback Backend</label>
-        <select
+        <Select
           id="pref-refine-auto-fallback"
-          className={styles.input}
           value={draft}
           disabled={loading}
-          onChange={(changed) => {
+          onChange={(next) => {
             clearError(update);
-            setDraft(changed.target.value);
+            setDraft(next);
           }}
-        >
-          <option value="">None</option>
-          {BACKENDS.map((choice) => (
-            <option key={choice} value={choice}>
-              {backendLabel(choice)}
-            </option>
-          ))}
-        </select>
+          options={[
+            { value: "", label: "None" },
+            ...BACKENDS.map((choice) => ({ value: choice, label: backendLabel(choice) })),
+          ]}
+        />
         <span className={styles.hint}>{autoFallbackHint}</span>
         <FieldError error={update.error} />
       </div>

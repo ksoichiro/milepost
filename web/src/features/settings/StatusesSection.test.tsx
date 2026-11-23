@@ -6,6 +6,7 @@ import { mockDndKit } from "../../test/dnd";
 import { statuses, taskTypes, writes } from "../../test/handlers";
 import { renderApp } from "../../test/render";
 import { mockViewport } from "../../test/viewport";
+import { selectOption } from "../../test/select";
 
 async function rowOf(name: string): Promise<HTMLElement> {
   const list = await screen.findByRole("list", { name: "Statuses" });
@@ -40,7 +41,7 @@ test("deleteInUseShowsReplacePickerAndRetriesWithReplaceWith", async () => {
   // MOD-2 is a Todo task, so the first attempt is refused.
   const picker = await screen.findByRole("group", { name: "Move tasks before deleting" });
   expect(writes).toContainEqual({ method: "DELETE", id: "01STATUS1", body: null });
-  await user.selectOptions(within(picker).getByLabelText("Move tasks to"), "In Progress");
+  await selectOption(user, within(picker).getByLabelText("Move tasks to"), "In Progress");
   await user.click(within(picker).getByRole("button", { name: "Delete and move" }));
 
   await waitFor(() =>
@@ -76,7 +77,7 @@ test("addStatusPostsNameAndCategory", async () => {
 
   await screen.findByRole("list", { name: "Statuses" });
   await user.type(screen.getByLabelText("Status name"), "Review");
-  await user.selectOptions(screen.getByLabelText("Status category"), "in_progress");
+  await selectOption(user, screen.getByLabelText("Status category"), "in_progress");
   await user.click(screen.getByRole("button", { name: "Add status" }));
 
   await waitFor(() =>
@@ -95,7 +96,7 @@ test("addStatusOffersWaitingCategory", async () => {
 
   await screen.findByRole("list", { name: "Statuses" });
   await user.type(screen.getByLabelText("Status name"), "On hold");
-  await user.selectOptions(screen.getByLabelText("Status category"), "waiting");
+  await selectOption(user, screen.getByLabelText("Status category"), "waiting");
   await user.click(screen.getByRole("button", { name: "Add status" }));
 
   await waitFor(() =>

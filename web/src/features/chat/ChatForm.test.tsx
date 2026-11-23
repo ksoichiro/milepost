@@ -9,6 +9,7 @@ import { projects } from "../../test/handlers";
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
 import { ChatForm } from "./ChatForm";
+import { selectOption } from "../../test/select";
 
 const created = { id: "c9", kind: "chat", state: "idle", title: "Why" } as AgentSession;
 
@@ -69,8 +70,8 @@ test("optionsHoldModelAndEffortAndRememberThem", async () => {
   const box = await screen.findByPlaceholderText("Ask about this project");
   await waitFor(() => expect(box).toBeEnabled());
   await user.click(screen.getByText("Options"));
-  await user.selectOptions(screen.getByLabelText("Model"), "opus");
-  await user.selectOptions(screen.getByLabelText("Effort"), "high");
+  await selectOption(user, screen.getByLabelText("Model"), "opus");
+  await selectOption(user, screen.getByLabelText("Effort"), "high");
   await user.type(box, "Q");
   await user.click(screen.getByRole("button", { name: "Send" }));
   await waitFor(() => expect(bodies).toEqual([{ prompt: "Q", model: "opus", effort: "high" }]));
@@ -80,8 +81,8 @@ test("optionsHoldModelAndEffortAndRememberThem", async () => {
 
   renderForm();
   await screen.findByPlaceholderText("Ask about this project");
-  await waitFor(() => expect(screen.getByLabelText("Model")).toHaveValue("opus"));
-  expect(screen.getByLabelText("Effort")).toHaveValue("high");
+  await waitFor(() => expect(screen.getByLabelText("Model")).toHaveAttribute("data-value", "opus"));
+  expect(screen.getByLabelText("Effort")).toHaveAttribute("data-value", "high");
 });
 
 test("showsStartingThenOpensTheChat", async () => {
@@ -182,11 +183,14 @@ test("codexHasItsOwnChoicesAndSendsTheBackend", async () => {
   const box = await screen.findByPlaceholderText("Ask about this project");
   await waitFor(() => expect(box).toBeEnabled());
   await user.click(screen.getByText("Options"));
-  expect(screen.getByLabelText("Backend")).toHaveValue("claude");
-  await user.selectOptions(screen.getByLabelText("Backend"), "codex");
+  expect(screen.getByLabelText("Backend")).toHaveAttribute("data-value", "claude");
+  await selectOption(user, screen.getByLabelText("Backend"), "codex");
+  await user.click(screen.getByLabelText("Model"));
   expect(screen.queryByRole("option", { name: "opus" })).toBeNull();
-  await user.selectOptions(screen.getByLabelText("Model"), "gpt-5.5");
-  await user.selectOptions(screen.getByLabelText("Effort"), "ultra");
+  expect(screen.getByRole("option", { name: "gpt-5.5" })).toBeInTheDocument();
+  await user.keyboard("{Escape}");
+  await selectOption(user, screen.getByLabelText("Model"), "gpt-5.5");
+  await selectOption(user, screen.getByLabelText("Effort"), "ultra");
   await user.type(box, "Q");
   await user.click(screen.getByRole("button", { name: "Send" }));
   await waitFor(() =>
@@ -196,9 +200,11 @@ test("codexHasItsOwnChoicesAndSendsTheBackend", async () => {
 
   renderForm();
   await screen.findByPlaceholderText("Ask about this project");
-  await waitFor(() => expect(screen.getByLabelText("Backend")).toHaveValue("codex"));
-  expect(screen.getByLabelText("Model")).toHaveValue("gpt-5.5");
-  expect(screen.getByLabelText("Effort")).toHaveValue("ultra");
+  await waitFor(() =>
+    expect(screen.getByLabelText("Backend")).toHaveAttribute("data-value", "codex"),
+  );
+  expect(screen.getByLabelText("Model")).toHaveAttribute("data-value", "gpt-5.5");
+  expect(screen.getByLabelText("Effort")).toHaveAttribute("data-value", "ultra");
 });
 
 test("aClaudeQuestionLeavesTheBackendOut", async () => {

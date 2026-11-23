@@ -7,6 +7,7 @@ import { api, ApiError, expectData } from "../../api/client";
 import { queryKeys, useProjects } from "../../api/queries";
 import type { TaskDetail } from "../../api/types";
 import { ButtonIcon } from "../../components/ButtonIcon";
+import { Select } from "../../components/Select";
 import { toast } from "../../components/Toast";
 import styles from "./MoveProjectDialog.module.css";
 import { describeChanges, moveBlocker } from "./moveProject";
@@ -86,13 +87,15 @@ export function MoveProjectDialog({ task, open, onOpenChange }: Props) {
             ) : (
               <label className={styles.field}>
                 Project
-                <select value={chosen} onChange={(event) => setTarget(event.target.value)}>
-                  {targets.map((p) => (
-                    <option key={p.prefix} value={p.prefix}>
-                      {p.prefix} · {p.name}
-                    </option>
-                  ))}
-                </select>
+                <Select
+                  className={styles.fill}
+                  value={chosen}
+                  onChange={setTarget}
+                  options={targets.map((p) => ({
+                    value: p.prefix,
+                    label: `${p.prefix} · ${p.name}`,
+                  }))}
+                />
               </label>
             )}
             {error !== null && (

@@ -1,0 +1,59 @@
+.list {
+  display: flex;
+  flex-direction: column;
+  max-height: 280px;
+  overflow-y: auto;
+  outline: none;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  cursor: default;
+}
+
+.item[data-active] {
+  background: var(--bg-raised);
+}
+
+.item[aria-disabled="true"] {
+  color: var(--fg-muted);
+}
+
+.text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* The current value is marked without relying on color alone. */
+.item[aria-selected="true"] .label {
+  font-weight: 600;
+}
+
+.description {
+  color: var(--fg-muted);
+  font-size: calc(11px * var(--font-scale));
+}
+
+.hint {
+  flex: none;
+  color: var(--fg-muted);
+  font-family: var(--font-mono);
+  font-size: calc(11px * var(--font-scale));
+}
+
+/* Tap targets of at least 40px in a phone bottom sheet. */
+[data-sheet] .item {
+  min-height: 40px;
+  padding: 8px 12px;
+}
+
+[data-sheet] .list {
+  max-height: 50vh;
+}

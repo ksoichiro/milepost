@@ -8,6 +8,7 @@ import { useViewport } from "../../lib/useViewport";
 import { CandidateList } from "./CandidateList";
 import { InstructionChangesConfirm } from "./InstructionChangesConfirm";
 import { MergeMethodField } from "./MergeMethodField";
+import { Select } from "../../components/Select";
 import styles from "./StartDialog.module.css";
 import { useCandidateSelection } from "./useCandidateSelection";
 
@@ -122,18 +123,13 @@ export function FinishDialog({ taskId, onClose }: Props) {
             )}
             <label className={styles.field}>
               Move task to
-              <select
-                className={styles.control}
+              <Select
+                className={styles.fill}
                 value={status}
                 disabled={pending || statuses.length === 0}
-                onChange={(changeEvent) => setChosen(changeEvent.target.value)}
-              >
-                {statuses.map((s) => (
-                  <option key={s.id} value={s.name}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
+                onChange={setChosen}
+                options={statuses.map((s) => ({ value: s.name, label: s.name }))}
+              />
             </label>
             <InstructionChangesConfirm
               files={instructionFiles}

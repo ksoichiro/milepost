@@ -41,13 +41,8 @@
   gap: 4px;
 }
 
-.field select {
-  padding: 6px 8px;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--bg);
-  color: var(--fg);
-  font: inherit;
+.fill {
+  width: 100%;
 }
 
 .error {

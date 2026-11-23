@@ -6,6 +6,7 @@ import { toast } from "../../components/Toast";
 import { projects, workKind, workKinds, writes } from "../../test/handlers";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/server";
+import { selectOption } from "../../test/select";
 
 test("prefixChangeRequiresConfirm", async () => {
   const user = userEvent.setup();
@@ -287,8 +288,8 @@ test("integrationSelectDefaultsToPullRequestsAndSavesLocalMerge", async () => {
   renderApp("/p/MOD/settings");
 
   const select = await screen.findByLabelText("Integration");
-  expect(select).toHaveValue("pr");
-  await user.selectOptions(select, "local-merge");
+  expect(select).toHaveAttribute("data-value", "pr");
+  await selectOption(user, select, "local-merge");
 
   await waitFor(() =>
     expect(writes).toContainEqual({
@@ -304,8 +305,8 @@ test("mergeMethodSelectDefaultsToThePreferencesAndSavesSquash", async () => {
   renderApp("/p/MOD/settings");
 
   const select = await screen.findByLabelText("Merge method");
-  expect(select).toHaveValue("");
-  await user.selectOptions(select, "squash");
+  expect(select).toHaveAttribute("data-value", "");
+  await selectOption(user, select, "squash");
 
   await waitFor(() =>
     expect(writes).toContainEqual({
@@ -321,8 +322,8 @@ test("refineAutoBackendSelectDefaultsToServerDefaultAndSavesCodex", async () => 
   renderApp("/p/MOD/settings");
 
   const select = await screen.findByLabelText("Automatic refine runs on");
-  expect(select).toHaveValue("");
-  await user.selectOptions(select, "codex");
+  expect(select).toHaveAttribute("data-value", "");
+  await selectOption(user, select, "codex");
 
   await waitFor(() =>
     expect(writes).toContainEqual({
@@ -668,8 +669,8 @@ test("autoMergeSelectDefaultsToOffAndSavesDocsTests", async () => {
   renderApp("/p/MOD/settings");
 
   const select = await screen.findByLabelText("Automatic merge");
-  expect(select).toHaveValue("off");
-  await user.selectOptions(select, "docs_tests");
+  expect(select).toHaveAttribute("data-value", "off");
+  await selectOption(user, select, "docs_tests");
 
   await waitFor(() =>
     expect(writes).toContainEqual({

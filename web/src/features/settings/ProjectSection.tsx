@@ -6,6 +6,7 @@ import { errorMessage, useCreateProjectRepository, useUpdateProject } from "../.
 import { queryKeys, useRefineStatus, useWorkKinds } from "../../api/queries";
 import type { Project } from "../../api/types";
 import { AutosaveInput } from "../../components/AutosaveInput";
+import { Select } from "../../components/Select";
 import { forgetProject } from "../../lib/lastVisited";
 import { renderSampleLaunchText } from "../../lib/launchText";
 import { useLaunchDefaults } from "../../lib/useLaunchDefaults";
@@ -276,17 +277,25 @@ export function ProjectSection({ project }: { project: Project }) {
       </div>
       <div className={styles.field}>
         <label htmlFor="project-integration">Integration</label>
-        <select
+        <Select
           id="project-integration"
-          className={styles.select}
           // Servers that predate the setting omit it, and the default is pull requests.
           value={project.integration ?? "pr"}
           disabled={update.isPending}
-          onChange={(changed) => update.mutate({ integration: changed.target.value })}
-        >
-          <option value="pr">Pull requests</option>
-          <option value="local-merge">Local merge</option>
-        </select>
+          onChange={(next) => update.mutate({ integration: next })}
+          options={[
+            {
+              value: "pr",
+              label: "Pull requests",
+              description: "Finish a task through its pull request",
+            },
+            {
+              value: "local-merge",
+              label: "Local merge",
+              description: "Merge the recorded branch into main in the local repository",
+            },
+          ]}
+        />
         <small className={styles.hint}>
           Local merge finishes a task by merging its recorded branch into main in the local
           repository. fuda never pushes.
@@ -294,19 +303,31 @@ export function ProjectSection({ project }: { project: Project }) {
       </div>
       <div className={styles.field}>
         <label htmlFor="project-merge-method">Merge method</label>
-        <select
+        <Select
           id="project-merge-method"
-          className={styles.select}
           // Servers that predate the setting omit it, and empty follows Preferences.
           value={project.merge_method ?? ""}
           disabled={update.isPending}
-          onChange={(changed) => update.mutate({ merge_method: changed.target.value })}
-        >
-          <option value="">Use the Preferences default</option>
-          <option value="merge">Merge commit</option>
-          <option value="squash">Squash and merge</option>
-          <option value="rebase">Rebase and merge</option>
-        </select>
+          onChange={(next) => update.mutate({ merge_method: next })}
+          options={[
+            { value: "", label: "Use the Preferences default" },
+            {
+              value: "merge",
+              label: "Merge commit",
+              description: "Keeps every commit and adds a merge commit",
+            },
+            {
+              value: "squash",
+              label: "Squash and merge",
+              description: "Combines the branch into one commit",
+            },
+            {
+              value: "rebase",
+              label: "Rebase and merge",
+              description: "Replays the commits without a merge commit",
+            },
+          ]}
+        />
         <small className={styles.hint}>
           How Merge and Merge and finish merge pull requests. The local merge integration always
           creates a merge commit.
@@ -314,17 +335,21 @@ export function ProjectSection({ project }: { project: Project }) {
       </div>
       <div className={styles.field}>
         <label htmlFor="project-auto-merge">Automatic merge</label>
-        <select
+        <Select
           id="project-auto-merge"
-          className={styles.select}
           // Servers that predate the setting omit it, and the default is off.
           value={project.auto_merge ?? "off"}
           disabled={update.isPending}
-          onChange={(changed) => update.mutate({ auto_merge: changed.target.value })}
-        >
-          <option value="off">Off</option>
-          <option value="docs_tests">Documentation and tests only</option>
-        </select>
+          onChange={(next) => update.mutate({ auto_merge: next })}
+          options={[
+            { value: "off", label: "Off", description: "Nothing merges automatically" },
+            {
+              value: "docs_tests",
+              label: "Documentation and tests only",
+              description: "Merges changes that touch only documentation and tests",
+            },
+          ]}
+        />
         <small className={styles.hint}>
           Takes finished work into main without a click once every gate passes. This setting is
           saved but nothing merges automatically yet: evaluating the gates and merging come in later
@@ -418,17 +443,17 @@ export function ProjectSection({ project }: { project: Project }) {
       </div>
       <div className={styles.field}>
         <label htmlFor="project-refine-auto-backend">Automatic refine runs on</label>
-        <select
+        <Select
           id="project-refine-auto-backend"
-          className={styles.select}
           value={project.refine_auto_backend ?? ""}
           disabled={update.isPending}
-          onChange={(changed) => update.mutate({ refine_auto_backend: changed.target.value })}
-        >
-          <option value="">Server default</option>
-          <option value="claude">Claude Code</option>
-          <option value="codex">Codex</option>
-        </select>
+          onChange={(next) => update.mutate({ refine_auto_backend: next })}
+          options={[
+            { value: "", label: "Server default" },
+            { value: "claude", label: "Claude Code" },
+            { value: "codex", label: "Codex" },
+          ]}
+        />
         <small className={styles.hint}>
           The CLI automatic refine uses for this project. The server default is refine.backend,
           Claude Code unless configured otherwise.

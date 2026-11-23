@@ -7,6 +7,7 @@ import {
 } from "../../api/mutations";
 import type { Status, StatusCategory } from "../../api/types";
 import { RankedList } from "./RankedList";
+import { Select } from "../../components/Select";
 import styles from "./SettingsScreen.module.css";
 
 const categories: StatusCategory[] = [
@@ -17,6 +18,16 @@ const categories: StatusCategory[] = [
   "done",
   "canceled",
 ];
+
+// What a category means for a task, shown under each choice.
+const categoryHints: Record<StatusCategory, string> = {
+  backlog: "Unfinished work that is not ready to start",
+  todo: "Ready to start, and a candidate for agent auto start",
+  in_progress: "Work that is under way",
+  waiting: "Open work that waits for someone outside to act",
+  done: "Finished work, sets the completion time",
+  canceled: "Discarded work, sets the completion time",
+};
 
 function categoryLabel(category: StatusCategory): string {
   return category.replace("_", " ");
@@ -78,18 +89,16 @@ export function StatusesSection({ prefix, statuses }: { prefix: string; statuses
           value={name}
           onChange={(changed) => setName(changed.target.value)}
         />
-        <select
-          className={styles.select}
+        <Select
           aria-label="Status category"
           value={category}
-          onChange={(changed) => setCategory(changed.target.value as StatusCategory)}
-        >
-          {categories.map((option) => (
-            <option key={option} value={option}>
-              {categoryLabel(option)}
-            </option>
-          ))}
-        </select>
+          onChange={(next) => setCategory(next as StatusCategory)}
+          options={categories.map((option) => ({
+            value: option,
+            label: categoryLabel(option),
+            description: categoryHints[option],
+          }))}
+        />
         <button
           type="submit"
           className={styles.button}

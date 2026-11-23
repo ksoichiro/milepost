@@ -6,6 +6,7 @@ import { setFontStatus } from "../../lib/fontStatus";
 import { getPreferences, setPreferences } from "../../lib/preferences";
 import * as push from "../../lib/push";
 import { catalogApiUrl, resetSchemeCatalog } from "../../lib/schemeCatalog";
+import { selectOption } from "../../test/select";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/server";
 import { hasUnsavedServerChanges } from "./unsaved";
@@ -76,16 +77,20 @@ test("paletteChoicePersistsAndAppliesToThePage", async () => {
 
   await user.click(await screen.findByRole("radio", { name: "Dark" }));
   const palette = screen.getByLabelText("Palette");
-  expect(within(palette).getByRole("option", { name: "Nord (dark only)" })).toBeInTheDocument();
+  await user.click(palette);
+  expect(
+    within(screen.getByRole("listbox")).getByRole("option", { name: "Nord (dark only)" }),
+  ).toBeInTheDocument();
+  await user.keyboard("{Escape}");
 
-  await user.selectOptions(palette, "catppuccin");
+  await selectOption(user, palette, "catppuccin");
   expect(getPreferences().palette).toBe("catppuccin");
   await waitFor(() =>
     expect(document.documentElement).toHaveAttribute("data-palette", "catppuccin"),
   );
   expect(document.documentElement.style.getPropertyValue("--bg")).toBe("#1e1e2e");
 
-  await user.selectOptions(palette, "default");
+  await selectOption(user, palette, "default");
   expect(getPreferences().palette).toBe("default");
   await waitFor(() => expect(document.documentElement).not.toHaveAttribute("data-palette"));
 });
@@ -138,9 +143,14 @@ test("importedPaletteIsAddedSelectedAndRemovable", async () => {
   expect(screen.getByLabelText("base16 scheme URL")).toHaveValue("");
 
   const select = screen.getByLabelText("Palette");
-  const group = within(select).getByRole("group", { name: "Imported" });
-  expect(within(group).getByRole("option", { name: "Ocean (dark only)" })).toBeInTheDocument();
-  expect(within(select).getByRole("group", { name: "Bundled" })).toBeInTheDocument();
+  expect(select).toHaveAttribute("data-value", id);
+  await user.click(select);
+  const paletteList = screen.getByRole("listbox");
+  expect(
+    within(paletteList).getByRole("option", { name: /Ocean \(dark only\)/ }),
+  ).toHaveTextContent("Imported base16 scheme");
+  expect(within(paletteList).getByRole("option", { name: /^Nord/ })).toBeInTheDocument();
+  await user.keyboard("{Escape}");
 
   // Importing the same URL again replaces the entry instead of adding one.
   await user.type(screen.getByLabelText("base16 scheme URL"), schemeUrl);

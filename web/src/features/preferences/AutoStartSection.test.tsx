@@ -5,6 +5,7 @@ import { expect, test } from "vitest";
 import type { components } from "../../api/schema";
 import { ToastHost } from "../../components/Toast";
 import { appUrl } from "../../lib/base";
+import { selectOption } from "../../test/select";
 import { autoStartFixture, noAgentDefaults, projects } from "../../test/handlers";
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
@@ -435,15 +436,17 @@ test("switchingToCodexOffersItsChoicesAndResetsTheRest", async () => {
   renderWithProviders(<AutoStartSection />);
 
   const backend = await screen.findByLabelText("Backend");
-  expect(backend).toHaveValue("claude");
-  expect(screen.getByLabelText("Model")).toHaveValue("opus");
-  await user.selectOptions(backend, "codex");
+  expect(backend).toHaveAttribute("data-value", "claude");
+  expect(screen.getByLabelText("Model")).toHaveAttribute("data-value", "opus");
+  await selectOption(user, backend, "codex");
 
-  expect(screen.getByLabelText("Model")).toHaveValue("");
-  expect(screen.getByLabelText("Effort")).toHaveValue("");
-  expect(screen.getByLabelText("Mode")).toHaveValue("workspace-write");
+  expect(screen.getByLabelText("Model")).toHaveAttribute("data-value", "");
+  expect(screen.getByLabelText("Effort")).toHaveAttribute("data-value", "");
+  expect(screen.getByLabelText("Mode")).toHaveAttribute("data-value", "workspace-write");
+  await user.click(screen.getByLabelText("Model"));
   expect(screen.queryByRole("option", { name: "opus" })).toBeNull();
-  await user.selectOptions(screen.getByLabelText("Model"), "gpt-5.5");
+  await user.keyboard("{Escape}");
+  await selectOption(user, screen.getByLabelText("Model"), "gpt-5.5");
   await user.click(screen.getByRole("button", { name: "Save auto start" }));
 
   await waitFor(() => expect(body.agent_auto_start).toBeDefined());
@@ -454,9 +457,9 @@ test("switchingToCodexOffersItsChoicesAndResetsTheRest", async () => {
     permission_mode: "workspace-write",
   });
 
-  await user.selectOptions(screen.getByLabelText("Backend"), "claude");
-  expect(screen.getByLabelText("Mode")).toHaveValue("auto");
-  expect(screen.getByLabelText("Model")).toHaveValue("");
+  await selectOption(user, screen.getByLabelText("Backend"), "claude");
+  expect(screen.getByLabelText("Mode")).toHaveAttribute("data-value", "auto");
+  expect(screen.getByLabelText("Model")).toHaveAttribute("data-value", "");
 });
 
 test("addsEditsAndRemovesAFallbackBackend", async () => {
@@ -473,12 +476,15 @@ test("addsEditsAndRemovesAFallbackBackend", async () => {
   await user.click(await screen.findByRole("button", { name: "Add fallback backend" }));
   const row = screen.getByRole("group", { name: "Fallback 1" });
   // Claude Code is the first backend, so Codex is the one on offer.
-  expect(within(row).getByLabelText("Fallback 1 backend")).toHaveValue("codex");
-  expect(within(row).getByLabelText("Fallback 1 mode")).toHaveValue("workspace-write");
+  expect(within(row).getByLabelText("Fallback 1 backend")).toHaveAttribute("data-value", "codex");
+  expect(within(row).getByLabelText("Fallback 1 mode")).toHaveAttribute(
+    "data-value",
+    "workspace-write",
+  );
   // Both backends are in use now.
   expect(screen.queryByRole("button", { name: "Add fallback backend" })).toBeNull();
 
-  await user.selectOptions(within(row).getByLabelText("Fallback 1 model"), "gpt-5.5");
+  await selectOption(user, within(row).getByLabelText("Fallback 1 model"), "gpt-5.5");
   await user.click(screen.getByRole("button", { name: "Save auto start" }));
   await waitFor(() => expect(body.agent_auto_start).toBeDefined());
   expect(body.agent_auto_start?.fallbacks).toEqual([

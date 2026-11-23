@@ -7,6 +7,7 @@ import { projects } from "../../test/handlers";
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
 import { AskTab } from "./AskTab";
+import { selectOption } from "../../test/select";
 
 const task = { id: "01TASK", display_id: "MOD-1", title: "Add ore config" } as TaskDetail;
 
@@ -144,7 +145,7 @@ test("pickingAChatWritesItToTheUrl", async () => {
     router: { state: { location: { search: Record<string, unknown> } } };
   };
   await screen.findByRole("toolbar", { name: "Chat" });
-  await user.selectOptions(screen.getByRole("combobox", { name: "Chat" }), "old");
+  await selectOption(user, screen.getByRole("combobox", { name: "Chat" }), "old");
   await waitFor(() => expect(router.state.location.search).toMatchObject({ session: "old" }));
 });
 
@@ -159,7 +160,7 @@ test("withChatsShowsTheNewestAndASelectListsTheOthers", async () => {
   expect(within(toolbar).getByRole("button", { name: "Newest question" })).toBeVisible();
   expect(screen.getByText(/does not start work/)).toBeInTheDocument();
 
-  await user.selectOptions(screen.getByRole("combobox", { name: "Chat" }), "old");
+  await selectOption(user, screen.getByRole("combobox", { name: "Chat" }), "old");
   expect(
     await within(await screen.findByRole("toolbar", { name: "Chat" })).findByRole("button", {
       name: "Older question",

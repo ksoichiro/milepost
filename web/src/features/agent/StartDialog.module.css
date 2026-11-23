@@ -74,6 +74,10 @@
   font-size: calc(12px * var(--font-scale));
 }
 
+.fill {
+  width: 100%;
+}
+
 .control {
   box-sizing: border-box;
   width: 100%;

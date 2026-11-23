@@ -4,6 +4,7 @@ import { HttpResponse, http } from "msw";
 import { afterEach, expect, test, vi } from "vitest";
 import type { components } from "../../api/schema";
 import { toast } from "../../components/Toast";
+import { selectOption } from "../../test/select";
 import { markNetworkError, markNetworkOk } from "../../lib/online";
 import { autoStartFixture, noAgentDefaults } from "../../test/handlers";
 import { renderWithProviders } from "../../test/render";
@@ -336,9 +337,11 @@ test("agentDefaultsShowTheStoredValues", async () => {
   agentSettings({ agent_model: "opus", agent_effort: "high", agent_mode: "plan" });
   renderWithProviders(<ServerSection />);
 
-  await waitFor(() => expect(screen.getByLabelText("Claude Code model")).toHaveValue("opus"));
-  expect(screen.getByLabelText("Claude Code effort")).toHaveValue("high");
-  expect(screen.getByLabelText("Claude Code mode")).toHaveValue("plan");
+  await waitFor(() =>
+    expect(screen.getByLabelText("Claude Code model")).toHaveAttribute("data-value", "opus"),
+  );
+  expect(screen.getByLabelText("Claude Code effort")).toHaveAttribute("data-value", "high");
+  expect(screen.getByLabelText("Claude Code mode")).toHaveAttribute("data-value", "plan");
   expect(screen.getByRole("heading", { name: "Claude Code", level: 4 })).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "Codex", level: 4 })).toBeInTheDocument();
 });
@@ -347,11 +350,14 @@ test("agentDefaultsUnsetOptionNamesTheConfigValue", async () => {
   agentSettings({ agent_model_default: "sonnet", agent_mode_default: "manual" });
   renderWithProviders(<ServerSection />);
 
-  expect(await screen.findByRole("option", { name: "sonnet (config)" })).toHaveValue("");
-  expect(screen.getByRole("option", { name: "manual (config)" })).toHaveValue("");
+  const user = userEvent.setup();
+  const model = await findField("Claude Code model");
+  expect(model).toHaveAttribute("data-value", "");
+  expect(model).toHaveTextContent("sonnet (config)");
+  expect(screen.getByLabelText("Claude Code mode")).toHaveTextContent("manual (config)");
   // No config value for effort: the unset option is the Claude Code default.
-  const effort = screen.getByLabelText("Claude Code effort");
-  expect(effort.querySelector('option[value=""]')).toHaveTextContent("Default");
+  await user.click(screen.getByLabelText("Claude Code effort"));
+  expect(screen.getByRole("option", { name: "Default" })).toHaveAttribute("data-value", "");
 });
 
 test("savingAgentDefaultsSendsAllThreeAndShowsChecking", async () => {
@@ -398,8 +404,10 @@ test("savingAgentDefaultsSendsAllThreeAndShowsChecking", async () => {
   );
   renderWithProviders(<ServerSection />);
 
-  await waitFor(() => expect(screen.getByLabelText("Claude Code effort")).toHaveValue("low"));
-  await user.selectOptions(screen.getByLabelText("Claude Code model"), "opus");
+  await waitFor(() =>
+    expect(screen.getByLabelText("Claude Code effort")).toHaveAttribute("data-value", "low"),
+  );
+  await selectOption(user, screen.getByLabelText("Claude Code model"), "opus");
   await user.click(screen.getByRole("button", { name: "Save agent defaults" }));
 
   expect(await screen.findByRole("button", { name: "Save agent defaults" })).toHaveTextContent(
@@ -436,11 +444,11 @@ test("aRejectedAgentModelShowsTheMessageAndKeepsTheChoice", async () => {
   );
   renderWithProviders(<ServerSection />);
 
-  await user.selectOptions(await findField("Claude Code model"), "fable");
+  await selectOption(user, await findField("Claude Code model"), "fable");
   await user.click(screen.getByRole("button", { name: "Save agent defaults" }));
 
   expect(await screen.findByRole("alert")).toHaveTextContent('Claude cannot use model "fable".');
-  expect(screen.getByLabelText("Claude Code model")).toHaveValue("fable");
+  expect(screen.getByLabelText("Claude Code model")).toHaveAttribute("data-value", "fable");
 });
 
 test("refineCheckModelShowsThePlaceholderAndHint", async () => {
@@ -956,10 +964,10 @@ test("everySaveFormReportsUnsavedChangesAndSaved", async () => {
       "Save refine auto start limit",
     ],
     [
-      () => user.selectOptions(screen.getByLabelText("Claude Code effort"), "low"),
+      () => selectOption(user, screen.getByLabelText("Claude Code effort"), "low"),
       "Save agent defaults",
     ],
-    [() => user.selectOptions(screen.getByLabelText("Backend"), "codex"), "Save auto start"],
+    [() => selectOption(user, screen.getByLabelText("Backend"), "codex"), "Save auto start"],
   ];
   for (const [edit, save] of edits) {
     await edit();
@@ -1035,10 +1043,10 @@ test("theBackendAndCodexDefaultsAreSavedApartFromClaudes", async () => {
   renderWithProviders(<ServerSection />);
 
   const backend = await findField("Agent backend");
-  expect(screen.getByLabelText("Codex mode")).toHaveDisplayValue("workspace-write (default)");
-  await user.selectOptions(backend, "Codex");
-  await user.selectOptions(screen.getByLabelText("Codex model"), "gpt-5.5");
-  await user.selectOptions(screen.getByLabelText("Codex mode"), "read-only");
+  expect(screen.getByLabelText("Codex mode")).toHaveTextContent("workspace-write (default)");
+  await selectOption(user, backend, "Codex");
+  await selectOption(user, screen.getByLabelText("Codex model"), "gpt-5.5");
+  await selectOption(user, screen.getByLabelText("Codex mode"), "read-only");
   await user.click(screen.getByRole("button", { name: "Save agent defaults" }));
 
   await waitFor(() => expect(bodies).toHaveLength(1));
@@ -1049,7 +1057,9 @@ test("theBackendAndCodexDefaultsAreSavedApartFromClaudes", async () => {
     agent_codex_mode: "read-only",
     agent_model: "",
   });
-  await waitFor(() => expect(screen.getByLabelText("Codex mode")).toHaveValue("read-only"));
+  await waitFor(() =>
+    expect(screen.getByLabelText("Codex mode")).toHaveAttribute("data-value", "read-only"),
+  );
 });
 
 test("changingTheMergeMethodSavesItAtOnce", async () => {
@@ -1065,8 +1075,8 @@ test("changingTheMergeMethodSavesItAtOnce", async () => {
   renderWithProviders(<ServerSection />);
 
   const select = await findField("Merge method");
-  expect(select).toHaveValue("");
-  await user.selectOptions(select, "squash");
+  expect(select).toHaveAttribute("data-value", "");
+  await selectOption(user, select, "squash");
 
   await waitFor(() => expect(bodies).toEqual([{ merge_method: "squash" }]));
 });
@@ -1109,11 +1119,11 @@ test("savingTheAutoFallbackBackendSendsAOneItemList", async () => {
   renderWithProviders(<ServerSection />);
 
   const select = await findField("Refine auto fallback Backend");
-  await user.selectOptions(select, "codex");
+  await selectOption(user, select, "codex");
   await user.click(screen.getByRole("button", { name: "Save refine auto fallback Backend" }));
 
   await waitFor(() => expect(bodies).toEqual([{ refine_auto_fallbacks: ["codex"] }]));
-  await waitFor(() => expect(select).toHaveValue("codex"));
+  await waitFor(() => expect(select).toHaveAttribute("data-value", "codex"));
 });
 
 test("savingOfflineShowsYouAreOfflineAndSendsNothing", async () => {
@@ -1174,11 +1184,11 @@ test("editingAnAgentDefaultClearsThePreviousError", async () => {
   );
   renderWithProviders(<ServerSection />);
 
-  await user.selectOptions(await findField("Agent backend"), "codex");
+  await selectOption(user, await findField("Agent backend"), "codex");
   await user.click(screen.getByRole("button", { name: "Save agent defaults" }));
   expect(await screen.findByText("Not accepted.")).toBeInTheDocument();
 
-  await user.selectOptions(screen.getByLabelText("Agent backend"), "claude");
+  await selectOption(user, screen.getByLabelText("Agent backend"), "claude");
   expect(screen.queryByText("Not accepted.")).not.toBeInTheDocument();
 });
 

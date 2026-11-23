@@ -369,15 +369,8 @@
   font-size: calc(12px * var(--font-scale));
 }
 
-.control {
-  box-sizing: border-box;
+.fill {
   width: 100%;
-  padding: 6px 8px;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--bg);
-  color: var(--fg);
-  font: inherit;
 }
 
 .error {
@@ -458,13 +451,8 @@
 
 @media (max-width: 767px) {
   .prompt,
-  .control,
   .titleInput {
     font-size: calc(13px * var(--font-scale));
-  }
-
-  .control {
-    min-height: 44px;
   }
 }
 
@@ -473,7 +461,6 @@
 @supports (-webkit-touch-callout: none) {
   @media (max-width: 767px) {
     .prompt,
-    .control,
     .titleInput {
       font-size: 16px;
     }

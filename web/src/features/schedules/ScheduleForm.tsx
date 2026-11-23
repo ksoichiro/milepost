@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { useCronPreview } from "../../api/queries";
 import type { Status } from "../../api/types";
+import { Select } from "../../components/Select";
 import { formatDateTime } from "../../lib/dateTime";
 import styles from "./ScheduleForm.module.css";
 
@@ -69,19 +70,15 @@ export function ScheduleFields({
       </div>
       <div className={styles.field}>
         <label htmlFor={`${id}-status`}>Status of created tasks</label>
-        <select
+        <Select
           id={`${id}-status`}
-          className={styles.select}
           value={value.status}
-          onChange={(changed) => onChange({ ...value, status: changed.target.value })}
-        >
-          <option value="">Project default</option>
-          {statuses.map((status) => (
-            <option key={status.id} value={status.name}>
-              {status.name}
-            </option>
-          ))}
-        </select>
+          onChange={(next) => onChange({ ...value, status: next })}
+          options={[
+            { value: "", label: "Project default" },
+            ...statuses.map((status) => ({ value: status.name, label: status.name })),
+          ]}
+        />
         {chosen?.category === "todo" && <small className={styles.hint}>{todoHint}</small>}
       </div>
       <label className={styles.check}>

@@ -26,7 +26,8 @@ test("move to project: the task gets a new ID and the old one still opens it", a
   await expect(page.getByRole("textbox", { name: "Task title" })).toHaveValue(title);
   await page.getByRole("button", { name: "Move", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: `Move ${oldId} to another project` });
-  await dialog.getByRole("combobox", { name: "Project" }).selectOption("TOYS");
+  await dialog.getByRole("combobox", { name: "Project" }).click();
+  await page.getByRole("option", { name: /TOYS/ }).click();
   await dialog.getByRole("button", { name: "Move", exact: true }).click();
 
   await expect(page).toHaveURL(/\/p\/TOYS\/tasks\/TOYS-\d+/);

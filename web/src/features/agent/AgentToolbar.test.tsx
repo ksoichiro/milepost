@@ -7,6 +7,7 @@ import { agentJob } from "../../test/handlers";
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
 import { AgentToolbar } from "./AgentToolbar";
+import { selectOption } from "../../test/select";
 
 type Schemas = components["schemas"];
 
@@ -140,8 +141,8 @@ test("selectListsSessionsAndSwitches", async () => {
     <AgentToolbar taskId="MOD-1" sessions={[b, a]} session={a} onSelect={onSelect} />,
   );
   const select = screen.getByRole("combobox", { name: "Session" });
-  expect(select).toHaveValue("s1");
-  await user.selectOptions(select, "s2");
+  expect(select).toHaveAttribute("data-value", "s1");
+  await selectOption(user, select, "s2");
   expect(onSelect).toHaveBeenCalledWith("s2");
 });
 

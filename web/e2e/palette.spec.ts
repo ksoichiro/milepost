@@ -4,11 +4,16 @@ import { expect, test } from "./fixtures";
 const bgOf = (page: Page) =>
   page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--bg").trim());
 
+async function choosePalette(page: Page, value: string) {
+  await page.getByRole("combobox", { name: "Palette" }).click();
+  await page.locator(`[role=option][data-value="${value}"]`).click();
+}
+
 test("palette: a choice recolors the page and survives a reload", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/preferences");
 
-  await page.getByLabel("Palette").selectOption("gruvbox");
+  await choosePalette(page, "gruvbox");
   await expect(page.locator("html")).toHaveAttribute("data-palette", "gruvbox");
   expect(await bgOf(page)).toBe("#282828");
 
@@ -26,7 +31,7 @@ test("palette: a flavor switches to its theme's light variant with the OS", asyn
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/preferences");
 
-  await page.getByLabel("Palette").selectOption("catppuccin-macchiato");
+  await choosePalette(page, "catppuccin-macchiato");
   await expect(page.locator("html")).toHaveAttribute("data-palette", "catppuccin-macchiato");
   expect(await bgOf(page)).toBe("#24273a");
 
@@ -59,7 +64,10 @@ test("palette: a base16 scheme imported from a URL applies after a reload", asyn
   await page.getByRole("button", { name: "Import" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-palette", `imported:${url}`);
   expect(await bgOf(page)).toBe("#1d2021");
-  await expect(page.getByLabel("Palette", { exact: true })).toHaveValue(`imported:${url}`);
+  await expect(page.getByRole("combobox", { name: "Palette" })).toHaveAttribute(
+    "data-value",
+    `imported:${url}`,
+  );
 
   // The colors are stored, so the reload does not fetch the scheme again.
   await page.reload({ waitUntil: "domcontentloaded" });

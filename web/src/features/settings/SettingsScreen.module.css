@@ -50,8 +50,7 @@
 }
 
 .input,
-.nameInput,
-.select {
+.nameInput {
   min-width: 0;
   padding: 4px 8px;
   border: 1px solid var(--border);
@@ -84,8 +83,7 @@
 }
 
 .input:focus-visible,
-.nameInput:focus-visible,
-.select:focus-visible {
+.nameInput:focus-visible {
   border-color: var(--accent);
   outline: none;
 }

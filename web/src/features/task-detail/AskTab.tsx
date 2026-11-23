@@ -10,6 +10,7 @@ import { ChatForm } from "../chat/ChatForm";
 import { ChatToolbar } from "../chat/ChatToolbar";
 import styles from "./AskTab.module.css";
 import { formatDateTime } from "../../lib/dateTime";
+import { Select } from "../../components/Select";
 import { ButtonIcon } from "../../components/ButtonIcon";
 import { MessageSquarePlus } from "lucide-react";
 
@@ -52,18 +53,17 @@ function ChatView({
     <>
       <div className={styles.bar}>
         {newestFirst.length > 1 && (
-          <select
+          <Select
+            compact
             className={toolbarStyles.select}
             aria-label="Chat"
             value={sessionId}
-            onChange={(event) => onSelect(event.target.value)}
-          >
-            {newestFirst.map((chat) => (
-              <option key={chat.id} value={chat.id}>
-                {startedAt(chat)} {chat.title}
-              </option>
-            ))}
-          </select>
+            onChange={onSelect}
+            options={newestFirst.map((chat) => ({
+              value: chat.id,
+              label: `${startedAt(chat)} ${chat.title}`,
+            }))}
+          />
         )}
         <button type="button" className={toolbarStyles.button} onClick={onNew}>
           <ButtonIcon icon={MessageSquarePlus} />
