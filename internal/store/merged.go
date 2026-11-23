@@ -61,7 +61,7 @@ func (s *Store) ProjectMerged(ctx context.Context, prefix, from, to string) (*mo
 	for i, c := range res.Commits {
 		kinds, instruction := classifyMergedFiles(patterns, c.Files)
 		item := model.MergedItem{
-			SHA: c.SHA, Subject: c.Subject, MergedAt: c.MergedAt,
+			SHA: c.SHA, Subject: c.Subject, MergedAt: c.MergedAt.In(time.Local),
 			Tasks: g.Commits[i].Tasks, PullRequests: g.Commits[i].PullRequests,
 			Branch:           mergedBranchName(c.Subject),
 			Diff:             model.MergedDiff{Files: c.FileCount, Additions: c.Additions, Deletions: c.Deletions},

@@ -62,9 +62,9 @@ func (g Git) Merged(ctx context.Context, repoPath string, since, until time.Time
 	if out, code, err := g.run(ctx, repoPath, "remote", "get-url", "origin"); err == nil && code == 0 {
 		res.WebURL = webURL(strings.TrimSpace(out))
 	}
-	// The raw "@<seconds>" form avoids git guessing at a time zone.
+	// RFC 3339 preserves the time zone and avoids git treating @0 as the current time.
 	out, code, err := g.run(ctx, repoPath, "log", "--first-parent", "--merges",
-		"--since=@"+strconv.FormatInt(since.Unix(), 10), "--until=@"+strconv.FormatInt(until.Unix(), 10),
+		"--since="+since.UTC().Format(time.RFC3339), "--until="+until.UTC().Format(time.RFC3339),
 		"--format=%H%x1f%ct%x1f%s", "refs/heads/"+main, "--")
 	if err != nil {
 		res.Error = err.Error()

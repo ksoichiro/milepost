@@ -167,7 +167,7 @@
   border-left: 1px solid var(--border);
 }
 
-.switchButton[aria-current="page"] {
+.switchButton[data-selected="true"] {
   background: var(--bg-raised);
   color: var(--fg);
 }
@@ -175,4 +175,25 @@
 .switchButton:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.badge[data-kind="instruction"] {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+
+.dateHeading h2 {
+  margin: 8px 0 0;
+  font-size: calc(14px * var(--font-scale));
+}
+
+.row[data-phone="true"] .head {
+  flex-direction: column;
 }

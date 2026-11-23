@@ -100,6 +100,16 @@ export function ProjectMenu({
                 </Link>
               </DropdownMenu.Item>
               <DropdownMenu.Item className={styles.item} asChild>
+                <Link
+                  to="/p/$prefix/branches"
+                  params={{ prefix: currentPrefix }}
+                  search={{ view: "merged" }}
+                >
+                  <GitBranch size={14} aria-hidden />
+                  Merged
+                </Link>
+              </DropdownMenu.Item>
+              <DropdownMenu.Item className={styles.item} asChild>
                 <Link to="/p/$prefix/ask" params={{ prefix: currentPrefix }}>
                   <MessageSquare size={14} aria-hidden />
                   <span className={styles.name}>Ask</span>

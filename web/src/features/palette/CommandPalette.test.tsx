@@ -118,6 +118,16 @@ test("showBranchStatusCommandOpensTheBranchesPage", async () => {
   await waitFor(() => expect(router.state.location.pathname).toBe("/p/MOD/branches"));
 });
 
+test("showMergedChangesCommandOpensMergedView", async () => {
+  const user = userEvent.setup();
+  const { router } = renderApp("/p/MOD");
+  await waitForRows();
+  const dialog = await openPalette(user);
+  await user.click(within(dialog).getByRole("option", { name: "Show merged changes" }));
+  await waitFor(() => expect(router.state.location.search).toMatchObject({ view: "merged" }));
+  expect(router.state.location.pathname).toBe("/p/MOD/branches");
+});
+
 test("goToLabelsCommandOpensTheLabelsPage", async () => {
   const user = userEvent.setup();
   const { router } = renderApp("/p/MOD");

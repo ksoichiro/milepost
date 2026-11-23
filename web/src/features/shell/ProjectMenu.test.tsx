@@ -16,7 +16,8 @@ test("askItemLinksToTheChatListBetweenBranchesAndRefine", async () => {
   expect(ask).toHaveAttribute("href", "/p/MOD/ask");
   const names = screen.getAllByRole("menuitem").map((item) => item.textContent);
   expect(names.indexOf("Labels")).toBe(names.indexOf("Milestones") + 1);
-  expect(names.indexOf("Ask")).toBe(names.indexOf("Branches") + 1);
+  expect(names.indexOf("Merged")).toBe(names.indexOf("Branches") + 1);
+  expect(names.indexOf("Ask")).toBe(names.indexOf("Merged") + 1);
   expect(names.indexOf("Settings")).toBe(names.indexOf("Refine") + 1);
 });
 
@@ -29,11 +30,16 @@ test("branchesAndRefineItemsMatchTheRailOrderAndLinks", async () => {
     "href",
     "/p/MOD/branches",
   );
+  expect(screen.getByRole("menuitem", { name: "Merged" })).toHaveAttribute(
+    "href",
+    "/p/MOD/branches?view=merged",
+  );
   expect(screen.getByRole("menuitem", { name: "Refine" })).toHaveAttribute("href", "/p/MOD/refine");
   const names = screen.getAllByRole("menuitem").map((item) => item.textContent);
   expect(names.indexOf("Schedules")).toBe(names.indexOf("Labels") + 1);
   expect(names.indexOf("Branches")).toBe(names.indexOf("Schedules") + 1);
-  expect(names.indexOf("Ask")).toBe(names.indexOf("Branches") + 1);
+  expect(names.indexOf("Merged")).toBe(names.indexOf("Branches") + 1);
+  expect(names.indexOf("Ask")).toBe(names.indexOf("Merged") + 1);
   expect(names.indexOf("Refine")).toBe(names.indexOf("Ask") + 1);
 });
 

@@ -46,6 +46,7 @@ test("placesLabelsAndSchedulesAfterMilestonesAndRefineBeforeSettings", async () 
     "Labels",
     "Schedules",
     "Branches",
+    "Merged",
     "Ask",
     "Refine",
     "Settings",

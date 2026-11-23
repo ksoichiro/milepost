@@ -5,6 +5,7 @@ import type { BranchBase, ProjectBranch } from "../../api/types";
 import { Skeleton } from "../../components/Skeleton";
 import { baseOf } from "../../lib/branchBase";
 import { relativeTime } from "../../lib/relativeTime";
+import { MergedView } from "./MergedView";
 import { BranchGraphView } from "./BranchGraphView";
 import { shortSha, stageLabels } from "./branchText";
 import { TaskLink } from "./TaskLink";
@@ -155,7 +156,15 @@ function useLoadMore(enabled: boolean, pages: number, onNear: () => void) {
 // match the List link (no view) would count as active on the graph too.
 const exactSearch = { exact: true, includeSearch: true } as const;
 
-function ViewSwitch({ prefix, highlight }: { prefix: string; highlight?: string }) {
+function ViewSwitch({
+  prefix,
+  highlight,
+  view,
+}: {
+  prefix: string;
+  highlight?: string;
+  view: BranchesView;
+}) {
   const branch = highlight === undefined ? {} : { branch: highlight };
   return (
     <div className={styles.switch} role="group" aria-label="View">
@@ -163,6 +172,8 @@ function ViewSwitch({ prefix, highlight }: { prefix: string; highlight?: string 
         to="/p/$prefix/branches"
         params={{ prefix }}
         search={branch}
+        aria-current={view === "list" ? "page" : undefined}
+        data-selected={view === "list" || undefined}
         className={styles.switchButton}
         activeOptions={exactSearch}
       >
@@ -172,16 +183,29 @@ function ViewSwitch({ prefix, highlight }: { prefix: string; highlight?: string 
         to="/p/$prefix/branches"
         params={{ prefix }}
         search={{ ...branch, view: "graph" }}
+        aria-current={view === "graph" ? "page" : undefined}
+        data-selected={view === "graph" || undefined}
         className={styles.switchButton}
         activeOptions={exactSearch}
       >
         Graph
       </Link>
+      <Link
+        to="/p/$prefix/branches"
+        params={{ prefix }}
+        search={{ ...branch, view: "merged" }}
+        aria-current={view === "merged" ? "page" : undefined}
+        data-selected={view === "merged" || undefined}
+        className={styles.switchButton}
+        activeOptions={exactSearch}
+      >
+        Merged
+      </Link>
     </div>
   );
 }
 
-export type BranchesView = "list" | "graph";
+export type BranchesView = "list" | "graph" | "merged";
 
 export function BranchesScreen({
   prefix,
@@ -196,9 +220,11 @@ export function BranchesScreen({
     <section className={styles.screen}>
       <div className={styles.header}>
         <h1 className={styles.heading}>Branches</h1>
-        <ViewSwitch prefix={prefix} highlight={highlight} />
+        <ViewSwitch prefix={prefix} highlight={highlight} view={view} />
       </div>
-      {view === "graph" ? (
+      {view === "merged" ? (
+        <MergedView prefix={prefix} />
+      ) : view === "graph" ? (
         <BranchGraphView prefix={prefix} highlight={highlight} />
       ) : (
         <BranchList prefix={prefix} highlight={highlight} />
