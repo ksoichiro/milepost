@@ -2875,6 +2875,17 @@ export interface components {
             merged: string[] | null;
             task: components["schemas"]["TaskDetail"];
         };
+        MergeReviewSnapshot: {
+            actor: string;
+            /** Format: date-time */
+            created_at: string;
+            merge_commit: string;
+            note: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** @enum {string} */
+            verdict: "ok" | "problem";
+        };
         MergedDiff: {
             /** Format: int64 */
             additions: number;
@@ -3147,6 +3158,7 @@ export interface components {
             launch_template?: string;
             /** @enum {string} */
             merge_method?: "" | "merge" | "squash" | "rebase";
+            merge_reviews?: components["schemas"]["MergeReviewSnapshot"][] | null;
             milestones: components["schemas"]["Milestone"][] | null;
             name: string;
             /** Format: int64 */

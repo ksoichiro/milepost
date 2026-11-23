@@ -1035,3 +1035,124 @@ func TestExportImportKeepsAutoMerge(t *testing.T) {
 		t.Fatalf("imported = %q, %q", p.AutoMerge, p.AutoMergeCheckCommand)
 	}
 }
+
+// reviewFixture marks both merges of MOD, so the snapshot carries two marks.
+func reviewFixture(t *testing.T) *model.Snapshot {
+	t.Helper()
+	src, _, _ := newReviewStore(t)
+	if _, err := src.PutMergedReview(t.Context(), "owner", "MOD", reviewSHA, model.PutMergedReviewInput{Verdict: "problem", Note: "broke it"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := src.PutMergedReview(t.Context(), "agent", "MOD", reviewSHA2, model.PutMergedReviewInput{Verdict: "ok"}); err != nil {
+		t.Fatal(err)
+	}
+	snap, err := src.Export(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return snap
+}
+
+func TestExportImportCarriesMergeReviews(t *testing.T) {
+	t.Parallel()
+	snap := reviewFixture(t)
+	reviews := snap.Projects[0].MergeReviews
+	if len(reviews) != 2 || reviews[0].MergeCommit != reviewSHA || reviews[0].Verdict != "problem" ||
+		reviews[0].Note != "broke it" || reviews[0].Actor != "owner" || reviews[0].CreatedAt.IsZero() ||
+		reviews[1].MergeCommit != reviewSHA2 || reviews[1].Verdict != "ok" || reviews[1].Actor != "agent" {
+		t.Fatalf("exported reviews = %+v", reviews)
+	}
+	// Through JSON, as a real export and import goes.
+	b, err := json.Marshal(snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back model.Snapshot
+	if err := json.Unmarshal(b, &back); err != nil {
+		t.Fatal(err)
+	}
+	dst := newTestStore(t)
+	if err := dst.Import(t.Context(), &back); err != nil {
+		t.Fatal(err)
+	}
+	got, err := dst.Export(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got.Projects[0].MergeReviews, reviews) {
+		t.Fatalf("re-exported reviews = %+v, want %+v", got.Projects[0].MergeReviews, reviews)
+	}
+}
+
+func TestExportOmitsEmptyMergeReviews(t *testing.T) {
+	t.Parallel()
+	src := newTestStore(t)
+	mustProject(t, src, "NON")
+	snap, err := src.Export(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), "merge_reviews") {
+		t.Fatalf("snapshot without marks has a merge_reviews key: %s", b)
+	}
+}
+
+func TestImportSnapshotWithoutMergeReviews(t *testing.T) {
+	t.Parallel()
+	snap := reviewFixture(t)
+	b, err := json.Marshal(snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Drop the key, as in a snapshot written before marks existed.
+	var raw map[string]any
+	if err := json.Unmarshal(b, &raw); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range raw["projects"].([]any) {
+		delete(p.(map[string]any), "merge_reviews")
+	}
+	if b, err = json.Marshal(raw); err != nil {
+		t.Fatal(err)
+	}
+	var old model.Snapshot
+	if err := json.Unmarshal(b, &old); err != nil {
+		t.Fatal(err)
+	}
+	dst := newTestStore(t)
+	if err := dst.Import(t.Context(), &old); err != nil {
+		t.Fatal(err)
+	}
+	got, err := dst.Export(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Projects[0].MergeReviews) != 0 {
+		t.Fatalf("reviews = %+v, want none", got.Projects[0].MergeReviews)
+	}
+}
+
+func TestImportRejectsInvalidMergeReviews(t *testing.T) {
+	t.Parallel()
+	cases := map[string]func(s *model.Snapshot){
+		"malformed merge_commit": func(s *model.Snapshot) { s.Projects[0].MergeReviews[0].MergeCommit = "abc" },
+		"unknown verdict":        func(s *model.Snapshot) { s.Projects[0].MergeReviews[0].Verdict = "maybe" },
+		"duplicate merge_commit": func(s *model.Snapshot) {
+			s.Projects[0].MergeReviews[1].MergeCommit = s.Projects[0].MergeReviews[0].MergeCommit
+		},
+	}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			snap := reviewFixture(t)
+			mutate(snap)
+			dst := newTestStore(t)
+			if err := dst.Import(t.Context(), snap); !errors.Is(err, ErrInvalid) {
+				t.Fatalf("Import = %v, want ErrInvalid", err)
+			}
+		})
+	}
+}
