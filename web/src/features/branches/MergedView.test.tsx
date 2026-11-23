@@ -79,8 +79,9 @@ test("changes dates and hides reviewed items using URL state", async () => {
   expect(screen.queryByText("first")).not.toBeInTheDocument();
   expect(screen.getByText("second")).toBeInTheDocument();
   expect(router.state.location.searchStr).toContain("hide_reviewed=1");
-  await user.clear(screen.getByLabelText("Pick date"));
-  await user.type(screen.getByLabelText("Pick date"), "2026-11-20");
+  // A range opens the calendar on its last day.
+  await user.click(screen.getByRole("button", { name: "Pick date" }));
+  await user.click(screen.getByRole("button", { name: "Friday, November 20, 2026" }));
   await waitFor(() =>
     expect(
       requests.some(

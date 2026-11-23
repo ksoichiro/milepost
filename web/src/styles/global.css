@@ -43,3 +43,78 @@ button:where(:enabled, [aria-disabled="false"]):active {
     );
   }
 }
+
+/* Checkboxes, radios and range sliders take the theme's accent instead of the
+   browser's blue. */
+html {
+  accent-color: var(--accent);
+}
+
+/* A baseline for text fields a module leaves unstyled, so a new screen does
+   not fall back to the browser's look. :where() keeps specificity at zero and
+   :not([class]) leaves styled fields alone, so module rules always win. */
+:where(
+  textarea:not([class]),
+  input:not([class]):is(
+      :not([type]),
+      [type="text"],
+      [type="search"],
+      [type="number"],
+      [type="password"],
+      [type="email"],
+      [type="url"]
+    )
+) {
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+}
+
+:where(
+  textarea:not([class]),
+  input:not([class]):is(
+      :not([type]),
+      [type="text"],
+      [type="search"],
+      [type="number"],
+      [type="password"],
+      [type="email"],
+      [type="url"]
+    )
+):focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+
+/* The browser's spin buttons ignore the theme. The arrow keys still step. */
+input[type="number"] {
+  appearance: textfield;
+}
+
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  margin: 0;
+  appearance: none;
+}
+
+/* The clear button of a search field, drawn in the muted text color. */
+input[type="search"]::-webkit-search-cancel-button {
+  width: 12px;
+  height: 12px;
+  background: var(--fg-muted);
+  appearance: none;
+  cursor: pointer;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 2l8 8M10 2l-8 8' stroke='black' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
+input[type="search"]::-webkit-search-cancel-button:hover {
+  background: var(--fg);
+}
+
+summary::marker {
+  color: var(--fg-muted);
+}

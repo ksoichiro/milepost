@@ -1,0 +1,106 @@
+.calendar {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.month {
+  font-weight: 600;
+}
+
+.nav {
+  display: inline-flex;
+  width: 28px;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+
+.nav:hover {
+  background: var(--bg-raised);
+  color: var(--fg);
+}
+
+.nav:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+.grid {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.week {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+
+.weekday {
+  padding: 2px 0;
+  color: var(--fg-muted);
+  font-size: calc(11px * var(--font-scale));
+  text-align: center;
+}
+
+.weekday[data-weekend] {
+  color: var(--fg-faint);
+}
+
+.day {
+  width: 100%;
+  min-width: calc(30px * var(--font-scale));
+  height: calc(28px * var(--font-scale));
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.day[data-outside] {
+  color: var(--fg-faint);
+}
+
+.day:hover {
+  background: var(--bg-raised);
+}
+
+.day[aria-current="date"] {
+  border-color: var(--border);
+  font-weight: 600;
+}
+
+/* The chosen day is filled, so it does not rely on the border color alone. */
+.day[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+  font-weight: 600;
+}
+
+.day:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+[data-sheet] .day {
+  height: 40px;
+}

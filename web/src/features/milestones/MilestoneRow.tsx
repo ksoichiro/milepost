@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, GripVertical, Pencil, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useDeleteMilestone, useMoveMilestone, useUpdateMilestone } from "../../api/mutations";
 import type { components } from "../../api/schema";
+import { DatePicker } from "../../components/DatePicker";
 import { useReorderRow } from "../../components/dnd/reorder";
 import { useAutosave } from "../../lib/useAutosave";
 import styles from "./MilestoneRow.module.css";
@@ -39,7 +40,6 @@ export function MilestoneRow({
   const { rowRef, handleRef, handleProps, dragging, dropSide } = useReorderRow(milestone.id);
   const [editing, setEditing] = useState(startEditing);
   // The date being edited; null when the field shows the server's value.
-  const [dateDraft, setDateDraft] = useState<string | null>(null);
   // The row may render before the create response sets the focus target, so
   // entering edit mode follows the prop instead of only its first value.
   const [wasStarting, setWasStarting] = useState(startEditing);
@@ -61,12 +61,6 @@ export function MilestoneRow({
       id: milestone.id,
       patch: value === "" ? { clear_target_date: true } : { target_date: value },
     });
-  }
-
-  function finishDate() {
-    if (dateDraft === null) return;
-    commitDate(dateDraft);
-    setDateDraft(null);
   }
 
   return (
@@ -119,21 +113,13 @@ export function MilestoneRow({
           save={(description) => patch({ description })}
         />
       </div>
-      <input
+      <DatePicker
         className={styles.date}
-        type="date"
         aria-label="Target date"
-        value={dateDraft ?? milestone.target_date ?? ""}
-        onChange={(changed) => {
-          // Typing a year digit by digit emits a complete date at each step
-          // and a half-edited field reports "", so nothing is saved until
-          // blur or Enter.
-          setDateDraft(changed.target.value);
-        }}
-        onBlur={finishDate}
-        onKeyDown={(pressed) => {
-          if (pressed.key === "Enter") finishDate();
-        }}
+        value={milestone.target_date ?? ""}
+        clearable
+        quiet
+        onChange={commitDate}
       />
       <div className={styles.progress}>
         <span className={styles.counts}>

@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test } from "vitest";
 // Installs the @dnd-kit/core mock, so it comes before anything that imports it.
@@ -34,7 +34,7 @@ test("rendersOpenAndCompletedSections", async () => {
   const row = rowOf("0.2.0");
   expect(within(row).getByText("3 / 4")).toBeInTheDocument();
   expect(within(row).getByRole("progressbar")).toHaveAttribute("aria-valuenow", "25");
-  expect(within(row).getByLabelText("Target date")).toHaveValue("2026-11-01");
+  expect(within(row).getByRole("button", { name: "Target date" })).toHaveTextContent("2026-11-01");
   expect(within(rowOf("0.3.0")).getByRole("progressbar")).toHaveAttribute("aria-valuenow", "0");
 });
 
@@ -102,28 +102,24 @@ test("reopenSendsCompletedFalse", async () => {
   );
 });
 
-test("dateChangeSavesAndClearingSendsClearTargetDate", async () => {
+test("pickingADaySavesItAndClearSendsClearTargetDate", async () => {
+  const user = userEvent.setup();
   renderApp("/p/MOD/milestones");
   await screen.findByRole("list", { name: "Open milestones" });
 
-  const undated = within(rowOf("0.3.0")).getByLabelText("Target date");
-  // Typing a year digit by digit emits complete dates on the way.
-  fireEvent.change(undated, { target: { value: "0002-12-24" } });
-  fireEvent.change(undated, { target: { value: "2026-12-24" } });
-  await new Promise((resolve) => setTimeout(resolve, 50));
-  expect(writes).toEqual([]);
-  fireEvent.blur(undated);
+  // The calendar opens on the month of the date it holds.
+  await user.click(within(rowOf("0.2.0")).getByRole("button", { name: "Target date" }));
+  await user.click(screen.getByRole("button", { name: "Tuesday, November 24, 2026" }));
   await waitFor(() =>
     expect(writes).toContainEqual({
       method: "PATCH",
-      id: "01MILE2",
-      body: { target_date: "2026-12-24" },
+      id: "01MILE1",
+      body: { target_date: "2026-11-24" },
     }),
   );
 
-  const dated = within(rowOf("0.2.0")).getByLabelText("Target date");
-  fireEvent.change(dated, { target: { value: "" } });
-  fireEvent.blur(dated);
+  await user.click(within(rowOf("0.2.0")).getByRole("button", { name: "Target date" }));
+  await user.click(screen.getByRole("button", { name: "Clear" }));
   await waitFor(() =>
     expect(writes).toContainEqual({
       method: "PATCH",
@@ -198,21 +194,18 @@ test("addCreatesAndFocusesNewRow", async () => {
   await waitFor(() => expect(input).toHaveFocus());
 });
 
-test("emptyDateWaitsForBlurBeforeClearing", async () => {
+test("pickingTheSameDayOrClearingAnUndatedRowSavesNothing", async () => {
+  const user = userEvent.setup();
   renderApp("/p/MOD/milestones");
   await screen.findByRole("list", { name: "Open milestones" });
-  const input = within(rowOf("0.2.0")).getByLabelText("Target date");
 
-  // Chrome reports "" while a segment is half edited.
-  fireEvent.change(input, { target: { value: "" } });
+  await user.click(within(rowOf("0.2.0")).getByRole("button", { name: "Target date" }));
+  await user.click(screen.getByRole("button", { name: "Sunday, November 1, 2026" }));
+  await user.click(within(rowOf("0.3.0")).getByRole("button", { name: "Target date" }));
+  await user.click(screen.getByRole("button", { name: "Clear" }));
   await new Promise((resolve) => setTimeout(resolve, 50));
-  expect(writes).toEqual([]);
-  expect(input).toHaveValue("");
 
-  fireEvent.blur(input);
-  await waitFor(() =>
-    expect(writes).toEqual([{ method: "PATCH", id: "01MILE1", body: { clear_target_date: true } }]),
-  );
+  expect(writes).toEqual([]);
 });
 
 test("newRowEntersEditModeEvenWhenTheListRefetchesFirst", async () => {

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { retryFontStylesheet, webFontUrl } from "../../lib/fonts";
 import { useFontStatus, type FontSlot } from "../../lib/fontStatus";
 import { Select } from "../../components/Select";
+import { TimePicker } from "../../components/TimePicker";
 import { importedPaletteLabel } from "../../lib/base16";
 import { paletteIds, paletteLabel } from "../../lib/palettes";
 import {
@@ -306,21 +307,21 @@ export function PreferencesScreen() {
           )}
           <div>
             <label htmlFor="pref-quiet-start">Quiet hours from</label>{" "}
-            <input
+            <TimePicker
               id="pref-quiet-start"
-              type="time"
               aria-describedby="pref-quiet-note"
+              clearable
               value={preferences.pushQuietStart}
-              onChange={(changed) => changeQuiet("start", changed.target.value)}
+              onChange={(next) => changeQuiet("start", next)}
             />{" "}
             <label htmlFor="pref-quiet-end">to</label>{" "}
-            <input
+            <TimePicker
               id="pref-quiet-end"
-              type="time"
               aria-label="Quiet hours to"
               aria-describedby="pref-quiet-note"
+              clearable
               value={preferences.pushQuietEnd}
-              onChange={(changed) => changeQuiet("end", changed.target.value)}
+              onChange={(next) => changeQuiet("end", next)}
             />
           </div>
           <span id="pref-quiet-note" className={styles.hint}>

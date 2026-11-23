@@ -72,8 +72,8 @@ test("togglesAndAddsAndRemovesWindows", async () => {
   for (const day of ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]) {
     expect(within(row).getByRole("checkbox", { name: day })).toBeInTheDocument();
   }
-  expect(within(row).getByLabelText("Start")).toHaveAttribute("type", "time");
-  expect(within(row).getByLabelText("End")).toHaveAttribute("type", "time");
+  expect(within(row).getByLabelText("Start")).toHaveAttribute("aria-haspopup", "dialog");
+  expect(within(row).getByLabelText("End")).toHaveAttribute("aria-haspopup", "dialog");
 
   await user.click(within(row).getByRole("button", { name: "Remove window" }));
   expect(screen.queryByRole("group", { name: "Window 1" })).toBeNull();
@@ -239,8 +239,8 @@ test("newWindowStartsWithEveryDayAndTheOvernightHours", async () => {
   for (const day of ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]) {
     expect(within(row).getByRole("checkbox", { name: day })).toBeChecked();
   }
-  expect(within(row).getByLabelText("Start")).toHaveValue("01:00");
-  expect(within(row).getByLabelText("End")).toHaveValue("06:00");
+  expect(within(row).getByLabelText("Start")).toHaveTextContent("01:00");
+  expect(within(row).getByLabelText("End")).toHaveTextContent("06:00");
 });
 
 test("maxWorkingReadsAsASentence", async () => {

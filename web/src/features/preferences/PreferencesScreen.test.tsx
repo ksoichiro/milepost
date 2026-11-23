@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -7,6 +7,7 @@ import { getPreferences, setPreferences } from "../../lib/preferences";
 import * as push from "../../lib/push";
 import { catalogApiUrl, resetSchemeCatalog } from "../../lib/schemeCatalog";
 import { selectOption } from "../../test/select";
+import { pickTime } from "../../test/time";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/server";
 import { hasUnsavedServerChanges } from "./unsaved";
@@ -373,42 +374,45 @@ test("quietHoursShowTheStoredValues", async () => {
   setPreferences({ pushQuietStart: "22:00", pushQuietEnd: "07:00" });
   renderApp("/preferences");
 
-  expect(await screen.findByLabelText("Quiet hours from")).toHaveValue("22:00");
-  expect(screen.getByLabelText("to")).toHaveValue("07:00");
+  expect(await screen.findByLabelText("Quiet hours from")).toHaveTextContent("22:00");
+  expect(screen.getByLabelText("Quiet hours to")).toHaveTextContent("07:00");
 });
 
 test("changingAQuietTimeStoresItAndSyncsWhenPushIsOn", async () => {
+  const user = userEvent.setup();
   const calls = stubPush("on");
   setPreferences({ pushQuietStart: "22:00", pushQuietEnd: "07:00" });
   renderApp("/preferences");
 
   const toggle = await screen.findByRole("checkbox", { name: pushLabel });
   await waitFor(() => expect(toggle).toBeChecked());
-  fireEvent.change(screen.getByLabelText("to"), { target: { value: "08:30" } });
+  await pickTime(user, screen.getByLabelText("Quiet hours to"), "08:30");
 
   expect(getPreferences().pushQuietEnd).toBe("08:30");
   await waitFor(() => expect(calls.sync).toHaveBeenCalledWith({ start: "22:00", end: "08:30" }));
 });
 
 test("changingAQuietTimeWhilePushIsOffOnlyStoresIt", async () => {
+  const user = userEvent.setup();
   const calls = stubPush("off");
   renderApp("/preferences");
 
   const from = await screen.findByLabelText("Quiet hours from");
   // The app shell syncs once on load, which is not the edit under test.
   calls.sync.mockClear();
-  fireEvent.change(from, { target: { value: "21:00" } });
-  fireEvent.change(screen.getByLabelText("to"), { target: { value: "06:00" } });
+  await pickTime(user, from, "21:00");
+  await pickTime(user, screen.getByLabelText("Quiet hours to"), "06:00");
 
   expect(getPreferences().pushQuietStart).toBe("21:00");
   expect(calls.sync).not.toHaveBeenCalled();
 });
 
 test("clearingOneQuietTimeRemovesTheWindow", async () => {
+  const user = userEvent.setup();
   setPreferences({ pushQuietStart: "22:00", pushQuietEnd: "07:00" });
   renderApp("/preferences");
 
-  fireEvent.change(await screen.findByLabelText("to"), { target: { value: "" } });
+  await pickTime(user, await screen.findByLabelText("Quiet hours to"), "");
 
   expect(getPreferences().pushQuietStart).toBe("");
   expect(getPreferences().pushQuietEnd).toBe("");
@@ -433,6 +437,7 @@ test("pushBlockedShowsAHintAndDisablesTheSwitch", async () => {
 });
 
 test("aHalfSetWindowIsStoredButNotSynced", async () => {
+  const user = userEvent.setup();
   const calls = stubPush("on");
   renderApp("/preferences");
 
@@ -440,15 +445,16 @@ test("aHalfSetWindowIsStoredButNotSynced", async () => {
   await waitFor(() => expect(toggle).toBeChecked());
   // The app shell syncs once on load, which is not the edit under test.
   calls.sync.mockClear();
-  fireEvent.change(screen.getByLabelText("Quiet hours from"), { target: { value: "22:00" } });
+  await pickTime(user, screen.getByLabelText("Quiet hours from"), "22:00");
   expect(getPreferences().pushQuietStart).toBe("22:00");
   expect(calls.sync).not.toHaveBeenCalled();
 
-  fireEvent.change(screen.getByLabelText("Quiet hours to"), { target: { value: "07:00" } });
+  await pickTime(user, screen.getByLabelText("Quiet hours to"), "07:00");
   await waitFor(() => expect(calls.sync).toHaveBeenCalledWith({ start: "22:00", end: "07:00" }));
 });
 
 test("syncsRunInOrder", async () => {
+  const user = userEvent.setup();
   const calls = stubPush("on");
   const order: string[] = [];
   let release: () => void = () => {};
@@ -464,8 +470,8 @@ test("syncsRunInOrder", async () => {
 
   const toggle = await screen.findByRole("checkbox", { name: pushLabel });
   await waitFor(() => expect(toggle).toBeChecked());
-  fireEvent.change(screen.getByLabelText("Quiet hours to"), { target: { value: "07:00" } });
-  fireEvent.change(screen.getByLabelText("Quiet hours to"), { target: { value: "08:00" } });
+  await pickTime(user, screen.getByLabelText("Quiet hours to"), "07:00");
+  await pickTime(user, screen.getByLabelText("Quiet hours to"), "08:00");
   await waitFor(() => expect(order).toEqual(["start 07:00"]));
   release();
   await waitFor(() =>
