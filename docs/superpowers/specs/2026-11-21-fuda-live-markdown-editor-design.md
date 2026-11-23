@@ -68,7 +68,9 @@ The editor tracks the lines the selection touches while it has focus (the
   on it, or the arrow keys), its source is shown. A click on the fold's summary
   opens or closes the fold instead.
 - A link opens with Cmd/Ctrl+click: a task link in the app, others in a new
-  tab. A plain click places the cursor, since the text is editable.
+  tab. A plain click places the cursor, since the text is editable. On touch,
+  tapping a link opens it when the editor is unfocused, without focusing it.
+  When the editor is focused, a tap places the cursor for editing.
 
 ### 3.3 Source view
 

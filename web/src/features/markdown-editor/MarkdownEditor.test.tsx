@@ -1,3 +1,10 @@
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -178,6 +185,77 @@ describe("MarkdownEditor", () => {
     );
     fireEvent.mouseDown(links[1] as HTMLElement, { ctrlKey: true });
     expect(open).toHaveBeenLastCalledWith("https://example.com", "_blank", "noopener,noreferrer");
+  });
+
+  it("opens unfocused links on touch while keeping focused and mouse interactions editable", () => {
+    class TestPointerEvent extends MouseEvent {
+      pointerType: string;
+      constructor(type: string, init: PointerEventInit) {
+        super(type, init);
+        this.pointerType = init.pointerType ?? "";
+      }
+    }
+    vi.stubGlobal("PointerEvent", TestPointerEvent);
+    try {
+      const open = vi.spyOn(window, "open").mockReturnValue(null);
+      render(<Controlled initial="[docs](https://example.com)" />);
+      const link = box().querySelector<HTMLElement>("[data-href]")!;
+      fireEvent.pointerDown(link, { pointerType: "mouse" });
+      expect(open).not.toHaveBeenCalled();
+      expect(fireEvent.pointerDown(link, { pointerType: "touch" })).toBe(false);
+      expect(open).toHaveBeenCalledWith("https://example.com", "_blank", "noopener,noreferrer");
+      expect(box()).not.toHaveFocus();
+      placeCursor(box(), 0);
+      fireEvent.pointerDown(box().querySelector<HTMLElement>("[data-href]")!, {
+        pointerType: "touch",
+      });
+      expect(open).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("opens task and block links on touch", async () => {
+    class TestPointerEvent extends MouseEvent {
+      pointerType: string;
+      constructor(type: string, init: PointerEventInit) {
+        super(type, init);
+        this.pointerType = init.pointerType ?? "";
+      }
+    }
+    vi.stubGlobal("PointerEvent", TestPointerEvent);
+    try {
+      const open = vi.spyOn(window, "open").mockReturnValue(null);
+      const root = createRootRoute();
+      const task = createRoute({
+        getParentRoute: () => root,
+        path: "/p/$prefix/tasks/$id",
+        component: () => (
+          <Controlled
+            initial={"DEMO-12\n\n| Link |\n|---|\n| [docs](https://example.com) and DEMO-13 |"}
+          />
+        ),
+      });
+      const router = createRouter({
+        routeTree: root.addChildren([task]),
+        history: createMemoryHistory({ initialEntries: ["/p/DEMO/tasks/DEMO-1"] }),
+      });
+      render(<RouterProvider router={router} />);
+      const content = await screen.findByRole("textbox", { name: "Body" });
+      const blockLink = await screen.findByRole("link", { name: "docs" });
+      fireEvent.pointerDown(blockLink, { pointerType: "touch" });
+      expect(open).toHaveBeenCalledWith("https://example.com/", "_blank", "noopener,noreferrer");
+      expect(content).not.toHaveFocus();
+      const blockTask = await screen.findByRole("link", { name: "DEMO-13" });
+      fireEvent.pointerDown(blockTask, { pointerType: "touch" });
+      await waitFor(() => expect(router.state.location.pathname).toBe("/p/DEMO/tasks/DEMO-13"));
+      fireEvent.pointerDown(content.querySelector<HTMLElement>("[data-task]")!, {
+        pointerType: "touch",
+      });
+      await waitFor(() => expect(router.state.location.pathname).toBe("/p/DEMO/tasks/DEMO-12"));
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("shows an image as a link named by its alt text", () => {

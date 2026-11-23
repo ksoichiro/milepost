@@ -1,3 +1,4 @@
+import { TriangleAlert } from "lucide-react";
 import type { FinishCandidate } from "../../api/types";
 import { candidateLabel } from "./candidateLabel";
 import styles from "./StartDialog.module.css";
@@ -27,7 +28,9 @@ export function CandidateList({ candidates, cleared, disabled, onToggle }: Props
           </label>
           {!pr.mergeable && pr.reason !== "" && <span className={styles.error}>{pr.reason}</span>}
           {pr.mergeable && (pr.instruction_files ?? []).length > 0 && (
-            <span className={styles.error}>Changes agent instructions</span>
+            <span className={styles.warning}>
+              <TriangleAlert size={14} aria-hidden="true" /> Changes agent instructions
+            </span>
           )}
           {pr.auto_merge && (
             <span className={`${styles.muted} ${local.autoMerge}`}>

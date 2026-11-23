@@ -199,6 +199,16 @@ test("mergeWaitsForConfirmationOfInstructionChangesAndSendsIt", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "CLAUDE.md, plugins/x/hooks/hooks.json",
   );
+  for (const warning of [
+    screen.getByText("Changes agent instructions"),
+    screen.getByRole("alert"),
+  ]) {
+    expect(warning.className).toMatch(/warning/);
+    expect(warning.querySelector("svg.lucide-triangle-alert")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
+  }
   const merge = screen.getByRole("button", { name: "Merge" });
   expect(merge).toBeDisabled();
   await user.click(screen.getByRole("checkbox", { name: /I reviewed these changes/ }));

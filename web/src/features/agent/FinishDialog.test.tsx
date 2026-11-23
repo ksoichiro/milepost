@@ -208,6 +208,16 @@ test("finishWaitsForConfirmationOfInstructionChangesAndSendsIt", async () => {
   const bodies = finishWith();
   renderWithProviders(<FinishDialog taskId="MOD-1" onClose={vi.fn()} />);
   expect(await screen.findByRole("alert")).toHaveTextContent("CLAUDE.md");
+  for (const warning of [
+    screen.getByText("Changes agent instructions"),
+    screen.getByRole("alert"),
+  ]) {
+    expect(warning.className).toMatch(/warning/);
+    expect(warning.querySelector("svg.lucide-triangle-alert")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
+  }
   const finish = screen.getByRole("button", { name: "Merge and finish" });
   expect(finish).toBeDisabled();
   await user.click(screen.getByRole("checkbox", { name: /I reviewed these changes/ }));

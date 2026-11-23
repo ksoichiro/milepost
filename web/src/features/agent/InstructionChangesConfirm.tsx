@@ -1,3 +1,4 @@
+import { TriangleAlert } from "lucide-react";
 import styles from "./StartDialog.module.css";
 
 type Props = {
@@ -13,9 +14,9 @@ export function InstructionChangesConfirm({ files, confirmed, disabled, onChange
   if (files.length === 0) return null;
   return (
     <div role="group" aria-label="Agent instruction changes" className={styles.field}>
-      <p role="alert" className={styles.error}>
-        This merge changes files that alter what agents are told or allowed to do:{" "}
-        {files.join(", ")}
+      <p role="alert" className={styles.warning}>
+        <TriangleAlert size={14} aria-hidden="true" /> This merge changes files that alter what
+        agents are told or allowed to do: {files.join(", ")}
       </p>
       <label>
         <input
