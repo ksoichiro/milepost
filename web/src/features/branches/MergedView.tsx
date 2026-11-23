@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useDeleteMergedReview, usePutMergedReview } from "../../api/mutations";
 import { useMerged } from "../../api/queries";
 import type { components } from "../../api/schema";
+import { DatePicker } from "../../components/DatePicker";
 import { Skeleton } from "../../components/Skeleton";
 import { copyText } from "../../lib/clipboard";
 import { useViewport } from "../../lib/useViewport";
@@ -64,12 +65,13 @@ export function MergedView({ prefix }: { prefix: string }) {
         >
           Last 7 days
         </button>
-        <input
-          type="date"
+        <DatePicker
           aria-label="Pick date"
+          placeholder="Pick date"
           value={data && data.from === data.to ? data.from : ""}
-          onChange={(e) => {
-            if (e.target.value) setRange(e.target.value, e.target.value);
+          openTo={data?.to}
+          onChange={(day) => {
+            if (day) setRange(day, day);
           }}
         />
         <label>

@@ -331,7 +331,7 @@ Drag and drop is specified in [the polish design](2026-10-25-fuda-polish-design.
 Ordered list of the project's milestones with a move handle (up/down
 buttons in this slice, calling the existing milestone move endpoint; the
 handle is visual only), name and description
-editable in place, target date as a date input, open and done task
+editable in place, target date as a date picker, open and done task
 counts with a thin progress bar, and a "Complete" action that sets
 `completed_at` (and "Reopen" that clears it). Completed milestones are
 listed in a collapsed section below. Clicking the name navigates to the
@@ -634,6 +634,12 @@ pins exact versions.
   `web/src/styles/tokens.css`. No Tailwind, no component kit. Radix
   Primitives for popover, dropdown menu, dialog, and tooltip only, for
   focus management and accessibility.
+  Choices, dates and times use the app's own controls (`Select`,
+  `DatePicker`, `TimePicker` in `web/src/components/`), not `<select>` or
+  `<input type="date|time">`: the browser's popups can only follow light or
+  dark, not the palette or the fonts. They open as a popover on a desktop
+  and as a bottom sheet on a phone. `global.css` gives checkboxes and radios
+  the accent color and unstyled text fields a token-based baseline.
 - **Markdown:** `react-markdown` with `remark-gfm` for rendering; a
   plain auto-growing `textarea` for editing.
 - **Keyboard:** a small in-house hook that handles single keys, chords

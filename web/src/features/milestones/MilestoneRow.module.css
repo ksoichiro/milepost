@@ -64,8 +64,7 @@
 }
 
 .nameInput,
-.description,
-.date {
+.description {
   min-width: 0;
   border: 1px solid transparent;
   border-radius: 4px;
@@ -91,18 +90,17 @@
   color: var(--fg-muted);
 }
 
-.description:hover,
-.date:hover {
+.description:hover {
   border-color: var(--border);
 }
 
 .nameInput:focus-visible,
-.description:focus-visible,
-.date:focus-visible {
+.description:focus-visible {
   border-color: var(--accent);
   outline: none;
 }
 
+/* The look is DatePicker's own, this only places it in the row. */
 .date {
   flex: none;
   height: 24px;

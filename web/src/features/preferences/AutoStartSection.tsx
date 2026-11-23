@@ -3,6 +3,7 @@ import { useUpdateSettings } from "../../api/mutations";
 import { useSettings } from "../../api/queries";
 import type { components } from "../../api/schema";
 import { Select } from "../../components/Select";
+import { TimePicker } from "../../components/TimePicker";
 import { appUrl } from "../../lib/base";
 import { clock, serverTime } from "../../lib/serverClock";
 import {
@@ -218,20 +219,16 @@ export function AutoStartSection() {
             ))}
             <label>
               Start{" "}
-              <input
-                type="time"
-                className={styles.input}
+              <TimePicker
                 value={window.start}
-                onChange={(changed) => changeWindow(index, { start: changed.target.value })}
+                onChange={(next) => changeWindow(index, { start: next })}
               />
             </label>
             <label>
               End{" "}
-              <input
-                type="time"
-                className={styles.input}
+              <TimePicker
                 value={window.end}
-                onChange={(changed) => changeWindow(index, { end: changed.target.value })}
+                onChange={(next) => changeWindow(index, { end: next })}
               />
             </label>
             <button
