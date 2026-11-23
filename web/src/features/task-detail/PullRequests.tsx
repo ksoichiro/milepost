@@ -42,7 +42,7 @@ export function PullRequests({ task }: { task: TaskDetail }) {
       </div>
       <ul className={styles.list}>
         {pullRequests.map((pr) => (
-          <li key={pr.id} className={styles.row}>
+          <li key={pr.id} className={`${styles.row} ${prStyles.row}`}>
             <a className={prStyles.number} href={pr.url} target="_blank" rel="noopener noreferrer">
               <PRStatusIcon pr={pr} />#{pr.number}
             </a>

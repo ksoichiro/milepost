@@ -1,4 +1,4 @@
-import { devices } from "@playwright/test";
+import { devices, type Page } from "@playwright/test";
 import { expect, expectHeaderPinned, openProject, rows, test } from "./fixtures";
 
 // The device preset names WebKit as its browser; the flows run on Chromium.
@@ -65,6 +65,74 @@ test("phone: a toast that stays leaves the floating button reachable", async ({ 
   expect(askBox!.y + askBox!.height).toBeLessThanOrEqual(fabBox!.y - 12);
   expect(toastBox!.y + toastBox!.height).toBeLessThanOrEqual(askBox!.y);
   await ask.click({ trial: true, timeout: 2000 });
+});
+
+// A task long enough to scroll, with a pull request row as wide as the ones
+// agents record (repository, branch, session ID, status), which is wider than a
+// phone.
+async function taskWithWideRow(page: Page): Promise<string> {
+  const headers = { "X-Fuda-Actor": "e2e" };
+  const body = Array.from({ length: 80 }, (_, i) => `Line ${i + 1}`).join("\n");
+  const created = await page.request.post("/api/v1/projects/MOD/tasks", {
+    headers,
+    data: { title: `wide row ${Date.now()}`, body },
+  });
+  expect(created.ok()).toBeTruthy();
+  const id = (await created.json()).display_id as string;
+  const linked = await page.request.post(`/api/v1/tasks/${id}/pull-requests`, {
+    headers,
+    data: {
+      url: "https://github.com/example/some-repository/pull/12345",
+      branch: "feature/a-rather-long-branch-name",
+      agent_id: "01M836XHD8Y0ZFJ21WH422XCMD",
+    },
+  });
+  expect(linked.ok()).toBeTruthy();
+  return id;
+}
+
+// Scrolls the page to the end and checks that the bar keeps to its edge of
+// what is on screen and the detail header stays reachable. Mobile browsers
+// widen the layout viewport to fit content wider than the screen, and
+// position: sticky then holds to that larger box, partly off screen.
+async function expectBarsOnScreen(page: Page, edge: "top" | "bottom"): Promise<void> {
+  await expect(page.getByRole("region", { name: "Pull requests" })).toBeVisible();
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  // Measured against what is on screen (the visual viewport), not the layout
+  // viewport that boundingBox and sticky positioning go by.
+  const onScreen = (el: Element) => {
+    const screen = window.visualViewport!;
+    const r = el.getBoundingClientRect();
+    return { top: r.top - screen.offsetTop, bottom: r.bottom - screen.offsetTop };
+  };
+  const placed = {
+    scrolled: await page.evaluate(() => window.scrollY),
+    height: await page.evaluate(() => window.visualViewport!.height),
+    bar: await page.getByRole("banner").first().evaluate(onScreen),
+    title: await page.getByRole("textbox", { name: "Task title" }).evaluate(onScreen),
+  };
+  expect(placed.scrolled).toBeGreaterThan(300);
+  if (edge === "top") {
+    expect(Math.abs(placed.bar.top)).toBeLessThanOrEqual(1);
+  } else {
+    expect(Math.abs(placed.bar.bottom - placed.height)).toBeLessThanOrEqual(1);
+  }
+  expect(placed.title.top).toBeGreaterThanOrEqual(0);
+  expect(placed.title.bottom).toBeLessThanOrEqual(placed.height);
+}
+
+test("phone: a row wider than the screen leaves the top bar and header on screen", async ({
+  page,
+}) => {
+  await openProject(page);
+  const id = await taskWithWideRow(page);
+  await page.goto(`/p/MOD/tasks/${id}?tab=detail`);
+  await expectBarsOnScreen(page, "top");
 });
 
 test("phone: the detail header stays below the top bar while scrolling", async ({ page }) => {
@@ -148,6 +216,13 @@ test.describe("phone: the bar at the bottom", () => {
     await rows(page).first().click();
     await expect(page).toHaveURL(/\/tasks\//);
     await expectHeaderPinned(page, 0);
+  });
+
+  test("a row wider than the screen leaves the bar and header on screen", async ({ page }) => {
+    await openProject(page);
+    const id = await taskWithWideRow(page);
+    await page.goto(`/p/MOD/tasks/${id}?tab=detail`);
+    await expectBarsOnScreen(page, "bottom");
   });
 
   test("the Ask tab has no page scroll and its dock sits above the bar", async ({ page }) => {
