@@ -662,3 +662,38 @@ test("saves the agent instruction paths one per line", async () => {
     { timeout: 3000 },
   );
 });
+
+test("autoMergeSelectDefaultsToOffAndSavesDocsTests", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD/settings");
+
+  const select = await screen.findByLabelText("Automatic merge");
+  expect(select).toHaveValue("off");
+  await user.selectOptions(select, "docs_tests");
+
+  await waitFor(() =>
+    expect(writes).toContainEqual({
+      method: "PATCH",
+      id: "MOD",
+      body: { auto_merge: "docs_tests" },
+    }),
+  );
+});
+
+test("saves the automatic merge check command", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD/settings");
+
+  const field = await screen.findByLabelText("Automatic merge check command");
+  await user.type(field, " make ci ");
+
+  await waitFor(
+    () =>
+      expect(writes).toContainEqual({
+        method: "PATCH",
+        id: "MOD",
+        body: { auto_merge_check_command: "make ci" },
+      }),
+    { timeout: 3000 },
+  );
+});

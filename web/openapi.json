@@ -1925,6 +1925,12 @@
             },
             "type": "array"
           },
+          "auto_merge": {
+            "type": "string"
+          },
+          "auto_merge_check_command": {
+            "type": "string"
+          },
           "description": {
             "type": "string"
           },
@@ -3466,6 +3472,16 @@
               "null"
             ]
           },
+          "auto_merge": {
+            "enum": [
+              "off",
+              "docs_tests"
+            ],
+            "type": "string"
+          },
+          "auto_merge_check_command": {
+            "type": "string"
+          },
           "created_at": {
             "format": "date-time",
             "type": "string"
@@ -3714,6 +3730,16 @@
               "null"
             ]
           },
+          "auto_merge": {
+            "enum": [
+              "off",
+              "docs_tests"
+            ],
+            "type": "string"
+          },
+          "auto_merge_check_command": {
+            "type": "string"
+          },
           "created_at": {
             "format": "date-time",
             "type": "string"
@@ -3929,6 +3955,16 @@
               "string",
               "null"
             ]
+          },
+          "auto_merge": {
+            "enum": [
+              "off",
+              "docs_tests"
+            ],
+            "type": "string"
+          },
+          "auto_merge_check_command": {
+            "type": "string"
           },
           "created_at": {
             "format": "date-time",
@@ -6701,6 +6737,12 @@
           },
           "archived": {
             "type": "boolean"
+          },
+          "auto_merge": {
+            "type": "string"
+          },
+          "auto_merge_check_command": {
+            "type": "string"
           },
           "description": {
             "type": "string"

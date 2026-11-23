@@ -140,6 +140,12 @@ type Project struct {
 	// MergeMethod is how Merge and Merge and finish merge pull requests:
 	// "merge", "squash" or "rebase". Empty follows the server-wide setting.
 	MergeMethod string `json:"merge_method" required:"false" enum:",merge,squash,rebase"`
+	// AutoMerge is which finished work the gated auto-merge may take into
+	// main: "off" (default) or "docs_tests".
+	AutoMerge string `json:"auto_merge" required:"false" enum:"off,docs_tests"`
+	// AutoMergeCheckCommand is the command that checks a branch before an
+	// automatic merge. Empty lets only documentation-only changes pass.
+	AutoMergeCheckCommand string `json:"auto_merge_check_command" required:"false"`
 	// RepoManaged means fuda created or cloned RepoPath under its repos
 	// directory (Create repository).
 	RepoManaged bool `json:"repo_managed" required:"false"`
@@ -459,6 +465,17 @@ const (
 	MergeMethodSquash = "squash"
 	MergeMethodRebase = "rebase"
 )
+
+// Auto-merge modes of a project.
+const (
+	AutoMergeOff       = "off"
+	AutoMergeDocsTests = "docs_tests"
+)
+
+// ValidAutoMerge reports whether s is an auto-merge mode. Empty is not one.
+func ValidAutoMerge(s string) bool {
+	return s == AutoMergeOff || s == AutoMergeDocsTests
+}
 
 // ValidMergeMethod reports whether s is a merge method. Empty is not one:
 // callers that accept "unset" test for it first.

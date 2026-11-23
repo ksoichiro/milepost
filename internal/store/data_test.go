@@ -1011,3 +1011,27 @@ func TestImportRejectsInvalidSchedules(t *testing.T) {
 		}
 	}
 }
+
+func TestExportImportKeepsAutoMerge(t *testing.T) {
+	t.Parallel()
+	src := dataFixture(t)
+	mode, cmd := model.AutoMergeDocsTests, "make ci"
+	if _, err := src.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{AutoMerge: &mode, AutoMergeCheckCommand: &cmd}); err != nil {
+		t.Fatal(err)
+	}
+	snap, err := src.Export(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dst := newTestStore(t)
+	if err := dst.Import(t.Context(), snap); err != nil {
+		t.Fatal(err)
+	}
+	p, err := dst.GetProject(t.Context(), "AAA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.AutoMerge != model.AutoMergeDocsTests || p.AutoMergeCheckCommand != "make ci" {
+		t.Fatalf("imported = %q, %q", p.AutoMerge, p.AutoMergeCheckCommand)
+	}
+}

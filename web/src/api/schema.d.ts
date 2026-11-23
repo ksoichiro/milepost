@@ -2407,6 +2407,8 @@ export interface components {
             readonly $schema?: string;
             agent_auto_start?: boolean;
             agent_local_files?: string[];
+            auto_merge?: string;
+            auto_merge_check_command?: string;
             description?: string;
             instruction_paths?: string[];
             integration?: string;
@@ -2957,6 +2959,9 @@ export interface components {
             agent_local_files?: string[] | null;
             /** Format: date-time */
             archived_at: string | null;
+            /** @enum {string} */
+            auto_merge?: "off" | "docs_tests";
+            auto_merge_check_command?: string;
             /** Format: date-time */
             created_at: string;
             description: string;
@@ -3021,6 +3026,9 @@ export interface components {
             agent_local_files?: string[] | null;
             /** Format: date-time */
             archived_at: string | null;
+            /** @enum {string} */
+            auto_merge?: "off" | "docs_tests";
+            auto_merge_check_command?: string;
             /** Format: date-time */
             created_at: string;
             description: string;
@@ -3064,6 +3072,9 @@ export interface components {
             agent_local_files?: string[] | null;
             /** Format: date-time */
             archived_at: string | null;
+            /** @enum {string} */
+            auto_merge?: "off" | "docs_tests";
+            auto_merge_check_command?: string;
             /** Format: date-time */
             created_at: string;
             description: string;
@@ -3822,6 +3833,8 @@ export interface components {
             agent_auto_start?: boolean;
             agent_local_files?: string[];
             archived?: boolean;
+            auto_merge?: string;
+            auto_merge_check_command?: string;
             description?: string;
             inbox?: boolean;
             inbox_auto_move?: boolean;

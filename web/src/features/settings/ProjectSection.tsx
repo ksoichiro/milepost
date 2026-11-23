@@ -313,6 +313,40 @@ export function ProjectSection({ project }: { project: Project }) {
         </small>
       </div>
       <div className={styles.field}>
+        <label htmlFor="project-auto-merge">Automatic merge</label>
+        <select
+          id="project-auto-merge"
+          className={styles.select}
+          // Servers that predate the setting omit it, and the default is off.
+          value={project.auto_merge ?? "off"}
+          disabled={update.isPending}
+          onChange={(changed) => update.mutate({ auto_merge: changed.target.value })}
+        >
+          <option value="off">Off</option>
+          <option value="docs_tests">Documentation and tests only</option>
+        </select>
+        <small className={styles.hint}>
+          Takes finished work into main without a click once every gate passes. This setting is
+          saved but nothing merges automatically yet: evaluating the gates and merging come in later
+          changes.
+        </small>
+      </div>
+      <div className={styles.field}>
+        <span>Automatic merge check command</span>
+        <AutosaveInput
+          className={styles.input}
+          label="Automatic merge check command"
+          value={project.auto_merge_check_command ?? ""}
+          save={(text) =>
+            autosave.mutateAsync({ auto_merge_check_command: text.trim() }).then(() => {})
+          }
+        />
+        <small className={styles.hint}>
+          Run in the branch before an automatic merge, for example make ci &amp;&amp; make web-e2e.
+          Empty means only documentation-only changes pass the check.
+        </small>
+      </div>
+      <div className={styles.field}>
         <label className={styles.inline}>
           <input
             type="checkbox"
