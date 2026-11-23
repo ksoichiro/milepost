@@ -29,6 +29,9 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
+  /* Keeps a gap under the chips while content scrolls beneath the header.
+     The background is here, so the padding also hides what slides under it. */
+  padding-bottom: 8px;
   background: var(--bg);
 }
 
