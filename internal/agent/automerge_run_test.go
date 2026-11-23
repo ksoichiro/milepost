@@ -1,0 +1,370 @@
+package agent_test
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/ksoichiro/fuda/internal/agent"
+	"github.com/ksoichiro/fuda/internal/model"
+)
+
+// newAutoMergeEnv is a local-merge project with auto-merge on for
+// documentation and tests, and one stopped session whose branch changes a
+// document. The session branch is a real branch of the project's repository,
+// so the check runs command on it for real; merging goes through the fake.
+func newAutoMergeEnv(t *testing.T, command string) (*finishEnv, *fakeLocalGit) {
+	t.Helper()
+	gitEnv(t)
+	lg := &fakeLocalGit{reasons: map[string]string{}, mergeErr: map[string]error{},
+		files: map[string][]string{}, filesErr: map[string]error{}, sizes: map[string]model.DiffSize{}}
+	gh := &fakeGitHub{status: map[string]agent.PRStatus{}, viewErr: map[string]error{}, mergeErr: map[string]error{}, heads: map[string]string{}}
+	e := newStartEnv(t, 10*time.Second, func(c *agent.ManagerConfig) { c.GitHub = gh; c.LocalGit = lg }, hostSpawner(t))
+	e.m.SetMergeCheck(agent.MergeCheck{Dir: t.TempDir()})
+	mode, auto := model.IntegrationLocalMerge, model.AutoMergeDocsTests
+	if _, err := e.st.UpdateProject(t.Context(), "tester", "MOD", model.UpdateProjectInput{Integration: &mode,
+		AutoMerge: &auto, AutoMergeCheckCommand: &command}); err != nil {
+		t.Fatal(err)
+	}
+	a := startStopped(t, e)
+	lg.files[a.Branch] = []string{"docs/note.md"}
+	lg.sizes[a.Branch] = model.DiffSize{Files: 1, Lines: 3}
+	id, _ := model.ParseDisplayID("MOD-1")
+	return &finishEnv{startEnv: e, gh: gh, a: a, id: id}, lg
+}
+
+func (e *finishEnv) task(t *testing.T) *model.TaskDetail {
+	t.Helper()
+	d, err := e.st.GetTask(t.Context(), e.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+// commentsBy returns the bodies of the task's comments written by actor.
+func (e *finishEnv) commentsBy(t *testing.T, actor string) []string {
+	t.Helper()
+	var out []string
+	for _, c := range e.task(t).Comments {
+		if c.Actor == actor {
+			out = append(out, c.Body)
+		}
+	}
+	return out
+}
+
+func (e *finishEnv) autoMerge(t *testing.T) agent.AutoMergeResult {
+	t.Helper()
+	res, err := e.m.AutoMergeTask(t.Context(), e.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
+}
+
+func (e *finishEnv) attention(t *testing.T) string {
+	t.Helper()
+	a, err := e.st.GetAgentSession(t.Context(), e.a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a.Attention
+}
+
+func TestAutoMergeMergesAndRecords(t *testing.T) {
+	e, lg := newAutoMergeEnv(t, "true")
+	tip := strings.TrimSpace(gitIn(t, e.repo, "rev-parse", e.a.Branch))
+
+	if res := e.autoMerge(t); res.Outcome != agent.AutoMergeMerged {
+		t.Fatalf("outcome = %+v", res)
+	}
+	if !slices.Equal(lg.merged, []string{e.a.Branch}) {
+		t.Errorf("merged = %v", lg.merged)
+	}
+	// The merge is held to the tip the checks ran on.
+	if !slices.Equal(lg.tips, []string{tip}) {
+		t.Errorf("merged at %v, want %s", lg.tips, tip)
+	}
+	d := e.task(t)
+	if d.StatusCategory != model.CategoryDone {
+		t.Errorf("status = %s (%s), want done", d.StatusName, d.StatusCategory)
+	}
+	if got := e.state(t, e.a.ID); got != model.AgentFinished {
+		t.Errorf("session state = %s, want finished", got)
+	}
+	bodies := e.commentsBy(t, agent.AutoMergeActor)
+	i := slices.IndexFunc(bodies, func(b string) bool { return strings.HasPrefix(b, "Auto-merged at ") })
+	if i < 0 {
+		t.Fatalf("no auto-merge record among %q", bodies)
+	}
+	for _, want := range []string{"stage 1 (docs_tests)", "Enabled, Scope, Instruction files, Order, Mergeable, Size, Checks",
+		"`" + e.a.Branch + "`", "Method: merge --no-ff (local)", "Change: docs, 1 files, 3 lines",
+		agent.ReasonCheckPassed + " (`true` exited 0)", "revert"} {
+		if !strings.Contains(bodies[i], want) {
+			t.Errorf("record lacks %q:\n%s", want, bodies[i])
+		}
+	}
+	// The finish and the record are both the auto-merge's activity.
+	var fromAutoMerge []string
+	for _, a := range d.Activity {
+		if a.Actor == agent.AutoMergeActor {
+			fromAutoMerge = append(fromAutoMerge, a.Field)
+		}
+	}
+	if !slices.Contains(fromAutoMerge, "comment") || !slices.Contains(fromAutoMerge, "status") {
+		t.Errorf("activity by %s = %v, want comment and status", agent.AutoMergeActor, fromAutoMerge)
+	}
+	jobs, err := e.st.ListAgentJobs(t.Context(), model.AgentJobFilter{Task: &e.id})
+	if err != nil || len(jobs) != 1 || jobs[0].Actor != agent.AutoMergeActor || jobs[0].State != model.AgentJobSucceeded {
+		t.Errorf("jobs = %+v, %v", jobs, err)
+	}
+}
+
+func TestAutoMergeLeavesOutOfScopeWork(t *testing.T) {
+	cases := []struct {
+		name  string
+		setup func(t *testing.T, e *finishEnv, lg *fakeLocalGit)
+	}{
+		{"off", func(t *testing.T, e *finishEnv, _ *fakeLocalGit) { setAutoMerge(t, e, model.AutoMergeOff) }},
+		{"code change", func(t *testing.T, e *finishEnv, lg *fakeLocalGit) {
+			lg.files[e.a.Branch] = []string{"internal/x.go"}
+		}},
+		{"instruction file", func(t *testing.T, e *finishEnv, lg *fakeLocalGit) {
+			lg.files[e.a.Branch] = []string{"CLAUDE.md"}
+		}},
+		{"too large", func(t *testing.T, e *finishEnv, lg *fakeLocalGit) {
+			lg.sizes[e.a.Branch] = model.DiffSize{Files: 1, Lines: 501}
+		}},
+		{"task waiting", func(t *testing.T, e *finishEnv, _ *fakeLocalGit) {
+			moveTo(t, e, model.CategoryWaiting)
+		}},
+		{"session idle", func(t *testing.T, e *finishEnv, _ *fakeLocalGit) {
+			resume(t, e)
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e, lg := newAutoMergeEnv(t, "true")
+			tc.setup(t, e, lg)
+			if res := e.autoMerge(t); res.Outcome != agent.AutoMergeSkipped {
+				t.Errorf("outcome = %+v, want skipped", res)
+			}
+			if len(lg.merged) != 0 {
+				t.Errorf("merged %v", lg.merged)
+			}
+			// Out of scope is the common case: no alarm, no comment, and the
+			// checks did not run.
+			if got := e.commentsBy(t, agent.AutoMergeActor); len(got) != 0 {
+				t.Errorf("comments = %q", got)
+			}
+			if got := e.attention(t); got != "" {
+				t.Errorf("attention = %q", got)
+			}
+			for _, b := range e.task(t).Branches {
+				if b.Check != nil {
+					t.Errorf("check ran on %s: %+v", b.Branch, b.Check)
+				}
+			}
+		})
+	}
+}
+
+func moveTo(t *testing.T, e *finishEnv, cat model.Category) {
+	t.Helper()
+	statuses, err := e.st.ListStatuses(t.Context(), "MOD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(statuses, func(s model.Status) bool { return s.Category == cat })
+	if i < 0 {
+		t.Fatalf("no %s status", cat)
+	}
+	if _, err := e.st.UpdateTask(t.Context(), "tester", e.id, model.UpdateTaskInput{Status: &statuses[i].Name}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAutoMergeWaitsForMainCheckout(t *testing.T) {
+	e, lg := newAutoMergeEnv(t, "true")
+	var mu sync.Mutex
+	now := time.Date(2026, 11, 23, 9, 0, 0, 0, time.UTC)
+	e.m.SetAutoMergeClock(func() time.Time { mu.Lock(); defer mu.Unlock(); return now })
+	advance := func(d time.Duration) { mu.Lock(); now = now.Add(d); mu.Unlock() }
+	lg.reasons[e.a.Branch] = agent.ReasonDirtyMain
+
+	for _, step := range []time.Duration{0, 30 * time.Minute, 31 * time.Minute, time.Hour} {
+		advance(step)
+		if res := e.autoMerge(t); res.Outcome != agent.AutoMergeWaiting || res.Reason != agent.ReasonDirtyMain {
+			t.Fatalf("outcome = %+v, want waiting", res)
+		}
+	}
+	if len(lg.merged) != 0 {
+		t.Fatalf("merged %v while main is dirty", lg.merged)
+	}
+	// Past an hour the task says why, once.
+	got := e.commentsBy(t, agent.AutoMergeActor)
+	if len(got) != 1 || !strings.Contains(got[0], agent.ReasonDirtyMain) || !strings.Contains(got[0], "2026-11-23T09:00:00Z") {
+		t.Fatalf("comments = %q, want one wait notice", got)
+	}
+	if got := e.attention(t); got != "" {
+		t.Errorf("attention = %q, waiting is not a failure", got)
+	}
+
+	delete(lg.reasons, e.a.Branch)
+	if res := e.autoMerge(t); res.Outcome != agent.AutoMergeMerged {
+		t.Fatalf("outcome after tidying main = %+v", res)
+	}
+}
+
+func TestAutoMergeCheckFailureNeedsOwner(t *testing.T) {
+	e, lg := newAutoMergeEnv(t, "echo broken; exit 3")
+
+	res := e.autoMerge(t)
+	if res.Outcome != agent.AutoMergeNeedsYou || !strings.HasPrefix(res.Reason, "Checks: ") {
+		t.Fatalf("outcome = %+v", res)
+	}
+	if len(lg.merged) != 0 {
+		t.Fatalf("merged %v after failed checks", lg.merged)
+	}
+	if got := e.attention(t); got != model.AttentionAutoMergeChecks {
+		t.Errorf("attention = %q", got)
+	}
+	if d := e.task(t); d.AgentState == nil || *d.AgentState != "needs_you" {
+		t.Errorf("agent_state = %v, want needs_you", d.AgentState)
+	}
+	got := e.commentsBy(t, agent.AutoMergeActor)
+	if len(got) != 1 || !strings.Contains(got[0], "exited 3") {
+		t.Errorf("comments = %q", got)
+	}
+	c := firstCandidate(t, e)
+	if c.AutoMerge == nil || c.AutoMerge.Gate != agent.GateChecks || !strings.Contains(c.AutoMerge.Reason, "exited with 3") {
+		t.Errorf("candidate auto_merge = %+v", c.AutoMerge)
+	}
+	// The owner has it now: a second evaluation neither runs the checks nor
+	// comments again.
+	before := e.task(t).Branches[0].Check.FinishedAt
+	if res := e.autoMerge(t); res.Outcome != agent.AutoMergeSkipped {
+		t.Errorf("second outcome = %+v", res)
+	}
+	if after := e.task(t).Branches[0].Check.FinishedAt; !after.Equal(before) {
+		t.Error("the checks ran again")
+	}
+	if got := e.commentsBy(t, agent.AutoMergeActor); len(got) != 1 {
+		t.Errorf("comments = %q", got)
+	}
+}
+
+func TestAutoMergeMergeFailureNeedsOwner(t *testing.T) {
+	e, lg := newAutoMergeEnv(t, "true")
+	lg.mergeErr[e.a.Branch] = errors.New("hook rejected the merge")
+
+	if res := e.autoMerge(t); res.Outcome != agent.AutoMergeNeedsYou {
+		t.Fatalf("outcome = %+v", res)
+	}
+	if got := e.attention(t); got != model.AttentionAutoMergeFailed {
+		t.Errorf("attention = %q", got)
+	}
+	if d := e.task(t); d.StatusCategory == model.CategoryDone {
+		t.Error("task finished after a failed merge")
+	}
+	got := e.commentsBy(t, agent.AutoMergeActor)
+	if len(got) != 1 || !strings.HasPrefix(got[0], "Finish failed: ") {
+		t.Errorf("comments = %q, want the finish failure only", got)
+	}
+	c := firstCandidate(t, e)
+	if c.AutoMerge == nil || c.AutoMerge.Gate != agent.GateMergeable || !strings.Contains(c.AutoMerge.Reason, "hook rejected the merge") {
+		t.Errorf("candidate auto_merge = %+v", c.AutoMerge)
+	}
+}
+
+func TestAutoMergeCandidateShowsReadyAfterChecks(t *testing.T) {
+	e, _ := newAutoMergeEnv(t, "true")
+	if c := firstCandidate(t, e); c.AutoMerge == nil || c.AutoMerge.Reason != agent.ReasonAutoMergeGatesPassed {
+		t.Fatalf("before checks: %+v", c.AutoMerge)
+	}
+	if _, err := e.m.RunAutoMergeCheck(t.Context(), e.id, e.a.Branch); err != nil {
+		t.Fatal(err)
+	}
+	if c := firstCandidate(t, e); c.AutoMerge == nil || c.AutoMerge.Gate != 0 || c.AutoMerge.Reason != agent.ReasonAutoMergeReady {
+		t.Errorf("after checks: %+v", c.AutoMerge)
+	}
+}
+
+func TestAutoMergePullRequest(t *testing.T) {
+	e, _ := newAutoMergeEnv(t, "true")
+	mode := model.IntegrationPR
+	method := model.MergeMethodSquash
+	if _, err := e.st.UpdateProject(t.Context(), "tester", "MOD", model.UpdateProjectInput{Integration: &mode, MergeMethod: &method}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.st.LinkPullRequest(t.Context(), "tester", e.id, model.LinkPullRequestInput{URL: prURLOf(1), Branch: e.a.Branch, AgentID: e.a.ID}); err != nil {
+		t.Fatal(err)
+	}
+	s := open(1, true)
+	s.HeadSHA = strings.TrimSpace(gitIn(t, e.repo, "rev-parse", e.a.Branch))
+	e.gh.set(1, s)
+	e.gh.files = map[string][]string{prURLOf(1): {"internal/x_test.go"}}
+
+	if res := e.autoMerge(t); res.Outcome != agent.AutoMergeMerged {
+		t.Fatalf("outcome = %+v", res)
+	}
+	if !slices.Equal(e.gh.merged, []string{prURLOf(1)}) || !slices.Equal(e.gh.methods, []string{"squash"}) {
+		t.Errorf("merged = %v with %v", e.gh.merged, e.gh.methods)
+	}
+	got := e.commentsBy(t, agent.AutoMergeActor)
+	if !slices.ContainsFunc(got, func(b string) bool {
+		return strings.Contains(b, "Method: squash") && strings.Contains(b, prURLOf(1)) && strings.Contains(b, "Change: tests")
+	}) {
+		t.Errorf("comments = %q", got)
+	}
+}
+
+// resume brings the stopped session back to idle, so it no longer counts as
+// ended.
+func resume(t *testing.T, e *finishEnv) {
+	t.Helper()
+	if err := e.m.Send(t.Context(), e.a.ID, "more", nil); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "idle", func() bool { return e.state(t, e.a.ID) == model.AgentIdle })
+}
+
+func TestAutoMergeSweepMergesEndedSessions(t *testing.T) {
+	e, lg := newAutoMergeEnv(t, "true")
+	go e.m.RunAutoMerger(t.Context(), time.Hour)
+	waitFor(t, "merge by the first sweep", func() bool { return len(mergedOf(lg)) == 1 })
+	waitAutoMergeRecord(t, e)
+}
+
+func TestAutoMergeRunsWhenSessionEnds(t *testing.T) {
+	e, lg := newAutoMergeEnv(t, "true")
+	resume(t, e)
+	go e.m.RunAutoMerger(t.Context(), time.Hour)
+	// The first sweep finds no ended session; give it time to look.
+	time.Sleep(200 * time.Millisecond)
+	if got := mergedOf(lg); len(got) != 0 {
+		t.Fatalf("merged %v while the session was idle", got)
+	}
+	e.m.Stop(e.a.ID)
+	waitFor(t, "merge on session end", func() bool { return slices.Equal(mergedOf(lg), []string{e.a.Branch}) })
+	waitAutoMergeRecord(t, e)
+}
+
+func mergedOf(lg *fakeLocalGit) []string {
+	lg.mu.Lock()
+	defer lg.mu.Unlock()
+	return slices.Clone(lg.merged)
+}
+
+// waitAutoMergeRecord waits until the auto-merge has written its record, so
+// the test does not end while it still writes.
+func waitAutoMergeRecord(t *testing.T, e *finishEnv) {
+	t.Helper()
+	waitFor(t, "auto-merge record", func() bool {
+		return slices.ContainsFunc(e.commentsBy(t, agent.AutoMergeActor), func(b string) bool { return strings.HasPrefix(b, "Auto-merged at ") })
+	})
+}

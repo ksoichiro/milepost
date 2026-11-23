@@ -178,6 +178,47 @@ Evaluation takes the same per-repository lock as `Merge`, and re-reads the
 branch tip inside it. A tip that moved since gate 7 means the result is stale
 and the evaluation restarts.
 
+As built (implementation task 4):
+
+- `Manager.AutoMergeTask` evaluates one task. It runs when a host exits and
+  leaves its session `stopped` (an owner's Stop or the idle timeout; a
+  `failed` session is not evaluated), and on a sweep every 5 minutes
+  (`AutoMergeSweepInterval`, `Manager.RunAutoMerger`) over the tasks with a
+  stopped task session in a project whose `auto_merge` is not `off`. One task
+  is evaluated at a time; a second trigger for it is skipped.
+- A task is left to the owner, with no comment, when it is waiting, done or
+  canceled, when any of its unfinished sessions is not stopped, or when one is
+  marked for the owner (`attention`). A finish merges every open candidate, so
+  every candidate must pass. One out of scope leaves all of them.
+- Gate 7 is part of the candidate evaluation: `Gates 1-6 pass (checks not run
+  yet)` when no check ran for the current tip, `All gates pass` when one passed
+  or was skipped, and `Checks: <reason>` when it failed. A pull request's check
+  is matched to the head GitHub reports, a branch's to the local tip. When gates
+  1 to 6 pass and no check ran, the evaluation runs `RunAutoMergeCheck` and
+  starts over, at most twice.
+- The merge is the finish job of Merge and finish, with actor
+  `fuda-auto-merge` and no status, so the task moves to the first Done status
+  and its worktrees are removed. The tips the checks ran on travel with the
+  request: `GitMerger.MergeTip` compares the branch inside the repository lock,
+  and a pull request is merged with `gh pr merge --match-head-commit`. A tip
+  that moved between the evaluation and the merge fails the merge.
+- Waiting on the main checkout: `Main checkout has uncommitted changes`, `has a
+  merge in progress` and `is not on <main>`. The wait and its one notice live
+  in memory, so a server restart starts the hour again. Other gate 5 reasons of
+  a pull request (checks pending, not mergeable) count as out of scope, and the
+  next sweep looks again.
+- Needs you: attention `Auto-merge checks failed` with a comment naming the
+  branch, tip, reason, command and exit status, or `Auto-merge failed` after the
+  finish job wrote its usual `Finish failed: ...` comment. The candidate shows
+  `Checks: ...` or `Mergeable: auto-merge failed: <job error>`. The mark clears
+  as for the other attention reasons, when the owner writes to the session.
+  Until then the sweep leaves the task alone.
+- The record comment says when, the stage and gates, and per candidate the
+  branch and tip (and pull request), the merge commit (from git, or from
+  `gh pr view --json mergeCommit`), the method, the change kind, files and
+  lines, and the check. The finish writes its own comment and status change
+  with the same actor, so the activity lists both.
+
 ## 7. Production: push and deploy are out of scope
 
 Decided with the owner: auto-merge stops at `main`. Pushing `main` needs the

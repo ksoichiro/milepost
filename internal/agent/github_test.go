@@ -211,3 +211,37 @@ func TestViewReadsDiffSize(t *testing.T) {
 		t.Errorf("Size = %+v, want %+v", got.Size, want)
 	}
 }
+
+func TestMergeHeadMatchesHeadCommit(t *testing.T) {
+	gh, args := stubGH(t, "pr_success")
+	hm, ok := gh.(agent.HeadMerger)
+	if !ok {
+		t.Fatal("gh client cannot merge at a head")
+	}
+	if err := hm.MergeHead(t.Context(), prURL, "squash", "abc123"); err != nil {
+		t.Fatal(err)
+	}
+	if err := hm.MergeHead(t.Context(), prURL, "--admin", "abc123"); !errors.Is(err, store.ErrInvalid) {
+		t.Errorf("MergeHead(--admin) = %v, want ErrInvalid", err)
+	}
+	b, _ := os.ReadFile(args)
+	if got := string(b); got != "pr merge "+prURL+" --squash --match-head-commit abc123\n" {
+		t.Errorf("args = %q", got)
+	}
+}
+
+func TestMergeCommitReadsOID(t *testing.T) {
+	gh, args := stubGH(t, "pr_merge_commit")
+	got, err := gh.(agent.PRMergeCommit).MergeCommit(t.Context(), prURL)
+	if err != nil || got != "0123456789abcdef0123456789abcdef01234567" {
+		t.Errorf("MergeCommit = %q, %v", got, err)
+	}
+	if b, _ := os.ReadFile(args); string(b) != "pr view "+prURL+" --json mergeCommit\n" {
+		t.Errorf("args = %q", b)
+	}
+	// An open pull request has no merge commit yet.
+	gh, _ = stubGH(t, "pr_success")
+	if got, err := gh.(agent.PRMergeCommit).MergeCommit(t.Context(), prURL); err != nil || got != "" {
+		t.Errorf("MergeCommit of an open PR = %q, %v", got, err)
+	}
+}

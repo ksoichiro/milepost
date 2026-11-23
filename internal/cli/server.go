@@ -16,6 +16,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/ksoichiro/fuda/internal/agent"
 	"github.com/ksoichiro/fuda/internal/agent/images"
 	"github.com/ksoichiro/fuda/internal/autoresume"
 	"github.com/ksoichiro/fuda/internal/autostart"
@@ -175,6 +176,9 @@ func runServer(cmd *cobra.Command, cfg config.Config) error {
 		slog.Error("sweep agent sessions", "err", err)
 	}
 	go agentMgr.RunSweeper(sigCtx, 30*time.Second)
+	// The gated auto-merge evaluates when a session ends and on this sweep,
+	// which picks up work that waited on the main checkout.
+	go agentMgr.RunAutoMerger(sigCtx, agent.AutoMergeSweepInterval)
 	watcher := prwatch.New(sigCtx, st, gh, time.Now)
 	// The stub GitHub has nothing to rerun and stub agents nothing to fix.
 	if !cfg.Agent.Stub && agentMgr != nil {

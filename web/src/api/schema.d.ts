@@ -2130,7 +2130,7 @@ export interface components {
              */
             readonly $schema?: string;
             actor: string;
-            /** @description Why fuda stopped reacting and waits for the owner: CI failing or Conflict; empty otherwise */
+            /** @description Why fuda stopped reacting and waits for the owner: CI failing, Conflict, Auto-merge checks failed or Auto-merge failed; empty otherwise */
             attention: string;
             /**
              * @description The CLI that runs the session
@@ -2237,10 +2237,10 @@ export interface components {
         AutoMergeEval: {
             /**
              * Format: int64
-             * @description First unmet auto-merge gate (1 to 6), 0 when gates 1 to 6 pass
+             * @description First unmet auto-merge gate (1 to 7), 0 when gates 1 to 6 pass
              */
             gate: number;
-            /** @description Unmet gate and why, or that gates 1 to 6 pass */
+            /** @description Unmet gate and why, that gates 1 to 6 pass and the checks have not run, or that all gates pass */
             reason: string;
         };
         AutoStartBackend: {

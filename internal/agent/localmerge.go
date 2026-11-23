@@ -187,6 +187,43 @@ func (g GitMerger) DiffSize(ctx context.Context, repo, branch string) (model.Dif
 
 func (g GitMerger) Merge(ctx context.Context, repo, branch string) error {
 	defer lockRepo(repo)()
+	return g.mergeLocked(ctx, repo, branch)
+}
+
+// TipMerger is implemented by a LocalGit that can refuse a merge when the
+// branch moved past a known commit. The auto-merge uses it so that what it
+// merges is the tip its checks ran on.
+type TipMerger interface {
+	// MergeTip is Merge that first checks, inside the same lock, that branch
+	// points at tip; ErrTipMoved when it does not.
+	MergeTip(ctx context.Context, repo, branch, tip string) error
+}
+
+// ErrTipMoved means a branch or pull request moved past the commit its
+// auto-merge checks ran on.
+var ErrTipMoved = errors.New("the branch moved since its checks ran")
+
+var _ TipMerger = GitMerger{}
+
+func (g GitMerger) MergeTip(ctx context.Context, repo, branch, tip string) error {
+	defer lockRepo(repo)()
+	out, code, err := g.run(ctx, repo, "rev-parse", "--verify", "-q", "refs/heads/"+branch+"^{commit}")
+	if err != nil {
+		return err
+	}
+	if code != 0 {
+		return fmt.Errorf("branch %s not found", branch)
+	}
+	if got := strings.TrimSpace(out); got != tip {
+		return fmt.Errorf("%w: %s is at %s, checked %s", ErrTipMoved, branch, shortSHA(got), shortSHA(tip))
+	}
+	return g.mergeLocked(ctx, repo, branch)
+}
+
+func shortSHA(sha string) string { return sha[:min(len(sha), 12)] }
+
+// mergeLocked is Merge for a caller that holds the repository lock.
+func (g GitMerger) mergeLocked(ctx context.Context, repo, branch string) error {
 	// Checked inside the lock: a merge that ran meanwhile changes the answer.
 	reason, err := g.Reason(ctx, repo, branch)
 	if err != nil {
@@ -327,7 +364,7 @@ func (m *Manager) branchCandidates(ctx context.Context, d *model.TaskDetail, rep
 		}
 		s.Reason, s.Mergeable = reason, reason == ""
 		in := autoMergeInput{mode: autoMerge, files: files, filesErr: filesErr, patterns: patterns,
-			prerequisite: first, mergeReason: mergeReason}
+			prerequisite: first, mergeReason: mergeReason, check: checkFor(b, b.Merge.Tip)}
 		if sizer, ok := m.localGit().(BranchSize); ok {
 			in.size = func() (model.DiffSize, error) { return sizer.DiffSize(ctx, repo, b.Branch) }
 		}
@@ -347,5 +384,38 @@ func (m *Manager) mergeBranch(ctx context.Context, d *model.TaskDetail, u string
 	if repo == "" {
 		return fmt.Errorf("project %s does not use local-merge integration", d.Prefix)
 	}
-	return m.localGit().Merge(ctx, repo, strings.TrimPrefix(u, BranchURLPrefix))
+	branch := strings.TrimPrefix(u, BranchURLPrefix)
+	if tip, ok := expectedTip(ctx, u); ok {
+		if tm, ok := m.localGit().(TipMerger); ok {
+			return tm.MergeTip(ctx, repo, branch, tip)
+		}
+	}
+	return m.localGit().Merge(ctx, repo, branch)
+}
+
+// mergePR merges a pull request with method, at the expected head when the
+// auto-merge set one and the client can check it.
+func (m *Manager) mergePR(ctx context.Context, u, method string) error {
+	if head, ok := expectedTip(ctx, u); ok {
+		if hm, ok := m.github().(HeadMerger); ok {
+			return hm.MergeHead(ctx, u, method, head)
+		}
+	}
+	return m.github().Merge(ctx, u, method)
+}
+
+type expectedTipsKey struct{}
+
+// withExpectedTips makes the merges under ctx refuse a candidate (by its
+// finish URL) whose tip is not the one given. It travels in ctx because the
+// finish path between the auto-merge and the merge call is the owner's
+// Merge and finish, which has no use for it.
+func withExpectedTips(ctx context.Context, tips map[string]string) context.Context {
+	return context.WithValue(ctx, expectedTipsKey{}, tips)
+}
+
+func expectedTip(ctx context.Context, u string) (string, bool) {
+	tips, _ := ctx.Value(expectedTipsKey{}).(map[string]string)
+	tip, ok := tips[u]
+	return tip, ok && tip != ""
 }

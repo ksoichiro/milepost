@@ -931,7 +931,7 @@
             "type": "string"
           },
           "attention": {
-            "description": "Why fuda stopped reacting and waits for the owner: CI failing or Conflict; empty otherwise",
+            "description": "Why fuda stopped reacting and waits for the owner: CI failing, Conflict, Auto-merge checks failed or Auto-merge failed; empty otherwise",
             "type": "string"
           },
           "backend": {
@@ -1212,12 +1212,12 @@
         "additionalProperties": false,
         "properties": {
           "gate": {
-            "description": "First unmet auto-merge gate (1 to 6), 0 when gates 1 to 6 pass",
+            "description": "First unmet auto-merge gate (1 to 7), 0 when gates 1 to 6 pass",
             "format": "int64",
             "type": "integer"
           },
           "reason": {
-            "description": "Unmet gate and why, or that gates 1 to 6 pass",
+            "description": "Unmet gate and why, that gates 1 to 6 pass and the checks have not run, or that all gates pass",
             "type": "string"
           }
         },
