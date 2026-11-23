@@ -885,3 +885,72 @@ type GraphTag struct {
 	Name string `json:"name"`
 	SHA  string `json:"sha"`
 }
+
+// Kinds of changed files in a merge, in the order MergedItem.Kinds lists them.
+const (
+	MergedKindInstruction = "instruction"
+	MergedKindDocs        = "docs"
+	MergedKindWeb         = "web"
+	MergedKindGo          = "go"
+	MergedKindOther       = "other"
+)
+
+// MergedDiff is the size of a merge against its first parent.
+type MergedDiff struct {
+	Files     int `json:"files"`
+	Additions int `json:"additions"`
+	Deletions int `json:"deletions"`
+}
+
+// MergedRisk is the sort key of the merged list. It is compared field by
+// field in the order of the fields, true or larger meaning riskier. It is a
+// tuple and not a score so that nobody has to tune weights.
+type MergedRisk struct {
+	// Instruction: a changed file matches the instruction globs.
+	Instruction bool `json:"instruction"`
+	// NoTask: nobody recorded why the merge was made.
+	NoTask bool `json:"no_task"`
+	// Changes is additions plus deletions.
+	Changes int `json:"changes"`
+	// NotDocsOnly: the merge changes more than documentation.
+	NotDocsOnly bool `json:"not_docs_only"`
+}
+
+// MergedReview is the owner's mark on a merge. It is not stored yet, so
+// MergedItem.Review is always unset.
+type MergedReview struct {
+	Verdict string `json:"verdict"`
+	Note    string `json:"note"`
+}
+
+// MergedItem is one merge commit on the main branch.
+type MergedItem struct {
+	SHA      string    `json:"sha"`
+	Subject  string    `json:"subject"`
+	MergedAt time.Time `json:"merged_at"`
+	// Tasks and PullRequests are resolved like those of a graph commit. No
+	// task is a valid state.
+	Tasks        []ProjectBranchTask `json:"tasks"`
+	PullRequests []GraphPullRequest  `json:"pull_requests"`
+	// Branch is the merged branch named in the subject, "" when unreadable.
+	Branch string     `json:"branch"`
+	Diff   MergedDiff `json:"diff"`
+	// Kinds are the classes of the changed files, in a fixed order.
+	Kinds []string `json:"kinds"`
+	// InstructionFiles are the changed paths that match the instruction globs.
+	InstructionFiles []string      `json:"instruction_files"`
+	Risk             MergedRisk    `json:"risk"`
+	Review           *MergedReview `json:"review"`
+	RevertCommand    string        `json:"revert_command"`
+}
+
+// MergedList is the merges of a date range, riskiest first. Error is a note
+// for the screen, never a failed response.
+type MergedList struct {
+	RepoPath string `json:"repo_path"`
+	// From and To are the days used (YYYY-MM-DD, server time zone), both inclusive.
+	From  string       `json:"from"`
+	To    string       `json:"to"`
+	Items []MergedItem `json:"items"`
+	Error string       `json:"error,omitempty"`
+}
