@@ -120,3 +120,49 @@ func (g Git) fillMergedDiff(ctx context.Context, repo string, c *MergedCommit) e
 	}
 	return nil
 }
+
+// MergeChecker confirms that a commit is a merge commit of the main branch,
+// so that a review mark is only stored for something the merged list can
+// show. The store looks for it on its Evaluator, like MergedLister.
+type MergeChecker interface {
+	MainMerge(ctx context.Context, repoPath, rev string) (string, error)
+}
+
+var _ MergeChecker = Git{}
+
+// commitHexRe accepts a full or abbreviated object name and nothing else, so
+// that a ref name or rev syntax ("main", "abc^1") cannot pick a commit.
+var commitHexRe = regexp.MustCompile(`^[0-9a-f]{4,64}$`)
+
+// MainMerge returns the full SHA of rev when it is a merge commit on the
+// first-parent line of the main branch, the same commits Merged lists, and
+// "" otherwise. A repository it cannot read is "" too: the commit cannot be
+// confirmed. Only a failure to run git at all (a timeout, say) is an error.
+func (g Git) MainMerge(ctx context.Context, repoPath, rev string) (string, error) {
+	rev = strings.ToLower(rev)
+	if repoPath == "" || !commitHexRe.MatchString(rev) {
+		return "", nil
+	}
+	main, err := g.MainBranch(ctx, repoPath)
+	if err != nil {
+		return "", ctx.Err()
+	}
+	out, code, err := g.run(ctx, repoPath, "rev-parse", "--verify", "--quiet", rev+"^{commit}")
+	if err != nil || code != 0 {
+		return "", err
+	}
+	sha := strings.TrimSpace(out)
+	// --merges keeps the walk to the commits Merged could list. The history of
+	// main is read in full, which is fast enough for the repositories fuda
+	// tracks and bounded by the git timeout.
+	out, code, err = g.run(ctx, repoPath, "rev-list", "--first-parent", "--merges", "refs/heads/"+main, "--")
+	if err != nil || code != 0 {
+		return "", err
+	}
+	for _, line := range strings.Split(out, "\n") {
+		if line == sha {
+			return sha, nil
+		}
+	}
+	return "", nil
+}

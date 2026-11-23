@@ -3,6 +3,7 @@ package store
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"fmt"
 	"path"
 	"slices"
@@ -57,6 +58,18 @@ func (s *Store) ProjectMerged(ctx context.Context, prefix, from, to string) (*mo
 		g.Commits[i] = model.GraphCommit{SHA: c.SHA, Subject: c.Subject}
 	}
 	fillCommitTasks(g, records, prs)
+	shas := make([]string, len(res.Commits))
+	for i, c := range res.Commits {
+		shas[i] = c.SHA
+	}
+	var reviews map[string]*model.MergedReview
+	if err := s.readTx(ctx, func(tx *sql.Tx) error {
+		var err error
+		reviews, err = mergeReviews(tx, p.ID, shas)
+		return err
+	}); err != nil {
+		return nil, err
+	}
 	patterns := model.EffectiveInstructionPaths(p.InstructionPaths)
 	for i, c := range res.Commits {
 		kinds, instruction := classifyMergedFiles(patterns, c.Files)
@@ -67,6 +80,7 @@ func (s *Store) ProjectMerged(ctx context.Context, prefix, from, to string) (*mo
 			Diff:             model.MergedDiff{Files: c.FileCount, Additions: c.Additions, Deletions: c.Deletions},
 			Kinds:            kinds,
 			InstructionFiles: instruction,
+			Review:           reviews[c.SHA],
 			RevertCommand:    "git revert -m 1 " + c.SHA,
 		}
 		item.Risk = model.MergedRisk{

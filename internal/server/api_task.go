@@ -499,8 +499,42 @@ type mergedInput struct {
 	To     string `query:"to" doc:"Last day (YYYY-MM-DD, server time zone), inclusive; empty uses from, or yesterday when both are empty"`
 }
 
+type mergedReviewInput struct {
+	Prefix string `path:"prefix" doc:"Project prefix (case-insensitive)"`
+	SHA    string `path:"sha" doc:"Merge commit SHA, full or abbreviated"`
+	Actor  string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+}
+
+type putMergedReviewInput struct {
+	Prefix string `path:"prefix" doc:"Project prefix (case-insensitive)"`
+	SHA    string `path:"sha" doc:"Merge commit SHA, full or abbreviated"`
+	Actor  string `header:"X-Fuda-Actor" doc:"Who is making the change; defaults to unknown"`
+	Body   model.PutMergedReviewInput
+}
+
+type mergedReviewOutput struct{ Body *model.MergedReview }
+
 func (s *server) registerBranches(api huma.API) {
 	tags := []string{"branches"}
+	huma.Register(api, huma.Operation{OperationID: "put-merged-review", Method: http.MethodPut,
+		Path: "/api/v1/projects/{prefix}/merged/{sha}/review", Tags: tags,
+		Summary: "Mark a merge commit of a project's main branch as ok or problem"},
+		func(ctx context.Context, in *putMergedReviewInput) (*mergedReviewOutput, error) {
+			r, err := s.st.PutMergedReview(ctx, actorFrom(in.Actor), upper(in.Prefix), in.SHA, in.Body)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &mergedReviewOutput{Body: r}, nil
+		})
+	huma.Register(api, huma.Operation{OperationID: "delete-merged-review", Method: http.MethodDelete,
+		Path: "/api/v1/projects/{prefix}/merged/{sha}/review", Tags: tags, DefaultStatus: http.StatusNoContent,
+		Summary: "Remove the mark from a merge commit of a project's main branch"},
+		func(ctx context.Context, in *mergedReviewInput) (*noContent, error) {
+			if err := s.st.DeleteMergedReview(ctx, actorFrom(in.Actor), upper(in.Prefix), in.SHA); err != nil {
+				return nil, mapErr(err)
+			}
+			return &noContent{}, nil
+		})
 	huma.Register(api, huma.Operation{OperationID: "list-project-merged", Method: http.MethodGet,
 		Path: "/api/v1/projects/{prefix}/merged", Tags: tags,
 		Summary: "List the merge commits of a project's main branch in a date range, riskiest first"},

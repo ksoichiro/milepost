@@ -845,3 +845,56 @@ export function useRefreshPullRequests() {
     },
   });
 }
+
+// Merge review marks
+//
+// The merged list is read from git and takes a moment, so a mark is written
+// into the cached lists in place instead of listing again.
+
+type MergedList = Schemas["MergedList"];
+
+function setCachedReview(
+  qc: QueryClient,
+  prefix: string,
+  sha: string,
+  review: Schemas["MergedReview"] | undefined,
+) {
+  qc.setQueriesData<MergedList>({ queryKey: ["projects", prefix, "merged"] }, (old) =>
+    old
+      ? {
+          ...old,
+          items: (old.items ?? []).map((item) => (item.sha === sha ? { ...item, review } : item)),
+        }
+      : old,
+  );
+}
+
+export function usePutMergedReview(prefix: string) {
+  const qc = useQueryClient();
+  return useReportedMutation(
+    async ({ sha, verdict, note }: { sha: string; verdict: "ok" | "problem"; note: string }) => {
+      const review = expectData(
+        await api.PUT("/api/v1/projects/{prefix}/merged/{sha}/review", {
+          params: { path: { prefix, sha } },
+          body: { verdict, note },
+        }),
+      );
+      setCachedReview(qc, prefix, sha, review);
+      return review;
+    },
+    () => {},
+  );
+}
+
+export function useDeleteMergedReview(prefix: string) {
+  const qc = useQueryClient();
+  return useReportedMutation(
+    async (sha: string) => {
+      await api.DELETE("/api/v1/projects/{prefix}/merged/{sha}/review", {
+        params: { path: { prefix, sha } },
+      });
+      setCachedReview(qc, prefix, sha, undefined);
+    },
+    () => {},
+  );
+}

@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"os/exec"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ksoichiro/fuda/internal/model"
 )
@@ -135,5 +137,88 @@ func TestMergedOverHTTP(t *testing.T) {
 	}
 	if status, _ := doAsAgent(t, http.MethodGet, ts.URL+"/api/v1/projects/NOPE/merged", ""); status != http.StatusNotFound {
 		t.Errorf("unknown project = %d, want 404", status)
+	}
+}
+
+// mergeRepo makes a repository whose main has one --no-ff merge and returns
+// it with the merge SHA and the SHA of a single-parent commit.
+func mergeRepo(t *testing.T) (dir, merge, plain string) {
+	t.Helper()
+	dir = t.TempDir()
+	git := func(args ...string) string {
+		t.Helper()
+		// -c keeps the developer's signing and hooks out without t.Setenv,
+		// which a parallel test cannot use.
+		full := append([]string{"-C", dir, "-c", "user.email=t@example.com", "-c", "user.name=t",
+			"-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"}, args...)
+		out, err := exec.Command("git", full...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	git("init", "-q", "-b", "main")
+	git("commit", "-q", "--allow-empty", "-m", "base")
+	plain = git("rev-parse", "HEAD")
+	git("checkout", "-q", "-b", "feat")
+	git("commit", "-q", "--allow-empty", "-m", "feat work")
+	git("checkout", "-q", "main")
+	git("merge", "-q", "--no-ff", "-m", "Merge branch 'feat'", "feat")
+	return dir, git("rev-parse", "HEAD"), plain
+}
+
+func TestMergedReviewOverHTTP(t *testing.T) {
+	t.Parallel()
+	ts, c := newTestServer(t)
+	ctx := context.Background()
+	dir, merge, plain := mergeRepo(t)
+	if _, err := c.CreateProject(ctx, model.CreateProjectInput{Prefix: "REV", Name: "Rev", RepoPath: &dir}); err != nil {
+		t.Fatal(err)
+	}
+	url := func(prefix, sha string) string {
+		return ts.URL + "/api/v1/projects/" + prefix + "/merged/" + sha + "/review"
+	}
+
+	status, body := doAsAgent(t, http.MethodPut, url("rev", merge[:10]), `{"verdict":"problem","note":"too big"}`)
+	if status != http.StatusOK {
+		t.Fatalf("PUT = %d %s", status, body)
+	}
+	var r model.MergedReview
+	if err := json.Unmarshal(body, &r); err != nil || r.Verdict != "problem" || r.Note != "too big" || r.Actor != "claude-code" || r.CreatedAt.IsZero() {
+		t.Fatalf("review = %s, %v", body, err)
+	}
+	// The listing carries the mark.
+	// A wide range, so that a run across midnight still finds the merge.
+	list := ts.URL + "/api/v1/projects/REV/merged?from=2000-01-01&to=" + time.Now().AddDate(0, 0, 1).Format("2006-01-02")
+	status, body = doAsAgent(t, http.MethodGet, list, "")
+	var l model.MergedList
+	if err := json.Unmarshal(body, &l); err != nil || status != http.StatusOK || len(l.Items) != 1 ||
+		l.Items[0].Review == nil || l.Items[0].Review.Verdict != "problem" {
+		t.Fatalf("list = %d %s, %v", status, body, err)
+	}
+
+	for name, tc := range map[string]struct {
+		method, url, body string
+		want              int
+	}{
+		"bad verdict":     {http.MethodPut, url("REV", merge), `{"verdict":"maybe"}`, http.StatusUnprocessableEntity},
+		"not a merge":     {http.MethodPut, url("REV", plain), `{"verdict":"ok"}`, http.StatusNotFound},
+		"unknown sha":     {http.MethodPut, url("REV", strings.Repeat("0", 40)), `{"verdict":"ok"}`, http.StatusNotFound},
+		"unknown project": {http.MethodPut, url("NOPE", merge), `{"verdict":"ok"}`, http.StatusNotFound},
+		"delete plain":    {http.MethodDelete, url("REV", plain), "", http.StatusNotFound},
+		"delete project":  {http.MethodDelete, url("NOPE", merge), "", http.StatusNotFound},
+	} {
+		if status, body := doAsAgent(t, tc.method, tc.url, tc.body); status != tc.want {
+			t.Errorf("%s: %d %s, want %d", name, status, body, tc.want)
+		}
+	}
+
+	if status, body := doAsAgent(t, http.MethodDelete, url("REV", merge), ""); status != http.StatusNoContent {
+		t.Fatalf("DELETE = %d %s", status, body)
+	}
+	_, body = doAsAgent(t, http.MethodGet, list, "")
+	var after model.MergedList
+	if err := json.Unmarshal(body, &after); err != nil || len(after.Items) != 1 || after.Items[0].Review != nil {
+		t.Fatalf("after delete = %s, %v", body, err)
 	}
 }

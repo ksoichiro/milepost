@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -105,5 +106,49 @@ func TestMergedNotes(t *testing.T) {
 	}
 	if res := (Git{}).Merged(context.Background(), t.TempDir(), wide.since, wide.until); res.Error == "" || len(res.Commits) != 0 {
 		t.Fatalf("not a repository: %+v", res)
+	}
+}
+
+func TestMainMerge(t *testing.T) {
+	r := newRepo(t)
+	base := r.git("rev-parse", "HEAD")
+	r.feature("feat")
+	r.git("merge", "-q", "--no-ff", "-m", "Merge branch 'feat'", "feat")
+	merge := r.git("rev-parse", "HEAD")
+	// A merge inside a side branch is not on the first-parent line of main.
+	r.git("checkout", "-q", "-b", "side")
+	r.git("checkout", "-q", "-b", "inner")
+	r.commit("inner work")
+	r.git("checkout", "-q", "side")
+	r.git("merge", "-q", "--no-ff", "-m", "inner into side", "inner")
+	inner := r.git("rev-parse", "HEAD")
+	r.git("checkout", "-q", "main")
+	r.git("merge", "-q", "--no-ff", "-m", "Merge branch 'side'", "side")
+
+	ctx := context.Background()
+	tests := []struct {
+		name, rev, want string
+	}{
+		{"full sha", merge, merge},
+		{"abbreviated", merge[:10], merge},
+		{"upper case", strings.ToUpper(merge), merge},
+		{"single parent", base, ""},
+		{"side branch merge", inner, ""},
+		{"unknown", strings.Repeat("0", 40), ""},
+		{"ref name", "main", ""},
+		{"too short", merge[:3], ""},
+		{"rev syntax", merge + "^1", ""},
+	}
+	for _, tc := range tests {
+		got, err := Git{}.MainMerge(ctx, r.dir, tc.rev)
+		if err != nil || got != tc.want {
+			t.Errorf("%s: got %q, %v, want %q", tc.name, got, err, tc.want)
+		}
+	}
+	if got, err := (Git{}).MainMerge(ctx, t.TempDir(), merge); err != nil || got != "" {
+		t.Errorf("not a repository: got %q, %v", got, err)
+	}
+	if got, err := (Git{}).MainMerge(ctx, "", merge); err != nil || got != "" {
+		t.Errorf("no repo path: got %q, %v", got, err)
 	}
 }

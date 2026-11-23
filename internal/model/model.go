@@ -933,11 +933,26 @@ type MergedRisk struct {
 	NotDocsOnly bool `json:"not_docs_only"`
 }
 
-// MergedReview is the owner's mark on a merge. It is not stored yet, so
-// MergedItem.Review is always unset.
+// Verdicts of a MergedReview.
+const (
+	MergedVerdictOK      = "ok"
+	MergedVerdictProblem = "problem"
+)
+
+// MergedReview is the owner's mark on a merge commit. It never changes a task.
 type MergedReview struct {
-	Verdict string `json:"verdict"`
-	Note    string `json:"note"`
+	Verdict   string    `json:"verdict" enum:"ok,problem"`
+	Note      string    `json:"note"`
+	Actor     string    `json:"actor"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// PutMergedReviewInput sets the mark on a merge commit, replacing one that is
+// there.
+type PutMergedReviewInput struct {
+	Verdict string `json:"verdict" enum:"ok,problem"`
+	Note    string `json:"note,omitempty" required:"false" maxLength:"10000" doc:"What went wrong, in the owner's words"`
 }
 
 // MergedItem is one merge commit on the main branch.
@@ -955,10 +970,11 @@ type MergedItem struct {
 	// Kinds are the classes of the changed files, in a fixed order.
 	Kinds []string `json:"kinds"`
 	// InstructionFiles are the changed paths that match the instruction globs.
-	InstructionFiles []string      `json:"instruction_files"`
-	Risk             MergedRisk    `json:"risk"`
-	Review           *MergedReview `json:"review"`
-	RevertCommand    string        `json:"revert_command"`
+	InstructionFiles []string   `json:"instruction_files"`
+	Risk             MergedRisk `json:"risk"`
+	// Review is the saved mark, absent when there is none.
+	Review        *MergedReview `json:"review,omitempty" required:"false"`
+	RevertCommand string        `json:"revert_command"`
 }
 
 // MergedList is the merges of a date range, riskiest first. Error is a note
