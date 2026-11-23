@@ -393,6 +393,26 @@ export function useMerged(prefix: string, from?: string, to?: string) {
   });
 }
 
+// The draft of a prevention task for a problem found in a merge. It is read
+// when the form opens and never cached: the note in it may change between
+// openings, and git may have moved.
+export function usePreventionDraft(prefix: string, sha: string, note: string) {
+  return useQuery({
+    queryKey: ["projects", prefix, "merged", sha, "prevention-draft", note],
+    queryFn: async ({ signal }) =>
+      expectData(
+        await api.GET("/api/v1/projects/{prefix}/merged/{sha}/prevention-draft", {
+          params: { path: { prefix, sha }, query: { note } },
+          signal,
+        }),
+      ),
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+}
+
 // Like the list, the graph is read fresh on every visit: git changes outside
 // fuda, so a cached picture would mislead. A larger limit reads the newer
 // commits again (the lanes need all rows), so the rows already on screen stay

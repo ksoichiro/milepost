@@ -3715,6 +3715,41 @@
         ],
         "type": "object"
       },
+      "PreventionDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/PreventionDraft.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "related_to": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "body",
+          "related_to"
+        ],
+        "type": "object"
+      },
       "Project": {
         "additionalProperties": false,
         "properties": {
@@ -10932,6 +10967,70 @@
           }
         },
         "summary": "List the merge commits of a project's main branch in a date range, riskiest first",
+        "tags": [
+          "branches"
+        ]
+      }
+    },
+    "/api/v1/projects/{prefix}/merged/{sha}/prevention-draft": {
+      "get": {
+        "operationId": "get-merged-prevention-draft",
+        "parameters": [
+          {
+            "description": "Project prefix (case-insensitive)",
+            "in": "path",
+            "name": "prefix",
+            "required": true,
+            "schema": {
+              "description": "Project prefix (case-insensitive)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Merge commit SHA, full or abbreviated",
+            "in": "path",
+            "name": "sha",
+            "required": true,
+            "schema": {
+              "description": "Merge commit SHA, full or abbreviated",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The owner's note on the problem, put in the draft body",
+            "explode": false,
+            "in": "query",
+            "name": "note",
+            "schema": {
+              "description": "The owner's note on the problem, put in the draft body",
+              "maxLength": 10000,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreventionDraft"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Draft a task that would prevent a problem found in a merge commit; creates nothing",
         "tags": [
           "branches"
         ]

@@ -1312,3 +1312,7 @@ func (m *Manager) Close() {
 	m.cancel()
 	m.wg.Wait()
 }
+
+// Language is the server-wide default language, for text fuda writes without
+// a model in a project that sets no refine_language.
+func (m *Manager) Language() string { return m.cfg.Language }

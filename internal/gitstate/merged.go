@@ -166,3 +166,47 @@ func (g Git) MainMerge(ctx context.Context, repoPath, rev string) (string, error
 	}
 	return "", nil
 }
+
+// MergeReader reads one merge commit with what it changed, for the prevention
+// task draft. The store looks for it on its Evaluator, like MergedLister.
+type MergeReader interface {
+	MergeCommit(ctx context.Context, repoPath, sha string) MergedResult
+}
+
+var _ MergeReader = Git{}
+
+// MergeCommit reads the commit sha like Merged reads each of its commits.
+// The result has one commit, or none and an Error note. It does not check
+// that sha is a merge of main: callers confirm that with MainMerge first.
+func (g Git) MergeCommit(ctx context.Context, repoPath, sha string) MergedResult {
+	var res MergedResult
+	if repoPath == "" {
+		res.Error = "project has no repo_path"
+		return res
+	}
+	if !commitHexRe.MatchString(sha) {
+		res.Error = "not a commit name: " + sha
+		return res
+	}
+	if out, code, err := g.run(ctx, repoPath, "remote", "get-url", "origin"); err == nil && code == 0 {
+		res.WebURL = webURL(strings.TrimSpace(out))
+	}
+	out, code, err := g.run(ctx, repoPath, "log", "-1", "--format=%H%x1f%ct%x1f%s", sha+"^{commit}", "--")
+	if err != nil {
+		res.Error = err.Error()
+		return res
+	}
+	f := strings.SplitN(strings.TrimSpace(out), "\x1f", 3)
+	if code != 0 || len(f) < 3 {
+		res.Error = errGit("log", code).Error()
+		return res
+	}
+	sec, _ := strconv.ParseInt(f[1], 10, 64)
+	c := MergedCommit{SHA: f[0], Subject: f[2], MergedAt: time.Unix(sec, 0).UTC(), Files: []string{}}
+	if err := g.fillMergedDiff(ctx, repoPath, &c); err != nil {
+		res.Error = err.Error()
+		return res
+	}
+	res.Commits = []MergedCommit{c}
+	return res
+}
