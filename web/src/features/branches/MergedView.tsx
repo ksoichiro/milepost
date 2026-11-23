@@ -1,11 +1,15 @@
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
+import { useDeleteMergedReview, usePutMergedReview } from "../../api/mutations";
 import { useMerged } from "../../api/queries";
+import type { components } from "../../api/schema";
 import { Skeleton } from "../../components/Skeleton";
 import { useViewport } from "../../lib/useViewport";
 import { Route } from "../../routes/p.$prefix.branches";
 import { TaskLink } from "./TaskLink";
 import styles from "./BranchesScreen.module.css";
+
+type MergedItem = components["schemas"]["MergedItem"];
 
 function dateOffset(date: string, days: number): string {
   const value = new Date(`${date}T12:00:00Z`);
@@ -27,8 +31,13 @@ export function MergedView({ prefix }: { prefix: string }) {
     const today = dateOffset(result.data.to, 1);
     setRange(dateOffset(today, fromOffset), dateOffset(today, toOffset));
   };
+  // The row whose note panel is open stays listed while "Hide reviewed" is on,
+  // so that marking it "Problem" does not take the panel away.
+  const [noteOpen, setNoteOpen] = useState<string>();
   const data = query.data;
-  const items = (data?.items ?? []).filter((item) => !search.hide_reviewed || !item.review);
+  const items = (data?.items ?? []).filter(
+    (item) => !search.hide_reviewed || !item.review || item.sha === noteOpen,
+  );
   return (
     <>
       <div className={styles.controls}>
@@ -104,34 +113,13 @@ export function MergedView({ prefix }: { prefix: string }) {
                         <h2>{date}</h2>
                       </li>
                     )}
-                    <li className={styles.row} data-phone={phone || undefined}>
-                      <div className={styles.head}>
-                        <time dateTime={item.merged_at}>{item.merged_at.slice(11, 16)}</time>
-                        {(item.tasks ?? []).length === 0 ? (
-                          <span>No task</span>
-                        ) : (
-                          item.tasks?.map((task) => (
-                            <span key={task.record_id}>
-                              <TaskLink prefix={prefix} id={task.display_id} /> {task.title}
-                            </span>
-                          ))
-                        )}
-                        <span className={styles.name}>
-                          {item.branch ||
-                            (item.pull_requests?.[0] ? `#${item.pull_requests[0].number}` : "")}
-                        </span>
-                      </div>
-                      <div className={styles.meta}>
-                        <span>
-                          {item.diff.files} files +{item.diff.additions} -{item.diff.deletions}
-                        </span>
-                        {item.kinds?.map((kind) => (
-                          <span key={kind} className={styles.badge} data-kind={kind}>
-                            {kind}
-                          </span>
-                        ))}
-                      </div>
-                    </li>
+                    <MergedRow
+                      prefix={prefix}
+                      item={item}
+                      phone={phone}
+                      noteOpen={noteOpen === item.sha}
+                      setNoteOpen={(open) => setNoteOpen(open ? item.sha : undefined)}
+                    />
                   </Fragment>
                 );
               })}
@@ -140,5 +128,147 @@ export function MergedView({ prefix }: { prefix: string }) {
         </>
       )}
     </>
+  );
+}
+
+function MergedRow({
+  prefix,
+  item,
+  phone,
+  noteOpen,
+  setNoteOpen,
+}: {
+  prefix: string;
+  item: MergedItem;
+  phone: boolean;
+  noteOpen: boolean;
+  setNoteOpen: (open: boolean) => void;
+}) {
+  const put = usePutMergedReview(prefix);
+  const remove = useDeleteMergedReview(prefix);
+  const busy = put.isPending || remove.isPending;
+  const verdict = item.review?.verdict;
+  const savedNote = item.review?.note ?? "";
+  // A failed write is toasted by the mutation; the row just stays as it was.
+  const mark = (next: "ok" | "problem", note = savedNote, then?: () => void) =>
+    put.mutate({ sha: item.sha, verdict: next, note }, { onSuccess: then });
+  return (
+    <li
+      className={styles.row}
+      data-phone={phone || undefined}
+      data-reviewed={item.review ? true : undefined}
+    >
+      <div className={styles.head}>
+        <time dateTime={item.merged_at}>{item.merged_at.slice(11, 16)}</time>
+        {(item.tasks ?? []).length === 0 ? (
+          <span>No task</span>
+        ) : (
+          item.tasks?.map((task) => (
+            <span key={task.record_id}>
+              <TaskLink prefix={prefix} id={task.display_id} /> {task.title}
+            </span>
+          ))
+        )}
+        <span className={styles.name}>
+          {item.branch || (item.pull_requests?.[0] ? `#${item.pull_requests[0].number}` : "")}
+        </span>
+      </div>
+      <div className={styles.meta}>
+        <span>
+          {item.diff.files} files +{item.diff.additions} -{item.diff.deletions}
+        </span>
+        {item.kinds?.map((kind) => (
+          <span key={kind} className={styles.badge} data-kind={kind}>
+            {kind}
+          </span>
+        ))}
+      </div>
+      <div className={styles.reviewActions}>
+        <button
+          className={styles.button}
+          aria-pressed={verdict === "ok"}
+          disabled={busy}
+          onClick={() => {
+            setNoteOpen(false);
+            if (verdict !== "ok") mark("ok");
+          }}
+        >
+          OK
+        </button>
+        <button
+          className={styles.button}
+          aria-pressed={verdict === "problem"}
+          aria-expanded={noteOpen}
+          disabled={busy}
+          onClick={() => {
+            if (verdict === "problem") setNoteOpen(!noteOpen);
+            else mark("problem", savedNote, () => setNoteOpen(true));
+          }}
+        >
+          Problem
+        </button>
+        {item.review && (
+          <button
+            className={styles.button}
+            disabled={busy}
+            onClick={() => {
+              setNoteOpen(false);
+              remove.mutate(item.sha);
+            }}
+          >
+            Clear mark
+          </button>
+        )}
+        {savedNote && !noteOpen && <span className={styles.reviewNote}>{savedNote}</span>}
+      </div>
+      {noteOpen && (
+        <NotePanel
+          initial={savedNote}
+          busy={busy}
+          onClose={() => setNoteOpen(false)}
+          onSave={(note) => mark("problem", note, () => setNoteOpen(false))}
+        />
+      )}
+    </li>
+  );
+}
+
+function NotePanel({
+  initial,
+  busy,
+  onClose,
+  onSave,
+}: {
+  initial: string;
+  busy: boolean;
+  onClose: () => void;
+  onSave: (note: string) => void;
+}) {
+  const [note, setNote] = useState(initial);
+  return (
+    <div
+      className={styles.notePanel}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.stopPropagation();
+          onClose();
+        }
+      }}
+    >
+      <textarea
+        aria-label="Note"
+        placeholder="What went wrong"
+        rows={3}
+        // The panel opens on a click of "Problem": the note is the next thing to type.
+        autoFocus
+        value={note}
+        onChange={(event) => setNote(event.target.value)}
+      />
+      <div className={styles.reviewActions}>
+        <button className={styles.button} disabled={busy} onClick={() => onSave(note)}>
+          Mark only
+        </button>
+      </div>
+    </div>
   );
 }

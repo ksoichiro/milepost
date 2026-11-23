@@ -833,6 +833,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{prefix}/merged/{sha}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Mark a merge commit of a project's main branch as ok or problem */
+        put: operations["put-merged-review"];
+        post?: never;
+        /** Remove the mark from a merge commit of a project's main branch */
+        delete: operations["delete-merged-review"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{prefix}/milestones": {
         parameters: {
             query?: never;
@@ -2865,7 +2883,7 @@ export interface components {
             merged_at: string;
             pull_requests: components["schemas"]["GraphPullRequest"][] | null;
             revert_command: string;
-            review: components["schemas"]["MergedReview"];
+            review?: components["schemas"]["MergedReview"];
             risk: components["schemas"]["MergedRisk"];
             sha: string;
             subject: string;
@@ -2885,8 +2903,20 @@ export interface components {
             to: string;
         };
         MergedReview: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/MergedReview.json
+             */
+            readonly $schema?: string;
+            actor: string;
+            /** Format: date-time */
+            created_at: string;
             note: string;
-            verdict: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** @enum {string} */
+            verdict: "ok" | "problem";
         };
         MergedRisk: {
             /** Format: int64 */
@@ -3218,6 +3248,18 @@ export interface components {
             readonly $schema?: string;
             /** @description VAPID public key (base64url) for PushManager.subscribe */
             public_key: string;
+        };
+        PutMergedReviewInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/PutMergedReviewInput.json
+             */
+            readonly $schema?: string;
+            /** @description What went wrong, in the owner's words */
+            note?: string;
+            /** @enum {string} */
+            verdict: "ok" | "problem";
         };
         PutPushSubscriptionInputBody: {
             /**
@@ -6374,6 +6416,82 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["MergedList"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "put-merged-review": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Fuda-Actor"?: string;
+            };
+            path: {
+                /** @description Project prefix (case-insensitive) */
+                prefix: string;
+                /** @description Merge commit SHA, full or abbreviated */
+                sha: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutMergedReviewInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergedReview"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "delete-merged-review": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Who is making the change; defaults to unknown */
+                "X-Fuda-Actor"?: string;
+            };
+            path: {
+                /** @description Project prefix (case-insensitive) */
+                prefix: string;
+                /** @description Merge commit SHA, full or abbreviated */
+                sha: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {

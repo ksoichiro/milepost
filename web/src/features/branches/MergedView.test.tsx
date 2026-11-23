@@ -148,3 +148,131 @@ test("rail opens the merged view", async () => {
   expect(within(nav).getByRole("link", { name: "Merged" })).toHaveAttribute("aria-current", "page");
   expect(within(nav).getByRole("link", { name: "Branches" })).not.toHaveAttribute("aria-current");
 });
+
+function mergedItem(sha: string, branch: string, review: unknown = null) {
+  return {
+    sha,
+    subject: `Merge branch '${branch}'`,
+    merged_at: "2026-11-22T10:00:00Z",
+    branch,
+    tasks: [],
+    pull_requests: [],
+    diff: { files: 1, additions: 1, deletions: 0 },
+    kinds: ["go"],
+    risk: { instruction: false, no_task: true, changes: 1, not_docs_only: true },
+    review,
+    revert_command: `git revert -m 1 ${sha}`,
+  };
+}
+
+type ReviewCall = { method: string; sha: string; body?: { verdict: string; note?: string } };
+
+function serveReviews(items: ReturnType<typeof mergedItem>[]) {
+  const calls: ReviewCall[] = [];
+  let listed = 0;
+  server.use(
+    http.get("*/api/v1/projects/:prefix/merged", () => {
+      listed++;
+      return HttpResponse.json({ repo_path: "/repo", from: "2026-11-22", to: "2026-11-22", items });
+    }),
+    http.put("*/api/v1/projects/:prefix/merged/:sha/review", async ({ params, request }) => {
+      const body = (await request.json()) as { verdict: string; note?: string };
+      calls.push({ method: "PUT", sha: String(params.sha), body });
+      return HttpResponse.json({
+        verdict: body.verdict,
+        note: body.note ?? "",
+        actor: "owner",
+        created_at: "2026-11-23T00:00:00Z",
+        updated_at: "2026-11-23T00:00:00Z",
+      });
+    }),
+    http.delete("*/api/v1/projects/:prefix/merged/:sha/review", ({ params }) => {
+      calls.push({ method: "DELETE", sha: String(params.sha) });
+      return new HttpResponse(null, { status: 204 });
+    }),
+  );
+  return { calls, listed: () => listed };
+}
+
+test("marks a merge OK and removes the mark", async () => {
+  const user = userEvent.setup();
+  const { calls, listed } = serveReviews([mergedItem("aaa", "first")]);
+  renderApp("/p/MOD/branches?view=merged");
+  const row = (await screen.findByText("first")).closest("li")!;
+  const ok = within(row).getByRole("button", { name: "OK" });
+  expect(ok).toHaveAttribute("aria-pressed", "false");
+  expect(within(row).queryByRole("button", { name: "Clear mark" })).not.toBeInTheDocument();
+
+  await user.click(ok);
+  await waitFor(() => expect(ok).toHaveAttribute("aria-pressed", "true"));
+  expect(calls).toEqual([{ method: "PUT", sha: "aaa", body: { verdict: "ok", note: "" } }]);
+  expect(row).toHaveAttribute("data-reviewed", "true");
+  // The mark is applied in place: no second git listing.
+  expect(listed()).toBe(1);
+
+  await user.click(within(row).getByRole("button", { name: "Clear mark" }));
+  await waitFor(() => expect(ok).toHaveAttribute("aria-pressed", "false"));
+  expect(calls[1]).toEqual({ method: "DELETE", sha: "aaa" });
+  expect(row).not.toHaveAttribute("data-reviewed");
+});
+
+test("Problem saves the mark and opens a note panel", async () => {
+  const user = userEvent.setup();
+  const { calls } = serveReviews([mergedItem("aaa", "first")]);
+  renderApp("/p/MOD/branches?view=merged");
+  const row = (await screen.findByText("first")).closest("li")!;
+
+  await user.click(within(row).getByRole("button", { name: "Problem" }));
+  const note = await within(row).findByRole("textbox", { name: "Note" });
+  expect(calls).toEqual([{ method: "PUT", sha: "aaa", body: { verdict: "problem", note: "" } }]);
+  expect(note).toHaveFocus();
+  await user.type(note, "tests were skipped");
+  await user.click(within(row).getByRole("button", { name: "Mark only" }));
+
+  await waitFor(() =>
+    expect(within(row).queryByRole("textbox", { name: "Note" })).not.toBeInTheDocument(),
+  );
+  expect(calls[1]).toEqual({
+    method: "PUT",
+    sha: "aaa",
+    body: { verdict: "problem", note: "tests were skipped" },
+  });
+  expect(within(row).getByText("tests were skipped")).toBeInTheDocument();
+  expect(within(row).getByRole("button", { name: "Problem" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  // Neither the create-task nor the revert action belongs to this panel yet.
+  expect(screen.queryByRole("button", { name: /prevention task/i })).not.toBeInTheDocument();
+});
+
+test("Problem on a marked problem opens its note without saving again", async () => {
+  const user = userEvent.setup();
+  const { calls } = serveReviews([
+    mergedItem("aaa", "first", { verdict: "problem", note: "old note", actor: "owner" }),
+  ]);
+  renderApp("/p/MOD/branches?view=merged");
+  const row = (await screen.findByText("first")).closest("li")!;
+  await user.click(within(row).getByRole("button", { name: "Problem" }));
+  expect(await within(row).findByRole("textbox", { name: "Note" })).toHaveValue("old note");
+  await user.keyboard("{Escape}");
+  expect(within(row).queryByRole("textbox", { name: "Note" })).not.toBeInTheDocument();
+  expect(calls).toEqual([]);
+});
+
+test("hide reviewed keeps the row whose note panel is open", async () => {
+  const user = userEvent.setup();
+  serveReviews([mergedItem("aaa", "first"), mergedItem("bbb", "second")]);
+  renderApp("/p/MOD/branches?view=merged&hide_reviewed=1");
+  const first = (await screen.findByText("first")).closest("li")!;
+  const second = screen.getByText("second").closest("li")!;
+
+  await user.click(within(second).getByRole("button", { name: "OK" }));
+  await waitFor(() => expect(screen.queryByText("second")).not.toBeInTheDocument());
+
+  await user.click(within(first).getByRole("button", { name: "Problem" }));
+  await within(first).findByRole("textbox", { name: "Note" });
+  expect(screen.getByText("first")).toBeInTheDocument();
+  await user.click(within(first).getByRole("button", { name: "Mark only" }));
+  await waitFor(() => expect(screen.queryByText("first")).not.toBeInTheDocument());
+});

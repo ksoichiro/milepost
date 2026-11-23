@@ -140,8 +140,10 @@ the unit that is listed and because a merge with no task has to be markable.
 The row is written by `PUT /api/v1/projects/{prefix}/merged/{sha}/review` and
 removed by `DELETE` on the same path, so a mark can be undone. The store
 checks that the SHA is a merge commit of the project's repository before it
-writes, and answers `ErrNotFound` otherwise. Writes carry the actor like every
-other write.
+writes, and answers `ErrNotFound` otherwise. The SHA may be abbreviated, and
+the full SHA is stored. Writes carry the actor like every other write and log
+the events `merge_review.set` and `merge_review.removed`. Removing a mark that
+is not there is not an error.
 
 A mark does not change a task. In particular "problem" does not reopen it.
 The task status is the owner's decision and stays separate.

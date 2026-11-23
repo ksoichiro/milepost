@@ -197,3 +197,46 @@
 .row[data-phone="true"] .head {
   flex-direction: column;
 }
+
+/* A reviewed merge keeps its place and is dimmed, so marking does not move the
+   list under the cursor. */
+.row[data-reviewed="true"] > .head,
+.row[data-reviewed="true"] > .meta {
+  opacity: 0.55;
+}
+
+.reviewActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 15%, var(--bg-raised));
+}
+
+.reviewNote {
+  min-width: 0;
+  color: var(--fg-muted);
+  font-size: calc(12px * var(--font-scale));
+  overflow-wrap: anywhere;
+}
+
+.notePanel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-raised);
+}
+
+.notePanel textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  resize: vertical;
+}

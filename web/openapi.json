@@ -3153,7 +3153,6 @@
           "kinds",
           "instruction_files",
           "risk",
-          "review",
           "revert_command"
         ],
         "type": "object"
@@ -3203,16 +3202,43 @@
       "MergedReview": {
         "additionalProperties": false,
         "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/MergedReview.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
           "note": {
             "type": "string"
           },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
           "verdict": {
+            "enum": [
+              "ok",
+              "problem"
+            ],
             "type": "string"
           }
         },
         "required": [
           "verdict",
-          "note"
+          "note",
+          "actor",
+          "created_at",
+          "updated_at"
         ],
         "type": "object"
       },
@@ -4434,6 +4460,36 @@
         },
         "required": [
           "public_key"
+        ],
+        "type": "object"
+      },
+      "PutMergedReviewInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/PutMergedReviewInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "note": {
+            "description": "What went wrong, in the owner's words",
+            "maxLength": 10000,
+            "type": "string"
+          },
+          "verdict": {
+            "enum": [
+              "ok",
+              "problem"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "verdict"
         ],
         "type": "object"
       },
@@ -10806,6 +10862,131 @@
           }
         },
         "summary": "List the merge commits of a project's main branch in a date range, riskiest first",
+        "tags": [
+          "branches"
+        ]
+      }
+    },
+    "/api/v1/projects/{prefix}/merged/{sha}/review": {
+      "delete": {
+        "operationId": "delete-merged-review",
+        "parameters": [
+          {
+            "description": "Project prefix (case-insensitive)",
+            "in": "path",
+            "name": "prefix",
+            "required": true,
+            "schema": {
+              "description": "Project prefix (case-insensitive)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Merge commit SHA, full or abbreviated",
+            "in": "path",
+            "name": "sha",
+            "required": true,
+            "schema": {
+              "description": "Merge commit SHA, full or abbreviated",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who is making the change; defaults to unknown",
+            "in": "header",
+            "name": "X-Fuda-Actor",
+            "schema": {
+              "description": "Who is making the change; defaults to unknown",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Remove the mark from a merge commit of a project's main branch",
+        "tags": [
+          "branches"
+        ]
+      },
+      "put": {
+        "operationId": "put-merged-review",
+        "parameters": [
+          {
+            "description": "Project prefix (case-insensitive)",
+            "in": "path",
+            "name": "prefix",
+            "required": true,
+            "schema": {
+              "description": "Project prefix (case-insensitive)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Merge commit SHA, full or abbreviated",
+            "in": "path",
+            "name": "sha",
+            "required": true,
+            "schema": {
+              "description": "Merge commit SHA, full or abbreviated",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who is making the change; defaults to unknown",
+            "in": "header",
+            "name": "X-Fuda-Actor",
+            "schema": {
+              "description": "Who is making the change; defaults to unknown",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutMergedReviewInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergedReview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Mark a merge commit of a project's main branch as ok or problem",
         "tags": [
           "branches"
         ]
