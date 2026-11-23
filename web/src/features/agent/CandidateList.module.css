@@ -25,3 +25,10 @@
   overflow-wrap: anywhere;
   font-size: calc(12px * var(--font-scale));
 }
+
+/* Its own line under the candidate: the dry-run evaluation is informational. */
+.autoMerge {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+  font-size: calc(12px * var(--font-scale));
+}

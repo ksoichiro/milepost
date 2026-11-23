@@ -2217,6 +2217,15 @@ export interface components {
             /** @description Why agent sessions cannot be started; empty when available */
             reason: string;
         };
+        AutoMergeEval: {
+            /**
+             * Format: int64
+             * @description First unmet auto-merge gate (1 to 6), 0 when gates 1 to 6 pass
+             */
+            gate: number;
+            /** @description Unmet gate and why, or that gates 1 to 6 pass */
+            reason: string;
+        };
         AutoStartBackend: {
             /** @enum {string} */
             backend: "claude" | "codex";
@@ -3020,6 +3029,8 @@ export interface components {
             watching: boolean;
         };
         PRStatus: {
+            /** @description Auto-merge gate evaluation; absent when the project's auto-merge is off */
+            auto_merge?: components["schemas"]["AutoMergeEval"];
             /** @description Changed files that alter what an agent is told or allowed to do; merging needs confirm_instruction_changes when not empty */
             instruction_files: string[];
             mergeable: boolean;

@@ -56,7 +56,7 @@ func TestViewParsesChecks(t *testing.T) {
 				t.Errorf("View = %+v", got)
 			}
 			b, _ := os.ReadFile(args)
-			want := "pr view " + prURL + " --json number,title,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup,headRefOid,baseRefName\n"
+			want := "pr view " + prURL + " --json number,title,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup,headRefOid,baseRefName,additions,deletions,changedFiles\n"
 			if string(b) != want {
 				t.Errorf("args = %q, want %q", b, want)
 			}
@@ -126,7 +126,7 @@ func TestCheckParses(t *testing.T) {
 				t.Errorf("Check = %+v, want %+v", got, tc.want)
 			}
 			b, _ := os.ReadFile(args)
-			want := "pr view " + prURL + " --json number,title,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup,headRefOid,baseRefName\n"
+			want := "pr view " + prURL + " --json number,title,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup,headRefOid,baseRefName,additions,deletions,changedFiles\n"
 			if string(b) != want {
 				t.Errorf("args = %q, want %q", b, want)
 			}
@@ -198,5 +198,16 @@ func TestRerunCallsGhPerRun(t *testing.T) {
 	want := "run rerun 11 --failed -R o/r\nrun rerun 12 --failed -R o/r\n"
 	if string(b) != want {
 		t.Errorf("args = %q, want %q", b, want)
+	}
+}
+
+func TestViewReadsDiffSize(t *testing.T) {
+	gh, _ := stubGH(t, "pr_success")
+	got, err := gh.View(t.Context(), prURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (model.DiffSize{Files: 2, Lines: 15}); got.Size != want {
+		t.Errorf("Size = %+v, want %+v", got.Size, want)
 	}
 }

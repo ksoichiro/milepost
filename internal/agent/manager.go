@@ -2051,7 +2051,13 @@ func (m *Manager) candidates(ctx context.Context, d *model.TaskDetail) ([]PRStat
 	}
 	patterns := model.EffectiveInstructionPaths(proj.InstructionPaths)
 	if repo != "" {
-		return m.branchCandidates(ctx, d, repo, patterns), nil
+		return m.branchCandidates(ctx, d, repo, proj.AutoMerge, patterns), nil
+	}
+	// Only the auto-merge gates use the prerequisite here: pull requests have
+	// never been held back by it.
+	var first string
+	if autoMergeOn(proj.AutoMerge) {
+		first = m.unmergedPrerequisite(ctx, d)
 	}
 	out := []PRStatus{}
 	// In the order the PRs were recorded, whichever session found them.
@@ -2066,19 +2072,31 @@ func (m *Manager) candidates(ctx context.Context, d *model.TaskDetail) ([]PRStat
 		if err != nil {
 			// One pull request gh cannot check must not block finishing:
 			// it is listed as not mergeable and the rest stay usable.
-			out = append(out, uncheckedPR(pr.URL, err))
+			u := uncheckedPR(pr.URL, err)
+			u.AutoMerge = evaluateAutoMerge(autoMergeInput{mode: proj.AutoMerge, filesErr: err, mergeReason: u.Reason})
+			out = append(out, u)
 			continue
 		}
 		if s.State == "OPEN" {
 			s.InstructionFiles = []string{}
-			if lister, ok := m.github().(PRFiles); ok && s.Mergeable {
-				files, err := lister.Files(ctx, pr.URL)
-				if err != nil {
+			mergeReason := s.Reason
+			lister, canList := m.github().(PRFiles)
+			var files []string
+			filesErr := errFilesUnknown
+			if canList && (s.Mergeable || autoMergeOn(proj.AutoMerge)) {
+				files, filesErr = lister.Files(ctx, pr.URL)
+			}
+			if canList && s.Mergeable {
+				if filesErr != nil {
 					// Not knowing what the pull request changes must not let it through.
-					s.Reason, s.Mergeable = "Could not check: "+firstLine(err), false
+					s.Reason, s.Mergeable = "Could not check: "+firstLine(filesErr), false
 				}
 				s.InstructionFiles = model.MatchInstructionPaths(patterns, files)
 			}
+			size := s.Size
+			s.AutoMerge = evaluateAutoMerge(autoMergeInput{mode: proj.AutoMerge, files: files, filesErr: filesErr,
+				patterns: patterns, prerequisite: first, mergeReason: mergeReason,
+				size: func() (model.DiffSize, error) { return size, nil }})
 			out = append(out, s)
 		}
 	}
