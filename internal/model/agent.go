@@ -25,6 +25,10 @@ const (
 const (
 	AttentionCIFailing = "CI failing"
 	AttentionConflict  = "Conflict"
+	// The gated auto-merge stopped at the checks or at the merge itself, and
+	// leaves the work to the owner.
+	AttentionAutoMergeChecks = "Auto-merge checks failed"
+	AttentionAutoMergeFailed = "Auto-merge failed"
 )
 
 // How a session was started.
@@ -71,7 +75,7 @@ type AgentSession struct {
 	FinishedAt     *time.Time `json:"finished_at"`
 	ResumeAt       *time.Time `json:"resume_at" doc:"When the server resumes the session after the usage limit or a failed sign-in, null when none is pending or auto resume is off"`
 	ResumeKind     string     `json:"resume_kind" required:"false" enum:"usage_limit,sign_in," doc:"Why the session is waiting to resume: usage_limit or sign_in; empty when no resume is pending"`
-	Attention      string     `json:"attention" doc:"Why fuda stopped reacting and waits for the owner: CI failing or Conflict; empty otherwise"`
+	Attention      string     `json:"attention" doc:"Why fuda stopped reacting and waits for the owner: CI failing, Conflict, Auto-merge checks failed or Auto-merge failed; empty otherwise"`
 	// PreviewURL is filled by the server from the worktree's preview and is
 	// never stored.
 	PreviewURL *string `json:"preview_url"`

@@ -50,6 +50,15 @@ type fakeLocalGit struct {
 	filesErr map[string]error
 	// sizes are what DiffSize reports per branch.
 	sizes map[string]model.DiffSize
+	// tips are the tips MergeTip was asked to merge at, in order.
+	tips []string
+}
+
+func (f *fakeLocalGit) MergeTip(ctx context.Context, repo, branch, tip string) error {
+	f.mu.Lock()
+	f.tips = append(f.tips, tip)
+	f.mu.Unlock()
+	return f.Merge(ctx, repo, branch)
 }
 
 func (f *fakeLocalGit) ChangedFiles(_ context.Context, _, branch string) ([]string, error) {
@@ -544,5 +553,33 @@ func TestGitMergerDiffSize(t *testing.T) {
 	}
 	if _, err := g.DiffSize(t.Context(), repo, "nope"); err == nil {
 		t.Error("missing branch accepted")
+	}
+}
+
+func TestGitMergerMergeTipRefusesMovedBranch(t *testing.T) {
+	gitEnv(t)
+	repo := newGitRepo(t)
+	gitIn(t, repo, "checkout", "-q", "-b", "feat")
+	commitFile(t, repo, "feat.txt")
+	checked := strings.TrimSpace(gitIn(t, repo, "rev-parse", "HEAD"))
+	commitFile(t, repo, "later.txt")
+	gitIn(t, repo, "checkout", "-q", "main")
+
+	var g agent.GitMerger
+	if err := g.MergeTip(t.Context(), repo, "feat", checked); !errors.Is(err, agent.ErrTipMoved) {
+		t.Fatalf("MergeTip at an old tip = %v, want ErrTipMoved", err)
+	}
+	if n := strings.TrimSpace(gitIn(t, repo, "rev-list", "--merges", "--count", "main")); n != "0" {
+		t.Fatalf("main got %s merge commits", n)
+	}
+	if err := g.MergeTip(t.Context(), repo, "nope", checked); err == nil || errors.Is(err, agent.ErrTipMoved) {
+		t.Errorf("MergeTip of a missing branch = %v", err)
+	}
+	tip := strings.TrimSpace(gitIn(t, repo, "rev-parse", "feat"))
+	if err := g.MergeTip(t.Context(), repo, "feat", tip); err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.TrimSpace(gitIn(t, repo, "rev-list", "--merges", "--count", "main")); n != "1" {
+		t.Errorf("merge commits = %s, want 1", n)
 	}
 }

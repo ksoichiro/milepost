@@ -196,6 +196,8 @@ type Manager struct {
 	resumeNotes map[string]string
 	// finishHook is called after a finish job is completed.
 	finishHook func(job model.AgentJob)
+	// am is the gated auto-merge's bookkeeping.
+	am autoMergeState
 }
 
 // NewManager returns a manager over st.
@@ -410,6 +412,7 @@ func (m *Manager) AppendEvents(ctx context.Context, sessionID string, evs []mode
 	for _, ev := range evs {
 		if ev.Source == "host" && ev.Type == "host/exit" {
 			m.callOffRewind(ctx, sessionID, false)
+			m.autoMergeAfterExit(sessionID)
 			break
 		}
 	}
@@ -2054,7 +2057,7 @@ func (m *Manager) candidates(ctx context.Context, d *model.TaskDetail) ([]PRStat
 	}
 	patterns := model.EffectiveInstructionPaths(proj.InstructionPaths)
 	if repo != "" {
-		return m.branchCandidates(ctx, d, repo, proj.AutoMerge, patterns), nil
+		return m.withAutoMergeFailure(ctx, d, m.branchCandidates(ctx, d, repo, proj.AutoMerge, patterns)), nil
 	}
 	// Only the auto-merge gates use the prerequisite here: pull requests have
 	// never been held back by it.
@@ -2097,13 +2100,17 @@ func (m *Manager) candidates(ctx context.Context, d *model.TaskDetail) ([]PRStat
 				s.InstructionFiles = model.MatchInstructionPaths(patterns, files)
 			}
 			size := s.Size
+			var check *model.BranchCheck
+			if b, ok := prBranch(d, pr); ok {
+				check = checkFor(b, s.HeadSHA)
+			}
 			s.AutoMerge = evaluateAutoMerge(autoMergeInput{mode: proj.AutoMerge, files: files, filesErr: filesErr,
 				patterns: patterns, prerequisite: first, mergeReason: mergeReason,
-				size: func() (model.DiffSize, error) { return size, nil }})
+				size: func() (model.DiffSize, error) { return size, nil }, check: check})
 			out = append(out, s)
 		}
 	}
-	return out, nil
+	return m.withAutoMergeFailure(ctx, d, out), nil
 }
 
 // firstLine is the first line of err, cut to maxCheckErr runes.
@@ -2201,12 +2208,14 @@ func (m *Manager) StartFinish(ctx context.Context, actor string, id model.Displa
 				slog.Error("finish job panicked after the merge steps", "job", job.ID, "panic", r, "stack", string(debug.Stack()))
 			}
 		}()
-		m.runFinishJob(bg, actor, id, d, toMerge, merged, status, method, job)
+		_, _ = m.runFinishJob(bg, actor, id, d, toMerge, merged, status, method, job)
 	}()
 	return job, nil
 }
 
-func (m *Manager) runFinishJob(ctx context.Context, actor string, id model.DisplayID, d *model.TaskDetail, toMerge, merged []string, status, method string, job *model.AgentJob) {
+// runFinishJob runs the finish and completes job with its outcome, which it
+// also returns.
+func (m *Manager) runFinishJob(ctx context.Context, actor string, id model.DisplayID, d *model.TaskDetail, toMerge, merged []string, status, method string, job *model.AgentJob) (*FinishResult, error) {
 	res, err := m.runFinishRecovered(ctx, actor, id, d, toMerge, merged, status, method)
 	var done []string
 	var kept []string
@@ -2236,7 +2245,7 @@ func (m *Manager) runFinishJob(ctx context.Context, actor string, id model.Displ
 		completed, cerr = m.st.CompleteAgentJob(ctx, job.ID, done, kept, reason)
 		if cerr != nil {
 			slog.Error("fail agent job", "job", job.ID, "task", d.DisplayID, "err", cerr)
-			return
+			return res, err
 		}
 	}
 	// Only a failure pushes: the owner starts a finish by hand and sees it
@@ -2250,6 +2259,7 @@ func (m *Manager) runFinishJob(ctx context.Context, actor string, id model.Displ
 	if hook != nil {
 		hook(*completed)
 	}
+	return res, err
 }
 
 // runFinishRecovered is runFinish with a panic turned into an error. The job
@@ -2389,7 +2399,7 @@ func (m *Manager) mergeLoop(bg context.Context, actor string, id model.DisplayID
 		if strings.HasPrefix(u, BranchURLPrefix) {
 			err = m.mergeBranch(bg, d, u)
 		} else {
-			err = m.github().Merge(bg, u, method)
+			err = m.mergePR(bg, u, method)
 		}
 		if err != nil {
 			if mergedNow > 0 {

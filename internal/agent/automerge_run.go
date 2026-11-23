@@ -1,0 +1,595 @@
+package agent
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"runtime/debug"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/ksoichiro/fuda/internal/model"
+	"github.com/ksoichiro/fuda/internal/store"
+)
+
+// AutoMergeActor is the actor of everything the gated auto-merge writes: the
+// finish, its comments and the activity they leave, so a query by actor lists
+// every auto-merge (design section 8).
+const AutoMergeActor = "fuda-auto-merge"
+
+// AutoMergeSweepInterval is how often the server evaluates the candidates
+// again. The gates before the checks only read git, and a candidate waiting on
+// the main checkout needs picking up once the owner tidied it, not at once.
+const AutoMergeSweepInterval = 5 * time.Minute
+
+// AutoMergeWaitNotice is how long a candidate waits on the main checkout
+// before the task gets a comment saying why (design section 6).
+const AutoMergeWaitNotice = time.Hour
+
+// maxAutoMergeChecks bounds the check runs of one evaluation. A tip that moves
+// on every run is left to the next sweep instead of being checked forever.
+const maxAutoMergeChecks = 2
+
+// AutoMergeOutcome is what one evaluation of a task did.
+type AutoMergeOutcome string
+
+const (
+	// AutoMergeSkipped: the task or a candidate is out of scope, or there is
+	// nothing to merge. The owner merges as before.
+	AutoMergeSkipped AutoMergeOutcome = "skipped"
+	// AutoMergeWaiting: the main checkout is not ready (gate 5); the sweep
+	// tries again.
+	AutoMergeWaiting AutoMergeOutcome = "waiting"
+	// AutoMergeNeedsYou: the checks or the merge failed and the session is
+	// marked for the owner.
+	AutoMergeNeedsYou AutoMergeOutcome = "needs_you"
+	// AutoMergeMerged: every candidate was merged and the task finished.
+	AutoMergeMerged AutoMergeOutcome = "merged"
+)
+
+// AutoMergeResult is the outcome of one evaluation and why.
+type AutoMergeResult struct {
+	Outcome AutoMergeOutcome
+	Reason  string
+}
+
+// autoMergeState is the manager's auto-merge bookkeeping. None of it is
+// stored: after a restart the sweep evaluates every task again, and a wait
+// starts over (its notice may then be written once more).
+type autoMergeState struct {
+	mu sync.Mutex
+	// ctx is the server's; set by RunAutoMerger. Without it the session-end
+	// trigger does nothing.
+	ctx context.Context
+	// busy holds the tasks being evaluated, by task ID.
+	busy map[string]struct{}
+	// waits holds the tasks waiting on the main checkout, by task ID.
+	waits map[string]autoMergeWait
+	now   func() time.Time
+}
+
+type autoMergeWait struct {
+	since time.Time
+	noted bool
+}
+
+func (s *autoMergeState) clock() time.Time {
+	s.mu.Lock()
+	now := s.now
+	s.mu.Unlock()
+	if now == nil {
+		return time.Now()
+	}
+	return now()
+}
+
+func (s *autoMergeState) take(taskID string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.busy == nil {
+		s.busy = map[string]struct{}{}
+	}
+	if _, ok := s.busy[taskID]; ok {
+		return false
+	}
+	s.busy[taskID] = struct{}{}
+	return true
+}
+
+func (s *autoMergeState) release(taskID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.busy, taskID)
+}
+
+// wait records that the task waits on the main checkout and reports whether
+// the wait just passed AutoMergeWaitNotice, which happens once per wait.
+func (s *autoMergeState) wait(taskID string, now time.Time) (since time.Time, notice bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.waits == nil {
+		s.waits = map[string]autoMergeWait{}
+	}
+	w, ok := s.waits[taskID]
+	if !ok {
+		w = autoMergeWait{since: now}
+	}
+	if !w.noted && now.Sub(w.since) >= AutoMergeWaitNotice {
+		w.noted, notice = true, true
+	}
+	s.waits[taskID] = w
+	return w.since, notice
+}
+
+func (s *autoMergeState) endWait(taskID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.waits, taskID)
+}
+
+// RunAutoMerger evaluates the auto-merge candidates now and every interval
+// until ctx ends, and enables the evaluation when a session ends.
+func (m *Manager) RunAutoMerger(ctx context.Context, every time.Duration) {
+	m.am.mu.Lock()
+	m.am.ctx = ctx
+	m.am.mu.Unlock()
+	m.SweepAutoMerge(ctx)
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			m.SweepAutoMerge(ctx)
+		}
+	}
+}
+
+// SweepAutoMerge starts an evaluation of every task with a stopped session
+// in a project that has auto-merge on. It does not wait for them: a check
+// may take half an hour.
+func (m *Manager) SweepAutoMerge(ctx context.Context) {
+	ids, err := m.st.AutoMergeTasks(ctx, "")
+	if err != nil {
+		if ctx.Err() == nil {
+			slog.Error("list auto-merge tasks", "err", err)
+		}
+		return
+	}
+	for _, id := range ids {
+		m.goAutoMerge(ctx, id)
+	}
+}
+
+// autoMergeAfterExit evaluates the task of a session whose host just exited
+// (design section 6: evaluation runs when a session ends).
+func (m *Manager) autoMergeAfterExit(sessionID string) {
+	m.am.mu.Lock()
+	ctx := m.am.ctx
+	m.am.mu.Unlock()
+	if ctx == nil || ctx.Err() != nil {
+		return
+	}
+	ids, err := m.st.AutoMergeTasks(ctx, sessionID)
+	if err != nil {
+		slog.Error("list auto-merge tasks", "session", sessionID, "err", err)
+		return
+	}
+	for _, id := range ids {
+		m.goAutoMerge(ctx, id)
+	}
+}
+
+func (m *Manager) goAutoMerge(ctx context.Context, id model.DisplayID) {
+	go func() {
+		// Nothing above this goroutine recovers, and a panic would end the
+		// server.
+		defer func() {
+			if r := recover(); r != nil {
+				slog.Error("auto-merge panicked", "task", id.String(), "panic", r, "stack", string(debug.Stack()))
+			}
+		}()
+		res, err := m.AutoMergeTask(ctx, id)
+		if err != nil {
+			if ctx.Err() == nil {
+				slog.Error("auto-merge", "task", id.String(), "err", err)
+			}
+			return
+		}
+		if res.Outcome != AutoMergeSkipped {
+			slog.Info("auto-merge", "task", id.String(), "outcome", res.Outcome, "reason", res.Reason)
+		}
+	}()
+}
+
+// AutoMergeTask evaluates the gates for the task's finish candidates and,
+// when every candidate passes all of them, merges them with the same code as
+// Merge and finish (design sections 2 and 6). It runs the checks (gate 7) when
+// none ran for the current tips, which may take up to DefaultCheckTimeout. A
+// second call for a task that is being evaluated is skipped.
+func (m *Manager) AutoMergeTask(ctx context.Context, id model.DisplayID) (AutoMergeResult, error) {
+	d, err := m.st.GetTask(ctx, id)
+	if err != nil {
+		return AutoMergeResult{}, err
+	}
+	if !m.am.take(d.ID) {
+		return AutoMergeResult{AutoMergeSkipped, "an evaluation is running"}, nil
+	}
+	defer m.am.release(d.ID)
+	res, err := m.autoMerge(ctx, id)
+	if err != nil || res.Outcome != AutoMergeWaiting {
+		m.am.endWait(d.ID)
+		return res, err
+	}
+	since, notice := m.am.wait(d.ID, m.am.clock())
+	if notice {
+		body := fmt.Sprintf("Auto-merge is waiting since %s: %s. It tries again every %s.",
+			since.UTC().Format(time.RFC3339), res.Reason, AutoMergeSweepInterval)
+		if _, err := m.st.AddComment(ctx, AutoMergeActor, id, model.CreateCommentInput{Body: body}); err != nil {
+			return res, err
+		}
+	}
+	return res, nil
+}
+
+// autoMergeCandidate is a finish candidate with the branch record its checks
+// are stored on and the tip they must have run for.
+type autoMergeCandidate struct {
+	PRStatus
+	branch model.TaskBranch
+	tip    string
+}
+
+func skip(format string, args ...any) AutoMergeResult {
+	return AutoMergeResult{AutoMergeSkipped, fmt.Sprintf(format, args...)}
+}
+
+func (m *Manager) autoMerge(ctx context.Context, id model.DisplayID) (AutoMergeResult, error) {
+	for checks := 0; ; {
+		d, err := m.st.GetTask(ctx, id)
+		if err != nil {
+			return AutoMergeResult{}, err
+		}
+		p, err := m.st.GetProject(ctx, d.Prefix)
+		if err != nil {
+			return AutoMergeResult{}, err
+		}
+		// Gate 1 is read again on every pass, so switching auto-merge off
+		// stops an evaluation that is still under way.
+		if !autoMergeOn(p.AutoMerge) {
+			return skip("auto-merge is off"), nil
+		}
+		if r := autoMergeTaskReason(d); r != "" {
+			return skip("%s", r), nil
+		}
+		cands, err := m.candidates(ctx, d)
+		if err != nil {
+			return AutoMergeResult{}, err
+		}
+		if len(cands) == 0 {
+			return skip("nothing to merge"), nil
+		}
+		// A finish merges every open candidate, so one that is out of scope
+		// keeps the others for the owner too. That is the common case and
+		// raises no alarm.
+		list := make([]autoMergeCandidate, 0, len(cands))
+		for _, c := range cands {
+			ev := c.AutoMerge
+			if ev == nil {
+				return skip("%s: not evaluated", c.URL), nil
+			}
+			waiting := ev.Gate == GateMergeable && waitingOnCheckout(c.Reason)
+			if ev.Gate != 0 && ev.Gate != GateChecks && !waiting {
+				return skip("%s: %s", c.URL, ev.Reason), nil
+			}
+			b, tip, ok := candidateBranch(d, c)
+			if !ok {
+				return skip("%s: no recorded branch to check", c.URL), nil
+			}
+			list = append(list, autoMergeCandidate{PRStatus: c, branch: b, tip: tip})
+		}
+		for _, c := range list {
+			if c.AutoMerge.Gate == GateChecks {
+				detail := c.AutoMerge.Reason
+				if ch := checkFor(c.branch, c.tip); ch != nil {
+					detail = checkDetail(*ch)
+				}
+				body := fmt.Sprintf("Auto-merge stopped: the checks of `%s` at %s failed: %s. Merge it by hand or fix it.",
+					c.branch.Branch, shortSHA(c.tip), detail)
+				return m.autoMergeNeedsYou(ctx, d, model.AttentionAutoMergeChecks, body, c.AutoMerge.Reason)
+			}
+		}
+		for _, c := range list {
+			if c.AutoMerge.Gate == GateMergeable {
+				return AutoMergeResult{AutoMergeWaiting, c.Reason}, nil
+			}
+		}
+		var unchecked []autoMergeCandidate
+		for _, c := range list {
+			if !c.AutoMerge.ready {
+				unchecked = append(unchecked, c)
+			}
+		}
+		if len(unchecked) == 0 {
+			return m.autoMergeFinish(ctx, id, d, list)
+		}
+		if checks == maxAutoMergeChecks {
+			return skip("the branch moved while its checks ran"), nil
+		}
+		checks++
+		for _, c := range unchecked {
+			if _, err := m.RunAutoMergeCheck(ctx, id, c.branch.Branch); err != nil {
+				return AutoMergeResult{}, err
+			}
+		}
+		// The checks took a while: everything is evaluated again, and a tip
+		// that moved meanwhile makes its check not count.
+	}
+}
+
+// autoMergeTaskReason is why the task's work is left to the owner whatever
+// its candidates are, or "". Every session must have ended: finishing stops
+// the live ones, and a session that asked the owner something is waiting for
+// the answer, not done.
+func autoMergeTaskReason(d *model.TaskDetail) string {
+	switch d.StatusCategory {
+	case model.CategoryDone, model.CategoryCanceled, model.CategoryWaiting:
+		return "the task is " + string(d.StatusCategory)
+	}
+	ended := false
+	for _, a := range d.AgentSessions {
+		if a.State == model.AgentFinished {
+			continue
+		}
+		if a.State != model.AgentStopped {
+			return "an agent session is " + string(a.State)
+		}
+		if a.Attention != "" {
+			return "an agent session waits for the owner: " + a.Attention
+		}
+		ended = true
+	}
+	if !ended {
+		return "no agent session ended"
+	}
+	return ""
+}
+
+// waitingOnCheckout tells the gate 5 reasons that clear up by themselves once
+// the owner is done in the main checkout (design section 6).
+func waitingOnCheckout(reason string) bool {
+	return reason == ReasonDirtyMain || reason == ReasonMergeInProgress || strings.HasPrefix(reason, reasonNotOn(""))
+}
+
+// candidateBranch returns the branch record behind a finish candidate and the
+// tip its checks must have run for: the local branch for local-merge, the
+// pull request's head for a pull request.
+func candidateBranch(d *model.TaskDetail, c PRStatus) (model.TaskBranch, string, bool) {
+	if name, ok := strings.CutPrefix(c.URL, BranchURLPrefix); ok {
+		b, ok := sessionBranch(d, name)
+		return b, b.Merge.Tip, ok && b.Merge.Tip != ""
+	}
+	i := slices.IndexFunc(d.PullRequests, func(p model.PullRequest) bool { return p.URL == c.URL })
+	if i < 0 {
+		return model.TaskBranch{}, "", false
+	}
+	b, ok := prBranch(d, d.PullRequests[i])
+	return b, c.HeadSHA, ok && c.HeadSHA != ""
+}
+
+// prBranch returns the branch record of a pull request: the branch it was
+// linked with, else the branch of the session it belongs to.
+func prBranch(d *model.TaskDetail, pr model.PullRequest) (model.TaskBranch, bool) {
+	name := pr.Branch
+	if name == "" {
+		for _, a := range d.AgentSessions {
+			if belongsTo(pr, a) && a.Branch != "" {
+				name = a.Branch
+				break
+			}
+		}
+	}
+	if name == "" {
+		return model.TaskBranch{}, false
+	}
+	i := slices.IndexFunc(d.Branches, func(b model.TaskBranch) bool { return b.Branch == name })
+	if i < 0 {
+		return model.TaskBranch{}, false
+	}
+	return d.Branches[i], true
+}
+
+// checkDetail describes a check for a comment: its reason, and the command
+// with its exit status when it ran.
+func checkDetail(c model.BranchCheck) string {
+	if c.Command == "" {
+		return c.Reason
+	}
+	return fmt.Sprintf("%s (`%s` exited %d)", c.Reason, c.Command, c.ExitCode)
+}
+
+// autoMergeNeedsYou marks the task's newest open session for the owner with
+// reason and writes comment (none when it is empty).
+func (m *Manager) autoMergeNeedsYou(ctx context.Context, d *model.TaskDetail, reason, comment, why string) (AutoMergeResult, error) {
+	// Sessions are newest first, and the newest open one is the one the
+	// task's badge describes.
+	for _, a := range d.AgentSessions {
+		if a.State == model.AgentFinished {
+			continue
+		}
+		if err := m.st.SetAgentAttentionBy(ctx, AutoMergeActor, a.ID, reason, comment); err != nil {
+			return AutoMergeResult{}, err
+		}
+		m.Notify(a.ID)
+		break
+	}
+	return AutoMergeResult{AutoMergeNeedsYou, why}, nil
+}
+
+// autoMergeRecord is what the record comment says about one merged candidate,
+// gathered before the merge: afterwards the branch has no diff left to read.
+type autoMergeRecord struct {
+	c     autoMergeCandidate
+	kind  model.ChangeKind
+	size  model.DiffSize
+	sized bool
+	check model.BranchCheck
+}
+
+func (m *Manager) autoMergeFinish(ctx context.Context, id model.DisplayID, d *model.TaskDetail, list []autoMergeCandidate) (AutoMergeResult, error) {
+	records := make([]autoMergeRecord, 0, len(list))
+	urls := make([]string, 0, len(list))
+	tips := map[string]string{}
+	for _, c := range list {
+		records = append(records, m.describeCandidate(ctx, d, c))
+		urls = append(urls, c.URL)
+		tips[c.URL] = c.tip
+	}
+	// The expected tips make the merge itself refuse a branch that moved
+	// after the checks, inside the same lock as the merge (design section 6).
+	bg := withExpectedTips(context.WithoutCancel(ctx), tips)
+	fd, toMerge, merged, unlock, err := m.prepareFinish(bg, id, urls, "")
+	if err != nil {
+		if errors.Is(err, store.ErrConflict) || errors.Is(err, store.ErrInvalid) {
+			// The owner started a finish meanwhile, or a candidate changed
+			// since it was evaluated: the next evaluation sees why.
+			return skip("%s", firstLine(err)), nil
+		}
+		return AutoMergeResult{}, err
+	}
+	defer unlock()
+	method, err := m.mergeMethod(bg, fd, "")
+	if err != nil {
+		return AutoMergeResult{}, err
+	}
+	job, err := m.st.CreateAgentJob(bg, AutoMergeActor, id, model.AgentJobFinish, urls, "")
+	if err != nil {
+		return AutoMergeResult{}, err
+	}
+	// The finish writes "Finish failed: ..." itself, so the mark needs no
+	// comment of its own.
+	if _, err := m.runFinishJob(bg, AutoMergeActor, id, fd, toMerge, merged, "", method, job); err != nil {
+		return m.autoMergeNeedsYou(bg, fd, model.AttentionAutoMergeFailed, "", firstLine(err))
+	}
+	body := m.autoMergeComment(bg, id, fd, method, records)
+	if _, err := m.st.AddComment(bg, AutoMergeActor, id, model.CreateCommentInput{Body: body}); err != nil {
+		return AutoMergeResult{}, err
+	}
+	return AutoMergeResult{AutoMergeMerged, strings.Join(urls, ", ")}, nil
+}
+
+// describeCandidate gathers the change kind and size of a candidate for the
+// record. What cannot be read is left out of the comment rather than failing
+// a merge the gates already allowed.
+func (m *Manager) describeCandidate(ctx context.Context, d *model.TaskDetail, c autoMergeCandidate) autoMergeRecord {
+	r := autoMergeRecord{c: c}
+	if ch := checkFor(c.branch, c.tip); ch != nil {
+		r.check = *ch
+	}
+	if branch, ok := strings.CutPrefix(c.URL, BranchURLPrefix); ok {
+		repo, err := m.localRepo(ctx, d)
+		if err != nil || repo == "" {
+			return r
+		}
+		if lister, ok := m.localGit().(BranchFiles); ok {
+			if files, err := lister.ChangedFiles(ctx, repo, branch); err == nil {
+				r.kind = model.ClassifyChange(files)
+			}
+		}
+		if sizer, ok := m.localGit().(BranchSize); ok {
+			if size, err := sizer.DiffSize(ctx, repo, branch); err == nil {
+				r.size, r.sized = size, true
+			}
+		}
+		return r
+	}
+	r.size, r.sized = c.Size, true
+	if lister, ok := m.github().(PRFiles); ok {
+		if files, err := lister.Files(ctx, c.URL); err == nil {
+			r.kind = model.ClassifyChange(files)
+		}
+	}
+	return r
+}
+
+// autoMergeComment is the record of an auto-merge (design section 8): when,
+// what, how, which gates and checks let it through. The merge commit is read
+// after the merge: from git for a branch, from GitHub for a pull request.
+func (m *Manager) autoMergeComment(ctx context.Context, id model.DisplayID, d *model.TaskDetail, method string, records []autoMergeRecord) string {
+	after, err := m.st.GetTask(ctx, id)
+	if err != nil {
+		after = d
+	}
+	local := strings.HasPrefix(records[0].c.URL, BranchURLPrefix)
+	how := method
+	if local {
+		how = "merge --no-ff (local)"
+	}
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "Auto-merged at %s, stage 1 (%s). Gates 1-7 passed: %s.\n",
+		m.am.clock().UTC().Format(time.RFC3339), model.AutoMergeDocsTests, passedGates())
+	for _, r := range records {
+		commit := "unknown"
+		if local {
+			if b, ok := sessionBranch(after, r.c.branch.Branch); ok && b.Merge.MergeCommit != "" {
+				commit = b.Merge.MergeCommit
+			}
+		} else if mc, ok := m.github().(PRMergeCommit); ok {
+			if sha, err := mc.MergeCommit(ctx, r.c.URL); err == nil && sha != "" {
+				commit = sha
+			}
+		}
+		fmt.Fprintf(&sb, "\n- Branch: `%s` at %s", r.c.branch.Branch, r.c.tip)
+		if !local {
+			fmt.Fprintf(&sb, " (%s)", r.c.URL)
+		}
+		fmt.Fprintf(&sb, "\n- Merge commit: %s\n- Method: %s\n", commit, how)
+		if r.kind != "" {
+			fmt.Fprintf(&sb, "- Change: %s", r.kind)
+			if r.sized {
+				fmt.Fprintf(&sb, ", %d files, %d lines", r.size.Files, r.size.Lines)
+			}
+			sb.WriteString("\n")
+		} else if r.sized {
+			fmt.Fprintf(&sb, "- Change: %d files, %d lines\n", r.size.Files, r.size.Lines)
+		}
+		fmt.Fprintf(&sb, "- Checks: %s\n", checkDetail(r.check))
+	}
+	sb.WriteString("\nPush and deploy are left to the owner. To undo it, revert the merge commit.")
+	return sb.String()
+}
+
+func passedGates() string {
+	names := make([]string, 0, GateChecks)
+	for g := GateEnabled; g <= GateChecks; g++ {
+		names = append(names, gateNames[g])
+	}
+	return strings.Join(names, ", ")
+}
+
+// withAutoMergeFailure shows a failed auto-merge in the reason of the
+// candidates it would have merged, so the owner sees it in the list as well as
+// on the session (design section 6). The error comes from the failed finish
+// job, which keeps it.
+func (m *Manager) withAutoMergeFailure(ctx context.Context, d *model.TaskDetail, cands []PRStatus) []PRStatus {
+	i := slices.IndexFunc(d.AgentSessions, func(a model.AgentSession) bool { return a.State != model.AgentFinished })
+	if i < 0 || d.AgentSessions[i].Attention != model.AttentionAutoMergeFailed {
+		return cands
+	}
+	why := "the merge failed"
+	tid := mustParse(d.DisplayID)
+	jobs, err := m.st.ListAgentJobs(ctx, model.AgentJobFilter{Task: &tid, State: model.AgentJobFailed, Limit: 1})
+	if err == nil && len(jobs) == 1 && jobs[0].Actor == AutoMergeActor && jobs[0].Error != "" {
+		why = firstLine(errors.New(jobs[0].Error))
+	}
+	for j := range cands {
+		if ev := cands[j].AutoMerge; ev != nil && ev.Gate == 0 {
+			cands[j].AutoMerge = &AutoMergeEval{Gate: GateMergeable, Reason: gateNames[GateMergeable] + ": auto-merge failed: " + why}
+		}
+	}
+	return cands
+}

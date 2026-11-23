@@ -11,7 +11,7 @@ import (
 )
 
 // Gates of the gated auto-merge, in evaluation order (design section 3 of the
-// gated auto-merge). Gates 7 and 8 are not evaluated yet.
+// gated auto-merge). Gate 8 (stage 2) is not evaluated yet.
 const (
 	GateEnabled = iota + 1
 	GateScope
@@ -19,6 +19,7 @@ const (
 	GateOrder
 	GateMergeable
 	GateSize
+	GateChecks
 )
 
 var gateNames = map[int]string{
@@ -28,11 +29,16 @@ var gateNames = map[int]string{
 	GateOrder:            "Order",
 	GateMergeable:        "Mergeable",
 	GateSize:             "Size",
+	GateChecks:           "Checks",
 }
 
-// ReasonAutoMergeGatesPassed is shown when gates 1 to 6 hold. Nothing is merged
-// automatically yet, and the checks (gate 7) are not run.
+// ReasonAutoMergeGatesPassed is shown when gates 1 to 6 hold and no check ran
+// for the current tip yet: the next evaluation runs it.
 const ReasonAutoMergeGatesPassed = "Gates 1-6 pass (checks not run yet)"
+
+// ReasonAutoMergeReady is shown when gates 1 to 7 hold: the next evaluation
+// merges the candidate.
+const ReasonAutoMergeReady = "All gates pass"
 
 // AutoMergeEval is how far a finish candidate gets through the auto-merge
 // gates. It is informational: Mergeable and Reason of the candidate keep
@@ -40,8 +46,11 @@ const ReasonAutoMergeGatesPassed = "Gates 1-6 pass (checks not run yet)"
 type AutoMergeEval struct {
 	// Gate is the first gate the candidate does not pass, 0 when it passes
 	// all evaluated gates.
-	Gate   int    `json:"gate" doc:"First unmet auto-merge gate (1 to 6), 0 when gates 1 to 6 pass"`
-	Reason string `json:"reason" doc:"Unmet gate and why, or that gates 1 to 6 pass"`
+	Gate   int    `json:"gate" doc:"First unmet auto-merge gate (1 to 7), 0 when gates 1 to 6 pass"`
+	Reason string `json:"reason" doc:"Unmet gate and why, that gates 1 to 6 pass and the checks have not run, or that all gates pass"`
+	// ready is set when gates 1 to 7 pass. The reason says so to the owner;
+	// this keeps the auto-merge from reading it back.
+	ready bool
 }
 
 // errFilesUnknown stands for a git or gh client that cannot list changed files.
@@ -64,9 +73,12 @@ type autoMergeInput struct {
 	// mergeReason is why the candidate cannot be merged now, or "".
 	mergeReason string
 	size        func() (model.DiffSize, error)
+	// check is the auto-merge check that ran for the candidate's current tip,
+	// or nil when none did.
+	check *model.BranchCheck
 }
 
-// evaluateAutoMerge evaluates gates 1 to 6 in order and stops at the first
+// evaluateAutoMerge evaluates gates 1 to 7 in order and stops at the first
 // unmet one. It returns nil when auto-merge is off for the project: a project
 // that does not use it gets no extra line on every candidate.
 func evaluateAutoMerge(in autoMergeInput) *AutoMergeEval {
@@ -119,7 +131,33 @@ func evaluateAutoMerge(in autoMergeInput) *AutoMergeEval {
 	if r := sizeReason(size, model.DiffLimitDocsTests); r != "" {
 		return stop(GateSize, "%s", r)
 	}
-	return &AutoMergeEval{Reason: ReasonAutoMergeGatesPassed}
+	switch c := in.check; {
+	case c == nil:
+		return &AutoMergeEval{Reason: ReasonAutoMergeGatesPassed}
+	case c.Outcome == model.CheckPassed || c.Outcome == model.CheckSkipped:
+		return &AutoMergeEval{Reason: ReasonAutoMergeReady, ready: true}
+	default:
+		return stop(GateChecks, "%s", checkSummary(*c))
+	}
+}
+
+// checkSummary is a failed check in one line: its reason, and the command
+// when it ran.
+func checkSummary(c model.BranchCheck) string {
+	if c.Command == "" {
+		return c.Reason
+	}
+	return fmt.Sprintf("%s (`%s`)", c.Reason, c.Command)
+}
+
+// checkFor returns the branch's check when it ran for tip, or nil. The tip is
+// passed in rather than taken from Stale: a pull request is checked on
+// origin's copy, which the local branch may lag behind.
+func checkFor(b model.TaskBranch, tip string) *model.BranchCheck {
+	if b.Check == nil || tip == "" || b.Check.SHA != tip {
+		return nil
+	}
+	return b.Check
 }
 
 // scopeReason is why a change of kind is outside the project's auto-merge

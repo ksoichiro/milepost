@@ -621,6 +621,13 @@ func (s *Store) AgentRestartInput(ctx context.Context, sessionID string) (model.
 // actor fuda. It does nothing when the session is marked already, so a
 // repeated poll neither comments nor notifies twice.
 func (s *Store) SetAgentAttention(ctx context.Context, sessionID, reason, comment string) error {
+	return s.SetAgentAttentionBy(ctx, "fuda", sessionID, reason, comment)
+}
+
+// SetAgentAttentionBy is SetAgentAttention with the comment written by actor.
+// An empty comment marks the session without commenting, for a caller that
+// commented already.
+func (s *Store) SetAgentAttentionBy(ctx context.Context, actor, sessionID, reason, comment string) error {
 	return s.changeAttention(ctx, sessionID, func(tx *sql.Tx, a *model.AgentSession) error {
 		if a.TaskID == nil {
 			return fmt.Errorf("%w: agent session %s is a chat", ErrInvalid, sessionID)
@@ -632,11 +639,14 @@ func (s *Store) SetAgentAttention(ctx context.Context, sessionID, reason, commen
 			reason, nowString(), sessionID); err != nil {
 			return fmt.Errorf("set agent attention: %w", err)
 		}
+		if comment == "" {
+			return nil
+		}
 		t, err := taskByID(tx, *a.TaskID)
 		if err != nil {
 			return err
 		}
-		_, err = insertComment(tx, t, "fuda", comment, nil)
+		_, err = insertComment(tx, t, actor, comment, nil)
 		return err
 	})
 }
@@ -1308,6 +1318,38 @@ func (s *Store) WorkingAgentSessions(ctx context.Context) (int, error) {
 		return tx.QueryRow(`SELECT COUNT(*) FROM agent_sessions WHERE kind = 'task' AND state IN ('starting', 'running')`).Scan(&n)
 	})
 	return n, err
+}
+
+// AutoMergeTasks returns the tasks the gated auto-merge looks at: those with
+// a stopped task session in a project whose auto_merge is not off, ordered by
+// project and number. A sessionID other than "" narrows it to that session's
+// task. Whether the task's work can be merged is decided by the caller.
+func (s *Store) AutoMergeTasks(ctx context.Context, sessionID string) ([]model.DisplayID, error) {
+	out := []model.DisplayID{}
+	where, args := "", []any{string(model.AgentStopped), model.AutoMergeOff}
+	if sessionID != "" {
+		where, args = " AND a.id = ?", append(args, sessionID)
+	}
+	err := s.readTx(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.Query(`SELECT DISTINCT p.prefix, t.number FROM agent_sessions a
+			JOIN tasks t ON t.id = a.task_id
+			JOIN projects p ON p.id = t.project_id
+			WHERE a.kind = 'task' AND a.state = ? AND p.auto_merge <> ? AND p.archived_at IS NULL`+where+`
+			ORDER BY p.prefix, t.number`, args...)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var id model.DisplayID
+			if err := rows.Scan(&id.Prefix, &id.Number); err != nil {
+				return err
+			}
+			out = append(out, id)
+		}
+		return rows.Err()
+	})
+	return out, err
 }
 
 // priorityViewOrder is the order of the Priority view, shared by auto start

@@ -63,6 +63,13 @@ type GitHub interface {
 	Merge(ctx context.Context, url, method string) error
 }
 
+// HeadMerger is implemented by a GitHub client that can refuse a merge when
+// the pull request's head moved past a known commit.
+type HeadMerger interface {
+	// MergeHead is Merge that fails unless the head is head.
+	MergeHead(ctx context.Context, url, method, head string) error
+}
+
 // PRFiles is implemented by a GitHub client that can list the files a pull
 // request changes. A client without it reports no instruction files.
 type PRFiles interface {
@@ -371,6 +378,43 @@ func (g ghCLI) Merge(ctx context.Context, url, method string) error {
 	}
 	_, err := g.run(ctx, "pr", "merge", url, "--"+method)
 	return err
+}
+
+var _ HeadMerger = ghCLI{}
+
+func (g ghCLI) MergeHead(ctx context.Context, url, method, head string) error {
+	if !model.ValidMergeMethod(method) {
+		return fmt.Errorf("%w: unknown merge method %q", store.ErrInvalid, method)
+	}
+	_, err := g.run(ctx, "pr", "merge", url, "--"+method, "--match-head-commit", head)
+	return err
+}
+
+// PRMergeCommit is implemented by a GitHub client that can tell the commit a
+// merged pull request became, for the auto-merge record.
+type PRMergeCommit interface {
+	MergeCommit(ctx context.Context, url string) (string, error)
+}
+
+var _ PRMergeCommit = ghCLI{}
+
+func (g ghCLI) MergeCommit(ctx context.Context, url string) (string, error) {
+	out, err := g.run(ctx, "pr", "view", url, "--json", "mergeCommit")
+	if err != nil {
+		return "", err
+	}
+	var v struct {
+		MergeCommit *struct {
+			OID string `json:"oid"`
+		} `json:"mergeCommit"`
+	}
+	if err := json.Unmarshal(out, &v); err != nil {
+		return "", fmt.Errorf("parse gh pr view output: %w", err)
+	}
+	if v.MergeCommit == nil {
+		return "", nil
+	}
+	return v.MergeCommit.OID, nil
 }
 
 // Rerun runs `gh run rerun --failed` per run. The repository comes from the

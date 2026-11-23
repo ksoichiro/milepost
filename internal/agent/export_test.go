@@ -43,3 +43,10 @@ func (m *Manager) AnsweringCount(sessionID string) int {
 func (m *Manager) RemovePendingImages(maxAge time.Duration) { m.removePendingImages(maxAge) }
 
 func (m *Manager) SetMergeCheck(c MergeCheck) { m.cfg.MergeCheck = c }
+
+// SetAutoMergeClock replaces the clock the auto-merge reads its wait times from.
+func (m *Manager) SetAutoMergeClock(now func() time.Time) {
+	m.am.mu.Lock()
+	defer m.am.mu.Unlock()
+	m.am.now = now
+}
