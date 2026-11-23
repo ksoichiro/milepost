@@ -15,6 +15,7 @@ import {
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
 import { StartAgentDialog } from "./StartAgentDialog";
+import { selectOption } from "../../test/select";
 
 type Schemas = components["schemas"];
 
@@ -113,9 +114,9 @@ test("startSendsChoices", async () => {
   const bodies = capture();
   const { onStarted } = renderDialog();
   await waitFor(() => expect(screen.getByLabelText("Prompt")).toHaveValue(PROMPT));
-  await user.selectOptions(screen.getByLabelText("Model"), "opus");
-  await user.selectOptions(screen.getByLabelText("Effort"), "high");
-  await user.selectOptions(screen.getByLabelText("Mode"), "plan");
+  await selectOption(user, screen.getByLabelText("Model"), "opus");
+  await selectOption(user, screen.getByLabelText("Effort"), "high");
+  await selectOption(user, screen.getByLabelText("Mode"), "plan");
   await user.click(screen.getByRole("button", { name: "Start" }));
   await waitFor(() => expect(onStarted).toHaveBeenCalledWith(created));
   expect(bodies).toEqual([
@@ -140,9 +141,9 @@ test("startRemembersChoices", async () => {
   setPreferences({ agentModel: null, agentEffort: null, agentMode: null });
   capture();
   renderDialog();
-  await user.selectOptions(screen.getByLabelText("Model"), "sonnet");
-  await user.selectOptions(screen.getByLabelText("Effort"), "low");
-  await user.selectOptions(screen.getByLabelText("Mode"), "acceptEdits");
+  await selectOption(user, screen.getByLabelText("Model"), "sonnet");
+  await selectOption(user, screen.getByLabelText("Effort"), "low");
+  await selectOption(user, screen.getByLabelText("Mode"), "acceptEdits");
   await user.click(screen.getByRole("button", { name: "Start" }));
   await waitFor(() => expect(getPreferences().agentModel).toBe("sonnet"));
   expect(getPreferences()).toMatchObject({ agentEffort: "low", agentMode: "acceptEdits" });
@@ -207,9 +208,9 @@ test("opensWithTheServerDefaults", async () => {
   });
   agentSettings({ agent_model: "opus", agent_effort_default: "high", agent_mode: "plan" });
   renderDialog();
-  await waitFor(() => expect(screen.getByLabelText("Model")).toHaveValue("opus"));
-  expect(screen.getByLabelText("Effort")).toHaveValue("high");
-  expect(screen.getByLabelText("Mode")).toHaveValue("plan");
+  await waitFor(() => expect(screen.getByLabelText("Model")).toHaveAttribute("data-value", "opus"));
+  expect(screen.getByLabelText("Effort")).toHaveAttribute("data-value", "high");
+  expect(screen.getByLabelText("Mode")).toHaveAttribute("data-value", "plan");
 });
 
 test("keepsTheRememberedChoiceUntilTheDefaultChanges", async () => {
@@ -222,8 +223,8 @@ test("keepsTheRememberedChoiceUntilTheDefaultChanges", async () => {
   agentSettings({ agent_model: "opus", agent_mode: "plan" });
   renderDialog();
   // Mode's default moved from auto to plan after the choice; model's did not.
-  await waitFor(() => expect(screen.getByLabelText("Mode")).toHaveValue("plan"));
-  expect(screen.getByLabelText("Model")).toHaveValue("haiku");
+  await waitFor(() => expect(screen.getByLabelText("Mode")).toHaveAttribute("data-value", "plan"));
+  expect(screen.getByLabelText("Model")).toHaveAttribute("data-value", "haiku");
 });
 
 test("startRemembersTheDefaultsItWasMadeAgainst", async () => {
@@ -237,8 +238,8 @@ test("startRemembersTheDefaultsItWasMadeAgainst", async () => {
   agentSettings({ agent_model: "opus" });
   capture();
   renderDialog();
-  await waitFor(() => expect(screen.getByLabelText("Model")).toHaveValue("opus"));
-  await user.selectOptions(screen.getByLabelText("Model"), "sonnet");
+  await waitFor(() => expect(screen.getByLabelText("Model")).toHaveAttribute("data-value", "opus"));
+  await selectOption(user, screen.getByLabelText("Model"), "sonnet");
   await user.click(screen.getByRole("button", { name: "Start" }));
   await waitFor(() => expect(getPreferences().agentModel).toBe("sonnet"));
   expect(getPreferences().agentChoiceDefaults).toEqual({ model: "opus", effort: "", mode: "auto" });
@@ -289,10 +290,10 @@ test("aChangeMadeBeforeTheSettingsArriveIsKept", async () => {
     }),
   );
   renderDialog();
-  await user.selectOptions(screen.getByLabelText("Model"), "haiku");
+  await selectOption(user, screen.getByLabelText("Model"), "haiku");
   release();
   await new Promise((resolve) => setTimeout(resolve, 50));
-  expect(screen.getByLabelText("Model")).toHaveValue("haiku");
+  expect(screen.getByLabelText("Model")).toHaveAttribute("data-value", "haiku");
 });
 
 test("codexHasItsOwnChoicesAndSendsTheBackend", async () => {
@@ -300,14 +301,17 @@ test("codexHasItsOwnChoicesAndSendsTheBackend", async () => {
   setPreferences({ agentModel: "opus", agentBackend: null, agentCodexModel: null });
   const bodies = capture();
   const { onStarted } = renderDialog();
-  expect(screen.getByLabelText("Backend")).toHaveValue("claude");
-  await user.selectOptions(screen.getByLabelText("Backend"), "codex");
+  expect(screen.getByLabelText("Backend")).toHaveAttribute("data-value", "claude");
+  await selectOption(user, screen.getByLabelText("Backend"), "codex");
   // Claude's choices are gone, Codex's are offered with its own default mode.
+  await user.click(screen.getByLabelText("Model"));
   expect(screen.queryByRole("option", { name: "opus" })).toBeNull();
-  expect(screen.getByLabelText("Mode")).toHaveValue("workspace-write");
-  await user.selectOptions(screen.getByLabelText("Model"), "gpt-5.5");
-  await user.selectOptions(screen.getByLabelText("Effort"), "ultra");
-  await user.selectOptions(screen.getByLabelText("Mode"), "read-only");
+  expect(screen.getByRole("option", { name: "gpt-5.5" })).toBeInTheDocument();
+  await user.keyboard("{Escape}");
+  expect(screen.getByLabelText("Mode")).toHaveAttribute("data-value", "workspace-write");
+  await selectOption(user, screen.getByLabelText("Model"), "gpt-5.5");
+  await selectOption(user, screen.getByLabelText("Effort"), "ultra");
+  await selectOption(user, screen.getByLabelText("Mode"), "read-only");
   await user.click(screen.getByRole("button", { name: "Start" }));
   await waitFor(() => expect(onStarted).toHaveBeenCalled());
   expect(bodies).toEqual([
@@ -337,9 +341,11 @@ test("opensWithTheCodexBackendAndItsDefaultsFromTheServer", async () => {
     agent_codex_mode_default: "auto-review",
   });
   renderDialog();
-  await waitFor(() => expect(screen.getByLabelText("Backend")).toHaveValue("codex"));
-  expect(screen.getByLabelText("Model")).toHaveValue("gpt-5.6-luna");
-  expect(screen.getByLabelText("Mode")).toHaveValue("auto-review");
+  await waitFor(() =>
+    expect(screen.getByLabelText("Backend")).toHaveAttribute("data-value", "codex"),
+  );
+  expect(screen.getByLabelText("Model")).toHaveAttribute("data-value", "gpt-5.6-luna");
+  expect(screen.getByLabelText("Mode")).toHaveAttribute("data-value", "auto-review");
 });
 
 test("aClaudeStartLeavesTheBackendOut", async () => {
@@ -376,7 +382,7 @@ test("startBranchesFromPrerequisite", async () => {
   const bodies = capture();
   renderDialog();
   const select = await screen.findByLabelText("Branch from");
-  await waitFor(() => expect(select).toHaveValue("prereq-work"));
+  await waitFor(() => expect(select).toHaveAttribute("data-value", "prereq-work"));
   await user.click(screen.getByRole("button", { name: "Start" }));
   await waitFor(() => expect(bodies).toHaveLength(1));
   expect(bodies[0]).toMatchObject({ base_branch: "prereq-work" });
@@ -442,8 +448,8 @@ test("limitSuggestsTheOtherBackend", async () => {
     /resets .*Consider Codex instead/,
   );
   // Only a suggestion: the select stays, and it is judged again on change.
-  expect(screen.getByLabelText("Backend")).toHaveValue("claude");
-  await user.selectOptions(screen.getByLabelText("Backend"), "codex");
+  expect(screen.getByLabelText("Backend")).toHaveAttribute("data-value", "claude");
+  await selectOption(user, screen.getByLabelText("Backend"), "codex");
   await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
 });
 

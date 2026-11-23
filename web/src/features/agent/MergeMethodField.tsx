@@ -1,11 +1,18 @@
 import type { MergeMethod } from "../../api/types";
 import { useProjects, useSettings } from "../../api/queries";
+import { Select } from "../../components/Select";
 import styles from "./StartDialog.module.css";
 
 const mergeMethodLabels: Record<string, string> = {
   merge: "Merge commit",
   squash: "Squash and merge",
   rebase: "Rebase and merge",
+};
+
+const mergeMethodDescriptions: Record<string, string> = {
+  merge: "Keeps every commit and adds a merge commit",
+  squash: "Combines the branch into one commit",
+  rebase: "Replays the commits without a merge commit",
 };
 
 type Props = {
@@ -27,19 +34,24 @@ export function MergeMethodField({ taskId, value, onChange, disabled }: Props) {
   return (
     <label className={styles.field}>
       Merge method
-      <select
-        className={styles.control}
+      <Select
+        className={styles.fill}
         value={value}
         disabled={disabled}
-        onChange={(changed) => onChange(changed.target.value as "" | MergeMethod)}
-      >
-        <option value="">Default ({mergeMethodLabels[effective] ?? effective})</option>
-        {Object.entries(mergeMethodLabels).map(([method, label]) => (
-          <option key={method} value={method}>
-            {label}
-          </option>
-        ))}
-      </select>
+        onChange={(next) => onChange(next as "" | MergeMethod)}
+        options={[
+          {
+            value: "",
+            label: "Default",
+            description: `Currently: ${mergeMethodLabels[effective] ?? effective}`,
+          },
+          ...Object.entries(mergeMethodLabels).map(([method, label]) => ({
+            value: method,
+            label,
+            description: mergeMethodDescriptions[method],
+          })),
+        ]}
+      />
     </label>
   );
 }

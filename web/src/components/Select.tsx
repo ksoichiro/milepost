@@ -1,6 +1,6 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Popover from "@radix-ui/react-popover";
-import { useId, useState, type KeyboardEvent } from "react";
+import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { useViewport } from "../lib/useViewport";
 import { Listbox, type ListboxItem } from "./Listbox";
 import styles from "./Select.module.css";
@@ -47,10 +47,25 @@ export function Select({
   compact,
 }: Props) {
   const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  // A <label> that wraps or points at the trigger names the list too, so the
+  // phone sheet is titled "Merge method" and not a generic "Select".
+  const [labelText, setLabelText] = useState("");
+  function changeOpen(next: boolean) {
+    if (next) {
+      const label = triggerRef.current?.labels?.[0];
+      const own = Array.from(label?.childNodes ?? [])
+        .filter((node) => node.nodeType === Node.TEXT_NODE)
+        .map((node) => node.textContent ?? "")
+        .join(" ");
+      setLabelText(own.replace(/\s+/g, " ").trim());
+    }
+    setOpen(next);
+  }
   const phone = useViewport() === "phone";
   const prefix = useId();
   const selected = options.find((option) => option.value === value);
-  const name = ariaLabel ?? title ?? "Select";
+  const name = ariaLabel ?? title ?? (labelText || "Select");
 
   const items: ListboxItem[] = options.map((option) => ({
     value: option.value,
@@ -61,6 +76,7 @@ export function Select({
 
   const trigger = (
     <button
+      ref={triggerRef}
       type="button"
       role="combobox"
       id={id}
@@ -74,7 +90,7 @@ export function Select({
       onKeyDown={(keyEvent: KeyboardEvent<HTMLButtonElement>) => {
         if (keyEvent.key === "ArrowDown" || keyEvent.key === "ArrowUp") {
           keyEvent.preventDefault();
-          setOpen(true);
+          changeOpen(true);
         }
       }}
     >
@@ -105,7 +121,7 @@ export function Select({
 
   if (phone) {
     return (
-      <Dialog.Root open={open} onOpenChange={setOpen}>
+      <Dialog.Root open={open} onOpenChange={changeOpen}>
         <Dialog.Trigger asChild>{trigger}</Dialog.Trigger>
         <Dialog.Portal>
           <Dialog.Overlay className={styles.overlay} />
@@ -124,7 +140,7 @@ export function Select({
   }
 
   return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
+    <Popover.Root open={open} onOpenChange={changeOpen}>
       <Popover.Trigger asChild>{trigger}</Popover.Trigger>
       <Popover.Portal>
         <Popover.Content

@@ -17,6 +17,7 @@ import { FINISH_RUNNING, START_RUNNING } from "./useAgentStart";
 import { stateLabel } from "./stateLabel";
 import styles from "./AgentToolbar.module.css";
 import { formatDateTime } from "../../lib/dateTime";
+import { Select } from "../../components/Select";
 import { ToolbarAction } from "../../components/ToolbarAction";
 import { Check, Clipboard, ExternalLink, GitMerge, GitPullRequestArrow } from "lucide-react";
 
@@ -74,18 +75,17 @@ export function AgentToolbar({ taskId, sessions, session, question = false, onSe
   return (
     <div className={styles.toolbar} role="toolbar" aria-label="Agent session">
       {sessions.length > 1 && (
-        <select
+        <Select
+          compact
           className={styles.select}
           aria-label="Session"
           value={session.id}
-          onChange={(event) => onSelect(event.target.value)}
-        >
-          {newestFirst.map((candidate) => (
-            <option key={candidate.id} value={candidate.id}>
-              {startedAt(candidate)} {candidate.branch}
-            </option>
-          ))}
-        </select>
+          onChange={onSelect}
+          options={newestFirst.map((candidate) => ({
+            value: candidate.id,
+            label: `${startedAt(candidate)} ${candidate.branch}`,
+          }))}
+        />
       )}
       <span
         className={styles.state}

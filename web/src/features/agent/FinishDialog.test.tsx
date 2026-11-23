@@ -8,6 +8,7 @@ import { agentJob } from "../../test/handlers";
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
 import { FinishDialog } from "./FinishDialog";
+import { selectOption } from "../../test/select";
 
 type Schemas = components["schemas"];
 
@@ -67,8 +68,8 @@ test("finishSendsTheMergeMethodOnlyWhenChosen", async () => {
   const bodies = finishWith();
   renderDialog();
   const select = await screen.findByRole("combobox", { name: "Merge method" });
-  expect(select).toHaveValue("");
-  await user.selectOptions(select, "rebase");
+  expect(select).toHaveAttribute("data-value", "");
+  await selectOption(user, select, "rebase");
   await user.click(screen.getByRole("button", { name: "Merge and finish" }));
   await waitFor(() =>
     expect(bodies).toEqual([
@@ -175,13 +176,15 @@ test("finishStillOffersActionsWhenAPRCouldNotBeChecked", async () => {
 });
 
 test("finishMoveToSelectDefaultsToFirstDoneStatus", async () => {
+  const user = userEvent.setup();
   candidates([]);
   finishWith();
   renderDialog();
   const select = await screen.findByRole("combobox", { name: "Move task to" });
-  await waitFor(() => expect(select).toHaveValue("Done"));
+  await waitFor(() => expect(select).toHaveAttribute("data-value", "Done"));
+  await user.click(select);
   expect(
-    within(select)
+    within(await screen.findByRole("listbox"))
       .getAllByRole("option")
       .map((o) => o.textContent),
   ).toEqual(["Backlog", "Todo", "In Progress", "Done", "Canceled"]);
@@ -193,8 +196,8 @@ test("finishSendsTheChosenStatus", async () => {
   const bodies = finishWith();
   renderDialog();
   const select = await screen.findByRole("combobox", { name: "Move task to" });
-  await waitFor(() => expect(select).toHaveValue("Done"));
-  await user.selectOptions(select, "In Progress");
+  await waitFor(() => expect(select).toHaveAttribute("data-value", "Done"));
+  await selectOption(user, select, "In Progress");
   await user.click(screen.getByRole("button", { name: "Finish without merging" }));
   await waitFor(() => expect(bodies).toEqual([{ merge: [], status: "In Progress" }]));
 });

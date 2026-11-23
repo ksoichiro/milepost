@@ -20,6 +20,7 @@ import {
 import { editorText, setEditorText, typeInEditor } from "../../test/editor";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/server";
+import { selectOption } from "../../test/select";
 
 async function openDetail(route = "/p/MOD/tasks/MOD-1") {
   const app = renderApp(route);
@@ -1100,12 +1101,14 @@ test("moveToProjectMovesTheTaskAndOpensItUnderItsNewId", async () => {
   const dialog = await screen.findByRole("dialog", { name: "Move MOD-1 to another project" });
   // The task's own project is not offered.
   const select = within(dialog).getByRole("combobox", { name: "Project" });
+  await user.click(select);
   expect(
-    within(select)
+    within(await screen.findByRole("listbox"))
       .getAllByRole("option")
       .map((o) => o.textContent),
   ).toEqual(["FUDA · fuda", "TOYS · ToyBox"]);
-  await user.selectOptions(select, "TOYS");
+  await user.keyboard("{Escape}");
+  await selectOption(user, select, "TOYS");
   await user.click(within(dialog).getByRole("button", { name: "Move" }));
 
   await waitFor(() =>

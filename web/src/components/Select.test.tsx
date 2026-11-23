@@ -121,3 +121,13 @@ test("aPhoneGetsABottomSheetWithTheSameList", async () => {
   expect(onChange).toHaveBeenCalledWith("codex");
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
+
+test("theSheetIsTitledByTheWrappingLabel", async () => {
+  mockViewport(375);
+  const user = userEvent.setup();
+  render(<Harness />);
+
+  await user.click(screen.getByRole("combobox", { name: "Backend" }));
+
+  expect(within(screen.getByRole("dialog")).getByRole("listbox")).toHaveAccessibleName("Backend");
+});

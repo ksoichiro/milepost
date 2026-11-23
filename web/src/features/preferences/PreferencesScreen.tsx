@@ -2,6 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { retryFontStylesheet, webFontUrl } from "../../lib/fonts";
 import { useFontStatus, type FontSlot } from "../../lib/fontStatus";
+import { Select } from "../../components/Select";
 import { importedPaletteLabel } from "../../lib/base16";
 import { paletteIds, paletteLabel } from "../../lib/palettes";
 import {
@@ -32,11 +33,7 @@ const pushHints: Partial<Record<PushState, string>> = {
   blocked: "Notifications are blocked for this site. Allow them in the browser to turn this on.",
 };
 
-const bundledOptions = paletteIds.map((id) => (
-  <option key={id} value={id}>
-    {paletteLabel(id)}
-  </option>
-));
+const bundledOptions = paletteIds.map((id) => ({ value: id, label: paletteLabel(id) }));
 
 function FontUrlError({ slot, value }: { slot: FontSlot; value: string }) {
   const status = useFontStatus(slot);
@@ -185,29 +182,20 @@ export function PreferencesScreen() {
         </fieldset>
         <div className={styles.field}>
           <label htmlFor="pref-palette">Palette</label>
-          <select
+          <Select
             id="pref-palette"
-            className={styles.input}
             value={preferences.palette}
-            onChange={(changed) =>
-              setPreferences({ palette: changed.target.value as Preferences["palette"] })
-            }
-          >
-            {preferences.importedPalettes.length === 0 ? (
-              bundledOptions
-            ) : (
-              <>
-                <optgroup label="Bundled">{bundledOptions}</optgroup>
-                <optgroup label="Imported">
-                  {preferences.importedPalettes.map((entry) => (
-                    <option key={entry.id} value={entry.id}>
-                      {importedPaletteLabel(entry)}
-                    </option>
-                  ))}
-                </optgroup>
-              </>
-            )}
-          </select>
+            onChange={(next) => setPreferences({ palette: next as Preferences["palette"] })}
+            options={[
+              ...bundledOptions,
+              // The native list grouped these under "Imported"; a flat list says it per option.
+              ...preferences.importedPalettes.map((entry) => ({
+                value: entry.id,
+                label: importedPaletteLabel(entry),
+                description: "Imported base16 scheme",
+              })),
+            ]}
+          />
           <span className={styles.hint}>
             Colors for the theme above. A palette without a variant for the current theme shows the
             default colors.
