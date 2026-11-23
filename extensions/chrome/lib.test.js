@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { baseUrl, buildDraft, createTaskRequest, originPattern, projectsRequest, TITLE_MAX } from "./lib.js";
+import { baseUrl, buildDraft, createTaskRequest, moveActive, originPattern, projectsRequest, TITLE_MAX } from "./lib.js";
 
 test("short selection becomes the title and the source goes to the body", () => {
   const d = buildDraft("  hello  ", "Page", "https://example.com/a");
@@ -49,4 +49,28 @@ test("requests carry actor, optional token and encoded prefix", () => {
   assert.equal(c.url, "http://x/api/v1/projects/A%20B/tasks");
   assert.equal(c.init.headers.Authorization, undefined);
   assert.deepEqual(JSON.parse(c.init.body), { title: "t" });
+});
+
+test("moveActive steps, jumps and clamps like the Web UI listbox", () => {
+  const labels = ["FUDA fuda", "FOO foo", "BAR bar"];
+  assert.equal(moveActive(labels, 0, "ArrowDown"), 1);
+  assert.equal(moveActive(labels, 2, "ArrowDown"), 2);
+  assert.equal(moveActive(labels, 2, "ArrowUp"), 1);
+  assert.equal(moveActive(labels, 0, "ArrowUp"), 0);
+  assert.equal(moveActive(labels, 1, "Home"), 0);
+  assert.equal(moveActive(labels, 1, "End"), 2);
+});
+
+test("moveActive cycles through the labels that start with a typed letter", () => {
+  const labels = ["FUDA fuda", "FOO foo", "BAR bar"];
+  assert.equal(moveActive(labels, 0, "f"), 1);
+  assert.equal(moveActive(labels, 1, "F"), 0);
+  assert.equal(moveActive(labels, 0, "b"), 2);
+  assert.equal(moveActive(labels, 0, "z"), 0);
+});
+
+test("moveActive ignores keys it does not own", () => {
+  assert.equal(moveActive(["A a"], 0, "Enter"), null);
+  assert.equal(moveActive(["A a"], 0, "Tab"), null);
+  assert.equal(moveActive(["A a"], 0, " "), null);
 });

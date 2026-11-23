@@ -62,3 +62,23 @@ export function createTaskRequest(settings, prefix, draft) {
     init: { method: "POST", headers: headers(settings), body: JSON.stringify(payload) },
   };
 }
+
+// Key handling of the project dropdown, same as web/src/components/Listbox.tsx.
+// Returns the new active index, or null when the key is not one of the
+// navigation keys (the caller handles Enter, Escape and Tab itself).
+export function moveActive(labels, active, key) {
+  if (key === "ArrowDown") return Math.min(active + 1, labels.length - 1);
+  if (key === "ArrowUp") return Math.max(active - 1, 0);
+  if (key === "Home") return 0;
+  if (key === "End") return labels.length - 1;
+  if (key.length === 1 && key.trim() !== "") {
+    // Repeating a letter cycles through the labels that start with it.
+    const letter = key.toLowerCase();
+    for (let n = 1; n <= labels.length; n++) {
+      const i = (active + n) % labels.length;
+      if (labels[i].toLowerCase().startsWith(letter)) return i;
+    }
+    return active;
+  }
+  return null;
+}

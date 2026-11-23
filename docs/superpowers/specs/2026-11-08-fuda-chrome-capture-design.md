@@ -23,7 +23,10 @@ does not work and the text itself must be captured.
 - **Menu entry** "Add to fuda" on the `selection` context.
 - **Compose window.** Clicking the entry opens a small popup window
   (`compose.html`) instead of posting at once. It shows a project select
-  (chosen every time, last used one preselected), an editable title and an
+  (chosen every time, last used one preselected), built as a button plus a
+  listbox in plain HTML, CSS and JS to match the Web UI Select without a
+  build step (same keys: arrows, Home/End, Enter, Escape, first letter, with
+  the navigation in `lib.js`), an editable title and an
   editable body, then posts `POST /api/v1/projects/{prefix}/tasks`.
 - **Title and body.** The selection goes into the title, collapsed to one
   line and cut at 200 characters. When the selection was longer or had line
