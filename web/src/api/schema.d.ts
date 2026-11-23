@@ -2237,7 +2237,7 @@ export interface components {
         AutoMergeEval: {
             /**
              * Format: int64
-             * @description First unmet auto-merge gate (1 to 7), 0 when gates 1 to 6 pass
+             * @description First unmet auto-merge gate (1 to 8), 0 when gates 1 to 6 pass
              */
             gate: number;
             /** @description Unmet gate and why, that gates 1 to 6 pass and the checks have not run, or that all gates pass */
@@ -3124,7 +3124,7 @@ export interface components {
             /** Format: date-time */
             archived_at: string | null;
             /** @enum {string} */
-            auto_merge?: "off" | "docs_tests";
+            auto_merge?: "off" | "docs_tests" | "code";
             auto_merge_check_command?: string;
             /** Format: date-time */
             created_at: string;
@@ -3191,7 +3191,7 @@ export interface components {
             /** Format: date-time */
             archived_at: string | null;
             /** @enum {string} */
-            auto_merge?: "off" | "docs_tests";
+            auto_merge?: "off" | "docs_tests" | "code";
             auto_merge_check_command?: string;
             /** Format: date-time */
             created_at: string;
@@ -3238,7 +3238,7 @@ export interface components {
             /** Format: date-time */
             archived_at: string | null;
             /** @enum {string} */
-            auto_merge?: "off" | "docs_tests";
+            auto_merge?: "off" | "docs_tests" | "code";
             auto_merge_check_command?: string;
             /** Format: date-time */
             created_at: string;

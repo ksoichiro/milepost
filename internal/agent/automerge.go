@@ -11,7 +11,7 @@ import (
 )
 
 // Gates of the gated auto-merge, in evaluation order (design section 3 of the
-// gated auto-merge). Gate 8 (stage 2) is not evaluated yet.
+// gated auto-merge). Gate 8 applies to code changes only (stage 2).
 const (
 	GateEnabled = iota + 1
 	GateScope
@@ -20,6 +20,7 @@ const (
 	GateMergeable
 	GateSize
 	GateChecks
+	GateVerification
 )
 
 var gateNames = map[int]string{
@@ -30,13 +31,14 @@ var gateNames = map[int]string{
 	GateMergeable:        "Mergeable",
 	GateSize:             "Size",
 	GateChecks:           "Checks",
+	GateVerification:     "Verification",
 }
 
 // ReasonAutoMergeGatesPassed is shown when gates 1 to 6 hold and no check ran
 // for the current tip yet: the next evaluation runs it.
 const ReasonAutoMergeGatesPassed = "Gates 1-6 pass (checks not run yet)"
 
-// ReasonAutoMergeReady is shown when gates 1 to 7 hold: the next evaluation
+// ReasonAutoMergeReady is shown when every gate that applies holds: the next evaluation
 // merges the candidate.
 const ReasonAutoMergeReady = "All gates pass"
 
@@ -46,11 +48,17 @@ const ReasonAutoMergeReady = "All gates pass"
 type AutoMergeEval struct {
 	// Gate is the first gate the candidate does not pass, 0 when it passes
 	// all evaluated gates.
-	Gate   int    `json:"gate" doc:"First unmet auto-merge gate (1 to 7), 0 when gates 1 to 6 pass"`
+	Gate   int    `json:"gate" doc:"First unmet auto-merge gate (1 to 8), 0 when gates 1 to 6 pass"`
 	Reason string `json:"reason" doc:"Unmet gate and why, that gates 1 to 6 pass and the checks have not run, or that all gates pass"`
 	// ready is set when gates 1 to 7 pass. The reason says so to the owner;
 	// this keeps the auto-merge from reading it back.
 	ready bool
+	// verification is the accepted verification line a code change was let
+	// through on, "" for any other change.
+	verification string
+	// verifyFailed is set when gate 8 stopped at a fail result, which marks
+	// the session for the owner instead of leaving the click to them.
+	verifyFailed bool
 }
 
 // errFilesUnknown stands for a git or gh client that cannot list changed files.
@@ -76,6 +84,8 @@ type autoMergeInput struct {
 	// check is the auto-merge check that ran for the candidate's current tip,
 	// or nil when none did.
 	check *model.BranchCheck
+	// verdict is the verification result for the current tip (gate 8).
+	verdict verdict
 }
 
 // evaluateAutoMerge evaluates gates 1 to 7 in order and stops at the first
@@ -107,8 +117,9 @@ func evaluateAutoMerge(in autoMergeInput) *AutoMergeEval {
 	rest := slices.DeleteFunc(slices.Clone(in.files), func(f string) bool {
 		return len(model.MatchInstructionPaths(in.patterns, []string{f})) > 0
 	})
+	kind := model.ClassifyChange(rest)
 	if len(rest) > 0 || len(found) == 0 {
-		if r := scopeReason(in.mode, model.ClassifyChange(rest)); r != "" {
+		if r := scopeReason(in.mode, kind); r != "" {
 			return stop(GateScope, "%s", r)
 		}
 	}
@@ -128,17 +139,51 @@ func evaluateAutoMerge(in autoMergeInput) *AutoMergeEval {
 	if err != nil {
 		return stop(GateSize, "Could not check: %s", firstLine(err))
 	}
-	if r := sizeReason(size, model.DiffLimitDocsTests); r != "" {
+	limit, code := model.DiffLimitDocsTests, kind == model.ChangeCode
+	if code {
+		limit = model.DiffLimitCode
+	}
+	if r := sizeReason(size, limit); r != "" {
 		return stop(GateSize, "%s", r)
+	}
+	// Gate 8 reads a comment and costs nothing, so a code change without a
+	// passing result stops here and the checks are not run for it.
+	if code {
+		if ev := verificationStop(in.verdict, stop); ev != nil {
+			return ev
+		}
 	}
 	switch c := in.check; {
 	case c == nil:
 		return &AutoMergeEval{Reason: ReasonAutoMergeGatesPassed}
 	case c.Outcome == model.CheckPassed || c.Outcome == model.CheckSkipped:
-		return &AutoMergeEval{Reason: ReasonAutoMergeReady, ready: true}
+		return &AutoMergeEval{Reason: ReasonAutoMergeReady, ready: true, verification: passLine(code, in.verdict)}
 	default:
 		return stop(GateChecks, "%s", checkSummary(*c))
 	}
+}
+
+// verificationStop is gate 8 for a code change: nil when a passing result is
+// there, else the evaluation that stops at it.
+func verificationStop(v verdict, stop func(int, string, ...any) *AutoMergeEval) *AutoMergeEval {
+	switch v.result {
+	case verifyPass:
+		return nil
+	case verifyFail:
+		ev := stop(GateVerification, "verification failed (`%s`)", v.line)
+		ev.verifyFailed = true
+		return ev
+	case verifySkip:
+		return stop(GateVerification, "verification skipped (`%s`), the owner merges it", v.line)
+	}
+	return stop(GateVerification, "no verification result for this tip, the owner merges it")
+}
+
+func passLine(code bool, v verdict) string {
+	if !code {
+		return ""
+	}
+	return v.line
 }
 
 // checkSummary is a failed check in one line: its reason, and the command
@@ -161,11 +206,14 @@ func checkFor(b model.TaskBranch, tip string) *model.BranchCheck {
 }
 
 // scopeReason is why a change of kind is outside the project's auto-merge
-// mode, or "". Only docs_tests exists so far (stage 1).
+// mode, or "".
 func scopeReason(mode string, kind model.ChangeKind) string {
+	if kind == model.ChangeCode && mode == model.AutoMergeCode {
+		return ""
+	}
 	switch kind {
 	case model.ChangeDocs, model.ChangeTests, model.ChangeDocsTests:
-		if mode == model.AutoMergeDocsTests {
+		if mode == model.AutoMergeDocsTests || mode == model.AutoMergeCode {
 			return ""
 		}
 	case model.ChangeNone:

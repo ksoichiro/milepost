@@ -681,6 +681,22 @@ test("autoMergeSelectDefaultsToOffAndSavesDocsTests", async () => {
   );
 });
 
+test("autoMergeSelectSavesCode", async () => {
+  const user = userEvent.setup();
+  renderApp("/p/MOD/settings");
+
+  const select = await screen.findByLabelText("Automatic merge");
+  await selectOption(user, select, "code");
+
+  await waitFor(() =>
+    expect(writes).toContainEqual({
+      method: "PATCH",
+      id: "MOD",
+      body: { auto_merge: "code" },
+    }),
+  );
+});
+
 test("saves the automatic merge check command", async () => {
   const user = userEvent.setup();
   renderApp("/p/MOD/settings");

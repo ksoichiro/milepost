@@ -1031,14 +1031,18 @@ func TestProjectAutoMergeDefaultsAndUpdate(t *testing.T) {
 	if p.AutoMerge != model.AutoMergeDocsTests {
 		t.Fatalf("AutoMerge lost: %q", p.AutoMerge)
 	}
-	// Empty resets to off. "code" is not accepted until the code stage exists.
+	// Empty resets to off.
 	empty := ""
 	if p, err = s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{AutoMerge: &empty}); err != nil || p.AutoMerge != model.AutoMergeOff {
 		t.Fatalf("empty: %v, %q", err, p.AutoMerge)
 	}
-	code := "code"
-	if _, err := s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{AutoMerge: &code}); !errors.Is(err, ErrInvalid) {
-		t.Fatalf("code: err = %v, want ErrInvalid", err)
+	code := model.AutoMergeCode
+	if p, err = s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{AutoMerge: &code}); err != nil || p.AutoMerge != model.AutoMergeCode {
+		t.Fatalf("code: %v, %q", err, p.AutoMerge)
+	}
+	bad := "everything"
+	if _, err := s.UpdateProject(t.Context(), "tester", "AAA", model.UpdateProjectInput{AutoMerge: &bad}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("bad mode: err = %v, want ErrInvalid", err)
 	}
 }
 
