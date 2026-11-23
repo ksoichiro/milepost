@@ -377,6 +377,22 @@ export function useProjectBranches(prefix: string) {
   });
 }
 
+export function useMerged(prefix: string, from?: string, to?: string) {
+  return useQuery({
+    queryKey: ["projects", prefix, "merged", from, to],
+    queryFn: async ({ signal }) =>
+      expectData(
+        await api.GET("/api/v1/projects/{prefix}/merged", {
+          params: { path: { prefix }, query: { from, to } },
+          signal,
+        }),
+      ),
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  });
+}
+
 // Like the list, the graph is read fresh on every visit: git changes outside
 // fuda, so a cached picture would mislead. A larger limit reads the newer
 // commits again (the lanes need all rows), so the rows already on screen stay

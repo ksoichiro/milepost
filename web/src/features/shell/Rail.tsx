@@ -4,6 +4,7 @@ import {
   CalendarClock,
   Flag,
   GitBranch,
+  GitMerge,
   Info,
   ListTodo,
   MessageSquare,
@@ -78,7 +79,8 @@ export function Rail({
   const here = attention.get(currentPrefix ?? "");
   const taskAttention = here?.tasks ?? 0;
   const chatAttention = here?.chats ?? 0;
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  const merged = sectionOf(pathname) === "branches" && "view" in search && search.view === "merged";
   const section = sectionOf(pathname);
   const current = (name: Section) => (section === name ? "page" : undefined);
 
@@ -196,10 +198,24 @@ export function Rail({
                     to="/p/$prefix/branches"
                     params={{ prefix: currentPrefix }}
                     className={styles.item}
-                    aria-current={current("branches")}
+                    activeOptions={{ exact: true, includeSearch: true }}
+                    aria-current={merged ? undefined : current("branches")}
                   >
                     <GitBranch size={16} aria-hidden className={styles.icon} />
                     <span className={styles.label}>Branches</span>
+                  </Link>
+                </RailTip>
+              </li>
+              <li>
+                <RailTip label="Merged">
+                  <Link
+                    to="/p/$prefix/branches"
+                    params={{ prefix: currentPrefix }}
+                    search={{ view: "merged" }}
+                    className={styles.item}
+                  >
+                    <GitMerge size={16} aria-hidden className={styles.icon} />
+                    <span className={styles.label}>Merged</span>
                   </Link>
                 </RailTip>
               </li>

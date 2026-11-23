@@ -154,6 +154,9 @@ func TestProjectMerged(t *testing.T) {
 		by[it.SHA] = it
 	}
 	a1 := by["a1"]
+	if a1.MergedAt.Location() != time.Local {
+		t.Errorf("merged time location = %v, want server location %v", a1.MergedAt.Location(), time.Local)
+	}
 	if a1.Branch != "feat-x" || len(a1.Tasks) != 1 || a1.Tasks[0].DisplayID != "MOD-1" || len(a1.PullRequests) != 1 ||
 		a1.Diff != (model.MergedDiff{Files: 1, Additions: 10, Deletions: 2}) || a1.RevertCommand != "git revert -m 1 a1" ||
 		a1.Review != nil || !reflect.DeepEqual(a1.Kinds, []string{"go"}) {

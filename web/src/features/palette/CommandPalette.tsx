@@ -146,6 +146,10 @@ function PaletteBody({
       go(() => navigate({ to: "/p/$prefix/labels", params: { prefix } }));
     } else if (command.id === "branches") {
       go(() => navigate({ to: "/p/$prefix/branches", params: { prefix } }));
+    } else if (command.id === "merged") {
+      go(() =>
+        navigate({ to: "/p/$prefix/branches", params: { prefix }, search: { view: "merged" } }),
+      );
     } else if (command.id === "settings") {
       go(() => navigate({ to: "/p/$prefix/settings", params: { prefix } }));
     }

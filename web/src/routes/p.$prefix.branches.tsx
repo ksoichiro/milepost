@@ -1,14 +1,23 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { BranchesScreen } from "../features/branches/BranchesScreen";
 
-type BranchesSearch = { branch?: string; view?: "graph" };
+type BranchesSearch = {
+  branch?: string;
+  view?: "graph" | "merged";
+  from?: string;
+  to?: string;
+  hide_reviewed?: number;
+};
 
 // `branch` marks one row, so the task detail can point at its own branch.
 // `view=graph` shows the commit graph instead of the list.
 export const Route = createFileRoute("/p/$prefix/branches")({
   validateSearch: (search: Record<string, unknown>): BranchesSearch => ({
     ...(typeof search.branch === "string" && search.branch !== "" ? { branch: search.branch } : {}),
-    ...(search.view === "graph" ? { view: "graph" as const } : {}),
+    ...(search.view === "graph" || search.view === "merged" ? { view: search.view } : {}),
+    ...(typeof search.from === "string" ? { from: search.from } : {}),
+    ...(typeof search.to === "string" ? { to: search.to } : {}),
+    ...(search.hide_reviewed === 1 || search.hide_reviewed === "1" ? { hide_reviewed: 1 } : {}),
   }),
   component: BranchesPage,
 });
