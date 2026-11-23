@@ -99,6 +99,31 @@ Details for B:
   Timeout and failure both count as "checks failed".
 - The worktree is removed afterwards, success or not.
 
+As built (implementation task 3):
+
+- `agent.MergeCheck` does the run and `Manager.RunAutoMergeCheck` is the entry
+  point for task 4. The worktrees go to `.checks/` under the worktree root.
+  The throwaway merge commit is made with signing and hooks off, because
+  nothing keeps it and a passphrase prompt would hold the check until the
+  timeout.
+- `local-merge` checks the local branch against the local main branch. `pr`
+  fetches origin first and checks origin's copy of the branch against origin's
+  main branch, falling back to the local refs.
+- The 30 minutes include the time the command waits in the test-load guard
+  (up to 10 minutes), so the tests keep at least 20.
+- A second check of the same project waits for the first (a per-project slot,
+  given up when the caller's context ends). It does not take the repository
+  lock of `Merge`, since the main checkout is not touched.
+- The result is stored on `task_branches` (`check_*` columns) and shown as
+  `check` on the branch in the API: tip SHA, `outcome` (`passed`, `skipped`
+  for documentation-only, `failed`), a one-line `reason`, command, exit status
+  (-1 when the command did not run to the end), the last 4 KB of output and
+  the finish time. `stale` is computed on read: it is set when the branch tip
+  differs from the SHA the check ran for, or when the tip is unknown.
+  `BranchCheck.Passed()` is what gate 7 reads. Results are not exported.
+- An empty command fails the check, except for a documentation-only change.
+  A merge conflict also fails it, without running the command.
+
 ## 5. Scope and stages
 
 `auto_merge` takes one of `off`, `docs_tests` and `code`.

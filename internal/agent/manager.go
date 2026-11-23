@@ -129,6 +129,9 @@ type ManagerConfig struct {
 	// LocalGit merges branches for projects with local-merge integration; nil
 	// means GitMerger.
 	LocalGit LocalGit
+	// MergeCheck runs the auto-merge checks; a zero Dir means .checks under
+	// the worktree root.
+	MergeCheck MergeCheck
 	// Previews is where per-worktree previews are registered; a zero Root
 	// means preview.DefaultRegistry().
 	Previews preview.Registry

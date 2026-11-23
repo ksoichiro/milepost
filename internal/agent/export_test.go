@@ -41,3 +41,5 @@ func (m *Manager) AnsweringCount(sessionID string) int {
 
 // RemovePendingImages runs the sweep of unsent first-prompt images.
 func (m *Manager) RemovePendingImages(maxAge time.Duration) { m.removePendingImages(maxAge) }
+
+func (m *Manager) SetMergeCheck(c MergeCheck) { m.cfg.MergeCheck = c }

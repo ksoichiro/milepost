@@ -426,6 +426,44 @@ type TaskBranch struct {
 	Merge     BranchMerge `json:"merge"`
 	// Base is where the branch was cut from; nil when git cannot tell.
 	Base *BranchBase `json:"base,omitempty"`
+	// Check is the last auto-merge check fuda ran for the branch; nil when
+	// none ran.
+	Check *BranchCheck `json:"check,omitempty"`
+}
+
+// Outcomes of an auto-merge check (BranchCheck.Outcome).
+const (
+	// CheckPassed: the branch merged into main and the command exited 0.
+	CheckPassed = "passed"
+	// CheckSkipped: a documentation-only change, the command did not run.
+	// It counts as passed.
+	CheckSkipped = "skipped"
+	// CheckFailed: the merge failed, the command failed or timed out, or the
+	// project has no command for a change that needs one.
+	CheckFailed = "failed"
+)
+
+// BranchCheck is the result of the auto-merge check of one branch tip: fuda
+// merged the tip into main in a throwaway worktree and ran the project's
+// check command there (gated auto-merge design, section 4).
+type BranchCheck struct {
+	SHA      string `json:"sha" doc:"Branch tip the check ran for"`
+	Outcome  string `json:"outcome" enum:"passed,skipped,failed"`
+	Reason   string `json:"reason" doc:"One line on why the check passed, was skipped or failed"`
+	Command  string `json:"command" doc:"Command run; empty when it did not run"`
+	ExitCode int    `json:"exit_code" doc:"Exit status of the command; -1 when it did not run to completion"`
+	// LogTail is the end of the merge or command output.
+	LogTail    string    `json:"log_tail"`
+	FinishedAt time.Time `json:"finished_at"`
+	// Stale is computed on read: the branch tip moved since the check, so the
+	// result no longer applies.
+	Stale bool `json:"stale" doc:"The branch tip moved since the check; the result does not apply"`
+}
+
+// Passed reports whether the check lets the branch through: it passed or was
+// skipped, for the tip it ran on. A stale result never passes.
+func (c *BranchCheck) Passed() bool {
+	return c != nil && !c.Stale && (c.Outcome == CheckPassed || c.Outcome == CheckSkipped)
 }
 
 // TaskBranchSnapshot is a branch as exported and imported. The merge state is
