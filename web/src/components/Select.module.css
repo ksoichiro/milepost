@@ -1,0 +1,109 @@
+.trigger {
+  display: inline-flex;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.trigger:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.trigger:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.trigger[data-compact] {
+  height: 26px;
+  padding: 0 6px;
+  font-size: calc(12px * var(--font-scale));
+}
+
+.value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.value[data-placeholder] {
+  color: var(--fg-muted);
+}
+
+.chevron {
+  flex: none;
+  color: var(--fg-muted);
+  font-size: 0.85em;
+}
+
+@media (max-width: 767px) {
+  .trigger:not([data-compact]) {
+    min-height: 44px;
+    font-size: calc(13px * var(--font-scale));
+  }
+
+  /* Only iOS Safari zooms the page when a field under 16px gets focus. */
+  @supports (-webkit-touch-callout: none) {
+    .trigger:not([data-compact]) {
+      font-size: calc(16px * var(--font-scale));
+    }
+  }
+}
+
+/* Above the dialogs (60 and 61), below the token prompt (70). */
+.content {
+  z-index: 65;
+  min-width: max(160px, var(--radix-popover-trigger-width));
+  max-width: min(420px, calc(100vw - 16px));
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: calc(13px * var(--font-scale));
+}
+
+/* Phone bottom sheet, matching the task chips. */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  background: var(--overlay);
+}
+
+.sheet {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 66;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+  border-radius: 12px 12px 0 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: calc(15px * var(--font-scale));
+}
+
+.sheetTitle {
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: calc(12px * var(--font-scale));
+  font-weight: 600;
+}

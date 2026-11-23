@@ -1,7 +1,8 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Popover from "@radix-ui/react-popover";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, type KeyboardEvent, type ReactNode } from "react";
 import type { Milestone, Status, Task, TaskType } from "../../api/types";
+import { Listbox, type ListboxItem } from "../../components/Listbox";
 import { useViewport } from "../../lib/useViewport";
 import styles from "./FieldPopover.module.css";
 
@@ -25,15 +26,13 @@ type Props = {
   children: ReactNode;
 };
 
-type Item = { value: string | null; label: string; hint?: string };
-
 const priorities = ["P0", "P1", "P2", "P3"];
 
 function byRank(a: { rank: string }, b: { rank: string }): number {
   return a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : 0;
 }
 
-function itemsFor(field: PopoverField, lookups: PopoverLookups): Item[] {
+function itemsFor(field: PopoverField, lookups: PopoverLookups): ListboxItem[] {
   switch (field) {
     case "priority":
       return [
@@ -184,63 +183,24 @@ function OptionList({
   onPick,
 }: Pick<Props, "field" | "task" | "lookups" | "onPick">) {
   const items = useMemo(() => itemsFor(field, lookups), [field, lookups]);
-  const current = currentValue(field, task);
-  const [active, setActive] = useState(() =>
-    Math.max(
-      items.findIndex((item) => item.value === current),
-      0,
-    ),
-  );
 
-  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.altKey || event.ctrlKey || event.metaKey) return;
+  function onExtraKey(event: KeyboardEvent<HTMLDivElement>): boolean {
+    if (field !== "priority") return false;
     const { key } = event;
-    let handled = true;
-    if (key === "ArrowDown") setActive((i) => Math.min(i + 1, items.length - 1));
-    else if (key === "ArrowUp") setActive((i) => Math.max(i - 1, 0));
-    else if (key === "Enter") {
-      const item = items[active];
-      if (item) onPick(item.value);
-    } else if (field === "priority" && /^[0-3]$/.test(key)) onPick(`P${key}`);
-    else if (field === "priority" && key === "Backspace") onPick(null);
-    else if (field !== "priority" && key.length === 1 && key.trim() !== "") {
-      // Repeating a letter cycles through the items that start with it.
-      const letter = key.toLowerCase();
-      const ordered = [...items.slice(active + 1), ...items.slice(0, active + 1)];
-      const hit = ordered.find((item) => item.label.toLowerCase().startsWith(letter));
-      if (hit) setActive(items.indexOf(hit));
-    } else handled = false;
-    if (handled) {
-      // Handled here, so the list underneath must not act on it as well.
-      event.preventDefault();
-      event.stopPropagation();
-    }
+    if (/^[0-3]$/.test(key)) onPick(`P${key}`);
+    else if (key === "Backspace") onPick(null);
+    else return false;
+    return true;
   }
 
   return (
-    <div
-      role="listbox"
-      tabIndex={-1}
-      aria-label={labels[field]}
-      aria-activedescendant={`${task.id}-${field}-${active}`}
-      className={styles.list}
-      onKeyDown={onKeyDown}
-    >
-      {items.map((item, index) => (
-        <div
-          key={item.value ?? "none"}
-          id={`${task.id}-${field}-${index}`}
-          role="option"
-          aria-selected={item.value === current}
-          data-active={index === active || undefined}
-          className={styles.item}
-          onMouseMove={() => setActive(index)}
-          onClick={() => onPick(item.value)}
-        >
-          <span className={styles.label}>{item.label}</span>
-          {item.hint !== undefined && <kbd className={styles.hint}>{item.hint}</kbd>}
-        </div>
-      ))}
-    </div>
+    <Listbox
+      items={items}
+      current={currentValue(field, task)}
+      idPrefix={`${task.id}-${field}`}
+      label={labels[field]}
+      onPick={onPick}
+      onExtraKey={onExtraKey}
+    />
   );
 }
